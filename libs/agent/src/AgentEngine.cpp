@@ -440,82 +440,90 @@ void AgentEngine::checkNow()
     m_checking = true;
     m_lastCheckError.clear();
     emit event(QStringLiteral("checkStarted"), {});
-    auto finishCheck = [this] {
-        flushReports();   // anything queued while the server was unreachable
-        m_checking = false;
-        m_lastCheck = QDateTime::currentDateTimeUtc();
-        emit event(QStringLiteral("stateChanged"), status());
-        pump();
-        if (!busy()) emit idle();
-    };
-    auto useStored = [this, finishCheck] {
-        const auto stored = Policy::fromJson(QtBytes::view(m_db.currentPolicyJson()));
-        if (stored) applyPolicy(*stored);
+    const QByteArray etag = m_db.currentPolicyJson().isEmpty() ? QByteArray() : m_db.setting(QStringLiteral("policy.etag")).toByteArray();
+    m_source->fetchPolicyFile(m_config.policyPath, etag, [this](Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
+}
+
+void AgentEngine::finishCheck()
+{
+    flushReports();   // anything queued while the server was unreachable
+    m_checking = false;
+    m_lastCheck = QDateTime::currentDateTimeUtc();
+    emit event(QStringLiteral("stateChanged"), status());
+    pump();
+    if (!busy()) emit idle();
+}
+
+void AgentEngine::failCheck(const QString &level, const QString &message)
+{
+    m_lastCheckError = message;
+    log(level, {}, message);
+    finishCheck();
+}
+
+void AgentEngine::useStoredPolicy()
+{
+    if (const auto stored = Policy::fromJson(QtBytes::view(m_db.currentPolicyJson()))) applyPolicy(*stored);
+    finishCheck();
+}
+
+void AgentEngine::onPolicyFetched(Result<FetchedFile> doc)
+{
+    if (!doc.ok()) {
+        m_lastCheckError = doc.error().message;
+        log(QStringLiteral("warn"), {}, QStringLiteral("policy check failed: %1").arg(doc.error().message));
         finishCheck();
+        return;
+    }
+    if (doc->notModified) { useStoredPolicy(); return; }
+    const QByteArray bytes = doc->bytes, etag = doc->etag;
+    m_source->fetchPolicyFile(m_config.policyPath + QStringLiteral(".sig"), {}, [this, bytes, etag](Result<FetchedFile> sig) {
+        if (!sig.ok()) { failCheck(QStringLiteral("error"), QStringLiteral("policy signature unavailable: %1").arg(sig.error().message)); return; }
+        acceptPolicy(bytes, sig->bytes, etag);
+    });
+}
+
+// The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good one.
+void AgentEngine::acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag)
+{
+    const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig), QtBytes::view(m_config.publicKey)));
+    if (!bad.isEmpty()) { failCheck(QStringLiteral("error"), QStringLiteral("policy rejected: %1").arg(bad)); return; }
+    std::string perr;
+    const auto policy = Policy::fromJson(QtBytes::view(bytes), &perr);
+    if (!policy) { failCheck(QStringLiteral("error"), QStringLiteral("policy is invalid: %1").arg(q(perr))); return; }
+    storeAndApply(*policy, bytes, etag);
+}
+
+void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag)
+{
+    const auto rejected = [this](const QString &why) {
+        m_lastCheckError = why;
+        log(QStringLiteral("error"), {}, why);
+        useStoredPolicy();
     };
-    const QByteArray etag = m_db.setting(QStringLiteral("policy.etag")).toByteArray();
-    m_source->fetchPolicyFile(m_config.policyPath, m_db.currentPolicyJson().isEmpty() ? QByteArray() : etag,
-        [this, finishCheck, useStored](Result<FetchedFile> doc) {
-            if (!doc.ok()) {
-                m_lastCheckError = doc.error().message;
-                log(QStringLiteral("warn"), {}, QStringLiteral("policy check failed: %1").arg(doc.error().message));
-                finishCheck();
-                return;
-            }
-            if (doc->notModified) { useStored(); return; }
-            const QByteArray bytes = doc->bytes, newEtag = doc->etag;
-            m_source->fetchPolicyFile(m_config.policyPath + QStringLiteral(".sig"), {},
-                [this, bytes, newEtag, finishCheck, useStored](Result<FetchedFile> sig) {
-                    if (!sig.ok()) {
-                        m_lastCheckError = QStringLiteral("policy signature unavailable: %1").arg(sig.error().message);
-                        log(QStringLiteral("error"), {}, m_lastCheckError);
-                        finishCheck();
-                        return;
-                    }
-                    const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig->bytes), QtBytes::view(m_config.publicKey)));
-                    if (!bad.isEmpty()) {
-                        m_lastCheckError = QStringLiteral("policy rejected: %1").arg(bad);
-                        log(QStringLiteral("error"), {}, m_lastCheckError);
-                        finishCheck();       // never fall back to unverified content; keep working with the last good policy
-                        return;
-                    }
-                    std::string perr;
-                    const auto policy = Policy::fromJson(QtBytes::view(bytes), &perr);
-                    if (!policy) {
-                        m_lastCheckError = QStringLiteral("policy is invalid: %1").arg(q(perr));
-                        log(QStringLiteral("error"), {}, m_lastCheckError);
-                        finishCheck();
-                        return;
-                    }
-                    switch (m_db.storePolicy(policy->serial, bytes, QString::fromLatin1(newEtag))) {
-                    case StateDb::PolicyStore::Stored:
-                        m_db.setSetting(QStringLiteral("policy.etag"), newEtag);
-                        log(QStringLiteral("info"), {}, QStringLiteral("policy serial %1 accepted").arg(policy->serial));
-                        emit event(QStringLiteral("policyUpdated"), {{"serial", double(policy->serial)}});
-                        applyPolicy(*policy);
-                        finishCheck();
-                        break;
-                    case StateDb::PolicyStore::Unchanged:
-                        m_db.setSetting(QStringLiteral("policy.etag"), newEtag);
-                        applyPolicy(*policy);
-                        finishCheck();
-                        break;
-                    case StateDb::PolicyStore::RejectedOlder:
-                        m_lastCheckError = QStringLiteral("policy serial %1 is older than the one already applied: ignored (rollback attack?)").arg(policy->serial);
-                        log(QStringLiteral("error"), {}, m_lastCheckError);
-                        useStored();
-                        break;
-                    case StateDb::PolicyStore::RejectedConflict:
-                        m_lastCheckError = QStringLiteral("policy serial %1 changed content without a new serial: ignored").arg(policy->serial);
-                        log(QStringLiteral("error"), {}, m_lastCheckError);
-                        useStored();
-                        break;
-                    default:
-                        m_lastCheckError = QStringLiteral("cannot store the policy: %1").arg(m_db.lastError());
-                        finishCheck();
-                    }
-                });
-        });
+    switch (m_db.storePolicy(policy.serial, bytes, QString::fromLatin1(etag))) {
+    case StateDb::PolicyStore::Stored:
+        m_db.setSetting(QStringLiteral("policy.etag"), etag);
+        log(QStringLiteral("info"), {}, QStringLiteral("policy serial %1 accepted").arg(policy.serial));
+        emit event(QStringLiteral("policyUpdated"), {{"serial", double(policy.serial)}});
+        applyPolicy(policy);
+        finishCheck();
+        return;
+    case StateDb::PolicyStore::Unchanged:
+        m_db.setSetting(QStringLiteral("policy.etag"), etag);
+        applyPolicy(policy);
+        finishCheck();
+        return;
+    case StateDb::PolicyStore::RejectedOlder:
+        rejected(QStringLiteral("policy serial %1 is older than the one already applied: ignored (rollback attack?)").arg(policy.serial));
+        return;
+    case StateDb::PolicyStore::RejectedConflict:
+        rejected(QStringLiteral("policy serial %1 changed content without a new serial: ignored").arg(policy.serial));
+        return;
+    default:
+        m_lastCheckError = QStringLiteral("cannot store the policy: %1").arg(m_db.lastError());
+        finishCheck();
+    }
 }
 
 QString AgentEngine::deferralReason() const

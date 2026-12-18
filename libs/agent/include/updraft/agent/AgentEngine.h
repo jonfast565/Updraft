@@ -100,6 +100,12 @@ private:
     void scheduleNext();
     void recoverInterrupted();
     void applyPolicy(const Policy &policy);
+    void finishCheck();
+    void failCheck(const QString &level, const QString &message);
+    void useStoredPolicy();
+    void onPolicyFetched(Result<FetchedFile> doc);
+    void acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag);
+    void storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag);
     ResolveContext resolveContext(const ProductConfig &pc) const;
     bool hasJobFor(const QString &product) const;
     static QString jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
