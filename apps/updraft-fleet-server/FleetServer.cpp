@@ -55,7 +55,7 @@ bool FleetServer::start(QString *err)
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
     std::string tableErr;
-    if (!m_machines->createTables(err)) return false;
+    if (!m_machines->createTables(&tableErr)) { *err = QString::fromStdString(tableErr); return false; }
     if (!m_commands->createTables(&tableErr)) { *err = QString::fromStdString(tableErr); return false; }
     m_http = std::make_unique<updraft::http::HttpServer>(m_opt.http, [this](const updraft::http::ResponderPtr &s, const Request &r) { handle(s, r); });
     return m_http->start(err);
@@ -111,21 +111,23 @@ bool FleetServer::handleAdmin(const updraft::http::ResponderPtr &s, const Reques
     const bool put = r.method == "PUT";
     if (r.method != "GET" && !(put && r.path == "/admin/rules")) { s->sendJson(405, {{"ok", false}, {"message", "method not allowed"}}); return true; }
     QJsonObject out;
-    if (r.path == "/admin/machines") out = m_machines->machines(now);
-    else if (r.path == "/admin/compliance") out = m_machines->compliance(now);
-    else if (r.path == "/admin/rules" && !put) out = m_machines->rules();
+    const auto qt = [](const updraft::base::Json &j) { return updraft::QtJson::toQt(j).toObject(); };
+    const auto stdNow = updraft::QtTime::toStd(now);
+    if (r.path == "/admin/machines") out = qt(m_machines->machines(stdNow));
+    else if (r.path == "/admin/compliance") out = qt(m_machines->compliance());
+    else if (r.path == "/admin/rules" && !put) out = qt(m_machines->rules());
     else if (put) {
         const auto o = updraft::http::parseObject(r.body);
-        QString why;
-        if (!o || !o->value(u"rules").isArray() || !m_machines->setRules(o->value(u"rules").toArray(), &why)) {
-            s->sendJson(400, {{"ok", false}, {"message", why.isEmpty() ? QStringLiteral("expected {\"rules\":[...]}") : why}});
+        std::string why;
+        if (!o || !o->value(u"rules").isArray() || !m_machines->setRules(updraft::QtJson::fromQt(o->value(u"rules")), &why)) {
+            s->sendJson(400, {{"ok", false}, {"message", why.empty() ? QStringLiteral("expected {\"rules\":[...]}") : QString::fromStdString(why)}});
             return true;
         }
-        out = m_machines->rules();
+        out = qt(m_machines->rules());
     } else {
         const QString id = machinePath.match(r.path).captured(1);
         const QString metric = r.query.queryItemValue(QStringLiteral("history"), QUrl::FullyDecoded);
-        out = metric.isEmpty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
+        out = qt(metric.isEmpty() ? m_machines->machine(id.toStdString(), stdNow) : m_machines->history(id.toStdString(), metric.toStdString()));
         if (out.isEmpty()) { s->sendJson(404, {{"ok", false}, {"message", "unknown machine"}}); return true; }
     }
     out["ok"] = true;
@@ -224,7 +226,7 @@ bool FleetServer::storeEntry(const QJsonObject &o, const QString &now, const QRe
     const QString type = o.value(u"type").toString();
     if (type == u"state") return storeState(o, now);
     if (type == u"command_result") return m_commands->storeResult(updraft::QtJson::fromQt(o), now.toStdString());
-    if (type == u"telemetry") return m_machines->storeTelemetry(o, now);
+    if (type == u"telemetry") return m_machines->storeTelemetry(updraft::QtJson::fromQt(o), now.toStdString());
     const QString machine = o.value(u"machine").toString(), product = o.value(u"product").toString(),
                   version = o.value(u"version").toString(), outcome = o.value(u"outcome").toString();
     if (!hex.match(machine).hasMatch() || product.isEmpty() || !validText(product, 100) || !updraft::Version::parse(version) || !kOutcomes.contains(outcome)) return false;

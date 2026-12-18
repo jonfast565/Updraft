@@ -1,14 +1,13 @@
 #pragma once
+#include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/db/Database.h"
 #include "updraft/fleet/ComplianceRule.h"
-#include <vector>
 #include "updraft/fleet/RuleEngine.h"
 
-#include <QDateTime>
-#include <QJsonArray>
-#include <QJsonObject>
-#include "updraft/db/Database.h"
-
-#include <QString>
+#include <map>
+#include <string>
+#include <vector>
 
 // Per-machine inventory for the fleet console: telemetry entries from agents that opted in (report.telemetry), the
 // compliance rules admins edit, and the views built from them. It works on the connection FleetServer opened and reads
@@ -25,25 +24,44 @@ public:
     static constexpr int kHistoryPerMetric = 500;
     static constexpr int kDefaultIntervalMinutes = 240;
 
+    using Json = updraft::base::Json;
+    using Facts = std::map<std::string, Json>;   // sorted: the stored facts keep the key order the Qt writer used
+
     explicit MachineStore(updraft::db::Database &db) : m_db(db) {}
 
-    bool createTables(QString *err) const;
-    bool storeTelemetry(const QJsonObject &entry, const QString &now) const;
+    bool createTables(std::string *err) const;
+    bool storeTelemetry(const Json &entry, const std::string &now) const;
 
-    QJsonObject machines(const QDateTime &now) const;                          // {"machines":[...]}
-    QJsonObject machine(const QString &id, const QDateTime &now) const;        // {} when unknown
-    QJsonObject history(const QString &id, const QString &metric) const;       // {"metric", "points":[{ts,value}]}
+    Json machines(updraft::base::TimePoint now) const;                            // {"machines":[...]}
+    Json machine(const std::string &id, updraft::base::TimePoint now) const;      // null when unknown
+    Json history(const std::string &id, const std::string &metric) const;         // {"metric", "points":[{ts,value}]}
 
-    QJsonObject rules() const;                                                  // {"rules":[...]}
-    bool setRules(const QJsonArray &rules, QString *why) const;                 // replaces all, or changes nothing
-    QJsonObject compliance(const QDateTime &now) const;                         // {"rules":[{id,title,pass,fail,unknown,failing:[...]}], "machines":N}
+    Json rules() const;                                                             // {"rules":[...]}
+    bool setRules(const Json &rules, std::string *why) const;                      // replaces all, or changes nothing
+    Json compliance() const;   // {"rules":[{id,title,pass,fail,unknown,failing:[...]}], "machines":N}
+
+    // Validation of untrusted report fields (lengths in UTF-16 units, as the Qt server counted them).
+    static bool plainText(const std::string &s, std::size_t max);
+    static bool validFacts(const Json &facts, Facts *clean);
+    static bool validGroups(const Json &groups, std::vector<std::string> *out);
+    static std::string left(const std::string &s, std::size_t units);
 
 private:
-    struct Row;
-    QList<Row> loadRows() const;
+    struct Row {
+        std::string id, platform, agent, label, hostname, lastSeen;
+        std::vector<std::string> groups;
+        int intervalMinutes = kDefaultIntervalMinutes;
+        Facts facts;               // reported facts plus the ones derived from the snapshot
+        Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
+    };
+    std::vector<Row> loadRows() const;
+    void addTelemetry(std::map<std::string, Row> &rows) const;
+    void addSnapshots(std::map<std::string, Row> &rows) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;
-    static updraft::base::Json factsOf(const Row &r);
-    QJsonObject toJson(const Row &r, const QDateTime &now, const std::vector<updraft::fleet::ComplianceRule> &rules, bool detail) const;
+    static Json objectOf(const Facts &facts);
+    static Json toJson(const Row &r, updraft::base::TimePoint now, const std::vector<updraft::fleet::ComplianceRule> &rules, bool detail);
+    static Json findingsJson(const std::vector<updraft::fleet::Finding> &findings, Json *counts);
+    void storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const;
 
     updraft::db::Database &m_db;
 };

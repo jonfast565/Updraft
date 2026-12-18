@@ -1,66 +1,77 @@
 #include "MachineStore.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtText.h"
-#include <set>
-#include "updraft/core/QtTime.h"
 
-#include "updraft/db/QtDb.h"
+#include "updraft/base/Text.h"
 #include "updraft/fleet/Presence.h"
-#include "updraft/core/QtTime.h"
-#include "updraft/base/Time.h"
 
-#include <QJsonDocument>
-#include <QMap>
-#include <QRegularExpression>
+#include <algorithm>
+#include <cctype>
+#include <set>
 
 using namespace updraft::fleet;
-using updraft::QtDb;
+using updraft::base::Text;
+using updraft::base::Time;
+using updraft::base::TimePoint;
+using Json = MachineStore::Json;
 
 namespace {
 
-const QRegularExpression &machineRe() { static const QRegularExpression re(QStringLiteral("^[0-9a-f]{8,64}$")); return re; }
-const QRegularExpression &factRe() { static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9._-]{1,80}$")); return re; }
-const QRegularExpression &groupRe() { static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9._-]{1,40}$")); return re; }
-
-bool plainText(const QString &s, int max) { return s.size() <= max && !s.contains(u'\n') && !s.contains(u'\r'); }
-
-// Facts are scalars only (a string up to 120 characters, a number or a bool), so one agent cannot bloat the store.
-bool validFacts(const QJsonObject &facts, QJsonObject *clean)
+bool nameChars(const std::string &s, std::size_t max)
 {
-    if (facts.size() > MachineStore::kMaxFacts) return false;
-    for (auto it = facts.begin(); it != facts.end(); ++it) {
-        if (!factRe().match(it.key()).hasMatch()) return false;
-        const QJsonValue v = it.value();
-        const bool ok = v.isBool() || v.isDouble() || (v.isString() && plainText(v.toString(), 120));
-        if (!ok) return false;
-        clean->insert(it.key(), v);
-    }
-    return true;
+    const auto ok = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-'; };
+    return !s.empty() && s.size() <= max && std::all_of(s.begin(), s.end(), ok);
 }
 
-bool validGroups(const QJsonArray &groups, QStringList *out)
+bool machineId(const std::string &s)
 {
-    if (groups.size() > 20) return false;
-    for (const QJsonValue &g : groups) {
-        if (!groupRe().match(g.toString()).hasMatch()) return false;
-        *out << g.toString();
-    }
-    return true;
+    const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
+    return s.size() >= 8 && s.size() <= 64 && std::all_of(s.begin(), s.end(), hex);
 }
 
 } // namespace
 
-struct MachineStore::Row {
-    QString id, platform, agent, label, hostname, lastSeen;
-    QStringList groups;
-    int intervalMinutes = kDefaultIntervalMinutes;
-    QVariantMap facts;                       // reported facts plus the ones derived from the snapshot
-    QJsonArray products;                     // [{product, installed, channel, mode, ready?}]
-};
+bool MachineStore::plainText(const std::string &s, std::size_t max)
+{
+    return Text::utf16Length(s) <= max && s.find_first_of("\r\n") == std::string::npos;
+}
 
-updraft::base::Json MachineStore::factsOf(const Row &r) { return updraft::QtJson::fromQt(QJsonObject::fromVariantMap(r.facts)); }
+std::string MachineStore::left(const std::string &s, std::size_t units)
+{
+    if (Text::utf16Length(s) <= units) return s;
+    return Text::fromUtf16(Text::toUtf16(s).substr(0, units));
+}
 
-bool MachineStore::createTables(QString *err) const
+// Facts are scalars only (a string up to 120 characters, a number or a bool), so one agent cannot bloat the store.
+bool MachineStore::validFacts(const Json &facts, Facts *clean)
+{
+    if (!facts.isObject()) return true;   // as the Qt server read it: anything else is no facts
+    if (facts.size() > std::size_t(kMaxFacts)) return false;
+    for (const auto &[key, v] : facts.object()) {
+        if (!nameChars(key, 80)) return false;
+        if (!(v.isBool() || v.isNumber() || (v.isString() && plainText(v.asString(), 120)))) return false;
+        (*clean)[key] = v;
+    }
+    return true;
+}
+
+bool MachineStore::validGroups(const Json &groups, std::vector<std::string> *out)
+{
+    if (!groups.isArray()) return true;
+    if (groups.size() > 20) return false;
+    for (const Json &g : groups.array()) {
+        if (!nameChars(g.asString(), 40)) return false;
+        out->push_back(g.asString());
+    }
+    return true;
+}
+
+Json MachineStore::objectOf(const Facts &facts)
+{
+    Json o{Json::Object{}};
+    for (const auto &[k, v] : facts) o.set(k, v);
+    return o;
+}
+
+bool MachineStore::createTables(std::string *err) const
 {
     const bool ok =
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
@@ -70,80 +81,94 @@ bool MachineStore::createTables(QString *err) const
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)");
-    if (!ok && err) *err = QString::fromStdString(m_db.lastError());
+    if (!ok && err) *err = m_db.lastError();
     return ok;
 }
 
-bool MachineStore::storeTelemetry(const QJsonObject &o, const QString &now) const
+bool MachineStore::storeTelemetry(const Json &o, const std::string &now) const
 {
-    const QString machine = o.value(u"machine").toString();
-    QJsonObject facts;
-    QStringList groups;
-    if (!machineRe().match(machine).hasMatch() || !validFacts(o.value(u"facts").toObject(), &facts)) return false;
-    if (!validGroups(o.value(u"host_groups").toArray(), &groups)) return false;
-    const QString label = o.value(u"label").toString(), hostname = o.value(u"hostname").toString();
+    const std::string &machine = o["machine"].asString(), &label = o["label"].asString(), &hostname = o["hostname"].asString();
+    Facts facts;
+    std::vector<std::string> groups;
+    if (!machineId(machine) || !validFacts(o["facts"], &facts) || !validGroups(o["host_groups"], &groups)) return false;
     if (!plainText(label, 60) || !plainText(hostname, 100)) return false;
-    const int interval = o.value(u"check_interval_minutes").toInt(kDefaultIntervalMinutes);
+    const auto interval = o["check_interval_minutes"].integer().value_or(kDefaultIntervalMinutes);
     if (interval < 1 || interval > 60 * 24 * 7) return false;
 
     if (!m_db.execute("INSERT INTO machine_telemetry(machine, received, platform, agent, host_groups, label, hostname, interval_min, facts) VALUES (?,?,?,?,?,?,?,?,?) "
                       "ON CONFLICT(machine) DO UPDATE SET received = excluded.received, platform = excluded.platform, agent = excluded.agent, host_groups = excluded.host_groups, "
                       "label = excluded.label, hostname = excluded.hostname, interval_min = excluded.interval_min, facts = excluded.facts",
-                      {QtDb::text(machine), QtDb::text(now), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
-                       QtDb::text(groups.join(u',')), QtDb::text(label), QtDb::text(hostname), QtDb::num(interval),
-                       QtDb::text(QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact)))}))
+                      {machine, now, left(o["platform"].asString(), 40), left(o["agent"].asString(), 40), Text::join(groups, ","), label, hostname,
+                       std::int64_t(interval), objectOf(facts).dump()}))
         return false;
-    for (auto it = facts.begin(); it != facts.end(); ++it) {
-        if (!it.value().isDouble()) continue;
-        m_db.execute("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)",
-                     {QtDb::text(machine), QtDb::text(it.key()), QtDb::text(now), it.value().toDouble()});
-        m_db.execute("DELETE FROM telemetry_history WHERE machine = ? AND metric = ? AND id NOT IN "
-                     "(SELECT id FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id DESC LIMIT ?)",
-                     {QtDb::text(machine), QtDb::text(it.key()), QtDb::text(machine), QtDb::text(it.key()), QtDb::num(kHistoryPerMetric)});
-    }
+    storeHistory(machine, facts, now);
     return true;
 }
 
-QList<MachineStore::Row> MachineStore::loadRows() const
+void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
 {
-    QMap<QString, Row> rows;
-    if (const auto t = m_db.query("SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry")) {
-        for (const updraft::db::Row &q : *t) {
-            Row &r = rows[QtDb::str(q, 0)];
-            r.id = QtDb::str(q, 0);
-            r.lastSeen = QtDb::str(q, 1);
-            r.platform = QtDb::str(q, 2);
-            r.agent = QtDb::str(q, 3);
-            if (!QtDb::str(q, 4).isEmpty()) r.groups = QtDb::str(q, 4).split(u',');
-            r.label = QtDb::str(q, 5);
-            r.hostname = QtDb::str(q, 6);
-            r.intervalMinutes = int(q.integer(7));
-            r.facts = QJsonDocument::fromJson(QtDb::str(q, 8).toUtf8()).object().toVariantMap();
-        }
+    for (const auto &[metric, v] : facts) {
+        if (!v.isNumber()) continue;
+        m_db.execute("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)", {machine, metric, now, v.asNumber()});
+        m_db.execute("DELETE FROM telemetry_history WHERE machine = ? AND metric = ? AND id NOT IN "
+                     "(SELECT id FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id DESC LIMIT ?)",
+                     {machine, metric, machine, metric, std::int64_t(kHistoryPerMetric)});
     }
-    if (const auto st = m_db.query("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state ORDER BY product")) {
-        for (const updraft::db::Row &s : *st) {
-            Row &r = rows[QtDb::str(s, 0)];
-            r.id = QtDb::str(s, 0);
-            if (QtDb::str(s, 1) > r.lastSeen) r.lastSeen = QtDb::str(s, 1);
-            if (r.platform.isEmpty()) r.platform = QtDb::str(s, 2);
-            if (r.agent.isEmpty()) r.agent = QtDb::str(s, 3);
-            if (r.groups.isEmpty() && !QtDb::str(s, 4).isEmpty()) r.groups = QtDb::str(s, 4).split(u',');
-            const QString p = QtDb::str(s, 5);
-            QJsonObject po{{"product", p}, {"installed", QtDb::str(s, 6)}, {"channel", QtDb::str(s, 7)}, {"install_mode", QtDb::str(s, 8)}};
-            if (!QtDb::str(s, 9).isEmpty()) po["ready"] = QtDb::str(s, 9);
-            if (!QtDb::str(s, 10).isEmpty()) po["delivery"] = QtDb::str(s, 10);
-            r.products.append(po);
-            r.facts.insert(QStringLiteral("product.%1.installed").arg(p), QtDb::str(s, 6));
-            r.facts.insert(QStringLiteral("product.%1.channel").arg(p), QtDb::str(s, 7));
-            if (!QtDb::str(s, 9).isEmpty()) r.facts.insert(QStringLiteral("product.%1.ready").arg(p), QtDb::str(s, 9));
-        }
+}
+
+void MachineStore::addTelemetry(std::map<std::string, Row> &rows) const
+{
+    const auto t = m_db.query("SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry");
+    for (const updraft::db::Row &q : t ? *t : updraft::db::Rows{}) {
+        Row &r = rows[q.text(0)];
+        r.id = q.text(0);
+        r.lastSeen = q.text(1);
+        r.platform = q.text(2);
+        r.agent = q.text(3);
+        if (!q.text(4).empty()) r.groups = Text::split(q.text(4), ',');
+        r.label = q.text(5);
+        r.hostname = q.text(6);
+        r.intervalMinutes = int(q.integer(7));
+        if (const auto f = Json::parse(q.text(8)))
+            for (const auto &[k, v] : f->object()) r.facts[k] = v;
     }
-    for (Row &r : rows) {
-        if (!r.agent.isEmpty()) r.facts.insert(QStringLiteral("agent.version"), r.agent);
-        if (!r.platform.isEmpty()) r.facts.insert(QStringLiteral("platform"), r.platform);
+}
+
+void MachineStore::addSnapshots(std::map<std::string, Row> &rows) const
+{
+    const auto st = m_db.query("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state ORDER BY product");
+    for (const updraft::db::Row &s : st ? *st : updraft::db::Rows{}) {
+        Row &r = rows[s.text(0)];
+        r.id = s.text(0);
+        if (s.text(1) > r.lastSeen) r.lastSeen = s.text(1);
+        if (r.platform.empty()) r.platform = s.text(2);
+        if (r.agent.empty()) r.agent = s.text(3);
+        if (r.groups.empty() && !s.text(4).empty()) r.groups = Text::split(s.text(4), ',');
+        const std::string p = s.text(5), ready = s.text(9), delivery = s.text(10);
+        Json po;
+        po.set("channel", s.text(7));
+        if (!delivery.empty()) po.set("delivery", delivery);
+        po.set("install_mode", s.text(8)).set("installed", s.text(6)).set("product", p);
+        if (!ready.empty()) po.set("ready", ready);
+        r.products.push(std::move(po));
+        r.facts["product." + p + ".installed"] = s.text(6);
+        r.facts["product." + p + ".channel"] = s.text(7);
+        if (!ready.empty()) r.facts["product." + p + ".ready"] = ready;
     }
-    return rows.values();
+}
+
+std::vector<MachineStore::Row> MachineStore::loadRows() const
+{
+    std::map<std::string, Row> rows;
+    addTelemetry(rows);
+    addSnapshots(rows);
+    std::vector<Row> out;
+    for (auto &[id, r] : rows) {
+        if (!r.agent.empty()) r.facts["agent.version"] = r.agent;
+        if (!r.platform.empty()) r.facts["platform"] = r.platform;
+        out.push_back(std::move(r));
+    }
+    return out;
 }
 
 std::vector<ComplianceRule> MachineStore::loadRules() const
@@ -151,45 +176,55 @@ std::vector<ComplianceRule> MachineStore::loadRules() const
     std::vector<ComplianceRule> out;
     if (const auto rows = m_db.query("SELECT json FROM rules ORDER BY position"))
         for (const updraft::db::Row &q : *rows)
-            if (const auto j = updraft::base::Json::parse(QtDb::str(q, 0).toStdString()))
+            if (const auto j = Json::parse(q.text(0)))
                 if (const auto r = RuleParser::fromJson(*j)) out.push_back(*r);
     return out;
 }
 
-QJsonObject MachineStore::toJson(const Row &r, const QDateTime &now, const std::vector<ComplianceRule> &rules, bool detail) const
+Json MachineStore::findingsJson(const std::vector<Finding> &findings, Json *counts)
 {
-    const Presence presence = PresenceClassifier::classify(updraft::base::Time::parseIso(r.lastSeen.toStdString()), updraft::QtTime::toStd(now), r.intervalMinutes);
-    const std::vector<Finding> findings = RuleEngine::evaluateAll(rules, factsOf(r), updraft::QtText::toStd(r.groups));
     int pass = 0, fail = 0, unknown = 0;
-    QJsonArray fa;
+    Json fa{Json::Array{}};
     for (const Finding &f : findings) {
-        if (f.verdict == Verdict::Pass) ++pass;
-        else if (f.verdict == Verdict::Fail) ++fail;
-        else if (f.verdict == Verdict::Unknown) ++unknown;
-        if (f.verdict != Verdict::NotApplicable) fa.append(QJsonObject{{"rule", QString::fromStdString(f.ruleId)}, {"verdict", QString::fromStdString(RuleEngine::verdictLabel(f.verdict))}, {"evidence", QString::fromStdString(f.evidence)}});
+        pass += f.verdict == Verdict::Pass;
+        fail += f.verdict == Verdict::Fail;
+        unknown += f.verdict == Verdict::Unknown;
+        if (f.verdict == Verdict::NotApplicable) continue;
+        Json o;
+        o.set("evidence", f.evidence).set("rule", f.ruleId).set("verdict", RuleEngine::verdictLabel(f.verdict));
+        fa.push(std::move(o));
     }
-    const double rate = RuleEngine::passRate(findings);
-    QJsonObject o{{"id", r.id}, {"platform", r.platform}, {"agent", r.agent}, {"last_seen", r.lastSeen}, {"interval_minutes", r.intervalMinutes},
-                  {"presence", QString::fromStdString(PresenceClassifier::label(presence))}, {"products", r.products},
-                  {"host_groups", QJsonArray::fromStringList(r.groups)},
-                  {"compliance", QJsonObject{{"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"rate", rate}}}};
-    if (!r.label.isEmpty()) o["label"] = r.label;
-    if (!r.hostname.isEmpty()) o["hostname"] = r.hostname;
-    if (!detail) return o;
-    o["facts"] = QJsonObject::fromVariantMap(r.facts);
-    o["findings"] = fa;
+    counts->set("fail", fail).set("pass", pass).set("rate", RuleEngine::passRate(findings)).set("unknown", unknown);
+    return fa;
+}
+
+Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<ComplianceRule> &rules, bool detail)
+{
+    const Presence presence = PresenceClassifier::classify(Time::parseIso(r.lastSeen), now, r.intervalMinutes);
+    Json counts;
+    const Json findings = findingsJson(RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), &counts);
+    Json o;
+    o.set("agent", r.agent).set("compliance", counts);
+    if (detail) o.set("facts", objectOf(r.facts)).set("findings", findings);
+    o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
+    if (!r.hostname.empty()) o.set("hostname", r.hostname);
+    o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
+    if (!r.label.empty()) o.set("label", r.label);
+    o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);
     return o;
 }
 
-QJsonObject MachineStore::machines(const QDateTime &now) const
+Json MachineStore::machines(TimePoint now) const
 {
     const auto rules = loadRules();
-    QJsonArray out;
-    for (const Row &r : loadRows()) out.append(toJson(r, now, rules, false));
-    return {{"machines", out}};
+    Json out{Json::Array{}};
+    for (const Row &r : loadRows()) out.push(toJson(r, now, rules, false));
+    Json result;
+    result.set("machines", std::move(out));
+    return result;
 }
 
-QJsonObject MachineStore::machine(const QString &id, const QDateTime &now) const
+Json MachineStore::machine(const std::string &id, TimePoint now) const
 {
     const auto rules = loadRules();
     for (const Row &r : loadRows())
@@ -197,59 +232,70 @@ QJsonObject MachineStore::machine(const QString &id, const QDateTime &now) const
     return {};
 }
 
-QJsonObject MachineStore::history(const QString &id, const QString &metric) const
+Json MachineStore::history(const std::string &id, const std::string &metric) const
 {
-    QJsonArray points;
-    if (const auto rows = m_db.query("SELECT ts, value FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id", {QtDb::text(id), QtDb::text(metric)}))
-        for (const updraft::db::Row &q : *rows) points.append(QJsonObject{{"ts", QtDb::str(q, 0)}, {"value", q.real(1)}});
-    return {{"metric", metric}, {"points", points}};
+    Json points{Json::Array{}};
+    if (const auto rows = m_db.query("SELECT ts, value FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id", {id, metric}))
+        for (const updraft::db::Row &q : *rows) {
+            Json p;
+            points.push(std::move(p.set("ts", q.text(0)).set("value", q.real(1))));
+        }
+    Json result;
+    result.set("metric", metric).set("points", std::move(points));
+    return result;
 }
 
-QJsonObject MachineStore::rules() const
+Json MachineStore::rules() const
 {
-    QJsonArray out;
-    for (const ComplianceRule &r : loadRules()) out.append(updraft::QtJson::toQt(RuleParser::toJson(r)));
-    return {{"rules", out}};
+    Json out{Json::Array{}};
+    for (const ComplianceRule &r : loadRules()) out.push(RuleParser::toJson(r));
+    Json result;
+    result.set("rules", std::move(out));
+    return result;
 }
 
-bool MachineStore::setRules(const QJsonArray &rules, QString *why) const
+bool MachineStore::setRules(const Json &rules, std::string *why) const
 {
-    if (rules.size() > kMaxRules) { if (why) *why = QStringLiteral("at most %1 rules").arg(kMaxRules); return false; }
+    if (rules.size() > std::size_t(kMaxRules)) { if (why) *why = "at most " + std::to_string(kMaxRules) + " rules"; return false; }
     std::vector<ComplianceRule> parsed;
     std::set<std::string> seen;
-    for (const QJsonValue &v : rules) {
+    for (const Json &v : rules.array()) {
         std::string reason;
-        const auto r = RuleParser::fromJson(updraft::QtJson::fromQt(v), &reason);
-        if (!r || seen.count(r->id)) { if (why) *why = r ? QStringLiteral("duplicate rule id %1").arg(QString::fromStdString(r->id)) : QString::fromStdString(reason); return false; }
+        const auto r = RuleParser::fromJson(v, &reason);
+        if (!r || seen.count(r->id)) { if (why) *why = r ? "duplicate rule id " + r->id : reason; return false; }
         seen.insert(r->id);
         parsed.push_back(*r);
     }
     updraft::db::Transaction tx(m_db);
     if (!tx.started() || !m_db.execute("DELETE FROM rules")) return false;
-    int pos = 0;
+    std::int64_t pos = 0;
     for (const ComplianceRule &r : parsed)
-        if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)",
-                          {QtDb::text(QString::fromStdString(r.id)), QtDb::num(pos++), QtDb::text(QString::fromStdString(RuleParser::toJson(r).dump()))}))
-            return false;
+        if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)", {r.id, pos++, RuleParser::toJson(r).dump()})) return false;
     return tx.commit();
 }
 
-QJsonObject MachineStore::compliance(const QDateTime &now) const
+Json MachineStore::compliance() const
 {
-    Q_UNUSED(now)
     const auto rules = loadRules();
     const auto rows = loadRows();
-    QJsonArray out;
+    Json out{Json::Array{}};
     for (const ComplianceRule &rule : rules) {
         int pass = 0, fail = 0, unknown = 0;
-        QJsonArray failing;
+        Json failing{Json::Array{}};
         for (const Row &r : rows) {
-            const Finding f = RuleEngine::evaluate(rule, factsOf(r), updraft::QtText::toStd(r.groups));
-            if (f.verdict == Verdict::Pass) ++pass;
-            else if (f.verdict == Verdict::Unknown) ++unknown;
-            else if (f.verdict == Verdict::Fail) { ++fail; failing.append(QJsonObject{{"machine", r.id}, {"label", r.label}, {"evidence", QString::fromStdString(f.evidence)}}); }
+            const Finding f = RuleEngine::evaluate(rule, objectOf(r.facts), r.groups);
+            pass += f.verdict == Verdict::Pass;
+            unknown += f.verdict == Verdict::Unknown;
+            if (f.verdict != Verdict::Fail) continue;
+            ++fail;
+            Json m;
+            failing.push(std::move(m.set("evidence", f.evidence).set("label", r.label).set("machine", r.id)));
         }
-        out.append(QJsonObject{{"id", QString::fromStdString(rule.id)}, {"title", QString::fromStdString(rule.title)}, {"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"failing", failing}});
+        Json o;
+        o.set("fail", fail).set("failing", std::move(failing)).set("id", rule.id).set("pass", pass).set("title", rule.title).set("unknown", unknown);
+        out.push(std::move(o));
     }
-    return {{"rules", out}, {"machines", rows.size()}};
+    Json result;
+    result.set("machines", std::int64_t(rows.size())).set("rules", std::move(out));
+    return result;
 }

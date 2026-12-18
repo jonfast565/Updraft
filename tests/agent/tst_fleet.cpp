@@ -4,6 +4,8 @@
 #include "updraft/base/Time.h"
 #include "updraft/core/QtText.h"
 #include "CommandQueue.h"
+#include "MachineStore.h"
+#include "updraft/core/QtJson.h"
 #include "FleetServer.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
@@ -167,6 +169,38 @@ private slots:
         QCOMPARE(q.deliverable("00112233aabbccdd", {}, 0, now).size(), std::size_t(1));
         QCOMPARE(q.deliverable("00112233aabbccdd", {}, 0, c.expires).size(), std::size_t(0));
         QCOMPARE(q.deliverable("ffffffffffffffff", {"lab"}, 0, now).size(), std::size_t(1));
+    }
+
+    // The std machine store writes the telemetry row the Qt one did (facts sorted, compact) and keeps its limits.
+    void machineStoreRowsKeepTheirFormat()
+    {
+        std::string err;
+        const auto db = updraft::db::Database::open("sqlite://:memory:", &err);
+        QVERIFY2(db, err.c_str());
+        QVERIFY(db->execute("CREATE TABLE machine_state (machine TEXT, product TEXT, received TEXT, platform TEXT, agent TEXT, host_groups TEXT, "
+                            "installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT)"));
+        MachineStore m(*db);
+        QVERIFY(m.createTables(&err));
+        const QJsonObject facts{{"z.n", 86400}, {"disk.free_gb", 41.5}, {"os.version", "macOS 27.2"}, {"ok", true}};
+        const QJsonObject entry{{"type", "telemetry"}, {"machine", "00112233aabbccdd"}, {"platform", QString(45, u'p')}, {"agent", "1.2.0"},
+                                {"host_groups", QJsonArray{"lab", "eu"}}, {"label", "Desk"}, {"facts", facts}};
+        QVERIFY(m.storeTelemetry(updraft::QtJson::fromQt(entry), "2026-03-29T01:30:00Z"));
+        const auto row = db->queryRow("SELECT platform, host_groups, facts FROM machine_telemetry");
+        QCOMPARE(row->text(0), std::string(40, 'p'));
+        QCOMPARE(row->text(1), std::string("lab,eu"));
+        QCOMPARE(QByteArray::fromStdString(row->text(2)), QJsonDocument(facts).toJson(QJsonDocument::Compact));
+        QCOMPARE(db->scalar("SELECT COUNT(*) FROM telemetry_history").value(), updraft::db::Value(std::int64_t(2)));   // the numbers only
+
+        QJsonObject bad = entry;
+        bad["facts"] = QJsonObject{{"bad key", 1}};
+        QVERIFY(!m.storeTelemetry(updraft::QtJson::fromQt(bad), "2026-03-29T01:30:00Z"));
+        bad["facts"] = QJsonObject{};
+        bad["label"] = "two\nlines";
+        QVERIFY(!m.storeTelemetry(updraft::QtJson::fromQt(bad), "2026-03-29T01:30:00Z"));
+        const auto one = m.machine("00112233aabbccdd", updraft::base::Time::parseIso("2026-03-29T01:31:00Z").value());
+        QCOMPARE(one["label"].asString(), std::string("Desk"));
+        QCOMPARE(one["facts"]["agent.version"].asString(), std::string("1.2.0"));
+        QVERIFY(m.machine("ffffffffffffffff", updraft::base::Time::now()).isNull());
     }
 
     void policyTargetFloor()
