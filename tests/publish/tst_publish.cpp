@@ -2,11 +2,14 @@
 // the real updraftctl binary against the fake GitHub: keygen -> release create -> policy promote (staged) -> agent
 // installs -> rollout 100 -> recall -> agent rolls back. Everything the agent consumes was produced by the CLI.
 #include "../agent/AgentFixture.h"
+#include "../support/FakeGitHub.h"
+#include "HttpSync.h"
 #include "updraft/core/QtText.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
 
+#include <QCryptographicHash>
 #include <QEventLoop>
 #include <QFile>
 #include <QProcess>
@@ -109,6 +112,41 @@ private slots:
         // no product/version for an installer-only release
         r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--external", dir.filePath("a.json"), "--out-dir", dir.filePath("out3")}, env);
         QVERIFY(r.code != 0);
+    }
+
+    // updraftctl's blocking HTTP (measuring vendor downloads): follows a redirect to another host, drops the token on
+    // the way, streams the body, and refuses a loop.
+    void httpSyncFollowsRedirectsSafely()
+    {
+        updraft::test::FakeGitHub gh;
+        QVERIFY(gh.start());
+        const QByteArray data(300000, 'v');
+        const qint64 id = gh.addAsset("acme", "tool", "v1", "setup.exe", data);
+        gh.rawResponses["/vendor"] = "HTTP/1.1 302 Found\r\nLocation: " + gh.altBaseUrl().toEncoded() + "/dl/" + QByteArray::number(id)
+                                     + "\r\nContent-Length: 0\r\n\r\n";
+        gh.rawResponses["/loop"] = "HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n";
+
+        updraft::io::HttpRequest req;
+        req.url = (gh.baseUrl().toString() + "/vendor").toStdString();
+        req.setHeader("Authorization", "Bearer secret");
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        qint64 size = 0;
+        HttpSync::Options o;
+        o.followRedirects = true;
+        o.onChunk = [&](std::string_view b) { size += qint64(b.size()); hash.addData(QByteArrayView(b.data(), qsizetype(b.size()))); return true; };
+        const HttpSync::Reply r = HttpSync::run(req, o);
+        QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+        QCOMPARE(r.status, 200);
+        QCOMPARE(size, qint64(data.size()));
+        QCOMPARE(hash.result(), QCryptographicHash::hash(data, QCryptographicHash::Sha256));
+        const auto dl = gh.requestsMatching("/dl/");
+        QCOMPARE(dl.size(), 1);
+        QVERIFY2(!dl[0].headers.contains("authorization"), "token followed the redirect to another origin");
+
+        req.url = (gh.baseUrl().toString() + "/loop").toStdString();
+        QVERIFY(HttpSync::run(req, o).error.contains("too many redirects"));
+        // without followRedirects the 302 itself is the answer
+        QCOMPARE(HttpSync::run(req).status, 302);
     }
 
     void promoteRolloutRecallSemantics()

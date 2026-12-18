@@ -112,7 +112,8 @@ target_include_directories(tst_linux_packaging PRIVATE ${CMAKE_SOURCE_DIR}/apps/
 target_compile_definitions(tst_linux_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_linux_packaging updraftctl)
 
-updraft_add_test(tst_publish SOURCES publish/tst_publish.cpp LIBS Updraft::publish Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
+updraft_add_test(tst_publish SOURCES publish/tst_publish.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/HttpSync.cpp LIBS Updraft::publish Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_qt updraft_testsupport)
+target_include_directories(tst_publish PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraftctl)
 target_compile_definitions(tst_publish PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_publish updraftctl)
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup)

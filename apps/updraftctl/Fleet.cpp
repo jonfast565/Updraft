@@ -1,4 +1,5 @@
 #include "Fleet.h"
+#include "HttpSync.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtText.h"
@@ -12,11 +13,8 @@
 #include "updraft/publish/SigningKey.h"
 
 #include <QCommandLineParser>
-#include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QTextStream>
 #include <QUrlQuery>
 
@@ -28,26 +26,27 @@ QTextStream &err() { static QTextStream s(stderr); return s; }
 
 namespace {
 // One admin API call; nullopt (and *error) when it can't be made or the server says no.
-std::optional<QJsonObject> adminCall(const QString &server, const QString &token, const QByteArray &method, const QString &path, const QByteArray &body, QString *error)
+std::optional<QJsonObject> adminCall(const QString &server, const QString &token, const QByteArray &method, const QString &path, const QByteArray &body,
+                                     QString *error, const QUrlQuery &query = {})
 {
     QUrl url(server);
     if (!url.isValid() || (url.scheme() != u"https" && url.scheme() != u"http")) { *error = QStringLiteral("--server must be an http(s) URL"); return std::nullopt; }
     url.setPath((url.path().endsWith(u'/') ? url.path().chopped(1) : url.path()) + path);
-    QNetworkAccessManager nam;
-    QNetworkRequest req(url);
-    req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
-    req.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    req.setTransferTimeout(30000);
-    QNetworkReply *reply = nam.sendCustomRequest(req, method, body);
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-    reply->deleteLater();
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
-    if (status == 401) { *error = QStringLiteral("the fleet server refused the token (--token)"); return std::nullopt; }
-    if (status != 200) { *error = status ? QStringLiteral("fleet server: HTTP %1 %2").arg(status).arg(o.value(u"message").toString()) : reply->errorString(); return std::nullopt; }
+    if (!query.isEmpty()) url.setQuery(query);
+    updraft::io::HttpRequest req;
+    req.method = method.toStdString();
+    req.url = url.toEncoded().toStdString();
+    req.body = body.toStdString();
+    req.setHeader("Authorization", "Bearer " + token.toStdString());   // redirects are not followed: the token stays here
+    if (!body.isEmpty()) req.setHeader("Content-Type", "application/json");
+    req.timeoutMs = 30000;
+    const HttpSync::Reply r = HttpSync::run(std::move(req));
+    const QJsonObject o = QJsonDocument::fromJson(r.body).object();
+    if (r.status == 401) { *error = QStringLiteral("the fleet server refused the token (--token)"); return std::nullopt; }
+    if (r.status != 200 || !r.error.isEmpty()) {
+        *error = r.status && r.error.isEmpty() ? QStringLiteral("fleet server: HTTP %1 %2").arg(r.status).arg(o.value(u"message").toString()) : r.error;
+        return std::nullopt;
+    }
     return o;
 }
 
@@ -124,29 +123,11 @@ int cmdPush(const QCommandLineParser &p)
 std::optional<QJsonObject> fetchFleetSummary(const QString &server, const QString &token, const QString &product, const QString &channel,
                                              int staleDays, QString *error)
 {
-    QUrl url(server);
-    if (!url.isValid() || (url.scheme() != u"https" && url.scheme() != u"http")) { *error = QStringLiteral("--server must be an http(s) URL"); return std::nullopt; }
-    url.setPath(url.path().endsWith(u'/') ? url.path() + QStringLiteral("admin/fleet") : url.path() + QStringLiteral("/admin/fleet"));
     QUrlQuery q;
     if (!product.isEmpty()) q.addQueryItem(QStringLiteral("product"), product);
     if (!channel.isEmpty()) q.addQueryItem(QStringLiteral("channel"), channel);
     q.addQueryItem(QStringLiteral("stale_days"), QString::number(staleDays));
-    url.setQuery(q);
-    QNetworkAccessManager nam;
-    QNetworkRequest req(url);
-    req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    req.setTransferTimeout(30000);
-    QNetworkReply *reply = nam.get(req);
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-    reply->deleteLater();
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
-    if (status == 401) { *error = QStringLiteral("the fleet server refused the token (--token)"); return std::nullopt; }
-    if (status != 200) { *error = status ? QStringLiteral("fleet server: HTTP %1 %2").arg(status).arg(o.value(u"message").toString()) : reply->errorString(); return std::nullopt; }
-    return o;
+    return adminCall(server, token, "GET", QStringLiteral("/admin/fleet"), {}, error, q);
 }
 
 QString newestVersionLine(const QJsonObject &product, double maxRate, bool *above)

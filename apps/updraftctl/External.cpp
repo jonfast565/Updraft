@@ -1,17 +1,15 @@
 #include "External.h"
+#include "HttpSync.h"
 #include "updraft/core/QtJson.h"
 
 #include <QCommandLineParser>
 #include <QCryptographicHash>
 #include <QDir>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QSaveFile>
 #include <QTextStream>
 
@@ -49,31 +47,30 @@ struct Measured { QString sha256; qint64 size = 0; };
 // One pass over a download: size and hash, nothing kept on disk.
 std::optional<Measured> measureUrl(const QUrl &url, QString *why)
 {
-    QNetworkAccessManager nam;
-    QNetworkRequest req(url);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = nam.get(req);
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    qint64 size = 0;
-    QEventLoop loop;
+    qint64 size = 0, total = -1;
     bool tooBig = false;
-    QObject::connect(reply, &QNetworkReply::readyRead, &loop, [&] {
-        const QByteArray b = reply->readAll();
-        size += b.size();
-        hash.addData(b);
-        if (size > kMaxDownload) { tooBig = true; reply->abort(); }
-    });
-    QObject::connect(reply, &QNetworkReply::downloadProgress, &loop, [](qint64 done, qint64 total) {
-        err() << "\r  " << (done >> 20) << " MiB" << (total > 0 ? QStringLiteral(" of %1 MiB").arg(total >> 20) : QString()) << "   " << Qt::flush;
-    });
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
+    io::HttpRequest req;
+    req.url = url.toEncoded().toStdString();
+    HttpSync::Options o;
+    o.followRedirects = true;   // vendor links usually redirect to a CDN; never to plain http
+    o.onHead = [&](const io::HttpResponse &r) {
+        bool ok = false;
+        const qint64 n = QByteArray::fromStdString(r.header("Content-Length")).trimmed().toLongLong(&ok);
+        total = ok ? n : -1;
+    };
+    o.onChunk = [&](std::string_view b) {
+        size += qint64(b.size());
+        hash.addData(QByteArrayView(b.data(), qsizetype(b.size())));
+        err() << "\r  " << (size >> 20) << " MiB" << (total > 0 ? QStringLiteral(" of %1 MiB").arg(total >> 20) : QString()) << "   " << Qt::flush;
+        tooBig = size > kMaxDownload;
+        return !tooBig;
+    };
+    const HttpSync::Reply r = HttpSync::run(std::move(req), o);
     err() << "\n";
-    const bool ok = reply->error() == QNetworkReply::NoError;
-    if (tooBig) *why = QStringLiteral("the download is larger than 8 GiB");
-    else if (!ok) *why = reply->errorString();
-    reply->deleteLater();
-    if (!ok) return std::nullopt;
+    if (tooBig) { *why = QStringLiteral("the download is larger than 8 GiB"); return std::nullopt; }
+    if (!r.error.isEmpty()) { *why = r.error; return std::nullopt; }
+    if (r.status != 200) { *why = QStringLiteral("HTTP %1").arg(r.status); return std::nullopt; }
     return Measured{QString::fromLatin1(hash.result().toHex()), size};
 }
 
