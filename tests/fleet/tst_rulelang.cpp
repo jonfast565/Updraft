@@ -1,6 +1,7 @@
 // The rule language: strict parsing with positions, the type/operator matrix from the schema, printing that round-trips,
 // evaluation of and/or/not with Unknown, and the generated reference doc staying in step with the schema.
 #include "updraft/fleet/RuleCompletion.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/RuleSchema.h"
@@ -13,11 +14,22 @@
 
 using namespace updraft::fleet;
 
+// Qt-side helpers for the std rule API.
+[[maybe_unused]] static updraft::base::Json F(const QVariantMap &m) { return updraft::QtJson::fromQt(QJsonObject::fromVariantMap(m)); }
+[[maybe_unused]] static std::optional<updraft::fleet::ComplianceRule> fromQ(const QJsonObject &o, QString *why = nullptr)
+{
+    std::string w;
+    auto r = updraft::fleet::RuleParser::fromJson(updraft::QtJson::fromQt(o), &w);
+    if (why) *why = QString::fromStdString(w);
+    return r;
+}
+[[maybe_unused]] static QJsonObject toQ(const updraft::fleet::ComplianceRule &r) { return updraft::QtJson::toQt(updraft::fleet::RuleParser::toJson(r)).toObject(); }
+
 namespace {
 QJsonObject json(const QString &text)
 {
     const auto r = RuleLanguage::parse(text);
-    return r.rules.size() == 1 ? RuleParser::toJson(r.rules.first()) : QJsonObject{{"error", r.errors.isEmpty() ? QString("not one rule") : r.errors.first().message}};
+    return r.rules.size() == 1 ? toQ(r.rules.first()) : QJsonObject{{"error", r.errors.isEmpty() ? QString("not one rule") : r.errors.first().message}};
 }
 Diagnostic firstError(const QString &text)
 {
@@ -170,17 +182,17 @@ private slots:
             QCOMPARE(printed.trimmed(), t);                                        // canonical text prints as itself
             const auto again = RuleLanguage::parse(printed);
             QVERIFY(again.ok());
-            QCOMPARE(RuleParser::toJson(again.rules.first()), RuleParser::toJson(first.rules.first()));
+            QCOMPARE(toQ(again.rules.first()), toQ(first.rules.first()));
         }
         // JSON -> text -> JSON for a rule the form made
         QString why;
-        const auto form = RuleParser::fromJson({{"id", "f"}, {"title", "F"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}, &why);
+        const auto form = fromQ({{"id", "f"}, {"title", "F"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}, &why);
         QVERIFY2(form, qPrintable(why));
         const auto back = RuleLanguage::parse(*RuleLanguage::printRule(*form));
         QVERIFY(back.ok());
-        QCOMPARE(RuleParser::toJson(back.rules.first()).value("value").toDouble(), 10.0);
+        QCOMPARE(toQ(back.rules.first()).value("value").toDouble(), 10.0);
         // a rule about a fact the language has no name for stays JSON-only
-        const auto odd = RuleParser::fromJson({{"id", "o"}, {"title", "O"}, {"fact", "custom.thing"}, {"op", "eq"}, {"value", "x"}});
+        const auto odd = fromQ({{"id", "o"}, {"title", "O"}, {"fact", "custom.thing"}, {"op", "eq"}, {"value", "x"}});
         QVERIFY(odd);
         QVERIFY(!RuleLanguage::printRule(*odd));
         QStringList skipped;
@@ -211,7 +223,7 @@ private slots:
             const auto again = RuleLanguage::parse(RuleLanguage::print(r.rules));
             QVERIFY2(again.ok(), qPrintable(t));
             QCOMPARE(again.rules.size(), r.rules.size());
-            for (int j = 0; j < r.rules.size(); ++j) QCOMPARE(RuleParser::toJson(again.rules[j]), RuleParser::toJson(r.rules[j]));
+            for (int j = 0; j < r.rules.size(); ++j) QCOMPARE(toQ(again.rules[j]), toQ(r.rules[j]));
         }
         QVERIFY(accepted > 20);   // the mutations do reach valid text, so the round-trip check ran
     }
@@ -220,7 +232,7 @@ private slots:
     {
         const auto rule = [](const QString &text) { const auto r = RuleLanguage::parse(text); Q_ASSERT(r.ok()); return r.rules.first(); };
         const QVariantMap facts{{"disk.free_gb", 3.0}, {"agent.version", "1.4.0"}, {"os.version", "macOS 27.2"}};
-        const auto verdict = [&](const QString &text) { return RuleEngine::evaluate(rule(text), facts, {}).verdict; };
+        const auto verdict = [&](const QString &text) { return RuleEngine::evaluate(rule(text), F(facts), {}).verdict; };
         QCOMPARE(verdict("rule r: disk.free >= 10 GB"), Verdict::Fail);
         QCOMPARE(verdict("rule r: disk.free >= 1 GB and agent.version >= 1.4.0"), Verdict::Pass);
         QCOMPARE(verdict("rule r: disk.free >= 10 GB or agent.version >= 1.4.0"), Verdict::Pass);
@@ -236,22 +248,22 @@ private slots:
         QCOMPARE(verdict("rule r: os.kernel == \"x\" or disk.free >= 10 GB"), Verdict::Unknown);
         QCOMPARE(verdict("rule r: not os.kernel == \"x\""), Verdict::Unknown);
         QCOMPARE(verdict("rule r: os.kernel missing"), Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(rule("rule r for group \"lab\": disk.free >= 1 GB"), facts, {"office"}).verdict, Verdict::NotApplicable);
-        const Finding f = RuleEngine::evaluate(rule("rule r: disk.free >= 10 GB and agent.version >= 9.0.0"), facts, {});
-        QVERIFY(f.evidence.contains("disk.free_gb = 3") && f.evidence.contains("agent.version = 1.4.0"));
+        QCOMPARE(RuleEngine::evaluate(rule("rule r for group \"lab\": disk.free >= 1 GB"), F(facts), {"office"}).verdict, Verdict::NotApplicable);
+        const Finding f = RuleEngine::evaluate(rule("rule r: disk.free >= 10 GB and agent.version >= 9.0.0"), F(facts), {});
+        QVERIFY(QString::fromStdString(f.evidence).contains("disk.free_gb = 3") && QString::fromStdString(f.evidence).contains("agent.version = 1.4.0"));
     }
 
     void jsonFormValidatesTrees()
     {
         const QJsonObject leaf{{"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}};
-        QVERIFY(RuleParser::fromJson({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}}}}));
-        QVERIFY(!RuleParser::fromJson({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf}}}}}));                     // one-armed
-        QVERIFY(!RuleParser::fromJson({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}, {"any", QJsonArray{leaf, leaf}}}}}));
-        QVERIFY(!RuleParser::fromJson({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"fact", "x y"}, {"op", "eq"}, {"value", 1}}}}));      // leaf checked too
-        QVERIFY(!RuleParser::fromJson({{"id", "t"}, {"title", "T"}, {"fact", "os.version"}, {"op", "contains"}, {"value", ""}}));
+        QVERIFY(fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}}}}));
+        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf}}}}}));                     // one-armed
+        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}, {"any", QJsonArray{leaf, leaf}}}}}));
+        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"fact", "x y"}, {"op", "eq"}, {"value", 1}}}}));      // leaf checked too
+        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"fact", "os.version"}, {"op", "contains"}, {"value", ""}}));
         QJsonObject deep = leaf;
         for (int i = 0; i < 12; ++i) deep = QJsonObject{{"not", deep}};
-        QVERIFY(!RuleParser::fromJson({{"id", "t"}, {"title", "T"}, {"expr", deep}}));
+        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", deep}}));
     }
 
     void completionFollowsTheGrammarAndTheFieldType()

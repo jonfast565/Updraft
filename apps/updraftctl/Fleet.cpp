@@ -183,7 +183,7 @@ int cmdRules(const QStringList &args)
     if (!r.ok()) { err() << r.errors.size() << " error(s); nothing was accepted\n"; return kFail; }
     if (p.isSet("json")) {
         QJsonArray rules;
-        for (const ComplianceRule &rule : r.rules) rules.append(RuleParser::toJson(rule));
+        for (const ComplianceRule &rule : r.rules) rules.append(updraft::QtJson::toQt(RuleParser::toJson(rule)));
         out() << QJsonDocument(QJsonObject{{"rules", rules}}).toJson();
     } else out() << r.rules.size() << " rule(s) OK\n";
     return kOk;

@@ -1,9 +1,10 @@
 #pragma once
 #include "updraft/fleet/Export.h"
-#include <QJsonObject>
-#include <QString>
-#include <QVariant>
+#include "updraft/base/Json.h"
+
 #include <optional>
+#include <string>
+#include <string_view>
 
 namespace updraft::fleet {
 
@@ -11,9 +12,9 @@ enum class RuleOp { Eq, Ne, Lt, Le, Gt, Ge, VersionGe, VersionLt, Present, Absen
 
 // One test of one fact: "fact <op> value".
 struct Condition {
-    QString fact;        // fact key, e.g. "agent.version", "product.acme.installed"
+    std::string fact;    // fact key, e.g. "agent.version", "product.acme.installed"
     RuleOp op = RuleOp::Eq;
-    QVariant value;      // string, number or bool; unused for Present/Absent
+    base::Json value;    // string, number or bool; null for Present/Absent
 };
 
 // A condition (fact/op/value), or when `expr` is set a tree of them, optionally limited to machines in a host group
@@ -21,23 +22,27 @@ struct Condition {
 struct UPDRAFT_FLEET_EXPORT ComplianceRule : Condition {
     static constexpr int kMaxDepth = 8;
     static constexpr int kMaxLeaves = 32;
-    QString id;          // [a-z0-9._-]{1,40}
-    QString title;       // shown in the console, at most 120 characters
-    QString hostGroup;   // scope; empty = all machines
-    QJsonObject expr;    // empty = the single condition above
+    std::string id;          // [a-z0-9._-]{1,40}
+    std::string title;       // shown in the console, at most 120 characters
+    std::string hostGroup;   // scope; empty = all machines
+    base::Json expr;         // null = the single condition above
+
+    bool hasExpr() const { return expr.isObject(); }
 };
 
 // Rules come from an admin-edited JSON document, so parsing validates every field and rejects the whole rule on any
 // problem (with a reason) instead of guessing.
 class UPDRAFT_FLEET_EXPORT RuleParser {
 public:
-    static std::optional<Condition> conditionFromJson(const QJsonObject &o, QString *why = nullptr);
-    static QJsonObject conditionToJson(const Condition &c);
-    static bool validExpr(const QJsonObject &node, int depth, int *leaves, QString *why);
-    static std::optional<ComplianceRule> fromJson(const QJsonObject &o, QString *why = nullptr);
-    static QJsonObject toJson(const ComplianceRule &r);
-    static QString opName(RuleOp op);
-    static std::optional<RuleOp> opFromName(const QString &name);
+    static std::optional<Condition> conditionFromJson(const base::Json &o, std::string *why = nullptr);
+    static base::Json conditionToJson(const Condition &c);
+    static bool validExpr(const base::Json &node, int depth, int *leaves, std::string *why);
+    static std::optional<ComplianceRule> fromJson(const base::Json &o, std::string *why = nullptr);
+    static base::Json toJson(const ComplianceRule &r);
+    static std::string opName(RuleOp op);
+    static std::optional<RuleOp> opFromName(std::string_view name);
+    // A rule value or fact as text: strings as they are, numbers in their shortest form, true/false, "" for anything else.
+    static std::string valueText(const base::Json &v);
 };
 
 } // namespace updraft::fleet

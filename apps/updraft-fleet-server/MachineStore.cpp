@@ -1,4 +1,7 @@
 #include "MachineStore.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtText.h"
+#include <set>
 #include "updraft/core/QtTime.h"
 
 #include "updraft/db/QtDb.h"
@@ -54,6 +57,8 @@ struct MachineStore::Row {
     QVariantMap facts;                       // reported facts plus the ones derived from the snapshot
     QJsonArray products;                     // [{product, installed, channel, mode, ready?}]
 };
+
+updraft::base::Json MachineStore::factsOf(const Row &r) { return updraft::QtJson::fromQt(QJsonObject::fromVariantMap(r.facts)); }
 
 bool MachineStore::createTables(QString *err) const
 {
@@ -141,26 +146,27 @@ QList<MachineStore::Row> MachineStore::loadRows() const
     return rows.values();
 }
 
-QList<ComplianceRule> MachineStore::loadRules() const
+std::vector<ComplianceRule> MachineStore::loadRules() const
 {
-    QList<ComplianceRule> out;
+    std::vector<ComplianceRule> out;
     if (const auto rows = m_db.query("SELECT json FROM rules ORDER BY position"))
         for (const updraft::db::Row &q : *rows)
-            if (const auto r = RuleParser::fromJson(QJsonDocument::fromJson(QtDb::str(q, 0).toUtf8()).object())) out << *r;
+            if (const auto j = updraft::base::Json::parse(QtDb::str(q, 0).toStdString()))
+                if (const auto r = RuleParser::fromJson(*j)) out.push_back(*r);
     return out;
 }
 
-QJsonObject MachineStore::toJson(const Row &r, const QDateTime &now, const QList<ComplianceRule> &rules, bool detail) const
+QJsonObject MachineStore::toJson(const Row &r, const QDateTime &now, const std::vector<ComplianceRule> &rules, bool detail) const
 {
     const Presence presence = PresenceClassifier::classify(updraft::base::Time::parseIso(r.lastSeen.toStdString()), updraft::QtTime::toStd(now), r.intervalMinutes);
-    const QList<Finding> findings = RuleEngine::evaluateAll(rules, r.facts, r.groups);
+    const std::vector<Finding> findings = RuleEngine::evaluateAll(rules, factsOf(r), updraft::QtText::toStd(r.groups));
     int pass = 0, fail = 0, unknown = 0;
     QJsonArray fa;
     for (const Finding &f : findings) {
         if (f.verdict == Verdict::Pass) ++pass;
         else if (f.verdict == Verdict::Fail) ++fail;
         else if (f.verdict == Verdict::Unknown) ++unknown;
-        if (f.verdict != Verdict::NotApplicable) fa.append(QJsonObject{{"rule", f.ruleId}, {"verdict", RuleEngine::verdictLabel(f.verdict)}, {"evidence", f.evidence}});
+        if (f.verdict != Verdict::NotApplicable) fa.append(QJsonObject{{"rule", QString::fromStdString(f.ruleId)}, {"verdict", QString::fromStdString(RuleEngine::verdictLabel(f.verdict))}, {"evidence", QString::fromStdString(f.evidence)}});
     }
     const double rate = RuleEngine::passRate(findings);
     QJsonObject o{{"id", r.id}, {"platform", r.platform}, {"agent", r.agent}, {"last_seen", r.lastSeen}, {"interval_minutes", r.intervalMinutes},
@@ -202,28 +208,28 @@ QJsonObject MachineStore::history(const QString &id, const QString &metric) cons
 QJsonObject MachineStore::rules() const
 {
     QJsonArray out;
-    for (const ComplianceRule &r : loadRules()) out.append(RuleParser::toJson(r));
+    for (const ComplianceRule &r : loadRules()) out.append(updraft::QtJson::toQt(RuleParser::toJson(r)));
     return {{"rules", out}};
 }
 
 bool MachineStore::setRules(const QJsonArray &rules, QString *why) const
 {
     if (rules.size() > kMaxRules) { if (why) *why = QStringLiteral("at most %1 rules").arg(kMaxRules); return false; }
-    QList<ComplianceRule> parsed;
-    QSet<QString> seen;
+    std::vector<ComplianceRule> parsed;
+    std::set<std::string> seen;
     for (const QJsonValue &v : rules) {
-        QString reason;
-        const auto r = RuleParser::fromJson(v.toObject(), &reason);
-        if (!r || seen.contains(r->id)) { if (why) *why = r ? QStringLiteral("duplicate rule id %1").arg(r->id) : reason; return false; }
+        std::string reason;
+        const auto r = RuleParser::fromJson(updraft::QtJson::fromQt(v), &reason);
+        if (!r || seen.count(r->id)) { if (why) *why = r ? QStringLiteral("duplicate rule id %1").arg(QString::fromStdString(r->id)) : QString::fromStdString(reason); return false; }
         seen.insert(r->id);
-        parsed << *r;
+        parsed.push_back(*r);
     }
     updraft::db::Transaction tx(m_db);
     if (!tx.started() || !m_db.execute("DELETE FROM rules")) return false;
     int pos = 0;
     for (const ComplianceRule &r : parsed)
         if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)",
-                          {QtDb::text(r.id), QtDb::num(pos++), QtDb::text(QString::fromUtf8(QJsonDocument(RuleParser::toJson(r)).toJson(QJsonDocument::Compact)))}))
+                          {QtDb::text(QString::fromStdString(r.id)), QtDb::num(pos++), QtDb::text(QString::fromStdString(RuleParser::toJson(r).dump()))}))
             return false;
     return tx.commit();
 }
@@ -238,12 +244,12 @@ QJsonObject MachineStore::compliance(const QDateTime &now) const
         int pass = 0, fail = 0, unknown = 0;
         QJsonArray failing;
         for (const Row &r : rows) {
-            const Finding f = RuleEngine::evaluate(rule, r.facts, r.groups);
+            const Finding f = RuleEngine::evaluate(rule, factsOf(r), updraft::QtText::toStd(r.groups));
             if (f.verdict == Verdict::Pass) ++pass;
             else if (f.verdict == Verdict::Unknown) ++unknown;
-            else if (f.verdict == Verdict::Fail) { ++fail; failing.append(QJsonObject{{"machine", r.id}, {"label", r.label}, {"evidence", f.evidence}}); }
+            else if (f.verdict == Verdict::Fail) { ++fail; failing.append(QJsonObject{{"machine", r.id}, {"label", r.label}, {"evidence", QString::fromStdString(f.evidence)}}); }
         }
-        out.append(QJsonObject{{"id", rule.id}, {"title", rule.title}, {"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"failing", failing}});
+        out.append(QJsonObject{{"id", QString::fromStdString(rule.id)}, {"title", QString::fromStdString(rule.title)}, {"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"failing", failing}});
     }
     return {{"rules", out}, {"machines", rows.size()}};
 }

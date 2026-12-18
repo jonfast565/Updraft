@@ -1,4 +1,5 @@
 #include "updraft/core/Crypto.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/core/QtTime.h"
@@ -11,6 +12,17 @@
 
 using namespace updraft;
 using namespace updraft::fleet;
+
+// Qt-side helpers for the std rule API.
+[[maybe_unused]] static updraft::base::Json F(const QVariantMap &m) { return updraft::QtJson::fromQt(QJsonObject::fromVariantMap(m)); }
+[[maybe_unused]] static std::optional<updraft::fleet::ComplianceRule> fromQ(const QJsonObject &o, QString *why = nullptr)
+{
+    std::string w;
+    auto r = updraft::fleet::RuleParser::fromJson(updraft::QtJson::fromQt(o), &w);
+    if (why) *why = QString::fromStdString(w);
+    return r;
+}
+[[maybe_unused]] static QJsonObject toQ(const updraft::fleet::ComplianceRule &r) { return updraft::QtJson::toQt(updraft::fleet::RuleParser::toJson(r)).toObject(); }
 
 static const QDateTime kNow = QDateTime(QDate(2026, 12, 17), QTime(12, 0), QTimeZone::UTC);
 
@@ -32,8 +44,7 @@ static VerifiedCommand verifyQ(const QByteArray &env, const QByteArray &pub, con
 
 static ComplianceRule rule(const QString &json)
 {
-    QString why;
-    const auto r = RuleParser::fromJson(QJsonDocument::fromJson(json.toUtf8()).object(), &why);
+    const auto r = fromQ(QJsonDocument::fromJson(json.toUtf8()).object());
     return r ? *r : ComplianceRule{};
 }
 
@@ -66,7 +77,7 @@ private slots:
 
     void ruleParserRejectsBadRules()
     {
-        QVERIFY(RuleParser::fromJson(QJsonDocument::fromJson(R"({"id":"a","title":"t","fact":"x","op":"present"})").object()));
+        QVERIFY(fromQ(QJsonDocument::fromJson(R"({"id":"a","title":"t","fact":"x","op":"present"})").object()));
         const QStringList bad = {
             R"({"id":"A","title":"t","fact":"x","op":"present"})",
             R"({"id":"a","title":"","fact":"x","op":"present"})",
@@ -79,7 +90,7 @@ private slots:
         };
         for (const QString &b : bad) {
             QString why;
-            QVERIFY2(!RuleParser::fromJson(QJsonDocument::fromJson(b.toUtf8()).object(), &why), qPrintable(b));
+            QVERIFY2(!fromQ(QJsonDocument::fromJson(b.toUtf8()).object(), &why), qPrintable(b));
             QVERIFY(!why.isEmpty());
         }
     }
@@ -87,60 +98,60 @@ private slots:
     void ruleRoundTripsThroughJson()
     {
         const ComplianceRule r = rule(R"({"id":"agent-new","title":"Agent is current","fact":"agent.version","op":"version_ge","value":"1.4.0","host_group":"lab"})");
-        const auto again = RuleParser::fromJson(RuleParser::toJson(r));
+        const auto again = fromQ(toQ(r));
         QVERIFY(again);
         QCOMPARE(again->id, r.id);
-        QCOMPARE(again->hostGroup, QString("lab"));
+        QCOMPARE(again->hostGroup, std::string("lab"));
         QCOMPARE(again->op, RuleOp::VersionGe);
     }
 
     void versionRuleComparesSemver()
     {
         const ComplianceRule r = rule(R"({"id":"v","title":"t","fact":"agent.version","op":"version_ge","value":"1.10.0"})");
-        QCOMPARE(RuleEngine::evaluate(r, {{"agent.version", "1.9.0"}}, {}).verdict, Verdict::Fail);   // not a string compare
-        QCOMPARE(RuleEngine::evaluate(r, {{"agent.version", "1.10.0"}}, {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(r, {{"agent.version", "garbage"}}, {}).verdict, Verdict::Fail);
+        QCOMPARE(RuleEngine::evaluate(r, F({{"agent.version", "1.9.0"}}), {}).verdict, Verdict::Fail);   // not a string compare
+        QCOMPARE(RuleEngine::evaluate(r, F({{"agent.version", "1.10.0"}}), {}).verdict, Verdict::Pass);
+        QCOMPARE(RuleEngine::evaluate(r, F({{"agent.version", "garbage"}}), {}).verdict, Verdict::Fail);
     }
 
     void missingFactIsUnknownNotPass()
     {
         const ComplianceRule r = rule(R"({"id":"d","title":"t","fact":"disk.free_gb","op":"ge","value":5})");
-        const Finding f = RuleEngine::evaluate(r, {}, {});
+        const Finding f = RuleEngine::evaluate(r, F({}), {});
         QCOMPARE(f.verdict, Verdict::Unknown);
-        QVERIFY(f.evidence.contains("not reported"));
+        QVERIFY(q(f.evidence).contains("not reported"));
     }
 
     void numericAndBoolComparisons()
     {
         const ComplianceRule num = rule(R"({"id":"d","title":"t","fact":"disk.free_gb","op":"ge","value":5})");
-        QCOMPARE(RuleEngine::evaluate(num, {{"disk.free_gb", 12}}, {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(num, {{"disk.free_gb", 4.5}}, {}).verdict, Verdict::Fail);
-        QCOMPARE(RuleEngine::evaluate(num, {{"disk.free_gb", 10}}, {}).verdict, Verdict::Pass);   // 10 >= 5 numerically, not as text
+        QCOMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 12}}), {}).verdict, Verdict::Pass);
+        QCOMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 4.5}}), {}).verdict, Verdict::Fail);
+        QCOMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 10}}), {}).verdict, Verdict::Pass);   // 10 >= 5 numerically, not as text
         const ComplianceRule flag = rule(R"({"id":"h","title":"t","fact":"health.ok","op":"eq","value":true})");
-        QCOMPARE(RuleEngine::evaluate(flag, {{"health.ok", true}}, {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(flag, {{"health.ok", false}}, {}).verdict, Verdict::Fail);
+        QCOMPARE(RuleEngine::evaluate(flag, F({{"health.ok", true}}), {}).verdict, Verdict::Pass);
+        QCOMPARE(RuleEngine::evaluate(flag, F({{"health.ok", false}}), {}).verdict, Verdict::Fail);
     }
 
     void presentAndAbsent()
     {
         const ComplianceRule present = rule(R"({"id":"p","title":"t","fact":"x","op":"present"})");
         const ComplianceRule absent = rule(R"({"id":"a","title":"t","fact":"x","op":"absent"})");
-        QCOMPARE(RuleEngine::evaluate(present, {}, {}).verdict, Verdict::Fail);
-        QCOMPARE(RuleEngine::evaluate(present, {{"x", 1}}, {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(absent, {}, {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(absent, {{"x", 1}}, {}).verdict, Verdict::Fail);
+        QCOMPARE(RuleEngine::evaluate(present, F({}), {}).verdict, Verdict::Fail);
+        QCOMPARE(RuleEngine::evaluate(present, F({{"x", 1}}), {}).verdict, Verdict::Pass);
+        QCOMPARE(RuleEngine::evaluate(absent, F({}), {}).verdict, Verdict::Pass);
+        QCOMPARE(RuleEngine::evaluate(absent, F({{"x", 1}}), {}).verdict, Verdict::Fail);
     }
 
     void hostGroupScopeAndPassRate()
     {
-        const QList<ComplianceRule> rules = {
+        const std::vector<ComplianceRule> rules = {
             rule(R"({"id":"all","title":"t","fact":"x","op":"present"})"),
             rule(R"({"id":"lab","title":"t","fact":"y","op":"present","host_group":"lab"})"),
         };
-        const QList<Finding> f = RuleEngine::evaluateAll(rules, {{"x", 1}}, {"office"});
+        const std::vector<Finding> f = RuleEngine::evaluateAll(rules, F({{"x", 1}}), {"office"});
         QCOMPARE(f[1].verdict, Verdict::NotApplicable);
         QCOMPARE(RuleEngine::passRate(f), 1.0);
-        QCOMPARE(RuleEngine::passRate(RuleEngine::evaluateAll(rules, {}, {"lab"})), 0.0);   // unknown does not pass
+        QCOMPARE(RuleEngine::passRate(RuleEngine::evaluateAll(rules, F({}), {"lab"})), 0.0);   // unknown does not pass
         QCOMPARE(RuleEngine::passRate({}), -1.0);
     }
 

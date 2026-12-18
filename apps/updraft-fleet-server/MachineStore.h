@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/ComplianceRule.h"
+#include <vector>
 #include "updraft/fleet/RuleEngine.h"
 
 #include <QDateTime>
@@ -40,8 +41,9 @@ public:
 private:
     struct Row;
     QList<Row> loadRows() const;
-    QList<updraft::fleet::ComplianceRule> loadRules() const;
-    QJsonObject toJson(const Row &r, const QDateTime &now, const QList<updraft::fleet::ComplianceRule> &rules, bool detail) const;
+    std::vector<updraft::fleet::ComplianceRule> loadRules() const;
+    static updraft::base::Json factsOf(const Row &r);
+    QJsonObject toJson(const Row &r, const QDateTime &now, const std::vector<updraft::fleet::ComplianceRule> &rules, bool detail) const;
 
     updraft::db::Database &m_db;
 };

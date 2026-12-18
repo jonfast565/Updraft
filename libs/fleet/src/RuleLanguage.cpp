@@ -1,6 +1,7 @@
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/core/Version.h"
 #include "updraft/fleet/RuleSchema.h"
+#include "updraft/core/QtJson.h"
 
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -187,12 +188,12 @@ private:
         if (m_ids.contains(id.text)) { report(id, QStringLiteral("there is already a rule '%1'").arg(id.text)); return std::nullopt; }
         m_ids.insert(id.text);
         ComplianceRule r;
-        r.id = id.text;
-        r.title = id.text;
+        r.id = id.text.toStdString();
+        r.title = r.id;
         if (peek().kind == Token::String) {
             const Token title = take();
             if (title.text.isEmpty() || title.text.size() > 120) { report(title, QStringLiteral("a title is 1-120 characters")); return std::nullopt; }
-            r.title = title.text;
+            r.title = title.text.toStdString();
         }
         if (atWord("for")) {
             take();
@@ -201,18 +202,19 @@ private:
             static const QRegularExpression groupRe(QStringLiteral("^[A-Za-z0-9._-]{1,40}$"));
             const Token g = take();
             if (g.kind != Token::String || !groupRe.match(g.text).hasMatch()) { report(g, QStringLiteral("expected a group name in quotes (letters, digits . _ -), found %1").arg(describe(g))); return std::nullopt; }
-            r.hostGroup = g.text;
+            r.hostGroup = g.text.toStdString();
         }
         const Token colon = take();
         if (colon.kind != Token::Colon) { report(colon, QStringLiteral("expected ':' before the condition, found %1").arg(describe(colon))); return std::nullopt; }
         const auto node = orExpr(0);
         if (!node) return std::nullopt;
         if (!atEnd() && !atWord("rule")) { report(peek(), QStringLiteral("expected 'and', 'or' or the next 'rule', found %1").arg(describe(peek()))); return std::nullopt; }
-        QString why;
+        std::string why;
         int leaves = 0;
-        if (!RuleParser::validExpr(*node, 1, &leaves, &why)) { report(id, why); return std::nullopt; }
-        if (node->contains(u"fact")) static_cast<Condition &>(r) = *RuleParser::conditionFromJson(*node);
-        else r.expr = *node;
+        const base::Json tree = QtJson::fromQt(*node);
+        if (!RuleParser::validExpr(tree, 1, &leaves, &why)) { report(id, QString::fromStdString(why)); return std::nullopt; }
+        if (tree.contains("fact")) static_cast<Condition &>(r) = *RuleParser::conditionFromJson(tree);
+        else r.expr = tree;
         return r;
     }
 
@@ -277,7 +279,7 @@ private:
         const FieldType type = field->field->type;
         const Token op = take();
         if (isWord(op, "exists") || isWord(op, "missing"))
-            return QJsonObject{{"fact", field->factKey}, {"op", RuleParser::opName(op.text == u"exists" ? RuleOp::Present : RuleOp::Absent)}};
+            return QJsonObject{{"fact", field->factKey}, {"op", QString::fromStdString(RuleParser::opName(op.text == u"exists" ? RuleOp::Present : RuleOp::Absent))}};
         const bool opToken = op.kind == Token::Op || isWord(op, "contains") || isWord(op, "startswith");
         if (!opToken) { report(op, QStringLiteral("expected an operator after %1, found %2").arg(path.text, describe(op))); return std::nullopt; }
         if (!RuleSchema::allows(type, op.text)) {
@@ -287,10 +289,10 @@ private:
         const auto value = valueFor(*field->field, op.text);
         if (!value) return std::nullopt;
         Condition c;
-        c.fact = field->factKey;
+        c.fact = field->factKey.toStdString();
         c.op = RuleSchema::ruleOp(type, op.text);
-        c.value = *value;
-        return RuleParser::conditionToJson(c);
+        c.value = QtJson::fromQt(QJsonValue::fromVariant(*value));
+        return QtJson::toQt(RuleParser::conditionToJson(c)).toObject();
     }
 
     std::optional<QVariant> valueFor(const FieldDef &f, const QString &op)
@@ -370,8 +372,9 @@ QString quantity(double base, const FieldDef &f)
     return plain(base) + u' ' + f.baseUnit;
 }
 
-std::optional<QString> printCondition(const Condition &c)
+std::optional<QString> printCondition(const Condition &cond)
 {
+    struct { QString fact; RuleOp op; QVariant value; } c{QString::fromStdString(cond.fact), cond.op, QtJson::toQt(cond.value).toVariant()};
     const QString path = RuleSchema::pathFor(c.fact);
     if (path.isEmpty()) return std::nullopt;
     const auto field = RuleSchema::resolve(path);
@@ -413,7 +416,7 @@ std::optional<QString> printNode(const QJsonObject &n, int parentPrec)
         const auto inner = printNode(n.value(u"not").toObject(), 2);
         return inner ? std::optional<QString>(QStringLiteral("not ") + *inner) : std::nullopt;
     }
-    const auto c = RuleParser::conditionFromJson(n);
+    const auto c = RuleParser::conditionFromJson(QtJson::fromQt(n));
     return c ? printCondition(*c) : std::nullopt;
 }
 
@@ -438,12 +441,12 @@ RuleLanguage::Result RuleLanguage::parse(const QString &text)
 
 std::optional<QString> RuleLanguage::printRule(const ComplianceRule &r)
 {
-    const QJsonObject node = r.expr.isEmpty() ? RuleParser::conditionToJson(r) : r.expr;
+    const QJsonObject node = QtJson::toQt(r.hasExpr() ? r.expr : RuleParser::conditionToJson(r)).toObject();
     const auto body = printNode(node, 0);
     if (!body) return std::nullopt;
-    QString head = QStringLiteral("rule %1").arg(r.id);
-    if (r.title != r.id) head += u' ' + quoted(r.title);
-    if (!r.hostGroup.isEmpty()) head += QStringLiteral(" for group %1").arg(quoted(r.hostGroup));
+    QString head = QStringLiteral("rule %1").arg(QString::fromStdString(r.id));
+    if (r.title != r.id) head += u' ' + quoted(QString::fromStdString(r.title));
+    if (!r.hostGroup.empty()) head += QStringLiteral(" for group %1").arg(quoted(QString::fromStdString(r.hostGroup)));
     return head + QStringLiteral(": ") + *body;
 }
 
@@ -452,7 +455,7 @@ QString RuleLanguage::print(const QList<ComplianceRule> &rules, QStringList *unw
     QStringList lines;
     for (const ComplianceRule &r : rules) {
         if (const auto s = printRule(r)) lines << *s;
-        else if (unwritable) *unwritable << r.id;
+        else if (unwritable) *unwritable << QString::fromStdString(r.id);
     }
     return lines.join(u'\n') + (lines.isEmpty() ? QString() : QStringLiteral("\n"));
 }

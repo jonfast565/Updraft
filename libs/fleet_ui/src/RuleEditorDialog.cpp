@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RuleEditorDialog.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/ui_style/Theme.h"
@@ -19,7 +20,15 @@ const struct { RuleOp op; const char *label; } kOps[] = {
     {RuleOp::Le, "is at most"}, {RuleOp::Lt, "is less than"}, {RuleOp::VersionGe, "is version ≥"}, {RuleOp::VersionLt, "is version <"},
     {RuleOp::VersionGt, "is version >"}, {RuleOp::VersionLe, "is version ≤"}, {RuleOp::Contains, "contains"}, {RuleOp::StartsWith, "starts with"},
     {RuleOp::Present, "is reported"}, {RuleOp::Absent, "is not reported"}};
-bool takesValue(const QString &opName) { return opName != RuleParser::opName(RuleOp::Present) && opName != RuleParser::opName(RuleOp::Absent); }
+QString opName(RuleOp op) { return QString::fromStdString(RuleParser::opName(op)); }
+std::optional<fleet::ComplianceRule> parseRule(const QJsonObject &o, QString *why = nullptr)
+{
+    std::string reason;
+    auto r = RuleParser::fromJson(QtJson::fromQt(o), &reason);
+    if (!r && why) *why = QString::fromStdString(reason);
+    return r;
+}
+bool takesValue(const QString &op) { return op != opName(RuleOp::Present) && op != opName(RuleOp::Absent); }
 }
 
 RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *parent)
@@ -31,7 +40,7 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
     m_id->setPlaceholderText(QStringLiteral("disk-space"));
     m_title->setPlaceholderText(QStringLiteral("At least 10 GB free"));
     m_fact->setPlaceholderText(QStringLiteral("disk.free_gb"));
-    for (const auto &o : kOps) m_op->addItem(QString::fromUtf8(o.label), RuleParser::opName(o.op));
+    for (const auto &o : kOps) m_op->addItem(QString::fromUtf8(o.label), opName(o.op));
     m_group->addItem(QStringLiteral("Every machine"), QString());
     for (const QString &g : hostGroups) m_group->addItem(g, g);
     m_problem->setWordWrap(true);
@@ -95,7 +104,7 @@ QJsonObject RuleEditorDialog::compose(const QString &id, const QString &title, c
         const QString t = value.trimmed();
         bool num = false;
         const double d = t.toDouble(&num);
-        const bool version = op == RuleParser::opName(RuleOp::VersionGe) || op == RuleParser::opName(RuleOp::VersionLt);
+        const bool version = op == opName(RuleOp::VersionGe) || op == opName(RuleOp::VersionLt);
         if (!version && (t == u"true" || t == u"false")) o["value"] = t == u"true";
         else if (!version && num) o["value"] = d;
         else o["value"] = t;
@@ -130,7 +139,7 @@ void RuleEditorDialog::setRule(const QJsonObject &r)
     fillForm(r);
     m_id->setReadOnly(true);   // the id names the rule everywhere else; renaming is delete + add
     if (r.contains(u"expr")) {  // several conditions: only the text can show it
-        const auto parsed = RuleParser::fromJson(r);
+        const auto parsed = parseRule(r);
         const auto text = parsed ? fleet::RuleLanguage::printRule(*parsed) : std::nullopt;
         m_tabs->setTabEnabled(0, false);
         m_tabs->setTabToolTip(0, QStringLiteral("This rule combines several conditions; edit it as text."));
@@ -154,8 +163,8 @@ std::optional<QJsonObject> RuleEditorDialog::textRule(QString *why) const
     const auto r = fleet::RuleLanguage::parse(m_text->toPlainText());
     if (!r.ok()) { *why = QStringLiteral("Line %1, column %2: %3").arg(r.errors.first().line).arg(r.errors.first().column).arg(r.errors.first().message); return std::nullopt; }
     if (r.rules.size() != 1) { *why = r.rules.isEmpty() ? QStringLiteral("Write one rule: rule <id> \"name\": <condition>") : QStringLiteral("This editor takes one rule; found %1.").arg(r.rules.size()); return std::nullopt; }
-    if (!m_lockedId.isEmpty() && r.rules.first().id != m_lockedId) { *why = QStringLiteral("The id of an existing rule can't change (it is '%1').").arg(m_lockedId); return std::nullopt; }
-    return RuleParser::toJson(r.rules.first());
+    if (!m_lockedId.isEmpty() && QString::fromStdString(r.rules.first().id) != m_lockedId) { *why = QStringLiteral("The id of an existing rule can't change (it is '%1').").arg(m_lockedId); return std::nullopt; }
+    return QtJson::toQt(RuleParser::toJson(r.rules.first())).toObject();
 }
 
 void RuleEditorDialog::tabChanged(int index)
@@ -164,7 +173,7 @@ void RuleEditorDialog::tabChanged(int index)
     m_lastTab = index;
     if (index == 1 && from == 0) {              // form -> text
         QString why;
-        const auto rule = RuleParser::fromJson(formRule(), &why);
+        const auto rule = parseRule(formRule(), &why);
         const auto text = rule ? fleet::RuleLanguage::printRule(*rule) : std::nullopt;
         if (text) m_text->setPlainText(*text);
         else if (m_text->toPlainText().trimmed().isEmpty()) {
@@ -202,7 +211,7 @@ void RuleEditorDialog::done(int r)
             o = *t;
         } else {
             o = formRule();
-            if (!RuleParser::fromJson(o, &why)) { m_problem->setText(why.isEmpty() ? QStringLiteral("That rule isn't valid.") : why); return; }
+            if (!parseRule(o, &why)) { m_problem->setText(why.isEmpty() ? QStringLiteral("That rule isn't valid.") : why); return; }
         }
         m_rule = o;
     }

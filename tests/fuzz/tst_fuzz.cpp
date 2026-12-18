@@ -3,6 +3,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
@@ -57,7 +58,7 @@ private slots:
             const auto v = verify(mutate(rng, envelope));
             if (v.command) QCOMPARE(QtBytes::fromStd(fleet::CommandCodec::encode(*v.command)), encoded);
             fleet::CommandCodec::decode(QtBytes::view(mutate(rng, encoded)));
-            if (fleet::RuleParser::fromJson(QJsonDocument::fromJson(mutate(rng, rule)).object())) ++accepted;
+            if (const auto j = base::Json::parse(QtBytes::view(mutate(rng, rule))); j && fleet::RuleParser::fromJson(*j)) ++accepted;
         }
         QVERIFY(accepted < kTextIters);
     }

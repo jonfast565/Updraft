@@ -1,8 +1,8 @@
 #pragma once
 #include "updraft/fleet/ComplianceRule.h"
-#include <QStringList>
-#include <QVariantMap>
-#include <QList>
+
+#include <string>
+#include <vector>
 
 namespace updraft::fleet {
 
@@ -11,21 +11,21 @@ namespace updraft::fleet {
 enum class Verdict { Pass, Fail, Unknown, NotApplicable };
 
 struct UPDRAFT_FLEET_EXPORT Finding {
-    QString ruleId;
+    std::string ruleId;
     Verdict verdict = Verdict::Unknown;
-    QString evidence;   // "agent.version = 1.2.0 (needs >= 1.4.0)"
+    std::string evidence;   // "agent.version = 1.2.0 (needs >= 1.4.0)"
 };
 
-// Agents report facts, not verdicts, so rules can change without redeploying agents.
+// Agents report facts, not verdicts, so rules can change without redeploying agents. `facts` is a JSON object.
 class UPDRAFT_FLEET_EXPORT RuleEngine {
 public:
-    static Finding evaluateCondition(const Condition &c, const QVariantMap &facts);
-    static Finding evaluateExpr(const QJsonObject &node, const QVariantMap &facts);
-    static Finding evaluate(const ComplianceRule &rule, const QVariantMap &facts, const QStringList &hostGroups);
-    static QList<Finding> evaluateAll(const QList<ComplianceRule> &rules, const QVariantMap &facts, const QStringList &hostGroups);
+    static Finding evaluateCondition(const Condition &c, const base::Json &facts);
+    static Finding evaluateExpr(const base::Json &node, const base::Json &facts);
+    static Finding evaluate(const ComplianceRule &rule, const base::Json &facts, const std::vector<std::string> &hostGroups);
+    static std::vector<Finding> evaluateAll(const std::vector<ComplianceRule> &rules, const base::Json &facts, const std::vector<std::string> &hostGroups);
     // Share of applicable machines' findings that pass, 0..1; Unknown counts as not passing; -1 when none apply.
-    static double passRate(const QList<Finding> &findings);
-    static QString verdictLabel(Verdict v);
+    static double passRate(const std::vector<Finding> &findings);
+    static std::string verdictLabel(Verdict v);
 };
 
 } // namespace updraft::fleet
