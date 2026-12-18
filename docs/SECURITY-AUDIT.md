@@ -84,7 +84,7 @@ Behaviour changes that may affect existing setups:
   licence must be listed in the machine's own config. A manifest alone never makes an agent run an installer.
 - **Execution.** Re-hash before launch, argv array without a shell, scrubbed environment, private working dir, timeout, 1 MiB output tail. A
   declared signer that cannot be verified (non-macOS) refuses the install. Pinned downloads never carry the update source's `Authorization`.
-- **Open points.** No rollback for vendor installs. Windows Authenticode is not checked. A vendor installer is still the vendor's code: the hash proves it is
+- **Open points.** Rollback of a vendor install exists only if its manifest gives an uninstall command, which runs with the same gates as an install. Windows Authenticode is not checked. A vendor installer is still the vendor's code: the hash proves it is
   the file the publisher meant, not that it is safe.
 
 ## Checked and fine

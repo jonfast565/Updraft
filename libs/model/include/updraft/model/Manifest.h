@@ -33,6 +33,13 @@ struct UPDRAFT_MODEL_EXPORT InstallerSpec {
     QList<int> successCodes{0};
     QList<int> rebootCodes;            // exit codes that mean "installed, restart needed"
     int timeoutMinutes = 60;
+    // How to remove what this installer put in place, so a rollback can go back to an older version. msi can leave it empty
+    // (msiexec /x {file}); every other type names the vendor's uninstaller program (absolute path after {root} is filled in).
+    struct Uninstall {
+        QString program;
+        QStringList args;
+    };
+    std::optional<Uninstall> uninstall;
     bool attended = false;   // not run silently: verified and held until the signed-in user starts it (vendor GUI, sign-in, questions)
     QString root;                      // where {root} points (an install location for installers that take one)
     std::optional<Signer> signer;

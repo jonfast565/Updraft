@@ -751,6 +751,7 @@ bool AgentEngine::rollback(const QString &product, const QString &version, QStri
         }
     }
     if (const QString why = refusedByPolicy(product, *target); !why.isEmpty()) { if (err) *err = why; return false; }
+    if (const QString why = vendorRollbackRefusal(product); !why.isEmpty()) { if (err) *err = why; return false; }
     m_failedTarget.remove(product);
     m_db.setSetting(QStringLiteral("self.bad.") + product, QString());
     return enqueue({product, v, QStringLiteral("rollback"), false}, err);
@@ -1079,6 +1080,24 @@ void AgentEngine::phaseInstall(Job &j)
     j.thread->start();
 }
 
+// What was installed by a vendor installer, kept so a rollback knows how to remove it.
+QJsonObject AgentEngine::vendorRecord(const QString &product) const
+{
+    return QJsonDocument::fromJson(m_db.setting(QStringLiteral("external.") + product).toByteArray()).object();
+}
+
+// Empty when `product` can be rolled back: it was not installed by a vendor installer, or its manifest says how to remove it.
+QString AgentEngine::vendorRollbackRefusal(const QString &product) const
+{
+    const QJsonObject rec = vendorRecord(product);
+    if (rec.isEmpty()) return {};
+    QString why;
+    const auto spec = InstallerSpec::fromJson(rec.value(u"installer").toObject(), &why);
+    if (!spec || !spec->uninstall) return QStringLiteral("%1 %2 was installed by a vendor installer whose manifest gives no way to uninstall it, so Updraft cannot roll it back; remove it by hand and install the older version").arg(product, rec.value(u"version").toString());
+    if (spec->attended) return QStringLiteral("attended installers are removed by hand");
+    return {};
+}
+
 // Why this machine may not run a vendor installer for `product` ("" = it may). The machine's own config decides: a signed
 // manifest alone never makes the agent run a vendor's code.
 QString AgentEngine::externalRefusal(const Artifact &art, const QString &product) const
@@ -1107,23 +1126,56 @@ void AgentEngine::phaseExternal(Job &j)
     const QString file = j.pkgPath, sha = j.artifact.sha256, os = m_config.platform.section(u'-', 0, 0);
     const qint64 size = j.artifact.size;
     std::atomic<bool> *cancelFlag = &j.cancel;
-    j.thread = QThread::create([this, id, spec, file, sha, size, os, cancelFlag] {
+    const QJsonObject old = j.spec.kind == u"rollback" ? vendorRecord(j.spec.product) : QJsonObject();   // what to remove before going back
+    j.thread = QThread::create([this, id, spec, file, sha, size, os, cancelFlag, old] {
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
         host.line = [this, id](const QString &l) {
             QMetaObject::invokeMethod(this, [this, id, l] { if (m_job && m_job->id == id) emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
         };
-        const ExternalResult er = ExternalInstaller::run(spec, file, sha, size, os, host);
+        ExternalResult er;
+        if (!old.isEmpty()) er = removeVendorInstall(old, os, host);
+        const bool removed = er.ok;
+        if (old.isEmpty() || er.ok) er = ExternalInstaller::run(spec, file, sha, size, os, host);
+        er.uninstalled = removed;
         uds::RunResult r;
         r.ok = er.ok;
         r.error = er.error;
-        if (er.ok) QFile::remove(file);   // multi-gigabyte installers do not stay in the cache once they have done their job
+        // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
+        if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) QFile::remove(file);
         QMetaObject::invokeMethod(this, [this, id, r, er] {
+            if (er.uninstalled) forgetVendorInstall(m_job ? m_job->spec.product : QString());
             if (er.rebootRequired && m_job && m_job->id == id) log(QStringLiteral("warn"), m_job->spec.product, QStringLiteral("the installer asks for a restart (exit code %1)").arg(er.exitCode));
             onInstallDone(id, r);
         }, Qt::QueuedConnection);
     });
     j.thread->start();
+}
+
+// Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the parser).
+ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const QString &os, const ExternalInstaller::Host &host)
+{
+    ExternalResult res;
+    QString why;
+    const auto spec = InstallerSpec::fromJson(old.value(u"installer").toObject(), &why);
+    if (!spec) { res.error = QStringLiteral("the recorded installer description is invalid: %1").arg(why); return res; }
+    res = ExternalInstaller::uninstall(*spec, old.value(u"file").toString(), old.value(u"sha256").toString(), qint64(old.value(u"size").toDouble()), os, host);
+    if (!res.ok) res.error = QStringLiteral("could not uninstall %1: %2").arg(old.value(u"version").toString(), res.error);
+    else if (const QString f = old.value(u"file").toString(); !f.isEmpty()) QFile::remove(f);
+    return res;
+}
+
+// The vendor install is gone: nothing is installed until the older one succeeds.
+void AgentEngine::forgetVendorInstall(const QString &product)
+{
+    if (product.isEmpty()) return;
+    m_db.setSetting(QStringLiteral("external.") + product, QString());
+    m_db.setSetting(QStringLiteral("delivery.") + product, QString());
+    ProductRecord rec = m_db.product(product).value_or(ProductRecord{});
+    rec.name = product;
+    rec.installedVersion.clear();
+    m_db.upsertProduct(rec);
+    log(QStringLiteral("info"), product, QStringLiteral("the installed version was removed by its uninstaller"));
 }
 
 void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
@@ -1149,9 +1201,12 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     rec.state = QStringLiteral("idle");
     m_db.upsertProduct(rec);
     // Whether this version may later be undone without consent comes from its own signed manifest; unknown = no.
-    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && !j.artifact.external();   // a vendor installer cannot be undone from here
+    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
     m_db.setSetting(QStringLiteral("undo.allowed.") + j.spec.product, undo ? QStringLiteral("1") : QStringLiteral("0"));
     m_db.setSetting(QStringLiteral("delivery.") + j.spec.product, j.artifact.external() ? QStringLiteral("vendor") : QString());
+    m_db.setSetting(QStringLiteral("external.") + j.spec.product, j.artifact.external()
+        ? QString::fromUtf8(QJsonDocument(QJsonObject{{"version", j.spec.version}, {"installer", j.artifact.installer->toJson()}, {"sha256", j.artifact.sha256}, {"size", double(j.artifact.size)}, {"file", j.pkgPath}}).toJson(QJsonDocument::Compact))
+        : QString());
     for (const QString &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, w);
     phaseHealthCheck(j);
 }

@@ -86,6 +86,11 @@ private slots:
             {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[0],'reboot_codes':[0]}")},               // both success and reboot
             {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[-1]}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','attended':'yes'}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','uninstall':{}}")},                                  // needs the vendor's uninstaller
+            {q("'asset':'a.exe'"), q("{'type':'nsis','uninstall':{'program':'../x'}}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','uninstall':{'program':'/x','args':['{bogus}']}}")},
+            {q("'asset':'a.exe'"), q("{'type':'msi','uninstall':{'program':'/x'}}")},
+            {q("'asset':'a.exe'"), q("{'type':'msi','uninstall':{'args':['/x']}}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','timeout_min':0}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','timeout_min':100000}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','root':'../etc'}")},
@@ -113,12 +118,14 @@ private slots:
     {
         QString err;
         const auto spec = InstallerSpec::fromJson(QJsonDocument::fromJson(q("{'type':'qtifw','args':['--root','{root}'],'success_codes':[0,1],'reboot_codes':[3010],'timeout_min':240,"
-            "            'root':'/opt/Qt','signer':{'subject':'The Qt Company Ltd.','team_id':'X1'},'license':{'name':'LGPL-3.0','text_url':'https://www.gnu.org/licenses/lgpl-3.0.txt'}}").toUtf8()).object(), &err);
+            "            'root':'/opt/Qt','uninstall':{'program':'{root}/MaintenanceTool','args':['purge','-c']},'signer':{'subject':'The Qt Company Ltd.','team_id':'X1'},'license':{'name':'LGPL-3.0','text_url':'https://www.gnu.org/licenses/lgpl-3.0.txt'}}").toUtf8()).object(), &err);
         QVERIFY2(spec, qPrintable(err));
         const auto again = InstallerSpec::fromJson(spec->toJson(), &err);
         QVERIFY2(again, qPrintable(err));
         QCOMPARE(again->toJson(), spec->toJson());
         QCOMPARE(again->signer->teamId, QString("X1"));
+        QCOMPARE(again->uninstall->program, QString("{root}/MaintenanceTool"));
+        QCOMPARE(again->uninstall->args, QStringList({"purge", "-c"}));
         QCOMPARE(again->license->name, QString("LGPL-3.0"));
     }
 

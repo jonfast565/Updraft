@@ -34,8 +34,18 @@ Explicit `args` replace the defaults.
 3. It starts without a shell, with a scrubbed environment (no `DYLD_*`/`LD_PRELOAD`, fixed `PATH`), a private working directory, the manifest's
    timeout and cancel support. Exit codes: `success_codes` succeed, `reboot_codes` succeed and log a restart warning, anything else fails with the
    output's tail.
-4. A vendor installer is **not journaled and cannot be rolled back or undone** from Updraft; a failure is reported as failed. The cached file is
-   deleted after a success (installers are large). It cannot be used for the updater itself.
+4. A vendor installer is **not journaled**: a failed install is reported as failed, not rolled back. The cached file is deleted after a success
+   (installers are large) unless the uninstall needs it. It cannot be used for the updater itself.
+
+## Rollback (needs an `uninstall` in the manifest)
+`updraftctl external add ... --uninstall` (msi: `msiexec /x {file} /qn /norestart`) or `--uninstall-program /abs/path --uninstall-arg ...`
+(`{root}` and `{file}` are filled in; the program must be an absolute path, never looked up on PATH) records how to remove that version.
+Rolling back (`agent rollback`, an undo, or the automatic rollback after a failed health check) then **uninstalls the installed version and runs
+the older version's installer**, both under the same gates, timeout and exit-code rules. If the uninstall fails the older installer is **not** run
+and the installed version is left as it was; if the uninstall works but the older installer fails, nothing is recorded as installed.
+Without an `uninstall`, rollback is refused up front with the reason. An msi's uninstall needs the cached `.msi`, so it is kept (and re-hashed
+before use); if the cache pruned it, the rollback fails safely. The older installer is fetched again, so a pinned vendor URL must still serve it.
+The uninstall command is unverified on Windows and for Qt's MaintenanceTool (its exact arguments depend on the Qt release): test it first.
 
 ## Attended installers (Qt's online installer, anything that asks questions)
 `updraftctl external add ... --attended` marks the installer as not silent. The agent downloads and verifies it, then **holds** it ("ready",

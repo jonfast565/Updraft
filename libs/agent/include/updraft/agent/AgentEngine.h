@@ -2,6 +2,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/github/ReleaseSource.h"
+#include "updraft/agent/ExternalInstaller.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
 #include "updraft/state/StateDb.h"
@@ -107,6 +108,10 @@ private:
     void finishDelta(Job &j);
     void phaseInstall(Job &j);
     void phaseExternal(Job &j);
+    QJsonObject vendorRecord(const QString &product) const;
+    QString vendorRollbackRefusal(const QString &product) const;
+    static ExternalResult removeVendorInstall(const QJsonObject &old, const QString &os, const ExternalInstaller::Host &host);
+    void forgetVendorInstall(const QString &product);
     QHash<QString, QStringList> m_acceptedLicenses;
     QString externalRefusal(const Artifact &art, const QString &product) const;
     void phaseHealthCheck(Job &j);

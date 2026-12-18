@@ -344,6 +344,106 @@ private slots:
         QVERIFY(!e.launchInstaller("acme-app", {}, &err));
     }
 
+    void aVendorInstallRollsBackByUninstallingThenReinstalling()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const QString log = f.root + "/log";
+        const Script un = makeScript(f.root, "uninstall.sh", "echo uninstall >> " + log);
+        for (const QString v : {"1.0.0", "2.0.0"}) {
+            const Script s = makeScript(f.root, "setup-" + v + ".sh", "echo install-" + v + " >> " + log);
+            QJsonObject o = QJsonDocument::fromJson(externalManifest(v, s, {}, "setup-" + v + ".sh")).object();
+            QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
+            inst["uninstall"] = QJsonObject{{"program", un.path}};
+            art["installer"] = inst;
+            o["artifacts"] = QJsonArray{art};
+            const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        }
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        f.setPolicy(1, "1.0.0");
+        QVERIFY(runUntilIdle(e));
+        f.setPolicy(2, "2.0.0");
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QString("2.0.0"));
+        QString err;
+        QVERIFY2(e.rollback("acme-app", {}, &err), qPrintable(err));
+        QTRY_COMPARE_WITH_TIMEOUT(f.installed(e.db()), QString("1.0.0"), 20000);
+        QCOMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
+    }
+
+    void aVendorInstallWithoutAnUninstallCannotBeRolledBack()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        for (const QString v : {"1.0.0", "2.0.0"}) {
+            const Script s = makeScript(f.root, "setup-" + v + ".sh", "exit 0");
+            const QByteArray m = externalManifest(v, s, {}, "setup-" + v + ".sh");
+            f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        }
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        f.setPolicy(1, "1.0.0");
+        QVERIFY(runUntilIdle(e));
+        f.setPolicy(2, "2.0.0");
+        QVERIFY(runUntilIdle(e));
+        QString err;
+        QVERIFY(!e.rollback("acme-app", {}, &err));
+        QVERIFY2(err.contains("no way to uninstall"), qPrintable(err));
+        QCOMPARE(f.installed(e.db()), QString("2.0.0"));
+    }
+
+    void aFailedUninstallLeavesTheInstalledVersionAlone()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const QString log = f.root + "/log";
+        const Script un = makeScript(f.root, "uninstall.sh", "exit 9");
+        for (const QString v : {"1.0.0", "2.0.0"}) {
+            const Script s = makeScript(f.root, "setup-" + v + ".sh", "echo install-" + v + " >> " + log);
+            QJsonObject o = QJsonDocument::fromJson(externalManifest(v, s, {}, "setup-" + v + ".sh")).object();
+            QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
+            inst["uninstall"] = QJsonObject{{"program", un.path}};
+            art["installer"] = inst;
+            o["artifacts"] = QJsonArray{art};
+            const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        }
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        f.setPolicy(1, "1.0.0");
+        QVERIFY(runUntilIdle(e));
+        f.setPolicy(2, "2.0.0");
+        QVERIFY(runUntilIdle(e));
+        QString err;
+        QVERIFY2(e.rollback("acme-app", {}, &err), qPrintable(err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QString("2.0.0"));
+        QCOMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
+    }
+
     void aFailingInstallerIsReportedAsFailed()
     {
 #ifdef Q_OS_WIN

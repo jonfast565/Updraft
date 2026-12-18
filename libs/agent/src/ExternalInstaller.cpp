@@ -152,10 +152,16 @@ ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const QString &
 #ifndef Q_OS_WIN
     QFile::setPermissions(file, QFile::permissions(file) | QFileDevice::ExeOwner);   // the agent's private copy
 #endif
+    return execute(*cmd, spec, os, host);
+}
+
+ExternalResult ExternalInstaller::execute(const Command &cmd, const InstallerSpec &spec, const QString &os, const Host &host)
+{
+    ExternalResult res;
     QTemporaryDir work;   // the installer's working directory: not the cache, not the install location
     QProcess p;
-    p.setProgram(cmd->program);
-    p.setArguments(cmd->args);
+    p.setProgram(cmd.program);
+    p.setArguments(cmd.args);
     p.setProcessEnvironment(cleanEnvironment(os));
     p.setProcessChannelMode(QProcess::MergedChannels);
     if (work.isValid()) p.setWorkingDirectory(work.path());
@@ -185,6 +191,45 @@ ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const QString &
     const QString out = lastLines(tail, 400);
     res.error = QStringLiteral("the installer exited with code %1%2").arg(res.exitCode).arg(out.isEmpty() ? QString() : QStringLiteral(": ") + out);
     return res;
+}
+
+bool ExternalInstaller::uninstallUsesFile(const InstallerSpec &spec)
+{
+    if (!spec.uninstall) return false;
+    return spec.uninstall->program.contains(u"{file}") || spec.uninstall->args.join(u' ').contains(u"{file}") || (spec.type == InstallerSpec::Type::Msi && spec.uninstall->args.isEmpty());
+}
+
+std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(const InstallerSpec &spec, const QString &file, const QString &os, QString *why)
+{
+    if (!spec.uninstall) { *why = QStringLiteral("the manifest gives no way to uninstall this installer"); return std::nullopt; }
+    Command c;
+    if (spec.type == InstallerSpec::Type::Msi) {
+        if (os != u"windows") { *why = QStringLiteral("msi installers run on windows only"); return std::nullopt; }
+        c.program = QStringLiteral("msiexec");
+        c.args = spec.uninstall->args.isEmpty() ? QStringList{"/x", "{file}", "/qn", "/norestart"} : spec.uninstall->args;
+    } else {
+        c.program = spec.uninstall->program;
+        c.args = spec.uninstall->args;
+    }
+    c.program = expand(c.program, file, spec.root);
+    for (QString &a : c.args) a = expand(a, file, spec.root);
+    const bool usesRoot = spec.uninstall->program.contains(u"{root}") || spec.uninstall->args.join(u' ').contains(u"{root}");
+    if (usesRoot && spec.root.isEmpty()) { *why = QStringLiteral("the uninstall uses {root} but the manifest names no root"); return std::nullopt; }
+    if (spec.type != InstallerSpec::Type::Msi && !QDir::isAbsolutePath(c.program)) { *why = QStringLiteral("the uninstaller must be an absolute path, not looked up on PATH"); return std::nullopt; }
+    return c;
+}
+
+ExternalResult ExternalInstaller::uninstall(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os, const Host &host)
+{
+    ExternalResult res;
+    QString why;
+    if (uninstallUsesFile(spec)) {
+        qint64 actualSize = 0;
+        if (sha256Of(file, &actualSize) != sha256.toLower() || actualSize != size) { res.error = QStringLiteral("the installer kept for uninstalling is gone or changed; not running it"); return res; }
+    }
+    const auto cmd = uninstallCommand(spec, file, os, &why);
+    if (!cmd) { res.error = why; return res; }
+    return execute(*cmd, spec, os, host);
 }
 
 } // namespace updraft::agent

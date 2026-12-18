@@ -131,6 +131,8 @@ int cmdExternal(const QStringList &args)
                   {"arg", "Replace the type's default arguments; repeat for each ({file} and {root} are filled in)", "arg"},
                   {"success-code", "Exit code that means success (repeatable; default 0)", "n"}, {"reboot-code", "Exit code that means restart needed (repeatable)", "n"},
                   {"timeout-min", "Give up after this many minutes (default 60)", "n"}, {"root", "Where {root} points", "path"}, {"attended", "The user runs it (installers that sign in or ask questions)"},
+                  {"uninstall", "Rollback support: msi is removed with msiexec /x; other types need --uninstall-program"},
+                  {"uninstall-program", "Absolute path of the vendor's uninstaller ({root} is filled in)", "path"}, {"uninstall-arg", "Its arguments (repeatable)", "arg"},
                   {"signer-subject", "Vendor certificate subject the file must carry (Windows)", "text"}, {"signer-team", "Apple team id the file must carry (macOS)", "id"},
                   {"license-name", "Licence the installer asks the user to accept", "name"}, {"license-url", "https address of its text", "url"}, {"license-sha256", "SHA-256 of that text", "hex"},
                   {{"o", "output"}, "Write the description here (then: release create --external FILE)", "file"}});
@@ -162,6 +164,12 @@ int cmdExternal(const QStringList &args)
     }
     if (p.isSet("timeout-min")) inst["timeout_min"] = p.value("timeout-min").toInt();
     if (p.isSet("attended")) inst["attended"] = true;
+    if (p.isSet("uninstall") || p.isSet("uninstall-program") || p.isSet("uninstall-arg")) {
+        QJsonObject u;
+        if (p.isSet("uninstall-program")) u["program"] = p.value("uninstall-program");
+        if (!p.values("uninstall-arg").isEmpty()) u["args"] = QJsonArray::fromStringList(p.values("uninstall-arg"));
+        inst["uninstall"] = u;
+    }
     if (p.isSet("root")) inst["root"] = p.value("root");
     if (p.isSet("signer-subject") || p.isSet("signer-team")) inst["signer"] = QJsonObject{{"subject", p.value("signer-subject")}, {"team_id", p.value("signer-team")}};
     if (p.isSet("license-name")) inst["license"] = QJsonObject{{"name", p.value("license-name")}, {"text_url", p.value("license-url")}, {"sha256", p.value("license-sha256")}};

@@ -109,6 +109,26 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const QJsonObject &o, QStri
         s.root = o.value(u"root").toString();
         if (!o.value(u"root").isString() || s.root.isEmpty() || s.root.size() > 260 || s.root.contains(u"..") || s.root.contains(QChar(0))) return bad(QStringLiteral("root must be a path without '..'"));
     }
+    if (o.contains(u"uninstall")) {
+        if (!o.value(u"uninstall").isObject()) return bad(QStringLiteral("uninstall must be an object"));
+        const QJsonObject g = o.value(u"uninstall").toObject();
+        Uninstall u;
+        u.program = g.value(u"program").toString();
+        if (g.contains(u"program") && (!g.value(u"program").isString() || u.program.isEmpty() || u.program.size() > 260 || u.program.contains(u"..") || u.program.contains(QChar(0)) || !placeholdersKnown(u.program)))
+            return bad(QStringLiteral("uninstall program must be a path without '..'"));
+        if (g.contains(u"args")) {
+            if (!g.value(u"args").isArray() || g.value(u"args").toArray().size() > kMaxArgs) return bad(QStringLiteral("uninstall args must be a list of at most %1 strings").arg(kMaxArgs));
+            for (const QJsonValue &a : g.value(u"args").toArray()) {
+                const QString arg = a.toString();
+                if (!a.isString() || arg.size() > kMaxArgLength || arg.contains(QChar(0)) || !placeholdersKnown(arg)) return bad(QStringLiteral("uninstall arguments must be plain strings (placeholders {file} and {root} only)"));
+                u.args << arg;
+            }
+        }
+        if (s.type == Type::Msi && !u.program.isEmpty()) return bad(QStringLiteral("an msi is removed with msiexec; uninstall takes no program"));
+        if (s.type == Type::Msi && !u.args.isEmpty() && !u.args.join(u' ').contains(u"{file}")) return bad(QStringLiteral("msi uninstall arguments must contain {file}"));
+        if (s.type != Type::Msi && u.program.isEmpty()) return bad(QStringLiteral("uninstall needs the vendor's uninstaller program"));
+        s.uninstall = u;
+    }
     if (o.contains(u"signer")) {
         const QJsonObject g = o.value(u"signer").toObject();
         Signer sg{g.value(u"subject").toString(), g.value(u"team_id").toString()};
@@ -137,6 +157,12 @@ QJsonObject InstallerSpec::toJson() const
     if (!rebootCodes.isEmpty() || type == Type::Msi) o["reboot_codes"] = codes(rebootCodes);
     if (!root.isEmpty()) o["root"] = root;
     if (attended) o["attended"] = true;
+    if (uninstall) {
+        QJsonObject u;
+        if (!uninstall->program.isEmpty()) u["program"] = uninstall->program;
+        if (!uninstall->args.isEmpty()) u["args"] = QJsonArray::fromStringList(uninstall->args);
+        o["uninstall"] = u;
+    }
     if (signer) o["signer"] = QJsonObject{{"subject", signer->subject}, {"team_id", signer->teamId}};
     if (license) {
         QJsonObject l{{"name", license->name}};
