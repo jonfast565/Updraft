@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
@@ -98,6 +99,7 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
       m_downloads(nam ? nam : m_ownNam.get(), &m_db)
 {
     if (m_config.proxy) (nam ? nam : m_ownNam.get())->setProxy(*m_config.proxy);
+    m_http = std::make_unique<io::QtHttpClient>(nam ? nam : m_ownNam.get());
     {
         auto o = m_downloads.options();
         o.maxBytesPerSec = m_config.maxBytesPerSec;
@@ -1439,12 +1441,13 @@ void AgentEngine::flushReports()
     QJsonArray reports;
     QList<qint64> ids;
     for (const auto &[id, body] : batch) { ids << id; reports.append(QJsonDocument::fromJson(body).object()); }
-    QNetworkRequest req(m_config.report.url);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
-    req.setRawHeader("User-Agent", m_config.github.userAgent);
-    if (!m_config.report.token.isEmpty()) req.setRawHeader("Authorization", "Bearer " + m_config.report.token.toUtf8());
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);   // the token goes to this URL only
-    req.setTransferTimeout(30000);
+    io::HttpRequest req;
+    req.method = "POST";
+    req.url = m_config.report.url.toEncoded().toStdString();
+    req.setHeader("Content-Type", "application/json");
+    req.setHeader("User-Agent", m_config.github.userAgent.toStdString());
+    if (!m_config.report.token.isEmpty()) req.setHeader("Authorization", "Bearer " + m_config.report.token.toStdString());
+    req.timeoutMs = 30000;   // the backend never follows redirects: the token goes to this URL only
     m_reportInFlight = true;
     QJsonObject body{{"reports", reports}};
     if (m_config.report.commands) {
@@ -1452,21 +1455,29 @@ void AgentEngine::flushReports()
         body["host_groups"] = QJsonArray::fromStringList(m_config.hostGroups);
         body["after"] = double(m_db.setting(QStringLiteral("command.serial")).toLongLong());
     }
-    QNetworkReply *reply = m_client.networkAccessManager()->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, ids] {
-        reply->deleteLater();
-        m_reportInFlight = false;
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status >= 200 && status < 300) {
-            m_db.dropReports(ids);
-            if (m_config.report.commands) handleCommands(QJsonDocument::fromJson(reply->readAll()).object().value(u"commands").toArray());
-            if (m_db.pendingReportCount() > 0) flushReports();
-        } else if (status == 400 || status == 413) {
-            m_db.dropReports(ids);   // the server will never take these: don't send them forever
-            log(QStringLiteral("warn"), {}, QStringLiteral("report server refused %1 report(s) (HTTP %2)").arg(ids.size()).arg(status));
-        }
-        // otherwise (offline, 401, 5xx): keep them for the next check
-    });
+    req.body = QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString();
+    // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
+    // same reports would be sent twice.
+    auto reply = std::make_shared<std::pair<int, QByteArray>>(0, QByteArray());
+    io::HttpClient::Handlers h;
+    h.onResponse = [reply](const io::HttpResponse &r) { reply->first = r.status; return true; };
+    h.onData = [reply](std::string_view chunk) { reply->second.append(chunk.data(), qsizetype(chunk.size())); return true; };
+    h.onDone = [this, reply, ids](const base::Error *) { onReportReply(reply->first, reply->second, ids); };
+    m_http->send(std::move(req), std::move(h));
+}
+
+void AgentEngine::onReportReply(int status, const QByteArray &answer, const QList<qint64> &ids)
+{
+    m_reportInFlight = false;
+    if (status >= 200 && status < 300) {
+        m_db.dropReports(ids);
+        if (m_config.report.commands) handleCommands(QJsonDocument::fromJson(answer).object().value(u"commands").toArray());
+        if (m_db.pendingReportCount() > 0) flushReports();
+    } else if (status == 400 || status == 413) {
+        m_db.dropReports(ids);   // the server will never take these: don't send them forever
+        log(QStringLiteral("warn"), {}, QStringLiteral("report server refused %1 report(s) (HTTP %2)").arg(ids.size()).arg(status));
+    }
+    // otherwise (offline, 401, 5xx): keep them for the next check
 }
 
 // ---------------------------------------------------------------- ask before installing

@@ -129,8 +129,15 @@ HttpRequest QtHttpClient::fromQt(const QNetworkRequest &q)
     return r;
 }
 
+QtHttpClient::~QtHttpClient()
+{
+    for (const auto &w : m_calls)
+        if (auto call = w.lock()) call->abort();
+}
+
 std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handlers)
 {
+    std::erase_if(m_calls, [](const std::weak_ptr<HttpCall> &w) { return w.expired(); });
     const QNetworkRequest q = toQt(request);
     QNetworkReply *reply = request.method == "GET" && request.body.empty()
                                ? m_nam->get(q)
@@ -141,6 +148,7 @@ std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handl
     QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [ex] { ex->onReadyRead(); });
     QObject::connect(reply, &QNetworkReply::readyRead, reply, [ex] { ex->onReadyRead(); });
     QObject::connect(reply, &QNetworkReply::finished, reply, [ex] { ex->onFinished(); });
+    m_calls.push_back(ex);
     return ex;
 }
 

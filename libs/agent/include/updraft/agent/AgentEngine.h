@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/io/Http.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/model/Manifest.h"
@@ -146,6 +147,7 @@ private:
     void armDueTimer();
     void queueReport(const Job &j, const QString &outcome, const QString &error);
     void flushReports();
+    void onReportReply(int status, const QByteArray &answer, const QList<qint64> &ids);
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
     void maybeQueueTelemetry();   // report.telemetry: scalar facts for the console, at most once per check interval
@@ -167,6 +169,7 @@ private:
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;
     GitHubClient m_client;
+    std::unique_ptr<io::HttpClient> m_http;   // report uploads, on the same network manager
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
     DownloadManager m_downloads;
     StateDb m_db;
