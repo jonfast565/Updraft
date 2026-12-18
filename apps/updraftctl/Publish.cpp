@@ -226,7 +226,7 @@ int cmdSignPackage(const QStringList &args)
     QFile f(pkgPath);
     QCryptographicHash h(QCryptographicHash::Sha256);
     if (!f.open(QIODevice::ReadOnly) || !h.addData(&f)) { err() << "error: cannot read " << pkgPath << "\n"; return kFail; }
-    const QByteArray sig = pkg::signPackageHash(QString::fromLatin1(h.result().toHex()), f.size(), *key);
+    const QByteArray sig = QtBytes::fromStd(pkg::PackageSignature::sign((QString::fromLatin1(h.result().toHex())).toStdString(), f.size(), QtBytes::view(*key)));
     const QString outPath = p.isSet("output") ? p.value("output") : pkgPath + ".sig";
     QString why;
     if (sig.isEmpty() || !writeFileAtomic(outPath, sig, false, &why)) { err() << "error: cannot write " << outPath << " " << why << "\n"; return kFail; }

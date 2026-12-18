@@ -61,7 +61,7 @@ QByteArray tarBytes(const QList<TarEntry> &entries, bool endMarker = true)
     return out;
 }
 
-QList<TarEntry> base(const QList<TarEntry> &extra, bool withInstall = true)
+QList<TarEntry> baseEntries(const QList<TarEntry> &extra, bool withInstall = true)
 {
     QList<TarEntry> l{file("package.json", goodJson())};
     if (withInstall) l << file("install.udsc", "{}");
@@ -80,7 +80,7 @@ class TstPackage : public QObject {
         const QString p = dir(name + ".upkg");
         QFile f(p);
         Q_ASSERT(f.open(QIODevice::WriteOnly));
-        f.write(zstdCompress(tar));
+        { const std::string c = ZstdCompressor::compress(std::string_view(tar.constData(), size_t(tar.size()))); f.write(c.data(), qint64(c.size())); }
         return p;
     }
     QString rejectReason(const QString &name, const QByteArray &tar, const PackageLimits &lim = {})
@@ -152,7 +152,7 @@ private slots:
         QByteArray tar;
         ZstdDecompressor z;
         const QByteArray comp = readAll(dir("d1.upkg"));
-        QVERIFY(!z.feed(comp.constData(), comp.size(), [&](const char *d, qint64 n) { tar.append(d, n); return true; }));
+        QVERIFY(!z.feed(std::string_view(comp.constData(), size_t(comp.size())), [&](std::string_view d) { tar.append(d.data(), qsizetype(d.size())); return true; }));
         QVERIFY(z.finished());
         QVERIFY(tar.startsWith("package.json"));
         QCOMPARE(tar.mid(257, 5), QByteArray("ustar"));
@@ -224,7 +224,7 @@ private slots:
     {
         QFETCH(QString, path);
         QFETCH(QString, needle);
-        const QString why = rejectReason("path-" + QString::number(qHash(path)), tarBytes(base({file(path, "evil")})));
+        const QString why = rejectReason("path-" + QString::number(qHash(path)), tarBytes(baseEntries({file(path, "evil")})));
         QVERIFY2(why.contains(needle), qPrintable(why));
         QVERIFY(!QFileInfo::exists(m_tmp.path() + "/evil.txt"));
         QVERIFY(!QFileInfo::exists("/etc/updraft-test-evil"));
@@ -247,18 +247,18 @@ private slots:
     {
         QFETCH(char, type);
         QFETCH(QString, needle);
-        const QString why = rejectReason(QString("type-") + type, tarBytes(base({special("payload/thing", type, "/etc/passwd")})));
+        const QString why = rejectReason(QString("type-") + type, tarBytes(baseEntries({special("payload/thing", type, "/etc/passwd")})));
         QVERIFY2(why.contains(needle), qPrintable(why));
     }
 
     void rejectsStructureProblems()
     {
         QVERIFY2(rejectReason("s1", tarBytes({file("install.udsc", "{}"), file("package.json", goodJson())})).contains("package.json must be the first"), "order");
-        QVERIFY2(rejectReason("s2", tarBytes(base({}, false))).contains("no install.udsc"), "missing install");
-        QVERIFY2(rejectReason("s3", tarBytes(base({file("README.md", "x")}))).contains("unexpected entry"), "stray top-level file");
-        QVERIFY2(rejectReason("s4", tarBytes(base({file("payload/a", "1"), file("payload/a", "2")}))).contains("duplicate"), "dup");
-        QVERIFY2(rejectReason("s5", tarBytes(base({file("payload/Readme", "1"), file("payload/README", "2")}))).contains("duplicate"), "case-insensitive dup");
-        QVERIFY2(rejectReason("s6", tarBytes(base({file("payload/a", "1"), file("payload/a/b", "2")}))).contains("conflicts"), "file/dir conflict");
+        QVERIFY2(rejectReason("s2", tarBytes(baseEntries({}, false))).contains("no install.udsc"), "missing install");
+        QVERIFY2(rejectReason("s3", tarBytes(baseEntries({file("README.md", "x")}))).contains("unexpected entry"), "stray top-level file");
+        QVERIFY2(rejectReason("s4", tarBytes(baseEntries({file("payload/a", "1"), file("payload/a", "2")}))).contains("duplicate"), "dup");
+        QVERIFY2(rejectReason("s5", tarBytes(baseEntries({file("payload/Readme", "1"), file("payload/README", "2")}))).contains("duplicate"), "case-insensitive dup");
+        QVERIFY2(rejectReason("s6", tarBytes(baseEntries({file("payload/a", "1"), file("payload/a/b", "2")}))).contains("conflicts"), "file/dir conflict");
         QVERIFY2(rejectReason("s7", tarBytes({file("package.json", goodJson(2)), file("install.udsc", "{}")})).contains("format version 2"), "newer format");
         QVERIFY2(rejectReason("s8", tarBytes({file("package.json", goodJson(0)), file("install.udsc", "{}")})).contains("format_version"), "format 0");
         QVERIFY2(rejectReason("s9", tarBytes({file("package.json", "not json"), file("install.udsc", "{}")})).contains("not valid JSON"), "bad json");
@@ -271,12 +271,12 @@ private slots:
     {
         PackageLimits lim;
         lim.maxTotalBytes = 1000;
-        QVERIFY2(rejectReason("l1", tarBytes(base({file("payload/big", QByteArray(5000, 'x'))})), lim).contains("limit"), "declared size");
+        QVERIFY2(rejectReason("l1", tarBytes(baseEntries({file("payload/big", QByteArray(5000, 'x'))})), lim).contains("limit"), "declared size");
         lim = {};
         lim.maxEntries = 5;
         QList<TarEntry> many;
         for (int i = 0; i < 20; ++i) many << file(QString("payload/f%1").arg(i), "x");
-        QVERIFY2(rejectReason("l2", tarBytes(base(many)), lim).contains("too many"), "entry count");
+        QVERIFY2(rejectReason("l2", tarBytes(baseEntries(many)), lim).contains("too many"), "entry count");
         lim = {};
         lim.maxScriptBytes = 10;
         QVERIFY2(rejectReason("l3", tarBytes({file("package.json", goodJson()), file("install.udsc", QByteArray(100, 'x'))}), lim).contains("too large"), "script size");
@@ -286,7 +286,7 @@ private slots:
     void decompressionBombIsStopped()
     {
         // A tiny package that declares little but whose stream keeps going: 200 MB of zero padding after the end marker.
-        QByteArray tar = tarBytes(base({file("payload/a", "x")}));
+        QByteArray tar = tarBytes(baseEntries({file("payload/a", "x")}));
         tar.append(QByteArray(200 * 1024 * 1024, '\0'));
         PackageLimits lim;
         lim.maxTotalBytes = 1 << 20;
@@ -301,12 +301,13 @@ private slots:
 
     void rejectsCorruptionAndTruncation()
     {
-        const QByteArray tar = tarBytes(base({file("payload/a.txt", QByteArray(4000, 'a')), file("payload/b.txt", QByteArray(4000, 'b'))}));
+        const QByteArray tar = tarBytes(baseEntries({file("payload/a.txt", QByteArray(4000, 'a')), file("payload/b.txt", QByteArray(4000, 'b'))}));
         // truncated tar (no end marker) inside a valid zstd frame
-        QVERIFY2(rejectReason("c1", tarBytes(base({file("payload/a.txt", "a")}), false)).contains("truncated"), "no end marker");
+        QVERIFY2(rejectReason("c1", tarBytes(baseEntries({file("payload/a.txt", "a")}), false)).contains("truncated"), "no end marker");
         QVERIFY2(rejectReason("c2", tar.left(tar.size() - 700)).contains("truncated"), "tar cut mid-file");
         // truncated compressed stream at every interesting offset
-        const QByteArray comp = zstdCompress(tar, 3);
+        const std::string compStd = ZstdCompressor::compress(std::string_view(tar.constData(), size_t(tar.size())), 3);
+        const QByteArray comp(compStd.data(), qsizetype(compStd.size()));
         for (int cut : {0, 1, 4, 10, int(comp.size() / 2), int(comp.size() - 1)}) {
             const QString p = dir(QString("cut%1.upkg").arg(cut));
             QFile f(p);

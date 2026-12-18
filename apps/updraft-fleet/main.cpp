@@ -2,7 +2,7 @@
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
-#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
 #include "updraft/ui_style/Icons.h"
 

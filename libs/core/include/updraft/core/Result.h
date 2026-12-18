@@ -1,5 +1,7 @@
 #pragma once
 #include "updraft/core/Export.h"
+#include "updraft/base/Result.h"
+
 #include <QDateTime>
 #include <QString>
 #include <optional>
@@ -24,6 +26,12 @@ struct UPDRAFT_CORE_EXPORT Error {
     };
     Error() = default;
     Error(Kind k, QString msg, int status = 0) : kind(k), message(std::move(msg)), httpStatus(status) {}
+    // From the std error of a migrated library (the kinds are the same list).
+    Error(const base::Error &e)
+        : kind(Kind(int(e.kind))), message(QString::fromStdString(e.message)), httpStatus(e.httpStatus),
+          retryAfter(e.retryAfter ? QDateTime::fromMSecsSinceEpoch(e.retryAfter->time_since_epoch().count()) : QDateTime())
+    {
+    }
 
     Kind kind = Kind::Network;
     QString message;
@@ -32,6 +40,8 @@ struct UPDRAFT_CORE_EXPORT Error {
 
     QString toString() const { return message; }
 };
+static_assert(int(Error::Kind::Signature) == int(base::Error::Kind::Signature) && int(Error::Kind::Io) == int(base::Error::Kind::Io),
+              "core::Error and base::Error list the same kinds in the same order");
 
 // Minimal expected<T, Error> (C++20 has no std::expected).
 template <typename T>
@@ -39,6 +49,7 @@ class Result {
 public:
     Result(T value) : m_v(std::move(value)) {}
     Result(Error error) : m_v(std::move(error)) {}
+    Result(const base::Error &error) : m_v(Error(error)) {}
 
     bool ok() const { return std::holds_alternative<T>(m_v); }
     explicit operator bool() const { return ok(); }

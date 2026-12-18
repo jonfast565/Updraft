@@ -76,8 +76,8 @@ Result<bool> buildPackage(const QString &outPath, const PackageInfo &info, const
     if (!out.open(QIODevice::WriteOnly)) return Error(Error::Kind::Io, QStringLiteral("cannot write %1: %2").arg(outPath, out.errorString()));
     ZstdCompressor z(opt.compressionLevel);
     bool sinkOk = true;
-    const auto sink = [&](const QByteArray &b) { sinkOk = out.write(b) == b.size(); return sinkOk; };
-    TarWriter tar([&](const char *d, qint64 n) { return z.write(d, n, sink); });
+    const auto sink = [&](std::string_view b) { sinkOk = out.write(b.data(), qint64(b.size())) == qint64(b.size()); return sinkOk; };
+    TarWriter tar([&](const char *d, qint64 n) { return z.write(std::string_view(d, size_t(n)), sink); });
     QString err;
 
     auto addBlob = [&](const QString &name, const QByteArray &data) {
@@ -250,13 +250,16 @@ Result<PackageContents> scan(const QString &path, const QString &dest, const Pac
     while (!in.atEnd()) {
         const qint64 n = in.read(chunk.data(), chunk.size());
         if (n < 0) return Error(Error::Kind::Io, QStringLiteral("read error on %1").arg(path));
-        err = z.feed(chunk.constData(), n, [&](const char *d, qint64 m) {
+        const auto zerr = z.feed(std::string_view(chunk.constData(), size_t(n)), [&](std::string_view part) {
+            const char *d = part.data();
+            const qint64 m = qint64(part.size());
             produced += m;
             if (produced > hardCap) { failure = QStringLiteral("package expands beyond the allowed size (decompression bomb?)"); return false; }
             const auto te = tar.feed(d, m);
             if (te) { if (failure.isEmpty()) failure = te->message; return false; }
             return true;
         });
+        if (zerr) err = Error(*zerr);
         if (err || !failure.isEmpty()) break;
     }
     if (outFile.isOpen()) outFile.close();

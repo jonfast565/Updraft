@@ -1,4 +1,5 @@
 #include "updraft/setup/SetupSession.h"
+#include "updraft/core/QtText.h"
 #include "updraft/setup/Elevation.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/package/Sfx.h"
@@ -185,7 +186,7 @@ bool SetupSession::load(QString *err)
                 if (s->isEmpty()) { *err = QStringLiteral("this installer's package is not signed: refusing it"); return false; }
                 sig = *s;
             }
-            const QString why = pkg::verifyPackageSignature(sig, m_packageSha256, QFileInfo(pkgPath).size(), key);
+            const QString why = QtBytes::text(pkg::PackageSignature::verify(QtBytes::view(sig), (m_packageSha256).toStdString(), QFileInfo(pkgPath).size(), QtBytes::view(key)));
             if (!why.isEmpty()) { *err = QStringLiteral("package signature: %1: refusing it").arg(why); return false; }
             m_packageTrust = QStringLiteral("signature");
         }

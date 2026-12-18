@@ -1,4 +1,5 @@
 #include "SetupFixture.h"
+#include "updraft/core/QtText.h"
 #include "../support/TestUtil.h"
 #include "updraft/package/Sfx.h"
 #include "updraft/package/PackageSignature.h"
@@ -333,7 +334,7 @@ private slots:
         const QString hash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
         const auto kp = crypto::generateKeyPair();
         const QString pub = crypto::toBase64(kp.publicKey);
-        const QByteArray sig = pkg::signPackageHash(hash, bytes.size(), kp.secretKey);
+        const QByteArray sig = QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), bytes.size(), QtBytes::view(kp.secretKey)));
         const QString signedPkg = root + "/signed.upkg";
         QFile::remove(signedPkg);
         QVERIFY(QFile::copy(upkg, signedPkg));
@@ -360,7 +361,7 @@ private slots:
         QVERIFY(run(bare, {"/S", "--public-key", pub, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst"}, &out) != 0);
         QVERIFY2(out.contains("not signed"), qPrintable(out));
         // a signature for another package does not transfer
-        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_EXE, upkg, root + "/wrong-setup", pkg::signPackageHash(QString(64, u'0'), bytes.size(), kp.secretKey)).ok());
+        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_EXE, upkg, root + "/wrong-setup", QtBytes::fromStd(pkg::PackageSignature::sign((QString(64, u'0')).toStdString(), bytes.size(), QtBytes::view(kp.secretKey)))).ok());
         QVERIFY(run(root + "/wrong-setup", {"/S", "--public-key", pub, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);
         QVERIFY2(out.contains("different package"), qPrintable(out));
     }

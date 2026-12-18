@@ -1,6 +1,7 @@
 // An installer built with a publisher key (CMake UPDRAFT_SETUP_PUBLIC_KEY) refuses every package that is not signed by
 // it. This test links a copy of the setup library compiled with a throwaway test key (tests/CMakeLists.txt).
 #include "SetupFixture.h"
+#include "updraft/core/QtText.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/setup/SetupOptions.h"
@@ -69,7 +70,7 @@ private slots:
         QVERIFY(load(o).contains("not signed"));
         o.expectedSha256.clear();
 
-        QVERIFY(put(upkg + ".sig", pkg::signPackageHash(hash, size, *crypto::fromBase64(kSecret, 64))));
+        QVERIFY(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), size, QtBytes::view(*crypto::fromBase64(kSecret, 64))))));
         QCOMPARE(load(o), QStringLiteral("ok:signature"));
 
         // another key may not take over, not even when the package is signed by it
@@ -80,9 +81,9 @@ private slots:
         QCOMPARE(load(o), QStringLiteral("ok:signature"));
         o.publicKey.clear();
 
-        QVERIFY(put(upkg + ".sig", pkg::signPackageHash(hash, size, other.secretKey)));
+        QVERIFY(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), size, QtBytes::view(other.secretKey)))));
         QVERIFY(load(o).contains("not valid for the publisher key"));
-        QVERIFY(put(upkg + ".sig", pkg::signPackageHash(QString(64, u'0'), size, *crypto::fromBase64(kSecret, 64))));
+        QVERIFY(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((QString(64, u'0')).toStdString(), size, QtBytes::view(*crypto::fromBase64(kSecret, 64))))));
         QVERIFY(load(o).contains("different package"));
         // a manifest/policy signature by the same key is not a package signature
         const QByteArray manifest = "{\"product\":\"x\"}";            // a .sig as release/policy write them

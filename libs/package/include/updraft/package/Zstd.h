@@ -1,26 +1,35 @@
 #pragma once
 #include "updraft/package/Export.h"
-#include "updraft/core/Result.h"
+#include "updraft/base/Result.h"
 
-#include <QByteArray>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 
 namespace updraft::pkg {
 
 // Streaming zstd. Both directions work on chunks so multi-GB payloads never sit in memory.
 class UPDRAFT_PACKAGE_EXPORT ZstdCompressor {
 public:
+    using Sink = std::function<bool(std::string_view)>;   // return false to abort
+
     explicit ZstdCompressor(int level = 9);
     ~ZstdCompressor();
     ZstdCompressor(const ZstdCompressor &) = delete;
     ZstdCompressor &operator=(const ZstdCompressor &) = delete;
-    // Compressed bytes are passed to `sink` (return false to abort).
-    bool write(const char *data, qint64 size, const std::function<bool(const QByteArray &)> &sink);
-    bool finish(const std::function<bool(const QByteArray &)> &sink);
+    bool write(std::string_view data, const Sink &sink);
+    bool finish(const Sink &sink);
     bool failed() const { return m_failed; }
+
+    // Convenience for tests and small buffers.
+    static std::string compress(std::string_view in, int level = 3);
+
 private:
     struct Impl;
+    bool step(std::string_view data, bool end, const Sink &sink);
     std::unique_ptr<Impl> d;
     bool m_failed = false;
 };
@@ -33,7 +42,7 @@ public:
     ZstdDecompressor &operator=(const ZstdDecompressor &) = delete;
     // Feeds compressed input; decompressed chunks go to `sink` (return false to abort, e.g. a size limit).
     // Returns an error for corrupt input. After a complete frame, `finished()` is true.
-    std::optional<Error> feed(const char *data, qint64 size, const std::function<bool(const char *, qint64)> &sink);
+    std::optional<base::Error> feed(std::string_view data, const std::function<bool(std::string_view)> &sink);
     bool finished() const { return m_frameDone; }       // a complete frame has been decoded
     bool midFrame() const { return m_midFrame; }         // input ended inside a frame -> truncated
 private:
@@ -42,8 +51,5 @@ private:
     bool m_frameDone = false;
     bool m_midFrame = false;
 };
-
-// Convenience for tests and small buffers.
-UPDRAFT_PACKAGE_EXPORT QByteArray zstdCompress(const QByteArray &in, int level = 3);
 
 } // namespace updraft::pkg
