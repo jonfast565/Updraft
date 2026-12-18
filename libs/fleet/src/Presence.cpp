@@ -1,24 +1,26 @@
 #include "updraft/fleet/Presence.h"
 
+#include <algorithm>
+
 namespace updraft::fleet {
 
-Presence PresenceClassifier::classify(const QDateTime &lastSeen, const QDateTime &now, int intervalMinutes)
+Presence PresenceClassifier::classify(const std::optional<base::TimePoint> &lastSeen, base::TimePoint now, int intervalMinutes)
 {
-    if (!lastSeen.isValid()) return Presence::NeverSeen;
-    const qint64 interval = qMax(1, intervalMinutes) * 60;
-    const qint64 age = lastSeen.secsTo(now);
+    if (!lastSeen) return Presence::NeverSeen;
+    const std::chrono::minutes interval(std::max(1, intervalMinutes));
+    const auto age = now - *lastSeen;
     if (age >= interval * kOfflineIntervals) return Presence::Offline;
     if (age >= interval * kStaleIntervals) return Presence::Stale;
     return Presence::Online;
 }
 
-QString PresenceClassifier::label(Presence p)
+std::string PresenceClassifier::label(Presence p)
 {
     switch (p) {
-    case Presence::Online: return QStringLiteral("Online");
-    case Presence::Stale: return QStringLiteral("Stale");
-    case Presence::Offline: return QStringLiteral("Offline");
-    case Presence::NeverSeen: return QStringLiteral("Never seen");
+    case Presence::Online: return "Online";
+    case Presence::Stale: return "Stale";
+    case Presence::Offline: return "Offline";
+    case Presence::NeverSeen: return "Never seen";
     }
     return {};
 }

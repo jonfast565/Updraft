@@ -1,6 +1,7 @@
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Presence.h"
+#include "updraft/core/QtTime.h"
 #include "updraft/fleet/RuleEngine.h"
 
 #include <QJsonDocument>
@@ -39,11 +40,11 @@ private slots:
     void presenceUsesIntervalMultiples()
     {
         using P = Presence;
-        QCOMPARE(PresenceClassifier::classify(kNow.addSecs(-60), kNow, 15), P::Online);
-        QCOMPARE(PresenceClassifier::classify(kNow.addSecs(-45 * 60), kNow, 15), P::Stale);
-        QCOMPARE(PresenceClassifier::classify(kNow.addSecs(-150 * 60), kNow, 15), P::Offline);
-        QCOMPARE(PresenceClassifier::classify(QDateTime(), kNow, 15), P::NeverSeen);
-        QCOMPARE(PresenceClassifier::classify(kNow.addSecs(-60), kNow, 0), P::Online);   // a bad interval is treated as 1 minute
+        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-60)), QtTime::toStd(kNow), 15), P::Online);
+        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-45 * 60)), QtTime::toStd(kNow), 15), P::Stale);
+        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-150 * 60)), QtTime::toStd(kNow), 15), P::Offline);
+        QCOMPARE(PresenceClassifier::classify(std::nullopt, QtTime::toStd(kNow), 15), P::NeverSeen);
+        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-60)), QtTime::toStd(kNow), 0), P::Online);   // a bad interval is treated as 1 minute
     }
 
     void ruleParserRejectsBadRules()

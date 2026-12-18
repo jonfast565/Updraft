@@ -1,7 +1,9 @@
 #pragma once
 #include "updraft/fleet/Export.h"
-#include <QDateTime>
-#include <QString>
+#include "updraft/base/Time.h"
+
+#include <optional>
+#include <string>
 
 namespace updraft::fleet {
 
@@ -14,8 +16,8 @@ public:
     static constexpr int kStaleIntervals = 3;
     static constexpr int kOfflineIntervals = 10;
 
-    static Presence classify(const QDateTime &lastSeen, const QDateTime &now, int intervalMinutes);
-    static QString label(Presence p);   // "Online", "Stale", "Offline", "Never seen"
+    static Presence classify(const std::optional<base::TimePoint> &lastSeen, base::TimePoint now, int intervalMinutes);
+    static std::string label(Presence p);   // "Online", "Stale", "Offline", "Never seen"
 };
 
 } // namespace updraft::fleet

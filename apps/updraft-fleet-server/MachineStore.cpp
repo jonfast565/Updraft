@@ -1,7 +1,10 @@
 #include "MachineStore.h"
+#include "updraft/core/QtTime.h"
 
 #include "updraft/db/QtDb.h"
 #include "updraft/fleet/Presence.h"
+#include "updraft/core/QtTime.h"
+#include "updraft/base/Time.h"
 
 #include <QJsonDocument>
 #include <QMap>
@@ -149,7 +152,7 @@ QList<ComplianceRule> MachineStore::loadRules() const
 
 QJsonObject MachineStore::toJson(const Row &r, const QDateTime &now, const QList<ComplianceRule> &rules, bool detail) const
 {
-    const Presence presence = PresenceClassifier::classify(QDateTime::fromString(r.lastSeen, Qt::ISODate), now, r.intervalMinutes);
+    const Presence presence = PresenceClassifier::classify(updraft::base::Time::parseIso(r.lastSeen.toStdString()), updraft::QtTime::toStd(now), r.intervalMinutes);
     const QList<Finding> findings = RuleEngine::evaluateAll(rules, r.facts, r.groups);
     int pass = 0, fail = 0, unknown = 0;
     QJsonArray fa;
@@ -161,7 +164,7 @@ QJsonObject MachineStore::toJson(const Row &r, const QDateTime &now, const QList
     }
     const double rate = RuleEngine::passRate(findings);
     QJsonObject o{{"id", r.id}, {"platform", r.platform}, {"agent", r.agent}, {"last_seen", r.lastSeen}, {"interval_minutes", r.intervalMinutes},
-                  {"presence", PresenceClassifier::label(presence)}, {"products", r.products},
+                  {"presence", QString::fromStdString(PresenceClassifier::label(presence))}, {"products", r.products},
                   {"host_groups", QJsonArray::fromStringList(r.groups)},
                   {"compliance", QJsonObject{{"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"rate", rate}}}};
     if (!r.label.isEmpty()) o["label"] = r.label;
