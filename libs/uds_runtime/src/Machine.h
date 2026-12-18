@@ -196,7 +196,7 @@ public:
     // ---------- execution ----------
     Flow executeOp(const Instr &in)
     {
-        const OpSpec *spec = optable::find(in.op);
+        const OpSpec *spec = OpTable::find(in.op.toStdString());
         const OpImpl *impl = nullptr;
         if (spec) {
             impl = (opt.ops ? *opt.ops : OpRegistry::shared()).find(in.op);
@@ -218,7 +218,7 @@ public:
             a.flags.insert(it.key(), vals);
         }
         for (int i = 0; i < in.args.size(); ++i) {
-            if (spec->outVars.contains(i) || spec->labels.contains(i)) { a.a << in.args[i]; continue; }
+            if (spec->isOutVar(i) || spec->isLabel(i)) { a.a << in.args[i]; continue; }
             QString err;
             const auto v = expand(in.args[i], &err);
             if (!v) { setError(in, err); return Flow::Fail; }

@@ -186,9 +186,9 @@ int cmdLint(const QStringList &args)
 QByteArray vscodeGrammar()
 {
     QStringList ops;
-    for (const uds::OpSpec &s : uds::optable::all()) ops << QRegularExpression::escape(s.name);
+    for (const uds::OpSpec &s : uds::OpTable::all()) ops << QRegularExpression::escape(QString::fromStdString(s.name));
     ops.sort();
-    QStringList kw = uds::optable::controlKeywords();
+    QStringList kw = QtText::fromStd(uds::OpTable::controlKeywords());
     kw << "field" << "pageend" << "langstring";
     kw.sort();
     auto alt = [](const QStringList &l) { return l.join(u'|'); };

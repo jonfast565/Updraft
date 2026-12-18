@@ -438,7 +438,7 @@ private:
                     continue;
                 }
                 if (in.op.startsWith(QStringLiteral("__")) || in.op == u"Return" || in.op == u"Abort") continue;
-                const OpSpec *spec = optable::find(in.op);
+                const OpSpec *spec = OpTable::find(in.op.toStdString());
                 if (in.op == u"Quit" || in.op == u"MessageBox" || in.op == u"RebootRequired" || !spec || spec->mutating) {
                     fail(QStringLiteral("page '%1': validate function '%2' uses %3 (%4:%5); validate functions may only read and compare")
                              .arg(v.page, v.func, in.op, in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString()).arg(in.line));
@@ -525,7 +525,7 @@ private:
             return;
         }
         if (lc == u"file") { compileFileOp(l, toks); return; }
-        if (optable::isControl(lc)) { err(l, toks[0], QStringLiteral("'%1' is only allowed outside Section/Function").arg(cmd)); return; }
+        if (OpTable::isControl(lc.toStdString())) { err(l, toks[0], QStringLiteral("'%1' is only allowed outside Section/Function").arg(cmd)); return; }
         compileOp(l, toks, lc, true);
     }
 
@@ -673,7 +673,7 @@ private:
                 p.args << t[i].text;
             }
             prog.pages << p;
-        } else if (optable::find(lc) || lc == u"goto" || lc == u"call" || lc == u"return" || lc == u"abort" || lc == u"quit" || lc == u"file") {
+        } else if (OpTable::find(lc.toStdString()) || lc == u"goto" || lc == u"call" || lc == u"return" || lc == u"abort" || lc == u"quit" || lc == u"file") {
             err(l, t[0], QStringLiteral("command '%1' must be inside a Section or Function").arg(t[0].text));
         } else {
             err(l, t[0], QStringLiteral("unknown command '%1'").arg(t[0].text));
@@ -814,8 +814,8 @@ private:
             if (m.hasMatch()) {
                 const QString name = m.captured(1).toLower();
                 if (name == u"nofail") { p.nofail = true; continue; }
-                if (spec.flags.contains(name)) {
-                    const int arity = spec.flags.value(name);
+                if (const auto f = spec.flags.find(name.toStdString()); f != spec.flags.end()) {
+                    const int arity = f->second;
                     if (m.hasCaptured(2)) {
                         p.flags[name] << m.captured(2);
                     } else if (arity == 1) {
@@ -834,10 +834,10 @@ private:
 
     void compileOp(const SourceLine &l, const QList<Token> &toks, const QString &lc, bool liveCmd)
     {
-        const OpSpec *spec = optable::find(lc);
+        const OpSpec *spec = OpTable::find(lc.toStdString());
         if (!spec) { err(l, toks[0], QStringLiteral("unknown command '%1'").arg(toks[0].text)); return; }
-        if (liveCmd && live() && !spec->platforms.isEmpty() && !spec->platforms.contains(opts.target.os)) {
-            err(l, toks[0], QStringLiteral("'%1' is not supported on %2").arg(spec->name, opts.target.os));
+        if (liveCmd && live() && !spec->runsOn(opts.target.os.toStdString())) {
+            err(l, toks[0], QStringLiteral("'%1' is not supported on %2").arg(QString::fromStdString(spec->name), opts.target.os));
             return;
         }
         Parsed p = splitArgs(l, toks, *spec);
@@ -845,7 +845,7 @@ private:
         const int n = int(p.pos.size());
         if (n < spec->minArgs || (spec->maxArgs >= 0 && n > spec->maxArgs)) {
             err(l, toks[0], QStringLiteral("%1 expects %2 argument(s), got %3")
-                                .arg(spec->name,
+                                .arg(QString::fromStdString(spec->name),
                                      spec->maxArgs < 0 ? QStringLiteral("at least %1").arg(spec->minArgs)
                                      : spec->minArgs == spec->maxArgs ? QString::number(spec->minArgs)
                                                                       : QStringLiteral("%1-%2").arg(spec->minArgs).arg(spec->maxArgs))
@@ -853,23 +853,23 @@ private:
             return;
         }
         if (spec->requiresSD && !p.flags.contains(QStringLiteral("sd"))) {
-            err(l, toks[0], QStringLiteral("%1 requires /SD <default> (unattended installs cannot answer it)").arg(spec->name));
+            err(l, toks[0], QStringLiteral("%1 requires /SD <default> (unattended installs cannot answer it)").arg(QString::fromStdString(spec->name)));
             return;
         }
         Instr in;
-        in.op = spec->name;
+        in.op = QString::fromStdString(spec->name);
         in.nofail = p.nofail;
         in.flags = p.flags;
         bool ok = true;
         for (int i = 0; i < n; ++i) {
             const Token &t = p.pos[i];
-            if (spec->outVars.contains(i)) {
+            if (spec->isOutVar(i)) {
                 if (!t.text.startsWith(u'$')) { err(l, t, QStringLiteral("argument %1 must be a variable (e.g. $0)").arg(i + 1)); ok = false; continue; }
                 const QString u = t.text.mid(1).toUpper();
                 if (!varKnown(u)) { err(l, t, QStringLiteral("undefined variable $%1").arg(u)); ok = false; continue; }
                 if (readOnly().contains(u)) { err(l, t, QStringLiteral("$%1 is read-only").arg(u)); ok = false; continue; }
                 in.args << u;
-            } else if (spec->labels.contains(i)) {
+            } else if (spec->isLabel(i)) {
                 in.args << t.text; // patched below
             } else {
                 ok = checkString(l, t, t.text) && ok;
@@ -879,7 +879,7 @@ private:
         for (auto it = p.flags.begin(); it != p.flags.end(); ++it)
             for (const QString &v : it.value())
                 if (v != u"1") ok = checkString(l, toks[0], v) && ok;
-        if (spec->name == u"MessageBox") ok = validateMessageBox(l, toks[0], in) && ok;
+        if (spec->name == "MessageBox") ok = validateMessageBox(l, toks[0], in) && ok;
         if (!ok || !liveCmd || !live()) return;
         const int idx = put(in, l);
         if (idx < 0) return;
@@ -918,7 +918,7 @@ private:
 
     void compileFileOp(const SourceLine &l, const QList<Token> &toks, bool dead = false)
     {
-        const OpSpec *spec = optable::find(QStringLiteral("File"));
+        const OpSpec *spec = OpTable::find("File");
         Parsed p = splitArgs(l, toks, *spec);
         if (!p.ok) return;
         if (p.pos.isEmpty()) { err(l, toks[0], QStringLiteral("File needs at least one source")); return; }

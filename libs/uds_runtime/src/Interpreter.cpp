@@ -12,8 +12,8 @@ QStringList Interpreter::missingImplementations(const OpRegistry *ops)
 {
     const OpRegistry &reg = ops ? *ops : OpRegistry::shared();
     QStringList missing;
-    for (const OpSpec &s : optable::all())
-        if (!reg.find(s.name)) missing << s.name;
+    for (const OpSpec &s : OpTable::all())
+        if (!reg.find(QString::fromStdString(s.name))) missing << QString::fromStdString(s.name);
     return missing;
 }
 
