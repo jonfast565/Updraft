@@ -6,6 +6,7 @@
 #include "FleetServer.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
+#include "updraft/agent/HoldRule.h"
 
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
@@ -103,6 +104,26 @@ class TstFleet : public QObject {
     Q_OBJECT
 private slots:
     // The std helpers give what the Qt code they replaced gave.
+    void holdRuleMerges()
+    {
+        using updraft::agent::HoldRule;
+        struct Case { const char *oldV, *oldR, *newV, *newR; bool keepOld, keepSince, keepApproval; };
+        const Case cases[] = {
+            {"", "", "2.0.0", "approval", false, false, false},           // nothing waiting
+            {"", "", "2.0.0", "rollout", false, false, false},
+            {"2.0.0", "approval", "2.0.0", "window", false, true, true},  // same release, new reason
+            {"2.0.0", "approval", "3.0.0", "approval", false, false, false},
+            {"2.0.0", "approval", "3.0.0", "next", true, false, false},   // fetched ahead never replaces a real update
+            {"2.0.0", "rollout", "3.0.0", "next", false, false, false},
+            {"2.0.0", "next", "2.0.0", "approval", false, false, true},   // became this machine's update: clock restarts
+            {"2.0.0", "next", "2.0.0", "rollout", false, true, true},
+        };
+        for (const Case &c : cases) {
+            const auto m = HoldRule::merge(c.oldV, c.oldR, c.newV, c.newR);
+            const QByteArray what = QByteArray(c.oldV) + '/' + c.oldR + " -> " + c.newV + '/' + c.newR;
+            QVERIFY2(m.keepOld == c.keepOld && m.keepSince == c.keepSince && m.keepApproval == c.keepApproval, what.constData());
+        }
+    }
     void reportFactsMatchTheOldCode()
     {
         using updraft::agent::ReportFacts;

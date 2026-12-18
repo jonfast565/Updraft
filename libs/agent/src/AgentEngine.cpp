@@ -1,6 +1,7 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
+#include "updraft/agent/HoldRule.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
@@ -682,7 +683,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
                     if (p.value(u"version").toString() == v) {
                         // already downloaded: either fetched ahead of time (it is now this machine's target) or waiting
                         const QString oldReason = p.value(u"reason").toString();
-                        if (oldReason == u"rollout" || oldReason == u"next") {
+                        if (HoldRule::fetchedAhead(oldReason.toStdString())) {
                             p["since"] = m_now().toString(Qt::ISODate);   // the grace period starts when it can first be installed here
                             p["reason"] = QString();
                         }
@@ -718,9 +719,9 @@ void AgentEngine::applyPolicy(const Policy &policy)
                 QJsonObject p = pending(pc.name);
                 const QString pr = p.value(u"reason").toString();
                 if (p.value(u"version").toString() == pv) {
-                    if (pr != why && (pr == u"rollout" || pr == u"next")) { p["reason"] = why; setPending(pc.name, p); }
+                    if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p["reason"] = why; setPending(pc.name, p); }
                 } else if (!blocked && !enqueued && !jobFor(pc.name) && m_db.setting(QStringLiteral("skip.") + pc.name).toString() != pv &&
-                           (p.isEmpty() || pr == u"rollout" || pr == u"next")) {
+                           (p.isEmpty() || HoldRule::fetchedAhead(pr.toStdString()))) {
                     Spec spec{pc.name, pv, QStringLiteral("update"), true};
                     spec.prestage = why;
                     QString err;
@@ -1504,14 +1505,11 @@ void AgentEngine::setPending(const QString &product, const QJsonObject &p)
 void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &until)
 {
     const QJsonObject old = pending(j.spec.product);
-    const bool same = old.value(u"version").toString() == j.spec.version;
-    const QString oldReason = old.value(u"reason").toString();
-    const bool ahead = reason == u"rollout" || reason == u"next";
-    const bool oldAhead = oldReason == u"rollout" || oldReason == u"next";
-    // a package fetched ahead of time never replaces the release that is waiting for this machine's own target
-    const bool keepOld = ahead && !old.isEmpty() && !same && !oldAhead;
-    QString since = same && old.contains(u"since") ? old.value(u"since").toString() : m_now().toString(Qt::ISODate);
-    if (same && oldAhead && !ahead) since = m_now().toString(Qt::ISODate);
+    const auto merge = HoldRule::merge(old.value(u"version").toString().toStdString(), old.value(u"reason").toString().toStdString(),
+                                       j.spec.version.toStdString(), reason.toStdString());
+    const bool ahead = HoldRule::fetchedAhead(reason.toStdString());
+    const bool keepOld = merge.keepOld;
+    const QString since = merge.keepSince && old.contains(u"since") ? old.value(u"since").toString() : m_now().toString(Qt::ISODate);
     const QString mode = installModeFor(j.spec.product);
     const bool approval = reason == u"approval";
     const QString state = approval ? QStringLiteral("awaiting-approval") : QStringLiteral("ready");
@@ -1521,7 +1519,7 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
     if (reason == u"attended")
         p["external"] = QJsonObject{{"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"url", q(j.artifact.url)}};
     if (until.isValid()) p["installAt"] = until.toString(Qt::ISODate);
-    if (same) for (const char *k : {"approved", "when"}) if (old.contains(QLatin1String(k))) p[QLatin1String(k)] = old.value(QLatin1String(k));
+    if (merge.keepApproval) for (const char *k : {"approved", "when"}) if (old.contains(QLatin1String(k))) p[QLatin1String(k)] = old.value(QLatin1String(k));
     if (j.spec.forceAfterHours >= 0 && !ahead) {
         QDateTime base = QDateTime::fromString(since, Qt::ISODate);
         if (const auto &fl = m_targetInfo.value(j.spec.product).floor; fl && *fl > base) base = *fl;
@@ -1610,7 +1608,7 @@ bool AgentEngine::approve(const QString &product, const QString &version, const 
         if (err) *err = QStringLiteral("%1 %2 is not waiting for approval (%3 is)").arg(product, v, p.value(u"version").toString());
         return false;
     }
-    if (const QString r = p.value(u"reason").toString(); r == u"rollout" || r == u"next") {
+    if (const QString r = p.value(u"reason").toString(); HoldRule::fetchedAhead(r.toStdString())) {
         if (err) *err = QStringLiteral("%1 %2 is downloaded ahead of time and is not this machine's update yet; to install it anyway use: agent install %1 %2").arg(product, v);
         return false;
     }
