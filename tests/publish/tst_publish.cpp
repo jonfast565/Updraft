@@ -2,6 +2,7 @@
 // the real updraftctl binary against the fake GitHub: keygen -> release create -> policy promote (staged) -> agent
 // installs -> rollout 100 -> recall -> agent rolls back. Everything the agent consumes was produced by the CLI.
 #include "../agent/AgentFixture.h"
+#include "updraft/core/QtText.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
@@ -90,7 +91,7 @@ private slots:
         QCOMPARE(pinned->installer->license->name, QString("LGPL-3.0"));
         QFile sig(dir.filePath("out/manifest.json.sig"));
         QVERIFY(sig.open(QIODevice::ReadOnly));
-        QVERIFY2(verifySignedDocument(json, sig.readAll(), crypto::toBase64(kp.publicKey).toUtf8()).isEmpty(), "the manifest must be signed");
+        QVERIFY2(QtBytes::text(SignedDocument::verify(QtBytes::view(json), QtBytes::view(sig.readAll()), QtBytes::view(crypto::toBase64(kp.publicKey).toUtf8()))).isEmpty(), "the manifest must be signed");
 
         // a plain-http address is refused where the manifest is built, so it can never be published
         r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--product", "vendor-tool", "--version", "2.0.0", "--external", dir.filePath("d.json"), "--out-dir", dir.filePath("out2")}, env);
@@ -112,7 +113,7 @@ private slots:
         const auto s = ed.finish(kp.secretKey, nullptr);
         QVERIFY(s);
         QCOMPARE(s->serial, 2);
-        QVERIFY2(verifySignedDocument(s->json, s->signature, crypto::toBase64(kp.publicKey).toUtf8()).isEmpty(), "signature must verify");
+        QVERIFY2(QtBytes::text(SignedDocument::verify(QtBytes::view(s->json), QtBytes::view(s->signature), QtBytes::view(crypto::toBase64(kp.publicKey).toUtf8()))).isEmpty(), "signature must verify");
         const Policy pol = parsePolicy(s->json);
         const auto &c = pol.products["app"].channels["stable"];
         QCOMPARE(c.version.toString(), QStringLiteral("1.1.0"));
@@ -241,7 +242,7 @@ private slots:
         in.upgradeFrom = ">=0.9.0";
         const auto ok = buildManifest(in, f.keys.secretKey);
         QVERIFY2(ok, ok ? "" : qPrintable(ok.error().message));
-        QVERIFY(verifySignedDocument(ok->json, ok->signature, crypto::toBase64(f.keys.publicKey).toUtf8()).isEmpty());
+        QVERIFY(QtBytes::text(SignedDocument::verify(QtBytes::view(ok->json), QtBytes::view(ok->signature), QtBytes::view(crypto::toBase64(f.keys.publicKey).toUtf8()))).isEmpty());
         const auto m = Manifest::fromJson(ok->json, &why);
         QVERIFY2(m, qPrintable(why));
         QCOMPARE(m->artifacts.size(), 2);

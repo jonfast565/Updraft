@@ -1,6 +1,7 @@
 // M1 exit criterion: fetch a signed manifest from (fake) GitHub, verify it, then download
 // and verify the platform artifact while surviving a dropped connection and a restart.
 #include "updraft/core/Crypto.h"
+#include "updraft/core/QtText.h"
 #include "updraft/core/Platform.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/model/Manifest.h"
@@ -39,7 +40,7 @@ private slots:
 })").arg(platform, assetName).arg(pkg.size()).arg(crypto::sha256Hex(pkg)).toUtf8();
         gh.addAsset("acme", "app", "v1.4.2", assetName, pkg);
         gh.addAsset("acme", "app", "v1.4.2", "manifest.json", manifest);
-        gh.addAsset("acme", "app", "v1.4.2", "manifest.json.sig", signDocument(manifest, keys.secretKey));
+        gh.addAsset("acme", "app", "v1.4.2", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(keys.secretKey))));
 
         // --- agent side ---
         GitHubConfig cfg;
@@ -59,8 +60,8 @@ private slots:
 
         // Wrong key must be rejected before parsing.
         const auto otherKey = crypto::generateKeyPair().publicKey.toBase64();
-        QVERIFY(!verifySignedDocument(**mBytes, **sBytes, otherKey).isEmpty());
-        QCOMPARE(verifySignedDocument(**mBytes, **sBytes, keys.publicKey.toBase64()), QString());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(**mBytes), QtBytes::view(**sBytes), QtBytes::view(otherKey))).isEmpty());
+        QCOMPARE(QtBytes::text(SignedDocument::verify(QtBytes::view(**mBytes), QtBytes::view(**sBytes), QtBytes::view(keys.publicKey.toBase64()))), QString());
 
         QString err;
         const auto m = Manifest::fromJson(**mBytes, &err);

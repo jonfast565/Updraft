@@ -3,6 +3,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/core/QtText.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ComplianceRule.h"
@@ -80,23 +81,23 @@ private slots:
     {
         const auto kp = crypto::generateKeyPair();
         const QByteArray pub = crypto::toBase64(kp.publicKey).toUtf8();
-        const QByteArray sig = signDocument(kManifest, kp.secretKey);
-        QVERIFY(verifySignedDocument(kManifest, sig, pub).isEmpty());
+        const QByteArray sig = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(kManifest), QtBytes::view(kp.secretKey)));
+        QVERIFY(QtBytes::text(SignedDocument::verify(QtBytes::view(kManifest), QtBytes::view(sig), QtBytes::view(pub))).isEmpty());
         QRandomGenerator rng(1234);
         for (int i = 0; i < 1500; ++i) {
             const QByteArray m = mutate(rng, kManifest);
             if (m == kManifest) continue;
-            QVERIFY2(!verifySignedDocument(m, sig, pub).isEmpty(), "a mutated document must never verify");
+            QVERIFY2(!QtBytes::text(SignedDocument::verify(QtBytes::view(m), QtBytes::view(sig), QtBytes::view(pub))).isEmpty(), "a mutated document must never verify");
         }
         // mutated signatures / keys never verify and never crash
         for (int i = 0; i < 500; ++i) {
             const QByteArray badSig = mutate(rng, sig);
             if (badSig != sig && QByteArray::fromBase64(badSig.trimmed()) != QByteArray::fromBase64(sig.trimmed()))
-                QVERIFY2(!verifySignedDocument(kManifest, badSig, pub).isEmpty(), "a mutated signature must never verify");
-            verifySignedDocument(kManifest, sig, mutate(rng, pub));
+                QVERIFY2(!QtBytes::text(SignedDocument::verify(QtBytes::view(kManifest), QtBytes::view(badSig), QtBytes::view(pub))).isEmpty(), "a mutated signature must never verify");
+            QtBytes::text(SignedDocument::verify(QtBytes::view(kManifest), QtBytes::view(sig), QtBytes::view(mutate(rng, pub))));
         }
         const auto other = crypto::generateKeyPair();
-        QVERIFY(!verifySignedDocument(kManifest, sig, crypto::toBase64(other.publicKey).toUtf8()).isEmpty());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(kManifest), QtBytes::view(sig), QtBytes::view(crypto::toBase64(other.publicKey).toUtf8()))).isEmpty());
     }
 
     void agentConfigParserSurvivesMutations()

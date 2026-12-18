@@ -1,4 +1,5 @@
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/core/QtText.h"
 #include "updraft/core/QtJson.h"
 
 #include "updraft/core/Version.h"
@@ -279,7 +280,7 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(const QByteArray &secre
     s.json = QJsonDocument(root).toJson(QJsonDocument::Indented);
     QString why;
     if (!Policy::fromJson(s.json, &why)) { if (error) *error = QStringLiteral("the edited policy is invalid (nothing written): %1").arg(why); return std::nullopt; }
-    s.signature = signDocument(s.json, secretKey);
+    s.signature = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(s.json), QtBytes::view(secretKey)));
     if (s.signature.isEmpty()) { if (error) *error = QStringLiteral("signing failed: is the key a valid 64-byte Ed25519 secret key?"); return std::nullopt; }
     m_root = root;
     return s;

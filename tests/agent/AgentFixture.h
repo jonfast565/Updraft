@@ -3,6 +3,7 @@
 // v1 from its package cache; plus the failure modes that matter (bad signatures, replayed policy, corrupt
 // packages, failing health checks, crashes mid-install) and the IPC surface.
 #include "../support/FakeGitHub.h"
+#include "updraft/core/QtText.h"
 #include "../support/StaticHost.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
@@ -122,10 +123,10 @@ SectionEnd
         const QString tag = "v" + version;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", signDocument(manifest, signWith.isEmpty() ? keys.secretKey : signWith));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
         mirror(tag, p.asset, p.pkg);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", signDocument(manifest, signWith.isEmpty() ? keys.secretKey : signWith));
+        mirror(tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
     }
 
     // Like publish(), plus a delta from `fromVersion`. `uploaded` are the bytes served for the asset (differs from the
@@ -143,11 +144,11 @@ SectionEnd
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         deltaAssetId[version] = gh.addAsset("acme", "app", tag, deltaAsset, uploaded.isEmpty() ? delta : uploaded);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", signDocument(manifest, keys.secretKey));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(keys.secretKey))));
         mirror(tag, p.asset, p.pkg);
         mirror(tag, deltaAsset, uploaded.isEmpty() ? delta : uploaded);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", signDocument(manifest, keys.secretKey));
+        mirror(tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(keys.secretKey))));
         return true;
     }
 
@@ -160,10 +161,10 @@ SectionEnd
         const QByteArray policy = QStringLiteral(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})")
                                       .arg(serial).arg(stable, extra, rec).arg(rolloutPct).arg(policyFormat ? QStringLiteral("\"format\":%1,").arg(policyFormat) : QString(), productExtra.isEmpty() ? QString() : "," + productExtra).toUtf8();
         gh.setFile("acme", "policy", "channels.json", policy);
-        gh.setFile("acme", "policy", "channels.json.sig", signDocument(policy, signWith.isEmpty() ? keys.secretKey : signWith));
+        gh.setFile("acme", "policy", "channels.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(policy), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
         if (!staticRoot.isEmpty()) {
             writeFile(staticRoot + "/channels.json", policy);
-            writeFile(staticRoot + "/channels.json.sig", signDocument(policy, signWith.isEmpty() ? keys.secretKey : signWith));
+            writeFile(staticRoot + "/channels.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(policy), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
         }
     }
 

@@ -1,7 +1,10 @@
 #pragma once
 #include "updraft/base/Text.h"
 
+#include <QByteArray>
 #include <QString>
+
+#include <string_view>
 
 namespace updraft {
 
@@ -14,6 +17,14 @@ public:
     static QString shellQuote(const QString &s) { return fromStd(base::Text::shellQuote(toStd(s))); }
     static QString bytesIec(double bytes) { return fromStd(base::Text::bytesIec(bytes)); }
     static QString bytesSi(qint64 bytes) { return fromStd(base::Text::bytesSi(bytes)); }
+};
+
+// QByteArray <-> std byte strings. A view lives only as long as its QByteArray.
+class QtBytes {
+public:
+    static std::string_view view(const QByteArray &b) { return {b.constData(), size_t(b.size())}; }
+    static QByteArray fromStd(std::string_view s) { return QByteArray(s.data(), qsizetype(s.size())); }
+    static QString text(std::string_view s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); }
 };
 
 } // namespace updraft

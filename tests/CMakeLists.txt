@@ -15,6 +15,7 @@ updraft_add_test(tst_base_json SOURCES base/tst_base_json.cpp LIBS Updraft::base
 updraft_add_test(tst_qtjson SOURCES core/tst_qtjson.cpp LIBS Updraft::core)
 target_compile_definitions(tst_qtjson PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_base_fstime SOURCES base/tst_base_fstime.cpp LIBS Updraft::base)
+updraft_add_test(tst_base_crypto SOURCES base/tst_base_crypto.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_localtime SOURCES base/tst_base_localtime.cpp LIBS Updraft::base)
 updraft_add_test(tst_db SOURCES db/tst_db.cpp LIBS Updraft::db)
 if(TARGET Updraft::db_postgres)

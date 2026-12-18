@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/core/QtText.h"
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtTime.h"
 #include "updraft/agent/CommandExecutor.h"
@@ -431,7 +432,7 @@ void AgentEngine::checkNow()
                         finishCheck();
                         return;
                     }
-                    const QString bad = verifySignedDocument(bytes, sig->bytes, m_config.publicKey);
+                    const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig->bytes), QtBytes::view(m_config.publicKey)));
                     if (!bad.isEmpty()) {
                         m_lastCheckError = QStringLiteral("policy rejected: %1").arg(bad);
                         log(QStringLiteral("error"), {}, m_lastCheckError);
@@ -870,7 +871,7 @@ void AgentEngine::phaseResolve(Job &j)
                 if (!m_job || m_job->id != id) return;
                 Job &j = *m_job;
                 if (!sb.ok()) { failJob(QStringLiteral("resolve"), sb.error().message); return; }
-                const QString bad = verifySignedDocument(manifestBytes, *sb, m_config.publicKey);
+                const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(manifestBytes), QtBytes::view(*sb), QtBytes::view(m_config.publicKey)));
                 if (!bad.isEmpty()) { failJob(QStringLiteral("verify"), QStringLiteral("manifest signature: %1").arg(bad)); return; }
                 QString perr;
                 const auto m = Manifest::fromJson(manifestBytes, &perr);

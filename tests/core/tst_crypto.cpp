@@ -1,4 +1,5 @@
 #include "updraft/core/Crypto.h"
+#include "updraft/core/QtText.h"
 #include "updraft/model/SignedDocument.h"
 
 #include <QtTest>
@@ -23,17 +24,17 @@ private slots:
     {
         const auto kp = crypto::generateKeyPair();
         const QByteArray doc = R"({ "serial": 1,  "products": {} })";
-        const QByteArray sigFile = signDocument(doc, kp.secretKey);
-        QCOMPARE(verifySignedDocument(doc, sigFile, kp.publicKey.toBase64()), QString());
+        const QByteArray sigFile = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)));
+        QCOMPARE(QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))), QString());
     }
 
     void signedDocumentTamperedByte()
     {
         const auto kp = crypto::generateKeyPair();
         QByteArray doc = R"({"serial": 1, "products": {}})";
-        const QByteArray sigFile = signDocument(doc, kp.secretKey);
+        const QByteArray sigFile = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)));
         doc[12] = '2';
-        QVERIFY(!verifySignedDocument(doc, sigFile, kp.publicKey.toBase64()).isEmpty());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
     }
 
     void signedDocumentWhitespaceChangeFails()
@@ -41,8 +42,8 @@ private slots:
         // Re-serializing JSON must not be "close enough": signatures cover raw bytes.
         const auto kp = crypto::generateKeyPair();
         const QByteArray doc = R"({"serial": 1})";
-        const QByteArray sigFile = signDocument(doc, kp.secretKey);
-        QVERIFY(!verifySignedDocument(R"({"serial":1})", sigFile, kp.publicKey.toBase64()).isEmpty());
+        const QByteArray sigFile = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)));
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(R"({"serial":1})"), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
     }
 
     void signedDocumentWrongKey()
@@ -50,14 +51,14 @@ private slots:
         const auto kp = crypto::generateKeyPair();
         const auto other = crypto::generateKeyPair();
         const QByteArray doc = "{}";
-        QVERIFY(!verifySignedDocument(doc, signDocument(doc, kp.secretKey), other.publicKey.toBase64()).isEmpty());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)))), QtBytes::view(other.publicKey.toBase64()))).isEmpty());
     }
 
     void malformedInputs()
     {
         const auto kp = crypto::generateKeyPair();
-        QVERIFY(!verifySignedDocument("{}", "not base64!!", kp.publicKey.toBase64()).isEmpty());
-        QVERIFY(!verifySignedDocument("{}", QByteArray(64, 'A').toBase64(), "short").isEmpty());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view("{}"), QtBytes::view("not base64!!"), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view("{}"), QtBytes::view(QByteArray(64, 'A').toBase64()), QtBytes::view("short"))).isEmpty());
         QVERIFY(crypto::sign("x", "too short").isEmpty());
     }
 

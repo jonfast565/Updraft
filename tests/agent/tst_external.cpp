@@ -1,6 +1,7 @@
 // Vendor installers: the runner (exit codes, timeout, cancel, no shell, hash re-check) and the agent's gates
 // (off by default, product and host allow-lists, no credentials to the vendor, failure is reported as a failure).
 #include "AgentFixture.h"
+#include "updraft/core/QtText.h"
 #include "updraft/agent/ExternalInstaller.h"
 
 #include <QFile>
@@ -184,7 +185,7 @@ private slots:
         const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
@@ -225,7 +226,7 @@ private slots:
         const QString url = vendor.baseUrl().toString() + "vendor.sh";
         const QByteArray m = externalManifest("1.0.0", s, url, {});
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
@@ -262,7 +263,7 @@ private slots:
         const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -308,7 +309,7 @@ private slots:
         const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -363,7 +364,7 @@ private slots:
             const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", signDocument(m, f.keys.secretKey));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -392,7 +393,7 @@ private slots:
             const QByteArray m = externalManifest(v, s, {}, "setup-" + v + ".sh");
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", signDocument(m, f.keys.secretKey));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -427,7 +428,7 @@ private slots:
             const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", signDocument(m, f.keys.secretKey));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -455,7 +456,7 @@ private slots:
         const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};

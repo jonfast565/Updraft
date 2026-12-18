@@ -1,4 +1,5 @@
 #include <QTemporaryDir>
+#include "updraft/core/QtText.h"
 #include "updraft/github/ReleaseSource.h"
 #include "Publish.h"
 #include "Fleet.h"
@@ -319,7 +320,7 @@ int cmdPolicy(const QStringList &args)
             if (!res) loop.exec();
             if (*res) sig = (*res)->bytes;
         }
-        if (const QString bad = verifySignedDocument(*cur, sig, pk); !bad.isEmpty()) { err() << "error: the current policy does not verify: " << bad << "\n"; return kFail; }
+        if (const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(*cur), QtBytes::view(sig), QtBytes::view(pk))); !bad.isEmpty()) { err() << "error: the current policy does not verify: " << bad << "\n"; return kFail; }
     }
     auto editor = publish::PolicyEditor::parse(*cur);
     if (!editor) { err() << "error: " << editor.error().message << "\n"; return kFail; }
@@ -421,7 +422,7 @@ int cmdVerify(const QStringList &args)
     QByteArray pk = p.value("pubkey").toUtf8();
     if (QFileInfo::exists(p.value("pubkey"))) pk = readFile(p.value("pubkey"));
     const QByteArray sig = readFile(p.isSet("sig") ? p.value("sig") : path + ".sig");
-    if (const QString bad = verifySignedDocument(doc, sig, pk); !bad.isEmpty()) { err() << "FAILED: " << bad << "\n"; return kFail; }
+    if (const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sig), QtBytes::view(pk))); !bad.isEmpty()) { err() << "FAILED: " << bad << "\n"; return kFail; }
     QString why;
     const QJsonObject o = QJsonDocument::fromJson(doc).object();
     if (o.contains("artifacts")) {

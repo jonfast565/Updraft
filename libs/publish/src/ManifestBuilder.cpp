@@ -1,4 +1,5 @@
 #include "updraft/publish/ManifestBuilder.h"
+#include "updraft/core/QtText.h"
 
 #include "updraft/core/Crypto.h"
 #include "updraft/model/Manifest.h"
@@ -104,7 +105,7 @@ Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &s
     out.json = QJsonDocument(m).toJson(QJsonDocument::Indented);
     QString why;
     if (!Manifest::fromJson(out.json, &why)) return Error{Error::Kind::Parse, QStringLiteral("the manifest would be rejected by agents: %1").arg(why)};
-    out.signature = signDocument(out.json, secretKey);
+    out.signature = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(out.json), QtBytes::view(secretKey)));
     if (out.signature.isEmpty()) return Error{Error::Kind::Signature, QStringLiteral("signing failed: is the key a valid 64-byte Ed25519 secret key?")};
     return out;
 }

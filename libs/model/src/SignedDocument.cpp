@@ -1,27 +1,25 @@
 #include "updraft/model/SignedDocument.h"
-#include "updraft/core/Crypto.h"
+
+#include "updraft/base/Crypto.h"
 
 namespace updraft {
 
-QString verifySignedDocument(const QByteArray &documentBytes,
-                             const QByteArray &signatureFileContents,
-                             const QByteArray &publicKeyBase64)
+using base::Crypto;
+
+std::string SignedDocument::verify(std::string_view document, std::string_view signatureFile, std::string_view publicKeyBase64)
 {
-    const auto key = crypto::fromBase64(publicKeyBase64, 32);
-    if (!key)
-        return QStringLiteral("invalid public key");
-    const auto sig = crypto::fromBase64(signatureFileContents, 64);
-    if (!sig)
-        return QStringLiteral("malformed signature file");
-    if (!crypto::verify(documentBytes, *sig, *key))
-        return QStringLiteral("signature verification failed");
+    const auto key = Crypto::fromBase64(publicKeyBase64, Crypto::kPublicKeyBytes);
+    if (!key) return "invalid public key";
+    const auto sig = Crypto::fromBase64(signatureFile, Crypto::kSignatureBytes);
+    if (!sig) return "malformed signature file";
+    if (!Crypto::verify(document, *sig, *key)) return "signature verification failed";
     return {};
 }
 
-QByteArray signDocument(const QByteArray &documentBytes, const QByteArray &secretKey)
+std::string SignedDocument::sign(std::string_view document, std::string_view secretKey)
 {
-    const QByteArray sig = crypto::sign(documentBytes, secretKey);
-    return sig.isEmpty() ? QByteArray() : sig.toBase64() + '\n';
+    const std::string sig = Crypto::sign(document, secretKey);
+    return sig.empty() ? std::string() : Crypto::toBase64(sig) + '\n';
 }
 
 } // namespace updraft

@@ -42,7 +42,7 @@ public:
         const auto it = std::find_if(names.begin(), names.end(), [&](const char *n) { return k == n; });
         return it == names.end() ? 0 : int(it - names.begin()) + 1;
     }
-    // Like QJsonValue::toInt(def): a number with an integral value, else `def`.
+    // A number with an integral value, else `def`.
     static int intOr(const base::Json &v, int def)
     {
         if (!v.isNumber()) return def;
