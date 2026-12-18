@@ -12,6 +12,7 @@
 #include "updraft/core/Version.h"
 #include "updraft/model/Policy.h"
 #include "updraft/state/StateDb.h"
+#include "updraft/swap/Swap.h"
 #include "updraft/transfer/DownloadManager.h"
 #include "updraft/uds/Interpreter.h"
 
@@ -191,6 +192,12 @@ private:
     void requestRestart(const QString &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void handOffSelfUpdate(Job &j, const QString &mode);
+    bool prepareSwapDir(const swap::SwapDir &dir, QString *err) const;
+    swap::SwapPlan swapPlan(const Job &j, const QString &mode) const;
+    static bool startSwapHelper(const swap::SwapDir &dir);
+    bool swapDirTrusted(const swap::SwapDir &dir);
+    void recordSwapCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<JobRecord> &job, ProductRecord &rec);
+    void recordSwapFailed(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<JobRecord> &job);
     void checkSwap();                                          // on start: hold, confirm, resume or record a self-update
     void pollSwap();
     void confirmSwap();
