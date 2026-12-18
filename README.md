@@ -48,7 +48,7 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 |---|---|
 | `libs/core` | semver + ranges, platform id, machine id, paths, Ed25519/SHA-256 (libsodium), rollout buckets |
 | `libs/model` | `manifest.json` and `channels.json` parsing/validation, policy resolution, detached signatures |
-| `libs/base` | std-only text helpers shared by every layer (shell quoting, byte sizes) |
+| `libs/base` | std-only foundation shared by every layer: text helpers, semver `Version`, a strict `Json` value/parser |
 | `libs/db` | std-only database layer: one `Database` interface, SQLite and PostgreSQL (libpq, optional) drivers, `Migrator`, `Transaction` |
 | `libs/state` | state DB on `libs/db` with transactional migrations, WAL; download resume records |
 | `libs/github` | async GitHub REST client: releases (paginated, ETag-cached), small assets, repo files, rate limits |

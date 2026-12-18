@@ -10,6 +10,8 @@ target_link_libraries(updraft_testsupport PUBLIC Qt6::Core Qt6::Network Qt6::Tes
 
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_version SOURCES base/tst_base_version.cpp LIBS Updraft::base)
+updraft_add_test(tst_base_json SOURCES base/tst_base_json.cpp LIBS Updraft::base)
+updraft_add_test(tst_qtjson SOURCES core/tst_qtjson.cpp LIBS Updraft::core)
 updraft_add_test(tst_db SOURCES db/tst_db.cpp LIBS Updraft::db)
 updraft_add_test(tst_version  SOURCES core/tst_version.cpp  LIBS Updraft::core)
 updraft_add_test(tst_redirect SOURCES core/tst_redirect.cpp  LIBS Updraft::core)

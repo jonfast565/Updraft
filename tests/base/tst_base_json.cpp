@@ -1,0 +1,125 @@
+#include "updraft/base/Json.h"
+#include "../fuzz/FuzzSupport.h"
+
+#include <QJsonDocument>
+#include <QtTest>
+
+using updraft::base::Json;
+
+class TstBaseJson : public QObject {
+    Q_OBJECT
+
+    static std::optional<Json> parse(const char *s, std::string *err = nullptr) { return Json::parse(s, err); }
+
+private slots:
+    void parsesEveryType()
+    {
+        const auto j = parse(R"({"s":"hi","n":-12.5e1,"b":true,"z":null,"a":[1,2,{"k":[]}],"o":{}})");
+        QVERIFY(j && j->isObject());
+        QCOMPARE((*j)["s"].asString(), std::string("hi"));
+        QCOMPARE((*j)["n"].asNumber(), -125.0);
+        QVERIFY((*j)["b"].asBool());
+        QVERIFY((*j)["z"].isNull() && j->contains("z"));
+        QCOMPARE((*j)["a"].size(), std::size_t(3));
+        QCOMPARE((*j)["a"][std::size_t(1)].asInt(), std::int64_t(2));
+        QVERIFY((*j)["a"][std::size_t(2)]["k"].isArray());
+        QVERIFY((*j)["o"].isObject() && (*j)["o"].size() == 0);
+    }
+    void absentOrWrongTypeIsHarmless()
+    {
+        const Json j = *parse(R"({"n":1})");
+        QVERIFY(j["missing"].isNull());
+        QVERIFY(j["n"]["deeper"].isNull());
+        QCOMPARE(j["n"].asString(), std::string());
+        QCOMPARE(j["n"].asBool(true), true);
+        QCOMPARE(j["missing"].asInt(7), std::int64_t(7));
+        QVERIFY(j["n"][std::size_t(0)].isNull());
+        QCOMPARE(Json(1e30).asInt(5), std::int64_t(5));
+    }
+    void rejectsMalformed()
+    {
+        for (const char *s : {"", " ", "{", "[1,]", "{\"a\":1,}", "{'a':1}", "{\"a\" 1}", "[1 2]", "01", "1.", ".5", "-", "+1", "1e", "0x10", "NaN",
+                              "Infinity", "tru", "nul", "\"abc", "\"a\nb\"", "\"\\x\"", "\"\\u12\"", "\"\\ud800\"", "\"\\udc00\"", "\"\\ud800\\u0041\"",
+                              "[] []", "{\"a\":1}{", "\xEF\xBB\xBF{}", "\"\xC0\xAF\"", "\"\xED\xA0\x80\"", "\"\xF5\x80\x80\x80\"", "\"\xE2\x82\"", "1e999", "{1:2}"}) {
+            std::string err;
+            QVERIFY2(!parse(s, &err), s);
+            QVERIFY2(!err.empty(), s);
+        }
+    }
+    void errorNamesTheOffset()
+    {
+        std::string err;
+        QVERIFY(!parse("[1, ?]", &err));
+        QVERIFY2(err.find("byte 4") != std::string::npos, err.c_str());
+    }
+    void unicodeAndEscapes()
+    {
+        const Json j = *parse("\"a\\u00e9\\u20ac\\ud83d\\ude00\\n\\t\\\"\\\\\\/\"");   // a, e-acute, euro, emoji (surrogate pair), \n \t \" \\ \/
+        QCOMPARE(j.asString(), std::string("a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80\n\t\"\\/"));
+        QCOMPARE(parse("\"\xC3\xA9\xF0\x9F\x98\x80\"")->asString(), std::string("\xC3\xA9\xF0\x9F\x98\x80"));
+        QCOMPARE(Json(std::string("a\x01\"b\\")).dump(), std::string("\"a\\u0001\\\"b\\\\\""));
+    }
+    void depthIsBounded()
+    {
+        const std::string deep(300, '[');
+        QVERIFY(!Json::parse(deep + std::string(300, ']')));
+        Json::ParseOptions opt;
+        opt.maxDepth = 400;
+        QVERIFY(Json::parse(deep + std::string(300, ']'), nullptr, opt));
+        QVERIFY(!Json::parse(std::string(100000, '['), nullptr, opt));   // no stack overflow either
+    }
+    void duplicateKeys()
+    {
+        std::string err;
+        QVERIFY(!parse(R"({"a":1,"a":2})", &err));
+        QVERIFY(err.find("duplicate") != std::string::npos);
+        Json::ParseOptions lax;
+        lax.rejectDuplicateKeys = false;
+        QCOMPARE((*Json::parse(R"({"a":1,"a":2})", nullptr, lax))["a"].asInt(), std::int64_t(2));
+    }
+    void dumpIsCompactSortedAndStable()
+    {
+        const Json j = *parse(R"( { "b" : [1, 2.5, "x"], "a" : {"z":null,"y":false}, "c": 1e2 } )");
+        QCOMPARE(j.dump(), std::string(R"({"a":{"y":false,"z":null},"b":[1,2.5,"x"],"c":100})"));
+        QCOMPARE(j.dump(2), std::string("{\n  \"a\": {\n    \"y\": false,\n    \"z\": null\n  },\n  \"b\": [\n    1,\n    2.5,\n    \"x\"\n  ],\n  \"c\": 100\n}"));
+        QCOMPARE(Json(Json::Array{}).dump(2), std::string("[]"));
+        QCOMPARE(Json(0.1).dump(), std::string("0.1"));
+        QCOMPARE(Json(std::int64_t(1) << 40).dump(), std::string("1099511627776"));
+        QCOMPARE(Json(std::nan("")).dump(), std::string("null"));
+        QCOMPARE(*parse(j.dump(2).c_str()), j);
+    }
+    void building()
+    {
+        Json j;
+        j.set("name", "x").set("n", 3).set("flag", true);
+        Json list;
+        list.push(1).push("two");
+        j.set("list", list);
+        QCOMPARE(j.dump(), std::string(R"({"flag":true,"list":[1,"two"],"n":3,"name":"x"})"));
+        Json num(5);
+        num.set("k", 1);   // a non-container ignores set()
+        QVERIFY(num.isNumber());
+    }
+    void mutatedDocumentsNeverCrashAndRoundTrip()
+    {
+        QRandomGenerator rng(20261218);
+        const QByteArray seeds[] = {kManifest, kExternalManifest, kPolicy, kConfig};
+        int accepted = 0;
+        for (int i = 0; i < kTextIters * 2; ++i) {
+            const QByteArray in = mutate(rng, seeds[i % 4]);
+            const auto j = Json::parse(std::string_view(in.constData(), size_t(in.size())));
+            if (!j) continue;
+            ++accepted;
+            // anything we accept, Qt accepts too (we are strictly stricter) ...
+            QVERIFY2(QJsonDocument::fromJson(in).isObject() || !j->isObject(), in.constData());
+            // ... and our own output parses back to the same value
+            const auto again = Json::parse(j->dump());
+            QVERIFY2(again && *again == *j, in.constData());
+            QCOMPARE(again->dump(), j->dump());
+        }
+        QVERIFY(accepted > 100);   // the mutations keep a healthy share valid, so the checks above ran
+    }
+};
+
+QTEST_APPLESS_MAIN(TstBaseJson)
+#include "tst_base_json.moc"
