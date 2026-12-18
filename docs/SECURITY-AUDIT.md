@@ -77,6 +77,16 @@ Behaviour changes that may affect existing setups:
 - **Off by default.** `report.commands`, `report.telemetry` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
 - **Open points.** The signing key is a file today; a Keychain-backed key is planned. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and rotate by shipping a new `public_key`. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
 
+## Vendor installers (design review, not an audit of the code)
+- **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
+  relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.
+- **Gates (fail closed).** `external_installers.enabled` is false by default; the product, every download host (including redirects) and any named
+  licence must be listed in the machine's own config. A manifest alone never makes an agent run an installer.
+- **Execution.** Re-hash before launch, argv array without a shell, scrubbed environment, private working dir, timeout, 1 MiB output tail. A
+  declared signer that cannot be verified (non-macOS) refuses the install. Pinned downloads never carry the update source's `Authorization`.
+- **Open points.** No rollback for vendor installs. Windows Authenticode is not checked. A vendor installer is still the vendor's code: the hash proves it is
+  the file the publisher meant, not that it is safe.
+
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.
 - Package size and hash from the signed manifest are checked after download, on a cache hit, and after a delta rebuild. An unverified delta base is harmless because the output is checked.

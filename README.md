@@ -359,6 +359,11 @@ has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-
 `/etc/updraft/agent.json` (0600) only when none exists. Once the agent updates the product, `dpkg -l` / `rpm -q` / `pkgutil`
 still show the version that was packaged.
 
+## Vendor installers
+An artifact can be a vendor's MSI, setup `.exe`, `.pkg` or Qt Installer Framework installer, hosted with the release or pinned to the vendor's
+https URL. Off by default; enable per machine with `external_installers: {enabled, products, hosts, licenses}`. See
+[docs/external-installers.md](docs/external-installers.md).
+
 ## Security
 
 See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md): 17 findings fixed with regression tests, and 10 open, each with a

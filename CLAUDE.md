@@ -29,6 +29,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.
 - The fleet server is an untrusted relay. Commands are signed locally with the publisher's Ed25519 key; agents verify signature,
   expiry, strictly increasing serial and target. A fast push never outlives the signed policy.
+- Vendor installers run only when the machine owner enables `external_installers` and names product, hosts and licences; never relax a gate because a manifest asks.
 - Never commit keys, tokens or `.vm/` material. `.gitignore` covers `*.key`, `*.pem`, `.env`, `*.sqlite`.
 
 ## Build and test
