@@ -4,7 +4,8 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSqlDatabase>
+#include "updraft/db/Database.h"
+
 #include <QString>
 
 // The server's side of signed commands. It is a relay: it cannot sign, and it does not (cannot) check signatures,
@@ -22,7 +23,7 @@ public:
     static constexpr int kMaxPerDelivery = 20;
     static constexpr int kMaxStored = 500;
 
-    explicit CommandQueue(QString connection) : m_conn(std::move(connection)) {}
+    explicit CommandQueue(updraft::db::Database &db) : m_db(db) {}
 
     bool createTables(QString *err) const;
     // Empty on success (and *id set), otherwise the reason.
@@ -32,6 +33,5 @@ public:
     QJsonObject list(const QDateTime &now) const;
 
 private:
-    QSqlDatabase db() const { return QSqlDatabase::database(m_conn); }
-    QString m_conn;
+    updraft::db::Database &m_db;
 };

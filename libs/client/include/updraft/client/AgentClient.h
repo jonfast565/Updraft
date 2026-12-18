@@ -13,7 +13,6 @@ namespace updraft::client {
 enum class TrayState { Offline, Idle, Checking, Working, UpdateAvailable, Error, Paused };
 UPDRAFT_CLIENT_EXPORT TrayState trayStateFor(bool connected, const QJsonObject &status, const QJsonArray &products);
 UPDRAFT_CLIENT_EXPORT QString trayTooltip(TrayState s, const QJsonObject &status, const QJsonObject &progress);
-UPDRAFT_CLIENT_EXPORT QString humanBytes(double bytes);
 UPDRAFT_CLIENT_EXPORT QString humanEta(double seconds);
 // "0:14 elapsed · about 0:30 left" from a jobProgress event's elapsed/remaining (empty when it has neither).
 UPDRAFT_CLIENT_EXPORT QString progressTimeText(const QJsonObject &progress);

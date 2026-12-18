@@ -1,4 +1,5 @@
 #include "updraft/client/AgentClient.h"
+#include "updraft/core/QtText.h"
 #include "updraft/core/Progress.h"
 
 #include <cmath>
@@ -19,14 +20,6 @@ TrayState trayStateFor(bool connected, const QJsonObject &st, const QJsonArray &
         if (o.contains(u"pending")) return TrayState::UpdateAvailable;   // downloaded, waiting for approval
     }
     return TrayState::Idle;
-}
-
-QString humanBytes(double b)
-{
-    static const char *u[] = {"B", "KiB", "MiB", "GiB", "TiB"};
-    int i = 0;
-    while (b >= 1024 && i < 4) { b /= 1024; ++i; }
-    return i == 0 ? QStringLiteral("%1 B").arg(qint64(b)) : QStringLiteral("%1 %2").arg(b, 0, 'f', b < 10 ? 2 : 1).arg(QLatin1String(u[i]));
 }
 
 QString humanEta(double s)
@@ -61,7 +54,7 @@ QString trayTooltip(TrayState s, const QJsonObject &st, const QJsonObject &p)
         QString t = QStringLiteral("Updraft — %1 %2 %3 (%4%)")
                         .arg(p.value("kind").toString(), p.value("product").toString(), p.value("version").toString())
                         .arg(int(p.value("progress").toDouble() * 100));
-        if (p.value("phase").toString() == u"download" && p.contains("rate")) t += QStringLiteral(" · %1/s").arg(humanBytes(p.value("rate").toDouble()));
+        if (p.value("phase").toString() == u"download" && p.contains("rate")) t += QStringLiteral(" · %1/s").arg(QtText::bytesIec(p.value("rate").toDouble()));
         const double left = p.value("remaining").toDouble(-1);
         if (left >= 1) t += QStringLiteral(" · about %1 left").arg(formatDuration(left));
         else if (p.value("phase").toString() == u"download" && p.contains("eta")) t += QStringLiteral(" · download ETA %1").arg(humanEta(p.value("eta").toDouble(-1)));

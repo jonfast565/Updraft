@@ -1026,7 +1026,7 @@ void AgentEngine::phaseInstall(Job &j)
     std::atomic<bool> *cancelFlag = &j.cancel;
     j.thread = QThread::create([this, id, pkg, sha, from, instDir, dbFile, stateDir, cfg, mode, cancelFlag] {
         uds::RunResult r;
-        StateDb wdb;   // QtSql connections are thread-bound: the worker has its own
+        StateDb wdb;   // a database connection is not thread-safe: the worker has its own
         if (!wdb.open(dbFile)) {
             r.error = QStringLiteral("cannot open the state database: %1").arg(wdb.lastError());
         } else {

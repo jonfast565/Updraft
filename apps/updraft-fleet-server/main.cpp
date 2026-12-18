@@ -23,7 +23,8 @@ int main(int argc, char **argv)
     const QCommandLineOption adminOpt("admin-token", "Enables /admin/fleet for requests with this bearer token.", "token");
     const QCommandLineOption tlsOpt("tls", "Serve HTTPS with this PEM certificate (and --tls-key).", "cert");
     const QCommandLineOption tlsKeyOpt("tls-key", "PEM private key for --tls.", "key");
-    p.addOptions({bindOpt, portOpt, dataOpt, reportOpt, adminOpt, tlsOpt, tlsKeyOpt});
+    const QCommandLineOption dbOpt("db-url", "Database url: sqlite:///path/file.db or postgres://user:pw@host/db (overrides --data).", "url");
+    p.addOptions({dbOpt, bindOpt, portOpt, dataOpt, reportOpt, adminOpt, tlsOpt, tlsKeyOpt});
     p.process(app);
     QTextStream out(stdout), err(stderr);
     FleetServer::Options o;
@@ -36,6 +37,7 @@ int main(int argc, char **argv)
     o.http.tlsKey = p.value(tlsKeyOpt);
     o.http.maxRequest = 256 * 1024;
     o.dataFile = p.value(dataOpt);
+    o.dbUrl = p.value(dbOpt);
     o.reportToken = p.value(reportOpt);
     o.adminToken = p.value(adminOpt);
     FleetServer server(o);

@@ -14,7 +14,6 @@
 
 #include <QJsonDocument>
 #include <QDeadlineTimer>
-#include <QSqlQuery>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -539,9 +538,9 @@ private slots:
             UndoSetup u;
             undoSetup(u, false);
             QVERIFY(u.ok);
-            QSqlQuery q(u.a->db().database());                          // pretend 2.0.0 went in four days ago
-            QVERIFY(q.exec(QStringLiteral("UPDATE jobs SET finished = '%1' WHERE to_ver = '2.0.0'")
-                               .arg(QDateTime::currentDateTimeUtc().addDays(-4).toString(Qt::ISODateWithMs))));
+            // pretend 2.0.0 went in four days ago
+            QVERIFY(u.a->db().connection().execute("UPDATE jobs SET finished = ? WHERE to_ver = '2.0.0'",
+                                                   {QDateTime::currentDateTimeUtc().addDays(-4).toString(Qt::ISODateWithMs).toStdString()}));
             QVERIFY(u.a->rollback("acme-app", "1.0.0", &u.err));
             QTRY_VERIFY_WITH_TIMEOUT(!u.a->busy(), 30000);
             QCOMPARE(u.f.installed(u.a->db()), QStringLiteral("2.0.0"));

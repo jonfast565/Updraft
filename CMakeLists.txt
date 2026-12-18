@@ -30,7 +30,7 @@ if(UPDRAFT_WINDOWS_INSTALLER)
   endif()
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Sql Network)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network)
 find_package(Qt6 6.5 QUIET OPTIONAL_COMPONENTS Widgets LinguistTools)
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -46,6 +46,8 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+add_subdirectory(libs/base)
+add_subdirectory(libs/db)
 add_subdirectory(libs/core)
 add_subdirectory(libs/model)
 add_subdirectory(libs/state)

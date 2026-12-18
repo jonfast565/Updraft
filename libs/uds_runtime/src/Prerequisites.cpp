@@ -1,6 +1,8 @@
 #include "Prerequisites.h"
+#include "updraft/core/QtText.h"
 
 #include "updraft/uds/Registry.h"
+#include "updraft/core/QtText.h"
 
 #include <QDeadlineTimer>
 #include <QFile>
@@ -51,13 +53,6 @@ bool atLeast(const QString &have, const QString &need)
     if (need.isEmpty()) return true;
     if (have.isEmpty()) return false;
     return QVersionNumber::fromString(have) >= QVersionNumber::fromString(need);
-}
-
-QString humanBytes(qint64 b)
-{
-    if (b >= 1000LL * 1000 * 1000) return QStringLiteral("%1 GB").arg(double(b) / 1e9, 0, 'f', 1);
-    if (b >= 1000LL * 1000) return QStringLiteral("%1 MB").arg(double(b) / 1e6, 0, 'f', 0);
-    return QStringLiteral("%1 KB").arg(double(b) / 1e3, 0, 'f', 0);
 }
 
 // The running OS's version, as `Requires os` compares it.
@@ -170,10 +165,10 @@ RequirementStatus evaluate(Machine &m, const RequirementIR &r)
         const auto dir = m.expand(r.dir, &err);
         const QString path = dir ? *dir : r.dir;
         const qint64 have = freeBytes(m, path);
-        s.what = QStringLiteral("%1 free on %2").arg(humanBytes(need), QDir::toNativeSeparators(path));
-        s.found = have < 0 ? QStringLiteral("unknown") : QStringLiteral("%1 free").arg(humanBytes(have));
+        s.what = QStringLiteral("%1 free on %2").arg(QtText::bytesSi(need), QDir::toNativeSeparators(path));
+        s.found = have < 0 ? QStringLiteral("unknown") : QStringLiteral("%1 free").arg(QtText::bytesSi(have));
         s.met = have < 0 || have >= need;   // unknown: do not block (the copy itself reports a full disk)
-        if (!s.met) s.message = QStringLiteral("Not enough disk space: %1 needed on %2, %3 available.").arg(humanBytes(need), QDir::toNativeSeparators(path), humanBytes(have));
+        if (!s.met) s.message = QStringLiteral("Not enough disk space: %1 needed on %2, %3 available.").arg(QtText::bytesSi(need), QDir::toNativeSeparators(path), QtText::bytesSi(have));
     } else if (r.kind == u"runtime") {
         const QString name = r.args.value(0), need = r.args.value(1);
         const QString have = runtimeVersion(m, r);

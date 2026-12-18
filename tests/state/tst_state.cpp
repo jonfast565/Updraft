@@ -1,6 +1,5 @@
 #include "updraft/state/StateDb.h"
 
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -16,11 +15,8 @@ private slots:
         QVERIFY2(db.open(dir.filePath("s.db")), qPrintable(db.lastError()));
         QCOMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
 
-        QSqlQuery q(db.database());
-        QVERIFY(q.exec("PRAGMA journal_mode") && q.next());
-        QCOMPARE(q.value(0).toString(), QStringLiteral("wal"));
-        QVERIFY(q.exec("PRAGMA foreign_keys") && q.next());
-        QCOMPARE(q.value(0).toInt(), 1);
+        QCOMPARE(db.connection().queryRow("PRAGMA journal_mode")->text(0), std::string("wal"));
+        QCOMPARE(db.connection().queryRow("PRAGMA foreign_keys")->integer(0), std::int64_t(1));
     }
 
     void reopenIsNoop()
@@ -49,8 +45,7 @@ private slots:
         StateDb db;
         QVERIFY2(db.open(dir.filePath("s.db")), qPrintable(db.lastError()));
         QCOMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
-        QSqlQuery q(db.database());
-        QVERIFY(q.exec("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_events_ts'") && q.next());
+        QVERIFY(db.connection().queryRow("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_events_ts'"));
         QCOMPARE(db.recentEvents().first().message, QStringLiteral("from v1"));
     }
 
@@ -60,8 +55,7 @@ private slots:
         {
             StateDb db;
             QVERIFY(db.open(dir.filePath("s.db")));
-            QSqlQuery q(db.database());
-            QVERIFY(q.exec("UPDATE schema_version SET version = 999"));
+            QVERIFY(db.connection().execute("UPDATE schema_version SET version = 999"));
         }
         StateDb db;
         QVERIFY(!db.open(dir.filePath("s.db")));
@@ -75,12 +69,8 @@ private slots:
         QVERIFY(db.open(dir.filePath("s.db")));
         QCOMPARE(db.typicalJobSeconds("acme"), -1.0);
         const auto setTimes = [&](int id, const QString &start, const QString &end) {
-            QSqlQuery q(db.database());
-            q.prepare("UPDATE jobs SET started = ?, finished = ? WHERE id = ?");
-            q.addBindValue(start);
-            q.addBindValue(end);
-            q.addBindValue(id);
-            QVERIFY(q.exec());
+            QVERIFY(db.connection().execute("UPDATE jobs SET started = ?, finished = ? WHERE id = ?",
+                                            {start.toStdString(), end.toStdString(), std::int64_t(id)}));
         };
         const double secs[] = {10, 30, 20, 400};
         for (int i = 0; i < 4; ++i) {

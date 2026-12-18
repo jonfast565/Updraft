@@ -1,4 +1,5 @@
 #include "updraft/setup/Elevation.h"
+#include "updraft/core/QtText.h"
 
 #include <QCoreApplication>
 #include <QProcess>
@@ -24,10 +25,6 @@ bool isElevated()
 #else
     return false;
 #endif
-}
-
-namespace {
-QString shellQuote(const QString &s) { return u'\'' + QString(s).replace(u'\'', QStringLiteral("'\\''")) + u'\''; }
 }
 
 QStringList elevatedArguments(const QStringList &args, const QString &packageSha256)
@@ -87,9 +84,9 @@ bool relaunchElevated(const QStringList &args, int *exitCode, QString *err)
     return true;
 #elif defined(Q_OS_MACOS)
     QStringList quoted;
-    for (const QString &a : full) quoted << shellQuote(a);
+    for (const QString &a : full) quoted << QtText::shellQuote(a);
     const QString script = QStringLiteral("do shell script %1 with administrator privileges")
-                               .arg(QStringLiteral("\"") + (shellQuote(self) + u' ' + quoted.join(u' ')).replace(u'\\', QStringLiteral("\\\\")).replace(u'"', QStringLiteral("\\\"")) + u'"');
+                               .arg(QStringLiteral("\"") + (QtText::shellQuote(self) + u' ' + quoted.join(u' ')).replace(u'\\', QStringLiteral("\\\\")).replace(u'"', QStringLiteral("\\\"")) + u'"');
     QProcess p;
     p.start(QStringLiteral("osascript"), {QStringLiteral("-e"), script});
     p.waitForFinished(-1);

@@ -1,12 +1,13 @@
 #pragma once
 #include "updraft/state/Export.h"
 #include "updraft/core/JournalTypes.h"
+#include "updraft/db/Database.h"
 
 #include <QDateTime>
 #include <QList>
-#include <QSqlDatabase>
 #include <QString>
 #include <QVariant>
+#include <memory>
 #include <optional>
 
 namespace updraft {
@@ -55,8 +56,8 @@ struct UPDRAFT_STATE_EXPORT EventRecord {
     QString message;
 };
 
-// SQLite-backed local state. One instance per thread (QtSql connections are thread-bound);
-// each instance uses its own named connection. WAL mode + foreign keys are enabled on open.
+// Local state on a db::Database (SQLite by default; WAL mode + foreign keys are enabled on open). One instance per
+// thread: a connection is not thread-safe.
 class UPDRAFT_STATE_EXPORT StateDb {
 public:
     StateDb();
@@ -66,8 +67,10 @@ public:
 
     static int latestSchemaVersion();
 
-    // Opens (creating if needed) and migrates to `targetVersion` (default: latest).
+    // Opens (creating if needed) the SQLite file at `path` and migrates to `targetVersion` (default: latest).
     bool open(const QString &path, int targetVersion = -1);
+    // Same for a database url ("sqlite:///path", "postgres://...").
+    bool openUrl(const QString &url, int targetVersion = -1);
     void close();
     bool isOpen() const;
     QString lastError() const { return m_error; }
@@ -125,14 +128,15 @@ public:
     bool dropReports(const QList<qint64> &ids);
     int pendingReportCount() const;
 
-    QSqlDatabase database() const;
+    // The connection, for callers that need raw SQL (tests, maintenance). Only valid while open.
+    db::Database &connection() const { return *m_db; }
 
 private:
-    bool exec(const QString &sql);
-    bool migrate(int targetVersion);
+    bool run(std::string_view sql, const db::Params &params = {});
+    std::optional<db::Rows> select(std::string_view sql, const db::Params &params = {}) const;
 
-    QString m_connection;
-    QString m_error;
+    std::unique_ptr<db::Database> m_db;
+    mutable QString m_error;
 };
 
 } // namespace updraft

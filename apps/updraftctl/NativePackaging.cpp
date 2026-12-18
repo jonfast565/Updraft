@@ -1,6 +1,8 @@
 #include "NativePackaging.h"
+#include "updraft/core/QtText.h"
 
 #include "updraft/package/Package.h"
+#include "updraft/core/QtText.h"
 #include "updraft/package/Tar.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/Program.h"
@@ -34,18 +36,11 @@ QByteArray hex(const QByteArray &d, QCryptographicHash::Algorithm a) { return QC
 
 namespace updraft::nativepkg {
 
-QString shellQuote(const QString &s)
-{
-    QString q = s;
-    q.replace(u'\'', QStringLiteral("'\\''"));
-    return u'\'' + q + u'\'';
-}
-
 QStringList silentSetupArguments(const QStringList &sets, const QString &sections)
 {
     QStringList a{QStringLiteral("/S")};
-    for (const QString &s : sets) a << QStringLiteral("--set") << shellQuote(s);
-    if (!sections.isEmpty()) a << QStringLiteral("--sections") << shellQuote(sections);
+    for (const QString &s : sets) a << QStringLiteral("--set") << QtText::shellQuote(s);
+    if (!sections.isEmpty()) a << QStringLiteral("--sections") << QtText::shellQuote(sections);
     return a;
 }
 
@@ -114,7 +109,7 @@ QString preRemoveBody(const Spec &s)
     if (s.instDir.isEmpty()) return QStringLiteral(":\n");
     return scriptPreamble(s) +
            QStringLiteral("\"$D/updraft-setup\" --uninstall %1 /S --log \"$LOG-uninstall.log\" || echo \"updraft: the product could not be fully removed (see $LOG-uninstall.log)\" >&2\n")
-               .arg(shellQuote(s.instDir));
+               .arg(QtText::shellQuote(s.instDir));
 }
 
 // ------------------------------------------------------------------ deb

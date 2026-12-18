@@ -1,0 +1,3 @@
+# Standard C++20 only: no Qt, no third-party types. Everything above it may depend on this library.
+updraft_add_library(base STATIC_TWIN
+  SOURCES src/Text.cpp include/updraft/base/Text.h)

@@ -1,5 +1,7 @@
 #include "updraft/ui/MainWindow.h"
+#include "updraft/core/QtText.h"
 #include "updraft/ui/DockPolicy.h"
+#include "updraft/core/QtText.h"
 #include <QLocale>
 #include <QDesktopServices>
 #include <QTextBrowser>
@@ -24,7 +26,7 @@
 
 namespace updraft::ui {
 
-using client::humanBytes;
+using updraft::QtText;
 using client::humanEta;
 using ui_style::Glyph;
 using ui_style::Tone;
@@ -675,8 +677,8 @@ void MainWindow::refreshProgress()
             if (auto *b = qobject_cast<QProgressBar *>(m_jobs->cellWidget(r, 6))) { b->setValue(int(p.value("progress").toDouble() * 1000)); b->setFormat(QStringLiteral("%1 %p%").arg(phaseName(phase))); }
     QString text = tr("%1 %2 %3 — %4").arg(p.value("kind").toString(), p.value("product").toString(), p.value("version").toString(), p.value("detail").toString());
     if (phase == u"download" && p.contains("total"))
-        text += tr("  (%1 of %2 · %3/s · ETA %4)").arg(humanBytes(p.value("bytes").toDouble()), humanBytes(p.value("total").toDouble()),
-                                                        humanBytes(p.value("rate").toDouble()), humanEta(p.value("eta").toDouble(-1)));
+        text += tr("  (%1 of %2 · %3/s · ETA %4)").arg(QtText::bytesIec(p.value("bytes").toDouble()), QtText::bytesIec(p.value("total").toDouble()),
+                                                        QtText::bytesIec(p.value("rate").toDouble()), humanEta(p.value("eta").toDouble(-1)));
     else if (phase == u"install" && p.contains("opCount"))
         text += tr("  (step %1 of %2%3)").arg(p.value("opIndex").toInt() + 1).arg(p.value("opCount").toInt())
                     .arg(p.value("item").toString().isEmpty() ? QString() : QStringLiteral(" · ") + p.value("item").toString());

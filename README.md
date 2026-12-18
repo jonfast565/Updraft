@@ -48,7 +48,9 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 |---|---|
 | `libs/core` | semver + ranges, platform id, machine id, paths, Ed25519/SHA-256 (libsodium), rollout buckets |
 | `libs/model` | `manifest.json` and `channels.json` parsing/validation, policy resolution, detached signatures |
-| `libs/state` | SQLite state DB (QtSql) with transactional migrations, WAL; download resume records |
+| `libs/base` | std-only text helpers shared by every layer (shell quoting, byte sizes) |
+| `libs/db` | std-only database layer: one `Database` interface, SQLite and PostgreSQL (libpq, optional) drivers, `Migrator`, `Transaction` |
+| `libs/state` | state DB on `libs/db` with transactional migrations, WAL; download resume records |
 | `libs/github` | async GitHub REST client: releases (paginated, ETag-cached), small assets, repo files, rate limits |
 | `libs/transfer` | `DownloadManager`: resumable (Range), retrying, SHA-256-verifying, throttled, persisted downloads |
 | `libs/uds_lang` | UDS front-end: lexer, preprocessor, compiler, IR, op metadata (needs only `core`) |
@@ -163,6 +165,7 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+# or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 updraftctl fleet status --server https://fleet.example.com --token ADMIN [--product P] [--channel C] [--stale-days 7] [--json]
 updraftctl policy rollout acme-app 50 … --fleet-server https://fleet.example.com --fleet-token ADMIN [--max-failure-rate 0.05]
 

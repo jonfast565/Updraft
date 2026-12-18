@@ -1,14 +1,14 @@
 #include "MachineStore.h"
 
+#include "updraft/core/QtDb.h"
 #include "updraft/fleet/Presence.h"
 
 #include <QJsonDocument>
 #include <QMap>
 #include <QRegularExpression>
-#include <QSqlError>
-#include <QSqlQuery>
 
 using namespace updraft::fleet;
+using updraft::QtDb;
 
 namespace {
 
@@ -42,8 +42,6 @@ bool validGroups(const QJsonArray &groups, QStringList *out)
     return true;
 }
 
-QString isoNow(const QDateTime &t) { return t.toUTC().toString(Qt::ISODate); }
-
 } // namespace
 
 struct MachineStore::Row {
@@ -56,16 +54,15 @@ struct MachineStore::Row {
 
 bool MachineStore::createTables(QString *err) const
 {
-    QSqlQuery q(db());
     const bool ok =
-        q.exec(QStringLiteral(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
+        m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
-            hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))")) &&
-        q.exec(QStringLiteral(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
-            id INTEGER PRIMARY KEY, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value REAL NOT NULL))")) &&
-        q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)")) &&
-        q.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)"));
-    if (!ok && err) *err = q.lastError().text();
+            hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
+        m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
+            id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
+        m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
+        m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)");
+    if (!ok && err) *err = QString::fromStdString(m_db.lastError());
     return ok;
 }
 
@@ -81,23 +78,20 @@ bool MachineStore::storeTelemetry(const QJsonObject &o, const QString &now) cons
     const int interval = o.value(u"check_interval_minutes").toInt(kDefaultIntervalMinutes);
     if (interval < 1 || interval > 60 * 24 * 7) return false;
 
-    QSqlQuery q(db());
-    q.prepare(QStringLiteral("INSERT OR REPLACE INTO machine_telemetry(machine, received, platform, agent, host_groups, label, hostname, interval_min, facts) VALUES (?,?,?,?,?,?,?,?,?)"));
-    for (const QVariant &v : QVariantList{machine, now, o.value(u"platform").toString().left(40), o.value(u"agent").toString().left(40), groups.join(u','),
-                                          label, hostname, interval, QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact))})
-        q.addBindValue(v);
-    if (!q.exec()) return false;
+    if (!m_db.execute("INSERT INTO machine_telemetry(machine, received, platform, agent, host_groups, label, hostname, interval_min, facts) VALUES (?,?,?,?,?,?,?,?,?) "
+                      "ON CONFLICT(machine) DO UPDATE SET received = excluded.received, platform = excluded.platform, agent = excluded.agent, host_groups = excluded.host_groups, "
+                      "label = excluded.label, hostname = excluded.hostname, interval_min = excluded.interval_min, facts = excluded.facts",
+                      {QtDb::text(machine), QtDb::text(now), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
+                       QtDb::text(groups.join(u',')), QtDb::text(label), QtDb::text(hostname), QtDb::num(interval),
+                       QtDb::text(QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact)))}))
+        return false;
     for (auto it = facts.begin(); it != facts.end(); ++it) {
         if (!it.value().isDouble()) continue;
-        QSqlQuery h(db());
-        h.prepare(QStringLiteral("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)"));
-        for (const QVariant &v : QVariantList{machine, it.key(), now, it.value().toDouble()}) h.addBindValue(v);
-        h.exec();
-        QSqlQuery trim(db());
-        trim.prepare(QStringLiteral("DELETE FROM telemetry_history WHERE machine = ? AND metric = ? AND id NOT IN "
-                                    "(SELECT id FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id DESC LIMIT ?)"));
-        for (const QVariant &v : QVariantList{machine, it.key(), machine, it.key(), kHistoryPerMetric}) trim.addBindValue(v);
-        trim.exec();
+        m_db.execute("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)",
+                     {QtDb::text(machine), QtDb::text(it.key()), QtDb::text(now), it.value().toDouble()});
+        m_db.execute("DELETE FROM telemetry_history WHERE machine = ? AND metric = ? AND id NOT IN "
+                     "(SELECT id FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id DESC LIMIT ?)",
+                     {QtDb::text(machine), QtDb::text(it.key()), QtDb::text(machine), QtDb::text(it.key()), QtDb::num(kHistoryPerMetric)});
     }
     return true;
 }
@@ -105,37 +99,37 @@ bool MachineStore::storeTelemetry(const QJsonObject &o, const QString &now) cons
 QList<MachineStore::Row> MachineStore::loadRows() const
 {
     QMap<QString, Row> rows;
-    QSqlQuery t(db());
-    t.exec(QStringLiteral("SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry"));
-    while (t.next()) {
-        Row &r = rows[t.value(0).toString()];
-        r.id = t.value(0).toString();
-        r.lastSeen = t.value(1).toString();
-        r.platform = t.value(2).toString();
-        r.agent = t.value(3).toString();
-        if (!t.value(4).toString().isEmpty()) r.groups = t.value(4).toString().split(u',');
-        r.label = t.value(5).toString();
-        r.hostname = t.value(6).toString();
-        r.intervalMinutes = t.value(7).toInt();
-        r.facts = QJsonDocument::fromJson(t.value(8).toString().toUtf8()).object().toVariantMap();
+    if (const auto t = m_db.query("SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry")) {
+        for (const updraft::db::Row &q : *t) {
+            Row &r = rows[QtDb::str(q, 0)];
+            r.id = QtDb::str(q, 0);
+            r.lastSeen = QtDb::str(q, 1);
+            r.platform = QtDb::str(q, 2);
+            r.agent = QtDb::str(q, 3);
+            if (!QtDb::str(q, 4).isEmpty()) r.groups = QtDb::str(q, 4).split(u',');
+            r.label = QtDb::str(q, 5);
+            r.hostname = QtDb::str(q, 6);
+            r.intervalMinutes = int(q.integer(7));
+            r.facts = QJsonDocument::fromJson(QtDb::str(q, 8).toUtf8()).object().toVariantMap();
+        }
     }
-    QSqlQuery s(db());
-    s.exec(QStringLiteral("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state ORDER BY product"));
-    while (s.next()) {
-        Row &r = rows[s.value(0).toString()];
-        r.id = s.value(0).toString();
-        if (s.value(1).toString() > r.lastSeen) r.lastSeen = s.value(1).toString();
-        if (r.platform.isEmpty()) r.platform = s.value(2).toString();
-        if (r.agent.isEmpty()) r.agent = s.value(3).toString();
-        if (r.groups.isEmpty() && !s.value(4).toString().isEmpty()) r.groups = s.value(4).toString().split(u',');
-        const QString p = s.value(5).toString();
-        QJsonObject po{{"product", p}, {"installed", s.value(6).toString()}, {"channel", s.value(7).toString()}, {"install_mode", s.value(8).toString()}};
-        if (!s.value(9).toString().isEmpty()) po["ready"] = s.value(9).toString();
-        if (!s.value(10).toString().isEmpty()) po["delivery"] = s.value(10).toString();
-        r.products.append(po);
-        r.facts.insert(QStringLiteral("product.%1.installed").arg(p), s.value(6).toString());
-        r.facts.insert(QStringLiteral("product.%1.channel").arg(p), s.value(7).toString());
-        if (!s.value(9).toString().isEmpty()) r.facts.insert(QStringLiteral("product.%1.ready").arg(p), s.value(9).toString());
+    if (const auto st = m_db.query("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state ORDER BY product")) {
+        for (const updraft::db::Row &s : *st) {
+            Row &r = rows[QtDb::str(s, 0)];
+            r.id = QtDb::str(s, 0);
+            if (QtDb::str(s, 1) > r.lastSeen) r.lastSeen = QtDb::str(s, 1);
+            if (r.platform.isEmpty()) r.platform = QtDb::str(s, 2);
+            if (r.agent.isEmpty()) r.agent = QtDb::str(s, 3);
+            if (r.groups.isEmpty() && !QtDb::str(s, 4).isEmpty()) r.groups = QtDb::str(s, 4).split(u',');
+            const QString p = QtDb::str(s, 5);
+            QJsonObject po{{"product", p}, {"installed", QtDb::str(s, 6)}, {"channel", QtDb::str(s, 7)}, {"install_mode", QtDb::str(s, 8)}};
+            if (!QtDb::str(s, 9).isEmpty()) po["ready"] = QtDb::str(s, 9);
+            if (!QtDb::str(s, 10).isEmpty()) po["delivery"] = QtDb::str(s, 10);
+            r.products.append(po);
+            r.facts.insert(QStringLiteral("product.%1.installed").arg(p), QtDb::str(s, 6));
+            r.facts.insert(QStringLiteral("product.%1.channel").arg(p), QtDb::str(s, 7));
+            if (!QtDb::str(s, 9).isEmpty()) r.facts.insert(QStringLiteral("product.%1.ready").arg(p), QtDb::str(s, 9));
+        }
     }
     for (Row &r : rows) {
         if (!r.agent.isEmpty()) r.facts.insert(QStringLiteral("agent.version"), r.agent);
@@ -147,10 +141,9 @@ QList<MachineStore::Row> MachineStore::loadRows() const
 QList<ComplianceRule> MachineStore::loadRules() const
 {
     QList<ComplianceRule> out;
-    QSqlQuery q(db());
-    q.exec(QStringLiteral("SELECT json FROM rules ORDER BY position"));
-    while (q.next())
-        if (const auto r = RuleParser::fromJson(QJsonDocument::fromJson(q.value(0).toString().toUtf8()).object())) out << *r;
+    if (const auto rows = m_db.query("SELECT json FROM rules ORDER BY position"))
+        for (const updraft::db::Row &q : *rows)
+            if (const auto r = RuleParser::fromJson(QJsonDocument::fromJson(QtDb::str(q, 0).toUtf8()).object())) out << *r;
     return out;
 }
 
@@ -197,13 +190,9 @@ QJsonObject MachineStore::machine(const QString &id, const QDateTime &now) const
 
 QJsonObject MachineStore::history(const QString &id, const QString &metric) const
 {
-    QSqlQuery q(db());
-    q.prepare(QStringLiteral("SELECT ts, value FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id"));
-    q.addBindValue(id);
-    q.addBindValue(metric);
-    q.exec();
     QJsonArray points;
-    while (q.next()) points.append(QJsonObject{{"ts", q.value(0).toString()}, {"value", q.value(1).toDouble()}});
+    if (const auto rows = m_db.query("SELECT ts, value FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id", {QtDb::text(id), QtDb::text(metric)}))
+        for (const updraft::db::Row &q : *rows) points.append(QJsonObject{{"ts", QtDb::str(q, 0)}, {"value", q.real(1)}});
     return {{"metric", metric}, {"points", points}};
 }
 
@@ -226,18 +215,14 @@ bool MachineStore::setRules(const QJsonArray &rules, QString *why) const
         seen.insert(r->id);
         parsed << *r;
     }
-    QSqlDatabase d = db();
-    d.transaction();
-    QSqlQuery del(d);
-    del.exec(QStringLiteral("DELETE FROM rules"));
+    updraft::db::Transaction tx(m_db);
+    if (!tx.started() || !m_db.execute("DELETE FROM rules")) return false;
     int pos = 0;
-    for (const ComplianceRule &r : parsed) {
-        QSqlQuery q(d);
-        q.prepare(QStringLiteral("INSERT INTO rules(id, position, json) VALUES (?,?,?)"));
-        for (const QVariant &v : QVariantList{r.id, pos++, QString::fromUtf8(QJsonDocument(RuleParser::toJson(r)).toJson(QJsonDocument::Compact))}) q.addBindValue(v);
-        q.exec();
-    }
-    return d.commit();
+    for (const ComplianceRule &r : parsed)
+        if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)",
+                          {QtDb::text(r.id), QtDb::num(pos++), QtDb::text(QString::fromUtf8(QJsonDocument(RuleParser::toJson(r)).toJson(QJsonDocument::Compact)))}))
+            return false;
+    return tx.commit();
 }
 
 QJsonObject MachineStore::compliance(const QDateTime &now) const

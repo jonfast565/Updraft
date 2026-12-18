@@ -5,7 +5,8 @@
 
 #include <QJsonObject>
 #include <QObject>
-#include <QSqlDatabase>
+#include "updraft/db/Database.h"
+
 #include <memory>
 
 // Collects fleet reports from agents and summarises them for admins.
@@ -25,13 +26,15 @@
 //                       after, and then answers with the commands addressed to that machine.
 //   GET  /health
 //
-// Storage is one SQLite file (--data); without it the server keeps everything in memory.
+// Storage is a database (--db-url sqlite:///file or postgres://...), or one SQLite file (--data); without either the
+// server keeps everything in memory.
 class FleetServer : public QObject {
     Q_OBJECT
 public:
     struct Options {
         updraft::http::HttpServer::Options http;
-        QString dataFile;      // "" = in memory
+        QString dataFile;      // "" = in memory (ignored when dbUrl is set)
+        QString dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         QString reportToken;   // "" = anyone who can reach the server may report
         QString adminToken;    // "" = no admin API
         bool keepBodies = false;   // tests: keep every accepted POST body in receivedBodies
@@ -53,7 +56,7 @@ private:
     bool handleCommands(QTcpSocket *s, const updraft::http::Request &r);
 
     Options m_opt;
-    QString m_conn;
+    std::unique_ptr<updraft::db::Database> m_db;
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;
     std::unique_ptr<updraft::http::HttpServer> m_http;

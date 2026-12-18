@@ -1,4 +1,5 @@
 #include "updraft/setup_ui/SetupWizard.h"
+#include "updraft/core/QtText.h"
 
 #include <QCoreApplication>
 #include <QLocale>
@@ -21,6 +22,7 @@
 #include <QThread>
 #include <QTimer>
 #include "updraft/core/Progress.h"
+#include "updraft/core/QtText.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/Theme.h"
 #include <QAbstractButton>
@@ -117,12 +119,7 @@ void appendLogLine(QPlainTextEdit *view, const QString &line)
 
 QString humanBytes(qint64 b)
 {
-    if (b < 0) return QStringLiteral("unknown");
-    const char *u[] = {"B", "KiB", "MiB", "GiB", "TiB"};
-    double v = double(b);
-    int i = 0;
-    while (v >= 1024 && i < 4) { v /= 1024; ++i; }
-    return QStringLiteral("%1 %2").arg(v, 0, 'f', i ? 1 : 0).arg(QLatin1String(u[i]));
+    return b < 0 ? QStringLiteral("unknown") : QtText::bytesIec(double(b));
 }
 
 class WelcomePage : public QWizardPage {

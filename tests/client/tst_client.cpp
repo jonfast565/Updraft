@@ -1,4 +1,5 @@
 #include "updraft/client/AgentClient.h"
+#include "updraft/core/QtText.h"
 
 #include <QJsonArray>
 #include <QSignalSpy>
@@ -26,10 +27,10 @@ private slots:
 
     void formatting()
     {
-        QCOMPARE(humanBytes(0), QStringLiteral("0 B"));
-        QCOMPARE(humanBytes(1536), QStringLiteral("1.50 KiB"));
-        QCOMPARE(humanBytes(5.0 * 1024 * 1024), QStringLiteral("5.00 MiB"));
-        QCOMPARE(humanBytes(250.0 * 1024 * 1024 * 1024), QStringLiteral("250.0 GiB"));
+        QCOMPARE(updraft::QtText::bytesIec(0), QStringLiteral("0 B"));
+        QCOMPARE(updraft::QtText::bytesIec(1536), QStringLiteral("1.50 KiB"));
+        QCOMPARE(updraft::QtText::bytesIec(5.0 * 1024 * 1024), QStringLiteral("5.00 MiB"));
+        QCOMPARE(updraft::QtText::bytesIec(250.0 * 1024 * 1024 * 1024), QStringLiteral("250.0 GiB"));
         QCOMPARE(humanEta(-1), QStringLiteral("--"));
         QCOMPARE(humanEta(42.2), QStringLiteral("43 s"));
         QCOMPARE(humanEta(125), QStringLiteral("2 min 5 s"));

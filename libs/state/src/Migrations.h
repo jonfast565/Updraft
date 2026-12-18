@@ -1,8 +1,8 @@
 #pragma once
-#include <QStringList>
+#include <string>
 #include <vector>
 
 namespace updraft::migrations {
-// Index i holds the statements that take the schema from version i to i+1.
-const std::vector<QStringList> &all();
+// Index i holds the portable SQL (see db::Sql) that takes the schema from version i to i+1.
+const std::vector<std::vector<std::string>> &all();
 }

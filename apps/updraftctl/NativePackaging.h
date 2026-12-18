@@ -17,7 +17,6 @@ namespace updraft::nativepkg {
 // The command line that installs silently with the given answers; the same for pkg, deb and rpm.
 //   sets: NAME=VALUE ; sections: comma list or empty
 QStringList silentSetupArguments(const QStringList &sets, const QString &sections);
-QString shellQuote(const QString &s);
 
 // "1.2.0-beta.1" -> "1.2.0~beta.1" (sorts before 1.2.0 in dpkg and rpm); other '-' become '.'
 QString nativeVersion(const QString &semver);

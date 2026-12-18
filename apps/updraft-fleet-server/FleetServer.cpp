@@ -1,5 +1,6 @@
 #include "FleetServer.h"
 
+#include "updraft/core/QtDb.h"
 #include "updraft/core/Version.h"
 
 #include <QDateTime>
@@ -8,11 +9,9 @@
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
-#include <QSqlError>
-#include <QSqlQuery>
-#include <QUuid>
 
 using updraft::http::Request;
+using updraft::QtDb;
 
 namespace {
 
@@ -22,37 +21,37 @@ const QStringList kOutcomes = {"succeeded", "failed", "rolledback", "awaiting-ap
 
 } // namespace
 
-FleetServer::FleetServer(Options o, QObject *parent) : QObject(parent), m_opt(std::move(o)), m_conn(QUuid::createUuid().toString(QUuid::WithoutBraces)) {}
+FleetServer::FleetServer(Options o, QObject *parent) : QObject(parent), m_opt(std::move(o)) {}
 
 FleetServer::~FleetServer()
 {
     m_http.reset();
-    { QSqlDatabase db = QSqlDatabase::database(m_conn, false); if (db.isOpen()) db.close(); }
-    QSqlDatabase::removeDatabase(m_conn);
+    m_machines.reset();
+    m_commands.reset();   // the stores hold a reference to the database: they go first
+    m_db.reset();
 }
 
 bool FleetServer::start(QString *err)
 {
-    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_conn);
-    db.setDatabaseName(m_opt.dataFile.isEmpty() ? QStringLiteral(":memory:") : m_opt.dataFile);
-    if (!db.open()) { *err = db.lastError().text(); return false; }
-    QSqlQuery q(db);
-    if (!q.exec(QStringLiteral(R"(CREATE TABLE IF NOT EXISTS reports (
-            id INTEGER PRIMARY KEY, received TEXT NOT NULL, machine TEXT NOT NULL, platform TEXT, agent TEXT,
+    QString url = m_opt.dbUrl;
+    if (url.isEmpty()) url = m_opt.dataFile.isEmpty() ? QStringLiteral("sqlite::memory:") : QStringLiteral("sqlite://") + m_opt.dataFile;
+    std::string why;
+    m_db = updraft::db::Database::open(url.toStdString(), &why);
+    if (!m_db) { *err = QString::fromStdString(why); return false; }
+    const bool ok = m_db->execute(R"(CREATE TABLE IF NOT EXISTS reports (
+            id $ID, received TEXT NOT NULL, machine TEXT NOT NULL, platform TEXT, agent TEXT,
             product TEXT NOT NULL, from_version TEXT, version TEXT NOT NULL, channel TEXT, kind TEXT, automatic INTEGER,
-            outcome TEXT NOT NULL, error_code TEXT, rollback INTEGER, ts TEXT))")) ||
-        !q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_reports_product ON reports(product, id)")) ||
+            outcome TEXT NOT NULL, error_code TEXT, rollback INTEGER, ts TEXT))") &&
+        m_db->execute("CREATE INDEX IF NOT EXISTS idx_reports_product ON reports(product, id)") &&
         // the latest snapshot of each machine (what it has, what is downloaded and waiting, until when)
-        !q.exec(QStringLiteral(R"(CREATE TABLE IF NOT EXISTS machine_state (
+        m_db->execute(R"(CREATE TABLE IF NOT EXISTS machine_state (
             machine TEXT NOT NULL, product TEXT NOT NULL, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT,
             installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
-            PRIMARY KEY (machine, product)))"))) {
-        *err = q.lastError().text();
-        return false;
-    }
-    q.exec(QStringLiteral("ALTER TABLE machine_state ADD COLUMN delivery TEXT"));   // databases from before vendor installers; fails harmlessly when it exists
-    m_machines = std::make_unique<MachineStore>(m_conn);
-    m_commands = std::make_unique<CommandQueue>(m_conn);
+            PRIMARY KEY (machine, product)))");
+    if (!ok) { *err = QString::fromStdString(m_db->lastError()); return false; }
+    m_db->execute("ALTER TABLE machine_state ADD COLUMN delivery TEXT");   // databases from before vendor installers; fails harmlessly when it exists
+    m_machines = std::make_unique<MachineStore>(*m_db);
+    m_commands = std::make_unique<CommandQueue>(*m_db);
     if (!m_machines->createTables(err) || !m_commands->createTables(err)) return false;
     m_http = std::make_unique<updraft::http::HttpServer>(m_opt.http, [this](QTcpSocket *s, const Request &r) { handle(s, r); });
     return m_http->start(err);
@@ -185,28 +184,22 @@ bool FleetServer::storeState(const QJsonObject &o, const QString &now)
         }
         rows << r;
     }
-    QSqlDatabase db = QSqlDatabase::database(m_conn);
-    QSqlQuery del(db);
-    del.prepare(QStringLiteral("DELETE FROM machine_state WHERE machine = ?"));
-    del.addBindValue(machine);
-    del.exec();
-    for (const Row &r : rows) {
-        QSqlQuery q(db);
-        q.prepare(QStringLiteral("INSERT OR REPLACE INTO machine_state(machine, product, received, platform, agent, host_groups, installed, channel, install_mode, ready, ready_reason, install_at, delivery) "
-                                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"));
-        for (const QVariant &v : QVariantList{machine, r.product, now, o.value(u"platform").toString().left(40), o.value(u"agent").toString().left(40), groups.join(u','),
-                                              r.installed, r.channel, r.mode, r.ready, r.reason, r.at, r.delivery})
-            q.addBindValue(v);
-        q.exec();
-    }
+    m_db->execute("DELETE FROM machine_state WHERE machine = ?", {QtDb::text(machine)});
+    for (const Row &r : rows)
+        m_db->execute("INSERT INTO machine_state(machine, product, received, platform, agent, host_groups, installed, channel, install_mode, ready, ready_reason, install_at, delivery) "
+                      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(machine, product) DO UPDATE SET received = excluded.received, platform = excluded.platform, "
+                      "agent = excluded.agent, host_groups = excluded.host_groups, installed = excluded.installed, channel = excluded.channel, install_mode = excluded.install_mode, "
+                      "ready = excluded.ready, ready_reason = excluded.ready_reason, install_at = excluded.install_at, delivery = excluded.delivery",
+                      {QtDb::text(machine), QtDb::text(r.product), QtDb::text(now), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
+                       QtDb::text(groups.join(u',')), QtDb::text(r.installed), QtDb::text(r.channel), QtDb::text(r.mode), QtDb::text(r.ready), QtDb::text(r.reason), QtDb::text(r.at),
+                       QtDb::text(r.delivery)});
     return true;
 }
 
 int FleetServer::store(const QJsonArray &reports)
 {
     static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
-    QSqlDatabase db = QSqlDatabase::database(m_conn);
-    db.transaction();
+    updraft::db::Transaction tx(*m_db);
     int accepted = 0;
     const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     for (const QJsonValue &v : reports) {
@@ -219,26 +212,15 @@ int FleetServer::store(const QJsonArray &reports)
         if (!hex.match(machine).hasMatch() || product.isEmpty() || !validText(product, 100) || !updraft::Version::parse(version) || !kOutcomes.contains(outcome)) continue;
         const QString from = o.value(u"from").toString();
         if (!from.isEmpty() && !updraft::Version::parse(from)) continue;
-        QSqlQuery q(db);
-        q.prepare(QStringLiteral("INSERT INTO reports(received, machine, platform, agent, product, from_version, version, channel, kind, automatic, outcome, error_code, rollback, ts) "
-                                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"));
-        q.addBindValue(now);
-        q.addBindValue(machine);
-        q.addBindValue(o.value(u"platform").toString().left(40));
-        q.addBindValue(o.value(u"agent").toString().left(40));
-        q.addBindValue(product);
-        q.addBindValue(from);
-        q.addBindValue(version);
-        q.addBindValue(o.value(u"channel").toString().left(40));
-        q.addBindValue(o.value(u"kind").toString().left(20));
-        q.addBindValue(o.value(u"automatic").toBool() ? 1 : 0);
-        q.addBindValue(outcome);
-        q.addBindValue(o.value(u"error_code").toString().left(20));
-        q.addBindValue(o.value(u"rollback").toBool() ? 1 : 0);
-        q.addBindValue(o.value(u"ts").toString().left(40));
-        if (q.exec()) ++accepted;
+        if (m_db->execute("INSERT INTO reports(received, machine, platform, agent, product, from_version, version, channel, kind, automatic, outcome, error_code, rollback, ts) "
+                          "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                          {QtDb::text(now), QtDb::text(machine), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
+                           QtDb::text(product), QtDb::text(from), QtDb::text(version), QtDb::text(o.value(u"channel").toString().left(40)), QtDb::text(o.value(u"kind").toString().left(20)),
+                           QtDb::num(o.value(u"automatic").toBool() ? 1 : 0), QtDb::text(outcome), QtDb::text(o.value(u"error_code").toString().left(20)),
+                           QtDb::num(o.value(u"rollback").toBool() ? 1 : 0), QtDb::text(o.value(u"ts").toString().left(40))}))
+            ++accepted;
     }
-    db.commit();
+    tx.commit();
     return accepted;
 }
 
@@ -255,24 +237,22 @@ QJsonObject FleetServer::summary(const QString &productFilter, const QString &ch
         QHash<QString, QPair<int, int>> attempts;       // version -> (attempts, failed)
     };
     QMap<QString, Product> products;
-    QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(productFilter.isEmpty()
-                  ? QStringLiteral("SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports ORDER BY id")
-                  : QStringLiteral("SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports WHERE product = ? ORDER BY id"));
-    if (!productFilter.isEmpty()) q.addBindValue(productFilter);
-    q.exec();
-    while (q.next()) {
-        Product &p = products[q.value(0).toString()];
-        Machine &m = p.machines[q.value(1).toString()];
-        const QString version = q.value(2).toString(), outcome = q.value(5).toString(), kind = q.value(8).toString();
-        if (m.version.isEmpty()) m.version = q.value(3).toString();   // what it had before its first report
+    const updraft::db::Params filter = productFilter.isEmpty() ? updraft::db::Params{} : updraft::db::Params{QtDb::text(productFilter)};
+    const auto reportRows = m_db->query(productFilter.isEmpty()
+                  ? "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports ORDER BY id"
+                  : "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports WHERE product = ? ORDER BY id", filter);
+    for (const updraft::db::Row &q : reportRows.value_or(updraft::db::Rows{})) {
+        Product &p = products[QtDb::str(q, 0)];
+        Machine &m = p.machines[QtDb::str(q, 1)];
+        const QString version = QtDb::str(q, 2), outcome = QtDb::str(q, 5), kind = QtDb::str(q, 8);
+        if (m.version.isEmpty()) m.version = QtDb::str(q, 3);   // what it had before its first report
         if (outcome == u"succeeded") m.version = version;
-        if (!q.value(4).toString().isEmpty()) m.channel = q.value(4).toString();
-        m.lastSeen = q.value(9).toString();
+        if (!QtDb::str(q, 4).isEmpty()) m.channel = QtDb::str(q, 4);
+        m.lastSeen = QtDb::str(q, 9);
         p.outcomes[outcome]++;
         const bool failed = outcome == u"failed" || outcome == u"rolledback";
-        if (failed) p.failures[{version, q.value(6).toString()}]++;
-        if (q.value(7).toInt()) p.rollbacks++;
+        if (failed) p.failures[{version, QtDb::str(q, 6)}]++;
+        if (q.integer(7)) p.rollbacks++;
         if (kind != u"rollback" && outcome != u"awaiting-approval") {
             auto &a = p.attempts[version];
             a.first++;
@@ -283,19 +263,16 @@ QJsonObject FleetServer::summary(const QString &productFilter, const QString &ch
     struct Ready { QString version, reason, at; QString machine; };
     QMap<QString, QList<Ready>> readyByProduct;
     {
-        QSqlQuery sq(QSqlDatabase::database(m_conn));
-        sq.prepare(productFilter.isEmpty() ? QStringLiteral("SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state")
-                                           : QStringLiteral("SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state WHERE product = ?"));
-        if (!productFilter.isEmpty()) sq.addBindValue(productFilter);
-        sq.exec();
-        while (sq.next()) {
-            Product &p = products[sq.value(0).toString()];
-            Machine &m = p.machines[sq.value(1).toString()];
-            if (!sq.value(2).toString().isEmpty()) m.version = sq.value(2).toString();
-            if (!sq.value(3).toString().isEmpty()) m.channel = sq.value(3).toString();
-            if (m.lastSeen.isEmpty() || sq.value(7).toString() > m.lastSeen) m.lastSeen = sq.value(7).toString();
-            if (!sq.value(4).toString().isEmpty())
-                readyByProduct[sq.value(0).toString()] << Ready{sq.value(4).toString(), sq.value(5).toString(), sq.value(6).toString(), sq.value(1).toString()};
+        const auto stateRows = m_db->query(productFilter.isEmpty() ? "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state"
+                                                                   : "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state WHERE product = ?", filter);
+        for (const updraft::db::Row &sq : stateRows.value_or(updraft::db::Rows{})) {
+            Product &p = products[QtDb::str(sq, 0)];
+            Machine &m = p.machines[QtDb::str(sq, 1)];
+            if (!QtDb::str(sq, 2).isEmpty()) m.version = QtDb::str(sq, 2);
+            if (!QtDb::str(sq, 3).isEmpty()) m.channel = QtDb::str(sq, 3);
+            if (m.lastSeen.isEmpty() || QtDb::str(sq, 7) > m.lastSeen) m.lastSeen = QtDb::str(sq, 7);
+            if (!QtDb::str(sq, 4).isEmpty())
+                readyByProduct[QtDb::str(sq, 0)] << Ready{QtDb::str(sq, 4), QtDb::str(sq, 5), QtDb::str(sq, 6), QtDb::str(sq, 1)};
         }
     }
     const QDateTime staleBefore = QDateTime::currentDateTimeUtc().addDays(-staleDays);
