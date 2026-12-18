@@ -1,5 +1,7 @@
 #include "updraft/ipc/Ipc.h"
 
+#include <memory>
+
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QPointer>
@@ -41,9 +43,9 @@ IpcServer::~IpcServer()
     std::map<QLocalSocket *, Client> clients;
     clients.swap(m_clients);
     for (auto &entry : clients) {
-        entry.first->disconnect(this);
-        entry.first->abort();
-        delete entry.first;
+        const std::unique_ptr<QLocalSocket> socket(entry.first);   // destroyed now, not by the QObject base later
+        socket->disconnect(this);
+        socket->abort();
     }
 }
 

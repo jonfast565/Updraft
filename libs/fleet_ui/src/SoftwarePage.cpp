@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/SoftwarePage.h"
+#include "updraft/ui_style/Layouts.h"
 #include "updraft/core/Version.h"
 #include "updraft/fleet_ui/EmptyState.h"
 #include "updraft/ui_style/Theme.h"
@@ -60,7 +61,7 @@ QList<SoftwarePage::Product> SoftwarePage::summarize(const QJsonArray &machines)
 
 void SoftwarePage::setMachines(const QJsonArray &machines)
 {
-    while (QLayoutItem *it = m_body->takeAt(0)) { delete it->widget(); delete it; }
+    ui_style::Layouts::clear(m_body);
     m_cards = 0;
     const auto products = summarize(machines);
     if (products.isEmpty()) {

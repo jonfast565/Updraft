@@ -21,7 +21,9 @@ void ActivityPage::add(const QString &text, ui_style::Tone tone, const QDateTime
     auto *it = new QListWidgetItem(QStringLiteral("%1   %2%3").arg(when.toString(QStringLiteral("HH:mm:ss")), mark, text));
     if (tone == ui_style::Tone::Danger) it->setForeground(ui_style::toneColor(tone, palette()));
     m_list->insertItem(0, it);
-    while (m_list->count() > kMaxEntries) delete m_list->takeItem(m_list->count() - 1);
+    while (m_list->count() > kMaxEntries) {
+        const std::unique_ptr<QListWidgetItem> dropped(m_list->takeItem(m_list->count() - 1));   // takeItem hands it over
+    }
     m_stack->setCurrentIndex(1);
 }
 

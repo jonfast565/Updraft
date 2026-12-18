@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/OverviewPage.h"
+#include "updraft/ui_style/Layouts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -11,13 +12,6 @@
 namespace updraft::fleet_ui {
 
 namespace {
-void clear(QLayout *l)
-{
-    while (QLayoutItem *it = l->takeAt(0)) {
-        delete it->widget();
-        delete it;
-    }
-}
 
 QFrame *card(const QString &title, QVBoxLayout **body)
 {
@@ -108,7 +102,7 @@ void OverviewPage::setData(const QJsonArray &machines, const QJsonObject &fleet,
 
 void OverviewPage::rebuildVersions(const QJsonObject &fleet)
 {
-    clear(m_versions);
+    ui_style::Layouts::clear(m_versions);
     m_bars.clear();
     for (const QJsonValue &pv : fleet.value(u"products").toArray()) {
         const QJsonObject p = pv.toObject();
@@ -130,7 +124,7 @@ void OverviewPage::rebuildVersions(const QJsonObject &fleet)
 
 void OverviewPage::rebuildAttention(const QJsonArray &machines)
 {
-    clear(m_attention);
+    ui_style::Layouts::clear(m_attention);
     const auto rows = attention(machines, QDateTime::currentDateTimeUtc());
     m_attentionRows = int(rows.size());
     for (const Attention &a : rows) {

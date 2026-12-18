@@ -36,6 +36,7 @@
 #include <QFontDatabase>
 #include <QVBoxLayout>
 #include <QWizardPage>
+#include <memory>
 
 namespace updraft::setup_ui {
 
@@ -45,17 +46,16 @@ using setup::ActivationOutcome;
 bool installTranslations(const QString &language)
 {
 #ifdef UPDRAFT_HAVE_TRANSLATIONS
-    static QTranslator *current = nullptr;
-    if (current) { QCoreApplication::removeTranslator(current); delete current; current = nullptr; }
+    static std::unique_ptr<QTranslator> current;
+    if (current) { QCoreApplication::removeTranslator(current.get()); current.reset(); }
     QString lang = (language.isEmpty() ? QLocale::system().name() : language).toLower().replace(u'-', u'_');
     for (;;) {
-        auto *t = new QTranslator;
+        auto t = std::make_unique<QTranslator>();
         if (t->load(QStringLiteral(":/updraft/i18n/setup_ui_%1.qm").arg(lang))) {
-            QCoreApplication::installTranslator(t);
-            current = t;
+            QCoreApplication::installTranslator(t.get());
+            current = std::move(t);
             return true;
         }
-        delete t;
         const int cut = lang.lastIndexOf(u'_');
         if (cut < 0) return false;
         lang.truncate(cut);
