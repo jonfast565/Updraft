@@ -91,6 +91,28 @@ struct AgentEngine::Job {
     QProcess *health = nullptr;
 };
 
+namespace {
+
+// The report outbox's store: the reports table of the agent's state db.
+class StateDbReportStore final : public ReportOutbox::Store {
+public:
+    explicit StateDbReportStore(StateDb &db) : m_db(db) {}
+    void add(const std::string &record, int cap) override { m_db.queueReport(QByteArray::fromStdString(record), cap); }
+    std::vector<std::pair<std::int64_t, std::string>> oldest(int limit) const override
+    {
+        std::vector<std::pair<std::int64_t, std::string>> out;
+        for (const auto &[id, body] : m_db.pendingReports(limit)) out.emplace_back(id, body.toStdString());
+        return out;
+    }
+    void drop(const std::vector<std::int64_t> &ids) override { m_db.dropReports(QList<qint64>(ids.begin(), ids.end())); }
+    int count() const override { return m_db.pendingReportCount(); }
+
+private:
+    StateDb &m_db;
+};
+
+} // namespace
+
 AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject *parent)
     : QObject(parent),
       m_config(std::move(config)),
@@ -99,7 +121,7 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
       m_downloads(nam ? nam : m_ownNam.get(), &m_db)
 {
     if (m_config.proxy) (nam ? nam : m_ownNam.get())->setProxy(*m_config.proxy);
-    m_http = std::make_unique<io::QtHttpClient>(nam ? nam : m_ownNam.get());
+    m_outbox = makeOutbox(nam ? nam : m_ownNam.get());
     {
         auto o = m_downloads.options();
         o.maxBytesPerSec = m_config.maxBytesPerSec;
@@ -1343,8 +1365,7 @@ void AgentEngine::queueReport(const Job &j, const QString &outcome, const QStrin
                   {"kind", j.spec.kind}, {"automatic", j.spec.automatic}, {"outcome", outcome}, {"rollback", j.spec.kind == u"rollback" || outcome == u"rolledback"},
                   {"ts", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
     if (!code.isEmpty()) r["error_code"] = code;
-    m_db.queueReport(QJsonDocument(r).toJson(QJsonDocument::Compact), 100);
-    QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
+    queueRecord(r);
 }
 
 // A snapshot of this machine, not an event: per product what is installed and what is downloaded and waiting (and until
@@ -1370,8 +1391,7 @@ void AgentEngine::maybeQueueTelemetry()
     QJsonObject r = TelemetryCollector::collect(m_config, in);
     r["ts"] = now.toString(Qt::ISODate);
     m_db.setSetting(QStringLiteral("telemetry.report.ts"), now.toString(Qt::ISODate));
-    m_db.queueReport(QJsonDocument(r).toJson(QJsonDocument::Compact), 100);
-    QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
+    queueRecord(r);
 }
 
 void AgentEngine::maybeQueueState()
@@ -1403,14 +1423,13 @@ void AgentEngine::maybeQueueState()
     r["ts"] = now.toString(Qt::ISODate);
     m_db.setSetting(QStringLiteral("state.report.sig"), QString::fromLatin1(sig));
     m_db.setSetting(QStringLiteral("state.report.ts"), now.toString(Qt::ISODate));
-    m_db.queueReport(QJsonDocument(r).toJson(QJsonDocument::Compact), 100);
-    QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
+    queueRecord(r);
 }
 
 void AgentEngine::queueCommandResult(const QString &commandId, const QString &outcome, const QString &code)
 {
     QJsonObject r{{"type", "command_result"}, {"machine", machineHash()}, {"command", commandId}, {"outcome", outcome}, {"code", code}};
-    m_db.queueReport(QJsonDocument(r).toJson(QJsonDocument::Compact), 100);
+    m_outbox->queue(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString());
 }
 
 void AgentEngine::handleCommands(const QJsonArray &envelopes)
@@ -1433,52 +1452,37 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
     }
 }
 
-void AgentEngine::flushReports()
+// The outbox keeps its records in the state db; commands in the server's answer go through handleCommands.
+std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam)
 {
-    if (m_config.report.url.isEmpty() || m_reportInFlight) return;
-    const auto batch = m_db.pendingReports(20);
-    if (batch.isEmpty() && !m_config.report.commands) return;
-    QJsonArray reports;
-    QList<qint64> ids;
-    for (const auto &[id, body] : batch) { ids << id; reports.append(QJsonDocument::fromJson(body).object()); }
-    io::HttpRequest req;
-    req.method = "POST";
-    req.url = m_config.report.url.toEncoded().toStdString();
-    req.setHeader("Content-Type", "application/json");
-    req.setHeader("User-Agent", m_config.github.userAgent.toStdString());
-    if (!m_config.report.token.isEmpty()) req.setHeader("Authorization", "Bearer " + m_config.report.token.toStdString());
-    req.timeoutMs = 30000;   // the backend never follows redirects: the token goes to this URL only
-    m_reportInFlight = true;
-    QJsonObject body{{"reports", reports}};
-    if (m_config.report.commands) {
-        body["machine"] = machineHash();
-        body["host_groups"] = QJsonArray::fromStringList(m_config.hostGroups);
-        body["after"] = double(m_db.setting(QStringLiteral("command.serial")).toLongLong());
-    }
-    req.body = QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString();
-    // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
-    // same reports would be sent twice.
-    auto reply = std::make_shared<std::pair<int, QByteArray>>(0, QByteArray());
-    io::HttpClient::Handlers h;
-    h.onResponse = [reply](const io::HttpResponse &r) { reply->first = r.status; return true; };
-    h.onData = [reply](std::string_view chunk) { reply->second.append(chunk.data(), qsizetype(chunk.size())); return true; };
-    h.onDone = [this, reply, ids](const base::Error *) { onReportReply(reply->first, reply->second, ids); };
-    m_http->send(std::move(req), std::move(h));
+    ReportOutbox::Hooks hooks;
+    hooks.commandFields = [this] {
+        base::Json::Object o;
+        o["machine"] = machineHash().toStdString();
+        base::Json groups = base::Json::Array{};
+        for (const QString &g : m_config.hostGroups) groups.push(g.toStdString());
+        o["host_groups"] = std::move(groups);
+        o["after"] = m_db.setting(QStringLiteral("command.serial")).toLongLong();
+        return o;
+    };
+    hooks.onCommands = [this](const base::Json &commands) {
+        if (commands.isArray()) handleCommands(QJsonDocument::fromJson(QByteArray::fromStdString(commands.dump())).array());
+    };
+    hooks.warn = [this](const std::string &m) { log(QStringLiteral("warn"), {}, QString::fromStdString(m)); };
+    ReportOutbox::Settings s{m_config.report.url.toEncoded().toStdString(), m_config.report.token.toStdString(),
+                             m_config.github.userAgent.toStdString(), m_config.report.commands};
+    if (m_config.report.url.isEmpty()) s.url.clear();
+    return std::make_unique<ReportOutbox>(std::make_unique<StateDbReportStore>(m_db), std::make_unique<io::QtHttpClient>(nam),
+                                          std::move(s), std::move(hooks));
 }
 
-void AgentEngine::onReportReply(int status, const QByteArray &answer, const QList<qint64> &ids)
+void AgentEngine::queueRecord(const QJsonObject &r)
 {
-    m_reportInFlight = false;
-    if (status >= 200 && status < 300) {
-        m_db.dropReports(ids);
-        if (m_config.report.commands) handleCommands(QJsonDocument::fromJson(answer).object().value(u"commands").toArray());
-        if (m_db.pendingReportCount() > 0) flushReports();
-    } else if (status == 400 || status == 413) {
-        m_db.dropReports(ids);   // the server will never take these: don't send them forever
-        log(QStringLiteral("warn"), {}, QStringLiteral("report server refused %1 report(s) (HTTP %2)").arg(ids.size()).arg(status));
-    }
-    // otherwise (offline, 401, 5xx): keep them for the next check
+    m_outbox->queue(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString());
+    QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
 }
+
+void AgentEngine::flushReports() { m_outbox->flush(); }
 
 // ---------------------------------------------------------------- ask before installing
 

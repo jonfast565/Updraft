@@ -1,0 +1,77 @@
+#include "updraft/agent/ReportOutbox.h"
+
+namespace updraft::agent {
+
+namespace { constexpr int kCap = 100, kBatch = 20, kTimeoutMs = 30000; }
+
+ReportOutbox::ReportOutbox(std::unique_ptr<Store> store, std::unique_ptr<io::HttpClient> http, Settings s, Hooks h)
+    : m_store(std::move(store)), m_http(std::move(http)), m_settings(std::move(s)), m_hooks(std::move(h)) {}
+
+ReportOutbox::~ReportOutbox() = default;   // destroying the client aborts an upload in flight, silently
+
+void ReportOutbox::queue(const std::string &record)
+{
+    if (enabled()) m_store->add(record, kCap);
+}
+
+io::HttpRequest ReportOutbox::request(base::Json::Array reports) const
+{
+    io::HttpRequest req;
+    req.method = "POST";
+    req.url = m_settings.url;
+    req.setHeader("Content-Type", "application/json");
+    req.setHeader("User-Agent", m_settings.userAgent);
+    if (!m_settings.token.empty()) req.setHeader("Authorization", "Bearer " + m_settings.token);
+    req.timeoutMs = kTimeoutMs;
+    base::Json body = base::Json::Object{};
+    body.set("reports", std::move(reports));
+    if (m_settings.commands && m_hooks.commandFields)
+        for (const auto &[key, value] : m_hooks.commandFields()) body.set(key, value);
+    req.body = body.dump();
+    return req;
+}
+
+void ReportOutbox::flush()
+{
+    if (!enabled() || m_inFlight) return;
+    const auto batch = m_store->oldest(kBatch);
+    if (batch.empty() && !m_settings.commands) return;
+    base::Json::Array reports;
+    std::vector<std::int64_t> ids;
+    for (const auto &[id, text] : batch) {
+        ids.push_back(id);
+        const auto record = base::Json::parse(text);
+        reports.push_back(record && record->isObject() ? *record : base::Json(base::Json::Object{}));
+    }
+    m_inFlight = true;
+    // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
+    // same reports would be sent twice.
+    auto reply = std::make_shared<std::pair<int, std::string>>(0, std::string());
+    io::HttpClient::Handlers h;
+    h.onResponse = [reply](const io::HttpResponse &r) { reply->first = r.status; return true; };
+    h.onData = [reply](std::string_view chunk) { reply->second.append(chunk); return true; };
+    h.onDone = [this, reply, ids](const base::Error *) { onReply(reply->first, reply->second, ids); };
+    m_http->send(request(std::move(reports)), std::move(h));
+}
+
+void ReportOutbox::onReply(int status, const std::string &answer, const std::vector<std::int64_t> &ids)
+{
+    m_inFlight = false;
+    if (status >= 200 && status < 300) {
+        m_store->drop(ids);
+        if (m_settings.commands && m_hooks.onCommands) {
+            const auto doc = base::Json::parse(answer);
+            m_hooks.onCommands(doc ? (*doc)["commands"] : base::Json());
+        }
+        if (m_store->count() > 0) flush();
+        return;
+    }
+    if (status == 400 || status == 413) {
+        m_store->drop(ids);
+        if (m_hooks.warn)
+            m_hooks.warn("report server refused " + std::to_string(ids.size()) + " report(s) (HTTP " + std::to_string(status) + ")");
+    }
+    // otherwise (offline, 401, 5xx): keep them for the next check
+}
+
+} // namespace updraft::agent

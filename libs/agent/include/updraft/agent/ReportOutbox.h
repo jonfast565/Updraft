@@ -1,0 +1,60 @@
+#pragma once
+#include "updraft/agent/Export.h"
+#include "updraft/base/Json.h"
+#include "updraft/io/Http.h"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace updraft::agent {
+
+// The fleet-report outbox: records wait in a store until the report server takes them. One upload at a time, at most
+// 20 records each; a 2xx drops them, 400/413 drops them with a warning (the server will never take them), anything
+// else keeps them for the next try. The request never follows a redirect, so the token goes to url only.
+class UPDRAFT_AGENT_EXPORT ReportOutbox {
+public:
+    // Where records wait (the agent's state db); each record is one JSON object, as text.
+    class Store {
+    public:
+        virtual ~Store() = default;
+        virtual void add(const std::string &record, int cap) = 0;   // the oldest go once there are more than cap
+        virtual std::vector<std::pair<std::int64_t, std::string>> oldest(int limit) const = 0;
+        virtual void drop(const std::vector<std::int64_t> &ids) = 0;
+        virtual int count() const = 0;
+    };
+    struct Settings {
+        std::string url, token, userAgent;
+        bool commands = false;                          // ask the server for fleet commands in the same exchange
+    };
+    struct Hooks {
+        std::function<base::Json::Object()> commandFields;   // machine, host groups, last serial
+        std::function<void(const base::Json &)> onCommands;  // the answer's "commands" array
+        std::function<void(const std::string &)> warn;
+    };
+
+    ReportOutbox(std::unique_ptr<Store> store, std::unique_ptr<io::HttpClient> http, Settings s, Hooks h);
+    ~ReportOutbox();
+    ReportOutbox(const ReportOutbox &) = delete;
+    ReportOutbox &operator=(const ReportOutbox &) = delete;
+
+    bool enabled() const { return !m_settings.url.empty(); }
+    void queue(const std::string &record);              // stored only; flush() sends
+    void flush();
+    int pending() const { return m_store->count(); }
+
+private:
+    io::HttpRequest request(base::Json::Array reports) const;
+    void onReply(int status, const std::string &answer, const std::vector<std::int64_t> &ids);
+
+    std::unique_ptr<Store> m_store;
+    std::unique_ptr<io::HttpClient> m_http;
+    Settings m_settings;
+    Hooks m_hooks;
+    bool m_inFlight = false;
+};
+
+} // namespace updraft::agent

@@ -4,6 +4,7 @@
 #include "updraft/io/Http.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/ReportOutbox.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/core/Version.h"
 #include "updraft/model/Policy.h"
@@ -147,7 +148,8 @@ private:
     void armDueTimer();
     void queueReport(const Job &j, const QString &outcome, const QString &error);
     void flushReports();
-    void onReportReply(int status, const QByteArray &answer, const QList<qint64> &ids);
+    void queueRecord(const QJsonObject &r);   // into the outbox, then a flush on the next turn of the loop
+    std::unique_ptr<ReportOutbox> makeOutbox(QNetworkAccessManager *nam);
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
     void maybeQueueTelemetry();   // report.telemetry: scalar facts for the console, at most once per check interval
@@ -156,7 +158,6 @@ private:
     void handleCommands(const QJsonArray &envelopes);
     void queueCommandResult(const QString &commandId, const QString &outcome, const QString &code);
     QDateTime m_startedAt = QDateTime::currentDateTimeUtc();
-    bool m_reportInFlight = false;
     void requestRestart(const QString &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void handOffSelfUpdate(Job &j, const QString &mode);
@@ -169,10 +170,10 @@ private:
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;
     GitHubClient m_client;
-    std::unique_ptr<io::HttpClient> m_http;   // report uploads, on the same network manager
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
     DownloadManager m_downloads;
     StateDb m_db;
+    std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     QTimer m_timer;
     QTimer m_dueTimer;                           // fires when a held release becomes installable (a schedule, a window)
     QHash<QString, TargetInfo> m_targetInfo;
