@@ -80,9 +80,9 @@ SectionEnd
         const auto r = uds::compileSource("acme.uds", src.toUtf8(), co);
         if (!r.ok()) { if (why) *why = r.diagnostics.value(0).toString(); return {}; }
         const QString out = root + "/acme-" + version + (platform.isEmpty() ? QString() : "-" + platform) + ".upkg";
-        pkg::PackageInfo info{1, "acme-app", version, plat};
-        const auto b = pkg::buildPackage(out, info, QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact), {}, payload);
-        if (!b) { if (why) *why = b.error().message; return {}; }
+        pkg::PackageInfo info{1, "acme-app", version.toStdString(), QString(plat).toStdString()};
+        const auto b = pkg::Package::build((out).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, (payload).toStdString());
+        if (!b) { if (why) *why = QString::fromStdString(b.error().message); return {}; }
         Published p;
         p.pkg = readAll(out);
         p.sha = crypto::sha256Hex(p.pkg);

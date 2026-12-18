@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/package/Package.h"
+#include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
 
 #include <QJsonDocument>
@@ -70,9 +71,9 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
         *why = l.join('\n');
         return false;
     }
-    pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
-    const auto b = pkg::buildPackage(outPath, info, QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact), {}, payloadDir);
-    if (!b) { *why = b.error().message; return false; }
+    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id().toStdString()};
+    const auto b = pkg::Package::build((outPath).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, (payloadDir).toStdString());
+    if (!b) { *why = QString::fromStdString(b.error().message); return false; }
     return true;
 }
 

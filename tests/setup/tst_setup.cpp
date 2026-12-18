@@ -88,7 +88,7 @@ private slots:
         QCOMPARE(e->offset, qint64(5000));
         QVERIFY(pkg::copyEmbeddedPackage(sfx, root + "/out.upkg").ok());
         QCOMPARE(updraft::test::readAll(root + "/out.upkg"), updraft::test::readAll(upkg));
-        QVERIFY(pkg::inspectPackage(root + "/out.upkg").ok());
+        QVERIFY(pkg::Package::inspect((root + "/out.upkg").toStdString()).ok());
         QCOMPARE(pkg::findEmbeddedPackage(stub).error().kind, Error::Kind::NotFound);
         QVERIFY(!pkg::writeSfx(sfx, upkg, root + "/twice.bin").ok());   // refuses to wrap an installer in an installer
         // an oversized length in the trailer is rejected, not trusted

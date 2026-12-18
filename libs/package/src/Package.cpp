@@ -1,314 +1,446 @@
 #include "updraft/package/Package.h"
 
-#include "updraft/core/FileModes.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
 #include "updraft/package/Tar.h"
 #include "updraft/package/Zstd.h"
 
-#include <QDir>
-#include <QDirIterator>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
-#include <QSet>
 #include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <set>
 
 namespace updraft::pkg {
 
+namespace fs = std::filesystem;
+using base::Error;
+using base::Result;
+
 namespace {
 
-constexpr qint64 kMaxPackageJson = 64 * 1024;
+constexpr std::int64_t kMaxPackageJson = 64 * 1024;
+constexpr std::size_t kChunk = 256 * 1024;
 
-Error parseErr(const QString &m) { return Error(Error::Kind::Parse, m); }
+Error ioErr(std::string m) { return Error(Error::Kind::Io, std::move(m)); }
+Error parseErr(std::string m) { return Error(Error::Kind::Parse, std::move(m)); }
 
-QFileDevice::Permissions permsFor(int mode, bool dir) { return permissionsFromMode(normalizedMode(mode, dir)); }
+// 0755 if any exec bit is set (or for directories), else 0644.
+fs::perms permsFor(int mode, bool dir) { return fs::perms((dir || (mode & 0111)) ? 0755 : 0644); }
 
-QByteArray packageJson(const PackageInfo &i)
+bool isEmptyDir(const fs::path &p)
 {
-    const QJsonObject o{{"format_version", i.formatVersion}, {"product", i.product}, {"version", i.version}, {"platform", i.platform}};
-    return QJsonDocument(o).toJson(QJsonDocument::Compact);
+    std::error_code ec;
+    return fs::is_directory(p, ec) && fs::is_empty(p, ec) && !ec;
 }
 
-} // namespace
+struct FileCloser {
+    void operator()(std::FILE *f) const { std::fclose(f); }
+};
+using File = std::unique_ptr<std::FILE, FileCloser>;
 
-QString validateEntryPath(const QString &p)
+// Exclusive create: fails if anything (file, directory, link) already has this name.
+File createNew(const fs::path &p) { return File(std::fopen(p.string().c_str(), "wbx")); }
+
+std::string packageJson(const PackageInfo &i)
 {
-    if (p.isEmpty()) return QStringLiteral("empty path");
-    if (p.size() > 1024) return QStringLiteral("path is too long");
-    if (p.startsWith(u'/')) return QStringLiteral("absolute path");
-    if (p.contains(u'\\')) return QStringLiteral("backslash in path");
-    if (p.size() >= 2 && p[1] == u':') return QStringLiteral("drive-letter path");
-    for (const QChar c : p) if (c.unicode() < 0x20 || c.unicode() == 0x7f) return QStringLiteral("control character in path");
-    for (const QString &part : p.split(u'/')) {
-        if (part.isEmpty()) return QStringLiteral("empty path component");
-        if (part == u"." || part == u"..") return QStringLiteral("'%1' path component").arg(part);
-        if (part.contains(u':')) return QStringLiteral("':' in path component");
-    }
-    return {};
+    base::Json o;
+    o.set("format_version", std::int64_t(i.formatVersion)).set("product", i.product).set("version", i.version).set("platform", i.platform);
+    return o.dump();
 }
 
 // ---------------------------------------------------------------- build
-Result<bool> buildPackage(const QString &outPath, const PackageInfo &info, const QByteArray &installScript,
-                          const QByteArray &uninstallScript, const QString &payloadDir, const BuildOptions &opt)
+
+struct Item {
+    std::string rel;
+    fs::path abs;
+    bool dir;
+    std::int64_t size;
+    int mode;
+};
+
+Result<std::vector<Item>> collectPayload(const std::string &payloadDir)
 {
-    struct Item { QString rel; QString abs; bool dir; qint64 size; int mode; };
-    QList<Item> items;
-    // absolute: QDir::relativeFilePath() returns a relative path unchanged, which would keep the payload folder in every name
-    const QDir root(payloadDir.isEmpty() ? QString() : QFileInfo(payloadDir).absoluteFilePath());
-    if (!payloadDir.isEmpty()) {
-        if (!root.exists()) return Error(Error::Kind::Io, QStringLiteral("payload directory %1 does not exist").arg(payloadDir));
-        QDirIterator it(root.absolutePath(), QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            it.next();
-            const QFileInfo fi = it.fileInfo();
-            const QString rel = root.relativeFilePath(fi.filePath());
-            if (fi.isSymLink()) return Error(Error::Kind::Io, QStringLiteral("symlinks are not allowed in a payload: %1").arg(rel));
-            if (!fi.isDir() && !fi.isFile()) return Error(Error::Kind::Io, QStringLiteral("not a regular file or directory: %1").arg(rel));
-            if (const QString why = validateEntryPath(rel); !why.isEmpty())
-                return Error(Error::Kind::Io, QStringLiteral("payload path '%1' is not allowed: %2").arg(rel, why));
-            items.append({rel, fi.filePath(), fi.isDir(), fi.isDir() ? 0 : fi.size(), (fi.permissions() & QFileDevice::ExeOwner) ? 0755 : 0644});
-        }
-        std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return a.rel.toUtf8() < b.rel.toUtf8(); });
+    std::vector<Item> items;
+    if (payloadDir.empty()) return items;
+    std::error_code ec;
+    const fs::path root = fs::absolute(payloadDir, ec);
+    if (ec || !fs::is_directory(root)) return ioErr("payload directory " + payloadDir + " does not exist");
+    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const fs::file_status st = it->symlink_status();
+        const std::string rel = it->path().lexically_relative(root).generic_string();
+        if (fs::is_symlink(st)) return ioErr("symlinks are not allowed in a payload: " + rel);
+        const bool dir = fs::is_directory(st);
+        if (!dir && !fs::is_regular_file(st)) return ioErr("not a regular file or directory: " + rel);
+        if (const std::string why = Package::validateEntryPath(rel); !why.empty()) return ioErr("payload path '" + rel + "' is not allowed: " + why);
+        const bool exec = (st.permissions() & fs::perms::owner_exec) != fs::perms::none;
+        items.push_back({rel, it->path(), dir, dir ? 0 : std::int64_t(it->file_size()), exec ? 0755 : 0644});
+    }
+    if (ec) return ioErr("cannot read " + payloadDir + ": " + ec.message());
+    std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return a.rel < b.rel; });
+    return items;
+}
+
+// Streams tar entries through zstd into `out`.
+class Builder {
+public:
+    Builder(std::FILE *out, int level)
+        : m_z(level), m_tar([this](const char *d, std::int64_t n) { return m_z.write(std::string_view(d, size_t(n)), m_sink); })
+    {
+        m_sink = [this, out](std::string_view b) { return m_ok = m_ok && std::fwrite(b.data(), 1, b.size(), out) == b.size(); };
     }
 
-    QSaveFile out(outPath);
-    if (!out.open(QIODevice::WriteOnly)) return Error(Error::Kind::Io, QStringLiteral("cannot write %1: %2").arg(outPath, out.errorString()));
-    ZstdCompressor z(opt.compressionLevel);
-    bool sinkOk = true;
-    const auto sink = [&](std::string_view b) { sinkOk = out.write(b.data(), qint64(b.size())) == qint64(b.size()); return sinkOk; };
-    TarWriter tar([&](const char *d, qint64 n) { return z.write(std::string_view(d, size_t(n)), sink); });
-    std::string err;
-    const auto errText = [&](const char *fallback) { return err.empty() ? QString::fromUtf8(fallback) : QString::fromStdString(err); };
-
-    auto addBlob = [&](const QString &name, const QByteArray &data) {
+    std::optional<Error> blob(const std::string &name, std::string_view data)
+    {
         TarEntry e;
-        e.path = name.toStdString();
-        e.data = data.toStdString();
-        e.mode = 0644;
-        if (data.isEmpty()) { e.size = -1; }
-        return tar.addEntry(e, &err);
-    };
-    if (!addBlob(QStringLiteral("package.json"), packageJson(info)) || !addBlob(QStringLiteral("install.udsc"), installScript)
-        || (!uninstallScript.isEmpty() && !addBlob(QStringLiteral("uninstall.udsc"), uninstallScript)))
-        return Error(Error::Kind::Io, errText("cannot write package"));
-
-    if (!items.isEmpty()) {
+        e.path = name;
+        e.data = std::string(data);
+        if (data.empty()) e.size = -1;
+        return add(e);
+    }
+    std::optional<Error> dir(const std::string &name)
+    {
         TarEntry d;
-        d.path = "payload";
+        d.path = name;
         d.type = '5';
         d.mode = 0755;
-        if (!tar.addEntry(d, &err)) return Error(Error::Kind::Io, errText("write failed"));
+        return add(d);
     }
-    QByteArray buf(256 * 1024, Qt::Uninitialized);
+    std::optional<Error> file(const std::string &name, const Item &it);
+    bool finish() { return m_tar.finish() && m_z.finish(m_sink) && m_ok; }
+
+private:
+    std::optional<Error> add(const TarEntry &e)
+    {
+        std::string err;
+        if (m_tar.addEntry(e, &err)) return std::nullopt;
+        return ioErr(err.empty() ? "cannot write package" : err);
+    }
+
+    ZstdCompressor m_z;
+    ZstdCompressor::Sink m_sink;
+    TarWriter m_tar;
+    bool m_ok = true;
+    std::string m_buf = std::string(kChunk, '\0');
+};
+
+std::optional<Error> Builder::file(const std::string &name, const Item &it)
+{
+    std::ifstream f(it.abs, std::ios::binary);
+    if (!f) return ioErr("cannot read " + it.abs.string());
+    std::string err;
+    if (!m_tar.beginFile(name, it.size, it.mode, &err)) return ioErr(err);
+    const std::string changed = it.abs.string() + " changed while the package was being built";
+    for (std::int64_t left = it.size; left > 0;) {
+        f.read(m_buf.data(), std::streamsize(std::min<std::int64_t>(std::int64_t(m_buf.size()), left)));
+        const std::int64_t n = f.gcount();
+        if (n <= 0) return ioErr(changed);
+        if (!m_tar.writeData(m_buf.data(), n)) return ioErr("write failed");
+        left -= n;
+    }
+    if (f.peek() != std::char_traits<char>::eof()) return ioErr(changed);
+    if (!m_tar.endFile()) return ioErr("internal error finishing " + name);
+    return std::nullopt;
+}
+
+std::optional<Error> writeArchive(Builder &b, const PackageInfo &info, std::string_view install, std::string_view uninstall,
+                                  const std::vector<Item> &items)
+{
+    if (auto e = b.blob("package.json", packageJson(info))) return e;
+    if (auto e = b.blob("install.udsc", install)) return e;
+    if (!uninstall.empty())
+        if (auto e = b.blob("uninstall.udsc", uninstall)) return e;
+    if (!items.empty())
+        if (auto e = b.dir("payload")) return e;
     for (const Item &it : items) {
-        const QString name = QStringLiteral("payload/") + it.rel;
-        if (it.dir) {
-            TarEntry d;
-            d.path = name.toStdString();
-            d.type = '5';
-            d.mode = 0755;
-            if (!tar.addEntry(d, &err)) return Error(Error::Kind::Io, errText("write failed"));
-            continue;
-        }
-        QFile f(it.abs);
-        if (!f.open(QIODevice::ReadOnly)) return Error(Error::Kind::Io, QStringLiteral("cannot read %1: %2").arg(it.abs, f.errorString()));
-        if (!tar.beginFile(name.toStdString(), it.size, it.mode, &err)) return Error(Error::Kind::Io, errText("write failed"));
-        qint64 left = it.size;
-        while (left > 0) {
-            const qint64 n = f.read(buf.data(), std::min<qint64>(buf.size(), left));
-            if (n <= 0) return Error(Error::Kind::Io, QStringLiteral("%1 changed while the package was being built").arg(it.abs));
-            if (!tar.writeData(buf.constData(), n)) return Error(Error::Kind::Io, QStringLiteral("write failed"));
-            left -= n;
-        }
-        if (f.read(1).size() != 0) return Error(Error::Kind::Io, QStringLiteral("%1 changed while the package was being built").arg(it.abs));
-        if (!tar.endFile()) return Error(Error::Kind::Io, QStringLiteral("internal error finishing %1").arg(name));
+        const std::string name = "payload/" + it.rel;
+        if (auto e = it.dir ? b.dir(name) : b.file(name, it)) return e;
     }
-    if (!tar.finish() || !z.finish(sink) || !sinkOk) return Error(Error::Kind::Io, QStringLiteral("cannot write %1").arg(outPath));
-    if (!out.commit()) return Error(Error::Kind::Io, QStringLiteral("cannot finalize %1: %2").arg(outPath, out.errorString()));
-    return true;
+    return std::nullopt;
 }
 
 // ---------------------------------------------------------------- read
-namespace {
 
-// One pass over the archive; `dest` empty = listing only.
-Result<PackageContents> scan(const QString &path, const QString &dest, const PackageLimits &lim, const ByteProgress &progress = {})
+// One pass over the archive; an empty `dest` lists only.
+class Scanner {
+public:
+    Scanner(const std::string &dest, const PackageLimits &lim) : m_dest(dest), m_lim(lim), m_extract(!dest.empty())
+    {
+        m_payloadRoot = m_extract ? (fs::path(dest) / "payload").string() : std::string();
+    }
+    Result<PackageContents> run(const std::string &path, const Package::ByteProgress &progress);
+
+private:
+    enum class Target { None, PackageJson, Install, Uninstall, PayloadFile, Skip };
+
+    bool fail(std::string m) { if (m_failure.empty()) m_failure = std::move(m); return false; }
+    bool onEntry(const TarEntry &e);
+    bool onScript(const TarEntry &e);
+    bool onPayload(const TarEntry &e);
+    bool onData(const char *d, std::int64_t n);
+    bool onEntryEnd();
+    bool readPackageJson();
+    std::optional<Error> pump(std::ifstream &in, const std::string &path, const Package::ByteProgress &progress);
+    Result<PackageContents> result();
+
+    std::string m_dest, m_payloadRoot;
+    PackageLimits m_lim;
+    bool m_extract;
+    PackageContents m_res;
+    int m_entryCount = 0;
+    std::int64_t m_declared = 0;
+    bool m_first = true, m_haveInstall = false, m_haveUninstall = false;
+    std::set<std::string> m_seen;
+    std::string m_pkgJson;
+    Target m_target = Target::None;
+    File m_out;
+    fs::path m_outPath;
+    int m_outMode = 0;
+    std::string m_failure;
+    std::int64_t m_inPos = 0, m_inSize = 0, m_lastReport = -1;
+};
+
+bool Scanner::onEntry(const TarEntry &e)
 {
-    PackageContents res;
-    QFile in(path);
-    if (!in.open(QIODevice::ReadOnly)) return Error(Error::Kind::Io, QStringLiteral("cannot open %1: %2").arg(path, in.errorString()));
-
-    const bool extract = !dest.isEmpty();
-    if (extract) {
-        const QFileInfo di(dest);
-        if (di.exists() && (!di.isDir() || !QDir(dest).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)))
-            return Error(Error::Kind::Io, QStringLiteral("extraction target %1 must be an empty directory").arg(dest));
-        if (!QDir().mkpath(dest)) return Error(Error::Kind::Io, QStringLiteral("cannot create %1").arg(dest));
+    if (++m_entryCount > m_lim.maxEntries) return fail("package has too many entries");
+    if (const std::string why = Package::validateEntryPath(e.path); !why.empty()) return fail("unsafe path '" + e.path + "' in package: " + why);
+    if (!m_seen.insert(base::Text::lower(e.path)).second) return fail("duplicate entry '" + e.path + "' in package");
+    if (m_first) {
+        if (e.path != "package.json" || e.type != '0') return fail("package.json must be the first entry");
+        if (e.size > kMaxPackageJson) return fail("package.json is too large");
+        m_target = Target::PackageJson;
+        m_first = false;
+        return true;
     }
-    const QString payloadRoot = dest + QStringLiteral("/payload");
-
-    int entryCount = 0;
-    qint64 declared = 0, produced = 0;
-    bool first = true, haveInstall = false, haveUninstall = false, havePayloadDir = false;
-    QSet<QString> seen;
-    QByteArray pkgJson;
-    enum class Target { None, PackageJson, Install, Uninstall, PayloadFile, Skip } target = Target::None;
-    QFile outFile;
-    PackageEntry curEntry;
-    QString failure;
-
-    auto fail = [&](const QString &m) { failure = m; return false; };
-
-    TarReader::Handler h;
-    h.onEntry = [&](const TarEntry &te) {
-        struct { QString path; char type; std::int64_t size; int mode; } e{QString::fromStdString(te.path), te.type, te.size, te.mode};
-        if (++entryCount > lim.maxEntries) return fail(QStringLiteral("package has too many entries"));
-        if (const QString why = validateEntryPath(e.path); !why.isEmpty()) return fail(QStringLiteral("unsafe path '%1' in package: %2").arg(e.path, why));
-        const QString key = e.path.toLower();
-        if (seen.contains(key)) return fail(QStringLiteral("duplicate entry '%1' in package").arg(e.path));
-        seen.insert(key);
-        if (first) {
-            if (e.path != u"package.json" || e.type != '0') return fail(QStringLiteral("package.json must be the first entry"));
-            if (e.size > kMaxPackageJson) return fail(QStringLiteral("package.json is too large"));
-            target = Target::PackageJson;
-            first = false;
-            return true;
-        }
-        declared += e.size;
-        if (declared > lim.maxTotalBytes) return fail(QStringLiteral("package contents exceed the %1 byte limit").arg(lim.maxTotalBytes));
-        if (e.path == u"install.udsc" || e.path == u"uninstall.udsc") {
-            if (e.type != '0') return fail(QStringLiteral("%1 must be a file").arg(e.path));
-            if (e.size > lim.maxScriptBytes) return fail(QStringLiteral("%1 is too large").arg(e.path));
-            bool &flag = e.path == u"install.udsc" ? haveInstall : haveUninstall;
-            flag = true;
-            target = e.path == u"install.udsc" ? Target::Install : Target::Uninstall;
-            return true;
-        }
-        if (e.path == u"payload") {
-            if (e.type != '5') return fail(QStringLiteral("'payload' must be a directory"));
-            havePayloadDir = true;
-            target = Target::Skip;
-            return true;
-        }
-        if (!e.path.startsWith(QStringLiteral("payload/"))) return fail(QStringLiteral("unexpected entry '%1' in package").arg(e.path));
-        const QString rel = e.path.mid(8);
-        curEntry = {rel, e.size, e.mode, e.type == '5'};
-        res.listing.entries << curEntry;
-        if (e.type == '0') res.listing.payloadBytes += e.size;
-        if (!extract) { target = Target::Skip; return true; }
-        const QString abs = payloadRoot + u'/' + rel;
-        if (e.type == '5') {
-            if (!QDir().mkpath(abs)) return fail(QStringLiteral("cannot create directory '%1' (conflicts with another entry?)").arg(rel));
-            QFile::setPermissions(abs, permsFor(0755, true));
-            target = Target::Skip;
-            return true;
-        }
-        if (!QDir().mkpath(QFileInfo(abs).absolutePath())) return fail(QStringLiteral("cannot create parent of '%1' (conflicts with another entry?)").arg(rel));
-        outFile.setFileName(abs);
-        if (!outFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return fail(QStringLiteral("cannot create '%1': %2").arg(rel, outFile.errorString()));
-        target = Target::PayloadFile;
+    m_declared += e.size;
+    if (m_declared > m_lim.maxTotalBytes) return fail("package contents exceed the " + std::to_string(m_lim.maxTotalBytes) + " byte limit");
+    if (e.path == "install.udsc" || e.path == "uninstall.udsc") return onScript(e);
+    if (e.path == "payload") {
+        if (e.type != '5') return fail("'payload' must be a directory");
+        m_target = Target::Skip;
         return true;
-    };
-    const qint64 inSize = in.size();
-    qint64 lastReport = -1;
-    h.onData = [&](const char *d, qint64 n) {
-        if (progress && (lastReport < 0 || in.pos() - lastReport >= (256 << 10))) { lastReport = in.pos(); progress(lastReport, inSize); }
-        switch (target) {
-        case Target::PackageJson: pkgJson.append(d, n); return true;
-        case Target::Install: res.installScript.append(d, n); return true;
-        case Target::Uninstall: res.uninstallScript.append(d, n); return true;
-        case Target::PayloadFile:
-            if (outFile.write(d, n) != n) return fail(QStringLiteral("write failed (disk full?)"));
-            return true;
-        default: return true;
-        }
-    };
-    h.onEntryEnd = [&]() {
-        if (target == Target::PackageJson) {
-            QJsonParseError pe;
-            const QJsonObject o = QJsonDocument::fromJson(pkgJson, &pe).object();
-            if (pe.error != QJsonParseError::NoError || o.isEmpty()) return fail(QStringLiteral("package.json is not valid JSON"));
-            const int fv = o.value(u"format_version").toInt(0);
-            if (fv < 1) return fail(QStringLiteral("package.json has no valid format_version"));
-            if (fv > 1) return fail(QStringLiteral("this package uses format version %1; update Updraft to install it").arg(fv));
-            res.listing.info = {fv, o.value(u"product").toString(), o.value(u"version").toString(), o.value(u"platform").toString()};
-            if (res.listing.info.product.isEmpty() || res.listing.info.version.isEmpty() || res.listing.info.platform.isEmpty())
-                return fail(QStringLiteral("package.json is missing product, version or platform"));
-        } else if (target == Target::PayloadFile) {
-            const QString p = outFile.fileName();
-            outFile.close();
-            QFile::setPermissions(p, permsFor(curEntry.mode, false));
-        }
-        target = Target::None;
-        return true;
-    };
+    }
+    if (e.path.rfind("payload/", 0) != 0) return fail("unexpected entry '" + e.path + "' in package");
+    return onPayload(e);
+}
 
-    TarReader tar(h);
+bool Scanner::onScript(const TarEntry &e)
+{
+    if (e.type != '0') return fail(e.path + " must be a file");
+    if (e.size > m_lim.maxScriptBytes) return fail(e.path + " is too large");
+    const bool install = e.path == "install.udsc";
+    (install ? m_haveInstall : m_haveUninstall) = true;
+    m_target = install ? Target::Install : Target::Uninstall;
+    return true;
+}
+
+bool Scanner::onPayload(const TarEntry &e)
+{
+    const std::string rel = e.path.substr(8);
+    m_res.listing.entries.push_back({rel, e.size, e.mode, e.type == '5'});
+    if (e.type == '0') m_res.listing.payloadBytes += e.size;
+    m_target = Target::Skip;
+    if (!m_extract) return true;
+    const fs::path abs = fs::path(m_payloadRoot) / fs::path(rel);
+    std::error_code ec;
+    if (e.type == '5') {
+        fs::create_directories(abs, ec);
+        if (ec || !fs::is_directory(fs::symlink_status(abs))) return fail("cannot create directory '" + rel + "' (conflicts with another entry?)");
+        fs::permissions(abs, permsFor(0755, true), ec);
+        return true;
+    }
+    fs::create_directories(abs.parent_path(), ec);
+    if (ec || !fs::is_directory(fs::symlink_status(abs.parent_path()))) return fail("cannot create parent of '" + rel + "' (conflicts with another entry?)");
+    m_out = createNew(abs);
+    if (!m_out) return fail("cannot create '" + rel + "' (conflicts with another entry?)");
+    m_outPath = abs;
+    m_outMode = e.mode;
+    m_target = Target::PayloadFile;
+    return true;
+}
+
+bool Scanner::onData(const char *d, std::int64_t n)
+{
+    switch (m_target) {
+    case Target::PackageJson: m_pkgJson.append(d, size_t(n)); return true;
+    case Target::Install: m_res.installScript.append(d, size_t(n)); return true;
+    case Target::Uninstall: m_res.uninstallScript.append(d, size_t(n)); return true;
+    case Target::PayloadFile:
+        if (std::fwrite(d, 1, size_t(n), m_out.get()) != size_t(n)) return fail("write failed (disk full?)");
+        return true;
+    default: return true;
+    }
+}
+
+bool Scanner::onEntryEnd()
+{
+    const Target t = m_target;
+    m_target = Target::None;
+    if (t == Target::PackageJson) return readPackageJson();
+    if (t != Target::PayloadFile) return true;
+    if (std::fclose(m_out.release()) != 0) return fail("write failed (disk full?)");
+    std::error_code ec;
+    fs::permissions(m_outPath, permsFor(m_outMode, false), ec);
+    return true;
+}
+
+bool Scanner::readPackageJson()
+{
+    const auto o = base::Json::parse(m_pkgJson);
+    if (!o || !o->isObject() || o->size() == 0) return fail("package.json is not valid JSON");
+    const std::int64_t fv = (*o)["format_version"].integer().value_or(0);
+    if (fv < 1) return fail("package.json has no valid format_version");
+    if (fv > 1) return fail("this package uses format version " + std::to_string(fv) + "; update Updraft to install it");
+    PackageInfo &info = m_res.listing.info;
+    info = {int(fv), (*o)["product"].asString(), (*o)["version"].asString(), (*o)["platform"].asString()};
+    if (info.product.empty() || info.version.empty() || info.platform.empty()) return fail("package.json is missing product, version or platform");
+    return true;
+}
+
+std::optional<Error> Scanner::pump(std::ifstream &in, const std::string &path, const Package::ByteProgress &progress)
+{
+    TarReader tar({[this](const TarEntry &e) { return onEntry(e); },
+                   [this, &progress](const char *d, std::int64_t n) {
+                       if (progress && (m_lastReport < 0 || m_inPos - m_lastReport >= std::int64_t(kChunk))) progress(m_lastReport = m_inPos, m_inSize);
+                       return onData(d, n);
+                   },
+                   [this] { return onEntryEnd(); }});
     ZstdDecompressor z;
-    QByteArray chunk(256 * 1024, Qt::Uninitialized);
-    const qint64 hardCap = lim.maxTotalBytes + qint64(lim.maxEntries) * 1024 + (1 << 20); // data + headers/padding
-    std::optional<Error> err;
-    while (!in.atEnd()) {
-        const qint64 n = in.read(chunk.data(), chunk.size());
-        if (n < 0) return Error(Error::Kind::Io, QStringLiteral("read error on %1").arg(path));
-        const auto zerr = z.feed(std::string_view(chunk.constData(), size_t(n)), [&](std::string_view part) {
-            const char *d = part.data();
-            const qint64 m = qint64(part.size());
-            produced += m;
-            if (produced > hardCap) { failure = QStringLiteral("package expands beyond the allowed size (decompression bomb?)"); return false; }
-            const auto te = tar.feed(d, m);
-            if (te) { if (failure.isEmpty()) failure = QString::fromStdString(te->message); return false; }
-            return true;
+    std::string chunk(kChunk, '\0');
+    const std::int64_t hardCap = m_lim.maxTotalBytes + std::int64_t(m_lim.maxEntries) * 1024 + (1 << 20);   // data + headers/padding
+    std::int64_t produced = 0;
+    while (in) {
+        in.read(chunk.data(), std::streamsize(chunk.size()));
+        const std::int64_t n = in.gcount();
+        if (in.bad()) return ioErr("read error on " + path);
+        m_inPos += n;
+        const auto zerr = z.feed(std::string_view(chunk.data(), size_t(n)), [&](std::string_view part) {
+            produced += std::int64_t(part.size());
+            if (produced > hardCap) return fail("package expands beyond the allowed size (decompression bomb?)");
+            const auto te = tar.feed(part.data(), std::int64_t(part.size()));
+            return te ? fail(te->message) : true;
         });
-        if (zerr) err = Error(*zerr);
-        if (err || !failure.isEmpty()) break;
+        if (!m_failure.empty()) return parseErr(m_failure);
+        if (zerr) return zerr;
     }
-    if (outFile.isOpen()) outFile.close();
-    if (!failure.isEmpty()) return parseErr(failure);
+    if (z.midFrame() || !z.finished()) return parseErr("package is truncated");
+    if (auto te = tar.finish()) return te;
+    return std::nullopt;
+}
+
+Result<PackageContents> Scanner::run(const std::string &path, const Package::ByteProgress &progress)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return ioErr("cannot open " + path);
+    std::error_code ec;
+    m_inSize = std::int64_t(fs::file_size(path, ec));
+    if (m_extract) {
+        fs::create_directories(m_dest, ec);
+        if (!isEmptyDir(m_dest)) return ioErr("extraction target " + m_dest + " must be an empty directory");
+    }
+    const auto err = pump(in, path, progress);
+    m_out.reset();
     if (err) return *err;
-    if (z.midFrame() || !z.finished()) return parseErr(QStringLiteral("package is truncated"));
-    if (const auto te = tar.finish()) return Error(*te);
-    if (first) return parseErr(QStringLiteral("package is empty"));
-    if (!haveInstall) return parseErr(QStringLiteral("package has no install.udsc"));
-    res.listing.hasUninstallScript = haveUninstall;
-    Q_UNUSED(havePayloadDir);
-    res.payloadDir = extract ? payloadRoot : QString();
-    if (extract) QDir().mkpath(payloadRoot);   // packages without a payload still get an (empty) directory
-    return res;
+    return result();
+}
+
+Result<PackageContents> Scanner::result()
+{
+    if (m_first) return parseErr("package is empty");
+    if (!m_haveInstall) return parseErr("package has no install.udsc");
+    m_res.listing.hasUninstallScript = m_haveUninstall;
+    if (m_extract) {
+        std::error_code ec;
+        fs::create_directories(m_payloadRoot, ec);   // packages without a payload still get an (empty) directory
+        m_res.payloadDir = m_payloadRoot;
+    }
+    return m_res;
+}
+
+// Never leaves a half-extracted tree behind; a directory that existed (empty) before stays, emptied again.
+void cleanUp(const std::string &destDir, bool preExisting)
+{
+    std::error_code ec;
+    if (!preExisting) {
+        fs::remove_all(destDir, ec);
+        return;
+    }
+    for (const auto &e : fs::directory_iterator(destDir, ec)) fs::remove_all(e.path(), ec);
 }
 
 } // namespace
 
-Result<PackageListing> inspectPackage(const QString &path, const PackageLimits &limits)
+std::string Package::validateEntryPath(std::string_view p)
 {
-    auto r = scan(path, {}, limits);
+    if (p.empty()) return "empty path";
+    if (base::Text::utf16Length(p) > 1024) return "path is too long";
+    if (p.front() == '/') return "absolute path";
+    if (p.find('\\') != std::string_view::npos) return "backslash in path";
+    if (p.size() >= 2 && p[1] == ':') return "drive-letter path";
+    for (const char c : p)
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) return "control character in path";
+    for (std::size_t start = 0;;) {
+        const std::size_t end = std::min(p.find('/', start), p.size());
+        const std::string_view part = p.substr(start, end - start);
+        if (part.empty()) return "empty path component";
+        if (part == "." || part == "..") return "'" + std::string(part) + "' path component";
+        if (part.find(':') != std::string_view::npos) return "':' in path component";
+        if (end == p.size()) return {};
+        start = end + 1;
+    }
+}
+
+Result<bool> Package::build(const std::string &outPath, const PackageInfo &info, std::string_view installScript,
+                            std::string_view uninstallScript, const std::string &payloadDir, const BuildOptions &opt)
+{
+    auto items = collectPayload(payloadDir);
+    if (!items) return items.error();
+    // written next to the target and renamed into place only when complete
+    const std::string tmp = outPath + ".part";
+    std::error_code ec;
+    fs::remove(tmp, ec);
+    File out(std::fopen(tmp.c_str(), "wb"));
+    if (!out) return ioErr("cannot write " + outPath);
+    std::optional<Error> err;
+    {
+        Builder b(out.get(), opt.compressionLevel);
+        err = writeArchive(b, info, installScript, uninstallScript, *items);
+        if (!err && !b.finish()) err = ioErr("cannot write " + outPath);
+    }
+    if (!err && std::fclose(out.release()) != 0) err = ioErr("cannot write " + outPath);
+    if (!err) fs::rename(tmp, outPath, ec);
+    if (!err && ec) err = ioErr("cannot finalize " + outPath + ": " + ec.message());
+    if (!err) return true;
+    out.reset();
+    fs::remove(tmp, ec);
+    return *err;
+}
+
+Result<PackageListing> Package::inspect(const std::string &path, const PackageLimits &limits)
+{
+    auto r = Scanner({}, limits).run(path, {});
     if (!r) return r.error();
     return r->listing;
 }
 
-Result<PackageContents> extractPackage(const QString &path, const QString &destDir, const PackageLimits &limits, const ByteProgress &progress)
+Result<PackageContents> Package::extract(const std::string &path, const std::string &destDir, const PackageLimits &limits,
+                                         const ByteProgress &progress)
 {
-    if (destDir.isEmpty()) return Error(Error::Kind::Io, QStringLiteral("no destination directory"));
-    // Precondition checked here, before anything can be cleaned up: never touch a directory we did not start empty.
-    const QFileInfo di(destDir);
-    if (di.exists() && (!di.isDir() || !QDir(destDir).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)))
-        return Error(Error::Kind::Io, QStringLiteral("extraction target %1 must be an empty directory").arg(destDir));
-    const bool preExisting = di.exists();
-    auto r = scan(path, destDir, limits, progress);
-    if (r && progress) progress(QFileInfo(path).size(), QFileInfo(path).size());
+    if (destDir.empty()) return ioErr("no destination directory");
+    // Checked before anything can be cleaned up: never touch a directory that did not start empty.
+    std::error_code ec;
+    const bool preExisting = fs::exists(fs::symlink_status(destDir, ec));
+    if (preExisting && !isEmptyDir(destDir)) return ioErr("extraction target " + destDir + " must be an empty directory");
+    auto r = Scanner(destDir, limits).run(path, progress);
     if (!r) {
-        // never leave a half-extracted tree behind (a pre-existing empty directory stays, emptied again)
-        if (preExisting) {
-            const QDir d(destDir);
-            for (const QString &n : d.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
-                const QString full = destDir + u'/' + n;
-                if (QFileInfo(full).isDir() && !QFileInfo(full).isSymLink()) QDir(full).removeRecursively(); else QFile::remove(full);
-            }
-        } else {
-            QDir(destDir).removeRecursively();
-        }
+        cleanUp(destDir, preExisting);
         return r.error();
+    }
+    if (progress) {
+        const auto size = std::int64_t(fs::file_size(path, ec));
+        progress(size, size);
     }
     return r;
 }

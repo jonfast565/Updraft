@@ -1,6 +1,7 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
 #include "External.h"
+#include "updraft/core/QtText.h"
 #include "Publish.h"
 #include "Fleet.h"
 #ifdef UPDRAFT_MAC_PACKAGING
@@ -256,10 +257,10 @@ int cmdPackage(const QStringList &args)
         if (!u.ok()) return kFail;
         uninstall = QJsonDocument(u.program->toJson()).toJson(QJsonDocument::Compact);
     }
-    pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
+    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id().toStdString()};
     pkg::BuildOptions bo;
     if (c.p.isSet("level")) bo.compressionLevel = c.p.value("level").toInt();
-    const auto b = pkg::buildPackage(c.p.value("output"), info, QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact), uninstall, co.payloadDir, bo);
+    const auto b = pkg::Package::build((c.p.value("output")).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), QtBytes::view(uninstall), (co.payloadDir).toStdString(), bo);
     if (!b) { err() << "error: " << b.error().message << "\n"; return kFail; }
     out() << "wrote " << c.p.value("output") << " (" << info.product << " " << info.version << ", " << info.platform << ", "
           << QFileInfo(c.p.value("output")).size() << " bytes)\n";
@@ -340,7 +341,7 @@ int cmdInspect(const QStringList &args)
     if (!c.parse(args, {}, 1, 1)) return kUsage;
     const QString path = c.p.positionalArguments()[0];
     if (path.endsWith(".upkg")) {
-        const auto l = pkg::inspectPackage(path);
+        const auto l = pkg::Package::inspect((path).toStdString());
         if (!l) { err() << "error: " << l.error().message << "\n"; return kFail; }
         out() << "package  " << l->info.product << " " << l->info.version << " (" << l->info.platform << "), format " << l->info.formatVersion << "\n"
               << "uninstall script: " << (l->hasUninstallScript ? "yes" : "no") << "\n"
@@ -371,13 +372,13 @@ bool load(Cli &c, const QString &input, bool forUninstall, Loaded *out_)
 {
     if (input.endsWith(".upkg")) {
         out_->tmp = std::make_unique<QTemporaryDir>();
-        const auto r = pkg::extractPackage(input, out_->tmp->path() + "/x");
+        const auto r = pkg::Package::extract((input).toStdString(), (out_->tmp->path() + "/x").toStdString());
         if (!r) { err() << "error: " << r.error().message << "\n"; return false; }
-        const QByteArray &ir = forUninstall && !r->uninstallScript.isEmpty() ? r->uninstallScript : r->installScript;
+        const QByteArray ir = QtBytes::fromStd(forUninstall && !r->uninstallScript.empty() ? r->uninstallScript : r->installScript);
         QString e;
         out_->program = uds::Program::fromJson(QJsonDocument::fromJson(ir).object(), &e);
         if (!out_->program) { err() << "error: package script is invalid: " << e << "\n"; return false; }
-        out_->payloadDir = r->payloadDir;
+        out_->payloadDir = QString::fromStdString(r->payloadDir);
         return true;
     }
     uds::CompileOptions co;

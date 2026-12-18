@@ -192,23 +192,22 @@ bool SetupSession::load(QString *err)
         }
     }
     const auto unpack = report(0.35, 1.0, QStringLiteral("Unpacking"));
-    const auto contents = pkg::extractPackage(pkgPath, m_work.filePath(QStringLiteral("pkg")), {},
-                                              [&](qint64 d, qint64 t) { unpack(t > 0 ? double(d) / double(t) : 0); });
-    if (!contents.ok()) { *err = contents.error().message; return false; }
+    const auto contents = pkg::Package::extract((pkgPath).toStdString(), (m_work.filePath(QStringLiteral("pkg"))).toStdString(), {}, [&](qint64 d, qint64 t) { unpack(t > 0 ? double(d) / double(t) : 0); });
+    if (!contents.ok()) { *err = QString::fromStdString(contents.error().message); return false; }
     m_listing = contents->listing;
-    m_payloadDir = contents->payloadDir;
+    m_payloadDir = QString::fromStdString(contents->payloadDir);
     QString perr;
-    const auto program = Program::fromJson(QJsonDocument::fromJson(contents->installScript).object(), &perr);
+    const auto program = Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(contents->installScript)).object(), &perr);
     if (!program) { *err = QStringLiteral("install script is invalid: %1").arg(perr); return false; }
     m_program = *program;
-    if (!m_options.allowForeignTarget && m_program.target != m_listing.info.platform) {
-        *err = QStringLiteral("package is for %1 but its script targets %2").arg(m_listing.info.platform, m_program.target);
+    if (!m_options.allowForeignTarget && m_program.target != QString::fromStdString(m_listing.info.platform)) {
+        *err = QStringLiteral("package is for %1 but its script targets %2").arg(QString::fromStdString(m_listing.info.platform), m_program.target);
         return false;
     }
     m_installedLog.clear();
     // keep the uninstall script (if any) so the record can use it
-    if (!contents->uninstallScript.isEmpty()) {
-        if (const auto un = Program::fromJson(QJsonDocument::fromJson(contents->uninstallScript).object(), &perr)) m_uninstallProgram = *un;
+    if (!contents->uninstallScript.empty()) {
+        if (const auto un = Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(contents->uninstallScript)).object(), &perr)) m_uninstallProgram = *un;
     }
     return true;
 }

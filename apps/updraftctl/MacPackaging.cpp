@@ -1,4 +1,5 @@
 #include "MacPackaging.h"
+#include "updraft/core/QtText.h"
 #include "NativePackaging.h"
 
 #include "updraft/package/Package.h"
@@ -90,12 +91,12 @@ struct PackageFacts {
 
 std::optional<PackageFacts> readPackage(const QString &pkgPath, const QString &workDir)
 {
-    const auto c = pkg::extractPackage(pkgPath, workDir);
+    const auto c = pkg::Package::extract((pkgPath).toStdString(), (workDir).toStdString());
     if (!c) { err() << "error: " << pkgPath << ": " << c.error().message << "\n"; return std::nullopt; }
     QString perr;
-    const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(c->installScript).object(), &perr);
+    const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(c->installScript)).object(), &perr);
     if (!prog) { err() << "error: " << pkgPath << ": install script: " << perr << "\n"; return std::nullopt; }
-    return PackageFacts{*prog, c->payloadDir};
+    return PackageFacts{*prog, QString::fromStdString(c->payloadDir)};
 }
 
 // The wizard executable next to updraftctl (installed layout) or in the build tree's sibling folder.

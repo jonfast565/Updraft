@@ -29,9 +29,10 @@ Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &s
     QJsonArray artifacts;
     QSet<QString> platforms, assets;
     for (const QString &path : in.packages) {
-        const auto listing = pkg::inspectPackage(path);
-        if (!listing) return Error{Error::Kind::Parse, QStringLiteral("%1: %2").arg(path, listing.error().message)};
-        const auto &info = listing->info;
+        const auto listing = pkg::Package::inspect((path).toStdString());
+        if (!listing) return Error{Error::Kind::Parse, QStringLiteral("%1: %2").arg(path, QString::fromStdString(listing.error().message))};
+        const struct { QString product, version, platform; } info{QString::fromStdString(listing->info.product), QString::fromStdString(listing->info.version),
+                                                                  QString::fromStdString(listing->info.platform)};
         if (out.product.isEmpty()) { out.product = info.product; out.version = info.version; }
         if (info.product != out.product || info.version != out.version)
             return Error{Error::Kind::Parse, QStringLiteral("%1 is %2 %3 but the release is %4 %5: one release must hold one product version")

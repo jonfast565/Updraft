@@ -1,6 +1,7 @@
 // Self-update hand-off (updraft-swap): healthy, unhealthy and failed updates, and a crash at every phase. After any of
 // them, resuming must leave the machine wholly on the old version or wholly on the new one - never a mix.
 #include "../support/TestUtil.h"
+#include "updraft/core/QtText.h"
 #include "updraft/package/Package.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/swap/Swap.h"
@@ -71,7 +72,9 @@ SectionEnd
         const auto r = uds::compileSource("agent.uds", src.toUtf8(), co);
         if (!r.ok()) { qWarning() << r.diagnostics.value(0).toString(); return {}; }
         const QString out = root + "/agent-" + version + tag + ".upkg";
-        if (!pkg::buildPackage(out, {1, "agent", version, hostTarget()}, QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact), {}, payload)) return {};
+        if (!pkg::Package::build(out.toStdString(), {1, "agent", version.toStdString(), QString(hostTarget()).toStdString()},
+                                 QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, QString(payload).toStdString()))
+            return {};
         return out;
     }
 

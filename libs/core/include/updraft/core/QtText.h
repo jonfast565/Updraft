@@ -28,3 +28,9 @@ public:
 };
 
 } // namespace updraft
+
+#include <QTextStream>
+#include <string>
+
+// Lets std strings from migrated libraries go straight into the apps' text streams (found through QTextStream).
+inline QTextStream &operator<<(QTextStream &s, const std::string &text) { return s << QString::fromStdString(text); }

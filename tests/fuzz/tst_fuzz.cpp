@@ -186,9 +186,9 @@ private slots:
         QVERIFY(writeFile(root + "/payload/bin/sub/b.txt", "beta"));
         const QString seedPath = root + "/seed.upkg";
         pkg::PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
-        QVERIFY(pkg::buildPackage(seedPath, info, R"({"format":1})", {}, root + "/payload"));
+        QVERIFY(pkg::Package::build((seedPath).toStdString(), info, R"({"format":1})", {}, (root + "/payload").toStdString()));
         const QByteArray seed = readAll(seedPath);
-        QVERIFY(pkg::inspectPackage(seedPath));
+        QVERIFY(pkg::Package::inspect((seedPath).toStdString()));
 
         QRandomGenerator rng(2024);
         int ok = 0, bad = 0;
@@ -199,8 +199,8 @@ private slots:
             const QString sandbox = root + "/out" + QString::number(i);
             QDir().mkpath(sandbox);
             QVERIFY(writeFile(sandbox + "/../sentinel.txt", "safe"));
-            pkg::inspectPackage(p);
-            const auto ex = pkg::extractPackage(p, sandbox + "/dest");
+            pkg::Package::inspect((p).toStdString());
+            const auto ex = pkg::Package::extract((p).toStdString(), (sandbox + "/dest").toStdString());
             ex ? ++ok : ++bad;
             QCOMPARE(readAll(sandbox + "/../sentinel.txt"), QByteArray("safe"));
             // nothing may appear next to the destination except the destination itself

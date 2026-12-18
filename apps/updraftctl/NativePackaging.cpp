@@ -437,10 +437,10 @@ int cmdLinuxPackage(const QStringList &args, bool rpm)
     }
     const QString pkgPath = p.positionalArguments().at(0);
     QTemporaryDir work;
-    const auto c = pkg::extractPackage(pkgPath, work.filePath(QStringLiteral("pkg")));
+    const auto c = pkg::Package::extract((pkgPath).toStdString(), (work.filePath(QStringLiteral("pkg"))).toStdString());
     if (!c) { err() << "error: " << pkgPath << ": " << c.error().message << "\n"; return kFail; }
     QString perr;
-    const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(c->installScript).object(), &perr);
+    const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(c->installScript)).object(), &perr);
     if (!prog) { err() << "error: " << pkgPath << ": install script: " << perr << "\n"; return kFail; }
     if (!prog->target.startsWith(QStringLiteral("linux-"))) {
         err() << "error: the package is for " << prog->target << "; a " << (rpm ? "rpm" : "deb") << " needs a linux package (updraftctl package -p linux-x64 …)\n";

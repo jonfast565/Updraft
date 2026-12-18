@@ -4,6 +4,7 @@
 #include "updraft/package/Zstd.h"
 
 #include "support/TestUtil.h"
+#include "updraft/core/QtText.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -17,6 +18,8 @@ using namespace updraft::pkg;
 
 using updraft::test::readAll;
 namespace {
+
+QString q(const std::string &s) { return QString::fromStdString(s); }
 
 // exec=true gives the owner execute bit
 void writeFile(const QString &path, const QByteArray &data, bool exec = false)
@@ -86,11 +89,11 @@ class TstPackage : public QObject {
     QString rejectReason(const QString &name, const QByteArray &tar, const PackageLimits &lim = {})
     {
         const QString p = writePkg(name, tar);
-        const auto r = extractPackage(p, dir(name + "-out"), lim);
+        const auto r = Package::extract((p).toStdString(), (dir(name + "-out")).toStdString(), lim);
         if (r) return {};
         // nothing may survive a rejected package
-        if (QFileInfo::exists(dir(name + "-out"))) return "LEFTOVER " + r.error().message;
-        return r.error().message;
+        if (QFileInfo::exists(dir(name + "-out"))) return "LEFTOVER " + q(r.error().message);
+        return q(r.error().message);
     }
 
 private slots:
@@ -109,29 +112,29 @@ private slots:
 
         PackageInfo info{1, "acme", "1.2.3", "linux-x64"};
         const QString out = dir("a.upkg");
-        const auto b = buildPackage(out, info, "INSTALL-IR", "UNINSTALL-IR", src, {3});
-        QVERIFY2(b.ok(), qPrintable(b.ok() ? "" : b.error().message));
+        const auto b = Package::build((out).toStdString(), info, "INSTALL-IR", "UNINSTALL-IR", (src).toStdString(), {3});
+        QVERIFY2(b.ok(), qPrintable(b.ok() ? "" : q(b.error().message)));
 
-        const auto lst = inspectPackage(out);
-        QVERIFY2(lst.ok(), qPrintable(lst.ok() ? "" : lst.error().message));
-        QCOMPARE(lst->info.product, QString("acme"));
-        QCOMPARE(lst->info.platform, QString("linux-x64"));
+        const auto lst = Package::inspect((out).toStdString());
+        QVERIFY2(lst.ok(), qPrintable(lst.ok() ? "" : q(lst.error().message)));
+        QCOMPARE(q(lst->info.product), QString("acme"));
+        QCOMPARE(q(lst->info.platform), QString("linux-x64"));
         QVERIFY(lst->hasUninstallScript);
         QCOMPARE(lst->payloadBytes, qint64(10 + 300000 + 0 + 4 + 4));
 
-        const auto r = extractPackage(out, dir("out"));
-        QVERIFY2(r.ok(), qPrintable(r.ok() ? "" : r.error().message));
-        QCOMPARE(r->installScript, QByteArray("INSTALL-IR"));
-        QCOMPARE(r->uninstallScript, QByteArray("UNINSTALL-IR"));
-        QCOMPARE(readAll(r->payloadDir + "/bin/lib/data.bin"), QByteArray(300000, 'x'));
-        QCOMPARE(readAll(r->payloadDir + "/ünï/cødé.txt"), QByteArray("utf8"));
-        QCOMPARE(readAll(r->payloadDir + "/" + longName), QByteArray("long"));
-        QVERIFY(QFileInfo(r->payloadDir + "/empty.txt").exists());
-        QCOMPARE(QFileInfo(r->payloadDir + "/empty.txt").size(), 0);
-        QVERIFY(QFileInfo(r->payloadDir + "/emptydir/sub").isDir());
+        const auto r = Package::extract((out).toStdString(), (dir("out")).toStdString());
+        QVERIFY2(r.ok(), qPrintable(r.ok() ? "" : q(r.error().message)));
+        QCOMPARE(QtBytes::fromStd(r->installScript), QByteArray("INSTALL-IR"));
+        QCOMPARE(QtBytes::fromStd(r->uninstallScript), QByteArray("UNINSTALL-IR"));
+        QCOMPARE(readAll(q(r->payloadDir) + "/bin/lib/data.bin"), QByteArray(300000, 'x'));
+        QCOMPARE(readAll(q(r->payloadDir) + "/ünï/cødé.txt"), QByteArray("utf8"));
+        QCOMPARE(readAll(q(r->payloadDir) + "/" + longName), QByteArray("long"));
+        QVERIFY(QFileInfo(q(r->payloadDir) + "/empty.txt").exists());
+        QCOMPARE(QFileInfo(q(r->payloadDir) + "/empty.txt").size(), 0);
+        QVERIFY(QFileInfo(q(r->payloadDir) + "/emptydir/sub").isDir());
 #ifndef Q_OS_WIN
-        QVERIFY(QFileInfo(r->payloadDir + "/bin/app").isExecutable());
-        QVERIFY(!QFileInfo(r->payloadDir + "/bin/lib/data.bin").isExecutable());
+        QVERIFY(QFileInfo(q(r->payloadDir) + "/bin/app").isExecutable());
+        QVERIFY(!QFileInfo(q(r->payloadDir) + "/bin/lib/data.bin").isExecutable());
 #endif
     }
 
@@ -142,11 +145,11 @@ private slots:
         writeFile(src + "/a/b.txt", "b", true);
         writeFile(src + "/m.txt", "m");
         PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
-        QVERIFY(buildPackage(dir("d1.upkg"), info, "I", {}, src).ok());
+        QVERIFY(Package::build((dir("d1.upkg")).toStdString(), info, "I", {}, (src).toStdString()).ok());
         QTest::qSleep(1100);                                    // different mtimes must not matter
         QFile::setPermissions(src + "/z.txt", QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup);
         writeFile(src + "/z.txt", "z");
-        QVERIFY(buildPackage(dir("d2.upkg"), info, "I", {}, src).ok());
+        QVERIFY(Package::build((dir("d2.upkg")).toStdString(), info, "I", {}, (src).toStdString()).ok());
         QCOMPARE(readAll(dir("d1.upkg")), readAll(dir("d2.upkg")));
         // and it really is zstd+tar a stock tool understands
         QByteArray tar;
@@ -165,24 +168,24 @@ private slots:
         const QString prev = QDir::currentPath();
         QVERIFY(QDir::setCurrent(dir("rel")));
         PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
-        const auto b = buildPackage(dir("rel.upkg"), info, "I", {}, "payload");
+        const auto b = Package::build((dir("rel.upkg")).toStdString(), info, "I", {}, "payload");
         QDir::setCurrent(prev);
         QVERIFY(b.ok());
-        const auto l = inspectPackage(dir("rel.upkg"));
+        const auto l = Package::inspect((dir("rel.upkg")).toStdString());
         QVERIFY(l.ok());
         QStringList names;
-        for (const auto &e : l->entries) names << e.path;
+        for (const auto &e : l->entries) names << q(e.path);
         QCOMPARE(names, QStringList({"bin", "bin/tool"}));
     }
 
     void emptyPayloadAndNoUninstall()
     {
         PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
-        QVERIFY(buildPackage(dir("np.upkg"), info, "I", {}, {}).ok());
-        const auto r = extractPackage(dir("np.upkg"), dir("np-out"));
+        QVERIFY(Package::build((dir("np.upkg")).toStdString(), info, "I", {}, {}).ok());
+        const auto r = Package::extract((dir("np.upkg")).toStdString(), (dir("np-out")).toStdString());
         QVERIFY(r.ok());
         QVERIFY(!r->listing.hasUninstallScript);
-        QVERIFY(QFileInfo(r->payloadDir).isDir());
+        QVERIFY(QFileInfo(q(r->payloadDir)).isDir());
     }
 
     void buildRejectsSymlinksAndLongPaths()
@@ -192,16 +195,16 @@ private slots:
         writeFile(src + "/real.txt", "r");
 #ifndef Q_OS_WIN
         QVERIFY(QFile::link(src + "/real.txt", src + "/link"));
-        const auto r = buildPackage(dir("bad1.upkg"), info, "I", {}, src);
+        const auto r = Package::build((dir("bad1.upkg")).toStdString(), info, "I", {}, (src).toStdString());
         QVERIFY(!r.ok());
-        QVERIFY(r.error().message.contains("symlink"));
+        QVERIFY(q(r.error().message).contains("symlink"));
         QVERIFY(!QFileInfo::exists(dir("bad1.upkg")));          // no partial output
         QFile::remove(src + "/link");
 #endif
         writeFile(src + "/" + QString(120, 'q') + "/" + QString(120, 'r') + ".txt", "x"); // 241 chars in one component pair -> no split fits? 120+1+120+4 -> prefix 120+name 124 > 100
-        const auto r2 = buildPackage(dir("bad2.upkg"), info, "I", {}, src);
+        const auto r2 = Package::build((dir("bad2.upkg")).toStdString(), info, "I", {}, (src).toStdString());
         QVERIFY(!r2.ok());
-        QVERIFY(r2.error().message.contains("too long"));
+        QVERIFY(q(r2.error().message).contains("too long"));
     }
 
     // ---------- hostile archives ----------
@@ -293,9 +296,9 @@ private slots:
         lim.maxEntries = 100;
         const QString p = writePkg("bomb", tar);
         QVERIFY(QFileInfo(p).size() < 1024 * 1024);                      // compresses to almost nothing
-        const auto r = extractPackage(p, dir("bomb-out"), lim);
+        const auto r = Package::extract((p).toStdString(), (dir("bomb-out")).toStdString(), lim);
         QVERIFY(!r.ok());
-        QVERIFY2(r.error().message.contains("allowed size") || r.error().message.contains("larger"), qPrintable(r.error().message));
+        QVERIFY2(q(r.error().message).contains("allowed size") || q(r.error().message).contains("larger"), qPrintable(q(r.error().message)));
         QVERIFY(!QFileInfo::exists(dir("bomb-out")));
     }
 
@@ -314,7 +317,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(comp.left(cut));
             f.close();
-            const auto r = extractPackage(p, dir(QString("cut%1-out").arg(cut)));
+            const auto r = Package::extract((p).toStdString(), (dir(QString("cut%1-out").arg(cut))).toStdString());
             QVERIFY2(!r.ok(), qPrintable(QString("cut at %1 was accepted").arg(cut)));
             QVERIFY(!QFileInfo::exists(dir(QString("cut%1-out").arg(cut))));
         }
@@ -324,7 +327,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write("this is definitely not a zstd frame, just text");
             f.close();
-            QVERIFY(!extractPackage(dir("garbage.upkg"), dir("garbage-out")).ok());
+            QVERIFY(!Package::extract((dir("garbage.upkg")).toStdString(), (dir("garbage-out")).toStdString()).ok());
         }
         // flipped bits in the middle (frame checksum / header checksum catches it)
         for (int pos : {20, int(comp.size() / 2), int(comp.size() - 6)}) {
@@ -335,7 +338,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(bad);
             f.close();
-            QVERIFY2(!extractPackage(p, dir(QString("flip%1-out").arg(pos))).ok(), qPrintable(QString("flip at %1 accepted").arg(pos)));
+            QVERIFY2(!Package::extract((p).toStdString(), (dir(QString("flip%1-out").arg(pos))).toStdString()).ok(), qPrintable(QString("flip at %1 accepted").arg(pos)));
         }
         // a corrupted tar header checksum
         QByteArray badTar = tar;
@@ -351,17 +354,17 @@ private slots:
         QVERIFY(f2.open(QIODevice::WriteOnly));
         f2.write(comp + comp);
         f2.close();
-        QVERIFY(!extractPackage(p2, dir("two-out")).ok());
+        QVERIFY(!Package::extract((p2).toStdString(), (dir("two-out")).toStdString()).ok());
     }
 
     void refusesNonEmptyDestination()
     {
         PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
-        QVERIFY(buildPackage(dir("ne.upkg"), info, "I", {}, {}).ok());
+        QVERIFY(Package::build((dir("ne.upkg")).toStdString(), info, "I", {}, {}).ok());
         writeFile(dir("ne-out") + "/precious.txt", "keep");
-        const auto r = extractPackage(dir("ne.upkg"), dir("ne-out"));
+        const auto r = Package::extract((dir("ne.upkg")).toStdString(), (dir("ne-out")).toStdString());
         QVERIFY(!r.ok());
-        QVERIFY(r.error().message.contains("empty directory"));
+        QVERIFY(q(r.error().message).contains("empty directory"));
         QVERIFY(QFileInfo::exists(dir("ne-out") + "/precious.txt"));   // and nothing was deleted
     }
 
@@ -372,12 +375,12 @@ private slots:
         PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
         const QString src = dir("insp-src");
         writeFile(src + "/f", "1");
-        QVERIFY(buildPackage(before + "/x.upkg", info, "I", {}, src).ok());
-        const auto l = inspectPackage(before + "/x.upkg");
+        QVERIFY(Package::build((before + "/x.upkg").toStdString(), info, "I", {}, (src).toStdString()).ok());
+        const auto l = Package::inspect((before + "/x.upkg").toStdString());
         QVERIFY(l.ok());
         QCOMPARE(QDir(before).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).size(), 1);
         QCOMPARE(l->entries.size(), 1);
-        QCOMPARE(l->entries[0].path, QString("f"));
+        QCOMPARE(q(l->entries[0].path), QString("f"));
     }
 
     // ---------- deltas ----------
@@ -450,11 +453,11 @@ private slots:
 
     void pathValidatorTable()
     {
-        QVERIFY(validateEntryPath("a/b/c.txt").isEmpty());
-        QVERIFY(validateEntryPath("payload/ünï").isEmpty());
-        QVERIFY(!validateEntryPath("").isEmpty());
-        QVERIFY(!validateEntryPath("a/").isEmpty());
-        QVERIFY(!validateEntryPath("a/../b").isEmpty());
+        QVERIFY(Package::validateEntryPath("a/b/c.txt").empty());
+        QVERIFY(Package::validateEntryPath("payload/ünï").empty());
+        QVERIFY(!Package::validateEntryPath("").empty());
+        QVERIFY(!Package::validateEntryPath("a/").empty());
+        QVERIFY(!Package::validateEntryPath("a/../b").empty());
     }
 };
 
