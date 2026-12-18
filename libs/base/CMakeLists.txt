@@ -7,4 +7,5 @@ updraft_add_library(base STATIC_TWIN
           src/Crypto.cpp include/updraft/base/Crypto.h
           src/Url.cpp include/updraft/base/Url.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
-  PRIVATE_LIBS Updraft::sodium)
+          src/TrustedPath.cpp include/updraft/base/TrustedPath.h
+  PRIVATE_LIBS Updraft::sodium $<$<PLATFORM_ID:Windows>:advapi32>)

@@ -1,54 +1,72 @@
-#include "updraft/core/TrustedPath.h"
+#include "updraft/base/TrustedPath.h"
 
-#include <QDir>
-#include <QFileInfo>
+#include <filesystem>
 #include <memory>
+#include <system_error>
 
-#ifdef Q_OS_WIN
-#include <qt_windows.h>
+#ifdef _WIN32
+#include <windows.h>
 #include <aclapi.h>
 #include <sddl.h>
 #else
+#include <cstdio>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
 
-namespace updraft {
+namespace updraft::base {
 
 namespace {
-bool fail(QString *why, const QString &m) { if (why) *why = m; return false; }
+bool fail(std::string *why, std::string m) { if (why) *why = std::move(m); return false; }
+
+std::filesystem::path native(const std::string &utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
+
+bool createDirs(const std::string &dir)
+{
+    std::error_code ec;
+    if (std::filesystem::exists(native(dir), ec)) return true;
+    std::filesystem::create_directories(native(dir), ec);
+    return !ec;
 }
+} // namespace
 
-#ifndef Q_OS_WIN
+#ifndef _WIN32
 
-bool isTrustedPath(const QString &path, QString *why)
+namespace {
+std::string octal(unsigned mode)
+{
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%o", mode);
+    return buf;
+}
+} // namespace
+
+bool TrustedPath::isTrusted(const std::string &path, std::string *why)
 {
     struct stat st{};
-    if (::lstat(QFile::encodeName(path).constData(), &st) != 0) return fail(why, QStringLiteral("%1 does not exist").arg(path));
-    if (S_ISLNK(st.st_mode)) return fail(why, QStringLiteral("%1 is a symbolic link").arg(path));
+    if (::lstat(path.c_str(), &st) != 0) return fail(why, path + " does not exist");
+    if (S_ISLNK(st.st_mode)) return fail(why, path + " is a symbolic link");
     if (st.st_uid != ::geteuid() && st.st_uid != 0)
-        return fail(why, QStringLiteral("%1 is owned by uid %2, not by this user or root").arg(path).arg(st.st_uid));
-    if (st.st_mode & (S_IWGRP | S_IWOTH))
-        return fail(why, QStringLiteral("%1 can be written by other users (mode %2)").arg(path, QString::number(st.st_mode & 07777, 8)));
+        return fail(why, path + " is owned by uid " + std::to_string(st.st_uid) + ", not by this user or root");
+    if (st.st_mode & (S_IWGRP | S_IWOTH)) return fail(why, path + " can be written by other users (mode " + octal(st.st_mode & 07777) + ")");
     return true;
 }
 
-bool isOwnedByUs(const QString &path)
+bool TrustedPath::isOwnedByUs(const std::string &path)
 {
     struct stat st{};
-    return ::lstat(QFile::encodeName(path).constData(), &st) == 0 && !S_ISLNK(st.st_mode) && (st.st_uid == ::geteuid() || st.st_uid == 0);
+    return ::lstat(path.c_str(), &st) == 0 && !S_ISLNK(st.st_mode) && (st.st_uid == ::geteuid() || st.st_uid == 0);
 }
 
-bool makePrivateDir(const QString &dir, int posixMode, QString *why)
+bool TrustedPath::makePrivateDir(const std::string &dir, int posixMode, std::string *why)
 {
-    if (!QFileInfo::exists(dir) && !QDir().mkpath(dir)) return fail(why, QStringLiteral("cannot create %1").arg(dir));
+    if (!createDirs(dir)) return fail(why, "cannot create " + dir);
     struct stat st{};
-    if (::lstat(QFile::encodeName(dir).constData(), &st) != 0 || !S_ISDIR(st.st_mode))
-        return fail(why, QStringLiteral("%1 is not a directory").arg(dir));
+    if (::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return fail(why, dir + " is not a directory");
     // only tighten what we own; someone else's directory is refused by the check below
-    if (st.st_uid == ::geteuid() && (st.st_mode & 07777) != mode_t(posixMode) && ::chmod(QFile::encodeName(dir).constData(), mode_t(posixMode)) != 0)
-        return fail(why, QStringLiteral("cannot restrict %1").arg(dir));
-    return isTrustedPath(dir, why);
+    if (st.st_uid == ::geteuid() && (st.st_mode & 07777) != mode_t(posixMode) && ::chmod(dir.c_str(), mode_t(posixMode)) != 0)
+        return fail(why, "cannot restrict " + dir);
+    return isTrusted(dir, why);
 }
 
 #else
@@ -62,32 +80,38 @@ PSID currentUserSid(std::unique_ptr<BYTE[]> &buf)
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return nullptr;
     DWORD len = 0;
     GetTokenInformation(tok, TokenUser, nullptr, 0, &len);
-    buf.reset(new BYTE[len]);
+    buf = std::make_unique<BYTE[]>(len);
     const BOOL ok = GetTokenInformation(tok, TokenUser, buf.get(), len, &len);
     CloseHandle(tok);
     return ok ? reinterpret_cast<TOKEN_USER *>(buf.get())->User.Sid : nullptr;
 }
 
 bool wellKnown(PSID sid, WELL_KNOWN_SID_TYPE t) { return IsWellKnownSid(sid, t) != FALSE; }
-}
 
-bool isTrustedPath(const QString &path, QString *why)
+std::wstring wide(const std::string &path) { return native(path).make_preferred().wstring(); }
+
+bool trustedOwner(PSID owner)
 {
-    const std::wstring p = QDir::toNativeSeparators(path).toStdWString();
+    std::unique_ptr<BYTE[]> ub;
+    const PSID me = currentUserSid(ub);
+    return wellKnown(owner, WinLocalSystemSid) || wellKnown(owner, WinBuiltinAdministratorsSid) || (me && EqualSid(owner, me));
+}
+} // namespace
+
+bool TrustedPath::isTrusted(const std::string &path, std::string *why)
+{
+    const std::wstring p = wide(path);
     const DWORD attrs = GetFileAttributesW(p.c_str());
-    if (attrs == INVALID_FILE_ATTRIBUTES) return fail(why, QStringLiteral("%1 does not exist").arg(path));
-    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return fail(why, QStringLiteral("%1 is a link or reparse point").arg(path));
+    if (attrs == INVALID_FILE_ATTRIBUTES) return fail(why, path + " does not exist");
+    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return fail(why, path + " is a link or reparse point");
     PSID owner = nullptr;
     PACL dacl = nullptr;
     LocalFreer sd;
     if (GetNamedSecurityInfoW(p.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr, &dacl, nullptr,
                               reinterpret_cast<PSECURITY_DESCRIPTOR *>(&sd.p)) != ERROR_SUCCESS)
-        return fail(why, QStringLiteral("cannot read the security of %1").arg(path));
-    std::unique_ptr<BYTE[]> ub;
-    const PSID me = currentUserSid(ub);
-    if (!(wellKnown(owner, WinLocalSystemSid) || wellKnown(owner, WinBuiltinAdministratorsSid) || (me && EqualSid(owner, me))))
-        return fail(why, QStringLiteral("%1 is not owned by this user, SYSTEM or Administrators").arg(path));
-    if (!dacl) return fail(why, QStringLiteral("%1 has no access control list (everyone may write it)").arg(path));
+        return fail(why, "cannot read the security of " + path);
+    if (!trustedOwner(owner)) return fail(why, path + " is not owned by this user, SYSTEM or Administrators");
+    if (!dacl) return fail(why, path + " has no access control list (everyone may write it)");
     const DWORD writeish = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES | FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE | GENERIC_ALL;
     for (DWORD i = 0; i < dacl->AceCount; ++i) {
         ACE_HEADER *h = nullptr;
@@ -97,14 +121,14 @@ bool isTrustedPath(const QString &path, QString *why)
         const PSID sid = reinterpret_cast<PSID>(&ace->SidStart);
         const bool broad = wellKnown(sid, WinWorldSid) || wellKnown(sid, WinAuthenticatedUserSid) || wellKnown(sid, WinBuiltinUsersSid)
                            || wellKnown(sid, WinInteractiveSid) || wellKnown(sid, WinCreatorOwnerSid);
-        if (broad && (ace->Mask & writeish)) return fail(why, QStringLiteral("%1 can be written by ordinary users").arg(path));
+        if (broad && (ace->Mask & writeish)) return fail(why, path + " can be written by ordinary users");
     }
     return true;
 }
 
-bool isOwnedByUs(const QString &path)
+bool TrustedPath::isOwnedByUs(const std::string &path)
 {
-    const std::wstring p = QDir::toNativeSeparators(path).toStdWString();
+    const std::wstring p = wide(path);
     const DWORD attrs = GetFileAttributesW(p.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
     PSID owner = nullptr;
@@ -112,21 +136,19 @@ bool isOwnedByUs(const QString &path)
     if (GetNamedSecurityInfoW(p.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr,
                               reinterpret_cast<PSECURITY_DESCRIPTOR *>(&sd.p)) != ERROR_SUCCESS)
         return false;
-    std::unique_ptr<BYTE[]> ub;
-    const PSID me = currentUserSid(ub);
-    return wellKnown(owner, WinLocalSystemSid) || wellKnown(owner, WinBuiltinAdministratorsSid) || (me && EqualSid(owner, me));
+    return trustedOwner(owner);
 }
 
-bool makePrivateDir(const QString &dir, int, QString *why)
+bool TrustedPath::makePrivateDir(const std::string &dir, int, std::string *why)
 {
-    if (!QFileInfo::exists(dir) && !QDir().mkpath(dir)) return fail(why, QStringLiteral("cannot create %1").arg(dir));
+    if (!createDirs(dir)) return fail(why, "cannot create " + dir);
     // SYSTEM, Administrators and the current user: full control, inherited; nothing inherited from the parent.
     std::unique_ptr<BYTE[]> ub;
     const PSID me = currentUserSid(ub);
     BYTE sysBuf[SECURITY_MAX_SID_SIZE], admBuf[SECURITY_MAX_SID_SIZE];
     DWORD sysLen = sizeof sysBuf, admLen = sizeof admBuf;
     if (!me || !CreateWellKnownSid(WinLocalSystemSid, nullptr, sysBuf, &sysLen) || !CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admBuf, &admLen))
-        return fail(why, QStringLiteral("cannot build the access list for %1").arg(dir));
+        return fail(why, "cannot build the access list for " + dir);
     EXPLICIT_ACCESSW ea[3]{};
     const PSID sids[3] = {sysBuf, admBuf, me};
     for (int i = 0; i < 3; ++i) {
@@ -137,14 +159,14 @@ bool makePrivateDir(const QString &dir, int, QString *why)
         ea[i].Trustee.ptstrName = reinterpret_cast<LPWSTR>(sids[i]);
     }
     PACL acl = nullptr;
-    if (SetEntriesInAclW(3, ea, nullptr, &acl) != ERROR_SUCCESS) return fail(why, QStringLiteral("cannot build the access list for %1").arg(dir));
+    if (SetEntriesInAclW(3, ea, nullptr, &acl) != ERROR_SUCCESS) return fail(why, "cannot build the access list for " + dir);
     LocalFreer aclFree{acl};
-    std::wstring p = QDir::toNativeSeparators(dir).toStdWString();
+    std::wstring p = wide(dir);
     if (SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl, nullptr) != ERROR_SUCCESS)
-        return fail(why, QStringLiteral("cannot restrict %1").arg(dir));
-    return isTrustedPath(dir, why);
+        return fail(why, "cannot restrict " + dir);
+    return isTrusted(dir, why);
 }
 
 #endif
 
-} // namespace updraft
+} // namespace updraft::base
