@@ -29,6 +29,11 @@ constexpr int kBinaryIters = 400;
 const QByteArray kManifest = R"({"product":"acme","version":"1.2.3","released":"2026-12-01T10:00:00Z","min_agent":"0.1.0",
  "upgrade_from":">=1.0.0 <2.0.0","downgrade_allowed":true,"notes_md":"hello",
  "artifacts":[{"platform":"linux-x64","asset":"a.upkg","size":10,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]})";
+const QByteArray kExternalManifest = R"({"product":"qt","version":"6.11.0","artifacts":[
+ {"platform":"windows-x64","url":"https://download.qt.io/qt-online-installer.exe","size":4096,"sha256":"1111111111111111111111111111111111111111111111111111111111111111",
+  "installer":{"type":"qtifw","args":["--accept-licenses","--root","{root}"],"success_codes":[0],"reboot_codes":[3010],"timeout_min":120,"root":"C:/Qt",
+  "signer":{"subject":"The Qt Company Ltd."},"license":{"name":"LGPL","text_url":"https://qt.io/l","sha256":"2222222222222222222222222222222222222222222222222222222222222222"}}},
+ {"platform":"macos-arm64","asset":"a.pkg","size":10,"sha256":"3333333333333333333333333333333333333333333333333333333333333333","installer":{"type":"pkg"}}]})";
 const QByteArray kPolicy = R"({"serial":3,"format":2,"products":{"acme":{"channels":{"stable":{"version":"1.2.3","rollout_pct":50,"previous":"1.2.0",
  "install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"1.3.0"}},
  "recalled":["1.1.0"],"pins":{"machine:m1":"1.0.0"},"platform_overrides":{"linux-x64":{"stable":"1.2.2"}},

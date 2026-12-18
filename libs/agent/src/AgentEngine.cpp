@@ -892,6 +892,7 @@ void AgentEngine::phaseResolve(Job &j)
                         log(QStringLiteral("info"), j.spec.product, QStringLiteral("going back from %1 to %2: allowed as an undo of a recent update").arg(j.from, j.spec.version));
                     }
                 }
+                if (art->external()) { failJob(QStringLiteral("verify"), QStringLiteral("this agent cannot run vendor installers yet")); return; }
                 if (!j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(art->asset)); return; }
                 j.manifest = *m;
                 j.artifact = *art;

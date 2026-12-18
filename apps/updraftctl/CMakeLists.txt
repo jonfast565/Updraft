@@ -1,4 +1,4 @@
-add_executable(updraftctl main.cpp Publish.cpp Publish.h Fleet.cpp Fleet.h NativePackaging.cpp NativePackaging.h)
+add_executable(updraftctl main.cpp Publish.cpp Publish.h External.cpp External.h Fleet.cpp Fleet.h NativePackaging.cpp NativePackaging.h)
 if(APPLE)
   target_sources(updraftctl PRIVATE MacPackaging.cpp MacPackaging.h)
   target_compile_definitions(updraftctl PRIVATE UPDRAFT_MAC_PACKAGING)

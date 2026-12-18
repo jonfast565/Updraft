@@ -65,9 +65,10 @@ private slots:
             QString why;
             if (Manifest::fromJson(mutate(rng, kManifest), &why)) ++manifestAccepted; else QVERIFY(!why.isEmpty());
             if (Policy::fromJson(mutate(rng, kPolicy), &why)) ++policyAccepted; else QVERIFY(!why.isEmpty());
+            if (!Manifest::fromJson(mutate(rng, kExternalManifest), &why)) QVERIFY(!why.isEmpty());   // vendor-installer artifacts, same rules
         }
         QVERIFY(manifestAccepted < kTextIters && policyAccepted < kTextIters);   // the mutator does break things
-        QVERIFY(Manifest::fromJson(kManifest) && Policy::fromJson(kPolicy));     // ...and the seeds are valid
+        QVERIFY(Manifest::fromJson(kManifest) && Policy::fromJson(kPolicy) && Manifest::fromJson(kExternalManifest));     // ...and the seeds are valid
         // pathological shapes
         for (const QByteArray &b : {QByteArray(), QByteArray("null"), QByteArray("[]"), QByteArray("{}"), QByteArray(200000, '['), QByteArray("{\"serial\":1e999,\"products\":{}}")}) {
             Manifest::fromJson(b);

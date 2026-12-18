@@ -2,6 +2,7 @@
 #include "updraft/github/ReleaseSource.h"
 #include "Publish.h"
 #include "Fleet.h"
+#include "External.h"
 
 #include <QJsonArray>
 
@@ -116,18 +117,29 @@ int cmdRelease(const QStringList &args)
                   {"no-downgrade", "The default; accepted for older scripts"},
                   {"no-undo", "Machines that update to this version may not go back to the one they had before without that version's --allow-downgrade (use when it changes data one way)"}, {"requires-reboot", "Mark artifacts as requiring a reboot"},
                   {"released", "ISO-8601 release time (for reproducible output)", "time"},
+                  {"product", "Product name (needed when the release has only vendor installers)", "name"}, {"version", "Version (same)", "x.y.z"},
+                  {"external", "SPEC.json from `updraftctl external add`: publish a vendor installer (repeatable)", "file"},
                   {"delta", "FROMVERSION=FILE.udelta: upgrade shortcut from an older version (repeatable)", "spec"},
                   {"out-dir", "Instead of uploading, write manifest.json(+.sig) here", "dir"},
                   {"to", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket)", "target"}});
     p.addPositionalArgument("create", "");
     p.addPositionalArgument("packages", ".upkg files, one per platform", "PKG...");
-    if (!parse(p, args, 2, 64)) return kUsage;
+    if (!parse(p, args, 1, 64)) return kUsage;
     const auto key = loadSecretKey(p);
     if (!key) return kUsage;
     const QStringList pos = p.positionalArguments().mid(1);
+    if (pos.isEmpty() && !p.isSet("external")) { err() << "error: give at least one package or --external SPEC.json\n"; return kUsage; }
 
     publish::ManifestInput in;
     in.packages = pos;
+    in.product = p.value("product");
+    in.version = p.value("version");
+    QString externalWhy;
+    const auto externals = loadExternals(p.values("external"), &externalWhy);
+    if (!externals) { err() << "error: " << externalWhy << "\n"; return kFail; }
+    in.externals = *externals;
+    QStringList hostedExternals;   // installer files that travel with the release
+    for (const auto &e : in.externals) if (!e.file.isEmpty()) hostedExternals << e.file;
     in.notesMarkdown = p.isSet("notes-file") ? QString::fromUtf8(readFile(p.value("notes-file"))) : QString();
     in.minAgent = p.value("min-agent");
     in.upgradeFrom = p.value("upgrade-from");
@@ -157,7 +169,7 @@ int cmdRelease(const QStringList &args)
         const QString root = to.mid(4);
         // Packages and deltas first, the manifest last: an agent never sees a release before its files are there.
         QMap<QString, QString> files;
-        for (const QString &path : pos) files.insert(QFileInfo(path).fileName(), path);
+        for (const QString &path : pos + hostedExternals) files.insert(QFileInfo(path).fileName(), path);
         for (const auto &d : in.deltas) files.insert(QFileInfo(d.second).fileName(), d.second);
         QString why;
         if (!static_layout::writeRelease(root, built->product, tag, files, &why)) { err() << "error: " << why << "\n"; return kFail; }
@@ -181,7 +193,7 @@ int cmdRelease(const QStringList &args)
     const auto rel = pub.createReleaseSync(repo, tag, p.value("title"), in.notesMarkdown, p.isSet("prerelease"));
     if (!rel) { err() << "error: " << rel.error().message << "\n"; return kFail; }
     // Packages first; the manifest goes last, so a release is never "visible" to agents before its artifacts exist.
-    QStringList uploads = pos;
+    QStringList uploads = pos + hostedExternals;
     for (const auto &d : in.deltas) uploads << d.second;
     for (const QString &path : uploads) {
         bool ok = false;

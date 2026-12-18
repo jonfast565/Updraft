@@ -1,5 +1,6 @@
 #include "updraft/model/Manifest.h"
 
+#include <QJsonDocument>
 #include <QtTest>
 
 using namespace updraft;
@@ -19,10 +20,18 @@ static QString artifact(const QString &platform, const QString &asset = {}, cons
         .arg(platform, asset.isEmpty() ? "acme-" + platform + ".upkg" : asset).arg(size).arg(sha);
 }
 
+// Test JSON is written with single quotes so it reads cleanly inside C++ strings.
+static QString q(const char *text) { return QString::fromLatin1(text).replace(u'\'', u'"'); }
+
 static QByteArray minimalManifest()
 {
     return QByteArray("{\"product\":\"a\",\"version\":\"1.0.0\",\"artifacts\":[{\"platform\":\"macos-arm64\",\"asset\":\"a.upkg\",\"size\":1,\"sha256\":\"")
            + kSha + "\"}]}";
+}
+
+static QByteArray external(const QString &artifactFields, const QString &installer)
+{
+    return manifestJson(q("{'platform':'windows-x64',%1,'size':900,'sha256':'%2','installer':%3}").arg(artifactFields, kSha, installer));
 }
 
 class TstManifest : public QObject {
@@ -43,6 +52,73 @@ private slots:
         QCOMPARE(m->artifacts.size(), 2);
         QVERIFY(m->artifactFor("macos-arm64"));
         QVERIFY(!m->artifactFor("linux-x64"));
+    }
+
+    // ---- vendor installers ----
+    void vendorInstallersAreHostedOrPinned()
+    {
+        QString err;
+        const auto hosted = Manifest::fromJson(external(q("'asset':'qt-setup.exe'"), q("{'type':'inno'}")), &err);
+        QVERIFY2(hosted, qPrintable(err));
+        QVERIFY(hosted->artifacts[0].external());
+        QCOMPARE(hosted->artifacts[0].installer->type, InstallerSpec::Type::Inno);
+        QCOMPARE(hosted->artifacts[0].installer->successCodes, QList<int>{0});
+        QCOMPARE(hosted->artifacts[0].installer->timeoutMinutes, 60);
+
+        const auto pinned = Manifest::fromJson(external(q("'url':'https://download.qt.io/official_releases/online_installers/qt-online-installer.exe'"), q("{'type':'qtifw','args':['--accept-licenses','--root','{root}'],'root':'C:/Qt'}")), &err);
+        QVERIFY2(pinned, qPrintable(err));
+        QVERIFY(pinned->artifacts[0].asset.isEmpty());
+        QCOMPARE(pinned->artifacts[0].installer->args, (QStringList{"--accept-licenses", "--root", "{root}"}));
+
+        const auto msi = Manifest::fromJson(external(q("'asset':'a.msi'"), q("{'type':'msi'}")), &err);
+        QCOMPARE(msi->artifacts[0].installer->rebootCodes, (QList<int>{3010, 1641}));   // msiexec's own restart codes
+    }
+
+    void vendorInstallerDescriptionsAreStrict()
+    {
+        const QList<QPair<QString, QString>> bad = {
+            {q("'asset':'a.exe'"), q("{'type':'wizard'}")},                                                       // unknown type
+            {q("'asset':'a.exe'"), q("{'type':'nsis','args':'/S'}")},                                          // a shell string, not a list
+            {q("'asset':'a.exe'"), q("{'type':'nsis','args':['/S',3]}")},                                      // non-string argument
+            {q("'asset':'a.exe'"), q("{'type':'nsis','args':['{evil}']}")},                                    // unknown placeholder
+            {q("'asset':'a.msi'"), q("{'type':'msi','args':['/qn']}")},                                        // msi needs {file}
+            {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[]}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[0],'reboot_codes':[0]}")},               // both success and reboot
+            {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[-1]}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','timeout_min':0}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','timeout_min':100000}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','root':'../etc'}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','signer':{}}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','license':{'name':''}}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','license':{'name':'GPL','text_url':'http://x.org/l'}}")},  // plain http
+            {q("'url':'http://vendor.example/a.exe'"), q("{'type':'nsis'}")},                                  // plain http
+            {q("'url':'https://user:pw@vendor.example/a.exe'"), q("{'type':'nsis'}")},                         // credentials in the address
+            {q("'url':'https://vendor.example/a.exe#frag'"), q("{'type':'nsis'}")},
+            {q("'url':'file:///etc/passwd'"), q("{'type':'nsis'}")},
+            {q("'asset':'a.exe','url':'https://vendor.example/a.exe'"), q("{'type':'nsis'}")},                // both
+            {q("'asset':''"), q("{'type':'nsis'}")},                                                             // neither
+        };
+        for (const auto &[fields, installer] : bad) {
+            QString err;
+            QVERIFY2(!Manifest::fromJson(external(fields, installer), &err), qPrintable(fields + " " + installer));
+            QVERIFY(!err.isEmpty());
+        }
+        // a package may not name a url, and a vendor installer has no deltas
+        QVERIFY(!Manifest::fromJson(manifestJson(q("{'platform':'x','asset':'a.upkg','url':'https://v.example/a','size':1,'sha256':'") + QString(kSha) + q("'}"))));
+        QVERIFY(!Manifest::fromJson(external(q("'asset':'a.exe','delta_from':[{'version':'1.0.0','asset':'d','size':1,'sha256':'") + QString(kSha) + q("'}]"), q("{'type':'nsis'}"))));
+    }
+
+    void installerSpecRoundTrips()
+    {
+        QString err;
+        const auto spec = InstallerSpec::fromJson(QJsonDocument::fromJson(q("{'type':'qtifw','args':['--root','{root}'],'success_codes':[0,1],'reboot_codes':[3010],'timeout_min':240,"
+            "            'root':'/opt/Qt','signer':{'subject':'The Qt Company Ltd.','team_id':'X1'},'license':{'name':'LGPL-3.0','text_url':'https://www.gnu.org/licenses/lgpl-3.0.txt'}}").toUtf8()).object(), &err);
+        QVERIFY2(spec, qPrintable(err));
+        const auto again = InstallerSpec::fromJson(spec->toJson(), &err);
+        QVERIFY2(again, qPrintable(err));
+        QCOMPARE(again->toJson(), spec->toJson());
+        QCOMPARE(again->signer->teamId, QString("X1"));
+        QCOMPARE(again->license->name, QString("LGPL-3.0"));
     }
 
     void downgradesAreOptIn()

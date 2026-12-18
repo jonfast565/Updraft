@@ -3,6 +3,7 @@
 #include "updraft/core/Version.h"
 
 #include <QDateTime>
+#include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <optional>
@@ -17,9 +18,38 @@ struct UPDRAFT_MODEL_EXPORT DeltaRef {
     QString sha256;        // of the .udelta asset
 };
 
+// How to run a vendor installer that is not an Updraft package (an MSI, a setup .exe, a .pkg, a Qt Installer Framework
+// binary...). It lives in the signed manifest, so the publisher decides the command line; the agent never builds one from
+// anything it downloads. `args` is an argv list, never a shell string.
+struct UPDRAFT_MODEL_EXPORT InstallerSpec {
+    enum class Type { Msi, Nsis, Inno, Pkg, Qtifw, Custom };
+    struct Signer { QString subject; QString teamId; };   // vendor identity the file must carry (either may be empty, not both)
+    struct License { QString name; QString textUrl; QString sha256; };
+
+    static constexpr int kMaxArgs = 64, kMaxArgLength = 512, kMaxTimeoutMinutes = 720;
+
+    Type type = Type::Custom;
+    QStringList args;                  // replaces the type's default arguments when not empty; {file} and {root} are filled in
+    QList<int> successCodes{0};
+    QList<int> rebootCodes;            // exit codes that mean "installed, restart needed"
+    int timeoutMinutes = 60;
+    QString root;                      // where {root} points (an install location for installers that take one)
+    std::optional<Signer> signer;
+    std::optional<License> license;
+
+    static QString typeName(Type t);
+    static std::optional<Type> typeFromName(const QString &name);
+    // Strict: any unknown type, non-string argument, unknown placeholder or out-of-range number rejects the whole object.
+    static std::optional<InstallerSpec> fromJson(const QJsonObject &o, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
 struct UPDRAFT_MODEL_EXPORT Artifact {
     QString platform;      // "windows-x64", "macos-arm64", ...
-    QString asset;         // GitHub release asset file name
+    QString asset;         // GitHub release asset file name (empty when `url` is used)
+    QString url;           // pinned vendor download (https), only for `installer` artifacts
+    std::optional<InstallerSpec> installer;   // set = a vendor installer, not an Updraft package
+    bool external() const { return installer.has_value(); }
     qint64 size = 0;
     QString sha256;        // lower-case hex
     bool requiresReboot = false;

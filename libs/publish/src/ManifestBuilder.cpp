@@ -6,6 +6,7 @@
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -19,8 +20,10 @@ namespace updraft::publish {
 
 Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &secretKey)
 {
-    if (in.packages.isEmpty()) return Error{Error::Kind::Parse, QStringLiteral("no packages given")};
+    if (in.packages.isEmpty() && in.externals.isEmpty()) return Error{Error::Kind::Parse, QStringLiteral("no packages given")};
     BuiltManifest out;
+    out.product = in.product;
+    out.version = in.version;
     QJsonArray artifacts;
     QSet<QString> platforms, assets;
     for (const QString &path : in.packages) {
@@ -44,6 +47,30 @@ Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &s
         if (in.requiresReboot) a["requires_reboot"] = true;
         artifacts.append(a);
         out.assetNames << name;
+    }
+    for (const ExternalInput &e : in.externals) {
+        if (out.product.isEmpty() || !Version::parse(out.version)) return Error{Error::Kind::Parse, QStringLiteral("a release of vendor installers needs --product and a valid --version")};
+        if (e.platform.isEmpty() || platforms.contains(e.platform)) return Error{Error::Kind::Parse, QStringLiteral("two artifacts target '%1'").arg(e.platform)};
+        platforms.insert(e.platform);
+        QJsonObject a{{"platform", e.platform}, {"installer", e.installer.toJson()}};
+        if (!e.file.isEmpty() == !e.url.isEmpty()) return Error{Error::Kind::Parse, QStringLiteral("%1: give a file or a url, not both or neither").arg(e.platform)};
+        if (!e.file.isEmpty()) {
+            QFile f(e.file);
+            QCryptographicHash h(QCryptographicHash::Sha256);
+            if (!f.open(QIODevice::ReadOnly) || !h.addData(&f)) return Error{Error::Kind::Io, QStringLiteral("cannot read %1").arg(e.file)};
+            const QString name = QFileInfo(e.file).fileName();
+            if (assets.contains(name)) return Error{Error::Kind::Parse, QStringLiteral("duplicate file name %1").arg(name)};
+            assets.insert(name);
+            a["asset"] = name;
+            a["size"] = double(f.size());
+            a["sha256"] = QString::fromLatin1(h.result().toHex());
+            out.assetNames << name;
+        } else {
+            a["url"] = e.url;
+            a["size"] = double(e.size);
+            a["sha256"] = e.sha256.toLower();
+        }
+        artifacts.append(a);
     }
     for (const auto &[fromVersion, deltaPath] : in.deltas) {
         if (!Version::parse(fromVersion)) return Error{Error::Kind::Parse, QStringLiteral("delta: '%1' is not a version").arg(fromVersion)};

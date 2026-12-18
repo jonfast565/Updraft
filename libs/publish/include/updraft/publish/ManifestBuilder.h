@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/core/Result.h"
+#include "updraft/model/Manifest.h"
 #include "updraft/publish/Export.h"
 
 #include <QByteArray>
@@ -10,7 +11,20 @@
 
 namespace updraft::publish {
 
+// A vendor installer published next to (or instead of) Updraft packages: a local file that is hashed here and uploaded with
+// the release, or a pinned https `url` whose `sha256` and `size` the publisher has already measured.
+struct UPDRAFT_PUBLISH_EXPORT ExternalInput {
+    QString platform;
+    QString file;
+    QString url;
+    QString sha256;
+    qint64 size = 0;
+    InstallerSpec installer;
+};
+
 struct UPDRAFT_PUBLISH_EXPORT ManifestInput {
+    QString product, version;          // needed when there are no packages to read them from; must agree with them otherwise
+    QList<ExternalInput> externals;
     QStringList packages;              // .upkg files, one per platform; product+version must agree
     QString notesMarkdown;
     QString minAgent;                  // optional semver

@@ -1,5 +1,6 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
+#include "External.h"
 #include "Publish.h"
 #include "Fleet.h"
 #ifdef UPDRAFT_MAC_PACKAGING
@@ -58,6 +59,7 @@ void usage()
              "  package   SCRIPT -o OUT.upkg --payload DIR [-p PLATFORM] [--uninstall SCRIPT] [-D ...] [--level N]\n"
              "  keygen    --out PREFIX                                                                   new Ed25519 signing keypair\n"
              "  delta     OLD.upkg NEW.upkg -o X.udelta                                                  binary delta between two packages (attach with release --delta)\n"
+             "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
              "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"
              "  policy    show|promote|rollout|recall|unrecall|pin|unpin|override ...                    edit + sign channels.json\n"
              "  verify    FILE --pubkey K                                                                check a signed manifest/policy\n"
@@ -695,6 +697,7 @@ int main(int argc, char **argv)
     if (cmd == "delta") return cmdDelta(rest);
     if (cmd == "sign-package") return cmdSignPackage(rest);
     if (cmd == "release") return cmdRelease(rest);
+    if (cmd == "external") return cmdExternal(rest);
     if (cmd == "policy") return cmdPolicy(rest);
     if (cmd == "verify") return cmdVerify(rest);
     if (cmd == "run") return cmdRun(rest);

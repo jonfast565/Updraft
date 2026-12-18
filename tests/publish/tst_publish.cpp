@@ -7,8 +7,10 @@
 #include "updraft/publish/PolicyEditor.h"
 
 #include <QEventLoop>
+#include <QFile>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace updraft;
@@ -43,6 +45,62 @@ Policy parsePolicy(const QByteArray &json)
 class TstPublish : public QObject {
     Q_OBJECT
 private slots:
+    void vendorInstallersAreDescribedHashedAndSigned()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const crypto::KeyPair kp = crypto::generateKeyPair();
+        QFile key(dir.filePath("k.key"));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        key.write(crypto::toBase64(kp.secretKey).toUtf8());
+        key.close();
+        const QByteArray bytes = "#!/bin/sh\nexit 0\n";
+        QFile inst(dir.filePath("setup-linux.run"));
+        QVERIFY(inst.open(QIODevice::WriteOnly));
+        inst.write(bytes);
+        inst.close();
+        const QProcessEnvironment env;
+
+        auto r = runCtl({"external", "add", dir.filePath("setup-linux.run"), "--platform", "linux-x64", "--type", "custom", "--arg", "--quiet", "--timeout-min", "30", "-o", dir.filePath("a.json")}, env);
+        QVERIFY2(r.code == 0, qPrintable(r.err));
+        r = runCtl({"external", "add", "--url", "https://download.example.org/qt-online-installer.exe", "--platform", "windows-x64", "--type", "qtifw",
+                    "--sha256", QString(64, 'a'), "--size", "4096", "--license-name", "LGPL-3.0", "--license-url", "https://www.gnu.org/licenses/lgpl-3.0.txt", "-o", dir.filePath("b.json")}, env);
+        QVERIFY2(r.code == 0, qPrintable(r.err));
+        QVERIFY(runCtl({"external", "add", dir.filePath("setup-linux.run"), "--platform", "linux-x64", "-o", dir.filePath("c.json")}, env).code != 0);   // cannot tell the type: asks for --type
+        QVERIFY(runCtl({"external", "add", "--url", "http://plain.example/x.exe", "--platform", "windows-x64", "--type", "nsis", "--sha256", QString(64, 'b'), "--size", "1", "-o", dir.filePath("d.json")}, env).code == 0);   // the spec itself is fine...
+
+        r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--product", "vendor-tool", "--version", "2.0.0", "--external", dir.filePath("a.json"), "--external", dir.filePath("b.json"),
+                    "--out-dir", dir.filePath("out"), "--released", "2026-12-18T00:00:00Z"}, env);
+        QVERIFY2(r.code == 0, qPrintable(r.err));
+        QFile mf(dir.filePath("out/manifest.json"));
+        QVERIFY(mf.open(QIODevice::ReadOnly));
+        const QByteArray json = mf.readAll();
+        QString why;
+        const auto m = Manifest::fromJson(json, &why);
+        QVERIFY2(m, qPrintable(why));
+        QCOMPARE(m->product, QString("vendor-tool"));
+        const Artifact *hosted = m->artifactFor("linux-x64"), *pinned = m->artifactFor("windows-x64");
+        QVERIFY(hosted && pinned);
+        QCOMPARE(hosted->asset, QString("setup-linux.run"));
+        QCOMPARE(hosted->sha256, crypto::sha256Hex(bytes));
+        QCOMPARE(hosted->size, qint64(bytes.size()));
+        QCOMPARE(hosted->installer->args, QStringList{"--quiet"});
+        QCOMPARE(hosted->installer->timeoutMinutes, 30);
+        QCOMPARE(pinned->url, QString("https://download.example.org/qt-online-installer.exe"));
+        QCOMPARE(pinned->installer->license->name, QString("LGPL-3.0"));
+        QFile sig(dir.filePath("out/manifest.json.sig"));
+        QVERIFY(sig.open(QIODevice::ReadOnly));
+        QVERIFY2(verifySignedDocument(json, sig.readAll(), crypto::toBase64(kp.publicKey).toUtf8()).isEmpty(), "the manifest must be signed");
+
+        // a plain-http address is refused where the manifest is built, so it can never be published
+        r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--product", "vendor-tool", "--version", "2.0.0", "--external", dir.filePath("d.json"), "--out-dir", dir.filePath("out2")}, env);
+        QVERIFY(r.code != 0);
+        QVERIFY2(r.err.contains("rejected by agents"), qPrintable(r.err));
+        // no product/version for an installer-only release
+        r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--external", dir.filePath("a.json"), "--out-dir", dir.filePath("out3")}, env);
+        QVERIFY(r.code != 0);
+    }
+
     void promoteRolloutRecallSemantics()
     {
         const crypto::KeyPair kp = crypto::generateKeyPair();
