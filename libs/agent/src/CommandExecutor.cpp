@@ -22,6 +22,7 @@ CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command &c)
     // A manual install never waits for the window; unless the operator said to override it, a held machine refuses instead.
     if (!c.overrideWindow && !m_engine.deferralReason().isEmpty()) return {QStringLiteral("refused"), QStringLiteral("held")};
     QString err;
+    if (!c.acceptLicense.isEmpty()) m_engine.acceptLicense(c.product, c.acceptLicense);
     if (!m_engine.install(c.product, c.version, &err)) return {QStringLiteral("failed"), QStringLiteral("install")};
     return applied();
 }

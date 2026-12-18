@@ -139,6 +139,24 @@ private slots:
         QCOMPARE(back->expires, c.expires);
     }
 
+    void aSignedCommandCarriesTheAcceptedLicence()
+    {
+        Command c = install();
+        c.acceptLicense = "LGPL-3.0";
+        const auto back = CommandCodec::decode(CommandCodec::encode(c));
+        QVERIFY(back);
+        QCOMPARE(back->acceptLicense, QString("LGPL-3.0"));
+        const auto with = [&](const QJsonValue &v) { QJsonObject o = QJsonDocument::fromJson(CommandCodec::encode(install())).object(); o["accept_license"] = v; return QJsonDocument(o).toJson(); };
+        QVERIFY(!CommandCodec::decode(with(QString(121, 'x'))));
+        QVERIFY(!CommandCodec::decode(with("two\nlines")));
+        QVERIFY(!CommandCodec::decode(with(5)));
+        Command rb = install();
+        rb.action = CommandAction::Rollback;
+        QJsonObject o = QJsonDocument::fromJson(CommandCodec::encode(rb)).object();
+        o["accept_license"] = "x";
+        QVERIFY(!CommandCodec::decode(QJsonDocument(o).toJson()));
+    }
+
     void commandCodecRejectsBadCommands()
     {
         const auto base = [] { return QJsonDocument::fromJson(CommandCodec::encode(install())).object(); };

@@ -272,7 +272,20 @@ private slots:
             QVERIFY(runUntilIdle(e));
             QVERIFY(!QFile::exists(f.root + "/ran"));
         }
+        {   // a signed command that accepts the licence is enough, and only for that licence
+            AgentEngine e(c);
+            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            e.acceptLicense("acme-app", "GPL-2.0");
+            QVERIFY(runUntilIdle(e));
+            QVERIFY(!QFile::exists(f.root + "/ran"));
+            e.acceptLicense("acme-app", "LGPL-3.0");
+            QString ierr;
+            QVERIFY2(e.install("acme-app", "1.0.0", &ierr), qPrintable(ierr));   // what a signed install command does
+            QTRY_VERIFY(QFile::exists(f.root + "/ran"));
+            QFile::remove(f.root + "/ran");
+        }
         c.externalInstallers.licenses = {"LGPL-3.0"};
+        c.stateDir = f.root + "/state2";   // a machine that has not installed it yet
         AgentEngine e(c);
         { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
         QVERIFY(runUntilIdle(e));

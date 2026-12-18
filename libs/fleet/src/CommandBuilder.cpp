@@ -8,7 +8,7 @@
 namespace updraft::fleet {
 
 BuiltCommand CommandBuilder::build(CommandAction action, const QString &product, const QString &version, const CommandTarget &target,
-                                   bool overrideWindow, const QDateTime &now, qint64 lastSerial, int validForMinutes)
+                                   bool overrideWindow, const QDateTime &now, qint64 lastSerial, int validForMinutes, const QString &acceptLicense)
 {
     Command c;
     c.action = action;
@@ -21,6 +21,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, const QString &product,
         if (!v) return {std::nullopt, QStringLiteral("Enter a version such as 2.1.0.")};
         c.version = v->toString();
         c.overrideWindow = overrideWindow;
+        c.acceptLicense = acceptLicense.trimmed();
     }
     if (target.isEmpty()) return {std::nullopt, QStringLiteral("Choose who should receive it.")};
     if (validForMinutes < 1 || validForMinutes > 30 * 24 * 60) return {std::nullopt, QStringLiteral("A command must be valid for between a minute and 30 days.")};

@@ -19,6 +19,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     CommandAction action = CommandAction::CheckNow;
     QString product;                  // Install / Rollback
     QString version;                  // Install: semantic version
+    QString acceptLicense;            // Install: the licence name the publisher accepts on these machines' behalf (vendor installers)
     bool overrideWindow = false;      // Install: ignore the maintenance window (never the health check)
     bool allMachines = false;         // target everybody...
     QStringList machines;             // ...or these machine ids (hex)...

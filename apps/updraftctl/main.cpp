@@ -597,8 +597,9 @@ int cmdAgent(const QStringList &args)
         params = {{"product", pos[1]}, {"when", c.p.isSet("at") ? c.p.value("at") : c.p.isSet("tonight") ? QStringLiteral("window") : QStringLiteral("now")}};
         if (pos.size() > 2) params["version"] = pos[2];
     }
+    else if (sub == "launch" && pos.size() >= 2) { method = "launchInstaller"; params["product"] = pos[1]; if (pos.size() > 2) params["version"] = pos[2]; }
     else if (sub == "skip" && pos.size() >= 2) { method = "skip"; params["product"] = pos[1]; if (pos.size() > 2) params["version"] = pos[2]; }
-    else { err() << "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|approve PRODUCT [VERSION] [--tonight|--at TIME]|skip PRODUCT [VERSION]\n"; return kUsage; }
+    else { err() << "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]\n"; return kUsage; }
 
     QStringList candidates;
     if (c.p.isSet("socket")) candidates << c.p.value("socket");

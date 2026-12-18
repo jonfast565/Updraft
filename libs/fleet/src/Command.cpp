@@ -59,6 +59,12 @@ bool readAction(const QJsonObject &o, Command *c, QString *why)
     c->product = o.value(u"product").toString();
     c->version = o.value(u"version").toString();
     c->overrideWindow = o.value(u"override_window").toBool(false);
+    if (o.contains(u"accept_license")) {
+        c->acceptLicense = o.value(u"accept_license").toString();
+        static const QRegularExpression name(QStringLiteral("^[^\\x00-\\x1f]{1,120}$"));
+        if (!o.value(u"accept_license").isString() || !name.match(c->acceptLicense).hasMatch()) return reject(why, QStringLiteral("accept_license must be one line of at most 120 characters"));
+        if (*a != CommandAction::Install) return reject(why, QStringLiteral("accept_license belongs to install"));
+    }
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !product.match(c->product).hasMatch()) return reject(why, QStringLiteral("install and rollback need a product"));
     if (*a == CommandAction::Install && !Version::parse(c->version)) return reject(why, QStringLiteral("install needs a semantic version"));
@@ -94,6 +100,7 @@ QByteArray CommandCodec::encode(const Command &c)
     if (!c.product.isEmpty()) o["product"] = c.product;
     if (!c.version.isEmpty()) o["version"] = c.version;
     if (c.overrideWindow) o["override_window"] = true;
+    if (!c.acceptLicense.isEmpty()) o["accept_license"] = c.acceptLicense;
     if (c.allMachines) o["all"] = true;
     if (!c.machines.isEmpty()) o["machines"] = QJsonArray::fromStringList(c.machines);
     if (!c.hostGroups.isEmpty()) o["host_groups"] = QJsonArray::fromStringList(c.hostGroups);

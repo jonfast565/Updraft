@@ -37,9 +37,21 @@ Explicit `args` replace the defaults.
 4. A vendor installer is **not journaled and cannot be rolled back or undone** from Updraft; a failure is reported as failed. The cached file is
    deleted after a success (installers are large). It cannot be used for the updater itself.
 
+## Attended installers (Qt's online installer, anything that asks questions)
+`updraftctl external add ... --attended` marks the installer as not silent. The agent downloads and verifies it, then **holds** it ("ready",
+reason `attended`). The per-user agent window shows **Run installer** (CLI: `updraftctl agent launch PRODUCT [VERSION]`), which re-verifies the
+file and starts it in your session with only the manifest's own `args`. A system-scope service refuses: it must never open a window as root.
+Updraft cannot see how a vendor GUI ends, so it **never records the version as installed**; the log says the installer was started.
+Credentials (a Qt Account) are typed by you into the vendor's installer, never put in a manifest.
+
+## Licences from the console
+`updraftctl fleet push install ... --accept-license LGPL-3.0` (and the "Licence you accept" field in the Push wizard) puts the licence name into
+the signed command. Agents with `external_installers.enabled` and the product listed then accept that licence for that product until they
+restart. The publisher is accepting on behalf of the fleet: only do it for licences you may accept.
+
 ## Not covered
-- **Qt's online installer needs a Qt Account sign-in**, which cannot be unattended and whose credentials must never be put in a manifest. An
-  attended mode ("agent verifies, the user runs it") is not built. Use a Qt installer you are allowed to redistribute or pin an offline one;
+- **Qt's online installer needs a Qt Account sign-in**, which cannot be unattended: publish it as attended. Use a Qt installer you are allowed to redistribute or pin an offline one;
   whether Qt publishes one for open-source use, and its redistribution terms, should be checked with Qt before relying on this.
 - The Windows paths (MSI, Authenticode) and Linux are written but not verified on those systems.
-- Licence acceptance is a machine-config setting; a Push-wizard checkbox signed into the command is not built.
+- The console's Software page is built from machine reports, which carry no manifest data, so it does not label vendor installers.
+- Qt's online installer still needs a person: attended mode only gets the verified file in front of them.

@@ -25,7 +25,7 @@ public:
     static bool needsProduct(CommandAction a) { return a == CommandAction::Install || a == CommandAction::Rollback; }
     // `lastSerial`: the highest serial already queued. The new one is above it and never behind the clock.
     static BuiltCommand build(CommandAction action, const QString &product, const QString &version, const CommandTarget &target,
-                              bool overrideWindow, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60);
+                              bool overrideWindow, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60, const QString &acceptLicense = {});
     static qint64 highestSerial(const QJsonArray &commands);   // from GET /admin/commands
 };
 

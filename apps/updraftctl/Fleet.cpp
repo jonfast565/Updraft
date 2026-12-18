@@ -105,7 +105,7 @@ int cmdPush(const QCommandLineParser &p)
     if (!existing) { err() << "error: " << why << "\n"; return kFail; }
     const int minutes = p.isSet("valid-for") ? p.value("valid-for").toInt() : 24 * 60;
     const auto built = CommandBuilder::build(*action, p.value("product"), p.value("version"), target, p.isSet("override-window"), QDateTime::currentDateTimeUtc(),
-                                             CommandBuilder::highestSerial(existing->value(u"commands").toArray()), minutes);
+                                             CommandBuilder::highestSerial(existing->value(u"commands").toArray()), minutes, p.value("accept-license"));
     if (!built.command) { err() << "error: " << built.error << "\n"; return kUsage; }
     const QByteArray envelope = CommandSigner::sign(*built.command, key.key);
     if (envelope.isEmpty()) { err() << "error: could not sign the command with that key\n"; return kFail; }
@@ -198,7 +198,7 @@ int cmdFleet(const QStringList &args)
                   {"action", "push: install, rollback, check-now, pause or resume", "name"}, {"version", "push install: version to install", "x.y.z"},
                   {"all", "push: every machine"}, {"group", "push: machines in this host group (repeatable)", "group"}, {"machine", "push: this machine id (repeatable)", "id"},
                   {"key", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", "file"}, {"valid-for", "push: minutes the command stays valid (default 1440)", "minutes"},
-                  {"override-window", "push install: ignore the maintenance window"}, {"dry-run", "push: print the signed command instead of sending it"}});
+                  {"override-window", "push install: ignore the maintenance window"}, {"accept-license", "push install: the licence of a vendor installer you accept for these machines", "name"}, {"dry-run", "push: print the signed command instead of sending it"}});
     p.addPositionalArgument("status", "status|machines|compliance|push");
     if (!p.parse(args)) { err() << "error: " << p.errorText() << "\n"; return kUsage; }
     const QStringList verbs{"status", "machines", "compliance", "push"};
@@ -207,7 +207,7 @@ int cmdFleet(const QStringList &args)
                  "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
                  "       updraftctl fleet rules check FILE [--json] | reference      (the rule language; no server needed)\n"
                  "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
-                 "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--dry-run]\n";
+                 "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n";
         return kUsage;
     }
     const QString verb = p.positionalArguments().first();

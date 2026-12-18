@@ -391,7 +391,12 @@ MainWindow::MainWindow(client::AgentClient *agent, QWidget *parent) : QMainWindo
         const QJsonObject p = pendingRelease(&product);
         if (!product.isEmpty()) m_agent->approve(product, p.value(u"version").toString(), when);
     };
-    connect(m_installNow, &QPushButton::clicked, this, [approve] { approve(QStringLiteral("now")); });
+    connect(m_installNow, &QPushButton::clicked, this, [this, approve] {
+        QString product;
+        const QJsonObject p = pendingRelease(&product);
+        if (!product.isEmpty() && p.value(u"reason").toString() == u"attended") m_agent->launchInstaller(product, p.value(u"version").toString());
+        else approve(QStringLiteral("now"));
+    });
     connect(m_tonight, &QPushButton::clicked, this, [approve] { approve(QStringLiteral("window")); });
     connect(m_installAt, &QPushButton::clicked, this, [this] {
         QString product;
@@ -753,8 +758,16 @@ void MainWindow::refreshWhatsNew()
     }
     const bool window = m_agent->status().value(u"maintenanceWindow").toBool();
     const bool asks = p.value(u"reason").toString() == u"approval";
-    m_installNow->setEnabled(!approved || movable);
-    m_tonight->setVisible(window && asks);
+    const bool attended = p.value(u"reason").toString() == u"attended";
+    if (attended) {   // a vendor installer with its own window: verified, then started by the user
+        m_whatsNewTitle->setText(tr("%1 %2 needs you to run its installer").arg(product, version));
+        m_whatsNewInfo->setText(p.contains(u"launchedAt") ? tr("The installer was started. Updraft cannot see how it ends.")
+                                                           : tr("Downloaded and verified. The vendor's installer asks its own questions, so it runs only when you start it."));
+    }
+    m_installNow->setText(attended ? tr("Run installer") : tr("Install now"));
+    m_installNow->setEnabled(attended || !approved || movable);
+    m_installAt->setVisible(!attended);
+    m_tonight->setVisible(window && asks && !attended);
     m_tonight->setEnabled(!approved);
     m_installAt->setEnabled(!approved || movable);
     m_skip->setEnabled(!approved || movable);

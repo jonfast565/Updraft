@@ -1087,7 +1087,7 @@ QString AgentEngine::externalRefusal(const Artifact &art, const QString &product
     if (!ext.enabled) return QStringLiteral("%1 is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)").arg(product);
     if (!ext.products.contains(product)) return QStringLiteral("%1 may not use a vendor installer on this machine (add it to external_installers.products)").arg(product);
     if (productConfig(product)->self) return QStringLiteral("the updater cannot update itself with a vendor installer");
-    if (art.installer->license && !ext.licenses.contains(art.installer->license->name))
+    if (art.installer->license && !ext.licenses.contains(art.installer->license->name) && !m_acceptedLicenses.value(product).contains(art.installer->license->name))
         return QStringLiteral("%1 needs the licence \"%2\" (%3), which is not in external_installers.licenses").arg(product, art.installer->license->name, art.installer->license->textUrl);
     if (art.url.isEmpty()) return {};
     const QString host = QUrl(art.url).host().toLower();
@@ -1482,6 +1482,13 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
 
 // Starts a held attended installer in the signed-in user's session. It is verified again first; Updraft cannot see how the
 // vendor's installer ends, so nothing is recorded as installed.
+void AgentEngine::acceptLicense(const QString &product, const QString &licence)
+{
+    if (m_acceptedLicenses[product].contains(licence)) return;
+    m_acceptedLicenses[product] << licence;
+    log(QStringLiteral("info"), product, QStringLiteral("licence \"%1\" accepted by a signed command").arg(licence));
+}
+
 bool AgentEngine::launchInstaller(const QString &product, const QString &version, QString *err)
 {
     const QJsonObject p = pending(product);

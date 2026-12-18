@@ -47,6 +47,10 @@ public:
     void setPaused(bool p) { send(p ? "pause" : "resume"); }
     void setChannel(const QString &product, const QString &channel) { send("setChannel", {{"product", product}, {"channel", channel}}); }
     // a release waiting for approval (install_mode ask): when = "now" | "window" (the next maintenance window)
+    void launchInstaller(const QString &product, const QString &version)
+    {
+        send("launchInstaller", {{"product", product}, {"version", version}});
+    }
     void approve(const QString &product, const QString &version, const QString &when = QStringLiteral("now"))
     {
         send("approve", {{"product", product}, {"version", version}, {"when", when}});

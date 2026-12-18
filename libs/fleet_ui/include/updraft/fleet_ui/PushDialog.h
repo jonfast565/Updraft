@@ -36,6 +36,7 @@ public:
     QLabel *review() const { return m_review; }
     QLineEdit *keyEdit() const { return m_key; }
     QCheckBox *overrideBox() const { return m_override; }
+    QLineEdit *licenseEdit() const { return m_license; }
     QLabel *problem() const { return m_problem; }
 
 private:
@@ -52,6 +53,8 @@ private:
     QListWidget *m_groups, *m_machineList;
     QLabel *m_preview, *m_review, *m_problem, *m_productLabel, *m_versionLabel;
     QCheckBox *m_override;
+    QLineEdit *m_license;
+    QLabel *m_licenseLabel = nullptr;
     QWizardPage *m_whoPage = nullptr;
     std::optional<fleet::Command> m_command;
 };

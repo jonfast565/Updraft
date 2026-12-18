@@ -43,6 +43,8 @@ public:
     // approve() ("now": install at once; "window": at the next maintenance window) or skip() (never this version).
     bool approve(const QString &product, const QString &version, const QString &when, QString *err);
     // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
+    // A signed command accepted this licence for `product` (until the agent restarts); it adds to external_installers.licenses.
+    void acceptLicense(const QString &product, const QString &licence);
     bool launchInstaller(const QString &product, const QString &version, QString *err);
     bool skip(const QString &product, const QString &version, QString *err);
     QString installModeFor(const QString &product) const;
@@ -105,6 +107,7 @@ private:
     void finishDelta(Job &j);
     void phaseInstall(Job &j);
     void phaseExternal(Job &j);
+    QHash<QString, QStringList> m_acceptedLicenses;
     QString externalRefusal(const Artifact &art, const QString &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);

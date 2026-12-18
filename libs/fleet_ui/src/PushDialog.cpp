@@ -43,7 +43,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
       m_version(new QLineEdit), m_key(new QLineEdit), m_everyone(new QRadioButton(QStringLiteral("Every machine"))),
       m_groupsRadio(new QRadioButton(QStringLiteral("Host groups"))), m_pick(new QRadioButton(QStringLiteral("Chosen machines"))),
       m_groups(new QListWidget), m_machineList(new QListWidget), m_preview(new QLabel), m_review(new QLabel), m_problem(new QLabel),
-      m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window")))
+      m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window"))), m_license(new QLineEdit)
 {
     setWindowTitle(QStringLiteral("Push to machines"));
     m_action->setAccessibleName(QStringLiteral("Action"));
@@ -113,6 +113,11 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     auto *rl = new QVBoxLayout(rev);
     rl->addWidget(m_review);
     rl->addWidget(m_override);
+    m_license->setPlaceholderText(QStringLiteral("Only if the release names one, e.g. LGPL-3.0"));
+    m_license->setAccessibleName(QStringLiteral("Licence you accept for a vendor installer"));
+    m_licenseLabel = new QLabel(QStringLiteral("Licence you accept on these machines' behalf (vendor installers)"));
+    rl->addWidget(m_licenseLabel);
+    rl->addWidget(m_license);
     auto *rf = new QFormLayout;
     rf->addRow(QStringLiteral("Valid for"), m_validFor);
     rf->addRow(QStringLiteral("Signing key"), keyRow);
@@ -170,6 +175,8 @@ void PushDialog::refresh()
     m_version->setVisible(a == CommandAction::Install);
     m_versionLabel->setVisible(a == CommandAction::Install);
     m_override->setVisible(a == CommandAction::Install);
+    m_license->setVisible(a == CommandAction::Install);
+    m_licenseLabel->setVisible(a == CommandAction::Install);
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
@@ -193,7 +200,7 @@ bool PushDialog::finish()
     const auto key = publish::loadSigningKey(keyFile());
     if (!key.ok()) { m_problem->setText(key.error); return false; }
     const auto built = PushPlanner::build(action(), m_product->currentText(), m_version->text(), target(), m_override->isChecked(), QDateTime::currentDateTimeUtc(),
-                                          m_lastSerial, m_validFor->currentData().toInt());
+                                          m_lastSerial, m_validFor->currentData().toInt(), m_license->text());
     if (!built.command) { m_problem->setText(built.error); return false; }
     m_command = built.command;
     return true;
