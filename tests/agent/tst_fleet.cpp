@@ -5,6 +5,7 @@
 #include "updraft/core/QtText.h"
 #include "FleetServer.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/agent/ReportFacts.h"
 
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
@@ -101,6 +102,19 @@ QByteArray signQ(const updraft::fleet::Command &c, const QByteArray &key)
 class TstFleet : public QObject {
     Q_OBJECT
 private slots:
+    // The std helpers give what the Qt code they replaced gave.
+    void reportFactsMatchTheOldCode()
+    {
+        using updraft::agent::ReportFacts;
+        const QByteArray key = "c29tZSBwdWJsaXNoZXIga2V5", id = "MACHINE-ID-1";
+        const QByteArray old = QCryptographicHash::hash(key + '|' + id, QCryptographicHash::Sha256).toHex().left(32);
+        QCOMPARE(QByteArray::fromStdString(ReportFacts::machineHash(key.toStdString(), id.toStdString())), old);
+        const QList<QPair<const char *, const char *>> cases = {
+            {"", ""}, {"resolve: no release", "resolve"}, {"verify: bad signature", "verify"}, {"download: HTTP 404", "download"},
+            {"preflight: disk", "preflight"}, {"health check failed", "health"}, {"cancelled", "cancelled"},
+            {"cancelled by user", "install"}, {"/Users/x/app: denied", "install"}, {"verifying", "install"}};
+        for (const auto &[error, code] : cases) QCOMPARE(QString::fromStdString(ReportFacts::errorCode(error)), QString::fromLatin1(code));
+    }
     void serverChecksTokensAndInput()
     {
         FleetServer s(serverOptions());

@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/ReportFacts.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
@@ -1347,19 +1348,10 @@ void AgentEngine::failJob(const QString &phase, const QString &error)
 void AgentEngine::queueReport(const Job &j, const QString &outcome, const QString &error)
 {
     if (m_config.report.url.isEmpty()) return;
-    QString code;
-    if (!error.isEmpty()) {
-        static const QStringList kPhases = {"resolve", "verify", "download", "preflight"};
-        const QString head = error.section(u':', 0, 0);
-        code = kPhases.contains(head) ? head
-             : error.startsWith(u"health check") ? QStringLiteral("health")
-             : error == u"cancelled" ? QStringLiteral("cancelled")
-             : QStringLiteral("install");
-    }
+    const QString code = QString::fromStdString(ReportFacts::errorCode(error.toStdString()));
     const auto rec = m_db.product(j.spec.product);
     const ProductConfig *pc = productConfig(j.spec.product);
-    const QByteArray machine = QCryptographicHash::hash(m_config.publicKey + '|' + m_config.machineId.toUtf8(), QCryptographicHash::Sha256).toHex().left(32);
-    QJsonObject r{{"machine", QString::fromLatin1(machine)}, {"platform", m_config.platform}, {"agent", kAgentVersion.toString()},
+    QJsonObject r{{"machine", machineHash()}, {"platform", m_config.platform}, {"agent", kAgentVersion.toString()},
                   {"product", j.spec.product}, {"from", j.from}, {"version", j.spec.version},
                   {"channel", rec && !rec->channel.isEmpty() ? rec->channel : (pc ? pc->channel : QString())},
                   {"kind", j.spec.kind}, {"automatic", j.spec.automatic}, {"outcome", outcome}, {"rollback", j.spec.kind == u"rollback" || outcome == u"rolledback"},
@@ -1373,7 +1365,7 @@ void AgentEngine::queueReport(const Job &j, const QString &outcome, const QStrin
 // groups are the admin's own labels for rings and are what lets a fleet view roll machines up.
 QString AgentEngine::machineHash() const
 {
-    return QString::fromLatin1(QCryptographicHash::hash(m_config.publicKey + '|' + m_config.machineId.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
+    return QString::fromStdString(ReportFacts::machineHash(m_config.publicKey.toStdString(), m_config.machineId.toStdString()));
 }
 
 void AgentEngine::maybeQueueTelemetry()
@@ -1413,8 +1405,7 @@ void AgentEngine::maybeQueueState()
     }
     QJsonArray groups;
     for (const QString &g : m_config.hostGroups) groups.append(g);
-    const QByteArray machine = QCryptographicHash::hash(m_config.publicKey + '|' + m_config.machineId.toUtf8(), QCryptographicHash::Sha256).toHex().left(32);
-    QJsonObject r{{"type", "state"}, {"machine", QString::fromLatin1(machine)}, {"platform", m_config.platform}, {"agent", kAgentVersion.toString()}, {"products", products}};
+    QJsonObject r{{"type", "state"}, {"machine", machineHash()}, {"platform", m_config.platform}, {"agent", kAgentVersion.toString()}, {"products", products}};
     if (!groups.isEmpty()) r["host_groups"] = groups;
     const QByteArray sig = QCryptographicHash::hash(QJsonDocument(r).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex();
     const QDateTime now = QDateTime::currentDateTimeUtc();
