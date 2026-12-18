@@ -28,14 +28,14 @@ public:
     {
         DownloadRecord d;
         d.id = int(r.integer(0));
-        d.url = Cv::str(r, 1);
-        d.dest = Cv::str(r, 2);
+        d.url = r.text(1);
+        d.dest = r.text(2);
         d.size = r.isNull(3) ? -1 : r.integer(3);
         d.received = r.integer(4);
-        d.sha256 = Cv::str(r, 5);
-        d.state = Cv::str(r, 6);
+        d.sha256 = r.text(5);
+        d.state = r.text(6);
         d.attempts = int(r.integer(7));
-        d.lastError = Cv::str(r, 8);
+        d.lastError = r.text(8);
         return d;
     }
     static JobRecord job(const db::Row &r)
@@ -224,19 +224,19 @@ QList<EventRecord> StateDb::recentEvents(int limit) const
     return out;
 }
 
-int StateDb::createDownload(const QString &url, const QString &dest, qint64 size, const QString &sha256)
+int StateDb::createDownload(const std::string &url, const std::string &dest, std::int64_t size, const std::string &sha256)
 {
     if (!m_db) return 0;
     const auto id = m_db->insert("INSERT INTO downloads(url, dest, size, sha256, state) VALUES (?, ?, ?, ?, 'queued')",
-                                 {Cv::text(url), Cv::text(dest), Cv::num(size), Cv::text(sha256)});
+                                 {url, dest, size, sha256});
     if (!id) m_error = QString::fromStdString(m_db->lastError());
     return id ? int(*id) : 0;
 }
 
-bool StateDb::updateDownload(int id, qint64 received, const QString &state, int attempts, const QString &lastError)
+bool StateDb::updateDownload(int id, std::int64_t received, const std::string &state, int attempts, const std::string &lastError)
 {
     return run("UPDATE downloads SET received = ?, state = ?, attempts = ?, last_error = ? WHERE id = ?",
-               {Cv::num(received), Cv::text(state), Cv::num(attempts), Cv::textOrNull(lastError), Cv::num(id)})
+               {received, state, Cv::num(attempts), lastError.empty() ? db::Value{} : db::Value(lastError), Cv::num(id)})
            && m_db->changes() == 1;
 }
 
@@ -247,11 +247,11 @@ std::optional<DownloadRecord> StateDb::download(int id) const
     return Rec::download(rows->front());
 }
 
-QList<DownloadRecord> StateDb::unfinishedDownloads() const
+std::vector<DownloadRecord> StateDb::unfinishedDownloads() const
 {
-    QList<DownloadRecord> out;
+    std::vector<DownloadRecord> out;
     if (const auto rows = select(std::string(kDownloadCols) + " WHERE state NOT IN ('done') ORDER BY id"))
-        for (const db::Row &r : *rows) out.append(Rec::download(r));
+        for (const db::Row &r : *rows) out.push_back(Rec::download(r));
     return out;
 }
 

@@ -19,6 +19,20 @@ private slots:
         QCOMPARE(db.connection().queryRow("PRAGMA foreign_keys")->integer(0), std::int64_t(1));
     }
 
+    // Agents in the field hold databases with these timestamps: UTC ISO 8601 with milliseconds and a Z.
+    void storedTimeFormatIsStable()
+    {
+        QTemporaryDir dir;
+        StateDb db;
+        QVERIFY(db.open(dir.filePath("s.db")));
+        QVERIFY(db.addEvent("info", "p", "m"));
+        const QString ts = QString::fromStdString(db.connection().queryRow("SELECT ts FROM events")->text(0));
+        QVERIFY2(QRegularExpression(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(ts).hasMatch(),
+                 qPrintable(ts));
+        db.connection().execute("UPDATE events SET ts = '2026-03-29T01:30:00.250Z'");
+        QCOMPARE(db.recentEvents(1).at(0).ts, QDateTime(QDate(2026, 3, 29), QTime(1, 30, 0, 250), QTimeZone::UTC));
+    }
+
     void reopenIsNoop()
     {
         QTemporaryDir dir;

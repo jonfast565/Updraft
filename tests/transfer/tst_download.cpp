@@ -227,9 +227,9 @@ private slots:
         }
         const auto rec = db.download(id);
         QVERIFY(rec);
-        QCOMPARE(rec->state, QStringLiteral("failed"));
-        QCOMPARE(rec->received, 400000);
-        QCOMPARE(db.unfinishedDownloads().size(), 1);
+        QCOMPARE(rec->state, std::string("failed"));
+        QCOMPARE(rec->received, std::int64_t(400000));
+        QCOMPARE(db.unfinishedDownloads().size(), std::size_t(1));
 
         // "Daemon restarted": new manager, same db, factory re-attaches headers.
         DownloadManager second(nullptr, &db);
@@ -246,8 +246,8 @@ private slots:
         const auto last = gh->requestsMatching("/dl/").last();
         QCOMPARE(last.headers.value("range"), QByteArray("bytes=400000-"));
         QCOMPARE(last.headers.value("x-test"), QByteArray("rebuilt"));
-        QCOMPARE(db.download(id)->state, QStringLiteral("done"));
-        QVERIFY(db.unfinishedDownloads().isEmpty());
+        QCOMPARE(db.download(id)->state, std::string("done"));
+        QVERIFY(db.unfinishedDownloads().empty());
     }
 
     void cancelKeepsPartForResume()

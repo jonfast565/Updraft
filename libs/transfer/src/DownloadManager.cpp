@@ -90,8 +90,8 @@ int DownloadManager::enqueue(const DownloadRequest &req)
 {
     int id = 0;
     if (m_db) {
-        id = m_db->createDownload(req.request.url().toString(), req.destPath, req.expectedSize,
-                                  req.expectedSha256.toLower());
+        id = m_db->createDownload(req.request.url().toString().toStdString(), req.destPath.toStdString(), req.expectedSize,
+                                  req.expectedSha256.toLower().toStdString());
         if (id <= 0)
             return 0;
     } else {
@@ -124,14 +124,14 @@ bool DownloadManager::resume(int id)
     if (!m_db)
         return false;
     const auto rec = m_db->download(id);
-    if (!rec || rec->state == u"done")
+    if (!rec || rec->state == "done")
         return false;
     auto t = std::make_shared<Task>();
     t->id = id;
-    t->req.request = m_factory(QUrl(rec->url));
-    t->req.destPath = rec->dest;
+    t->req.request = m_factory(QUrl(QString::fromStdString(rec->url)));
+    t->req.destPath = QString::fromStdString(rec->dest);
     t->req.expectedSize = rec->size;
-    t->req.expectedSha256 = rec->sha256;
+    t->req.expectedSha256 = QString::fromStdString(rec->sha256);
     m_tasks.insert(id, t);
     m_queue.append(id);
     QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
@@ -500,7 +500,7 @@ void DownloadManager::setState(Task &t, State s, const QString &error)
 void DownloadManager::persist(Task &t, const QString &error)
 {
     if (m_db)
-        m_db->updateDownload(t.id, t.received, QString::fromLatin1(stateName(t.state)), t.attempts, error);
+        m_db->updateDownload(t.id, t.received, stateName(t.state), t.attempts, error.toStdString());
 }
 
 void DownloadManager::emitProgress(Task &t, bool force)

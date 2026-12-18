@@ -27,14 +27,14 @@ struct UPDRAFT_STATE_EXPORT ProductRecord {
 
 struct UPDRAFT_STATE_EXPORT DownloadRecord {
     int id = 0;
-    QString url;
-    QString dest;
-    qint64 size = -1;
-    qint64 received = 0;
-    QString sha256;
-    QString state;      // queued | active | paused | done | failed
+    std::string url;
+    std::string dest;            // UTF-8 path
+    std::int64_t size = -1;
+    std::int64_t received = 0;
+    std::string sha256;
+    std::string state;           // queued | active | paused | done | failed
     int attempts = 0;
-    QString lastError;
+    std::string lastError;
 };
 
 struct UPDRAFT_STATE_EXPORT JobRecord {
@@ -95,10 +95,10 @@ public:
     QList<ProductRecord> products() const;
 
     // downloads (resume across restarts). Request headers (auth) are never persisted.
-    int createDownload(const QString &url, const QString &dest, qint64 size, const QString &sha256);
-    bool updateDownload(int id, qint64 received, const QString &state, int attempts, const QString &lastError = {});
+    int createDownload(const std::string &url, const std::string &dest, std::int64_t size, const std::string &sha256);
+    bool updateDownload(int id, std::int64_t received, const std::string &state, int attempts, const std::string &lastError = {});
     std::optional<DownloadRecord> download(int id) const;
-    QList<DownloadRecord> unfinishedDownloads() const;
+    std::vector<DownloadRecord> unfinishedDownloads() const;
 
     // jobs + write-ahead journal (one journal row per script instruction)
     int createJob(const QString &product, const QString &kind, const QString &fromVer, const QString &toVer);
