@@ -100,6 +100,13 @@ private:
     void scheduleNext();
     void recoverInterrupted();
     void applyPolicy(const Policy &policy);
+    ResolveContext resolveContext(const ProductConfig &pc) const;
+    bool hasJobFor(const QString &product) const;
+    static QString jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
+    bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral, bool blocked, QSet<QString> &wanted);
+    bool releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec);
+    void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, QSet<QString> &wanted);
+    void releaseUnwanted(const QString &product, const QSet<QString> &wanted);
     bool enqueue(const Spec &spec, QString *err);
     QString refusedByPolicy(const QString &product, const Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.

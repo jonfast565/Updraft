@@ -611,109 +611,124 @@ void AgentEngine::applyPolicy(const Policy &policy)
     if (!deferral.isEmpty() && deferral != u"paused" && deferral != m_lastDeferral) log(QStringLiteral("info"), {}, QStringLiteral("automatic installs deferred: %1").arg(deferral));
     m_lastDeferral = deferral;
     const bool blocked = downloadsBlocked();
-    auto jobFor = [this](const QString &product) {
-        if (m_job && m_job->spec.product == product) return true;
-        for (const Spec &q : std::as_const(m_queue)) if (q.product == product) return true;
-        return false;
-    };
     for (const ProductConfig &pc : m_config.products) {
-        const auto rec = m_db.product(pc.name);
-        ResolveContext ctx;
-        ctx.product = pc.name.toStdString();
-        ctx.channel = (rec && !rec->channel.isEmpty() ? rec->channel : pc.channel).toStdString();
-        ctx.platform = m_config.platform.toStdString();
-        ctx.machineId = m_config.machineId.toStdString();
-        for (const QString &g : m_config.hostGroups) ctx.hostGroups.push_back(g.toStdString());
-        if (rec && !rec->installedVersion.isEmpty()) ctx.installed = base::Version::parse(rec->installedVersion.toStdString());
+        const ResolveContext ctx = resolveContext(pc);
         const Resolution res = policy.resolve(ctx);
         m_lastResolution.insert(pc.name, res);
         if (res.action == Resolution::Action::Blocked) log(QStringLiteral("warn"), pc.name, QStringLiteral("blocked: %1").arg(q(res.reason)));
-
-        // what the policy says about when this product may install
-        const PolicyTarget ti = PolicyTarget::of(policy, ctx, res);
+        const PolicyTarget ti = PolicyTarget::of(policy, ctx, res);   // when this product may install
         m_targetInfo.insert(pc.name, ti);
-
-        QSet<QString> wanted;          // versions that may keep waiting for this machine
-        bool enqueued = false;
-        QString kind;
-        if (res.target) {
-            switch (res.action) {
-            case Resolution::Action::Install: kind = QStringLiteral("install"); break;
-            case Resolution::Action::Upgrade: kind = QStringLiteral("update"); break;
-            case Resolution::Action::Downgrade: kind = QStringLiteral("rollback"); break;
-            default: break;
-            }
-        }
-        const QString v = res.target ? q(res.target->toString()) : QString();
-        if (!kind.isEmpty() && m_failedTarget.value(pc.name) != v) {   // failed before: wait for a manual action or a new target
-            if (pc.self || kind == u"rollback") {
-                // the agent's own package and moves off a recalled version are never held, only deferred
-                if (deferral.isEmpty()) { QString err; enqueued = enqueue(Spec{pc.name, v, kind, true}, &err); }
-            } else {
-                wanted.insert(v);
-                if (!blocked && m_db.setting(QStringLiteral("skip.") + pc.name).toString() != v) {
-                    Spec spec{pc.name, v, kind, true};
-                    spec.forceAfterHours = ti.forceAfterHours;
-                    QJsonObject p = pending(pc.name);
-                    bool go = true;
-                    if (p.value(u"version").toString() == v) {
-                        // already downloaded: either fetched ahead of time (it is now this machine's target) or waiting
-                        const QString oldReason = p.value(u"reason").toString();
-                        if (HoldRule::fetchedAhead(oldReason.toStdString())) {
-                            p["since"] = m_now().toString(Qt::ISODate);   // the grace period starts when it can first be installed here
-                            p["reason"] = QString();
-                        }
-                        if (p.value(u"reason").toString() == u"attended") go = false;   // waits for the user; nothing to retry
-                        const Gate g = installGate(pc.name, p);
-                        if (!go) {
-                        } else if (!g.reason.isEmpty()) {
-                            go = false;
-                            updatePendingGate(pc.name, p, g);
-                        } else {
-                            if (!p.value(u"approved").toBool() && installModeFor(pc.name) != u"auto")
-                                log(QStringLiteral("info"), pc.name, QStringLiteral("installing %1 without approval: the publisher requires it after %2 hours").arg(v).arg(ti.forceAfterHours));
-                            spec.approved = true;   // released: nothing holds it any more
-                        }
-                    }
-                    if (go) { QString err; enqueued = enqueue(spec, &err); }
-                }
-            }
-        }
-
-        // Fetch ahead of time: a version that is not (yet) this machine's target
-        if (!pc.self) {
-            const auto pre = PolicyTarget::fetchAhead(policy, ctx, res, m_failedTarget.value(pc.name).toStdString());
-            if (pre) {
-                const QString pv = q(pre->version.toString());
-                const QString why = QString::fromStdString(pre->why);
-                wanted.insert(pv);
-                QJsonObject p = pending(pc.name);
-                const QString pr = p.value(u"reason").toString();
-                if (p.value(u"version").toString() == pv) {
-                    if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p["reason"] = why; setPending(pc.name, p); }
-                } else if (!blocked && !enqueued && !jobFor(pc.name) && m_db.setting(QStringLiteral("skip.") + pc.name).toString() != pv &&
-                           (p.isEmpty() || HoldRule::fetchedAhead(pr.toStdString()))) {
-                    Spec spec{pc.name, pv, QStringLiteral("update"), true};
-                    spec.prestage = why;
-                    QString err;
-                    enqueue(spec, &err);
-                }
-            }
-        }
-
-        // Something held for a version this machine no longer wants (recalled, retargeted, skipped): let it go
-        if (const QJsonObject p = pending(pc.name); !p.isEmpty() && !wanted.contains(p.value(u"version").toString())) {
-            setPending(pc.name, {});
-            ProductRecord r = m_db.product(pc.name).value_or(ProductRecord{});
-            r.name = pc.name;
-            if (r.state == u"awaiting-approval" || r.state == u"ready") r.state = QStringLiteral("idle");
-            m_db.upsertProduct(r);
-            pruneCache(pc.name);
-            emit event(QStringLiteral("stateChanged"), status());
-        }
+        QSet<QString> wanted;   // versions that may keep waiting for this machine
+        const bool enqueued = scheduleTarget(pc, res, ti, deferral, blocked, wanted);
+        if (!pc.self) scheduleFetchAhead(pc, PolicyTarget::fetchAhead(policy, ctx, res, m_failedTarget.value(pc.name).toStdString()), blocked, enqueued, wanted);
+        releaseUnwanted(pc.name, wanted);
     }
     armDueTimer();
     maybeQueueState();
+}
+
+ResolveContext AgentEngine::resolveContext(const ProductConfig &pc) const
+{
+    const auto rec = m_db.product(pc.name);
+    ResolveContext ctx;
+    ctx.product = pc.name.toStdString();
+    ctx.channel = (rec && !rec->channel.isEmpty() ? rec->channel : pc.channel).toStdString();
+    ctx.platform = m_config.platform.toStdString();
+    ctx.machineId = m_config.machineId.toStdString();
+    for (const QString &g : m_config.hostGroups) ctx.hostGroups.push_back(g.toStdString());
+    if (rec && !rec->installedVersion.isEmpty()) ctx.installed = base::Version::parse(rec->installedVersion.toStdString());
+    return ctx;
+}
+
+bool AgentEngine::hasJobFor(const QString &product) const
+{
+    if (m_job && m_job->spec.product == product) return true;
+    for (const Spec &s : std::as_const(m_queue))
+        if (s.product == product) return true;
+    return false;
+}
+
+QString AgentEngine::jobKind(const Resolution &res)
+{
+    if (!res.target) return {};
+    switch (res.action) {
+    case Resolution::Action::Install: return QStringLiteral("install");
+    case Resolution::Action::Upgrade: return QStringLiteral("update");
+    case Resolution::Action::Downgrade: return QStringLiteral("rollback");
+    default: return {};
+    }
+}
+
+// The policy's target for this machine: queue it, or keep it waiting. Returns whether a job was queued.
+bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral,
+                                 bool blocked, QSet<QString> &wanted)
+{
+    const QString kind = jobKind(res);
+    const QString v = res.target ? q(res.target->toString()) : QString();
+    if (kind.isEmpty() || m_failedTarget.value(pc.name) == v) return false;   // failed before: wait for a manual action or a new target
+    QString err;
+    if (pc.self || kind == u"rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
+        return deferral.isEmpty() && enqueue(Spec{pc.name, v, kind, true}, &err);
+    wanted.insert(v);
+    if (blocked || m_db.setting(QStringLiteral("skip.") + pc.name).toString() == v) return false;
+    Spec spec{pc.name, v, kind, true};
+    spec.forceAfterHours = ti.forceAfterHours;
+    if (!releaseHeld(pc.name, v, ti, spec)) return false;
+    return enqueue(spec, &err);
+}
+
+// The target is already downloaded (fetched ahead of time, or waiting): false while something still holds it.
+bool AgentEngine::releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec)
+{
+    QJsonObject p = pending(product);
+    if (p.value(u"version").toString() != v) return true;
+    if (HoldRule::fetchedAhead(p.value(u"reason").toString().toStdString())) {
+        p["since"] = m_now().toString(Qt::ISODate);   // the grace period starts when it can first be installed here
+        p["reason"] = QString();
+    }
+    if (p.value(u"reason").toString() == u"attended") return false;   // waits for the user; nothing to retry
+    const Gate g = installGate(product, p);
+    if (!g.reason.isEmpty()) { updatePendingGate(product, p, g); return false; }
+    if (!p.value(u"approved").toBool() && installModeFor(product) != u"auto")
+        log(QStringLiteral("info"), product, QStringLiteral("installing %1 without approval: the publisher requires it after %2 hours").arg(v).arg(ti.forceAfterHours));
+    spec.approved = true;   // released: nothing holds it any more
+    return true;
+}
+
+// Fetch ahead of time: a version that is not (yet) this machine's target.
+void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued,
+                                     QSet<QString> &wanted)
+{
+    if (!pre) return;
+    const QString pv = q(pre->version.toString());
+    const QString why = QString::fromStdString(pre->why);
+    wanted.insert(pv);
+    QJsonObject p = pending(pc.name);
+    const QString pr = p.value(u"reason").toString();
+    if (p.value(u"version").toString() == pv) {
+        if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p["reason"] = why; setPending(pc.name, p); }
+        return;
+    }
+    if (blocked || enqueued || hasJobFor(pc.name) || m_db.setting(QStringLiteral("skip.") + pc.name).toString() == pv) return;
+    if (!p.isEmpty() && !HoldRule::fetchedAhead(pr.toStdString())) return;
+    Spec spec{pc.name, pv, QStringLiteral("update"), true};
+    spec.prestage = why;
+    QString err;
+    enqueue(spec, &err);
+}
+
+// Something held for a version this machine no longer wants (recalled, retargeted, skipped): let it go.
+void AgentEngine::releaseUnwanted(const QString &product, const QSet<QString> &wanted)
+{
+    const QJsonObject p = pending(product);
+    if (p.isEmpty() || wanted.contains(p.value(u"version").toString())) return;
+    setPending(product, {});
+    ProductRecord r = m_db.product(product).value_or(ProductRecord{});
+    r.name = product;
+    if (r.state == u"awaiting-approval" || r.state == u"ready") r.state = QStringLiteral("idle");
+    m_db.upsertProduct(r);
+    pruneCache(product);
+    emit event(QStringLiteral("stateChanged"), status());
 }
 
 // ---------------------------------------------------------------- queue
