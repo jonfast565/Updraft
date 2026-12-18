@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/client/AgentClient.h"
-#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/Notifier.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui_style/TraySink.h"
 

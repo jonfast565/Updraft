@@ -2,7 +2,7 @@
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_ui/EmptyState.h"
 #include "updraft/fleet_ui/FleetEvents.h"
-#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/Notifier.h"
 #include "updraft/fleet_ui/MachinesPage.h"
 #include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/ActivityPage.h"

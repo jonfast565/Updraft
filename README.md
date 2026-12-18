@@ -69,7 +69,7 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
-| `libs/notify` | desktop notifications decided in one place: categories, mute, de-duplication, a rate cap, grouping; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
+| `libs/notify` | desktop notifications decided in one place (`notify::Gate`, standard C++): categories, mute, de-duplication, a rate cap, grouping; the Qt `Notifier` (in `ui_style`) wraps it; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests) |

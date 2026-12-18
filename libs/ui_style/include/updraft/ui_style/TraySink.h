@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/Export.h"
 
 #include <QSystemTrayIcon>

@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/Notifier.h"
 
 #include <QHash>
 #include <QJsonArray>

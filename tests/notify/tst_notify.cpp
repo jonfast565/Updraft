@@ -1,5 +1,5 @@
 // Notifier: muting, categories, de-duplication, the rate cap and grouping, against a recording sink.
-#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/Notifier.h"
 
 #include <QSignalSpy>
 #include <QTemporaryDir>

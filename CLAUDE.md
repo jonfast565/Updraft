@@ -11,7 +11,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   `setup_ui`. Network clients are GUI-free (`client`, `fleet_client`).
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
-- `libs/notify`: notification policy (categories, mute, de-duplication, rate cap), Core only; delivery is `ui_style::TraySink`.
+- `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
+  `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `apps/*`: thin `main.cpp` + CMake per executable.
 - `tests/*`: one QtTest suite per area, registered with `updraft_add_test()` in `tests/CMakeLists.txt`; mutation-fuzz tests in

@@ -1,16 +1,17 @@
 #pragma once
-#include "updraft/notify/Export.h"
+#include "updraft/notify/Gate.h"
+#include "updraft/ui_style/Export.h"
 
 #include <QDateTime>
-#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSettings>
 #include <QString>
 
-namespace updraft::notify {
+#include <memory>
 
-enum class Severity { Info, Warning, Critical };
+// The Qt face of notify::Gate: QString messages, QSettings preferences and signals for the widgets.
+namespace updraft::notify {
 
 struct Notification {
     QString category;   // a registered category id ("presence", "updates", ...)
@@ -22,7 +23,7 @@ struct Notification {
 };
 
 // Where notifications are shown. The system tray implements it for real; tests use a recording sink.
-class UPDRAFT_NOTIFY_EXPORT NotificationSink : public QObject {
+class UPDRAFT_UI_STYLE_EXPORT NotificationSink : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
@@ -36,16 +37,15 @@ struct NotificationCategory {
     bool defaultOn = true;
 };
 
-// Decides whether a notification is shown. Order of checks: muted, category switched off, same key seen within the
-// de-duplication window, rate cap. Over the cap, the rest of the minute collapses into one "and N more" notice.
-class UPDRAFT_NOTIFY_EXPORT Notifier : public QObject {
+class UPDRAFT_UI_STYLE_EXPORT Notifier : public QObject {
     Q_OBJECT
 public:
-    static constexpr int kDedupeMinutes = 10;
-    static constexpr int kMaxPerMinute = 4;
+    static constexpr int kDedupeMinutes = Gate::kDedupeMinutes;
+    static constexpr int kMaxPerMinute = Gate::kMaxPerMinute;
 
     // `settings` holds the preferences (muted, per-category); it must outlive the Notifier.
     Notifier(NotificationSink *sink, QSettings *settings, QObject *parent = nullptr);
+    ~Notifier() override;
 
     void addCategory(const NotificationCategory &c);
     QList<NotificationCategory> categories() const { return m_categories; }
@@ -57,7 +57,6 @@ public:
     // true when it was handed to the sink.
     bool notify(const Notification &n, const QDateTime &now = QDateTime::currentDateTimeUtc());
 
-    // "Build Mac went offline" for one, "12 machines went offline" for many (names listed up to `maxNames`).
     static QString groupedTitle(int count, const QString &singular, const QString &plural);
     static QString nameList(const QStringList &names, int maxNames = 3);
 
@@ -66,16 +65,12 @@ signals:
     void clicked(const QString &action);     // the user clicked a notification
 
 private:
-    bool allowed(const Notification &n, const QDateTime &now);
-    void flushOverflow(const QDateTime &now);
+    class SettingsPreferences;
 
     NotificationSink *m_sink;
-    QSettings *m_settings;
+    std::unique_ptr<SettingsPreferences> m_prefs;
+    std::unique_ptr<Gate> m_gate;
     QList<NotificationCategory> m_categories;
-    QHash<QString, QDateTime> m_seen;
-    QList<QDateTime> m_recent;
-    int m_overflow = 0;
-    QString m_overflowAction;
 };
 
 } // namespace updraft::notify
