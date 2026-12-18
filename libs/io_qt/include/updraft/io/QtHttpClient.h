@@ -3,6 +3,7 @@
 #include "updraft/io/Http.h"
 
 class QNetworkAccessManager;
+class QNetworkRequest;
 
 namespace updraft::io {
 
@@ -11,7 +12,10 @@ namespace updraft::io {
 class UPDRAFT_IO_QT_EXPORT QtHttpClient : public HttpClient {
 public:
     explicit QtHttpClient(QNetworkAccessManager *nam) : m_nam(nam) {}
-    void send(HttpRequest request, Handlers handlers) override;
+    std::shared_ptr<HttpCall> send(HttpRequest request, Handlers handlers) override;
+
+    // URL, raw headers and transfer timeout of a QNetworkRequest (what Updraft's callers set), as an io request.
+    static HttpRequest fromQt(const QNetworkRequest &request);
 
 private:
     QNetworkAccessManager *m_nam;

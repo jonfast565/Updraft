@@ -1,11 +1,11 @@
 #include "updraft/transfer/DownloadManager.h"
 #include "updraft/core/Redirect.h"
 #include "updraft/state/StateDb.h"
+#include "updraft/io/QtHttpClient.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTimer>
@@ -21,7 +21,9 @@ struct DownloadManager::Task {
     std::unique_ptr<QCryptographicHash> hash;
     qint64 received = 0;       // bytes in .part
     qint64 total = -1;
-    QPointer<QNetworkReply> reply;
+    std::shared_ptr<io::HttpCall> call;
+    io::HttpResponse response; // head of the current response (status 0 until it arrives)
+    int generation = 0;        // bumped per request, so a late callback of an earlier one is ignored
     QUrl origin;
     bool bodyAccepted = false; // response is 200/206 and we are writing
     bool cancelled = false;
@@ -49,10 +51,17 @@ const char *stateName(DownloadManager::State s)
 }
 
 bool isRetryableStatus(int s) { return s == 408 || s == 429 || (s >= 500 && s <= 599); }
+
+bool hasHeader(const io::HttpResponse &r, std::string_view name)
+{
+    for (const auto &h : r.headers)
+        if (io::HttpClient::headerNameEquals(h.name, name)) return true;
+    return false;
+}
 } // namespace
 
 DownloadManager::DownloadManager(QNetworkAccessManager *nam, StateDb *db, QObject *parent)
-    : QObject(parent), m_nam(nam ? nam : new QNetworkAccessManager(this)), m_db(db)
+    : QObject(parent), m_nam(nam ? nam : new QNetworkAccessManager(this)), m_http(std::make_unique<io::QtHttpClient>(m_nam)), m_db(db)
 {
     qRegisterMetaType<DownloadProgress>();
     qRegisterMetaType<Error>();
@@ -206,32 +215,35 @@ void DownloadManager::start(Task &t)
         return;
     }
 
-    QNetworkRequest req = t.req.request;
+    io::HttpRequest req = io::QtHttpClient::fromQt(t.req.request);
     if (t.received > 0)
-        req.setRawHeader("Range", "bytes=" + QByteArray::number(t.received) + '-');
-    t.origin = req.url();
+        req.setHeader("Range", "bytes=" + std::to_string(t.received) + "-");
+    t.origin = t.req.request.url();
     t.rateClock.start();
     t.progressClock.start();
     t.rateBytes = 0;
     startRequest(t, req, 5);
 }
 
-void DownloadManager::startRequest(Task &t, const QNetworkRequest &request, int hopsLeft)
+void DownloadManager::startRequest(Task &t, const io::HttpRequest &request, int hopsLeft)
 {
-    QNetworkRequest req = request;
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    io::HttpRequest req = request;
     // Without an inactivity timeout a silently stalled connection would hang forever.
-    if (req.transferTimeoutAsDuration().count() == 0 && m_options.transferTimeoutMs > 0)
-        req.setTransferTimeout(m_options.transferTimeoutMs);
-    if (m_options.maxBytesPerSec > 0)
-        req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    if (req.timeoutMs == 0 && m_options.transferTimeoutMs > 0)
+        req.timeoutMs = m_options.transferTimeoutMs;
+    if (m_options.maxBytesPerSec > 0) {
+        req.allowHttp2 = false;
+        req.readBufferBytes = size_t(std::max<qint64>(16 * 1024, m_options.maxBytesPerSec / 10));
+    }
     t.bodyAccepted = false;
-    QNetworkReply *reply = m_nam->get(req);
-    t.reply = reply;
-    const int id = t.id;
+    t.response = {};
+    const int id = t.id, gen = ++t.generation;
+    auto live = [this, id, gen]() -> Task * {
+        Task *tt = task(id);
+        return tt && tt->generation == gen && tt->call ? tt : nullptr;
+    };
 
     if (m_options.maxBytesPerSec > 0) {
-        reply->setReadBufferSize(std::max<qint64>(16 * 1024, m_options.maxBytesPerSec / 10));
         if (!t.throttle) {
             t.throttle = new QTimer(this);
             t.throttle->setInterval(100);
@@ -243,52 +255,59 @@ void DownloadManager::startRequest(Task &t, const QNetworkRequest &request, int 
         t.throttle->start();
     }
 
-    connect(reply, &QNetworkReply::metaDataChanged, this, [this, id, reply] {
-        if (Task *tt = task(id); tt && tt->reply == reply)
-            onMetaData(*tt, reply);
-    });
-    connect(reply, &QNetworkReply::readyRead, this, [this, id, reply] {
-        Task *tt = task(id);
-        if (tt && tt->reply == reply && m_options.maxBytesPerSec <= 0)
-            readAvailable(*tt, -1);
-    });
-    connect(reply, &QNetworkReply::finished, this, [this, id, reply, req, hopsLeft] {
-        reply->deleteLater();
-        Task *tt = task(id);
-        if (!tt || tt->reply != reply || tt->cancelled)
-            return;
-        const int status = net::effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), int(reply->error()));
-        if (status >= 300 && status < 400 && reply->hasRawHeader("Location")) {
-            tt->reply = nullptr;
-            const auto d = net::checkRedirect(tt->origin, reply->url(), reply->rawHeader("Location"));
-            if (d.allowed && !tt->req.allowedHosts.isEmpty() && !tt->req.allowedHosts.contains(d.target.host(), Qt::CaseInsensitive)) {
-                fail(*tt, Error{Error::Kind::Http, QStringLiteral("redirected to %1, which is not an allowed download host").arg(d.target.host()), status});
-                return;
-            }
-            if (hopsLeft <= 0 || !d.allowed) {
-                fail(*tt, Error{Error::Kind::Http, hopsLeft <= 0 ? QStringLiteral("too many redirects") : d.reason, status});
-                return;
-            }
-            QNetworkRequest nr = req;
-            nr.setUrl(d.target);
-            if (d.stripAuth)
-                nr.setRawHeader("Authorization", QByteArray());
-            startRequest(*tt, nr, hopsLeft - 1);
-            return;
+    io::HttpClient::Handlers h;
+    h.onResponse = [this, live](const io::HttpResponse &r) {
+        if (Task *tt = live()) {
+            tt->response = r;
+            onResponseHead(*tt);
         }
-        onReplyFinished(*tt, reply);
-    });
+        return true;
+    };
+    h.onReadable = [this, live] {
+        if (Task *tt = live(); tt && m_options.maxBytesPerSec <= 0)
+            readAvailable(*tt, -1);
+    };
+    h.onDone = [this, live, req, hopsLeft](const base::Error *e) {
+        Task *tt = live();
+        if (!tt || tt->cancelled)
+            return;
+        if (!e && tt->response.status >= 300 && tt->response.status < 400 && hasHeader(tt->response, "Location"))
+            return redirect(*tt, req, hopsLeft);
+        onReplyFinished(*tt, e);
+    };
+    t.call = m_http->send(req, std::move(h));
 }
 
-void DownloadManager::onMetaData(Task &t, QNetworkReply *reply)
+void DownloadManager::redirect(Task &t, const io::HttpRequest &req, int hopsLeft)
+{
+    t.call.reset();
+    const int status = t.response.status;
+    const QUrl from = QUrl::fromEncoded(QByteArray::fromStdString(t.response.url));
+    const auto d = net::checkRedirect(t.origin, from, QByteArray::fromStdString(t.response.header("Location")));
+    if (d.allowed && !t.req.allowedHosts.isEmpty() && !t.req.allowedHosts.contains(d.target.host(), Qt::CaseInsensitive)) {
+        fail(t, Error{Error::Kind::Http, QStringLiteral("redirected to %1, which is not an allowed download host").arg(d.target.host()), status});
+        return;
+    }
+    if (hopsLeft <= 0 || !d.allowed) {
+        fail(t, Error{Error::Kind::Http, hopsLeft <= 0 ? QStringLiteral("too many redirects") : d.reason, status});
+        return;
+    }
+    io::HttpRequest next = req;
+    next.url = d.target.toEncoded().toStdString();
+    if (d.stripAuth)
+        next.setHeader("Authorization", "");
+    startRequest(t, next, hopsLeft - 1);
+}
+
+void DownloadManager::onResponseHead(Task &t)
 {
     if (t.bodyAccepted)
-        return; // metaDataChanged can fire more than once
-    const int status = net::effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), int(reply->error()));
+        return;
+    const int status = t.response.status;
     if (status == 206) {
         // Server must resume exactly where we asked.
         static const QRegularExpression re(QStringLiteral(R"(bytes\s+(\d+)-(\d+)/(\d+|\*))"));
-        const auto m = re.match(QString::fromLatin1(reply->rawHeader("Content-Range")));
+        const auto m = re.match(QString::fromStdString(t.response.header("Content-Range")));
         if (!m.hasMatch() || m.captured(1).toLongLong() != t.received) {
             // Unusable range response: restart from zero on the next attempt.
             openPart(t, true);
@@ -309,8 +328,9 @@ void DownloadManager::onMetaData(Task &t, QNetworkReply *reply)
                 return;
             }
         }
-        const QVariant len = reply->header(QNetworkRequest::ContentLengthHeader);
-        t.total = len.isValid() ? len.toLongLong() : t.req.expectedSize;
+        bool ok = false;
+        const qint64 len = QByteArray::fromStdString(t.response.header("Content-Length")).trimmed().toLongLong(&ok);
+        t.total = ok && len >= 0 ? len : t.req.expectedSize;
         t.bodyAccepted = true;
     }
     if (t.bodyAccepted && t.req.expectedSize >= 0 && t.total >= 0 && t.total != t.req.expectedSize) {
@@ -322,15 +342,16 @@ void DownloadManager::onMetaData(Task &t, QNetworkReply *reply)
 
 void DownloadManager::readAvailable(Task &t, qint64 budget)
 {
-    if (!t.reply || !t.bodyAccepted)
+    if (!t.call || !t.bodyAccepted)
         return;
-    qint64 avail = t.reply->bytesAvailable();
+    qint64 avail = qint64(t.call->available());
     if (budget >= 0)
         avail = std::min(avail, budget);
     while (avail > 0) {
-        const QByteArray chunk = t.reply->read(std::min<qint64>(avail, 256 * 1024));
-        if (chunk.isEmpty())
+        const std::string data = t.call->read(size_t(std::min<qint64>(avail, 256 * 1024)));
+        if (data.empty())
             break;
+        const QByteArrayView chunk(data.data(), qsizetype(data.size()));
         avail -= chunk.size();
         if (t.req.expectedSize >= 0 && t.received + chunk.size() > t.req.expectedSize) {
             closeReply(t);
@@ -339,7 +360,7 @@ void DownloadManager::readAvailable(Task &t, qint64 budget)
             fail(t, Error{Error::Kind::SizeMismatch, QStringLiteral("server sent more data than expected")});
             return;
         }
-        if (t.part.write(chunk) != chunk.size()) {
+        if (t.part.write(chunk.data(), chunk.size()) != chunk.size()) {
             closeReply(t);
             fail(t, Error{Error::Kind::Io, QStringLiteral("write failed: %1").arg(t.part.errorString())});
             return;
@@ -351,23 +372,22 @@ void DownloadManager::readAvailable(Task &t, qint64 budget)
     emitProgress(t, false);
 }
 
-void DownloadManager::onReplyFinished(Task &t, QNetworkReply *reply)
+void DownloadManager::onReplyFinished(Task &t, const base::Error *error)
 {
     if (t.throttle)
         t.throttle->stop();
-    const int status = net::effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), int(reply->error()));
+    const int status = t.response.status;
     if (t.bodyAccepted)
         readAvailable(t, -1); // drain whatever is buffered
-    t.reply = nullptr;
+    t.call.reset();
     if (t.state != State::Active)
         return; // failed while reading
     t.part.flush();
     persist(t);
 
-    // Our own aborts disconnect before aborting, so OperationCanceledError here is the
-    // transfer (inactivity) timeout: retryable like any other network failure.
-    if (reply->error() != QNetworkReply::NoError && (status == 0 || t.bodyAccepted)) {
-        retryOrFail(t, Error{Error::Kind::Network, reply->errorString(), status});
+    // A transport failure (including the inactivity timeout) is retryable like any other network failure.
+    if (error && (status == 0 || t.bodyAccepted)) {
+        retryOrFail(t, Error{Error::Kind::Network, QString::fromStdString(error->message), status});
         return;
     }
     if (status == 416) {
@@ -464,12 +484,8 @@ void DownloadManager::closeReply(Task &t)
 {
     if (t.throttle)
         t.throttle->stop();
-    if (QNetworkReply *r = t.reply) {
-        t.reply = nullptr;
-        r->disconnect(this);
-        r->abort();
-        r->deleteLater();
-    }
+    if (auto call = std::move(t.call))
+        call->abort();
 }
 
 void DownloadManager::setState(Task &t, State s, const QString &error)

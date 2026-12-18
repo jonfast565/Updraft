@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/transfer/Export.h"
+#include "updraft/io/Http.h"
 #include "updraft/core/Result.h"
 
 #include <QCryptographicHash>
@@ -14,7 +15,6 @@
 #include <memory>
 
 class QNetworkAccessManager;
-class QNetworkReply;
 class QTimer;
 
 namespace updraft {
@@ -87,10 +87,11 @@ private:
     struct Task;
     void pump();
     void start(Task &t);
-    void startRequest(Task &t, const QNetworkRequest &req, int hopsLeft);
-    void onMetaData(Task &t, QNetworkReply *reply);
+    void startRequest(Task &t, const io::HttpRequest &req, int hopsLeft);
+    void onResponseHead(Task &t);
+    void redirect(Task &t, const io::HttpRequest &req, int hopsLeft);
     void readAvailable(Task &t, qint64 budget);
-    void onReplyFinished(Task &t, QNetworkReply *reply);
+    void onReplyFinished(Task &t, const base::Error *error);
     void completeOrFail(Task &t);
     void retryOrFail(Task &t, const Error &e);
     void fail(Task &t, const Error &e);
@@ -102,6 +103,7 @@ private:
     Task *task(int id);
 
     QNetworkAccessManager *m_nam;
+    std::unique_ptr<io::HttpClient> m_http;
     StateDb *m_db;
     Options m_options;
     RequestFactory m_factory;

@@ -19,15 +19,6 @@ namespace {
 
 bool isRedirect(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
 
-io::HttpRequest toIo(const QNetworkRequest &q)
-{
-    io::HttpRequest r;
-    r.url = q.url().toEncoded().toStdString();
-    for (const QByteArray &name : q.rawHeaderList()) r.headers.push_back({name.toStdString(), q.rawHeader(name).toStdString()});
-    r.timeoutMs = q.transferTimeout();
-    return r;
-}
-
 // One GET through the io seam; redirects are checked here (origin, scheme downgrade, credentials) and followed by hand.
 class Get : public std::enable_shared_from_this<Get> {
 public:
@@ -45,6 +36,7 @@ public:
         auto self = shared_from_this();
         m_client->send(m_request, {[self](const io::HttpResponse &r) { return self->onResponse(r); },
                                    [self](std::string_view chunk) { return self->onData(chunk); },
+                                   {},
                                    [self](const base::Error *e) { self->onDone(e); }});
     }
 
@@ -109,7 +101,7 @@ void httpGet(QNetworkAccessManager *nam, QNetworkRequest request, qint64 maxByte
              std::function<void(Result<HttpResult>)> cb)
 {
     auto get = std::make_shared<Get>(std::make_shared<io::QtHttpClient>(nam), request.url(), maxBytes, std::move(cb));
-    get->run(toIo(request), 5);
+    get->run(io::QtHttpClient::fromQt(request), 5);
 }
 
 } // namespace updraft

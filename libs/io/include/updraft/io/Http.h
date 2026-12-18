@@ -3,6 +3,7 @@
 #include "updraft/base/Result.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,6 +21,8 @@ struct UPDRAFT_IO_EXPORT HttpRequest {
     std::vector<HttpHeader> headers;       // sent as given; a header with an empty value is not sent
     std::string body;
     int timeoutMs = 0;                     // inactivity timeout; 0 = the backend's default
+    std::size_t readBufferBytes = 0;       // pull mode: how much the backend buffers before it stops reading; 0 = no cap
+    bool allowHttp2 = true;                // off for paced downloads (one connection, one stream)
 
     std::string header(std::string_view name) const;     // case-insensitive; "" if absent
     void setHeader(std::string name, std::string value); // replaces any header of that name
@@ -33,19 +36,32 @@ struct UPDRAFT_IO_EXPORT HttpResponse {
     std::string header(std::string_view name) const;     // case-insensitive; "" if absent
 };
 
-// One HTTP exchange at a time per send(); callbacks run on the thread that called send() (the backend's event loop).
-// Backends never follow redirects: a 3xx arrives like any other response, so redirect policy (origin checks, dropping
-// credentials) stays with the caller. Transport failures end in onDone with Error::Kind::Network.
+// A request in flight. abort() ends it silently: no handler runs afterwards. In pull mode the body is read from here.
+class UPDRAFT_IO_EXPORT HttpCall {
+public:
+    virtual ~HttpCall() = default;
+    virtual void abort() = 0;
+    virtual std::size_t available() const = 0;
+    virtual std::string read(std::size_t maxBytes) = 0;
+};
+
+// Callbacks run on the thread that called send() (the backend's event loop). Backends never follow redirects: a 3xx
+// arrives like any other response, so redirect policy (origin checks, dropping credentials) stays with the caller.
+// Transport failures (refused, reset, timed out, closed early) end in onDone with Error::Kind::Network, also when a
+// status had already arrived (httpStatus is then set); an HTTP error status is a response, not an error.
 class UPDRAFT_IO_EXPORT HttpClient {
 public:
     struct Handlers {
         std::function<bool(const HttpResponse &)> onResponse;   // headers are in; false aborts (Cancelled)
-        std::function<bool(std::string_view chunk)> onData;     // body bytes as they come; false aborts (Cancelled)
-        std::function<void(const base::Error *error)> onDone;   // exactly once; nullptr = complete
+        // Push mode: body bytes as they come; false aborts (Cancelled). Without onData the call is in pull mode:
+        // onReadable says bytes are waiting and the caller reads them from the HttpCall (at its own pace).
+        std::function<bool(std::string_view chunk)> onData;
+        std::function<void()> onReadable;
+        std::function<void(const base::Error *error)> onDone;   // exactly once (unless aborted); nullptr = complete
     };
 
     virtual ~HttpClient() = default;
-    virtual void send(HttpRequest request, Handlers handlers) = 0;
+    virtual std::shared_ptr<HttpCall> send(HttpRequest request, Handlers handlers) = 0;
 
     static bool headerNameEquals(std::string_view a, std::string_view b);
 };

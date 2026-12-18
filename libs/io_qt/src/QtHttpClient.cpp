@@ -5,6 +5,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 
 #include <memory>
 
@@ -21,6 +22,7 @@ QNetworkRequest toQt(const HttpRequest &r)
         if (!h.value.empty()) q.setRawHeader(bytes(h.name), bytes(h.value));
     q.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     if (r.timeoutMs > 0) q.setTransferTimeout(r.timeoutMs);
+    if (!r.allowHttp2) q.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     return q;
 }
 
@@ -33,45 +35,75 @@ HttpResponse responseOf(QNetworkReply *reply)
     return r;
 }
 
-// One exchange: forwards headers once, then data, then the outcome. A handler returning false aborts the reply.
-class Exchange {
+// Qt's codes 1-199 are transport and proxy failures; 200 and up mirror an HTTP status or a protocol answer.
+bool transportFailure(QNetworkReply::NetworkError e) { return e > QNetworkReply::NoError && e < QNetworkReply::ContentAccessDenied; }
+
+// One exchange: forwards the head once, then data (pushed or announced), then the outcome.
+class Exchange : public HttpCall {
 public:
     Exchange(QNetworkReply *reply, HttpClient::Handlers h) : m_reply(reply), m_h(std::move(h)) {}
 
+    // Safe from inside a handler: the reply (and the connections that keep this exchange alive) goes away later.
+    void abort() override
+    {
+        m_done = true;
+        if (QNetworkReply *r = m_reply) {
+            m_reply = nullptr;
+            r->abort();
+            r->deleteLater();
+        }
+    }
+
+    std::size_t available() const override { return m_reply ? std::size_t(m_reply->bytesAvailable()) : 0; }
+
+    std::string read(std::size_t maxBytes) override
+    {
+        if (!m_reply) return {};
+        const QByteArray b = m_reply->read(qint64(maxBytes));
+        return b.toStdString();
+    }
+
     void onReadyRead()
     {
-        if (!headersOnce()) return;
+        if (m_done || !headersOnce()) return;
+        if (!m_h.onData) {
+            if (m_reply && m_reply->bytesAvailable() > 0 && m_h.onReadable) m_h.onReadable();
+            return;
+        }
         const QByteArray chunk = m_reply->readAll();
-        if (!chunk.isEmpty() && m_h.onData && !m_h.onData({chunk.constData(), size_t(chunk.size())})) abort();
+        if (!chunk.isEmpty() && !m_h.onData({chunk.constData(), size_t(chunk.size())})) cancel();
     }
 
     void onFinished()
     {
-        m_reply->deleteLater();
-        if (m_aborted) return done(base::Error{base::Error::Kind::Cancelled, "cancelled"});
-        const HttpResponse r = responseOf(m_reply);
-        if (r.status == 0) return done(base::Error{base::Error::Kind::Network, m_reply->errorString().toStdString()});
+        if (m_done || !m_reply) return;
+        QNetworkReply *reply = m_reply;
+        reply->deleteLater();
+        if (m_cancelled) return done(base::Error{base::Error::Kind::Cancelled, "cancelled"});
+        const HttpResponse r = responseOf(reply);
+        if (r.status == 0) return done(base::Error{base::Error::Kind::Network, reply->errorString().toStdString()});
         onReadyRead();
-        if (m_aborted) return done(base::Error{base::Error::Kind::Cancelled, "cancelled"});
+        if (m_cancelled) return done(base::Error{base::Error::Kind::Cancelled, "cancelled"});
+        if (transportFailure(reply->error())) return done(base::Error{base::Error::Kind::Network, reply->errorString().toStdString(), r.status});
         done(std::nullopt);
     }
 
 private:
-    // Hands the response head over once; a file URL or an error reply only knows its status at the end.
+    // Hands the head over once; a file URL or a failed reply only knows its status at the end.
     bool headersOnce()
     {
-        if (m_headersSent) return !m_aborted;
+        if (m_headersSent) return !m_cancelled && m_reply;
         const HttpResponse r = responseOf(m_reply);
         if (r.status == 0) return false;
         m_headersSent = true;
-        if (m_h.onResponse && !m_h.onResponse(r)) abort();
-        return !m_aborted;
+        if (m_h.onResponse && !m_h.onResponse(r)) cancel();
+        return !m_cancelled && !m_done && m_reply;
     }
 
-    void abort()
+    void cancel()
     {
-        m_aborted = true;
-        m_reply->abort();
+        m_cancelled = true;
+        if (m_reply) m_reply->abort();
     }
 
     void done(std::optional<base::Error> e)
@@ -81,23 +113,35 @@ private:
         if (m_h.onDone) m_h.onDone(e ? &*e : nullptr);
     }
 
-    QNetworkReply *m_reply;
+    QPointer<QNetworkReply> m_reply;
     HttpClient::Handlers m_h;
-    bool m_headersSent = false, m_aborted = false, m_done = false;
+    bool m_headersSent = false, m_cancelled = false, m_done = false;
 };
 
 } // namespace
 
-void QtHttpClient::send(HttpRequest request, Handlers handlers)
+HttpRequest QtHttpClient::fromQt(const QNetworkRequest &q)
+{
+    HttpRequest r;
+    r.url = q.url().toEncoded().toStdString();
+    for (const QByteArray &name : q.rawHeaderList()) r.headers.push_back({name.toStdString(), q.rawHeader(name).toStdString()});
+    r.timeoutMs = q.transferTimeout();
+    return r;
+}
+
+std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handlers)
 {
     const QNetworkRequest q = toQt(request);
     QNetworkReply *reply = request.method == "GET" && request.body.empty()
                                ? m_nam->get(q)
                                : m_nam->sendCustomRequest(q, bytes(request.method), bytes(request.body));
+    if (request.readBufferBytes > 0) reply->setReadBufferSize(qint64(request.readBufferBytes));
     auto ex = std::make_shared<Exchange>(reply, std::move(handlers));
+    // the reply's connections keep the exchange alive until it finishes or is aborted
     QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [ex] { ex->onReadyRead(); });
     QObject::connect(reply, &QNetworkReply::readyRead, reply, [ex] { ex->onReadyRead(); });
     QObject::connect(reply, &QNetworkReply::finished, reply, [ex] { ex->onFinished(); });
+    return ex;
 }
 
 } // namespace updraft::io
