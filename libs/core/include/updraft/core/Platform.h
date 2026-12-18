@@ -1,21 +1,19 @@
 #pragma once
-#include "updraft/core/Export.h"
+// QString spellings of base::Platform for code that still speaks Qt.
+#include "updraft/base/Platform.h"
+
 #include <QString>
 
 namespace updraft {
 
-enum class Os { Windows, MacOS, Linux, Unknown };
-enum class Arch { X64, Arm64, X86, Unknown };
+using base::Arch;
+using base::Os;
 
-UPDRAFT_CORE_EXPORT Os currentOs();
-UPDRAFT_CORE_EXPORT Arch currentArch();
-UPDRAFT_CORE_EXPORT QString osName(Os os);     // "windows" | "macos" | "linux"
-UPDRAFT_CORE_EXPORT QString archName(Arch a);  // "x64" | "arm64" | "x86"
-
-// Identifier used in manifests and policies, e.g. "macos-arm64", "windows-x64".
-UPDRAFT_CORE_EXPORT QString currentPlatformId();
-
-// Stable per-machine identifier (QSysInfo::machineUniqueId, with a hostname fallback).
-UPDRAFT_CORE_EXPORT QString machineId();
+inline Os currentOs() { return base::Platform::currentOs(); }
+inline Arch currentArch() { return base::Platform::currentArch(); }
+inline QString osName(Os os) { return QString::fromStdString(base::Platform::osName(os)); }
+inline QString archName(Arch a) { return QString::fromStdString(base::Platform::archName(a)); }
+inline QString currentPlatformId() { return QString::fromStdString(base::Platform::currentPlatformId()); }
+inline QString machineId() { return QString::fromStdString(base::Platform::machineId()); }
 
 } // namespace updraft

@@ -1,0 +1,26 @@
+#pragma once
+#include "updraft/base/Export.h"
+
+#include <string>
+
+namespace updraft::base {
+
+enum class Os { Windows, MacOS, Linux, Unknown };
+enum class Arch { X64, Arm64, X86, Unknown };
+
+class UPDRAFT_BASE_EXPORT Platform {
+public:
+    static Os currentOs();
+    static Arch currentArch();                // the CPU the process runs on (uname / native system info)
+    static std::string osName(Os os);         // "windows" | "macos" | "linux"
+    static std::string archName(Arch a);      // "x64" | "arm64" | "x86"
+    // Identifier used in manifests and policies, e.g. "macos-arm64", "windows-x64".
+    static std::string currentPlatformId();
+    // Stable per-machine identifier: SHA-256 (hex, 32 characters) of the OS machine id (macOS IOPlatformUUID, Linux
+    // machine-id, Windows MachineGuid), or of the host name when there is none. The raw id never leaves this function.
+    static std::string machineId();
+    static std::string rawMachineId();        // the unhashed OS id ("" if none); for tests
+    static std::string hostName();
+};
+
+} // namespace updraft::base

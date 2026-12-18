@@ -12,6 +12,7 @@ add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} 
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_version SOURCES base/tst_base_version.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_json SOURCES base/tst_base_json.cpp LIBS Updraft::base)
+updraft_add_test(tst_platform SOURCES base/tst_platform.cpp LIBS Updraft::base Qt6::Core)
 updraft_add_test(tst_apppaths SOURCES base/tst_apppaths.cpp LIBS Updraft::base Qt6::Core)
 updraft_add_test(tst_qtjson SOURCES core/tst_qtjson.cpp LIBS Updraft::core)
 target_compile_definitions(tst_qtjson PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

@@ -1,0 +1,155 @@
+#include "updraft/base/Platform.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+
+#include <fstream>
+#include <sstream>
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/utsname.h>
+#include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#endif
+
+namespace updraft::base {
+
+namespace {
+
+#if defined(__APPLE__)
+std::string platformUuid()
+{
+    io_service_t expert = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"));
+    if (!expert) return {};
+    std::string out;
+    if (CFTypeRef v = IORegistryEntryCreateCFProperty(expert, CFSTR(kIOPlatformUUIDKey), kCFAllocatorDefault, 0)) {
+        char buf[128] = {};
+        if (CFGetTypeID(v) == CFStringGetTypeID() && CFStringGetCString(static_cast<CFStringRef>(v), buf, sizeof buf, kCFStringEncodingUTF8)) out = buf;
+        CFRelease(v);
+    }
+    IOObjectRelease(expert);
+    return out;
+}
+#elif defined(__linux__)
+std::string firstLine(const char *path)
+{
+    std::ifstream f(path);
+    std::string line;
+    if (f) std::getline(f, line);
+    return Text::trimmed(line);
+}
+#elif defined(_WIN32)
+std::string machineGuid()
+{
+    wchar_t buf[128] = {};
+    DWORD size = sizeof buf;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, buf, &size) != ERROR_SUCCESS)
+        return {};
+    std::u16string w(reinterpret_cast<const char16_t *>(buf));
+    return Text::fromUtf16(w);
+}
+#endif
+
+} // namespace
+
+Os Platform::currentOs()
+{
+#if defined(_WIN32)
+    return Os::Windows;
+#elif defined(__APPLE__)
+    return Os::MacOS;
+#elif defined(__linux__)
+    return Os::Linux;
+#else
+    return Os::Unknown;
+#endif
+}
+
+Arch Platform::currentArch()
+{
+#if defined(_WIN32)
+    SYSTEM_INFO si{};
+    GetNativeSystemInfo(&si);
+    switch (si.wProcessorArchitecture) {
+    case PROCESSOR_ARCHITECTURE_AMD64: return Arch::X64;
+    case PROCESSOR_ARCHITECTURE_ARM64: return Arch::Arm64;
+    case PROCESSOR_ARCHITECTURE_INTEL: return Arch::X86;
+    default: return Arch::Unknown;
+    }
+#else
+    utsname u{};
+    if (::uname(&u) != 0) return Arch::Unknown;
+    const std::string m = u.machine;
+    if (m == "x86_64" || m == "amd64") return Arch::X64;
+    if (m == "arm64" || m == "aarch64") return Arch::Arm64;
+    if (m == "i386" || m == "i486" || m == "i586" || m == "i686") return Arch::X86;
+    return Arch::Unknown;
+#endif
+}
+
+std::string Platform::osName(Os os)
+{
+    switch (os) {
+    case Os::Windows: return "windows";
+    case Os::MacOS: return "macos";
+    case Os::Linux: return "linux";
+    case Os::Unknown: break;
+    }
+    return "unknown";
+}
+
+std::string Platform::archName(Arch a)
+{
+    switch (a) {
+    case Arch::X64: return "x64";
+    case Arch::Arm64: return "arm64";
+    case Arch::X86: return "x86";
+    case Arch::Unknown: break;
+    }
+    return "unknown";
+}
+
+std::string Platform::currentPlatformId() { return osName(currentOs()) + "-" + archName(currentArch()); }
+
+std::string Platform::rawMachineId()
+{
+#if defined(__APPLE__)
+    return platformUuid();
+#elif defined(__linux__)
+    const std::string dbus = firstLine("/var/lib/dbus/machine-id");
+    return dbus.empty() ? firstLine("/etc/machine-id") : dbus;
+#elif defined(_WIN32)
+    return machineGuid();
+#else
+    return {};
+#endif
+}
+
+std::string Platform::hostName()
+{
+#if defined(_WIN32)
+    wchar_t buf[256] = {};
+    DWORD n = 256;
+    if (!GetComputerNameExW(ComputerNameDnsHostname, buf, &n)) return {};
+    return Text::fromUtf16(std::u16string(reinterpret_cast<const char16_t *>(buf), n));
+#else
+    char buf[256] = {};
+    if (::gethostname(buf, sizeof buf - 1) != 0) return {};
+    return buf;
+#endif
+}
+
+std::string Platform::machineId()
+{
+    std::string id = rawMachineId();
+    if (id.empty()) id = hostName();
+    // Hash so the raw OS identifier is never exposed in logs or policy matching.
+    return Crypto::sha256Hex(id).substr(0, 32);
+}
+
+} // namespace updraft::base
