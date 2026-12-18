@@ -126,6 +126,16 @@ private:
     void downloadFull(Job &j);
     void finishDelta(Job &j);
     void phaseInstall(Job &j);
+    // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
+    struct InstallWork {
+        int id;
+        QString pkg, sha, from, instDir, dbFile, stateDir, mode;
+        AgentConfig cfg;
+        std::atomic<bool> *cancel;
+    };
+    static QString installMode(const QString &from, const Version &target);   // install, upgrade, downgrade or repair
+    uds::RunResult runInstall(const InstallWork &w);
+    void postToJob(int id, std::function<void(Job &)> f);
     void phaseExternal(Job &j);
     QJsonObject vendorRecord(const QString &product) const;
     QString vendorRollbackRefusal(const QString &product) const;

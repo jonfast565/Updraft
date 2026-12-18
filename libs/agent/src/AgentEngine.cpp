@@ -1042,77 +1042,79 @@ void AgentEngine::phasePreflight(Job &j)
     phaseInstall(j);
 }
 
+QString AgentEngine::installMode(const QString &from, const Version &target)
+{
+    if (from.isEmpty()) return QStringLiteral("install");
+    const auto cur = Version::parse(from);
+    if (cur && target < *cur) return QStringLiteral("downgrade");
+    return cur && *cur == target ? QStringLiteral("repair") : QStringLiteral("upgrade");
+}
+
 void AgentEngine::phaseInstall(Job &j)
 {
     j.phase = QStringLiteral("install");
     progress(j, QStringLiteral("install"), 0, QStringLiteral("Installing %1 %2").arg(j.spec.product, j.spec.version));
     const ProductConfig *pc = productConfig(j.spec.product);
-    QString mode = QStringLiteral("install");
-    if (!j.from.isEmpty()) {
-        const auto cur = Version::parse(j.from);
-        mode = cur && j.target < *cur ? QStringLiteral("downgrade") : (cur && *cur == j.target ? QStringLiteral("repair") : QStringLiteral("upgrade"));
-    }
+    const QString mode = installMode(j.from, j.target);
     if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
-    const int id = j.id;
-    const QString pkg = j.pkgPath, from = j.from, instDir = pc->installDir, dbFile = dbPath(), stateDir = m_config.stateDir;
-    const QString sha = q(j.artifact.sha256);   // from the signed manifest: setup re-checks it on its private copy
-    const AgentConfig cfg = m_config;
-    std::atomic<bool> *cancelFlag = &j.cancel;
-    j.thread = QThread::create([this, id, pkg, sha, from, instDir, dbFile, stateDir, cfg, mode, cancelFlag] {
-        uds::RunResult r;
-        StateDb wdb;   // a database connection is not thread-safe: the worker has its own
-        if (!wdb.open(dbFile)) {
-            r.error = QStringLiteral("cannot open the state database: %1").arg(wdb.lastError());
-        } else {
-            uds::StateJournalSink sink(&wdb, id);
-            setup::SetupOptions so;
-            so.package = pkg;
-            so.trustedSha256 = sha;   // from the signed manifest: stands in for a package signature
-            so.instDir = instDir;
-            so.silent = true;
-            so.systemOverride = cfg.system;
-            so.allowForeignTarget = cfg.allowForeignTarget;
-            setup::SetupSession session(so);
-            // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
-            session.setLoadProgress([this, id](double f, const QString &stage) {
-                QMetaObject::invokeMethod(this, [this, id, f, stage] {
-                    if (m_job && m_job->id == id) progress(*m_job, QStringLiteral("install"), kPrepareShare * f, stage, {{"stage", stage}});
-                }, Qt::QueuedConnection);
-            });
-            QString err;
-            if (!session.load(&err)) {
-                r.error = err;
-            } else {
-                session.setJournal(&sink, uds::Journal::backupDirFor(stateDir, id));
-                session.setMode(mode, from);
-                WorkerHost host;
-                host.cancelFlag = cancelFlag;
-                host.onProgress = [this, id](int i, int n, const QString &d) {
-                    QMetaObject::invokeMethod(this, [this, id, i, n, d] {
-                        if (!m_job || m_job->id != id) return;
-                        m_job->ops.op(i, n, d);
-                        progress(*m_job, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * m_job->ops.fraction(), d, {{"opIndex", i}, {"opCount", n}});
-                    }, Qt::QueuedConnection);
-                };
-                host.onStep = [this, id](qint64 done, qint64 total, const QString &item) {
-                    QMetaObject::invokeMethod(this, [this, id, done, total, item] {
-                        if (!m_job || m_job->id != id) return;
-                        Job &j = *m_job;
-                        j.ops.step(done, total, item);
-                        progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
-                                 {{"opIndex", j.ops.index()}, {"opCount", j.ops.count()}, {"item", item}, {"bytes", double(done)}, {"total", double(total)}});
-                    }, Qt::QueuedConnection);
-                };
-                host.onDetail = [this, id](const QString &l) {
-                    QMetaObject::invokeMethod(this, [this, id, l] { if (m_job && m_job->id == id) emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
-                };
-                r = session.install(&host);
-            }
-        }
-        QMetaObject::invokeMethod(this, [this, id, r] { onInstallDone(id, r); }, Qt::QueuedConnection);
+    // everything the worker needs is copied: it never touches the engine except through postToJob
+    InstallWork w{j.id, j.pkgPath, q(j.artifact.sha256), j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel};
+    j.thread = QThread::create([this, w] {
+        const uds::RunResult r = runInstall(w);
+        QMetaObject::invokeMethod(this, [this, id = w.id, r] { onInstallDone(id, r); }, Qt::QueuedConnection);
     });
     j.thread->start();
+}
+
+// From the worker thread: run `f` on the engine's thread if job `id` is still the current one.
+void AgentEngine::postToJob(int id, std::function<void(Job &)> f)
+{
+    QMetaObject::invokeMethod(this, [this, id, f = std::move(f)] { if (m_job && m_job->id == id) f(*m_job); }, Qt::QueuedConnection);
+}
+
+// Runs on the install worker. A database connection is not thread-safe: the worker opens its own.
+uds::RunResult AgentEngine::runInstall(const InstallWork &w)
+{
+    uds::RunResult r;
+    StateDb wdb;
+    if (!wdb.open(w.dbFile)) { r.error = QStringLiteral("cannot open the state database: %1").arg(wdb.lastError()); return r; }
+    uds::StateJournalSink sink(&wdb, w.id);
+    setup::SetupOptions so;
+    so.package = w.pkg;
+    so.trustedSha256 = w.sha;   // from the signed manifest: stands in for a package signature
+    so.instDir = w.instDir;
+    so.silent = true;
+    so.systemOverride = w.cfg.system;
+    so.allowForeignTarget = w.cfg.allowForeignTarget;
+    setup::SetupSession session(so);
+    // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
+    session.setLoadProgress([this, id = w.id](double f, const QString &stage) {
+        postToJob(id, [this, f, stage](Job &j) { progress(j, QStringLiteral("install"), kPrepareShare * f, stage, {{"stage", stage}}); });
+    });
+    QString err;
+    if (!session.load(&err)) { r.error = err; return r; }
+    session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir, w.id));
+    session.setMode(w.mode, w.from);
+    WorkerHost host;
+    host.cancelFlag = w.cancel;
+    host.onProgress = [this, id = w.id](int i, int n, const QString &d) {
+        postToJob(id, [this, i, n, d](Job &j) {
+            j.ops.op(i, n, d);
+            progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d, {{"opIndex", i}, {"opCount", n}});
+        });
+    };
+    host.onStep = [this, id = w.id](qint64 done, qint64 total, const QString &item) {
+        postToJob(id, [this, done, total, item](Job &j) {
+            j.ops.step(done, total, item);
+            progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
+                     {{"opIndex", j.ops.index()}, {"opCount", j.ops.count()}, {"item", item}, {"bytes", double(done)}, {"total", double(total)}});
+        });
+    };
+    host.onDetail = [this, id = w.id](const QString &l) {
+        postToJob(id, [this, id, l](Job &) { emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); });
+    };
+    return session.install(&host);
 }
 
 // What was installed by a vendor installer, kept so a rollback knows how to remove it.
