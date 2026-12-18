@@ -1,9 +1,19 @@
 #include "updraft/model/Manifest.h"
+#include "updraft/base/Time.h"
 
 #include <QJsonDocument>
 #include <QtTest>
 
 using namespace updraft;
+
+// Manifest parsing with the Qt error type these tests compare against.
+static std::optional<Manifest> parseM(const QByteArray &json, QString *err = nullptr)
+{
+    std::string why;
+    auto m = Manifest::fromJson(std::string_view(json.constData(), size_t(json.size())), &why);
+    if (err) *err = QString::fromStdString(why);
+    return m;
+}
 
 static const char *kSha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -40,16 +50,16 @@ private slots:
     void parsesValid()
     {
         QString err;
-        const auto m = Manifest::fromJson(manifestJson(artifact("windows-x64") + "," + artifact("macos-arm64")), &err);
+        const auto m = parseM(manifestJson(artifact("windows-x64") + "," + artifact("macos-arm64")), &err);
         QVERIFY2(m, qPrintable(err));
-        QCOMPARE(m->product, QStringLiteral("acme-app"));
-        QCOMPARE(m->version.toString(), QStringLiteral("1.4.2"));
-        QVERIFY(m->released.isValid());
-        QCOMPARE(m->minAgent->toString(), QStringLiteral("1.0.0"));
+        QCOMPARE(m->product, std::string("acme-app"));
+        QCOMPARE(m->version.toString(), std::string("1.4.2"));
+        QCOMPARE(*m->released, *base::Time::parseIso("2026-12-01T10:00:00Z"));
+        QCOMPARE(m->minAgent->toString(), std::string("1.0.0"));
         QVERIFY(!m->downgradeAllowed);
-        QVERIFY(m->upgradeFrom.contains(*Version::parse("1.2.0")));
-        QVERIFY(!m->upgradeFrom.contains(*Version::parse("0.9.0")));
-        QCOMPARE(m->artifacts.size(), 2);
+        QVERIFY(m->upgradeFrom.contains(*base::Version::parse("1.2.0")));
+        QVERIFY(!m->upgradeFrom.contains(*base::Version::parse("0.9.0")));
+        QCOMPARE(m->artifacts.size(), size_t(2));
         QVERIFY(m->artifactFor("macos-arm64"));
         QVERIFY(!m->artifactFor("linux-x64"));
     }
@@ -58,20 +68,20 @@ private slots:
     void vendorInstallersAreHostedOrPinned()
     {
         QString err;
-        const auto hosted = Manifest::fromJson(external(q("'asset':'qt-setup.exe'"), q("{'type':'inno'}")), &err);
+        const auto hosted = parseM(external(q("'asset':'qt-setup.exe'"), q("{'type':'inno'}")), &err);
         QVERIFY2(hosted, qPrintable(err));
         QVERIFY(hosted->artifacts[0].external());
         QCOMPARE(hosted->artifacts[0].installer->type, InstallerSpec::Type::Inno);
-        QCOMPARE(hosted->artifacts[0].installer->successCodes, QList<int>{0});
+        QCOMPARE(hosted->artifacts[0].installer->successCodes, std::vector<int>{0});
         QCOMPARE(hosted->artifacts[0].installer->timeoutMinutes, 60);
 
-        const auto pinned = Manifest::fromJson(external(q("'url':'https://download.qt.io/official_releases/online_installers/qt-online-installer.exe'"), q("{'type':'qtifw','args':['--accept-licenses','--root','{root}'],'root':'C:/Qt'}")), &err);
+        const auto pinned = parseM(external(q("'url':'https://download.qt.io/official_releases/online_installers/qt-online-installer.exe'"), q("{'type':'qtifw','args':['--accept-licenses','--root','{root}'],'root':'C:/Qt'}")), &err);
         QVERIFY2(pinned, qPrintable(err));
-        QVERIFY(pinned->artifacts[0].asset.isEmpty());
-        QCOMPARE(pinned->artifacts[0].installer->args, (QStringList{"--accept-licenses", "--root", "{root}"}));
+        QVERIFY(pinned->artifacts[0].asset.empty());
+        QCOMPARE(pinned->artifacts[0].installer->args, (std::vector<std::string>{"--accept-licenses", "--root", "{root}"}));
 
-        const auto msi = Manifest::fromJson(external(q("'asset':'a.msi'"), q("{'type':'msi'}")), &err);
-        QCOMPARE(msi->artifacts[0].installer->rebootCodes, (QList<int>{3010, 1641}));   // msiexec's own restart codes
+        const auto msi = parseM(external(q("'asset':'a.msi'"), q("{'type':'msi'}")), &err);
+        QCOMPARE(msi->artifacts[0].installer->rebootCodes, (std::vector<int>{3010, 1641}));   // msiexec's own restart codes
     }
 
     void vendorInstallerDescriptionsAreStrict()
@@ -106,39 +116,39 @@ private slots:
         };
         for (const auto &[fields, installer] : bad) {
             QString err;
-            QVERIFY2(!Manifest::fromJson(external(fields, installer), &err), qPrintable(fields + " " + installer));
+            QVERIFY2(!parseM(external(fields, installer), &err), qPrintable(fields + " " + installer));
             QVERIFY(!err.isEmpty());
         }
         // a package may not name a url, and a vendor installer has no deltas
-        QVERIFY(!Manifest::fromJson(manifestJson(q("{'platform':'x','asset':'a.upkg','url':'https://v.example/a','size':1,'sha256':'") + QString(kSha) + q("'}"))));
-        QVERIFY(!Manifest::fromJson(external(q("'asset':'a.exe','delta_from':[{'version':'1.0.0','asset':'d','size':1,'sha256':'") + QString(kSha) + q("'}]"), q("{'type':'nsis'}"))));
+        QVERIFY(!parseM(manifestJson(q("{'platform':'x','asset':'a.upkg','url':'https://v.example/a','size':1,'sha256':'") + QString(kSha) + q("'}"))));
+        QVERIFY(!parseM(external(q("'asset':'a.exe','delta_from':[{'version':'1.0.0','asset':'d','size':1,'sha256':'") + QString(kSha) + q("'}]"), q("{'type':'nsis'}"))));
     }
 
     void installerSpecRoundTrips()
     {
-        QString err;
-        const auto spec = InstallerSpec::fromJson(QJsonDocument::fromJson(q("{'type':'qtifw','args':['--root','{root}'],'success_codes':[0,1],'reboot_codes':[3010],'timeout_min':240,"
-            "            'root':'/opt/Qt','uninstall':{'program':'{root}/MaintenanceTool','args':['purge','-c']},'signer':{'subject':'The Qt Company Ltd.','team_id':'X1'},'license':{'name':'LGPL-3.0','text_url':'https://www.gnu.org/licenses/lgpl-3.0.txt'}}").toUtf8()).object(), &err);
-        QVERIFY2(spec, qPrintable(err));
+        std::string err;
+        const auto spec = InstallerSpec::fromJson(*base::Json::parse(q("{'type':'qtifw','args':['--root','{root}'],'success_codes':[0,1],'reboot_codes':[3010],'timeout_min':240,"
+            "            'root':'/opt/Qt','uninstall':{'program':'{root}/MaintenanceTool','args':['purge','-c']},'signer':{'subject':'The Qt Company Ltd.','team_id':'X1'},'license':{'name':'LGPL-3.0','text_url':'https://www.gnu.org/licenses/lgpl-3.0.txt'}}").toStdString()), &err);
+        QVERIFY2(spec, err.c_str());
         const auto again = InstallerSpec::fromJson(spec->toJson(), &err);
-        QVERIFY2(again, qPrintable(err));
+        QVERIFY2(again, err.c_str());
         QCOMPARE(again->toJson(), spec->toJson());
-        QCOMPARE(again->signer->teamId, QString("X1"));
-        QCOMPARE(again->uninstall->program, QString("{root}/MaintenanceTool"));
-        QCOMPARE(again->uninstall->args, QStringList({"purge", "-c"}));
-        QCOMPARE(again->license->name, QString("LGPL-3.0"));
+        QCOMPARE(again->signer->teamId, std::string("X1"));
+        QCOMPARE(again->uninstall->program, std::string("{root}/MaintenanceTool"));
+        QCOMPARE(again->uninstall->args, (std::vector<std::string>{"purge", "-c"}));
+        QCOMPARE(again->license->name, std::string("LGPL-3.0"));
     }
 
     void downgradesAreOptIn()
     {
         const QByteArray minimal = minimalManifest();
-        const auto m = Manifest::fromJson(minimal);
+        const auto m = parseM(minimal);
         QVERIFY(m);
         QVERIFY2(!m->downgradeAllowed, "a manifest that says nothing does not allow manual downgrades");
         QVERIFY2(m->undoAllowed, "a manifest that says nothing may be undone within the agent's window");
         QByteArray noUndo = minimal;
         noUndo.replace("{", "{\"undo_allowed\":false,");
-        const auto n = Manifest::fromJson(noUndo);
+        const auto n = parseM(noUndo);
         QVERIFY(n);
         QVERIFY(!n->undoAllowed);
     }
@@ -153,13 +163,15 @@ private slots:
         QTest::newRow("path traversal") << manifestJson(artifact("linux-x64", "../evil.upkg"));
         QTest::newRow("duplicate platform") << manifestJson(artifact("linux-x64") + "," + artifact("linux-x64"));
         QTest::newRow("bad version") << QByteArray(R"({"product":"a","version":"1.0","artifacts":[]})");
+        QTest::newRow("fractional size") << manifestJson(artifact("linux-x64").replace("\"size\":123", "\"size\":1.5"));
+        QTest::newRow("bad released") << QByteArray(R"({"product":"a","version":"1.0.0","released":"December","artifacts":[]})");
         QTest::newRow("bad range") << manifestJson(artifact("linux-x64"), R"(,"upgrade_from":">=x")");
     }
     void rejects()
     {
         QFETCH(QByteArray, json);
         QString err;
-        QVERIFY(!Manifest::fromJson(json, &err));
+        QVERIFY(!parseM(json, &err));
         QVERIFY(!err.isEmpty());
     }
 };

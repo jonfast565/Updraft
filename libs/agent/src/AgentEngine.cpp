@@ -34,6 +34,11 @@
 namespace updraft::agent {
 
 namespace {
+QString q(const std::string &s) { return QString::fromStdString(s); }   // the manifest's std strings, for Qt code
+}
+
+
+namespace {
 const Version kAgentVersion(0, 1, 0);
 
 QString sha256OfFile(const QString &path, qint64 *size)
@@ -220,7 +225,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
     SwapPlan plan;
     plan.product = j.spec.product;
     plan.package = j.pkgPath;
-    plan.sha256 = j.artifact.sha256;
+    plan.sha256 = q(j.artifact.sha256);
     plan.instDir = pc->installDir;
     plan.from = j.from;
     plan.to = j.spec.version;
@@ -873,20 +878,20 @@ void AgentEngine::phaseResolve(Job &j)
                 if (!sb.ok()) { failJob(QStringLiteral("resolve"), sb.error().message); return; }
                 const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(manifestBytes), QtBytes::view(*sb), QtBytes::view(m_config.publicKey)));
                 if (!bad.isEmpty()) { failJob(QStringLiteral("verify"), QStringLiteral("manifest signature: %1").arg(bad)); return; }
-                QString perr;
-                const auto m = Manifest::fromJson(manifestBytes, &perr);
-                if (!m) { failJob(QStringLiteral("verify"), QStringLiteral("manifest invalid: %1").arg(perr)); return; }
+                std::string perr;
+                const auto m = Manifest::fromJson(QtBytes::view(manifestBytes), &perr);
+                if (!m) { failJob(QStringLiteral("verify"), QStringLiteral("manifest invalid: %1").arg(q(perr))); return; }
                 // The tag chooses the release, the signed manifest decides what it is: they must agree.
-                if (m->product != j.spec.product || m->version != j.target) {
-                    failJob(QStringLiteral("verify"), QStringLiteral("manifest describes %1 %2, expected %3 %4").arg(m->product, m->version.toString(), j.spec.product, j.spec.version));
+                if (q(m->product) != j.spec.product || Version(m->version) != j.target) {
+                    failJob(QStringLiteral("verify"), QStringLiteral("manifest describes %1 %2, expected %3 %4").arg(q(m->product), q(m->version.toString()), j.spec.product, j.spec.version));
                     return;
                 }
-                if (m->minAgent && *m->minAgent > kAgentVersion) { failJob(QStringLiteral("verify"), QStringLiteral("requires agent %1 or newer").arg(m->minAgent->toString())); return; }
-                const Artifact *art = m->artifactFor(m_config.platform);
+                if (m->minAgent && Version(*m->minAgent) > kAgentVersion) { failJob(QStringLiteral("verify"), QStringLiteral("requires agent %1 or newer").arg(q(m->minAgent->toString()))); return; }
+                const Artifact *art = m->artifactFor(m_config.platform.toStdString());
                 if (!art) { failJob(QStringLiteral("verify"), QStringLiteral("no artifact for %1").arg(m_config.platform)); return; }
                 if (!j.from.isEmpty()) {
                     const auto cur = Version::parse(j.from);
-                    if (cur && *cur < j.target && !m->upgradeFrom.contains(*cur)) { failJob(QStringLiteral("verify"), QStringLiteral("%1 cannot be installed over %2 (upgrade_from %3)").arg(j.spec.version, j.from, m->upgradeFrom.toString())); return; }
+                    if (cur && *cur < j.target && !m->upgradeFrom.contains(cur->std())) { failJob(QStringLiteral("verify"), QStringLiteral("%1 cannot be installed over %2 (upgrade_from %3)").arg(j.spec.version, j.from, q(m->upgradeFrom.toString()))); return; }
                     // A manual downgrade needs the target release's consent. Downgrades the signed policy decided
                     // (recall -> previous, pins) and the automatic rollback after a failed health check do not.
                     // One exception: undoing a recent update, i.e. going back to the version installed just before
@@ -904,7 +909,7 @@ void AgentEngine::phaseResolve(Job &j)
                     const QString refusal = externalRefusal(*art, j.spec.product);
                     if (!refusal.isEmpty()) { failJob(QStringLiteral("verify"), refusal); return; }
                 }
-                if (art->url.isEmpty() && !j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(art->asset)); return; }
+                if (art->url.empty() && !j.release.asset(q(art->asset))) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
                 j.manifest = *m;
                 j.artifact = *art;
                 phaseDownload(j);
@@ -918,7 +923,7 @@ void AgentEngine::phaseDownload(Job &j)
     j.phase = QStringLiteral("download");
     j.pkgPath = cachePath(j.spec.product, j.spec.version);
     qint64 size = 0;
-    if (QFileInfo::exists(j.pkgPath) && sha256OfFile(j.pkgPath, &size) == j.artifact.sha256.toLower() && size == j.artifact.size) {
+    if (QFileInfo::exists(j.pkgPath) && sha256OfFile(j.pkgPath, &size) == q(j.artifact.sha256).toLower() && size == j.artifact.size) {
         progress(j, QStringLiteral("download"), 1, QStringLiteral("Using cached package"));
         phasePreflight(j);
         return;
@@ -928,16 +933,16 @@ void AgentEngine::phaseDownload(Job &j)
     // is still in the cache, and the delta is smaller than the full package, fetch only the difference.
     if (!j.from.isEmpty() && j.spec.kind != u"rollback") {
         const auto fromV = Version::parse(j.from);
-        const DeltaRef *d = fromV ? j.artifact.deltaFrom(*fromV) : nullptr;
-        const ReleaseAsset *asset = d ? j.release.asset(d->asset) : nullptr;
+        const DeltaRef *d = fromV ? j.artifact.deltaFrom(fromV->std()) : nullptr;
+        const ReleaseAsset *asset = d ? j.release.asset(q(d->asset)) : nullptr;
         if (d && asset && d->size < j.artifact.size && QFileInfo::exists(cachePath(j.spec.product, j.from))) {
             j.deltaPath = j.pkgPath + QStringLiteral(".udelta");
             DownloadRequest dr;
             dr.request = m_source->downloadRequest(*asset);
             dr.destPath = j.deltaPath;
             dr.expectedSize = d->size;
-            dr.expectedSha256 = d->sha256.toLower();
-            progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading update (%1 instead of %2)").arg(d->asset, j.artifact.asset),
+            dr.expectedSha256 = q(d->sha256).toLower();
+            progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading update (%1 instead of %2)").arg(q(d->asset), q(j.artifact.asset)),
                      {{"delta", true}, {"deltaBytes", double(d->size)}, {"fullBytes", double(j.artifact.size)}});
             j.downloadId = m_downloads.enqueue(dr);
             return;
@@ -956,7 +961,7 @@ void AgentEngine::finishDelta(Job &j)
     QFile::remove(j.deltaPath);
     j.deltaPath.clear();
     qint64 size = 0;
-    if (r && sha256OfFile(j.pkgPath, &size) == j.artifact.sha256.toLower() && size == j.artifact.size) {
+    if (r && sha256OfFile(j.pkgPath, &size) == q(j.artifact.sha256).toLower() && size == j.artifact.size) {
         log(QStringLiteral("info"), j.spec.product, QStringLiteral("package rebuilt from a delta"));
         phasePreflight(j);
         return;
@@ -969,18 +974,18 @@ void AgentEngine::finishDelta(Job &j)
 void AgentEngine::downloadFull(Job &j)
 {
     DownloadRequest dr;
-    if (j.artifact.url.isEmpty()) {
-        dr.request = m_source->downloadRequest(*j.release.asset(j.artifact.asset));
+    if (j.artifact.url.empty()) {
+        dr.request = m_source->downloadRequest(*j.release.asset(q(j.artifact.asset)));
     } else {   // pinned to the vendor: a plain request, never the update source's credentials, and no hop off the allowed hosts
-        dr.request = QNetworkRequest(QUrl(j.artifact.url));
+        dr.request = QNetworkRequest(QUrl(q(j.artifact.url)));
         dr.request.setRawHeader("User-Agent", "updraft-agent");
         dr.request.setTransferTimeout(30000);
         dr.allowedHosts = m_config.externalInstallers.hosts;
     }
     dr.destPath = j.pkgPath;
     dr.expectedSize = j.artifact.size;
-    dr.expectedSha256 = j.artifact.sha256.toLower();
-    progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading %1").arg(j.artifact.url.isEmpty() ? j.artifact.asset : QUrl(j.artifact.url).fileName()));
+    dr.expectedSha256 = q(j.artifact.sha256).toLower();
+    progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading %1").arg(j.artifact.url.empty() ? q(j.artifact.asset) : QUrl(q(j.artifact.url)).fileName()));
     j.downloadId = m_downloads.enqueue(dr);
 }
 
@@ -1025,7 +1030,7 @@ void AgentEngine::phaseInstall(Job &j)
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
     const int id = j.id;
     const QString pkg = j.pkgPath, from = j.from, instDir = pc->installDir, dbFile = dbPath(), stateDir = m_config.stateDir;
-    const QString sha = j.artifact.sha256;   // from the signed manifest: setup re-checks it on its private copy
+    const QString sha = q(j.artifact.sha256);   // from the signed manifest: setup re-checks it on its private copy
     const AgentConfig cfg = m_config;
     std::atomic<bool> *cancelFlag = &j.cancel;
     j.thread = QThread::create([this, id, pkg, sha, from, instDir, dbFile, stateDir, cfg, mode, cancelFlag] {
@@ -1095,8 +1100,7 @@ QString AgentEngine::vendorRollbackRefusal(const QString &product) const
 {
     const QJsonObject rec = vendorRecord(product);
     if (rec.isEmpty()) return {};
-    QString why;
-    const auto spec = InstallerSpec::fromJson(rec.value(u"installer").toObject(), &why);
+    const auto spec = InstallerSpec::fromJson(QtJson::fromQt(rec.value(u"installer")));
     if (!spec || !spec->uninstall) return QStringLiteral("%1 %2 was installed by a vendor installer whose manifest gives no way to uninstall it, so Updraft cannot roll it back; remove it by hand and install the older version").arg(product, rec.value(u"version").toString());
     if (spec->attended) return QStringLiteral("attended installers are removed by hand");
     return {};
@@ -1110,10 +1114,10 @@ QString AgentEngine::externalRefusal(const Artifact &art, const QString &product
     if (!ext.enabled) return QStringLiteral("%1 is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)").arg(product);
     if (!ext.products.contains(product)) return QStringLiteral("%1 may not use a vendor installer on this machine (add it to external_installers.products)").arg(product);
     if (productConfig(product)->self) return QStringLiteral("the updater cannot update itself with a vendor installer");
-    if (art.installer->license && !ext.licenses.contains(art.installer->license->name) && !m_acceptedLicenses.value(product).contains(art.installer->license->name))
-        return QStringLiteral("%1 needs the licence \"%2\" (%3), which is not in external_installers.licenses").arg(product, art.installer->license->name, art.installer->license->textUrl);
-    if (art.url.isEmpty()) return {};
-    const QString host = QUrl(art.url).host().toLower();
+    if (art.installer->license && !ext.licenses.contains(q(art.installer->license->name)) && !m_acceptedLicenses.value(product).contains(q(art.installer->license->name)))
+        return QStringLiteral("%1 needs the licence \"%2\" (%3), which is not in external_installers.licenses").arg(product, q(art.installer->license->name), q(art.installer->license->textUrl));
+    if (art.url.empty()) return {};
+    const QString host = QUrl(q(art.url)).host().toLower();
     if (!ext.hosts.contains(host)) return QStringLiteral("%1 downloads from %2, which is not in external_installers.hosts").arg(product, host);
     return {};
 }
@@ -1124,10 +1128,10 @@ void AgentEngine::phaseExternal(Job &j)
 {
     if (j.artifact.installer->attended) { holdReady(j, QStringLiteral("attended"), {}); return; }
     j.phase = QStringLiteral("install");
-    progress(j, QStringLiteral("install"), 0, QStringLiteral("Running the %1 installer").arg(InstallerSpec::typeName(j.artifact.installer->type)));
+    progress(j, QStringLiteral("install"), 0, QStringLiteral("Running the %1 installer").arg(q(InstallerSpec::typeName(j.artifact.installer->type))));
     const int id = j.id;
     const InstallerSpec spec = *j.artifact.installer;
-    const QString file = j.pkgPath, sha = j.artifact.sha256, os = m_config.platform.section(u'-', 0, 0);
+    const QString file = j.pkgPath, sha = q(j.artifact.sha256), os = m_config.platform.section(u'-', 0, 0);
     const qint64 size = j.artifact.size;
     std::atomic<bool> *cancelFlag = &j.cancel;
     const QJsonObject old = j.spec.kind == u"rollback" ? vendorRecord(j.spec.product) : QJsonObject();   // what to remove before going back
@@ -1160,9 +1164,9 @@ void AgentEngine::phaseExternal(Job &j)
 ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const QString &os, const ExternalInstaller::Host &host)
 {
     ExternalResult res;
-    QString why;
-    const auto spec = InstallerSpec::fromJson(old.value(u"installer").toObject(), &why);
-    if (!spec) { res.error = QStringLiteral("the recorded installer description is invalid: %1").arg(why); return res; }
+    std::string why;
+    const auto spec = InstallerSpec::fromJson(QtJson::fromQt(old.value(u"installer")), &why);
+    if (!spec) { res.error = QStringLiteral("the recorded installer description is invalid: %1").arg(q(why)); return res; }
     res = ExternalInstaller::uninstall(*spec, old.value(u"file").toString(), old.value(u"sha256").toString(), qint64(old.value(u"size").toDouble()), os, host);
     if (!res.ok) res.error = QStringLiteral("could not uninstall %1: %2").arg(old.value(u"version").toString(), res.error);
     else if (const QString f = old.value(u"file").toString(); !f.isEmpty()) QFile::remove(f);
@@ -1205,11 +1209,11 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     rec.state = QStringLiteral("idle");
     m_db.upsertProduct(rec);
     // Whether this version may later be undone without consent comes from its own signed manifest; unknown = no.
-    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
+    const bool undo = q(j.manifest.product) == j.spec.product && Version(j.manifest.version) == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
     m_db.setSetting(QStringLiteral("undo.allowed.") + j.spec.product, undo ? QStringLiteral("1") : QStringLiteral("0"));
     m_db.setSetting(QStringLiteral("delivery.") + j.spec.product, j.artifact.external() ? QStringLiteral("vendor") : QString());
     m_db.setSetting(QStringLiteral("external.") + j.spec.product, j.artifact.external()
-        ? QString::fromUtf8(QJsonDocument(QJsonObject{{"version", j.spec.version}, {"installer", j.artifact.installer->toJson()}, {"sha256", j.artifact.sha256}, {"size", double(j.artifact.size)}, {"file", j.pkgPath}}).toJson(QJsonDocument::Compact))
+        ? QString::fromUtf8(QJsonDocument(QJsonObject{{"version", j.spec.version}, {"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"file", j.pkgPath}}).toJson(QJsonDocument::Compact))
         : QString());
     for (const QString &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, w);
     phaseHealthCheck(j);
@@ -1497,10 +1501,10 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
     const bool approval = reason == u"approval";
     const QString state = approval ? QStringLiteral("awaiting-approval") : QStringLiteral("ready");
     QJsonObject p{{"version", j.spec.version}, {"from", j.from}, {"since", since}, {"mode", mode}, {"reason", reason},
-                  {"notes", j.manifest.notesMarkdown.left(64 * 1024)}};
-    if (j.manifest.released.isValid()) p["released"] = j.manifest.released.toString(Qt::ISODate);
+                  {"notes", q(j.manifest.notesMarkdown).left(64 * 1024)}};
+    if (j.manifest.released) p["released"] = q(base::Time::toIso(*j.manifest.released, false));
     if (reason == u"attended")
-        p["external"] = QJsonObject{{"installer", j.artifact.installer->toJson()}, {"sha256", j.artifact.sha256}, {"size", double(j.artifact.size)}, {"url", j.artifact.url}};
+        p["external"] = QJsonObject{{"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"url", q(j.artifact.url)}};
     if (until.isValid()) p["installAt"] = until.toString(Qt::ISODate);
     if (same) for (const char *k : {"approved", "when"}) if (old.contains(QLatin1String(k))) p[QLatin1String(k)] = old.value(QLatin1String(k));
     if (j.spec.forceAfterHours >= 0 && !ahead) {
@@ -1563,17 +1567,17 @@ bool AgentEngine::launchInstaller(const QString &product, const QString &version
     const QString file = cachePath(product, v->toString());
     // the signed manifest's description of the file was saved with the hold; it is parsed as strictly as the manifest itself
     const QJsonObject ext = p.value(u"external").toObject();
-    QString perr;
-    const auto spec = InstallerSpec::fromJson(ext.value(u"installer").toObject(), &perr);
-    if (!spec) return fail(QStringLiteral("the held installer description is invalid: %1").arg(perr));
+    std::string perr;
+    const auto spec = InstallerSpec::fromJson(QtJson::fromQt(ext.value(u"installer")), &perr);
+    if (!spec) return fail(QStringLiteral("the held installer description is invalid: %1").arg(q(perr)));
     Artifact art;
-    art.sha256 = ext.value(u"sha256").toString();
+    art.sha256 = ext.value(u"sha256").toString().toStdString();
     art.size = qint64(ext.value(u"size").toDouble());
-    art.url = ext.value(u"url").toString();
+    art.url = ext.value(u"url").toString().toStdString();
     art.installer = *spec;
     const QString why = externalRefusal(art, product);
     if (!why.isEmpty()) return fail(why);
-    const ExternalResult r = ExternalInstaller::launch(*spec, file, art.sha256, art.size, m_config.platform.section(u'-', 0, 0));
+    const ExternalResult r = ExternalInstaller::launch(*spec, file, q(art.sha256), art.size, m_config.platform.section(u'-', 0, 0));
     if (!r.ok) return fail(r.error);
     QJsonObject np = p;
     np["launchedAt"] = m_now().toString(Qt::ISODate);

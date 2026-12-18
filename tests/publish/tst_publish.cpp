@@ -15,6 +15,15 @@
 #include <QTest>
 
 using namespace updraft;
+
+// Manifest parsing with the Qt error type these tests compare against.
+static std::optional<Manifest> parseM(const QByteArray &json, QString *err = nullptr)
+{
+    std::string why;
+    auto m = Manifest::fromJson(std::string_view(json.constData(), size_t(json.size())), &why);
+    if (err) *err = QString::fromStdString(why);
+    return m;
+}
 using namespace updraft::publish;
 
 namespace {
@@ -77,18 +86,18 @@ private slots:
         QVERIFY(mf.open(QIODevice::ReadOnly));
         const QByteArray json = mf.readAll();
         QString why;
-        const auto m = Manifest::fromJson(json, &why);
+        const auto m = parseM(json, &why);
         QVERIFY2(m, qPrintable(why));
-        QCOMPARE(m->product, QString("vendor-tool"));
+        QCOMPARE(m->product, std::string("vendor-tool"));
         const Artifact *hosted = m->artifactFor("linux-x64"), *pinned = m->artifactFor("windows-x64");
         QVERIFY(hosted && pinned);
         QCOMPARE(hosted->asset, QString("setup-linux.run"));
         QCOMPARE(hosted->sha256, crypto::sha256Hex(bytes));
         QCOMPARE(hosted->size, qint64(bytes.size()));
-        QCOMPARE(hosted->installer->args, QStringList{"--quiet"});
+        QCOMPARE(hosted->installer->args, std::vector<std::string>{"--quiet"});
         QCOMPARE(hosted->installer->timeoutMinutes, 30);
         QCOMPARE(pinned->url, QString("https://download.example.org/qt-online-installer.exe"));
-        QCOMPARE(pinned->installer->license->name, QString("LGPL-3.0"));
+        QCOMPARE(pinned->installer->license->name, std::string("LGPL-3.0"));
         QFile sig(dir.filePath("out/manifest.json.sig"));
         QVERIFY(sig.open(QIODevice::ReadOnly));
         QVERIFY2(QtBytes::text(SignedDocument::verify(QtBytes::view(json), QtBytes::view(sig.readAll()), QtBytes::view(crypto::toBase64(kp.publicKey).toUtf8()))).isEmpty(), "the manifest must be signed");
@@ -243,11 +252,11 @@ private slots:
         const auto ok = buildManifest(in, f.keys.secretKey);
         QVERIFY2(ok, ok ? "" : qPrintable(ok.error().message));
         QVERIFY(QtBytes::text(SignedDocument::verify(QtBytes::view(ok->json), QtBytes::view(ok->signature), QtBytes::view(crypto::toBase64(f.keys.publicKey).toUtf8()))).isEmpty());
-        const auto m = Manifest::fromJson(ok->json, &why);
+        const auto m = parseM(ok->json, &why);
         QVERIFY2(m, qPrintable(why));
         QCOMPARE(m->artifacts.size(), 2);
         QVERIFY(m->artifactFor("macos-arm64"));
-        QCOMPARE(m->artifacts[0].sha256, crypto::sha256Hex(lin.pkg));
+        QCOMPARE(QString::fromStdString(m->artifacts[0].sha256), crypto::sha256Hex(lin.pkg));
         // reproducible: same inputs, same bytes
         QCOMPARE(buildManifest(in, f.keys.secretKey)->json, ok->json);
         // mixed versions, duplicates and empty input are refused

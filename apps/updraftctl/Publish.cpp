@@ -426,9 +426,10 @@ int cmdVerify(const QStringList &args)
     QString why;
     const QJsonObject o = QJsonDocument::fromJson(doc).object();
     if (o.contains("artifacts")) {
-        const auto m = Manifest::fromJson(doc, &why);
-        if (!m) { err() << "signature OK, but the manifest is invalid: " << why << "\n"; return kFail; }
-        out() << "OK: manifest for " << m->product << " " << m->version.toString() << ", " << m->artifacts.size() << " artifact(s), signature valid\n";
+        std::string mwhy;
+        const auto m = Manifest::fromJson(QtBytes::view(doc), &mwhy);
+        if (!m) { err() << "signature OK, but the manifest is invalid: " << QString::fromStdString(mwhy) << "\n"; return kFail; }
+        out() << "OK: manifest for " << QString::fromStdString(m->product) << " " << QString::fromStdString(m->version.toString()) << ", " << m->artifacts.size() << " artifact(s), signature valid\n";
     } else if (o.contains("products")) {
         const auto pol = Policy::fromJson(doc, &why);
         if (!pol) { err() << "signature OK, but the policy is invalid: " << why << "\n"; return kFail; }

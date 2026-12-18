@@ -1,21 +1,23 @@
 #pragma once
 #include "updraft/model/Export.h"
-#include "updraft/core/Version.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/base/Version.h"
 
-#include <QDateTime>
-#include <QJsonObject>
-#include <QList>
-#include <QString>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace updraft {
 
 // A binary delta that turns the package of `from` into this artifact's package (see package/Delta.h).
 struct UPDRAFT_MODEL_EXPORT DeltaRef {
-    Version from;
-    QString asset;
-    qint64 size = 0;
-    QString sha256;        // of the .udelta asset
+    base::Version from;
+    std::string asset;
+    std::int64_t size = 0;
+    std::string sha256;        // of the .udelta asset
 };
 
 // How to run a vendor installer that is not an Updraft package (an MSI, a setup .exe, a .pkg, a Qt Installer Framework
@@ -23,46 +25,46 @@ struct UPDRAFT_MODEL_EXPORT DeltaRef {
 // anything it downloads. `args` is an argv list, never a shell string.
 struct UPDRAFT_MODEL_EXPORT InstallerSpec {
     enum class Type { Msi, Nsis, Inno, Pkg, Qtifw, Custom };
-    struct Signer { QString subject; QString teamId; };   // vendor identity the file must carry (either may be empty, not both)
-    struct License { QString name; QString textUrl; QString sha256; };
+    struct Signer { std::string subject; std::string teamId; };   // vendor identity the file must carry (either may be empty, not both)
+    struct License { std::string name; std::string textUrl; std::string sha256; };
 
     static constexpr int kMaxArgs = 64, kMaxArgLength = 512, kMaxTimeoutMinutes = 720;
 
     Type type = Type::Custom;
-    QStringList args;                  // replaces the type's default arguments when not empty; {file} and {root} are filled in
-    QList<int> successCodes{0};
-    QList<int> rebootCodes;            // exit codes that mean "installed, restart needed"
+    std::vector<std::string> args;     // replaces the type's default arguments when not empty; {file} and {root} are filled in
+    std::vector<int> successCodes{0};
+    std::vector<int> rebootCodes;      // exit codes that mean "installed, restart needed"
     int timeoutMinutes = 60;
     // How to remove what this installer put in place, so a rollback can go back to an older version. msi can leave it empty
     // (msiexec /x {file}); every other type names the vendor's uninstaller program (absolute path after {root} is filled in).
     struct Uninstall {
-        QString program;
-        QStringList args;
+        std::string program;
+        std::vector<std::string> args;
     };
     std::optional<Uninstall> uninstall;
     bool attended = false;   // not run silently: verified and held until the signed-in user starts it (vendor GUI, sign-in, questions)
-    QString root;                      // where {root} points (an install location for installers that take one)
+    std::string root;                  // where {root} points (an install location for installers that take one)
     std::optional<Signer> signer;
     std::optional<License> license;
 
-    static QString typeName(Type t);
-    static std::optional<Type> typeFromName(const QString &name);
+    static std::string typeName(Type t);
+    static std::optional<Type> typeFromName(std::string_view name);
     // Strict: any unknown type, non-string argument, unknown placeholder or out-of-range number rejects the whole object.
-    static std::optional<InstallerSpec> fromJson(const QJsonObject &o, QString *error = nullptr);
-    QJsonObject toJson() const;
+    static std::optional<InstallerSpec> fromJson(const base::Json &o, std::string *error = nullptr);
+    base::Json toJson() const;
 };
 
 struct UPDRAFT_MODEL_EXPORT Artifact {
-    QString platform;      // "windows-x64", "macos-arm64", ...
-    QString asset;         // GitHub release asset file name (empty when `url` is used)
-    QString url;           // pinned vendor download (https; http only to this machine), only for `installer` artifacts
+    std::string platform;      // "windows-x64", "macos-arm64", ...
+    std::string asset;         // GitHub release asset file name (empty when `url` is used)
+    std::string url;           // pinned vendor download (https; http only to this machine), only for `installer` artifacts
     std::optional<InstallerSpec> installer;   // set = a vendor installer, not an Updraft package
     bool external() const { return installer.has_value(); }
-    qint64 size = 0;
-    QString sha256;        // lower-case hex
+    std::int64_t size = 0;
+    std::string sha256;        // lower-case hex
     bool requiresReboot = false;
-    QList<DeltaRef> deltas;   // optional shortcuts from older versions (the full package stays authoritative)
-    const DeltaRef *deltaFrom(const Version &v) const
+    std::vector<DeltaRef> deltas;   // optional shortcuts from older versions (the full package stays authoritative)
+    const DeltaRef *deltaFrom(const base::Version &v) const
     {
         for (const DeltaRef &d : deltas)
             if (d.from == v) return &d;
@@ -72,21 +74,21 @@ struct UPDRAFT_MODEL_EXPORT Artifact {
 
 // manifest.json, attached to every GitHub release (with manifest.json.sig).
 struct UPDRAFT_MODEL_EXPORT Manifest {
-    QString product;
-    Version version;
-    QDateTime released;
-    std::optional<Version> minAgent;
-    QString notesMarkdown;
-    QList<Artifact> artifacts;
-    VersionRange upgradeFrom;     // empty = any
+    std::string product;
+    base::Version version;
+    std::optional<base::TimePoint> released;
+    std::optional<base::Version> minAgent;
+    std::string notesMarkdown;
+    std::vector<Artifact> artifacts;
+    base::VersionRange upgradeFrom;     // empty = any
     bool downgradeAllowed = false;   // may this version be installed manually over a newer one (policy downgrades always may)
     bool undoAllowed = true;         // may a machine that just updated to this version go back to the one it had before
                                      // without that version's downgrade_allowed (false: e.g. it migrates data one way)
 
     // Parses and validates. On failure returns nullopt and sets *error.
-    static std::optional<Manifest> fromJson(const QByteArray &json, QString *error = nullptr);
+    static std::optional<Manifest> fromJson(std::string_view json, std::string *error = nullptr);
 
-    const Artifact *artifactFor(const QString &platformId) const;
+    const Artifact *artifactFor(std::string_view platformId) const;
 };
 
 } // namespace updraft

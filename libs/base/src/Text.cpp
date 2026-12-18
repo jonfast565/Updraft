@@ -39,4 +39,32 @@ std::string Text::bytesSi(std::int64_t bytes)
     return formatted("%.0f %s", b / 1e3, "KB");
 }
 
+std::size_t Text::utf16Length(std::string_view utf8)
+{
+    std::size_t n = 0;
+    for (unsigned char c : utf8) {
+        if ((c & 0xC0) == 0x80) continue;   // continuation byte
+        n += c >= 0xF0 ? 2 : 1;             // 4-byte sequences are surrogate pairs
+    }
+    return n;
+}
+
+std::string Text::lower(std::string_view ascii)
+{
+    std::string r(ascii);
+    for (char &c : r)
+        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+    return r;
+}
+
+std::string Text::join(const std::vector<std::string> &parts, std::string_view sep)
+{
+    std::string r;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (i) r += sep;
+        r += parts[i];
+    }
+    return r;
+}
+
 } // namespace updraft::base

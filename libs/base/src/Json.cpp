@@ -389,6 +389,14 @@ std::int64_t Json::asInt(std::int64_t def) const
     return std::fabs(d) < 9.2e18 ? static_cast<std::int64_t>(d) : def;
 }
 
+std::optional<std::int64_t> Json::integer() const
+{
+    if (!isNumber()) return std::nullopt;
+    const double d = std::get<double>(m_v);
+    if (d != std::floor(d) || std::fabs(d) >= 9.2e18) return std::nullopt;
+    return static_cast<std::int64_t>(d);
+}
+
 const std::string &Json::asString() const { return isString() ? std::get<std::string>(m_v) : kEmptyString; }
 const Json::Array &Json::array() const { return isArray() ? std::get<Array>(m_v) : kEmptyArray; }
 const Json::Object &Json::object() const { return isObject() ? std::get<Object>(m_v) : kEmptyObject; }

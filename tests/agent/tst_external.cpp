@@ -26,7 +26,7 @@ InstallerSpec customSpec(const QStringList &args = {})
 {
     InstallerSpec s;
     s.type = InstallerSpec::Type::Custom;
-    s.args = args;
+    for (const QString &a : args) s.args.push_back(a.toStdString());
     s.rebootCodes = {7};
     return s;
 }

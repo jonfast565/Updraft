@@ -1,5 +1,7 @@
 #include "updraft/agent/ExternalInstaller.h"
 
+#include <algorithm>
+
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
 #include <QDir>
@@ -10,6 +12,22 @@
 #include <QTemporaryDir>
 
 namespace updraft::agent {
+
+namespace {
+// The manifest's std types, as the QProcess code below wants them.
+class Std {
+public:
+    static QString q(const std::string &s) { return QString::fromStdString(s); }
+    static QStringList q(const std::vector<std::string> &l)
+    {
+        QStringList r;
+        for (const std::string &s : l) r << q(s);
+        return r;
+    }
+    static bool has(const std::vector<int> &codes, int c) { return std::find(codes.begin(), codes.end(), c) != codes.end(); }
+};
+} // namespace
+
 
 namespace {
 
@@ -64,7 +82,7 @@ QString ExternalInstaller::teamIdFrom(const QString &out)
 bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const QString &file, const QString &os, QString *why)
 {
     if (os != u"macos") { *why = QStringLiteral("the manifest names a vendor signer, which this agent can only check on macOS; refusing to run it unchecked"); return false; }
-    if (signer.teamId.isEmpty()) { *why = QStringLiteral("only a Team ID can be checked on macOS; the manifest names just a subject"); return false; }
+    if (signer.teamId.empty()) { *why = QStringLiteral("only a Team ID can be checked on macOS; the manifest names just a subject"); return false; }
     const bool pkg = file.endsWith(u".pkg", Qt::CaseInsensitive);
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
@@ -73,7 +91,7 @@ bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const 
     if (!p.waitForFinished(60000)) { p.kill(); *why = QStringLiteral("the signature check did not finish"); return false; }
     const QString out = QString::fromUtf8(p.readAll());
     if (p.exitCode() != 0) { *why = QStringLiteral("the installer is not validly signed"); return false; }
-    if (teamIdFrom(out) != signer.teamId) { *why = QStringLiteral("the installer is signed by team %1, not the %2 the manifest names").arg(teamIdFrom(out).isEmpty() ? QStringLiteral("(unknown)") : teamIdFrom(out), signer.teamId); return false; }
+    if (teamIdFrom(out) != Std::q(signer.teamId)) { *why = QStringLiteral("the installer is signed by team %1, not the %2 the manifest names").arg(teamIdFrom(out).isEmpty() ? QStringLiteral("(unknown)") : teamIdFrom(out), Std::q(signer.teamId)); return false; }
     return true;
 }
 
@@ -88,14 +106,14 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
     for (const TypeRule &r : rules()) {
         if (r.type != spec.type) continue;
         const QString only = QString::fromLatin1(r.onlyOn);
-        if (!only.isEmpty() && only != os) { *why = QStringLiteral("%1 installers run on %2 only").arg(InstallerSpec::typeName(spec.type), only); return std::nullopt; }
-        QStringList args = spec.args.isEmpty() ? r.args : spec.args;
-        if (spec.args.isEmpty() && spec.type == InstallerSpec::Type::Qtifw && !spec.root.isEmpty()) args << QStringLiteral("--root") << QStringLiteral("{root}");
+        if (!only.isEmpty() && only != os) { *why = QStringLiteral("%1 installers run on %2 only").arg(Std::q(InstallerSpec::typeName(spec.type)), only); return std::nullopt; }
+        QStringList args = spec.args.empty() ? r.args : Std::q(spec.args);
+        if (spec.args.empty() && spec.type == InstallerSpec::Type::Qtifw && !spec.root.empty()) args << QStringLiteral("--root") << QStringLiteral("{root}");
         const bool needsRoot = args.join(u' ').contains(u"{root}");
-        if (needsRoot && spec.root.isEmpty()) { *why = QStringLiteral("the arguments use {root} but the manifest names no root"); return std::nullopt; }
+        if (needsRoot && spec.root.empty()) { *why = QStringLiteral("the arguments use {root} but the manifest names no root"); return std::nullopt; }
         Command c;
         c.program = r.program[0] ? QString::fromLatin1(r.program) : file;
-        for (const QString &a : args) c.args << expand(a, file, spec.root);
+        for (const QString &a : args) c.args << expand(a, file, Std::q(spec.root));
         return c;
     }
     *why = QStringLiteral("unknown installer type");
@@ -126,7 +144,7 @@ ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const QStrin
     QFile::setPermissions(file, QFile::permissions(file) | QFileDevice::ExeOwner);
 #endif
     QStringList args;
-    for (const QString &a : spec.args) args << expand(a, file, spec.root);
+    for (const std::string &a : spec.args) args << expand(Std::q(a), file, Std::q(spec.root));
     QProcess p;
     p.setProgram(file);
     p.setArguments(args);
@@ -186,8 +204,8 @@ ExternalResult ExternalInstaller::execute(const Command &cmd, const InstallerSpe
     drain();
     if (p.exitStatus() != QProcess::NormalExit) { res.error = QStringLiteral("the installer crashed"); return res; }
     res.exitCode = p.exitCode();
-    if (spec.successCodes.contains(res.exitCode)) { res.ok = true; return res; }
-    if (spec.rebootCodes.contains(res.exitCode)) { res.ok = true; res.rebootRequired = true; return res; }
+    if (Std::has(spec.successCodes, res.exitCode)) { res.ok = true; return res; }
+    if (Std::has(spec.rebootCodes, res.exitCode)) { res.ok = true; res.rebootRequired = true; return res; }
     const QString out = lastLines(tail, 400);
     res.error = QStringLiteral("the installer exited with code %1%2").arg(res.exitCode).arg(out.isEmpty() ? QString() : QStringLiteral(": ") + out);
     return res;
@@ -196,7 +214,7 @@ ExternalResult ExternalInstaller::execute(const Command &cmd, const InstallerSpe
 bool ExternalInstaller::uninstallUsesFile(const InstallerSpec &spec)
 {
     if (!spec.uninstall) return false;
-    return spec.uninstall->program.contains(u"{file}") || spec.uninstall->args.join(u' ').contains(u"{file}") || (spec.type == InstallerSpec::Type::Msi && spec.uninstall->args.isEmpty());
+    return Std::q(spec.uninstall->program).contains(u"{file}") || Std::q(spec.uninstall->args).join(u' ').contains(u"{file}") || (spec.type == InstallerSpec::Type::Msi && spec.uninstall->args.empty());
 }
 
 std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(const InstallerSpec &spec, const QString &file, const QString &os, QString *why)
@@ -206,15 +224,15 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
     if (spec.type == InstallerSpec::Type::Msi) {
         if (os != u"windows") { *why = QStringLiteral("msi installers run on windows only"); return std::nullopt; }
         c.program = QStringLiteral("msiexec");
-        c.args = spec.uninstall->args.isEmpty() ? QStringList{"/x", "{file}", "/qn", "/norestart"} : spec.uninstall->args;
+        c.args = spec.uninstall->args.empty() ? QStringList{"/x", "{file}", "/qn", "/norestart"} : Std::q(spec.uninstall->args);
     } else {
-        c.program = spec.uninstall->program;
-        c.args = spec.uninstall->args;
+        c.program = Std::q(spec.uninstall->program);
+        c.args = Std::q(spec.uninstall->args);
     }
-    c.program = expand(c.program, file, spec.root);
-    for (QString &a : c.args) a = expand(a, file, spec.root);
-    const bool usesRoot = spec.uninstall->program.contains(u"{root}") || spec.uninstall->args.join(u' ').contains(u"{root}");
-    if (usesRoot && spec.root.isEmpty()) { *why = QStringLiteral("the uninstall uses {root} but the manifest names no root"); return std::nullopt; }
+    c.program = expand(c.program, file, Std::q(spec.root));
+    for (QString &a : c.args) a = expand(a, file, Std::q(spec.root));
+    const bool usesRoot = Std::q(spec.uninstall->program).contains(u"{root}") || Std::q(spec.uninstall->args).join(u' ').contains(u"{root}");
+    if (usesRoot && spec.root.empty()) { *why = QStringLiteral("the uninstall uses {root} but the manifest names no root"); return std::nullopt; }
     if (spec.type != InstallerSpec::Type::Msi && !QDir::isAbsolutePath(c.program)) { *why = QStringLiteral("the uninstaller must be an absolute path, not looked up on PATH"); return std::nullopt; }
     return c;
 }

@@ -75,6 +75,7 @@ public:
     bool asBool(bool def = false) const { return isBool() ? std::get<bool>(m_v) : def; }
     double asNumber(double def = 0) const { return isNumber() ? std::get<double>(m_v) : def; }
     std::int64_t asInt(std::int64_t def = 0) const;   // the number truncated; def when not a number or out of range
+    std::optional<std::int64_t> integer() const;      // a number with an integral value in range, else nullopt
     const std::string &asString() const;              // empty when not a string
     const Array &array() const;                       // empty when not an array
     const Object &object() const;                     // empty when not an object

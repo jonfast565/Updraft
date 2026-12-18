@@ -36,8 +36,9 @@ public:
     friend bool operator>(const Version &a, const Version &b) { return compare(a, b) > 0; }
     friend bool operator>=(const Version &a, const Version &b) { return compare(a, b) >= 0; }
 
+    Version(base::Version v) : m_v(std::move(v)) {}   // implicit: std code hands base::Version to Qt callers
+
 private:
-    explicit Version(base::Version v) : m_v(std::move(v)) {}
     base::Version m_v;
 };
 
@@ -48,9 +49,10 @@ public:
     static std::optional<VersionRange> parse(QStringView text);
     bool contains(const Version &v) const { return m_r.contains(v.std()); }
     QString toString() const { return QString::fromStdString(m_r.toString()); }
+    VersionRange(base::VersionRange r) : m_r(std::move(r)) {}
+    const base::VersionRange &std() const { return m_r; }
 
 private:
-    explicit VersionRange(base::VersionRange r) : m_r(std::move(r)) {}
     base::VersionRange m_r;
 };
 

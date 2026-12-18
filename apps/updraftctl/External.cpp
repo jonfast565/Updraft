@@ -1,4 +1,5 @@
 #include "External.h"
+#include "updraft/core/QtJson.h"
 
 #include <QCommandLineParser>
 #include <QCryptographicHash>
@@ -8,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QSaveFile>
@@ -99,8 +101,9 @@ std::optional<QList<publish::ExternalInput>> loadExternals(const QStringList &sp
         if (!doc.isObject()) { *why = QStringLiteral("%1: not a JSON object: %2").arg(path, pe.errorString()); return std::nullopt; }
         const QJsonObject o = doc.object();
         QString spec_why;
-        const auto installer = InstallerSpec::fromJson(o.value(u"installer").toObject(), &spec_why);
-        if (!installer) { *why = QStringLiteral("%1: %2").arg(path, spec_why); return std::nullopt; }
+        std::string parse_why;
+        const auto installer = InstallerSpec::fromJson(QtJson::fromQt(o.value(u"installer")), &parse_why);
+        if (!installer) { *why = QStringLiteral("%1: %2").arg(path, QString::fromStdString(parse_why)); return std::nullopt; }
         publish::ExternalInput e;
         e.platform = o.value(u"platform").toString();
         e.installer = *installer;
@@ -151,7 +154,7 @@ int cmdExternal(const QStringList &args)
         if (file.isEmpty()) { err() << "error: --type is needed with --url (nothing local to look at)\n"; return kUsage; }
         const auto t = InstallerSniffer::typeOf(file, &why);
         if (!t) { err() << "error: " << why << "\n"; return kFail; }
-        typeName = InstallerSpec::typeName(*t);
+        typeName = QString::fromStdString(InstallerSpec::typeName(*t));
     }
     QJsonObject inst{{"type", typeName}};
     if (!p.values("arg").isEmpty()) inst["args"] = QJsonArray::fromStringList(p.values("arg"));
@@ -173,7 +176,7 @@ int cmdExternal(const QStringList &args)
     if (p.isSet("root")) inst["root"] = p.value("root");
     if (p.isSet("signer-subject") || p.isSet("signer-team")) inst["signer"] = QJsonObject{{"subject", p.value("signer-subject")}, {"team_id", p.value("signer-team")}};
     if (p.isSet("license-name")) inst["license"] = QJsonObject{{"name", p.value("license-name")}, {"text_url", p.value("license-url")}, {"sha256", p.value("license-sha256")}};
-    if (!InstallerSpec::fromJson(inst, &why)) { err() << "error: " << why << "\n"; return kUsage; }
+    if (std::string w; !InstallerSpec::fromJson(QtJson::fromQt(inst), &w)) { err() << "error: " << QString::fromStdString(w) << "\n"; return kUsage; }
 
     QJsonObject spec{{"platform", p.value("platform")}, {"installer", inst}};
     if (!file.isEmpty()) spec["file"] = QFileInfo(file).absoluteFilePath();

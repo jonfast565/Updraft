@@ -64,15 +64,17 @@ private slots:
         int manifestAccepted = 0, policyAccepted = 0;
         for (int i = 0; i < kTextIters; ++i) {
             QString why;
-            if (Manifest::fromJson(mutate(rng, kManifest), &why)) ++manifestAccepted; else QVERIFY(!why.isEmpty());
+            std::string mwhy;
+            if (Manifest::fromJson(QtBytes::view(mutate(rng, kManifest)), &mwhy)) ++manifestAccepted; else QVERIFY(!mwhy.empty());
             if (Policy::fromJson(mutate(rng, kPolicy), &why)) ++policyAccepted; else QVERIFY(!why.isEmpty());
-            if (!Manifest::fromJson(mutate(rng, kExternalManifest), &why)) QVERIFY(!why.isEmpty());   // vendor-installer artifacts, same rules
+            mwhy.clear();
+            if (!Manifest::fromJson(QtBytes::view(mutate(rng, kExternalManifest)), &mwhy)) QVERIFY(!mwhy.empty());   // vendor-installer artifacts, same rules
         }
         QVERIFY(manifestAccepted < kTextIters && policyAccepted < kTextIters);   // the mutator does break things
-        QVERIFY(Manifest::fromJson(kManifest) && Policy::fromJson(kPolicy) && Manifest::fromJson(kExternalManifest));     // ...and the seeds are valid
+        QVERIFY(Manifest::fromJson(QtBytes::view(kManifest)) && Policy::fromJson(kPolicy) && Manifest::fromJson(QtBytes::view(kExternalManifest)));     // ...and the seeds are valid
         // pathological shapes
         for (const QByteArray &b : {QByteArray(), QByteArray("null"), QByteArray("[]"), QByteArray("{}"), QByteArray(200000, '['), QByteArray("{\"serial\":1e999,\"products\":{}}")}) {
-            Manifest::fromJson(b);
+            Manifest::fromJson(QtBytes::view(b));
             Policy::fromJson(b);
         }
     }

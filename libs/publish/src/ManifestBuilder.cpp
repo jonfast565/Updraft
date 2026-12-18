@@ -1,4 +1,5 @@
 #include "updraft/publish/ManifestBuilder.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/core/QtText.h"
 
 #include "updraft/core/Crypto.h"
@@ -53,7 +54,7 @@ Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &s
         if (out.product.isEmpty() || !Version::parse(out.version)) return Error{Error::Kind::Parse, QStringLiteral("a release of vendor installers needs --product and a valid --version")};
         if (e.platform.isEmpty() || platforms.contains(e.platform)) return Error{Error::Kind::Parse, QStringLiteral("two artifacts target '%1'").arg(e.platform)};
         platforms.insert(e.platform);
-        QJsonObject a{{"platform", e.platform}, {"installer", e.installer.toJson()}};
+        QJsonObject a{{"platform", e.platform}, {"installer", QtJson::toQt(e.installer.toJson())}};
         if (!e.file.isEmpty() == !e.url.isEmpty()) return Error{Error::Kind::Parse, QStringLiteral("%1: give a file or a url, not both or neither").arg(e.platform)};
         if (!e.file.isEmpty()) {
             QFile f(e.file);
@@ -103,8 +104,9 @@ Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &s
     if (!in.minAgent.isEmpty()) m["min_agent"] = in.minAgent;
     if (!in.upgradeFrom.isEmpty()) m["upgrade_from"] = in.upgradeFrom;
     out.json = QJsonDocument(m).toJson(QJsonDocument::Indented);
-    QString why;
-    if (!Manifest::fromJson(out.json, &why)) return Error{Error::Kind::Parse, QStringLiteral("the manifest would be rejected by agents: %1").arg(why)};
+    std::string why;
+    if (!Manifest::fromJson(QtBytes::view(out.json), &why))
+        return Error{Error::Kind::Parse, QStringLiteral("the manifest would be rejected by agents: %1").arg(QString::fromStdString(why))};
     out.signature = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(out.json), QtBytes::view(secretKey)));
     if (out.signature.isEmpty()) return Error{Error::Kind::Signature, QStringLiteral("signing failed: is the key a valid 64-byte Ed25519 secret key?")};
     return out;

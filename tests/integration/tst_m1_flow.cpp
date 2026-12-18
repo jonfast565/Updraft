@@ -63,12 +63,12 @@ private slots:
         QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(**mBytes), QtBytes::view(**sBytes), QtBytes::view(otherKey))).isEmpty());
         QCOMPARE(QtBytes::text(SignedDocument::verify(QtBytes::view(**mBytes), QtBytes::view(**sBytes), QtBytes::view(keys.publicKey.toBase64()))), QString());
 
-        QString err;
-        const auto m = Manifest::fromJson(**mBytes, &err);
-        QVERIFY2(m, qPrintable(err));
-        const Artifact *art = m->artifactFor(platform);
+        std::string err;
+        const auto m = Manifest::fromJson(QtBytes::view(**mBytes), &err);
+        QVERIFY2(m, err.c_str());
+        const Artifact *art = m->artifactFor(platform.toStdString());
         QVERIFY(art);
-        const ReleaseAsset *pkgAsset = (*rel)->asset(art->asset);
+        const ReleaseAsset *pkgAsset = (*rel)->asset(QString::fromStdString(art->asset));
         QVERIFY(pkgAsset);
         QCOMPARE(pkgAsset->size, art->size);
 
@@ -79,9 +79,9 @@ private slots:
         gh.dropDlTimes = 2;
         DownloadRequest dr;
         dr.request = client.assetDownloadRequest(*pkgAsset);
-        dr.destPath = dir.filePath("cache/" + art->asset);
+        dr.destPath = dir.filePath("cache/" + QString::fromStdString(art->asset));
         dr.expectedSize = art->size;
-        dr.expectedSha256 = art->sha256;
+        dr.expectedSha256 = QString::fromStdString(art->sha256);
 
         int id = 0;
         {

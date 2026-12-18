@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <string_view>
 
 namespace updraft::base {
@@ -12,6 +13,11 @@ class UPDRAFT_BASE_EXPORT Text {
 public:
     // `s` as one POSIX shell word: single-quoted, embedded quotes escaped.
     static std::string shellQuote(std::string_view s);
+    // Length in UTF-16 code units, the unit length limits in signed documents have always been counted in.
+    static std::size_t utf16Length(std::string_view utf8);
+    static std::string lower(std::string_view ascii);   // ASCII letters only
+    static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
+    static std::string join(const std::vector<std::string> &parts, std::string_view sep);
 
     // Binary units (B, KiB, ... TiB): "0 B", "1.50 KiB", "250.0 GiB" (two decimals below 10, else one).
     static std::string bytesIec(double bytes);
