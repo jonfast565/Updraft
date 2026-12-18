@@ -34,8 +34,8 @@ Result<PolicyEditor> PolicyEditor::parse(const QByteArray &json)
     PolicyEditor e;
     e.m_root = d.object();
     if (!e.m_root.contains("products")) e.m_root["products"] = QJsonObject();
-    QString why;
-    if (!Policy::fromJson(json, &why)) return Error{Error::Kind::Parse, QStringLiteral("existing policy is invalid: %1").arg(why)};
+    std::string why;
+    if (!Policy::fromJson(QtBytes::view(json), &why)) return Error{Error::Kind::Parse, QStringLiteral("existing policy is invalid: %1").arg(QString::fromStdString(why))};
     return e;
 }
 
@@ -278,8 +278,8 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(const QByteArray &secre
     Signed s;
     s.serial = next;
     s.json = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    QString why;
-    if (!Policy::fromJson(s.json, &why)) { if (error) *error = QStringLiteral("the edited policy is invalid (nothing written): %1").arg(why); return std::nullopt; }
+    std::string why;
+    if (!Policy::fromJson(QtBytes::view(s.json), &why)) { if (error) *error = QStringLiteral("the edited policy is invalid (nothing written): %1").arg(QString::fromStdString(why)); return std::nullopt; }
     s.signature = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(s.json), QtBytes::view(secretKey)));
     if (s.signature.isEmpty()) { if (error) *error = QStringLiteral("signing failed: is the key a valid 64-byte Ed25519 secret key?"); return std::nullopt; }
     m_root = root;

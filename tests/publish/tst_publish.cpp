@@ -45,9 +45,9 @@ CtlResult runCtl(const QStringList &args, const QProcessEnvironment &env)
 
 Policy parsePolicy(const QByteArray &json)
 {
-    QString why;
-    const auto p = Policy::fromJson(json, &why);
-    if (!p) qFatal("policy invalid: %s", qPrintable(why));
+    std::string why;
+    const auto p = Policy::fromJson(std::string_view(json.constData(), size_t(json.size())), &why);
+    if (!p) qFatal("policy invalid: %s", why.c_str());
     return *p;
 }
 } // namespace
@@ -124,7 +124,7 @@ private slots:
         QCOMPARE(s->serial, 2);
         QVERIFY2(QtBytes::text(SignedDocument::verify(QtBytes::view(s->json), QtBytes::view(s->signature), QtBytes::view(crypto::toBase64(kp.publicKey).toUtf8()))).isEmpty(), "signature must verify");
         const Policy pol = parsePolicy(s->json);
-        const auto &c = pol.products["app"].channels["stable"];
+        const auto &c = pol.products.at("app").channels.at("stable");
         QCOMPARE(c.version.toString(), QStringLiteral("1.1.0"));
         QCOMPARE(c.rolloutPct, 10);
         QCOMPARE(c.previous->toString(), QStringLiteral("1.0.0"));
@@ -133,9 +133,9 @@ private slots:
         int on11 = 0;
         for (int i = 0; i < 400; ++i) {
             ResolveContext ctx;
-            ctx.product = "app"; ctx.platform = "linux-x64"; ctx.machineId = QString("m%1").arg(i);
-            ctx.installed = Version::parse("1.0.0");
-            const auto r = resolve(pol, ctx);
+            ctx.product = "app"; ctx.platform = "linux-x64"; ctx.machineId = "m" + std::to_string(i);
+            ctx.installed = base::Version::parse("1.0.0");
+            const auto r = pol.resolve(ctx);
             if (r.target && r.target->toString() == "1.1.0") ++on11;
         }
         QVERIFY2(on11 > 10 && on11 < 90, qPrintable(QString::number(on11)));
@@ -144,11 +144,11 @@ private slots:
         QCOMPARE(ed.recall("app", "1.1.0"), QString());
         const auto r = ed.finish(kp.secretKey, nullptr);
         const Policy after = parsePolicy(r->json);
-        QCOMPARE(after.products["app"].channels["stable"].version.toString(), QStringLiteral("1.0.0"));
-        QVERIFY(after.products["app"].isRecalled(*Version::parse("1.1.0")));
+        QCOMPARE(after.products.at("app").channels.at("stable").version.toString(), std::string("1.0.0"));
+        QVERIFY(after.products.at("app").isRecalled(*base::Version::parse("1.1.0")));
         ResolveContext on;
-        on.product = "app"; on.platform = "linux-x64"; on.machineId = "m"; on.installed = Version::parse("1.1.0");
-        const auto down = resolve(after, on);
+        on.product = "app"; on.platform = "linux-x64"; on.machineId = "m"; on.installed = base::Version::parse("1.1.0");
+        const auto down = after.resolve(on);
         QCOMPARE(down.action, Resolution::Action::Downgrade);
         QCOMPARE(down.target->toString(), QStringLiteral("1.0.0"));
         QVERIFY2(!ed.promote("app", "stable", "1.1.0").isEmpty(), "promoting a recalled version must be refused");
@@ -208,14 +208,14 @@ private slots:
         QVERIFY(s);
         const Policy pol = parsePolicy(s->json);
         QCOMPARE(pol.format, 2);
-        const ChannelTarget &t = pol.products["app"].channels["stable"];
+        const ChannelTarget &t = pol.products.at("app").channels.at("stable");
         QVERIFY(t.installAt && t.predownload && t.next && t.forceAfterHours == 72);
-        QVERIFY(pol.products["app"].schedules.contains("host-group:lab"));
+        QVERIFY(pol.products.at("app").schedules.count("host-group:lab"));
         // promoting the next version drops the old version's date and the announcement it just fulfilled
         QCOMPARE(ed->promote("app", "stable", "2.1.0", 100), QString());
         s = ed->finish(kp.secretKey, nullptr);
         const Policy pol1 = parsePolicy(s->json);
-        const ChannelTarget &t2 = pol1.products["app"].channels["stable"];
+        const ChannelTarget &t2 = pol1.products.at("app").channels.at("stable");
         QVERIFY(!t2.installAt && !t2.next && t2.predownload);
         // removing everything new returns it to format 1
         PolicyEditor::ChannelOptions off;
@@ -347,7 +347,7 @@ private slots:
         QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
 
         // serial increased with every edit and the stored pair verifies with the CLI's own verify command
-        QCOMPARE(parsePolicy(f.gh.fileData("acme", "policy", "channels.json")).serial, 4);   // promote, promote, rollout, recall
+        QCOMPARE(parsePolicy(f.gh.fileData("acme", "policy", "channels.json")).serial, std::int64_t(4));   // promote, promote, rollout, recall
         QVERIFY(writeFile(f.root + "/pol/channels.json", f.gh.fileData("acme", "policy", "channels.json")));
         QVERIFY(writeFile(f.root + "/pol/channels.json.sig", f.gh.fileData("acme", "policy", "channels.json.sig")));
         const auto ver = runCtl({"verify", f.root + "/pol/channels.json", "--pubkey", pub}, env);

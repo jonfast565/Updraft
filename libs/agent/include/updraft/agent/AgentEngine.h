@@ -4,6 +4,7 @@
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/model/Manifest.h"
+#include "updraft/core/Version.h"
 #include "updraft/model/Policy.h"
 #include "updraft/state/StateDb.h"
 #include "updraft/transfer/DownloadManager.h"

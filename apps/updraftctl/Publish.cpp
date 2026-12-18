@@ -429,11 +429,12 @@ int cmdVerify(const QStringList &args)
         std::string mwhy;
         const auto m = Manifest::fromJson(QtBytes::view(doc), &mwhy);
         if (!m) { err() << "signature OK, but the manifest is invalid: " << QString::fromStdString(mwhy) << "\n"; return kFail; }
-        out() << "OK: manifest for " << QString::fromStdString(m->product) << " " << QString::fromStdString(m->version.toString()) << ", " << m->artifacts.size() << " artifact(s), signature valid\n";
+        out() << "OK: manifest for " << QString::fromStdString(m->product) << " " << QString::fromStdString(m->version.toString()) << ", " << qint64(m->artifacts.size()) << " artifact(s), signature valid\n";
     } else if (o.contains("products")) {
-        const auto pol = Policy::fromJson(doc, &why);
-        if (!pol) { err() << "signature OK, but the policy is invalid: " << why << "\n"; return kFail; }
-        out() << "OK: policy serial " << pol->serial << ", " << pol->products.size() << " product(s), signature valid\n";
+        std::string pwhy;
+        const auto pol = Policy::fromJson(QtBytes::view(doc), &pwhy);
+        if (!pol) { err() << "signature OK, but the policy is invalid: " << QString::fromStdString(pwhy) << "\n"; return kFail; }
+        out() << "OK: policy serial " << qint64(pol->serial) << ", " << qint64(pol->products.size()) << " product(s), signature valid\n";
     } else out() << "OK: signature valid (document type not recognised)\n";
     return kOk;
 }

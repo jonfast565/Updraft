@@ -1,7 +1,8 @@
-#include "updraft/core/Rollout.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/Rollout.h"
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtTime.h"
+#include "updraft/base/Time.h"
 
 #include <QJsonArray>
 #include <QTimeZone>
@@ -10,6 +11,17 @@
 using namespace updraft;
 using Action = Resolution::Action;
 Q_DECLARE_METATYPE(updraft::ResolveContext)
+
+// Policy parsing with the Qt types these tests are written in.
+static std::optional<Policy> P(const QByteArray &json, QString *why = nullptr)
+{
+    std::string w;
+    auto p = Policy::fromJson(std::string_view(json.constData(), size_t(json.size())), &w);
+    if (why) *why = QString::fromStdString(w);
+    return p;
+}
+static std::string S(const QString &s) { return s.toStdString(); }
+static base::Version V(const char *v) { return *base::Version::parse(v); }
 
 static const QByteArray kPolicy = R"({
   "serial": 42,
@@ -32,7 +44,7 @@ static const QByteArray kPolicy = R"({
 static Policy policy()
 {
     QString err;
-    auto p = Policy::fromJson(kPolicy, &err);
+    auto p = P(kPolicy, &err);
     if (!p)
         qFatal("%s", qPrintable(err));
     return *p;
@@ -44,12 +56,12 @@ static ResolveContext ctx(const QString &installed = {}, const QString &channel 
 {
     ResolveContext c;
     c.product = "acme-app";
-    c.channel = channel;
-    c.platform = platform;
-    c.machineId = machine;
-    c.hostGroups = groups;
+    c.channel = S(channel);
+    c.platform = S(platform);
+    c.machineId = S(machine);
+    for (const QString &g : groups) c.hostGroups.push_back(S(g));
     if (!installed.isEmpty())
-        c.installed = Version::parse(installed);
+        c.installed = base::Version::parse(S(installed));
     return c;
 }
 
@@ -59,34 +71,34 @@ private slots:
     void parse()
     {
         const Policy p = policy();
-        QCOMPARE(p.serial, 42);
-        const auto &pp = p.products["acme-app"];
-        QCOMPARE(pp.channels.size(), 5);
-        QVERIFY(pp.isRecalled(*Version::parse("1.4.0")));
-        QCOMPARE(pp.channels.begin()->forceAfterHours, -1);   // not set: never forced
-        const auto forced = Policy::fromJson(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":48}}}}})");
+        QCOMPARE(p.serial, std::int64_t(42));
+        const auto &pp = p.products.at("acme-app");
+        QCOMPARE(pp.channels.size(), size_t(5));
+        QVERIFY(pp.isRecalled(V("1.4.0")));
+        QCOMPARE(pp.channels.begin()->second.forceAfterHours, -1);   // not set: never forced
+        const auto forced = P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":48}}}}})");
         QVERIFY(forced);
-        QCOMPARE(forced->products["a"].channels["s"].forceAfterHours, 48);
+        QCOMPARE(forced->products.at("a").channels.at("s").forceAfterHours, 48);
     }
 
     void scheduleKeysParseAndTheFormatGateRefusesNewerPolicies()
     {
-        const auto p = Policy::fromJson(R"({"serial":1,"format":2,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"2.1.0"}},"schedules":{"host-group:lab":{"days":["sat"],"at":"03:00"}}}}})");
+        const auto p = P(R"({"serial":1,"format":2,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"2.1.0"}},"schedules":{"host-group:lab":{"days":["sat"],"at":"03:00"}}}}})");
         QVERIFY(p);
-        const ChannelTarget &t = p->products["a"].channels["s"];
-        QCOMPARE(t.installAt->toUTC(), QDateTime(QDate(2026, 12, 20), QTime(2, 0), QTimeZone::UTC));
+        const ChannelTarget &t = p->products.at("a").channels.at("s");
+        QCOMPARE(*t.installAt, *base::Time::parseIso("2026-12-20T02:00:00Z"));
         QVERIFY(t.predownload);
-        QCOMPARE(t.next->toString(), QString("2.1.0"));
-        QVERIFY(p->products["a"].schedules["host-group:lab"].slot.enabled);
+        QCOMPARE(t.next->toString(), std::string("2.1.0"));
+        QVERIFY(p->products.at("a").schedules.at("host-group:lab").slot.enabled);
         // a policy written for a newer agent is refused, not half-understood
         QString why;
-        QVERIFY(!Policy::fromJson(R"({"serial":1,"format":3,"products":{}})", &why));
+        QVERIFY(!P(R"({"serial":1,"format":3,"products":{}})", &why));
         QVERIFY2(why.contains("newer version"), qPrintable(why));
-        QVERIFY(Policy::fromJson(R"({"serial":1,"products":{}})")->format == 1);   // no key = format 1
-        QVERIFY(!Policy::fromJson(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"tomorrow"}}}}})"));
-        QVERIFY(!Policy::fromJson(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","next":"x"}}}}})"));
-        QVERIFY(!Policy::fromJson(R"({"serial":1,"products":{"a":{"schedules":{"lab":{"at":"03:00"}}}}})"));   // must be host-group:<name>
-        QVERIFY(!Policy::fromJson(R"({"serial":1,"products":{"a":{"schedules":{"host-group:lab":{"at":"3am"}}}}})"));
+        QVERIFY(P(R"({"serial":1,"products":{}})")->format == 1);   // no key = format 1
+        QVERIFY(!P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"tomorrow"}}}}})"));
+        QVERIFY(!P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","next":"x"}}}}})"));
+        QVERIFY(!P(R"({"serial":1,"products":{"a":{"schedules":{"lab":{"at":"03:00"}}}}})"));   // must be host-group:<name>
+        QVERIFY(!P(R"({"serial":1,"products":{"a":{"schedules":{"host-group:lab":{"at":"3am"}}}}})"));
     }
 
     // one schedule type for the publisher and the admin
@@ -137,7 +149,7 @@ private slots:
     void parseRejects()
     {
         QFETCH(QByteArray, json);
-        QVERIFY(!Policy::fromJson(json));
+        QVERIFY(!P(json));
     }
 
     void resolveTable_data()
@@ -174,9 +186,26 @@ private slots:
         QFETCH(ResolveContext, c);
         QFETCH(int, action);
         QFETCH(QString, target);
-        const Resolution r = resolve(policy(), c);
-        QVERIFY2(int(r.action) == action, qPrintable(QString("action %1, reason: %2").arg(int(r.action)).arg(r.reason)));
-        QCOMPARE(r.target ? r.target->toString() : QString(), target);
+        const Resolution r = policy().resolve(c);
+        QVERIFY2(int(r.action) == action, qPrintable(QString("action %1, reason: %2").arg(int(r.action)).arg(QString::fromStdString(r.reason))));
+        QCOMPARE(QString::fromStdString(r.target ? r.target->toString() : std::string()), target);
+    }
+
+    void rolloutBucketIsStableAndSpread()
+    {
+        QCOMPARE(Rollout::bucket("m1", "app", "1.0.0"), Rollout::bucket("m1", "app", "1.0.0"));
+        // Fixed value (SHA-256 of "machine-a:acme-app:1.4.2", first 4 bytes BE, mod 100) guards
+        // against algorithm changes that would reshuffle every fleet, and proves cross-OS determinism.
+        QCOMPARE(Rollout::bucket("machine-a", "acme-app", "1.4.2"), 83);
+
+        int counts[10] = {};
+        for (int i = 0; i < 5000; ++i) {
+            const int b = Rollout::bucket(std::to_string(i), "app", "1.0.0");
+            QVERIFY(b >= 0 && b < 100);
+            ++counts[b / 10];
+        }
+        for (int c : counts)
+            QVERIFY2(c > 400 && c < 600, "bucket distribution is badly skewed");
     }
 
     void stagedRolloutRespectsBucket()
@@ -184,15 +213,15 @@ private slots:
         // 30% rollout: exactly the machines with bucket < 30 get the new version.
         const QByteArray json = R"({"serial":1,"products":{"p":{"channels":{"stable":
             {"version":"2.0.0","rollout_pct":30,"previous":"1.0.0"}}}}})";
-        const Policy p = *Policy::fromJson(json);
+        const Policy p = *P(json);
         int upgraded = 0;
         for (int i = 0; i < 1000; ++i) {
             ResolveContext c;
             c.product = "p";
-            c.machineId = QString::number(i);
-            c.installed = Version::parse("1.0.0");
-            const auto r = resolve(p, c);
-            const bool inBucket = rolloutBucket(c.machineId, "p", "2.0.0") < 30;
+            c.machineId = std::to_string(i);
+            c.installed = V("1.0.0");
+            const auto r = p.resolve(c);
+            const bool inBucket = Rollout::bucket(c.machineId, "p", "2.0.0") < 30;
             QCOMPARE(r.action == Action::Upgrade, inBucket);
             upgraded += inBucket;
         }
@@ -205,15 +234,15 @@ private slots:
         // every machine above the channel version must come down, regardless of bucket.
         const QByteArray json = R"({"serial":2,"products":{"p":{"channels":{"stable":
             {"version":"1.4.2","rollout_pct":25,"previous":"1.4.1"}}}}})";
-        const Policy p = *Policy::fromJson(json);
+        const Policy p = *P(json);
         for (int i = 0; i < 1000; ++i) {
             ResolveContext c;
             c.product = "p";
-            c.machineId = QString::number(i);
-            c.installed = Version::parse("1.5.0");
-            const auto r = resolve(p, c);
+            c.machineId = std::to_string(i);
+            c.installed = V("1.5.0");
+            const auto r = p.resolve(c);
             QCOMPARE(int(r.action), int(Action::Downgrade));
-            QCOMPARE(r.target->toString(), QStringLiteral("1.4.2"));
+            QCOMPARE(r.target->toString(), std::string("1.4.2"));
         }
     }
 };

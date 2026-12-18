@@ -1,214 +1,237 @@
 #include "updraft/model/Policy.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
-#include "updraft/core/Rollout.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include "updraft/base/Json.h"
+#include "updraft/model/Rollout.h"
 
 namespace updraft {
 
-namespace {
-std::optional<Version> ver(const QJsonValue &v) { return Version::parse(v.toString()); }
+using base::Json;
+using base::Version;
 
-std::optional<Policy> failed(QString *error, const QString &msg)
+namespace {
+
+class Parse {
+public:
+    static std::optional<Version> version(const Json &v) { return Version::parse(v.asString()); }
+    // A whole number that fits an int, else `def` (absent, not a number, fractional or out of range).
+    static int intOr(const Json &v, int def)
+    {
+        const auto n = v.integer();
+        return n && *n >= INT32_MIN && *n <= INT32_MAX ? int(*n) : def;
+    }
+    static bool startsWith(std::string_view s, std::string_view prefix) { return s.substr(0, prefix.size()) == prefix; }
+};
+
+// The parse of one product; any problem names its place and rejects the whole policy.
+class ProductParser {
+public:
+    explicit ProductParser(std::string name) : m_name(std::move(name)) {}
+    const std::string &error() const { return m_error; }
+
+    std::optional<ProductPolicy> parse(const Json &po)
+    {
+        ProductPolicy pp;
+        if (!channels(po["channels"], &pp) || !recalled(po["recalled"], &pp) || !schedules(po["schedules"], &pp) || !pins(po["pins"], &pp)
+            || !overrides(po["platform_overrides"], &pp))
+            return std::nullopt;
+        return pp;
+    }
+
+private:
+    bool fail(const std::string &where, const std::string &why)
+    {
+        m_error = m_name + where + ": " + why;
+        return false;
+    }
+
+    bool channels(const Json &o, ProductPolicy *pp)
+    {
+        for (const auto &[name, co] : o.object()) {
+            const std::string at = "/" + name;
+            ChannelTarget t;
+            const auto v = Parse::version(co["version"]);
+            if (!v) return fail(at, "invalid version");
+            t.version = *v;
+            t.rolloutPct = Parse::intOr(co["rollout_pct"], 100);
+            if (t.rolloutPct < 0 || t.rolloutPct > 100) return fail(at, "rollout_pct out of range");
+            t.forceAfterHours = Parse::intOr(co["force_after_hours"], -1);
+            if (t.forceAfterHours < -1 || t.forceAfterHours > 24 * 365) return fail(at, "force_after_hours out of range");
+            if (co.contains("install_at")) {
+                t.installAt = InstallSchedule::parseTime(co["install_at"].asString());
+                if (!t.installAt) return fail(at, "install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
+            }
+            t.predownload = co["predownload"].asBool(false);
+            if (co.contains("next") && !(t.next = Parse::version(co["next"]))) return fail(at, "invalid next");
+            if (co.contains("previous") && !(t.previous = Parse::version(co["previous"]))) return fail(at, "invalid previous");
+            pp->channels.emplace(name, t);
+        }
+        return true;
+    }
+    bool recalled(const Json &a, ProductPolicy *pp)
+    {
+        for (const Json &r : a.array()) {
+            const auto v = Parse::version(r);
+            if (!v) return fail("", "invalid recalled version");
+            pp->recalled.insert(v->withoutBuild().toString());
+        }
+        return true;
+    }
+    bool schedules(const Json &o, ProductPolicy *pp)
+    {
+        for (const auto &[name, so] : o.object()) {
+            if (!Parse::startsWith(name, "host-group:")) return fail("", "schedule '" + name + "' must be named host-group:<name>");
+            std::string why;
+            const auto s = InstallSchedule::fromJson(so, &why);
+            if (!s) return fail("/" + name, why);
+            pp->schedules.emplace(name, *s);
+        }
+        return true;
+    }
+    bool pins(const Json &o, ProductPolicy *pp)
+    {
+        for (const auto &[name, pv] : o.object()) {
+            const auto v = Parse::version(pv);
+            if (!v) return fail("", "invalid pin '" + name + "'");
+            pp->pins.emplace(name, *v);
+        }
+        return true;
+    }
+    bool overrides(const Json &o, ProductPolicy *pp)
+    {
+        for (const auto &[platform, chans] : o.object())
+            for (const auto &[channel, cv] : chans.object()) {
+                const auto v = Parse::version(cv);
+                if (!v) return fail("", "invalid override " + platform + "/" + channel);
+                pp->platformOverrides[platform].emplace(channel, *v);
+            }
+        return true;
+    }
+
+    std::string m_name, m_error;
+};
+
+std::optional<Policy> failed(std::string *error, const std::string &msg)
 {
-    if (error)
-        *error = QStringLiteral("policy: ") + msg;
+    if (error) *error = "policy: " + msg;
     return std::nullopt;
 }
+
 } // namespace
 
-std::optional<Policy> Policy::fromJson(const QByteArray &json, QString *error)
+const ProductPolicy *Policy::product(std::string_view name) const
 {
-    QJsonParseError pe;
-    const QJsonDocument doc = QJsonDocument::fromJson(json, &pe);
-    if (pe.error != QJsonParseError::NoError || !doc.isObject())
-        return failed(error, QStringLiteral("invalid JSON: ") + pe.errorString());
-    const QJsonObject root = doc.object();
+    const auto it = products.find(std::string(name));
+    return it == products.end() ? nullptr : &it->second;
+}
 
+std::optional<Policy> Policy::fromJson(std::string_view json, std::string *error)
+{
+    std::string perr;
+    const auto doc = Json::parse(json, &perr);
+    if (!doc || !doc->isObject()) return failed(error, "invalid JSON: " + (doc ? std::string("not an object") : perr));
+    const Json &root = *doc;
     Policy p;
-    p.serial = root.value(u"serial").toInteger(-1);
-    if (p.serial < 0)
-        return failed(error, QStringLiteral("missing or invalid serial"));
-
-    p.format = root.value(u"format").toInt(1);
-    if (p.format < 1 || p.format > Policy::kSupportedFormat)
-        return failed(error, QStringLiteral("format %1 needs a newer version of Updraft (this one reads up to %2)").arg(p.format).arg(Policy::kSupportedFormat));
-
-    const QJsonObject products = root.value(u"products").toObject();
-    for (auto it = products.begin(); it != products.end(); ++it) {
-        const QJsonObject po = it.value().toObject();
-        ProductPolicy pp;
-
-        const QJsonObject channels = po.value(u"channels").toObject();
-        for (auto c = channels.begin(); c != channels.end(); ++c) {
-            const QJsonObject co = c.value().toObject();
-            ChannelTarget t;
-            const auto v = ver(co.value(u"version"));
-            if (!v)
-                return failed(error, QStringLiteral("%1/%2: invalid version").arg(it.key(), c.key()));
-            t.version = *v;
-            t.rolloutPct = co.value(u"rollout_pct").toInt(100);
-            if (t.rolloutPct < 0 || t.rolloutPct > 100)
-                return failed(error, QStringLiteral("%1/%2: rollout_pct out of range").arg(it.key(), c.key()));
-            t.forceAfterHours = co.value(u"force_after_hours").toInt(-1);
-            if (t.forceAfterHours < -1 || t.forceAfterHours > 24 * 365)
-                return failed(error, QStringLiteral("%1/%2: force_after_hours out of range").arg(it.key(), c.key()));
-            if (co.contains(u"install_at")) {
-                t.installAt = QtTime::fromStd(InstallSchedule::parseTime(co.value(u"install_at").toString().toStdString()));
-                if (!t.installAt)
-                    return failed(error, QStringLiteral("%1/%2: install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z").arg(it.key(), c.key()));
-            }
-            t.predownload = co.value(u"predownload").toBool(false);
-            if (co.contains(u"next")) {
-                t.next = ver(co.value(u"next"));
-                if (!t.next)
-                    return failed(error, QStringLiteral("%1/%2: invalid next").arg(it.key(), c.key()));
-            }
-            if (co.contains(u"previous")) {
-                t.previous = ver(co.value(u"previous"));
-                if (!t.previous)
-                    return failed(error, QStringLiteral("%1/%2: invalid previous").arg(it.key(), c.key()));
-            }
-            pp.channels.insert(c.key(), t);
-        }
-
-        for (const QJsonValue &r : po.value(u"recalled").toArray()) {
-            const auto v = ver(r);
-            if (!v)
-                return failed(error, QStringLiteral("%1: invalid recalled version").arg(it.key()));
-            pp.recalled.insert(v->withoutBuild().toString());
-        }
-
-        const QJsonObject schedules = po.value(u"schedules").toObject();
-        for (auto sc = schedules.begin(); sc != schedules.end(); ++sc) {
-            if (!sc.key().startsWith(QStringLiteral("host-group:")))
-                return failed(error, QStringLiteral("%1: schedule '%2' must be named host-group:<name>").arg(it.key(), sc.key()));
-            std::string why;
-            const auto s = InstallSchedule::fromJson(QtJson::fromQt(sc.value()), &why);
-            if (!s)
-                return failed(error, QStringLiteral("%1/%2: %3").arg(it.key(), sc.key(), QString::fromStdString(why)));
-            pp.schedules.insert(sc.key(), *s);
-        }
-
-        const QJsonObject pins = po.value(u"pins").toObject();
-        for (auto pin = pins.begin(); pin != pins.end(); ++pin) {
-            const auto v = ver(pin.value());
-            if (!v)
-                return failed(error, QStringLiteral("%1: invalid pin '%2'").arg(it.key(), pin.key()));
-            pp.pins.insert(pin.key(), *v);
-        }
-
-        const QJsonObject ovs = po.value(u"platform_overrides").toObject();
-        for (auto plat = ovs.begin(); plat != ovs.end(); ++plat) {
-            const QJsonObject chans = plat.value().toObject();
-            for (auto c = chans.begin(); c != chans.end(); ++c) {
-                const auto v = ver(c.value());
-                if (!v)
-                    return failed(error, QStringLiteral("%1: invalid override %2/%3").arg(it.key(), plat.key(), c.key()));
-                pp.platformOverrides[plat.key()].insert(c.key(), *v);
-            }
-        }
-        p.products.insert(it.key(), pp);
+    p.serial = root["serial"].integer().value_or(-1);
+    if (p.serial < 0) return failed(error, "missing or invalid serial");
+    p.format = Parse::intOr(root["format"], 1);
+    if (p.format < 1 || p.format > kSupportedFormat)
+        return failed(error, "format " + std::to_string(p.format) + " needs a newer version of Updraft (this one reads up to "
+                                 + std::to_string(kSupportedFormat) + ")");
+    for (const auto &[name, po] : root["products"].object()) {
+        ProductParser parser(name);
+        auto pp = parser.parse(po);
+        if (!pp) return failed(error, parser.error());
+        p.products.emplace(name, std::move(*pp));
     }
     return p;
 }
 
-Resolution resolve(const Policy &policy, const ResolveContext &ctx)
+Resolution Policy::resolve(const ResolveContext &ctx) const
 {
     Resolution r;
-    const auto pit = policy.products.constFind(ctx.product);
-    if (pit == policy.products.cend()) {
-        r.reason = QStringLiteral("product not in policy");
+    const ProductPolicy *pp = product(ctx.product);
+    if (!pp) {
+        r.reason = "product not in policy";
         return r;
     }
-    const ProductPolicy &pp = *pit;
-
     std::optional<Version> target;
     std::optional<Version> fallback;
 
     // 1. Pins
-    if (auto m = pp.pins.constFind(QStringLiteral("machine:") + ctx.machineId); m != pp.pins.cend()) {
-        target = *m;
-        r.reason = QStringLiteral("pinned (machine)");
+    if (auto m = pp->pins.find("machine:" + ctx.machineId); m != pp->pins.end()) {
+        target = m->second;
+        r.reason = "pinned (machine)";
     } else {
-        for (const QString &g : ctx.hostGroups) {
-            if (auto h = pp.pins.constFind(QStringLiteral("host-group:") + g); h != pp.pins.cend()) {
-                target = *h;
-                r.reason = QStringLiteral("pinned (host-group %1)").arg(g);
+        for (const std::string &g : ctx.hostGroups) {
+            if (auto h = pp->pins.find("host-group:" + g); h != pp->pins.end()) {
+                target = h->second;
+                r.reason = "pinned (host-group " + g + ")";
                 break;
             }
         }
     }
 
-    const auto cit = pp.channels.constFind(ctx.channel);
-    if (cit != pp.channels.cend())
-        fallback = cit->previous;
+    const auto cit = pp->channels.find(ctx.channel);
+    const ChannelTarget *ch = cit == pp->channels.end() ? nullptr : &cit->second;
+    if (ch) fallback = ch->previous;
 
     // 2. Platform override, 3. channel with staged rollout
     if (!target) {
-        const auto pov = pp.platformOverrides.constFind(ctx.platform);
-        if (pov != pp.platformOverrides.cend() && pov->contains(ctx.channel)) {
-            target = pov->value(ctx.channel);
-            r.reason = QStringLiteral("platform override");
-        } else if (cit != pp.channels.cend()) {
+        const auto pov = pp->platformOverrides.find(ctx.platform);
+        const auto povc = pov == pp->platformOverrides.end() ? nullptr : &pov->second;
+        if (povc && povc->count(ctx.channel)) {
+            target = povc->at(ctx.channel);
+            r.reason = "platform override";
+        } else if (ch) {
             // The rollout bucket only gates moving *up* to the channel version.
             // Recalls (channel lowered, or installed version recalled) apply to every machine.
-            const Version &cv = cit->version;
-            const int bucket = rolloutBucket(ctx.machineId, ctx.product, cv.toString());
+            const Version &cv = ch->version;
+            const int bucket = Rollout::bucket(ctx.machineId, ctx.product, cv.toString());
             if (ctx.installed && *ctx.installed > cv) {
                 target = cv;
-                r.reason = QStringLiteral("channel %1 lowered below installed version").arg(ctx.channel);
-            } else if (bucket < cit->rolloutPct) {
+                r.reason = "channel " + ctx.channel + " lowered below installed version";
+            } else if (bucket < ch->rolloutPct) {
                 target = cv;
-                r.reason = QStringLiteral("channel %1").arg(ctx.channel);
+                r.reason = "channel " + ctx.channel;
             } else if (!ctx.installed) {
-                target = cit->previous;
-                r.reason = QStringLiteral("outside staged rollout; installing previous");
-            } else if (pp.isRecalled(*ctx.installed)) {
-                target = cit->previous ? cit->previous : std::optional<Version>(cv);
-                r.reason = QStringLiteral("installed version recalled; leaving it regardless of rollout");
-            } else if (cit->previous && *ctx.installed < *cit->previous) {
-                target = cit->previous;
-                r.reason = QStringLiteral("outside staged rollout; catching up to previous");
+                target = ch->previous;
+                r.reason = "outside staged rollout; installing previous";
+            } else if (pp->isRecalled(*ctx.installed)) {
+                target = ch->previous ? ch->previous : std::optional<Version>(cv);
+                r.reason = "installed version recalled; leaving it regardless of rollout";
+            } else if (ch->previous && *ctx.installed < *ch->previous) {
+                target = ch->previous;
+                r.reason = "outside staged rollout; catching up to previous";
             } else {
-                r.reason = QStringLiteral("outside staged rollout (bucket %1 >= %2%)").arg(bucket).arg(cit->rolloutPct);
-                return r; // stay where we are
+                r.reason = "outside staged rollout (bucket " + std::to_string(bucket) + " >= " + std::to_string(ch->rolloutPct) + "%)";
+                return r;   // stay where we are
             }
         } else {
-            r.reason = QStringLiteral("channel '%1' not defined").arg(ctx.channel);
+            r.reason = "channel '" + ctx.channel + "' not defined";
             return r;
         }
     }
 
     // 4. Recall guard
-    if (target && pp.isRecalled(*target)) {
-        if (fallback && !pp.isRecalled(*fallback)) {
+    if (target && pp->isRecalled(*target)) {
+        if (fallback && !pp->isRecalled(*fallback)) {
             target = fallback;
-            r.reason += QStringLiteral("; target recalled, using previous");
+            r.reason += "; target recalled, using previous";
         } else {
             r.action = Resolution::Action::Blocked;
-            r.reason += QStringLiteral("; target recalled and no safe previous version");
+            r.reason += "; target recalled and no safe previous version";
             return r;
         }
     }
-
     if (!target) {
-        r.reason = QStringLiteral("no target version");
+        r.reason = "no target version";
         return r;
     }
-
     r.target = target;
-    if (!ctx.installed)
-        r.action = Resolution::Action::Install;
-    else if (*target > *ctx.installed)
-        r.action = Resolution::Action::Upgrade;
-    else if (*target < *ctx.installed)
-        r.action = Resolution::Action::Downgrade;
-    else
-        r.action = Resolution::Action::None;
+    if (!ctx.installed) r.action = Resolution::Action::Install;
+    else if (*target > *ctx.installed) r.action = Resolution::Action::Upgrade;
+    else if (*target < *ctx.installed) r.action = Resolution::Action::Downgrade;
+    else r.action = Resolution::Action::None;
     return r;
 }
 

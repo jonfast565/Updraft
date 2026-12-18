@@ -413,8 +413,7 @@ void AgentEngine::checkNow()
         if (!busy()) emit idle();
     };
     auto useStored = [this, finishCheck] {
-        QString perr;
-        const auto stored = Policy::fromJson(m_db.currentPolicyJson(), &perr);
+        const auto stored = Policy::fromJson(QtBytes::view(m_db.currentPolicyJson()));
         if (stored) applyPolicy(*stored);
         finishCheck();
     };
@@ -444,10 +443,10 @@ void AgentEngine::checkNow()
                         finishCheck();       // never fall back to unverified content; keep working with the last good policy
                         return;
                     }
-                    QString perr;
-                    const auto policy = Policy::fromJson(bytes, &perr);
+                    std::string perr;
+                    const auto policy = Policy::fromJson(QtBytes::view(bytes), &perr);
                     if (!policy) {
-                        m_lastCheckError = QStringLiteral("policy is invalid: %1").arg(perr);
+                        m_lastCheckError = QStringLiteral("policy is invalid: %1").arg(q(perr));
                         log(QStringLiteral("error"), {}, m_lastCheckError);
                         finishCheck();
                         return;
@@ -581,7 +580,7 @@ void AgentEngine::armDueTimer()
 void AgentEngine::reevaluate()
 {
     if (!m_started || m_checking || m_swapHold) return;
-    const auto stored = Policy::fromJson(m_db.currentPolicyJson());
+    const auto stored = Policy::fromJson(QtBytes::view(m_db.currentPolicyJson()));
     if (stored) applyPolicy(*stored);
 }
 
@@ -599,29 +598,28 @@ void AgentEngine::applyPolicy(const Policy &policy)
     for (const ProductConfig &pc : m_config.products) {
         const auto rec = m_db.product(pc.name);
         ResolveContext ctx;
-        ctx.product = pc.name;
-        ctx.channel = rec && !rec->channel.isEmpty() ? rec->channel : pc.channel;
-        ctx.platform = m_config.platform;
-        ctx.machineId = m_config.machineId;
-        ctx.hostGroups = m_config.hostGroups;
-        if (rec && !rec->installedVersion.isEmpty()) ctx.installed = Version::parse(rec->installedVersion);
-        const Resolution res = resolve(policy, ctx);
+        ctx.product = pc.name.toStdString();
+        ctx.channel = (rec && !rec->channel.isEmpty() ? rec->channel : pc.channel).toStdString();
+        ctx.platform = m_config.platform.toStdString();
+        ctx.machineId = m_config.machineId.toStdString();
+        for (const QString &g : m_config.hostGroups) ctx.hostGroups.push_back(g.toStdString());
+        if (rec && !rec->installedVersion.isEmpty()) ctx.installed = base::Version::parse(rec->installedVersion.toStdString());
+        const Resolution res = policy.resolve(ctx);
         m_lastResolution.insert(pc.name, res);
-        if (res.action == Resolution::Action::Blocked) log(QStringLiteral("warn"), pc.name, QStringLiteral("blocked: %1").arg(res.reason));
+        if (res.action == Resolution::Action::Blocked) log(QStringLiteral("warn"), pc.name, QStringLiteral("blocked: %1").arg(q(res.reason)));
 
         // what the policy says about when this product may install, and about versions to fetch ahead of time
         TargetInfo ti;
         const ChannelTarget *ct = nullptr;
         const ProductPolicy *pp = nullptr;
-        if (const auto pit = policy.products.constFind(pc.name); pit != policy.products.cend()) {
-            pp = &*pit;
-            if (const auto cit = pp->channels.constFind(ctx.channel); cit != pp->channels.cend()) ct = &*cit;
-            for (const QString &g : m_config.hostGroups)
-                if (const auto sit = pp->schedules.constFind(QStringLiteral("host-group:") + g); sit != pp->schedules.cend()) ti.publisher << *sit;
+        if ((pp = policy.product(ctx.product))) {
+            if (const auto cit = pp->channels.find(ctx.channel); cit != pp->channels.end()) ct = &cit->second;
+            for (const std::string &g : ctx.hostGroups)
+                if (const auto sit = pp->schedules.find("host-group:" + g); sit != pp->schedules.end()) ti.publisher << sit->second;
         }
         if (ct && res.target && ct->version == *res.target) {
             ti.forceAfterHours = ct->forceAfterHours;
-            if (ct->installAt) { ti.floor = *ct->installAt; InstallSchedule s; s.notBefore = QtTime::toStd(*ct->installAt); ti.publisher << s; }
+            if (ct->installAt) { ti.floor = QtTime::fromStd(*ct->installAt); InstallSchedule s; s.notBefore = *ct->installAt; ti.publisher << s; }
         }
         m_targetInfo.insert(pc.name, ti);
 
@@ -636,7 +634,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
             default: break;
             }
         }
-        const QString v = res.target ? res.target->toString() : QString();
+        const QString v = res.target ? q(res.target->toString()) : QString();
         if (!kind.isEmpty() && m_failedTarget.value(pc.name) != v) {   // failed before: wait for a manual action or a new target
             if (pc.self || kind == u"rollback") {
                 // the agent's own package and moves off a recalled version are never held, only deferred
@@ -674,15 +672,15 @@ void AgentEngine::applyPolicy(const Policy &policy)
 
         // Fetch ahead of time: a version that is not (yet) this machine's target
         if (!pc.self && ct && pp) {
-            std::optional<Version> pre;
+            std::optional<base::Version> pre;
             QString why;
-            auto fits = [&](const Version &c) {
-                return !pp->isRecalled(c) && (!ctx.installed || *ctx.installed < c) && (!res.target || *res.target != c) && m_failedTarget.value(pc.name) != c.toString();
+            auto fits = [&](const base::Version &c) {
+                return !pp->isRecalled(c) && (!ctx.installed || *ctx.installed < c) && (!res.target || *res.target != c) && m_failedTarget.value(pc.name) != q(c.toString());
             };
             if (ct->next && fits(*ct->next)) { pre = ct->next; why = QStringLiteral("next"); }
-            else if (ct->predownload && fits(ct->version) && (!res.target || res.reason.startsWith(QStringLiteral("outside staged rollout")))) { pre = ct->version; why = QStringLiteral("rollout"); }
+            else if (ct->predownload && fits(ct->version) && (!res.target || res.reason.rfind("outside staged rollout", 0) == 0)) { pre = ct->version; why = QStringLiteral("rollout"); }
             if (pre) {
-                const QString pv = pre->toString();
+                const QString pv = q(pre->toString());
                 wanted.insert(pv);
                 QJsonObject p = pending(pc.name);
                 const QString pr = p.value(u"reason").toString();
@@ -769,10 +767,10 @@ bool AgentEngine::rollback(const QString &product, const QString &version, QStri
 // Manual installs and rollbacks may go anywhere except to a version the (signature-checked, stored) policy recalled.
 QString AgentEngine::refusedByPolicy(const QString &product, const Version &v) const
 {
-    const auto policy = Policy::fromJson(m_db.currentPolicyJson());
+    const auto policy = Policy::fromJson(QtBytes::view(m_db.currentPolicyJson()));
     if (!policy) return {};
-    const auto it = policy->products.constFind(product);
-    if (it != policy->products.cend() && it->isRecalled(v)) return QStringLiteral("%1 %2 was recalled by the policy").arg(product, v.toString());
+    const ProductPolicy *pp = policy->product(product.toStdString());
+    if (pp && pp->isRecalled(v.std())) return QStringLiteral("%1 %2 was recalled by the policy").arg(product, v.toString());
     return {};
 }
 
@@ -1707,8 +1705,8 @@ QJsonArray AgentEngine::products() const
                        : *installed == *r.target ? Resolution::Action::None
                        : *installed < *r.target ? Resolution::Action::Upgrade : Resolution::Action::Downgrade;
             o["action"] = QString::fromLatin1(names[int(action)]);
-            if (r.target) o["target"] = r.target->toString();
-            o["reason"] = r.reason;
+            if (r.target) o["target"] = q(r.target->toString());
+            o["reason"] = q(r.reason);
         }
         o["installMode"] = installModeFor(pc.name);
         if (const QJsonObject p = pending(pc.name); !p.isEmpty()) o["pending"] = p;

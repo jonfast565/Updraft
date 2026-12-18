@@ -1,5 +1,4 @@
 #include "updraft/core/Platform.h"
-#include "updraft/core/Rollout.h"
 #include "updraft/core/Version.h"
 
 #include <QtTest>
@@ -95,22 +94,6 @@ private slots:
         QCOMPARE(machineId().size(), 32);
     }
 
-    void rolloutBucketIsStableAndSpread()
-    {
-        QCOMPARE(rolloutBucket("m1", "app", "1.0.0"), rolloutBucket("m1", "app", "1.0.0"));
-        // Fixed value (SHA-256 of "machine-a:acme-app:1.4.2", first 4 bytes BE, mod 100) guards
-        // against algorithm changes that would reshuffle every fleet, and proves cross-OS determinism.
-        QCOMPARE(rolloutBucket("machine-a", "acme-app", "1.4.2"), 83);
-
-        int counts[10] = {};
-        for (int i = 0; i < 5000; ++i) {
-            const int b = rolloutBucket(QString::number(i), "app", "1.0.0");
-            QVERIFY(b >= 0 && b < 100);
-            ++counts[b / 10];
-        }
-        for (int c : counts)
-            QVERIFY2(c > 400 && c < 600, "bucket distribution is badly skewed");
-    }
 };
 
 QTEST_GUILESS_MAIN(TstVersion)
