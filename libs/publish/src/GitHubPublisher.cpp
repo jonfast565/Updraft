@@ -1,17 +1,19 @@
 #include "updraft/publish/GitHubPublisher.h"
+#include "updraft/io/QtHttpClient.h"
 
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkReply>
 #include <QUrlQuery>
 
 namespace updraft::publish {
 
-GitHubPublisher::GitHubPublisher(GitHubConfig config, QObject *parent) : QObject(parent), m_config(std::move(config))
+GitHubPublisher::GitHubPublisher(GitHubConfig config, QObject *parent)
+    : QObject(parent), m_config(std::move(config)), m_http(std::make_unique<io::QtHttpClient>(&m_nam))
 {
-    m_nam.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);   // never forward the token to a redirect target
 }
+
+GitHubPublisher::~GitHubPublisher() = default;
 
 QUrl GitHubPublisher::api(const QString &path) const
 {
@@ -24,25 +26,33 @@ QUrl GitHubPublisher::api(const QString &path) const
 
 void GitHubPublisher::send(const QByteArray &verb, const QUrl &url, const QByteArray &contentType, const QByteArray &body, std::function<void(Reply)> cb)
 {
-    QNetworkRequest req(url);
-    req.setRawHeader("Accept", "application/vnd.github+json");
-    req.setRawHeader("User-Agent", m_config.userAgent);
-    req.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
+    io::HttpRequest req;
+    req.method = verb.toStdString();
+    req.url = url.toEncoded().toStdString();
+    req.body = body.toStdString();
+    req.setHeader("Accept", "application/vnd.github+json");
+    req.setHeader("User-Agent", m_config.userAgent.toStdString());
+    req.setHeader("X-GitHub-Api-Version", "2022-11-28");
     // The token goes to the API host and to GitHub's upload host for the same API; nowhere else.
     const bool sameOrigin = url.host() == m_config.apiBase.host() && url.port() == m_config.apiBase.port();
     const bool uploads = url.host() == u"uploads.github.com";
-    if (!m_config.token.isEmpty() && (sameOrigin || uploads)) req.setRawHeader("Authorization", "Bearer " + m_config.token.toUtf8());
-    if (!contentType.isEmpty()) req.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
-    req.setTransferTimeout(std::max(m_config.timeoutMs, 600000));   // uploads can be large
-    QNetworkReply *r = m_nam.sendCustomRequest(req, verb, body);
-    connect(r, &QNetworkReply::finished, this, [r, cb = std::move(cb)] {
-        Reply out;
-        out.status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        out.body = r->readAll();
-        if (out.status == 0) out.netError = r->errorString();
-        r->deleteLater();
-        cb(out);
-    });
+    if (!m_config.token.isEmpty() && (sameOrigin || uploads)) req.setHeader("Authorization", "Bearer " + m_config.token.toStdString());
+    if (!contentType.isEmpty()) req.setHeader("Content-Type", contentType.toStdString());
+    req.timeoutMs = std::max(m_config.timeoutMs, 600000);   // uploads can be large
+
+    // Redirects are never followed (the backend does not), so the token never reaches a redirect target.
+    auto out = std::make_shared<Reply>();
+    io::HttpClient::Handlers h;
+    h.onResponse = [out](const io::HttpResponse &r) { out->status = r.status; return true; };
+    h.onData = [out](std::string_view chunk) { out->body.append(chunk.data(), qsizetype(chunk.size())); return true; };
+    h.onDone = [out, cb = std::move(cb)](const base::Error *e) {
+        if (e) {
+            out->status = 0;
+            out->netError = QString::fromStdString(e->message);
+        }
+        cb(*out);
+    };
+    m_http->send(std::move(req), std::move(h));
 }
 
 Error GitHubPublisher::httpError(const Reply &r, const QString &what)

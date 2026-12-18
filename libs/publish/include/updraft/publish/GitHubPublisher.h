@@ -2,6 +2,7 @@
 #include "updraft/core/Result.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/publish/Export.h"
+#include "updraft/io/Http.h"
 
 #include <QNetworkAccessManager>
 #include <functional>
@@ -16,6 +17,7 @@ class UPDRAFT_PUBLISH_EXPORT GitHubPublisher : public QObject {
     Q_OBJECT
 public:
     explicit GitHubPublisher(GitHubConfig config, QObject *parent = nullptr);
+    ~GitHubPublisher() override;
 
     struct CreatedRelease { qint64 id = 0; QString tag; QUrl uploadUrl; };
 
@@ -38,6 +40,7 @@ private:
 
     GitHubConfig m_config;
     QNetworkAccessManager m_nam;
+    std::unique_ptr<io::HttpClient> m_http;   // on m_nam
 };
 
 } // namespace updraft::publish
