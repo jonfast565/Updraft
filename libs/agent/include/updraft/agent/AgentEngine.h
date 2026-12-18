@@ -25,7 +25,6 @@
 #include <atomic>
 #include <memory>
 
-class QThread;
 
 namespace updraft::agent {
 

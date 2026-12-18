@@ -37,7 +37,7 @@
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QStorageInfo>
-#include <QThread>
+#include <thread>
 
 namespace updraft::agent {
 
@@ -92,8 +92,11 @@ struct AgentEngine::Job {
     QString lastPhase, lastStage;
     uds::OpProgress ops;
     std::atomic<bool> cancel{false};
-    QThread *thread = nullptr;
-    QProcess *health = nullptr;
+    std::thread thread;           // the install worker; joined before the job goes away
+    QProcess *health = nullptr;   // owned by the engine (Qt parent), released with deleteLater
+
+    ~Job() { joinWorker(); }
+    void joinWorker() { if (thread.joinable()) thread.join(); }
 };
 
 namespace {
@@ -175,7 +178,7 @@ AgentEngine::~AgentEngine()
 {
     if (m_job) {
         m_job->cancel = true;
-        if (m_job->thread) { m_job->thread->wait(); delete m_job->thread; }
+        m_job->joinWorker();
         if (m_job->health) { m_job->health->kill(); m_job->health->waitForFinished(2000); }
     }
 }
@@ -1101,11 +1104,10 @@ void AgentEngine::phaseInstall(Job &j)
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
     // everything the worker needs is copied: it never touches the engine except through postToJob
     InstallWork w{j.id, j.pkgPath, q(j.artifact.sha256), j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel};
-    j.thread = QThread::create([this, w] {
+    j.thread = std::thread([this, w] {
         const uds::RunResult r = runInstall(w);
         QMetaObject::invokeMethod(this, [this, id = w.id, r] { onInstallDone(id, r); }, Qt::QueuedConnection);
     });
-    j.thread->start();
 }
 
 // From the worker thread: run `f` on the engine's thread if job `id` is still the current one.
@@ -1204,7 +1206,7 @@ void AgentEngine::phaseExternal(Job &j)
     const qint64 size = j.artifact.size;
     std::atomic<bool> *cancelFlag = &j.cancel;
     const QJsonObject old = j.spec.kind == u"rollback" ? vendorRecord(j.spec.product) : QJsonObject();   // what to remove before going back
-    j.thread = QThread::create([this, id, spec, file, sha, size, os, cancelFlag, old] {
+    j.thread = std::thread([this, id, spec, file, sha, size, os, cancelFlag, old] {
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
         host.line = [this, id](const QString &l) {
@@ -1226,7 +1228,6 @@ void AgentEngine::phaseExternal(Job &j)
             onInstallDone(id, r);
         }, Qt::QueuedConnection);
     });
-    j.thread->start();
 }
 
 // Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the parser).
@@ -1259,7 +1260,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
 {
     if (!m_job || m_job->id != jobId) return;
     Job &j = *m_job;
-    if (j.thread) { j.thread->wait(); delete j.thread; j.thread = nullptr; }
+    j.joinWorker();
     if (!r.ok) {
         const QString state = r.rolledBack || r.cancelled ? QStringLiteral("rolledback") : QStringLiteral("failed");
         finishJob(false, state, r.cancelled ? QStringLiteral("cancelled") : r.error + (r.rolledBack ? QStringLiteral(" (changes rolled back)") : QString()));
@@ -1365,7 +1366,7 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
         ok ? QStringLiteral("%1 to %2 succeeded in %3").arg(j.spec.kind, j.spec.version, formatDuration(seconds))
            : QStringLiteral("%1 to %2 %3 after %4: %5").arg(j.spec.kind, j.spec.version, state, formatDuration(seconds), error));
     emit event(QStringLiteral("jobFinished"), {{"job", j.id}, {"product", j.spec.product}, {"kind", j.spec.kind}, {"version", j.spec.version}, {"ok", ok}, {"state", state}, {"error", error}, {"seconds", seconds}});
-    if (j.thread) { j.thread->wait(); delete j.thread; j.thread = nullptr; }
+    j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != u"rollback" && j.spec.prestage.isEmpty();
     m_job.reset();
     emit event(QStringLiteral("stateChanged"), status());
