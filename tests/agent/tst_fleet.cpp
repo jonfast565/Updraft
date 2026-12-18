@@ -3,6 +3,7 @@
 #include "AgentFixture.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/QtText.h"
+#include "CommandQueue.h"
 #include "FleetServer.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
@@ -143,6 +144,31 @@ private slots:
         if (!w.reason.empty()) QVERIFY(w.until == closed.nextStart(now));
     }
     // No publisher schedule means "now", exactly: a later reading of the clock must not look like a publisher date.
+    // Servers in the field hold command rows the Qt relay wrote: the std queue must write the same bytes.
+    void commandQueueRowsKeepTheirFormat()
+    {
+        std::string err;
+        const auto db = updraft::db::Database::open("sqlite://:memory:", &err);
+        QVERIFY2(db, err.c_str());
+        CommandQueue q(*db);
+        QVERIFY(q.createTables(&err));
+        const auto keys = crypto::generateKeyPair();
+        auto c = installCommand(7, "2.0.0", "00112233aabbccdd");
+        c.hostGroups = {"lab"};
+        const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
+        c.issued = now;
+        c.expires = now + std::chrono::hours(1);
+        std::string id;
+        QCOMPARE(q.enqueue(signQ(c, keys.secretKey).toStdString(), now, &id), std::string());
+        const auto row = db->queryRow("SELECT received, expires, targets FROM commands");
+        QCOMPARE(row->text(0), std::string("2026-03-29T01:30:00Z"));
+        QCOMPARE(row->text(1), std::string("2026-03-29T02:30:00Z"));
+        QCOMPARE(row->text(2), std::string(R"({"all":false,"host_groups":["lab"],"machines":["00112233aabbccdd"]})"));
+        QCOMPARE(q.deliverable("00112233aabbccdd", {}, 0, now).size(), std::size_t(1));
+        QCOMPARE(q.deliverable("00112233aabbccdd", {}, 0, c.expires).size(), std::size_t(0));
+        QCOMPARE(q.deliverable("ffffffffffffffff", {"lab"}, 0, now).size(), std::size_t(1));
+    }
+
     void policyTargetFloor()
     {
         using namespace std::chrono;

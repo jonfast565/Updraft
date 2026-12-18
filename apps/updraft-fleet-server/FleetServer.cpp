@@ -1,6 +1,8 @@
 #include "FleetServer.h"
 
 #include "updraft/db/QtDb.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 #include "updraft/core/Version.h"
 
 #include <QDateTime>
@@ -52,7 +54,9 @@ bool FleetServer::start(QString *err)
     m_db->execute("ALTER TABLE machine_state ADD COLUMN delivery TEXT");   // databases from before vendor installers; fails harmlessly when it exists
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
-    if (!m_machines->createTables(err) || !m_commands->createTables(err)) return false;
+    std::string tableErr;
+    if (!m_machines->createTables(err)) return false;
+    if (!m_commands->createTables(&tableErr)) { *err = QString::fromStdString(tableErr); return false; }
     m_http = std::make_unique<updraft::http::HttpServer>(m_opt.http, [this](const updraft::http::ResponderPtr &s, const Request &r) { handle(s, r); });
     return m_http->start(err);
 }
@@ -71,9 +75,10 @@ void FleetServer::handle(const updraft::http::ResponderPtr &s, const Request &r)
         QJsonObject answer{{"ok", true}, {"accepted", store(reports)}};
         const QString machine = o->value(u"machine").toString();
         if (!machine.isEmpty()) {
-            QStringList groups;
-            for (const QJsonValue &g : o->value(u"host_groups").toArray()) groups << g.toString();
-            answer["commands"] = m_commands->deliverable(machine, groups, qint64(o->value(u"after").toDouble(0)), QDateTime::currentDateTimeUtc());
+            std::vector<std::string> groups;
+            for (const QJsonValue &g : o->value(u"host_groups").toArray()) groups.push_back(g.toString().toStdString());
+            answer["commands"] = updraft::QtJson::toQt(m_commands->deliverable(machine.toStdString(), groups, std::int64_t(o->value(u"after").toDouble(0)),
+                                                                                updraft::base::Time::now()));
         }
         s->sendJson(200, answer);
         return;
@@ -133,16 +138,16 @@ bool FleetServer::handleCommands(const updraft::http::ResponderPtr &s, const Req
     if (!updraft::http::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, {{"ok", false}, {"message", "admin token required"}}); return true; }
     const QDateTime now = QDateTime::currentDateTimeUtc();
     if (r.method == "GET") {
-        QJsonObject out = m_commands->list(now);
+        QJsonObject out = updraft::QtJson::toQt(m_commands->list(updraft::QtTime::toStd(now))).toObject();
         out["ok"] = true;
         s->sendJson(200, out);
         return true;
     }
     if (r.method != "POST") { s->sendJson(405, {{"ok", false}, {"message", "use GET or POST"}}); return true; }
-    QString id;
-    const QString why = m_commands->enqueue(r.body, now, &id);
-    if (!why.isEmpty()) { s->sendJson(400, {{"ok", false}, {"message", why}}); return true; }
-    s->sendJson(200, {{"ok", true}, {"id", id}});
+    std::string id;
+    const std::string why = m_commands->enqueue(r.body.toStdString(), updraft::QtTime::toStd(now), &id);
+    if (!why.empty()) { s->sendJson(400, {{"ok", false}, {"message", QString::fromStdString(why)}}); return true; }
+    s->sendJson(200, {{"ok", true}, {"id", QString::fromStdString(id)}});
     return true;
 }
 
@@ -218,7 +223,7 @@ bool FleetServer::storeEntry(const QJsonObject &o, const QString &now, const QRe
 {
     const QString type = o.value(u"type").toString();
     if (type == u"state") return storeState(o, now);
-    if (type == u"command_result") return m_commands->storeResult(o, now);
+    if (type == u"command_result") return m_commands->storeResult(updraft::QtJson::fromQt(o), now.toStdString());
     if (type == u"telemetry") return m_machines->storeTelemetry(o, now);
     const QString machine = o.value(u"machine").toString(), product = o.value(u"product").toString(),
                   version = o.value(u"version").toString(), outcome = o.value(u"outcome").toString();
