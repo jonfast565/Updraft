@@ -45,6 +45,18 @@ QString messages(const CompileResult &r)
 class TstUdsCompile : public QObject {
     Q_OBJECT
 private slots:
+    // Columns after non-ASCII text count UTF-16 units (an emoji is two), as the Qt compiler always did; editors and
+    // the CLI's file:line:col depend on it.
+    void columnsCountUtf16UnitsAfterNonAsciiText()
+    {
+        const auto r = compile(QString::fromUtf8("Section \"Main\"\n  DetailPrint \"Über 😀\" extra\nSectionEnd\n"));
+        QVERIFY(!r.ok());
+        QVERIFY2(messages(r).startsWith("/root/main.uds:2:"), qPrintable(messages(r)));
+        const auto u = compile(QString::fromUtf8("Section \"Main\"\n  IntOp $0 \"é😀\" + $NOPE\nSectionEnd\n"));
+        QVERIFY(!u.ok());
+        QCOMPARE(messages(u).section('\n', 0, 0), QString("/root/main.uds:2:20: error: undefined variable $NOPE"));   // bytes would say 22
+    }
+
     // ---------- preprocessor ----------
     void definesAndConditionals()
     {
