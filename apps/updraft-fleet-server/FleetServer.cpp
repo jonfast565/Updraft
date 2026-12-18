@@ -45,11 +45,12 @@ bool FleetServer::start(QString *err)
         // the latest snapshot of each machine (what it has, what is downloaded and waiting, until when)
         !q.exec(QStringLiteral(R"(CREATE TABLE IF NOT EXISTS machine_state (
             machine TEXT NOT NULL, product TEXT NOT NULL, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT,
-            installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT,
+            installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
             PRIMARY KEY (machine, product)))"))) {
         *err = q.lastError().text();
         return false;
     }
+    q.exec(QStringLiteral("ALTER TABLE machine_state ADD COLUMN delivery TEXT"));   // databases from before vendor installers; fails harmlessly when it exists
     m_machines = std::make_unique<MachineStore>(m_conn);
     m_commands = std::make_unique<CommandQueue>(m_conn);
     if (!m_machines->createTables(err) || !m_commands->createTables(err)) return false;
@@ -154,7 +155,7 @@ bool FleetServer::storeState(const QJsonObject &o, const QString &now)
 {
     static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
     static const QRegularExpression group(QStringLiteral("^[A-Za-z0-9._-]{1,40}$"));
-    static const QStringList kReasons = {"approval", "window", "scheduled", "rollout", "next"};
+    static const QStringList kReasons = {"approval", "window", "scheduled", "rollout", "next", "attended"};
     static const QStringList kModes = {"auto", "ask", "download-only"};
     const QString machine = o.value(u"machine").toString();
     const QJsonArray products = o.value(u"products").toArray();
@@ -165,15 +166,16 @@ bool FleetServer::storeState(const QJsonObject &o, const QString &now)
         groups << g.toString();
     }
     if (groups.size() > 20) return false;
-    struct Row { QString product, installed, channel, mode, ready, reason, at; };
+    struct Row { QString product, installed, channel, mode, ready, reason, at, delivery; };
     QList<Row> rows;
     for (const QJsonValue &pv : products) {
         const QJsonObject p = pv.toObject();
         Row r{p.value(u"product").toString(), p.value(u"installed").toString(), p.value(u"channel").toString().left(40), p.value(u"install_mode").toString(),
-              p.value(u"ready").toString(), p.value(u"ready_reason").toString(), p.value(u"install_at").toString()};
+              p.value(u"ready").toString(), p.value(u"ready_reason").toString(), p.value(u"install_at").toString(), p.value(u"delivery").toString()};
         if (r.product.isEmpty() || !validText(r.product, 100)) return false;
         if (!r.installed.isEmpty() && !updraft::Version::parse(r.installed)) return false;
         if (!r.mode.isEmpty() && !kModes.contains(r.mode)) return false;
+        if (!r.delivery.isEmpty() && r.delivery != u"vendor") return false;
         if (!r.ready.isEmpty()) {
             if (!updraft::Version::parse(r.ready) || !kReasons.contains(r.reason)) return false;
             if (!r.at.isEmpty() && !QDateTime::fromString(r.at, Qt::ISODate).isValid()) return false;
@@ -190,10 +192,10 @@ bool FleetServer::storeState(const QJsonObject &o, const QString &now)
     del.exec();
     for (const Row &r : rows) {
         QSqlQuery q(db);
-        q.prepare(QStringLiteral("INSERT OR REPLACE INTO machine_state(machine, product, received, platform, agent, host_groups, installed, channel, install_mode, ready, ready_reason, install_at) "
-                                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"));
+        q.prepare(QStringLiteral("INSERT OR REPLACE INTO machine_state(machine, product, received, platform, agent, host_groups, installed, channel, install_mode, ready, ready_reason, install_at, delivery) "
+                                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"));
         for (const QVariant &v : QVariantList{machine, r.product, now, o.value(u"platform").toString().left(40), o.value(u"agent").toString().left(40), groups.join(u','),
-                                              r.installed, r.channel, r.mode, r.ready, r.reason, r.at})
+                                              r.installed, r.channel, r.mode, r.ready, r.reason, r.at, r.delivery})
             q.addBindValue(v);
         q.exec();
     }

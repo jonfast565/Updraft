@@ -308,6 +308,11 @@ private slots:
         QCOMPARE(products[0].newest, QString("2.0.0"));
         QCOMPARE(products[0].behind, 1);
         QCOMPARE(products[0].versions.first().version, QString("2.0.0"));
+        QCOMPARE(products[0].vendorMachines, 0);
+        QJsonObject vb = withVersions[1].toObject();
+        vb["products"] = QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "1.9.0"}, {"delivery", "vendor"}}};
+        withVersions[1] = vb;
+        QCOMPARE(SoftwarePage::summarize(withVersions)[0].vendorMachines, 1);
 
         const auto cmd = [](int ok, int bad, int refused, bool expired = false) {
             return QJsonObject{{"applied", ok}, {"failed", bad}, {"refused", refused}, {"expired", expired}};

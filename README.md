@@ -234,7 +234,7 @@ platform, agent version, product, from/to version, channel, kind, automatic or n
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
 IP addresses or error messages. Unless `"report": {"state": false}`, the agent also sends a **snapshot** of the machine
 when it changes (and at least daily): per product what is installed, what is downloaded and waiting (`ready`, `ready_reason`,
-`install_at`), the install mode, and the admin's host-group labels. The server keeps the latest snapshot per machine and
+`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. The server keeps the latest snapshot per machine and
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in

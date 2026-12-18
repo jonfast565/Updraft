@@ -120,7 +120,7 @@ QList<MachineStore::Row> MachineStore::loadRows() const
         r.facts = QJsonDocument::fromJson(t.value(8).toString().toUtf8()).object().toVariantMap();
     }
     QSqlQuery s(db());
-    s.exec(QStringLiteral("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready FROM machine_state ORDER BY product"));
+    s.exec(QStringLiteral("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state ORDER BY product"));
     while (s.next()) {
         Row &r = rows[s.value(0).toString()];
         r.id = s.value(0).toString();
@@ -131,6 +131,7 @@ QList<MachineStore::Row> MachineStore::loadRows() const
         const QString p = s.value(5).toString();
         QJsonObject po{{"product", p}, {"installed", s.value(6).toString()}, {"channel", s.value(7).toString()}, {"install_mode", s.value(8).toString()}};
         if (!s.value(9).toString().isEmpty()) po["ready"] = s.value(9).toString();
+        if (!s.value(10).toString().isEmpty()) po["delivery"] = s.value(10).toString();
         r.products.append(po);
         r.facts.insert(QStringLiteral("product.%1.installed").arg(p), s.value(6).toString());
         r.facts.insert(QStringLiteral("product.%1.channel").arg(p), s.value(7).toString());

@@ -49,9 +49,11 @@ Credentials (a Qt Account) are typed by you into the vendor's installer, never p
 the signed command. Agents with `external_installers.enabled` and the product listed then accept that licence for that product until they
 restart. The publisher is accepting on behalf of the fleet: only do it for licences you may accept.
 
+## In the console
+With `report.state` on, the agent flags products installed by a vendor installer (`delivery: "vendor"`, nothing else about the installer), and the Software page shows "Vendor installer" (or "on N" machines) under the product.
+
 ## Not covered
 - **Qt's online installer needs a Qt Account sign-in**, which cannot be unattended: publish it as attended. Use a Qt installer you are allowed to redistribute or pin an offline one;
   whether Qt publishes one for open-source use, and its redistribution terms, should be checked with Qt before relying on this.
 - The Windows paths (MSI, Authenticode) and Linux are written but not verified on those systems.
-- The console's Software page is built from machine reports, which carry no manifest data, so it does not label vendor installers.
 - Qt's online installer still needs a person: attended mode only gets the verified file in front of them.

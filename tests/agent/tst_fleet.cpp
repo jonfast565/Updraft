@@ -270,6 +270,8 @@ private slots:
         QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"x","ready_reason":"window"}]})"), 0);         // bad version
         QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","host_groups":["has space"],"products":[{"product":"a"}]})"), 0);                // bad group
         QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"2.0.0","ready_reason":"window","install_at":"later"}]})"), 0);
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","delivery":"vendor","ready":"2.0.0","ready_reason":"attended"}]})"), 1);
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","delivery":"smuggled"}]})"), 0);
     }
 
     // Offline: reports wait in the state database, oldest first, at most 100; nothing is queued when reporting is off.

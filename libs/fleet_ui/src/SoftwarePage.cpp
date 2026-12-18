@@ -29,15 +29,18 @@ SoftwarePage::SoftwarePage(QWidget *parent) : QWidget(parent)
 QList<SoftwarePage::Product> SoftwarePage::summarize(const QJsonArray &machines)
 {
     QMap<QString, QMap<QString, int>> counts;   // product -> version -> machines
+    QMap<QString, int> vendor;
     for (const QJsonValue &m : machines)
         for (const QJsonValue &p : m.toObject().value(u"products").toArray()) {
             const QJsonObject o = p.toObject();
             counts[o.value(u"product").toString()][o.value(u"installed").toString()]++;
+            if (o.value(u"delivery").toString() == u"vendor") vendor[o.value(u"product").toString()]++;
         }
     QList<Product> out;
     for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
         Product p;
         p.name = it.key();
+        p.vendorMachines = vendor.value(it.key());
         std::optional<Version> best;
         for (auto v = it->cbegin(); v != it->cend(); ++v) {
             p.versions.append({v.key(), v.value()});
@@ -70,9 +73,11 @@ void SoftwarePage::setMachines(const QJsonArray &machines)
         f->setObjectName(QStringLiteral("card"));
         auto *l = new QVBoxLayout(f);
         l->setContentsMargins(14, 12, 14, 12);
+        const QString vendor = p.vendorMachines == 0 ? QString() : p.vendorMachines == p.machines ? QStringLiteral(" · Vendor installer") : QStringLiteral(" · Vendor installer on %1").arg(p.vendorMachines);
         auto *title = new QLabel(QStringLiteral("<b>%1</b>").arg(p.name.toHtmlEscaped()));
         auto *sub = new QLabel(p.behind == 0 ? QStringLiteral("%1 machine%2, all on %3").arg(p.machines).arg(p.machines == 1 ? "" : "s").arg(p.newest.isEmpty() ? QStringLiteral("the same version") : p.newest)
                                              : QStringLiteral("%1 machines · %2 behind %3").arg(p.machines).arg(p.behind).arg(p.newest));
+        sub->setText(sub->text() + vendor);
         sub->setProperty("muted", true);
         auto *bar = new VersionBar;
         bar->setSegments(p.versions);

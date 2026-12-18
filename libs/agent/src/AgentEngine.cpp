@@ -1151,6 +1151,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     // Whether this version may later be undone without consent comes from its own signed manifest; unknown = no.
     const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && !j.artifact.external();   // a vendor installer cannot be undone from here
     m_db.setSetting(QStringLiteral("undo.allowed.") + j.spec.product, undo ? QStringLiteral("1") : QStringLiteral("0"));
+    m_db.setSetting(QStringLiteral("delivery.") + j.spec.product, j.artifact.external() ? QStringLiteral("vendor") : QString());
     for (const QString &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, w);
     phaseHealthCheck(j);
 }
@@ -1317,6 +1318,7 @@ void AgentEngine::maybeQueueState()
         const auto rec = m_db.product(pc.name);
         QJsonObject o{{"product", pc.name}, {"installed", rec ? rec->installedVersion : QString()},
                       {"channel", rec && !rec->channel.isEmpty() ? rec->channel : pc.channel}, {"install_mode", installModeFor(pc.name)}};
+        if (m_db.setting(QStringLiteral("delivery.") + pc.name).toString() == u"vendor") o["delivery"] = QStringLiteral("vendor");   // installed by the vendor's own installer
         if (const QJsonObject p = pending(pc.name); !p.isEmpty()) {
             o["ready"] = p.value(u"version").toString();
             o["ready_reason"] = p.value(u"reason").toString(QStringLiteral("approval"));
