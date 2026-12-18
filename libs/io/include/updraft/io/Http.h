@@ -43,6 +43,8 @@ public:
     virtual void abort() = 0;
     virtual std::size_t available() const = 0;
     virtual std::string read(std::size_t maxBytes) = 0;
+    // After onDone: whether it ended because the server went quiet past the inactivity timeout (a Network error).
+    virtual bool timedOut() const = 0;
 };
 
 // Callbacks run on the thread that called send() (the backend's event loop). Backends never follow redirects: a 3xx

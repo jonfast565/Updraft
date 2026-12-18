@@ -8,8 +8,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+
+#include "updraft/io/QtHttpClient.h"
 #include <QRandomGenerator>
 #include <QUrl>
 
@@ -44,15 +44,13 @@ ActivationOutcome outcome(ActivationOutcome::Status st, const QString &message)
 
 } // namespace
 
-ActivationClient::ActivationClient(QObject *parent) : QObject(parent), m_nam(new QNetworkAccessManager(this)) {}
-
-ActivationClient::~ActivationClient()
+ActivationClient::ActivationClient(QObject *parent)
+    : QObject(parent), m_nam(new QNetworkAccessManager(this)), m_http(std::make_unique<io::QtHttpClient>(m_nam))
 {
-    if (m_reply) {
-        m_reply->disconnect(this);
-        m_reply->abort();
-    }
 }
+
+// m_http goes first and aborts a request still running, so no answer reaches a destroyed client.
+ActivationClient::~ActivationClient() = default;
 
 QString ActivationClient::machineIdFor(const QString &product)
 {
@@ -70,12 +68,8 @@ QString ActivationClient::maskKey(const QString &key)
 
 void ActivationClient::start(const Request &r, std::function<void(const ActivationOutcome &)> done)
 {
-    if (m_reply) {
-        m_reply->disconnect(this);
-        m_reply->abort();
-        m_reply->deleteLater();
-        m_reply = nullptr;
-    }
+    if (auto call = std::move(m_call))
+        call->abort();
     m_req = r;
     m_done = std::move(done);
     const QUrl url(r.url);
@@ -90,40 +84,46 @@ void ActivationClient::start(const Request &r, std::function<void(const Activati
         ? QJsonObject{{"product", r.product}, {"key_sha256", r.keySha256}, {"machine_id", machineIdFor(r.product)}, {"nonce", m_nonce}}
         : QJsonObject{{"product", r.product}, {"version", r.version}, {"key", r.key.trimmed()},
                       {"machine_id", machineIdFor(r.product)}, {"platform", r.platform}, {"language", r.language}, {"nonce", m_nonce}};
-    QNetworkRequest req(url);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("updraft-setup"));
-    req.setTransferTimeout(r.timeoutSec * 1000);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);   // never follow elsewhere
-    m_reply = m_nam->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    m_reply->setReadBufferSize(kMaxAnswer + 1);
-    QNetworkReply *reply = m_reply;
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        if (reply != m_reply) return;
-        const ActivationOutcome o = evaluate(reply);
-        m_reply = nullptr;
-        reply->deleteLater();
-        finish(o);
-    });
+    io::HttpRequest req;
+    req.method = "POST";
+    req.url = url.toEncoded().toStdString();
+    req.setHeader("Content-Type", "application/json");
+    req.setHeader("User-Agent", "updraft-setup");
+    req.timeoutMs = r.timeoutSec * 1000;
+    req.body = QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString();   // never followed elsewhere: the backend does not redirect
+    m_answer = Answer{};
+    io::HttpClient::Handlers h;
+    h.onResponse = [this](const io::HttpResponse &resp) { m_answer.head = resp; return true; };
+    h.onData = [this](std::string_view chunk) {
+        m_answer.body.append(chunk.data(), qsizetype(chunk.size()));
+        m_answer.tooLarge = m_answer.body.size() > kMaxAnswer;
+        return !m_answer.tooLarge;
+    };
+    h.onDone = [this](const base::Error *e) {
+        const auto call = std::move(m_call);
+        finish(evaluate(e, call && call->timedOut()));
+    };
+    m_call = m_http->send(std::move(req), std::move(h));
 }
 
-ActivationOutcome ActivationClient::evaluate(QNetworkReply *reply) const
+ActivationOutcome ActivationClient::evaluate(const base::Error *error, bool timedOut) const
 {
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    if (reply->error() == QNetworkReply::OperationCanceledError || reply->error() == QNetworkReply::TimeoutError)
+    const int status = m_answer.head.status;
+    if (timedOut)
         return outcome(ActivationOutcome::Unreachable, QObject::tr("The activation server did not answer in time."));
     if (status >= 300 && status < 400)
         return outcome(ActivationOutcome::Unreachable, QObject::tr("The activation server sent the request elsewhere (HTTP %1); not followed.").arg(status));
     if (status >= 400)
         return outcome(ActivationOutcome::Unreachable, QObject::tr("The activation server reported an error (HTTP %1).").arg(status));
-    if (reply->error() != QNetworkReply::NoError || status == 0)
-        return outcome(ActivationOutcome::Unreachable, QObject::tr("Couldn't reach the activation server: %1").arg(reply->errorString()));
+    if (m_answer.tooLarge) return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer is too large."));
+    if (error || status == 0)
+        return outcome(ActivationOutcome::Unreachable,
+                       QObject::tr("Couldn't reach the activation server: %1").arg(error ? QString::fromStdString(error->message) : QString()));
 
-    const QByteArray raw = reply->read(kMaxAnswer + 1);
-    if (raw.size() > kMaxAnswer) return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer is too large."));
+    const QByteArray &raw = m_answer.body;
     if (!m_req.publicKey.isEmpty()) {
         const auto pub = crypto::fromBase64(m_req.publicKey.toLatin1(), 32);
-        const auto sig = crypto::fromBase64(reply->rawHeader("Updraft-Signature"), 64);
+        const auto sig = crypto::fromBase64(QByteArray::fromStdString(m_answer.head.header("Updraft-Signature")), 64);
         if (!pub || !sig || !crypto::verify(raw, *sig, *pub))
             return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer is not signed by the publisher."));
     }

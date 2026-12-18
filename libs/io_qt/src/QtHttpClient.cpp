@@ -54,6 +54,8 @@ public:
         }
     }
 
+    bool timedOut() const override { return m_timedOut; }
+
     std::size_t available() const override { return m_reply ? std::size_t(m_reply->bytesAvailable()) : 0; }
 
     std::string read(std::size_t maxBytes) override
@@ -81,9 +83,12 @@ public:
         reply->deleteLater();
         if (m_cancelled) return done(base::Error{base::Error::Kind::Cancelled, "cancelled"});
         const HttpResponse r = responseOf(reply);
+        m_timedOut = reply->error() == QNetworkReply::TimeoutError || reply->error() == QNetworkReply::OperationCanceledError;
         if (r.status == 0) return done(base::Error{base::Error::Kind::Network, reply->errorString().toStdString()});
         onReadyRead();
         if (m_cancelled) return done(base::Error{base::Error::Kind::Cancelled, "cancelled"});
+        // Qt reports its transfer timeout as OperationCanceledError; our own aborts never get here.
+        m_timedOut = reply->error() == QNetworkReply::TimeoutError || reply->error() == QNetworkReply::OperationCanceledError;
         if (transportFailure(reply->error())) return done(base::Error{base::Error::Kind::Network, reply->errorString().toStdString(), r.status});
         done(std::nullopt);
     }
@@ -115,7 +120,7 @@ private:
 
     QPointer<QNetworkReply> m_reply;
     HttpClient::Handlers m_h;
-    bool m_headersSent = false, m_cancelled = false, m_done = false;
+    bool m_headersSent = false, m_cancelled = false, m_done = false, m_timedOut = false;
 };
 
 } // namespace

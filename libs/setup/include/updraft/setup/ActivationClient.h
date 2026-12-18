@@ -1,4 +1,6 @@
 #pragma once
+#include "updraft/io/Http.h"
+#include <memory>
 #include "updraft/setup/Export.h"
 
 #include <QMap>
@@ -8,7 +10,6 @@
 #include <functional>
 
 class QNetworkAccessManager;
-class QNetworkReply;
 
 namespace updraft::setup {
 
@@ -47,7 +48,7 @@ public:
     ~ActivationClient() override;
     // Asynchronous: `done` is called once, on this object's thread. A request already running is abandoned.
     void start(const Request &r, std::function<void(const ActivationOutcome &)> done);
-    bool running() const { return m_reply != nullptr; }
+    bool running() const { return m_call != nullptr; }
     // Blocking (silent installs): runs an event loop until the answer or the timeout.
     static ActivationOutcome run(const Request &r);
 
@@ -59,10 +60,18 @@ public:
 
 private:
     void finish(const ActivationOutcome &o);
-    ActivationOutcome evaluate(QNetworkReply *reply) const;
+    // What came back: the response head and at most kMaxAnswer bytes of body (more and it stops reading).
+    struct Answer {
+        io::HttpResponse head;
+        QByteArray body;
+        bool tooLarge = false;
+    };
+    ActivationOutcome evaluate(const base::Error *error, bool timedOut) const;
 
-    QNetworkAccessManager *m_nam;
-    QNetworkReply *m_reply = nullptr;
+    QNetworkAccessManager *m_nam;               // child of this object
+    std::unique_ptr<io::HttpClient> m_http;     // on m_nam
+    std::shared_ptr<io::HttpCall> m_call;       // the request running, if any
+    Answer m_answer;
     Request m_req;
     QString m_nonce;
     std::function<void(const ActivationOutcome &)> m_done;
