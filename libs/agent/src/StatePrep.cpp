@@ -1,4 +1,5 @@
 #include "updraft/agent/StatePrep.h"
+#include "updraft/base/Fs.h"
 #include "updraft/core/TrustedPath.h"
 
 #include <QDateTime>
@@ -19,7 +20,7 @@ QString normalize(const QString &p)
     return QDir::cleanPath(s);
 }
 
-bool existsAny(const QString &p) { return QFileInfo(p).exists() || QFileInfo(p).isSymLink(); }
+bool existsAny(const QString &p) { return base::Fs::existsAny(p.toStdString()); }
 
 QString stamp() { return QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddHHmmsszzz")); }
 

@@ -1,0 +1,52 @@
+#include "updraft/base/Fs.h"
+#include "updraft/base/Time.h"
+
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <filesystem>
+
+using namespace updraft::base;
+
+class TstBaseFsTime : public QObject {
+    Q_OBJECT
+private slots:
+    void isoRoundTrip()
+    {
+        const auto t = Time::parseIso("2026-12-18T09:30:05.123Z");
+        QVERIFY(t);
+        QCOMPARE(Time::toIso(*t, true), std::string("2026-12-18T09:30:05.123Z"));
+        QCOMPARE(Time::toIso(*t), std::string("2026-12-18T09:30:05Z"));
+        QCOMPARE(*Time::parseIso("2026-12-18T10:30:05.123+01:00"), *t);
+        QCOMPARE(*Time::parseIso("2024-02-29T00:00:00Z"), *Time::parseIso("2024-02-28T23:00:00-01:00"));
+        const auto n = Time::now();
+        QCOMPARE(*Time::parseIso(Time::toIso(n, true)), n);
+    }
+    void isoRejects()
+    {
+        for (const char *s : {"", "2026-12-18", "2026-12-18T09:30:05", "2026-02-30T00:00:00Z", "2026-12-18T24:00:00Z", "2026-12-18T09:30:05.Z",
+                              "2026-12-18T09:30:05Zjunk", "2026-12-18 09:30:05Z", "2026-1a-18T09:30:05Z", "2026-12-18T09:30:05+0100"})
+            QVERIFY2(!Time::parseIso(s), s);
+    }
+    void files()
+    {
+        QTemporaryDir dir;
+        const std::string base = dir.path().toStdString();
+        const std::string f = base + "/a/b/c.txt";
+        QVERIFY(Fs::makeDirs(base + "/a/b"));
+        QVERIFY(!Fs::existsAny(f));
+        QVERIFY(Fs::writeFileAtomic(f, std::string("hello\0world", 11)));
+        QCOMPARE(*Fs::readFile(f, 100), std::string("hello\0world", 11));
+        QVERIFY(Fs::writeFileAtomic(f, "new"));
+        QCOMPARE(*Fs::readFile(f, 100), std::string("new"));
+        std::string err;
+        QVERIFY(!Fs::readFile(f, 2, &err) && !err.empty());
+        QVERIFY(!Fs::readFile(base + "/missing", 10));
+        std::filesystem::create_symlink(base + "/nowhere", base + "/dangling");
+        QVERIFY(Fs::existsAny(base + "/dangling"));
+        QCOMPARE(std::distance(std::filesystem::directory_iterator(base + "/a/b"), {}), 1L);   // no temp file left behind
+    }
+};
+
+QTEST_APPLESS_MAIN(TstBaseFsTime)
+#include "tst_base_fstime.moc"

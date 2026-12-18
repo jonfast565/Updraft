@@ -1,4 +1,5 @@
 #include "updraft/uds/FsUtil.h"
+#include "updraft/base/Fs.h"
 
 #include "updraft/core/FileModes.h"
 
@@ -38,11 +39,7 @@ bool isInside(const QString &child, const QString &root)
     return !c.isEmpty() && !r.isEmpty() && c.startsWith(r + u'/');
 }
 
-bool existsAny(const QString &path)
-{
-    const QFileInfo fi(path);
-    return fi.exists() || fi.isSymLink();
-}
+bool existsAny(const QString &path) { return base::Fs::existsAny(path.toStdString()); }
 
 QStringList missingDirs(const QString &dir)
 {
