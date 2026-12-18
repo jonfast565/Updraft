@@ -28,13 +28,21 @@ QString Interpreter::defaultInstallDir(const Program &program, const RunOptions 
     return s.machine.env.var(QStringLiteral("INSTDIR"));
 }
 
-QString Interpreter::checkPage(const Program &program, const RunOptions &options, const QString &function)
+// Options for a call that only reads: a dry run (a stray mutating op is skipped), nothing to undo, no fault
+// injection, and headless so it never blocks on a dialog.
+RunOptions Interpreter::readOnly(const RunOptions &options)
 {
     RunOptions o = options;
-    o.journalSink = nullptr;      // nothing here may need undoing; a stray mutating op is skipped by the dry-run guard below
+    o.journalSink = nullptr;
     o.dryRun = true;
-    o.host = nullptr;             // headless: never block on a dialog
+    o.host = nullptr;
     o.fault = {};
+    return o;
+}
+
+QString Interpreter::checkPage(const Program &program, const RunOptions &options, const QString &function)
+{
+    const RunOptions o = readOnly(options);
     Session s(program, o, o.mode);
     QString err;
     if (!s.prepare(o, &err)) return err;
@@ -47,11 +55,7 @@ QString Interpreter::checkPage(const Program &program, const RunOptions &options
 
 QList<RequirementStatus> Interpreter::checkRequirements(const Program &program, const RunOptions &options, QString *err)
 {
-    RunOptions o = options;
-    o.journalSink = nullptr;
-    o.dryRun = true;              // check functions only read; this guarantees it
-    o.host = nullptr;
-    o.fault = {};
+    const RunOptions o = readOnly(options);
     Session s(program, o, o.mode);
     QString e;
     if (!s.prepare(o, &e)) { if (err) *err = e; return {}; }
@@ -61,11 +65,7 @@ QList<RequirementStatus> Interpreter::checkRequirements(const Program &program, 
 QString Interpreter::expandText(const Program &program, const RunOptions &options, const QString &text, QString *err)
 {
     if (!text.contains(u'$')) return text;
-    RunOptions o = options;
-    o.journalSink = nullptr;
-    o.dryRun = true;
-    o.host = nullptr;
-    o.fault = {};
+    const RunOptions o = readOnly(options);
     Session s(program, o, o.mode);
     QString e;
     if (!s.prepare(o, &e)) { if (err) *err = e; return text; }

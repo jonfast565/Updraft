@@ -551,28 +551,12 @@ bool validServiceName(const QString &n)
 
 QByteArray plist(const QString &label, const QStringList &argv, bool autoStart)
 {
-    QByteArray out;
-    QXmlStreamWriter w(&out);
-    w.setAutoFormatting(true);
-    w.writeStartDocument();
-    w.writeDTD(QStringLiteral("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"));
-    w.writeStartElement(QStringLiteral("plist"));
-    w.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
-    w.writeStartElement(QStringLiteral("dict"));
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
-    w.writeTextElement(QStringLiteral("string"), label);
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
-    w.writeStartElement(QStringLiteral("array"));
-    for (const QString &s : argv) w.writeTextElement(QStringLiteral("string"), s);
-    w.writeEndElement();
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));
-    w.writeEmptyElement(autoStart ? QStringLiteral("true") : QStringLiteral("false"));
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("KeepAlive"));
-    w.writeEmptyElement(QStringLiteral("true"));
-    w.writeEndElement();
-    w.writeEndElement();
-    w.writeEndDocument();
-    return out;
+    return sysrules::LaunchdPlist::build(label, argv, [autoStart](QXmlStreamWriter &w) {
+        w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));
+        w.writeEmptyElement(autoStart ? QStringLiteral("true") : QStringLiteral("false"));
+        w.writeTextElement(QStringLiteral("key"), QStringLiteral("KeepAlive"));
+        w.writeEmptyElement(QStringLiteral("true"));
+    });
 }
 
 OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)

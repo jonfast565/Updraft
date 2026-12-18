@@ -174,4 +174,16 @@ std::string Text::trimmedUnicode(std::string_view s)
     return std::string(s.substr(begin, end - begin));
 }
 
+bool Text::fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *out)
+{
+    if (at + n > s.size()) return false;
+    int v = 0;
+    for (std::size_t i = at; i < at + n; ++i) {
+        if (s[i] < '0' || s[i] > '9') return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = v;
+    return true;
+}
+
 } // namespace updraft::base

@@ -16,6 +16,8 @@ public:
     // Length in UTF-16 code units, the unit length limits in signed documents have always been counted in.
     static std::size_t utf16Length(std::string_view utf8);
     static std::string lower(std::string_view ascii);   // ASCII letters only
+    // The n ASCII digits at s[at..at+n) as a number; false if any is missing or not a digit.
+    static bool fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *out);
     static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
     // Without leading and trailing Unicode White_Space (U+00A0, U+3000, ...).
     static std::string trimmedUnicode(std::string_view utf8);

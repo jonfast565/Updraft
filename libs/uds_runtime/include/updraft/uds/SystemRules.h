@@ -5,6 +5,9 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <functional>
+
+class QXmlStreamWriter;
 
 // Pure command / file generators behind the FirewallAllow and ScheduledTask ops. Nothing here touches the system,
 // so every platform's output can be checked as text on any host.
@@ -34,6 +37,12 @@ UPDRAFT_UDS_RUNTIME_EXPORT QList<QStringList> firewallRemove(const QString &os, 
 UPDRAFT_UDS_RUNTIME_EXPORT QList<QStringList> windowsTaskCreate(const TaskDef &t);
 UPDRAFT_UDS_RUNTIME_EXPORT QList<QStringList> windowsTaskDelete(const QString &name);
 UPDRAFT_UDS_RUNTIME_EXPORT QByteArray launchdTaskPlist(const TaskDef &t);
+
+// A launchd property list: Label and ProgramArguments, then whatever `rest` writes into the same dict.
+class UPDRAFT_UDS_RUNTIME_EXPORT LaunchdPlist {
+public:
+    static QByteArray build(const QString &label, const QStringList &argv, const std::function<void(QXmlStreamWriter &)> &rest);
+};
 UPDRAFT_UDS_RUNTIME_EXPORT QByteArray systemdTaskService(const TaskDef &t);
 UPDRAFT_UDS_RUNTIME_EXPORT QByteArray systemdTaskTimer(const TaskDef &t);
 

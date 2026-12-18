@@ -116,7 +116,7 @@ QList<QStringList> windowsTaskDelete(const QString &name)
     return {{QStringLiteral("schtasks"), QStringLiteral("/Delete"), QStringLiteral("/TN"), name, QStringLiteral("/F")}};
 }
 
-QByteArray launchdTaskPlist(const TaskDef &t)
+QByteArray LaunchdPlist::build(const QString &label, const QStringList &argv, const std::function<void(QXmlStreamWriter &)> &rest)
 {
     QByteArray out;
     QXmlStreamWriter w(&out);
@@ -127,27 +127,34 @@ QByteArray launchdTaskPlist(const TaskDef &t)
     w.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
     w.writeStartElement(QStringLiteral("dict"));
     w.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
-    w.writeTextElement(QStringLiteral("string"), t.name);
+    w.writeTextElement(QStringLiteral("string"), label);
     w.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
     w.writeStartElement(QStringLiteral("array"));
-    for (const QString &s : argvOf(t)) w.writeTextElement(QStringLiteral("string"), s);
+    for (const QString &s : argv) w.writeTextElement(QStringLiteral("string"), s);
     w.writeEndElement();
-    if (t.trigger == u"daily") {
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("StartCalendarInterval"));
-        w.writeStartElement(QStringLiteral("dict"));
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("Hour"));
-        w.writeTextElement(QStringLiteral("integer"), QString::number(t.at.section(u':', 0, 0).toInt()));
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("Minute"));
-        w.writeTextElement(QStringLiteral("integer"), QString::number(t.at.section(u':', 1, 1).toInt()));
-        w.writeEndElement();
-    } else {
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));   // logon (agents) / boot (daemons): when launchd loads it
-        w.writeEmptyElement(QStringLiteral("true"));
-    }
+    rest(w);
     w.writeEndElement();
     w.writeEndElement();
     w.writeEndDocument();
     return out;
+}
+
+QByteArray launchdTaskPlist(const TaskDef &t)
+{
+    return LaunchdPlist::build(t.name, argvOf(t), [&t](QXmlStreamWriter &w) {
+        if (t.trigger == u"daily") {
+            w.writeTextElement(QStringLiteral("key"), QStringLiteral("StartCalendarInterval"));
+            w.writeStartElement(QStringLiteral("dict"));
+            w.writeTextElement(QStringLiteral("key"), QStringLiteral("Hour"));
+            w.writeTextElement(QStringLiteral("integer"), QString::number(t.at.section(u':', 0, 0).toInt()));
+            w.writeTextElement(QStringLiteral("key"), QStringLiteral("Minute"));
+            w.writeTextElement(QStringLiteral("integer"), QString::number(t.at.section(u':', 1, 1).toInt()));
+            w.writeEndElement();
+            return;
+        }
+        w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));   // logon (agents) / boot (daemons): when launchd loads it
+        w.writeEmptyElement(QStringLiteral("true"));
+    });
 }
 
 QByteArray systemdTaskService(const TaskDef &t)

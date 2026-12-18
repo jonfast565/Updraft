@@ -162,6 +162,9 @@ public:
 
     // Ops declared in the compile-time table without a runtime implementation (must be empty).
     static QStringList missingImplementations(const OpRegistry *ops = nullptr);
+
+private:
+    static RunOptions readOnly(const RunOptions &options);
 };
 
 } // namespace updraft::uds

@@ -1,5 +1,7 @@
 #include "updraft/base/LocalTime.h"
 
+#include "updraft/base/Text.h"
+
 #include <cstdio>
 #include <ctime>
 #include <string>
@@ -46,17 +48,6 @@ public:
     }
 };
 
-bool digits(std::string_view s, std::size_t at, std::size_t n, int *out)
-{
-    if (at + n > s.size()) return false;
-    int v = 0;
-    for (std::size_t i = at; i < at + n; ++i) {
-        if (s[i] < '0' || s[i] > '9') return false;
-        v = v * 10 + (s[i] - '0');
-    }
-    *out = v;
-    return true;
-}
 
 } // namespace
 
@@ -100,12 +91,12 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
     while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
     LocalDateTime l;
     if (text.size() < 16 || text[4] != '-' || text[7] != '-' || (text[10] != 'T' && text[10] != ' ') || text[13] != ':') return std::nullopt;
-    if (!digits(text, 0, 4, &l.year) || !digits(text, 5, 2, &l.month) || !digits(text, 8, 2, &l.day) || !digits(text, 11, 2, &l.hour)
-        || !digits(text, 14, 2, &l.minute))
+    if (!Text::fixedDigits(text, 0, 4, &l.year) || !Text::fixedDigits(text, 5, 2, &l.month) || !Text::fixedDigits(text, 8, 2, &l.day) || !Text::fixedDigits(text, 11, 2, &l.hour)
+        || !Text::fixedDigits(text, 14, 2, &l.minute))
         return std::nullopt;
     std::size_t i = 16;
     if (i < text.size() && text[i] == ':') {
-        if (!digits(text, i + 1, 2, &l.second)) return std::nullopt;
+        if (!Text::fixedDigits(text, i + 1, 2, &l.second)) return std::nullopt;
         i += 3;
         if (i < text.size() && text[i] == '.') {   // fractions of a second: accepted, dropped
             const std::size_t start = ++i;
