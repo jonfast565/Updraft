@@ -1,5 +1,9 @@
 #include "updraft/db/Database.h"
 
+#ifdef UPDRAFT_HAVE_POSTGRES
+#include "updraft/db_postgres/PostgresDriver.h"
+#endif
+
 #include <QtTest>
 
 #include <cstdlib>
@@ -55,6 +59,21 @@ class TstDb : public QObject {
         QVERIFY(db.execute("DELETE FROM t_items WHERE qty > ?", {std::int64_t(5)}));
         QCOMPARE(db.changes(), std::int64_t(1));
 
+        {   // a failed statement inside a savepoint does not spoil the transaction
+            Transaction tx(db);
+            {
+                Savepoint sp(db);
+                QVERIFY(!db.execute("INSERT INTO t_items(name) VALUES (?)", {std::string("nut")}));
+            }
+            QVERIFY(db.execute("UPDATE t_items SET qty = 4 WHERE name = 'nut'"));
+            {
+                Savepoint sp(db);
+                QVERIFY(db.execute("UPDATE t_items SET qty = 5 WHERE name = 'nut'"));
+                QVERIFY(sp.release());
+            }
+            QVERIFY(tx.commit());
+            QCOMPARE(db.queryRow("SELECT qty FROM t_items WHERE name = 'nut'")->integer(0), std::int64_t(5));
+        }
         {   // uncommitted transaction rolls back
             Transaction tx(db);
             QVERIFY(tx.started());
@@ -81,6 +100,11 @@ private slots:
     void postgresSuite()
     {
         const char *url = std::getenv("UPDRAFT_TEST_PG_URL");
+#ifndef UPDRAFT_HAVE_POSTGRES
+        QSKIP("built without PostgreSQL support");
+#else
+        updraft::db::PostgresDriver::install();
+#endif
         if (!url) QSKIP("set UPDRAFT_TEST_PG_URL to run against PostgreSQL");
         std::string err;
         auto db = Database::open(url, &err);
@@ -97,6 +121,7 @@ private slots:
     {
         std::string err;
         QVERIFY(!Database::open("mysql://x", &err));
+        QVERIFY(err.find("no driver") != std::string::npos);
         QVERIFY(!err.empty());
         QVERIFY(!Database::open("sqlite:", &err));
     }

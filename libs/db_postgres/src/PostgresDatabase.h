@@ -11,7 +11,6 @@ public:
     PostgresDatabase() = default;
     ~PostgresDatabase() override { close(); }
 
-    static bool available();
     bool open(const std::string &url);
 
     Engine engine() const override { return Engine::Postgres; }

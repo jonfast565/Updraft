@@ -1,6 +1,6 @@
 #include "MachineStore.h"
 
-#include "updraft/core/QtDb.h"
+#include "updraft/db/QtDb.h"
 #include "updraft/fleet/Presence.h"
 
 #include <QJsonDocument>

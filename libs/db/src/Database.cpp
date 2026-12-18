@@ -1,6 +1,7 @@
 #include "updraft/db/Database.h"
 #include "SqliteDatabase.h"
-#include "PostgresDatabase.h"
+#include <map>
+#include <mutex>
 
 namespace updraft::db {
 
@@ -22,6 +23,26 @@ std::string Sql::forEngine(std::string_view portable, Engine e)
     return s;
 }
 
+namespace {
+class Registry {
+public:
+    static Registry &instance() { static Registry r; return r; }
+    void add(const std::string &scheme, Database::Factory f) { std::lock_guard l(m_lock); m_factories[scheme] = std::move(f); }
+    Database::Factory find(const std::string &scheme)
+    {
+        std::lock_guard l(m_lock);
+        const auto it = m_factories.find(scheme);
+        return it == m_factories.end() ? nullptr : it->second;
+    }
+private:
+    std::mutex m_lock;
+    std::map<std::string, Database::Factory> m_factories;
+};
+} // namespace
+
+void Database::registerScheme(const std::string &scheme, Factory factory) { Registry::instance().add(scheme, std::move(factory)); }
+bool Database::supports(const std::string &scheme) { return scheme == "sqlite" || Registry::instance().find(scheme) != nullptr; }
+
 std::unique_ptr<Database> Database::open(const std::string &url, std::string *err)
 {
     auto fail = [&](std::string why) -> std::unique_ptr<Database> {
@@ -36,16 +57,11 @@ std::unique_ptr<Database> Database::open(const std::string &url, std::string *er
         if (!db->open(path)) return fail(db->lastError());
         return db;
     }
-    if (url.rfind("postgres://", 0) == 0 || url.rfind("postgresql://", 0) == 0) {
-        if (!supportsPostgres()) return fail("this build has no PostgreSQL support");
-        auto db = std::make_unique<PostgresDatabase>();
-        if (!db->open(url)) return fail(db->lastError());
-        return db;
-    }
-    return fail("unknown database url scheme (expected sqlite: or postgres://)");
+    const auto colon = url.find("://");
+    if (colon == std::string::npos) return fail("not a database url");
+    if (const Factory f = Registry::instance().find(url.substr(0, colon))) return f(url, err);
+    return fail("no driver for " + url.substr(0, colon) + ":// in this program");
 }
-
-bool Database::supportsPostgres() { return PostgresDatabase::available(); }
 
 std::optional<Row> Database::queryRow(std::string_view sql, const Params &params)
 {

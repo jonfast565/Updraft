@@ -48,6 +48,8 @@ endif()
 
 add_subdirectory(libs/base)
 add_subdirectory(libs/db)
+add_subdirectory(libs/db_postgres)
+add_subdirectory(libs/db_qt)
 add_subdirectory(libs/core)
 add_subdirectory(libs/model)
 add_subdirectory(libs/state)

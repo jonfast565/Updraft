@@ -1,8 +1,8 @@
 #include "PostgresDatabase.h"
 
-#ifdef UPDRAFT_HAVE_POSTGRES
+#include "updraft/db_postgres/PostgresDriver.h"
+
 #include <libpq-fe.h>
-#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -21,8 +21,6 @@ std::string PostgresDatabase::numberPlaceholders(std::string_view sql)
     }
     return out;
 }
-
-#ifdef UPDRAFT_HAVE_POSTGRES
 
 namespace {
 // RAII for PGresult.
@@ -66,8 +64,6 @@ Value cell(PGresult *r, int row, int col)
     }
 }
 } // namespace
-
-bool PostgresDatabase::available() { return true; }
 
 bool PostgresDatabase::open(const std::string &url)
 {
@@ -124,14 +120,17 @@ std::optional<std::int64_t> PostgresDatabase::insert(std::string_view sql, const
     return rows->front().integer(0);
 }
 
-#else
+void PostgresDriver::install()
+{
+    const auto open = [](const std::string &url, std::string *err) -> std::unique_ptr<Database> {
+        auto db = std::make_unique<PostgresDatabase>();
+        if (db->open(url)) return db;
+        if (err) *err = db->lastError();
+        return nullptr;
+    };
+    Database::registerScheme("postgres", open);
+    Database::registerScheme("postgresql", open);
+}
 
-bool PostgresDatabase::available() { return false; }
-bool PostgresDatabase::open(const std::string &) { m_error = "this build has no PostgreSQL support"; return false; }
-void PostgresDatabase::close() {}
-std::optional<Rows> PostgresDatabase::run(std::string_view, const Params &) { m_error = "this build has no PostgreSQL support"; return std::nullopt; }
-std::optional<std::int64_t> PostgresDatabase::insert(std::string_view, const Params &) { m_error = "this build has no PostgreSQL support"; return std::nullopt; }
-
-#endif
 
 } // namespace updraft::db

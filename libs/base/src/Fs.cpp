@@ -4,11 +4,51 @@
 #include <fstream>
 #include <random>
 
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace updraft::base {
 
 namespace {
+
+// Writes the temp file for writeFileAtomic: flushed to disk, with the permissions of the file it replaces (else 0600
+// on POSIX), so replacing a private file never widens it.
+class TempFile {
+public:
+#ifdef _WIN32
+    static bool write(const fs::path &tmp, const fs::path &, std::string_view data)
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+        out.flush();
+        return bool(out);
+    }
+#else
+    static bool write(const fs::path &tmp, const fs::path &target, std::string_view data)
+    {
+        struct stat st {};
+        const mode_t mode = ::stat(target.c_str(), &st) == 0 ? (st.st_mode & 07777) : 0600;
+        const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+        if (fd < 0) return false;
+        bool ok = ::fchmod(fd, mode) == 0;   // the umask may have narrowed it
+        for (std::size_t done = 0; ok && done < data.size();) {
+            const ssize_t n = ::write(fd, data.data() + done, data.size() - done);
+            if (n < 0 && errno == EINTR) continue;
+            ok = n > 0;
+            if (ok) done += static_cast<std::size_t>(n);
+        }
+        ok = ok && ::fsync(fd) == 0;
+        return ::close(fd) == 0 && ok;
+    }
+#endif
+};
+
 fs::path utf8Path(const std::string &p) { return fs::path(std::u8string(p.begin(), p.end())); }
 bool fail(std::string *err, std::string why)
 {
@@ -43,16 +83,10 @@ bool Fs::writeFileAtomic(const std::string &path, std::string_view data, std::st
     std::random_device rd;
     fs::path tmp = target;
     tmp += ".tmp-" + std::to_string(rd());
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) return fail(err, "cannot create " + tmp.string());
-        out.write(data.data(), static_cast<std::streamsize>(data.size()));
-        out.flush();
-        if (!out) {
-            std::error_code ec;
-            fs::remove(tmp, ec);
-            return fail(err, "cannot write " + tmp.string());
-        }
+    if (!TempFile::write(tmp, target, data)) {
+        std::error_code ec;
+        fs::remove(tmp, ec);
+        return fail(err, "cannot write " + tmp.string());
     }
     std::error_code ec;
     fs::rename(tmp, target, ec);

@@ -79,7 +79,7 @@ private slots:
         // one `File /r` step copying 48 MiB: the overall bar must move inside the step, the step bar shows the bytes
         const QString pl = root + "/bigpl";
         QByteArray chunk(1 << 20, Qt::Uninitialized);
-        for (int i = 0; i < chunk.size(); ++i) chunk[i] = char((i * 7919) ^ (i >> 9));   // does not compress away
+        for (int i = 0; i < chunk.size(); ++i) chunk[i] = char((unsigned(i) * 7919u) ^ (unsigned(i) >> 9));   // does not compress away
         for (int f = 0; f < 6; ++f) QVERIFY(updraft::test::writeFile(pl + QString("/data/f%1.bin").arg(f), chunk.repeated(8)));
         const QString big = root + "/big.upkg";
         QString why;

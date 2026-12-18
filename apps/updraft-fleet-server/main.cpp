@@ -5,6 +5,10 @@
 // The first line on stdout is "listening on <scheme>://<address>:<port>" (tests start it with --port 0 and read it).
 #include "FleetServer.h"
 
+#ifdef UPDRAFT_HAVE_POSTGRES
+#include "updraft/db_postgres/PostgresDriver.h"
+#endif
+
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QTextStream>
@@ -12,6 +16,9 @@
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+#ifdef UPDRAFT_HAVE_POSTGRES
+    updraft::db::PostgresDriver::install();
+#endif
     QCoreApplication::setApplicationName(QStringLiteral("updraft-fleet-server"));
     QCommandLineParser p;
     p.setApplicationDescription(QStringLiteral("Fleet report server for Updraft agents"));

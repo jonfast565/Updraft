@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/db/Value.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,9 +29,14 @@ public:
     Database(const Database &) = delete;
     Database &operator=(const Database &) = delete;
 
-    // `url`: "sqlite:///abs/path.db", "sqlite::memory:", or "postgres://user:pw@host/db". Null with `*err` set on failure.
+    // `url`: "sqlite:///abs/path.db", "sqlite::memory:", or a scheme a driver registered ("postgres://..." once
+    // db_postgres::PostgresDriver::install() ran). Null with `*err` set on failure.
     static std::unique_ptr<Database> open(const std::string &url, std::string *err);
-    static bool supportsPostgres();
+
+    // Other engines live in their own libraries, linked only by the programs that need them, and register here.
+    using Factory = std::function<std::unique_ptr<Database>(const std::string &url, std::string *err)>;
+    static void registerScheme(const std::string &scheme, Factory factory);   // scheme without "://", e.g. "postgres"
+    static bool supports(const std::string &scheme);
 
     virtual Engine engine() const = 0;
     virtual bool isOpen() const = 0;
@@ -74,6 +80,33 @@ public:
         if (!m_open) return false;
         m_open = false;
         return m_db.commit();
+    }
+
+private:
+    Database &m_db;
+    bool m_open;
+};
+
+// A nested unit inside a Transaction: a failed statement after it can be undone without losing the rest of the
+// transaction (PostgreSQL otherwise aborts the whole transaction on the first error). Released on release(), rolled
+// back to when it goes out of scope unreleased.
+class UPDRAFT_DB_EXPORT Savepoint {
+public:
+    explicit Savepoint(Database &db) : m_db(db), m_open(db.execute("SAVEPOINT updraft_sp")) {}
+    ~Savepoint()
+    {
+        if (!m_open) return;
+        m_db.execute("ROLLBACK TO SAVEPOINT updraft_sp");
+        m_db.execute("RELEASE SAVEPOINT updraft_sp");
+    }
+    Savepoint(const Savepoint &) = delete;
+    Savepoint &operator=(const Savepoint &) = delete;
+
+    bool release()
+    {
+        if (!m_open) return false;
+        m_open = false;
+        return m_db.execute("RELEASE SAVEPOINT updraft_sp");
     }
 
 private:

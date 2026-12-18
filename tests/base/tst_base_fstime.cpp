@@ -37,7 +37,11 @@ private slots:
         QVERIFY(!Fs::existsAny(f));
         QVERIFY(Fs::writeFileAtomic(f, std::string("hello\0world", 11)));
         QCOMPARE(*Fs::readFile(f, 100), std::string("hello\0world", 11));
+        std::filesystem::permissions(f, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
         QVERIFY(Fs::writeFileAtomic(f, "new"));
+#ifndef _WIN32
+        QCOMPARE(int(std::filesystem::status(f).permissions() & std::filesystem::perms::all), 0600);   // not widened by the umask
+#endif
         QCOMPARE(*Fs::readFile(f, 100), std::string("new"));
         std::string err;
         QVERIFY(!Fs::readFile(f, 2, &err) && !err.empty());

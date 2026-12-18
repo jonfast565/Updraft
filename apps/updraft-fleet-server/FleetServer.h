@@ -7,6 +7,8 @@
 #include <QObject>
 #include "updraft/db/Database.h"
 
+#include <QRegularExpression>
+
 #include <memory>
 
 // Collects fleet reports from agents and summarises them for admins.
@@ -51,6 +53,8 @@ public:
 private:
     void handle(QTcpSocket *s, const updraft::http::Request &r);
     int store(const QJsonArray &reports);
+    bool storeOne(const QJsonObject &o, const QString &now);
+    bool storeEntry(const QJsonObject &o, const QString &now, const QRegularExpression &hex);
     bool storeState(const QJsonObject &state, const QString &now);
     bool handleAdmin(QTcpSocket *s, const updraft::http::Request &r);
     bool handleCommands(QTcpSocket *s, const updraft::http::Request &r);

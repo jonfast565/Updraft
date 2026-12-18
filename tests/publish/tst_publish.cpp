@@ -204,7 +204,8 @@ private slots:
         // promoting the next version drops the old version's date and the announcement it just fulfilled
         QCOMPARE(ed->promote("app", "stable", "2.1.0", 100), QString());
         s = ed->finish(kp.secretKey, nullptr);
-        const ChannelTarget &t2 = parsePolicy(s->json).products["app"].channels["stable"];
+        const Policy pol1 = parsePolicy(s->json);
+        const ChannelTarget &t2 = pol1.products["app"].channels["stable"];
         QVERIFY(!t2.installAt && !t2.next && t2.predownload);
         // removing everything new returns it to format 1
         PolicyEditor::ChannelOptions off;

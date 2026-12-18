@@ -1,6 +1,6 @@
 #include "CommandQueue.h"
 
-#include "updraft/core/QtDb.h"
+#include "updraft/db/QtDb.h"
 
 #include <QJsonDocument>
 #include <QRegularExpression>

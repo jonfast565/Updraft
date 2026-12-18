@@ -4,6 +4,13 @@
   "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
   "dependencies": [
     "libsodium",
+    "sqlite3",
     "zstd"
-  ]
+  ],
+  "features": {
+    "postgres": {
+      "description": "PostgreSQL driver for the fleet server (libs/db_postgres)",
+      "dependencies": ["libpq"]
+    }
+  }
 }

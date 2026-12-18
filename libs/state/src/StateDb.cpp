@@ -1,6 +1,6 @@
 #include "updraft/state/StateDb.h"
 #include "Migrations.h"
-#include "updraft/core/QtDb.h"
+#include "updraft/db/QtDb.h"
 
 #include <QDir>
 #include <QFileInfo>

@@ -1,6 +1,6 @@
 #include "FleetServer.h"
 
-#include "updraft/core/QtDb.h"
+#include "updraft/db/QtDb.h"
 #include "updraft/core/Version.h"
 
 #include <QDateTime>
@@ -198,30 +198,42 @@ bool FleetServer::storeState(const QJsonObject &o, const QString &now)
 
 int FleetServer::store(const QJsonArray &reports)
 {
-    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
     updraft::db::Transaction tx(*m_db);
     int accepted = 0;
     const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     for (const QJsonValue &v : reports) {
-        const QJsonObject o = v.toObject();
-        if (o.value(u"type").toString() == u"state") { if (storeState(o, now)) ++accepted; continue; }
-        if (o.value(u"type").toString() == u"command_result") { if (m_commands->storeResult(o, now)) ++accepted; continue; }
-        if (o.value(u"type").toString() == u"telemetry") { if (m_machines->storeTelemetry(o, now)) ++accepted; continue; }
-        const QString machine = o.value(u"machine").toString(), product = o.value(u"product").toString(),
-                      version = o.value(u"version").toString(), outcome = o.value(u"outcome").toString();
-        if (!hex.match(machine).hasMatch() || product.isEmpty() || !validText(product, 100) || !updraft::Version::parse(version) || !kOutcomes.contains(outcome)) continue;
-        const QString from = o.value(u"from").toString();
-        if (!from.isEmpty() && !updraft::Version::parse(from)) continue;
-        if (m_db->execute("INSERT INTO reports(received, machine, platform, agent, product, from_version, version, channel, kind, automatic, outcome, error_code, rollback, ts) "
-                          "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                          {QtDb::text(now), QtDb::text(machine), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
-                           QtDb::text(product), QtDb::text(from), QtDb::text(version), QtDb::text(o.value(u"channel").toString().left(40)), QtDb::text(o.value(u"kind").toString().left(20)),
-                           QtDb::num(o.value(u"automatic").toBool() ? 1 : 0), QtDb::text(outcome), QtDb::text(o.value(u"error_code").toString().left(20)),
-                           QtDb::num(o.value(u"rollback").toBool() ? 1 : 0), QtDb::text(o.value(u"ts").toString().left(40))}))
-            ++accepted;
+        if (storeOne(v.toObject(), now)) ++accepted;
     }
     tx.commit();
     return accepted;
+}
+
+// One report entry, in its own savepoint so a rejected row does not abort the others' transaction.
+bool FleetServer::storeOne(const QJsonObject &o, const QString &now)
+{
+    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
+    updraft::db::Savepoint sp(*m_db);
+    if (storeEntry(o, now, hex)) return sp.release();
+    return false;
+}
+
+bool FleetServer::storeEntry(const QJsonObject &o, const QString &now, const QRegularExpression &hex)
+{
+    const QString type = o.value(u"type").toString();
+    if (type == u"state") return storeState(o, now);
+    if (type == u"command_result") return m_commands->storeResult(o, now);
+    if (type == u"telemetry") return m_machines->storeTelemetry(o, now);
+    const QString machine = o.value(u"machine").toString(), product = o.value(u"product").toString(),
+                  version = o.value(u"version").toString(), outcome = o.value(u"outcome").toString();
+    if (!hex.match(machine).hasMatch() || product.isEmpty() || !validText(product, 100) || !updraft::Version::parse(version) || !kOutcomes.contains(outcome)) return false;
+    const QString from = o.value(u"from").toString();
+    if (!from.isEmpty() && !updraft::Version::parse(from)) return false;
+    return m_db->execute("INSERT INTO reports(received, machine, platform, agent, product, from_version, version, channel, kind, automatic, outcome, error_code, rollback, ts) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         {QtDb::text(now), QtDb::text(machine), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
+                          QtDb::text(product), QtDb::text(from), QtDb::text(version), QtDb::text(o.value(u"channel").toString().left(40)), QtDb::text(o.value(u"kind").toString().left(20)),
+                          QtDb::num(o.value(u"automatic").toBool() ? 1 : 0), QtDb::text(outcome), QtDb::text(o.value(u"error_code").toString().left(20)),
+                          QtDb::num(o.value(u"rollback").toBool() ? 1 : 0), QtDb::text(o.value(u"ts").toString().left(40))});
 }
 
 // Per product: what each machine runs now (its last successful install), how the newest version is doing, which
