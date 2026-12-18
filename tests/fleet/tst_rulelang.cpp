@@ -266,6 +266,28 @@ private slots:
         QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", deep}}));
     }
 
+    // Positions after non-ASCII text: the editor highlights and replaces by these, so they must land on the right characters.
+    void positionsSurviveNonAsciiText()
+    {
+        const QString text = QString::fromUtf8("rule a \"Über 😀 café\": dsk.free >= 1 GB");
+        const Diagnostic d = firstError(text);
+        QCOMPARE(text.mid(d.offset, d.length), QString("dsk.free"));
+        QCOMPARE(d.line, 1);
+        QCOMPARE(d.column, 24);                  // UTF-16 units, as the editor counts them: the emoji is two
+        const auto tokens = RuleLanguage::tokenize(text);
+        QVERIFY(tokens.size() > 3);
+        QCOMPARE(text.mid(tokens[2].offset, tokens[2].length), QString::fromUtf8("\"Über 😀 café\""));
+        QCOMPARE(tokens[2].text, QString::fromUtf8("Über 😀 café"));
+        const QString partial = QString::fromUtf8("rule a \"Ü😀\": disk.fr");
+        const Completion c = RuleCompletion::at(partial);
+        QCOMPARE(c.prefixLength, 7);
+        QCOMPARE(partial.right(c.prefixLength), QString("disk.fr"));
+        QVERIFY(c.items.contains("disk.free"));
+        const QString second = QString::fromUtf8("rule a \"é\": disk.free >= 1 GB\nrule b \"😀\": x");
+        QCOMPARE(firstError(second).line, 2);
+        QCOMPARE(firstError(second).column, 14);
+    }
+
     void completionFollowsTheGrammarAndTheFieldType()
     {
         const auto at = [](const QString &t) { return RuleCompletion::at(t).items; };
