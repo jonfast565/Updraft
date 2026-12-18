@@ -8,27 +8,27 @@ namespace updraft::fleet {
 class UPDRAFT_FLEET_EXPORT CommandSigner {
 public:
     // Publisher side. Empty on a bad key.
-    static QByteArray sign(const Command &c, const QByteArray &secretKey);
+    static std::string sign(const Command &c, std::string_view secretKey);
 };
 
 // What an agent knows about itself when a command arrives.
 struct UPDRAFT_FLEET_EXPORT CommandContext {
-    QString machineId;
-    QStringList hostGroups;
-    QDateTime now;
-    qint64 lastSerial = 0;   // highest serial this agent has already accepted
+    std::string machineId;
+    std::vector<std::string> hostGroups;
+    base::TimePoint now{};
+    std::int64_t lastSerial = 0;   // highest serial this agent has already accepted
 };
 
 struct UPDRAFT_FLEET_EXPORT VerifiedCommand {
     std::optional<Command> command;
-    QString error;           // set when command is empty
+    std::string error;                // set when command is empty
     bool notForThisMachine = false;   // valid and signed, but someone else's: ignore quietly, do not advance lastSerial
 };
 
 class UPDRAFT_FLEET_EXPORT CommandVerifier {
 public:
     // Order matters: size, signature over the raw bytes, then parse, then expiry, replay and target checks.
-    static VerifiedCommand verify(const QByteArray &envelope, const QByteArray &publicKeyBase64, const CommandContext &ctx);
+    static VerifiedCommand verify(std::string_view envelope, std::string_view publicKeyBase64, const CommandContext &ctx);
 };
 
 } // namespace updraft::fleet

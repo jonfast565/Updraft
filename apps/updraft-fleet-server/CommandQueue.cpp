@@ -1,6 +1,10 @@
 #include "CommandQueue.h"
 
 #include "updraft/db/QtDb.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
+#include "updraft/core/QtText.h"
+#include "updraft/core/QtTime.h"
 
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -11,19 +15,25 @@ using updraft::QtDb;
 
 namespace {
 
-struct Opened { QByteArray payload; Command command; };
+struct Opened { Command command; };
 
+// The server cannot verify signatures (it holds no publisher key): it only checks the shape, so it can index and route.
 std::optional<Opened> open(const QByteArray &envelope, QString *why)
 {
-    const QJsonDocument doc = QJsonDocument::fromJson(envelope);
-    const auto payload = QByteArray::fromBase64Encoding(doc.object().value(u"payload").toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
-    if (envelope.size() > CommandCodec::kMaxPayloadBytes * 2 || !doc.isObject() || !payload || doc.object().value(u"signature").toString().isEmpty()) {
+    const std::string_view bytes = updraft::QtBytes::view(envelope);
+    const auto doc = bytes.size() > CommandCodec::kMaxPayloadBytes * 2 ? std::nullopt : updraft::base::Json::parse(bytes);
+    const auto payload = doc && doc->isObject() ? updraft::base::Crypto::fromBase64Up((*doc)["payload"].asString(), CommandCodec::kMaxPayloadBytes) : std::nullopt;
+    if (!payload || (*doc)["signature"].asString().empty()) {
         *why = QStringLiteral("expected a signed command envelope");
         return std::nullopt;
     }
-    const auto cmd = CommandCodec::decode(payload.decoded, why);
-    if (!cmd) return std::nullopt;
-    return Opened{payload.decoded, *cmd};
+    std::string err;
+    const auto cmd = CommandCodec::decode(*payload, &err);
+    if (!cmd) {
+        *why = QString::fromStdString(err);
+        return std::nullopt;
+    }
+    return Opened{*cmd};
 }
 
 } // namespace
@@ -47,18 +57,20 @@ QString CommandQueue::enqueue(const QByteArray &envelope, const QDateTime &now, 
     QString why;
     const auto o = open(envelope, &why);
     if (!o) return why;
-    if (o->command.expires <= now) return QStringLiteral("command already expired");
+    if (o->command.expires <= updraft::QtTime::toStd(now)) return QStringLiteral("command already expired");
     const auto count = m_db.scalar("SELECT COUNT(*) FROM commands");
     if (count && std::holds_alternative<std::int64_t>(*count) && std::get<std::int64_t>(*count) >= kMaxStored)
         return QStringLiteral("too many stored commands; wait for some to expire");
     const Command &c = o->command;
-    const QJsonObject targets{{"all", c.allMachines}, {"machines", QJsonArray::fromStringList(c.machines)}, {"host_groups", QJsonArray::fromStringList(c.hostGroups)}};
+    const QJsonObject targets{{"all", c.allMachines}, {"machines", QJsonArray::fromStringList(updraft::QtText::fromStd(c.machines))}, {"host_groups", QJsonArray::fromStringList(updraft::QtText::fromStd(c.hostGroups))}};
     const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets) VALUES (?,?,?,?,?,?,?,?,?)",
-                                     {QtDb::text(c.id), QtDb::num(c.serial), QtDb::text(now.toUTC().toString(Qt::ISODate)), QtDb::text(c.expires.toString(Qt::ISODate)),
-                                      QtDb::text(CommandCodec::actionName(c.action)), QtDb::text(c.product), QtDb::text(c.version), QtDb::text(QString::fromUtf8(envelope)),
+                                     {QtDb::text(QString::fromStdString(c.id)), QtDb::num(c.serial), QtDb::text(now.toUTC().toString(Qt::ISODate)),
+                                      QtDb::text(QString::fromStdString(updraft::base::Time::toIso(c.expires))),
+                                      QtDb::text(QString::fromStdString(CommandCodec::actionName(c.action))), QtDb::text(QString::fromStdString(c.product)),
+                                      QtDb::text(QString::fromStdString(c.version)), QtDb::text(QString::fromUtf8(envelope)),
                                       QtDb::text(QString::fromUtf8(QJsonDocument(targets).toJson(QJsonDocument::Compact)))});
     if (!stored) return QStringLiteral("a command with this id or serial already exists");
-    *id = c.id;
+    *id = QString::fromStdString(c.id);
     return {};
 }
 
@@ -73,7 +85,7 @@ QJsonArray CommandQueue::deliverable(const QString &machine, const QStringList &
         const QByteArray envelope = QtDb::str(row, 0).toUtf8();
         QString why;
         const auto o = open(envelope, &why);
-        if (o && o->command.targets(machine, groups)) out.append(QJsonDocument::fromJson(envelope).object());
+        if (o && o->command.targets(machine.toStdString(), updraft::QtText::toStd(groups))) out.append(QJsonDocument::fromJson(envelope).object());
     }
     return out;
 }

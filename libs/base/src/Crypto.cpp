@@ -48,9 +48,12 @@ std::string Crypto::toBase64(std::string_view raw)
     return out;
 }
 
-std::optional<std::string> Crypto::fromBase64(std::string_view text, std::size_t expectedSize)
+namespace {
+// Decodes standard base64 (padding optional, whitespace ignored); nullopt on any other character or a size not accepted.
+template <typename SizeOk>
+std::optional<std::string> decodeBase64(std::string_view text, SizeOk sizeOk)
 {
-    if (!init()) return std::nullopt;
+    if (!Crypto::init()) return std::nullopt;
     std::string compact;
     for (char c : text)
         if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\v' && c != '\f') compact += c;
@@ -59,12 +62,32 @@ std::optional<std::string> Crypto::fromBase64(std::string_view text, std::size_t
         std::size_t len = 0;
         const char *end = nullptr;
         if (sodium_base642bin(u(out), out.size(), compact.data(), compact.size(), nullptr, &len, &end, variant) == 0
-            && end == compact.data() + compact.size() && len == expectedSize) {
+            && end == compact.data() + compact.size() && sizeOk(len)) {
             out.resize(len);
             return out;
         }
     }
     return std::nullopt;
+}
+} // namespace
+
+std::optional<std::string> Crypto::fromBase64(std::string_view text, std::size_t expectedSize)
+{
+    return decodeBase64(text, [&](std::size_t n) { return n == expectedSize; });
+}
+
+std::optional<std::string> Crypto::fromBase64Up(std::string_view text, std::size_t maxSize)
+{
+    if (text.size() > maxSize * 2 + 16) return std::nullopt;   // far too long to decode to maxSize bytes
+    return decodeBase64(text, [&](std::size_t n) { return n <= maxSize; });
+}
+
+std::string Crypto::randomBytes(std::size_t n)
+{
+    init();
+    std::string out(n, '\0');
+    randombytes_buf(out.data(), n);
+    return out;
 }
 
 std::string Crypto::sha256(std::string_view data)

@@ -1,48 +1,66 @@
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/core/Version.h"
 
-#include <QJsonObject>
-#include <QRandomGenerator>
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Version.h"
+
 #include <algorithm>
 
 namespace updraft::fleet {
 
-BuiltCommand CommandBuilder::build(CommandAction action, const QString &product, const QString &version, const CommandTarget &target,
-                                   bool overrideWindow, const QDateTime &now, qint64 lastSerial, int validForMinutes, const QString &acceptLicense)
+namespace {
+
+BuiltCommand refuse(std::string why) { return {std::nullopt, std::move(why)}; }
+
+// Fills action-specific fields; an error sentence when they are not acceptable.
+std::string fillAction(Command &c, std::string_view product, std::string_view version, bool overrideWindow, std::string_view acceptLicense)
 {
+    if (CommandBuilder::needsProduct(c.action)) {
+        c.product = base::Text::trimmed(product);
+        if (c.product.empty()) return "Choose a product.";
+    }
+    if (c.action != CommandAction::Install) return {};
+    const auto v = base::Version::parse(base::Text::trimmed(version));
+    if (!v) return "Enter a version such as 2.1.0.";
+    c.version = v->toString();
+    c.overrideWindow = overrideWindow;
+    c.acceptLicense = base::Text::trimmed(acceptLicense);
+    return {};
+}
+
+} // namespace
+
+BuiltCommand CommandBuilder::build(CommandAction action, std::string_view product, std::string_view version, const CommandTarget &target,
+                                   bool overrideWindow, base::TimePoint now, std::int64_t lastSerial, int validForMinutes,
+                                   std::string_view acceptLicense)
+{
+    using namespace std::chrono;
     Command c;
     c.action = action;
-    if (needsProduct(action)) {
-        if (product.trimmed().isEmpty()) return {std::nullopt, QStringLiteral("Choose a product.")};
-        c.product = product.trimmed();
-    }
-    if (action == CommandAction::Install) {
-        const auto v = Version::parse(version.trimmed());
-        if (!v) return {std::nullopt, QStringLiteral("Enter a version such as 2.1.0.")};
-        c.version = v->toString();
-        c.overrideWindow = overrideWindow;
-        c.acceptLicense = acceptLicense.trimmed();
-    }
-    if (target.isEmpty()) return {std::nullopt, QStringLiteral("Choose who should receive it.")};
-    if (validForMinutes < 1 || validForMinutes > 30 * 24 * 60) return {std::nullopt, QStringLiteral("A command must be valid for between a minute and 30 days.")};
+    if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
+    if (target.isEmpty()) return refuse("Choose who should receive it.");
+    if (validForMinutes < 1 || validForMinutes > 30 * 24 * 60) return refuse("A command must be valid for between a minute and 30 days.");
     c.allMachines = target.all;
-    if (!target.all) { c.machines = target.machines; c.hostGroups = target.groups; }
-    c.id = QStringLiteral("cmd-%1").arg(QRandomGenerator::system()->generate64(), 16, 16, QLatin1Char('0'));
-    c.serial = std::max<qint64>(lastSerial + 1, now.toSecsSinceEpoch());
-    c.issued = now.toUTC().addSecs(-30);   // a little in the past: agents refuse commands dated in the future
-    c.expires = now.toUTC().addSecs(qint64(validForMinutes) * 60);
-    QString why;
-    const QByteArray wire = CommandCodec::encode(c);
-    if (wire.size() > CommandCodec::kMaxPayloadBytes)
-        return {std::nullopt, QStringLiteral("That is too many machines to name one by one. Pick host groups, or everyone.")};
-    if (!CommandCodec::decode(wire, &why)) return {std::nullopt, why};
+    if (!target.all) {
+        c.machines = target.machines;
+        c.hostGroups = target.groups;
+    }
+    c.id = "cmd-" + base::Crypto::toHex(base::Crypto::randomBytes(8));
+    const auto nowSecs = time_point_cast<seconds>(now);
+    c.serial = std::max<std::int64_t>(lastSerial + 1, nowSecs.time_since_epoch().count());
+    c.issued = nowSecs - seconds(30);   // a little in the past: agents refuse commands dated in the future
+    c.expires = nowSecs + minutes(validForMinutes);
+    const std::string wire = CommandCodec::encode(c);
+    if (wire.size() > CommandCodec::kMaxPayloadBytes) return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
+    std::string why;
+    if (!CommandCodec::decode(wire, &why)) return refuse(why);
     return {c, {}};
 }
 
-qint64 CommandBuilder::highestSerial(const QJsonArray &commands)
+std::int64_t CommandBuilder::highestSerial(const base::Json &commands)
 {
-    qint64 best = 0;
-    for (const QJsonValue &v : commands) best = std::max<qint64>(best, v.toObject().value(u"serial").toInteger());
+    std::int64_t best = 0;
+    for (const base::Json &v : commands.array()) best = std::max<std::int64_t>(best, v["serial"].asInt(0));
     return best;
 }
 

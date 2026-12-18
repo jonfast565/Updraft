@@ -16,6 +16,7 @@ public:
     // Length in UTF-16 code units, the unit length limits in signed documents have always been counted in.
     static std::size_t utf16Length(std::string_view utf8);
     static std::string lower(std::string_view ascii);   // ASCII letters only
+    static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
     static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
     static std::string join(const std::vector<std::string> &parts, std::string_view sep);
 

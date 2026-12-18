@@ -1,6 +1,9 @@
 // The fleet console (offscreen): models and pure helpers, then the real window against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> also saves the pages in light and dark mode.
 #include "../support/Snap.h"
+#include "updraft/base/Time.h"
+#include "updraft/core/QtTime.h"
+#include "updraft/core/QtText.h"
 #include "FleetServer.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -281,19 +284,19 @@ private slots:
     {
         PushTarget all; all.all = true;
         const auto built = PushPlanner::build(fleet::CommandAction::Install, "acme-app", "v2.1.0", all, true, kNow, 5);
-        QVERIFY2(built.command, qPrintable(built.error));
-        QCOMPARE(built.command->version, QString("2.1.0"));
+        QVERIFY2(built.command, built.error.c_str());
+        QCOMPARE(QString::fromStdString(built.command->version), QString("2.1.0"));
         QCOMPARE(built.command->serial, kNow.toSecsSinceEpoch());   // clock beats a small last serial
-        QVERIFY(built.command->issued < kNow && built.command->expires == kNow.addDays(1));
+        QVERIFY(built.command->issued < QtTime::toStd(kNow) && built.command->expires == QtTime::toStd(kNow.addDays(1)));
         QCOMPARE(PushPlanner::build(fleet::CommandAction::Install, "acme-app", "2.1.0", all, false, kNow, kNow.toSecsSinceEpoch() + 50).command->serial, kNow.toSecsSinceEpoch() + 51);
         QVERIFY(!PushPlanner::build(fleet::CommandAction::Install, "acme-app", "banana", all, false, kNow, 0).command);
         QVERIFY(!PushPlanner::build(fleet::CommandAction::Install, "", "1.0.0", all, false, kNow, 0).command);
         QVERIFY(!PushPlanner::build(fleet::CommandAction::CheckNow, {}, {}, PushTarget{}, false, kNow, 0).command);
         PushTarget many;
-        for (int i = 0; i < 900; ++i) many.machines << QStringLiteral("%1").arg(i, 16, 16, QLatin1Char('0'));
+        for (int i = 0; i < 900; ++i) many.machines.push_back(QStringLiteral("%1").arg(i, 16, 16, QLatin1Char('0')).toStdString());
         const auto big = PushPlanner::build(fleet::CommandAction::CheckNow, {}, {}, many, false, kNow, 0);
         QVERIFY(!big.command);
-        QVERIFY(big.error.contains("groups"));
+        QVERIFY(big.error.find("groups") != std::string::npos);
     }
 
     void softwareAndRolloutHelpers()
@@ -356,7 +359,7 @@ private slots:
         dlg.keyEdit()->setText(keyFile.fileName());
         dlg.button(QWizard::FinishButton)->click();
         QVERIFY2(dlg.command(), qPrintable(dlg.problem()->text()));
-        QCOMPARE(dlg.command()->hostGroups, QStringList{"lab"});
+        QCOMPARE(QtText::fromStd(dlg.command()->hostGroups), QStringList{"lab"});
         QVERIFY(dlg.command()->serial > 7);
         QVERIFY(dlg.command()->overrideWindow == dlg.overrideBox()->isChecked());
     }
@@ -412,9 +415,9 @@ private slots:
         rep->deleteLater();
         QCOMPARE(delivered.size(), 1);
         const QByteArray envelope = QJsonDocument(delivered[0].toObject()).toJson(QJsonDocument::Compact);
-        const auto ctx = fleet::CommandContext{machineId, {"lab"}, QDateTime::currentDateTimeUtc(), 0};
-        QVERIFY(fleet::CommandVerifier::verify(envelope, keys.publicKey.toBase64(), ctx).command.has_value());
-        QVERIFY(!fleet::CommandVerifier::verify(envelope, crypto::generateKeyPair().publicKey.toBase64(), ctx).command.has_value());
+        const auto ctx = fleet::CommandContext{machineId.toStdString(), {"lab"}, base::Time::now(), 0};
+        QVERIFY(fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(keys.publicKey.toBase64()), ctx).command.has_value());
+        QVERIFY(!fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(crypto::generateKeyPair().publicKey.toBase64()), ctx).command.has_value());
 
         w.showPage(ConsoleWindow::SoftwareIdx);
         updraft::test::snap(&w, "fleet-5-software");

@@ -1,5 +1,7 @@
 #pragma once
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QJsonArray>
@@ -27,8 +29,11 @@ public:
     static QStringList products(const QJsonArray &machines);     // every product seen, sorted
 
     static BuiltCommand build(fleet::CommandAction a, const QString &product, const QString &version, const PushTarget &t, bool override, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60, const QString &acceptLicense = {})
-    { return fleet::CommandBuilder::build(a, product, version, t, override, now, lastSerial, validForMinutes, acceptLicense); }
-    static qint64 highestSerial(const QJsonArray &commands) { return fleet::CommandBuilder::highestSerial(commands); }
+    {
+        return fleet::CommandBuilder::build(a, product.toStdString(), version.toStdString(), t, override, QtTime::toStd(now), lastSerial, validForMinutes,
+                                            acceptLicense.toStdString());
+    }
+    static qint64 highestSerial(const QJsonArray &commands) { return fleet::CommandBuilder::highestSerial(QtJson::fromQt(commands)); }
     static QString summary(const PushPlan &p);                    // "38 machines will receive it · 2 offline · 4 skipped"
 };
 

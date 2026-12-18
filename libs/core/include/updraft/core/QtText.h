@@ -3,8 +3,10 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include <string_view>
+#include <vector>
 
 namespace updraft {
 
@@ -17,6 +19,21 @@ public:
     static QString shellQuote(const QString &s) { return fromStd(base::Text::shellQuote(toStd(s))); }
     static QString bytesIec(double bytes) { return fromStd(base::Text::bytesIec(bytes)); }
     static QString bytesSi(qint64 bytes) { return fromStd(base::Text::bytesSi(bytes)); }
+
+    static std::vector<std::string> toStd(const QStringList &l)
+    {
+        std::vector<std::string> v;
+        v.reserve(size_t(l.size()));
+        for (const QString &s : l) v.push_back(s.toStdString());
+        return v;
+    }
+    static QStringList fromStd(const std::vector<std::string> &v)
+    {
+        QStringList l;
+        l.reserve(qsizetype(v.size()));
+        for (const std::string &s : v) l << QString::fromStdString(s);
+        return l;
+    }
 };
 
 // QByteArray <-> std byte strings. A view lives only as long as its QByteArray.

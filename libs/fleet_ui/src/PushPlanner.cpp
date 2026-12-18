@@ -14,8 +14,9 @@ namespace {
 bool inTarget(const QJsonObject &m, const PushTarget &t)
 {
     if (t.all) return true;
-    if (t.machines.contains(m.value(u"id").toString())) return true;
-    for (const QJsonValue &g : m.value(u"host_groups").toArray()) if (t.groups.contains(g.toString())) return true;
+    const auto has = [](const std::vector<std::string> &v, const QString &x) { return std::find(v.begin(), v.end(), x.toStdString()) != v.end(); };
+    if (has(t.machines, m.value(u"id").toString())) return true;
+    for (const QJsonValue &g : m.value(u"host_groups").toArray()) if (has(t.groups, g.toString())) return true;
     return false;
 }
 

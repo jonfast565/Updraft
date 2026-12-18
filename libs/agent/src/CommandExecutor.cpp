@@ -18,19 +18,20 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
 CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command &c)
 {
     const QStringList names = [&] { QStringList n; for (const ProductConfig &p : m_engine.config().products) n << p.name; return n; }();
-    if (!names.contains(c.product)) return {QStringLiteral("refused"), QStringLiteral("no-product")};
+    const QString product = QString::fromStdString(c.product), version = QString::fromStdString(c.version);
+    if (!names.contains(product)) return {QStringLiteral("refused"), QStringLiteral("no-product")};
     // A manual install never waits for the window; unless the operator said to override it, a held machine refuses instead.
     if (!c.overrideWindow && !m_engine.deferralReason().isEmpty()) return {QStringLiteral("refused"), QStringLiteral("held")};
     QString err;
-    if (!c.acceptLicense.isEmpty()) m_engine.acceptLicense(c.product, c.acceptLicense);
-    if (!m_engine.install(c.product, c.version, &err)) return {QStringLiteral("failed"), QStringLiteral("install")};
+    if (!c.acceptLicense.empty()) m_engine.acceptLicense(product, QString::fromStdString(c.acceptLicense));
+    if (!m_engine.install(product, version, &err)) return {QStringLiteral("failed"), QStringLiteral("install")};
     return applied();
 }
 
 CommandExecutor::Result CommandExecutor::runRollback(const fleet::Command &c)
 {
     QString err;
-    if (!m_engine.rollback(c.product, c.version, &err)) return {QStringLiteral("failed"), QStringLiteral("rollback")};
+    if (!m_engine.rollback(QString::fromStdString(c.product), QString::fromStdString(c.version), &err)) return {QStringLiteral("failed"), QStringLiteral("rollback")};
     return applied();
 }
 

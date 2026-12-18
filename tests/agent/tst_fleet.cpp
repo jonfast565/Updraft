@@ -1,6 +1,8 @@
 // Fleet reports: agents report each job to updraft-fleet-server (queued while it is unreachable), admins read the
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
 #include "AgentFixture.h"
+#include "updraft/base/Time.h"
+#include "updraft/core/QtText.h"
 #include "FleetServer.h"
 #include "updraft/fleet/CommandSigner.h"
 
@@ -77,16 +79,21 @@ QString machineHashOf(const AgentConfig &cfg)
 updraft::fleet::Command installCommand(qint64 serial, const QString &version, const QString &machine, const QString &id = {})
 {
     updraft::fleet::Command c;
-    c.id = id.isEmpty() ? QStringLiteral("cmd-%1").arg(serial) : id;
+    c.id = (id.isEmpty() ? QStringLiteral("cmd-%1").arg(serial) : id).toStdString();
     c.serial = serial;
-    c.issued = QDateTime::currentDateTimeUtc().addSecs(-30);
-    c.expires = c.issued.addSecs(3600);
+    c.issued = updraft::base::Time::now() - std::chrono::seconds(30);
+    c.expires = c.issued + std::chrono::hours(1);
     c.action = updraft::fleet::CommandAction::Install;
     c.product = "acme-app";
-    c.version = version;
+    c.version = version.toStdString();
     c.overrideWindow = true;
-    c.machines = {machine};
+    c.machines = {machine.toStdString()};
     return c;
+}
+
+QByteArray signQ(const updraft::fleet::Command &c, const QByteArray &key)
+{
+    return updraft::QtBytes::fromStd(updraft::fleet::CommandSigner::sign(c, updraft::QtBytes::view(key)));
 }
 
 } // namespace
@@ -455,17 +462,17 @@ private slots:
         // not for this machine, forged (wrong key), expired: the server relays what it can route; the agent refuses all three
         const auto other = crypto::generateKeyPair();
         auto expired = installCommand(3, "3.0.0", me);
-        expired.issued = QDateTime::currentDateTimeUtc().addDays(-2);
-        expired.expires = expired.issued.addSecs(60);
-        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(1, "3.0.0", "0000000000000000"), f.keys.secretKey)).status, 200);
-        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(2, "3.0.0", me), other.secretKey)).status, 200);
-        QCOMPARE(post(fleet::CommandSigner::sign(expired, f.keys.secretKey)).status, 400);   // the relay drops an already expired one
+        expired.issued = updraft::base::Time::now() - std::chrono::hours(48);
+        expired.expires = expired.issued + std::chrono::minutes(1);
+        QCOMPARE(post(signQ(installCommand(1, "3.0.0", "0000000000000000"), f.keys.secretKey)).status, 200);
+        QCOMPARE(post(signQ(installCommand(2, "3.0.0", me), other.secretKey)).status, 200);
+        QCOMPARE(post(signQ(expired, f.keys.secretKey)).status, 400);   // the relay drops an already expired one
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(0));   // none of those counted
 
         // the genuine one installs, and its result reaches the server
-        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(10, "2.0.0", me), f.keys.secretKey)).status, 200);
+        QCOMPARE(post(signQ(installCommand(10, "2.0.0", me), f.keys.secretKey)).status, 200);
         QVERIFY(runUntilIdle(e));
         QTRY_COMPARE_WITH_TIMEOUT(f.installed(e.db()), QString("2.0.0"), 30000);
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
@@ -478,8 +485,8 @@ private slots:
         }()), 10000);
 
         // replay: the same serial again, and an older one, are ignored even though they are validly signed
-        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(10, "3.0.0", me, "cmd-replay"), f.keys.secretKey)).status, 400);   // duplicate serial at the relay
-        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
+        QCOMPARE(post(signQ(installCommand(10, "3.0.0", me, "cmd-replay"), f.keys.secretKey)).status, 400);   // duplicate serial at the relay
+        QCOMPARE(post(signQ(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
         QVERIFY(runUntilIdle(e));
         QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(10));   // serial 5 never ran
         for (const QJsonValue &h : e.history(50)) QVERIFY(h.toObject().value("version").toString() != "3.0.0");
@@ -501,7 +508,7 @@ private slots:
         cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
         cfg.report.token = "agents";
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
-        QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", fleet::CommandSigner::sign(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
         AgentEngine e(cfg);   // report.commands is off
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));

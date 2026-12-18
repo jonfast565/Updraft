@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/core/QtText.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/core/Version.h"
 #include "updraft/publish/SigningKey.h"
@@ -89,7 +90,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_preview->setAccessibleName(QStringLiteral("Who would receive this"));
     auto *wl = new QVBoxLayout(who);
     for (QWidget *w : std::initializer_list<QWidget *>{m_everyone, m_groupsRadio, m_groups, m_pick, m_machineList, m_preview}) wl->addWidget(w);
-    who->complete = [this] { return target().all || !target().groups.isEmpty() || !target().machines.isEmpty(); };
+    who->complete = [this] { return !target().isEmpty(); };
     addPage(who);
 
     // --- review
@@ -145,8 +146,8 @@ PushTarget PushDialog::target() const
 {
     PushTarget t;
     t.all = m_everyone->isChecked();
-    if (m_groupsRadio->isChecked()) t.groups = checked(m_groups);
-    if (m_pick->isChecked()) t.machines = checked(m_machineList);
+    if (m_groupsRadio->isChecked()) t.groups = QtText::toStd(checked(m_groups));
+    if (m_pick->isChecked()) t.machines = QtText::toStd(checked(m_machineList));
     return t;
 }
 
@@ -181,7 +182,7 @@ void PushDialog::refresh()
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
     const PushPlan plan = PushPlanner::plan(m_machines, a, m_product->currentText(), m_version->text().trimmed(), t);
-    const bool chosen = t.all || !t.groups.isEmpty() || !t.machines.isEmpty();
+    const bool chosen = !t.isEmpty();
     QString text = chosen ? PushPlanner::summary(plan) : QStringLiteral("Choose who should receive it.");
     for (int i = 0; i < qMin<qsizetype>(plan.skipped.size(), 3); ++i) text += QStringLiteral("\n• %1: %2").arg(plan.skipped[i].name, plan.skipped[i].reason);
     if (plan.skipped.size() > 3) text += QStringLiteral("\n• and %1 more").arg(plan.skipped.size() - 3);
@@ -201,7 +202,7 @@ bool PushDialog::finish()
     if (!key.ok()) { m_problem->setText(key.error); return false; }
     const auto built = PushPlanner::build(action(), m_product->currentText(), m_version->text(), target(), m_override->isChecked(), QDateTime::currentDateTimeUtc(),
                                           m_lastSerial, m_validFor->currentData().toInt(), m_license->text());
-    if (!built.command) { m_problem->setText(built.error); return false; }
+    if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }
     m_command = built.command;
     return true;
 }

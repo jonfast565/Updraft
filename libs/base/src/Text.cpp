@@ -67,4 +67,12 @@ std::string Text::join(const std::vector<std::string> &parts, std::string_view s
     return r;
 }
 
+std::string Text::trimmed(std::string_view s)
+{
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; };
+    while (!s.empty() && space(s.front())) s.remove_prefix(1);
+    while (!s.empty() && space(s.back())) s.remove_suffix(1);
+    return std::string(s);
+}
+
 } // namespace updraft::base

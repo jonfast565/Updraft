@@ -1,12 +1,14 @@
 #include "updraft/fleet/Command.h"
-#include "updraft/core/Version.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QRegularExpression>
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Version.h"
+
+#include <algorithm>
 
 namespace updraft::fleet {
+
+using base::Json;
 
 namespace {
 
@@ -16,113 +18,148 @@ const ActionName kActions[] = {
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"},
 };
 
-bool reject(QString *why, const QString &msg) { if (why) *why = msg; return false; }
+// Field rules. Each accepts the whole string or nothing (no trailing newline slips through).
+class Field {
+public:
+    static bool hex(std::string_view s) { return span(s, 8, 64) && all(s, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }); }
+    static bool name(std::string_view s, std::size_t max) { return span(s, 1, max) && all(s, nameChar); }
+    // One line: no control characters, at most `max` UTF-16 units (what a QString would count).
+    static bool line(std::string_view s, std::size_t max)
+    {
+        const std::size_t n = base::Text::utf16Length(s);
+        return n >= 1 && n <= max && all(s, [](char c) { return static_cast<unsigned char>(c) >= 0x20; });
+    }
 
-bool readList(const QJsonObject &o, const char *key, const QRegularExpression &re, int maxCount, QStringList *out, QString *why)
+private:
+    static bool span(std::string_view s, std::size_t lo, std::size_t hi) { return s.size() >= lo && s.size() <= hi; }
+    template <typename P> static bool all(std::string_view s, P p) { return std::all_of(s.begin(), s.end(), p); }
+    static bool nameChar(char c)
+    {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+    }
+};
+
+bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+
+template <typename Valid>
+bool readList(const Json &o, const char *key, Valid valid, std::size_t maxCount, std::vector<std::string> *out, std::string *why)
 {
-    const QJsonValue v = o.value(QLatin1String(key));
-    if (v.isUndefined()) return true;
-    if (!v.isArray() || v.toArray().size() > maxCount) return reject(why, QStringLiteral("%1 must be a short list").arg(key));
-    for (const QJsonValue &e : v.toArray()) {
-        if (!e.isString() || !re.match(e.toString()).hasMatch()) return reject(why, QStringLiteral("invalid entry in %1").arg(key));
-        *out << e.toString();
+    if (!o.contains(key)) return true;
+    const Json &v = o[key];
+    if (!v.isArray() || v.size() > maxCount) return reject(why, std::string(key) + " must be a short list");
+    for (const Json &e : v.array()) {
+        if (!e.isString() || !valid(e.asString())) return reject(why, std::string("invalid entry in ") + key);
+        out->push_back(e.asString());
     }
     return true;
 }
 
-bool readTimes(const QJsonObject &o, Command *c, QString *why)
+bool readTimes(const Json &o, Command *c, std::string *why)
 {
-    c->issued = QDateTime::fromString(o.value(u"issued").toString(), Qt::ISODate).toUTC();
-    c->expires = QDateTime::fromString(o.value(u"expires").toString(), Qt::ISODate).toUTC();
-    if (!c->issued.isValid() || !c->expires.isValid()) return reject(why, QStringLiteral("issued and expires must be ISO dates"));
-    if (c->expires <= c->issued) return reject(why, QStringLiteral("expires must be after issued"));
+    const auto issued = base::Time::parseIso(o["issued"].asString());
+    const auto expires = base::Time::parseIso(o["expires"].asString());
+    if (!issued || !expires) return reject(why, "issued and expires must be ISO dates");
+    c->issued = *issued;
+    c->expires = *expires;
+    if (c->expires <= c->issued) return reject(why, "expires must be after issued");
     return true;
 }
 
-bool readTargets(const QJsonObject &o, Command *c, QString *why)
+bool readTargets(const Json &o, Command *c, std::string *why)
 {
-    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
-    static const QRegularExpression group(QStringLiteral("^[A-Za-z0-9._-]{1,40}$"));
-    c->allMachines = o.value(u"all").toBool(false);
-    if (!readList(o, "machines", hex, 1000, &c->machines, why)) return false;
-    if (!readList(o, "host_groups", group, 20, &c->hostGroups, why)) return false;
-    const bool any = c->allMachines || !c->machines.isEmpty() || !c->hostGroups.isEmpty();
-    return any || reject(why, QStringLiteral("a command needs targets (all, machines or host_groups)"));
+    c->allMachines = o["all"].asBool(false);
+    if (!readList(o, "machines", Field::hex, 1000, &c->machines, why)) return false;
+    if (!readList(o, "host_groups", [](std::string_view g) { return Field::name(g, 40); }, 20, &c->hostGroups, why)) return false;
+    const bool any = c->allMachines || !c->machines.empty() || !c->hostGroups.empty();
+    return any || reject(why, "a command needs targets (all, machines or host_groups)");
 }
 
-bool readAction(const QJsonObject &o, Command *c, QString *why)
+bool readLicense(const Json &o, Command *c, std::string *why)
 {
-    static const QRegularExpression product(QStringLiteral("^[A-Za-z0-9._-]{1,100}$"));
-    const auto a = CommandCodec::actionFromName(o.value(u"action").toString());
-    if (!a) return reject(why, QStringLiteral("unknown action"));
+    if (!o.contains("accept_license")) return true;
+    const Json &v = o["accept_license"];
+    c->acceptLicense = v.asString();
+    if (!v.isString() || !Field::line(c->acceptLicense, 120)) return reject(why, "accept_license must be one line of at most 120 characters");
+    if (c->action != CommandAction::Install) return reject(why, "accept_license belongs to install");
+    return true;
+}
+
+bool readAction(const Json &o, Command *c, std::string *why)
+{
+    const auto a = CommandCodec::actionFromName(o["action"].asString());
+    if (!a) return reject(why, "unknown action");
     c->action = *a;
-    c->product = o.value(u"product").toString();
-    c->version = o.value(u"version").toString();
-    c->overrideWindow = o.value(u"override_window").toBool(false);
-    if (o.contains(u"accept_license")) {
-        c->acceptLicense = o.value(u"accept_license").toString();
-        static const QRegularExpression name(QStringLiteral("^[^\\x00-\\x1f]{1,120}$"));
-        if (!o.value(u"accept_license").isString() || !name.match(c->acceptLicense).hasMatch()) return reject(why, QStringLiteral("accept_license must be one line of at most 120 characters"));
-        if (*a != CommandAction::Install) return reject(why, QStringLiteral("accept_license belongs to install"));
-    }
+    c->product = o["product"].asString();
+    c->version = o["version"].asString();
+    c->overrideWindow = o["override_window"].asBool(false);
+    if (!readLicense(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
-    if (needsProduct && !product.match(c->product).hasMatch()) return reject(why, QStringLiteral("install and rollback need a product"));
-    if (*a == CommandAction::Install && !Version::parse(c->version)) return reject(why, QStringLiteral("install needs a semantic version"));
+    if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
+    if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
     return true;
+}
+
+bool readHeader(const Json &o, Command *c, std::string *why)
+{
+    if (o["v"].integer() != 1) return reject(why, "unsupported command version");
+    c->id = o["id"].asString();
+    if (!Field::name(c->id, 64)) return reject(why, "invalid command id");
+    const auto serial = o["serial"].integer();
+    if (!serial || *serial < 1 || *serial > (std::int64_t(1) << 53)) return reject(why, "invalid serial");
+    c->serial = *serial;
+    return true;
+}
+
+Json stringArray(const std::vector<std::string> &items)
+{
+    Json a = Json::Array{};
+    for (const std::string &s : items) a.push(s);
+    return a;
 }
 
 } // namespace
 
-bool Command::targets(const QString &machineId, const QStringList &groups) const
+bool Command::targets(const std::string &machineId, const std::vector<std::string> &groups) const
 {
-    if (allMachines || machines.contains(machineId)) return true;
-    for (const QString &g : hostGroups) if (groups.contains(g)) return true;
-    return false;
+    const auto has = [](const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); };
+    if (allMachines || has(machines, machineId)) return true;
+    return std::any_of(hostGroups.begin(), hostGroups.end(), [&](const std::string &g) { return has(groups, g); });
 }
 
-QString CommandCodec::actionName(CommandAction a)
+std::string CommandCodec::actionName(CommandAction a)
 {
-    for (const ActionName &x : kActions) if (x.a == a) return QString::fromLatin1(x.name);
+    for (const ActionName &x : kActions) if (x.a == a) return x.name;
     return {};
 }
 
-std::optional<CommandAction> CommandCodec::actionFromName(const QString &name)
+std::optional<CommandAction> CommandCodec::actionFromName(std::string_view name)
 {
-    for (const ActionName &x : kActions) if (name == QLatin1String(x.name)) return x.a;
+    for (const ActionName &x : kActions) if (name == x.name) return x.a;
     return std::nullopt;
 }
 
-QByteArray CommandCodec::encode(const Command &c)
+std::string CommandCodec::encode(const Command &c)
 {
-    QJsonObject o{{"v", 1}, {"id", c.id}, {"serial", double(c.serial)},
-                  {"issued", c.issued.toUTC().toString(Qt::ISODate)}, {"expires", c.expires.toUTC().toString(Qt::ISODate)},
-                  {"action", actionName(c.action)}};
-    if (!c.product.isEmpty()) o["product"] = c.product;
-    if (!c.version.isEmpty()) o["version"] = c.version;
-    if (c.overrideWindow) o["override_window"] = true;
-    if (!c.acceptLicense.isEmpty()) o["accept_license"] = c.acceptLicense;
-    if (c.allMachines) o["all"] = true;
-    if (!c.machines.isEmpty()) o["machines"] = QJsonArray::fromStringList(c.machines);
-    if (!c.hostGroups.isEmpty()) o["host_groups"] = QJsonArray::fromStringList(c.hostGroups);
-    return QJsonDocument(o).toJson(QJsonDocument::Compact);
+    Json o;
+    o.set("v", 1).set("id", c.id).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
+        .set("action", actionName(c.action));
+    if (!c.product.empty()) o.set("product", c.product);
+    if (!c.version.empty()) o.set("version", c.version);
+    if (c.overrideWindow) o.set("override_window", true);
+    if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
+    if (c.allMachines) o.set("all", true);
+    if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
+    if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));
+    return o.dump();
 }
 
-std::optional<Command> CommandCodec::decode(const QByteArray &json, QString *why)
+std::optional<Command> CommandCodec::decode(std::string_view json, std::string *why)
 {
-    static const QRegularExpression idRe(QStringLiteral("^[A-Za-z0-9._-]{1,64}$"));
-    if (json.size() > kMaxPayloadBytes) { reject(why, QStringLiteral("command too large")); return std::nullopt; }
-    QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson(json, &err);
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) { reject(why, QStringLiteral("command is not a JSON object")); return std::nullopt; }
-    const QJsonObject o = doc.object();
+    if (json.size() > kMaxPayloadBytes) { reject(why, "command too large"); return std::nullopt; }
+    const auto o = Json::parse(json);
+    if (!o || !o->isObject()) { reject(why, "command is not a JSON object"); return std::nullopt; }
     Command c;
-    c.id = o.value(u"id").toString();
-    const double serial = o.value(u"serial").toDouble(-1);
-    if (o.value(u"v").toInt() != 1) { reject(why, QStringLiteral("unsupported command version")); return std::nullopt; }
-    if (!idRe.match(c.id).hasMatch()) { reject(why, QStringLiteral("invalid command id")); return std::nullopt; }
-    if (serial < 1 || serial > 9007199254740992.0) { reject(why, QStringLiteral("invalid serial")); return std::nullopt; }
-    c.serial = qint64(serial);
-    if (!readTimes(o, &c, why) || !readAction(o, &c, why) || !readTargets(o, &c, why)) return std::nullopt;
+    if (!readHeader(*o, &c, why) || !readTimes(*o, &c, why) || !readAction(*o, &c, why) || !readTargets(*o, &c, why)) return std::nullopt;
     return c;
 }
 

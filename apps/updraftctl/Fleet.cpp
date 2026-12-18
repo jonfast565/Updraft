@@ -1,4 +1,7 @@
 #include "Fleet.h"
+#include "updraft/base/Time.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtText.h"
 
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -90,13 +93,13 @@ int cmdCompliance(const QCommandLineParser &p)
 int cmdPush(const QCommandLineParser &p)
 {
     using namespace updraft::fleet;
-    const auto action = CommandCodec::actionFromName(p.value("action"));
+    const auto action = CommandCodec::actionFromName(p.value("action").toStdString());
     if (!action) { err() << "error: --action must be install, rollback, check-now, pause or resume\n"; return kUsage; }
     CommandTarget target;
     target.all = p.isSet("all");
-    target.groups = p.values("group");
-    target.machines = p.values("machine");
-    if (int(target.all) + int(!target.groups.isEmpty()) + int(!target.machines.isEmpty()) != 1) { err() << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable)\n"; return kUsage; }
+    target.groups = updraft::QtText::toStd(p.values("group"));
+    target.machines = updraft::QtText::toStd(p.values("machine"));
+    if (int(target.all) + int(!target.groups.empty()) + int(!target.machines.empty()) != 1) { err() << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable)\n"; return kUsage; }
     const auto key = updraft::publish::loadSigningKey(p.value("key"));
     if (!key.ok()) { err() << "error: " << key.error << "\n"; return kUsage; }
     QString why;
@@ -104,10 +107,11 @@ int cmdPush(const QCommandLineParser &p)
     const auto existing = adminCall(p.value("server"), token, "GET", QStringLiteral("/admin/commands"), {}, &why);
     if (!existing) { err() << "error: " << why << "\n"; return kFail; }
     const int minutes = p.isSet("valid-for") ? p.value("valid-for").toInt() : 24 * 60;
-    const auto built = CommandBuilder::build(*action, p.value("product"), p.value("version"), target, p.isSet("override-window"), QDateTime::currentDateTimeUtc(),
-                                             CommandBuilder::highestSerial(existing->value(u"commands").toArray()), minutes, p.value("accept-license"));
+    const auto built = CommandBuilder::build(*action, p.value("product").toStdString(), p.value("version").toStdString(), target, p.isSet("override-window"),
+                                             updraft::base::Time::now(), CommandBuilder::highestSerial(updraft::QtJson::fromQt(existing->value(u"commands"))),
+                                             minutes, p.value("accept-license").toStdString());
     if (!built.command) { err() << "error: " << built.error << "\n"; return kUsage; }
-    const QByteArray envelope = CommandSigner::sign(*built.command, key.key);
+    const QByteArray envelope = updraft::QtBytes::fromStd(CommandSigner::sign(*built.command, updraft::QtBytes::view(key.key)));
     if (envelope.isEmpty()) { err() << "error: could not sign the command with that key\n"; return kFail; }
     if (p.isSet("dry-run")) { out() << QString::fromUtf8(envelope) << "\n"; return kOk; }
     const auto sent = adminCall(p.value("server"), token, "POST", QStringLiteral("/admin/commands"), envelope, &why);

@@ -1,21 +1,21 @@
 #pragma once
 #include "updraft/fleet/Command.h"
 
-#include <QJsonArray>
+#include "updraft/base/Json.h"
 
 namespace updraft::fleet {
 
 // Who a command is aimed at: everybody, some host groups, or named machines.
 struct CommandTarget {
     bool all = false;
-    QStringList groups;
-    QStringList machines;
-    bool isEmpty() const { return !all && groups.isEmpty() && machines.isEmpty(); }
+    std::vector<std::string> groups;
+    std::vector<std::string> machines;
+    bool isEmpty() const { return !all && groups.empty() && machines.empty(); }
 };
 
 struct BuiltCommand {
     std::optional<Command> command;
-    QString error;   // plain sentence when command is empty
+    std::string error;   // plain sentence when command is empty
 };
 
 // Fills in what a publisher should not type by hand (id, serial, times) and checks the rest, so the console and
@@ -24,9 +24,10 @@ class UPDRAFT_FLEET_EXPORT CommandBuilder {
 public:
     static bool needsProduct(CommandAction a) { return a == CommandAction::Install || a == CommandAction::Rollback; }
     // `lastSerial`: the highest serial already queued. The new one is above it and never behind the clock.
-    static BuiltCommand build(CommandAction action, const QString &product, const QString &version, const CommandTarget &target,
-                              bool overrideWindow, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60, const QString &acceptLicense = {});
-    static qint64 highestSerial(const QJsonArray &commands);   // from GET /admin/commands
+    static BuiltCommand build(CommandAction action, std::string_view product, std::string_view version, const CommandTarget &target,
+                              bool overrideWindow, base::TimePoint now, std::int64_t lastSerial, int validForMinutes = 24 * 60,
+                              std::string_view acceptLicense = {});
+    static std::int64_t highestSerial(const base::Json &commands);   // the array from GET /admin/commands
 };
 
 } // namespace updraft::fleet

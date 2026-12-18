@@ -3,6 +3,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "updraft/core/Crypto.h"
@@ -41,19 +42,21 @@ private slots:
         const auto kp = crypto::generateKeyPair();
         fleet::Command c;
         c.id = "c1"; c.serial = 3; c.action = fleet::CommandAction::Install; c.product = "acme"; c.version = "1.2.3";
-        c.issued = QDateTime::currentDateTimeUtc().addSecs(-10); c.expires = c.issued.addSecs(3600); c.allMachines = true;
-        const QByteArray envelope = fleet::CommandSigner::sign(c, kp.secretKey);
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1); c.allMachines = true;
+        const QByteArray envelope = QtBytes::fromStd(fleet::CommandSigner::sign(c, QtBytes::view(kp.secretKey)));
         const QByteArray pub = crypto::toBase64(kp.publicKey).toLatin1();
-        const fleet::CommandContext ctx{"abcdef0123456789", {}, QDateTime::currentDateTimeUtc(), 0};
-        QVERIFY(fleet::CommandVerifier::verify(envelope, pub, ctx).command);   // the seed is valid
+        const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), 0};
+        const auto verify = [&](const QByteArray &env) { return fleet::CommandVerifier::verify(QtBytes::view(env), QtBytes::view(pub), ctx); };
+        const QByteArray encoded = QtBytes::fromStd(fleet::CommandCodec::encode(c));
+        QVERIFY(verify(envelope).command);   // the seed is valid
         const QByteArray rule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab"})";
         int accepted = 0;
         for (int i = 0; i < kTextIters; ++i) {
             // A mutated envelope may still verify (JSON whitespace, a non-canonical base64 tail), but only when the signed
             // bytes are unchanged, so what comes out is always exactly the command that was signed.
-            const auto v = fleet::CommandVerifier::verify(mutate(rng, envelope), pub, ctx);
-            if (v.command) QCOMPARE(fleet::CommandCodec::encode(*v.command), fleet::CommandCodec::encode(c));
-            fleet::CommandCodec::decode(mutate(rng, fleet::CommandCodec::encode(c)));
+            const auto v = verify(mutate(rng, envelope));
+            if (v.command) QCOMPARE(QtBytes::fromStd(fleet::CommandCodec::encode(*v.command)), encoded);
+            fleet::CommandCodec::decode(QtBytes::view(mutate(rng, encoded)));
             if (fleet::RuleParser::fromJson(QJsonDocument::fromJson(mutate(rng, rule)).object())) ++accepted;
         }
         QVERIFY(accepted < kTextIters);

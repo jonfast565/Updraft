@@ -29,6 +29,9 @@ public:
     // and requires exactly `expectedSize` bytes.
     static std::string toBase64(std::string_view raw);
     static std::optional<std::string> fromBase64(std::string_view text, std::size_t expectedSize);
+    // Same rules for data of any length up to `maxSize` bytes (signed payloads).
+    static std::optional<std::string> fromBase64Up(std::string_view text, std::size_t maxSize);
+    static std::string randomBytes(std::size_t n);   // from the system CSPRNG
 
     static std::string sha256(std::string_view data);      // raw 32 bytes
     static std::string sha256Hex(std::string_view data);   // lower-case hex

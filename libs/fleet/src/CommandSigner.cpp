@@ -1,60 +1,74 @@
 #include "updraft/fleet/CommandSigner.h"
-#include "updraft/core/Crypto.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
 
 namespace updraft::fleet {
 
+using base::Crypto;
+
 namespace {
-VerifiedCommand refuse(const QString &why) { VerifiedCommand v; v.error = why; return v; }
 
-struct Envelope { QByteArray payload; QByteArray signature; };
-
-std::optional<Envelope> openEnvelope(const QByteArray &bytes)
+VerifiedCommand refuse(std::string why)
 {
-    constexpr qsizetype kMaxEnvelope = CommandCodec::kMaxPayloadBytes * 2;
-    if (bytes.size() > kMaxEnvelope) return std::nullopt;
-    const QJsonDocument doc = QJsonDocument::fromJson(bytes);
-    if (!doc.isObject()) return std::nullopt;
-    const auto payload = QByteArray::fromBase64Encoding(doc.object().value(u"payload").toString().toLatin1(),
-                                                        QByteArray::AbortOnBase64DecodingErrors);
-    const auto sig = crypto::fromBase64(doc.object().value(u"signature").toString().toLatin1(), 64);
-    if (!payload || !sig || payload.decoded.size() > CommandCodec::kMaxPayloadBytes) return std::nullopt;
-    return Envelope{payload.decoded, *sig};
+    VerifiedCommand v;
+    v.error = std::move(why);
+    return v;
 }
 
-QString policyError(const Command &c, const CommandContext &ctx)
+struct Envelope {
+    std::string payload;
+    std::string signature;
+};
+
+std::optional<Envelope> openEnvelope(std::string_view bytes)
 {
-    if (ctx.now >= c.expires) return QStringLiteral("command expired");
-    if (ctx.now < c.issued.addSecs(-300)) return QStringLiteral("command issued in the future");
-    if (c.serial <= ctx.lastSerial) return QStringLiteral("command serial already seen");
+    if (bytes.size() > CommandCodec::kMaxPayloadBytes * 2) return std::nullopt;
+    const auto doc = base::Json::parse(bytes);
+    if (!doc || !doc->isObject()) return std::nullopt;
+    auto payload = Crypto::fromBase64Up((*doc)["payload"].asString(), CommandCodec::kMaxPayloadBytes);
+    auto sig = Crypto::fromBase64((*doc)["signature"].asString(), Crypto::kSignatureBytes);
+    if (!payload || !sig) return std::nullopt;
+    return Envelope{std::move(*payload), std::move(*sig)};
+}
+
+std::string policyError(const Command &c, const CommandContext &ctx)
+{
+    if (ctx.now >= c.expires) return "command expired";
+    if (ctx.now < c.issued - std::chrono::seconds(300)) return "command issued in the future";
+    if (c.serial <= ctx.lastSerial) return "command serial already seen";
     return {};
 }
+
 } // namespace
 
-QByteArray CommandSigner::sign(const Command &c, const QByteArray &secretKey)
+std::string CommandSigner::sign(const Command &c, std::string_view secretKey)
 {
-    const QByteArray payload = CommandCodec::encode(c);
-    const QByteArray sig = crypto::sign(payload, secretKey);
-    if (sig.isEmpty()) return {};
-    const QJsonObject o{{"payload", crypto::toBase64(payload)}, {"signature", crypto::toBase64(sig)}};
-    return QJsonDocument(o).toJson(QJsonDocument::Compact);
+    const std::string payload = CommandCodec::encode(c);
+    const std::string sig = Crypto::sign(payload, secretKey);
+    if (sig.empty()) return {};
+    base::Json o;
+    o.set("payload", Crypto::toBase64(payload)).set("signature", Crypto::toBase64(sig));
+    return o.dump();
 }
 
-VerifiedCommand CommandVerifier::verify(const QByteArray &envelope, const QByteArray &publicKeyBase64, const CommandContext &ctx)
+VerifiedCommand CommandVerifier::verify(std::string_view envelope, std::string_view publicKeyBase64, const CommandContext &ctx)
 {
-    const auto key = crypto::fromBase64(publicKeyBase64, 32);
-    if (!key) return refuse(QStringLiteral("invalid public key"));
+    const auto key = Crypto::fromBase64(publicKeyBase64, Crypto::kPublicKeyBytes);
+    if (!key) return refuse("invalid public key");
     const auto env = openEnvelope(envelope);
-    if (!env) return refuse(QStringLiteral("malformed command envelope"));
-    if (!crypto::verify(env->payload, env->signature, *key)) return refuse(QStringLiteral("signature verification failed"));
-    QString why;
+    if (!env) return refuse("malformed command envelope");
+    if (!Crypto::verify(env->payload, env->signature, *key)) return refuse("signature verification failed");
+    std::string why;
     const auto cmd = CommandCodec::decode(env->payload, &why);
     if (!cmd) return refuse(why);
-    if (const QString e = policyError(*cmd, ctx); !e.isEmpty()) return refuse(e);
+    if (std::string e = policyError(*cmd, ctx); !e.empty()) return refuse(e);
     VerifiedCommand v;
-    if (!cmd->targets(ctx.machineId, ctx.hostGroups)) { v.notForThisMachine = true; v.error = QStringLiteral("not addressed to this machine"); return v; }
+    if (!cmd->targets(ctx.machineId, ctx.hostGroups)) {
+        v.notForThisMachine = true;
+        v.error = "not addressed to this machine";
+        return v;
+    }
     v.command = cmd;
     return v;
 }

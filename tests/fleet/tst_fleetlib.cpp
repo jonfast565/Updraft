@@ -2,6 +2,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/core/QtTime.h"
+#include "updraft/core/QtText.h"
 #include "updraft/fleet/RuleEngine.h"
 
 #include <QJsonDocument>
@@ -12,6 +13,22 @@ using namespace updraft;
 using namespace updraft::fleet;
 
 static const QDateTime kNow = QDateTime(QDate(2026, 12, 17), QTime(12, 0), QTimeZone::UTC);
+
+static base::TimePoint at(const QDateTime &t) { return QtTime::toStd(t); }
+static QString q(const std::string &s) { return QString::fromStdString(s); }
+static QByteArray enc(const Command &c) { return QtBytes::fromStd(CommandCodec::encode(c)); }
+static std::optional<Command> dec(const QByteArray &b, QString *why = nullptr)
+{
+    std::string w;
+    auto c = CommandCodec::decode(QtBytes::view(b), &w);
+    if (why) *why = q(w);
+    return c;
+}
+static QByteArray signQ(const Command &c, const QByteArray &key) { return QtBytes::fromStd(CommandSigner::sign(c, QtBytes::view(key))); }
+static VerifiedCommand verifyQ(const QByteArray &env, const QByteArray &pub, const CommandContext &ctx)
+{
+    return CommandVerifier::verify(QtBytes::view(env), QtBytes::view(pub), ctx);
+}
 
 static ComplianceRule rule(const QString &json)
 {
@@ -25,8 +42,8 @@ static Command install(qint64 serial = 5)
     Command c;
     c.id = "cmd-1";
     c.serial = serial;
-    c.issued = kNow.addSecs(-60);
-    c.expires = kNow.addSecs(3600);
+    c.issued = at(kNow.addSecs(-60));
+    c.expires = at(kNow.addSecs(3600));
     c.action = CommandAction::Install;
     c.product = "acme";
     c.version = "2.0.0";
@@ -130,12 +147,12 @@ private slots:
     void commandCodecRoundTrips()
     {
         const Command c = install();
-        const auto back = CommandCodec::decode(CommandCodec::encode(c));
+        const auto back = dec(enc(c));
         QVERIFY(back);
         QCOMPARE(back->id, c.id);
         QCOMPARE(back->serial, c.serial);
         QCOMPARE(back->action, CommandAction::Install);
-        QCOMPARE(back->version, QString("2.0.0"));
+        QCOMPARE(q(back->version), QString("2.0.0"));
         QCOMPARE(back->machines, c.machines);
         QCOMPARE(back->expires, c.expires);
     }
@@ -144,30 +161,30 @@ private slots:
     {
         Command c = install();
         c.acceptLicense = "LGPL-3.0";
-        const auto back = CommandCodec::decode(CommandCodec::encode(c));
+        const auto back = dec(enc(c));
         QVERIFY(back);
-        QCOMPARE(back->acceptLicense, QString("LGPL-3.0"));
-        const auto with = [&](const QJsonValue &v) { QJsonObject o = QJsonDocument::fromJson(CommandCodec::encode(install())).object(); o["accept_license"] = v; return QJsonDocument(o).toJson(); };
-        QVERIFY(!CommandCodec::decode(with(QString(121, 'x'))));
-        QVERIFY(!CommandCodec::decode(with("two\nlines")));
-        QVERIFY(!CommandCodec::decode(with(5)));
+        QCOMPARE(q(back->acceptLicense), QString("LGPL-3.0"));
+        const auto with = [&](const QJsonValue &v) { QJsonObject o = QJsonDocument::fromJson(enc(install())).object(); o["accept_license"] = v; return QJsonDocument(o).toJson(); };
+        QVERIFY(!dec(with(QString(121, 'x'))));
+        QVERIFY(!dec(with("two\nlines")));
+        QVERIFY(!dec(with(5)));
         Command rb = install();
         rb.action = CommandAction::Rollback;
-        QJsonObject o = QJsonDocument::fromJson(CommandCodec::encode(rb)).object();
+        QJsonObject o = QJsonDocument::fromJson(enc(rb)).object();
         o["accept_license"] = "x";
-        QVERIFY(!CommandCodec::decode(QJsonDocument(o).toJson()));
+        QVERIFY(!dec(QJsonDocument(o).toJson()));
     }
 
     void commandCodecRejectsBadCommands()
     {
-        const auto base = [] { return QJsonDocument::fromJson(CommandCodec::encode(install())).object(); };
+        const auto base = [] { return QJsonDocument::fromJson(enc(install())).object(); };
         const auto without = [&](const char *key) { QJsonObject o = base(); o.remove(QLatin1String(key)); return QJsonDocument(o).toJson(); };
         const auto with = [&](const char *key, const QJsonValue &v) { QJsonObject o = base(); o[QLatin1String(key)] = v; return QJsonDocument(o).toJson(); };
         for (const QByteArray &b : {QByteArray(), QByteArray("[]"), without("machines"), without("id"), with("serial", 0), with("action", "reformat"),
                                     with("version", "x"), with("v", 2), with("machines", QJsonArray{"NOT-HEX"}), with("expires", "2000-01-01T00:00:00Z"),
                                     QByteArray(CommandCodec::kMaxPayloadBytes + 1, ' ')}) {
             QString why;
-            QVERIFY2(!CommandCodec::decode(b, &why), b.left(60).constData());
+            QVERIFY2(!dec(b, &why), b.left(60).constData());
             QVERIFY(!why.isEmpty());
         }
     }
@@ -188,11 +205,11 @@ private slots:
     void signedCommandVerifies()
     {
         const auto kp = crypto::generateKeyPair();
-        const QByteArray env = CommandSigner::sign(install(), kp.secretKey);
+        const QByteArray env = signQ(install(), kp.secretKey);
         QVERIFY(!env.isEmpty());
-        const CommandContext ctx{"abcdef0123456789", {}, kNow, 4};
-        const auto v = CommandVerifier::verify(env, crypto::toBase64(kp.publicKey).toLatin1(), ctx);
-        QVERIFY2(v.command.has_value(), qPrintable(v.error));
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 4};
+        const auto v = verifyQ(env, crypto::toBase64(kp.publicKey).toLatin1(), ctx);
+        QVERIFY2(v.command.has_value(), v.error.c_str());
         QCOMPARE(v.command->product, QString("acme"));
     }
 
@@ -200,28 +217,28 @@ private slots:
     {
         const auto kp = crypto::generateKeyPair();
         const auto other = crypto::generateKeyPair();
-        const QByteArray env = CommandSigner::sign(install(), kp.secretKey);
-        const CommandContext ctx{"abcdef0123456789", {}, kNow, 0};
-        QVERIFY(!CommandVerifier::verify(env, crypto::toBase64(other.publicKey).toLatin1(), ctx).command);
+        const QByteArray env = signQ(install(), kp.secretKey);
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
+        QVERIFY(!verifyQ(env, crypto::toBase64(other.publicKey).toLatin1(), ctx).command);
 
         QJsonObject o = QJsonDocument::fromJson(env).object();
         QByteArray payload = QByteArray::fromBase64(o["payload"].toString().toLatin1());
         payload.replace("2.0.0", "9.9.9");
         o["payload"] = QString::fromLatin1(payload.toBase64());
-        const auto bad = CommandVerifier::verify(QJsonDocument(o).toJson(), crypto::toBase64(kp.publicKey).toLatin1(), ctx);
+        const auto bad = verifyQ(QJsonDocument(o).toJson(), crypto::toBase64(kp.publicKey).toLatin1(), ctx);
         QVERIFY(!bad.command);
-        QCOMPARE(bad.error, QString("signature verification failed"));
+        QCOMPARE(q(bad.error), QString("signature verification failed"));
     }
 
     void expiredReplayedFutureAndForeignCommandsAreRefused()
     {
         const auto kp = crypto::generateKeyPair();
         const QByteArray pub = crypto::toBase64(kp.publicKey).toLatin1();
-        const QByteArray env = CommandSigner::sign(install(5), kp.secretKey);
-        QCOMPARE(CommandVerifier::verify(env, pub, {"abcdef0123456789", {}, kNow.addDays(1), 0}).error, QString("command expired"));
-        QCOMPARE(CommandVerifier::verify(env, pub, {"abcdef0123456789", {}, kNow, 5}).error, QString("command serial already seen"));
-        QCOMPARE(CommandVerifier::verify(env, pub, {"abcdef0123456789", {}, kNow.addDays(-1), 0}).error, QString("command issued in the future"));
-        const auto foreign = CommandVerifier::verify(env, pub, {"0000000011111111", {}, kNow, 0});
+        const QByteArray env = signQ(install(5), kp.secretKey);
+        QCOMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(1)), 0}).error, QString("command expired"));
+        QCOMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow), 5}).error, QString("command serial already seen"));
+        QCOMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(-1)), 0}).error, QString("command issued in the future"));
+        const auto foreign = verifyQ(env, pub, {"0000000011111111", {}, at(kNow), 0});
         QVERIFY(!foreign.command);
         QVERIFY(foreign.notForThisMachine);
     }
@@ -230,11 +247,11 @@ private slots:
     {
         const auto kp = crypto::generateKeyPair();
         const QByteArray pub = crypto::toBase64(kp.publicKey).toLatin1();
-        const CommandContext ctx{"abcdef0123456789", {}, kNow, 0};
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
         for (const QByteArray &b : {QByteArray(), QByteArray("null"), QByteArray("{}"), QByteArray(R"({"payload":"!!","signature":"!!"})"),
                                     QByteArray(40000, '{')})
-            QVERIFY(!CommandVerifier::verify(b, pub, ctx).command);
-        QVERIFY(!CommandVerifier::verify(CommandSigner::sign(install(), kp.secretKey), "not a key", ctx).command);
+            QVERIFY(!verifyQ(b, pub, ctx).command);
+        QVERIFY(!verifyQ(signQ(install(), kp.secretKey), "not a key", ctx).command);
     }
 };
 

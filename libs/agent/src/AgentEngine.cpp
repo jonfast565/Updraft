@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "updraft/core/QtJson.h"
@@ -1414,15 +1415,18 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
 {
     for (const QJsonValue &e : envelopes) {
         const QByteArray bytes = QJsonDocument(e.toObject()).toJson(QJsonDocument::Compact);
-        const fleet::CommandContext ctx{machineHash(), m_config.hostGroups, QDateTime::currentDateTimeUtc(), m_db.setting(QStringLiteral("command.serial")).toLongLong()};
-        const auto v = fleet::CommandVerifier::verify(bytes, m_config.publicKey, ctx);
+        const fleet::CommandContext ctx{machineHash().toStdString(), QtText::toStd(m_config.hostGroups), base::Time::now(),
+                                        m_db.setting(QStringLiteral("command.serial")).toLongLong()};
+        const auto v = fleet::CommandVerifier::verify(QtBytes::view(bytes), QtBytes::view(m_config.publicKey), ctx);
         if (v.notForThisMachine) continue;
-        if (!v.command) { log(QStringLiteral("warn"), {}, QStringLiteral("ignored a command: %1").arg(v.error)); continue; }
+        if (!v.command) { log(QStringLiteral("warn"), {}, QStringLiteral("ignored a command: %1").arg(QString::fromStdString(v.error))); continue; }
         // The serial is recorded before the command runs, so a crash in the middle can never replay it.
         m_db.setSetting(QStringLiteral("command.serial"), QString::number(v.command->serial));
         const auto result = CommandExecutor(*this).run(*v.command);
-        log(QStringLiteral("info"), v.command->product, QStringLiteral("command %1 (%2): %3").arg(v.command->id, fleet::CommandCodec::actionName(v.command->action), result.outcome));
-        queueCommandResult(v.command->id, result.outcome, result.code);
+        const QString id = QString::fromStdString(v.command->id);
+        log(QStringLiteral("info"), QString::fromStdString(v.command->product),
+            QStringLiteral("command %1 (%2): %3").arg(id, QString::fromStdString(fleet::CommandCodec::actionName(v.command->action)), result.outcome));
+        queueCommandResult(id, result.outcome, result.code);
         QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
     }
 }
