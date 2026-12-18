@@ -16,6 +16,8 @@ updraft_add_test(tst_manifest SOURCES model/tst_manifest.cpp LIBS Updraft::model
 updraft_add_test(tst_policy   SOURCES model/tst_policy.cpp  LIBS Updraft::model)
 updraft_add_test(tst_install_schedule_dst SOURCES model/tst_install_schedule_dst.cpp LIBS Updraft::model)
 updraft_add_test(tst_fleetlib SOURCES fleet/tst_fleetlib.cpp LIBS Updraft::fleet)
+updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet)
+target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md")
 updraft_add_test(tst_state    SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_github   SOURCES github/tst_github.cpp     LIBS Updraft::github updraft_testsupport)
 updraft_add_test(tst_download SOURCES transfer/tst_download.cpp LIBS Updraft::transfer Updraft::github updraft_testsupport)

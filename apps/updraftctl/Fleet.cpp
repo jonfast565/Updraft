@@ -2,6 +2,10 @@
 
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/RuleSchema.h"
+
+#include <QFile>
 #include "updraft/publish/SigningKey.h"
 
 #include <QCommandLineParser>
@@ -153,8 +157,37 @@ QString newestVersionLine(const QJsonObject &product, double maxRate, bool *abov
         .arg(QString::number(rate * 100, 'f', rate * 100 < 10 ? 1 : 0));
 }
 
+// updraftctl fleet rules check FILE [--json]   |   updraftctl fleet rules reference
+int cmdRules(const QStringList &args)
+{
+    using namespace updraft::fleet;
+    QCommandLineParser p;
+    p.addOption({"json", "check: print the compiled rules as the JSON the server stores"});
+    p.addPositionalArgument("verb", "check FILE | reference");
+    if (!p.parse(args)) { err() << "error: " << p.errorText() << "\n"; return kUsage; }
+    const QStringList a = p.positionalArguments();
+    if (a.value(0) == "reference" && a.size() == 1) { out() << RuleSchema::markdown(); return kOk; }
+    if (a.value(0) != "check" || a.size() != 2) {
+        err() << "usage: updraftctl fleet rules check FILE [--json]\n       updraftctl fleet rules reference\n";
+        return kUsage;
+    }
+    QFile f(a[1]);
+    if (!f.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << a[1] << ": " << f.errorString() << "\n"; return kFail; }
+    const QString text = QString::fromUtf8(f.readAll());
+    const RuleLanguage::Result r = RuleLanguage::parse(text);
+    for (const Diagnostic &d : r.errors) err() << a[1] << ":" << d.line << ":" << d.column << ": error: " << d.message << "\n";
+    if (!r.ok()) { err() << r.errors.size() << " error(s); nothing was accepted\n"; return kFail; }
+    if (p.isSet("json")) {
+        QJsonArray rules;
+        for (const ComplianceRule &rule : r.rules) rules.append(RuleParser::toJson(rule));
+        out() << QJsonDocument(QJsonObject{{"rules", rules}}).toJson();
+    } else out() << r.rules.size() << " rule(s) OK\n";
+    return kOk;
+}
+
 int cmdFleet(const QStringList &args)
 {
+    if (args.value(1) == "rules") return cmdRules(args.mid(1));
     QCommandLineParser p;
     p.addOptions({{"server", "Fleet server base URL (updraft-fleet-server)", "url"}, {"token", "Admin token (or UPDRAFT_FLEET_TOKEN)", "token"},
                   {"product", "Only this product (push: the product to install or roll back)", "name"}, {"channel", "Only machines on this channel", "name"},
@@ -172,6 +205,7 @@ int cmdFleet(const QStringList &args)
     if (p.positionalArguments().size() != 1 || !verbs.contains(p.positionalArguments().first()) || !p.isSet("server")) {
         err() << "usage: updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
                  "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
+                 "       updraftctl fleet rules check FILE [--json] | reference      (the rule language; no server needed)\n"
                  "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
                  "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--dry-run]\n";
         return kUsage;

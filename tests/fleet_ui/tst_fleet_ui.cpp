@@ -6,6 +6,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/ui/DockPolicy.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/NotificationPrefs.h"
@@ -735,6 +736,96 @@ private slots:
         QVERIFY(!again.value("notifications/problems", true).toBool());
         QVERIFY(!tray.menu().actions().isEmpty());
         for (QAction *a : tray.menu().actions()) if (!a->isSeparator() && a->isVisible()) QVERIFY(!a->text().isEmpty());   // the elapsed-time line is hidden until a job runs
+    }
+    void ruleTextIsHighlightedFromTheSchemaAndErrorsAreMarked()
+    {
+        const auto spans = RuleHighlighter::classify("rule r \"T\": disk.free >= 10 GB and product.acme.ready exists # note");
+        QList<RuleToken> kinds;
+        for (const RuleSpan &sp : spans) kinds << sp.kind;
+        const QList<RuleToken> want{RuleToken::Keyword, RuleToken::Plain, RuleToken::String, RuleToken::Punct,
+                                    RuleToken::Object, RuleToken::Punct, RuleToken::Field, RuleToken::Operator, RuleToken::Number, RuleToken::Unit,
+                                    RuleToken::Keyword, RuleToken::Object, RuleToken::Punct, RuleToken::Name, RuleToken::Punct, RuleToken::Field, RuleToken::Keyword, RuleToken::Comment};
+        QCOMPARE(kinds, want);
+
+        RuleTextEdit edit;
+        edit.setPlainText("rule r: dsk.free >= 10 GB");
+        QVERIFY(!edit.highlighter()->diagnostics().isEmpty());
+        QVERIFY(edit.problemSummary().startsWith("Line 1, column 9"));
+        edit.highlighter()->rehighlight();
+        bool underlined = false;
+        for (const QTextLayout::FormatRange &f : edit.document()->firstBlock().layout()->formats())
+            underlined = underlined || f.format.underlineStyle() == QTextCharFormat::WaveUnderline;
+        QVERIFY(underlined);                                        // the rejected part is underlined
+        edit.setPlainText("rule r: disk.free >= 10 GB");
+        QVERIFY(edit.problemSummary().isEmpty());
+        edit.highlighter()->rehighlight();
+        for (const QTextLayout::FormatRange &f : edit.document()->firstBlock().layout()->formats())
+            QVERIFY(f.format.underlineStyle() != QTextCharFormat::WaveUnderline);
+
+        edit.setPlainText("rule r: disk.free >= 10 ");               // completion offers the units for a size
+        QTextCursor c = edit.textCursor();
+        c.movePosition(QTextCursor::End);
+        edit.setTextCursor(c);
+        edit.showCompletions(true);
+        QCOMPARE(edit.completer()->completionModel()->rowCount(), 5);
+    }
+
+    void ruleEditorKeepsFormAndTextInStep()
+    {
+        RuleEditorDialog dlg({"lab"});
+        dlg.idEdit()->setText("r");
+        dlg.titleEdit()->setText("Plenty");
+        dlg.factEdit()->setText("disk.free_gb");
+        dlg.opBox()->setCurrentIndex(dlg.opBox()->findData("ge"));
+        dlg.valueEdit()->setText("10");
+        dlg.tabs()->setCurrentIndex(1);
+        QCOMPARE(dlg.textEdit()->toPlainText(), QString("rule r \"Plenty\": disk.free >= 10 GB"));
+
+        dlg.textEdit()->setPlainText("rule r \"Plenty\": disk.free >= 20 GB");
+        dlg.tabs()->setCurrentIndex(0);
+        QCOMPARE(dlg.tabs()->currentIndex(), 0);
+        QCOMPARE(dlg.valueEdit()->text(), QString("20"));
+
+        dlg.tabs()->setCurrentIndex(1);                              // several conditions cannot go back to the form
+        dlg.textEdit()->setPlainText("rule r \"Plenty\": disk.free >= 20 GB and os.kernel exists");
+        dlg.tabs()->setCurrentIndex(0);
+        QCOMPARE(dlg.tabs()->currentIndex(), 1);
+        QVERIFY(dlg.textStatus()->text().contains("several conditions"));
+
+        dlg.accept();                                 // saving from the text tab: one compiled rule
+        QVERIFY(dlg.rule().contains("expr"));
+        QCOMPARE(dlg.rule().value("id").toString(), QString("r"));
+    }
+
+    void ruleEditorRefusesBadTextAndRenamingAnExistingRule()
+    {
+        RuleEditorDialog dlg({});
+        dlg.tabs()->setCurrentIndex(1);
+        dlg.textEdit()->setPlainText("rule r \"T\": disk.free >= 10");   // a size needs its unit
+        dlg.accept();
+        QVERIFY(dlg.rule().isEmpty());
+        QVERIFY(dlg.textStatus()->text().contains("expected a unit"));
+
+        RuleEditorDialog existing({});
+        existing.setRule({{"id", "keep"}, {"title", "T"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}});
+        existing.tabs()->setCurrentIndex(1);
+        QCOMPARE(existing.textEdit()->toPlainText(), QString("rule keep \"T\": disk.free >= 1 GB"));
+        existing.textEdit()->setPlainText("rule other \"T\": disk.free >= 1 GB");
+        existing.accept();
+        QVERIFY(existing.rule().isEmpty());
+        QVERIFY(existing.textStatus()->text().contains("can't change"));
+
+        RuleEditorDialog tree({});
+        tree.setRule({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"any", QJsonArray{QJsonObject{{"fact", "os.kernel"}, {"op", "present"}}, QJsonObject{{"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}}}}}}});
+        QCOMPARE(tree.tabs()->currentIndex(), 1);
+        QVERIFY(!tree.tabs()->isTabEnabled(0));
+        QCOMPARE(tree.textEdit()->toPlainText(), QString("rule t \"T\": os.kernel exists or disk.free >= 1 GB"));
+
+        RuleEditorDialog shot({});
+        shot.tabs()->setCurrentIndex(1);
+        shot.textEdit()->setPlainText("# every lab Mac must be current\nrule agent-current \"Agent is current\" for group \"lab\":\n  agent.version >= 1.2.0 and not os.kernl startswith \"20.\"\nrule disk \"10 GB free\": disk.free >= 10 GB");
+        shot.show();
+        updraft::test::snap(&shot, "fleet-rule-text");
     }
 };
 

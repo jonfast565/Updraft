@@ -65,6 +65,8 @@ updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-nonco
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
 ```
 
+Compliance rules can be written in a small typed language with highlighting, completion and strict error messages; see [rule-language.md](rule-language.md).
+
 ## Tray, Dock icon and notifications
 
 The console lives in the system tray / menu bar as well as the Dock: closing the window keeps it running (Quit is in the tray

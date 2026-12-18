@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/RuleEditorDialog.h"
 #include "updraft/fleet/ComplianceRule.h"
+#include "updraft/fleet/RuleLanguage.h"
+#include "updraft/ui_style/Theme.h"
 
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -15,13 +17,14 @@ namespace {
 const struct { RuleOp op; const char *label; } kOps[] = {
     {RuleOp::Eq, "is equal to"}, {RuleOp::Ne, "is not equal to"}, {RuleOp::Ge, "is at least"}, {RuleOp::Gt, "is greater than"},
     {RuleOp::Le, "is at most"}, {RuleOp::Lt, "is less than"}, {RuleOp::VersionGe, "is version ≥"}, {RuleOp::VersionLt, "is version <"},
+    {RuleOp::VersionGt, "is version >"}, {RuleOp::VersionLe, "is version ≤"}, {RuleOp::Contains, "contains"}, {RuleOp::StartsWith, "starts with"},
     {RuleOp::Present, "is reported"}, {RuleOp::Absent, "is not reported"}};
 bool takesValue(const QString &opName) { return opName != RuleParser::opName(RuleOp::Present) && opName != RuleParser::opName(RuleOp::Absent); }
 }
 
 RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *parent)
     : QDialog(parent), m_id(new QLineEdit), m_title(new QLineEdit), m_fact(new QLineEdit), m_value(new QLineEdit), m_op(new QComboBox),
-      m_group(new QComboBox), m_problem(new QLabel), m_valueLabel(new QLabel(QStringLiteral("Value")))
+      m_group(new QComboBox), m_problem(new QLabel), m_valueLabel(new QLabel(QStringLiteral("Value"))), m_tabs(new QTabWidget), m_text(new RuleTextEdit), m_textStatus(new QLabel)
 {
     setWindowTitle(QStringLiteral("Compliance rule"));
     setModal(true);
@@ -48,10 +51,32 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto *formPage = new QWidget;
+    auto *fl = new QVBoxLayout(formPage);
+    fl->addLayout(form);
+    fl->addWidget(m_problem);
+    fl->addStretch(1);
+    m_textStatus->setWordWrap(true);
+    m_textStatus->setObjectName(QStringLiteral("callout"));   // the theme styles QFrame#callout; a label is a frame
+    m_textStatus->setMargin(8);
+    m_textStatus->setAccessibleName(QStringLiteral("Rule text problems"));
+    auto *hint = new QLabel(QStringLiteral("Names, operators and units are checked against the rule language as you type; Ctrl+Space completes."));
+    hint->setProperty("muted", true);
+    hint->setWordWrap(true);
+    auto *textPage = new QWidget;
+    auto *tl = new QVBoxLayout(textPage);
+    tl->addWidget(m_text, 1);
+    tl->addWidget(m_textStatus);
+    tl->addWidget(hint);
+    m_tabs->addTab(formPage, QStringLiteral("Form"));
+    m_tabs->addTab(textPage, QStringLiteral("Text"));
+    m_tabs->setAccessibleName(QStringLiteral("Rule editor mode"));
     auto *l = new QVBoxLayout(this);
-    l->addLayout(form);
-    l->addWidget(m_problem);
+    l->addWidget(m_tabs);
     l->addWidget(buttons);
+    resize(560, 420);
+    connect(m_tabs, &QTabWidget::currentChanged, this, &RuleEditorDialog::tabChanged);
+    connect(m_text, &QPlainTextEdit::textChanged, this, &RuleEditorDialog::updateTextStatus);
     connect(m_op, &QComboBox::currentIndexChanged, this, &RuleEditorDialog::refresh);
     refresh();
 }
@@ -79,26 +104,106 @@ QJsonObject RuleEditorDialog::compose(const QString &id, const QString &title, c
     return o;
 }
 
-void RuleEditorDialog::setRule(const QJsonObject &r)
+QJsonObject RuleEditorDialog::formRule() const
+{
+    return compose(m_id->text(), m_title->text(), m_fact->text(), m_op->currentData().toString(), m_value->text(), m_group->currentData().toString());
+}
+
+void RuleEditorDialog::fillForm(const QJsonObject &r)
 {
     m_id->setText(r.value(u"id").toString());
-    m_id->setReadOnly(true);   // the id names the rule everywhere else; renaming is delete + add
     m_title->setText(r.value(u"title").toString());
     m_fact->setText(r.value(u"fact").toString());
     m_op->setCurrentIndex(qMax(0, m_op->findData(r.value(u"op").toString())));
     const QJsonValue v = r.value(u"value");
     m_value->setText(v.isBool() ? (v.toBool() ? "true" : "false") : v.isDouble() ? QString::number(v.toDouble(), 'g', 12) : v.toString());
-    const int g = m_group->findData(r.value(u"host_group").toString());
+    const QString group = r.value(u"host_group").toString();
+    const int g = m_group->findData(group);
     if (g >= 0) m_group->setCurrentIndex(g);
-    else { m_group->addItem(r.value(u"host_group").toString(), r.value(u"host_group").toString()); m_group->setCurrentIndex(m_group->count() - 1); }
+    else if (!group.isEmpty()) { m_group->addItem(group, group); m_group->setCurrentIndex(m_group->count() - 1); }
+    else m_group->setCurrentIndex(0);
+}
+
+void RuleEditorDialog::setRule(const QJsonObject &r)
+{
+    m_lockedId = r.value(u"id").toString();
+    fillForm(r);
+    m_id->setReadOnly(true);   // the id names the rule everywhere else; renaming is delete + add
+    if (r.contains(u"expr")) {  // several conditions: only the text can show it
+        const auto parsed = RuleParser::fromJson(r);
+        const auto text = parsed ? fleet::RuleLanguage::printRule(*parsed) : std::nullopt;
+        m_tabs->setTabEnabled(0, false);
+        m_tabs->setTabToolTip(0, QStringLiteral("This rule combines several conditions; edit it as text."));
+        m_tabs->setCurrentIndex(1);
+        m_text->setPlainText(text ? *text : QString());
+        if (!text) m_textStatus->setText(QStringLiteral("This rule uses facts the rule language has no name for."));
+    }
+}
+
+void RuleEditorDialog::updateTextStatus()
+{
+    const QString problem = m_text->problemSummary();
+    const bool empty = m_text->toPlainText().trimmed().isEmpty();
+    const auto tone = problem.isEmpty() ? ui_style::Tone::Success : ui_style::Tone::Danger;
+    m_textStatus->setStyleSheet(empty ? QString() : ui_style::calloutStyle(tone, palette()));
+    m_textStatus->setText(empty ? QString() : problem.isEmpty() ? QStringLiteral("Valid.") : problem);
+}
+
+std::optional<QJsonObject> RuleEditorDialog::textRule(QString *why) const
+{
+    const auto r = fleet::RuleLanguage::parse(m_text->toPlainText());
+    if (!r.ok()) { *why = QStringLiteral("Line %1, column %2: %3").arg(r.errors.first().line).arg(r.errors.first().column).arg(r.errors.first().message); return std::nullopt; }
+    if (r.rules.size() != 1) { *why = r.rules.isEmpty() ? QStringLiteral("Write one rule: rule <id> \"name\": <condition>") : QStringLiteral("This editor takes one rule; found %1.").arg(r.rules.size()); return std::nullopt; }
+    if (!m_lockedId.isEmpty() && r.rules.first().id != m_lockedId) { *why = QStringLiteral("The id of an existing rule can't change (it is '%1').").arg(m_lockedId); return std::nullopt; }
+    return RuleParser::toJson(r.rules.first());
+}
+
+void RuleEditorDialog::tabChanged(int index)
+{
+    const int from = m_lastTab;
+    m_lastTab = index;
+    if (index == 1 && from == 0) {              // form -> text
+        QString why;
+        const auto rule = RuleParser::fromJson(formRule(), &why);
+        const auto text = rule ? fleet::RuleLanguage::printRule(*rule) : std::nullopt;
+        if (text) m_text->setPlainText(*text);
+        else if (m_text->toPlainText().trimmed().isEmpty()) {
+            m_text->clear();
+            m_textStatus->setStyleSheet(QString());
+            m_textStatus->setText(rule ? QStringLiteral("That fact has no name in the rule language; use the form for it.") : QString());
+        }
+        return;
+    }
+    if (index == 0 && from == 1) {              // text -> form
+        if (m_text->toPlainText().trimmed().isEmpty()) return;
+        QString why;
+        const auto rule = textRule(&why);
+        if (!rule) { m_lastTab = 1; QSignalBlocker b(m_tabs); m_tabs->setCurrentIndex(1); updateTextStatus(); return; }
+        if (rule->contains(u"expr")) {
+            m_lastTab = 1;
+            QSignalBlocker b(m_tabs);
+            m_tabs->setCurrentIndex(1);
+            m_textStatus->setStyleSheet(ui_style::calloutStyle(ui_style::Tone::Warning, palette()));
+            m_textStatus->setText(QStringLiteral("This rule combines several conditions; the form can only show one."));
+            return;
+        }
+        fillForm(*rule);
+    }
 }
 
 void RuleEditorDialog::done(int r)
 {
     if (r == QDialog::Accepted) {
-        const QJsonObject o = compose(m_id->text(), m_title->text(), m_fact->text(), m_op->currentData().toString(), m_value->text(), m_group->currentData().toString());
+        QJsonObject o;
         QString why;
-        if (!RuleParser::fromJson(o, &why)) { m_problem->setText(why.isEmpty() ? QStringLiteral("That rule isn't valid.") : why); return; }
+        if (m_tabs->currentIndex() == 1) {
+            const auto t = textRule(&why);
+            if (!t) { updateTextStatus(); m_textStatus->setText(why); return; }
+            o = *t;
+        } else {
+            o = formRule();
+            if (!RuleParser::fromJson(o, &why)) { m_problem->setText(why.isEmpty() ? QStringLiteral("That rule isn't valid.") : why); return; }
+        }
         m_rule = o;
     }
     QDialog::done(r);

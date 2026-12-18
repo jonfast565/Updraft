@@ -19,6 +19,8 @@ struct UPDRAFT_FLEET_EXPORT Finding {
 // Agents report facts, not verdicts, so rules can change without redeploying agents.
 class UPDRAFT_FLEET_EXPORT RuleEngine {
 public:
+    static Finding evaluateCondition(const Condition &c, const QVariantMap &facts);
+    static Finding evaluateExpr(const QJsonObject &node, const QVariantMap &facts);
     static Finding evaluate(const ComplianceRule &rule, const QVariantMap &facts, const QStringList &hostGroups);
     static QList<Finding> evaluateAll(const QList<ComplianceRule> &rules, const QVariantMap &facts, const QStringList &hostGroups);
     // Share of applicable machines' findings that pass, 0..1; Unknown counts as not passing; -1 when none apply.

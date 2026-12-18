@@ -14,6 +14,8 @@ SettingsPage::SettingsPage(QWidget *parent)
     m_token->setEchoMode(QLineEdit::Password);
     m_connect->setObjectName(QStringLiteral("primary"));
     m_result->setWordWrap(true);
+    m_result->setObjectName(QStringLiteral("callout"));
+    m_result->setMargin(8);
     auto *card = new QFrame;
     card->setObjectName(QStringLiteral("card"));
     auto *form = new QFormLayout(card);
