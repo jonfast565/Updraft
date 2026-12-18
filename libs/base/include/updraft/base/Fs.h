@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,6 +19,9 @@ public:
     // The new file keeps the old one's permissions (0600 when there was none).
     static bool writeFileAtomic(const std::string &path, std::string_view data, std::string *err = nullptr);
     static bool makeDirs(const std::string &dir, std::string *err = nullptr);
+    // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on Windows).
+    static std::filesystem::path path(const std::string &utf8);
+    static std::string utf8(const std::filesystem::path &p);
 };
 
 } // namespace updraft::base

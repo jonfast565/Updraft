@@ -49,13 +49,21 @@ public:
 #endif
 };
 
-fs::path utf8Path(const std::string &p) { return fs::path(std::u8string(p.begin(), p.end())); }
+fs::path utf8Path(const std::string &p) { return Fs::path(p); }
 bool fail(std::string *err, std::string why)
 {
     if (err) *err = std::move(why);
     return false;
 }
 } // namespace
+
+fs::path Fs::path(const std::string &utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
+
+std::string Fs::utf8(const fs::path &p)
+{
+    const std::u8string s = p.u8string();
+    return std::string(s.begin(), s.end());
+}
 
 bool Fs::existsAny(const std::string &path)
 {

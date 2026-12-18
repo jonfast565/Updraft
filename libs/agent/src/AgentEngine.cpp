@@ -1,5 +1,6 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/ReportFacts.h"
+#include "updraft/agent/PackageCache.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
@@ -184,7 +185,12 @@ const ProductConfig *AgentEngine::productConfig(const QString &name) const
 
 QString AgentEngine::cachePath(const QString &product, const QString &version) const
 {
-    return QStringLiteral("%1/cache/%2-%3-%4.upkg").arg(m_config.stateDir, product, version, m_config.platform);
+    return QString::fromStdString(packageCache().path(product.toStdString(), version.toStdString()));
+}
+
+PackageCache AgentEngine::packageCache() const
+{
+    return PackageCache((m_config.stateDir + QStringLiteral("/cache")).toStdString(), m_config.platform.toStdString());
 }
 
 void AgentEngine::log(const QString &level, const QString &product, const QString &message)
@@ -1671,26 +1677,10 @@ bool AgentEngine::skip(const QString &product, const QString &version, QString *
 
 void AgentEngine::pruneCache(const QString &product)
 {
-    const QDir dir(m_config.stateDir + QStringLiteral("/cache"));
     const auto rec = m_db.product(product);
-    QSet<QString> keep;
-    if (rec) {
-        if (!rec->installedVersion.isEmpty()) keep.insert(QFileInfo(cachePath(product, rec->installedVersion)).fileName());
-        if (!rec->previousVersion.isEmpty()) keep.insert(QFileInfo(cachePath(product, rec->previousVersion)).fileName());
-    }
-    if (const QString waiting = pending(product).value(u"version").toString(); !waiting.isEmpty()) keep.insert(QFileInfo(cachePath(product, waiting)).fileName());
-    const auto files = dir.entryInfoList({product + u"-*.upkg"}, QDir::Files, QDir::Time);   // newest first
-    int extra = std::max(0, m_config.keepPackages - int(keep.size()));
-    // the glob also matches other products whose name starts with this one ("app" vs "app-helper"): only touch
-    // <product>-<version>-<platform>.upkg
-    const QString head = product + u'-', tail = u'-' + m_config.platform + QStringLiteral(".upkg");
-    for (const QFileInfo &f : files) {
-        const QString n = f.fileName();
-        if (!n.startsWith(head) || !n.endsWith(tail) || !Version::parse(n.mid(head.size(), n.size() - head.size() - tail.size()))) continue;
-        if (keep.contains(f.fileName())) continue;
-        if (extra-- > 0) continue;
-        QFile::remove(f.filePath());
-    }
+    std::vector<std::string> keep{pending(product).value(u"version").toString().toStdString()};
+    if (rec) keep.insert(keep.end(), {rec->installedVersion.toStdString(), rec->previousVersion.toStdString()});
+    packageCache().prune(product.toStdString(), keep, m_config.keepPackages);
 }
 
 // ---------------------------------------------------------------- introspection

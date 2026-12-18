@@ -5,6 +5,7 @@
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ReportOutbox.h"
+#include "updraft/agent/PackageCache.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/core/Version.h"
 #include "updraft/model/Policy.h"
@@ -92,6 +93,7 @@ private:
 
     const ProductConfig *productConfig(const QString &name) const;
     QString cachePath(const QString &product, const QString &version) const;
+    PackageCache packageCache() const;
     QString dbPath() const { return m_config.stateDir + QStringLiteral("/updraft.db"); }
 
     void scheduleNext();
