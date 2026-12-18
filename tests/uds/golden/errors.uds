@@ -1,0 +1,34 @@
+Name "x"
+Version "1.0"
+Product "bad id!"
+RequestExecutionLevel root
+Page bogus
+Delete "$INSTDIR\x"
+!bogus
+${Undefined}
+Function .onBogus
+FunctionEnd
+Function f1
+  Goto nowhere
+  Call missing
+  StrCpy $undefined "x"
+  DetailPrint "hello $nope"
+  DetailPrint "bad escape $\q"
+  MessageBox MB_OK "no default"
+  MessageBox MB_BOGUS "x" /SD IDOK
+  Delete
+  Delete a b
+  Unknowncmd 1
+  ${If} 1 ==
+  ${EndIf}
+  ${Foo}
+  File "$INSTDIR\x"
+  StrCpy $PREV_VERSION "x"
+dup:
+dup:
+  ${While} $0 < 3
+  DetailPrint "unterminated
+FunctionEnd
+Section "A" X
+SectionEnd
+Section "B" X

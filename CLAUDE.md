@@ -1,0 +1,42 @@
+# Updraft
+
+A cross-platform (macOS verified; Windows/Linux written, not verified) software updater and fleet manager on Qt 6 / C++20.
+Agents (`updraftd`) poll a signed `channels.json`, install and roll back; the fleet console (`updraft-fleet`) shows machines,
+telemetry and compliance and pushes signed commands through `updraft-fleet-server`.
+
+## Layers
+- `libs/*`: static/shared libraries made with `updraft_add_library()` (`cmake/UpdraftLibrary.cmake`; generates
+  `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Core-only libraries (`core`, `model`, `fleet`, `package`, ...) never
+  depend on Widgets. GUI libraries: `ui_style` (theme, icons, style sheet), `ui` (agent window + tray), `fleet_ui` (console pages),
+  `setup_ui`. Network clients are GUI-free (`client`, `fleet_client`).
+- `apps/*`: thin `main.cpp` + CMake per executable.
+- `tests/*`: one QtTest suite per area, registered with `updraft_add_test()` in `tests/CMakeLists.txt`; mutation-fuzz tests in
+  `tests/fuzz` for every parser.
+
+## Coding conventions
+- Everything that can be modelled is a class; use static members of the class that needs a helper, not free functions.
+- Guard clauses, keep nesting to about two levels; small functions (15-20 lines); prefer a table of handlers to long if/else chains.
+- Short explanatory comments, never change-log comments.
+- Parsers validate everything and reject the whole input with a reason. Verify a signature over the raw bytes before parsing them.
+- Unknown is never Pass: agents report facts, not verdicts.
+
+## Privacy and security rules
+- Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
+  config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.
+- The fleet server is an untrusted relay. Commands are signed locally with the publisher's Ed25519 key; agents verify signature,
+  expiry, strictly increasing serial and target. A fast push never outlives the signed policy.
+- Never commit keys, tokens or `.vm/` material. `.gitignore` covers `*.key`, `*.pem`, `.env`, `*.sqlite`.
+
+## Build and test
+```
+cmake --preset mac-debug && cmake --build --preset mac-debug
+ctest --preset mac-debug -E native        # about 2 minutes; the native suite is opt-in
+QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/tst_fleet_ui
+```
+- Always run commands from the repository root with absolute paths; `build/` is ignored.
+- GUI changes: look at the screenshots in light and dark mode, and keep accessible names on every control
+  (`tst_fleet_ui` fails on an unnamed control and on tone colours below 3:1 contrast).
+- The icon (`Updraft.icns`) is rendered at build time by `updraft-icongen` from the brand mark in `libs/ui_style`.
+
+## Docs
+`README.md` (layout, config keys, fleet reports), `docs/fleet-console.md`, `docs/SECURITY-AUDIT.md`, `docs/uds-grammar.md`.

@@ -1,0 +1,29 @@
+{
+  "name": "uds-language",
+  "displayName": "UDS (Updraft installer scripts)",
+  "description": "Highlighting and lint diagnostics for Updraft .uds installer scripts.",
+  "version": "0.1.0",
+  "publisher": "updraft",
+  "license": "UNLICENSED",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages", "Linters"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:uds"],
+  "contributes": {
+    "languages": [{
+      "id": "uds",
+      "aliases": ["UDS", "uds"],
+      "extensions": [".uds"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{ "language": "uds", "scopeName": "source.uds", "path": "./syntaxes/uds.tmLanguage.json" }],
+    "configuration": {
+      "title": "UDS",
+      "properties": {
+        "uds.updraftctlPath": { "type": "string", "default": "updraftctl", "description": "The updraftctl program used to lint scripts." },
+        "uds.lintOnSave": { "type": "boolean", "default": true, "description": "Run `updraftctl lint --json` when a .uds file is saved." },
+        "uds.payloadDir": { "type": "string", "default": "", "description": "Payload folder passed as --payload (relative to the workspace), so File globs are checked." }
+      }
+    }
+  }
+}

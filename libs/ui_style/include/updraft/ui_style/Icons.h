@@ -1,0 +1,57 @@
+#pragma once
+#include "updraft/ui_style/Export.h"
+
+#include <QColor>
+#include <QIcon>
+#include <QPixmap>
+
+namespace updraft::ui_style {
+
+// Line icons on a 24×24 grid, stroked with round caps. Drawn as vectors at whatever size and device pixel ratio is
+// asked for, so they stay crisp on every screen.
+enum class Glyph {
+    Update,     // arrow down into a tray
+    Rollback,   // counter-clockwise arrow
+    Refresh,    // clockwise arrow
+    Channel,    // branching paths
+    Pause,
+    Play,
+    Cancel,     // ×
+    Check,      // check in a circle
+    Alert,      // ! in a triangle
+    Info,       // i in a circle
+    Package,    // isometric box
+    Folder,
+    Shield,
+    Clock,
+    Activity,   // pulse line
+    Window,     // app window
+    Power,
+    Details,    // bulleted list
+    Computer,
+    Overview,   // four tiles
+    Rollout,    // rings widening
+    Settings,   // sliders
+};
+
+// An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when
+// disabled), so it follows light and dark mode. A valid `color` pins it instead.
+UPDRAFT_UI_STYLE_EXPORT QIcon icon(Glyph g, const QColor &color = QColor());
+UPDRAFT_UI_STYLE_EXPORT QPixmap glyphPixmap(Glyph g, int px, const QColor &color, qreal dpr = 1.0);
+
+// The Updraft mark: an up arrow riding three air currents on a blue→indigo rounded square.
+UPDRAFT_UI_STYLE_EXPORT QPixmap brandMark(int px, qreal dpr = 1.0);
+UPDRAFT_UI_STYLE_EXPORT QIcon brandIcon();
+
+// Neutral, product-agnostic art for the setup wizard, which installs other publishers' software and so carries no
+// Updraft branding: a package on a slate tile, or on `base` when the publisher gave a colour.
+UPDRAFT_UI_STYLE_EXPORT QPixmap installerMark(int px, qreal dpr = 1.0, const QColor &base = QColor());
+UPDRAFT_UI_STYLE_EXPORT QIcon installerIcon();
+
+// The tall panel on the left of the wizard's first and last pages (neutral too). `tone`: 0 = welcome (slate, or a
+// gradient of `base` when given), 1 = success, 2 = failure.
+UPDRAFT_UI_STYLE_EXPORT QPixmap wizardWatermark(QSize size, int tone = 0, qreal dpr = 1.0, const QColor &base = QColor());
+// A publisher's own side image, scaled to cover `size` and centre-cropped. Tone 1/2 adds a check / alert badge.
+UPDRAFT_UI_STYLE_EXPORT QPixmap coverImage(const QPixmap &src, QSize size, int tone = 0, qreal dpr = 1.0);
+
+} // namespace updraft::ui_style

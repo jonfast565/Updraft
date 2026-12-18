@@ -1,0 +1,46 @@
+#include "updraft/fleet_ui/SettingsPage.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QFormLayout>
+#include <QVBoxLayout>
+
+namespace updraft::fleet_ui {
+
+SettingsPage::SettingsPage(QWidget *parent)
+    : QWidget(parent), m_url(new QLineEdit), m_token(new QLineEdit), m_connect(new QPushButton(QStringLiteral("Connect"))), m_result(new QLabel)
+{
+    m_url->setPlaceholderText(QStringLiteral("https://fleet.example.com"));
+    m_token->setPlaceholderText(QStringLiteral("Admin token"));
+    m_token->setEchoMode(QLineEdit::Password);
+    m_connect->setObjectName(QStringLiteral("primary"));
+    m_result->setWordWrap(true);
+    auto *card = new QFrame;
+    card->setObjectName(QStringLiteral("card"));
+    auto *form = new QFormLayout(card);
+    form->setContentsMargins(16, 14, 16, 14);
+    form->addRow(QStringLiteral("Fleet server"), m_url);
+    form->addRow(QStringLiteral("Admin token"), m_token);
+    form->addRow(QString(), m_connect);
+    form->addRow(QString(), m_result);
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->addWidget(card);
+    root->addStretch(1);
+    connect(m_connect, &QPushButton::clicked, this, [this] { emit connectRequested(QUrl::fromUserInput(m_url->text().trimmed()), m_token->text().toUtf8()); });
+    connect(m_url, &QLineEdit::returnPressed, m_connect, &QPushButton::click);
+    connect(m_token, &QLineEdit::returnPressed, m_connect, &QPushButton::click);
+}
+
+void SettingsPage::setServer(const QUrl &url, const QString &token)
+{
+    m_url->setText(url.toString());
+    m_token->setText(token);
+}
+
+void SettingsPage::showResult(const QString &error)
+{
+    m_result->setStyleSheet(ui_style::calloutStyle(error.isEmpty() ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
+    m_result->setText(error.isEmpty() ? QStringLiteral("Connected.") : error);
+}
+
+} // namespace updraft::fleet_ui

@@ -1,0 +1,61 @@
+; Example UDS script: installs a tiny app, edits its config, wires it into PATH, and cleans up after itself.
+; Try it:
+;   updraftctl lint    examples/hello-app/hello.uds
+;   updraftctl package examples/hello-app/hello.uds --payload examples/hello-app/payload -o /tmp/hello.upkg
+;   updraftctl run     /tmp/hello.upkg --sandbox /tmp/sandbox --instdir /tmp/sandbox/inst --save-log /tmp/hello.log
+;   updraftctl uninstall /tmp/hello.upkg --log /tmp/hello.log --sandbox /tmp/sandbox
+
+!define APP_NAME "Hello App"
+
+Product "hello-app"
+Name "${APP_NAME}"
+Version "1.0.0"
+InstallDir "$PROGRAMFILES64\HelloApp"
+InstallDir.macos "$HOME/Applications/HelloApp"
+InstallDir.linux "$HOME/.local/opt/hello-app"
+RequestExecutionLevel user
+
+Page welcome
+Page directory
+Page instfiles
+Page finish
+
+Var previous
+
+Function .onInit
+  StrCpy $previous "$PREV_VERSION"
+  ${If} $previous != ""
+    DetailPrint "Upgrading $NAME from $previous"
+  ${Else}
+    DetailPrint "Installing $NAME $VERSION"
+  ${EndIf}
+FunctionEnd
+
+Section "Application" SEC_APP /required
+  SetOutPath "$INSTDIR"
+  File /r "bin"
+  File /r "share"
+
+  ; personalise the shipped config
+  WriteINIStr "$INSTDIR/share/hello.ini" "hello" "installed_by" "$NAME $VERSION"
+  JsonSet "$INSTDIR/share/install-info.json" "version" "$VERSION"
+  JsonSet "$INSTDIR/share/install-info.json" "mode" "$INSTALL_MODE"
+
+  ${If} ${IsWindows}
+    WriteRegStr HKCU "Software\HelloApp" "InstallDir" "$INSTDIR"
+    CreateShortcut "$SMPROGRAMS\Hello App.lnk" "$INSTDIR\bin\hello.exe" /desc "Say hello"
+  ${Else}
+    EnvPathAppend user "$INSTDIR/bin"
+    CreateShortcut "$DESKTOP/Hello App" "$INSTDIR/bin/hello" /desc "Say hello"
+  ${EndIf}
+  AddUninstallEntry "hello-app" "$NAME" "$VERSION" "Updraft examples" "updraft-setup --uninstall $INSTDIR"
+SectionEnd
+
+Section /o "Sample data" SEC_DATA
+  CreateDirectory "$INSTDIR/data"
+  FileWrite "$INSTDIR/data/sample.txt" "sample"
+SectionEnd
+
+Function .onInstSuccess
+  DetailPrint "$NAME installed to $INSTDIR"
+FunctionEnd

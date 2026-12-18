@@ -1,0 +1,350 @@
+// M6: the publisher side. Unit tests for the policy editor / manifest builder, then the full control-plane loop through
+// the real updraftctl binary against the fake GitHub: keygen -> release create -> policy promote (staged) -> agent
+// installs -> rollout 100 -> recall -> agent rolls back. Everything the agent consumes was produced by the CLI.
+#include "../agent/AgentFixture.h"
+#include "updraft/model/Policy.h"
+#include "updraft/publish/ManifestBuilder.h"
+#include "updraft/publish/PolicyEditor.h"
+
+#include <QEventLoop>
+#include <QProcess>
+#include <QRandomGenerator>
+#include <QTest>
+
+using namespace updraft;
+using namespace updraft::publish;
+
+namespace {
+struct CtlResult { int code = -1; QString out, err; };
+
+// The fake server lives in this process, so the CLI must run without blocking our event loop.
+CtlResult runCtl(const QStringList &args, const QProcessEnvironment &env)
+{
+    QProcess p;
+    p.setProcessEnvironment(env);
+    p.start(UPDRAFTCTL_EXE, args);
+    QEventLoop loop;
+    QObject::connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
+    QObject::connect(&p, &QProcess::errorOccurred, &loop, &QEventLoop::quit);
+    QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+    if (p.state() != QProcess::NotRunning) loop.exec();
+    return {p.exitCode(), QString::fromUtf8(p.readAllStandardOutput()), QString::fromUtf8(p.readAllStandardError())};
+}
+
+Policy parsePolicy(const QByteArray &json)
+{
+    QString why;
+    const auto p = Policy::fromJson(json, &why);
+    if (!p) qFatal("policy invalid: %s", qPrintable(why));
+    return *p;
+}
+} // namespace
+
+class TstPublish : public QObject {
+    Q_OBJECT
+private slots:
+    void promoteRolloutRecallSemantics()
+    {
+        const crypto::KeyPair kp = crypto::generateKeyPair();
+        auto ed = PolicyEditor::empty();
+        QCOMPARE(ed.promote("app", "stable", "1.0.0"), QString());
+        QVERIFY(ed.finish(kp.secretKey, nullptr));
+        QCOMPARE(ed.promote("app", "stable", "1.1.0", 10), QString());
+        QVERIFY(ed.warnings().isEmpty());   // previous (1.0.0) exists: no warning
+        const auto s = ed.finish(kp.secretKey, nullptr);
+        QVERIFY(s);
+        QCOMPARE(s->serial, 2);
+        QVERIFY2(verifySignedDocument(s->json, s->signature, crypto::toBase64(kp.publicKey).toUtf8()).isEmpty(), "signature must verify");
+        const Policy pol = parsePolicy(s->json);
+        const auto &c = pol.products["app"].channels["stable"];
+        QCOMPARE(c.version.toString(), QStringLiteral("1.1.0"));
+        QCOMPARE(c.rolloutPct, 10);
+        QCOMPARE(c.previous->toString(), QStringLiteral("1.0.0"));
+
+        // staged rollout: some machines get 1.1.0, the rest stay on 1.0.0; at 100% everybody moves
+        int on11 = 0;
+        for (int i = 0; i < 400; ++i) {
+            ResolveContext ctx;
+            ctx.product = "app"; ctx.platform = "linux-x64"; ctx.machineId = QString("m%1").arg(i);
+            ctx.installed = Version::parse("1.0.0");
+            const auto r = resolve(pol, ctx);
+            if (r.target && r.target->toString() == "1.1.0") ++on11;
+        }
+        QVERIFY2(on11 > 10 && on11 < 90, qPrintable(QString::number(on11)));
+        QCOMPARE(ed.setRollout("app", "stable", 100), QString());
+
+        QCOMPARE(ed.recall("app", "1.1.0"), QString());
+        const auto r = ed.finish(kp.secretKey, nullptr);
+        const Policy after = parsePolicy(r->json);
+        QCOMPARE(after.products["app"].channels["stable"].version.toString(), QStringLiteral("1.0.0"));
+        QVERIFY(after.products["app"].isRecalled(*Version::parse("1.1.0")));
+        ResolveContext on;
+        on.product = "app"; on.platform = "linux-x64"; on.machineId = "m"; on.installed = Version::parse("1.1.0");
+        const auto down = resolve(after, on);
+        QCOMPARE(down.action, Resolution::Action::Downgrade);
+        QCOMPARE(down.target->toString(), QStringLiteral("1.0.0"));
+        QVERIFY2(!ed.promote("app", "stable", "1.1.0").isEmpty(), "promoting a recalled version must be refused");
+        QCOMPARE(ed.unrecall("app", "1.1.0"), QString());
+    }
+
+    void editorRejectsBadInput()
+    {
+        auto ed = PolicyEditor::empty();
+        QVERIFY(!ed.promote("app", "stable", "banana").isEmpty());
+        QVERIFY(!ed.promote("app", "stable", "1.0.0", 101).isEmpty());
+        QVERIFY(!ed.promote("", "stable", "1.0.0").isEmpty());
+        QVERIFY(!ed.recall("ghost", "1.0.0").isEmpty());
+        QCOMPARE(ed.promote("app", "stable", "1.0.0"), QString());
+        QVERIFY2(!ed.recall("app", "1.0.0").isEmpty(), "channel targets 1.0.0 and has nothing to fall back to");
+        QCOMPARE(ed.recall("app", "1.0.0", "0.9.0"), QString());   // explicit fallback
+        QVERIFY(!ed.pin("app", "bogus", "1.0.0").isEmpty());
+        QVERIFY(!ed.pin("app", "machine:", "1.0.0").isEmpty());
+        QCOMPARE(ed.pin("app", "machine:abc", "0.9.0"), QString());
+        QVERIFY(!ed.unpin("app", "machine:zzz").isEmpty());
+        QCOMPARE(ed.unpin("app", "machine:abc"), QString());
+        QVERIFY(!PolicyEditor::parse("{not json"));
+        QVERIFY(!PolicyEditor::parse(R"({"serial":1,"products":{"a":{"channels":{"stable":{"version":"x"}}}}})"));
+        QString why;
+        QVERIFY(!ed.finish("short-key", &why));   // a bad key is an error, not a silently unsigned policy
+        QVERIFY(why.contains("signing failed"));
+    }
+
+    void editorPreservesUnknownFieldsAndRecallWarnsAboutPins()
+    {
+        const crypto::KeyPair kp = crypto::generateKeyPair();
+        auto ed = PolicyEditor::parse(R"({"serial":7,"x_note":"keep me","products":{"app":{"channels":{"stable":{"version":"2.0.0","previous":"1.0.0"}},"pins":{"machine:m1":"2.0.0"},"extra":1}}})");
+        QVERIFY(ed);
+        QCOMPARE(ed->recall("app", "2.0.0"), QString());
+        QVERIFY(ed->warnings().join("\n").contains("pin machine:m1"));
+        const auto s = ed->finish(kp.secretKey, nullptr);
+        QCOMPARE(s->serial, 8);
+        QVERIFY(s->json.contains("x_note") && s->json.contains("\"extra\""));
+    }
+
+    void editorWritesScheduleKeysAndOnlyThenMarksTheFormat()
+    {
+        const crypto::KeyPair kp = crypto::generateKeyPair();
+        auto ed = PolicyEditor::parse(R"({"serial":1,"products":{"app":{"channels":{"stable":{"version":"1.0.0"}}}}})");
+        QVERIFY(ed);
+        // a plain policy stays format 1: older agents read it
+        QVERIFY(!QJsonDocument::fromJson(ed->finish(kp.secretKey, nullptr)->json).object().contains("format"));
+        QCOMPARE(ed->promote("app", "stable", "2.0.0", 10), QString());
+        PolicyEditor::ChannelOptions o;
+        o.installAt = QString("2099-12-20T02:00:00Z");
+        o.predownload = true;
+        o.next = QString("2.1.0");
+        o.forceAfterHours = 72;
+        QCOMPARE(ed->setChannelOptions("app", "stable", o), QString());
+        QCOMPARE(ed->setSchedule("app", "lab", QJsonObject{{"days", QJsonArray{"sat"}}, {"at", "03:00"}}), QString());
+        auto s = ed->finish(kp.secretKey, nullptr);
+        QVERIFY(s);
+        const Policy pol = parsePolicy(s->json);
+        QCOMPARE(pol.format, 2);
+        const ChannelTarget &t = pol.products["app"].channels["stable"];
+        QVERIFY(t.installAt && t.predownload && t.next && t.forceAfterHours == 72);
+        QVERIFY(pol.products["app"].schedules.contains("host-group:lab"));
+        // promoting the next version drops the old version's date and the announcement it just fulfilled
+        QCOMPARE(ed->promote("app", "stable", "2.1.0", 100), QString());
+        s = ed->finish(kp.secretKey, nullptr);
+        const ChannelTarget &t2 = parsePolicy(s->json).products["app"].channels["stable"];
+        QVERIFY(!t2.installAt && !t2.next && t2.predownload);
+        // removing everything new returns it to format 1
+        PolicyEditor::ChannelOptions off;
+        off.predownload = false;
+        QCOMPARE(ed->setChannelOptions("app", "stable", off), QString());
+        QCOMPARE(ed->clearSchedule("app", "lab"), QString());
+        QVERIFY(!QJsonDocument::fromJson(ed->finish(kp.secretKey, nullptr)->json).object().contains("format"));
+        // bad input
+        PolicyEditor::ChannelOptions bad;
+        bad.installAt = QString("tonight");
+        QVERIFY(!ed->setChannelOptions("app", "stable", bad).isEmpty());
+        bad = {};
+        bad.next = QString("x");
+        QVERIFY(!ed->setChannelOptions("app", "stable", bad).isEmpty());
+        QVERIFY(!ed->setChannelOptions("app", "nochannel", off).isEmpty());
+        QVERIFY(!ed->setSchedule("app", "", QJsonObject{{"at", "03:00"}}).isEmpty());
+        QVERIFY(!ed->setSchedule("app", "lab", QJsonObject{{"at", "nope"}}).isEmpty());
+        QVERIFY(!ed->clearSchedule("app", "lab").isEmpty());
+    }
+
+    void manifestBuilderValidatesAndSigns()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        QString why;
+        const auto lin = f.makePackage("1.0.0", {{"a", "x"}}, &why, "linux-x64");
+        const auto mac = f.makePackage("1.0.0", {{"a", "x"}}, &why, "macos-arm64");
+        const auto other = f.makePackage("2.0.0", {{"a", "x"}}, &why, "windows-x64");
+        QVERIFY2(!lin.pkg.isEmpty() && !mac.pkg.isEmpty() && !other.pkg.isEmpty(), qPrintable(why));
+        ManifestInput in;
+        in.packages = {lin.path, mac.path};
+        in.released = "2026-12-01T10:00:00Z";
+        in.upgradeFrom = ">=0.9.0";
+        const auto ok = buildManifest(in, f.keys.secretKey);
+        QVERIFY2(ok, ok ? "" : qPrintable(ok.error().message));
+        QVERIFY(verifySignedDocument(ok->json, ok->signature, crypto::toBase64(f.keys.publicKey).toUtf8()).isEmpty());
+        const auto m = Manifest::fromJson(ok->json, &why);
+        QVERIFY2(m, qPrintable(why));
+        QCOMPARE(m->artifacts.size(), 2);
+        QVERIFY(m->artifactFor("macos-arm64"));
+        QCOMPARE(m->artifacts[0].sha256, crypto::sha256Hex(lin.pkg));
+        // reproducible: same inputs, same bytes
+        QCOMPARE(buildManifest(in, f.keys.secretKey)->json, ok->json);
+        // mixed versions, duplicates and empty input are refused
+        in.packages = {lin.path, other.path};
+        QVERIFY(!buildManifest(in, f.keys.secretKey));
+        in.packages = {lin.path, lin.path};
+        QVERIFY(!buildManifest(in, f.keys.secretKey));
+        in.packages = {};
+        QVERIFY(!buildManifest(in, f.keys.secretKey));
+        in.packages = {lin.path};
+        in.upgradeFrom = "not-a-range";
+        QVERIFY2(!buildManifest(in, f.keys.secretKey), "a manifest agents would reject must not be produced");
+    }
+
+    void cliPublishesAndTheAgentFollowsPolicy()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        f.gh.requiredToken = "s3cret";
+        QString why;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
+        QVERIFY2(!v1.pkg.isEmpty() && !v2.pkg.isEmpty(), qPrintable(why));
+
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("GITHUB_TOKEN", "s3cret");
+        const QString api = f.gh.baseUrl().toString();
+        const QString keyPrefix = f.root + "/signing";
+        const QStringList common = {"--api", api};
+
+        // keygen: secret key file is private, public key is printed, overwriting is refused
+        auto kg = runCtl({"keygen", "--out", keyPrefix}, env);
+        QCOMPARE(kg.code, 0);
+        const QString pub = QString::fromUtf8(readAll(keyPrefix + ".pub")).trimmed();
+        QVERIFY(kg.out.contains(pub));
+        QVERIFY(!kg.out.contains(QString::fromUtf8(readAll(keyPrefix + ".key")).trimmed()));
+#ifndef Q_OS_WIN
+        QCOMPARE(QFileInfo(keyPrefix + ".key").permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther | QFileDevice::WriteGroup | QFileDevice::WriteOther), QFileDevice::Permissions());
+#endif
+        QCOMPARE(runCtl({"keygen", "--out", keyPrefix}, env).code, 1);
+
+        // release create: wrong token is a clear failure and uploads nothing
+        QProcessEnvironment bad = env;
+        bad.insert("GITHUB_TOKEN", "wrong");
+        auto fail = runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", v1.path} + common, bad);
+        QCOMPARE(fail.code, 1);
+        QVERIFY2(fail.err.contains("401") || fail.err.contains("token"), qPrintable(fail.err));
+        QVERIFY(f.gh.assetNames("acme", "app", "v1.0.0").isEmpty());
+
+        for (const auto &v : {std::pair{QString("1.0.0"), v1.path}, std::pair{QString("2.0.0"), v2.path}}) {
+            const auto r = runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", "--notes-file", f.root + "/none.md", v.second} + common, env);
+            QVERIFY2(r.code == 0, qPrintable(r.err));
+        }
+        QVERIFY(f.gh.assetNames("acme", "app", "v1.0.0").contains("manifest.json.sig"));
+        QCOMPARE(runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", v1.path} + common, env).code, 1);   // tag exists
+
+        auto promote = [&](const QStringList &a) { return runCtl(QStringList{"policy"} + a + QStringList{"--repo", "acme/policy", "--key", keyPrefix + ".key", "--push"} + common, env); };
+
+        // the agent trusts only the CLI-generated public key
+        AgentConfig cfg = f.config();
+        cfg.publicKey = pub.toUtf8();
+        cfg.github.token = "s3cret";
+        AgentEngine e(cfg);
+        QString err;
+        QVERIFY(e.start(&err));
+
+        auto step = promote({"promote", "acme-app", "1.0.0"});
+        QVERIFY2(step.code == 0, qPrintable(step.err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QStringLiteral("1.0.0"));
+        QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
+
+        // staged: 2.0.0 at 0% -> nobody moves; 100% -> everybody does
+        step = promote({"promote", "acme-app", "2.0.0", "--rollout", "0"});
+        QVERIFY2(step.code == 0, qPrintable(step.err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QStringLiteral("1.0.0"));
+        step = promote({"rollout", "acme-app", "100"});
+        QVERIFY2(step.code == 0, qPrintable(step.err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QStringLiteral("2.0.0"));
+
+        // recall -> automatic downgrade
+        step = promote({"recall", "acme-app", "2.0.0"});
+        QVERIFY2(step.code == 0, qPrintable(step.err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QStringLiteral("1.0.0"));
+        QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
+
+        // serial increased with every edit and the stored pair verifies with the CLI's own verify command
+        QCOMPARE(parsePolicy(f.gh.fileData("acme", "policy", "channels.json")).serial, 4);   // promote, promote, rollout, recall
+        QVERIFY(writeFile(f.root + "/pol/channels.json", f.gh.fileData("acme", "policy", "channels.json")));
+        QVERIFY(writeFile(f.root + "/pol/channels.json.sig", f.gh.fileData("acme", "policy", "channels.json.sig")));
+        const auto ver = runCtl({"verify", f.root + "/pol/channels.json", "--pubkey", pub}, env);
+        QVERIFY2(ver.code == 0 && ver.out.contains("serial 4"), qPrintable(ver.out + ver.err));
+        // a tampered document does not verify
+        QVERIFY(writeFile(f.root + "/pol/channels.json", f.gh.fileData("acme", "policy", "channels.json") + " "));
+        QCOMPARE(runCtl({"verify", f.root + "/pol/channels.json", "--pubkey", pub}, env).code, 1);
+
+        // local (offline) mode: edit a file, then `show`
+        const QString local = f.root + "/local/channels.json";
+        QDir().mkpath(f.root + "/local");
+        auto lp = runCtl({"policy", "promote", "acme-app", "3.0.0", "--file", local, "--key", keyPrefix + ".key"}, env);
+        QVERIFY2(lp.code == 0, qPrintable(lp.err));
+        QVERIFY(QFileInfo::exists(local + ".sig"));
+        QVERIFY(runCtl({"policy", "show", "--file", local}, env).out.contains("3.0.0"));
+    }
+    void deltaTravelsFromTheCliToTheAgent()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        QString why;
+        QByteArray big(200'000, Qt::Uninitialized);
+        QRandomGenerator rng(9);
+        for (char &c : big) c = char(rng.bounded(256u));
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}, {"big.bin", big}}, &why);
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", big}}, &why);
+        QVERIFY2(!v1.pkg.isEmpty() && !v2.pkg.isEmpty(), qPrintable(why));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("GITHUB_TOKEN", "t0k");
+        f.gh.requiredToken = "t0k";
+        const QStringList common = {"--api", f.gh.baseUrl().toString()};
+        const QString keyPrefix = f.root + "/signing";
+        QCOMPARE(runCtl({"keygen", "--out", keyPrefix}, env).code, 0);
+        const QString pub = QString::fromUtf8(readAll(keyPrefix + ".pub")).trimmed();
+
+        const auto d = runCtl({"delta", v1.path, v2.path, "-o", f.root + "/d.udelta", "--level", "5"}, env);
+        QVERIFY2(d.code == 0, qPrintable(d.err));
+        QVERIFY(QFileInfo(f.root + "/d.udelta").size() < v2.pkg.size() / 5);
+        // a delta that does not rebuild a package of the release is refused before anything is uploaded
+        QCOMPARE(runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", "--delta", "1.0.0=" + f.root + "/d.udelta", v1.path} + common, env).code, 1);
+        QVERIFY(f.gh.assetNames("acme", "app", "v1.0.0").isEmpty());
+
+        QCOMPARE(runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", v1.path} + common, env).code, 0);
+        const auto r2 = runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", "--delta", "1.0.0=" + f.root + "/d.udelta", v2.path} + common, env);
+        QVERIFY2(r2.code == 0, qPrintable(r2.err));
+        QVERIFY(f.gh.assetNames("acme", "app", "v2.0.0").contains("d.udelta"));
+
+        AgentConfig cfg = f.config();
+        cfg.publicKey = pub.toUtf8();
+        cfg.github.token = "t0k";
+        AgentEngine e(cfg);
+        QString err;
+        QVERIFY(e.start(&err));
+        auto promote = [&](const QStringList &a) { return runCtl(QStringList{"policy"} + a + QStringList{"--repo", "acme/policy", "--key", keyPrefix + ".key", "--push"} + common, env); };
+        QVERIFY(promote({"promote", "acme-app", "1.0.0"}).code == 0);
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QStringLiteral("1.0.0"));
+        QVERIFY(promote({"promote", "acme-app", "2.0.0"}).code == 0);
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QStringLiteral("2.0.0"));
+        QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("two"));
+        bool usedDelta = false;
+        for (const auto &v : e.history(50)) usedDelta |= v.toObject().value("message").toString().contains("rebuilt from a delta");
+        QVERIFY(usedDelta);
+    }
+};
+
+QTEST_MAIN(TstPublish)
+#include "tst_publish.moc"

@@ -1,0 +1,35 @@
+#pragma once
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet_ui/Export.h"
+
+#include <QJsonArray>
+#include <QList>
+
+namespace updraft::fleet_ui {
+
+using PushTarget = fleet::CommandTarget;
+using BuiltCommand = fleet::BuiltCommand;
+
+// What a push would do, worked out from what the console already knows. Pure: no widgets, no network.
+struct PushPlan {
+    struct Skip { QString id, name, reason; };
+    QStringList receive;      // online or stale: will get it at their next report
+    QStringList waiting;      // offline: gets it only if it is back before the command expires
+    QList<Skip> skipped;      // matched the target but nothing to do (already there, doesn't run the product)
+    int matched() const { return int(receive.size() + waiting.size() + skipped.size()); }
+};
+
+class UPDRAFT_FLEET_UI_EXPORT PushPlanner {
+public:
+    static bool needsProduct(fleet::CommandAction a) { return fleet::CommandBuilder::needsProduct(a); }
+    static PushPlan plan(const QJsonArray &machines, fleet::CommandAction action, const QString &product, const QString &version, const PushTarget &target);
+    static QStringList groups(const QJsonArray &machines);       // every host group seen, sorted
+    static QStringList products(const QJsonArray &machines);     // every product seen, sorted
+
+    static BuiltCommand build(fleet::CommandAction a, const QString &product, const QString &version, const PushTarget &t, bool override, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
+    { return fleet::CommandBuilder::build(a, product, version, t, override, now, lastSerial, validForMinutes); }
+    static qint64 highestSerial(const QJsonArray &commands) { return fleet::CommandBuilder::highestSerial(commands); }
+    static QString summary(const PushPlan &p);                    // "38 machines will receive it · 2 offline · 4 skipped"
+};
+
+} // namespace updraft::fleet_ui

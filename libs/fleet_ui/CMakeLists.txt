@@ -1,0 +1,11 @@
+# The fleet console: models, pages and the main window. Widgets on top of the GUI-free FleetClient and the shared look.
+updraft_add_library(fleet_ui
+  SOURCES include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h include/updraft/fleet_ui/EmptyState.h
+          include/updraft/fleet_ui/StatTile.h include/updraft/fleet_ui/VersionBar.h include/updraft/fleet_ui/OverviewPage.h
+          include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h
+          include/updraft/fleet_ui/PushPlanner.h include/updraft/fleet_ui/PushController.h include/updraft/fleet_ui/PushDialog.h
+          include/updraft/fleet_ui/SoftwarePage.h include/updraft/fleet_ui/RolloutsPage.h include/updraft/fleet_ui/CompliancePage.h include/updraft/fleet_ui/RuleEditorDialog.h include/updraft/fleet_ui/ActivityPage.h
+          src/MachinesModel.cpp src/MachineFilterModel.cpp src/EmptyState.cpp src/StatTile.cpp src/VersionBar.cpp
+          src/OverviewPage.cpp src/MachinesPage.cpp src/SettingsPage.cpp src/ConsoleWindow.cpp
+          src/PushPlanner.cpp src/PushController.cpp src/PushDialog.cpp src/SoftwarePage.cpp src/RolloutsPage.cpp src/CompliancePage.cpp src/RuleEditorDialog.cpp src/ActivityPage.cpp
+  PUBLIC_LIBS Updraft::fleet_client Updraft::fleet Updraft::publish Updraft::core Updraft::ui_style Qt6::Widgets)

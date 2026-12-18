@@ -1,0 +1,325 @@
+{
+    "exec_level": "admin",
+    "format": 1,
+    "functions": [
+        {
+            "code": [
+                {
+                    "a": [
+                        "OLDVER",
+                        "$PREV_VERSION"
+                    ],
+                    "l": 24,
+                    "op": "StrCpy"
+                },
+                {
+                    "d": {
+                        "a": "$OldVer",
+                        "b": "",
+                        "k": "cmp",
+                        "op": "!="
+                    },
+                    "l": 25,
+                    "op": "__jf",
+                    "t": 3
+                },
+                {
+                    "a": [
+                        "Upgrading from $OldVer"
+                    ],
+                    "l": 26,
+                    "op": "DetailPrint"
+                },
+                {
+                    "a": [
+                        "step: init"
+                    ],
+                    "l": 4,
+                    "op": "DetailPrint"
+                }
+            ],
+            "name": ".onInit"
+        },
+        {
+            "code": [
+                {
+                    "a": [
+                        "COUNTER",
+                        "$counter",
+                        "+",
+                        "1"
+                    ],
+                    "l": 32,
+                    "op": "IntOp"
+                },
+                {
+                    "l": 33,
+                    "op": "Return"
+                }
+            ],
+            "name": "helper"
+        }
+    ],
+    "install_dir": "$PROGRAMFILES64\\Acme",
+    "name": "Acme App",
+    "pages": [
+        {
+            "args": [
+            ],
+            "type": "welcome"
+        },
+        {
+            "args": [
+                "LICENSE.txt"
+            ],
+            "type": "license"
+        },
+        {
+            "args": [
+            ],
+            "type": "directory"
+        },
+        {
+            "args": [
+            ],
+            "type": "instfiles"
+        },
+        {
+            "args": [
+                "/run",
+                "$INSTDIR\\acme"
+            ],
+            "type": "finish"
+        }
+    ],
+    "product": "acme-app",
+    "sections": [
+        {
+            "code": [
+                {
+                    "a": [
+                        "$INSTDIR"
+                    ],
+                    "l": 37,
+                    "op": "SetOutPath"
+                },
+                {
+                    "a": [
+                        "bin"
+                    ],
+                    "d": [
+                        {
+                            "dir": "bin"
+                        },
+                        {
+                            "dest": "bin/app",
+                            "sha256": "e1c4182e76ca4bdbcb94f146322c95c33da261388159828ad299ea00f2408190",
+                            "size": 20,
+                            "src": "bin/app"
+                        },
+                        {
+                            "dir": "bin/lib"
+                        },
+                        {
+                            "dest": "bin/lib/x.dat",
+                            "sha256": "52de89e911b276d05943f775a4a7cf846070dee166c30481eee355cfac49f7b0",
+                            "size": 10,
+                            "src": "bin/lib/x.dat"
+                        }
+                    ],
+                    "l": 38,
+                    "op": "File"
+                },
+                {
+                    "a": [
+                        "README.txt"
+                    ],
+                    "d": [
+                        {
+                            "dest": "README.txt",
+                            "sha256": "0b77345a9c3b5434cb3f2dca5e8c67817da4faff953f829c56deb62a2efaef14",
+                            "size": 12,
+                            "src": "README.txt"
+                        }
+                    ],
+                    "l": 39,
+                    "op": "File"
+                },
+                {
+                    "a": [
+                        "windows branch"
+                    ],
+                    "l": 41,
+                    "op": "DetailPrint"
+                },
+                {
+                    "d": {
+                        "c": [
+                            {
+                                "a": "$INSTDIR\\old.cfg",
+                                "k": "pred",
+                                "n": "FileExists"
+                            },
+                            {
+                                "a": "$INSTALL_MODE",
+                                "b": "upgrade",
+                                "k": "cmp",
+                                "op": "=="
+                            }
+                        ],
+                        "k": "and"
+                    },
+                    "l": 51,
+                    "op": "__jf",
+                    "t": 6
+                },
+                {
+                    "a": [
+                        "$INSTDIR\\old.cfg",
+                        "$INSTDIR\\old.cfg.bak"
+                    ],
+                    "l": 52,
+                    "op": "Rename"
+                },
+                {
+                    "a": [
+                        "0",
+                        "1"
+                    ],
+                    "l": 54,
+                    "op": "StrCpy"
+                },
+                {
+                    "d": {
+                        "a": "$0",
+                        "b": "3",
+                        "k": "cmp",
+                        "op": "<="
+                    },
+                    "l": 54,
+                    "op": "__jf",
+                    "t": 11
+                },
+                {
+                    "l": 55,
+                    "op": "Call",
+                    "t": 1
+                },
+                {
+                    "a": [
+                        "0",
+                        "$0",
+                        "+",
+                        "1"
+                    ],
+                    "l": 56,
+                    "op": "IntOp"
+                },
+                {
+                    "l": 56,
+                    "op": "__jmp",
+                    "t": 7
+                },
+                {
+                    "a": [
+                        "1",
+                        "0"
+                    ],
+                    "l": 57,
+                    "op": "StrCpy"
+                },
+                {
+                    "d": {
+                        "a": "$1",
+                        "b": "3",
+                        "k": "cmp",
+                        "op": "<"
+                    },
+                    "l": 58,
+                    "op": "__jf",
+                    "t": 15
+                },
+                {
+                    "a": [
+                        "1",
+                        "$1",
+                        "+",
+                        "1"
+                    ],
+                    "l": 59,
+                    "op": "IntOp"
+                },
+                {
+                    "l": 60,
+                    "op": "__jmp",
+                    "t": 12
+                },
+                {
+                    "a": [
+                        "$1",
+                        "3",
+                        "17",
+                        "16"
+                    ],
+                    "l": 61,
+                    "op": "StrCmp"
+                },
+                {
+                    "a": [
+                        "loop failed"
+                    ],
+                    "l": 63,
+                    "op": "Abort"
+                },
+                {
+                    "a": [
+                        "MB_OK",
+                        "Installed"
+                    ],
+                    "fl": {
+                        "sd": [
+                            "IDOK"
+                        ]
+                    },
+                    "l": 65,
+                    "op": "MessageBox"
+                },
+                {
+                    "a": [
+                        "$INSTDIR\\legacy.dll"
+                    ],
+                    "l": 66,
+                    "op": "Delete"
+                }
+            ],
+            "id": "SEC_CORE",
+            "name": "Core",
+            "optional": false,
+            "required": true
+        },
+        {
+            "code": [
+                {
+                    "a": [
+                        "$INSTDIR/extras"
+                    ],
+                    "l": 70,
+                    "op": "CreateDirectory"
+                }
+            ],
+            "id": "SEC_EXTRA",
+            "name": "Extras",
+            "optional": true,
+            "required": false
+        }
+    ],
+    "sources": [
+        "golden/basic.uds"
+    ],
+    "target": "windows-x64",
+    "vars": [
+        "OLDVER",
+        "COUNTER"
+    ],
+    "version": "1.4.2"
+}

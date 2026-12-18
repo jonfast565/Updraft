@@ -1,0 +1,12 @@
+#pragma once
+#include "updraft/uds/OpApi.h"
+
+// The built-in op families, one module each (internal; extension libraries register their own modules).
+namespace updraft::uds {
+void registerCoreOps(OpRegistry &);   // StrCpy, StrCmp, IntOp, Sleep, DetailPrint, MessageBox, IfFileExists
+void registerFileOps(OpRegistry &);   // SetOutPath, File, Delete, RMDir, Rename, CopyFiles, CreateDirectory, Chmod, Symlink
+void registerTextOps(OpRegistry &);   // FileWrite, FileReplace, INI, JSON
+void registerProcOps(OpRegistry &);   // Exec, ExecWait, ExecCapture, ReadEnvStr
+void registerPlatformOps(OpRegistry &); // registry, shortcuts, file assoc, services, ARP, system queries
+void registerEnvOps(OpRegistry &);    // EnvSet, EnvDelete, EnvPath*
+}

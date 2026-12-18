@@ -1,0 +1,136 @@
+# End-to-end smoke test of the CLI: lint -> package -> inspect -> dry run -> run -> uninstall.
+# Usage: cmake -DUPDRAFTCTL=<exe> -DEXAMPLE=<examples/hello-app> -DWORK=<dir> -P smoke_updraftctl.cmake
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}/sb/home")
+
+function(ctl expect_rc)
+  execute_process(COMMAND "${UPDRAFTCTL}" ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE errout)
+  if(NOT rc EQUAL ${expect_rc})
+    message(FATAL_ERROR "updraftctl ${ARGN}\nexpected exit ${expect_rc}, got ${rc}\n${out}\n${errout}")
+  endif()
+  set(CTL_OUT "${out}" PARENT_SCOPE)
+  set(CTL_ERR "${errout}" PARENT_SCOPE)
+endfunction()
+
+function(expect_contains text needle what)
+  string(FIND "${text}" "${needle}" pos)
+  if(pos EQUAL -1)
+    message(FATAL_ERROR "${what}: expected to find '${needle}' in:\n${text}")
+  endif()
+endfunction()
+
+set(script "${EXAMPLE}/hello.uds")
+set(payload "${EXAMPLE}/payload")
+
+ctl(0 lint "${script}")
+expect_contains("${CTL_OUT}" "ok" "lint")
+
+ctl(0 compile "${script}" --payload "${payload}" -o "${WORK}/hello.udsc")
+ctl(0 inspect "${WORK}/hello.udsc")
+expect_contains("${CTL_OUT}" "hello-app 1.0.0" "inspect udsc")
+
+ctl(0 package "${script}" --payload "${payload}" -o "${WORK}/hello.upkg")
+ctl(0 inspect "${WORK}/hello.upkg")
+expect_contains("${CTL_OUT}" "hello-app 1.0.0" "inspect upkg")
+expect_contains("${CTL_OUT}" "bin/hello" "inspect upkg entries")
+
+# building twice is byte-identical
+ctl(0 package "${script}" --payload "${payload}" -o "${WORK}/hello2.upkg")
+file(SHA256 "${WORK}/hello.upkg" h1)
+file(SHA256 "${WORK}/hello2.upkg" h2)
+if(NOT h1 STREQUAL h2)
+  message(FATAL_ERROR "package build is not deterministic")
+endif()
+
+# package signatures for installers run by hand
+ctl(0 keygen --out "${WORK}/pub")
+ctl(0 sign-package "${WORK}/hello.upkg" --key "${WORK}/pub.key")
+if(NOT EXISTS "${WORK}/hello.upkg.sig")
+  message(FATAL_ERROR "sign-package wrote no .sig")
+endif()
+file(READ "${WORK}/hello.upkg.sig" sig)
+expect_contains("${sig}" "updraft-package" "package signature statement")
+ctl(1 sign-package "${WORK}/missing.upkg" --key "${WORK}/pub.key")
+
+set(common --sandbox "${WORK}/sb" --instdir "${WORK}/sb/inst")
+
+# dry run touches nothing
+ctl(0 run "${WORK}/hello.upkg" ${common} --dry-run)
+if(EXISTS "${WORK}/sb/inst")
+  message(FATAL_ERROR "dry run created the install directory")
+endif()
+
+ctl(0 run "${WORK}/hello.upkg" ${common} --save-log "${WORK}/hello.log")
+expect_contains("${CTL_OUT}" "Installing Hello App 1.0.0" "run output")
+foreach(f bin/hello share/README.txt share/hello.ini share/install-info.json)
+  if(NOT EXISTS "${WORK}/sb/inst/${f}")
+    message(FATAL_ERROR "missing installed file ${f}")
+  endif()
+endforeach()
+if(EXISTS "${WORK}/sb/inst/data")
+  message(FATAL_ERROR "the optional section was installed by default")
+endif()
+file(READ "${WORK}/sb/inst/share/hello.ini" ini)
+expect_contains("${ini}" "installed_by=Hello App 1.0.0" "ini edit")
+
+ctl(0 uninstall "${WORK}/hello.upkg" ${common} --log "${WORK}/hello.log")
+file(GLOB_RECURSE leftovers LIST_DIRECTORIES false "${WORK}/sb/*")
+if(leftovers)
+  message(FATAL_ERROR "files left after uninstall: ${leftovers}")
+endif()
+if(EXISTS "${WORK}/sb/inst")
+  message(FATAL_ERROR "install directory left after uninstall")
+endif()
+
+# optional section on request, upgrade mode
+ctl(0 run "${WORK}/hello.upkg" ${common} --sections SEC_DATA --mode upgrade --prev 0.9.0)
+expect_contains("${CTL_OUT}" "Upgrading Hello App from 0.9.0" "upgrade output")
+if(NOT EXISTS "${WORK}/sb/inst/data/sample.txt")
+  message(FATAL_ERROR "requested section was not installed")
+endif()
+
+# error paths: exit code 1 with diagnostics, usage errors exit 2
+file(WRITE "${WORK}/bad.uds" "Name \"x\"\nVersion \"nope\"\n")
+ctl(1 lint "${WORK}/bad.uds")
+expect_contains("${CTL_ERR}" "bad.uds:2" "diagnostic location")
+ctl(2 package "${script}")
+ctl(2 bogus-command)
+
+# lint --json: machine-readable diagnostics (the VS Code extension reads these)
+ctl(0 lint --json "${script}")
+expect_contains("${CTL_OUT}" "[]" "lint --json clean")
+ctl(1 lint --json "${WORK}/bad.uds")
+expect_contains("${CTL_OUT}" "\"severity\":\"error\"" "lint --json error")
+expect_contains("${CTL_OUT}" "\"line\":2" "lint --json line")
+
+# run --trace: every instruction with its result; the Activation key never appears
+file(WRITE "${WORK}/trace.uds" "Product \"tr\"\nName \"Tr\"\nVersion 1.0.0\nInstallDir \"$LOCALAPPDATA/Tr\"\nVar KEY\nVar MODE\n"
+  "Page custom \"lic\" \"License\"\n  Field text KEY \"Key\"\nPageEnd\n"
+  "Activation \"https://licensing.example.com/v1/activate\" /page lic /key KEY\n"
+  "Section \"Main\"\n  StrCpy $MODE \"fast\"\n  \${If} $MODE == \"fast\"\n    FileWrite \"$INSTDIR/k.txt\" \"key=$KEY\"\n  \${EndIf}\n"
+  "  Rename \"$INSTDIR/missing.txt\" \"$INSTDIR/other.txt\"\nSectionEnd\n")
+ctl(1 run "${WORK}/trace.uds" --sandbox "${WORK}/sbt" --set KEY=SECRET-1234-ABCD --trace --break-on-fail --trace-json "${WORK}/trace.jsonl")
+expect_contains("${CTL_OUT}" "trace.uds:12  StrCpy \"MODE\" \"fast\" → ok" "trace op line")
+expect_contains("${CTL_OUT}" "$MODE = \"fast\"" "trace variable change")
+expect_contains("${CTL_OUT}" "If → true" "trace condition")
+expect_contains("${CTL_OUT}" "(journal +1)" "trace journal rows")
+expect_contains("${CTL_OUT}" "→ FAILED" "trace failure")
+expect_contains("${CTL_OUT}" "--- stopped at trace.uds:16" "break-on-fail")
+file(READ "${WORK}/trace.jsonl" tj)
+expect_contains("${tj}" "\"kind\":\"if\"" "trace json")
+foreach(text IN ITEMS "${CTL_OUT}" "${CTL_ERR}" "${tj}")
+  string(FIND "${text}" "SECRET-1234-ABCD" leak)
+  if(NOT leak EQUAL -1)
+    message(FATAL_ERROR "the license key appears in the trace:\n${text}")
+  endif()
+endforeach()
+
+# the VS Code grammar in the repository is the one the op table generates
+if(GRAMMAR)
+  ctl(0 grammar --vscode -o "${WORK}/uds.tmLanguage.json")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${WORK}/uds.tmLanguage.json" "${GRAMMAR}" RESULT_VARIABLE same)
+  if(NOT same EQUAL 0)
+    message(FATAL_ERROR "tools/vscode-uds/syntaxes/uds.tmLanguage.json is out of date; run: updraftctl grammar --vscode -o ${GRAMMAR}")
+  endif()
+endif()
+message(STATUS "updraftctl smoke test passed")

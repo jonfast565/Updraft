@@ -1,0 +1,563 @@
+// Fleet reports: agents report each job to updraft-fleet-server (queued while it is unreachable), admins read the
+// summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
+#include "AgentFixture.h"
+#include "FleetServer.h"
+#include "updraft/fleet/CommandSigner.h"
+
+#include <QCryptographicHash>
+#include <QDeadlineTimer>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QProcess>
+
+using namespace updraft;
+using namespace updraft::agent;
+using namespace agenttest;
+
+namespace {
+
+const QByteArray kGoodReport = R"({"machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","product":"acme-app","from":"","version":"1.0.0","channel":"stable","kind":"install","automatic":true,"outcome":"succeeded","rollback":false,"ts":"2026-12-17T10:00:00Z"})";
+const QByteArray kBadMachine = R"({"machine":"/Users/someone","product":"acme-app","version":"1.0.0","outcome":"succeeded"})";
+const QByteArray kBadOutcome = R"({"machine":"0123456789abcdef","product":"acme-app","version":"1.0.0","outcome":"exploded"})";
+
+struct Http {
+    int status = 0;
+    QJsonObject body;
+};
+
+Http request(const QByteArray &method, const QUrl &url, const QByteArray &token, const QByteArray &body = {})
+{
+    QNetworkAccessManager nam;
+    QNetworkRequest r(url);
+    r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
+    if (!token.isEmpty()) r.setRawHeader("Authorization", "Bearer " + token);
+    QNetworkReply *rep = method == "POST" ? nam.post(r, body) : nam.get(r);
+    QEventLoop loop;
+    QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    loop.exec();
+    rep->deleteLater();
+    return {rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), QJsonDocument::fromJson(rep->readAll()).object()};
+}
+
+FleetServer::Options serverOptions(quint16 port = 0)
+{
+    FleetServer::Options o;
+    o.http.port = port;
+    o.http.maxRequest = 256 * 1024;
+    o.reportToken = "agents";
+    o.adminToken = "admin";
+    o.keepBodies = true;
+    return o;
+}
+
+QJsonObject productSummary(const QJsonObject &s, const QString &name = "acme-app")
+{
+    for (const QJsonValue &v : s.value("products").toArray())
+        if (v.toObject().value("product").toString() == name) return v.toObject();
+    return {};
+}
+
+// runs updraftctl while this process keeps serving (the server lives in-process)
+std::pair<int, QString> ctl(const QStringList &args)
+{
+    QProcess p;
+    p.start(UPDRAFTCTL_EXE, args);
+    if (!p.waitForStarted(5000)) return {-1, {}};
+    QDeadlineTimer limit(60000);
+    while (p.state() != QProcess::NotRunning && !limit.hasExpired()) QTest::qWait(20);
+    return {p.exitCode(), QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError())};
+}
+
+// A command for the fixture's one machine (its hashed id, as the agent computes it)
+QString machineHashOf(const AgentConfig &cfg)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(cfg.publicKey + '|' + cfg.machineId.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
+}
+
+updraft::fleet::Command installCommand(qint64 serial, const QString &version, const QString &machine, const QString &id = {})
+{
+    updraft::fleet::Command c;
+    c.id = id.isEmpty() ? QStringLiteral("cmd-%1").arg(serial) : id;
+    c.serial = serial;
+    c.issued = QDateTime::currentDateTimeUtc().addSecs(-30);
+    c.expires = c.issued.addSecs(3600);
+    c.action = updraft::fleet::CommandAction::Install;
+    c.product = "acme-app";
+    c.version = version;
+    c.overrideWindow = true;
+    c.machines = {machine};
+    return c;
+}
+
+} // namespace
+
+class TstFleet : public QObject {
+    Q_OBJECT
+private slots:
+    void serverChecksTokensAndInput()
+    {
+        FleetServer s(serverOptions());
+        QString err;
+        QVERIFY2(s.start(&err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        const QByteArray batch = "{\"reports\":[" + kGoodReport + "," + kBadMachine + "," + kBadOutcome + "]}";
+        QCOMPARE(request("POST", base.resolved(QUrl("/v1/report")), {}, batch).status, 401);
+        QCOMPARE(request("POST", base.resolved(QUrl("/v1/report")), "wrong", batch).status, 401);
+        QCOMPARE(request("POST", base.resolved(QUrl("/v1/report")), "agents", "not json").status, 400);
+        QByteArray many = "{\"reports\":[";
+        for (int i = 0; i < 101; ++i) many += (i ? "," : "") + kGoodReport;
+        QCOMPARE(request("POST", base.resolved(QUrl("/v1/report")), "agents", many + "]}").status, 413);
+        const Http ok = request("POST", base.resolved(QUrl("/v1/report")), "agents", batch);
+        QCOMPARE(ok.status, 200);
+        QCOMPARE(ok.body.value("accepted").toInt(), 1);   // the malformed ones are skipped
+        QCOMPARE(request("GET", base.resolved(QUrl("/admin/fleet")), "agents").status, 401);   // the report token is not an admin token
+        const Http sum = request("GET", base.resolved(QUrl("/admin/fleet?product=acme-app")), "admin");
+        QCOMPARE(sum.status, 200);
+        QCOMPARE(productSummary(sum.body).value("machines").toInt(), 1);
+    }
+
+    void summaryCountsVersionsFailuresAndQuietMachines()
+    {
+        FleetServer s(serverOptions());
+        QString err;
+        QVERIFY(s.start(&err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        auto rep = [](const char *machine, const char *from, const char *version, const char *outcome, const char *code = "", const char *kind = "update", const char *channel = "stable") {
+            return QStringLiteral(R"({"machine":"%1","product":"acme-app","from":"%2","version":"%3","outcome":"%4","error_code":"%5","kind":"%6","channel":"%7","rollback":%8})")
+                .arg(machine, from, version, outcome, code, kind, channel, QString(QLatin1String(kind) == u"rollback" ? "true" : "false")).toUtf8();
+        };
+        const QList<QByteArray> reports = {
+            rep("aaaaaaaa", "", "1.0.0", "succeeded", "", "install"), rep("bbbbbbbb", "", "1.0.0", "succeeded", "", "install"),
+            rep("cccccccc", "", "1.0.0", "succeeded", "", "install", "beta"),
+            rep("aaaaaaaa", "1.0.0", "2.0.0", "succeeded"), rep("bbbbbbbb", "1.0.0", "2.0.0", "failed", "health"),
+            rep("bbbbbbbb", "2.0.0", "1.0.0", "succeeded", "", "rollback"), rep("cccccccc", "1.0.0", "2.0.0", "succeeded", "", "update", "beta"),
+        };
+        QVERIFY(request("POST", base.resolved(QUrl("/v1/report")), "agents", "{\"reports\":[" + reports.join(',') + "]}").body.value("accepted").toInt() == 7);
+        const QJsonObject p = productSummary(request("GET", base.resolved(QUrl("/admin/fleet?stale_days=7")), "admin").body);
+        QCOMPARE(p.value("machines").toInt(), 3);
+        QCOMPARE(p.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "1.0.0"}, {"machines", 1}}, QJsonObject{{"version", "2.0.0"}, {"machines", 2}}}));
+        QCOMPARE(p.value("failures").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}}}));
+        QCOMPARE(p.value("rollbacks").toInt(), 1);
+        QCOMPARE(p.value("newest").toObject().value("version").toString(), QString("2.0.0"));
+        QCOMPARE(p.value("newest").toObject().value("attempts").toInt(), 3);
+        QCOMPARE(p.value("newest").toObject().value("failed").toInt(), 1);
+        QVERIFY(p.value("stale").toArray().isEmpty());
+        // channel filter, and "not seen for 0 days" lists every machine
+        const QJsonObject beta = productSummary(request("GET", base.resolved(QUrl("/admin/fleet?channel=beta&stale_days=-1")), "admin").body);
+        QCOMPARE(beta.value("machines").toInt(), 1);
+        QCOMPARE(beta.value("stale").toArray().size(), 1);
+    }
+
+    // install, then an update whose health check fails (rolled back automatically): three reports, none of which
+    // carries a path, a user name, a host name or an error message
+    void agentReportsEveryJob()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        FleetServer s(serverOptions());
+        QString why, err;
+        QVERIFY(s.start(&err));
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
+        f.publish("1.0.0", v1);
+        f.publish("2.0.0", v2);
+        AgentConfig cfg = f.config({CMAKE_COMMAND_PATH, "-E", "true"});
+        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.token = "agents";
+        cfg.report.state = false;   // these tests are about job reports
+        {
+            AgentEngine a(cfg);
+            QVERIFY(a.start(&err));
+            f.setPolicy(1, "1.0.0");
+            QVERIFY(runUntilIdle(a));
+            QTRY_COMPARE_WITH_TIMEOUT(s.receivedBodies.size(), 1, 10000);
+            QCOMPARE(a.status().value("reportsQueued").toInt(), 0);
+        }
+        cfg.products[0].healthCheck = {CMAKE_COMMAND_PATH, "-E", "false"};
+        AgentEngine b(cfg);
+        QVERIFY(b.start(&err));
+        f.setPolicy(2, "2.0.0");
+        QVERIFY(runUntilIdle(b));
+        QTRY_VERIFY_WITH_TIMEOUT(!b.busy(), 30000);
+        QCOMPARE(f.installed(b.db()), QString("1.0.0"));
+        QTRY_VERIFY_WITH_TIMEOUT(b.db().pendingReportCount() == 0 && !s.receivedBodies.isEmpty(), 10000);
+
+        const QJsonObject p = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
+        QCOMPARE(p.value("machines").toInt(), 1);
+        QCOMPARE(p.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "1.0.0"}, {"machines", 1}}}));
+        QCOMPARE(p.value("failures").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}}}));
+        QCOMPARE(p.value("rollbacks").toInt(), 1);
+
+        const QByteArray all = s.receivedBodies.join('\n');
+        QVERIFY2(!all.contains(f.root.toUtf8()) && !all.contains(QDir::homePath().toUtf8()), all.constData());
+        QVERIFY2(!all.contains(qgetenv("USER")) || qgetenv("USER").isEmpty(), all.constData());
+        QVERIFY2(!all.contains("machine-1"), "the machine id itself is never sent, only a hash");
+        QVERIFY2(!all.contains("health check failed"), "error messages stay on the machine; only the error code is sent");
+    }
+
+    // A snapshot of the machine travels beside the job reports, so the fleet view can say "412 machines have 2.0.0
+    // downloaded, installing Saturday 02:00" before anything has installed.
+    void machineStateReachesTheFleetView()
+    {
+        FleetServer s(serverOptions());
+        QString err, why;
+        QVERIFY(s.start(&err));
+        Fixture f;
+        QVERIFY(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig cfg = f.config();
+        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.token = "agents";
+        cfg.hostGroups = {"lab"};
+        AgentEngine e(cfg);
+        QVERIFY(e.start(&err));
+        QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
+        e.setClock([&] { return now; });
+        QVERIFY(runUntilIdle(e));
+        // 2.0.0 is published for Saturday 03:00
+        f.channelExtra = R"(,"install_at":"2026-12-19T03:00")";
+        f.policyFormat = 2;
+        f.setPolicy(2, "2.0.0", "1.0.0");
+        QVERIFY(runUntilIdle(e));
+        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0, 10000);
+
+        const QJsonObject p = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
+        QCOMPARE(p.value("machines").toInt(), 1);
+        QCOMPARE(p.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "1.0.0"}, {"machines", 1}}}));
+        QCOMPARE(p.value("ready").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"reason", "scheduled"}, {"machines", 1}}}));
+        const QJsonArray sched = p.value("scheduled").toArray();
+        QCOMPARE(sched.size(), 1);
+        QCOMPARE(QDateTime::fromString(sched.at(0).toObject().value("install_at").toString(), Qt::ISODate), QDateTime(QDate(2026, 12, 19), QTime(3, 0)));
+
+        // nothing changed: asking again sends nothing
+        const int bodies = s.receivedBodies.size();
+        QVERIFY(runUntilIdle(e));
+        QTest::qWait(300);
+        QCOMPARE(s.receivedBodies.size(), bodies);
+        // it installs when its time comes: the snapshot follows and the "ready" row goes away
+        now = QDateTime(QDate(2026, 12, 19), QTime(3, 5));
+        e.reevaluate();
+        QTRY_VERIFY_WITH_TIMEOUT(!e.busy() && f.installed(e.db()) == "2.0.0", 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && !s.receivedBodies.isEmpty(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body).contains("ready"), 5000);
+        const QJsonObject after = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
+        QCOMPARE(after.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"machines", 1}}}));
+
+        // what the snapshot carries: no paths, names or the machine id itself
+        const QByteArray all = s.receivedBodies.join('\n');
+        QVERIFY(all.contains("\"type\":\"state\"") && all.contains("\"host_groups\":[\"lab\"]"));
+        QVERIFY2(!all.contains(f.root.toUtf8()) && !all.contains(QDir::homePath().toUtf8()) && !all.contains("machine-1"), all.constData());
+
+        // the CLI prints it
+        const auto r = ctl({"fleet", "status", "--server", QStringLiteral("http://127.0.0.1:%1").arg(s.port()), "--token", "admin"});
+        QVERIFY2(r.first == 0, qPrintable(r.second));
+    }
+
+    void theServerRejectsMalformedSnapshots()
+    {
+        FleetServer s(serverOptions());
+        QString err;
+        QVERIFY(s.start(&err));
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        auto post = [&](const QByteArray &state) { return request("POST", url, "agents", "{\"reports\":[" + state + "]}").body.value("accepted").toInt(); };
+        const QByteArray good = R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","ready":"2.0.0","ready_reason":"scheduled","install_at":"2026-12-19T03:00:00Z"}]})";
+        QCOMPARE(post(good), 1);
+        QCOMPARE(post(R"({"type":"state","machine":"zz","products":[{"product":"a"}]})"), 0);                                                          // bad machine
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[]})"), 0);                                                            // empty
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"2.0.0","ready_reason":"whenever"}]})"), 0);  // bad reason
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"x","ready_reason":"window"}]})"), 0);         // bad version
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","host_groups":["has space"],"products":[{"product":"a"}]})"), 0);                // bad group
+        QCOMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"2.0.0","ready_reason":"window","install_at":"later"}]})"), 0);
+    }
+
+    // Offline: reports wait in the state database, oldest first, at most 100; nothing is queued when reporting is off.
+    void reportsWaitWhileTheServerIsDown()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        QString why, err;
+        quint16 port = 0;
+        {
+            FleetServer probe(serverOptions());
+            QVERIFY(probe.start(&err));
+            port = probe.port();
+        }   // closed again: nothing listens on `port` now
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        f.publish("1.0.0", v1);
+        f.setPolicy(1, "1.0.0");
+        AgentConfig cfg = f.config();
+        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(port));
+        cfg.report.token = "agents";
+        cfg.report.state = false;   // these tests are about job reports
+        AgentEngine e(cfg);
+        QVERIFY(e.start(&err));
+        QVERIFY(runUntilIdle(e));   // install
+        QVERIFY(e.install("acme-app", "1.0.0", &err));   // repair: a second report
+        QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(e.db().pendingReportCount(), 2, 5000);
+        QTest::qWait(200);
+        QCOMPARE(e.status().value("reportsQueued").toInt(), 2);
+
+        FleetServer s(serverOptions(port));
+        QVERIFY2(s.start(&err), qPrintable(err));
+        QVERIFY(runUntilIdle(e));   // the next check sends what waited
+        QTRY_COMPARE_WITH_TIMEOUT(e.db().pendingReportCount(), 0, 10000);
+        QCOMPARE(s.receivedBodies.size(), 1);
+        const QJsonArray sent = QJsonDocument::fromJson(s.receivedBodies.first()).object().value("reports").toArray();
+        QCOMPARE(sent.size(), 2);
+        QVERIFY(sent.at(0).toObject().value("automatic").toBool());    // oldest first: the policy's install ...
+        QVERIFY(!sent.at(1).toObject().value("automatic").toBool());   // ... then the manual one
+
+        // the cap
+        for (int i = 0; i < 105; ++i) QVERIFY(e.db().queueReport(QByteArray("{\"n\":") + QByteArray::number(i) + "}", 100));
+        QCOMPARE(e.db().pendingReportCount(), 100);
+        QCOMPARE(e.db().pendingReports(1).at(0).second, QByteArray("{\"n\":5}"));   // the five oldest were dropped
+    }
+
+    // The console API: telemetry in, machines / detail / history / rules / compliance out; bad input changes nothing.
+    void consoleApiStoresTelemetryAndEvaluatesRules()
+    {
+        FleetServer s(serverOptions());
+        QString err;
+        QVERIFY(s.start(&err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        auto get = [&](const QString &path, const QByteArray &token = "admin") { return request("GET", base.resolved(QUrl(path)), token); };
+        auto send = [&](const QByteArray &method, const QString &path, const QByteArray &body) {
+            QNetworkAccessManager nam;
+            QNetworkRequest r(base.resolved(QUrl(path)));
+            r.setRawHeader("Authorization", "Bearer admin");
+            QNetworkReply *rep = method == "PUT" ? nam.put(r, body) : nam.post(r, body);
+            QEventLoop loop;
+            QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+            loop.exec();
+            rep->deleteLater();
+            return Http{rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), QJsonDocument::fromJson(rep->readAll()).object()};
+        };
+        auto report = [&](const QByteArray &entry) { return request("POST", base.resolved(QUrl("/v1/report")), "agents", "{\"reports\":[" + entry + "]}").body.value("accepted").toInt(); };
+
+        QCOMPARE(get("/admin/machines", "wrong").status, 401);
+        QCOMPARE(get("/admin/rules", "").status, 401);
+        QCOMPARE(get("/admin/machines/zz").status, 404);
+
+        const QByteArray rules = R"({"rules":[
+            {"id":"disk","title":"At least 10 GB free","fact":"disk.free_gb","op":"ge","value":10},
+            {"id":"agent","title":"Agent 1.0 or newer","fact":"agent.version","op":"version_ge","value":"1.0.0"}]})";
+        QCOMPARE(send("PUT", "/admin/rules", rules).status, 200);
+        QCOMPARE(get("/admin/rules").body.value("rules").toArray().size(), 2);
+        // a bad rule set is refused whole: the old rules stay
+        QCOMPARE(send("PUT", "/admin/rules", R"({"rules":[{"id":"x","title":"t","fact":"f","op":"nope"}]})").status, 400);
+        QCOMPARE(send("PUT", "/admin/rules", R"({"rules":[{"id":"d","title":"t","fact":"f","op":"present"},{"id":"d","title":"t","fact":"f","op":"present"}]})").status, 400);
+        QCOMPARE(get("/admin/rules").body.value("rules").toArray().size(), 2);
+
+        const QByteArray good = R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","host_groups":["lab"],"label":"Build Mac","hostname":"build-1","check_interval_minutes":60,"facts":{"disk.free_gb":4.5,"agent.uptime_s":120,"os.version":"macOS 27"}})";
+        QCOMPARE(report(good), 1);
+        QCOMPARE(report(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","facts":{"nested":{"a":1}}})"), 0);   // not a scalar
+        QCOMPARE(report(R"({"type":"telemetry","machine":"zz","facts":{}})"), 0);
+        QCOMPARE(report(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","facts":{"bad key":1}})"), 0);
+        QCOMPARE(report(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","label":"a\nb","facts":{}})"), 0);
+
+        const QJsonArray machines = get("/admin/machines").body.value("machines").toArray();
+        QCOMPARE(machines.size(), 1);
+        const QJsonObject m = machines[0].toObject();
+        QCOMPARE(m.value("label").toString(), QString("Build Mac"));
+        QCOMPARE(m.value("presence").toString(), QString("Online"));
+        QCOMPARE(m.value("compliance").toObject().value("pass").toInt(), 0);    // agent 0.1.0 is not >= 1.0.0, and disk 4.5 < 10
+        QCOMPARE(m.value("compliance").toObject().value("fail").toInt(), 2);
+
+        const QJsonObject detail = get("/admin/machines/0123456789abcdef0123456789abcdef").body;
+        QCOMPARE(detail.value("facts").toObject().value("disk.free_gb").toDouble(), 4.5);
+        QVERIFY(detail.value("findings").toArray().first().toObject().value("evidence").toString().contains("disk.free_gb"));
+        const QJsonArray points = get("/admin/machines/0123456789abcdef0123456789abcdef?history=disk.free_gb").body.value("points").toArray();
+        QCOMPARE(points.size(), 1);
+
+        const QJsonObject comp = get("/admin/compliance").body;
+        QCOMPARE(comp.value("machines").toInt(), 1);
+        QCOMPARE(comp.value("rules").toArray().first().toObject().value("failing").toArray().size(), 1);
+    }
+
+    // Telemetry is opt-in, and the host name and label only go out with identify.
+    void agentSendsTelemetryOnlyWhenOptedIn()
+    {
+        FleetServer s(serverOptions());
+        QString err, why;
+        QVERIFY(s.start(&err));
+        Fixture f;
+        QVERIFY(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig cfg = f.config();
+        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.token = "agents";
+        cfg.report.label = "Front desk";
+        {   // off by default: no telemetry entry
+            AgentEngine e(cfg);
+            QVERIFY(e.start(&err));
+            QVERIFY(runUntilIdle(e));
+            QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && !s.receivedBodies.isEmpty(), 10000);
+            QVERIFY(!s.receivedBodies.join('\n').contains("telemetry"));
+        }
+        s.receivedBodies.clear();
+        cfg.report.telemetry = true;
+        {   // on, anonymous
+            AgentEngine e(cfg);
+            QVERIFY(e.start(&err));
+            QVERIFY(runUntilIdle(e));
+            QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && s.receivedBodies.join('\n').contains("telemetry"), 10000);
+            const QByteArray all = s.receivedBodies.join('\n');
+            QVERIFY2(all.contains("disk.free_gb") && all.contains("agent.version"), all.constData());
+            QVERIFY2(!all.contains("Front desk") && !all.contains("hostname"), all.constData());
+        }
+        s.receivedBodies.clear();
+        cfg.report.identify = true;
+        cfg.stateDir = f.root + "/state2";   // a fresh agent, so the once-per-interval throttle does not hold it back
+        QDir().mkpath(cfg.stateDir);
+        AgentEngine e(cfg);
+        QVERIFY(e.start(&err));
+        QVERIFY(runUntilIdle(e));
+        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && s.receivedBodies.join('\n').contains("hostname"), 10000);
+        QVERIFY(s.receivedBodies.join('\n').contains("Front desk"));
+    }
+
+    // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
+    void signedCommandsReachTheAgentAndOnlyValidOnesRun()
+    {
+        FleetServer s(serverOptions());
+        QString err, why;
+        QVERIFY(s.start(&err));
+        Fixture f;
+        QVERIFY(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
+        f.publish("3.0.0", f.makePackage("3.0.0", {{"app.txt", "three"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig cfg = f.config();
+        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.token = "agents";
+        cfg.report.state = false;
+        cfg.report.commands = true;
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        auto post = [&](const QByteArray &envelope) { return request("POST", base.resolved(QUrl("/admin/commands")), "admin", envelope); };
+        const QString me = machineHashOf(cfg);
+
+        AgentEngine e(cfg);
+        QVERIFY(e.start(&err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QString("1.0.0"));
+
+        // the server takes only well-formed envelopes
+        QCOMPARE(post("not json").status, 400);
+        QCOMPARE(post(R"({"payload":"e30=","signature":"x"})").status, 400);
+
+        // not for this machine, forged (wrong key), expired: the server relays what it can route; the agent refuses all three
+        const auto other = crypto::generateKeyPair();
+        auto expired = installCommand(3, "3.0.0", me);
+        expired.issued = QDateTime::currentDateTimeUtc().addDays(-2);
+        expired.expires = expired.issued.addSecs(60);
+        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(1, "3.0.0", "0000000000000000"), f.keys.secretKey)).status, 200);
+        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(2, "3.0.0", me), other.secretKey)).status, 200);
+        QCOMPARE(post(fleet::CommandSigner::sign(expired, f.keys.secretKey)).status, 400);   // the relay drops an already expired one
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QString("1.0.0"));
+        QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(0));   // none of those counted
+
+        // the genuine one installs, and its result reaches the server
+        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(10, "2.0.0", me), f.keys.secretKey)).status, 200);
+        QVERIFY(runUntilIdle(e));
+        QTRY_COMPARE_WITH_TIMEOUT(f.installed(e.db()), QString("2.0.0"), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
+        QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(10));
+        QJsonObject cmds = request("GET", base.resolved(QUrl("/admin/commands")), "admin").body;
+        QTRY_VERIFY_WITH_TIMEOUT((cmds = request("GET", base.resolved(QUrl("/admin/commands")), "admin").body, [&] {
+            for (const QJsonValue &v : cmds.value("commands").toArray())
+                if (v.toObject().value("id").toString() == "cmd-10") return v.toObject().value("applied").toInt() == 1;
+            return false;
+        }()), 10000);
+
+        // replay: the same serial again, and an older one, are ignored even though they are validly signed
+        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(10, "3.0.0", me, "cmd-replay"), f.keys.secretKey)).status, 400);   // duplicate serial at the relay
+        QCOMPARE(post(fleet::CommandSigner::sign(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(10));   // serial 5 never ran
+        for (const QJsonValue &h : e.history(50)) QVERIFY(h.toObject().value("version").toString() != "3.0.0");
+        // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
+        QCOMPARE(f.installed(e.db()), QString("1.0.0"));
+    }
+
+    void commandsAreIgnoredWhenTheAgentDidNotOptIn()
+    {
+        FleetServer s(serverOptions());
+        QString err, why;
+        QVERIFY(s.start(&err));
+        Fixture f;
+        QVERIFY(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig cfg = f.config();
+        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.token = "agents";
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", fleet::CommandSigner::sign(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        AgentEngine e(cfg);   // report.commands is off
+        QVERIFY(e.start(&err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QString("1.0.0"));
+    }
+
+    void nothingIsQueuedWhenReportingIsOff()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        QString why, err;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        f.publish("1.0.0", v1);
+        f.setPolicy(1, "1.0.0");
+        AgentEngine e(f.config());
+        QVERIFY(e.start(&err));
+        QVERIFY(runUntilIdle(e));
+        QCOMPARE(f.installed(e.db()), QString("1.0.0"));
+        QCOMPARE(e.db().pendingReportCount(), 0);
+        QVERIFY(!e.status().contains("reportsQueued"));
+    }
+
+    void fleetStatusAndRolloutWarning()
+    {
+        FleetServer s(serverOptions());
+        QString err;
+        QVERIFY(s.start(&err));
+        const QString base = QStringLiteral("http://127.0.0.1:%1").arg(s.port());
+        QByteArray batch = "{\"reports\":[";
+        for (int i = 0; i < 10; ++i) {
+            const bool fails = i < 2;
+            batch += (i ? "," : "") + QStringLiteral(R"({"machine":"%1","product":"acme-app","from":"1.0.0","version":"2.0.0","channel":"stable","kind":"update","outcome":"%2","error_code":"%3","rollback":false})")
+                                          .arg(QString::number(0x10000000 + i, 16), fails ? "failed" : "succeeded", fails ? "download" : "").toUtf8();
+        }
+        QCOMPARE(request("POST", QUrl(base + "/v1/report"), "agents", batch + "]}").body.value("accepted").toInt(), 10);
+
+        auto r = ctl({"fleet", "status", "--server", base, "--token", "admin"});
+        QVERIFY2(r.first == 0, qPrintable(r.second));
+        QVERIFY2(r.second.contains("acme-app: 10 machine(s)"), qPrintable(r.second));
+        QVERIFY2(r.second.contains("2.0.0 ×8") && r.second.contains("1.0.0 ×2"), qPrintable(r.second));
+        QVERIFY2(r.second.contains("newest 2.0.0: 10 attempt(s), 2 failed (20%)") && r.second.contains("consider pausing"), qPrintable(r.second));
+        QVERIFY2(r.second.contains("2.0.0 download ×2"), qPrintable(r.second));
+        r = ctl({"fleet", "status", "--server", base, "--token", "nope"});
+        QVERIFY(r.first != 0 && r.second.contains("refused the token"));
+
+        // policy rollout checks the fleet first and warns (it still writes the policy: the publisher decides)
+        Fixture f;
+        QVERIFY(f.init());
+        QVERIFY(writeFile(f.root + "/pub.key", crypto::toBase64(f.keys.secretKey).toUtf8()));
+        const QString policy = f.root + "/channels.json";
+        r = ctl({"policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key", f.root + "/pub.key"});
+        QVERIFY2(r.first == 0, qPrintable(r.second));
+        r = ctl({"policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server", base, "--fleet-token", "admin"});
+        QVERIFY2(r.first == 0, qPrintable(r.second));
+        QVERIFY2(r.second.contains("warning: acme-app newest 2.0.0") && r.second.contains("20%"), qPrintable(r.second));
+        QVERIFY(readAll(policy).contains("\"rollout_pct\": 50") || readAll(policy).contains("\"rollout_pct\":50"));
+    }
+};
+
+QTEST_GUILESS_MAIN(TstFleet)
+#include "tst_fleet.moc"

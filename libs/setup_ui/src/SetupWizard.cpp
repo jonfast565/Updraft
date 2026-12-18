@@ -1,0 +1,862 @@
+#include "updraft/setup_ui/SetupWizard.h"
+
+#include <QCoreApplication>
+#include <QLocale>
+#include <QTranslator>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QRadioButton>
+#include <QDir>
+#include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QMetaObject>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QThread>
+#include <QTimer>
+#include "updraft/core/Progress.h"
+#include "updraft/ui_style/Icons.h"
+#include "updraft/ui_style/Theme.h"
+#include <QAbstractButton>
+#include <QClipboard>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QGuiApplication>
+#include <QToolButton>
+#include <QUrl>
+#include <QEvent>
+#include <QFontDatabase>
+#include <QVBoxLayout>
+#include <QWizardPage>
+
+namespace updraft::setup_ui {
+
+using setup::ActivationClient;
+using setup::ActivationOutcome;
+
+bool installTranslations(const QString &language)
+{
+#ifdef UPDRAFT_HAVE_TRANSLATIONS
+    static QTranslator *current = nullptr;
+    if (current) { QCoreApplication::removeTranslator(current); delete current; current = nullptr; }
+    QString lang = (language.isEmpty() ? QLocale::system().name() : language).toLower().replace(u'-', u'_');
+    for (;;) {
+        auto *t = new QTranslator;
+        if (t->load(QStringLiteral(":/updraft/i18n/setup_ui_%1.qm").arg(lang))) {
+            QCoreApplication::installTranslator(t);
+            current = t;
+            return true;
+        }
+        delete t;
+        const int cut = lang.lastIndexOf(u'_');
+        if (cut < 0) return false;
+        lang.truncate(cut);
+    }
+#else
+    Q_UNUSED(language);
+    return false;
+#endif
+}
+
+using namespace updraft::setup;
+using namespace updraft::uds;
+
+namespace {
+
+using ui_style::Glyph;
+
+// Art for the left side of the first and last pages (ModernStyle shows it there).
+// The publisher's branding from the script (WizardIcon / WizardImage / WizardColor), each falling back to neutral art.
+QColor accentOf(const SetupSession &s)
+{
+    const QColor c(s.program().wizardColor);
+    return c.isValid() ? c : QColor();
+}
+QPixmap payloadImage(const SetupSession &s, const QString &rel)
+{
+    const QString path = s.payloadFile(rel);
+    return path.isEmpty() ? QPixmap() : QPixmap(path);
+}
+
+// Art for the left side of the first and last pages (ModernStyle shows it there): the publisher's WizardImage, or a
+// neutral gradient (in their WizardColor when given). `tone` 1/2 marks success / failure on the finish page.
+QPixmap watermark(const SetupSession &s, int tone)
+{
+    const QSize size(184, 460);
+    const QPixmap custom = payloadImage(s, s.program().wizardImage);
+    if (!custom.isNull()) return ui_style::coverImage(custom, size, tone, 2.0);
+    return ui_style::wizardWatermark(size, tone, 2.0, accentOf(s));
+}
+
+QLabel *mutedLabel(const QString &text = {})
+{
+    auto *l = new QLabel(text);
+    l->setProperty("muted", true);
+    l->setWordWrap(true);
+    return l;
+}
+
+// One activity-log line in a log view: failures and rollbacks in the danger colour, warnings in the warning colour.
+void appendLogLine(QPlainTextEdit *view, const QString &line)
+{
+    using ui_style::Tone;
+    const QString body = line.mid(line.indexOf(u' ') + 1);   // after the timestamp
+    Tone t = Tone::None;
+    if (body.startsWith(u"Error") || body.startsWith(u"Rolled back") || body.startsWith(u"Could not be undone") || body.startsWith(u"Rollback warning")) t = Tone::Danger;
+    else if (body.startsWith(u"Warning") || body.startsWith(u"Cancelled")) t = Tone::Warning;
+    else if (body.startsWith(u"Installation completed") || body.startsWith(u"Removal completed")) t = Tone::Success;
+    if (t == Tone::None) { view->appendPlainText(line); return; }
+    view->appendHtml(QStringLiteral("<span style=\"color:%1\">%2</span>").arg(ui_style::toneColor(t, view->palette()).name(), line.toHtmlEscaped()));
+}
+
+QString humanBytes(qint64 b)
+{
+    if (b < 0) return QStringLiteral("unknown");
+    const char *u[] = {"B", "KiB", "MiB", "GiB", "TiB"};
+    double v = double(b);
+    int i = 0;
+    while (v >= 1024 && i < 4) { v /= 1024; ++i; }
+    return QStringLiteral("%1 %2").arg(v, 0, 'f', i ? 1 : 0).arg(QLatin1String(u[i]));
+}
+
+class WelcomePage : public QWizardPage {
+public:
+    WelcomePage(SetupSession &s, bool uninstall, int mode) : m_s(s), m_uninstall(uninstall)
+    {
+        const bool modify = mode == SetupWizard::Modify, repair = mode == SetupWizard::Repair;
+        setTitle(uninstall ? QObject::tr("Uninstall %1").arg(s.program().name)
+                 : modify  ? QObject::tr("Change %1").arg(s.program().name)
+                 : repair  ? QObject::tr("Repair %1").arg(s.program().name)
+                           : QObject::tr("Welcome to %1 setup").arg(s.program().name));
+        auto *l = new QVBoxLayout(this);
+        setPixmap(QWizard::WatermarkPixmap, watermark(s, 0));
+        auto *t = new QLabel(uninstall ? QObject::tr("This removes %1 from your computer.").arg(s.program().name)
+                             : modify  ? QObject::tr("Add or remove components of %1 %2, installed in %3.").arg(s.program().name, s.program().version, QDir::toNativeSeparators(s.installDir()))
+                             : repair  ? QObject::tr("This installs %1 %2 again in %3, with the components and settings it was installed with, to replace missing or damaged files.")
+                                             .arg(s.program().name, s.program().version, QDir::toNativeSeparators(s.installDir()))
+                                       : QObject::tr("This wizard installs %1 %2.").arg(s.program().name, s.program().version));
+        t->setWordWrap(true);
+        l->setSpacing(10);
+        l->addWidget(t);
+        l->addWidget(mutedLabel(uninstall ? QObject::tr("Close %1 if it is running, then click Next to continue.").arg(s.program().name)
+                                          : QObject::tr("It is recommended that you close other programs before continuing. Click Next to continue.")));
+        // `Requires`: what this computer lacks, before the user answers anything
+        m_requirements = new QLabel;
+        m_requirements->setObjectName(QStringLiteral("requirements"));
+        m_requirements->setWordWrap(true);
+        m_requirements->setTextFormat(Qt::RichText);
+        m_requirements->hide();
+        l->addWidget(m_requirements);
+        l->addStretch(1);
+    }
+
+    void initializePage() override
+    {
+        if (m_uninstall || m_s.program().requirements.isEmpty()) return;
+        m_blocked = false;
+        const QString danger = ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()));
+        QStringList missing, installs;
+        for (const RequirementStatus &st : m_s.requirements()) {
+            if (st.met) continue;
+            if (st.willInstall) installs << st.what.toHtmlEscaped();
+            else { missing << st.message.toHtmlEscaped(); m_blocked = true; }
+        }
+        QString html;
+        if (!missing.isEmpty())
+            html += QStringLiteral("<p style=\"color:%1\"><b>%2</b></p><ul style=\"color:%1\"><li>%3</li></ul>")
+                        .arg(danger, QObject::tr("This computer does not meet the requirements:").toHtmlEscaped(), missing.join(QStringLiteral("</li><li>")));
+        if (!installs.isEmpty())
+            html += QStringLiteral("<p>%1</p>").arg(QObject::tr("Setup will also install: %1.").arg(installs.join(QStringLiteral(", "))).toHtmlEscaped());
+        m_requirements->setText(html);
+        m_requirements->setVisible(!html.isEmpty());
+        emit completeChanged();
+    }
+    bool isComplete() const override { return !m_blocked && QWizardPage::isComplete(); }
+
+private:
+    SetupSession &m_s;
+    bool m_uninstall;
+    bool m_blocked = false;
+    QLabel *m_requirements = nullptr;
+};
+
+class LicensePage : public QWizardPage {
+public:
+    explicit LicensePage(SetupSession &s)
+    {
+        setTitle(QObject::tr("License agreement"));
+        setSubTitle(QObject::tr("Please review the license terms before installing %1.").arg(s.program().name));
+        auto *l = new QVBoxLayout(this);
+        auto *text = new QPlainTextEdit(s.licenseText());
+        text->setObjectName(QStringLiteral("log"));
+        text->setReadOnly(true);
+        l->addWidget(text);
+        auto *accept = new QCheckBox(QObject::tr("I accept the terms of the license"));
+        l->addWidget(accept);
+        registerField(QStringLiteral("licenseAccepted*"), accept);
+    }
+};
+
+// A `Page custom` from the script: one row per Field. Answers go to the session when the user presses Next.
+class ScriptPage : public QWizardPage {
+public:
+    ScriptPage(SetupSession &s, const PageIR &page) : m_s(s), m_page(page)
+    {
+        setTitle(s.text(page.title));
+        auto *form = new QFormLayout(this);
+        m_form = form;
+        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);   // macOS keeps fields at their hint width otherwise
+        for (const FieldIR &f : page.fields) {
+            Row r;
+            r.f = &f;
+            if (f.kind == u"check") {
+                r.check = new QCheckBox(s.text(f.label));
+                r.check->setObjectName("field:" + f.var);
+                r.check->setChecked(validateDefault(f) == u"1");
+                form->addRow(r.check);
+            } else if (f.kind == u"combo") {
+                r.combo = new QComboBox;
+                r.combo->setObjectName("field:" + f.var);
+                r.combo->addItems(f.options);
+                r.combo->setCurrentText(f.def);
+                form->addRow(s.text(f.label), r.combo);
+            } else if (f.kind == u"radio") {
+                auto *box = new QVBoxLayout;
+                r.group = new QButtonGroup(this);
+                for (const QString &o : f.options) {
+                    auto *b = new QRadioButton(o);
+                    b->setObjectName("field:" + f.var + ":" + o);
+                    b->setChecked(o == f.def);
+                    r.group->addButton(b);
+                    box->addWidget(b);
+                }
+                form->addRow(s.text(f.label), box);
+            } else {
+                r.edit = new QLineEdit(f.def);   // a default with $VARS is shown expanded in initializePage()
+                r.edit->setObjectName("field:" + f.var);
+                const int index = int(m_rows.size());
+                QObject::connect(r.edit, &QLineEdit::textEdited, this, [this, index] { m_rows[index].edited = true; });
+                if (f.kind == u"dir") {
+                    auto *row = new QHBoxLayout;
+                    auto *browse = new QPushButton(ui_style::icon(Glyph::Folder), QObject::tr("Browse..."));
+                    row->addWidget(r.edit);
+                    row->addWidget(browse);
+                    QObject::connect(browse, &QPushButton::clicked, this, [e = r.edit, this, index] {
+                        const QString d = QFileDialog::getExistingDirectory(this, QObject::tr("Choose folder"), e->text());
+                        if (!d.isEmpty()) { e->setText(d); m_rows[index].edited = true; }
+                    });
+                    form->addRow(s.text(f.label), row);
+                } else {
+                    form->addRow(s.text(f.label), r.edit);
+                }
+            }
+            r.formRow = form->rowCount() - 1;
+            m_rows << r;
+        }
+        // `/if CHECK`: rows shown only while that checkbox is ticked
+        for (const Row &r : m_rows)
+            if (r.check) QObject::connect(r.check, &QCheckBox::toggled, this, [this] { updateVisibility(); });
+        updateVisibility();
+        m_error = new QLabel;
+        m_error->setWordWrap(true);
+        m_error->setStyleSheet(QStringLiteral("color: %1").arg(ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()))));
+        form->addRow(m_error);
+        if (s.activation().enabled() && s.activation().page.compare(page.id, Qt::CaseInsensitive) == 0) {
+            // the license key is checked with the publisher's server when the user moves on
+            m_activationStatus = mutedLabel();
+            m_activationStatus->setObjectName(QStringLiteral("activation:status"));
+            m_activationStatus->hide();
+            m_retry = new QPushButton(ui_style::icon(Glyph::Refresh), QObject::tr("Retry"));
+            m_retry->setObjectName(QStringLiteral("activation:retry"));
+            m_retry->hide();
+            QObject::connect(m_retry, &QPushButton::clicked, this, [this] { if (wizard()) wizard()->next(); });
+            form->addRow(m_activationStatus);
+            form->addRow(m_retry);
+            m_client = new ActivationClient(this);
+        }
+    }
+
+    bool isComplete() const override { return !m_checking && QWizardPage::isComplete(); }
+
+    // Show defaults like "$INSTDIR/data" as the real path, using the folder chosen so far. Refreshed each time the
+    // page is shown (the folder may have changed), but never over what the user typed or picked.
+    void initializePage() override
+    {
+        for (Row &r : m_rows)
+            if (r.edit && !r.edited && r.f->def.contains(u'$')) r.edit->setText(m_s.expand(r.f->def));
+    }
+
+    bool validatePage() override
+    {
+        QMap<QString, QString> answers;
+        for (const Row &r : m_rows) {
+            if (!applies(r)) { answers.insert(r.f->var, r.f->def); continue; }   // not shown: the script's default
+            QString raw;
+            if (r.check) raw = r.check->isChecked() ? QStringLiteral("1") : QStringLiteral("0");
+            else if (r.combo) raw = r.combo->currentText();
+            else if (r.group) { for (auto *b : r.group->buttons()) if (b->isChecked()) raw = b->text(); }
+            else if (!r.edited && r.f->def.contains(u'$')) raw = r.f->def;   // untouched default: the script's own text, expanded at install time
+            else raw = r.edit->text().trimmed();
+            QString norm, why;
+            if (!validateField(*r.f, raw, &norm, &why)) {
+                m_error->setText(QStringLiteral("%1 %2").arg(m_s.text(r.f->label), why));
+                return false;
+            }
+            answers.insert(r.f->var, norm);
+        }
+        for (auto it = answers.cbegin(); it != answers.cend(); ++it) m_s.setAnswer(it.key(), it.value());
+        QString why;
+        if (!m_s.checkPage(m_page, &why)) { m_error->setText(why); return false; }
+        m_error->clear();
+        if (m_client && m_s.activationPending()) { startActivation(); return false; }   // moves on by itself once approved
+        return true;
+    }
+
+private:
+    void startActivation()
+    {
+        m_checking = true;
+        emit completeChanged();
+        m_retry->hide();
+        m_activationStatus->setText(QObject::tr("Checking your license…"));
+        m_activationStatus->show();
+        auto *w = qobject_cast<SetupWizard *>(wizard());
+        const QString masked = ActivationClient::maskKey(m_s.activationKey());
+        if (w) emit w->detailLine(QStringLiteral("Activation: checking license %1 with %2").arg(masked, QUrl(m_s.activation().url).host()));
+        if (w) w->button(QWizard::BackButton)->setEnabled(false);   // the answer belongs to this page
+        m_client->start(m_s.activationRequest(), [this, w](const ActivationOutcome &o) {
+            m_checking = false;
+            emit completeChanged();
+            if (w) w->button(QWizard::BackButton)->setEnabled(true);
+            QString why;
+            const bool go = m_s.acceptActivation(o, &why);
+            if (w) emit w->detailLine(go ? (o.status == ActivationOutcome::Approved ? QStringLiteral("Activation: approved")
+                                                                                    : QStringLiteral("Activation: server unreachable; continuing without activation"))
+                                         : QStringLiteral("Activation: %1").arg(why));
+            if (go) {
+                m_activationStatus->setText(o.status == ActivationOutcome::Approved
+                                                ? (o.message.isEmpty() ? QObject::tr("License activated.") : o.message)
+                                                : QObject::tr("The activation server could not be reached; setup continues without activation."));
+                if (wizard() && wizard()->currentPage() == this) wizard()->next();
+                return;
+            }
+            m_activationStatus->hide();
+            m_error->setText(why);
+            m_retry->setVisible(o.status == ActivationOutcome::Unreachable);   // a rejected key needs a different key, not a retry
+        });
+    }
+
+public:
+
+private:
+    struct Row {
+        const FieldIR *f = nullptr;
+        QLineEdit *edit = nullptr;
+        QCheckBox *check = nullptr;
+        QComboBox *combo = nullptr;
+        QButtonGroup *group = nullptr;
+        bool edited = false;   // the user typed in it or picked a folder
+        int formRow = -1;
+    };
+    bool applies(const Row &r) const
+    {
+        if (r.f->showIf.isEmpty()) return true;
+        for (const Row &c : m_rows)
+            if (c.check && c.f->var == r.f->showIf) return c.check->isChecked() && applies(c);
+        return true;
+    }
+    void updateVisibility()
+    {
+        for (const Row &r : m_rows)
+            if (r.formRow >= 0) m_form->setRowVisible(r.formRow, applies(r));
+    }
+    static QString validateDefault(const FieldIR &f)
+    {
+        QString n;
+        return validateField(f, f.def, &n, nullptr) ? n : QStringLiteral("0");
+    }
+    SetupSession &m_s;
+    PageIR m_page;
+    QList<Row> m_rows;
+    QFormLayout *m_form = nullptr;
+    QLabel *m_error;
+    ActivationClient *m_client = nullptr;
+    QLabel *m_activationStatus = nullptr;
+    QPushButton *m_retry = nullptr;
+    bool m_checking = false;
+};
+
+class DirectoryPage : public QWizardPage {
+public:
+    explicit DirectoryPage(SetupSession &s) : m_s(s)
+    {
+        setTitle(QObject::tr("Installation folder"));
+        setSubTitle(QObject::tr("Choose the folder to install %1 in.").arg(s.program().name));
+        auto *l = new QVBoxLayout(this);
+        l->setSpacing(10);
+        auto *row = new QHBoxLayout;
+        m_edit = new QLineEdit;
+        auto *browse = new QPushButton(ui_style::icon(Glyph::Folder), QObject::tr("Browse..."));
+        row->addWidget(m_edit);
+        row->addWidget(browse);
+        l->addLayout(row);
+        m_free = mutedLabel();
+        l->addWidget(m_free);
+        l->addStretch(1);
+        registerField(QStringLiteral("installDir*"), m_edit);
+        QObject::connect(browse, &QPushButton::clicked, this, [this] {
+            const QString d = QFileDialog::getExistingDirectory(this, QObject::tr("Choose folder"), m_edit->text());
+            if (!d.isEmpty()) m_edit->setText(d);
+        });
+        QObject::connect(m_edit, &QLineEdit::textChanged, this, [this] { refresh(); });
+    }
+    void initializePage() override { m_edit->setText(m_s.installDir()); refresh(); }
+    bool validatePage() override { m_s.setInstallDir(m_edit->text().trimmed()); return !m_edit->text().trimmed().isEmpty(); }
+
+private:
+    void refresh()
+    {
+        const qint64 need = m_s.listing().payloadBytes, free = m_s.freeBytes(m_edit->text());
+        m_free->setText(QObject::tr("Required: %1 — free: %2").arg(humanBytes(need), humanBytes(free)));
+        // not enough room: say so in the danger colour (the muted style otherwise)
+        m_free->setStyleSheet(free >= 0 && free < need ? QStringLiteral("color: %1").arg(ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()))) : QString());
+    }
+    SetupSession &m_s;
+    QLineEdit *m_edit;
+    QLabel *m_free;
+};
+
+class ComponentsPage : public QWizardPage {
+public:
+    ComponentsPage(SetupSession &s, bool modify) : m_s(s)
+    {
+        setTitle(QObject::tr("Choose components"));
+        setSubTitle(modify ? QObject::tr("Check what %1 should have; unchecked components are removed.").arg(s.program().name)
+                           : QObject::tr("Choose which parts of %1 to install.").arg(s.program().name));
+        const QStringList installed = s.installedSections();
+        auto *l = new QVBoxLayout(this);
+        l->setSpacing(10);
+        // real check boxes: they draw in every style and theme (an item view's check marks do not with our style sheet)
+        for (const SectionIR &sec : s.program().sections) {
+            const QString key = sec.id.isEmpty() ? sec.name : sec.id;
+            auto *box = new QCheckBox(s.text(sec.name));
+            box->setObjectName(QStringLiteral("section-") + key);
+            box->setProperty("section", key);
+            const bool on = modify ? (sec.required || installed.contains(key, Qt::CaseInsensitive)) : (sec.required || !sec.optional);
+            box->setChecked(on);
+            if (sec.required) {
+                box->setEnabled(false);
+                box->setToolTip(QObject::tr("Always installed"));
+            } else if (modify && on) {
+                box->setToolTip(QObject::tr("Installed"));
+            }
+            l->addWidget(box);
+            m_boxes << box;
+        }
+        l->addStretch(1);
+    }
+    bool validatePage() override
+    {
+        QStringList ids;
+        for (QCheckBox *b : std::as_const(m_boxes))
+            if (b->isChecked()) ids << b->property("section").toString();
+        m_s.setSections(ids);
+        return true;
+    }
+private:
+    SetupSession &m_s;
+    QList<QCheckBox *> m_boxes;
+};
+
+// Overall bar (steps plus the bytes inside the current step), a bar for the current step when it copies files,
+// what it is doing, and elapsed time / time left (ticking even while one long step runs).
+class InstallPage : public QWizardPage {
+public:
+    InstallPage(SetupWizard *w, int mode, const QString &name) : m_w(w)
+    {
+        const bool uninstall = mode == SetupWizard::Uninstall;
+        setTitle(uninstall ? QObject::tr("Removing") : mode == SetupWizard::Modify ? QObject::tr("Changing") : mode == SetupWizard::Repair ? QObject::tr("Repairing") : QObject::tr("Installing"));
+        setSubTitle(uninstall ? QObject::tr("Please wait while %1 is removed.").arg(name)
+                    : mode == SetupWizard::Modify ? QObject::tr("Please wait while %1 is changed.").arg(name)
+                    : mode == SetupWizard::Repair ? QObject::tr("Please wait while %1 is repaired.").arg(name)
+                                                  : QObject::tr("Please wait while %1 is installed.").arg(name));
+        setCommitPage(true);
+        auto *l = new QVBoxLayout(this);
+        m_status = new QLabel;
+        m_status->setObjectName("progress:status");
+        m_bar = new QProgressBar;
+        m_bar->setObjectName("progress:overall");
+        m_bar->setRange(0, 1000);
+        m_bar->setFormat(QStringLiteral("%p%"));
+        m_time = new QLabel;
+        m_time->setObjectName("progress:time");
+        m_step = new QLabel;
+        m_step->setObjectName("progress:step");
+        m_stepBar = new QProgressBar;
+        m_stepBar->setObjectName("progress:stepBar");
+        m_stepBar->setRange(0, 1000);
+        m_stepBar->setMaximumHeight(12);
+        m_stepBar->setTextVisible(false);
+        m_stepBar->hide();
+        m_log = new QPlainTextEdit;
+        m_log->setObjectName(QStringLiteral("log"));
+        m_log->setReadOnly(true);
+        m_log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        m_bar->setTextVisible(false);   // the percentage is in the time line
+        m_stepBar->setMaximumHeight(4);
+        m_time->setProperty("muted", true);
+        m_step->setProperty("muted", true);
+        QFont strong = m_status->font();
+        strong.setWeight(QFont::DemiBold);
+        m_status->setFont(strong);
+        // status, bars and times on a card; the log below it
+        auto *card = new QFrame;
+        card->setObjectName(QStringLiteral("card"));
+        auto *cl = new QVBoxLayout(card);
+        cl->setContentsMargins(14, 12, 14, 12);
+        cl->setSpacing(8);
+        cl->addWidget(m_status);
+        cl->addWidget(m_bar);
+        cl->addWidget(m_time);
+        cl->addSpacing(4);
+        cl->addWidget(m_step);
+        cl->addWidget(m_stepBar);
+        l->setSpacing(10);
+        l->addWidget(card);
+        l->addWidget(m_log, 1);
+        // log tools (created after the other widgets: tests find the page's first label and bars by name/order)
+        auto *tools = new QHBoxLayout;
+        tools->setSpacing(4);
+        auto *copy = new QToolButton;
+        copy->setObjectName(QStringLiteral("flat"));
+        copy->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        copy->setIcon(ui_style::icon(Glyph::Details));
+        copy->setText(QObject::tr("Copy log"));
+        auto *save = new QToolButton;
+        save->setObjectName(QStringLiteral("flat"));
+        save->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        save->setIcon(ui_style::icon(Glyph::Update));
+        save->setText(QObject::tr("Save log…"));
+        tools->addWidget(copy);
+        tools->addWidget(save);
+        if (!w->logFile().isEmpty()) {
+            auto *open = new QToolButton;
+            open->setObjectName(QStringLiteral("flat"));
+            open->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            open->setIcon(ui_style::icon(Glyph::Folder));
+            open->setText(QObject::tr("Open log folder"));
+            tools->addWidget(open);
+            QObject::connect(open, &QToolButton::clicked, this, [w] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(w->logFile()).absolutePath())); });
+        }
+        tools->addStretch(1);
+        l->addLayout(tools);
+        QObject::connect(copy, &QToolButton::clicked, this, [w] { QGuiApplication::clipboard()->setText(w->logLines().join(u'\n')); });
+        QObject::connect(save, &QToolButton::clicked, this, [w] { w->saveLogInteractive(); });
+        m_tick.setInterval(1000);
+        QObject::connect(&m_tick, &QTimer::timeout, this, [this] { m_time->setText(timeLine()); });
+        // the activity log: every step, DetailPrint lines and the outcome, timestamped (the same lines as --log)
+        QObject::connect(w, &SetupWizard::logLineAdded, this, [this](const QString &line) { appendLogLine(m_log, line); });
+        QObject::connect(w, &SetupWizard::progressChanged, this, [this](int v, int max, const QString &t) {
+            m_p.op(v, max, t);
+            m_stepBar->hide();
+            refresh();
+        });
+        QObject::connect(w, &SetupWizard::stepProgressChanged, this, [this](qint64 done, qint64 total, const QString &item) {
+            m_p.step(done, total, item);
+            m_stepBar->setValue(total > 0 ? int(1000.0 * double(done) / double(total)) : 0);
+            m_stepBar->setVisible(total > 0);
+            refresh();
+        });
+        QObject::connect(w, &SetupWizard::runFinished, this, [this](bool ok) {
+            m_tick.stop();
+            if (ok) { m_clock.update(1.0); m_bar->setValue(1000); }
+            m_time->setText(timeLine());
+            m_done = true;
+            emit completeChanged();
+            m_w->next();   // success or not: the Finish page says what happened (and shows the log's end on failure)
+        });
+    }
+    void initializePage() override
+    {
+        m_done = false;
+        m_p = {};
+        m_clock.restart();
+        m_bar->setValue(0);
+        m_time->setText(timeLine());
+        m_tick.start();
+        m_w->startRun();
+    }
+    bool isComplete() const override { return m_done; }
+private:
+    void refresh()
+    {
+        m_bar->setValue(int(1000 * m_clock.update(m_p.fraction())));
+        m_status->setText(m_p.detail());
+        QString step = QObject::tr("Step %1 of %2").arg(m_p.index() + 1).arg(m_p.count());
+        if (!m_p.item().isEmpty()) step += QStringLiteral(" · ") + m_p.item();
+        if (m_stepBar->isVisible()) step += QStringLiteral(" · %1%").arg(m_stepBar->value() / 10);
+        m_step->setText(step);
+        m_time->setText(timeLine());
+    }
+    // the percentage is spelled out because some styles (macOS) draw no text on bars
+    QString timeLine() const { return QStringLiteral("%1% · %2").arg(int(m_clock.fraction() * 100)).arg(m_clock.timeText()); }
+    SetupWizard *m_w;
+    QProgressBar *m_bar, *m_stepBar;
+    QLabel *m_status, *m_time, *m_step;
+    QPlainTextEdit *m_log;
+    QTimer m_tick;
+    ProgressClock m_clock;
+    uds::OpProgress m_p;
+    bool m_done = false;
+};
+
+class FinishPage : public QWizardPage {
+public:
+    FinishPage(SetupWizard *w, const SetupSession &s) : m_w(w), m_s(s)
+    {
+        setTitle(QObject::tr("Finished"));
+        auto *l = new QVBoxLayout(this);
+        m_text = new QLabel;
+        m_text->setWordWrap(true);
+        l->addWidget(m_text);
+        // on failure: the end of the activity log, and a way to keep it
+        m_tail = new QPlainTextEdit;
+        m_tail->setObjectName(QStringLiteral("log"));
+        m_tail->setReadOnly(true);
+        m_tail->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        m_tail->hide();
+        m_save = new QToolButton;
+        m_save->setObjectName(QStringLiteral("flat"));
+        m_save->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        m_save->setIcon(ui_style::icon(Glyph::Update));
+        m_save->setText(QObject::tr("Save log…"));
+        m_save->hide();
+        QObject::connect(m_save, &QToolButton::clicked, this, [w] { w->saveLogInteractive(); });
+        // Windows only lets the user pick the default app: after `RegisterFileAssoc ... /default`, a way there
+        m_defaultApps = new QPushButton(QObject::tr("Choose default app…"));
+        m_defaultApps->setObjectName(QStringLiteral("defaultApps"));
+        m_defaultApps->hide();
+        QObject::connect(m_defaultApps, &QPushButton::clicked, this, [this] {
+            for (const QString &f : m_w->result().followUps)
+                if (f.startsWith(u"default-apps ") && m_w->openUrl) m_w->openUrl(QUrl(f.section(u' ', 1)));
+        });
+        l->addWidget(m_tail, 1);
+        l->addWidget(m_save, 0, Qt::AlignLeft);
+        l->addWidget(m_defaultApps, 0, Qt::AlignLeft);
+        l->addStretch(1);
+        setFinalPage(true);
+        setPixmap(QWizard::WatermarkPixmap, watermark(s, 0));
+    }
+    void initializePage() override
+    {
+        const RunResult &r = m_w->result();
+        setPixmap(QWizard::WatermarkPixmap, watermark(m_s, r.ok ? 1 : 2));   // a check, or an alert when it failed or was cancelled
+        QString t = r.ok ? QObject::tr("The operation completed successfully.")
+                         : (r.cancelled ? QObject::tr("The operation was cancelled and changes were rolled back.")
+                                        : QObject::tr("The operation failed: %1\n%2").arg(r.error, r.rolledBack ? QObject::tr("All changes were rolled back.") : QObject::tr("Some changes may remain.")));
+        if (r.rebootRequired) t += QStringLiteral("\n\n") + QObject::tr("Restart your computer to finish removing files that were in use.");
+        if (!r.warnings.isEmpty()) t += QStringLiteral("\n\n") + r.warnings.join(u'\n');
+        m_tail->clear();
+        if (!r.ok) {
+            const QStringList lines = m_w->logLines();
+            for (const QString &line : lines.mid(std::max<qsizetype>(0, lines.size() - 20))) appendLogLine(m_tail, line);
+        }
+        m_tail->setVisible(!r.ok);
+        m_save->setVisible(!r.ok);
+        bool offer = false;
+        for (const QString &f : r.followUps) offer |= f.startsWith(u"default-apps ");
+        m_defaultApps->setVisible(r.ok && offer);
+        if (r.ok && offer) t += QStringLiteral("\n\n") + QObject::tr("To open its files with %1 by default, choose it in Settings.").arg(m_s.text(m_s.program().name));
+        m_text->setText(t);
+    }
+private:
+    SetupWizard *m_w;
+    const SetupSession &m_s;
+    QLabel *m_text;
+    QPlainTextEdit *m_tail;
+    QToolButton *m_save;
+    QPushButton *m_defaultApps;
+};
+
+} // namespace
+
+// Runs the interpreter off the GUI thread. Message boxes are marshalled back to the GUI thread.
+class SetupWizard::Worker : public QObject, public Host {
+public:
+    Worker(SetupWizard *w, SetupSession &s, Mode m) : m_w(w), m_s(s), m_mode(m) {}
+    void detail(const QString &line) override { emit m_w->detailLine(line); }
+    void progress(int i, int n, const QString &d) override { emit m_w->progressChanged(i, n, d); if (const QString l = stepLine(i, n, d); !l.isEmpty()) emit m_w->detailLine(l); }
+    void stepProgress(qint64 done, qint64 total, const QString &item) override { emit m_w->stepProgressChanged(done, total, item); }
+    bool cancelled() override { return m_w->cancelRequested(); }
+    QString messageBox(const QString &type, const QString &text, const QString &sd) override
+    {
+        if (m_s.options().silent) return sd;
+        QString answer = sd;
+        QMetaObject::invokeMethod(m_w, [&] {
+            QMessageBox box(m_w);
+            box.setText(text);
+            box.setIcon(type.contains(u"ICON", Qt::CaseInsensitive) ? QMessageBox::Warning : QMessageBox::Question);
+            const auto yes = box.addButton(QMessageBox::Yes), no = box.addButton(QMessageBox::No);
+            box.exec();
+            answer = box.clickedButton() == yes ? QStringLiteral("IDYES") : (box.clickedButton() == no ? QStringLiteral("IDNO") : sd);
+        }, Qt::BlockingQueuedConnection);
+        return answer;
+    }
+    void run()
+    {
+        const RunResult r = m_mode == Uninstall ? m_s.uninstall(this) : m_s.install(this);
+        for (const QString &line : resultLines(r, m_mode == Uninstall)) emit m_w->detailLine(line);
+        QMetaObject::invokeMethod(m_w, [this, r] {
+            m_w->m_result = r;
+            m_w->m_finished = true;
+            emit m_w->runFinished(r.ok);
+        }, Qt::QueuedConnection);
+    }
+private:
+    SetupWizard *m_w;
+    SetupSession &m_s;
+    Mode m_mode;
+};
+
+SetupWizard::SetupWizard(SetupSession &session, Mode mode, QWidget *parent) : QWizard(parent), m_session(session), m_mode(mode)
+{
+    // Qt's own button texts come from qtbase catalogs that are not shipped; own them so they follow the wizard's language.
+    setButtonText(QWizard::NextButton, QCoreApplication::translate("QObject", "Next >"));
+    setButtonText(QWizard::BackButton, QCoreApplication::translate("QObject", "< Back"));
+    setButtonText(QWizard::CancelButton, QCoreApplication::translate("QObject", "Cancel"));
+    setButtonText(QWizard::FinishButton, QCoreApplication::translate("QObject", "Finish"));
+    setWindowTitle(mode == Uninstall ? QCoreApplication::translate("QObject", "%1 Uninstall").arg(session.program().name)
+                                     : QCoreApplication::translate("QObject", "%1 Setup").arg(session.program().name));
+    setWizardStyle(QWizard::ModernStyle);
+    // neutral art: the wizard installs other publishers' software, so it carries no Updraft branding
+    // the publisher's WizardIcon for the window and the header logo, else a package tile (in their colour if given)
+    const QPixmap icon = payloadImage(session, session.program().wizardIcon);
+    if (!icon.isNull()) {
+        setWindowIcon(QIcon(icon));
+        QPixmap logo = icon.scaled(QSize(88, 88), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        logo.setDevicePixelRatio(2.0);
+        setPixmap(QWizard::LogoPixmap, logo);
+    } else {
+        const QColor accent = accentOf(session);
+        QIcon i;
+        for (int px : {16, 32, 64, 128}) i.addPixmap(ui_style::installerMark(px, 1.0, accent));
+        setWindowIcon(i);
+        setPixmap(QWizard::LogoPixmap, ui_style::installerMark(44, 2.0, accent));
+    }
+    resize(720, 500);
+    applyStyle();
+    // Qt hides Cancel (and the default button) for the macOS style when the wizard is created, and switching the style
+    // keeps that: an installer must always be cancellable, also while it runs.
+    setOption(QWizard::NoCancelButton, false);
+    setOption(QWizard::NoDefaultButton, false);
+    setButtonText(QWizard::CommitButton, mode == Uninstall ? QCoreApplication::translate("QObject", "Remove")
+                                         : mode == Modify  ? QCoreApplication::translate("QObject", "Change")
+                                         : mode == Repair  ? QCoreApplication::translate("QObject", "Repair")
+                                                           : QCoreApplication::translate("QObject", "Install"));
+    setOption(QWizard::NoBackButtonOnStartPage);
+    setOption(QWizard::NoCancelButtonOnLastPage);
+    buildPages(mode);
+    // the activity log, timestamped as lines arrive (also what Copy / Save hand out)
+    connect(this, &SetupWizard::detailLine, this, [this](const QString &line) {
+        const QString stamped = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + m_session.redact(line);
+        m_logLines << stamped;
+        emit logLineAdded(stamped);
+    });
+    openUrl = [](const QUrl &u) { QDesktopServices::openUrl(u); };
+    pickSavePath = [this] {
+        return QFileDialog::getSaveFileName(this, QObject::tr("Save log"), QDir::home().filePath(QStringLiteral("%1-setup.log").arg(m_session.program().product)),
+                                            QObject::tr("Log files (*.log *.txt)"));
+    };
+}
+
+QString SetupWizard::logFile() const { return m_session.options().logFile; }
+
+bool SetupWizard::saveLog(const QString &path) const
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return false;
+    f.write((m_logLines.join(u'\n') + u'\n').toUtf8());
+    return f.error() == QFileDevice::NoError;
+}
+
+void SetupWizard::saveLogInteractive()
+{
+    const QString path = pickSavePath ? pickSavePath() : QString();
+    if (!path.isEmpty() && !saveLog(path)) QMessageBox::warning(this, windowTitle(), QObject::tr("Could not write %1.").arg(path));
+}
+
+void SetupWizard::applyStyle()
+{
+    if (m_styling) return;
+    m_styling = true;
+    // the button that moves forward is the accent one (named before the style sheet is set, so it is matched)
+    for (auto which : {QWizard::NextButton, QWizard::CommitButton, QWizard::FinishButton})
+        if (QAbstractButton *b = button(which)) b->setObjectName(QStringLiteral("primary"));
+    setStyleSheet(ui_style::styleSheet(palette(), accentOf(m_session)));
+    m_styling = false;
+}
+
+void SetupWizard::changeEvent(QEvent *e)
+{
+    QWizard::changeEvent(e);
+    if (e->type() == QEvent::PaletteChange || e->type() == QEvent::ApplicationPaletteChange) applyStyle();
+}
+
+SetupWizard::~SetupWizard()
+{
+    m_cancel = true;
+    if (m_thread) { m_thread->quit(); m_thread->wait(); }
+}
+
+void SetupWizard::buildPages(Mode mode)
+{
+    QStringList order;
+    for (const PageIR &p : m_session.program().pages) order << p.type;
+    if (order.isEmpty()) order = mode == Install ? QStringList{"welcome", "directory", "components", "instfiles", "finish"} : QStringList{"welcome", "instfiles", "finish"};
+    if (mode == Uninstall) order.removeAll("license"), order.removeAll("directory"), order.removeAll("components");
+    // Modify: only the component choice (the folder, license and answers were settled when it was installed);
+    // Repair: straight to the run
+    if (mode == Modify) order = {"welcome", "components", "instfiles", "finish"};
+    if (mode == Repair) order = {"welcome", "instfiles", "finish"};
+    if (!order.contains("instfiles")) order << "instfiles";
+    if (!order.contains("finish")) order << "finish";
+    QList<PageIR> customPages;
+    for (const PageIR &p : m_session.program().pages) if (p.type == u"custom") customPages << p;
+    int nextCustom = 0;
+    for (const QString &t : order) {
+        if (t == u"custom") {
+            if (mode == Install && nextCustom < customPages.size()) {
+                auto *sp = new ScriptPage(m_session, customPages[nextCustom++]);
+                addPage(sp);
+            }
+            continue;
+        }
+        if (t == u"welcome") addPage(new WelcomePage(m_session, mode == Uninstall, mode));
+        else if (t == u"license") addPage(new LicensePage(m_session));
+        else if (t == u"directory") addPage(new DirectoryPage(m_session));
+        else if (t == u"components") addPage(new ComponentsPage(m_session, mode == Modify));
+        else if (t == u"instfiles") m_installPage = addPage(new InstallPage(this, mode, m_session.program().name));
+        else if (t == u"finish") addPage(new FinishPage(this, m_session));
+    }
+    connect(this, &QWizard::rejected, this, [this] { m_cancel = true; });
+}
+
+void SetupWizard::startRun()
+{
+    if (m_thread) return;
+    m_cancel = false;
+    m_thread = new QThread(this);
+    auto *w = new Worker(this, m_session, m_mode);
+    w->moveToThread(m_thread);
+    connect(m_thread, &QThread::started, w, &Worker::run);
+    connect(m_thread, &QThread::finished, w, &QObject::deleteLater);
+    m_thread->start();
+}
+
+} // namespace updraft::setup_ui

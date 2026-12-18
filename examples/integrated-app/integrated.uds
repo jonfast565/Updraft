@@ -1,0 +1,92 @@
+; Example: a "Desktop integration" page whose answers decide what the installer sets up, on every OS.
+;   Windows: Start Menu folder, desktop shortcut, "Open with" + Default Apps for .acme files
+;   macOS:   a link in Applications, the default app for .acme files (LaunchServices)
+;   Linux:   an application-menu entry, the default app for .acme files (mimeapps.list)
+; Try it:
+;   updraftctl package examples/integrated-app/integrated.uds --payload examples/integrated-app/payload -o /tmp/acme.upkg
+;   updraft-setup --package /tmp/acme.upkg --sandbox /tmp/acme-sb                         (the wizard)
+;   updraft-setup --package /tmp/acme.upkg --sandbox /tmp/acme-sb /S --set DESK=1 --set UPDATES=notify
+;   updraft-setup --package /tmp/acme.upkg --sandbox /tmp/acme-sb /S /PAGE.integrate.DEFAULT=0
+
+!define APP "Acme Notes"
+
+Product "acme-notes"
+Name "${APP}"
+Version "1.0.0"
+InstallDir "$APPDIR\Acme Notes"
+RequestExecutionLevel user
+
+Var MENU
+Var DESK
+Var DEFAULT
+Var ALSONOTE
+Var UPDATES
+Var DATADIR
+
+Page welcome
+Page directory
+Page custom "integrate" "Desktop integration"
+  Field check MENU     "Add ${APP} to the Start Menu / Applications / app menu" "1"
+  Field check DESK     "Create a desktop shortcut" "0"
+  Field check DEFAULT  "Open .acme files with ${APP}" "1"
+  Field check ALSONOTE "Also open .acmenote files" "0" /if DEFAULT
+  Field combo UPDATES  "Updates" "automatic" /options "automatic|notify|off"
+  Field dir   DATADIR  "Notes folder" "$INSTDIR/notes"
+PageEnd
+Page instfiles
+Page finish
+
+Section "${APP}" MAIN /required
+  SetOutPath "$INSTDIR"
+  ${If} ${IsMacOS}
+    File /r "Acme Notes.app"
+  ${Else}
+    File /r "bin"
+  ${EndIf}
+  CreateDirectory "$DATADIR"
+
+  ; the answers the program itself reads
+  JsonSet "$INSTDIR/config.json" "updates" "$UPDATES"
+  JsonSet "$INSTDIR/config.json" "notesFolder" "$DATADIR"
+
+  ${If} $MENU == 1
+    ${If} ${IsWindows}
+      CreateShortcut "$SMPROGRAMS\${APP}\${APP}.lnk" "$INSTDIR\bin\acme.exe" /desc "Take notes"
+    ${ElseIf} ${IsMacOS}
+      CreateShortcut "$SMPROGRAMS/${APP}.app" "$INSTDIR/Acme Notes.app"
+    ${Else}
+      CreateShortcut "$SMPROGRAMS/${APP}" "$INSTDIR/bin/acme" /desc "Take notes"
+    ${EndIf}
+  ${EndIf}
+
+  ${If} $DESK == 1
+    ${If} ${IsWindows}
+      CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\bin\acme.exe"
+    ${ElseIf} ${IsMacOS}
+      CreateShortcut "$DESKTOP/${APP}.app" "$INSTDIR/Acme Notes.app"
+    ${Else}
+      CreateShortcut "$DESKTOP/${APP}" "$INSTDIR/bin/acme"
+    ${EndIf}
+  ${EndIf}
+
+  ${If} $DEFAULT == 1
+    ${If} ${IsWindows}
+      RegisterFileAssoc ".acme" '"$INSTDIR\bin\acme.exe" "%1"' /desc "Acme note" /icon "$INSTDIR\bin\acme.exe" /default
+    ${ElseIf} ${IsMacOS}
+      RegisterFileAssoc ".acme" "$INSTDIR/Acme Notes.app" /bundleid com.example.acmenotes /default
+    ${Else}
+      RegisterFileAssoc ".acme" "$INSTDIR/bin/acme" /desc "Acme note" /default
+    ${EndIf}
+    ${If} $ALSONOTE == 1
+      ${If} ${IsWindows}
+        RegisterFileAssoc ".acmenote" '"$INSTDIR\bin\acme.exe" "%1"' /desc "Acme note" /default
+      ${ElseIf} ${IsMacOS}
+        RegisterFileAssoc ".acmenote" "$INSTDIR/Acme Notes.app" /bundleid com.example.acmenotes /default
+      ${Else}
+        RegisterFileAssoc ".acmenote" "$INSTDIR/bin/acme" /desc "Acme note" /default
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+
+  AddUninstallEntry "acme-notes" "$NAME" "$VERSION" "Updraft examples" "updraft-setup --uninstall $INSTDIR"
+SectionEnd

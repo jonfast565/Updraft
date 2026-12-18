@@ -1,0 +1,123 @@
+#include "updraft/fleet_ui/MachinesModel.h"
+
+#include <QDateTime>
+#include <QJsonObject>
+
+namespace updraft::fleet_ui {
+
+using ui_style::Tone;
+
+void MachinesModel::setMachines(const QJsonArray &machines)
+{
+    beginResetModel();
+    m_rows = machines;
+    endResetModel();
+}
+
+int MachinesModel::rowOfId(const QString &id) const
+{
+    for (int i = 0; i < m_rows.size(); ++i)
+        if (m_rows[i].toObject().value(u"id").toString() == id) return i;
+    return -1;
+}
+
+QString MachinesModel::displayName(const QJsonObject &m)
+{
+    for (const char *key : {"label", "hostname"})
+        if (const QString v = m.value(QLatin1String(key)).toString(); !v.isEmpty()) return v;
+    return QStringLiteral("Machine %1").arg(m.value(u"id").toString().left(8));
+}
+
+QString MachinesModel::relativeTime(const QDateTime &when, const QDateTime &now)
+{
+    if (!when.isValid()) return QStringLiteral("Never");
+    const qint64 s = when.secsTo(now);
+    if (s < 45) return QStringLiteral("Just now");
+    if (s < 3600) return QStringLiteral("%1 min ago").arg(qMax<qint64>(1, s / 60));
+    if (s < 86400) return QStringLiteral("%1 h ago").arg(s / 3600);
+    return QStringLiteral("%1 d ago").arg(s / 86400);
+}
+
+QString MachinesModel::softwareText(const QJsonObject &m)
+{
+    QStringList parts;
+    for (const QJsonValue &p : m.value(u"products").toArray()) {
+        const QJsonObject o = p.toObject();
+        const QString v = o.value(u"installed").toString();
+        parts << (v.isEmpty() ? o.value(u"product").toString() : QStringLiteral("%1 %2").arg(o.value(u"product").toString(), v));
+    }
+    return parts.isEmpty() ? QStringLiteral("None reported") : parts.join(QStringLiteral(", "));
+}
+
+QString MachinesModel::complianceText(const QJsonObject &m)
+{
+    const QJsonObject c = m.value(u"compliance").toObject();
+    const double rate = c.value(u"rate").toDouble(-1);
+    if (rate < 0) return QStringLiteral("No rules");
+    if (c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() > 0) return QStringLiteral("Unknown");
+    return QStringLiteral("%1%").arg(qRound(rate * 100));
+}
+
+Tone MachinesModel::presenceTone(const QString &p)
+{
+    if (p == u"Online") return Tone::Success;
+    if (p == u"Stale") return Tone::Warning;
+    if (p == u"Offline") return Tone::Danger;
+    return Tone::Neutral;
+}
+
+Tone MachinesModel::complianceTone(const QJsonObject &m)
+{
+    const QJsonObject c = m.value(u"compliance").toObject();
+    if (c.value(u"rate").toDouble(-1) < 0) return Tone::None;
+    if (c.value(u"fail").toInt() > 0) return Tone::Danger;
+    return c.value(u"unknown").toInt() > 0 ? Tone::Warning : Tone::Success;
+}
+
+QVariant MachinesModel::display(const QJsonObject &m, int column) const
+{
+    switch (column) {
+    case Name: return displayName(m);
+    case Status: return m.value(u"presence").toString();
+    case Platform: return m.value(u"platform").toString();
+    case Groups: { QStringList g; for (const QJsonValue &v : m.value(u"host_groups").toArray()) g << v.toString(); return g.join(QStringLiteral(", ")); }
+    case Software: return softwareText(m);
+    case LastSeen: return relativeTime(QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate), QDateTime::currentDateTimeUtc());
+    case Compliance: return complianceText(m);
+    }
+    return {};
+}
+
+QVariant MachinesModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_rows.size()) return {};
+    const QJsonObject m = m_rows[index.row()].toObject();
+    switch (role) {
+    case Qt::DisplayRole: return display(m, index.column());
+    case Qt::ToolTipRole:
+        if (index.column() == LastSeen) return m.value(u"last_seen").toString();
+        if (index.column() == Name) return m.value(u"id").toString();
+        return {};
+    case IdRole: return m.value(u"id").toString();
+    case PresenceRole: return m.value(u"presence").toString();
+    case GroupsRole: return m.value(u"host_groups").toVariant();
+    case SortRole:
+        if (index.column() == LastSeen) return m.value(u"last_seen").toString();
+        if (index.column() == Compliance) return m.value(u"compliance").toObject().value(u"rate").toDouble(-1);
+        return display(m, index.column()).toString().toLower();
+    case ToneRole:
+        if (index.column() == Status) return int(presenceTone(m.value(u"presence").toString()));
+        if (index.column() == Compliance) return int(complianceTone(m));
+        return int(Tone::None);
+    }
+    return {};
+}
+
+QVariant MachinesModel::headerData(int section, Qt::Orientation o, int role) const
+{
+    static const char *names[] = {"Name", "Status", "Platform", "Groups", "Software", "Last seen", "Compliance"};
+    if (o != Qt::Horizontal || role != Qt::DisplayRole || section < 0 || section >= ColumnCount) return {};
+    return QString::fromLatin1(names[section]);
+}
+
+} // namespace updraft::fleet_ui

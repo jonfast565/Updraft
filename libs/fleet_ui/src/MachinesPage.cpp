@@ -1,0 +1,186 @@
+#include "updraft/fleet_ui/MachinesPage.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QDateTime>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QSplitter>
+#include <QVBoxLayout>
+
+namespace updraft::fleet_ui {
+
+MachinesPage::MachinesPage(QWidget *parent)
+    : QWidget(parent), m_search(new QLineEdit), m_status(new QComboBox), m_group(new QComboBox), m_table(new QTableView),
+      m_model(new MachinesModel(this)), m_proxy(new MachineFilterModel(this)),
+      m_empty(new EmptyState(ui_style::Glyph::Computer, QStringLiteral("No machines yet"),
+                             QStringLiteral("Machines show here once an agent with telemetry turned on reports to this server."))),
+      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3))
+{
+    m_search->setPlaceholderText(QStringLiteral("Search machines"));
+    m_search->setClearButtonEnabled(true);
+    m_search->setAccessibleName(QStringLiteral("Search machines"));
+    m_status->setAccessibleName(QStringLiteral("Filter by status"));
+    m_group->setAccessibleName(QStringLiteral("Filter by host group"));
+    m_status->addItems({QStringLiteral("All statuses"), QStringLiteral("Online"), QStringLiteral("Stale"), QStringLiteral("Offline")});
+    m_group->addItem(QStringLiteral("All groups"));
+    m_proxy->setSourceModel(m_model);
+    m_table->setModel(m_proxy);
+    m_table->setSortingEnabled(true);
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->setShowGrid(false);
+    m_table->verticalHeader()->hide();
+    m_table->horizontalHeader()->setStretchLastSection(false);
+    QHeaderView *hh = m_table->horizontalHeader();
+    hh->setSectionResizeMode(QHeaderView::ResizeToContents);
+    hh->setSectionResizeMode(MachinesModel::Name, QHeaderView::Interactive);
+    hh->resizeSection(MachinesModel::Name, 140);
+    hh->setSectionResizeMode(MachinesModel::Software, QHeaderView::Stretch);
+    hh->setMinimumSectionSize(70);
+    m_table->setColumnHidden(MachinesModel::Platform, true);   // shown in the inspector; the table keeps room for names
+    m_table->setWordWrap(false);
+    m_table->setTextElideMode(Qt::ElideRight);
+    m_table->verticalHeader()->setDefaultSectionSize(34);
+    m_table->setItemDelegateForColumn(MachinesModel::Status, new ui_style::StatusBadgeDelegate(this, [](const QModelIndex &i) { return ui_style::Tone(i.data(MachinesModel::ToneRole).toInt()); }));
+    m_table->setItemDelegateForColumn(MachinesModel::Compliance, new ui_style::StatusBadgeDelegate(this, [](const QModelIndex &i) { return ui_style::Tone(i.data(MachinesModel::ToneRole).toInt()); }));
+    m_table->setAccessibleName(QStringLiteral("Machines"));
+    m_table->sortByColumn(MachinesModel::Name, Qt::AscendingOrder);
+
+    auto *filters = new QHBoxLayout;
+    filters->addWidget(m_search, 1);
+    filters->addWidget(m_status);
+    filters->addWidget(m_group);
+    auto *left = new QWidget;
+    auto *ll = new QVBoxLayout(left);
+    ll->setContentsMargins(0, 0, 0, 0);
+    ll->addLayout(filters);
+    auto *tableHost = new QWidget;
+    tableHost->setLayout(m_stack);
+    m_stack->addWidget(m_table);
+    m_stack->addWidget(m_empty);
+    ll->addWidget(tableHost, 1);
+    m_selection->setProperty("muted", true);
+    ll->addWidget(m_selection);
+
+    auto *inspector = new QFrame;
+    inspector->setObjectName(QStringLiteral("card"));
+    auto *il = new QVBoxLayout(inspector);
+    QFont f = m_title->font();
+    f.setBold(true);
+    f.setPointSizeF(f.pointSizeF() * 1.15);
+    m_title->setFont(f);
+    m_title->setText(QStringLiteral("Select a machine"));
+    m_meta->setProperty("muted", true);
+    m_meta->setWordWrap(true);
+    m_findings->setHorizontalHeaderLabels({QStringLiteral("Rule"), QStringLiteral("Result"), QStringLiteral("Evidence")});
+    m_findings->verticalHeader()->hide();
+    m_findings->setShowGrid(false);
+    m_findings->setWordWrap(true);
+    m_findings->setTextElideMode(Qt::ElideNone);
+    m_findings->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_findings->horizontalHeader()->setStretchLastSection(true);
+    m_findings->setAccessibleName(QStringLiteral("Compliance findings"));
+    il->addWidget(m_title);
+    il->addWidget(m_meta);
+    il->addWidget(m_findings, 1);
+    inspector->setMinimumWidth(300);
+
+    auto *split = new QSplitter;
+    split->addWidget(left);
+    split->addWidget(inspector);
+    split->setStretchFactor(0, 3);
+    split->setStretchFactor(1, 2);
+    split->setChildrenCollapsible(false);
+    split->setSizes({760, 340});
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->addWidget(split);
+
+    connect(m_search, &QLineEdit::textChanged, m_proxy, &MachineFilterModel::setText);
+    connect(m_status, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setPresence(i <= 0 ? QString() : m_status->itemText(i)); });
+    connect(m_group, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setGroup(i <= 0 ? QString() : m_group->itemText(i)); });
+    connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { onSelection(); });
+}
+
+QStringList MachinesPage::selectedIds() const
+{
+    QStringList ids;
+    for (const QModelIndex &i : m_table->selectionModel()->selectedRows()) ids << i.data(MachinesModel::IdRole).toString();
+    return ids;
+}
+
+void MachinesPage::setMachines(const QJsonArray &machines)
+{
+    const QStringList keep = selectedIds();
+    m_model->setMachines(machines);
+    rebuildGroups();
+    showEmptyOrTable();
+    for (const QString &id : keep) selectMachine(id);
+}
+
+void MachinesPage::showEmptyOrTable()
+{
+    m_stack->setCurrentWidget(m_model->rowCount() == 0 ? static_cast<QWidget *>(m_empty) : m_table);
+}
+
+void MachinesPage::rebuildGroups()
+{
+    const QString current = m_group->currentIndex() > 0 ? m_group->currentText() : QString();
+    QSet<QString> groups;
+    for (int r = 0; r < m_model->rowCount(); ++r)
+        for (const QJsonValue &g : m_model->machineAt(r).value(u"host_groups").toArray()) groups.insert(g.toString());
+    QStringList sorted(groups.begin(), groups.end());
+    sorted.sort();
+    QSignalBlocker block(m_group);
+    m_group->clear();
+    m_group->addItem(QStringLiteral("All groups"));
+    m_group->addItems(sorted);
+    const int idx = m_group->findText(current);
+    m_group->setCurrentIndex(idx < 0 ? 0 : idx);
+    m_proxy->setGroup(idx < 0 ? QString() : current);
+}
+
+void MachinesPage::selectMachine(const QString &id)
+{
+    const int row = m_model->rowOfId(id);
+    if (row < 0) return;
+    const QModelIndex idx = m_proxy->mapFromSource(m_model->index(row, 0));
+    if (!idx.isValid()) return;
+    m_table->selectionModel()->select(idx, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    m_table->scrollTo(idx);
+}
+
+void MachinesPage::onSelection()
+{
+    const QStringList ids = selectedIds();
+    m_selection->setText(ids.size() > 1 ? QStringLiteral("%1 machines selected").arg(ids.size()) : QString());
+    emit selectionChanged(ids);
+    if (ids.size() != 1) return;
+    m_current = ids.first();
+    const int row = m_model->rowOfId(m_current);
+    m_title->setText(MachinesModel::displayName(m_model->machineAt(row)));
+    emit detailRequested(m_current);
+}
+
+void MachinesPage::showDetail(const QJsonObject &d)
+{
+    if (d.value(u"id").toString() != m_current) return;
+    m_title->setText(MachinesModel::displayName(d));
+    QStringList meta{d.value(u"presence").toString(), d.value(u"platform").toString(), QStringLiteral("agent %1").arg(d.value(u"agent").toString()),
+                     MachinesModel::softwareText(d)};
+    meta.removeAll(QString());
+    m_meta->setText(meta.join(QStringLiteral(" · ")));
+    const QJsonArray findings = d.value(u"findings").toArray();
+    m_findings->setRowCount(int(findings.size()));
+    for (int i = 0; i < findings.size(); ++i) {
+        const QJsonObject f = findings[i].toObject();
+        for (int c = 0; c < 3; ++c)
+            m_findings->setItem(i, c, new QTableWidgetItem(f.value(QLatin1String(c == 0 ? "rule" : c == 1 ? "verdict" : "evidence")).toString()));
+    }
+    m_findings->resizeColumnToContents(0);
+    m_findings->resizeColumnToContents(1);
+    m_findings->resizeRowsToContents();
+}
+
+} // namespace updraft::fleet_ui

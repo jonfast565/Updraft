@@ -1,0 +1,27 @@
+golden/errors.uds:7:1: error: unknown preprocessor directive '!bogus'
+golden/errors.uds:2:9: error: '1.0' is not a valid semantic version
+golden/errors.uds:3:9: error: invalid product id 'bad id!'
+golden/errors.uds:4:23: error: RequestExecutionLevel must be 'admin' or 'user'
+golden/errors.uds:5:6: error: unknown page type 'bogus'
+golden/errors.uds:6:1: error: command 'Delete' must be inside a Section or Function
+golden/errors.uds:8:1: error: ${Undefined} outside Section/Function
+golden/errors.uds:9:10: error: unknown callback '.onBogus'
+golden/errors.uds:13:8: error: undefined function 'missing'
+golden/errors.uds:14:10: error: undefined variable $UNDEFINED
+golden/errors.uds:15:15: error: undefined variable $NOPE
+golden/errors.uds:16:15: error: invalid escape '$\q'
+golden/errors.uds:17:3: error: MessageBox requires /SD <default> (unattended installs cannot answer it)
+golden/errors.uds:18:3: error: invalid MessageBox type 'MB_BOGUS'
+golden/errors.uds:19:3: error: Delete expects 1 argument(s), got 0
+golden/errors.uds:20:3: error: Delete expects 1 argument(s), got 2
+golden/errors.uds:21:3: error: unknown command 'Unknowncmd'
+golden/errors.uds:22:9: error: expected a condition: value OP value, ${Predicate} [arg], or ! / && / || combinations
+golden/errors.uds:24:3: error: undefined constant ${Foo}
+golden/errors.uds:25:8: error: File sources must be literal paths (resolved at compile time)
+golden/errors.uds:26:10: error: $PREV_VERSION is read-only
+golden/errors.uds:28:1: error: label 'dup' defined twice
+golden/errors.uds:30:3: error: unterminated string starting at column 13
+golden/errors.uds:31:1: error: unclosed ${While} (opened at line 29)
+golden/errors.uds:12:8: error: undefined label 'nowhere'
+golden/errors.uds:34:1: error: duplicate section id 'X'
+golden/errors.uds:34:1: error: Section without SectionEnd

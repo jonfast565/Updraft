@@ -1,0 +1,485 @@
+# Updraft
+
+Cross-platform (Windows / macOS / Linux) software updater built on Qt 6 / C++20.
+GitHub Releases, or any static HTTPS host or folder, is the distribution source; a signed `channels.json`
+is the control plane for pushing, staging and recalling versions.
+
+## Apps
+
+| App | What it is |
+|---|---|
+| `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
+| `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
+| `updraft-fleet-server` | collects agent reports and relays signed commands (an untrusted relay: it cannot forge a command) |
+| `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
+
+## Build and test
+
+Qt 6.5+ and CMake with Ninja; presets live in `CMakePresets.json` (`mac-debug` expects Qt under `~/Qt/6.11.0/macos`).
+
+```
+cmake --preset mac-debug
+cmake --build --preset mac-debug
+ctest --preset mac-debug -E native
+```
+
+GUI tests run offscreen; `UPDRAFT_SCREENSHOTS=<dir>` saves the windows they drive as PNGs.
+
+## Status
+
+M0–M7 plus agent self-update, custom wizard pages, locked-file handling, delta updates, firewall/scheduled-task ops, wizard languages, a static CLI installer stub, code-signing hooks, license activation, prerequisites, Change/Repair, macOS `.app`/`.dmg`/`.pkg`, ask-before-install, static-host update sources and fleet reports are implemented, and all 31 automatic test suites pass **on macOS only** (`ctest -E native`; the 32nd, `tst_native_mac`, is opt-in, see below). The CI workflow (Windows/Linux/macOS) is written but had
+never run before the repository was pushed, so cross-OS exit criteria are open. Everything that needs a real Windows machine is behind
+`-DUPDRAFT_WINDOWS_SUPPORT=ON` and has **never been compiled or run** (see "Not verified" below).
+
+| | |
+|---|---|
+| M0 foundation | semver, platform ids, paths, crypto, SQLite state, manifest/policy models |
+| M1 GitHub + downloads | REST client (ETag, rate limits, redirects without leaking the token), resumable verifying downloader |
+| M2 UDS core | language, compiler, interpreter, journal + undo, `.upkg`, `updraftctl compile/lint/package/run` |
+| M3 platform ops + wizard | registry, shortcuts, services, file associations, Add/Remove Programs, Windows env via the registry; `updraft-setup` (wizard, `/S` silent mode, SFX, uninstaller, elevation) |
+| M4 agent | `updraftd` (poll, verify, resolve, download, install, health check + auto-rollback, crash recovery, package cache), JSON-lines IPC, launchd/systemd unit generation, `--daemonize` |
+| M5 GUI | `updraft` tray/menu-bar app (`QSystemTrayIcon`, window fallback when there is no tray), products / live progress / history, embedded-agent mode |
+| M6 publisher | `updraftctl keygen`, `release create`, `policy promote/rollout/recall/pin/override`, `verify` (policy edits are signed and can be pushed through the contents API) |
+| M7 hardening | maintenance windows, metered-network deferral, bandwidth cap, proxy, durable (fsync) journal backups, mutation-fuzz tests for every parser |
+| Windows installer | `UpdraftSetup-<ver>.exe` built with our own tooling behind `-DUPDRAFT_WINDOWS_INSTALLER=ON` (see below) |
+
+## Layout
+| Path | What |
+|---|---|
+| `libs/core` | semver + ranges, platform id, machine id, paths, Ed25519/SHA-256 (libsodium), rollout buckets |
+| `libs/model` | `manifest.json` and `channels.json` parsing/validation, policy resolution, detached signatures |
+| `libs/state` | SQLite state DB (QtSql) with transactional migrations, WAL; download resume records |
+| `libs/github` | async GitHub REST client: releases (paginated, ETag-cached), small assets, repo files, rate limits |
+| `libs/transfer` | `DownloadManager`: resumable (Range), retrying, SHA-256-verifying, throttled, persisted downloads |
+| `libs/uds_lang` | UDS front-end: lexer, preprocessor, compiler, IR, op metadata (needs only `core`) |
+| `libs/uds_runtime` | UDS back-end: interpreter, journal + undo, op registry, env backends, `SystemContext` sandbox (no database dependency) |
+| `libs/uds_persist` | adapter that stores the journal in `StateDb` and recovers crashed jobs (`runtime` + `state`) |
+| `libs/package` | `.upkg` = zstd-compressed ustar; deterministic writer, hardened streaming reader |
+| `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
+| `libs/ipc` | JSON-lines RPC over `QLocalSocket` (server with broadcast events, async + blocking client) |
+| `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
+| `libs/client` / `libs/ui` | reconnecting GUI-free agent client + view-model helpers / Widgets main window and tray controller |
+| `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
+| `libs/httpserver` | small HTTP/1.1 server on `QTcpServer` (optional TLS, size limits, constant-time bearer check) shared by the activation and fleet servers |
+| `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
+| `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
+| `apps/updraftd` | the daemon; `install-service` / `uninstall-service` write a launchd plist or systemd unit |
+| `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
+| `apps/updraft` | tray / menu-bar app + main window |
+| `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
+| `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
+| `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests) |
+| `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, signed agent commands (Ed25519) |
+| `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
+| `libs/fleet_client` | async client for the fleet server's admin API (https, or http on localhost only; polls, caches, reports connection problems) |
+| `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings |
+| `apps/updraft-fleet` | the fleet console (`--server URL --token T` or saved from the Settings page) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
+| `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
+| `installer/` | `updraft.uds.in`: the installer for Updraft itself |
+| `docs/uds-grammar.md` | language reference and runtime semantics |
+| `examples/hello-app` | sample app + `hello.uds`; exercised end to end by the `smoke_updraftctl` test |
+| `examples/integrated-app` | a "Desktop integration" page (menu entry, desktop shortcut, default app, settings) whose answers drive the install on all three OSes |
+| `tests/native` | opt-in tests against the real OS: shortcuts and associations on Windows, `xdg-mime` on Linux, LaunchServices on macOS (`UPDRAFT_NATIVE_TESTS=1`) |
+| `tests/support` | `FakeGitHub`: plain-HTTP server on `QTcpServer` with fault injection (5xx, dropped/stalled bodies, throttling, rate limit); `StaticHost`: a folder served like a CDN (ETag/304, Range, 503, redirects) |
+| `tests/` | QtTest suites, one per area (`ctest`) |
+| `examples/policy` | sample `channels.json` |
+
+## Architecture rules
+
+Every component is a **shared library** (`updraft_<name>`, alias `Updraft::<name>`) created by `updraft_add_library()` in
+`cmake/UpdraftLibrary.cmake`: hidden symbol visibility, a generated `updraft/<name>/Export.h`, versioned SONAME, install rules.
+Public API is marked `UPDRAFT_<NAME>_EXPORT`; internal headers live in `src/`.
+
+```
+core ← model, state, github, transfer, package, uds_lang
+uds_lang ← uds_runtime          (runtime never links state)
+uds_runtime + state ← uds_persist
+setup ← runtime/lang/package/core;  setup_ui ← setup + Widgets;  ipc ← Network
+agent ← github, transfer, model, state, setup, uds_persist, ipc;  client ← ipc;  ui ← client + Widgets
+publish ← model, package, github
+```
+
+| Principle | Where |
+|---|---|
+| **S**ingle responsibility | lexer / preprocessor / compiler / `Machine` (executes) / `Session` (shared setup + wrap-up) / `Uninstall` are separate units |
+| **O**pen/closed | `OpRegistry` (inject via `RunOptions::ops`), `undo::registerKind`, `registerEnvBackend`, `registerLogReplayer`: M3 adds ops by registering a module plus an `OpSpec` row in `uds_lang`'s op table (the compiler needs the metadata); the engine loop is untouched. Global registries (undo kinds, env backends, log replayers) must be populated at startup, before runs begin: they are not locked. |
+| **L**iskov | every `JournalSink` honours the same contract (`MemoryJournalSink`, `StateJournalSink`), checked by the same crash-sweep tests |
+| **I**nterface segregation | `Host` (UI callbacks), `JournalSink` (storage), `EnvBackend` (OS env) are small and independent |
+| **D**ependency inversion | runtime depends on `JournalSink` and on record types in `core`, not on SQLite; `uds_persist` is the adapter |
+| GoF | Registry/Strategy (ops, env backends, log replayers), Command + Memento (undo actions, backups), Template Method (`runSession`), Observer (`Host`), Facade (`Interpreter`), Factory (`SystemContext::host/sandbox`, `makeEnvBackend`), Adapter (`StateJournalSink`) |
+| DRY | one file-mode mapping (`core/FileModes.h`), one run skeleton for install/uninstall, shared record types (`core/JournalTypes.h`), shared test helpers (`tests/support/TestUtil.h`) |
+
+## Build (macOS, local)
+Requires Qt 6.5+ (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd`.
+```bash
+cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
+```
+CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium (`ci` preset).
+
+## Key rules
+- Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
+- Policy `serial` is monotonic; the state DB refuses older serials and same-serial content changes.
+- Rollout bucket = first 4 bytes of SHA-256(`machine:product:version`) mod 100 — stable across runs and OSes.
+- Redirects are followed manually; the `Authorization` header never leaves the API origin (GitHub asset downloads redirect to object storage).
+- Downloads land in `<dest>.part` and are renamed only after size and SHA-256 match. Auth headers are never persisted; on resume a request factory re-adds them.
+- Resolution precedence: machine pin > host-group pin > platform override > channel (+ staged rollout); recalled versions are never targeted.
+
+## UDS in 30 seconds
+```bash
+updraftctl lint    examples/hello-app/hello.uds
+updraftctl package examples/hello-app/hello.uds --payload examples/hello-app/payload -o /tmp/hello.upkg
+updraftctl run     /tmp/hello.upkg --sandbox /tmp/sb --instdir /tmp/sb/inst --save-log /tmp/hello.log
+updraftctl uninstall /tmp/hello.upkg --log /tmp/hello.log --sandbox /tmp/sb
+```
+Scripts compile per target platform; every op is journaled before it runs, so a failure at *any* op restores the
+sandbox exactly (the test suite fails each op in turn and compares full directory snapshots).
+
+## Running it
+```bash
+# publisher (once): a signing key; the public half goes into every agent's config
+updraftctl keygen --out ~/.updraft/signing
+# per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN)
+updraftctl release create --repo acme/app --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
+# control plane: staged rollout, then recall (edits channels.json, bumps the serial, signs, pushes)
+updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --key ~/.updraft/signing.key --push
+updraftctl policy rollout acme-app 100       --repo acme/policy --key ~/.updraft/signing.key --push
+updraftctl policy recall  acme-app 1.4.2     --repo acme/policy --key ~/.updraft/signing.key --push
+# scheduling and pre-download (policy format 2): download now, install at a time, announce the next version, rings by host group
+updraftctl policy promote acme-app 2.0.0 --rollout 10 --install-at 2026-12-20T02:00 --predownload on … 
+updraftctl policy next acme-app 2.1.0 …          # fetched and held everywhere, not yet anyone's target ("-" removes it)
+updraftctl policy schedule acme-app --group lab --days sat --at 03:00 --duration 90 …   # clear-schedule removes it
+
+# client: agent + tray
+updraftd install-service --config /etc/updraft/agent.json --system   # writes the launchd/systemd unit; prints how to enable it
+updraft                                                                # tray app; or `updraft --embedded-agent --config agent.json`
+updraftctl agent status | products | check | history | jobs | install P V [--wait] | rollback P [V] [--wait]
+updraftctl agent approve P [V] [--tonight | --at "2026-12-20 02:00"] | skip P [V]   # releases held by install_mode "ask"
+
+# without GitHub: publish into a folder, copy it to any static host (or use it as a file:// mirror)
+updraftctl release create --to dir:/srv/updates --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
+updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key ~/.updraft/signing.key
+
+# fleet: what the agents report, and a warning before widening a rollout that is failing
+updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+updraftctl fleet status --server https://fleet.example.com --token ADMIN [--product P] [--channel C] [--stale-days 7] [--json]
+updraftctl policy rollout acme-app 50 … --fleet-server https://fleet.example.com --fleet-token ADMIN [--max-failure-rate 0.05]
+
+# macOS: a signable setup app, a disk image and an Installer package for MDM (needs -DUPDRAFT_MAC_PACKAGING, on by default on macOS)
+updraftctl macapp dist/app.upkg -o Acme.app --sign-cmd "codesign --force --deep --options runtime -s 'Developer ID Application: …' {file}"
+updraftctl dmg Acme.app -o Acme.dmg
+updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Installer: …"
+```
+Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `products[]`
+(`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
+`maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`).
+Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
+
+**Ask before installing.** `"install_mode": "auto" | "ask" | "download-only"` (globally or per product; default `auto`).
+With `ask` the agent downloads and verifies a new release, then holds it: the tray shows "Update ready" and the main
+window a **What's new** card with the release notes (Markdown; only http/https/mailto links open, images are shown as
+their alt text) and **Install now**, **Install tonight** (when there is a maintenance window) and **Skip this version**.
+`download-only` holds it the same way without a notification. Outside the maintenance window a new release is still
+downloaded and held, so it is ready when someone approves it. A policy can force it: a channel's `force_after_hours`
+(0–8760) installs a held release that long after it was first held, approved or not. A skipped version is never
+offered again; a newer one is. The IPC methods `approve` and `skip` change what gets installed, so they need the same
+rights as `install` (root/Administrators or the agent's user), unlike `status`.
+
+**Pre-download and scheduled installs.** Every release is downloaded and verified as soon as it is offered, whatever the
+install mode, and then *held* until it may install. Downloading follows the pause and metered-connection rules and the
+bandwidth cap, never the maintenance window. What holds it, and the order the rules apply in:
+
+1. **The publisher's date** (policy): a channel's `"install_at"` and a host group's `"schedules": {"host-group:lab": {...}}`
+   are a *floor*. Nothing installs before them, whatever else was chosen. `"install_at": "2026-12-20T02:00:00Z"` is one
+   moment everywhere; without an offset (`"2026-12-20T02:00"`) each machine uses its own local time. A schedule is
+   `{"install_at": …}` and/or a weekly slot `{"days": ["sat"], "at": "03:00", "duration_minutes": 120}`; with both, both must hold.
+2. **Approval**, in `ask`/`download-only` mode, unless the channel's `force_after_hours` has run out. That clock starts when the
+   release is this machine's target *and* the publisher's date has passed, so pre-downloading ahead of a rollout cannot
+   force an install the moment the rollout widens.
+3. **The user's time**: `updraftctl agent approve P --at "2026-12-20 02:00"` or **Install at…** on the What's new card
+   (`approve` with an ISO time over IPC). It cannot go earlier than the publisher's date. **Install now** is a manual
+   install: it may cross the publisher's date and logs that it did.
+4. **The admin's slot**: `"install_schedule": {"days": [...], "at": "03:00", "duration_minutes": 120}` (agent-wide or per
+   product) replaces the maintenance window; otherwise the maintenance window, otherwise at once.
+
+A held release shows as **ready** with `reason` (`approval`, `window`, `scheduled`) and `installAt` in `agent products`, as
+"Installs Sat 02:00" in the products table and as a tray notice. A single timer wakes the agent at the earliest due time
+(it is recomputed from the clock each time, so sleeping and clock changes cannot drift it); a machine that was asleep at the
+time installs when it wakes. Before installing, the agent applies the stored policy again: a recall or a new target while
+the package waited wins, and the package is verified again as for any install. Pre-download for machines that are not
+yet *meant* to install: a channel's `"predownload": true` makes machines outside `rollout_pct` fetch the target and hold it
+(it installs the moment the rollout reaches them, with no new download), and `"next": "2.1.0"` fetches a version nobody
+targets yet. Neither shows up as an update to the user. Self-updates and rollbacks are never held.
+A policy that uses these keys is written with `"format": 2`; an agent that knows only format 1 refuses it ("needs a newer
+version of Updraft") instead of ignoring `install_at` and installing at once (agents from before this check cannot do that: see "Not
+verified"). The `format` key is only written when a new key is used.
+
+**Other update sources.** `"source": {"kind": "https", "url": "https://cdn.example.com/updates", "authorization": "Bearer …"}`
+(default `{"kind": "github"}`, which uses `policy_repo` and each product's `repo`). The URL must be `https`, `http` to
+localhost, or `file:` (a mirror folder, for air-gapped machines and tests). Layout:
+`<url>/<policy_path>` (+`.sig`), `<url>/releases/<product>/<tag>/index.json`, the release's assets beside it.
+`index.json` lists the assets (static hosts cannot list folders); everything that matters is still checked against the
+signed manifest, so a tampered `index.json`, package or manifest is refused. Asset names are validated and their URLs
+are always built from `url`; `authorization` is sent as the `Authorization` header only to that origin, never to a
+redirect elsewhere. Only that one header is supported: no S3 SigV4 or pre-signed URLs per asset (serve a public or
+token-gated HTTPS front instead). `updraftctl release create --to dir:PATH` writes the layout (packages and deltas first,
+the manifest last) and prints the next steps.
+
+**Fleet reports.** Off by default. `"report": {"url": "https://fleet.example.com/v1/report", "token": "…"}` makes the agent
+`POST` a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
+a machine id hashed with the publisher's public key (not the machine id itself, and not comparable across publishers),
+platform, agent version, product, from/to version, channel, kind, automatic or not, outcome, rollback flag, time and an
+error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
+IP addresses or error messages. Unless `"report": {"state": false}`, the agent also sends a **snapshot** of the machine
+when it changes (and at least daily): per product what is installed, what is downloaded and waiting (`ready`, `ready_reason`,
+`install_at`), the install mode, and the admin's host-group labels. The server keeps the latest snapshot per machine and
+`fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
+dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
+answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in
+SQLite; `GET /admin/fleet` (admin token) returns per product the machines, machines per current version, failures by
+version and error code, rollbacks, machines not seen for `stale_days`, and the newest version's attempts and failure
+rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that rate is above `--max-failure-rate`
+(default 0.05); they still write the policy.
+**Telemetry and compliance (fleet console).** Also off by default: `"report": {"telemetry": true}` makes the agent send, at most
+once per check interval (and at most hourly), one `telemetry` entry of scalar facts: agent version and uptime, check interval,
+queued reports, free disk space of the state directory (GB) and the OS name and kernel version. `"identify": true` (with
+`"label": "Front desk"`) additionally sends the label and the host name, so people can find the machine; without it the console
+shows the hashed id and host groups only. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
+history (500 points per metric) and serves the console: `GET /admin/machines`, `GET /admin/machines/<id>[?history=<metric>]`,
+`GET|PUT /admin/rules` and `GET /admin/compliance` (admin token). Compliance rules (`libs/fleet`) are admin-edited
+`{id, title, fact, op, value, host_group?}` with `eq ne lt le gt ge version_ge version_lt present absent`; agents report
+facts, never verdicts, and a fact the machine did not report is **Unknown**, never a pass. Machines are Online, Stale (3 check
+intervals without a report) or Offline (10).
+**Signed commands (fast push).** `"report": {"commands": true}` lets the fleet server's reply to each report carry commands
+(`check-now`, `pause`, `resume`, `install <product>@<version>`, `rollback`). The publisher signs them locally
+(`libs/fleet` `CommandSigner`; the server cannot forge one) and posts the envelope to `POST /admin/commands`; agents poll at each
+check, so delivery takes up to one `check_interval_minutes`. An agent verifies the signature with its `public_key`, then expiry,
+a strictly increasing serial and the target (all machines, machine ids or host groups), runs it through the normal engine
+(so health check, rollback and the recall list still apply) and reports `applied`, `refused` or `failed` with a short code.
+`install` is refused while paused or outside the window unless the command sets `override_window`. A fast push does not
+outlive the policy: the next check returns the machine to the policy's target, so make it durable with `policy promote/rollout`.
+`GET /admin/commands` lists commands with applied/refused/failed counts.
+
+**Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
+compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and sign with
+your key file). The same operations exist for scripts:
+
+```
+updraftctl fleet machines   --server URL --token ADMIN [--json]
+updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]   # exit 1 for CI
+updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
+```
+
+`push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed
+command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
+A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
+
+**Self-update.** A product with `"self": true` is the agent's own package. The agent never installs it itself: after the
+download and checks it copies `updraft-swap` into `<state_dir>/swap/` (never run from the directory being replaced), writes a
+plan there, starts the helper and exits. The helper waits for the agent to exit, runs the normal journaled install into the real
+directory but does **not** commit it, restarts the agent (`self_restart_command`, default `launchctl kickstart -k` /
+`systemctl restart updraftd` / `sc start UpdraftAgent`) and waits. The new agent writes a confirmation once it has stayed up for
+`self_confirm_ms` (default 30000); the helper then commits. With no confirmation within `self_swap_timeout_ms` (default 180000)
+the helper stops the agent (`self_stop_command`, Windows only by default), replays the journal back to the old version and
+restarts it; the agent records the bad version and does not retry it until someone asks. Every phase is written (fsync'd)
+before it happens: if the helper dies, the next agent start resumes it, and running `updraft-swap --dir <state_dir>/swap` by
+hand does the same. The generated service units set `KillMode=process` (systemd) and `AbandonProcessGroup` (launchd) so the
+helper survives the agent's exit. `self_max_boots` is gone (the helper owns rollback).
+
+**Delta updates.** `updraftctl delta OLD.upkg NEW.upkg -o X.udelta` makes a zstd patch (the old package is the reference
+prefix, long-distance matching). `updraftctl release create --delta 1.0.0=X.udelta NEW.upkg` uploads it and adds a signed `delta_from` entry.
+The agent uses a delta only when the installed version's package is still cached and the delta is smaller; it rebuilds the package,
+checks the full package's sha256/size from the manifest, and falls back to the full download on any mismatch. Packages over 1 GiB get no delta.
+
+**Progress and timing.** Every place an installation runs shows how far it is and how long it has taken. All of them
+use one tracker (`updraft/core/Progress.h`), so they show the same numbers. It never goes backwards. It only estimates
+the time left once there is some progress and some time to go on, using the average rate over the whole run. Until then
+it uses the median of the product's last five successful jobs, and it drops that guess once a run is slower.
+- **Installer wizard:** an overall bar, a bar for the current step naming the file being copied, and the elapsed time
+  with the time left. A step that copies a whole folder (`File /r`, `CopyFiles /r`) reports bytes as it goes, so the bar
+  does not freeze on large files. A large package shows a "Preparing setup" dialog while it is copied, checked and
+  unpacked.
+- **Main window:**
+  - an overall bar, a bar for the current phase (looking up, downloading, checking space, installing, health check),
+    and a status line;
+  - a progress bar in the product's row;
+  - an **Activity** tab listing every install, update and rollback with its start time, result, duration and how far it
+    got.
+- **Tray:** the icon becomes a progress ring while a job runs. The tooltip and menu show the percentage and time left.
+- **Command line:**
+  - `updraft-setup /S`, `updraftctl run` and `updraftctl uninstall` draw a bar on stderr when it is a terminal.
+  - `updraftctl agent install|rollback … --wait` follows the agent's job with a bar, prints how long it took, and exits 1
+    if the job fails.
+  - `updraftctl agent jobs` lists recent jobs with durations.
+  - Away from a terminal nothing extra is printed. `UPDRAFT_PROGRESS=lines` prints one line per 10% instead (for logs),
+    and `UPDRAFT_PROGRESS=off` turns the bar off.
+- **Agent:** sends at most five progress updates a second, plus every phase change; each update is a database write and
+  an IPC broadcast. History lines read "update to 2.0.0 succeeded in 0:42". The `jobs` IPC method returns the same timing.
+
+**Installer options.** `updraft-setup --silent /PAGE.options.EDITION=pro --set NAME=VALUE --lang de` (`/PAGE.<page id>.<VAR>=value`
+is checked against the script: an unknown page or field is an error, and it may not contradict a `--set` of the same variable). `updraftctl sfx PKG -o setup.exe --sign-cmd "signtool sign /fd SHA256 /a {file}"`
+runs your signer after the package is appended and rejects the result if the embedded package can no longer be read
+or was altered; a signed Windows installer is found through the PE certificate table. CMake: `-DUPDRAFT_SIGN_COMMAND=...` for the Windows installer target,
+`-DUPDRAFT_STATIC_SETUP=OFF` to skip the static stub.
+`--verbose` prints every step of a silent run (as the `--log` file has them). Exit codes: 0 done, 1 failed (rolled back),
+2 cancelled, 3 usage, 4 elevation refused, 5 license activation refused or the server unreachable (see
+[License activation](docs/uds-grammar.md#license-activation)), 6 the computer does not meet the script's `Requires`
+(see [Prerequisites](docs/uds-grammar.md#prerequisites)).
+`updraft-setup --modify DIR` / `--repair DIR` change or repair an installation
+([details](docs/uds-grammar.md#changing-and-repairing-an-installation)); script authors can step through a run with
+`updraftctl run --trace` ([Debugging scripts](docs/uds-grammar.md#debugging-scripts)).
+
+**macOS packaging.** `updraftctl macapp` builds `Name.app`: the `updraft-setup` wizard as its executable, the package in
+`Contents/Resources/`, an `Info.plist` from the script (`MacBundleId`, `Name`, `Version`, `WizardIcon` as the app icon)
+and, with `--deploy-tool macdeployqt`, the Qt frameworks. Unlike the single-file installer it can be signed: `--sign-cmd`
+runs on the finished bundle, and the test checks `codesign --verify --deep --strict` after an ad-hoc signature.
+`updraftctl dmg` wraps the app with an `/Applications` link (`hdiutil`, UDZO). `updraftctl pkg` makes an Installer
+package for MDM (`--agent-config FILE` also drops a fleet enrolment config in `/Library/Application Support/Updraft/agent.json`
+if none exists): `pkgbuild` puts the app in `/Library/Application Support/Updraft/Setup/` and a `postinstall` runs it
+silently (`--set`/`--sections` become its answers), then `productbuild [--sign IDENTITY]`. Notarization is up to you
+(`xcrun notarytool submit … --wait`, then `xcrun stapler staple`); updraftctl never handles Apple credentials.
+
+**Linux packages and one layout on every OS.** `updraftctl deb` and `updraftctl rpm` write native packages without dpkg or
+rpm (`updraftctl deb app.upkg -o acme.deb --stub updraft-setup-linux-x64 [--arch amd64|arm64] [--set N=V] [--sections a,b]
+[--agent-config F] [--maintainer "…"]`; rpm takes `x86_64|aarch64`). `--stub` is a Linux `updraft-setup` build and is required
+because this repository cannot build one on a Mac; its ELF header is checked against `--arch`. The wrap is the same on macOS and
+Linux: the package carries the setup program and the `.upkg` in a fixed place and a post-install step runs it silently,
+so the product lands in `$APPDIR` with its normal `.updraft` record and agent updates, Change/Repair and uninstall behave the
+same whichever installer put it there.
+
+| | setup + package | log |
+|---|---|---|
+| macOS `.pkg` | `/Library/Application Support/Updraft/Setup/<App>.app` | `/Library/Logs/Updraft/<id>-setup.log` |
+| deb / rpm | `/usr/lib/updraft/setup/<product>/{updraft-setup, setup.upkg, agent.json?}` | `/var/log/updraft/<product>-setup.log` |
+
+Removing a deb/rpm runs `updraft-setup --uninstall` (deb `prerm remove`, not on upgrade; rpm `%preun` when `$1 = 0`); the `.pkg`
+has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-config` copies a fleet enrolment file to
+`/etc/updraft/agent.json` (0600) only when none exists. Once the agent updates the product, `dpkg -l` / `rpm -q` / `pkgutil`
+still show the version that was packaged.
+
+## Security
+
+See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md): 17 findings fixed with regression tests, and 10 open, each with a
+recommended fix. Rules that affect operators:
+- The agent's state directory must belong to the agent's user (or root) and must not be writable by anyone else. The
+  agent makes it 0700 (a protected ACL on Windows, untested) and refuses to start otherwise. `updraftd` likewise refuses
+  a config file that other users can write.
+- Over IPC, `status`, `listProducts`, `history` and `checkNow` are open to anyone who can connect. Every other method
+  needs root or Administrators, or the agent's own user. No dedicated "updraft" group exists: the system socket is open
+  only to the daemon's primary group.
+- Manual installs and rollbacks never go to a version the policy recalled, and `rollback` only goes to an older version.
+- **Signed packages.** `updraftctl sign-package FILE.upkg --key K` writes `FILE.upkg.sig`, and `updraftctl sfx` embeds
+  it. Build `updraft-setup` with `-DUPDRAFT_SETUP_PUBLIC_KEY=<contents of the .pub file>`: it then refuses packages
+  that are unsigned, wrongly signed or signed for something else, and accepts no other `--public-key`. Without a
+  built-in key, `--public-key KEY|FILE` turns the check on. With neither, packages are **not** checked, and silent
+  runs say so. Setup always works on a private copy, verified before extraction, and `--sha256 HEX` pins its hash. The
+  agent vouches with the signed manifest's hash instead.
+- **Downgrades are opt-in per release:** `updraftctl release create --allow-downgrade`. Without it, a manual install of
+  an older version, or `rollback V`, is refused. Policy recalls and automatic rollbacks always work.
+  **One exception, undoing a recent update:** going back to the version installed just before is allowed without its
+  `--allow-downgrade` when all of these hold:
+  - the target is the version this machine had immediately before the current one (no chains: after undoing 3 → 2,
+    going on to 1 needs consent again);
+  - the current version finished installing less than `undo_window_hours` ago (agent config, default 72; 0 turns the
+    exception off);
+  - the current version's release was not published with `--no-undo` (for releases that change data one way; if the
+    agent does not know, it refuses);
+  - the target is not recalled by the policy, and the caller is allowed to roll back at all (an administrator or the
+    agent's own user).
+  A refused rollback says which condition failed. An allowed one is logged as "allowed as an undo of a recent update".
+- **The Windows installer runs `updraftd prepare-state`** before installing the service. It moves aside a
+  `ProgramData\Updraft` folder, or files in it, that another user created, restricts the folder, and creates
+  `agent.json` from the sample if there is none. The Windows ACL code is untested.
+- The daemon sets `umask 022` (units: `UMask=0022` / `Umask`), so software it installs is readable by its users.
+
+## Windows installer (behind a flag)
+Two flags, both off by default:
+- `-DUPDRAFT_WINDOWS_SUPPORT=ON` compiles the native Windows backends (real registry, `.lnk` shortcuts, SCM via `sc.exe`, UAC `runas`, `WM_SETTINGCHANGE`). Without it Windows-targeted scripts still run against the sandbox's file-backed registry, and on a real Windows system they fail with a clear message instead of pretending.
+- `-DUPDRAFT_WINDOWS_INSTALLER=ON` (requires the first, Windows only; configure fails fast otherwise) adds the `updraft_windows_installer` target: stage `bin/` with `cmake --install` + `windeployqt`, package `installer/updraft.uds.in` for `windows-x64`, wrap it into `UpdraftSetup-<version>.exe`. It installs to `%ProgramFiles%\Updraft`, adds HKLM keys, a Start Menu shortcut, PATH, an Add/Remove Programs entry and the `UpdraftAgent` service (config at `%ProgramData%\Updraft\agent.json`, never overwritten on upgrade); `/S /D=path` works.
+**Caveat:** the Windows installer target still uses the DLL-based `updraft-setup` wizard stub, so `UpdraftSetup-<ver>.exe` is not self-contained: the Qt and `updraft_*.dll` files must sit beside it (or the stub must be built statically). On a clean machine as a lone file it will not start. The installer *script* is tested on every OS against the sandbox (install, uninstall, failure at every op → full rollback).
+
+## Not verified / not done (be skeptical of these)
+- **Start Menu, file associations and default apps** are tested against the sandbox (registry records, `.lnk`/`.desktop` files,
+  `mimeapps.list`, a LaunchServices stand-in) on this Mac. The native Windows code (`IShellLink`, `SHChangeNotify`, the
+  Default apps page, the `DefaultAssociationsConfiguration` policy) and the Windows and Linux native tests
+  (`tests/native/tst_native_win.cpp`, `tst_native_linux.cpp`) have **never been compiled or run**. The macOS native test
+  (`tst_native_mac`) skips unless `UPDRAFT_NATIVE_TESTS=1`, because it changes this Mac's default app for a made-up
+  `.updrafttest` type (and restores it). Run by hand on macOS 27, it showed that macOS asks the user to confirm each change of
+  default app, so it needs someone at the Mac to click.
+- **License activation** was tested end to end on this Mac against `updraft-activation-server` over plain HTTP on 127.0.0.1.
+  Its `--tls` mode, a real HTTPS deployment, proxies and captive portals have not been tried. The server keeps state in one
+  JSON file and is meant for small deployments and tests, not for heavy load.
+- The activity log's result lines ("Installation completed…", "Rolled back…"), the client's activation messages, the
+  tray and main window (including the What's new card) and the CLI are English only; the server's own messages are
+  whatever the server sends. The wizard has `de/fr/es` catalogs, including its activation and Change/Repair texts and the
+  prerequisite headings; the line describing each unmet requirement is built by the runtime and stays English.
+- **No Windows or Linux build has ever been compiled or run.** `RegistryWin.cpp`, `PlatformWin.cpp`, `runas` elevation, `windeployqt` packaging, the SCM service host (`apps/updraftd/ServiceWin.cpp`) and the `UpdraftWindowsInstaller.cmake` target are untested code. pkexec/osascript elevation and live (non-sandbox) service start/stop are untested too.
+- Real GitHub was never contacted; the publisher/agent are tested against an in-process fake (including its write endpoints, which only approximate GitHub's behaviour).
+- Built and tested on macOS only, but only against sandboxes/fakes where they touch the OS: agent self-update (restart + rollback), custom wizard pages, locked-file / delete-on-reboot, firewall / scheduled-task ops, delta updates, `LangString` and wizard translations, `--sign-cmd`. The real `netsh`/`schtasks`/`ufw`/`launchctl` calls, `MoveFileEx`, and Authenticode/`codesign`/notarization with real certificates have never run. The PE-signed trailer lookup was tested with synthetic PE headers, not a real signed `.exe`.
+- The `de/fr/es` translations were machine-written and need a native-speaker review.
+- **macOS single-file installers cannot be signed or notarized as they are.** Checked here with an ad-hoc signature: `codesign` refuses a Mach-O with a package appended ("main executable failed strict validation"), and `updraftctl sfx --sign-cmd` correctly reports the failure instead of shipping the file. For macOS, ship a `.pkg`/`.dmg` or an app bundle that carries the package in `Resources`. The PE (Windows) path is the one `--sign-cmd` is designed for, and it has only been tested with synthetic PE headers.
+- Packages built with `LangString`, custom pages or wizard branding (`WizardIcon`/`WizardImage`/`WizardColor`) keep script format 1, so an older setup shows them without those parts. Scripts with `Requires` or `Activation` are format 2 and an older setup refuses them (tested by reading a format-3 program). This includes `Activation` packages built before the gate existed: a setup from before it refuses new activation packages. Agent configs and manifests have no version number: an older agent ignores `install_mode`, `source` and `report`.
+- **Prerequisites** are tested against the sandbox's `prereqs.json`. The real detectors (registry for `vcredist-*`,
+  `dotnet --list-runtimes`, free disk space through `QStorageInfo`, `/detect` commands) ran only on this Mac where they
+  apply (disk space, commands); the Windows registry path and a real bundled runtime installer have never run.
+- **Change/Repair** were tested in the sandbox and the wizard on this Mac. Add/Remove Programs' `ModifyPath` and
+  `NoModify` are written by Windows code that has never been compiled. The tray app has no Change/Repair menu yet (only
+  `updraft-setup --modify/--repair` and the Add/Remove entry).
+- **deb and rpm** were run through real tools in Docker on this Mac's arm64 architecture (Debian stable-slim with dpkg, Fedora
+  with rpm 6.1): `dpkg -i`, `dpkg -V`, `dpkg -r`, and `rpm -i`, `rpm -V`, `rpm -U --force`, `rpm -e` all succeed, and
+  `rpmkeys -Kv` reports the header and payload SHA-256 digests OK. That check found three rpm bugs, now fixed: no payload digest
+  (rpm 6 says "no digest"), an `identity` payload that rpm cannot open (it is a gzip stream of stored blocks now), and the
+  payload-size tag that must be the uncompressed size. Still unchecked: x86_64 packages (never emulated), other rpm
+  versions (older RHEL/SUSE rpm 4.x), Ubuntu/older dpkg, rpm and deb **signing** (packages are unsigned; rpm needs
+  `--nosignature`), `apt`/`dnf` installing from a repository, and the install scripts running a *real* `updraft-setup`:
+  the stub was `/bin/true`. No Linux `updraft-setup` has been built. Packages are uncompressed (the `.upkg` inside is
+  compressed already).
+- **Pre-download and schedules** were tested in the engine with an injected clock (floor, host group, admin slot, user time,
+  wake after sleep, recall while held, `predownload`, `next`, newer policy format), in the UI (card, table, screenshot
+  [7-install-at](docs/screenshots/7-install-at.png)) and through the publisher CLI. Not tried: a real sleep/wake cycle, a
+  clock change or time-zone change while a timer is armed (the timer is recomputed from the clock each time it fires, at
+  most six hours ahead), a daylight-saving transition on a real machine, and the
+  tray notice for a scheduled update was not seen in Notification Center. An agent built before this version has no
+  policy format check: it ignores `install_at`, `next`, `predownload` and `schedules` and would install at once, so those
+  must be updated before a policy uses the keys (nothing has shipped yet; this matters for any build already deployed).
+  Agents with this version refuse a policy whose `format` they do not know and keep following the last one they accepted. Fetching ahead
+  adds a download for every machine that is not at the target (`predownload` is off unless the publisher asks).
+  Daylight-saving behaviour was measured under `TZ=Europe/Berlin` (`tst_install_schedule_dst`) and that found a bug, now fixed: a
+  weekly slot whose start falls in the spring gap (02:30 on 2026-03-29) was skipped for a week. What happens now: a
+  local `install_at` in the gap means the first minute after it, an ambiguous one (autumn) means the first occurrence, a
+  weekly slot in the gap opens at 03:00. Other zones were not run, and the engine tests do not change zone.
+- **Fleet snapshots** are new state in the same outbox, capped with the job reports at 100, so a long outage can push old job
+  reports out. The server keeps only the latest snapshot per machine and has no retention limit. There is no fleet console yet:
+  only `fleet status`, the admin endpoint and the signed policy (which can already target host groups) exist.
+- **macOS packaging** was checked on this Mac with an ad-hoc signature: `codesign --verify --deep --strict` (also on the app
+  inside the mounted `.dmg` and inside the expanded `.pkg`), `hdiutil verify` and `pkgutil --expand-full` pass. The app
+  was not opened from the `.dmg` in Finder, and the `.pkg` was **not installed** (it
+  needs an administrator), signing with a Developer ID and notarization have not been tried, and `macdeployqt` output
+  was not checked on a clean Mac.
+- **Ask before installing**: the "Update ready" notification and the What's new card were tested and photographed
+  ([6-whats-new](docs/screenshots/6-whats-new.png)); a real notification in Notification Center was not seen.
+- **Static-host sources** were tested against a local fake host and `file:` mirrors, not against a real CDN or bucket.
+- **Fleet reports** were tested with the fleet server in-process and as its own program on 127.0.0.1 over plain HTTP.
+  `--tls`, a real deployment and many agents at once have not been tried. The server keeps one SQLite file and has no
+  retention limit yet: old reports are never deleted.
+- **Freeing the seat on uninstall** was tested against `updraft-activation-server` on 127.0.0.1.
+- The self-update helper was tested with fake restart/stop commands (`cmake -E true`) and a fake "new agent" in the test process; the default `launchctl`/`systemctl`/`sc` commands and the `KillMode`/`AbandonProcessGroup` behaviour have not been run against a real service manager. If the helper dies **and** the new agent cannot start at all, nothing resumes the swap until `updraft-swap --dir <state_dir>/swap` is run by hand.
+- `updraft-setup-static` links the Updraft libraries statically but still loads QtCore, libzstd and libsodium dynamically unless the Qt kit is static, so it is not yet a lone-file installer. The GUI wizard stub is not static at all. There is no install RPATH yet.
+- Delta packages are limited to 1 GiB.
+- Backups are fsync'd, but directory durability on Windows is best-effort and untested.
+- The GUI was exercised by tests and photographed in real macOS windows ([docs/screenshots](docs/screenshots)). The tray icon's
+  progress ring was checked as an image but never seen in a real menu bar. The real tray/menu-bar look, macOS
+  `LSUIElement` behaviour and Linux StatusNotifier fallbacks need a manual pass.
+- The wizard's `de/fr/es` texts are machine-seeded and need a native-speaker review. Progress texts built outside the
+  wizard ("elapsed", "left", phase names in the main window) show in English.
+- The GUI look (icons, badges, cards, wizard artwork) was checked in real macOS windows in dark mode and offscreen with a
+  light palette. It has not been seen on Windows or Linux desktops, or in macOS light mode in a real window. Only macOS
+  gets a bundle icon (`Updraft.icns`); there is no Windows `.ico`/`.rc` yet, so on Windows the icon is set only at
+  run time (window and taskbar).
+- Wizard pages defined by a script (`Page custom`) have no subtitle, so they show their title on the page itself rather
+  than in the header band that the built-in pages use.
+- The wizard tests run offscreen by default; `QT_QPA_PLATFORM=cocoa` with `UPDRAFT_SCREENSHOTS=<dir>` runs them in real
+  windows and saves the screenshots (that is how `docs/screenshots` was made).
+- The terminal bar was watched in a real macOS terminal (a 480 MB silent install). It redraws with a carriage return and
+  padding (no escape codes) and reads the terminal width, which should work in any console but was not seen on
+  Windows (that code has never been compiled).

@@ -1,0 +1,167 @@
+#pragma once
+#include "updraft/uds_runtime/Export.h"
+#include "updraft/core/JournalTypes.h"
+#include "updraft/uds/Journal.h"
+#include "updraft/uds/Program.h"
+#include "updraft/uds/SystemContext.h"
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+namespace updraft::uds {
+
+// UI/progress callbacks. The default implementation is headless: no output, message boxes answer
+// with their mandatory /SD default, never cancelled. The setup wizard (M3) and the agent (M4)
+// subclass it.
+// One executed instruction, for debugging (`updraftctl run --trace`). Only produced when Host::wantsTrace().
+struct TraceEvent {
+    QString file;            // script file name
+    int line = 0;
+    QString kind;            // "op" | "if" (a condition: ok is its value) | "call" | "abort"
+    QString op;
+    QStringList args;        // expanded (output variables and labels raw)
+    bool ok = true;
+    QString error;
+    bool dryRun = false;
+    int journalRowsBefore = 0, journalRowsAfter = 0;
+    QList<QPair<QString, QString>> changed;   // variables the instruction changed, new values
+    QMap<QString, QString> vars;              // all variables, only on a failing op (for --break-on-fail)
+};
+
+class UPDRAFT_UDS_RUNTIME_EXPORT Host {
+public:
+    virtual ~Host() = default;
+    virtual bool wantsTrace() const { return false; }                                  // costs nothing unless true
+    virtual void trace(const TraceEvent &e) { Q_UNUSED(e); }
+    virtual void detail(const QString &line) { Q_UNUSED(line); }                       // DetailPrint and op notes
+    virtual void progress(int opIndex, int opCount, const QString &detail) { Q_UNUSED(opIndex); Q_UNUSED(opCount); Q_UNUSED(detail); }
+    // Progress inside the current op (the last progress() call), for ops that copy many or large files: `done` of
+    // `total` bytes, now at `item`. At most every 100 ms, plus once at the end of the op.
+    virtual void stepProgress(qint64 done, qint64 total, const QString &item) { Q_UNUSED(done); Q_UNUSED(total); Q_UNUSED(item); }
+    virtual QString messageBox(const QString &type, const QString &text, const QString &sdDefault)
+    {
+        Q_UNUSED(type); Q_UNUSED(text);
+        return sdDefault;
+    }
+    virtual bool cancelled() { return false; }                                          // polled between ops
+};
+
+// Turns a host's progress() and stepProgress() calls into one fraction of the whole run, for any progress bar.
+class OpProgress {
+public:
+    void op(int index, int count, const QString &detail) { m_i = index; m_n = count > 0 ? count : 1; m_sub = 0; m_detail = detail; m_item.clear(); }
+    void step(qint64 done, qint64 total, const QString &item) { m_sub = total > 0 ? double(done) / double(total) : 0; m_item = item; }
+    double fraction() const { const double f = (m_i + m_sub) / m_n; return f < 0 ? 0 : (f > 1 ? 1 : f); }
+    int index() const { return m_i; }
+    int count() const { return m_n; }
+    QString detail() const { return m_detail; }
+    QString item() const { return m_item; }      // the file being copied inside the current step, if any
+private:
+    int m_i = 0, m_n = 1;
+    double m_sub = 0;
+    QString m_detail, m_item;
+};
+
+// Test/diagnostic hooks: prove that every op can be rolled back or recovered.
+struct UPDRAFT_UDS_RUNTIME_EXPORT FaultInjection {
+    int failAtOp = -1;               // op k runs, then reports a failure (normal rollback path)
+    int crashAtOp = -1;              // "power loss" at op k: no rollback, the journal is left behind
+    bool crashBeforeExecute = false; // with crashAtOp: die after the journal row is written, before the op runs
+    QStringList busyPaths;           // simulate files that are locked (running executables): they can be renamed but not overwritten or deleted
+    int crashAtRow = -1;             // die right after journal row k (0-based, counted over the whole run) is written, before its effect
+};
+
+class OpRegistry;
+
+struct UPDRAFT_UDS_RUNTIME_EXPORT RunOptions {
+    // Op implementations to use; null = OpRegistry::shared() (the built-ins). Lets embedders add op modules.
+    const OpRegistry *ops = nullptr;
+    SystemContext system = SystemContext::host();
+    QString payloadDir;                  // extracted package payload (File reads from here)
+    QString instDir;                     // overrides the script's InstallDir
+    QString mode = QStringLiteral("install"); // install | upgrade | downgrade | repair | uninstall
+    QString language;                    // LangString language ("de", "pt-br"); empty = English. Falls back de-AT -> de -> en -> first
+    QString prevVersion;
+    QString exeDir;
+    QString activation;                  // $ACTIVATION: "online" or "offline" after license activation, else ""
+    QMap<QString, QString> presetVars;   // values for declared `Var`s (custom page fields, --set); $VARS are expanded after InstallDir resolves
+    QStringList selectedSections;        // ids or names; used when `selectionGiven`
+    bool selectionGiven = false;
+    QString backupDir;                   // REQUIRED with a durable journalSink (backups must survive a reboot, and recovery
+                                         // must find them again: use Journal::backupDirFor(stateDir, jobId)); default for
+                                         // in-memory runs: <system.temp>/updraft-backup-<random>
+    bool dryRun = false;
+    bool silent = true;                  // ${Silent}
+    bool autoRollback = true;            // on failure, replay the journal
+    bool commitOnSuccess = true;         // false: keep the journal and backups after a successful run, so the caller can still
+                                         // roll the whole install back (updraft-swap commits only once the new agent is healthy)
+    bool allowForeignTarget = false;     // run a script compiled for another OS (tests / dry runs)
+    qint64 maxSteps = 50'000'000;
+    JournalSink *journalSink = nullptr;  // not owned; default: in memory
+    Host *host = nullptr;                // not owned; default: headless
+    FaultInjection fault;
+};
+
+struct UPDRAFT_UDS_RUNTIME_EXPORT RunResult {
+    bool ok = false;
+    bool cancelled = false;
+    bool crashed = false;                // injected crash fired (journal left behind)
+    bool quit = false;                   // script ended with Quit
+    bool rebootRequired = false;         // a locked file could only be replaced/removed after a restart (or RebootRequired ran)
+    QString error;
+    QString errorFile;
+    int errorLine = 0;
+    bool rolledBack = false;
+    RollbackReport rollback;
+    int opsExecuted = 0;
+    int journalRows = 0;                 // rows written (for crash-point sweeps)
+    QList<InstallLogEntry> installLog;   // what the run installed (persist it on success)
+    QStringList warnings;
+    // Steps only the user can finish, offered after a successful run (the wizard shows a button, silent runs log
+    // them): "default-apps <ms-settings URL>" = choose this program as the default in Windows Settings.
+    QStringList followUps;
+};
+
+// One `Requires` line as this machine meets it (Interpreter::checkRequirements).
+struct RequirementStatus {
+    QString kind;            // os | diskspace | runtime | command | check
+    QString what;            // "Windows 10.0.19041 or later", "500 MB free on C:\\...", "vcredist-x64 14.38"
+    bool met = false;
+    bool willInstall = false;   // unmet, but the package carries an installer for it (run before the first op)
+    QString found;           // what is there now ("13.0", "120 MB free", "not found")
+    QString message;         // for the user when unmet
+};
+
+class UPDRAFT_UDS_RUNTIME_EXPORT Interpreter {
+public:
+    // Every `Requires` of the script against this machine; installs nothing. A run checks them again itself.
+    static QList<RequirementStatus> checkRequirements(const Program &program, const RunOptions &options, QString *err = nullptr);
+    // Install / upgrade / downgrade / repair: .onInit -> mode callback -> selected sections -> .onInstSuccess.
+    static RunResult run(const Program &program, const RunOptions &options);
+    // Uninstall: un.onInit -> un.onUninstall -> remove everything in `log` (reverse order) -> un.onUninstSuccess.
+    static RunResult uninstall(const Program &program, const QList<InstallLogEntry> &log, const RunOptions &options);
+
+    // Modify (change which sections are installed), in one journaled run, so a failure puts everything back:
+    // .onInit -> for each section in `remove` (last first): function `un.<id>` if the script has one, then the log
+    // entries that section installed, in reverse -> each section in `add` -> .onModifySuccess.
+    // The result's installLog is the new complete log (what is left of `log` plus what was added).
+    static RunResult modify(const Program &program, const QList<InstallLogEntry> &log, const QStringList &remove, const QStringList &add,
+                            const RunOptions &options);
+
+    // Runs a custom page's validate function against options.presetVars. It may only read (the compiler enforces it).
+    // Returns an empty string when the page is accepted, else the text it passed to Abort (or the script error).
+    static QString checkPage(const Program &program, const RunOptions &options, const QString &function);
+
+    // Expands script text ($INSTDIR/data, ${NAME}) the way a run with these options would, for showing it; nothing
+    // runs. Returns `text` unchanged (and sets *err) if it cannot be expanded.
+    static QString expandText(const Program &program, const RunOptions &options, const QString &text, QString *err = nullptr);
+
+    // The directory a run would install into (options.instDir or the script's InstallDir, expanded); empty + *err on failure.
+    static QString defaultInstallDir(const Program &program, const RunOptions &options, QString *err);
+
+    // Ops declared in the compile-time table without a runtime implementation (must be empty).
+    static QStringList missingImplementations(const OpRegistry *ops = nullptr);
+};
+
+} // namespace updraft::uds

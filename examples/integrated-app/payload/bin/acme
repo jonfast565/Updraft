@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stand-in for the real program: prints the file it was asked to open.
+echo "Acme Notes would open: $*"

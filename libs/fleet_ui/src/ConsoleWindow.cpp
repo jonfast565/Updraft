@@ -1,0 +1,269 @@
+#include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/PushController.h"
+#include "updraft/ui_style/Theme.h"
+
+#include "updraft/fleet_ui/RuleEditorDialog.h"
+
+#include <QAction>
+#include <QClipboard>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QJsonDocument>
+#include <QMessageBox>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+
+namespace updraft::fleet_ui {
+
+using ui_style::Glyph;
+using ui_style::Tone;
+
+ConsoleWindow::ConsoleWindow(fleet_client::FleetClient *client, QWidget *parent)
+    : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_compliance(new CompliancePage), m_activity(new ActivityPage),
+      m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
+                                    QStringLiteral("Enter the server address and admin token to see your machines."), QStringLiteral("Open settings"))),
+      m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
+{
+    setWindowTitle(QStringLiteral("Updraft Fleet"));
+    resize(1240, 760);
+    auto *central = new QWidget;
+    auto *root = new QVBoxLayout(central);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(12);
+
+    auto *mark = new QLabel;
+    mark->setPixmap(ui_style::brandMark(32, devicePixelRatioF()));
+    mark->setFixedSize(32, 32);
+    auto *title = new QLabel(QStringLiteral("<b>Updraft Fleet</b>"));
+    m_server->setProperty("muted", true);
+    auto *titles = new QVBoxLayout;
+    titles->setSpacing(0);
+    titles->addWidget(title);
+    titles->addWidget(m_server);
+    m_refresh->setIcon(ui_style::icon(Glyph::Refresh));
+    m_refresh->setToolTip(QStringLiteral("Refresh now"));
+    m_refresh->setAccessibleName(QStringLiteral("Refresh"));
+    m_pill->setAccessibleName(QStringLiteral("Connection status"));
+    auto *head = new QHBoxLayout;
+    head->setSpacing(10);
+    head->addWidget(mark);
+    head->addLayout(titles);
+    head->addStretch(1);
+    m_pillFrame->setObjectName(QStringLiteral("chip"));
+    auto *pillLayout = new QHBoxLayout(m_pillFrame);
+    pillLayout->setContentsMargins(10, 2, 10, 2);
+    pillLayout->addWidget(m_pill);
+    head->addWidget(m_pillFrame);
+    head->addWidget(m_refresh);
+    root->addLayout(head);
+
+    m_bannerFrame->setObjectName(QStringLiteral("callout"));
+    auto *bannerLayout = new QHBoxLayout(m_bannerFrame);
+    bannerLayout->setContentsMargins(12, 8, 12, 8);
+    m_banner->setWordWrap(true);
+    bannerLayout->addWidget(m_banner);
+    m_bannerFrame->hide();
+    root->addWidget(m_bannerFrame);
+
+    buildSidebar();
+    m_overviewHost->addWidget(m_notConnected);
+    m_overviewHost->addWidget(m_overview);
+    m_pages->addWidget(m_overviewHost);
+    m_pages->addWidget(m_machines);
+    m_pages->addWidget(m_software);
+    m_pages->addWidget(m_rollouts);
+    m_pages->addWidget(m_compliance);
+    m_pages->addWidget(m_activity);
+    m_pages->addWidget(m_settings);
+    auto *body = new QHBoxLayout;
+    body->setSpacing(14);
+    body->addWidget(m_sidebar);
+    body->addWidget(m_pages, 1);
+    root->addLayout(body, 1);
+    setCentralWidget(central);
+
+    // Keyboard: ⌘1…⌘7 jump to a section, ⌘R refreshes, ⌘F searches machines.
+    for (int i = 0; i < PageCount; ++i) {
+        auto *a = new QAction(m_sidebar->item(i)->text(), this);
+        a->setShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(i + 1)));
+        connect(a, &QAction::triggered, this, [this, i] { showPage(Page(i)); });
+        addAction(a);
+    }
+    auto *refresh = new QAction(QStringLiteral("Refresh"), this);
+    refresh->setShortcut(QKeySequence::Refresh);
+    connect(refresh, &QAction::triggered, m_client, &fleet_client::FleetClient::refresh);
+    addAction(refresh);
+    auto *find = new QAction(QStringLiteral("Search machines"), this);
+    find->setShortcut(QKeySequence::Find);
+    connect(find, &QAction::triggered, this, [this] { showPage(MachinesIdx); m_machines->search()->setFocus(); m_machines->search()->selectAll(); });
+    addAction(find);
+    applyStyle();
+    connectClient();
+    onConnection(false, {});
+    m_overviewHost->setCurrentWidget(m_notConnected);
+    showPage(m_client->configured() ? OverviewIdx : SettingsIdx);
+}
+
+QWidget *ConsoleWindow::placeholder(Glyph glyph, const QString &title, const QString &text)
+{
+    return new EmptyState(glyph, title, text);
+}
+
+void ConsoleWindow::buildSidebar()
+{
+    struct Item { const char *name; Glyph glyph; };
+    static const Item items[] = {{"Overview", Glyph::Overview}, {"Machines", Glyph::Computer}, {"Software", Glyph::Package}, {"Rollouts", Glyph::Rollout},
+                                 {"Compliance", Glyph::Shield}, {"Activity", Glyph::Activity}, {"Settings", Glyph::Settings}};
+    for (const Item &i : items) m_sidebar->addItem(new QListWidgetItem(ui_style::icon(i.glyph), QString::fromLatin1(i.name)));
+    m_sidebar->setFixedWidth(150);
+    m_sidebar->setFrameShape(QFrame::NoFrame);
+    m_sidebar->setIconSize(QSize(18, 18));
+    m_sidebar->setAccessibleName(QStringLiteral("Sections"));
+    m_sidebar->setFocusPolicy(Qt::StrongFocus);
+    connect(m_sidebar, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
+}
+
+void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
+
+void ConsoleWindow::connectClient()
+{
+    using C = fleet_client::FleetClient;
+    connect(m_client, &C::machinesChanged, this, [this] { m_machines->setMachines(m_client->machines()); refreshOverview(); });
+    connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
+    connect(m_client, &C::commandsChanged, this, [this] { refreshOverview(); });
+    connect(m_client, &C::connectionChanged, this, &ConsoleWindow::onConnection);
+    connect(m_refresh, &QToolButton::clicked, m_client, &C::refresh);
+    connect(m_settings, &SettingsPage::connectRequested, this, &ConsoleWindow::onConnect);
+    connect(m_notConnected->button(), &QPushButton::clicked, this, [this] { showPage(SettingsIdx); });
+    connect(m_software, &SoftwarePage::pushRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Install, p); });
+    connect(m_rollouts, &RolloutsPage::pushRequested, this, [this] { openPush(fleet::CommandAction::Install, {}); });
+    connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
+    connect(m_client, &C::complianceChanged, this, [this] { m_compliance->setData(m_client->compliance()); loadRules(); });
+    connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
+    connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
+    connect(m_compliance, &CompliancePage::deleteRequested, this, [this](const QString &id) {
+        if (QMessageBox::question(this, QStringLiteral("Delete rule"), QStringLiteral("Delete the rule “%1”? Machines are no longer checked against it.").arg(id)) == QMessageBox::Yes)
+            saveRules(CompliancePage::withoutRule(m_rules, id));
+    });
+    connect(m_compliance, &CompliancePage::copyRequested, this, [this] {
+        QGuiApplication::clipboard()->setText(QString::fromUtf8(QJsonDocument(QJsonObject{{"rules", m_rules}}).toJson(QJsonDocument::Indented)));
+        showNotice(QStringLiteral("Copied the rules as JSON."), Tone::Success);
+    });
+    connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
+    connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
+    connect(m_overview, &OverviewPage::machineRequested, this, [this](const QString &id) { showPage(MachinesIdx); m_machines->selectMachine(id); });
+}
+
+void ConsoleWindow::refreshOverview()
+{
+    m_software->setMachines(m_client->machines());
+    m_rollouts->setCommands(m_client->commands());
+    m_overview->setData(m_client->machines(), m_client->fleet(), m_client->commands());
+    m_overviewHost->setCurrentWidget(m_overview);
+}
+
+void ConsoleWindow::loadRules()
+{
+    m_client->request("GET", QStringLiteral("/admin/rules"), {}, [this](int status, const QJsonObject &body) {
+        if (status == 200) m_rules = body.value(u"rules").toArray();
+    });
+}
+
+void ConsoleWindow::saveRules(const QJsonArray &rules)
+{
+    m_client->request("PUT", QStringLiteral("/admin/rules"), QJsonDocument(QJsonObject{{"rules", rules}}).toJson(QJsonDocument::Compact), [this](int status, const QJsonObject &body) {
+        if (status == 200) { m_rules = body.value(u"rules").toArray(); m_client->refresh(); showNotice(QStringLiteral("Rules saved."), Tone::Success); return; }
+        const QString why = body.value(u"message").toString();
+        showNotice(status == 0 ? QStringLiteral("Can't reach the fleet server.") : QStringLiteral("The server refused the rules: %1").arg(why), Tone::Danger);
+    });
+}
+
+void ConsoleWindow::editRule(const QString &id)
+{
+    QStringList groups = PushPlanner::groups(m_client->machines());
+    RuleEditorDialog dlg(groups, this);
+    if (!id.isEmpty()) {
+        bool found = false;
+        for (const QJsonValue &v : m_rules) if (v.toObject().value(u"id").toString() == id) { dlg.setRule(v.toObject()); found = true; }
+        if (!found) { showNotice(QStringLiteral("That rule no longer exists."), Tone::Danger); return; }
+    }
+    if (dlg.exec() != QDialog::Accepted) return;
+    QString why;
+    const QJsonArray next = CompliancePage::withRule(m_rules, dlg.rule(), !id.isEmpty(), &why);
+    if (next.isEmpty() && !why.isEmpty()) { showNotice(why, Tone::Danger); return; }
+    saveRules(next);
+}
+
+void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines)
+{
+    PushDialog dlg(m_client->machines(), PushPlanner::highestSerial(m_client->commands()), this);
+    dlg.preset(action, product);
+    if (!machines.isEmpty()) dlg.presetMachines(machines);
+    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile());
+}
+
+void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile)
+{
+    PushController::send(m_client, command, keyFile, [this](bool ok, const QString &message) { showNotice(message, ok ? Tone::Success : Tone::Danger); });
+}
+
+void ConsoleWindow::showNotice(const QString &text, Tone tone)
+{
+    m_bannerTone = tone;
+    m_banner->setText(text);
+    m_bannerFrame->setStyleSheet(ui_style::calloutStyle(tone, palette()));
+    m_bannerFrame->setVisible(!text.isEmpty());
+    if (!text.isEmpty()) m_activity->add(text, tone);
+}
+
+void ConsoleWindow::showDetail(const QString &id)
+{
+    m_client->request("GET", QStringLiteral("/admin/machines/%1").arg(id), {}, [this](int status, const QJsonObject &body) {
+        if (status == 200) m_machines->showDetail(body);
+    });
+}
+
+void ConsoleWindow::onConnect(const QUrl &url, const QByteArray &token)
+{
+    const QString why = m_client->setServer(url, token);
+    if (!why.isEmpty()) { m_settings->showResult(why); return; }
+    m_pendingConnect = true;
+    m_server->setText(url.host());
+    emit serverChosen(url, QString::fromUtf8(token));
+    m_client->startPolling();
+}
+
+void ConsoleWindow::onConnection(bool ok, const QString &problem)
+{
+    const bool configured = m_client->configured();
+    m_pill->setText(ok ? QStringLiteral("Connected") : configured ? QStringLiteral("Offline") : QStringLiteral("Not connected"));
+    const Tone tone = ok ? Tone::Success : configured ? Tone::Danger : Tone::Neutral;
+    const QColor c = ui_style::toneColor(tone, palette());
+    QColor bg = c;
+    bg.setAlphaF(ui_style::isDark(palette()) ? 0.18f : 0.12f);
+    m_pillFrame->setStyleSheet(QStringLiteral("QFrame#chip { background: %2; border: 1px solid %3; border-radius: 10px; }"
+                                              "QFrame#chip QLabel { color: %1; background: transparent; font-weight: 600; }")
+                                   .arg(ui_style::css(c), ui_style::css(bg), ui_style::css(QColor(c.red(), c.green(), c.blue(), 70))));
+    const int now = ok ? 1 : 0;
+    if (configured && now != m_lastConnected) {
+        if (ok || m_lastConnected != -1) m_activity->add(ok ? QStringLiteral("Connected to %1").arg(m_client->server().host()) : problem, ok ? Tone::Success : Tone::Danger);
+        m_lastConnected = now;
+    }
+    if (ok) { if (m_bannerTone == Tone::Danger) { m_bannerFrame->hide(); } }
+    else { m_bannerTone = Tone::Danger; m_banner->setText(configured ? problem : QString()); m_bannerFrame->setStyleSheet(ui_style::calloutStyle(Tone::Danger, palette())); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
+    if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok) showPage(OverviewIdx); }
+}
+
+void ConsoleWindow::applyStyle() { setStyleSheet(ui_style::styleSheet(palette())); }
+
+void ConsoleWindow::changeEvent(QEvent *e)
+{
+    QMainWindow::changeEvent(e);
+    if (e->type() == QEvent::PaletteChange || e->type() == QEvent::ApplicationPaletteChange) {
+        applyStyle();
+        onConnection(m_client->connected(), m_client->problem());
+    }
+}
+
+} // namespace updraft::fleet_ui

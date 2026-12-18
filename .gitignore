@@ -1,0 +1,36 @@
+# Build output
+/build/
+build-*/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+/vcpkg_installed/
+
+# Generated at build time (rendered by updraft-icongen)
+*.icns
+*.iconset/
+*.ico
+
+# Editors and tools
+.cache/
+.vscode/
+.idea/
+.claude/
+*.user
+*.swp
+.DS_Store
+
+# Local state and secrets: never commit these
+.vm/
+*.key
+*.pem
+*.p12
+.env
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Python helpers
+.venv/
+__pycache__/
+*.pyc

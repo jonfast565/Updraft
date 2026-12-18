@@ -1,0 +1,9 @@
+{
+  "name": "updraft",
+  "version-string": "0.1.0",
+  "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
+  "dependencies": [
+    "libsodium",
+    "zstd"
+  ]
+}

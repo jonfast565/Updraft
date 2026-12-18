@@ -1,0 +1,71 @@
+; Sample script exercising the compiler: header, macros, folding, loops, labels.
+!define APPNAME "Acme App"
+!macro LogStep what
+  DetailPrint "step: ${what}"
+!macroend
+
+Product "acme-app"
+Name "${APPNAME}"
+Version "1.4.2"
+InstallDir "$PROGRAMFILES64\Acme"
+InstallDir.macos "/Applications/Acme"
+InstallDir.linux "/opt/acme"
+RequestExecutionLevel admin
+Var /GLOBAL OldVer
+Var counter
+
+Page welcome
+Page license "LICENSE.txt"
+Page directory
+Page instfiles
+Page finish /run "$INSTDIR\acme"
+
+Function .onInit
+  StrCpy $OldVer "$PREV_VERSION"
+  ${If} $OldVer != ""
+    DetailPrint "Upgrading from $OldVer"
+  ${EndIf}
+  !insertmacro LogStep "init"
+FunctionEnd
+
+Function helper
+  IntOp $counter $counter + 1
+  Return
+FunctionEnd
+
+Section "Core" SEC_CORE /required
+  SetOutPath "$INSTDIR"
+  File /r /x "*.tmp" "bin"
+  File /oname=README.txt "README.txt"
+  ${If} ${IsWindows}
+    DetailPrint "windows branch"
+  ${ElseIf} ${IsMacOS}
+    Chmod "$INSTDIR/bin/app" 0755
+    EnvPathAppend user "$INSTDIR/bin"
+  ${Else}
+    Symlink "$INSTDIR/bin/app" "$HOME/.local/bin/acme"
+  ${EndIf}
+  ${If} "${ARCH}" == "arm64"
+    DetailPrint "arm"
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\old.cfg" && $INSTALL_MODE == "upgrade"
+    Rename "$INSTDIR\old.cfg" "$INSTDIR\old.cfg.bak"
+  ${EndIf}
+  ${ForEach} $0 1 3
+    Call helper
+  ${EndForEach}
+  StrCpy $1 0
+  ${While} $1 < 3
+    IntOp $1 $1 + 1
+  ${EndWhile}
+  StrCmp $1 3 done notdone
+notdone:
+  Abort "loop failed"
+done:
+  MessageBox MB_OK "Installed" /SD IDOK
+  Delete.windows "$INSTDIR\legacy.dll"
+SectionEnd
+
+Section /o "Extras" SEC_EXTRA
+  CreateDirectory "$INSTDIR/extras"
+SectionEnd

@@ -1,0 +1,138 @@
+#pragma once
+#include "updraft/state/Export.h"
+#include "updraft/core/JournalTypes.h"
+
+#include <QDateTime>
+#include <QList>
+#include <QSqlDatabase>
+#include <QString>
+#include <QVariant>
+#include <optional>
+
+namespace updraft {
+
+struct UPDRAFT_STATE_EXPORT ProductRecord {
+    QString name;
+    QString installDir;
+    QString channel = QStringLiteral("stable");
+    QString installedVersion;
+    QString previousVersion;
+    QString state = QStringLiteral("idle");
+    QDateTime updatedAt;
+};
+
+struct UPDRAFT_STATE_EXPORT DownloadRecord {
+    int id = 0;
+    QString url;
+    QString dest;
+    qint64 size = -1;
+    qint64 received = 0;
+    QString sha256;
+    QString state;      // queued | active | paused | done | failed
+    int attempts = 0;
+    QString lastError;
+};
+
+struct UPDRAFT_STATE_EXPORT JobRecord {
+    int id = 0;
+    QString product;
+    QString kind;      // install | update | rollback | uninstall
+    QString fromVer;
+    QString toVer;
+    QString state;     // running | succeeded | failed | rolledback
+    double progress = 0;
+    QString phase;
+    QString error;
+    QDateTime started;
+    QDateTime finished;   // invalid while running
+    double seconds() const { return started.isValid() && finished.isValid() ? started.msecsTo(finished) / 1000.0 : -1; }
+};
+
+struct UPDRAFT_STATE_EXPORT EventRecord {
+    QDateTime ts;
+    QString level;
+    QString product;
+    QString message;
+};
+
+// SQLite-backed local state. One instance per thread (QtSql connections are thread-bound);
+// each instance uses its own named connection. WAL mode + foreign keys are enabled on open.
+class UPDRAFT_STATE_EXPORT StateDb {
+public:
+    StateDb();
+    ~StateDb();
+    StateDb(const StateDb &) = delete;
+    StateDb &operator=(const StateDb &) = delete;
+
+    static int latestSchemaVersion();
+
+    // Opens (creating if needed) and migrates to `targetVersion` (default: latest).
+    bool open(const QString &path, int targetVersion = -1);
+    void close();
+    bool isOpen() const;
+    QString lastError() const { return m_error; }
+    int schemaVersion() const;
+
+    // settings
+    QVariant setting(const QString &key, const QVariant &def = {}) const;
+    bool setSetting(const QString &key, const QVariant &value);
+
+    // policy (monotonic serial)
+    enum class PolicyStore { Stored, Unchanged, RejectedOlder, RejectedConflict, Error };
+    PolicyStore storePolicy(qint64 serial, const QByteArray &json, const QString &etag = {});
+    std::optional<qint64> currentPolicySerial() const;
+    QByteArray currentPolicyJson() const;
+
+    // products
+    bool upsertProduct(const ProductRecord &p);
+    std::optional<ProductRecord> product(const QString &name) const;
+    QList<ProductRecord> products() const;
+
+    // downloads (resume across restarts). Request headers (auth) are never persisted.
+    int createDownload(const QString &url, const QString &dest, qint64 size, const QString &sha256);
+    bool updateDownload(int id, qint64 received, const QString &state, int attempts, const QString &lastError = {});
+    std::optional<DownloadRecord> download(int id) const;
+    QList<DownloadRecord> unfinishedDownloads() const;
+
+    // jobs + write-ahead journal (one journal row per script instruction)
+    int createJob(const QString &product, const QString &kind, const QString &fromVer, const QString &toVer);
+    bool updateJob(int id, const QString &state, const QString &phase = {}, double progress = 0, const QString &error = {});
+    std::optional<JobRecord> job(int id) const;
+    QList<JobRecord> jobsInState(const QString &state) const;
+    QList<JobRecord> recentJobs(int limit = 50) const;                 // newest first
+    // How long installing this product usually takes: the median of its last few successful jobs, or -1.
+    double typicalJobSeconds(const QString &product) const;
+    // When `version` of `product` last finished installing successfully (any job kind); invalid if never.
+    QDateTime lastInstalled(const QString &product, const QString &version) const;
+    bool appendJournal(int jobId, int seq, const QString &op, const QString &argsJson, const QString &undoJson,
+                       const QString &status);
+    bool setJournalStatus(int jobId, int seq, const QString &status);
+    QList<JournalEntry> journal(int jobId) const;
+    bool clearJournal(int jobId);
+
+    // install log: what a version installed, drives automatic uninstall
+    bool replaceInstallLog(const QString &product, const QString &version, const QList<InstallLogEntry> &entries);
+    QList<InstallLogEntry> installLog(const QString &product, const QString &version) const; // insertion order
+    bool clearInstallLog(const QString &product, const QString &version);
+
+    // events
+    bool addEvent(const QString &level, const QString &product, const QString &message);
+    QList<EventRecord> recentEvents(int limit = 100) const;
+
+    // fleet report outbox: kept while the report server is unreachable, at most `cap` (the oldest are dropped)
+    bool queueReport(const QByteArray &json, int cap);
+    QList<QPair<qint64, QByteArray>> pendingReports(int limit) const;   // oldest first
+    bool dropReports(const QList<qint64> &ids);
+    int pendingReportCount() const;
+
+    QSqlDatabase database() const;
+
+private:
+    bool exec(const QString &sql);
+    bool migrate(int targetVersion);
+
+    QString m_connection;
+    QString m_error;
+};
+
+} // namespace updraft

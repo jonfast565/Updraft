@@ -1,0 +1,55 @@
+// updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
+// agent engine in-process (single-user machines, development).
+#include "updraft/agent/AgentService.h"
+#include "updraft/core/Paths.h"
+#include "updraft/ui/MainWindow.h"
+#include "updraft/ui/TrayController.h"
+#include "updraft/ui_style/Icons.h"
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QFile>
+#include <QMessageBox>
+
+using namespace updraft;
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("Updraft");
+    QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
+    QApplication::setQuitOnLastWindowClosed(false);   // lives in the tray
+    QCommandLineParser p;
+    p.addHelpOption();
+    p.addOptions({{"embedded-agent", "Run the update agent inside this process (user scope)"},
+                  {"config", "Agent configuration for --embedded-agent", "file"},
+                  {"socket", "Connect to this IPC socket instead of the default agents", "name"},
+                  {"show", "Open the main window at startup"}});
+    p.process(app);
+
+    std::unique_ptr<agent::AgentService> embedded;
+    QStringList candidates = p.isSet("socket") ? QStringList{p.value("socket")}
+                                               : QStringList{paths::ipcSocketName(Scope::System), paths::ipcSocketName(Scope::User)};
+    if (p.isSet("embedded-agent")) {
+        QFile f(p.value("config"));
+        QString why;
+        std::optional<agent::AgentConfig> cfg;
+        if (f.open(QIODevice::ReadOnly)) cfg = agent::AgentConfig::fromJson(f.readAll(), &why);
+        else why = QStringLiteral("cannot read --config");
+        if (!cfg) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
+        cfg->scope = Scope::User;   // an in-process agent never runs machine-wide
+        embedded = std::make_unique<agent::AgentService>(*cfg);
+        if (!embedded->start(&why)) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
+        candidates = {cfg->ipcName};
+    }
+
+    client::AgentClient agentClient(candidates);
+    ui::MainWindow window(&agentClient);
+    ui::TrayController tray(&agentClient);
+    QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
+    QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
+    agentClient.start();
+    if (ui::TrayController::trayAvailable()) tray.show();
+    if (!ui::TrayController::trayAvailable() || p.isSet("show")) window.show();   // no tray (some Linux desktops): window fallback
+    return app.exec();
+}

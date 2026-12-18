@@ -1,0 +1,304 @@
+// Self-update hand-off (updraft-swap): healthy, unhealthy and failed updates, and a crash at every phase. After any of
+// them, resuming must leave the machine wholly on the old version or wholly on the new one - never a mix.
+#include "../support/TestUtil.h"
+#include "updraft/package/Package.h"
+#include "updraft/setup/SetupSession.h"
+#include "updraft/swap/Swap.h"
+#include "updraft/uds/Compiler.h"
+
+#include <QDirIterator>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QCryptographicHash>
+#include <QTest>
+
+using namespace updraft;
+using namespace updraft::swap;
+using updraft::test::readAll;
+using updraft::test::writeFile;
+
+namespace {
+QString hostTarget()
+{
+#if defined(Q_OS_MACOS)
+    return QSysInfo::currentCpuArchitecture() == u"arm64" ? QStringLiteral("macos-arm64") : QStringLiteral("macos-x64");
+#elif defined(Q_OS_WIN)
+    return QStringLiteral("windows-x64");
+#else
+    return QStringLiteral("linux-x64");
+#endif
+}
+
+// Every file below a world's sys dir; contents with the world's own path made neutral (install records hold paths).
+QMap<QString, QByteArray> snapshot(const QString &dir)
+{
+    const QByteArray world = QFileInfo(dir).absolutePath().toUtf8();
+    QMap<QString, QByteArray> m;
+    QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString p = it.next();
+        m.insert(p.mid(dir.size()), readAll(p).replace(world, "<WORLD>"));
+    }
+    return m;
+}
+} // namespace
+
+class TstSwap : public QObject {
+    Q_OBJECT
+    QTemporaryDir m_dir;
+    QString root, v1, v2, broken;
+
+    QString build(const QString &version, const QMap<QString, QByteArray> &files, const QString &extra, const QString &tag = {})
+    {
+        const QString payload = root + "/payload-" + version + tag;
+        for (auto it = files.cbegin(); it != files.cend(); ++it) if (!writeFile(payload + "/bin/" + it.key(), it.value())) return {};
+        const QString src = QStringLiteral(R"(Product "agent"
+Name "Agent"
+Version "%1"
+InstallDir "$HOME/agent"
+Section "Core" CORE /required
+  SetOutPath "$INSTDIR"
+  File /r "bin"
+  FileWrite "$INSTDIR/version.txt" "%1"
+  EnvSet user AGENT_VERSION "%1"
+%2
+SectionEnd
+)").arg(version, extra);
+        uds::CompileOptions co;
+        co.target = *uds::Target::parse(hostTarget());
+        co.payloadDir = payload;
+        const auto r = uds::compileSource("agent.uds", src.toUtf8(), co);
+        if (!r.ok()) { qWarning() << r.diagnostics.value(0).toString(); return {}; }
+        const QString out = root + "/agent-" + version + tag + ".upkg";
+        if (!pkg::buildPackage(out, {1, "agent", version, hostTarget()}, QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact), {}, payload)) return {};
+        return out;
+    }
+
+    struct World { QString sys, inst, swap; uds::SystemContext ctx; };
+
+    // A machine with v1 installed (committed), and a swap directory planned for `pkg`.
+    World world(const QString &name, const QString &pkg, bool healthy)
+    {
+        World w;
+        w.sys = root + "/" + name + "/sys";
+        w.ctx = uds::SystemContext::sandbox(w.sys);
+        w.inst = w.ctx.home + "/agent";
+        w.swap = root + "/" + name + "/state/swap";
+        setup::SetupOptions so;
+        so.package = v1;
+        so.instDir = w.inst;
+        so.silent = true;
+        so.systemOverride = w.ctx;
+        setup::SetupSession s(so);
+        QString err;
+        if (!s.load(&err) || !s.install(nullptr).ok) qFatal("cannot install v1: %s", qPrintable(err));
+        QDir().mkpath(w.swap);
+        SwapPlan p;
+        p.product = "agent";
+        p.package = pkg;
+        p.instDir = w.inst;
+        p.from = "1.0.0";
+        p.to = "2.0.0";
+        p.mode = "upgrade";
+        p.system = w.ctx;
+        p.confirmTimeoutMs = 1500;
+        p.waitExitMs = 2000;
+        p.restartCommand = healthy ? QStringList{CMAKE_COMMAND_PATH, "-E", "touch", SwapDir(w.swap).confirmed()} : QStringList{CMAKE_COMMAND_PATH, "-E", "true"};
+        p.stopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
+        if (!SwapDir(w.swap).writePlan(p, &err)) qFatal("plan: %s", qPrintable(err));
+        return w;
+    }
+
+    QMap<QString, QByteArray> m_old, m_new;   // relative trees of a clean v1 / v2 machine
+
+    void checkClean(const World &w)
+    {
+        QVERIFY2(!QFileInfo::exists(SwapDir(w.swap).backup()) || QDir(SwapDir(w.swap).backup()).isEmpty(), "backups left behind");
+        QVERIFY2(FileJournalSink(SwapDir(w.swap).journal()).load().isEmpty(), "journal left behind");
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(m_dir.isValid());
+        root = QFileInfo(m_dir.path()).canonicalFilePath();
+        v1 = build("1.0.0", {{"app.txt", "one"}, {"old-only.txt", "gone in 2"}, {"lib/core.bin", QByteArray(3000, 'a')}}, {});
+        v2 = build("2.0.0", {{"app.txt", "two"}, {"new-only.txt", "new in 2"}, {"lib/core.bin", QByteArray(4000, 'b')}}, {});
+        broken = build("2.0.0", {{"app.txt", "two"}}, "  Abort \"broken build\"", "-broken");
+        QVERIFY(!v1.isEmpty() && !v2.isEmpty() && !broken.isEmpty());
+        // reference trees
+        const World a = world("ref-old", v1, true);
+        m_old = snapshot(a.sys);
+        setup::SetupOptions so;
+        so.package = v2;
+        so.instDir = a.inst;
+        so.silent = true;
+        so.systemOverride = a.ctx;
+        setup::SetupSession s(so);
+        s.setMode("upgrade", "1.0.0");
+        QString err;
+        QVERIFY(s.load(&err));
+        const auto r2 = s.install(nullptr);
+        QVERIFY2(r2.ok, qPrintable(r2.error));
+        m_new = snapshot(a.sys);
+        QVERIFY(m_old != m_new);
+        QVERIFY(m_new.value("/home/agent/bin/app.txt") == "two");
+    }
+
+    void healthyUpdateIsCommitted()
+    {
+        const World w = world("healthy", v2, true);
+        const SwapState s = SwapRunner(w.swap).run();
+        QCOMPARE(phaseName(s.phase), QStringLiteral("committed"));
+        QCOMPARE(snapshot(w.sys), m_new);
+        QVERIFY(!s.installLog.isEmpty());
+        QCOMPARE(SwapDir(w.swap).readState()->phase, Phase::Committed);
+        checkClean(w);
+    }
+
+    void unconfirmedUpdateIsRolledBack()
+    {
+        const World w = world("unhealthy", v2, false);
+        const SwapState s = SwapRunner(w.swap).run();
+        QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
+        QVERIFY2(s.error.contains("did not confirm"), qPrintable(s.error));
+        QCOMPARE(snapshot(w.sys), m_old);
+        QVERIFY(s.installLog.isEmpty());
+        checkClean(w);
+    }
+
+    void failingInstallIsRolledBack()
+    {
+        const World w = world("broken", broken, true);
+        const SwapState s = SwapRunner(w.swap).run();
+        QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
+        QVERIFY2(s.error.contains("broken build"), qPrintable(s.error));
+        QCOMPARE(snapshot(w.sys), m_old);
+        checkClean(w);
+    }
+
+    // ---------- security ----------
+    void packageReplacedAfterPlanningIsRefused()
+    {
+        const QString pkg = root + "/swapped.upkg";
+        QFile::remove(pkg);
+        QVERIFY(QFile::copy(v2, pkg));
+        const World w = world("swapped", pkg, true);
+        SwapPlan p = *SwapDir(w.swap).readPlan(nullptr);
+        QFile f(v2);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        p.sha256 = QString::fromLatin1(QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256).toHex());   // what the manifest signed
+        QVERIFY(SwapDir(w.swap).writePlan(p, nullptr));
+        QFile::remove(pkg);
+        QVERIFY(QFile::copy(broken, pkg));                                    // replaced after the agent checked it
+        const SwapState s = SwapRunner(w.swap).run();
+        QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
+        QVERIFY2(s.error.contains("SHA-256"), qPrintable(s.error));
+        QCOMPARE(snapshot(w.sys), m_old);
+    }
+
+#ifndef Q_OS_WIN
+    void untrustedSwapDirectoryIsNotFollowed()
+    {
+        const World w = world("open", v2, true);
+        QFile::setPermissions(w.swap, QFile::Permissions(0x7777));            // anyone could have written the plan
+        const SwapState s = SwapRunner(w.swap).run();
+        QCOMPARE(phaseName(s.phase), QStringLiteral("failed"));
+        QVERIFY2(s.error.contains("untrusted"), qPrintable(s.error));
+        QCOMPARE(snapshot(w.sys), m_old);
+        QVERIFY2(!QFileInfo::exists(SwapDir(w.swap).state()), "nothing may be written into an untrusted directory");
+        QVERIFY(!QFileInfo::exists(SwapDir(w.swap).confirmed()));          // and no command from the plan was run
+    }
+#endif
+
+    void agentThatDoesNotExitChangesNothing()
+    {
+        const World w = world("stuck", v2, true);
+        QProcess sleeper;
+        sleeper.start(CMAKE_COMMAND_PATH, {"-E", "sleep", "10"});
+        QVERIFY(sleeper.waitForStarted());
+        SwapPlan p = *SwapDir(w.swap).readPlan(nullptr);
+        p.agentPid = sleeper.processId();
+        p.waitExitMs = 300;
+        QVERIFY(SwapDir(w.swap).writePlan(p, nullptr));
+        const SwapState s = SwapRunner(w.swap).run();
+        sleeper.kill();
+        sleeper.waitForFinished();
+        QCOMPARE(phaseName(s.phase), QStringLiteral("failed"));
+        QCOMPARE(snapshot(w.sys), m_old);
+    }
+
+    void crashAtEveryPhaseResumesToOldOrNew()
+    {
+        struct Case { QString name; bool healthy; std::optional<Phase> die; int crashAtOp; bool expectNew; };
+        QList<Case> cases = {
+            {"die-waiting", true, Phase::Waiting, -1, true},
+            {"die-installing", true, Phase::Installing, -1, false},       // recorded, install not started: resume rolls back (nothing to undo)
+            {"die-starting", true, Phase::Starting, -1, true},            // installed, not yet confirmed: resume restarts and waits again
+            {"die-rollingback", false, Phase::RollingBack, -1, false},
+        };
+        for (int op = 0; op < 12; ++op) cases << Case{QStringLiteral("crash-op-%1").arg(op), true, std::nullopt, op, false};
+        int crashedInside = 0;
+        for (const Case &c : cases) {
+            const World w = world(c.name, v2, c.healthy);
+            SwapRunner first(w.swap);
+            SwapFaults f;
+            f.dieAfterRecording = c.die;
+            f.installCrashAtOp = c.crashAtOp;
+            first.setFaults(f);
+            const SwapState s1 = first.run();
+            if (c.crashAtOp >= 0) {
+                if (s1.phase != Phase::Installing) continue;   // the install has fewer ops than that: nothing crashed
+                ++crashedInside;
+            } else {
+                QCOMPARE(s1.phase, *c.die);
+            }
+            const SwapState s2 = SwapRunner(w.swap).run();   // the helper started again (by the agent, or by hand)
+            QVERIFY2(isTerminal(s2.phase), qPrintable(c.name));
+            const auto tree = snapshot(w.sys);
+            if (c.expectNew) {
+                QVERIFY2(tree == m_new, qPrintable(c.name + ": expected the new version"));
+                QCOMPARE(s2.phase, Phase::Committed);
+            } else {
+                QVERIFY2(tree == m_old, qPrintable(c.name + ": expected the old version, got " + phaseName(s2.phase) + " " + s2.error));
+                QCOMPARE(s2.phase, Phase::RolledBack);
+            }
+            checkClean(w);
+        }
+        QVERIFY2(crashedInside >= 4, "the install crash sweep did not hit enough ops");
+    }
+
+    void helperBinaryResumesFromTheDirectory()
+    {
+        const World w = world("binary", v2, true);
+        QProcess p;
+        p.start(UPDRAFT_SWAP_EXE, {"--dir", w.swap});
+        QVERIFY(p.waitForFinished(60000));
+        QVERIFY2(p.exitCode() == 0, p.readAllStandardError().constData());
+        QCOMPARE(snapshot(w.sys), m_new);
+        QCOMPARE(QProcess::execute(UPDRAFT_SWAP_EXE, {}), 2);   // usage
+    }
+
+    void fileJournalSurvivesATornLine()
+    {
+        const QString path = root + "/torn.jsonl";
+        FileJournalSink s(path);
+        QVERIFY(s.append({0, 1, "File", "[]", "[]", "pending"}));
+        QVERIFY(s.setStatus(1, "done"));
+        QVERIFY(s.append({0, 2, "File", "[]", "[]", "pending"}));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::Append));
+        f.write("{\"t\":\"s\",\"seq\":2,\"sta");   // crash mid-write
+        f.close();
+        const auto e = s.load();
+        QCOMPARE(e.size(), 2);
+        QCOMPARE(e[0].status, QStringLiteral("done"));
+        QCOMPARE(e[1].status, QStringLiteral("pending"));
+        QVERIFY(s.clear());
+        QVERIFY(s.load().isEmpty());
+    }
+};
+
+QTEST_MAIN(TstSwap)
+#include "tst_swap.moc"

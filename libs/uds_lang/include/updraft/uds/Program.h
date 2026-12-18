@@ -1,0 +1,137 @@
+#pragma once
+#include "updraft/uds_lang/Export.h"
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QList>
+#include <QMap>
+#include <QString>
+#include <QStringList>
+#include <optional>
+
+namespace updraft::uds {
+
+// Compiled script (".udsc"): versioned JSON, flat instruction lists, all control flow lowered to jumps.
+// Compiled for one target platform; platform branches that do not apply are not present.
+struct UPDRAFT_UDS_LANG_EXPORT Instr {
+    QString op;                              // canonical op name ("File", "StrCpy", "__jf", "__jmp", "Call", "Return", ...)
+    QStringList args;                        // uninterpolated; output-variable args hold the bare UPPERCASE name; label args hold the target index ("" = none)
+    QMap<QString, QStringList> flags;        // lower-case flag name -> values
+    QJsonValue data;                         // File: array of entries; __jf: condition tree
+    int target = -1;                         // __jmp/__jf: instruction index, Call: function index
+    int line = 0;
+    int file = 0;                            // index into Program::sources
+    bool nofail = false;
+
+    QJsonObject toJson() const;
+    static std::optional<Instr> fromJson(const QJsonObject &o, QString *err);
+};
+
+struct UPDRAFT_UDS_LANG_EXPORT Function {
+    QString name;
+    QList<Instr> code;
+};
+
+struct UPDRAFT_UDS_LANG_EXPORT SectionIR {
+    QString name;
+    QString id;
+    bool optional = false;   // /o: not selected by default
+    bool required = false;   // /required: always selected
+    QList<Instr> code;
+};
+
+// One input of a `Page custom`: `Field <kind> VAR "label" ["default"] [/required] [/pattern "re"] [/options "a|b"] [/if CHECKVAR]`.
+struct UPDRAFT_UDS_LANG_EXPORT FieldIR {
+    QString kind;            // text | check | dir | combo | radio
+    QString var;             // declared script variable (UPPERCASE) that receives the value
+    QString label;
+    QString def;             // default (may use $VARS; expanded when the run starts)
+    QString pattern;         // text: the value must match this regular expression (whole value)
+    QStringList options;     // combo / radio choices
+    bool required = false;   // non-empty (checkboxes: must be ticked)
+    QString showIf;          // a check field earlier on the page: this one applies (is shown, checked) only while it is ticked
+};
+
+struct UPDRAFT_UDS_LANG_EXPORT PageIR {
+    QString type;
+    QStringList args;
+    QString id;              // custom pages: unique id
+    QString title;
+    QList<FieldIR> fields;
+    QString validate;        // custom pages: Function run when the user leaves the page; `Abort "text"` keeps it open
+};
+
+// Shared by the wizard and the silent runner: returns false with a user-readable reason when `value` is not
+// acceptable for `f`. `*normalized` receives the stored form (checkboxes become "1" / "0").
+UPDRAFT_UDS_LANG_EXPORT bool validateField(const FieldIR &f, const QString &value, QString *normalized, QString *why);
+
+// `Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]`: the license
+// key entered on a custom page is checked with the publisher's server before anything is installed.
+struct UPDRAFT_UDS_LANG_EXPORT ActivationIR {
+    QString url;             // https (http only for localhost / 127.0.0.1: tests and local servers)
+    QString page;            // custom page id that holds the key
+    QString keyVar;          // its field variable with the key
+    QStringList outVars;     // declared variables the server may fill ("values" in the answer)
+    QString publicKey;       // base64 Ed25519: answers must be signed with the matching key (empty = not checked)
+    int timeoutSec = 20;
+    bool offlineAllowed = false;   // unreachable server: install anyway, $ACTIVATION = "offline"
+    QString deactivateUrl;   // /deactivate: uninstall frees this computer's seat there ("" = not)
+    bool enabled() const { return !url.isEmpty(); }
+};
+
+// `Requires KIND ...`: checked before the first op; an unmet one stops the install (or, for a runtime with /installer,
+// runs that installer first).
+struct UPDRAFT_UDS_LANG_EXPORT RequirementIR {
+    QString kind;            // os | diskspace | runtime | command | check
+    QStringList args;        // os: "windows>=10.0.19041"... (any of); diskspace: bytes; runtime: name [version];
+                             // command: name [version]; check: function name
+    QString dir;             // diskspace /dir (script text, expanded at run time; default $INSTDIR)
+    QString installer;       // runtime /installer: payload-relative path
+    QString installerArgs;   // runtime /args
+    QString detect;          // runtime/command /detect: command whose output holds the version
+    int file = -1, line = 0;
+};
+
+struct UPDRAFT_UDS_LANG_EXPORT Program {
+    // The newest format this build reads. A program is written with the lowest format that can describe it
+    // (requiredFormat()): features an older setup must not silently skip raise it, so that setup refuses the package
+    // ("unsupported script format 2") instead of installing without them.
+    //   1: everything up to wizard branding, LangString and custom pages (cosmetic when ignored)
+    //   2: Requires (prerequisites) and Activation (licensing)
+    //   3: $APPDIR
+    static constexpr int kFormat = 3;
+    int requiredFormat() const;
+    int minFormat = 1;       // raised by the compiler for features the runtime must know; kept when a program is read back
+
+    QString target;          // "macos-arm64"
+    QString product;
+    QString name;
+    QString version;
+    QString execLevel = QStringLiteral("user");
+    QString installDir;
+    QStringList vars;        // user-declared variables (UPPERCASE)
+    QStringList sources;
+    QList<PageIR> pages;
+    // Wizard branding (`WizardIcon`, `WizardImage`, `WizardColor`): image paths are relative to the payload, the colour
+    // is #RRGGBB. Empty = the wizard's neutral defaults.
+    QString wizardIcon, wizardImage, wizardColor;
+    QString macBundleId;     // MacBundleId "com.acme.studio": the setup app's CFBundleIdentifier (updraftctl macapp)
+    ActivationIR activation;
+    QList<RequirementIR> requirements;
+    // `LangString NAME lang "text" ...`: NAME is also a declared variable; the run picks the text for its language.
+    QMap<QString, QMap<QString, QString>> langStrings;
+    QList<SectionIR> sections;
+    QList<Function> functions;
+
+    QJsonObject toJson() const;
+    // Text of a LangString for `language` ("pt_BR"): exact, then base ("pt"), then "en", then the first defined.
+    QString langText(const QString &name, const QString &language) const;
+    // `text` with LangString references expanded and $$ / escapes resolved; other references stay as written.
+    QString expandLangText(const QString &text, const QString &language) const;
+    static std::optional<Program> fromJson(const QJsonObject &o, QString *err = nullptr);
+
+    int functionIndex(const QString &name) const; // case-insensitive, -1 if absent
+    int instructionCount() const;
+};
+
+} // namespace updraft::uds

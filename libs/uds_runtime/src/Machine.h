@@ -1,0 +1,328 @@
+#pragma once
+// Internal: the execution engine behind Interpreter (not installed).
+#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/FsUtil.h"
+#include "updraft/uds/OpApi.h"
+#include "updraft/uds/OpTable.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
+#include <QUuid>
+#include <algorithm>
+
+namespace updraft::uds::internal {
+
+
+enum class Flow { Next, Return, Quit, Fail, Crash, Cancel };
+
+inline bool isControlOp(const QString &op)
+{
+    return op == u"__jmp" || op == u"__jf" || op == u"Call" || op == u"Return" || op == u"Abort" || op == u"Quit";
+}
+
+class Machine {
+public:
+    Machine(const Program &p, const RunOptions &o, Host &h, Journal &j)
+        : prog(p), opt(o), host(h), env(o, p, h, j, o.system, vars, log)
+    {
+    }
+
+    const Program &prog;
+    const RunOptions &opt;
+    Host &host;
+    QMap<QString, QString> vars;
+    QList<InstallLogEntry> log;
+    OpEnv env;
+
+    // result bookkeeping
+    QString error;
+    QString errorFile;
+    int errorLine = 0;
+    int opCounter = 0;
+    int opEstimate = 1;
+    qint64 steps = 0;
+    int jump = -1;
+    QStringList warnings;
+
+    void init(const QString &mode)
+    {
+        const SystemContext &s = opt.system;
+        auto put = [&](const char *k, const QString &v) { vars.insert(QLatin1String(k), QDir::cleanPath(normalizePath(v))); };
+        put("TEMP", s.temp);
+        put("HOME", s.home);
+        put("PROGRAMFILES", s.programFiles);
+        put("PROGRAMFILES64", s.programFiles64);
+        put("APPDATA", s.appData);
+        put("LOCALAPPDATA", s.localAppData);
+        put("DESKTOP", s.desktop);
+        // all users' Start Menu when the installer runs elevated (a per-user one would only show for the admin account)
+        put("SMPROGRAMS", prog.execLevel == u"admin" && !s.commonStartMenuPrograms.isEmpty() ? s.commonStartMenuPrograms : s.startMenuPrograms);
+        put("PROGRAMDATA", s.programData);
+        // the standard place for applications, by who installs: the same script works on every OS
+        put("APPDIR", prog.execLevel == u"admin" && !s.appDirAdmin.isEmpty() ? s.appDirAdmin : s.appDirUser);
+        vars.insert(QStringLiteral("EXEDIR"), opt.exeDir);
+        vars.insert(QStringLiteral("PREV_VERSION"), opt.prevVersion);
+        vars.insert(QStringLiteral("INSTALL_MODE"), mode);
+        vars.insert(QStringLiteral("NAME"), prog.name);
+        vars.insert(QStringLiteral("VERSION"), prog.version);
+        vars.insert(QStringLiteral("PRODUCT"), prog.product);
+        vars.insert(QStringLiteral("ACTIVATION"), opt.activation);
+        vars.insert(QStringLiteral("LASTERROR"), QString());
+        vars.insert(QStringLiteral("INSTDIR"), QString());
+        vars.insert(QStringLiteral("OUTDIR"), QString());
+        for (const QString &v : prog.vars) vars.insert(v, QString());
+        for (auto it = prog.langStrings.cbegin(); it != prog.langStrings.cend(); ++it) vars.insert(it.key(), prog.langText(it.key(), opt.language));
+        for (int i = 0; i <= 9; ++i) {
+            vars.insert(QString::number(i), QString());
+            vars.insert(QStringLiteral("R%1").arg(i), QString());
+        }
+        env.os = prog.target.section(u'-', 0, 0);
+        env.dry = opt.dryRun;
+    }
+
+    bool resolveInstDir(QString *err)
+    {
+        QString dir = opt.instDir;
+        if (dir.isEmpty()) {
+            const auto v = expand(prog.installDir, err);
+            if (!v) return false;
+            dir = *v;
+        }
+        if (dir.isEmpty()) { *err = QStringLiteral("no installation directory (script has no InstallDir)"); return false; }
+        const QString clean = QDir::cleanPath(normalizePath(dir));
+        vars.insert(QStringLiteral("INSTDIR"), clean);
+        vars.insert(QStringLiteral("OUTDIR"), clean);
+        return true;
+    }
+
+    // Values collected before the run (custom wizard pages, --set NAME=VALUE) for variables the script declared.
+    bool applyPresets(QString *err)
+    {
+        for (auto it = opt.presetVars.cbegin(); it != opt.presetVars.cend(); ++it) {
+            const QString k = it.key().toUpper();
+            if (!prog.vars.contains(k)) continue;
+            const auto v = expand(it.value(), err);
+            if (!v) return false;
+            vars.insert(k, *v);
+        }
+        return true;
+    }
+
+    std::optional<QString> expand(const QString &s, QString *err)
+    {
+        return interpolate(s, [this](const QString &n) -> std::optional<QString> {
+            const auto it = vars.constFind(n);
+            if (it == vars.cend()) return std::nullopt;
+            return *it;
+        }, err);
+    }
+
+    void setError(const Instr &in, const QString &msg)
+    {
+        error = msg;
+        errorLine = in.line;
+        errorFile = in.file >= 0 && in.file < prog.sources.size() ? prog.sources[in.file] : QString();
+    }
+
+    // ---------- conditions ----------
+    std::optional<bool> eval(const QJsonObject &c, QString *err)
+    {
+        const QString k = c.value(u"k").toString();
+        if (k == u"const") return c.value(u"v").toBool();
+        if (k == u"not") {
+            const auto v = eval(c.value(u"c").toObject(), err);
+            return v ? std::optional<bool>(!*v) : std::nullopt;
+        }
+        if (k == u"and" || k == u"or") {
+            const bool isAnd = k == u"and";
+            for (const QJsonValue &t : c.value(u"c").toArray()) {
+                const auto v = eval(t.toObject(), err);
+                if (!v) return std::nullopt;
+                if (*v != isAnd) return *v;   // short circuit
+            }
+            return isAnd;
+        }
+        if (k == u"pred") {
+            const QString n = c.value(u"n").toString();
+            if (n == u"Silent") return opt.silent;
+            const auto a = expand(c.value(u"a").toString(), err);
+            if (!a) return std::nullopt;
+            const QFileInfo fi(env.path(*a));
+            if (n == u"FileExists") return fi.isFile() || fi.isSymLink();
+            if (n == u"DirExists") return fi.isDir();
+            *err = QStringLiteral("unknown predicate %1").arg(n);
+            return std::nullopt;
+        }
+        if (k == u"cmp") {
+            const auto a = expand(c.value(u"a").toString(), err);
+            const auto b = a ? expand(c.value(u"b").toString(), err) : std::nullopt;
+            if (!a || !b) return std::nullopt;
+            const QString op = c.value(u"op").toString();
+            if (op.startsWith(u'V')) {
+                const auto r = compareVersions(op, *a, *b);
+                if (!r) warnings << QStringLiteral("version comparison with a non-version value ('%1' %2 '%3') is false").arg(*a, op, *b);
+                return r.value_or(false);
+            }
+            return compareValues(op, *a, *b);
+        }
+        *err = QStringLiteral("unknown condition kind '%1'").arg(k);
+        return std::nullopt;
+    }
+
+    // ---------- tracing ----------
+    TraceEvent traceBase(const Instr &in, const QString &kind) const
+    {
+        TraceEvent e;
+        e.file = in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString();
+        e.line = in.line;
+        e.kind = kind;
+        e.op = in.op;
+        return e;
+    }
+    void traceOp(const Instr &in, const QStringList &args, const OpOutcome &o, const QMap<QString, QString> &before, int rowsBefore)
+    {
+        TraceEvent e = traceBase(in, QStringLiteral("op"));
+        e.args = args;
+        e.ok = o.ok;
+        e.error = o.error;
+        e.journalRowsBefore = rowsBefore;
+        e.journalRowsAfter = env.rows;
+        for (auto it = vars.cbegin(); it != vars.cend(); ++it)
+            if (before.value(it.key()) != it.value()) e.changed.append({it.key(), it.value()});
+        if (!o.ok && !in.nofail) e.vars = vars;
+        host.trace(e);
+    }
+
+    // ---------- execution ----------
+    Flow executeOp(const Instr &in)
+    {
+        const OpSpec *spec = optable::find(in.op);
+        const OpImpl *impl = nullptr;
+        if (spec) {
+            impl = (opt.ops ? *opt.ops : OpRegistry::shared()).find(in.op);
+        }
+        if (!spec || !impl) { setError(in, QStringLiteral("unknown operation '%1'").arg(in.op)); return Flow::Fail; }
+        if (host.cancelled()) { setError(in, QStringLiteral("cancelled")); return Flow::Cancel; }
+
+        OpArgs a;
+        a.data = in.data;
+        // flag values are script text like arguments (/icon "$INSTDIR/app.ico", /modify "... $INSTDIR")
+        for (auto it = in.flags.cbegin(); it != in.flags.cend(); ++it) {
+            QStringList vals;
+            for (const QString &raw : it.value()) {
+                QString err;
+                const auto v = expand(raw, &err);
+                if (!v) { setError(in, err); return Flow::Fail; }
+                vals << *v;
+            }
+            a.flags.insert(it.key(), vals);
+        }
+        for (int i = 0; i < in.args.size(); ++i) {
+            if (spec->outVars.contains(i) || spec->labels.contains(i)) { a.a << in.args[i]; continue; }
+            QString err;
+            const auto v = expand(in.args[i], &err);
+            if (!v) { setError(in, err); return Flow::Fail; }
+            a.a << *v;
+        }
+
+        const int idx = opCounter++;
+        env.opIndex = idx;
+        host.progress(idx, std::max(opEstimate, idx + 1), in.op + (a.a.isEmpty() ? QString() : u' ' + a.a.first()));
+
+        if (opt.dryRun && spec->mutating) {
+            if (host.wantsTrace()) {
+                TraceEvent e = traceBase(in, QStringLiteral("op"));
+                e.args = a.a;
+                e.dryRun = true;
+                host.trace(e);
+            }
+            host.detail(QStringLiteral("[dry-run] %1 %2").arg(in.op, a.a.join(u' ')));
+            if (in.op == u"SetOutPath") vars.insert(QStringLiteral("OUTDIR"), env.path(a.a[0]));   // relative paths keep resolving
+            return Flow::Next;
+        }
+        if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute && !spec->mutating) return Flow::Crash;
+
+        const bool tracing = host.wantsTrace();
+        QMap<QString, QString> before;
+        const int rowsBefore = env.rows;
+        if (tracing) before = vars;
+        const OpOutcome o = (*impl)(env, a);
+        if (tracing) traceOp(in, a.a, o, before, rowsBefore);
+        if (o.crash) return Flow::Crash;
+        // "crash before execute" on an op that never reached its journal write (nothing to do) still counts
+        if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute) return Flow::Crash;
+        if (!o.ok) {
+            if (!in.nofail) { setError(in, QStringLiteral("%1: %2").arg(in.op, o.error)); return Flow::Fail; }
+            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString()).arg(in.line).arg(in.op, o.error);
+            vars.insert(QStringLiteral("LASTERROR"), QStringLiteral("1"));
+        } else if (o.jump >= 0) {
+            bool ok = false;
+            const int t = a.a.value(o.jump).toInt(&ok);
+            if (ok) jump = t;
+        }
+        if (opt.fault.crashAtOp == idx && !opt.fault.crashBeforeExecute) return Flow::Crash;
+        if (opt.fault.failAtOp == idx) { setError(in, QStringLiteral("injected failure after op %1").arg(idx)); return Flow::Fail; }
+        return Flow::Next;
+    }
+
+    Flow runCode(const QList<Instr> &code, int depth)
+    {
+        int pc = 0;
+        while (pc >= 0 && pc < code.size()) {
+            if (++steps > opt.maxSteps) { setError(code[pc], QStringLiteral("script exceeded the step limit (infinite loop?)")); return Flow::Fail; }
+            const Instr &in = code[pc];
+            if (in.op == u"__jmp") { pc = in.target; continue; }
+            if (in.op == u"__jf") {
+                QString err;
+                const auto b = eval(in.data.toObject(), &err);
+                if (!b) { setError(in, err); return Flow::Fail; }
+                if (host.wantsTrace()) {
+                    TraceEvent e = traceBase(in, QStringLiteral("if"));
+                    e.op = QStringLiteral("If");
+                    e.ok = *b;
+                    host.trace(e);
+                }
+                pc = *b ? pc + 1 : in.target;
+                continue;
+            }
+            if (in.op == u"Return") return Flow::Return;
+            if (in.op == u"Quit") return Flow::Quit;
+            if (in.op == u"Abort") {
+                QString err, msg = QStringLiteral("aborted by script");
+                if (!in.args.isEmpty()) { const auto m = expand(in.args[0], &err); if (m) msg = *m; }
+                setError(in, msg);
+                return Flow::Fail;
+            }
+            if (in.op == u"Call") {
+                if (depth >= 64) { setError(in, QStringLiteral("call depth exceeded (recursion?)")); return Flow::Fail; }
+                if (in.target < 0 || in.target >= prog.functions.size()) { setError(in, QStringLiteral("bad call target")); return Flow::Fail; }
+                const Flow f = runCode(prog.functions[in.target].code, depth + 1);
+                if (f != Flow::Next && f != Flow::Return) return f;
+                ++pc;
+                continue;
+            }
+            jump = -1;
+            const Flow f = executeOp(in);
+            if (f != Flow::Next) return f;
+            pc = jump >= 0 ? jump : pc + 1;
+        }
+        return Flow::Next;
+    }
+
+    Flow runCallback(const QString &name)
+    {
+        const int i = prog.functionIndex(name);
+        if (i < 0) return Flow::Next;
+        const Flow f = runCode(prog.functions[i].code, 0);
+        return f == Flow::Return ? Flow::Next : f;
+    }
+
+    static int countOps(const QList<Instr> &c)
+    {
+        int n = 0;
+        for (const Instr &i : c) if (!isControlOp(i.op)) ++n;
+        return n;
+    }
+};
+
+} // namespace updraft::uds::internal

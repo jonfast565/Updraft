@@ -1,0 +1,42 @@
+#pragma once
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/StatTile.h"
+#include "updraft/fleet_ui/VersionBar.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QVBoxLayout>
+#include <QWidget>
+
+namespace updraft::fleet_ui {
+
+// Four headline tiles, how each product's versions are spread, and the machines that need a person.
+class UPDRAFT_FLEET_UI_EXPORT OverviewPage : public QWidget {
+    Q_OBJECT
+public:
+    struct Attention { QString id, name, presence, reason; int severity = 0; };
+
+    explicit OverviewPage(QWidget *parent = nullptr);
+    void setData(const QJsonArray &machines, const QJsonObject &fleet, const QJsonArray &commands);
+
+    // The pure parts, shared with the tests.
+    static QList<Attention> attention(const QJsonArray &machines, const QDateTime &now, int limit = 5);
+    static int compliantMachines(const QJsonArray &machines);   // no failing rule and nothing unknown
+
+    QList<StatTile *> tiles() const { return m_tiles; }
+    QList<VersionBar *> versionBars() const { return m_bars; }
+    int attentionRows() const { return m_attentionRows; }
+
+signals:
+    void machineRequested(const QString &id);
+
+private:
+    void rebuildVersions(const QJsonObject &fleet);
+    void rebuildAttention(const QJsonArray &machines);
+    QList<StatTile *> m_tiles;
+    QList<VersionBar *> m_bars;
+    QVBoxLayout *m_versions, *m_attention;
+    int m_attentionRows = 0;
+};
+
+} // namespace updraft::fleet_ui

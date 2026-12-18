@@ -1,0 +1,181 @@
+#pragma once
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/github/GitHubClient.h"
+#include "updraft/github/ReleaseSource.h"
+#include "updraft/model/Manifest.h"
+#include "updraft/model/Policy.h"
+#include "updraft/state/StateDb.h"
+#include "updraft/transfer/DownloadManager.h"
+#include "updraft/uds/Interpreter.h"
+
+#include <QJsonArray>
+#include <QNetworkAccessManager>
+#include <QJsonObject>
+#include <QObject>
+#include <QQueue>
+#include <QTimer>
+#include <atomic>
+#include <memory>
+
+class QThread;
+
+namespace updraft::agent {
+
+// The update engine: polls the signed policy, resolves what each product should run, then executes install /
+// update / rollback jobs one at a time through the phases
+//   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).
+// Hostable by the daemon (updraftd) or in-process by the tray app. Single-threaded apart from the install
+// phase, which runs the UDS interpreter on a worker thread with its own database connection.
+class UPDRAFT_AGENT_EXPORT AgentEngine : public QObject {
+    Q_OBJECT
+public:
+    explicit AgentEngine(AgentConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
+    ~AgentEngine() override;
+
+    // Opens the state db, repairs jobs interrupted by a crash (journal replay), arms the poll timer.
+    bool start(QString *err);
+
+    void checkNow();                                                       // fetch policy now, enqueue what it requires
+    bool install(const QString &product, const QString &version, QString *err);   // explicit target (install/update/downgrade)
+    bool rollback(const QString &product, const QString &version, QString *err);  // empty version = the previous one
+    bool cancel(int jobId);
+    // Ask-before-install (install_mode ask / download-only): a release that is downloaded and verified waits for
+    // approve() ("now": install at once; "window": at the next maintenance window) or skip() (never this version).
+    bool approve(const QString &product, const QString &version, const QString &when, QString *err);
+    bool skip(const QString &product, const QString &version, QString *err);
+    QString installModeFor(const QString &product) const;
+    // Looks at the stored policy again without a network check: used when a scheduled time or window arrives, and after
+    // the user approves a release (also public so tests can drive time with setClock()).
+    void reevaluate();
+    void setPaused(bool paused);                                           // pauses automatic work; manual jobs still run
+    bool paused() const { return m_paused; }
+    // Injection points (tests; also lets a host feed in its own notion of "metered").
+    void setClock(std::function<QDateTime()> now) { m_now = std::move(now); }
+    // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
+    // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
+    void setRestartHook(std::function<void(const QString &product)> hook) { m_restartHook = std::move(hook); }
+    void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
+    // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
+    QString deferralReason() const;
+    bool busy() const { return m_job != nullptr || !m_queue.isEmpty() || m_checking; }
+
+    QJsonObject status() const;
+    QJsonArray products() const;
+    QJsonArray history(int limit) const;
+    QJsonArray jobs(int limit) const;      // recent installs/updates/rollbacks with timing, newest first
+    const AgentConfig &config() const { return m_config; }
+    StateDb &db() { return m_db; }
+
+signals:
+    void event(const QString &name, const QJsonObject &params);   // jobProgress, jobFinished, policyUpdated, log, ...
+    void idle();                                                    // queue drained and no check in flight
+
+private:
+    struct Job;
+    struct Spec {
+        QString product;
+        QString version;
+        QString kind;        // install | update | rollback
+        bool automatic = false;
+        bool approved = false;      // ask mode: the user approved it (or the policy's grace period ran out)
+        int forceAfterHours = -1;   // from the policy's channel: how long it may wait for approval
+        QString prestage;           // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
+    };
+
+    const ProductConfig *productConfig(const QString &name) const;
+    QString cachePath(const QString &product, const QString &version) const;
+    QString dbPath() const { return m_config.stateDir + QStringLiteral("/updraft.db"); }
+
+    void scheduleNext();
+    void recoverInterrupted();
+    void applyPolicy(const Policy &policy);
+    bool enqueue(const Spec &spec, QString *err);
+    QString refusedByPolicy(const QString &product, const Version &v) const;
+    // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
+    QString undoRefusal(const QString &product, const QString &from, const Version &to) const;
+    void pump();
+
+    // job phases
+    void phaseResolve(Job &j);
+    void phaseDownload(Job &j);
+    void phasePreflight(Job &j);
+    void downloadFull(Job &j);
+    void finishDelta(Job &j);
+    void phaseInstall(Job &j);
+    void phaseHealthCheck(Job &j);
+    void onInstallDone(int jobId, const uds::RunResult &r);
+    void finishJob(bool ok, const QString &state, const QString &error);
+    void failJob(const QString &phase, const QString &error);
+    void progress(Job &j, const QString &phase, double phaseFraction, const QString &detail, const QJsonObject &extra = {});
+    void log(const QString &level, const QString &product, const QString &message);
+    void pruneCache(const QString &product);
+    QJsonObject pending(const QString &product) const;   // the release waiting for approval ({} = none)
+    void setPending(const QString &product, const QJsonObject &p);
+    // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled | rollout | next.
+    void holdReady(Job &j, const QString &reason, const QDateTime &until);
+
+    // What the policy says about a product's target (kept from the last time the policy was applied)
+    struct TargetInfo {
+        QList<InstallSchedule> publisher;       // the channel's install_at and the host groups' schedules: a floor under everything
+        std::optional<QDateTime> floor;         // the channel's install_at
+        int forceAfterHours = -1;
+        QDateTime nextAllowedByPublisher(const QDateTime &now) const;
+    };
+    // Why a release may not be installed yet ("" = go ahead), and until when if that is known. In this order:
+    //   1. the publisher's schedule (install_at / host-group schedule) is a floor: nothing installs before it;
+    //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
+    //   3. a time the user chose;
+    //   4. otherwise the admin's install_schedule, else the maintenance window.
+    struct Gate { QString reason; QDateTime until; };
+    Gate installGate(const QString &product, const QJsonObject &pending) const;
+    bool downloadsBlocked() const;                  // paused, or on a metered connection
+    void updatePendingGate(const QString &product, QJsonObject p, const Gate &g);
+    void armDueTimer();
+    void queueReport(const Job &j, const QString &outcome, const QString &error);
+    void flushReports();
+    // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
+    void maybeQueueState();
+    void maybeQueueTelemetry();   // report.telemetry: scalar facts for the console, at most once per check interval
+    QString machineHash() const;
+    // report.commands: envelopes from the server's reply; each is verified (publisher key, expiry, serial, target) before it runs
+    void handleCommands(const QJsonArray &envelopes);
+    void queueCommandResult(const QString &commandId, const QString &outcome, const QString &code);
+    QDateTime m_startedAt = QDateTime::currentDateTimeUtc();
+    bool m_reportInFlight = false;
+    void requestRestart(const QString &product);
+    // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
+    void handOffSelfUpdate(Job &j, const QString &mode);
+    void checkSwap();                                          // on start: hold, confirm, resume or record a self-update
+    void pollSwap();
+    void confirmSwap();
+    void reconcileSwap();
+    void cleanupStaleFiles(const QString &product, const QList<InstallLogEntry> &oldLog, const QList<InstallLogEntry> &newLog);
+
+    AgentConfig m_config;
+    std::unique_ptr<QNetworkAccessManager> m_ownNam;
+    GitHubClient m_client;
+    std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
+    DownloadManager m_downloads;
+    StateDb m_db;
+    QTimer m_timer;
+    QTimer m_dueTimer;                           // fires when a held release becomes installable (a schedule, a window)
+    QHash<QString, TargetInfo> m_targetInfo;
+    QQueue<Spec> m_queue;
+    std::unique_ptr<Job> m_job;
+    QHash<QString, QString> m_failedTarget;      // product -> version that failed automatically (not retried until a manual action)
+    QHash<QString, Resolution> m_lastResolution;
+    bool m_paused = false;
+    QString m_lastDeferral;
+    std::function<QDateTime()> m_now = [] { return QDateTime::currentDateTime(); };
+    std::function<bool()> m_metered;
+    std::function<void(const QString &)> m_restartHook;
+    QTimer m_selfConfirm;                        // the new agent confirms the swap after it stayed up this long
+    QTimer m_swapPoll;
+    bool m_swapHold = false;                     // a self-update is in the helper's hands: run no jobs meanwhile
+    bool m_checking = false;
+    bool m_started = false;
+    QDateTime m_lastCheck;
+    QString m_lastCheckError;
+};
+
+} // namespace updraft::agent

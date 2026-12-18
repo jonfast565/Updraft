@@ -1,0 +1,1100 @@
+// Platform integration ops: registry, shortcuts, file associations, services, Add/Remove Programs, system queries.
+// Each op picks its behaviour from the *script's* target OS (env.os); Windows-targeted scripts run against the
+// SystemContext's registry store in sandboxes and against the real system only in UPDRAFT_WINDOWS_SUPPORT builds.
+#include "BuiltinOps.h"
+#include "Platform.h"
+#include "updraft/uds/FsUtil.h"
+#include "updraft/uds/SystemRules.h"
+#include "updraft/uds/Undo.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStorageInfo>
+#include <QUrl>
+#include <QXmlStreamReader>
+#include <QSysInfo>
+#include <QXmlStreamWriter>
+
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
+
+namespace updraft::uds {
+
+namespace {
+
+bool sandboxed(const OpEnv &env) { return !env.sys.sysRoot.isEmpty(); }
+
+// A Windows-targeted op needs either a sandbox (file-backed stand-in) or a native Windows build.
+QString needNativeOrSandbox(const OpEnv &env)
+{
+    if (env.os == u"windows" && !sandboxed(env) && !kWindowsNative)
+        return QStringLiteral("this build has no native Windows support (configure with -DUPDRAFT_WINDOWS_SUPPORT=ON)");
+    return {};
+}
+
+// ---------- registry ----------
+
+struct RegCtx {
+    std::unique_ptr<RegistryStore> store;
+    QString root;
+};
+
+bool openReg(OpEnv &env, RegCtx *c, QString *err)
+{
+    *err = needNativeOrSandbox(env);
+    if (!err->isEmpty()) return false;
+    c->root = env.sys.sysRoot;
+    c->store = openRegistry(c->root, err);
+    return bool(c->store);
+}
+
+// Journaled single value write. Returns false with `out` set when the op must stop.
+// `owned`: uninstall removes the value only while it still holds what was written here (shared values such as an
+// extension's default ProgId, which another program may have taken over since).
+bool regPut(OpEnv &env, const QString &op, const QString &key, const QString &name, const RegValue &v, OpOutcome *out, bool owned = false)
+{
+    RegCtx c;
+    QString err;
+    if (!openReg(env, &c, &err)) { *out = OpOutcome::fail(err); return false; }
+    RegValue old;
+    const bool had = c.store->get(key, name, &old);
+    const bool keyExisted = c.store->keyExists(key);
+    if (!env.record(op, {key, name}, QJsonArray{regValueUndo(c.root, key, name, had ? &old : nullptr, keyExisted)})) { *out = env.abortOutcome(); return false; }
+    if (!c.store->set(key, name, v, &err)) { *out = OpOutcome::fail(err); return false; }
+    env.done();
+    if (owned) env.logInstall(QStringLiteral("reg_owned"), key, QString::fromUtf8(QJsonDocument(QJsonObject{{"name", name}, {"data", v.data}}).toJson(QJsonDocument::Compact)));
+    else env.logInstall(QStringLiteral("reg"), key, name);
+    return true;
+}
+
+OpOutcome writeReg(OpEnv &env, const OpArgs &a, const QString &type)
+{
+    const QString key = makeRegKey(a.a[0], a.a[1]);
+    if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key '%1\\%2' (hive must be HKLM, HKCU or HKCR)").arg(a.a[0], a.a[1]));
+    if (type == u"dword" || type == u"qword") {
+        bool ok = false;
+        (type == u"dword" ? static_cast<qulonglong>(a.a[3].toUInt(&ok)) : a.a[3].toULongLong(&ok));
+        if (!ok) return OpOutcome::fail(QStringLiteral("'%1' is not a valid %2 value").arg(a.a[3], type));
+    }
+    OpOutcome out;
+    return regPut(env, QStringLiteral("WriteReg"), key, a.a[2], {type, a.a[3]}, &out) ? OpOutcome{} : out;
+}
+
+OpOutcome opReadRegStr(OpEnv &env, const OpArgs &a)
+{
+    RegCtx c;
+    QString err;
+    if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
+    const QString key = makeRegKey(a.a[1], a.a[2]);
+    if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key"));
+    RegValue v;
+    const bool found = c.store->get(key, a.a[3], &v);
+    env.setVar(a.a[0], found ? v.data : QString());
+    env.setVar(QStringLiteral("LASTERROR"), found ? QStringLiteral("0") : QStringLiteral("1"));
+    return {};
+}
+
+OpOutcome opDeleteRegValue(OpEnv &env, const OpArgs &a)
+{
+    RegCtx c;
+    QString err;
+    if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
+    const QString key = makeRegKey(a.a[0], a.a[1]);
+    if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key"));
+    RegValue old;
+    if (!c.store->get(key, a.a[2], &old)) return {};   // nothing to delete
+    if (!env.record(QStringLiteral("DeleteRegValue"), {key, a.a[2]}, QJsonArray{regValueUndo(c.root, key, a.a[2], &old, true)})) return env.abortOutcome();
+    if (!c.store->removeValue(key, a.a[2], &err)) return OpOutcome::fail(err);
+    env.done();
+    return {};
+}
+
+OpOutcome opDeleteRegKey(OpEnv &env, const OpArgs &a)
+{
+    RegCtx c;
+    QString err;
+    if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
+    const QString key = makeRegKey(a.a[0], a.a[1]);
+    if (key.isEmpty() || !key.contains(u'\\')) return OpOutcome::fail(QStringLiteral("refusing to delete a registry hive root"));
+    if (!c.store->keyExists(key)) return {};
+    if (!env.record(QStringLiteral("DeleteRegKey"), {key}, QJsonArray{regTreeUndo(c.root, c.store->snapshot(key))})) return env.abortOutcome();
+    if (!c.store->removeTree(key, &err)) return OpOutcome::fail(err);
+    env.done();
+    return {};
+}
+
+// ---------- journaled text file helper (DRY for desktop files, plists, units, json records) ----------
+
+OpOutcome writeJournaled(OpEnv &env, const QString &op, const QString &path, const QByteArray &data, int mode)
+{
+    bool existed = false;
+    OpOutcome out;
+    if (!env.beginWrite(op, {path}, path, &existed, &out)) return out;
+    QString err;
+    if (!fsu::writeFile(path, data, mode, &err)) return OpOutcome::fail(err);
+    env.done();
+    env.logInstall(QStringLiteral("file"), path);
+    return {};
+}
+
+// ---------- shortcuts ----------
+
+OpOutcome opCreateShortcut(OpEnv &env, const OpArgs &a)
+{
+    QString path = env.path(a.a[0]);
+    const QString target = env.path(a.a[1]);
+    const QString args = a.a.value(2);
+    const QString icon = a.flagValue("icon"), desc = a.flagValue("desc"), workDir = a.flagValue("workdir");
+    for (const QString &v : {path, target, args, icon, desc, workDir})
+        if (sysrules::hasControlChars(v)) return OpOutcome::fail(QStringLiteral("CreateShortcut: a value contains a control character"));
+    QStringList argv{target};
+    if (!args.trimmed().isEmpty()) argv += QProcess::splitCommand(args);
+    if (env.os == u"linux") {
+        if (!path.endsWith(u".desktop")) path += QStringLiteral(".desktop");
+        const QString name = QFileInfo(path).completeBaseName();
+        QStringList exec;
+        for (const QString &w : argv) exec << sysrules::desktopExecArg(w);
+        QString text = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=%2\nTerminal=false\n").arg(name, exec.join(u' '));
+        if (!icon.isEmpty()) text += QStringLiteral("Icon=%1\n").arg(env.path(icon));
+        if (!desc.isEmpty()) text += QStringLiteral("Comment=%1\n").arg(desc);
+        if (!workDir.isEmpty()) text += QStringLiteral("Path=%1\n").arg(env.path(workDir));
+        return writeJournaled(env, QStringLiteral("CreateShortcut"), path, text.toUtf8(), 0755);
+    }
+    if (env.os == u"macos" && target.endsWith(u".app", Qt::CaseInsensitive) && args.trimmed().isEmpty()) {
+        // An app bundle: a symbolic link, which Finder, Launchpad and the Dock treat like the app itself.
+        if (path == target) return {};   // installed right there already
+        if (fsu::existsAny(path)) {
+            if (QFileInfo(path).isSymLink() && fsu::readLink(path) == target) { env.logInstall(QStringLiteral("symlink"), path); return {}; }
+            return OpOutcome::fail(QStringLiteral("%1 already exists").arg(path));
+        }
+        QJsonArray undoList;
+        QStringList created;
+        env.addDirUndo(QFileInfo(path).absolutePath(), &undoList, &created);
+        undoList.append(undo::removeFile(path));
+        if (!env.record(QStringLiteral("CreateShortcut"), {path, target}, undoList)) return env.abortOutcome();
+        QString err;
+        if (!fsu::ensureParent(path, &err) || !fsu::makeSymlink(target, path, &err)) return OpOutcome::fail(err);
+        env.done();
+        for (const QString &d : created) env.logInstall(QStringLiteral("dir"), d);
+        env.logInstall(QStringLiteral("symlink"), path);
+        return {};
+    }
+    if (env.os == u"macos") {
+        if (!path.endsWith(u".command")) path += QStringLiteral(".command");
+        QStringList words;
+        for (const QString &w : argv) words << sysrules::shellArg(w);
+        const QString text = QStringLiteral("#!/bin/sh\nexec %1 \"$@\"\n").arg(words.join(u' '));
+        return writeJournaled(env, QStringLiteral("CreateShortcut"), path, text.toUtf8(), 0755);
+    }
+    // windows
+    if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+    if (!path.endsWith(u".lnk")) path += QStringLiteral(".lnk");
+    if (!sandboxed(env)) {
+        bool existed = false;
+        OpOutcome out;
+        if (!env.beginWrite(QStringLiteral("CreateShortcut"), {path}, path, &existed, &out)) return out;
+        QString err;
+        if (!fsu::ensureParent(path, &err)) return OpOutcome::fail(err);   // e.g. a Start Menu folder of its own
+        if (!writeWindowsShortcut(path, target, args, icon.isEmpty() ? QString() : env.path(icon), desc, workDir.isEmpty() ? QString() : env.path(workDir), &err)) return OpOutcome::fail(err);
+        env.done();
+        env.logInstall(QStringLiteral("file"), path);
+        return {};
+    }
+    // sandbox stand-in: a readable text record at the .lnk path
+    const QString text = QStringLiteral("[updraft-shortcut]\ntarget=%1\nargs=%2\nicon=%3\ndescription=%4\n").arg(target, args, icon, desc);
+    return writeJournaled(env, QStringLiteral("CreateShortcut"), path, text.toUtf8(), -1);
+}
+
+// ---------- file associations ----------
+
+// Letters and digits only (ProgIds, registry key names, desktop file ids).
+QString alnum(const QString &s)
+{
+    QString out;
+    for (const QChar c : s)
+        if (c.unicode() < 128 && c.isLetterOrNumber()) out += c;
+    return out;
+}
+
+// The product's name as used in ProgIds and registry paths: ASCII letters/digits, starting with a letter.
+QString appBase(const OpEnv &env)
+{
+    QString b = alnum(env.prog.product.isEmpty() ? env.prog.name : env.prog.product);
+    if (b.isEmpty() || !b.at(0).isLetter()) b.prepend(QStringLiteral("App"));
+    return b;
+}
+
+// "<Product>.<ext>": no spaces, starts with a letter, at most 39 characters (the Windows ProgId rules).
+QString defaultProgId(const OpEnv &env, const QString &ext)
+{
+    const QString e = alnum(ext).toLower();
+    return appBase(env).left(39 - 1 - int(e.size())) + u'.' + e;
+}
+
+// The name Windows lists the program under in Default Apps. It is both the RegisteredApplications value name and the
+// registeredAppUser / registeredAppMachine argument of the ms-settings link, so both come from here.
+QString registeredAppName(const OpEnv &env)
+{
+    QString n = env.prog.name.isEmpty() ? env.prog.product : env.prog.name;
+    n.remove(u'\\');
+    return n.trimmed().isEmpty() ? appBase(env) : n.trimmed();
+}
+
+QString winPath(QString p) { return p.replace(u'/', u'\\'); }
+
+// Windows "IT policy" default associations: an XML file named by
+// HKLM\SOFTWARE\Policies\Microsoft\Windows\System\DefaultAssociationsConfiguration, applied at each user's next sign-in.
+QByteArray mergeDefaultAssociations(const QString &file, const QString &ext, const QString &progId, const QString &app)
+{
+    QMap<QString, QPair<QString, QString>> entries;   // .ext -> (ProgId, ApplicationName)
+    QFile in(file);
+    if (in.open(QIODevice::ReadOnly)) {
+        QXmlStreamReader r(&in);
+        while (r.readNextStartElement()) {
+            if (r.name() == u"DefaultAssociations") continue;
+            if (r.name() == u"Association") {
+                const auto at = r.attributes();
+                entries.insert(at.value(u"Identifier").toString().toLower(), {at.value(u"ProgId").toString(), at.value(u"ApplicationName").toString()});
+            }
+            r.skipCurrentElement();
+        }
+    }
+    entries.insert(ext.toLower(), {progId, app});
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
+    w.setAutoFormatting(true);
+    w.writeStartDocument();
+    w.writeStartElement(QStringLiteral("DefaultAssociations"));
+    for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+        w.writeEmptyElement(QStringLiteral("Association"));
+        w.writeAttribute(QStringLiteral("Identifier"), it.key());
+        w.writeAttribute(QStringLiteral("ProgId"), it.value().first);
+        w.writeAttribute(QStringLiteral("ApplicationName"), it.value().second);
+    }
+    w.writeEndElement();
+    w.writeEndDocument();
+    return xml;
+}
+
+OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command, const QString &desc, const QString &progId)
+{
+    const bool policy = a.flag("policy");
+    if (policy && env.prog.execLevel != u"admin")
+        return OpOutcome::fail(QStringLiteral("RegisterFileAssoc /policy needs `RequestExecutionLevel admin` (it writes a machine-wide policy)"));
+    const bool machine = a.flag("machine") || policy;
+    const QString hive = machine ? QStringLiteral("HKLM") : QStringLiteral("HKCU");
+    const QString classes = hive + QStringLiteral("\\Software\\Classes");
+    const QString op = QStringLiteral("RegisterFileAssoc");
+    OpOutcome out;
+    QString icon = a.flagValue("icon");
+    icon = icon.isEmpty() ? winPath(QProcess::splitCommand(command).value(0)) + QStringLiteral(",0") : winPath(env.path(icon));
+    if (sysrules::hasControlChars(icon)) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
+
+    // the ProgId: what opening a file runs, its icon, its description
+    if (!regPut(env, op, classes + u'\\' + progId, {}, {"sz", desc}, &out)) return out;
+    if (!regPut(env, op, classes + u'\\' + progId + QStringLiteral("\\DefaultIcon"), {}, {"sz", icon}, &out)) return out;
+    if (!regPut(env, op, classes + u'\\' + progId + QStringLiteral("\\shell\\open\\command"), {}, {"sz", command}, &out)) return out;
+    // the extension's own default: only taken when no other program has it (a user's or another program's choice stays)
+    {
+        RegCtx c;
+        QString err;
+        if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
+        RegValue cur;
+        const bool had = c.store->get(classes + u'\\' + ext, {}, &cur) && !cur.data.isEmpty();
+        if (!had || cur.data.compare(progId, Qt::CaseInsensitive) == 0) {
+            if (!regPut(env, op, classes + u'\\' + ext, {}, {"sz", progId}, &out, true)) return out;
+        } else {
+            env.note(QStringLiteral("%1 files already open with %2; %3 is offered under \"Open with\"").arg(ext, cur.data, registeredAppName(env)));
+        }
+    }
+    // listed under "Open with" (after the extension's own value: undo and uninstall run backwards, so the key that
+    // value may have created is emptied last and removed with it)
+    if (!regPut(env, op, classes + u'\\' + ext + QStringLiteral("\\OpenWithProgids"), progId, {"sz", QString()}, &out)) return out;
+    // Default Apps: Capabilities + RegisteredApplications
+    const QString capsRel = QStringLiteral("Software\\%1\\Capabilities").arg(appBase(env));
+    const QString caps = hive + u'\\' + capsRel;
+    if (!regPut(env, op, caps, QStringLiteral("ApplicationName"), {"sz", registeredAppName(env)}, &out)) return out;
+    if (!regPut(env, op, caps, QStringLiteral("ApplicationDescription"), {"sz", desc}, &out)) return out;
+    if (!regPut(env, op, caps + QStringLiteral("\\FileAssociations"), ext, {"sz", progId}, &out)) return out;
+    if (!regPut(env, op, hive + QStringLiteral("\\Software\\RegisteredApplications"), registeredAppName(env), {"sz", capsRel}, &out)) return out;
+
+    if (policy) {
+        const QString file = env.sys.programData + QStringLiteral("/%1/DefaultAssociations.xml").arg(appBase(env));
+        const QString polKey = QStringLiteral("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System");
+        const QString polName = QStringLiteral("DefaultAssociationsConfiguration");
+        RegCtx c;
+        QString err;
+        if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
+        RegValue cur;
+        if (c.store->get(polKey, polName, &cur) && !cur.data.isEmpty() && cur.data.compare(winPath(file), Qt::CaseInsensitive) != 0)
+            return OpOutcome::fail(QStringLiteral("a default-associations policy is already configured (%1); it is not replaced").arg(cur.data));
+        OpOutcome w = writeJournaled(env, op, file, mergeDefaultAssociations(file, ext, progId, registeredAppName(env)), 0644);
+        if (!w.ok || w.crash) return w;
+        if (!regPut(env, op, polKey, polName, {"sz", winPath(file)}, &out)) return out;
+        env.note(QStringLiteral("%1 will open %2 files for every user from their next sign-in (Windows default-associations policy)").arg(registeredAppName(env), ext));
+    } else if (a.flag("default")) {
+        // Windows 10/11 only let the user choose the default app: hand them the Settings page for this program
+        const QString url = QStringLiteral("ms-settings:defaultapps?%1=%2")
+                                .arg(machine ? QStringLiteral("registeredAppMachine") : QStringLiteral("registeredAppUser"),
+                                     QString::fromLatin1(QUrl::toPercentEncoding(registeredAppName(env))));
+        env.followUps << QStringLiteral("default-apps ") + url;
+    }
+    if (!sandboxed(env)) notifyAssociationsChanged();
+    return {};
+}
+
+// [Default Applications] in a mimeapps.list: sets `mime` to `value` ("" removes the line). With `onlyIfCurrent`, does
+// nothing unless the current value is that (uninstall: the user may have picked another app since).
+// *previous gets the value it replaced. Journaled (the file is backed up), not logged as an installed file.
+bool setMimeDefault(OpEnv &env, const QString &op, const QString &file, const QString &mime, const QString &value,
+                    const QString &onlyIfCurrent, QString *previous, OpOutcome *out)
+{
+    QStringList lines;
+    {
+        QFile f(file);
+        if (f.open(QIODevice::ReadOnly)) lines = QString::fromUtf8(f.readAll()).split(u'\n');
+        if (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
+    }
+    int group = -1, at = -1, end = int(lines.size());
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString t = lines[i].trimmed();
+        if (t.startsWith(u'[')) {
+            if (group >= 0) { end = i; break; }
+            if (t == u"[Default Applications]") group = i;
+            continue;
+        }
+        if (group >= 0 && t.section(u'=', 0, 0).trimmed() == mime) at = i;
+    }
+    const QString cur = at >= 0 ? lines[at].section(u'=', 1).trimmed() : QString();
+    if (previous) *previous = cur;
+    auto same = [](QString x, QString y) { x.remove(u';'); y.remove(u';'); return x.trimmed() == y.trimmed(); };
+    if (!onlyIfCurrent.isEmpty() && !same(cur, onlyIfCurrent)) return true;
+    if (same(cur, value)) return true;
+    if (value.isEmpty()) { if (at >= 0) lines.removeAt(at); }
+    else if (at >= 0) lines[at] = mime + u'=' + value;
+    else if (group >= 0) lines.insert(end, mime + u'=' + value);
+    else { if (!lines.isEmpty()) lines << QString(); lines << QStringLiteral("[Default Applications]") << mime + u'=' + value; }
+    bool existed = false;
+    if (!env.beginWrite(op, {file, mime}, file, &existed, out)) return false;
+    QString err;
+    if (!fsu::writeFile(file, (lines.join(u'\n') + u'\n').toUtf8(), 0644, &err)) { *out = OpOutcome::fail(err); return false; }
+    env.done();
+    return true;
+}
+
+OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command, const QString &desc, const QString &progId)
+{
+    const QString desktopId = progId + QStringLiteral(".desktop");
+    const QString apps = env.sys.home + QStringLiteral("/.local/share/applications/") + desktopId;
+    const QString mimeXml = env.sys.home + QStringLiteral("/.local/share/mime/packages/") + progId + QStringLiteral(".xml");
+    const QString mime = a.flagValue("mime").isEmpty() ? QStringLiteral("application/x-") + ext.mid(1).toLower() : a.flagValue("mime");
+    static const QRegularExpression validMime(QRegularExpression::anchoredPattern(QStringLiteral("[a-z0-9.+-]+/[A-Za-z0-9.+_-]+")));
+    if (!validMime.match(mime).hasMatch()) return OpOutcome::fail(QStringLiteral("invalid MIME type '%1'").arg(mime));
+    QStringList exec;
+    for (const QString &w : QProcess::splitCommand(command)) exec << sysrules::desktopExecArg(w);
+    QString desktop = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=%2 %f\nMimeType=%3;\nNoDisplay=true\n").arg(desc, exec.join(u' '), mime);
+    if (!a.flagValue("icon").isEmpty()) desktop += QStringLiteral("Icon=%1\n").arg(env.path(a.flagValue("icon")));
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
+    w.writeStartDocument();
+    w.writeStartElement(QStringLiteral("mime-info"));
+    w.writeDefaultNamespace(QStringLiteral("http://www.freedesktop.org/standards/shared-mime-info"));
+    w.writeStartElement(QStringLiteral("mime-type"));
+    w.writeAttribute(QStringLiteral("type"), mime);
+    w.writeTextElement(QStringLiteral("comment"), desc);
+    w.writeStartElement(QStringLiteral("glob"));
+    w.writeAttribute(QStringLiteral("pattern"), QStringLiteral("*") + ext);
+    w.writeEndElement();
+    w.writeEndElement();
+    w.writeEndElement();
+    w.writeEndDocument();
+    OpOutcome r = writeJournaled(env, QStringLiteral("RegisterFileAssoc"), apps, desktop.toUtf8(), 0644);
+    if (!r.ok || r.crash) return r;
+    r = writeJournaled(env, QStringLiteral("RegisterFileAssoc"), mimeXml, xml, 0644);
+    if (!r.ok || r.crash) return r;
+    if (a.flag("default")) {
+        // the user's own choice list (XDG): this user only, which is also where the desktop file lives
+        const QString list = env.sys.home + QStringLiteral("/.config/mimeapps.list");
+        QString previous;
+        OpOutcome out;
+        if (!setMimeDefault(env, QStringLiteral("RegisterFileAssoc"), list, mime, desktopId + u';', {}, &previous, &out)) return out;
+        env.logInstall(QStringLiteral("mime_default"), list,
+                       QString::fromUtf8(QJsonDocument(QJsonObject{{"mime", mime}, {"ours", desktopId + u';'}, {"previous", previous}}).toJson(QJsonDocument::Compact)));
+    }
+    if (!sandboxed(env)) {   // best effort: refresh the databases so the association takes effect now
+        QString ignore;
+        runServiceControl(QStringLiteral("update-mime-database"), {env.sys.home + QStringLiteral("/.local/share/mime")}, &ignore);
+        runServiceControl(QStringLiteral("update-desktop-database"), {QFileInfo(apps).absolutePath()}, &ignore);
+    }
+    return {};
+}
+
+OpOutcome macFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command)
+{
+    const QString bundleId = a.flagValue("bundleid");
+    static const QRegularExpression validId(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+")));
+    if (!validId.match(bundleId).hasMatch())
+        return OpOutcome::fail(QStringLiteral("RegisterFileAssoc on macOS needs /bundleid with the app's CFBundleIdentifier (got '%1')").arg(bundleId));
+    const QString app = env.path(command);
+    if (!app.endsWith(u".app", Qt::CaseInsensitive)) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc on macOS takes the installed .app bundle, not '%1'").arg(command));
+    const QString root = sandboxed(env) ? env.sys.sysRoot : QString();
+    if (root.isEmpty() && !QFileInfo(app).isDir()) return OpOutcome::fail(QStringLiteral("%1 is not installed").arg(app));
+    // The app's Info.plist declares the document types it opens (CFBundleDocumentTypes); registering makes
+    // LaunchServices read it now rather than whenever Finder notices the app.
+    // Read the current handler first: for a type nobody has chosen a default for, registering an app that claims it
+    // makes that app the handler at once, and the earlier one would never be restored on uninstall.
+    const QString previous = a.flag("default") ? launchservices::defaultHandler(root, ext) : QString();
+    QString err;
+    if (!launchservices::registerApp(root, app, &err)) return OpOutcome::fail(err);
+    if (!a.flag("default")) return {};
+    if (previous == bundleId) return {};
+    if (!env.record(QStringLiteral("RegisterFileAssoc"), {ext, bundleId}, QJsonArray{launchservices::undoDefault(root, ext, previous)})) return env.abortOutcome();
+    bool pending = false;
+    if (!launchservices::setDefaultHandler(root, ext, bundleId, &err, &pending)) return OpOutcome::fail(err);
+    env.done();
+    if (pending)
+        env.note(QStringLiteral("macOS asked to confirm opening %1 files with %2; it changes once the user confirms").arg(ext, bundleId));
+    env.logInstall(QStringLiteral("ls_default"), ext,
+                   QString::fromUtf8(QJsonDocument(QJsonObject{{"bundle", bundleId}, {"previous", previous}, {"root", root}}).toJson(QJsonDocument::Compact)));
+    return {};
+}
+
+// RegisterFileAssoc ext command [/desc d] [/icon file] [/progid id] [/mime type] [/bundleid id] [/machine] [/default] [/policy]
+OpOutcome opRegisterFileAssoc(OpEnv &env, const OpArgs &a)
+{
+    QString ext = a.a[0];
+    if (!ext.startsWith(u'.')) ext.prepend(u'.');
+    static const QRegularExpression valid(QRegularExpression::anchoredPattern(QStringLiteral("\\.[A-Za-z0-9_+-]{1,16}")));
+    if (!valid.match(ext).hasMatch() || alnum(ext).isEmpty()) return OpOutcome::fail(QStringLiteral("invalid extension '%1'").arg(a.a[0]));
+    const QString command = a.a[1];
+    const QString desc = a.flagValue("desc").isEmpty() ? ext.mid(1).toUpper() + QStringLiteral(" file") : a.flagValue("desc");
+    for (const QString &v : {command, desc, a.flagValue("icon"), a.flagValue("progid"), a.flagValue("mime"), a.flagValue("bundleid")})
+        if (sysrules::hasControlChars(v)) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
+    QString progId = a.flagValue("progid");
+    static const QRegularExpression validProgId(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z][A-Za-z0-9.]{0,38}")));
+    if (progId.isEmpty()) progId = defaultProgId(env, ext);
+    else if (!validProgId.match(progId).hasMatch())
+        return OpOutcome::fail(QStringLiteral("invalid ProgId '%1' (letters, digits and dots, starting with a letter, at most 39)").arg(progId));
+    if (a.flag("policy") && env.os != u"windows") return OpOutcome::fail(QStringLiteral("/policy is Windows-only"));
+    if (env.os == u"windows") {
+        if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+        return windowsFileAssoc(env, a, ext, command, desc, progId);
+    }
+    if (env.os == u"linux") return linuxFileAssoc(env, a, ext, command, desc, progId);
+    if (env.os == u"macos") return macFileAssoc(env, a, ext, command);
+    return OpOutcome::fail(QStringLiteral("file associations are not supported on %1").arg(env.os));
+}
+
+// ---------- Add/Remove Programs ----------
+
+OpOutcome opAddUninstallEntry(OpEnv &env, const OpArgs &a)
+{
+    const QString id = a.a[0], name = a.a[1], version = a.a[2], publisher = a.a[3], uninstall = a.a[4];
+    static const QRegularExpression validId(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z0-9._-]{1,64}")));
+    if (!validId.match(id).hasMatch()) return OpOutcome::fail(QStringLiteral("invalid uninstall entry id '%1'").arg(id));
+    if (env.os == u"windows") {
+        const QString key = QStringLiteral("%1\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\%2").arg(a.flag("machine") ? "HKLM" : "HKCU", id);
+        OpOutcome out;
+        const std::pair<const char *, QString> strs[] = {{"DisplayName", name}, {"DisplayVersion", version}, {"Publisher", publisher},
+                                                          {"UninstallString", uninstall}, {"InstallLocation", env.outDir()}};
+        for (const auto &[n, v] : strs)
+            if (!regPut(env, QStringLiteral("AddUninstallEntry"), key, QString::fromLatin1(n), {"sz", v}, &out)) return out;
+        if (!a.flagValue("icon").isEmpty() && !regPut(env, QStringLiteral("AddUninstallEntry"), key, QStringLiteral("DisplayIcon"), {"sz", env.path(a.flagValue("icon"))}, &out)) return out;
+        // /modify: Settings and Programs and Features show a Modify (Change) button that runs this command
+        // (for example "<setup>" --modify "$INSTDIR"); Windows has no Repair button for programs that are not MSI.
+        const QString modify = a.flagValue("modify");
+        if (!modify.isEmpty() && !regPut(env, QStringLiteral("AddUninstallEntry"), key, QStringLiteral("ModifyPath"), {"sz", modify}, &out)) return out;
+        for (const char *n : {"NoModify", "NoRepair"}) {
+            if (!modify.isEmpty() && qstrcmp(n, "NoModify") == 0) continue;
+            if (!regPut(env, QStringLiteral("AddUninstallEntry"), key, QString::fromLatin1(n), {"dword", QStringLiteral("1")}, &out)) return out;
+        }
+        return {};
+    }
+    const QString dir = env.os == u"macos" ? env.sys.home + QStringLiteral("/Library/Application Support/Updraft/installed")
+                                           : env.sys.home + QStringLiteral("/.local/share/updraft/installed");
+    QJsonObject rec{{"id", id}, {"name", name}, {"version", version}, {"publisher", publisher}, {"uninstall", uninstall}, {"location", env.outDir()}};
+    if (!a.flagValue("modify").isEmpty()) rec.insert(QStringLiteral("modify"), a.flagValue("modify"));
+    return writeJournaled(env, QStringLiteral("AddUninstallEntry"), dir + u'/' + id + QStringLiteral(".json"), QJsonDocument(rec).toJson(), 0644);
+}
+
+// ---------- services ----------
+
+struct ServicePaths {
+    QString file;       // unit / plist ("" on Windows)
+    QString scope;      // "user" | "system"
+};
+
+ServicePaths servicePaths(const OpEnv &env, const QString &name, bool user)
+{
+    ServicePaths p;
+    p.scope = user ? QStringLiteral("user") : QStringLiteral("system");
+    if (env.os == u"linux")
+        p.file = user ? env.sys.home + QStringLiteral("/.config/systemd/user/%1.service").arg(name)
+                      : env.sys.sysRoot + QStringLiteral("/etc/systemd/system/%1.service").arg(name);
+    else if (env.os == u"macos")
+        p.file = user ? env.sys.home + QStringLiteral("/Library/LaunchAgents/%1.plist").arg(name)
+                      : env.sys.sysRoot + QStringLiteral("/Library/LaunchDaemons/%1.plist").arg(name);
+    return p;
+}
+
+bool validServiceName(const QString &n)
+{
+    static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z0-9][A-Za-z0-9._@-]{0,127}")));
+    return re.match(n).hasMatch();
+}
+
+QByteArray plist(const QString &label, const QStringList &argv, bool autoStart)
+{
+    QByteArray out;
+    QXmlStreamWriter w(&out);
+    w.setAutoFormatting(true);
+    w.writeStartDocument();
+    w.writeDTD(QStringLiteral("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"));
+    w.writeStartElement(QStringLiteral("plist"));
+    w.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
+    w.writeStartElement(QStringLiteral("dict"));
+    w.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
+    w.writeTextElement(QStringLiteral("string"), label);
+    w.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
+    w.writeStartElement(QStringLiteral("array"));
+    for (const QString &s : argv) w.writeTextElement(QStringLiteral("string"), s);
+    w.writeEndElement();
+    w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));
+    w.writeEmptyElement(autoStart ? QStringLiteral("true") : QStringLiteral("false"));
+    w.writeTextElement(QStringLiteral("key"), QStringLiteral("KeepAlive"));
+    w.writeEmptyElement(QStringLiteral("true"));
+    w.writeEndElement();
+    w.writeEndElement();
+    w.writeEndDocument();
+    return out;
+}
+
+OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
+{
+    const QString name = a.a[0];
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid service name '%1'").arg(name));
+    const QString exe = env.path(a.a[1]);
+    const QString start = a.flagValue("start").isEmpty() ? QStringLiteral("auto") : a.flagValue("start").toLower();
+    if (start != u"auto" && start != u"manual") return OpOutcome::fail(QStringLiteral("/start must be auto or manual"));
+    const bool user = a.flag("user");
+    const QString desc = a.flagValue("desc").isEmpty() ? name : a.flagValue("desc");
+    if (sysrules::hasControlChars(exe) || sysrules::hasControlChars(desc)) return OpOutcome::fail(QStringLiteral("ServiceInstall: the command or description contains a control character"));
+
+    if (env.os == u"windows") {
+        if (user) return OpOutcome::fail(QStringLiteral("/user services do not exist on Windows"));
+        if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+        if (!sandboxed(env)) {
+            QString err;
+            if (!env.record(QStringLiteral("ServiceInstall"), {name}, QJsonArray{QJsonObject{{"k", "service_remove"}, {"root", QString()}, {"name", name}}})) return env.abortOutcome();
+            if (!runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("create"), name, QStringLiteral("binPath="), QDir::toNativeSeparators(exe),
+                                   QStringLiteral("start="), start == u"auto" ? QStringLiteral("auto") : QStringLiteral("demand"), QStringLiteral("DisplayName="), desc}, &err))
+                return OpOutcome::fail(err);
+            env.done();
+            env.logInstall(QStringLiteral("service"), name, QStringLiteral("system"));
+            return {};
+        }
+        const QString key = QStringLiteral("HKLM\\SYSTEM\\CurrentControlSet\\Services\\") + name;
+        OpOutcome out;
+        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("ImagePath"), {"expand", exe}, &out)) return out;
+        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("Start"), {"dword", start == u"auto" ? QStringLiteral("2") : QStringLiteral("3")}, &out)) return out;
+        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("DisplayName"), {"sz", desc}, &out)) return out;
+        env.logInstall(QStringLiteral("service"), name, QStringLiteral("system"));
+        return {};
+    }
+
+    const ServicePaths p = servicePaths(env, name, user);
+    QByteArray text;
+    if (env.os == u"linux") {
+        QStringList words;
+        for (const QString &w : QProcess::splitCommand(exe)) words << sysrules::systemdArg(w);
+        text = QStringLiteral("[Unit]\nDescription=%1\n\n[Service]\nExecStart=%2\nRestart=on-failure\n\n[Install]\nWantedBy=%3\n")
+                   .arg(sysrules::systemdText(desc), words.join(u' '), user ? QStringLiteral("default.target") : QStringLiteral("multi-user.target")).toUtf8();
+    } else {
+        text = plist(name, QProcess::splitCommand(exe), start == u"auto");
+    }
+    OpOutcome r = writeJournaled(env, QStringLiteral("ServiceInstall"), p.file, text, 0644);
+    if (!r.ok || r.crash) return r;
+    env.logInstall(QStringLiteral("service"), name, p.scope);
+    return {};
+}
+
+OpOutcome opServiceRemove(OpEnv &env, const OpArgs &a)
+{
+    const QString name = a.a[0];
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid service name '%1'").arg(name));
+    if (env.os == u"windows") {
+        if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+        const QString key = QStringLiteral("HKLM\\SYSTEM\\CurrentControlSet\\Services\\") + name;
+        if (sandboxed(env)) {
+            RegCtx c;
+            QString err;
+            if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
+            if (!c.store->keyExists(key)) return {};
+            if (!env.record(QStringLiteral("ServiceRemove"), {name}, QJsonArray{regTreeUndo(c.root, c.store->snapshot(key))})) return env.abortOutcome();
+            if (!c.store->removeTree(key, &err)) return OpOutcome::fail(err);
+            env.done();
+            return {};
+        }
+        if (!env.record(QStringLiteral("ServiceRemove"), {name}, {}, true)) return env.abortOutcome();   // not undoable
+        QString err;
+        runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("stop"), name}, &err);
+        return runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("delete"), name}, &err) ? (env.done(), OpOutcome{}) : OpOutcome::fail(err);
+    }
+    OpOutcome crash;
+    QString err;
+    const ServicePaths p = servicePaths(env, name, a.flag("user"));
+    if (!removePathJournaled(env, QStringLiteral("ServiceRemove"), p.file, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
+    return {};
+}
+
+// Starting/stopping touches the live system, so sandboxes only describe it. The action is irreversible.
+OpOutcome serviceControl(OpEnv &env, const OpArgs &a, bool start)
+{
+    const QString name = a.a[0];
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid service name '%1'").arg(name));
+    const QString verb = start ? QStringLiteral("start") : QStringLiteral("stop");
+    if (sandboxed(env)) { env.note(QStringLiteral("(sandbox) would %1 service %2").arg(verb, name)); return {}; }
+    const bool user = a.flag("user");
+    QString program;
+    QStringList args;
+    if (env.os == u"windows") { program = QStringLiteral("sc.exe"); args = {verb, name}; }
+    else if (env.os == u"linux") { program = QStringLiteral("systemctl"); args = user ? QStringList{QStringLiteral("--user"), verb, name} : QStringList{verb, name}; }
+    else {
+        program = QStringLiteral("launchctl");
+        const QString domain = user ? QStringLiteral("gui/%1").arg(
+#ifdef Q_OS_UNIX
+            int(getuid())
+#else
+            0
+#endif
+            ) : QStringLiteral("system");
+        args = start ? QStringList{QStringLiteral("bootstrap"), domain, servicePaths(env, name, user).file} : QStringList{QStringLiteral("bootout"), domain + u'/' + name};
+    }
+    if (!env.record(start ? QStringLiteral("ServiceStart") : QStringLiteral("ServiceStop"), {name}, {}, true)) return env.abortOutcome();
+    QString err;
+    if (!runServiceControl(program, args, &err)) return OpOutcome::fail(err);
+    env.done();
+    return {};
+}
+
+// ---------- system queries ----------
+
+OpOutcome opRebootRequired(OpEnv &env, const OpArgs &)
+{
+    env.setVar(QStringLiteral("REBOOT_REQUIRED"), QStringLiteral("1"));
+    env.note(QStringLiteral("A restart is required to finish this installation"));
+    return {};
+}
+
+OpOutcome opCheckDiskSpace(OpEnv &env, const OpArgs &a)
+{
+    QString p = env.path(a.a[1]);
+    while (!QFileInfo::exists(p) && p.contains(u'/')) p = p.left(p.lastIndexOf(u'/'));   // nearest existing ancestor
+    const QStorageInfo si(p.isEmpty() ? QStringLiteral("/") : p);
+    if (!si.isValid()) return OpOutcome::fail(QStringLiteral("cannot determine free space for %1").arg(a.a[1]));
+    env.setVar(a.a[0], QString::number(si.bytesAvailable() / (1024 * 1024)));   // MiB
+    return {};
+}
+
+OpOutcome opOSVersion(OpEnv &env, const OpArgs &a)
+{
+    env.setVar(a.a[0], QSysInfo::productVersion());
+    return {};
+}
+
+OpOutcome opIsUserAdmin(OpEnv &env, const OpArgs &a)
+{
+    bool admin = false;
+#ifdef Q_OS_UNIX
+    admin = geteuid() == 0;
+#elif defined(Q_OS_WIN)
+    admin = false;   // elevation is checked by the setup front-end (M3 wizard) on Windows
+#endif
+    env.setVar(a.a[0], admin ? QStringLiteral("1") : QStringLiteral("0"));
+    return {};
+}
+
+// ---------- environment (Windows): the Environment registry keys ----------
+
+// PATH entries / variables live in HKCU\Environment (user) or the Session Manager\Environment key (system), as the
+// shell expects. Every write is journaled like any other registry change, so rollback and uninstall are exact.
+class WindowsRegistryEnvBackend : public EnvBackend {
+public:
+    bool changePath(OpEnv &env, const QString &how, const QString &scope, const QString &dirIn, QString *err) override
+    {
+        QString key;
+        if (!keyFor(scope, &key, err)) return false;
+        const QString dir = winPath(dirIn);
+        if (dir.isEmpty() || dir.contains(u';') || dir.contains(u'\n')) { *err = QStringLiteral("invalid PATH entry '%1'").arg(dirIn); return false; }
+        RegCtx c;
+        if (!openReg(env, &c, err)) return false;
+        RegValue cur;
+        const bool had = c.store->get(key, QStringLiteral("Path"), &cur);
+        QStringList parts = had ? cur.data.split(u';', Qt::SkipEmptyParts) : QStringList();
+        auto same = [&](const QString &p) { return QString::compare(winPath(p), dir, Qt::CaseInsensitive) == 0; };
+        const bool present = std::any_of(parts.cbegin(), parts.cend(), same);
+        if (how == u"remove") {
+            if (!present) return true;
+            parts.erase(std::remove_if(parts.begin(), parts.end(), same), parts.end());
+        } else {
+            if (present) return true;
+            if (how == u"prepend") parts.prepend(dir); else parts.append(dir);
+        }
+        if (!write(env, c, key, QStringLiteral("Path"), had ? &cur : nullptr, {had ? cur.type : QStringLiteral("expand"), parts.join(u';')}, QStringLiteral("EnvPath") + how, err)) return false;
+        if (how != u"remove") env.logInstall(QStringLiteral("envpath"), dir, scope);
+        return true;
+    }
+
+    bool changeVar(OpEnv &env, bool set, const QString &scope, const QString &name, const QString &value, QString *err) override
+    {
+        static const QRegularExpression valid(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z_][A-Za-z0-9_]*")));
+        if (!valid.match(name).hasMatch() || name.compare(QStringLiteral("PATH"), Qt::CaseInsensitive) == 0) {
+            *err = QStringLiteral("invalid variable name '%1' (use EnvPath* for PATH)").arg(name);
+            return false;
+        }
+        QString key;
+        if (!keyFor(scope, &key, err)) return false;
+        RegCtx c;
+        if (!openReg(env, &c, err)) return false;
+        RegValue cur;
+        const bool had = c.store->get(key, name, &cur);
+        if (!set) {
+            if (!had) return true;
+            if (!env.record(QStringLiteral("EnvDelete"), {scope, name}, QJsonArray{regValueUndo(c.root, key, name, &cur, true)})) { *err = env.abortOutcome().error; return false; }
+            if (!c.store->removeValue(key, name, err)) return false;
+            env.done();
+            changed(env);
+            return true;
+        }
+        if (!write(env, c, key, name, had ? &cur : nullptr, {QStringLiteral("sz"), value}, QStringLiteral("EnvSet"), err)) return false;
+        env.logInstall(QStringLiteral("envvar"), name, scope);
+        return true;
+    }
+
+private:
+    // Windows spelling regardless of the host running the (sandboxed) script: backslashes, no trailing separator.
+    static QString winPath(const QString &p) { QString s = QDir::cleanPath(normalizePath(p)); s.replace(u'/', u'\\'); return s; }
+    static bool keyFor(const QString &scope, QString *key, QString *err)
+    {
+        if (scope == u"user") *key = QStringLiteral("HKCU\\Environment");
+        else if (scope == u"system") *key = QStringLiteral("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment");
+        else { *err = QStringLiteral("scope must be 'user' or 'system', not '%1'").arg(scope); return false; }
+        return true;
+    }
+    static void changed(OpEnv &env) { if (kWindowsNative && !sandboxed(env)) broadcastEnvironmentChange(); }
+    static bool write(OpEnv &env, RegCtx &c, const QString &key, const QString &name, const RegValue *old, const RegValue &v, const QString &op, QString *err)
+    {
+        const bool keyExisted = c.store->keyExists(key);
+        if (!env.record(op, {key, name}, QJsonArray{regValueUndo(c.root, key, name, old, keyExisted)})) { *err = env.abortOutcome().error; return false; }
+        if (!c.store->set(key, name, v, err)) return false;
+        env.done();
+        changed(env);
+        return true;
+    }
+};
+
+// ---------- firewall rules and scheduled tasks ----------
+// Every rule/task leaves a small JSON record under <data>/Updraft/rules (journaled like any file, so rollback and
+// uninstall are exact); on a real system the OS is configured as well, with a journaled undo command.
+
+QString rulesDir(const OpEnv &env)
+{
+    const QString base = !env.sys.localAppData.isEmpty() ? env.sys.localAppData : env.sys.home + QStringLiteral("/.local/share");
+    return base + QStringLiteral("/Updraft/rules");
+}
+
+QString compactJson(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
+
+sysrules::FirewallRule ruleFromJson(const QJsonObject &o)
+{
+    sysrules::FirewallRule r;
+    r.name = o.value(u"name").toString();
+    r.program = o.value(u"program").toString();
+    r.port = o.value(u"port").toInt();
+    r.proto = o.value(u"proto").toString(QStringLiteral("tcp"));
+    return r;
+}
+
+// Run OS commands under a journal row whose undo is `undoCmds` (empty + !reversible = irreversible).
+OpOutcome runNative(OpEnv &env, const QString &op, const QString &name, const QList<QStringList> &cmds, const QList<QStringList> &undoCmds, bool reversible)
+{
+    if (cmds.isEmpty()) return {};
+    if (!env.record(op, {name}, undoCmds.isEmpty() ? QJsonArray{} : QJsonArray{osCommandsUndo(undoCmds)}, !reversible)) return env.abortOutcome();
+    for (const QStringList &c : cmds) {
+        QString err;
+        if (!runServiceControl(c.first(), c.mid(1), &err)) return OpOutcome::fail(err);
+    }
+    env.done();
+    return {};
+}
+
+OpOutcome opFirewallAllow(OpEnv &env, const OpArgs &a)
+{
+    sysrules::FirewallRule r;
+    r.name = a.a[0];
+    if (!validServiceName(r.name)) return OpOutcome::fail(QStringLiteral("invalid rule name '%1'").arg(r.name));
+    if (a.a.size() > 1) r.program = env.path(a.a[1]);
+    r.proto = a.flagValue(QStringLiteral("proto")).isEmpty() ? QStringLiteral("tcp") : a.flagValue(QStringLiteral("proto")).toLower();
+    if (r.proto != u"tcp" && r.proto != u"udp") return OpOutcome::fail(QStringLiteral("/proto must be tcp or udp"));
+    if (a.flag(QStringLiteral("port"))) {
+        bool ok = false;
+        r.port = a.flagValue(QStringLiteral("port")).toInt(&ok);
+        if (!ok || r.port < 1 || r.port > 65535) return OpOutcome::fail(QStringLiteral("/port must be 1-65535"));
+    }
+    if (r.program.isEmpty() && r.port == 0) return OpOutcome::fail(QStringLiteral("FirewallAllow needs a program or /port"));
+    if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+    const QJsonObject rec{{"name", r.name}, {"program", r.program}, {"port", r.port}, {"proto", r.proto}, {"os", env.os}};
+    OpOutcome w = writeJournaled(env, QStringLiteral("FirewallAllow"), rulesDir(env) + QStringLiteral("/firewall-%1.json").arg(r.name), QJsonDocument(rec).toJson(), 0644);
+    if (!w.ok) return w;
+    QString note;
+    const QList<QStringList> add = sysrules::firewallAdd(env.os, r, &note);
+    if (!note.isEmpty()) env.warnings << note;
+    if (sandboxed(env)) {
+        for (const QStringList &c : add) env.note(QStringLiteral("(sandbox) would run: %1").arg(c.join(u' ')));
+    } else {
+        OpOutcome n = runNative(env, QStringLiteral("FirewallAllow"), r.name, add, sysrules::firewallRemove(env.os, r), true);
+        if (!n.ok) return n;
+    }
+    env.logInstall(QStringLiteral("firewall"), r.name, compactJson(rec));
+    return {};
+}
+
+OpOutcome opFirewallRemove(OpEnv &env, const OpArgs &a)
+{
+    const QString name = a.a[0];
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid rule name '%1'").arg(name));
+    if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+    const QString file = rulesDir(env) + QStringLiteral("/firewall-%1.json").arg(name);
+    sysrules::FirewallRule r;
+    r.name = name;
+    if (QFile f(file); f.open(QIODevice::ReadOnly)) r = ruleFromJson(QJsonDocument::fromJson(f.readAll()).object());
+    if (!sandboxed(env)) {
+        OpOutcome n = runNative(env, QStringLiteral("FirewallRemove"), name, sysrules::firewallRemove(env.os, r), {}, false);
+        if (!n.ok) return n;
+    }
+    OpOutcome crash;
+    QString err;
+    if (!removePathJournaled(env, QStringLiteral("FirewallRemove"), file, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
+    return {};
+}
+
+struct TaskFiles {
+    QString service;   // linux: .service, macos: .plist, windows: ""
+    QString timer;     // linux only
+};
+
+TaskFiles taskFiles(const OpEnv &env, const QString &name, bool user)
+{
+    TaskFiles f;
+    f.service = servicePaths(env, name, user).file;
+    if (env.os == u"linux") f.timer = f.service.chopped(8) + QStringLiteral(".timer");   // ".service"
+    return f;
+}
+
+QList<QStringList> taskActivate(const QString &os, const QString &name, bool user, const TaskFiles &f)
+{
+    if (os == u"windows") return {};   // schtasks /Create is the activation (see opScheduledTask)
+    if (os == u"macos") return {{QStringLiteral("launchctl"), QStringLiteral("load"), QStringLiteral("-w"), f.service}};
+    QStringList sc{QStringLiteral("systemctl")};
+    if (user) sc << QStringLiteral("--user");
+    return {sc + QStringList{QStringLiteral("daemon-reload")}, sc + QStringList{QStringLiteral("enable"), QStringLiteral("--now"), name + QStringLiteral(".timer")}};
+}
+
+QList<QStringList> taskDeactivate(const QString &os, const QString &name, bool user, const TaskFiles &f)
+{
+    if (os == u"windows") return sysrules::windowsTaskDelete(name);
+    if (os == u"macos") return {{QStringLiteral("launchctl"), QStringLiteral("unload"), QStringLiteral("-w"), f.service}};
+    QStringList sc{QStringLiteral("systemctl")};
+    if (user) sc << QStringLiteral("--user");
+    return {sc + QStringList{QStringLiteral("disable"), QStringLiteral("--now"), name + QStringLiteral(".timer")}};
+}
+
+OpOutcome opScheduledTask(OpEnv &env, const OpArgs &a)
+{
+    sysrules::TaskDef t;
+    t.name = a.a[0];
+    if (!validServiceName(t.name)) return OpOutcome::fail(QStringLiteral("invalid task name '%1'").arg(t.name));
+    t.command = env.path(a.a[1]);
+    t.args = a.flagValue(QStringLiteral("args"));
+    t.user = a.flag(QStringLiteral("user"));
+    if (a.flag(QStringLiteral("trigger"))) t.trigger = a.flagValue(QStringLiteral("trigger")).toLower();
+    if (t.trigger != u"logon" && t.trigger != u"boot" && t.trigger != u"daily") return OpOutcome::fail(QStringLiteral("/trigger must be logon, boot or daily"));
+    if (a.flag(QStringLiteral("at"))) t.at = a.flagValue(QStringLiteral("at"));
+    if (!sysrules::validTime(t.at)) return OpOutcome::fail(QStringLiteral("/at must be HH:MM"));
+    if (sysrules::hasControlChars(t.command) || sysrules::hasControlChars(t.args)) return OpOutcome::fail(QStringLiteral("ScheduledTask: the command contains a control character"));
+    if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+
+    const QJsonObject rec{{"name", t.name}, {"command", t.command}, {"args", t.args}, {"trigger", t.trigger}, {"at", t.at}, {"user", t.user}, {"os", env.os}};
+    OpOutcome w = writeJournaled(env, QStringLiteral("ScheduledTask"), rulesDir(env) + QStringLiteral("/task-%1.json").arg(t.name), QJsonDocument(rec).toJson(), 0644);
+    if (!w.ok) return w;
+    const TaskFiles f = taskFiles(env, t.name, t.user);
+    if (env.os == u"linux") {
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, sysrules::systemdTaskService(t), 0644);
+        if (!w.ok) return w;
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.timer, sysrules::systemdTaskTimer(t), 0644);
+        if (!w.ok) return w;
+    } else if (env.os == u"macos") {
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, sysrules::launchdTaskPlist(t), 0644);
+        if (!w.ok) return w;
+    }
+    const QList<QStringList> on = env.os == u"windows" ? sysrules::windowsTaskCreate(t) : taskActivate(env.os, t.name, t.user, f);
+    if (sandboxed(env)) {
+        for (const QStringList &c : on) env.note(QStringLiteral("(sandbox) would run: %1").arg(c.join(u' ')));
+    } else {
+        OpOutcome n = runNative(env, QStringLiteral("ScheduledTask"), t.name, on, taskDeactivate(env.os, t.name, t.user, f), true);
+        if (!n.ok) return n;
+    }
+    env.logInstall(QStringLiteral("task"), t.name, compactJson({{"os", env.os}, {"user", t.user}, {"file", f.service}}));
+    return {};
+}
+
+OpOutcome opScheduledTaskRemove(OpEnv &env, const OpArgs &a)
+{
+    const QString name = a.a[0];
+    const bool user = a.flag(QStringLiteral("user"));
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid task name '%1'").arg(name));
+    if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+    const TaskFiles f = taskFiles(env, name, user);
+    if (!sandboxed(env)) {
+        OpOutcome n = runNative(env, QStringLiteral("ScheduledTaskRemove"), name, taskDeactivate(env.os, name, user, f), {}, false);
+        if (!n.ok) return n;
+    }
+    OpOutcome crash;
+    QString err;
+    for (const QString &p : {f.timer, f.service, rulesDir(env) + QStringLiteral("/task-%1.json").arg(name)}) {
+        if (p.isEmpty()) continue;
+        if (!removePathJournaled(env, QStringLiteral("ScheduledTaskRemove"), p, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
+    }
+    return {};
+}
+
+void replayFirewall(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+{
+    if (sandboxed(env) || (env.os == u"windows" && !kWindowsNative)) return;   // the record file itself is removed as a normal file
+    const OpOutcome r = runNative(env, QStringLiteral("Uninstall"), e.target, sysrules::firewallRemove(env.os, ruleFromJson(QJsonDocument::fromJson(e.meta.toUtf8()).object())), {}, false);
+    if (!r.ok) warnings << QStringLiteral("could not remove firewall rule %1: %2").arg(e.target, r.error);
+}
+
+void replayTask(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+{
+    if (sandboxed(env) || (env.os == u"windows" && !kWindowsNative)) return;
+    const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
+    TaskFiles f;
+    f.service = m.value(u"file").toString();
+    const OpOutcome r = runNative(env, QStringLiteral("Uninstall"), e.target, taskDeactivate(env.os, e.target, m.value(u"user").toBool(), f), {}, false);
+    if (!r.ok) warnings << QStringLiteral("could not deactivate task %1: %2").arg(e.target, r.error);
+}
+
+// ---------- uninstall replayers ----------
+
+void replayReg(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+{
+    RegCtx c;
+    QString err;
+    if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
+    RegValue old;
+    if (!c.store->get(e.target, e.meta, &old)) return;
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, e.meta}, QJsonArray{regValueUndo(c.root, e.target, e.meta, &old, true)})) { crash = env.crashed; return; }
+    if (!c.store->removeValue(e.target, e.meta, &err)) { warnings << err; return; }
+    env.done();
+    c.store->removeKeyIfEmpty(e.target);
+}
+
+// A shared value (an extension's default ProgId): removed only while it still holds what this product wrote.
+void replayRegOwned(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+{
+    const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
+    const QString name = m.value(u"name").toString();
+    RegCtx c;
+    QString err;
+    if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
+    RegValue cur;
+    if (!c.store->get(e.target, name, &cur) || cur.data.compare(m.value(u"data").toString(), Qt::CaseInsensitive) != 0) return;   // taken over since
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, name}, QJsonArray{regValueUndo(c.root, e.target, name, &cur, true)})) { crash = env.crashed; return; }
+    if (!c.store->removeValue(e.target, name, &err)) { warnings << err; return; }
+    env.done();
+    c.store->removeKeyIfEmpty(e.target);
+    if (!sandboxed(env)) notifyAssociationsChanged();
+}
+
+// mimeapps.list: put back the previous default app, unless the user has chosen another one since.
+void replayMimeDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+{
+    const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
+    OpOutcome out;
+    if (!setMimeDefault(env, QStringLiteral("Uninstall"), e.target, m.value(u"mime").toString(), m.value(u"previous").toString(),
+                        m.value(u"ours").toString(), nullptr, &out)) {
+        if (out.crash) crash = true;
+        else warnings << QStringLiteral("could not restore the default app for %1: %2").arg(m.value(u"mime").toString(), out.error);
+    }
+}
+
+// LaunchServices: put back the previous default app, unless another one was chosen since.
+void replayLsDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+{
+    const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
+    const QString root = m.value(u"root").toString(), ours = m.value(u"bundle").toString(), prev = m.value(u"previous").toString();
+    if (prev.isEmpty() || launchservices::defaultHandler(root, e.target) != ours) return;
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, prev}, QJsonArray{launchservices::undoDefault(root, e.target, ours)})) { crash = env.crashed; return; }
+    QString err;
+    bool pending = false;
+    if (!launchservices::setDefaultHandler(root, e.target, prev, &err, &pending)) { warnings << err; return; }
+    env.done();
+    if (pending) warnings << QStringLiteral("macOS asked to confirm giving %1 files back to %2; it changes once the user confirms").arg(e.target, prev);
+}
+
+void replayService(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+{
+    if (!sandboxed(env) && !(env.os == u"windows" && !kWindowsNative)) {   // best effort: stop a live service before its files go
+        OpArgs a;
+        a.a = {e.target};
+        if (e.meta == u"user") a.flags.insert(QStringLiteral("user"), {});
+        const OpOutcome r = serviceControl(env, a, false);
+        if (!r.ok) warnings << QStringLiteral("could not stop service %1: %2").arg(e.target, r.error);
+    }
+}
+
+} // namespace
+
+void registerPlatformOps(OpRegistry &m)
+{
+    m.add(QStringLiteral("writeregstr"), [](OpEnv &e, const OpArgs &a) { return writeReg(e, a, QStringLiteral("sz")); });
+    m.add(QStringLiteral("writeregexpandstr"), [](OpEnv &e, const OpArgs &a) { return writeReg(e, a, QStringLiteral("expand")); });
+    m.add(QStringLiteral("writeregdword"), [](OpEnv &e, const OpArgs &a) { return writeReg(e, a, QStringLiteral("dword")); });
+    m.add(QStringLiteral("writeregqword"), [](OpEnv &e, const OpArgs &a) { return writeReg(e, a, QStringLiteral("qword")); });
+    m.add(QStringLiteral("readregstr"), opReadRegStr);
+    m.add(QStringLiteral("deleteregvalue"), opDeleteRegValue);
+    m.add(QStringLiteral("deleteregkey"), opDeleteRegKey);
+    m.add(QStringLiteral("createshortcut"), opCreateShortcut);
+    m.add(QStringLiteral("registerfileassoc"), opRegisterFileAssoc);
+    m.add(QStringLiteral("adduninstallentry"), opAddUninstallEntry);
+    m.add(QStringLiteral("serviceinstall"), opServiceInstall);
+    m.add(QStringLiteral("serviceremove"), opServiceRemove);
+    m.add(QStringLiteral("servicestart"), [](OpEnv &e, const OpArgs &a) { return serviceControl(e, a, true); });
+    m.add(QStringLiteral("servicestop"), [](OpEnv &e, const OpArgs &a) { return serviceControl(e, a, false); });
+    m.add(QStringLiteral("firewallallow"), opFirewallAllow);
+    m.add(QStringLiteral("firewallremove"), opFirewallRemove);
+    m.add(QStringLiteral("scheduledtask"), opScheduledTask);
+    m.add(QStringLiteral("scheduledtaskremove"), opScheduledTaskRemove);
+    m.add(QStringLiteral("rebootrequired"), opRebootRequired);
+    m.add(QStringLiteral("checkdiskspace"), opCheckDiskSpace);
+    m.add(QStringLiteral("osversion"), opOSVersion);
+    m.add(QStringLiteral("isuseradmin"), opIsUserAdmin);
+
+    registerEnvBackend(QStringLiteral("windows"), [] { return std::make_unique<WindowsRegistryEnvBackend>(); });
+    registerLogReplayer(QStringLiteral("reg"), replayReg);
+    registerLogReplayer(QStringLiteral("reg_owned"), replayRegOwned);
+    registerLogReplayer(QStringLiteral("mime_default"), replayMimeDefault);
+    registerLogReplayer(QStringLiteral("ls_default"), replayLsDefault);
+    registerLogReplayer(QStringLiteral("service"), replayService);
+    registerLogReplayer(QStringLiteral("firewall"), replayFirewall);
+    registerLogReplayer(QStringLiteral("task"), replayTask);
+}
+
+} // namespace updraft::uds

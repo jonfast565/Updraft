@@ -1,0 +1,6 @@
+add_executable(updraftctl main.cpp Publish.cpp Publish.h Fleet.cpp Fleet.h NativePackaging.cpp NativePackaging.h)
+if(APPLE)
+  target_sources(updraftctl PRIVATE MacPackaging.cpp MacPackaging.h)
+  target_compile_definitions(updraftctl PRIVATE UPDRAFT_MAC_PACKAGING)
+endif()
+target_link_libraries(updraftctl PRIVATE Updraft::uds_lang Updraft::uds_runtime Updraft::package Updraft::core Updraft::ipc Updraft::publish Updraft::fleet Updraft::model Qt6::Core Qt6::Network)

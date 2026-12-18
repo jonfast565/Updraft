@@ -1,0 +1,80 @@
+#include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/core/Version.h"
+#include "updraft/fleet_ui/MachinesModel.h"
+
+#include <QJsonObject>
+#include <QSet>
+#include <algorithm>
+
+namespace updraft::fleet_ui {
+
+using fleet::CommandAction;
+
+namespace {
+bool inTarget(const QJsonObject &m, const PushTarget &t)
+{
+    if (t.all) return true;
+    if (t.machines.contains(m.value(u"id").toString())) return true;
+    for (const QJsonValue &g : m.value(u"host_groups").toArray()) if (t.groups.contains(g.toString())) return true;
+    return false;
+}
+
+QString installedOf(const QJsonObject &m, const QString &product, bool *runs)
+{
+    for (const QJsonValue &v : m.value(u"products").toArray())
+        if (v.toObject().value(u"product").toString() == product) { *runs = true; return v.toObject().value(u"installed").toString(); }
+    *runs = false;
+    return {};
+}
+} // namespace
+
+PushPlan PushPlanner::plan(const QJsonArray &machines, CommandAction action, const QString &product, const QString &version, const PushTarget &target)
+{
+    PushPlan out;
+    const auto want = Version::parse(version);
+    for (const QJsonValue &v : machines) {
+        const QJsonObject m = v.toObject();
+        if (!inTarget(m, target)) continue;
+        const QString id = m.value(u"id").toString();
+        const QString name = MachinesModel::displayName(m);
+        if (needsProduct(action)) {
+            bool runs = false;
+            const QString have = installedOf(m, product, &runs);
+            if (!runs) { out.skipped.append({id, name, QStringLiteral("Doesn't run %1").arg(product)}); continue; }
+            const auto cur = Version::parse(have);
+            if (action == CommandAction::Install && want && cur && *want == *cur) { out.skipped.append({id, name, QStringLiteral("Already on %1").arg(version)}); continue; }
+        }
+        const QString presence = m.value(u"presence").toString();
+        (presence == u"Offline" || presence == u"NeverSeen" ? out.waiting : out.receive).append(id);
+    }
+    return out;
+}
+
+QStringList PushPlanner::groups(const QJsonArray &machines)
+{
+    QSet<QString> s;
+    for (const QJsonValue &v : machines) for (const QJsonValue &g : v.toObject().value(u"host_groups").toArray()) s.insert(g.toString());
+    QStringList l(s.begin(), s.end());
+    l.sort();
+    return l;
+}
+
+QStringList PushPlanner::products(const QJsonArray &machines)
+{
+    QSet<QString> s;
+    for (const QJsonValue &v : machines) for (const QJsonValue &p : v.toObject().value(u"products").toArray()) s.insert(p.toObject().value(u"product").toString());
+    QStringList l(s.begin(), s.end());
+    l.sort();
+    return l;
+}
+
+QString PushPlanner::summary(const PushPlan &p)
+{
+    if (p.matched() == 0) return QStringLiteral("No machines match.");
+    QStringList parts{QStringLiteral("%1 machine%2 will receive it").arg(p.receive.size()).arg(p.receive.size() == 1 ? "" : "s")};
+    if (!p.waiting.isEmpty()) parts << QStringLiteral("%1 offline (only if back in time)").arg(p.waiting.size());
+    if (!p.skipped.isEmpty()) parts << QStringLiteral("%1 skipped").arg(p.skipped.size());
+    return parts.join(QStringLiteral(" · "));
+}
+
+} // namespace updraft::fleet_ui

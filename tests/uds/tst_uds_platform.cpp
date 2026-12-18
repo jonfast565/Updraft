@@ -1,0 +1,795 @@
+#include "../support/TestUtil.h"
+#include "updraft/uds/Compiler.h"
+#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/Registry.h"
+#include "updraft/uds/SystemRules.h"
+
+#include <QDirIterator>
+
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace updraft;
+using namespace updraft::uds;
+
+namespace {
+
+const char *kWindows = R"(
+Product "acme"
+Name "Acme"
+Version "1.0.0"
+Section "Core" CORE /required
+  WriteRegStr HKCU "Software\Acme" "InstallDir" "C:\Acme"
+  WriteRegDWORD HKCU "Software\Acme" "Level" "7"
+  ReadRegStr $0 HKCU "Software\Acme" "InstallDir"
+  StrCmp $0 "C:\Acme" ok bad
+  bad:
+  Abort "registry read-back failed"
+  ok:
+  CreateShortcut "$DESKTOP/Acme.lnk" "$INSTDIR/acme.exe" "--fast" /desc "Acme app"
+  AddUninstallEntry "acme" "Acme" "1.0" "Acme Inc" "$INSTDIR/uninstall.exe" /modify "$INSTDIR/setup.exe --modify $INSTDIR"
+  RegisterFileAssoc ".acme" "$INSTDIR/acme.exe" /desc "Acme document"
+  ServiceInstall "AcmeSvc" "$INSTDIR/svc.exe" /start auto
+SectionEnd
+)";
+
+const char *kLinux = R"(
+Product "acme"
+Name "Acme"
+Version "1.0.0"
+Section "Core" CORE /required
+  CreateShortcut "$DESKTOP/Acme" "$INSTDIR/acme"  /desc "Acme app"
+  AddUninstallEntry "acme" "Acme" "1.0" "Acme Inc" "$INSTDIR/uninstall"
+  RegisterFileAssoc ".acme" "$INSTDIR/acme" /desc "Acme document"
+  ServiceInstall "acme-svc" "$INSTDIR/svc --daemon" /start auto
+  ServiceInstall "acme-user" "$INSTDIR/svc" /user
+  CheckDiskSpace $1 "$INSTDIR"
+  RebootRequired
+SectionEnd
+)";
+
+const char *kMac = R"(
+Product "acme"
+Name "Acme"
+Version "1.0.0"
+Section "Core" CORE /required
+  CreateShortcut "$DESKTOP/Acme" "$INSTDIR/acme"
+  AddUninstallEntry "acme" "Acme" "1.0" "Acme Inc" "$INSTDIR/uninstall"
+  ServiceInstall "com.acme.svc" "$INSTDIR/svc --daemon" /start auto
+SectionEnd
+)";
+
+const char *kRulesLinux = R"(
+Product "acme"
+Name "Acme"
+Version "1.0.0"
+Section "Core" CORE /required
+  FirewallAllow "acme-web" /port 8080 /proto udp
+  ScheduledTask "acme-update" "$INSTDIR/acme" /args "--update --quiet" /trigger daily /at 04:30 /user
+  ScheduledTask "acme-boot" "$INSTDIR/acme"  /trigger boot
+SectionEnd
+)";
+
+const char *kRulesMac = R"(
+Product "acme"
+Name "Acme"
+Version "1.0.0"
+Section "Core" CORE /required
+  FirewallAllow "acme-fw" "$INSTDIR/acme"
+  ScheduledTask "com.acme.update" "$INSTDIR/acme" /args "--update" /trigger daily /at 02:15 /user
+SectionEnd
+)";
+
+const char *kRulesWindows = R"(
+Product "acme"
+Name "Acme"
+Version "1.0.0"
+Section "Core" CORE /required
+  FirewallAllow "AcmeWeb" "$INSTDIR/acme.exe" /port 443
+  ScheduledTask "AcmeUpdate" "$INSTDIR/acme.exe" /args "--update" /trigger logon
+SectionEnd
+)";
+
+QStringList findByName(const QString &root, const QString &pattern)
+{
+    QStringList out;
+    QDirIterator it(root, {pattern}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) out << it.next();
+    return out;
+}
+
+} // namespace
+
+class TstUdsPlatform : public QObject {
+    Q_OBJECT
+    QTemporaryDir m_dir;
+    QString root;
+
+    Program compile(const char *src, const QString &platform)
+    {
+        CompileOptions o;
+        o.target = *Target::parse(platform);
+        const auto r = compileSource("t.uds", QByteArray(src), o);
+        if (!r.ok()) {
+            QStringList l;
+            for (const auto &d : r.diagnostics) l << d.toString();
+            QTest::qFail(qPrintable("script did not compile:\n" + l.join('\n')), __FILE__, __LINE__);
+            return Program{};
+        }
+        return *r.program;
+    }
+
+    RunOptions options(const QString &sb)
+    {
+        RunOptions o;
+        o.system = SystemContext::sandbox(sb);
+        o.instDir = sb + "/app";
+        o.backupDir = sb + "/backup";
+        o.allowForeignTarget = true;   // scripts target other OSes than the host; the sandbox stands in for them
+        return o;
+    }
+
+    // Everything the run could have touched except the backup area and the registry file (compared logically).
+    static QMap<QString, QString> files(const QString &sb)
+    {
+        auto s = updraft::test::snapshot(sb);
+        for (auto it = s.begin(); it != s.end();) {
+            if (it.key().startsWith("/backup") || it.key() == "/sys/registry.json") it = s.erase(it); else ++it;
+        }
+        bool sysHasContent = false;
+        for (auto it = s.cbegin(); it != s.cend(); ++it) sysHasContent |= it.key().startsWith("/sys/");
+        if (!sysHasContent) s.remove("/sys");   // only held the registry file
+        return s;
+    }
+
+    static bool registryEmpty(const QString &sb)
+    {
+        QString err;
+        const auto reg = openRegistry(sb + "/sys", &err);
+        RegValue v;
+        return reg && !reg->keyExists("HKCU\\Software\\Acme") && !reg->keyExists("HKCU\\Software\\Classes\\.acme") &&
+               !reg->keyExists("HKCU\\Software\\Classes\\acme.acme") && !reg->get("HKCU\\Software\\RegisteredApplications", "Acme", &v) &&
+               !reg->keyExists("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme") &&
+               !reg->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\AcmeSvc");
+    }
+
+    Program compileText(const QByteArray &src, const QString &platform) { return compile(src.constData(), platform); }
+
+    static QByteArray header(const char *level = "user")
+    {
+        return QByteArray("Product \"acme\"\nName \"Acme Studio\"\nVersion \"1.0.0\"\nRequestExecutionLevel ") + level + "\n";
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(m_dir.isValid());
+        root = QFileInfo(m_dir.path()).canonicalFilePath();
+        QVERIFY(Interpreter::missingImplementations().isEmpty());
+    }
+
+    void windowsInstallWritesRegistryAndFiles()
+    {
+        const QString sb = root + "/w1";
+        const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QString err;
+        const auto reg = openRegistry(sb + "/sys", &err);
+        QVERIFY(reg);
+        RegValue v;
+        QVERIFY(reg->get("HKCU\\Software\\Acme", "InstallDir", &v));
+        QCOMPARE(v.data, QStringLiteral("C:\\Acme"));
+        QVERIFY(reg->get("HKCU\\Software\\Acme", "Level", &v));
+        QCOMPARE(v.type, QStringLiteral("dword"));
+        QVERIFY(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "DisplayName", &v));
+        // /modify: a Modify button runs the command (expanded); Repair stays off (no Repair for non-MSI programs)
+        QVERIFY(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "ModifyPath", &v));
+        QVERIFY2(v.data.contains("/setup.exe --modify /") && !v.data.contains('$'), qPrintable(v.data));
+        QVERIFY(!reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoModify", &v));
+        QVERIFY(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoRepair", &v));
+        // file association: "<product>.<ext>" ProgId, Open with, Default Apps registration
+        QVERIFY(reg->get("HKCU\\Software\\Classes\\.acme", "", &v));
+        QCOMPARE(v.data, QStringLiteral("acme.acme"));
+        QVERIFY(reg->get("HKCU\\Software\\Classes\\.acme\\OpenWithProgids", "acme.acme", &v));
+        QVERIFY(reg->get("HKCU\\Software\\Classes\\acme.acme", "", &v));
+        QCOMPARE(v.data, QStringLiteral("Acme document"));
+        QVERIFY(reg->get("HKCU\\Software\\Classes\\acme.acme\\shell\\open\\command", "", &v));
+        QVERIFY(reg->get("HKCU\\Software\\Classes\\acme.acme\\DefaultIcon", "", &v));
+        QVERIFY2(v.data.endsWith("acme.exe,0"), qPrintable(v.data));
+        QVERIFY(reg->get("HKCU\\Software\\acme\\Capabilities\\FileAssociations", ".acme", &v));
+        QCOMPARE(v.data, QStringLiteral("acme.acme"));
+        QVERIFY(reg->get("HKCU\\Software\\RegisteredApplications", "Acme", &v));
+        QCOMPARE(v.data, QStringLiteral("Software\\acme\\Capabilities"));
+        QVERIFY(r.followUps.isEmpty());   // no /default: nothing for the user to finish
+        QVERIFY(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\AcmeSvc", "Start", &v));
+        QCOMPARE(v.data, QStringLiteral("2"));
+        QVERIFY(QFileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
+    }
+
+    void windowsEnvironmentGoesThroughTheRegistry()
+    {
+        static const char *script = "Product \"envtest\"\nName \"E\"\nVersion \"1.0.0\"\n"
+            "Section \"s\" S /required\n"
+            "  EnvPathAppend user \"C:\\Tools\\One\"\n"
+            "  EnvPathAppend user \"c:\\tools\\one\"\n"        // same directory, different case: no duplicate
+            "  EnvPathPrepend user \"C:\\Tools\\Two\"\n"
+            "  EnvSet user \"EXAMPLE_HOME\" \"C:\\Example\"\n"
+            "  EnvPathAppend system \"C:\\Sys\\Bin\"\n"
+            "SectionEnd\n";
+        const Program p = compile(script, "windows-x64");
+        const QString sb = root + "/w-env";
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QString err;
+        const auto reg = openRegistry(sb + "/sys", &err);
+        RegValue v;
+        QVERIFY(reg->get("HKCU\\Environment", "Path", &v));
+        QCOMPARE(v.data, QStringLiteral("C:\\Tools\\Two;C:\\Tools\\One"));
+        QCOMPARE(v.type, QStringLiteral("expand"));
+        QVERIFY(reg->get("HKCU\\Environment", "EXAMPLE_HOME", &v));
+        QVERIFY(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &v));
+
+        // uninstall takes exactly its own entries out again
+        const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
+        QVERIFY2(un.ok, qPrintable(un.error));
+        const auto reg2 = openRegistry(sb + "/sys", &err);
+        QVERIFY(!reg2->get("HKCU\\Environment", "EXAMPLE_HOME", &v));
+        QVERIFY(!reg2->get("HKCU\\Environment", "Path", &v) || v.data.isEmpty());
+
+        // a failure at any op restores the environment keys
+        for (int fail = 0; fail < 8; ++fail) {
+            const QString sb2 = root + QString("/w-env-fail%1").arg(fail);
+            RunOptions o = options(sb2);
+            o.fault.failAtOp = fail;
+            const RunResult f = Interpreter::run(p, o);
+            if (f.ok) break;
+            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            const auto r3 = openRegistry(sb2 + "/sys", &err);
+            QVERIFY2(!r3->get("HKCU\\Environment", "Path", &v) && !r3->get("HKCU\\Environment", "EXAMPLE_HOME", &v), qPrintable(QString("fail=%1").arg(fail)));
+        }
+    }
+
+    void windowsFailureAtEveryOpRollsBack()
+    {
+        const Program p = compile(kWindows, "windows-x64");
+        for (int fail = 0; fail < 12; ++fail) {
+            const QString sb = root + QString("/w-fail%1").arg(fail);
+            const auto before = files(sb);
+            RunOptions o = options(sb);
+            o.fault.failAtOp = fail;
+            const RunResult r = Interpreter::run(p, o);
+            if (r.ok) break;   // past the last op
+            QVERIFY2(r.rolledBack, qPrintable(QString("fail=%1 %2").arg(fail).arg(r.error)));
+            QVERIFY2(registryEmpty(sb), qPrintable(QString("registry not restored after failure at op %1").arg(fail)));
+            QCOMPARE(files(sb), before);
+        }
+    }
+
+    void windowsUninstallRemovesEverything()
+    {
+        const QString sb = root + "/w-un";
+        const Program p = compile(kWindows, "windows-x64");
+        const RunResult inst = Interpreter::run(p, options(sb));
+        QVERIFY2(inst.ok, qPrintable(inst.error));
+        const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
+        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY(un.warnings.isEmpty());
+        QVERIFY2(registryEmpty(sb), qPrintable(QString::fromUtf8(updraft::test::readAll(sb + "/sys/registry.json"))));
+        QVERIFY(!QFileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
+    }
+
+    void windowsCrashSweepRecovers()
+    {
+        const Program p = compile(kWindows, "windows-x64");
+        for (int crash = 0; crash < 12; ++crash) {
+            for (const bool before : {true, false}) {
+                const QString sb = root + QString("/w-crash%1%2").arg(crash).arg(before);
+                RunOptions o = options(sb);
+                o.fault.crashAtOp = crash;
+                o.fault.crashBeforeExecute = before;
+                MemoryJournalSink sink;
+                o.journalSink = &sink;
+                const RunResult r = Interpreter::run(p, o);
+                if (!r.crashed) break;
+                Journal j(sink, o.backupDir);
+                const RollbackReport rep = j.rollback();
+                QVERIFY2(rep.ok, qPrintable(rep.warnings.join(";")));
+                QVERIFY2(registryEmpty(sb), qPrintable(QString("op %1 before=%2").arg(crash).arg(before)));
+            }
+        }
+    }
+
+    void registryRefusesBadInput()
+    {
+        const char *bad = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  WriteRegStr HKXX \"a\" \"b\" \"c\"\nSectionEnd\n";
+        const RunResult r = Interpreter::run(compile(bad, "windows-x64"), options(root + "/w-bad"));
+        QVERIFY(!r.ok);
+        QVERIFY(r.error.contains("invalid registry key"));
+        const char *dword = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  WriteRegDWORD HKCU \"a\" \"b\" \"notanumber\"\nSectionEnd\n";
+        QVERIFY(!Interpreter::run(compile(dword, "windows-x64"), options(root + "/w-bad2")).ok);
+        const char *root_ = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  DeleteRegKey HKCU \"\"\nSectionEnd\n";
+        QVERIFY(Interpreter::run(compile(root_, "windows-x64"), options(root + "/w-bad3")).error.contains("hive root"));
+    }
+
+    void linuxArtifactsAndSweep()
+    {
+        const Program p = compile(kLinux, "linux-x64");
+        const QString sb = root + "/l1";
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(QFileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
+        QVERIFY(QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
+        QVERIFY(QFileInfo::exists(sb + "/home/.config/systemd/user/acme-user.service"));
+        QVERIFY(QFileInfo::exists(sb + "/home/.local/share/updraft/installed/acme.json"));
+        QVERIFY(QFileInfo::exists(sb + "/home/.local/share/applications/acme.acme.desktop"));
+        QVERIFY(QFileInfo::exists(sb + "/home/.local/share/mime/packages/acme.acme.xml"));
+        QVERIFY2(!QFileInfo::exists(sb + "/home/.config/mimeapps.list"), "no /default: the user's default apps are left alone");
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-svc.service")).contains("ExecStart="));
+        QCOMPARE(r.installLog.size() > 6, true);
+        QVERIFY(!QString::fromUtf8(updraft::test::readAll(sb + "/home/Desktop/Acme.desktop")).isEmpty());
+
+        const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
+        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY(!QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
+        QVERIFY(!QFileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
+
+        for (int fail = 0; fail < 10; ++fail) {
+            const QString s2 = root + QString("/l-fail%1").arg(fail);
+            const auto before = files(s2);
+            RunOptions o = options(s2);
+            o.fault.failAtOp = fail;
+            const RunResult f = Interpreter::run(p, o);
+            if (f.ok) break;
+            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QCOMPARE(files(s2), before);
+        }
+    }
+
+    // ---------- Start Menu, file associations and default apps ----------
+
+    void windowsStartMenuFolderPerUserAndAllUsers()
+    {
+        const QByteArray body = "Section \"s\" S /required\n"
+                                "  CreateShortcut \"$SMPROGRAMS\\Acme\\Acme Studio.lnk\" \"$INSTDIR\\acme.exe\" /desc \"Acme\"\n"
+                                "SectionEnd\n";
+        // a per-user install: this user's Start Menu, in a folder of its own that uninstall removes again
+        const QString sb = root + "/sm-user";
+        const Program p = compileText(header() + body, "windows-x64");
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QString lnk = sb + "/home/startmenu/Acme/Acme Studio.lnk";
+        QVERIFY(QFileInfo::exists(lnk));
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(lnk)).contains("target=" + sb + "/app/acme.exe"));
+        QVERIFY2(Interpreter::uninstall(p, r.installLog, options(sb)).ok, "uninstall");
+        QVERIFY(!QFileInfo::exists(lnk));
+        QVERIFY2(!QFileInfo::exists(sb + "/home/startmenu/Acme"), "the program's Start Menu folder goes with it");
+
+        // an admin install: every user's Start Menu
+        const QString sb2 = root + "/sm-admin";
+        const RunResult r2 = Interpreter::run(compileText(header("admin") + body, "windows-x64"), options(sb2));
+        QVERIFY2(r2.ok, qPrintable(r2.error));
+        QVERIFY(QFileInfo::exists(sb2 + "/programdata/startmenu/Acme/Acme Studio.lnk"));
+        QVERIFY(!QFileInfo::exists(sb2 + "/home/startmenu/Acme"));
+    }
+
+    void windowsProgIdIsSafeAndOverridable()
+    {
+        // product ids may start with a digit or hold dots and dashes; a ProgId may not
+        const QByteArray odd = "Product \"9-lives.app\"\nName \"Nine\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
+                               "  RegisterFileAssoc \".cat\" \"$INSTDIR\\nine.exe \\\"%1\\\"\"\nSectionEnd\n";
+        const QString sb = root + "/progid1";
+        QVERIFY2(Interpreter::run(compileText(odd, "windows-x64"), options(sb)).ok, "odd product id");
+        QString err;
+        RegValue v;
+        QVERIFY(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.cat", "", &v));
+        QCOMPARE(v.data, QStringLiteral("App9livesapp.cat"));
+
+        const QByteArray given = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"Acme.Document.2\"\nSectionEnd\n";
+        const QString sb2 = root + "/progid2";
+        QVERIFY(Interpreter::run(compileText(given, "windows-x64"), options(sb2)).ok);
+        QVERIFY(openRegistry(sb2 + "/sys", &err)->get("HKCU\\Software\\Classes\\Acme.Document.2\\shell\\open\\command", "", &v));
+
+        const QByteArray bad = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"has space\"\nSectionEnd\n";
+        const RunResult r = Interpreter::run(compileText(bad, "windows-x64"), options(root + "/progid3"));
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("invalid ProgId"), qPrintable(r.error));
+    }
+
+    void windowsDefaultOffersTheSettingsPage()
+    {
+        const QByteArray src = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default\nSectionEnd\n";
+        const RunResult r = Interpreter::run(compileText(src, "windows-x64"), options(root + "/def-user"));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(r.followUps, QStringList{"default-apps ms-settings:defaultapps?registeredAppUser=Acme%20Studio"});
+        // the name in the link is the RegisteredApplications value name Windows looks up
+        QString err;
+        RegValue v;
+        QVERIFY(openRegistry(root + "/def-user/sys", &err)->get("HKCU\\Software\\RegisteredApplications", "Acme Studio", &v));
+
+        const QByteArray machine = header("admin") + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default /machine\nSectionEnd\n";
+        const RunResult m = Interpreter::run(compileText(machine, "windows-x64"), options(root + "/def-machine"));
+        QVERIFY2(m.ok, qPrintable(m.error));
+        QCOMPARE(m.followUps, QStringList{"default-apps ms-settings:defaultapps?registeredAppMachine=Acme%20Studio"});
+    }
+
+    void windowsLeavesAnotherProgramsDefaultAlone()
+    {
+        const QString sb = root + "/other-default";
+        QString err;
+        {
+            const auto reg = openRegistry(sb + "/sys", &err);
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Other.Editor"}, &err));
+        }
+        const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\"\nSectionEnd\n", "windows-x64");
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        RegValue v;
+        QVERIFY(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme", "", &v));
+        QCOMPARE(v.data, QStringLiteral("Other.Editor"));
+        QVERIFY(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme\\OpenWithProgids", "acme.acme", &v));   // but offered
+        QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+        const auto after = openRegistry(sb + "/sys", &err);
+        QVERIFY(after->get("HKCU\\Software\\Classes\\.acme", "", &v));
+        QCOMPARE(v.data, QStringLiteral("Other.Editor"));
+        QVERIFY(!after->get("HKCU\\Software\\Classes\\.acme\\OpenWithProgids", "acme.acme", &v));
+
+        // ours, then taken over by another program after install: uninstall leaves the new owner's value
+        const QString sb2 = root + "/taken-over";
+        const RunResult r2 = Interpreter::run(p, options(sb2));
+        QVERIFY(r2.ok);
+        QVERIFY(openRegistry(sb2 + "/sys", &err)->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Later.App"}, &err));
+        QVERIFY(Interpreter::uninstall(p, r2.installLog, options(sb2)).ok);
+        QVERIFY(openRegistry(sb2 + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme", "", &v));
+        QCOMPARE(v.data, QStringLiteral("Later.App"));
+    }
+
+    void windowsPolicyModeWritesAndRemovesTheAssociationsFile()
+    {
+        const QByteArray body = "Section \"s\" S /required\n"
+                                "  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /policy\n"
+                                "  RegisterFileAssoc \".acm2\" \"$INSTDIR\\acme.exe\" /policy\n"
+                                "SectionEnd\n";
+        // a per-user installer may not set machine policy
+        const RunResult user = Interpreter::run(compileText(header() + body, "windows-x64"), options(root + "/pol-user"));
+        QVERIFY(!user.ok);
+        QVERIFY2(user.error.contains("RequestExecutionLevel admin"), qPrintable(user.error));
+
+        const Program p = compileText(header("admin") + body, "windows-x64");
+        const QString sb = root + "/pol";
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QString xmlFile = sb + "/programdata/acme/DefaultAssociations.xml";
+        const QString xml = QString::fromUtf8(updraft::test::readAll(xmlFile));
+        QVERIFY2(xml.contains("Identifier=\".acme\" ProgId=\"acme.acme\" ApplicationName=\"Acme Studio\""), qPrintable(xml));
+        QVERIFY2(xml.contains("Identifier=\".acm2\" ProgId=\"acme.acm2\""), "both extensions are in the one file");
+        QString err;
+        RegValue v;
+        QVERIFY(openRegistry(sb + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
+        QCOMPARE(v.data, QString(xmlFile).replace('/', '\\'));
+        QVERIFY(openRegistry(sb + "/sys", &err)->get("HKLM\\Software\\Classes\\acme.acme\\shell\\open\\command", "", &v));   // machine-wide ProgId
+        QVERIFY(r.followUps.isEmpty());
+
+        QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+        QVERIFY(!QFileInfo::exists(xmlFile));
+        QVERIFY(!openRegistry(sb + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
+
+        // a failure anywhere leaves no policy behind
+        for (int fail = 0; fail < 40; ++fail) {
+            const QString s2 = root + QString("/pol-fail%1").arg(fail);
+            RunOptions o = options(s2);
+            o.fault.failAtOp = fail;
+            const RunResult f = Interpreter::run(p, o);
+            if (f.ok) break;
+            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY(!QFileInfo::exists(s2 + "/programdata/acme/DefaultAssociations.xml"));
+            QVERIFY(!openRegistry(s2 + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
+        }
+
+        // an IT department's own policy is never replaced
+        const QString sb3 = root + "/pol-foreign";
+        QVERIFY(openRegistry(sb3 + "/sys", &err)->set("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", {"sz", "\\\\corp\\gpo\\assoc.xml"}, &err));
+        const RunResult foreign = Interpreter::run(p, options(sb3));
+        QVERIFY(!foreign.ok);
+        QVERIFY2(foreign.error.contains("already configured"), qPrintable(foreign.error));
+        QVERIFY(openRegistry(sb3 + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
+        QCOMPARE(v.data, QStringLiteral("\\\\corp\\gpo\\assoc.xml"));
+    }
+
+    void oldProgIdsAreStillRemovedOnUninstall()
+    {
+        // packages built before the ProgId change logged "UpdraftACMEFile" keys; uninstall replays the log it was given
+        const QString sb = root + "/old-progid";
+        QString err;
+        {
+            const auto reg = openRegistry(sb + "/sys", &err);
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "UpdraftACMEFile"}, &err));
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile", "", {"sz", "Acme document"}, &err));
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", "", {"sz", "acme.exe"}, &err));
+        }
+        const QList<InstallLogEntry> oldLog{{"reg", "HKCU\\Software\\Classes\\.acme", ""},
+                                            {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile", ""},
+                                            {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", ""}};
+        const Program p = compileText(header() + "Section \"s\" S /required\nSectionEnd\n", "windows-x64");
+        QVERIFY(Interpreter::uninstall(p, oldLog, options(sb)).ok);
+        const auto reg = openRegistry(sb + "/sys", &err);
+        QVERIFY(!reg->keyExists("HKCU\\Software\\Classes\\.acme"));
+        QVERIFY(!reg->keyExists("HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command"));
+    }
+
+    void linuxDefaultGoesInMimeappsAndIsRestored()
+    {
+        const QString sb = root + "/mimeapps";
+        const QString list = sb + "/home/.config/mimeapps.list";
+        QVERIFY(updraft::test::writeFile(list, "[Added Associations]\ntext/plain=gedit.desktop;\n\n[Default Applications]\napplication/x-acme=old-editor.desktop;\ntext/plain=gedit.desktop;\n"));
+        const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/acme\" /desc \"Acme document\" /default\nSectionEnd\n", "linux-x64");
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QString text = QString::fromUtf8(updraft::test::readAll(list));
+        QVERIFY2(text.contains("application/x-acme=acme.acme.desktop;"), qPrintable(text));
+        QVERIFY2(text.contains("text/plain=gedit.desktop;") && text.contains("[Added Associations]"), "other entries are kept");
+        QVERIFY2(!text.contains("old-editor"), qPrintable(text));
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(sb + "/home/.local/share/applications/acme.acme.desktop")).contains("MimeType=application/x-acme;"));
+
+        QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+        text = QString::fromUtf8(updraft::test::readAll(list));
+        QVERIFY2(text.contains("application/x-acme=old-editor.desktop;"), qPrintable(text));
+        QVERIFY2(QFileInfo::exists(list), "the user's list is edited, never deleted");
+
+        // the user picked another app after installing: uninstall leaves their choice
+        const QString sb2 = root + "/mimeapps2";
+        const RunResult r2 = Interpreter::run(p, options(sb2));
+        QVERIFY(r2.ok);
+        const QString list2 = sb2 + "/home/.config/mimeapps.list";
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(list2)).contains("application/x-acme=acme.acme.desktop;"));
+        QVERIFY(updraft::test::writeFile(list2, "[Default Applications]\napplication/x-acme=chosen.desktop;\n"));
+        QVERIFY(Interpreter::uninstall(p, r2.installLog, options(sb2)).ok);
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(list2)).contains("application/x-acme=chosen.desktop;"));
+
+        // a failure at any op puts the list back exactly as it was
+        for (int fail = 0; fail < 10; ++fail) {
+            const QString s3 = root + QString("/mimeapps-fail%1").arg(fail);
+            QVERIFY(updraft::test::writeFile(s3 + "/home/.config/mimeapps.list", "[Default Applications]\napplication/x-acme=old-editor.desktop;\n"));
+            const auto before = files(s3);
+            RunOptions o = options(s3);
+            o.fault.failAtOp = fail;
+            const RunResult f = Interpreter::run(p, o);
+            if (f.ok) break;
+            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QCOMPARE(files(s3), before);
+        }
+    }
+
+    void macAssociationNeedsBundleAndSetsAndRestoresTheDefault()
+    {
+        const QByteArray noId = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/Acme.app\"\nSectionEnd\n";
+        const RunResult bad = Interpreter::run(compileText(noId, "macos-arm64"), options(root + "/mac-noid"));
+        QVERIFY(!bad.ok);
+        QVERIFY2(bad.error.contains("/bundleid"), qPrintable(bad.error));
+
+        const QString sb = root + "/mac-assoc";
+        QVERIFY(updraft::test::writeFile(sb + "/sys/launchservices.json", R"({"defaults":{".acme":"com.example.viewer"}})"));
+        const Program p = compileText(header() + "Section \"s\" S /required\n"
+                                                 "  RegisterFileAssoc \".acme\" \"$INSTDIR/Acme.app\" /bundleid com.acme.studio /default\n"
+                                                 "  CreateShortcut \"$SMPROGRAMS/Acme Studio.app\" \"$INSTDIR/Acme.app\"\n"
+                                                 "SectionEnd\n", "macos-arm64");
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QString ls = QString::fromUtf8(updraft::test::readAll(sb + "/sys/launchservices.json"));
+        QVERIFY2(ls.contains("\"com.acme.studio\"") && ls.contains(sb + "/app/Acme.app"), qPrintable(ls));
+        // an app in the Applications menu is a link to the bundle, not a shell script
+        const QFileInfo link(sb + "/home/startmenu/Acme Studio.app");
+        QVERIFY(link.isSymLink());
+        QCOMPARE(link.symLinkTarget(), sb + "/app/Acme.app");
+
+        QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+        ls = QString::fromUtf8(updraft::test::readAll(sb + "/sys/launchservices.json"));
+        QVERIFY2(ls.contains("\"com.example.viewer\"") && !ls.contains("\"com.acme.studio\""), qPrintable(ls));
+        QVERIFY(!QFileInfo(sb + "/home/startmenu/Acme Studio.app").isSymLink());
+
+        // rollback restores the previous handler
+        for (int fail = 0; fail < 4; ++fail) {
+            const QString s2 = root + QString("/mac-fail%1").arg(fail);
+            QVERIFY(updraft::test::writeFile(s2 + "/sys/launchservices.json", R"({"defaults":{".acme":"com.example.viewer"}})"));
+            RunOptions o = options(s2);
+            o.fault.failAtOp = fail;
+            const RunResult f = Interpreter::run(p, o);
+            if (f.ok) break;
+            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY(QString::fromUtf8(updraft::test::readAll(s2 + "/sys/launchservices.json")).contains("\"com.example.viewer\""));
+        }
+    }
+
+    // ---------- firewall rules and scheduled tasks ----------
+    void rulesAndTasksOnLinuxAreRecordedAndUnitsWritten()
+    {
+        const Program p = compile(kRulesLinux, "linux-x64");
+        const QString sb = root + "/fw-l1";
+        const RunResult r = Interpreter::run(p, options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(findByName(sb, "firewall-acme-web.json").size(), 1);
+        const QString svc = sb + "/home/.config/systemd/user/acme-update.service";
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(svc)).contains("ExecStart=\"" + sb + "/app/acme\" \"--update\" \"--quiet\""));
+        const QString timer = QString::fromUtf8(updraft::test::readAll(sb + "/home/.config/systemd/user/acme-update.timer"));
+        QVERIFY2(timer.contains("OnCalendar=*-*-* 04:30:00"), qPrintable(timer));
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-boot.timer")).contains("OnBootSec=1min"));
+        QStringList kinds;
+        for (const auto &e : r.installLog) kinds << e.kind;
+        QVERIFY(kinds.contains("firewall") && kinds.contains("task"));
+
+        const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
+        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY(findByName(sb, "firewall-*.json").isEmpty());
+        QVERIFY(findByName(sb, "task-*.json").isEmpty());
+        QVERIFY(!QFileInfo::exists(svc));
+        QVERIFY(!QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-boot.timer"));
+    }
+
+    void rulesAndTasksRollBackAtEveryOp()
+    {
+        for (const auto &c : {std::make_pair(kRulesLinux, "linux-x64"), std::make_pair(kRulesMac, "macos-arm64"), std::make_pair(kRulesWindows, "windows-x64")}) {
+            const Program p = compile(c.first, c.second);
+            int fail = 0;
+            for (;; ++fail) {
+                const QString sb = root + QString("/fw-sweep-%1-%2").arg(c.second).arg(fail);
+                const auto before = files(sb);
+                RunOptions o = options(sb);
+                o.fault.failAtOp = fail;
+                const RunResult f = Interpreter::run(p, o);
+                if (f.ok) break;
+                QVERIFY2(f.rolledBack, qPrintable(f.error));
+                QCOMPARE(files(sb), before);
+                QVERIFY(fail < 20);
+            }
+            QVERIFY(fail >= 2);   // the sweep really exercised failures
+        }
+    }
+
+    void rulesAndTasksOnMacAndWindows()
+    {
+        {
+            const QString sb = root + "/fw-m1";
+            const Program p = compile(kRulesMac, "macos-arm64");
+            const RunResult r = Interpreter::run(p, options(sb));
+            QVERIFY2(r.ok, qPrintable(r.error));
+            const QString plist = QString::fromUtf8(updraft::test::readAll(sb + "/home/Library/LaunchAgents/com.acme.update.plist"));
+            QVERIFY2(plist.contains("<key>StartCalendarInterval</key>") && plist.contains("<integer>15</integer>"), qPrintable(plist));
+            QCOMPARE(findByName(sb, "firewall-acme-fw.json").size(), 1);
+            QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+            QVERIFY(findByName(sb, "firewall-*.json").isEmpty());
+        }
+        {
+            const QString sb = root + "/fw-w1";
+            const Program p = compile(kRulesWindows, "windows-x64");
+            const RunResult r = Interpreter::run(p, options(sb));
+            QVERIFY2(r.ok, qPrintable(r.error));
+            QCOMPARE(findByName(sb, "firewall-AcmeWeb.json").size(), 1);
+            QCOMPARE(findByName(sb, "task-AcmeUpdate.json").size(), 1);
+            QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+            QVERIFY(findByName(sb, "task-*.json").isEmpty());
+        }
+    }
+
+    void rulesRejectBadArguments()
+    {
+        const auto fails = [&](const char *op) {
+            const QByteArray src = QByteArray("Product \"a\"\nName \"a\"\nVersion 1.0.0\nSection \"S\"\n") + op + "\nSectionEnd\n";
+            CompileOptions co;
+            co.target = *Target::parse("linux-x64");
+            const auto cr = compileSource("t.uds", src, co);
+            if (!cr.ok()) return true;
+            return !Interpreter::run(*cr.program, options(root + "/fw-bad")).ok;
+        };
+        QVERIFY(fails("FirewallAllow \"x\""));                                  // neither program nor port
+        QVERIFY(fails("FirewallAllow \"x\" /port 70000"));
+        QVERIFY(fails("FirewallAllow \"x\" /port 80 /proto icmp"));
+        QVERIFY(fails("ScheduledTask \"t\" \"/bin/true\" /trigger weekly"));
+        QVERIFY(fails("ScheduledTask \"t\" \"/bin/true\" /trigger daily /at 25:00"));
+        QVERIFY(fails("FirewallAllow \"bad name\" /port 80"));
+    }
+
+    void commandGeneratorsProduceTheNativeCommandLines()
+    {
+        using namespace sysrules;
+        FirewallRule r{"AcmeWeb", "C:/Acme/acme.exe", 443, "tcp"};
+        QString note;
+        const auto add = firewallAdd("windows", r, &note);
+        QCOMPARE(add.size(), 1);
+        QVERIFY(add[0].contains("name=AcmeWeb") && add[0].contains("localport=443") && add[0].contains("protocol=TCP"));
+        QCOMPARE(firewallRemove("windows", r)[0].last(), QString("name=AcmeWeb"));
+        QVERIFY(firewallAdd("macos", {"n", "", 80, "tcp"}, &note).isEmpty() && note.contains("program"));
+        QVERIFY(firewallAdd("linux", {"n", "/bin/x", 0, "tcp"}, &note).isEmpty() && note.contains("port"));
+        TaskDef t;
+        t.name = "AcmeUpdate"; t.command = "C:/Acme/acme.exe"; t.args = "--update"; t.trigger = "daily"; t.at = "04:30"; t.user = false;
+        const auto cmd = windowsTaskCreate(t)[0];
+        QVERIFY(cmd.contains("DAILY") && cmd.contains("04:30") && cmd.contains("SYSTEM") && cmd.contains("/F"));
+        QVERIFY(validTime("00:00") && validTime("23:59") && !validTime("24:00") && !validTime("4:30"));
+    }
+
+    // ---------- security: values from the user must not change the structure of generated files ----------
+    void userValuesCannotInjectIntoGeneratedFiles()
+    {
+        const auto run = [&](const char *os, const char *target, const QByteArray &body, const QString &evil, const QString &sb) {
+            const QByteArray src = QByteArray("Product \"a\"\nName \"a\"\nVersion 1.0.0\nVar EVIL\nSection \"S\"\n") + body + "\nSectionEnd\n";
+            CompileOptions co;
+            co.target = *Target::parse(target);
+            const auto cr = compileSource("t.uds", src, co);
+            if (!cr.ok()) { qWarning() << os << cr.diagnostics.value(0).toString(); return RunResult{}; }
+            RunOptions o = options(sb);
+            o.presetVars.insert("EVIL", QString(evil).replace("$", "$$"));   // as SetupSession passes a user's answer
+            return Interpreter::run(*cr.program, o);
+        };
+        const QString nl = "x\nExecStartPre=/tmp/evil";
+        // a line break in anything that lands in a unit, .desktop or shell file is refused (and rolled back)
+        QVERIFY(!run("linux", "linux-x64", "ServiceInstall \"svc\" \"$INSTDIR/$EVIL\"", nl, root + "/inj1").ok);
+        QVERIFY(!run("linux", "linux-x64", "ScheduledTask \"t\" \"$INSTDIR/$EVIL\" /trigger boot", nl, root + "/inj2").ok);
+        QVERIFY(!run("linux", "linux-x64", "CreateShortcut \"$DESKTOP/A\" \"$INSTDIR/a\" \"$EVIL\"", nl, root + "/inj3").ok);
+        QVERIFY(!run("linux", "linux-x64", "RegisterFileAssoc \".acm\" \"$INSTDIR/$EVIL\"", nl, root + "/inj4").ok);
+        QVERIFY(!QFileInfo::exists(root + "/inj1/sys/etc/systemd/system/svc.service"));
+        // without a line break, shell and systemd metacharacters stay inert data
+        const QString meta = "a b\"$(touch /tmp/pwned)`id`%h";
+        RunResult r = run("macos", "macos-arm64", "CreateShortcut \"$DESKTOP/A\" \"$INSTDIR/$EVIL\" \"--x $EVIL\"", meta, root + "/inj5");
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QString sh = QString::fromUtf8(updraft::test::readAll(root + "/inj5/home/Desktop/A.command"));
+        QVERIFY2(sh.contains("exec '" + root + "/inj5/app/a b\"$(touch /tmp/pwned)`id`%h'"), qPrintable(sh));
+        QVERIFY2(!sh.contains("exec \""), qPrintable(sh));
+        r = run("linux", "linux-x64", "ServiceInstall \"svc\" \"$INSTDIR/$EVIL --flag\"", "a%h$HOME", root + "/inj6");
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QString unit = QString::fromUtf8(updraft::test::readAll(root + "/inj6/sys/etc/systemd/system/svc.service"));
+        QVERIFY2(unit.contains("ExecStart=\"" + root + "/inj6/app/a%%h$$HOME\" \"--flag\"\n"), qPrintable(unit));
+        // a trailing line break used to pass the name checks (PCRE's $ matches before a final \n)
+        QVERIFY(!sysrules::validTime("04:30\n"));
+        QVERIFY(!run("linux", "linux-x64", "ScheduledTask \"$EVIL\" \"/bin/true\" /trigger boot", "t\n", root + "/inj7").ok);
+        QCOMPARE(sysrules::systemdArg("a\"b\\c$d%e"), QString("\"a\\\"b\\\\c$$d%%e\""));
+        QCOMPARE(sysrules::shellArg("it's"), QString("'it'\\''s'"));
+        QVERIFY(sysrules::hasControlChars("a\rb") && !sysrules::hasControlChars("a b"));
+    }
+
+    void macOsServiceIsAPlist()
+    {
+        const QString sb = root + "/m1";
+        const RunResult r = Interpreter::run(compile(kMac, "macos-arm64"), options(sb));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QString plist = QString::fromUtf8(updraft::test::readAll(sb + "/sys/Library/LaunchDaemons/com.acme.svc.plist"));
+        QVERIFY(plist.contains("<key>Label</key>"));
+        QVERIFY(plist.contains("<string>--daemon</string>"));
+        QVERIFY(QFileInfo::exists(sb + "/home/Desktop/Acme.command"));
+        QVERIFY(QFileInfo(sb + "/home/Desktop/Acme.command").isExecutable());
+    }
+
+    void windowsOpsNeedNativeSupportOutsideSandbox()
+    {
+        if (updraft::uds::openRegistry(QString(), nullptr)) QSKIP("native Windows support is compiled in");
+        RunOptions o = options(root + "/w-real");
+        o.system.sysRoot.clear();   // pretend to be the real system
+        const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), o);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("UPDRAFT_WINDOWS_SUPPORT") || r.error.contains("registry is not available"), qPrintable(r.error));
+    }
+
+    // $APPDIR: the standard place for applications, by who installs; per-OS InstallDir lines still win
+    void appDirFollowsTheExecutionLevel()
+    {
+        for (const QString &platform : {"windows-x64", "macos-arm64", "linux-x64"}) {
+            const Program user = compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$APPDIR/Acme\"\nSection \"s\"\nSectionEnd\n", platform);
+            const Program admin = compile("Product \"p\"\nVersion 1.0.0\nRequestExecutionLevel admin\nInstallDir \"$APPDIR/Acme\"\nSection \"s\"\nSectionEnd\n", platform);
+            QCOMPARE(user.requiredFormat(), 3);
+            QTemporaryDir sb;
+            RunOptions o = options(sb.path());
+            o.instDir.clear();
+            QString err;
+            QCOMPARE(Interpreter::defaultInstallDir(user, o, &err), sb.path() + "/appdir-user/Acme");
+            QCOMPARE(Interpreter::defaultInstallDir(admin, o, &err), sb.path() + "/appdir-admin/Acme");
+        }
+        const Program over = compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$APPDIR/Acme\"\nInstallDir.macos \"/Applications/Special\"\nSection \"s\"\nSectionEnd\n", "macos-arm64");
+        QTemporaryDir sb;
+        RunOptions o = options(sb.path());
+        o.instDir.clear();
+        QString err;
+        QCOMPARE(Interpreter::defaultInstallDir(over, o, &err), QString("/Applications/Special"));
+        // a script without it stays readable by a format-2 setup
+        QCOMPARE(compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$HOME/x\"\nSection \"s\"\nSectionEnd\n", "linux-x64").requiredFormat(), 1);
+    }
+};
+
+QTEST_APPLESS_MAIN(TstUdsPlatform)
+#include "tst_uds_platform.moc"

@@ -1,0 +1,234 @@
+// Deterministic mutation fuzzing of every parser that consumes untrusted bytes: signed documents (manifest, policy),
+// the agent config, UDS source, the .upkg archive reader/extractor, the SFX trailer and the setup command line.
+// Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
+// and any change to a signed document invalidates its signature".
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/core/Crypto.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/ComplianceRule.h"
+#include "updraft/model/Manifest.h"
+#include "updraft/model/Policy.h"
+#include "updraft/model/SignedDocument.h"
+#include "updraft/package/Delta.h"
+#include "updraft/package/Package.h"
+#include "updraft/package/Sfx.h"
+#include "updraft/setup/SetupOptions.h"
+#include "updraft/uds/Compiler.h"
+#include "../support/TestUtil.h"
+
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRandomGenerator>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace updraft;
+using updraft::test::readAll;
+using updraft::test::writeFile;
+
+#include "FuzzSupport.h"
+
+class TstFuzz : public QObject {
+    Q_OBJECT
+private slots:
+    void fleetCommandsAndRulesParseOrRejectCleanly()
+    {
+        QRandomGenerator rng(0xF1EE7);
+        const auto kp = crypto::generateKeyPair();
+        fleet::Command c;
+        c.id = "c1"; c.serial = 3; c.action = fleet::CommandAction::Install; c.product = "acme"; c.version = "1.2.3";
+        c.issued = QDateTime::currentDateTimeUtc().addSecs(-10); c.expires = c.issued.addSecs(3600); c.allMachines = true;
+        const QByteArray envelope = fleet::CommandSigner::sign(c, kp.secretKey);
+        const QByteArray pub = crypto::toBase64(kp.publicKey).toLatin1();
+        const fleet::CommandContext ctx{"abcdef0123456789", {}, QDateTime::currentDateTimeUtc(), 0};
+        QVERIFY(fleet::CommandVerifier::verify(envelope, pub, ctx).command);   // the seed is valid
+        const QByteArray rule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab"})";
+        int accepted = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            // A mutated envelope may still verify (JSON whitespace, a non-canonical base64 tail), but only when the signed
+            // bytes are unchanged, so what comes out is always exactly the command that was signed.
+            const auto v = fleet::CommandVerifier::verify(mutate(rng, envelope), pub, ctx);
+            if (v.command) QCOMPARE(fleet::CommandCodec::encode(*v.command), fleet::CommandCodec::encode(c));
+            fleet::CommandCodec::decode(mutate(rng, fleet::CommandCodec::encode(c)));
+            if (fleet::RuleParser::fromJson(QJsonDocument::fromJson(mutate(rng, rule)).object())) ++accepted;
+        }
+        QVERIFY(accepted < kTextIters);
+    }
+
+    void signedDocumentsParseOrRejectCleanly()
+    {
+        QRandomGenerator rng(0xC0FFEE);
+        int manifestAccepted = 0, policyAccepted = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            QString why;
+            if (Manifest::fromJson(mutate(rng, kManifest), &why)) ++manifestAccepted; else QVERIFY(!why.isEmpty());
+            if (Policy::fromJson(mutate(rng, kPolicy), &why)) ++policyAccepted; else QVERIFY(!why.isEmpty());
+        }
+        QVERIFY(manifestAccepted < kTextIters && policyAccepted < kTextIters);   // the mutator does break things
+        QVERIFY(Manifest::fromJson(kManifest) && Policy::fromJson(kPolicy));     // ...and the seeds are valid
+        // pathological shapes
+        for (const QByteArray &b : {QByteArray(), QByteArray("null"), QByteArray("[]"), QByteArray("{}"), QByteArray(200000, '['), QByteArray("{\"serial\":1e999,\"products\":{}}")}) {
+            Manifest::fromJson(b);
+            Policy::fromJson(b);
+        }
+    }
+
+    void anyChangeToASignedDocumentBreaksTheSignature()
+    {
+        const auto kp = crypto::generateKeyPair();
+        const QByteArray pub = crypto::toBase64(kp.publicKey).toUtf8();
+        const QByteArray sig = signDocument(kManifest, kp.secretKey);
+        QVERIFY(verifySignedDocument(kManifest, sig, pub).isEmpty());
+        QRandomGenerator rng(1234);
+        for (int i = 0; i < 1500; ++i) {
+            const QByteArray m = mutate(rng, kManifest);
+            if (m == kManifest) continue;
+            QVERIFY2(!verifySignedDocument(m, sig, pub).isEmpty(), "a mutated document must never verify");
+        }
+        // mutated signatures / keys never verify and never crash
+        for (int i = 0; i < 500; ++i) {
+            const QByteArray badSig = mutate(rng, sig);
+            if (badSig != sig && QByteArray::fromBase64(badSig.trimmed()) != QByteArray::fromBase64(sig.trimmed()))
+                QVERIFY2(!verifySignedDocument(kManifest, badSig, pub).isEmpty(), "a mutated signature must never verify");
+            verifySignedDocument(kManifest, sig, mutate(rng, pub));
+        }
+        const auto other = crypto::generateKeyPair();
+        QVERIFY(!verifySignedDocument(kManifest, sig, crypto::toBase64(other.publicKey).toUtf8()).isEmpty());
+    }
+
+    void agentConfigParserSurvivesMutations()
+    {
+        QRandomGenerator rng(42);
+        QVERIFY(agent::AgentConfig::fromJson(kConfig));
+        int accepted = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            QString why;
+            if (agent::AgentConfig::fromJson(mutate(rng, kConfig), &why)) ++accepted; else QVERIFY(!why.isEmpty());
+        }
+        QVERIFY(accepted < kTextIters);
+    }
+
+    void udsCompilerSurvivesMutatedScripts()
+    {
+        QDir golden(UDS_TEST_DATA_DIR "/golden");
+        const QStringList scripts = golden.entryList({"*.uds"}, QDir::Files);
+        QVERIFY(!scripts.isEmpty());
+        QRandomGenerator rng(777);
+        QElapsedTimer total;
+        total.start();
+        int compiled = 0, rejected = 0;
+        for (const QString &name : scripts) {
+            const QByteArray seed = readAll(golden.filePath(name));
+            QVERIFY(!seed.isEmpty());
+            for (int i = 0; i < 600; ++i) {
+                uds::CompileOptions co;
+                co.target = *uds::Target::parse(i % 3 == 0 ? "windows-x64" : (i % 3 == 1 ? "linux-x64" : "macos-arm64"));
+                co.payloadDir = golden.path();
+                QElapsedTimer t;
+                t.start();
+                const auto r = uds::compileSource(name, mutate(rng, seed), co);
+                QVERIFY2(t.elapsed() < 2000, "compiler took >2s on a small input (algorithmic blow-up?)");
+                if (r.ok()) ++compiled; else { ++rejected; QVERIFY(!r.diagnostics.isEmpty()); }
+            }
+        }
+        QVERIFY2(rejected > 0 && compiled > 0, qPrintable(QString("compiled %1, rejected %2").arg(compiled).arg(rejected)));
+        qInfo("compiler fuzz: %d accepted, %d rejected in %lld ms", compiled, rejected, total.elapsed());
+        // hostile shapes: deep nesting and huge tokens must be rejected, not overflow the stack
+        QByteArray deep = "Product \"x\"\nName \"x\"\nVersion \"1.0.0\"\n";
+        for (int i = 0; i < 5000; ++i) deep += "${If} 1 == 1\n";
+        uds::CompileOptions co;
+        co.target = *uds::Target::parse("linux-x64");
+        QVERIFY(!uds::compileSource("deep", deep, co).ok());
+        uds::compileSource("long", "Name \"" + QByteArray(4 * 1024 * 1024, 'a') + "\"\n", co);   // must return, not hang or crash
+    }
+
+    void deltaReaderNeverProducesWrongOutput()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        QRandomGenerator gen(77);
+        QByteArray base(120'000, Qt::Uninitialized);
+        for (char &c : base) c = char(gen.bounded(256u));
+        QByteArray target = base;
+        target.replace(2000, 400, QByteArray(400, 'x'));
+        target.append("tail");
+        QVERIFY(writeFile(root + "/old", base));
+        QVERIFY(writeFile(root + "/new", target));
+        QVERIFY(pkg::makeDelta(root + "/old", root + "/new", root + "/d", 5).ok());
+        const QByteArray delta = readAll(root + "/d");
+        QRandomGenerator rng(11);
+        int accepted = 0, rejected = 0;
+        for (int i = 0; i < kBinaryIters; ++i) {
+            QVERIFY(writeFile(root + "/m", mutate(rng, delta)));
+            const auto r = pkg::applyDelta(root + "/old", root + "/m", root + "/out");
+            if (r.ok()) { ++accepted; QCOMPARE(readAll(root + "/out"), target); QFile::remove(root + "/out"); }
+            else { ++rejected; QVERIFY(!QFileInfo::exists(root + "/out")); }
+            QVERIFY(!QFileInfo::exists(root + "/out.part"));
+        }
+        QVERIFY(rejected > accepted);
+        qInfo() << "delta fuzz: accepted" << accepted << "rejected" << rejected;
+    }
+
+    void packageReaderNeverEscapesItsDestination()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        QVERIFY(writeFile(root + "/payload/bin/a.txt", "alpha"));
+        QVERIFY(writeFile(root + "/payload/bin/sub/b.txt", "beta"));
+        const QString seedPath = root + "/seed.upkg";
+        pkg::PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
+        QVERIFY(pkg::buildPackage(seedPath, info, R"({"format":1})", {}, root + "/payload"));
+        const QByteArray seed = readAll(seedPath);
+        QVERIFY(pkg::inspectPackage(seedPath));
+
+        QRandomGenerator rng(2024);
+        int ok = 0, bad = 0;
+        for (int i = 0; i < kBinaryIters; ++i) {
+            const QString p = root + "/m.upkg";
+            QVERIFY(writeFile(p, mutate(rng, seed)));
+            QString before;   // sentinel files outside the destination must be untouched
+            const QString sandbox = root + "/out" + QString::number(i);
+            QDir().mkpath(sandbox);
+            QVERIFY(writeFile(sandbox + "/../sentinel.txt", "safe"));
+            pkg::inspectPackage(p);
+            const auto ex = pkg::extractPackage(p, sandbox + "/dest");
+            ex ? ++ok : ++bad;
+            QCOMPARE(readAll(sandbox + "/../sentinel.txt"), QByteArray("safe"));
+            // nothing may appear next to the destination except the destination itself
+            const QStringList siblings = QDir(sandbox).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+            QVERIFY2(siblings.isEmpty() || siblings == QStringList{"dest"}, qPrintable(siblings.join(",")));
+            QDir(sandbox).removeRecursively();
+        }
+        QVERIFY2(bad > 0, "mutations should break some archives");
+        qInfo("package fuzz: %d extracted, %d rejected", ok, bad);
+
+        // the SFX trailer: random garbage appended to arbitrary "executables"
+        for (int i = 0; i < 300; ++i) {
+            QByteArray exe = mutate(rng, QByteArray(256, 'M')) + seed;
+            exe += mutate(rng, QByteArray("\x00\x00\x00\x00\x00\x00\x00\x00UDSFX001", 16));
+            const QString p = root + "/fake.exe";
+            QVERIFY(writeFile(p, exe));
+            pkg::findEmbeddedPackage(p);
+        }
+    }
+
+    void setupCommandLineParserSurvivesGarbage()
+    {
+        QRandomGenerator rng(99);
+        const QStringList atoms = {"/S", "/D=", "/D=C:\\x y", "--silent", "--dir", "--package", "--sections", "--uninstall", "--log", "--sandbox",
+                                   "--elevated", "--dry-run", "--help", "-", "--", "", "x", "/", "\xff", "--dir=", "--allow-foreign-target"};
+        for (int i = 0; i < 4000; ++i) {
+            QStringList args;
+            for (int n = int(rng.bounded(8u)); n > 0; --n) args << atoms[int(rng.bounded(quint32(atoms.size())))] + (rng.bounded(4u) == 0 ? QString::number(rng.bounded(100u)) : QString());
+            const auto o = setup::parseSetupArgs(args);
+            Q_UNUSED(o)
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(TstFuzz)
+#include "tst_fuzz.moc"

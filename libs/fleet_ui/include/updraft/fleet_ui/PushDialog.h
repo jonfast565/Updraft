@@ -1,0 +1,59 @@
+#pragma once
+#include "updraft/fleet/Command.h"
+#include "updraft/fleet_ui/PushPlanner.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QJsonArray>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QRadioButton>
+#include <QWizard>
+
+namespace updraft::fleet_ui {
+
+// What -> Who (with a live count of who would receive it) -> Review and sign. The dialog only gathers and checks; the
+// caller sends the command (PushController) when the wizard is accepted.
+class UPDRAFT_FLEET_UI_EXPORT PushDialog : public QWizard {
+    Q_OBJECT
+public:
+    PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *parent = nullptr);
+    void preset(fleet::CommandAction action, const QString &product, const QString &version = {});
+
+    void presetMachines(const QStringList &ids);   // chosen machines, ticked
+
+    std::optional<fleet::Command> command() const { return m_command; }
+    QString keyFile() const { return m_key->text().trimmed(); }
+
+    QComboBox *actionBox() const { return m_action; }
+    QComboBox *productBox() const { return m_product; }
+    QLineEdit *versionEdit() const { return m_version; }
+    QRadioButton *everyoneRadio() const { return m_everyone; }
+    QRadioButton *groupsRadio() const { return m_groupsRadio; }
+    QListWidget *groupList() const { return m_groups; }
+    QLabel *preview() const { return m_preview; }
+    QLabel *review() const { return m_review; }
+    QLineEdit *keyEdit() const { return m_key; }
+    QCheckBox *overrideBox() const { return m_override; }
+    QLabel *problem() const { return m_problem; }
+
+private:
+    PushTarget target() const;
+    fleet::CommandAction action() const;
+    void refresh();
+    bool finish();
+
+    QJsonArray m_machines;
+    qint64 m_lastSerial;
+    QComboBox *m_action, *m_product, *m_validFor;
+    QLineEdit *m_version, *m_key;
+    QRadioButton *m_everyone, *m_groupsRadio, *m_pick;
+    QListWidget *m_groups, *m_machineList;
+    QLabel *m_preview, *m_review, *m_problem, *m_productLabel, *m_versionLabel;
+    QCheckBox *m_override;
+    QWizardPage *m_whoPage = nullptr;
+    std::optional<fleet::Command> m_command;
+};
+
+} // namespace updraft::fleet_ui

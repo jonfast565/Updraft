@@ -1,0 +1,46 @@
+#pragma once
+#include "updraft/ui_style/Export.h"
+
+#include <QColor>
+#include <QPalette>
+#include <QStyledItemDelegate>
+
+#include <functional>
+
+namespace updraft::ui_style {
+
+enum class Tone { None, Neutral, Accent, Success, Warning, Danger };
+
+UPDRAFT_UI_STYLE_EXPORT bool isDark(const QPalette &p);
+// Foreground colour for a tone, readable on the palette's Base/Window in light and dark mode.
+UPDRAFT_UI_STYLE_EXPORT QColor toneColor(Tone t, const QPalette &p);
+UPDRAFT_UI_STYLE_EXPORT QColor mix(const QColor &a, const QColor &b, qreal t);
+UPDRAFT_UI_STYLE_EXPORT QColor mutedText(const QPalette &p);
+UPDRAFT_UI_STYLE_EXPORT QColor hairline(const QPalette &p);   // borders and separators
+UPDRAFT_UI_STYLE_EXPORT QString css(const QColor &c);         // rgba(r,g,b,a) for style sheets
+
+// Style sheet shared by the main window and the wizard. It covers cards (objectName "card"), call-outs
+// ("callout"), push buttons (objectName "primary" for the accent one), flat tool buttons, tables, progress bars
+// and muted labels (property muted=true). It is built from the palette: re-apply it on QEvent::PaletteChange.
+// `accent` replaces the default blue (the setup wizard uses the publisher's WizardColor).
+UPDRAFT_UI_STYLE_EXPORT QString styleSheet(const QPalette &p, const QColor &accent = QColor());
+// A call-out (banner) in a tone: tinted background, tone-coloured border.
+UPDRAFT_UI_STYLE_EXPORT QString calloutStyle(Tone t, const QPalette &p);
+
+// Classifies the free-text states the agent and the window show (idle, Installing 40%, Succeeded, Failed, …).
+UPDRAFT_UI_STYLE_EXPORT Tone toneForStatus(const QString &text);
+
+// Paints a cell's text as a rounded pill with a status dot. The item's text is left as it is (views and tests read
+// it); only the painting changes. Cells whose tone is Tone::None are drawn normally.
+class UPDRAFT_UI_STYLE_EXPORT StatusBadgeDelegate : public QStyledItemDelegate {
+public:
+    using ToneFor = std::function<Tone(const QModelIndex &)>;
+    explicit StatusBadgeDelegate(QObject *parent, ToneFor toneFor = {});
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+
+private:
+    ToneFor m_toneFor;
+};
+
+} // namespace updraft::ui_style
