@@ -9,6 +9,9 @@
 #include <QVariant>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace updraft {
 
@@ -123,9 +126,9 @@ public:
     QList<EventRecord> recentEvents(int limit = 100) const;
 
     // fleet report outbox: kept while the report server is unreachable, at most `cap` (the oldest are dropped)
-    bool queueReport(const QByteArray &json, int cap);
-    QList<QPair<qint64, QByteArray>> pendingReports(int limit) const;   // oldest first
-    bool dropReports(const QList<qint64> &ids);
+    bool queueReport(const std::string &json, int cap);
+    std::vector<std::pair<std::int64_t, std::string>> pendingReports(int limit) const;   // oldest first
+    bool dropReports(const std::vector<std::int64_t> &ids);
     int pendingReportCount() const;
 
     // The connection, for callers that need raw SQL (tests, maintenance). Only valid while open.

@@ -105,14 +105,12 @@ namespace {
 class StateDbReportStore final : public ReportOutbox::Store {
 public:
     explicit StateDbReportStore(StateDb &db) : m_db(db) {}
-    void add(const std::string &record, int cap) override { m_db.queueReport(QByteArray::fromStdString(record), cap); }
+    void add(const std::string &record, int cap) override { m_db.queueReport(record, cap); }
     std::vector<std::pair<std::int64_t, std::string>> oldest(int limit) const override
     {
-        std::vector<std::pair<std::int64_t, std::string>> out;
-        for (const auto &[id, body] : m_db.pendingReports(limit)) out.emplace_back(id, body.toStdString());
-        return out;
+        return m_db.pendingReports(limit);
     }
-    void drop(const std::vector<std::int64_t> &ids) override { m_db.dropReports(QList<qint64>(ids.begin(), ids.end())); }
+    void drop(const std::vector<std::int64_t> &ids) override { m_db.dropReports(ids); }
     int count() const override { return m_db.pendingReportCount(); }
 
 private:

@@ -188,24 +188,24 @@ bool StateDb::addEvent(const QString &level, const QString &product, const QStri
                {Cv::now(), Cv::text(level), Cv::textOrNull(product), Cv::text(message)});
 }
 
-bool StateDb::queueReport(const QByteArray &json, int cap)
+bool StateDb::queueReport(const std::string &json, int cap)
 {
-    if (!run("INSERT INTO report_outbox(ts, body) VALUES (?, ?)", {Cv::now(), json.toStdString()})) return false;
+    if (!run("INSERT INTO report_outbox(ts, body) VALUES (?, ?)", {Cv::now(), json})) return false;
     return run("DELETE FROM report_outbox WHERE id NOT IN (SELECT id FROM report_outbox ORDER BY id DESC LIMIT ?)",
                {Cv::num(std::max(1, cap))});
 }
 
-QList<QPair<qint64, QByteArray>> StateDb::pendingReports(int limit) const
+std::vector<std::pair<std::int64_t, std::string>> StateDb::pendingReports(int limit) const
 {
-    QList<QPair<qint64, QByteArray>> out;
+    std::vector<std::pair<std::int64_t, std::string>> out;
     if (const auto rows = select("SELECT id, body FROM report_outbox ORDER BY id ASC LIMIT ?", {Cv::num(limit)}))
-        for (const db::Row &r : *rows) out.append({r.integer(0), QByteArray::fromStdString(r.text(1))});
+        for (const db::Row &r : *rows) out.emplace_back(r.integer(0), r.text(1));
     return out;
 }
 
-bool StateDb::dropReports(const QList<qint64> &ids)
+bool StateDb::dropReports(const std::vector<std::int64_t> &ids)
 {
-    for (const qint64 id : ids)
+    for (const std::int64_t id : ids)
         if (!run("DELETE FROM report_outbox WHERE id = ?", {Cv::num(id)})) return false;
     return true;
 }

@@ -411,9 +411,9 @@ private slots:
         QVERIFY(!sent.at(1).toObject().value("automatic").toBool());   // ... then the manual one
 
         // the cap
-        for (int i = 0; i < 105; ++i) QVERIFY(e.db().queueReport(QByteArray("{\"n\":") + QByteArray::number(i) + "}", 100));
+        for (int i = 0; i < 105; ++i) QVERIFY(e.db().queueReport("{\"n\":" + std::to_string(i) + "}", 100));
         QCOMPARE(e.db().pendingReportCount(), 100);
-        QCOMPARE(e.db().pendingReports(1).at(0).second, QByteArray("{\"n\":5}"));   // the five oldest were dropped
+        QCOMPARE(e.db().pendingReports(1).at(0).second, std::string("{\"n\":5}"));   // the five oldest were dropped
     }
 
     // The console API: telemetry in, machines / detail / history / rules / compliance out; bad input changes nothing.
