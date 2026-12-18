@@ -1,5 +1,6 @@
 #pragma once
 #include "CommandQueue.h"
+#include "FleetSummary.h"
 #include "MachineStore.h"
 #include "ReportStore.h"
 #include "updraft/httpserver/HttpServer.h"
@@ -46,8 +47,6 @@ public:
     bool start(QString *err);
     quint16 port() const { return m_http ? m_http->port() : 0; }
     QString scheme() const { return m_http ? m_http->scheme() : QStringLiteral("http"); }
-
-    QJsonObject summary(const QString &product, const QString &channel, int staleDays) const;
 
 private:
     void handle(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
