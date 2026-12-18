@@ -17,6 +17,9 @@ public:
     static std::size_t utf16Length(std::string_view utf8);
     static std::string lower(std::string_view ascii);   // ASCII letters only
     static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
+    // Without leading and trailing Unicode White_Space (U+00A0, U+3000, ...).
+    static std::string trimmedUnicode(std::string_view utf8);
+    static bool isUnicodeSpace(char32_t c);
     static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
     static std::string join(const std::vector<std::string> &parts, std::string_view sep);
     static std::vector<std::string> split(std::string_view s, char sep);        // keeps empty parts

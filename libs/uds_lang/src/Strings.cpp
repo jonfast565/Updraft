@@ -83,7 +83,7 @@ bool walk(std::string_view s, const OnText &onText, const OnVar &var, std::strin
 
 std::optional<long long> integer(std::string_view s)
 {
-    const std::string t = base::Text::trimmed(s);
+    const std::string t = base::Text::trimmedUnicode(s);
     std::string_view v = t;
     if (v.size() > 1 && v.front() == '+' && v[1] != '-') v.remove_prefix(1);   // "+12" but not "+-1"
     long long n = 0;

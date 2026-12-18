@@ -41,7 +41,7 @@ public:
 private:
     static std::optional<double> parse(std::string_view s)
     {
-        const std::string t = base::Text::trimmed(s);
+        const std::string t = base::Text::trimmedUnicode(s);
         std::string_view body = t;
         if (!body.empty() && body.front() == '+') body.remove_prefix(1);
         double d = 0;
