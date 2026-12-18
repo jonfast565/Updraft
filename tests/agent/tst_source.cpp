@@ -1,6 +1,7 @@
 // The agent against a static host (an HTTPS folder or bucket) and a file: mirror instead of GitHub: the same signed
 // policy and manifests, the same verification, a different place for the bytes.
 #include "AgentFixture.h"
+#include "updraft/core/Result.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -89,7 +90,7 @@ private slots:
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", big}}, &why);
         QVERIFY2(!v1.pkg.isEmpty() && !v2.pkg.isEmpty(), qPrintable(why));
         f.publish("1.0.0", v1);
-        QVERIFY(pkg::makeDelta(v1.path, v2.path, f.root + "/d12.udelta", 5).ok());
+        QVERIFY(pkg::Delta::make(QString(v1.path).toStdString(), QString(v2.path).toStdString(), QString(f.root + "/d12.udelta").toStdString(), 5).ok());
         QVERIFY(f.publishWithDelta("2.0.0", v2, "1.0.0", f.root + "/d12.udelta"));
         f.setPolicy(1, "1.0.0");
 

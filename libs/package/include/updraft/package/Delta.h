@@ -1,8 +1,9 @@
 #pragma once
-#include "updraft/core/Result.h"
+#include "updraft/base/Result.h"
 #include "updraft/package/Export.h"
 
-#include <QString>
+#include <cstdint>
+#include <string>
 
 // Binary deltas between two packages (".udelta"): the new package compressed with zstd using the old one as a
 // reference prefix (long-distance matching), preceded by a small header that pins both ends by SHA-256, so a delta
@@ -12,16 +13,19 @@
 namespace updraft::pkg {
 
 struct UPDRAFT_PACKAGE_EXPORT DeltaInfo {
-    QString baseSha256;      // lower-case hex
-    QString targetSha256;
-    qint64 targetSize = 0;
+    std::string baseSha256;      // lower-case hex
+    std::string targetSha256;
+    std::int64_t targetSize = 0;
     int windowLog = 0;
 };
 
-UPDRAFT_PACKAGE_EXPORT Result<DeltaInfo> makeDelta(const QString &basePath, const QString &targetPath, const QString &outPath, int level = 19);
-UPDRAFT_PACKAGE_EXPORT Result<DeltaInfo> readDeltaInfo(const QString &deltaPath);
-// Rebuilds the target from base + delta into `outPath` (via outPath + ".part"; only renamed into place when the
-// result matches the header's size and SHA-256). Fails with HashMismatch when `basePath` is not the delta's base.
-UPDRAFT_PACKAGE_EXPORT Result<DeltaInfo> applyDelta(const QString &basePath, const QString &deltaPath, const QString &outPath);
+class UPDRAFT_PACKAGE_EXPORT Delta {
+public:
+    static base::Result<DeltaInfo> make(const std::string &basePath, const std::string &targetPath, const std::string &outPath, int level = 19);
+    static base::Result<DeltaInfo> readInfo(const std::string &deltaPath);
+    // Rebuilds the target from base + delta into `outPath` (via outPath + ".part"; only renamed into place when the
+    // result matches the header's size and SHA-256). Fails with HashMismatch when `basePath` is not the delta's base.
+    static base::Result<DeltaInfo> apply(const std::string &basePath, const std::string &deltaPath, const std::string &outPath);
+};
 
 } // namespace updraft::pkg

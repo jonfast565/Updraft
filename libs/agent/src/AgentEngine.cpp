@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtTime.h"
@@ -955,7 +956,7 @@ void AgentEngine::finishDelta(Job &j)
 {
     progress(j, QStringLiteral("download"), 1, QStringLiteral("Rebuilding the package from the delta"));
     const QString base = cachePath(j.spec.product, j.from);
-    const auto r = pkg::applyDelta(base, j.deltaPath, j.pkgPath);
+    const auto r = pkg::Delta::apply(QString(base).toStdString(), QString(j.deltaPath).toStdString(), QString(j.pkgPath).toStdString());
     QFile::remove(j.deltaPath);
     j.deltaPath.clear();
     qint64 size = 0;
@@ -964,7 +965,7 @@ void AgentEngine::finishDelta(Job &j)
         phasePreflight(j);
         return;
     }
-    log(QStringLiteral("warn"), j.spec.product, QStringLiteral("delta could not be used (%1); downloading the full package").arg(r ? QStringLiteral("hash mismatch") : r.error().message));
+    log(QStringLiteral("warn"), j.spec.product, QStringLiteral("delta could not be used (%1); downloading the full package").arg(r ? QStringLiteral("hash mismatch") : QString::fromStdString(r.error().message)));
     QFile::remove(j.pkgPath);
     downloadFull(j);
 }

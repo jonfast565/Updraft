@@ -1,4 +1,5 @@
 #include "updraft/package/Delta.h"
+#include "updraft/core/Result.h"
 #include "updraft/package/Package.h"
 #include "updraft/package/Tar.h"
 #include "updraft/package/Zstd.h"
@@ -404,15 +405,15 @@ private slots:
         target.append(pseudoRandom(3000, 4));
         QVERIFY(updraft::test::writeFile(root + "/old.upkg", base));
         QVERIFY(updraft::test::writeFile(root + "/new.upkg", target));
-        const auto made = makeDelta(root + "/old.upkg", root + "/new.upkg", root + "/d.udelta", 3);
-        QVERIFY2(made.ok(), qPrintable(made.ok() ? QString() : made.error().message));
+        const auto made = Delta::make(QString(root + "/old.upkg").toStdString(), QString(root + "/new.upkg").toStdString(), QString(root + "/d.udelta").toStdString(), 3);
+        QVERIFY2(made.ok(), qPrintable(made.ok() ? QString() : q(made.error().message)));
         QVERIFY2(QFileInfo(root + "/d.udelta").size() < 20'000, qPrintable(QString::number(QFileInfo(root + "/d.udelta").size())));   // vs 400 kB
         QCOMPARE(made->targetSize, qint64(target.size()));
-        const auto info = readDeltaInfo(root + "/d.udelta");
+        const auto info = Delta::readInfo(QString(root + "/d.udelta").toStdString());
         QVERIFY(info.ok());
         QCOMPARE(info->targetSha256, made->targetSha256);
-        const auto applied = applyDelta(root + "/old.upkg", root + "/d.udelta", root + "/rebuilt.upkg");
-        QVERIFY2(applied.ok(), qPrintable(applied.ok() ? QString() : applied.error().message));
+        const auto applied = Delta::apply(QString(root + "/old.upkg").toStdString(), QString(root + "/d.udelta").toStdString(), QString(root + "/rebuilt.upkg").toStdString());
+        QVERIFY2(applied.ok(), qPrintable(applied.ok() ? QString() : q(applied.error().message)));
         QCOMPARE(readAll(root + "/rebuilt.upkg"), target);
         QVERIFY(!QFileInfo::exists(root + "/rebuilt.upkg.part"));
     }
@@ -428,11 +429,11 @@ private slots:
         QVERIFY(updraft::test::writeFile(root + "/old.upkg", base));
         QVERIFY(updraft::test::writeFile(root + "/other.upkg", pseudoRandom(100'000, 7)));
         QVERIFY(updraft::test::writeFile(root + "/new.upkg", target));
-        QVERIFY(makeDelta(root + "/old.upkg", root + "/new.upkg", root + "/d.udelta", 3).ok());
+        QVERIFY(Delta::make(QString(root + "/old.upkg").toStdString(), QString(root + "/new.upkg").toStdString(), QString(root + "/d.udelta").toStdString(), 3).ok());
 
-        const auto wrong = applyDelta(root + "/other.upkg", root + "/d.udelta", root + "/out.upkg");
+        const auto wrong = Delta::apply(QString(root + "/other.upkg").toStdString(), QString(root + "/d.udelta").toStdString(), QString(root + "/out.upkg").toStdString());
         QVERIFY(!wrong.ok());
-        QCOMPARE(wrong.error().kind, Error::Kind::HashMismatch);
+        QCOMPARE(wrong.error().kind, base::Error::Kind::HashMismatch);
         QVERIFY(!QFileInfo::exists(root + "/out.upkg"));
 
         const QByteArray good = readAll(root + "/d.udelta");
@@ -440,15 +441,15 @@ private slots:
             QByteArray bad = good;
             bad[pos] = char(bad[pos] ^ 0x5a);
             QVERIFY(updraft::test::writeFile(root + "/bad.udelta", bad));
-            const auto r = applyDelta(root + "/old.upkg", root + "/bad.udelta", root + "/out.upkg");
+            const auto r = Delta::apply(QString(root + "/old.upkg").toStdString(), QString(root + "/bad.udelta").toStdString(), QString(root + "/out.upkg").toStdString());
             if (r.ok()) QCOMPARE(readAll(root + "/out.upkg"), target);   // a flip that changes nothing observable is fine, but never wrong output
             else QVERIFY(!QFileInfo::exists(root + "/out.upkg"));
             QVERIFY(!QFileInfo::exists(root + "/out.upkg.part"));
             QFile::remove(root + "/out.upkg");
         }
         QVERIFY(updraft::test::writeFile(root + "/trunc.udelta", good.left(good.size() / 2)));
-        QVERIFY(!applyDelta(root + "/old.upkg", root + "/trunc.udelta", root + "/out.upkg").ok());
-        QVERIFY(!readDeltaInfo(root + "/old.upkg").ok());                 // not a delta at all
+        QVERIFY(!Delta::apply(QString(root + "/old.upkg").toStdString(), QString(root + "/trunc.udelta").toStdString(), QString(root + "/out.upkg").toStdString()).ok());
+        QVERIFY(!Delta::readInfo(QString(root + "/old.upkg").toStdString()).ok());                 // not a delta at all
     }
 
     void pathValidatorTable()

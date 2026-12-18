@@ -1,4 +1,5 @@
 #include <QTemporaryDir>
+#include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "updraft/github/ReleaseSource.h"
 #include "Publish.h"
@@ -244,7 +245,7 @@ int cmdDelta(const QStringList &args)
     if (!parse(p, args, 2, 2)) return kUsage;
     if (!p.isSet("output")) { err() << "error: delta needs -o\n"; return kUsage; }
     const QStringList pos = p.positionalArguments();
-    const auto d = pkg::makeDelta(pos[0], pos[1], p.value("output"), p.isSet("level") ? p.value("level").toInt() : 19);
+    const auto d = pkg::Delta::make(QString(pos[0]).toStdString(), QString(pos[1]).toStdString(), QString(p.value("output")).toStdString(), p.isSet("level") ? p.value("level").toInt() : 19);
     if (!d) { err() << "error: " << d.error().message << "\n"; return kFail; }
     out() << "wrote " << p.value("output") << " (" << QFileInfo(p.value("output")).size() << " bytes; the full package is " << QFileInfo(pos[1]).size() << ")\n"
           << "attach it with: updraftctl release create ... --delta <old version>=" << p.value("output") << " " << pos[1] << "\n";

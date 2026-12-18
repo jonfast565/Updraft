@@ -2,6 +2,7 @@
 // v1 from its package cache; plus the failure modes that matter (bad signatures, replayed policy, corrupt
 // packages, failing health checks, crashes mid-install) and the IPC surface.
 #include "../support/FakeGitHub.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtTime.h"
 #include "../support/TestUtil.h"
@@ -235,9 +236,9 @@ private slots:
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", big}}, &why);
         const auto v3 = f.makePackage("3.0.0", {{"app.txt", "three"}, {"big.bin", big}}, &why);
         f.publish("1.0.0", v1);
-        QVERIFY(pkg::makeDelta(v1.path, v2.path, f.root + "/d12.udelta", 5).ok());
+        QVERIFY(pkg::Delta::make(QString(v1.path).toStdString(), QString(v2.path).toStdString(), QString(f.root + "/d12.udelta").toStdString(), 5).ok());
         QVERIFY(f.publishWithDelta("2.0.0", v2, "1.0.0", f.root + "/d12.udelta"));
-        QVERIFY(pkg::makeDelta(v2.path, v3.path, f.root + "/d23.udelta", 5).ok());
+        QVERIFY(pkg::Delta::make(QString(v2.path).toStdString(), QString(v3.path).toStdString(), QString(f.root + "/d23.udelta").toStdString(), 5).ok());
         // 3.0.0's delta is served damaged: the hash check must reject it and the agent must fall back to the full package
         QVERIFY(f.publishWithDelta("3.0.0", v3, "2.0.0", f.root + "/d23.udelta", QByteArray(readAll(f.root + "/d23.udelta")).replace(30, 4, "ZZZZ")));
 
@@ -273,7 +274,7 @@ private slots:
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}, {"big.bin", big}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", big}}, &why);
         f.publish("1.0.0", v1);
-        QVERIFY(pkg::makeDelta(v1.path, v2.path, f.root + "/d.udelta", 5).ok());
+        QVERIFY(pkg::Delta::make(QString(v1.path).toStdString(), QString(v2.path).toStdString(), QString(f.root + "/d.udelta").toStdString(), 5).ok());
         QVERIFY(f.publishWithDelta("2.0.0", v2, "1.0.0", f.root + "/d.udelta"));
         AgentEngine a(f.config());
         QVERIFY(a.start(&err));

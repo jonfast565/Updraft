@@ -3,6 +3,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -162,13 +163,13 @@ private slots:
         target.append("tail");
         QVERIFY(writeFile(root + "/old", base));
         QVERIFY(writeFile(root + "/new", target));
-        QVERIFY(pkg::makeDelta(root + "/old", root + "/new", root + "/d", 5).ok());
+        QVERIFY(pkg::Delta::make(QString(root + "/old").toStdString(), QString(root + "/new").toStdString(), QString(root + "/d").toStdString(), 5).ok());
         const QByteArray delta = readAll(root + "/d");
         QRandomGenerator rng(11);
         int accepted = 0, rejected = 0;
         for (int i = 0; i < kBinaryIters; ++i) {
             QVERIFY(writeFile(root + "/m", mutate(rng, delta)));
-            const auto r = pkg::applyDelta(root + "/old", root + "/m", root + "/out");
+            const auto r = pkg::Delta::apply(QString(root + "/old").toStdString(), QString(root + "/m").toStdString(), QString(root + "/out").toStdString());
             if (r.ok()) { ++accepted; QCOMPARE(readAll(root + "/out"), target); QFile::remove(root + "/out"); }
             else { ++rejected; QVERIFY(!QFileInfo::exists(root + "/out")); }
             QVERIFY(!QFileInfo::exists(root + "/out.part"));
@@ -217,7 +218,7 @@ private slots:
             exe += mutate(rng, QByteArray("\x00\x00\x00\x00\x00\x00\x00\x00UDSFX001", 16));
             const QString p = root + "/fake.exe";
             QVERIFY(writeFile(p, exe));
-            pkg::findEmbeddedPackage(p);
+            pkg::Sfx::find(QString(p).toStdString());
         }
     }
 

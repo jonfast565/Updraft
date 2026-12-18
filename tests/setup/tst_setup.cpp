@@ -1,4 +1,5 @@
 #include "SetupFixture.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "../support/TestUtil.h"
 #include "updraft/package/Sfx.h"
@@ -81,21 +82,21 @@ private slots:
         const QString stub = root + "/stub.bin";
         QVERIFY(updraft::test::writeFile(stub, QByteArray(5000, 'x')));
         const QString sfx = root + "/installer.bin";
-        QVERIFY(pkg::writeSfx(stub, upkg, sfx).ok());
-        const auto e = pkg::findEmbeddedPackage(sfx);
+        QVERIFY(pkg::Sfx::write(QString(stub).toStdString(), QString(upkg).toStdString(), QString(sfx).toStdString()).ok());
+        const auto e = pkg::Sfx::find(QString(sfx).toStdString());
         QVERIFY(e.ok());
         QCOMPARE(e->size, QFileInfo(upkg).size());
         QCOMPARE(e->offset, qint64(5000));
-        QVERIFY(pkg::copyEmbeddedPackage(sfx, root + "/out.upkg").ok());
+        QVERIFY(pkg::Sfx::copyPackage(QString(sfx).toStdString(), QString(root + "/out.upkg").toStdString()).ok());
         QCOMPARE(updraft::test::readAll(root + "/out.upkg"), updraft::test::readAll(upkg));
         QVERIFY(pkg::Package::inspect((root + "/out.upkg").toStdString()).ok());
-        QCOMPARE(pkg::findEmbeddedPackage(stub).error().kind, Error::Kind::NotFound);
-        QVERIFY(!pkg::writeSfx(sfx, upkg, root + "/twice.bin").ok());   // refuses to wrap an installer in an installer
+        QCOMPARE(pkg::Sfx::find(QString(stub).toStdString()).error().kind, base::Error::Kind::NotFound);
+        QVERIFY(!pkg::Sfx::write(QString(sfx).toStdString(), QString(upkg).toStdString(), QString(root + "/twice.bin").toStdString()).ok());   // refuses to wrap an installer in an installer
         // an oversized length in the trailer is rejected, not trusted
         QByteArray bad = updraft::test::readAll(sfx);
         bad.replace(bad.size() - 16, 8, QByteArray::fromHex("ffffffffffffff7f"));
         QVERIFY(updraft::test::writeFile(root + "/bad.bin", bad));
-        QCOMPARE(pkg::findEmbeddedPackage(root + "/bad.bin").error().kind, Error::Kind::Parse);
+        QCOMPARE(pkg::Sfx::find(QString(root + "/bad.bin").toStdString()).error().kind, base::Error::Kind::Parse);
     }
 
     void sessionInstallsRecordsAndUninstalls()
@@ -195,9 +196,9 @@ private slots:
         memcpy(t + 8, "UDSFX001", 8);
         f.write(t, 16);
         f.close();
-        const auto r = pkg::findEmbeddedPackage(exe);
+        const auto r = pkg::Sfx::find(QString(exe).toStdString());
         QVERIFY(!r.ok());
-        QVERIFY2(r.error().message.contains("corrupt"), qPrintable(r.error().message));
+        QVERIFY2(QtBytes::text(r.error().message).contains("corrupt"), r.error().message.c_str());
     }
 
     void rejectsMissingPackage()
@@ -233,7 +234,7 @@ private slots:
         const QString dir = root + "/lone";
         QVERIFY(QDir().mkpath(dir));
         const QString sfx = dir + "/hello-setup";
-        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_STATIC_EXE, upkg, sfx).ok());
+        QVERIFY(pkg::Sfx::write(QString(UPDRAFT_SETUP_STATIC_EXE).toStdString(), QString(upkg).toStdString(), QString(sfx).toStdString()).ok());
 #if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
         {
             QProcess p;
@@ -273,8 +274,8 @@ private slots:
         for (const bool plus : {true, false}) {
             const QString stub = root + "/fake.exe", sfx = root + "/fake-setup.exe";
             QVERIFY(updraft::test::writeFile(stub, fakePe(plus)));
-            QVERIFY(pkg::writeSfx(stub, upkg, sfx).ok());
-            const auto plain = pkg::findEmbeddedPackage(sfx);
+            QVERIFY(pkg::Sfx::write(QString(stub).toStdString(), QString(upkg).toStdString(), QString(sfx).toStdString()).ok());
+            const auto plain = pkg::Sfx::find(QString(sfx).toStdString());
             QVERIFY(plain.ok());
             QCOMPARE(plain->size, QFileInfo(upkg).size());
             // sign it: the certificate table now follows the trailer (with alignment padding in between)
@@ -283,17 +284,17 @@ private slots:
             QVERIFY(updraft::test::writeFile(sfx, exe));
             // (the odd byte would break an unsigned file: that is why the stub is re-appended properly below)
             QVERIFY(updraft::test::writeFile(sfx, authenticodeSign(updraft::test::readAll(root + "/fake-setup.exe").left(plain->offset + plain->size + 16), plus, QByteArray(1203, 'C'))));
-            const auto signedPkg = pkg::findEmbeddedPackage(sfx);
-            QVERIFY2(signedPkg.ok(), signedPkg.ok() ? "" : qPrintable(signedPkg.error().message));
+            const auto signedPkg = pkg::Sfx::find(QString(sfx).toStdString());
+            QVERIFY2(signedPkg.ok(), signedPkg.ok() ? "" : signedPkg.error().message.c_str());
             QCOMPARE(signedPkg->offset, plain->offset);
             QCOMPARE(signedPkg->size, plain->size);
-            QVERIFY(pkg::copyEmbeddedPackage(sfx, root + "/out.upkg").ok());
+            QVERIFY(pkg::Sfx::copyPackage(QString(sfx).toStdString(), QString(root + "/out.upkg").toStdString()).ok());
             QCOMPARE(updraft::test::readAll(root + "/out.upkg"), updraft::test::readAll(upkg));
             // a certificate entry pointing outside the file is ignored (and then there is no trailer at the end)
             QByteArray bad = updraft::test::readAll(sfx);
             qToLittleEndian<quint32>(quint32(bad.size() + 100), bad.data() + certDirOffset(plus));
             QVERIFY(updraft::test::writeFile(sfx, bad));
-            QVERIFY(!pkg::findEmbeddedPackage(sfx).ok());
+            QVERIFY(!pkg::Sfx::find(QString(sfx).toStdString()).ok());
         }
     }
 
@@ -305,7 +306,7 @@ private slots:
         // harmless "signer"
         QCOMPARE(run(UPDRAFTCTL_EXE, {"sfx", upkg, "--stub", stub, "-o", sfx, "--sign-cmd", QString("%1 -E touch {file}").arg(CMAKE_COMMAND_PATH)}, &out), 0);
         QVERIFY2(out.contains("signed"), qPrintable(out));
-        QVERIFY(pkg::findEmbeddedPackage(sfx).ok());
+        QVERIFY(pkg::Sfx::find(QString(sfx).toStdString()).ok());
         // a "signer" that replaces the file: the installer is rejected
         QCOMPARE(run(UPDRAFTCTL_EXE, {"sfx", upkg, "--stub", stub, "-o", sfx, "--sign-cmd", QString("%1 -E copy %2 {file}").arg(CMAKE_COMMAND_PATH, stub)}, &out), 1);
         QVERIFY2(out.contains("damaged"), qPrintable(out));
@@ -318,7 +319,7 @@ private slots:
     void singleFileInstaller()
     {
         const QString sfx = root + "/hello-setup";
-        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_EXE, upkg, sfx).ok());
+        QVERIFY(pkg::Sfx::write(QString(UPDRAFT_SETUP_EXE).toStdString(), QString(upkg).toStdString(), QString(sfx).toStdString()).ok());
         const QString sb = root + "/sb4", inst = sb + "/inst";
         QString out;
         QCOMPARE(run(sfx, {"/S", "--sandbox", sb, "/D=" + inst}, &out), 0);
@@ -351,17 +352,17 @@ private slots:
 
         // single-file installer with the signature embedded (UDSFX002); stripping it (UDSFX001) is refused
         const QString sfx = root + "/signed-setup", bare = root + "/unsigned-setup";
-        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_EXE, upkg, sfx, sig).ok());
-        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_EXE, upkg, bare).ok());
-        const auto e = pkg::findEmbeddedPackage(sfx);
+        QVERIFY(pkg::Sfx::write(QString(UPDRAFT_SETUP_EXE).toStdString(), QString(upkg).toStdString(), QString(sfx).toStdString(), QtBytes::view(sig)).ok());
+        QVERIFY(pkg::Sfx::write(QString(UPDRAFT_SETUP_EXE).toStdString(), QString(upkg).toStdString(), QString(bare).toStdString()).ok());
+        const auto e = pkg::Sfx::find(QString(sfx).toStdString());
         QVERIFY(e.ok() && e->size == bytes.size() && e->sigSize == sig.size());
-        QCOMPARE(*pkg::readEmbeddedSignature(sfx), sig);
+        QCOMPARE(QtBytes::fromStd(*pkg::Sfx::readSignature(QString(sfx).toStdString())), sig);
         QCOMPARE(run(sfx, {"/S", "--public-key", pub, "--sandbox", root + "/sig3", "/D=" + root + "/sig3/inst"}, &out), 0);
         QVERIFY2(QFileInfo::exists(root + "/sig3/inst/bin"), qPrintable(out));
         QVERIFY(run(bare, {"/S", "--public-key", pub, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst"}, &out) != 0);
         QVERIFY2(out.contains("not signed"), qPrintable(out));
         // a signature for another package does not transfer
-        QVERIFY(pkg::writeSfx(UPDRAFT_SETUP_EXE, upkg, root + "/wrong-setup", QtBytes::fromStd(pkg::PackageSignature::sign((QString(64, u'0')).toStdString(), bytes.size(), QtBytes::view(kp.secretKey)))).ok());
+        QVERIFY(pkg::Sfx::write(QString(UPDRAFT_SETUP_EXE).toStdString(), QString(upkg).toStdString(), QString(root + "/wrong-setup").toStdString(), QtBytes::view(QtBytes::fromStd(pkg::PackageSignature::sign((QString(64, u'0')).toStdString(), bytes.size(), QtBytes::view(kp.secretKey))))).ok());
         QVERIFY(run(root + "/wrong-setup", {"/S", "--public-key", pub, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);
         QVERIFY2(out.contains("different package"), qPrintable(out));
     }

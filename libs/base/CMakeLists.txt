@@ -6,4 +6,5 @@ updraft_add_library(base STATIC_TWIN
           src/LocalTime.cpp include/updraft/base/LocalTime.h
           src/Crypto.cpp include/updraft/base/Crypto.h
           src/Url.cpp include/updraft/base/Url.h
+          src/MappedFile.cpp include/updraft/base/MappedFile.h
   PRIVATE_LIBS Updraft::sodium)

@@ -1,6 +1,7 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
 #include "External.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "Publish.h"
 #include "Fleet.h"
@@ -299,12 +300,12 @@ int cmdSfx(const QStringList &args)
     } else {
         err() << "note: " << pkgPath << " has no .sig; installers built with a publisher key will refuse it\n";
     }
-    const auto r = pkg::writeSfx(stub, pkgPath, c.p.value("output"), signature);
+    const auto r = pkg::Sfx::write(QString(stub).toStdString(), QString(pkgPath).toStdString(), QString(c.p.value("output")).toStdString(), QtBytes::view(signature));
     if (!r) { err() << "error: " << r.error().message << "\n"; return kFail; }
     if (c.p.isSet("sign-cmd")) {
         // Signing has to happen last (the signature must cover the appended package) and must leave the package intact.
         const QString outFile = c.p.value("output");
-        const auto before = pkg::findEmbeddedPackage(outFile);
+        const auto before = pkg::Sfx::find(QString(outFile).toStdString());
         QStringList argv = QProcess::splitCommand(c.p.value("sign-cmd"));
         bool usesFile = false;
         for (QString &a : argv) if (a.contains(QStringLiteral("{file}"))) { a.replace(QStringLiteral("{file}"), outFile); usesFile = true; }
@@ -316,14 +317,14 @@ int cmdSfx(const QStringList &args)
             err() << "error: the signing command failed:\n" << QString::fromLocal8Bit(proc.readAll()) << "\n";
             return kFail;
         }
-        const auto after = pkg::findEmbeddedPackage(outFile);
+        const auto after = pkg::Sfx::find(QString(outFile).toStdString());
         if (!before || !after || before->offset != after->offset || before->size != after->size) {
             err() << "error: the signing command damaged the installer (its embedded package can no longer be found); the file must not be used\n";
             return kFail;
         }
         const QString tmp = outFile + QStringLiteral(".check");
         QByteArray embedded, original;
-        if (pkg::copyEmbeddedPackage(outFile, tmp).ok()) {
+        if (pkg::Sfx::copyPackage(QString(outFile).toStdString(), QString(tmp).toStdString()).ok()) {
             QFile f1(tmp), f2(c.p.positionalArguments()[0]);
             if (f1.open(QIODevice::ReadOnly) && f2.open(QIODevice::ReadOnly)) { embedded = f1.readAll(); original = f2.readAll(); }
         }

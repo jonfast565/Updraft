@@ -1,4 +1,5 @@
 #include "updraft/publish/ManifestBuilder.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtText.h"
 
@@ -77,7 +78,7 @@ Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &s
     }
     for (const auto &[fromVersion, deltaPath] : in.deltas) {
         if (!Version::parse(fromVersion)) return Error{Error::Kind::Parse, QStringLiteral("delta: '%1' is not a version").arg(fromVersion)};
-        const auto di = pkg::readDeltaInfo(deltaPath);
+        const auto di = pkg::Delta::readInfo(QString(deltaPath).toStdString());
         if (!di) return Error{Error::Kind::Parse, QStringLiteral("%1: %2").arg(deltaPath, di.error().message)};
         QFile df(deltaPath);
         if (!df.open(QIODevice::ReadOnly)) return Error{Error::Kind::Io, QStringLiteral("cannot read %1").arg(deltaPath)};

@@ -1,4 +1,5 @@
 #include "updraft/setup/SetupSession.h"
+#include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "updraft/setup/Elevation.h"
 #include "updraft/package/PackageSignature.h"
@@ -144,9 +145,9 @@ bool SetupSession::load(QString *err)
             if (m_options.signatureFile.isEmpty() && QFileInfo::exists(bundled + QStringLiteral(".sig"))) m_options.signatureFile = bundled + QStringLiteral(".sig");
             return load(err);
         }
-        const auto c = pkg::copyEmbeddedPackage(QCoreApplication::applicationFilePath(), pkgPath);
+        const auto c = pkg::Sfx::copyPackage(QString(QCoreApplication::applicationFilePath()).toStdString(), QString(pkgPath).toStdString());
         if (!c.ok()) {
-            *err = c.error().kind == Error::Kind::NotFound ? QStringLiteral("no package given (use --package FILE) and none is embedded in this installer") : c.error().message;
+            *err = c.error().kind == base::Error::Kind::NotFound ? QStringLiteral("no package given (use --package FILE) and none is embedded in this installer") : QString::fromStdString(c.error().message);
             return false;
         }
     } else if (!streamFile(m_options.package, pkgPath, nullptr, report(0, 0.2, QStringLiteral("Copying the package")))) {
@@ -181,10 +182,10 @@ bool SetupSession::load(QString *err)
                 if (!sf.open(QIODevice::ReadOnly)) { *err = QStringLiteral("the package is not signed (no %1): refusing it").arg(sigPath); return false; }
                 sig = sf.read(64 * 1024 + 1);
             } else {
-                const auto s = pkg::readEmbeddedSignature(QCoreApplication::applicationFilePath());
-                if (!s.ok()) { *err = s.error().message; return false; }
-                if (s->isEmpty()) { *err = QStringLiteral("this installer's package is not signed: refusing it"); return false; }
-                sig = *s;
+                const auto s = pkg::Sfx::readSignature(QString(QCoreApplication::applicationFilePath()).toStdString());
+                if (!s.ok()) { *err = QString::fromStdString(s.error().message); return false; }
+                if (s->empty()) { *err = QStringLiteral("this installer's package is not signed: refusing it"); return false; }
+                sig = QtBytes::fromStd(*s);
             }
             const QString why = QtBytes::text(pkg::PackageSignature::verify(QtBytes::view(sig), (m_packageSha256).toStdString(), QFileInfo(pkgPath).size(), QtBytes::view(key)));
             if (!why.isEmpty()) { *err = QStringLiteral("package signature: %1: refusing it").arg(why); return false; }

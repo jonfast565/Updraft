@@ -1,177 +1,248 @@
 #include "updraft/package/Delta.h"
 
-#include <QCryptographicHash>
-#include <QFile>
-#include <QSaveFile>
-#include <QtEndian>
+#include "updraft/base/Crypto.h"
+#include "updraft/base/MappedFile.h"
+
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
 #include <zstd.h>
 
 namespace updraft::pkg {
 
+namespace fs = std::filesystem;
+using base::Crypto;
+using base::Error;
+using base::Result;
+
 namespace {
 
 constexpr char kMagic[5] = {'U', 'D', 'L', 'T', 1};
-constexpr int kHeaderSize = 5 + 32 + 32 + 8 + 1;
+constexpr std::size_t kHeaderSize = 5 + 32 + 32 + 8 + 1;
 constexpr int kMaxWindowLog = 30;   // 1 GiB reference window: larger packages simply get no delta
+constexpr std::size_t kChunk = 1 << 20;
 
-Error ioError(const QString &m) { return Error(Error::Kind::Io, m); }
+Error ioError(std::string m) { return Error(Error::Kind::Io, std::move(m)); }
 
-bool sha256File(const QString &path, QByteArray *digest, qint64 *size)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return false;
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    if (!h.addData(&f)) return false;
-    *digest = h.result();
-    *size = f.size();
-    return true;
-}
+struct CCtxFree { void operator()(ZSTD_CCtx *c) const { ZSTD_freeCCtx(c); } };
+struct DCtxFree { void operator()(ZSTD_DCtx *c) const { ZSTD_freeDCtx(c); } };
 
-int windowLogFor(qint64 baseSize, qint64 targetSize)
+int windowLogFor(std::int64_t baseSize, std::int64_t targetSize)
 {
     int wl = 10;
-    while (wl < kMaxWindowLog && (qint64(1) << wl) < std::max(baseSize, targetSize) + 1) ++wl;
+    while (wl < kMaxWindowLog && (std::int64_t(1) << wl) < std::max(baseSize, targetSize) + 1) ++wl;
     return wl;
 }
 
-QByteArray headerBytes(const QByteArray &baseSha, const QByteArray &targetSha, qint64 targetSize, int windowLog)
+std::string headerBytes(const std::string &baseSha, const std::string &targetSha, std::int64_t targetSize, int windowLog)
 {
-    QByteArray h(kMagic, sizeof kMagic);
+    std::string h(kMagic, sizeof kMagic);
     h += baseSha;
     h += targetSha;
-    char sz[8];
-    qToLittleEndian<quint64>(quint64(targetSize), sz);
-    h.append(sz, 8);
-    h.append(char(windowLog));
+    for (int i = 0; i < 8; ++i) h += char((std::uint64_t(targetSize) >> (8 * i)) & 0xff);
+    h += char(windowLog);
     return h;
 }
 
-Result<DeltaInfo> parseHeader(const QByteArray &h)
+std::uint64_t readLe64(const char *p)
 {
-    if (h.size() < kHeaderSize || memcmp(h.constData(), kMagic, sizeof kMagic) != 0) return Error(Error::Kind::Parse, QStringLiteral("not a package delta"));
+    std::uint64_t v = 0;
+    for (int i = 7; i >= 0; --i) v = (v << 8) | static_cast<unsigned char>(p[i]);
+    return v;
+}
+
+Result<DeltaInfo> parseHeader(const std::string &h)
+{
+    if (h.size() < kHeaderSize || std::memcmp(h.data(), kMagic, sizeof kMagic) != 0) return Error(Error::Kind::Parse, "not a package delta");
     DeltaInfo i;
-    i.baseSha256 = QString::fromLatin1(h.mid(5, 32).toHex());
-    i.targetSha256 = QString::fromLatin1(h.mid(37, 32).toHex());
-    i.targetSize = qint64(qFromLittleEndian<quint64>(h.constData() + 69));
-    i.windowLog = uchar(h[77]);
+    i.baseSha256 = Crypto::toHex(std::string_view(h).substr(5, 32));
+    i.targetSha256 = Crypto::toHex(std::string_view(h).substr(37, 32));
+    const std::uint64_t size = readLe64(h.data() + 69);
+    i.windowLog = static_cast<unsigned char>(h[77]);
     // targetSize bounds the output written before the final hash check (the agent also verified the delta's own hash
     // from the signed manifest before getting here); 9 GiB covers the largest package the reader accepts.
-    if (i.targetSize < 0 || i.targetSize > (qint64(9) << 30) || i.windowLog < 10 || i.windowLog > kMaxWindowLog) return Error(Error::Kind::Parse, QStringLiteral("corrupt delta header"));
+    if (size > (std::uint64_t(9) << 30) || i.windowLog < 10 || i.windowLog > kMaxWindowLog) return Error(Error::Kind::Parse, "corrupt delta header");
+    i.targetSize = std::int64_t(size);
     return i;
+}
+
+std::string readHeader(std::ifstream &f)
+{
+    std::string h(kHeaderSize, '\0');
+    f.read(h.data(), std::streamsize(h.size()));
+    h.resize(size_t(f.gcount()));
+    return h;
+}
+
+// Writes the rebuilt target into `part`, hashing as it goes; removed again on any failure.
+class PartFile {
+public:
+    explicit PartFile(std::string path) : m_path(std::move(path)) {}
+    ~PartFile() { if (!m_kept) discard(); }
+    bool open()
+    {
+        std::error_code ec;
+        fs::remove(m_path, ec);   // never write through something that was left (or planted) under this name
+        m_f.reset(std::fopen(m_path.c_str(), "wbx"));
+        return bool(m_f);
+    }
+    bool write(std::string_view d)
+    {
+        m_hash.add(d);
+        return std::fwrite(d.data(), 1, d.size(), m_f.get()) == d.size();
+    }
+    bool close() { return std::fclose(m_f.release()) == 0; }
+    std::string digestHex() { return Crypto::toHex(m_hash.finish()); }
+    bool moveTo(const std::string &dest)
+    {
+        std::error_code ec;
+        fs::rename(m_path, dest, ec);   // replaces an existing target
+        m_kept = !ec;
+        return m_kept;
+    }
+    const std::string &path() const { return m_path; }
+
+private:
+    struct Closer { void operator()(std::FILE *f) const { std::fclose(f); } };
+    void discard()
+    {
+        m_f.reset();
+        std::error_code ec;
+        fs::remove(m_path, ec);
+    }
+    std::string m_path;
+    std::unique_ptr<std::FILE, Closer> m_f;
+    base::Sha256 m_hash;
+    bool m_kept = false;
+};
+
+std::optional<Error> compressTarget(ZSTD_CCtx *cctx, std::ifstream &target, std::ofstream &out, const std::string &outPath)
+{
+    std::string in(kChunk, '\0'), ob(ZSTD_CStreamOutSize(), '\0');
+    for (bool last = false; !last;) {
+        target.read(in.data(), std::streamsize(in.size()));
+        if (target.bad()) return ioError("read error on the target package");
+        const size_t n = size_t(target.gcount());
+        last = n == 0;
+        ZSTD_inBuffer ib{in.data(), n, 0};
+        for (;;) {
+            ZSTD_outBuffer o{ob.data(), ob.size(), 0};
+            const size_t rem = ZSTD_compressStream2(cctx, &o, &ib, last ? ZSTD_e_end : ZSTD_e_continue);
+            if (ZSTD_isError(rem)) return ioError(std::string("zstd: ") + ZSTD_getErrorName(rem));
+            if (o.pos && !out.write(ob.data(), std::streamsize(o.pos))) return ioError("write failed for " + outPath);
+            if (last ? rem == 0 : ib.pos == ib.size) break;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<Error> decompressInto(ZSTD_DCtx *dctx, std::ifstream &df, PartFile &out, std::int64_t limit, std::int64_t *written)
+{
+    std::string in(kChunk, '\0'), ob(ZSTD_DStreamOutSize(), '\0');
+    for (;;) {
+        df.read(in.data(), std::streamsize(in.size()));
+        if (df.bad()) return ioError("read error on the delta");
+        const size_t n = size_t(df.gcount());
+        if (n == 0) return Error(Error::Kind::Parse, "truncated delta");
+        ZSTD_inBuffer ib{in.data(), n, 0};
+        while (ib.pos < ib.size) {
+            ZSTD_outBuffer o{ob.data(), ob.size(), 0};
+            const size_t r = ZSTD_decompressStream(dctx, &o, &ib);
+            if (ZSTD_isError(r)) return Error(Error::Kind::Parse, std::string("corrupt delta: ") + ZSTD_getErrorName(r));
+            *written += std::int64_t(o.pos);
+            if (*written > limit) return Error(Error::Kind::SizeMismatch, "delta expands beyond the declared size");
+            if (o.pos && !out.write(std::string_view(ob.data(), o.pos))) return ioError("write failed for " + out.path());
+            if (r == 0) return std::nullopt;
+        }
+    }
 }
 
 } // namespace
 
-Result<DeltaInfo> readDeltaInfo(const QString &deltaPath)
+Result<DeltaInfo> Delta::readInfo(const std::string &deltaPath)
 {
-    QFile f(deltaPath);
-    if (!f.open(QIODevice::ReadOnly)) return ioError(QStringLiteral("cannot read %1").arg(deltaPath));
-    return parseHeader(f.read(kHeaderSize));
+    std::ifstream f(deltaPath, std::ios::binary);
+    if (!f) return ioError("cannot read " + deltaPath);
+    return parseHeader(readHeader(f));
 }
 
-Result<DeltaInfo> makeDelta(const QString &basePath, const QString &targetPath, const QString &outPath, int level)
+Result<DeltaInfo> Delta::make(const std::string &basePath, const std::string &targetPath, const std::string &outPath, int level)
 {
-    QByteArray baseSha, targetSha;
-    qint64 baseSize = 0, targetSize = 0;
-    if (!sha256File(basePath, &baseSha, &baseSize)) return ioError(QStringLiteral("cannot read %1").arg(basePath));
-    if (!sha256File(targetPath, &targetSha, &targetSize)) return ioError(QStringLiteral("cannot read %1").arg(targetPath));
-    if (baseSize == 0 || targetSize == 0) return ioError(QStringLiteral("empty package"));
+    std::int64_t baseSize = 0, targetSize = 0;
+    const auto baseSha = base::Sha256::file(basePath, &baseSize);
+    if (!baseSha) return ioError("cannot read " + basePath);
+    const auto targetSha = base::Sha256::file(targetPath, &targetSize);
+    if (!targetSha) return ioError("cannot read " + targetPath);
+    if (baseSize == 0 || targetSize == 0) return ioError("empty package");
     const int wl = windowLogFor(baseSize, targetSize);
 
-    QFile base(basePath);
-    if (!base.open(QIODevice::ReadOnly)) return ioError(QStringLiteral("cannot read %1").arg(basePath));
-    const uchar *baseMap = base.map(0, baseSize);
-    if (!baseMap) return ioError(QStringLiteral("cannot map %1").arg(basePath));
-    QFile target(targetPath);
-    if (!target.open(QIODevice::ReadOnly)) return ioError(QStringLiteral("cannot read %1").arg(targetPath));
+    base::MappedFile baseMap;
+    if (!baseMap.open(basePath)) return ioError("cannot map " + basePath);
+    std::ifstream target(targetPath, std::ios::binary);
+    if (!target) return ioError("cannot read " + targetPath);
 
-    ZSTD_CCtx *cctx = ZSTD_createCCtx();
-    struct Free { ZSTD_CCtx *c; ~Free() { ZSTD_freeCCtx(c); } } guard{cctx};
-    ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, level);
-    ZSTD_CCtx_setParameter(cctx, ZSTD_c_windowLog, wl);
-    ZSTD_CCtx_setParameter(cctx, ZSTD_c_enableLongDistanceMatching, 1);
-    ZSTD_CCtx_setParameter(cctx, ZSTD_c_checksumFlag, 1);
-    ZSTD_CCtx_setPledgedSrcSize(cctx, quint64(targetSize));
-    if (ZSTD_isError(ZSTD_CCtx_refPrefix(cctx, baseMap, size_t(baseSize)))) return Error(Error::Kind::Io, QStringLiteral("zstd: cannot use the base package as reference"));
+    std::unique_ptr<ZSTD_CCtx, CCtxFree> cctx(ZSTD_createCCtx());
+    ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_compressionLevel, level);
+    ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_windowLog, wl);
+    ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_enableLongDistanceMatching, 1);
+    ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_checksumFlag, 1);
+    ZSTD_CCtx_setPledgedSrcSize(cctx.get(), std::uint64_t(targetSize));
+    if (ZSTD_isError(ZSTD_CCtx_refPrefix(cctx.get(), baseMap.data().data(), baseMap.size())))
+        return ioError("zstd: cannot use the base package as reference");
 
-    QSaveFile out(outPath);
-    if (!out.open(QIODevice::WriteOnly)) return ioError(QStringLiteral("cannot write %1").arg(outPath));
-    out.write(headerBytes(baseSha, targetSha, targetSize, wl));
-    QByteArray in(1 << 20, Qt::Uninitialized), ob(int(ZSTD_CStreamOutSize()), Qt::Uninitialized);
-    for (;;) {
-        const qint64 n = target.read(in.data(), in.size());
-        if (n < 0) return ioError(QStringLiteral("read error on %1").arg(targetPath));
-        const bool last = n == 0;
-        ZSTD_inBuffer ib{in.constData(), size_t(n), 0};
-        for (;;) {
-            ZSTD_outBuffer o{ob.data(), size_t(ob.size()), 0};
-            const size_t rem = ZSTD_compressStream2(cctx, &o, &ib, last ? ZSTD_e_end : ZSTD_e_continue);
-            if (ZSTD_isError(rem)) return Error(Error::Kind::Io, QStringLiteral("zstd: %1").arg(QString::fromLatin1(ZSTD_getErrorName(rem))));
-            if (o.pos && out.write(ob.constData(), qint64(o.pos)) != qint64(o.pos)) return ioError(QStringLiteral("write failed for %1").arg(outPath));
-            if (last ? rem == 0 : ib.pos == ib.size) break;
-        }
-        if (last) break;
+    // written next to the target and renamed into place only when complete
+    const std::string tmp = outPath + ".part";
+    std::error_code ec;
+    fs::remove(tmp, ec);
+    std::optional<Error> err;
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return ioError("cannot write " + outPath);
+        const std::string header = headerBytes(*baseSha, *targetSha, targetSize, wl);
+        out.write(header.data(), std::streamsize(header.size()));
+        err = compressTarget(cctx.get(), target, out, outPath);
+        out.close();
+        if (!err && !out) err = ioError("cannot finalize " + outPath);
     }
-    if (!out.commit()) return ioError(QStringLiteral("cannot finalize %1").arg(outPath));
-    DeltaInfo i;
-    i.baseSha256 = QString::fromLatin1(baseSha.toHex());
-    i.targetSha256 = QString::fromLatin1(targetSha.toHex());
-    i.targetSize = targetSize;
-    i.windowLog = wl;
-    return i;
+    if (!err) fs::rename(tmp, outPath, ec);
+    if (!err && ec) err = ioError("cannot finalize " + outPath + ": " + ec.message());
+    if (err) {
+        fs::remove(tmp, ec);
+        return *err;
+    }
+    return DeltaInfo{Crypto::toHex(*baseSha), Crypto::toHex(*targetSha), targetSize, wl};
 }
 
-Result<DeltaInfo> applyDelta(const QString &basePath, const QString &deltaPath, const QString &outPath)
+Result<DeltaInfo> Delta::apply(const std::string &basePath, const std::string &deltaPath, const std::string &outPath)
 {
-    QFile df(deltaPath);
-    if (!df.open(QIODevice::ReadOnly)) return ioError(QStringLiteral("cannot read %1").arg(deltaPath));
-    auto info = parseHeader(df.read(kHeaderSize));
+    std::ifstream df(deltaPath, std::ios::binary);
+    if (!df) return ioError("cannot read " + deltaPath);
+    auto info = parseHeader(readHeader(df));
     if (!info) return info.error();
-    QByteArray baseSha;
-    qint64 baseSize = 0;
-    if (!sha256File(basePath, &baseSha, &baseSize)) return ioError(QStringLiteral("cannot read %1").arg(basePath));
-    if (QString::fromLatin1(baseSha.toHex()) != info->baseSha256) return Error(Error::Kind::HashMismatch, QStringLiteral("the delta was built for a different base package"));
+    const auto baseSha = base::Sha256::file(basePath);
+    if (!baseSha) return ioError("cannot read " + basePath);
+    if (Crypto::toHex(*baseSha) != info->baseSha256) return Error(Error::Kind::HashMismatch, "the delta was built for a different base package");
 
-    QFile base(basePath);
-    if (!base.open(QIODevice::ReadOnly)) return ioError(QStringLiteral("cannot read %1").arg(basePath));
-    const uchar *baseMap = base.map(0, baseSize);
-    if (!baseMap) return ioError(QStringLiteral("cannot map %1").arg(basePath));
+    base::MappedFile baseMap;
+    if (!baseMap.open(basePath)) return ioError("cannot map " + basePath);
+    std::unique_ptr<ZSTD_DCtx, DCtxFree> dctx(ZSTD_createDCtx());
+    ZSTD_DCtx_setParameter(dctx.get(), ZSTD_d_windowLogMax, info->windowLog);
+    if (ZSTD_isError(ZSTD_DCtx_refPrefix(dctx.get(), baseMap.data().data(), baseMap.size())))
+        return ioError("zstd: cannot use the base package as reference");
 
-    ZSTD_DCtx *dctx = ZSTD_createDCtx();
-    struct Free { ZSTD_DCtx *c; ~Free() { ZSTD_freeDCtx(c); } } guard{dctx};
-    ZSTD_DCtx_setParameter(dctx, ZSTD_d_windowLogMax, info->windowLog);
-    if (ZSTD_isError(ZSTD_DCtx_refPrefix(dctx, baseMap, size_t(baseSize)))) return Error(Error::Kind::Io, QStringLiteral("zstd: cannot use the base package as reference"));
-
-    const QString part = outPath + QStringLiteral(".part");
-    QFile::remove(part);   // never write through something that was left (or planted) under this name
-    QFile out(part);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return ioError(QStringLiteral("cannot write %1").arg(part));
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    QByteArray in(1 << 20, Qt::Uninitialized), ob(int(ZSTD_DStreamOutSize()), Qt::Uninitialized);
-    qint64 written = 0;
-    bool frameDone = false;
-    auto fail = [&](const Error &e) -> Result<DeltaInfo> { out.close(); QFile::remove(part); return e; };
-    while (!frameDone) {
-        const qint64 n = df.read(in.data(), in.size());
-        if (n < 0) return fail(ioError(QStringLiteral("read error on %1").arg(deltaPath)));
-        if (n == 0) return fail(Error(Error::Kind::Parse, QStringLiteral("truncated delta")));
-        ZSTD_inBuffer ib{in.constData(), size_t(n), 0};
-        while (ib.pos < ib.size) {
-            ZSTD_outBuffer o{ob.data(), size_t(ob.size()), 0};
-            const size_t r = ZSTD_decompressStream(dctx, &o, &ib);
-            if (ZSTD_isError(r)) return fail(Error(Error::Kind::Parse, QStringLiteral("corrupt delta: %1").arg(QString::fromLatin1(ZSTD_getErrorName(r)))));
-            written += qint64(o.pos);
-            if (written > info->targetSize) return fail(Error(Error::Kind::SizeMismatch, QStringLiteral("delta expands beyond the declared size")));
-            if (o.pos) { h.addData(QByteArrayView(ob.constData(), qsizetype(o.pos))); if (out.write(ob.constData(), qint64(o.pos)) != qint64(o.pos)) return fail(ioError(QStringLiteral("write failed for %1").arg(part))); }
-            if (r == 0) { frameDone = true; break; }
-        }
-    }
-    out.close();
-    if (written != info->targetSize) return fail(Error(Error::Kind::SizeMismatch, QStringLiteral("delta produced %1 bytes, expected %2").arg(written).arg(info->targetSize)));
-    if (QString::fromLatin1(h.result().toHex()) != info->targetSha256) return fail(Error(Error::Kind::HashMismatch, QStringLiteral("rebuilt package does not match the delta's target hash")));
-    QFile::remove(outPath);
-    if (!QFile::rename(part, outPath)) return fail(ioError(QStringLiteral("cannot move %1 into place").arg(outPath)));
+    PartFile part(outPath + ".part");
+    if (!part.open()) return ioError("cannot write " + part.path());
+    std::int64_t written = 0;
+    if (auto e = decompressInto(dctx.get(), df, part, info->targetSize, &written)) return *e;
+    if (!part.close()) return ioError("write failed for " + part.path());
+    if (written != info->targetSize)
+        return Error(Error::Kind::SizeMismatch, "delta produced " + std::to_string(written) + " bytes, expected " + std::to_string(info->targetSize));
+    if (part.digestHex() != info->targetSha256) return Error(Error::Kind::HashMismatch, "rebuilt package does not match the delta's target hash");
+    if (!part.moveTo(outPath)) return ioError("cannot move " + outPath + " into place");
     return *info;
 }
 
