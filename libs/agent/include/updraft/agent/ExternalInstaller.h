@@ -1,0 +1,44 @@
+#pragma once
+#include "updraft/agent/Export.h"
+#include "updraft/model/Manifest.h"
+
+#include <QProcessEnvironment>
+#include <QString>
+#include <QStringList>
+#include <atomic>
+#include <functional>
+#include <optional>
+
+namespace updraft::agent {
+
+struct UPDRAFT_AGENT_EXPORT ExternalResult {
+    bool ok = false;
+    bool rebootRequired = false;
+    int exitCode = -1;
+    QString error;
+};
+
+// Runs a vendor installer the publisher described in the signed manifest. Nothing here trusts the file by itself: it is
+// re-hashed against the manifest immediately before launch, started without a shell, in a scrubbed environment, with a
+// time limit, and its exit code decides the outcome from the publisher's own lists of success and restart codes.
+class UPDRAFT_AGENT_EXPORT ExternalInstaller {
+public:
+    static constexpr qint64 kMaxCapture = 1024 * 1024;
+
+    struct Command {
+        QString program;
+        QStringList args;
+    };
+    struct Host {
+        const std::atomic<bool> *cancel = nullptr;
+        std::function<void(const QString &)> line;   // one line of the installer's output
+    };
+
+    // `os` is windows, macos or linux. Fails when the type cannot run there (an MSI on a Mac).
+    static std::optional<Command> command(const InstallerSpec &spec, const QString &file, const QString &os, QString *why);
+    static ExternalResult run(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os, const Host &host);
+    static QProcessEnvironment cleanEnvironment(const QString &os);
+    static QString expand(const QString &arg, const QString &file, const QString &root);
+};
+
+} // namespace updraft::agent

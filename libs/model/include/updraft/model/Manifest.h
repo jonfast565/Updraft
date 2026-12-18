@@ -47,7 +47,7 @@ struct UPDRAFT_MODEL_EXPORT InstallerSpec {
 struct UPDRAFT_MODEL_EXPORT Artifact {
     QString platform;      // "windows-x64", "macos-arm64", ...
     QString asset;         // GitHub release asset file name (empty when `url` is used)
-    QString url;           // pinned vendor download (https), only for `installer` artifacts
+    QString url;           // pinned vendor download (https; http only to this machine), only for `installer` artifacts
     std::optional<InstallerSpec> installer;   // set = a vendor installer, not an Updraft package
     bool external() const { return installer.has_value(); }
     qint64 size = 0;

@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 namespace updraft::agent {
 
@@ -50,6 +51,19 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
         if (c.report.label.size() > 60 || c.report.label.contains(u'\n')) return fail(QStringLiteral("report.label must be one line of at most 60 characters"));
         c.report.token = ro.value("token").toString();
         if (c.report.token.contains(u'\r') || c.report.token.contains(u'\n')) return fail(QStringLiteral("report.token must be a single line"));
+    }
+    if (o.contains("external_installers")) {
+        const QJsonObject eo = o.value("external_installers").toObject();
+        c.externalInstallers.enabled = eo.value("enabled").toBool(false);
+        static const QRegularExpression productRe(QStringLiteral("^[A-Za-z0-9._-]{1,80}$")), hostRe(QStringLiteral("^[A-Za-z0-9.-]{1,253}$"));
+        for (const QJsonValue &v : eo.value("products").toArray()) {
+            if (!productRe.match(v.toString()).hasMatch()) return fail(QStringLiteral("external_installers.products must be product names"));
+            c.externalInstallers.products << v.toString();
+        }
+        for (const QJsonValue &v : eo.value("hosts").toArray()) {
+            if (!hostRe.match(v.toString()).hasMatch()) return fail(QStringLiteral("external_installers.hosts must be host names (no scheme, port or path)"));
+            c.externalInstallers.hosts << v.toString().toLower();
+        }
     }
     const bool github = c.source.kind == u"github";
     c.policyRepo = RepoRef::parse(o.value("policy_repo").toString());

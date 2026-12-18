@@ -75,6 +75,7 @@ if(TARGET Qt6::Widgets)
   add_dependencies(tst_activation updraft-activation-server updraft-setup)
 endif()
 
+updraft_add_test(tst_external SOURCES agent/tst_external.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
 add_dependencies(tst_agent updraft-swap)

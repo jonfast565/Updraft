@@ -1,0 +1,252 @@
+// Vendor installers: the runner (exit codes, timeout, cancel, no shell, hash re-check) and the agent's gates
+// (off by default, product and host allow-lists, no credentials to the vendor, failure is reported as a failure).
+#include "AgentFixture.h"
+#include "updraft/agent/ExternalInstaller.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QThread>
+#include <thread>
+
+namespace {
+
+QString writeScript(const QString &path, const QString &body)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(("#!/bin/sh\n" + body + "\n").toUtf8());
+    f.close();
+    QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ExeOwner);
+    return path;
+}
+
+InstallerSpec customSpec(const QStringList &args = {})
+{
+    InstallerSpec s;
+    s.type = InstallerSpec::Type::Custom;
+    s.args = args;
+    s.rebootCodes = {7};
+    return s;
+}
+
+struct Script {
+    QString path, sha;
+    qint64 size = 0;
+};
+
+Script makeScript(const QString &dir, const QString &name, const QString &body)
+{
+    Script s;
+    s.path = writeScript(dir + "/" + name, body);
+    const QByteArray bytes = updraft::test::readAll(s.path);
+    s.sha = crypto::sha256Hex(bytes);
+    s.size = bytes.size();
+    return s;
+}
+
+// The manifest for a vendor installer served as a hosted asset or pinned to `url`.
+QByteArray externalManifest(const QString &version, const Script &s, const QString &url, const QString &asset)
+{
+    QJsonObject inst{{"type", "custom"}, {"args", QJsonArray{"--go"}}};
+    QJsonObject art{{"platform", Fixture::host()}, {"size", double(s.size)}, {"sha256", s.sha}, {"installer", inst}};
+    if (url.isEmpty()) art["asset"] = asset;
+    else art["url"] = url;
+    QJsonObject m{{"product", "acme-app"}, {"version", version}, {"released", "2026-12-01T10:00:00Z"}, {"artifacts", QJsonArray{art}}};
+    return QJsonDocument(m).toJson(QJsonDocument::Compact);
+}
+
+} // namespace
+
+class TstExternal : public QObject {
+    Q_OBJECT
+private slots:
+    void exitCodesDecideTheOutcome()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        QTemporaryDir d;
+        const std::atomic<bool> noCancel{false};
+        ExternalInstaller::Host host;
+        host.cancel = &noCancel;
+        const Script ok = makeScript(d.path(), "ok.sh", "exit 0");
+        QVERIFY(ExternalInstaller::run(customSpec(), ok.path, ok.sha, ok.size, "macos", host).ok);
+        const Script reboot = makeScript(d.path(), "reboot.sh", "exit 7");
+        const auto rr = ExternalInstaller::run(customSpec(), reboot.path, reboot.sha, reboot.size, "macos", host);
+        QVERIFY(rr.ok && rr.rebootRequired);
+        const Script bad = makeScript(d.path(), "bad.sh", "echo boom; exit 1");
+        const auto br = ExternalInstaller::run(customSpec(), bad.path, bad.sha, bad.size, "macos", host);
+        QVERIFY(!br.ok);
+        QVERIFY2(br.error.contains("code 1") && br.error.contains("boom"), qPrintable(br.error));
+    }
+
+    void aChangedFileNeverRuns()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        QTemporaryDir d;
+        const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
+        QFile f(s.path);
+        QVERIFY(f.open(QIODevice::Append));
+        f.write("# tampered\n");
+        f.close();
+        const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", {});
+        QVERIFY(!r.ok);
+        QVERIFY(r.error.contains("no longer matches"));
+        QVERIFY(!QFile::exists(d.path() + "/ran"));
+    }
+
+    void argumentsAreNotParsedByAShell()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        QTemporaryDir d;
+        const QString marker = d.path() + "/pwned";
+        const Script s = makeScript(d.path(), "i.sh", "test \"$1\" = '$(touch " + marker + ");`id`;x' || exit 3");
+        const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), s.path, s.sha, s.size, "macos", {});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!QFile::exists(marker));
+    }
+
+    void fileAndRootPlaceholdersAreExpanded()
+    {
+        InstallerSpec s;
+        s.type = InstallerSpec::Type::Qtifw;
+        s.root = "/opt/qt";
+        QString why;
+        const auto c = ExternalInstaller::command(s, "/c/qt.run", "linux", &why);
+        QVERIFY2(c, qPrintable(why));
+        QCOMPARE(c->program, QString("/c/qt.run"));
+        QVERIFY(c->args.contains("--accept-licenses") && c->args.contains("--accept-obligations"));
+        QCOMPARE(c->args.mid(c->args.size() - 2), QStringList({"--root", "/opt/qt"}));
+        InstallerSpec msi;
+        msi.type = InstallerSpec::Type::Msi;
+        QVERIFY(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
+        QVERIFY(why.contains("windows"));
+    }
+
+    void aSlowInstallerIsStopped()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        QTemporaryDir d;
+        const Script s = makeScript(d.path(), "slow.sh", "sleep 30");
+        std::atomic<bool> cancel{false};
+        ExternalInstaller::Host host;
+        host.cancel = &cancel;
+        std::thread t([&] { QThread::msleep(400); cancel = true; });
+        const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", host);
+        t.join();
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("cancelled"), qPrintable(r.error));
+    }
+
+    void environmentIsScrubbed()
+    {
+        qputenv("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
+        qputenv("LD_PRELOAD", "/tmp/evil.so");
+        const QProcessEnvironment env = ExternalInstaller::cleanEnvironment("macos");
+        QVERIFY(!env.contains("DYLD_INSERT_LIBRARIES") && !env.contains("LD_PRELOAD"));
+        QVERIFY(env.contains("PATH"));
+    }
+
+    void anAgentRefusesUntilTheOwnerOptsIn()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran; exit 0");
+        const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
+        f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.setPolicy(1, "1.0.0");
+
+        AgentConfig c = f.config();
+        {   // default: off
+            AgentEngine e(c);
+            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            QVERIFY(runUntilIdle(e));
+            QVERIFY(f.installed(e.db()).isEmpty());
+            QVERIFY(!QFile::exists(f.root + "/ran"));
+        }
+        {   // enabled but the product is not named
+            c.externalInstallers.enabled = true;
+            AgentEngine e(c);
+            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            QVERIFY(runUntilIdle(e));
+            QVERIFY(!QFile::exists(f.root + "/ran"));
+        }
+        c.externalInstallers.products = {"acme-app"};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        QVERIFY(runUntilIdle(e));
+        QTRY_VERIFY(QFile::exists(f.root + "/ran"));
+        QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
+    }
+
+    void aPinnedDownloadStaysOnItsHostAndSendsNoCredentials()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const Script s = makeScript(f.root + "/", "vendor.sh", "exit 0");
+        QDir().mkpath(f.root + "/vendor");
+        QVERIFY(QFile::copy(s.path, f.root + "/vendor/vendor.sh"));
+        test::StaticHost vendor(f.root + "/vendor");
+        QVERIFY(vendor.start());
+        const QString url = vendor.baseUrl().toString() + "vendor.sh";
+        const QByteArray m = externalManifest("1.0.0", s, url, {});
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.setPolicy(1, "1.0.0");
+
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}};
+        {   // the host is not allowed
+            AgentEngine e(c);
+            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            QVERIFY(runUntilIdle(e));
+            QVERIFY(vendor.requests.isEmpty());
+        }
+        c.externalInstallers.hosts = {"127.0.0.1"};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        QVERIFY(runUntilIdle(e));
+        QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        QVERIFY(!vendor.requests.isEmpty());
+        for (const auto &r : vendor.requests) QVERIFY2(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
+    }
+
+    void aFailingInstallerIsReportedAsFailed()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const Script s = makeScript(f.root, "setup.sh", "exit 5");
+        const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
+        f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        QVERIFY(runUntilIdle(e));
+        QVERIFY(f.installed(e.db()).isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(TstExternal)
+#include "tst_external.moc"

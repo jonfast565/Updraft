@@ -11,6 +11,7 @@
 #include "updraft/core/Progress.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
+#include "updraft/agent/ExternalInstaller.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/StateJournalSink.h"
 
@@ -892,8 +893,11 @@ void AgentEngine::phaseResolve(Job &j)
                         log(QStringLiteral("info"), j.spec.product, QStringLiteral("going back from %1 to %2: allowed as an undo of a recent update").arg(j.from, j.spec.version));
                     }
                 }
-                if (art->external()) { failJob(QStringLiteral("verify"), QStringLiteral("this agent cannot run vendor installers yet")); return; }
-                if (!j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(art->asset)); return; }
+                if (art->external()) {
+                    const QString refusal = externalRefusal(*art, j.spec.product);
+                    if (!refusal.isEmpty()) { failJob(QStringLiteral("verify"), refusal); return; }
+                }
+                if (art->url.isEmpty() && !j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(art->asset)); return; }
                 j.manifest = *m;
                 j.artifact = *art;
                 phaseDownload(j);
@@ -958,11 +962,18 @@ void AgentEngine::finishDelta(Job &j)
 void AgentEngine::downloadFull(Job &j)
 {
     DownloadRequest dr;
-    dr.request = m_source->downloadRequest(*j.release.asset(j.artifact.asset));
+    if (j.artifact.url.isEmpty()) {
+        dr.request = m_source->downloadRequest(*j.release.asset(j.artifact.asset));
+    } else {   // pinned to the vendor: a plain request, never the update source's credentials, and no hop off the allowed hosts
+        dr.request = QNetworkRequest(QUrl(j.artifact.url));
+        dr.request.setRawHeader("User-Agent", "updraft-agent");
+        dr.request.setTransferTimeout(30000);
+        dr.allowedHosts = m_config.externalInstallers.hosts;
+    }
     dr.destPath = j.pkgPath;
     dr.expectedSize = j.artifact.size;
     dr.expectedSha256 = j.artifact.sha256.toLower();
-    progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading %1").arg(j.artifact.asset));
+    progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading %1").arg(j.artifact.url.isEmpty() ? j.artifact.asset : QUrl(j.artifact.url).fileName()));
     j.downloadId = m_downloads.enqueue(dr);
 }
 
@@ -971,8 +982,9 @@ void AgentEngine::phasePreflight(Job &j)
     j.phase = QStringLiteral("preflight");
     progress(j, QStringLiteral("preflight"), 0, QStringLiteral("Checking disk space"));
     const QStorageInfo si(m_config.stateDir);
-    if (si.isValid() && si.bytesAvailable() < j.artifact.size * 3) {
-        failJob(QStringLiteral("preflight"), QStringLiteral("not enough disk space (%1 MiB free, %2 MiB needed)").arg(si.bytesAvailable() >> 20).arg((j.artifact.size * 3) >> 20));
+    const qint64 needed = j.artifact.size * (j.artifact.external() ? 2 : 3);   // a vendor installer is run in place, not unpacked
+    if (si.isValid() && si.bytesAvailable() < needed) {
+        failJob(QStringLiteral("preflight"), QStringLiteral("not enough disk space (%1 MiB free, %2 MiB needed)").arg(si.bytesAvailable() >> 20).arg(needed >> 20));
         return;
     }
     if (j.spec.automatic && !j.spec.approved && j.spec.kind != u"rollback" && !productConfig(j.spec.product)->self) {
@@ -1002,6 +1014,7 @@ void AgentEngine::phaseInstall(Job &j)
         const auto cur = Version::parse(j.from);
         mode = cur && j.target < *cur ? QStringLiteral("downgrade") : (cur && *cur == j.target ? QStringLiteral("repair") : QStringLiteral("upgrade"));
     }
+    if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
     const int id = j.id;
     const QString pkg = j.pkgPath, from = j.from, instDir = pc->installDir, dbFile = dbPath(), stateDir = m_config.stateDir;
@@ -1064,6 +1077,50 @@ void AgentEngine::phaseInstall(Job &j)
     j.thread->start();
 }
 
+// Why this machine may not run a vendor installer for `product` ("" = it may). The machine's own config decides: a signed
+// manifest alone never makes the agent run a vendor's code.
+QString AgentEngine::externalRefusal(const Artifact &art, const QString &product) const
+{
+    const auto &ext = m_config.externalInstallers;
+    if (!ext.enabled) return QStringLiteral("%1 is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)").arg(product);
+    if (!ext.products.contains(product)) return QStringLiteral("%1 may not use a vendor installer on this machine (add it to external_installers.products)").arg(product);
+    if (productConfig(product)->self) return QStringLiteral("the updater cannot update itself with a vendor installer");
+    if (art.url.isEmpty()) return {};
+    const QString host = QUrl(art.url).host().toLower();
+    if (!ext.hosts.contains(host)) return QStringLiteral("%1 downloads from %2, which is not in external_installers.hosts").arg(product, host);
+    return {};
+}
+
+// Runs the vendor's installer from the verified cache copy on a worker thread. It cannot be rolled back from here, so a
+// failure is reported as a failure; the success path is shared with packages (record the version, health check, report).
+void AgentEngine::phaseExternal(Job &j)
+{
+    j.phase = QStringLiteral("install");
+    progress(j, QStringLiteral("install"), 0, QStringLiteral("Running the %1 installer").arg(InstallerSpec::typeName(j.artifact.installer->type)));
+    const int id = j.id;
+    const InstallerSpec spec = *j.artifact.installer;
+    const QString file = j.pkgPath, sha = j.artifact.sha256, os = m_config.platform.section(u'-', 0, 0);
+    const qint64 size = j.artifact.size;
+    std::atomic<bool> *cancelFlag = &j.cancel;
+    j.thread = QThread::create([this, id, spec, file, sha, size, os, cancelFlag] {
+        ExternalInstaller::Host host;
+        host.cancel = cancelFlag;
+        host.line = [this, id](const QString &l) {
+            QMetaObject::invokeMethod(this, [this, id, l] { if (m_job && m_job->id == id) emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
+        };
+        const ExternalResult er = ExternalInstaller::run(spec, file, sha, size, os, host);
+        uds::RunResult r;
+        r.ok = er.ok;
+        r.error = er.error;
+        if (er.ok) QFile::remove(file);   // multi-gigabyte installers do not stay in the cache once they have done their job
+        QMetaObject::invokeMethod(this, [this, id, r, er] {
+            if (er.rebootRequired && m_job && m_job->id == id) log(QStringLiteral("warn"), m_job->spec.product, QStringLiteral("the installer asks for a restart (exit code %1)").arg(er.exitCode));
+            onInstallDone(id, r);
+        }, Qt::QueuedConnection);
+    });
+    j.thread->start();
+}
+
 void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
 {
     if (!m_job || m_job->id != jobId) return;
@@ -1076,7 +1133,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     }
     const QList<InstallLogEntry> oldLog = j.from.isEmpty() ? QList<InstallLogEntry>() : m_db.installLog(j.spec.product, j.from);
     m_db.replaceInstallLog(j.spec.product, j.spec.version, r.installLog);
-    if (!j.from.isEmpty() && j.from != j.spec.version) {
+    if (!j.from.isEmpty() && j.from != j.spec.version && !j.artifact.external()) {   // a vendor installer keeps no log of its files here
         cleanupStaleFiles(j.spec.product, oldLog, r.installLog);
         m_db.clearInstallLog(j.spec.product, j.from);
     }
@@ -1087,7 +1144,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     rec.state = QStringLiteral("idle");
     m_db.upsertProduct(rec);
     // Whether this version may later be undone without consent comes from its own signed manifest; unknown = no.
-    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed;
+    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && !j.artifact.external();   // a vendor installer cannot be undone from here
     m_db.setSetting(QStringLiteral("undo.allowed.") + j.spec.product, undo ? QStringLiteral("1") : QStringLiteral("0"));
     for (const QString &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, w);
     phaseHealthCheck(j);

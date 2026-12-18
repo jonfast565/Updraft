@@ -26,6 +26,7 @@ struct UPDRAFT_TRANSFER_EXPORT DownloadRequest {
     QString destPath;          // final path; data goes to destPath + ".part" until verified
     qint64 expectedSize = -1;  // -1 = unknown
     QString expectedSha256;    // lower-case hex; empty = no check (not recommended)
+    QStringList allowedHosts;  // non-empty: every redirect hop must stay on one of these hosts
 };
 
 struct UPDRAFT_TRANSFER_EXPORT DownloadProgress {

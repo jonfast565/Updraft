@@ -102,6 +102,8 @@ private:
     void downloadFull(Job &j);
     void finishDelta(Job &j);
     void phaseInstall(Job &j);
+    void phaseExternal(Job &j);
+    QString externalRefusal(const Artifact &art, const QString &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
     void finishJob(bool ok, const QString &state, const QString &error);

@@ -261,6 +261,10 @@ void DownloadManager::startRequest(Task &t, const QNetworkRequest &request, int 
         if (status >= 300 && status < 400 && reply->hasRawHeader("Location")) {
             tt->reply = nullptr;
             const auto d = net::checkRedirect(tt->origin, reply->url(), reply->rawHeader("Location"));
+            if (d.allowed && !tt->req.allowedHosts.isEmpty() && !tt->req.allowedHosts.contains(d.target.host(), Qt::CaseInsensitive)) {
+                fail(*tt, Error{Error::Kind::Http, QStringLiteral("redirected to %1, which is not an allowed download host").arg(d.target.host()), status});
+                return;
+            }
             if (hopsLeft <= 0 || !d.allowed) {
                 fail(*tt, Error{Error::Kind::Http, hopsLeft <= 0 ? QStringLiteral("too many redirects") : d.reason, status});
                 return;

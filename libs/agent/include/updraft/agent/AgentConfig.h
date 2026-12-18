@@ -61,6 +61,13 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
         QString label;            // admin-chosen display name, sent only with identify
     } report;
+    // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM, so they are
+    // off until the machine's owner turns them on and says which products may use them and where pinned downloads may come from.
+    struct ExternalInstallers {
+        bool enabled = false;
+        QStringList products;     // product names allowed to use a vendor installer
+        QStringList hosts;        // host names a pinned download (and every redirect) may use
+    } externalInstallers;
     QString platform;                                   // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

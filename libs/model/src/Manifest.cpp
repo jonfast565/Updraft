@@ -31,7 +31,8 @@ bool isSafeAssetName(const QString &s)
 bool isPinnedUrl(const QString &s)
 {
     const QUrl u(s, QUrl::StrictMode);
-    return u.isValid() && u.scheme() == u"https" && !u.host().isEmpty() && u.userInfo().isEmpty() && !u.hasFragment() && s.size() <= 2048;
+    const bool loopback = u.scheme() == u"http" && (u.host() == u"127.0.0.1" || u.host() == u"localhost" || u.host() == u"[::1]");   // a local mirror, as with report.url
+    return u.isValid() && (u.scheme() == u"https" || loopback) && !u.host().isEmpty() && u.userInfo().isEmpty() && !u.hasFragment() && s.size() <= 2048;
 }
 
 struct TypeName { InstallerSpec::Type type; const char *name; };
