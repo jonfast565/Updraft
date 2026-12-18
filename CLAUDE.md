@@ -9,6 +9,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Core-only libraries (`core`, `model`, `fleet`, `package`, ...) never
   depend on Widgets. GUI libraries: `ui_style` (theme, icons, style sheet), `ui` (agent window + tray), `fleet_ui` (console pages),
   `setup_ui`. Network clients are GUI-free (`client`, `fleet_client`).
+- `libs/notify`: notification policy (categories, mute, de-duplication, rate cap), Core only; delivery is `ui_style::TraySink`.
+  Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `apps/*`: thin `main.cpp` + CMake per executable.
 - `tests/*`: one QtTest suite per area, registered with `updraft_add_test()` in `tests/CMakeLists.txt`; mutation-fuzz tests in
   `tests/fuzz` for every parser.

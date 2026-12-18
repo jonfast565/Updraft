@@ -1,6 +1,8 @@
 #pragma once
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/fleet_ui/FleetEvents.h"
+#include "updraft/notify/Notifier.h"
 #include "updraft/fleet_ui/MachinesPage.h"
 #include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/ActivityPage.h"
@@ -47,7 +49,13 @@ public:
     void saveRules(const QJsonArray &rules);   // PUT /admin/rules, then refresh
     void showNotice(const QString &text, ui_style::Tone tone);
 
+    void handleAction(const QString &action);   // "page:machines" etc., from a clicked notification or the tray
+    void setNotifier(notify::Notifier *notifier);   // adds the Notifications section to Settings
+    int needsAttention() const;
+
 signals:
+    void notificationRaised(const updraft::notify::Notification &n);
+    void statusChanged(bool configured, bool connected, int needsAttention);
     void serverChosen(const QUrl &url, const QString &token);   // the user connected: the app stores it
 
 protected:
@@ -60,6 +68,8 @@ private:
     void onConnection(bool ok, const QString &problem);
     void onConnect(const QUrl &url, const QByteArray &token);
     void refreshOverview();
+    void checkEvents();
+    void raise(const notify::Notification &n);
     void showDetail(const QString &id);
     void loadRules();
     void editRule(const QString &id);   // empty id = a new rule
@@ -84,6 +94,8 @@ private:
     int m_pillTone = 0;
     QToolButton *m_refresh;
     bool m_pendingConnect = false;
+    FleetSnapshot m_baseline;
+    bool m_haveBaseline = false, m_gotMachines = false, m_gotCompliance = false, m_gotCommands = false;
 };
 
 } // namespace updraft::fleet_ui

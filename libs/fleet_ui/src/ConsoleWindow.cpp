@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushController.h"
+#include "updraft/ui_style/NotificationPrefs.h"
 #include "updraft/ui_style/Theme.h"
 
 #include "updraft/fleet_ui/RuleEditorDialog.h"
@@ -129,9 +130,9 @@ void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
 void ConsoleWindow::connectClient()
 {
     using C = fleet_client::FleetClient;
-    connect(m_client, &C::machinesChanged, this, [this] { m_machines->setMachines(m_client->machines()); refreshOverview(); });
+    connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); refreshOverview(); checkEvents(); });
     connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
-    connect(m_client, &C::commandsChanged, this, [this] { refreshOverview(); });
+    connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; refreshOverview(); checkEvents(); });
     connect(m_client, &C::connectionChanged, this, &ConsoleWindow::onConnection);
     connect(m_refresh, &QToolButton::clicked, m_client, &C::refresh);
     connect(m_settings, &SettingsPage::connectRequested, this, &ConsoleWindow::onConnect);
@@ -139,7 +140,7 @@ void ConsoleWindow::connectClient()
     connect(m_software, &SoftwarePage::pushRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Install, p); });
     connect(m_rollouts, &RolloutsPage::pushRequested, this, [this] { openPush(fleet::CommandAction::Install, {}); });
     connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
-    connect(m_client, &C::complianceChanged, this, [this] { m_compliance->setData(m_client->compliance()); loadRules(); });
+    connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
     connect(m_compliance, &CompliancePage::deleteRequested, this, [this](const QString &id) {
@@ -153,6 +154,42 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_overview, &OverviewPage::machineRequested, this, [this](const QString &id) { showPage(MachinesIdx); m_machines->selectMachine(id); });
+}
+
+int ConsoleWindow::needsAttention() const
+{
+    return int(OverviewPage::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
+}
+
+void ConsoleWindow::raise(const notify::Notification &n) { emit notificationRaised(n); }
+
+// The first complete poll is the baseline; every later poll is compared with the one before it.
+void ConsoleWindow::checkEvents()
+{
+    emit statusChanged(m_client->configured(), m_client->connected(), needsAttention());
+    if (!m_gotMachines || !m_gotCompliance || !m_gotCommands) return;
+    const FleetSnapshot now = FleetEvents::snapshot(m_client->machines(), m_client->compliance(), m_client->commands());
+    if (m_haveBaseline) for (const notify::Notification &n : FleetEvents::diff(m_baseline, now)) raise(n);
+    m_baseline = now;
+    m_haveBaseline = true;
+}
+
+void ConsoleWindow::handleAction(const QString &action)
+{
+    static const QHash<QString, Page> pages{{"page:overview", OverviewIdx}, {"page:machines", MachinesIdx}, {"page:software", SoftwareIdx},
+                                           {"page:rollouts", RolloutsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},
+                                           {"page:settings", SettingsIdx}};
+    const auto it = pages.constFind(action);
+    if (it == pages.constEnd()) return;
+    show();
+    QMainWindow::raise();
+    activateWindow();
+    showPage(*it);
+}
+
+void ConsoleWindow::setNotifier(notify::Notifier *notifier)
+{
+    m_settings->addSection(QStringLiteral("Notifications"), new ui_style::NotificationPrefs(notifier));
 }
 
 void ConsoleWindow::refreshOverview()
@@ -248,8 +285,11 @@ void ConsoleWindow::onConnection(bool ok, const QString &problem)
     const int now = ok ? 1 : 0;
     if (configured && now != m_lastConnected) {
         if (ok || m_lastConnected != -1) m_activity->add(ok ? QStringLiteral("Connected to %1").arg(m_client->server().host()) : problem, ok ? Tone::Success : Tone::Danger);
+        if (m_lastConnected == 1 && !ok) raise(FleetEvents::connectionLost(problem));
+        if (m_lastConnected == 0 && ok && m_haveBaseline) raise(FleetEvents::connectionRestored());
         m_lastConnected = now;
     }
+    emit statusChanged(configured, ok, needsAttention());
     if (ok) { if (m_bannerTone == Tone::Danger) { m_bannerFrame->hide(); } }
     else { m_bannerTone = Tone::Danger; m_banner->setText(configured ? problem : QString()); m_bannerFrame->setStyleSheet(ui_style::calloutStyle(Tone::Danger, palette())); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
     if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok) showPage(OverviewIdx); }

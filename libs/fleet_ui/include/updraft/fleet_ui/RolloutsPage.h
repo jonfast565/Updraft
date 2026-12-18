@@ -24,6 +24,7 @@ public:
     static double failureRate(const QJsonObject &command, int *answers = nullptr);
     static bool tripped(const QJsonObject &command);
     static QString statusText(const QJsonObject &command);
+    static QString describe(const QJsonObject &command);   // "Install acme-app 2.1.0"
 
     QTableWidget *table() const { return m_table; }
     QPushButton *pushButton() const { return m_push; }

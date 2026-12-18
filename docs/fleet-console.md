@@ -65,6 +65,29 @@ updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-nonco
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
 ```
 
+## Tray, Dock icon and notifications
+
+The console lives in the system tray / menu bar as well as the Dock: closing the window keeps it running (Quit is in the tray
+menu). The tray icon says healthy, needs attention (with the count in the tooltip and menu), can't reach the server, or not set up.
+Notifications go through the tray and are announced only for changes **between polls**, never for how the fleet already was
+when you connected:
+
+| Category | Event |
+|---|---|
+| Machines going offline or coming back | a machine stops reporting (grouped: "12 machines stopped reporting"), or is back |
+| Compliance failures | a machine starts failing a rule it passed |
+| Failing pushes | a command passes the 20% failure threshold |
+| Fleet server connection | the server becomes unreachable, or reachable again |
+
+Settings has a switch per category and "Mute all" (also in the tray menu). The same event is not repeated within 10 minutes, and
+more than 4 in a minute collapse into "N more notifications". Clicking one opens the relevant page. The agent app (`updraft`) uses
+the same notifier for update ready / scheduled / complete / failed / rolled back and for losing or regaining the agent
+(tray menu: Notifications…). On macOS an unsigned build may have notifications suppressed by the system; Linux needs a
+notification daemon and a tray that supports `StatusNotifierItem`.
+
+The apps have different icons: the agent is the blue arrow over air currents, the console is a teal arrow over three linked
+machines. On macOS the agent is a menu-bar app and shows a Dock icon only while its window is open.
+
 ## Accessibility and look
 
 * Light and dark follow the system palette; the style sheet is rebuilt when it changes.

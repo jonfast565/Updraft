@@ -18,6 +18,7 @@ public:
     QLineEdit *urlEdit() const { return m_url; }
     QLineEdit *tokenEdit() const { return m_token; }
     QPushButton *connectButton() const { return m_connect; }
+    void addSection(const QString &title, QWidget *content);   // a titled card under the server form
 
 signals:
     void connectRequested(const QUrl &url, const QByteArray &token);

@@ -1,6 +1,9 @@
 // updraft-fleet: the fleet console. Talks to updraft-fleet-server's admin API.
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/notify/Notifier.h"
+#include "updraft/ui_style/TraySink.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
@@ -31,6 +34,27 @@ int main(int argc, char **argv)
         settings.setValue("server", u.toString());
         settings.setValue("token", t);
     });
+
+    // Tray, and notifications through it. Without a tray (some Linux desktops) the window just behaves normally.
+    const bool tray = fleet_ui::FleetTray::available();
+    QApplication::setQuitOnLastWindowClosed(!tray);
+    fleet_ui::FleetTray fleetTray;
+    ui_style::TraySink sink(fleetTray.tray());
+    notify::Notifier notifier(&sink, &settings);
+    for (const auto &c : fleet_ui::FleetEvents::categories()) notifier.addCategory(c);
+    window.setNotifier(&notifier);
+    fleetTray.muteAction()->setChecked(notifier.muted());
+    QObject::connect(&notifier, &notify::Notifier::changed, [&] { fleetTray.muteAction()->setChecked(notifier.muted()); });
+    QObject::connect(&fleetTray, &fleet_ui::FleetTray::muteToggled, &notifier, &notify::Notifier::setMuted);
+    QObject::connect(&window, &fleet_ui::ConsoleWindow::notificationRaised, [&](const notify::Notification &n) { notifier.notify(n); });
+    QObject::connect(&notifier, &notify::Notifier::clicked, &window, &fleet_ui::ConsoleWindow::handleAction);
+    QObject::connect(&window, &fleet_ui::ConsoleWindow::statusChanged, &fleetTray, &fleet_ui::FleetTray::setStatus);
+    QObject::connect(&fleetTray, &fleet_ui::FleetTray::openRequested, [&] { window.handleAction("page:overview"); });
+    QObject::connect(&fleetTray, &fleet_ui::FleetTray::attentionRequested, [&] { window.handleAction("page:overview"); });
+    QObject::connect(&fleetTray, &fleet_ui::FleetTray::refreshRequested, &client, &fleet_client::FleetClient::refresh);
+    QObject::connect(&fleetTray, &fleet_ui::FleetTray::quitRequested, &app, &QApplication::quit);
+    if (tray) fleetTray.show();
+
     window.settings()->setServer(url, token);
     if (!url.isEmpty() && !token.isEmpty()) window.settings()->connectButton()->click();
     window.show();

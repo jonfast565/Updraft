@@ -2,7 +2,12 @@
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui_style/Icons.h"
 
+#include "updraft/ui_style/NotificationPrefs.h"
+
 #include <QAction>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
 #include <QPainter>
 #include <QPixmap>
 
@@ -54,8 +59,10 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
     return icon;
 }
 
-TrayController::TrayController(client::AgentClient *agent, QObject *parent) : QObject(parent), m_agent(agent)
+TrayController::TrayController(client::AgentClient *agent, QSettings *settings, QObject *parent)
+    : QObject(parent), m_agent(agent), m_sink(&m_tray), m_notifier(&m_sink, settings ? settings : &m_ownSettings)
 {
+    for (const auto &c : notificationCategories()) m_notifier.addCategory(c);
     m_status = m_menu.addAction(tr("Updraft"));
     m_status->setEnabled(false);
     m_time = m_menu.addAction(QString());
@@ -69,6 +76,8 @@ TrayController::TrayController(client::AgentClient *agent, QObject *parent) : QO
     auto *check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates now"));
     m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
     m_pause->setCheckable(true);
+    auto *prefs = m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Notifications…"));
+    connect(prefs, &QAction::triggered, this, &TrayController::showNotificationSettings);
     m_menu.addSeparator();
     auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit"));
     connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
@@ -84,25 +93,8 @@ TrayController::TrayController(client::AgentClient *agent, QObject *parent) : QO
     connect(m_agent, &client::AgentClient::statusChanged, this, &TrayController::update);
     connect(m_agent, &client::AgentClient::productsChanged, this, &TrayController::update);
     connect(m_agent, &client::AgentClient::progressChanged, this, &TrayController::update);
-    connect(m_agent, &client::AgentClient::approvalNeeded, this, [this](const QJsonObject &r) {
-        if (!r.value("notify").toBool()) return;   // download-only: nobody is told
-        m_tray.showMessage(tr("Update ready"), tr("%1 %2 is ready to install. Open Updraft to see what's new.").arg(r.value("product").toString(), r.value("version").toString()),
-                           QSystemTrayIcon::Information);
-    });
-    connect(m_agent, &client::AgentClient::updateReady, this, [this](const QJsonObject &r) {
-        const QDateTime at = QDateTime::fromString(r.value("installAt").toString(), Qt::ISODate);
-        if (!at.isValid()) return;
-        m_tray.showMessage(tr("Update scheduled"), tr("%1 %2 is downloaded and installs %3.").arg(r.value("product").toString(), r.value("version").toString(), MainWindow::friendlyAt(at)),
-                           QSystemTrayIcon::Information);
-    });
-    connect(m_agent, &client::AgentClient::jobFinished, this, [this](const QJsonObject &r) {
-        if (r.value("state").toString() == u"awaiting-approval" || r.value("state").toString() == u"ready") return;   // approvalNeeded / updateReady say it
-        const bool ok = r.value("ok").toBool();
-        m_tray.showMessage(ok ? tr("Update complete") : tr("Update failed"),
-                           ok ? tr("%1 %2 is installed.").arg(r.value("product").toString(), r.value("version").toString())
-                              : tr("%1 %2: %3").arg(r.value("product").toString(), r.value("version").toString(), r.value("error").toString()),
-                           ok ? QSystemTrayIcon::Information : QSystemTrayIcon::Warning);
-    });
+    connectNotifications();
+    connect(&m_notifier, &notify::Notifier::clicked, this, [this](const QString &) { emit openWindowRequested(); });
     update();
 }
 
@@ -126,6 +118,64 @@ void TrayController::update()
     else if (!working) m_tick.stop();
     m_pause->setChecked(s == TrayState::Paused);
     m_pause->setEnabled(s != TrayState::Offline);
+}
+
+} // namespace updraft::ui
+
+namespace updraft::ui {
+
+QList<notify::NotificationCategory> TrayController::notificationCategories()
+{
+    return {{"updates", tr("Updates"), tr("An update is ready, scheduled or installed."), true},
+            {"problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true},
+            {"agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true}};
+}
+
+void TrayController::announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev)
+{
+    m_notifier.notify({category, key, title, body, sev, QStringLiteral("window")});
+}
+
+void TrayController::connectNotifications()
+{
+    using notify::Severity;
+    const auto name = [](const QJsonObject &r) { return QStringLiteral("%1 %2").arg(r.value("product").toString(), r.value("version").toString()); };
+    connect(m_agent, &client::AgentClient::approvalNeeded, this, [this, name](const QJsonObject &r) {
+        if (!r.value("notify").toBool()) return;   // download-only: nobody is told
+        announce("updates", "ready:" + name(r), tr("Update ready"), tr("%1 is ready to install. Open Updraft to see what's new.").arg(name(r)), Severity::Info);
+    });
+    connect(m_agent, &client::AgentClient::updateReady, this, [this, name](const QJsonObject &r) {
+        const QDateTime at = QDateTime::fromString(r.value("installAt").toString(), Qt::ISODate);
+        if (!at.isValid()) return;
+        announce("updates", "scheduled:" + name(r), tr("Update scheduled"), tr("%1 is downloaded and installs %2.").arg(name(r), MainWindow::friendlyAt(at)), Severity::Info);
+    });
+    connect(m_agent, &client::AgentClient::jobFinished, this, [this, name](const QJsonObject &r) {
+        const QString state = r.value("state").toString();
+        if (state == u"awaiting-approval" || state == u"ready") return;   // approvalNeeded / updateReady say it
+        if (r.value("ok").toBool()) { announce("updates", "done:" + name(r), tr("Update complete"), tr("%1 is installed.").arg(name(r)), Severity::Info); return; }
+        const bool back = state == u"rolledback";
+        announce("problems", (back ? "rolledback:" : "failed:") + name(r), back ? tr("Update rolled back") : tr("Update failed"),
+                 back ? tr("%1 did not work and was undone. %2").arg(name(r), r.value("error").toString()) : tr("%1: %2").arg(name(r), r.value("error").toString()),
+                 back ? Severity::Warning : Severity::Critical);
+    });
+    connect(m_agent, &client::AgentClient::connectionChanged, this, [this](bool ok) {
+        const int was = m_wasConnected;
+        m_wasConnected = ok ? 1 : 0;
+        if (was == 1 && !ok) announce("agent", "lost", tr("Lost the update agent"), tr("Updraft can't reach its background agent. Updates may not run."), notify::Severity::Warning);
+        if (was == 0 && ok) announce("agent", "back", tr("Update agent is back"), {}, notify::Severity::Info);
+    });
+}
+
+void TrayController::showNotificationSettings()
+{
+    QDialog dlg;
+    dlg.setWindowTitle(tr("Notifications"));
+    auto *l = new QVBoxLayout(&dlg);
+    l->addWidget(new ui_style::NotificationPrefs(&m_notifier));
+    auto *close = new QDialogButtonBox(QDialogButtonBox::Close);
+    connect(close, &QDialogButtonBox::rejected, &dlg, &QDialog::accept);
+    l->addWidget(close);
+    dlg.exec();
 }
 
 } // namespace updraft::ui

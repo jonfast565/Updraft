@@ -68,6 +68,15 @@ bool RolloutsPage::tripped(const QJsonObject &c)
     return n >= kMinAnswers && r >= kFailureThreshold;
 }
 
+QString RolloutsPage::describe(const QJsonObject &c)
+{
+    const QString action = c.value(u"action").toString(), product = c.value(u"product").toString();
+    if (action == u"install") return QStringLiteral("Install %1 %2").arg(product, c.value(u"version").toString());
+    if (action == u"rollback") return QStringLiteral("Roll back %1").arg(product);
+    if (action == u"check-now") return QStringLiteral("Check now");
+    return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
+}
+
 QString RolloutsPage::statusText(const QJsonObject &c)
 {
     if (tripped(c)) return QStringLiteral("High failure rate");
@@ -91,9 +100,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         m_table->insertRow(row);
         const QString action = c.value(u"action").toString();
         const QString product = c.value(u"product").toString();
-        QString what = action == u"install" ? QStringLiteral("Install %1 %2").arg(product, c.value(u"version").toString())
-                       : action == u"rollback" ? QStringLiteral("Roll back %1").arg(product)
-                       : action == u"check-now" ? QStringLiteral("Check now") : action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
+        const QString what = describe(c);
         const QJsonObject t = c.value(u"targets").toObject();
         QString who = t.value(u"all").toBool() ? QStringLiteral("Everyone")
                       : !t.value(u"host_groups").toArray().isEmpty() ? QStringLiteral("Groups: %1").arg([&] { QStringList g; for (const auto &x : t.value(u"host_groups").toArray()) g << x.toString(); return g.join(", "); }())

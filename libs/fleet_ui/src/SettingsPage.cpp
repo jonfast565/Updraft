@@ -31,6 +31,19 @@ SettingsPage::SettingsPage(QWidget *parent)
     connect(m_token, &QLineEdit::returnPressed, m_connect, &QPushButton::click);
 }
 
+void SettingsPage::addSection(const QString &title, QWidget *content)
+{
+    auto *card = new QFrame;
+    card->setObjectName(QStringLiteral("card"));
+    auto *l = new QVBoxLayout(card);
+    l->setContentsMargins(16, 14, 16, 14);
+    auto *t = new QLabel(QStringLiteral("<b>%1</b>").arg(title.toHtmlEscaped()));
+    l->addWidget(t);
+    l->addWidget(content);
+    auto *root = static_cast<QVBoxLayout *>(layout());
+    root->insertWidget(root->count() - 1, card);   // before the trailing stretch
+}
+
 void SettingsPage::setServer(const QUrl &url, const QString &token)
 {
     m_url->setText(url.toString());

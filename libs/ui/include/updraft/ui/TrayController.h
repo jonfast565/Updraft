@@ -1,9 +1,12 @@
 #pragma once
 #include "updraft/client/AgentClient.h"
+#include "updraft/notify/Notifier.h"
 #include "updraft/ui/Export.h"
+#include "updraft/ui_style/TraySink.h"
 
 #include <QMenu>
 #include <QObject>
+#include <QSettings>
 #include <QSystemTrayIcon>
 #include <QTimer>
 
@@ -17,7 +20,11 @@ UPDRAFT_UI_EXPORT QIcon iconFor(client::TrayState s, bool monochrome, double pro
 class UPDRAFT_UI_EXPORT TrayController : public QObject {
     Q_OBJECT
 public:
-    explicit TrayController(client::AgentClient *agent, QObject *parent = nullptr);
+    // `settings` keeps the notification preferences (default: the application's QSettings).
+    explicit TrayController(client::AgentClient *agent, QSettings *settings = nullptr, QObject *parent = nullptr);
+    static QList<notify::NotificationCategory> notificationCategories();
+    notify::Notifier *notifier() { return &m_notifier; }
+    void showNotificationSettings();
     static bool trayAvailable() { return QSystemTrayIcon::isSystemTrayAvailable(); }
     void show() { m_tray.show(); }
     QSystemTrayIcon &tray() { return m_tray; }
@@ -31,11 +38,17 @@ signals:
 
 private:
     void update();
+    void connectNotifications();
+    void announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev);
 
     client::AgentClient *m_agent;
+    QSettings m_ownSettings;
     QSystemTrayIcon m_tray;
+    ui_style::TraySink m_sink;
+    notify::Notifier m_notifier;
     QMenu m_menu;
     QAction *m_status, *m_time, *m_pause;
+    int m_wasConnected = -1;   // -1 not yet known; connection events only on a change after the first answer
     QTimer m_tick;   // elapsed time / time left keep moving between progress events
 };
 

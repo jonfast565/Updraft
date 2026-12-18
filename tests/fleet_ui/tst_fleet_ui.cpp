@@ -5,7 +5,10 @@
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/ui/DockPolicy.h"
+#include "updraft/ui/TrayController.h"
+#include "updraft/ui_style/NotificationPrefs.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushDialog.h"
@@ -15,6 +18,8 @@
 #include <QHeaderView>
 #include <cmath>
 #include <QApplication>
+#include <QTemporaryDir>
+#include <QSignalSpy>
 #include <QToolButton>
 #include <QProcess>
 #include <QJsonDocument>
@@ -600,7 +605,139 @@ private slots:
         ui::DockPolicy::windowVisible(true);                        // must not touch the Dock under the offscreen platform
         ui::DockPolicy::windowVisible(false);
     }
+    void eventsComeOnlyFromChangesBetweenPolls()
+    {
+        const auto snap = [](const QJsonArray &ms, const QJsonObject &compliance = {}, const QJsonArray &commands = {}) { return FleetEvents::snapshot(ms, compliance, commands); };
+        const QJsonArray up{machine("0123456789abcdef", "Build Mac", "Online", 1, 0, 0), machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0)};
+        QCOMPARE(FleetEvents::diff(snap(up), snap(up)).size(), 0);
+
+        QJsonArray oneDown = up;                                   // one machine stops reporting
+        oneDown[1] = machine("fedcba9876543210", "Front desk", "Offline", 1, 0, 0);
+        auto ev = FleetEvents::diff(snap(up), snap(oneDown));
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].title, QString("Front desk stopped reporting"));
+        QCOMPARE(ev[0].category, QString("presence"));
+        QCOMPARE(ev[0].action, QString("page:machines"));
+        ev = FleetEvents::diff(snap(oneDown), snap(up));           // ...and comes back
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].title, QString("Front desk is back online"));
+        QCOMPARE(FleetEvents::diff(snap(oneDown), snap(oneDown)).size(), 0);   // staying down is not news
+
+        QJsonArray many;                                           // a server outage should not become 12 banners
+        QJsonArray manyDown;
+        for (int i = 0; i < 12; ++i) {
+            const QString id = QStringLiteral("%1000000000000000").arg(i, 2, 16, QLatin1Char('0'));
+            many.append(machine(id, QStringLiteral("M%1").arg(i), "Online", 1, 0, 0));
+            manyDown.append(machine(id, QStringLiteral("M%1").arg(i), "Stale", 1, 0, 0));
+        }
+        ev = FleetEvents::diff(snap(many), snap(manyDown));
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].title, QString("12 machines stopped reporting"));
+        QVERIFY(ev[0].body.contains("and 9 more"));
+
+        QJsonArray extra = up;                                     // a machine seen for the first time raises nothing
+        extra.append(machine("1111111122222222", "New one", "Offline", 0, 0, 0));
+        QCOMPARE(FleetEvents::diff(snap(up), snap(extra)).size(), 0);
+
+        const auto failing = [](const QStringList &ids) {
+            QJsonArray f;
+            for (const QString &id : ids) f.append(QJsonObject{{"machine", id}, {"evidence", "disk.free_gb = 3"}});
+            return QJsonObject{{"rules", QJsonArray{QJsonObject{{"id", "disk"}, {"title", "10 GB free"}, {"failing", f}}}}};
+        };
+        ev = FleetEvents::diff(snap(up, failing({})), snap(up, failing({"fedcba9876543210"})));
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].title, QString("Front desk fails “10 GB free”"));
+        QCOMPARE(FleetEvents::diff(snap(up, failing({"fedcba9876543210"})), snap(up, failing({"fedcba9876543210"}))).size(), 0);   // still failing: not news
+        QCOMPARE(FleetEvents::diff(snap(up, failing({"fedcba9876543210"})), snap(up, failing({}))).size(), 0);
+
+        const auto cmd = [](int ok, int bad) { return QJsonArray{QJsonObject{{"id", "c1"}, {"action", "install"}, {"product", "acme-app"}, {"version", "2.1.0"}, {"applied", ok}, {"failed", bad}, {"refused", 0}}}; };
+        ev = FleetEvents::diff(snap(up, {}, cmd(5, 1)), snap(up, {}, cmd(5, 3)));
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].title, QString("Install acme-app 2.1.0 is failing"));
+        QCOMPARE(ev[0].severity, notify::Severity::Critical);
+        QCOMPARE(FleetEvents::diff(snap(up, {}, cmd(5, 3)), snap(up, {}, cmd(5, 4))).size(), 0);   // once only
+    }
+
+    void trayStatesAndTheirWords()
+    {
+        using S = FleetTray::State;
+        QCOMPARE(FleetTray::stateFor(false, false, 0), S::NotConnected);
+        QCOMPARE(FleetTray::stateFor(true, false, 3), S::Disconnected);   // can't tell: don't claim anything about machines
+        QCOMPARE(FleetTray::stateFor(true, true, 0), S::Healthy);
+        QCOMPARE(FleetTray::stateFor(true, true, 2), S::Attention);
+        QVERIFY(FleetTray::tooltipFor(S::Attention, 2).contains("2 machine"));
+        QVERIFY(FleetTray::tooltipFor(S::Disconnected, 0).contains("can't reach"));
+        for (S st : {S::NotConnected, S::Disconnected, S::Healthy, S::Attention})
+            for (bool mono : {false, true}) QVERIFY(!FleetTray::iconFor(st, mono).isNull());
+        FleetTray tray;
+        tray.setStatus(true, true, 2);
+        QVERIFY(tray.attentionAction()->isEnabled());
+        QVERIFY(tray.attentionAction()->text().contains("2 machine"));
+        tray.setStatus(true, true, 0);
+        QVERIFY(!tray.attentionAction()->isEnabled());
+        for (QAction *a : tray.menu()->actions()) if (!a->isSeparator()) QVERIFY(!a->text().isEmpty());
+    }
+
+    void theWindowAnnouncesOnlyWhatChangesAfterTheBaseline()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        QVERIFY2(server.start(&err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        QVERIFY(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"fedcba9876543210","platform":"macos-arm64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":3}}]})").toUtf8()));
+
+        fleet_client::FleetClient client;
+        ConsoleWindow w(&client);
+        QSignalSpy raised(&w, &ConsoleWindow::notificationRaised);
+        QSignalSpy status(&w, &ConsoleWindow::statusChanged);
+        QVERIFY(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(client.connected() && w.machines()->model()->rowCount() == 1, 10000);
+        QTest::qWait(200);
+        QCOMPARE(raised.size(), 0);                    // how the fleet already was is not news
+        QVERIFY(status.size() > 0);
+        QCOMPARE(status.last()[1].toBool(), true);
+
+        w.saveRules(QJsonArray{RuleEditorDialog::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "")});   // Front desk now fails a rule
+        QTRY_VERIFY_WITH_TIMEOUT(raised.size() == 1, 10000);
+        const auto n = raised.first().first().value<notify::Notification>();
+        QCOMPARE(n.category, QString("compliance"));
+        QVERIFY(n.title.contains("Front desk"));
+
+        w.handleAction("page:rollouts");
+        QCOMPARE(w.currentPage(), ConsoleWindow::RolloutsIdx);
+        w.handleAction("page:nonsense");               // unknown actions are ignored
+        QCOMPARE(w.currentPage(), ConsoleWindow::RolloutsIdx);
+    }
+    void agentTrayHasItsOwnCategoriesAndPreferencesThatStick()
+    {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("prefs.ini"), QSettings::IniFormat);
+        client::AgentClient agent(QStringList{"updraft-test-no-such-socket"});
+        ui::TrayController tray(&agent, &settings);
+        QStringList ids;
+        for (const auto &c : tray.notifier()->categories()) ids << c.id;
+        QCOMPARE(ids, (QStringList{"updates", "problems", "agent"}));
+        ui_style::NotificationPrefs prefs(tray.notifier());
+        QVERIFY(prefs.categoryBox("problems")->isChecked());
+        prefs.categoryBox("problems")->setChecked(false);
+        QVERIFY(!tray.notifier()->enabled("problems"));
+        prefs.muteBox()->setChecked(true);
+        QVERIFY(tray.notifier()->muted());
+        QVERIFY(!prefs.categoryBox("updates")->isEnabled());      // muted: the per-category switches are inert
+        settings.sync();
+        QSettings again(dir.filePath("prefs.ini"), QSettings::IniFormat);
+        QVERIFY(again.value("notifications/muted").toBool());
+        QVERIFY(!again.value("notifications/problems", true).toBool());
+        QVERIFY(!tray.menu().actions().isEmpty());
+        for (QAction *a : tray.menu().actions()) if (!a->isSeparator() && a->isVisible()) QVERIFY(!a->text().isEmpty());   // the elapsed-time line is hidden until a job runs
+    }
 };
 
+Q_DECLARE_METATYPE(updraft::notify::Notification)
 QTEST_MAIN(TstFleetUi)
 #include "tst_fleet_ui.moc"
