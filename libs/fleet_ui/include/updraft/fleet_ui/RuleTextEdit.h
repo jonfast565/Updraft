@@ -23,7 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT RuleHighlighter : public QSyntaxHighlighter {
 public:
     explicit RuleHighlighter(QTextDocument *doc);
     static QList<RuleSpan> classify(const QString &text);
-    const QList<fleet::Diagnostic> &diagnostics();
+    const std::vector<fleet::Diagnostic> &diagnostics();
     QTextCharFormat formatFor(RuleToken kind) const;
 
 protected:
@@ -33,7 +33,7 @@ private:
     void analyze();
     bool m_stale = true, m_repainting = false;
     QList<RuleSpan> m_spans;
-    QList<fleet::Diagnostic> m_errors;
+    std::vector<fleet::Diagnostic> m_errors;
 };
 
 // The text box of the rule editor: highlighting, error tooltips and schema completion (Ctrl+Space, or as you type).

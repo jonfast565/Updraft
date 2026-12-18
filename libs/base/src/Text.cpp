@@ -75,4 +75,79 @@ std::string Text::trimmed(std::string_view s)
     return std::string(s);
 }
 
+std::vector<std::string> Text::split(std::string_view s, char sep)
+{
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i <= s.size(); ++i)
+        if (i == s.size() || s[i] == sep) { out.emplace_back(s.substr(start, i - start)); start = i + 1; }
+    return out;
+}
+
+std::string Text::replaceAll(std::string_view s, std::string_view from, std::string_view to)
+{
+    if (from.empty()) return std::string(s);
+    std::string out;
+    std::size_t pos = 0;
+    for (std::size_t hit; (hit = s.find(from, pos)) != std::string_view::npos; pos = hit + from.size()) out.append(s.substr(pos, hit - pos)).append(to);
+    return out.append(s.substr(pos));
+}
+
+namespace {
+// One code point from `s` at `i` (advanced past it), or U+FFFD for a malformed sequence (one byte consumed).
+char32_t decodeUtf8(std::string_view s, std::size_t &i)
+{
+    const auto b = [&](std::size_t k) { return static_cast<unsigned char>(s[k]); };
+    const unsigned char c = b(i);
+    const int n = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+    if (n == 0) { ++i; return c; }
+    if (n < 0 || i + n >= s.size()) { ++i; return 0xFFFD; }
+    char32_t cp = c & (0x3F >> n);
+    for (int k = 1; k <= n; ++k) {
+        if ((b(i + k) & 0xC0) != 0x80) { ++i; return 0xFFFD; }
+        cp = (cp << 6) | (b(i + k) & 0x3F);
+    }
+    static const char32_t kMin[] = {0, 0x80, 0x800, 0x10000};
+    if (cp < kMin[n] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) { ++i; return 0xFFFD; }
+    i += n + 1;
+    return cp;
+}
+
+void appendUtf8(std::string &out, char32_t cp)
+{
+    if (cp < 0x80) { out += char(cp); return; }
+    if (cp < 0x800) { out += char(0xC0 | (cp >> 6)); out += char(0x80 | (cp & 0x3F)); return; }
+    if (cp < 0x10000) { out += char(0xE0 | (cp >> 12)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F)); return; }
+    out += char(0xF0 | (cp >> 18)); out += char(0x80 | ((cp >> 12) & 0x3F)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F));
+}
+} // namespace
+
+std::u16string Text::toUtf16(std::string_view utf8)
+{
+    std::u16string out;
+    out.reserve(utf8.size());
+    for (std::size_t i = 0; i < utf8.size();) {
+        const char32_t cp = decodeUtf8(utf8, i);
+        if (cp < 0x10000) { out += char16_t(cp); continue; }
+        out += char16_t(0xD800 + ((cp - 0x10000) >> 10));
+        out += char16_t(0xDC00 + ((cp - 0x10000) & 0x3FF));
+    }
+    return out;
+}
+
+std::string Text::fromUtf16(std::u16string_view s)
+{
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const char16_t u = s[i];
+        const bool high = u >= 0xD800 && u <= 0xDBFF, low = u >= 0xDC00 && u <= 0xDFFF;
+        if (high && i + 1 < s.size() && s[i + 1] >= 0xDC00 && s[i + 1] <= 0xDFFF) {
+            appendUtf8(out, 0x10000 + ((char32_t(u) - 0xD800) << 10) + (s[i + 1] - 0xDC00));
+            ++i;
+        } else appendUtf8(out, high || low ? 0xFFFD : u);
+    }
+    return out;
+}
+
 } // namespace updraft::base

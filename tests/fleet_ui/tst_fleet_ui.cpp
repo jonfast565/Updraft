@@ -757,7 +757,7 @@ private slots:
 
         RuleTextEdit edit;
         edit.setPlainText("rule r: dsk.free >= 10 GB");
-        QVERIFY(!edit.highlighter()->diagnostics().isEmpty());
+        QVERIFY(!edit.highlighter()->diagnostics().empty());
         QVERIFY(edit.problemSummary().startsWith("Line 1, column 9"));
         edit.highlighter()->rehighlight();
         bool underlined = false;

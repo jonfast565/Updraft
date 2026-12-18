@@ -19,6 +19,11 @@ public:
     static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
     static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
     static std::string join(const std::vector<std::string> &parts, std::string_view sep);
+    static std::vector<std::string> split(std::string_view s, char sep);        // keeps empty parts
+    static std::string replaceAll(std::string_view s, std::string_view from, std::string_view to);
+    // UTF-8 <-> UTF-16. Invalid UTF-8 becomes U+FFFD per bad byte; unpaired surrogates become U+FFFD.
+    static std::u16string toUtf16(std::string_view utf8);
+    static std::string fromUtf16(std::u16string_view utf16);
 
     // Binary units (B, KiB, ... TiB): "0 B", "1.50 KiB", "250.0 GiB" (two decimals below 10, else one).
     static std::string bytesIec(double bytes);

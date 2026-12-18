@@ -23,7 +23,7 @@ class Field {
 public:
     static bool hex(std::string_view s) { return span(s, 8, 64) && all(s, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }); }
     static bool name(std::string_view s, std::size_t max) { return span(s, 1, max) && all(s, nameChar); }
-    // One line: no control characters, at most `max` UTF-16 units (what a QString would count).
+    // One line: no control characters, at most `max` UTF-16 units.
     static bool line(std::string_view s, std::size_t max)
     {
         const std::size_t n = base::Text::utf16Length(s);

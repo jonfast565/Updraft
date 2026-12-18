@@ -177,8 +177,8 @@ int cmdRules(const QStringList &args)
     }
     QFile f(a[1]);
     if (!f.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << a[1] << ": " << f.errorString() << "\n"; return kFail; }
-    const QString text = QString::fromUtf8(f.readAll());
-    const RuleLanguage::Result r = RuleLanguage::parse(text);
+    const QByteArray text = f.readAll();
+    const RuleLanguage::Result r = RuleLanguage::parse(std::string_view(text.constData(), size_t(text.size())));
     for (const Diagnostic &d : r.errors) err() << a[1] << ":" << d.line << ":" << d.column << ": error: " << d.message << "\n";
     if (!r.ok()) { err() << r.errors.size() << " error(s); nothing was accepted\n"; return kFail; }
     if (p.isSet("json")) {

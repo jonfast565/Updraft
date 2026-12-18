@@ -1,6 +1,8 @@
 #include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleSchema.h"
+#include "updraft/base/Text.h"
+#include "updraft/core/QtText.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QAbstractItemView>
@@ -20,7 +22,7 @@ using fleet::Token;
 
 namespace {
 
-bool isUnitWord(const QString &w)
+bool isUnitWord(const std::string &w)
 {
     for (const fleet::Unit &u : RuleSchema::sizeUnits()) if (u.name == w) return true;
     for (const fleet::Unit &u : RuleSchema::durationUnits()) if (u.name == w) return true;
@@ -30,14 +32,14 @@ bool isUnitWord(const QString &w)
 // Splits "product.acme.installed" into object / name / field spans, each coloured on its own.
 void pathSpans(const Token &t, QList<RuleSpan> *out)
 {
-    const QStringList parts = t.text.split(u'.');
-    const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(), [&](const fleet::ObjectDef &o) { return o.name == parts.first(); });
+    const std::vector<std::string> parts = base::Text::split(t.text, '.');   // word tokens are ASCII, so sizes are UTF-16 units too
+    const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(), [&](const fleet::ObjectDef &o) { return o.name == parts.front(); });
     if (object == RuleSchema::objects().cend()) { out->append({t.offset, t.length, RuleToken::Plain}); return; }
     int at = t.offset;
     for (int i = 0; i < parts.size(); ++i) {
         const bool last = i == parts.size() - 1;
         const RuleToken kind = i == 0 ? RuleToken::Object : (object->keyed && i == 1 && !last) ? RuleToken::Name : RuleToken::Field;
-        if (!parts[i].isEmpty()) out->append({at, int(parts[i].size()), kind});
+        if (!parts[i].empty()) out->append({at, int(parts[i].size()), kind});
         at += int(parts[i].size());
         if (!last) { out->append({at, 1, RuleToken::Punct}); ++at; }
     }
@@ -63,10 +65,10 @@ RuleHighlighter::RuleHighlighter(QTextDocument *doc) : QSyntaxHighlighter(doc)
 
 QList<RuleSpan> RuleHighlighter::classify(const QString &text)
 {
-    const QList<Token> tokens = fleet::RuleLanguage::tokenize(text);
+    const std::vector<Token> tokens = fleet::RuleLanguage::tokenize(text.toStdString());
     QList<RuleSpan> out;
-    const QStringList keywords = RuleSchema::keywords();
-    for (int i = 0; i < tokens.size(); ++i) {
+    const std::vector<std::string> keywords = RuleSchema::keywords();
+    for (size_t i = 0; i < tokens.size(); ++i) {
         const Token &t = tokens[i];
         switch (t.kind) {
         case Token::Comment: out.append({t.offset, t.length, RuleToken::Comment}); break;
@@ -77,8 +79,8 @@ QList<RuleSpan> RuleHighlighter::classify(const QString &text)
         case Token::LParen: case Token::RParen: case Token::Colon: out.append({t.offset, t.length, RuleToken::Punct}); break;
         case Token::Error: break;
         case Token::Word:
-            if (t.text == u"contains" || t.text == u"startswith") out.append({t.offset, t.length, RuleToken::Operator});
-            else if (keywords.contains(t.text)) out.append({t.offset, t.length, RuleToken::Keyword});
+            if (t.text == "contains" || t.text == "startswith") out.append({t.offset, t.length, RuleToken::Operator});
+            else if (std::find(keywords.begin(), keywords.end(), t.text) != keywords.end()) out.append({t.offset, t.length, RuleToken::Keyword});
             else if (i > 0 && tokens[i - 1].kind == Token::Number && tokens[i - 1].offset + tokens[i - 1].length + 1 >= t.offset && isUnitWord(t.text)) out.append({t.offset, t.length, RuleToken::Unit});
             else pathSpans(t, &out);
             break;
@@ -114,10 +116,10 @@ void RuleHighlighter::analyze()
     m_stale = false;
     const QString text = document()->toPlainText();
     m_spans = classify(text);
-    m_errors = fleet::RuleLanguage::parse(text).errors;
+    m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
 }
 
-const QList<fleet::Diagnostic> &RuleHighlighter::diagnostics()
+const std::vector<fleet::Diagnostic> &RuleHighlighter::diagnostics()
 {
     analyze();
     return m_errors;
@@ -171,18 +173,18 @@ RuleTextEdit::RuleTextEdit(QWidget *parent)
 QString RuleTextEdit::problemSummary() const
 {
     const auto &errs = m_highlighter->diagnostics();
-    if (errs.isEmpty()) return {};
-    const fleet::Diagnostic &d = errs.first();
-    return QStringLiteral("Line %1, column %2: %3").arg(d.line).arg(d.column).arg(d.message) + (errs.size() > 1 ? QStringLiteral(" (and %1 more)").arg(errs.size() - 1) : QString());
+    if (errs.empty()) return {};
+    const fleet::Diagnostic &d = errs.front();
+    return QStringLiteral("Line %1, column %2: %3").arg(d.line).arg(d.column).arg(QString::fromStdString(d.message)) + (errs.size() > 1 ? QStringLiteral(" (and %1 more)").arg(errs.size() - 1) : QString());
 }
 
 void RuleTextEdit::showCompletions(bool force)
 {
     const QString before = toPlainText().left(textCursor().position());
-    const fleet::Completion c = fleet::RuleCompletion::at(before);
-    if (c.items.isEmpty() || (!force && c.prefixLength == 0)) { m_completer->popup()->hide(); return; }
+    const fleet::Completion c = fleet::RuleCompletion::at(before.toStdString());
+    if (c.items.empty() || (!force && c.prefixLength == 0)) { m_completer->popup()->hide(); return; }
     m_prefixLength = c.prefixLength;
-    static_cast<QStringListModel *>(m_completer->model())->setStringList(c.items);
+    static_cast<QStringListModel *>(m_completer->model())->setStringList(QtText::fromStd(c.items));
     m_completer->setCompletionPrefix(before.right(c.prefixLength));
     m_completer->popup()->setCurrentIndex(m_completer->completionModel()->index(0, 0));
     QRect r = cursorRect();
@@ -219,7 +221,7 @@ bool RuleTextEdit::event(QEvent *e)
         const auto *he = static_cast<QHelpEvent *>(e);
         const int pos = cursorForPosition(he->pos()).position();
         for (const fleet::Diagnostic &d : m_highlighter->diagnostics())
-            if (pos >= d.offset && pos <= d.offset + d.length) { QToolTip::showText(he->globalPos(), d.message, this); return true; }
+            if (pos >= d.offset && pos <= d.offset + d.length) { QToolTip::showText(he->globalPos(), QString::fromStdString(d.message), this); return true; }
         QToolTip::hideText();
         return true;
     }

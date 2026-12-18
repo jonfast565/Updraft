@@ -17,46 +17,47 @@
 //
 // Strict: the whole text parses or nothing is returned. Every problem carries its position; an unknown name, an operator
 // the field's type does not allow, a value of the wrong type or a missing unit is an error, never a guess.
+// Text is UTF-8; positions (offset, length, column) count UTF-16 units, the unit text editors index by.
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/Export.h"
 
-#include <QList>
-#include <QString>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace updraft::fleet {
 
 struct UPDRAFT_FLEET_EXPORT Diagnostic {
-    int offset = 0, length = 0;   // characters into the text
-    int line = 1, column = 1;     // 1-based
-    QString message;
+    int offset = 0, length = 0;   // UTF-16 units into the text
+    int line = 1, column = 1;     // 1-based; column in UTF-16 units
+    std::string message;
 };
 
 struct UPDRAFT_FLEET_EXPORT Token {
     enum Kind { Word, Number, Version, String, Op, LParen, RParen, Colon, Comment, Error };
     Kind kind = Error;
-    int offset = 0, length = 0;
-    QString text;                 // for strings, the unescaped content
+    int offset = 0, length = 0;   // UTF-16 units
+    std::string text;             // for strings, the unescaped content
 };
 
 class UPDRAFT_FLEET_EXPORT RuleLanguage {
 public:
-    static constexpr int kMaxChars = 64 * 1024;
+    static constexpr int kMaxChars = 64 * 1024;   // UTF-16 units
     static constexpr int kMaxRules = 200;
 
     struct Result {
-        QList<ComplianceRule> rules;     // empty unless there are no errors
-        QList<Diagnostic> errors;        // in text order
-        bool ok() const { return errors.isEmpty(); }
+        std::vector<ComplianceRule> rules;     // empty unless there are no errors
+        std::vector<Diagnostic> errors;        // in text order
+        bool ok() const { return errors.empty(); }
     };
 
-    static Result parse(const QString &text);
+    static Result parse(std::string_view text);
     // Tokens in text order, comments included; lexical problems are appended to `errors` when given.
-    static QList<Token> tokenize(const QString &text, QList<Diagnostic> *errors = nullptr);
-
+    static std::vector<Token> tokenize(std::string_view text, std::vector<Diagnostic> *errors = nullptr);
     // Rules back as text. A rule that reads facts outside the schema cannot be written; `unwritable` names those.
-    static QString print(const QList<ComplianceRule> &rules, QStringList *unwritable = nullptr);
-    static std::optional<QString> printRule(const ComplianceRule &rule);
+    static std::string print(const std::vector<ComplianceRule> &rules, std::vector<std::string> *unwritable = nullptr);
+    static std::optional<std::string> printRule(const ComplianceRule &rule);
 };
 
 } // namespace updraft::fleet

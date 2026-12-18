@@ -7,6 +7,27 @@ using updraft::base::Text;
 class TstBaseText : public QObject {
     Q_OBJECT
 private slots:
+    void utf16MatchesQString()
+    {
+        const std::string samples[] = {"", "abc", "Über café", "😀x😀", "\xEF\xBC\xA1", "\xC3", "a\xC3(b", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xC0\xAF", "\xE2\x82", "\xF0\x9F\x98"};
+        for (const std::string &u8 : samples) {
+            const std::u16string u16 = updraft::base::Text::toUtf16(u8);
+            const QString viaQt = QString::fromUtf8(u8.data(), qsizetype(u8.size()));
+            QCOMPARE(QString::fromStdU16String(u16), viaQt);
+            QCOMPARE(updraft::base::Text::fromUtf16(u16), viaQt.toStdString());
+            if (!viaQt.contains(QChar(0xFFFD))) QCOMPARE(u16.size(), updraft::base::Text::utf16Length(u8));   // valid text only
+        }
+        QCOMPARE(updraft::base::Text::fromUtf16(u"a\xD800" u"b"), std::string("a\xEF\xBF\xBD" "b"));
+    }
+
+    void splitAndReplace()
+    {
+        using T = updraft::base::Text;
+        QCOMPARE(T::split("a..b", '.'), (std::vector<std::string>{"a", "", "b"}));
+        QCOMPARE(T::split("", '.'), (std::vector<std::string>{""}));
+        QCOMPARE(T::replaceAll("x%1y%1", "%1", "<n>"), std::string("x<n>y<n>"));
+    }
+
     void shellQuote()
     {
         QCOMPARE(Text::shellQuote("plain"), std::string("'plain'"));

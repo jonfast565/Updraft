@@ -25,16 +25,67 @@ using namespace updraft::fleet;
 }
 [[maybe_unused]] static QJsonObject toQ(const updraft::fleet::ComplianceRule &r) { return updraft::QtJson::toQt(updraft::fleet::RuleParser::toJson(r)).toObject(); }
 
+// The test speaks Qt; these wrap the std rule-language API (UTF-8 text, UTF-16 positions) without changing what it checks.
+struct Diag { int offset = 0, length = 0, line = 1, column = 1; QString message; };
+struct Tok { Token::Kind kind; int offset, length; QString text; };
+struct Parsed {
+    QList<ComplianceRule> rules;
+    QList<Diag> errors;
+    bool ok() const { return errors.isEmpty(); }
+};
+struct Compl { QStringList items; int prefixLength = 0; };
+class Lang {
+public:
+    static Diag diag(const Diagnostic &d) { return {d.offset, d.length, d.line, d.column, QString::fromStdString(d.message)}; }
+    static Parsed parse(const QString &t)
+    {
+        const auto r = RuleLanguage::parse(t.toStdString());
+        Parsed p;
+        p.rules = QList<ComplianceRule>(r.rules.begin(), r.rules.end());
+        for (const Diagnostic &d : r.errors) p.errors << diag(d);
+        return p;
+    }
+    static QList<Tok> tokenize(const QString &t)
+    {
+        QList<Tok> out;
+        for (const Token &k : RuleLanguage::tokenize(t.toStdString())) out << Tok{k.kind, k.offset, k.length, QString::fromStdString(k.text)};
+        return out;
+    }
+    static QString print(const QList<ComplianceRule> &rules, QStringList *unwritable = nullptr)
+    {
+        std::vector<std::string> skipped;
+        const std::string s = RuleLanguage::print(std::vector<ComplianceRule>(rules.begin(), rules.end()), &skipped);
+        if (unwritable) for (const auto &id : skipped) *unwritable << QString::fromStdString(id);
+        return QString::fromStdString(s);
+    }
+    static std::optional<QString> printRule(const ComplianceRule &r)
+    {
+        const auto s = RuleLanguage::printRule(r);
+        return s ? std::optional<QString>(QString::fromStdString(*s)) : std::nullopt;
+    }
+    static Compl complete(const QString &before)
+    {
+        const Completion c = RuleCompletion::at(before.toStdString());
+        Compl out;
+        for (const auto &i : c.items) out.items << QString::fromStdString(i);
+        out.prefixLength = c.prefixLength;
+        return out;
+    }
+    static QString markdown() { return QString::fromStdString(RuleSchema::markdown()); }
+    static QStringList keywords() { QStringList l; for (const auto &k : RuleSchema::keywords()) l << QString::fromStdString(k); return l; }
+    static bool allows(FieldType t, const QString &op) { return RuleSchema::allows(t, op.toStdString()); }
+};
+
 namespace {
 QJsonObject json(const QString &text)
 {
-    const auto r = RuleLanguage::parse(text);
+    const auto r = Lang::parse(text);
     return r.rules.size() == 1 ? toQ(r.rules.first()) : QJsonObject{{"error", r.errors.isEmpty() ? QString("not one rule") : r.errors.first().message}};
 }
-Diagnostic firstError(const QString &text)
+Diag firstError(const QString &text)
 {
-    const auto r = RuleLanguage::parse(text);
-    return r.errors.isEmpty() ? Diagnostic{-1, 0, 0, 0, "no error"} : r.errors.first();
+    const auto r = Lang::parse(text);
+    return r.errors.isEmpty() ? Diag{-1, 0, 0, 0, "no error"} : r.errors.first();
 }
 }
 
@@ -83,13 +134,13 @@ private slots:
             for (const FieldDef &f : o.fields) {
                 const QString path = o.keyed ? QString("%1.x.%2").arg(o.name, f.name) : QString("%1.%2").arg(o.name, f.name);
                 for (const QString &op : all) {
-                    const auto r = RuleLanguage::parse(QString("rule r: %1 %2 %3").arg(path, op, sample[f.type]));
-                    QCOMPARE(r.ok(), RuleSchema::allows(f.type, op));
+                    const auto r = Lang::parse(QString("rule r: %1 %2 %3").arg(path, op, sample[f.type]));
+                    QCOMPARE(r.ok(), Lang::allows(f.type, op));
                     if (!r.ok()) QVERIFY2(r.errors.first().message.contains("does not apply"), qPrintable(path + " " + op + ": " + r.errors.first().message));
                     ++checked;
                 }
-                QVERIFY(RuleLanguage::parse(QString("rule r: %1 exists").arg(path)).ok());
-                QVERIFY(RuleLanguage::parse(QString("rule r: %1 missing").arg(path)).ok());
+                QVERIFY(Lang::parse(QString("rule r: %1 exists").arg(path)).ok());
+                QVERIFY(Lang::parse(QString("rule r: %1 missing").arg(path)).ok());
             }
         QVERIFY(checked > 60);
     }
@@ -128,7 +179,7 @@ private slots:
             {"rule r: disk.free > 1 GB and not", 1, 33, "expected a field"},
         };
         for (const Case &c : cases) {
-            const Diagnostic d = firstError(c.text);
+            const Diag d = firstError(c.text);
             QVERIFY2(d.offset >= 0, qPrintable("no error for: " + c.text));
             QVERIFY2(d.message.contains(c.needle), qPrintable(c.text + " -> " + d.message));
             QCOMPARE(d.line, c.line);
@@ -138,27 +189,27 @@ private slots:
 
     void allOrNothingAndEveryBadRuleIsReported()
     {
-        const auto r = RuleLanguage::parse("rule a: disk.free > 1 GB\nrule b: disk.fre > 1 GB\nrule c: nope.x == 1\nrule d: disk.free > 2 GB");
+        const auto r = Lang::parse("rule a: disk.free > 1 GB\nrule b: disk.fre > 1 GB\nrule c: nope.x == 1\nrule d: disk.free > 2 GB");
         QVERIFY(!r.ok());
         QVERIFY(r.rules.isEmpty());          // one bad rule withholds the file
         QCOMPARE(r.errors.size(), 2);        // but the parser carries on to report the next one
         QCOMPARE(r.errors[0].line, 2);
         QCOMPARE(r.errors[1].line, 3);
-        QVERIFY(RuleLanguage::parse("").ok());
-        QVERIFY(RuleLanguage::parse("# nothing here\n").rules.isEmpty());
+        QVERIFY(Lang::parse("").ok());
+        QVERIFY(Lang::parse("# nothing here\n").rules.isEmpty());
     }
 
     void limitsHold()
     {
-        QVERIFY(!RuleLanguage::parse(QString("rule r: ") + QString(100, '(') + "disk.free > 1 GB" + QString(100, ')')).ok());
+        QVERIFY(!Lang::parse(QString("rule r: ") + QString(100, '(') + "disk.free > 1 GB" + QString(100, ')')).ok());
         QString many = "rule r: disk.free > 1 GB";
         for (int i = 0; i < 40; ++i) many += " and disk.free > 1 GB";
         QCOMPARE(firstError(many).message, QString("rule has too many conditions"));
         QString rules;
         for (int i = 0; i < 201; ++i) rules += QString("rule r%1: disk.free > 1 GB\n").arg(i);
         QVERIFY(firstError(rules).message.contains("more than 200 rules"));
-        QVERIFY(!RuleLanguage::parse(QString(70000, ' ')).ok());
-        QVERIFY(!RuleLanguage::parse(QString("rule r: os.version == \"%1\"").arg(QString(201, 'a'))).ok());
+        QVERIFY(!Lang::parse(QString(70000, ' ')).ok());
+        QVERIFY(!Lang::parse(QString("rule r: os.version == \"%1\"").arg(QString(201, 'a'))).ok());
     }
 
     void printingRoundTripsThroughTheParser()
@@ -176,11 +227,11 @@ private slots:
             "rule x: not (disk.free > 1 GB and os.kernel missing)",
         };
         for (const QString &t : texts) {
-            const auto first = RuleLanguage::parse(t);
+            const auto first = Lang::parse(t);
             QVERIFY2(first.ok(), qPrintable(t + ": " + (first.errors.isEmpty() ? QString() : first.errors.first().message)));
-            const QString printed = RuleLanguage::print(first.rules);
+            const QString printed = Lang::print(first.rules);
             QCOMPARE(printed.trimmed(), t);                                        // canonical text prints as itself
-            const auto again = RuleLanguage::parse(printed);
+            const auto again = Lang::parse(printed);
             QVERIFY(again.ok());
             QCOMPARE(toQ(again.rules.first()), toQ(first.rules.first()));
         }
@@ -188,15 +239,15 @@ private slots:
         QString why;
         const auto form = fromQ({{"id", "f"}, {"title", "F"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}, &why);
         QVERIFY2(form, qPrintable(why));
-        const auto back = RuleLanguage::parse(*RuleLanguage::printRule(*form));
+        const auto back = Lang::parse(*Lang::printRule(*form));
         QVERIFY(back.ok());
         QCOMPARE(toQ(back.rules.first()).value("value").toDouble(), 10.0);
         // a rule about a fact the language has no name for stays JSON-only
         const auto odd = fromQ({{"id", "o"}, {"title", "O"}, {"fact", "custom.thing"}, {"op", "eq"}, {"value", "x"}});
         QVERIFY(odd);
-        QVERIFY(!RuleLanguage::printRule(*odd));
+        QVERIFY(!Lang::printRule(*odd));
         QStringList skipped;
-        RuleLanguage::print({*odd}, &skipped);
+        Lang::print({*odd}, &skipped);
         QCOMPARE(skipped, QStringList{"o"});
     }
 
@@ -216,11 +267,11 @@ private slots:
                 default: if (at < t.size()) t[at] = alphabet[rng.bounded(alphabet.size())]; break;
                 }
             }
-            const auto r = RuleLanguage::parse(t);
-            for (const Diagnostic &d : r.errors) { QVERIFY(d.offset >= 0 && d.offset <= t.size()); QVERIFY(d.line >= 1 && d.column >= 1); }
+            const auto r = Lang::parse(t);
+            for (const Diag &d : r.errors) { QVERIFY(d.offset >= 0 && d.offset <= t.size()); QVERIFY(d.line >= 1 && d.column >= 1); }
             if (!r.ok()) { QVERIFY(r.rules.isEmpty()); continue; }
             ++accepted;
-            const auto again = RuleLanguage::parse(RuleLanguage::print(r.rules));
+            const auto again = Lang::parse(Lang::print(r.rules));
             QVERIFY2(again.ok(), qPrintable(t));
             QCOMPARE(again.rules.size(), r.rules.size());
             for (int j = 0; j < r.rules.size(); ++j) QCOMPARE(toQ(again.rules[j]), toQ(r.rules[j]));
@@ -230,7 +281,7 @@ private slots:
 
     void evaluationUsesThreeValuedLogic()
     {
-        const auto rule = [](const QString &text) { const auto r = RuleLanguage::parse(text); Q_ASSERT(r.ok()); return r.rules.first(); };
+        const auto rule = [](const QString &text) { const auto r = Lang::parse(text); Q_ASSERT(r.ok()); return r.rules.first(); };
         const QVariantMap facts{{"disk.free_gb", 3.0}, {"agent.version", "1.4.0"}, {"os.version", "macOS 27.2"}};
         const auto verdict = [&](const QString &text) { return RuleEngine::evaluate(rule(text), F(facts), {}).verdict; };
         QCOMPARE(verdict("rule r: disk.free >= 10 GB"), Verdict::Fail);
@@ -270,16 +321,16 @@ private slots:
     void positionsSurviveNonAsciiText()
     {
         const QString text = QString::fromUtf8("rule a \"Über 😀 café\": dsk.free >= 1 GB");
-        const Diagnostic d = firstError(text);
+        const Diag d = firstError(text);
         QCOMPARE(text.mid(d.offset, d.length), QString("dsk.free"));
         QCOMPARE(d.line, 1);
         QCOMPARE(d.column, 24);                  // UTF-16 units, as the editor counts them: the emoji is two
-        const auto tokens = RuleLanguage::tokenize(text);
+        const auto tokens = Lang::tokenize(text);
         QVERIFY(tokens.size() > 3);
         QCOMPARE(text.mid(tokens[2].offset, tokens[2].length), QString::fromUtf8("\"Über 😀 café\""));
         QCOMPARE(tokens[2].text, QString::fromUtf8("Über 😀 café"));
         const QString partial = QString::fromUtf8("rule a \"Ü😀\": disk.fr");
-        const Completion c = RuleCompletion::at(partial);
+        const Compl c = Lang::complete(partial);
         QCOMPARE(c.prefixLength, 7);
         QCOMPARE(partial.right(c.prefixLength), QString("disk.fr"));
         QVERIFY(c.items.contains("disk.free"));
@@ -288,9 +339,24 @@ private slots:
         QCOMPARE(firstError(second).column, 14);
     }
 
+    // Digits outside ASCII used to stop the lexer from advancing (an endless loop); they are now an ordinary error.
+    // A character outside the BMP is one error spanning both of its UTF-16 units.
+    void nonAsciiDigitsAndEmojiAreSingleErrors()
+    {
+        const QString digit = QString::fromUtf8("rule a: reports.queued >= \u0663");
+        const auto r = Lang::parse(digit);
+        QCOMPARE(r.errors.size(), 1);
+        QCOMPARE(digit.mid(r.errors.first().offset, r.errors.first().length), QString::fromUtf8("\u0663"));
+        const QString emoji = QString::fromUtf8("rule a: 😀");
+        const auto e = Lang::parse(emoji);
+        QCOMPARE(e.errors.size(), 1);
+        QCOMPARE(emoji.mid(e.errors.first().offset, e.errors.first().length), QString::fromUtf8("😀"));
+        QCOMPARE(e.errors.first().message, QString::fromUtf8("unexpected character '😀'"));
+    }
+
     void completionFollowsTheGrammarAndTheFieldType()
     {
-        const auto at = [](const QString &t) { return RuleCompletion::at(t).items; };
+        const auto at = [](const QString &t) { return Lang::complete(t).items; };
         QCOMPARE(at(""), QStringList{"rule"});
         QVERIFY(at("rule r: ").contains("disk."));
         QVERIFY(at("rule r: ").contains("not"));
@@ -311,7 +377,7 @@ private slots:
         QCOMPARE(at("rule r "), QStringList{"for"});
         QCOMPARE(at("rule r \"t\" for "), QStringList{"group"});
         QCOMPARE(at("rule a: os.kernel exists\nrule b: d"), QStringList{"disk."});          // a second rule starts fresh
-        QCOMPARE(RuleCompletion::at("rule r: di").prefixLength, 2);
+        QCOMPARE(Lang::complete("rule r: di").prefixLength, 2);
     }
 
     void referenceDocIsGeneratedFromTheSchema()
@@ -319,8 +385,8 @@ private slots:
         QFile f(QStringLiteral(RULE_DOC_PATH));
         QVERIFY2(f.open(QIODevice::ReadOnly), "docs/rule-language.md is missing");
         const QString doc = QString::fromUtf8(f.readAll());
-        QVERIFY2(doc.contains(RuleSchema::markdown()), "docs/rule-language.md is out of date: regenerate its reference table from RuleSchema::markdown()");
-        for (const QString &kw : RuleSchema::keywords()) QVERIFY2(doc.contains('`' + kw + '`'), qPrintable("keyword not documented: " + kw));
+        QVERIFY2(doc.contains(Lang::markdown()), "docs/rule-language.md is out of date: regenerate its reference table from Lang::markdown()");
+        for (const QString &kw : Lang::keywords()) QVERIFY2(doc.contains('`' + kw + '`'), qPrintable("keyword not documented: " + kw));
     }
 };
 
