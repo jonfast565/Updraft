@@ -41,6 +41,7 @@ updraft_add_test(tst_m1_flow  SOURCES integration/tst_m1_flow.cpp
   LIBS Updraft::transfer Updraft::github Updraft::model updraft_testsupport)
 
 updraft_add_test(tst_uds_compile SOURCES uds/tst_uds_compile.cpp LIBS Updraft::uds_lang)
+updraft_add_test(tst_uds_strings_parity SOURCES uds/tst_uds_strings_parity.cpp LIBS Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_golden SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds_lang)
 target_compile_definitions(tst_uds_golden PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)

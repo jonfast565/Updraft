@@ -1,167 +1,163 @@
 #include "updraft/uds/Strings.h"
-#include "updraft/core/Version.h"
 
-using updraft::Version;
+#include "updraft/base/Text.h"
+#include "updraft/base/Version.h"
+
+#include <charconv>
+#include <map>
 
 namespace updraft::uds {
 
 namespace {
-bool isNameChar(QChar c) { return c.isLetterOrNumber() && c.unicode() < 128 ? true : c == u'_'; }
 
-std::optional<QChar> escapeChar(QChar c)
+bool isNameChar(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
+
+std::string upper(std::string_view s)
 {
-    switch (c.unicode()) {
-    case 'n': return QChar(u'\n');
-    case 'r': return QChar(u'\r');
-    case 't': return QChar(u'\t');
-    case '"': return QChar(u'"');
-    case '\'': return QChar(u'\'');
-    case '`': return QChar(u'`');
-    case '\\': return QChar(u'\\');
-    }
-    return std::nullopt;
+    std::string r(s);
+    for (char &c : r) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    return r;
+}
+
+std::optional<char> escapeChar(char c)
+{
+    static const std::map<char, char> table = {{'n', '\n'}, {'r', '\r'}, {'t', '\t'}, {'"', '"'}, {'\'', '\''}, {'`', '`'}, {'\\', '\\'}};
+    const auto it = table.find(c);
+    return it == table.end() ? std::nullopt : std::optional<char>(it->second);
+}
+
+// The bytes of the UTF-8 character starting at `i` (for error messages).
+std::string_view charAt(std::string_view s, size_t i)
+{
+    size_t n = 1;
+    while (i + n < s.size() && (static_cast<unsigned char>(s[i + n]) & 0xC0) == 0x80) ++n;
+    return s.substr(i, n);
+}
+
+using OnText = std::function<void(std::string_view)>;
+using OnVar = std::function<bool(const std::string &, std::string *)>;
+
+bool fail(std::string *error, std::string msg) { if (error) *error = std::move(msg); return false; }
+
+// `$(NAME)` at s[i] == '$': on success `*end` is the index of ')'.
+bool parenthesized(std::string_view s, size_t i, size_t *end, const OnVar &var, std::string *error)
+{
+    const size_t close = s.find(')', i + 2);
+    if (close == std::string_view::npos || close == i + 2) return fail(error, "unterminated or empty $(...) reference");
+    const std::string name = upper(s.substr(i + 2, close - i - 2));
+    for (char ch : name)
+        if (!isNameChar(ch)) return fail(error, "invalid variable name '" + name + "'");
+    *end = close;
+    return var(name, error);
 }
 
 // Walks the string; `onText` receives literal text, `var` receives variable names.
-template <typename OnText, typename OnVar>
-bool walk(const QString &s, OnText &&onText, OnVar &&var, QString *error)
+bool walk(std::string_view s, const OnText &onText, const OnVar &var, std::string *error)
 {
-    for (qsizetype i = 0; i < s.size(); ++i) {
-        const QChar c = s[i];
-        if (c != u'$') {
-            onText(c);
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] != '$') { onText(s.substr(i, 1)); continue; }
+        if (i + 1 >= s.size()) return fail(error, "stray '$' at end of string (use $$ for a literal $)");
+        const char n = s[i + 1];
+        if (n == '$') { onText("$"); ++i; continue; }
+        if (n == '\\') {
+            const auto e = i + 2 < s.size() ? escapeChar(s[i + 2]) : std::nullopt;
+            if (!e) return fail(error, "invalid escape '$\\" + std::string(i + 2 < s.size() ? charAt(s, i + 2) : std::string_view()) + "'");
+            onText(std::string_view(&*e, 1));
+            i += 2;
             continue;
         }
-        if (i + 1 >= s.size()) {
-            if (error) *error = QStringLiteral("stray '$' at end of string (use $$ for a literal $)");
-            return false;
-        }
-        const QChar n = s[i + 1];
-        if (n == u'$') {
-            onText(QChar(u'$'));
-            ++i;
-        } else if (n == u'\\') {
-            if (i + 2 >= s.size() || !escapeChar(s[i + 2])) {
-                if (error) *error = QStringLiteral("invalid escape '$\\%1'").arg(i + 2 < s.size() ? QString(s[i + 2]) : QString());
-                return false;
-            }
-            onText(*escapeChar(s[i + 2]));
-            i += 2;
-        } else if (n == u'(') {
-            const qsizetype end = s.indexOf(u')', i + 2);
-            if (end < 0 || end == i + 2) {
-                if (error) *error = QStringLiteral("unterminated or empty $(...) reference");
-                return false;
-            }
-            const QString name = s.mid(i + 2, end - i - 2).toUpper();
-            for (QChar ch : name)
-                if (!isNameChar(ch)) {
-                    if (error) *error = QStringLiteral("invalid variable name '%1'").arg(name);
-                    return false;
-                }
-            if (!var(name, error)) return false;
+        if (n == '(') {
+            size_t end = 0;
+            if (!parenthesized(s, i, &end, var, error)) return false;
             i = end;
-        } else if (isNameChar(n)) {
-            qsizetype j = i + 1;
-            while (j < s.size() && isNameChar(s[j])) ++j;
-            if (!var(s.mid(i + 1, j - i - 1).toUpper(), error)) return false;
-            i = j - 1;
-        } else {
-            if (error) *error = QStringLiteral("stray '$' (use $$ for a literal $)");
-            return false;
+            continue;
         }
+        if (!isNameChar(n)) return fail(error, "stray '$' (use $$ for a literal $)");
+        size_t j = i + 1;
+        while (j < s.size() && isNameChar(s[j])) ++j;
+        if (!var(upper(s.substr(i + 1, j - i - 1)), error)) return false;
+        i = j - 1;
     }
     return true;
 }
+
+std::optional<long long> integer(std::string_view s)
+{
+    const std::string t = base::Text::trimmed(s);
+    std::string_view v = t;
+    if (v.size() > 1 && v.front() == '+' && v[1] != '-') v.remove_prefix(1);   // "+12" but not "+-1"
+    long long n = 0;
+    const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
+    if (v.empty() || ec != std::errc() || end != v.data() + v.size()) return std::nullopt;
+    return n;
+}
+
+bool byOp(std::string_view op, int cmp, std::string_view prefix, bool *known)
+{
+    static const std::map<std::string_view, std::function<bool(int)>> ops = {
+        {"==", [](int c) { return c == 0; }}, {"!=", [](int c) { return c != 0; }}, {"<", [](int c) { return c < 0; }},
+        {"<=", [](int c) { return c <= 0; }}, {">", [](int c) { return c > 0; }}, {">=", [](int c) { return c >= 0; }},
+    };
+    *known = false;
+    if (op.substr(0, prefix.size()) != prefix) return false;
+    const auto it = ops.find(op.substr(prefix.size()));
+    if (it == ops.end()) return false;
+    *known = true;
+    return it->second(cmp);
+}
+
 } // namespace
 
-bool validateInterpolation(const QString &s, const std::function<bool(const QString &)> &onVar, QString *error)
+bool Strings::validateInterpolation(std::string_view s, const std::function<bool(const std::string &)> &onVar, std::string *error)
 {
-    return walk(
-        s, [](QChar) {},
-        [&](const QString &name, QString *err) {
-            if (onVar(name)) return true;
-            if (err) *err = QStringLiteral("undefined variable $%1").arg(name);
-            return false;
-        },
-        error);
+    return walk(s, [](std::string_view) {}, [&](const std::string &name, std::string *err) {
+        return onVar(name) || fail(err, "undefined variable $" + name);
+    }, error);
 }
 
-std::optional<QString> interpolate(const QString &s,
-                                   const std::function<std::optional<QString>(const QString &)> &lookup, QString *error)
+std::optional<std::string> Strings::interpolate(std::string_view s, const Lookup &lookup, std::string *error)
 {
-    QString out;
+    std::string out;
     out.reserve(s.size());
-    const bool ok = walk(
-        s, [&](QChar c) { out += c; },
-        [&](const QString &name, QString *err) {
-            const auto v = lookup(name);
-            if (!v) {
-                if (err) *err = QStringLiteral("undefined variable $%1").arg(name);
-                return false;
-            }
-            out += *v;
-            return true;
-        },
-        error);
-    if (!ok) return std::nullopt;
-    return out;
+    const bool ok = walk(s, [&](std::string_view t) { out += t; }, [&](const std::string &name, std::string *err) {
+        const auto v = lookup(name);
+        if (!v) return fail(err, "undefined variable $" + name);
+        out += *v;
+        return true;
+    }, error);
+    return ok ? std::optional<std::string>(std::move(out)) : std::nullopt;
 }
 
-bool hasVariables(const QString &s)
+bool Strings::hasVariables(std::string_view s)
 {
     bool found = false;
-    walk(
-        s, [](QChar) {}, [&](const QString &, QString *) { found = true; return true; }, nullptr);
+    walk(s, [](std::string_view) {}, [&](const std::string &, std::string *) { found = true; return true; }, nullptr);
     return found;
 }
 
-std::optional<QString> unescapeLiteral(const QString &s)
+std::optional<std::string> Strings::unescapeLiteral(std::string_view s)
 {
-    return interpolate(s, [](const QString &) { return std::nullopt; }, nullptr);
+    return interpolate(s, [](const std::string &) { return std::nullopt; }, nullptr);
 }
 
-QString normalizePath(const QString &p)
+std::string Strings::normalizePath(std::string_view p) { return base::Text::replaceAll(p, "\\", "/"); }
+
+bool Strings::compareValues(std::string_view op, std::string_view a, std::string_view b)
 {
-    QString out = p;
-    out.replace(u'\\', u'/');
-    return out;
+    const auto ia = integer(a), ib = integer(b);
+    const int c = ia && ib ? (*ia < *ib ? -1 : (*ia > *ib ? 1 : 0)) : a.compare(b);
+    bool known = false;
+    return byOp(op, c < 0 ? -1 : (c > 0 ? 1 : 0), "", &known);
 }
 
-bool compareValues(const QString &op, const QString &a, const QString &b)
+std::optional<bool> Strings::compareVersions(std::string_view op, std::string_view a, std::string_view b)
 {
-    bool oa = false, ob = false;
-    const qlonglong ia = a.trimmed().toLongLong(&oa);
-    const qlonglong ib = b.trimmed().toLongLong(&ob);
-    int cmp;
-    if (oa && ob)
-        cmp = ia < ib ? -1 : (ia > ib ? 1 : 0);
-    else {
-        const int c = a.compare(b, Qt::CaseSensitive);
-        cmp = c < 0 ? -1 : (c > 0 ? 1 : 0);
-    }
-    if (op == u"==") return cmp == 0;
-    if (op == u"!=") return cmp != 0;
-    if (op == u"<") return cmp < 0;
-    if (op == u"<=") return cmp <= 0;
-    if (op == u">") return cmp > 0;
-    if (op == u">=") return cmp >= 0;
-    return false;
-}
-
-std::optional<bool> compareVersions(const QString &op, const QString &a, const QString &b)
-{
-    const auto va = Version::parse(a);
-    const auto vb = Version::parse(b);
+    const auto va = base::Version::parse(std::string(a));
+    const auto vb = base::Version::parse(std::string(b));
     if (!va || !vb) return std::nullopt;
-    const int c = Version::compare(*va, *vb);
-    if (op == u"V==") return c == 0;
-    if (op == u"V!=") return c != 0;
-    if (op == u"V<") return c < 0;
-    if (op == u"V<=") return c <= 0;
-    if (op == u"V>") return c > 0;
-    if (op == u"V>=") return c >= 0;
-    return std::nullopt;
+    bool known = false;
+    const bool r = byOp(op, base::Version::compare(*va, *vb), "V", &known);
+    return known ? std::optional<bool>(r) : std::nullopt;
 }
 
 } // namespace updraft::uds

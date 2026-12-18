@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 #include "updraft/uds/Interpreter.h"
-#include "updraft/uds/Strings.h"
+#include "updraft/uds/QtStrings.h"
 
 #include <QJsonArray>
 #include <QJsonObject>

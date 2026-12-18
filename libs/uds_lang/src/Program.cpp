@@ -1,6 +1,6 @@
 #include <algorithm>
 #include "updraft/uds/Program.h"
-#include "updraft/uds/Strings.h"
+#include "updraft/uds/QtStrings.h"
 
 namespace updraft::uds {
 
