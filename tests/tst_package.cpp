@@ -33,8 +33,8 @@ QByteArray goodJson(int fv = 1)
 TarEntry file(const QString &path, const QByteArray &data, int mode = 0644)
 {
     TarEntry e;
-    e.path = path;
-    e.data = data;
+    e.path = path.toStdString();
+    e.data = data.toStdString();
     e.mode = mode;
     if (data.isEmpty()) e.size = -1;
     return e;
@@ -42,9 +42,9 @@ TarEntry file(const QString &path, const QByteArray &data, int mode = 0644)
 TarEntry special(const QString &path, char type, const QString &link = {})
 {
     TarEntry e;
-    e.path = path;
+    e.path = path.toStdString();
     e.type = type;
-    e.linkName = link;
+    e.linkName = link.toStdString();
     return e;
 }
 
@@ -53,9 +53,9 @@ QByteArray tarBytes(const QList<TarEntry> &entries, bool endMarker = true)
 {
     QByteArray out;
     TarWriter w([&](const char *d, qint64 n) { out.append(d, n); return true; });
-    QString err;
+    std::string err;
     for (const TarEntry &e : entries) {
-        if (!w.addEntry(e, &err)) qFatal("tar build: %s", qPrintable(err));
+        if (!w.addEntry(e, &err)) qFatal("tar build: %s", err.c_str());
     }
     if (endMarker) w.finish();
     return out;

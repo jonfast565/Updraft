@@ -130,18 +130,19 @@ static bool tarOf(const QList<FileEntry> &files, const QString &prefix, QByteArr
     QByteArray buf;
     pkg::TarWriter w([&](const char *d, qint64 n) { buf.append(d, int(n)); return true; });
     pkg::TarEntry root;
-    root.path = QStringLiteral(".");
+    root.path = ".";
     root.type = '5';
     root.mode = 0755;
-    if (!w.addEntry(root, error)) return false;
+    std::string err;
+    if (!w.addEntry(root, &err)) { *error = QString::fromStdString(err); return false; }
     for (const FileEntry &f : files) {
         pkg::TarEntry e;
-        e.path = prefix + f.path;
+        e.path = (prefix + f.path).toStdString();
         e.type = f.dir ? '5' : '0';
         e.mode = f.mode;
-        e.data = f.data;
+        e.data = f.data.toStdString();
         if (!f.dir && f.data.isEmpty()) e.size = -1;
-        if (!w.addEntry(e, error)) return false;
+        if (!w.addEntry(e, &err)) { *error = QString::fromStdString(err); return false; }
     }
     if (!w.finish()) { *error = QStringLiteral("write failed"); return false; }
     *tar = buf;

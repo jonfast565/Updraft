@@ -78,41 +78,42 @@ Result<bool> buildPackage(const QString &outPath, const PackageInfo &info, const
     bool sinkOk = true;
     const auto sink = [&](std::string_view b) { sinkOk = out.write(b.data(), qint64(b.size())) == qint64(b.size()); return sinkOk; };
     TarWriter tar([&](const char *d, qint64 n) { return z.write(std::string_view(d, size_t(n)), sink); });
-    QString err;
+    std::string err;
+    const auto errText = [&](const char *fallback) { return err.empty() ? QString::fromUtf8(fallback) : QString::fromStdString(err); };
 
     auto addBlob = [&](const QString &name, const QByteArray &data) {
         TarEntry e;
-        e.path = name;
-        e.data = data;
+        e.path = name.toStdString();
+        e.data = data.toStdString();
         e.mode = 0644;
         if (data.isEmpty()) { e.size = -1; }
         return tar.addEntry(e, &err);
     };
     if (!addBlob(QStringLiteral("package.json"), packageJson(info)) || !addBlob(QStringLiteral("install.udsc"), installScript)
         || (!uninstallScript.isEmpty() && !addBlob(QStringLiteral("uninstall.udsc"), uninstallScript)))
-        return Error(Error::Kind::Io, err.isEmpty() ? QStringLiteral("cannot write package") : err);
+        return Error(Error::Kind::Io, errText("cannot write package"));
 
     if (!items.isEmpty()) {
         TarEntry d;
-        d.path = QStringLiteral("payload");
+        d.path = "payload";
         d.type = '5';
         d.mode = 0755;
-        if (!tar.addEntry(d, &err)) return Error(Error::Kind::Io, err);
+        if (!tar.addEntry(d, &err)) return Error(Error::Kind::Io, errText("write failed"));
     }
     QByteArray buf(256 * 1024, Qt::Uninitialized);
     for (const Item &it : items) {
         const QString name = QStringLiteral("payload/") + it.rel;
         if (it.dir) {
             TarEntry d;
-            d.path = name;
+            d.path = name.toStdString();
             d.type = '5';
             d.mode = 0755;
-            if (!tar.addEntry(d, &err)) return Error(Error::Kind::Io, err);
+            if (!tar.addEntry(d, &err)) return Error(Error::Kind::Io, errText("write failed"));
             continue;
         }
         QFile f(it.abs);
         if (!f.open(QIODevice::ReadOnly)) return Error(Error::Kind::Io, QStringLiteral("cannot read %1: %2").arg(it.abs, f.errorString()));
-        if (!tar.beginFile(name, it.size, it.mode, &err)) return Error(Error::Kind::Io, err);
+        if (!tar.beginFile(name.toStdString(), it.size, it.mode, &err)) return Error(Error::Kind::Io, errText("write failed"));
         qint64 left = it.size;
         while (left > 0) {
             const qint64 n = f.read(buf.data(), std::min<qint64>(buf.size(), left));
@@ -160,7 +161,8 @@ Result<PackageContents> scan(const QString &path, const QString &dest, const Pac
     auto fail = [&](const QString &m) { failure = m; return false; };
 
     TarReader::Handler h;
-    h.onEntry = [&](const TarEntry &e) {
+    h.onEntry = [&](const TarEntry &te) {
+        struct { QString path; char type; std::int64_t size; int mode; } e{QString::fromStdString(te.path), te.type, te.size, te.mode};
         if (++entryCount > lim.maxEntries) return fail(QStringLiteral("package has too many entries"));
         if (const QString why = validateEntryPath(e.path); !why.isEmpty()) return fail(QStringLiteral("unsafe path '%1' in package: %2").arg(e.path, why));
         const QString key = e.path.toLower();
@@ -256,7 +258,7 @@ Result<PackageContents> scan(const QString &path, const QString &dest, const Pac
             produced += m;
             if (produced > hardCap) { failure = QStringLiteral("package expands beyond the allowed size (decompression bomb?)"); return false; }
             const auto te = tar.feed(d, m);
-            if (te) { if (failure.isEmpty()) failure = te->message; return false; }
+            if (te) { if (failure.isEmpty()) failure = QString::fromStdString(te->message); return false; }
             return true;
         });
         if (zerr) err = Error(*zerr);
@@ -266,7 +268,7 @@ Result<PackageContents> scan(const QString &path, const QString &dest, const Pac
     if (!failure.isEmpty()) return parseErr(failure);
     if (err) return *err;
     if (z.midFrame() || !z.finished()) return parseErr(QStringLiteral("package is truncated"));
-    if (const auto te = tar.finish()) return *te;
+    if (const auto te = tar.finish()) return Error(*te);
     if (first) return parseErr(QStringLiteral("package is empty"));
     if (!haveInstall) return parseErr(QStringLiteral("package has no install.udsc"));
     res.listing.hasUninstallScript = haveUninstall;
