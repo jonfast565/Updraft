@@ -1,6 +1,6 @@
 # Lint: the core/backend libraries are migrating to standard C++20 (no Qt). Libraries in QT_FREE must not mention Qt at
 # all; for the others, the number of source files that still do may only go down (lower the budget when a slice lands).
-set(QT_FREE base db db_postgres fleet model notify package)
+set(QT_FREE base db db_postgres fleet io model notify package)
 set(BUDGET
   core 17 state 3 agent 19 uds_lang 12 uds_runtime 33 uds_persist 3 github 8 transfer 3 setup 9 swap 3 ipc 3 httpserver 3 client 3 fleet_client 3 publish 9)
 
