@@ -2,7 +2,27 @@
 
 #include <QTest>
 
+#include <algorithm>
+#include <cmath>
+
 using namespace updraft;
+
+namespace old {
+QString formatDuration(double seconds)
+{
+    if (!std::isfinite(seconds) || seconds < 0) return QStringLiteral("--:--");
+    const qint64 s = qint64(std::llround(seconds));
+    if (s < 3600) return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
+    return QStringLiteral("%1:%2:%3").arg(s / 3600).arg((s % 3600) / 60, 2, 10, QLatin1Char('0')).arg(s % 60, 2, 10, QLatin1Char('0'));
+}
+QString textProgressBar(double f, int width)
+{
+    f = std::isfinite(f) ? std::clamp(f, 0.0, 1.0) : 0.0;
+    width = std::max(1, width);
+    const int filled = int(std::floor(f * width));
+    return QStringLiteral("[%1%2] %3%").arg(QString(filled, u'#'), QString(width - filled, u'.')).arg(int(std::floor(f * 100)), 3);
+}
+} // namespace old
 
 class TstProgress : public QObject {
     Q_OBJECT
@@ -10,6 +30,30 @@ class TstProgress : public QObject {
     ProgressClock::Now clock() { return [this] { return now; }; }
 
 private slots:
+    // The std formatting replaced QString::arg; the old code is kept above as the reference.
+    void formattingMatchesTheQtCode()
+    {
+        const double secs[] = {-1, 0, 0.4, 0.5, 1.5, 59.5, 60, 61, 599.6, 3599.4, 3599.5, 3600, 3661, 86399, 360000, qQNaN(), qInf()};
+        for (double v : secs) QCOMPARE(formatDuration(v), old::formatDuration(v));
+        const double fr[] = {-0.5, 0, 0.001, 0.05, 0.099, 0.1, 0.333, 0.5, 0.999, 1, 2, qQNaN()};
+        for (double f : fr) for (int w : {-3, 0, 1, 7, 20, 24, 30}) QCOMPARE(textProgressBar(f, w), old::textProgressBar(f, w));
+    }
+
+    // Eliding counts UTF-16 units, as QString did: a stage in Greek or with an emoji is cut at the same place.
+    void elidesNonAsciiStagesByUtf16Units()
+    {
+        qputenv("COLUMNS", "60");
+        now = 0;
+        ConsoleProgress p(ConsoleProgress::Mode::Off, clock());
+        const QString stage = QString::fromUtf8("Εγκατάσταση 😀 πακέτου με πολύ μακρύ όνομα που δεν χωράει");
+        p.update(0.5, stage);
+        const QString t = p.lastText();
+        QCOMPARE(t.size(), 59);
+        QVERIFY(t.endsWith(QChar(u'…')));
+        QVERIFY(t.contains(QString::fromUtf8("Εγκατάσταση")));
+        qunsetenv("COLUMNS");
+    }
+
     void neverGoesBackwards()
     {
         now = 0;
