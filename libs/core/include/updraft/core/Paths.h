@@ -1,19 +1,19 @@
 #pragma once
-#include "updraft/core/Export.h"
+// QString spellings of base::AppPaths for code that still speaks Qt.
+#include "updraft/base/AppPaths.h"
+
 #include <QString>
 
 namespace updraft {
 
-// System scope: daemon running as root/SYSTEM managing machine-wide installs.
-// User scope: per-user daemon or tray app with an embedded agent.
-enum class Scope { System, User };
+using Scope = base::AppPaths::Scope;
 
 namespace paths {
-UPDRAFT_CORE_EXPORT QString stateDir(Scope scope);   // SQLite db, journal backups
-UPDRAFT_CORE_EXPORT QString cacheDir(Scope scope);   // downloaded packages
-UPDRAFT_CORE_EXPORT QString logDir(Scope scope);
-UPDRAFT_CORE_EXPORT QString databaseFile(Scope scope);
-UPDRAFT_CORE_EXPORT QString ipcSocketName(Scope scope); // QLocalServer name / path
+inline QString stateDir(Scope s) { return QString::fromStdString(base::AppPaths::stateDir(s)); }
+inline QString cacheDir(Scope s) { return QString::fromStdString(base::AppPaths::cacheDir(s)); }
+inline QString logDir(Scope s) { return QString::fromStdString(base::AppPaths::logDir(s)); }
+inline QString databaseFile(Scope s) { return QString::fromStdString(base::AppPaths::databaseFile(s)); }
+inline QString ipcSocketName(Scope s) { return QString::fromStdString(base::AppPaths::ipcSocketName(s)); }
 } // namespace paths
 
 } // namespace updraft

@@ -1,9 +1,12 @@
-#include "updraft/core/Paths.h"
+// base::AppPaths against the QStandardPaths-based code it replaced (kept below as the reference), on this platform.
+#include "updraft/base/AppPaths.h"
 
 #include <QDir>
 #include <QStandardPaths>
+#include <QtTest>
 
-namespace updraft::paths {
+namespace old {
+using Scope = updraft::base::AppPaths::Scope;
 
 namespace {
 QString appName() { return QStringLiteral("Updraft"); }
@@ -75,4 +78,40 @@ QString ipcSocketName(Scope scope)
 #endif
 }
 
-} // namespace updraft::paths
+} // namespace old
+
+
+using updraft::base::AppPaths;
+
+class TstAppPaths : public QObject {
+    Q_OBJECT
+private slots:
+    void matchesTheQtPathsOnThisPlatform()
+    {
+        check();
+    }
+
+    // macOS search paths ignore $HOME (a daemon started with another HOME still finds its files).
+    void matchesWithAnotherHome()
+    {
+        const QByteArray saved = qgetenv("HOME");
+        qputenv("HOME", "/nonexistent-home");
+        check();
+        qputenv("HOME", saved);
+    }
+
+private:
+    void check()
+    {
+        for (const auto s : {AppPaths::Scope::System, AppPaths::Scope::User}) {
+            QCOMPARE(QString::fromStdString(AppPaths::stateDir(s)), old::stateDir(s));
+            QCOMPARE(QString::fromStdString(AppPaths::cacheDir(s)), old::cacheDir(s));
+            QCOMPARE(QString::fromStdString(AppPaths::logDir(s)), old::logDir(s));
+            QCOMPARE(QString::fromStdString(AppPaths::databaseFile(s)), old::databaseFile(s));
+            QCOMPARE(QString::fromStdString(AppPaths::ipcSocketName(s)), old::ipcSocketName(s));
+        }
+    }
+};
+
+QTEST_APPLESS_MAIN(TstAppPaths)
+#include "tst_apppaths.moc"

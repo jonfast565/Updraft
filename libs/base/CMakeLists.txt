@@ -8,4 +8,5 @@ updraft_add_library(base STATIC_TWIN
           src/Url.cpp include/updraft/base/Url.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
           src/TrustedPath.cpp include/updraft/base/TrustedPath.h
+          src/AppPaths.cpp include/updraft/base/AppPaths.h
   PRIVATE_LIBS Updraft::sodium $<$<PLATFORM_ID:Windows>:advapi32>)
