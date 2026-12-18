@@ -125,6 +125,9 @@ private:
     void phasePreflight(Job &j);
     void downloadFull(Job &j);
     void finishDelta(Job &j);
+    void onRelease(Job &j, Result<Release> rel);
+    void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
+    QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
     // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
     struct InstallWork {

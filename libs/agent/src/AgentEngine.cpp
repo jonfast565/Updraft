@@ -884,64 +884,74 @@ void AgentEngine::progress(Job &j, const QString &phase, double f, const QString
 void AgentEngine::phaseResolve(Job &j)
 {
     const ProductConfig *pc = productConfig(j.spec.product);
-    const int id = j.id;
     progress(j, QStringLiteral("resolve"), 0, QStringLiteral("Looking up release %1").arg(j.spec.version));
-    m_source->releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version, [this, id, pc](Result<Release> rel) {
+    m_source->releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version, [this, id = j.id](Result<Release> rel) {
+        if (m_job && m_job->id == id) onRelease(*m_job, std::move(rel));
+    });
+}
+
+// The release is found: fetch its manifest and the manifest's signature.
+void AgentEngine::onRelease(Job &j, Result<Release> rel)
+{
+    if (!rel.ok()) { failJob(QStringLiteral("resolve"), rel.error().message); return; }
+    j.release = *rel;
+    const ReleaseAsset *ma = j.release.asset(QStringLiteral("manifest.json"));
+    const ReleaseAsset *sa = j.release.asset(QStringLiteral("manifest.json.sig"));
+    if (!ma || !sa) { failJob(QStringLiteral("resolve"), QStringLiteral("release has no signed manifest")); return; }
+    m_source->fetchAsset(*ma, [this, id = j.id, sa](Result<QByteArray> mb) {
         if (!m_job || m_job->id != id) return;
-        Job &j = *m_job;
-        if (!rel.ok()) { failJob(QStringLiteral("resolve"), rel.error().message); return; }
-        j.release = *rel;
-        const ReleaseAsset *ma = j.release.asset(QStringLiteral("manifest.json"));
-        const ReleaseAsset *sa = j.release.asset(QStringLiteral("manifest.json.sig"));
-        if (!ma || !sa) { failJob(QStringLiteral("resolve"), QStringLiteral("release has no signed manifest")); return; }
-        m_source->fetchAsset(*ma, [this, id, sa](Result<QByteArray> mb) {
+        if (!mb.ok()) { failJob(QStringLiteral("resolve"), mb.error().message); return; }
+        m_source->fetchAsset(*sa, [this, id, manifestBytes = *mb](Result<QByteArray> sb) {
             if (!m_job || m_job->id != id) return;
-            if (!mb.ok()) { failJob(QStringLiteral("resolve"), mb.error().message); return; }
-            const QByteArray manifestBytes = *mb;
-            m_source->fetchAsset(*sa, [this, id, manifestBytes](Result<QByteArray> sb) {
-                if (!m_job || m_job->id != id) return;
-                Job &j = *m_job;
-                if (!sb.ok()) { failJob(QStringLiteral("resolve"), sb.error().message); return; }
-                const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(manifestBytes), QtBytes::view(*sb), QtBytes::view(m_config.publicKey)));
-                if (!bad.isEmpty()) { failJob(QStringLiteral("verify"), QStringLiteral("manifest signature: %1").arg(bad)); return; }
-                std::string perr;
-                const auto m = Manifest::fromJson(QtBytes::view(manifestBytes), &perr);
-                if (!m) { failJob(QStringLiteral("verify"), QStringLiteral("manifest invalid: %1").arg(q(perr))); return; }
-                // The tag chooses the release, the signed manifest decides what it is: they must agree.
-                if (q(m->product) != j.spec.product || Version(m->version) != j.target) {
-                    failJob(QStringLiteral("verify"), QStringLiteral("manifest describes %1 %2, expected %3 %4").arg(q(m->product), q(m->version.toString()), j.spec.product, j.spec.version));
-                    return;
-                }
-                if (m->minAgent && Version(*m->minAgent) > kAgentVersion) { failJob(QStringLiteral("verify"), QStringLiteral("requires agent %1 or newer").arg(q(m->minAgent->toString()))); return; }
-                const Artifact *art = m->artifactFor(m_config.platform.toStdString());
-                if (!art) { failJob(QStringLiteral("verify"), QStringLiteral("no artifact for %1").arg(m_config.platform)); return; }
-                if (!j.from.isEmpty()) {
-                    const auto cur = Version::parse(j.from);
-                    if (cur && *cur < j.target && !m->upgradeFrom.contains(cur->std())) { failJob(QStringLiteral("verify"), QStringLiteral("%1 cannot be installed over %2 (upgrade_from %3)").arg(j.spec.version, j.from, q(m->upgradeFrom.toString()))); return; }
-                    // A manual downgrade needs the target release's consent. Downgrades the signed policy decided
-                    // (recall -> previous, pins) and the automatic rollback after a failed health check do not.
-                    // One exception: undoing a recent update, i.e. going back to the version installed just before
-                    // (see undoRefusal for the exact conditions).
-                    if (cur && j.target < *cur && !m->downgradeAllowed && !j.spec.automatic) {
-                        const QString notUndo = undoRefusal(j.spec.product, j.from, j.target);
-                        if (!notUndo.isEmpty()) {
-                            failJob(QStringLiteral("verify"), QStringLiteral("%1 does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo of a recent update: %2. To go back to it anyway, pin it in the policy (updraftctl policy pin)").arg(j.spec.version, notUndo));
-                            return;
-                        }
-                        log(QStringLiteral("info"), j.spec.product, QStringLiteral("going back from %1 to %2: allowed as an undo of a recent update").arg(j.from, j.spec.version));
-                    }
-                }
-                if (art->external()) {
-                    const QString refusal = externalRefusal(*art, j.spec.product);
-                    if (!refusal.isEmpty()) { failJob(QStringLiteral("verify"), refusal); return; }
-                }
-                if (art->url.empty() && !j.release.asset(q(art->asset))) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
-                j.manifest = *m;
-                j.artifact = *art;
-                phaseDownload(j);
-            });
+            if (!sb.ok()) { failJob(QStringLiteral("resolve"), sb.error().message); return; }
+            acceptManifest(*m_job, manifestBytes, *sb);
         });
     });
+}
+
+// The signature is checked over the raw bytes before the manifest is parsed; then the manifest must describe this job.
+void AgentEngine::acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig)
+{
+    const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig), QtBytes::view(m_config.publicKey)));
+    if (!bad.isEmpty()) { failJob(QStringLiteral("verify"), QStringLiteral("manifest signature: %1").arg(bad)); return; }
+    std::string perr;
+    const auto m = Manifest::fromJson(QtBytes::view(bytes), &perr);
+    if (!m) { failJob(QStringLiteral("verify"), QStringLiteral("manifest invalid: %1").arg(q(perr))); return; }
+    // The tag chooses the release, the signed manifest decides what it is: they must agree.
+    if (q(m->product) != j.spec.product || Version(m->version) != j.target) {
+        failJob(QStringLiteral("verify"), QStringLiteral("manifest describes %1 %2, expected %3 %4").arg(q(m->product), q(m->version.toString()), j.spec.product, j.spec.version));
+        return;
+    }
+    if (m->minAgent && Version(*m->minAgent) > kAgentVersion) { failJob(QStringLiteral("verify"), QStringLiteral("requires agent %1 or newer").arg(q(m->minAgent->toString()))); return; }
+    const Artifact *art = m->artifactFor(m_config.platform.toStdString());
+    if (!art) { failJob(QStringLiteral("verify"), QStringLiteral("no artifact for %1").arg(m_config.platform)); return; }
+    if (const QString why = versionRefusal(j, *m); !why.isEmpty()) { failJob(QStringLiteral("verify"), why); return; }
+    if (art->external()) {
+        if (const QString refusal = externalRefusal(*art, j.spec.product); !refusal.isEmpty()) { failJob(QStringLiteral("verify"), refusal); return; }
+    }
+    if (art->url.empty() && !j.release.asset(q(art->asset))) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
+    j.manifest = *m;
+    j.artifact = *art;
+    phaseDownload(j);
+}
+
+// Whether the release may replace the installed version: "" = yes.
+QString AgentEngine::versionRefusal(const Job &j, const Manifest &m)
+{
+    if (j.from.isEmpty()) return {};
+    const auto cur = Version::parse(j.from);
+    if (!cur) return {};
+    if (*cur < j.target && !m.upgradeFrom.contains(cur->std()))
+        return QStringLiteral("%1 cannot be installed over %2 (upgrade_from %3)").arg(j.spec.version, j.from, q(m.upgradeFrom.toString()));
+    // A manual downgrade needs the target release's consent. Downgrades the signed policy decided (recall -> previous,
+    // pins) and the automatic rollback after a failed health check do not. One exception: undoing a recent update,
+    // i.e. going back to the version installed just before (see undoRefusal for the exact conditions).
+    if (!(j.target < *cur) || m.downgradeAllowed || j.spec.automatic) return {};
+    const QString notUndo = undoRefusal(j.spec.product, j.from, j.target);
+    if (!notUndo.isEmpty())
+        return QStringLiteral("%1 does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo of a recent update: %2. To go back to it anyway, pin it in the policy (updraftctl policy pin)").arg(j.spec.version, notUndo);
+    log(QStringLiteral("info"), j.spec.product, QStringLiteral("going back from %1 to %2: allowed as an undo of a recent update").arg(j.from, j.spec.version));
+    return {};
 }
 
 void AgentEngine::phaseDownload(Job &j)
