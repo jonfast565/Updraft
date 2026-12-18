@@ -51,13 +51,13 @@ public:
     QJsonObject summary(const QString &product, const QString &channel, int staleDays) const;
 
 private:
-    void handle(QTcpSocket *s, const updraft::http::Request &r);
+    void handle(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
     int store(const QJsonArray &reports);
     bool storeOne(const QJsonObject &o, const QString &now);
     bool storeEntry(const QJsonObject &o, const QString &now, const QRegularExpression &hex);
     bool storeState(const QJsonObject &state, const QString &now);
-    bool handleAdmin(QTcpSocket *s, const updraft::http::Request &r);
-    bool handleCommands(QTcpSocket *s, const updraft::http::Request &r);
+    bool handleAdmin(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
+    bool handleCommands(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
 
     Options m_opt;
     std::unique_ptr<updraft::db::Database> m_db;

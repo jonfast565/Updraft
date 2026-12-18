@@ -25,7 +25,6 @@
 #include <memory>
 
 class QTcpServer;
-class QTcpSocket;
 
 struct Activation {
     QString machine, product, version, platform;
@@ -63,12 +62,12 @@ public:
 private:
     enum class Fault { None, Reject, Delay, Drop, Http500, Garbage, BadSignature };
 
-    void handle(QTcpSocket *s, const HttpRequest &r);
-    void activate(QTcpSocket *s, const HttpRequest &r, bool applyFault = true);
-    void deactivate(QTcpSocket *s, const HttpRequest &r);
-    void admin(QTcpSocket *s, const HttpRequest &r);
-    void reply(QTcpSocket *s, int status, const QJsonObject &body, bool sign = false);
-    void replyRaw(QTcpSocket *s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers = {});
+    void handle(const updraft::http::ResponderPtr &s, const HttpRequest &r);
+    void activate(const updraft::http::ResponderPtr &s, const HttpRequest &r, bool applyFault = true);
+    void deactivate(const updraft::http::ResponderPtr &s, const HttpRequest &r);
+    void admin(const updraft::http::ResponderPtr &s, const HttpRequest &r);
+    void reply(const updraft::http::ResponderPtr &s, int status, const QJsonObject &body, bool sign = false);
+    void replyRaw(const updraft::http::ResponderPtr &s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers = {});
     bool load(QString *err);
     void save();
     QJsonObject keyJson(const LicenseKey &k) const;

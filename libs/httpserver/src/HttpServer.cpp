@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslKey>
@@ -11,6 +12,42 @@
 #include <QUrl>
 
 namespace updraft::http {
+
+struct Responder::Impl {
+    QPointer<QTcpSocket> socket;
+    bool answered = false;
+};
+
+Responder::Responder(QTcpSocket *socket) : m(std::make_unique<Impl>()) { m->socket = socket; }
+Responder::~Responder() = default;
+
+bool Responder::connected() const
+{
+    return !m->answered && m->socket && m->socket->state() == QAbstractSocket::ConnectedState;
+}
+
+void Responder::send(int status, const QByteArray &body, const Headers &headers)
+{
+    if (!connected()) return;
+    m->answered = true;
+    QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + ' ' + reasonPhrase(status) + "\r\n";
+    for (const auto &[k, v] : headers) out += k + ": " + v + "\r\n";
+    out += "Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+    m->socket->write(out);
+    m->socket->disconnectFromHost();
+}
+
+void Responder::sendJson(int status, const QJsonObject &body, Headers headers)
+{
+    headers.prepend({"Content-Type", "application/json"});
+    send(status, QJsonDocument(body).toJson(QJsonDocument::Compact), headers);
+}
+
+void Responder::abort()
+{
+    m->answered = true;
+    if (m->socket) m->socket->abort();
+}
 
 HttpServer::HttpServer(Options o, Handler h, QObject *parent) : QObject(parent), m_opt(std::move(o)), m_handler(std::move(h)) {}
 HttpServer::~HttpServer() = default;
@@ -47,17 +84,18 @@ void HttpServer::onConnection()
     while (QTcpSocket *s = m_server->nextPendingConnection()) {
         auto buf = std::make_shared<QByteArray>();
         auto done = std::make_shared<bool>(false);
+        auto responder = std::make_shared<Responder>(s);
         connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
-        connect(s, &QTcpSocket::readyRead, this, [this, s, buf, done] {
+        connect(s, &QTcpSocket::readyRead, this, [this, s, buf, done, responder] {
             if (*done) { s->readAll(); return; }
             buf->append(s->readAll());
-            if (buf->size() > m_opt.maxRequest) { *done = true; sendJson(s, 413, {{"ok", false}, {"message", "request too large"}}); return; }
+            if (buf->size() > m_opt.maxRequest) { *done = true; responder->sendJson(413, {{"ok", false}, {"message", "request too large"}}); return; }
             const qsizetype end = buf->indexOf("\r\n\r\n");
             if (end < 0) return;
             Request r;
             const QList<QByteArray> lines = buf->left(end).split('\n');
             const QList<QByteArray> first = lines.value(0).trimmed().split(' ');
-            if (first.size() < 2) { *done = true; sendJson(s, 400, {{"ok", false}, {"message", "bad request"}}); return; }
+            if (first.size() < 2) { *done = true; responder->sendJson(400, {{"ok", false}, {"message", "bad request"}}); return; }
             r.method = first[0];
             const QByteArray target = first[1];
             const qsizetype q = target.indexOf('?');
@@ -69,12 +107,12 @@ void HttpServer::onConnection()
             }
             bool okLen = true;
             const qsizetype length = r.headers.value("content-length", "0").toLongLong(&okLen);
-            if (!okLen || length < 0 || length > m_opt.maxRequest) { *done = true; sendJson(s, 413, {{"ok", false}, {"message", "request too large"}}); return; }
+            if (!okLen || length < 0 || length > m_opt.maxRequest) { *done = true; responder->sendJson(413, {{"ok", false}, {"message", "request too large"}}); return; }
             if (buf->size() < end + 4 + length) return;   // wait for the rest of the body
             r.body = buf->mid(end + 4, length);
             buf->clear();
             *done = true;
-            m_handler(s, r);
+            m_handler(responder, r);
         });
     }
 }
@@ -93,21 +131,6 @@ QByteArray reasonPhrase(int status)
     case 429: return "Too Many Requests";
     default: return status >= 500 ? QByteArray("Internal Server Error") : QByteArray("Error");
     }
-}
-
-void send(QTcpSocket *s, int status, const QByteArray &body, const Headers &headers)
-{
-    QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + ' ' + reasonPhrase(status) + "\r\n";
-    for (const auto &[k, v] : headers) out += k + ": " + v + "\r\n";
-    out += "Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
-    s->write(out);
-    s->disconnectFromHost();
-}
-
-void sendJson(QTcpSocket *s, int status, const QJsonObject &body, Headers headers)
-{
-    headers.prepend({"Content-Type", "application/json"});
-    send(s, status, QJsonDocument(body).toJson(QJsonDocument::Compact), headers);
 }
 
 std::optional<QJsonObject> parseObject(const QByteArray &body)

@@ -7,7 +7,6 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QSaveFile>
-#include <QTcpSocket>
 #include <QTimer>
 #include <QUrl>
 
@@ -35,11 +34,11 @@ bool ActivationServer::start(QString *err)
     ho.port = m_opt.port;
     ho.tlsCert = m_opt.tlsCert;
     ho.tlsKey = m_opt.tlsKey;
-    m_server = std::make_unique<updraft::http::HttpServer>(ho, [this](QTcpSocket *s, const HttpRequest &r) { handle(s, r); });
+    m_server = std::make_unique<updraft::http::HttpServer>(ho, [this](const updraft::http::ResponderPtr &s, const HttpRequest &r) { handle(s, r); });
     return m_server->start(err);
 }
 
-void ActivationServer::handle(QTcpSocket *s, const HttpRequest &r)
+void ActivationServer::handle(const updraft::http::ResponderPtr &s, const HttpRequest &r)
 {
     if (r.path == "/v1/activate") {
         if (r.method != "POST") { reply(s, 405, {{"ok", false}, {"message", "use POST"}}); return; }
@@ -58,7 +57,7 @@ void ActivationServer::handle(QTcpSocket *s, const HttpRequest &r)
 
 // ---------- the installers' endpoint ----------
 
-void ActivationServer::activate(QTcpSocket *s, const HttpRequest &r, bool applyFault)
+void ActivationServer::activate(const updraft::http::ResponderPtr &s, const HttpRequest &r, bool applyFault)
 {
     Fault fault = applyFault ? m_fault : Fault::None;
     if (applyFault && m_faultCount > 0 && --m_faultCount == 0) m_fault = Fault::None;
@@ -68,9 +67,8 @@ void ActivationServer::activate(QTcpSocket *s, const HttpRequest &r, bool applyF
     case Fault::Garbage: replyRaw(s, 200, "{\"ok\": tru", {{"Content-Type", "application/json"}}); return;
     case Fault::Delay: {
         // answer normally, but late (after the client's timeout, in the tests); the client may have gone by then
-        QPointer<QTcpSocket> p(s);
-        QTimer::singleShot(m_faultMs, this, [this, p, r] {
-            if (p && p->state() == QAbstractSocket::ConnectedState) activate(p, r, false);
+        QTimer::singleShot(m_faultMs, this, [this, s, r] {
+            if (s->connected()) activate(s, r, false);
         });
         return;
     }
@@ -122,7 +120,7 @@ void ActivationServer::activate(QTcpSocket *s, const HttpRequest &r, bool applyF
 
 // Frees the seat a computer holds. The key is identified by its SHA-256 (installers never keep the key itself).
 // Idempotent: a computer that holds no seat gets "ok" too.
-void ActivationServer::deactivate(QTcpSocket *s, const HttpRequest &r)
+void ActivationServer::deactivate(const updraft::http::ResponderPtr &s, const HttpRequest &r)
 {
     if (m_fault == Fault::Drop) { s->abort(); return; }
     if (m_fault == Fault::Http500) { replyRaw(s, 500, "internal error"); return; }
@@ -154,7 +152,7 @@ QJsonObject ActivationServer::keyJson(const LicenseKey &k) const
             {"values", k.values}, {"activations", acts}};
 }
 
-void ActivationServer::admin(QTcpSocket *s, const HttpRequest &r)
+void ActivationServer::admin(const updraft::http::ResponderPtr &s, const HttpRequest &r)
 {
     if (!updraft::http::bearerMatches(r, m_opt.adminToken)) {
         reply(s, 401, {{"ok", false}, {"message", "admin token required"}});
@@ -245,7 +243,7 @@ void ActivationServer::admin(QTcpSocket *s, const HttpRequest &r)
 
 // ---------- HTTP ----------
 
-void ActivationServer::reply(QTcpSocket *s, int status, const QJsonObject &body, bool sign)
+void ActivationServer::reply(const updraft::http::ResponderPtr &s, int status, const QJsonObject &body, bool sign)
 {
     const QByteArray raw = QJsonDocument(body).toJson(QJsonDocument::Compact);
     QList<QPair<QByteArray, QByteArray>> headers{{"Content-Type", "application/json"}};
@@ -255,9 +253,9 @@ void ActivationServer::reply(QTcpSocket *s, int status, const QJsonObject &body,
     replyRaw(s, status, raw, headers);
 }
 
-void ActivationServer::replyRaw(QTcpSocket *s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers)
+void ActivationServer::replyRaw(const updraft::http::ResponderPtr &s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers)
 {
-    updraft::http::send(s, status, body, headers);
+    s->send(status, body, headers);
 }
 
 // ---------- state ----------
