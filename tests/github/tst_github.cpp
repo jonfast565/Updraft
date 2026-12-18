@@ -2,6 +2,8 @@
 #include "../support/FakeGitHub.h"
 #include "../support/TestUtil.h"
 
+#include "updraft/core/Redirect.h"
+
 #include <QtTest>
 
 using namespace updraft;
@@ -117,6 +119,38 @@ private slots:
         QCOMPARE(dl.size(), 1);
         QCOMPARE(api[0].headers.value("authorization"), QByteArray("Bearer secret-token"));
         QVERIFY2(!dl[0].headers.contains("authorization"), "token leaked to storage host");
+    }
+
+    // httpGet's redirect policy: https -> http is refused, a loop stops after 5 hops, and the size cap also holds
+    // when the server sends no Content-Length.
+    void redirectPolicyAndUnframedSizeCap()
+    {
+        auto fetch = [&](const QString &path, qint64 cap = 4096) {
+            ReleaseAsset a;
+            a.apiUrl = QUrl(gh->baseUrl().toString() + path);
+            return await<Result<QByteArray>>([&](auto cb) { client->fetchAsset(a, cb, cap); });
+        };
+        gh->rawResponses["/loop"] = "HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n";
+        gh->rawResponses["/ftp"] = "HTTP/1.1 302 Found\r\nLocation: ftp://127.0.0.1/x\r\nContent-Length: 0\r\n\r\n";
+        gh->rawResponses["/unframed"] = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + QByteArray(100000, 'x');
+
+        auto loop = fetch("/loop");
+        QVERIFY(loop && !loop->ok());
+        QVERIFY2(loop->error().message.contains("too many redirects"), qPrintable(loop->error().message));
+        QCOMPARE(gh->requestsMatching("/loop").size(), 6);   // the first request and 5 hops
+
+        auto ftp = fetch("/ftp");
+        QVERIFY(ftp && !ftp->ok());
+        QVERIFY2(ftp->error().message.contains("refusing redirect"), qPrintable(ftp->error().message));
+
+        auto big = fetch("/unframed", 1000);
+        QVERIFY(big && !big->ok());
+        QCOMPARE(big->error().kind, Error::Kind::TooLarge);
+
+        // the fake is http, so the downgrade case is checked on the policy itself
+        const auto d = net::checkRedirect(QUrl("https://api.example"), QUrl("https://api.example/a"), "http://api.example/b");
+        QVERIFY(!d.allowed);
+        QVERIFY(d.reason.contains("downgrade"));
     }
 
     void fetchAssetSizeCap()

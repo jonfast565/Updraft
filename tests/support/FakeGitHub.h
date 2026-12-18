@@ -51,6 +51,8 @@ public:
     bool honorRange = true;
     QByteArray corruptDlAt;         // non-empty: flip a byte in /dl bodies (one-shot)
     int pageSize = 30;
+    // Raw answers by path, written to the socket as given (status line, headers, body), for redirect and framing tests.
+    QHash<QString, QByteArray> rawResponses;
     int rateLimitRemaining = 5000;
     QByteArray requiredToken;       // non-empty: write endpoints demand "Authorization: Bearer <token>" (else 401)
     QByteArray fileData(const QString &owner, const QString &repo, const QString &path) const { return m_files.value(owner + u'/' + repo + u'/' + path); }

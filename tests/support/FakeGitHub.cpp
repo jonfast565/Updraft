@@ -176,6 +176,11 @@ void FakeGitHub::handle(QTcpSocket *s, const Recorded &req)
     const QUrl url(QString::fromLatin1(req.target));
     const QString path = url.path();
     const QUrlQuery query(url);
+    if (const auto raw = rawResponses.constFind(path); raw != rawResponses.cend()) {
+        s->write(*raw);
+        s->disconnectFromHost();
+        return;
+    }
 
     const bool isWrite = req.method == "POST" || req.method == "PUT";
     if (isWrite && !requiredToken.isEmpty() && req.headers.value("authorization") != "Bearer " + requiredToken) {
