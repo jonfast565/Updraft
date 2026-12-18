@@ -7,6 +7,7 @@
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/PolicyTarget.h"
+#include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/core/Version.h"
 #include "updraft/model/Policy.h"
@@ -129,6 +130,11 @@ private:
     void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
     QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
+    QJsonObject holdRecord(const Job &j, const QString &reason, const QDateTime &until, const QJsonObject &old, const HoldRule::Merge &merge) const;
+    static QString holdMessage(const QString &version, const QString &reason, const QDateTime &until);
+    bool approveNow(const QString &product, const QString &v, QJsonObject p, QString *err);
+    bool approveForWindow(const QString &product, const QString &v, QJsonObject p, QString *err);
+    bool approveAt(const QString &product, const QString &v, QJsonObject p, const QDateTime &at, QString *err);
     // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
     struct InstallWork {
         int id;
