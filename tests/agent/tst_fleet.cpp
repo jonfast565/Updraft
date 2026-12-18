@@ -7,6 +7,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
+#include "updraft/agent/InstallGate.h"
 
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
@@ -104,6 +105,42 @@ class TstFleet : public QObject {
     Q_OBJECT
 private slots:
     // The std helpers give what the Qt code they replaced gave.
+    void installGateOrder()
+    {
+        using updraft::agent::InstallGate;
+        using namespace std::chrono;
+        const updraft::base::TimePoint now = updraft::base::TimePoint(hours(500000));
+        updraft::MaintenanceWindow closed;
+        closed.enabled = true;
+        closed.startMinute = 120;
+        closed.endMinute = 180;
+        InstallGate::Inputs in;
+        in.now = now;
+        QCOMPARE(InstallGate::decide(in).reason, std::string("approval"));              // ask mode, not approved
+        in.automatic = true;
+        QCOMPARE(InstallGate::decide(in).reason, std::string());                          // auto, no window
+        in.publisherNext = now + hours(5);
+        QCOMPARE(InstallGate::decide(in).reason, std::string("scheduled"));              // the publisher's date first
+        QVERIFY(InstallGate::decide(in).until == now + hours(5));
+        in.publisherNext.reset();
+        in.automatic = false;
+        in.since = now - hours(30);
+        in.forceAfterHours = 24;
+        QCOMPARE(InstallGate::decide(in).reason, std::string());                          // forced: the clock ran out
+        in.floor = now - hours(10);
+        QCOMPARE(InstallGate::decide(in).reason, std::string("approval"));              // ...counted from the floor
+        QVERIFY(InstallGate::decide(in).until == now + hours(14));
+        in.approved = true;
+        in.chosen = now + hours(2);
+        QCOMPARE(InstallGate::decide(in).reason, std::string("scheduled"));              // the user's time
+        in.chosen = now - hours(1);
+        QCOMPARE(InstallGate::decide(in).reason, std::string());
+        in.chosen.reset();
+        in.window = &closed;
+        const auto w = InstallGate::decide(in);   // the window is in local time: check against its own answer
+        QCOMPARE(w.reason, closed.contains(now) ? std::string() : std::string("window"));
+        if (!w.reason.empty()) QVERIFY(w.until == closed.nextStart(now));
+    }
     void holdRuleMerges()
     {
         using updraft::agent::HoldRule;

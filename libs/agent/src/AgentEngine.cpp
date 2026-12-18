@@ -2,6 +2,7 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/HoldRule.h"
+#include "updraft/agent/InstallGate.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
@@ -543,32 +544,23 @@ QDateTime AgentEngine::TargetInfo::nextAllowedByPublisher(const QDateTime &now) 
 
 AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonObject &p) const
 {
+    const auto time = [](const QDateTime &t) { return t.isValid() ? std::optional(QtTime::toStd(t)) : std::nullopt; };
     const ProductConfig *pc = productConfig(product);
     const QDateTime now = m_now();
     const TargetInfo ti = m_targetInfo.value(product);
-    // 1. the publisher's floor
-    if (const QDateTime t = ti.nextAllowedByPublisher(now); t > now) return {QStringLiteral("scheduled"), t};
-    // 2. approval
-    const bool approved = p.value(u"approved").toBool();
-    if (installModeFor(product) != u"auto" && !approved) {
-        const QDateTime since = QDateTime::fromString(p.value(u"since").toString(), Qt::ISODate);
-        if (ti.forceAfterHours < 0 || !since.isValid()) return {QStringLiteral("approval"), {}};
-        QDateTime base = since;
-        if (ti.floor && *ti.floor > base) base = *ti.floor;   // the clock starts when the publisher lets it install
-        const QDateTime deadline = base.addSecs(qint64(ti.forceAfterHours) * 3600);
-        if (deadline > now) return {QStringLiteral("approval"), deadline};
-        // forced: falls through to the window below
-    } else if (approved) {
-        // 3. the time the user chose
-        const QDateTime at = QDateTime::fromString(p.value(u"when").toString(), Qt::ISODate);
-        if (at.isValid()) return at > now ? Gate{QStringLiteral("scheduled"), at} : Gate{};
-    }
-    // 4. the admin's slot, else the maintenance window
-    const InstallSchedule &admin = pc && !pc->installSchedule.empty() ? pc->installSchedule : m_config.installSchedule;
-    const base::TimePoint stdNow = QtTime::toStd(now);
-    if (!admin.empty()) return admin.allows(stdNow) ? Gate{} : Gate{QStringLiteral("scheduled"), QtTime::fromStd(admin.nextAllowed(stdNow))};
-    if (!m_config.maintenanceWindow.contains(stdNow)) return {QStringLiteral("window"), QtTime::fromStd(m_config.maintenanceWindow.nextStart(stdNow))};
-    return {};
+    InstallGate::Inputs in;
+    in.now = QtTime::toStd(now);
+    in.publisherNext = time(ti.nextAllowedByPublisher(now));
+    in.automatic = installModeFor(product) == u"auto";
+    in.approved = p.value(u"approved").toBool();
+    in.since = time(QDateTime::fromString(p.value(u"since").toString(), Qt::ISODate));
+    if (ti.floor) in.floor = time(*ti.floor);
+    in.forceAfterHours = ti.forceAfterHours;
+    in.chosen = time(QDateTime::fromString(p.value(u"when").toString(), Qt::ISODate));
+    in.schedule = pc && !pc->installSchedule.empty() ? &pc->installSchedule : &m_config.installSchedule;
+    in.window = &m_config.maintenanceWindow;
+    const InstallGate::Result r = InstallGate::decide(in);
+    return {QString::fromStdString(r.reason), r.until ? QtTime::fromStd(*r.until) : QDateTime()};
 }
 
 // The held release's reason or time changed (a schedule passed, the rollout reached this machine): remember it and tell the UI.
