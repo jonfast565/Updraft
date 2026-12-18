@@ -6,6 +6,7 @@
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/PackageCache.h"
+#include "updraft/agent/PolicyTarget.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/core/Version.h"
 #include "updraft/model/Policy.h"
@@ -132,12 +133,7 @@ private:
     void holdReady(Job &j, const QString &reason, const QDateTime &until);
 
     // What the policy says about a product's target (kept from the last time the policy was applied)
-    struct TargetInfo {
-        QList<InstallSchedule> publisher;       // the channel's install_at and the host groups' schedules: a floor under everything
-        std::optional<QDateTime> floor;         // the channel's install_at
-        int forceAfterHours = -1;
-        QDateTime nextAllowedByPublisher(const QDateTime &now) const;
-    };
+    QDateTime publisherNext(const QString &product, const QDateTime &now) const;   // the publisher's floor for the product, or now
     // Why a release may not be installed yet ("" = go ahead), and until when if that is known. In this order:
     //   1. the publisher's schedule (install_at / host-group schedule) is a floor: nothing installs before it;
     //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
@@ -178,7 +174,7 @@ private:
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     QTimer m_timer;
     QTimer m_dueTimer;                           // fires when a held release becomes installable (a schedule, a window)
-    QHash<QString, TargetInfo> m_targetInfo;
+    QHash<QString, PolicyTarget> m_targetInfo;
     QQueue<Spec> m_queue;
     std::unique_ptr<Job> m_job;
     QHash<QString, QString> m_failedTarget;      // product -> version that failed automatically (not retried until a manual action)

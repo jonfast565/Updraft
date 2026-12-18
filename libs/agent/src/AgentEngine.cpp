@@ -3,6 +3,7 @@
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/InstallGate.h"
+#include "updraft/agent/PolicyTarget.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
@@ -530,15 +531,9 @@ bool AgentEngine::downloadsBlocked() const
     return m_paused || (m_config.deferOnMetered && m_metered && m_metered());
 }
 
-QDateTime AgentEngine::TargetInfo::nextAllowedByPublisher(const QDateTime &now) const
+QDateTime AgentEngine::publisherNext(const QString &product, const QDateTime &now) const
 {
-    base::TimePoint t = QtTime::toStd(now);
-    for (int i = 0; i < 4; ++i) {
-        bool all = true;
-        for (const InstallSchedule &sch : publisher)
-            if (!sch.allows(t)) { t = sch.nextAllowed(t); all = false; }
-        if (all) break;
-    }
+    const base::TimePoint t = m_targetInfo.value(product).nextAllowed(QtTime::toStd(now));
     return t == QtTime::toStd(now) ? now : QtTime::fromStd(t);
 }
 
@@ -547,14 +542,14 @@ AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonOb
     const auto time = [](const QDateTime &t) { return t.isValid() ? std::optional(QtTime::toStd(t)) : std::nullopt; };
     const ProductConfig *pc = productConfig(product);
     const QDateTime now = m_now();
-    const TargetInfo ti = m_targetInfo.value(product);
+    const PolicyTarget ti = m_targetInfo.value(product);
     InstallGate::Inputs in;
     in.now = QtTime::toStd(now);
-    in.publisherNext = time(ti.nextAllowedByPublisher(now));
+    in.publisherNext = time(publisherNext(product, now));
     in.automatic = installModeFor(product) == u"auto";
     in.approved = p.value(u"approved").toBool();
     in.since = time(QDateTime::fromString(p.value(u"since").toString(), Qt::ISODate));
-    if (ti.floor) in.floor = time(*ti.floor);
+    in.floor = ti.floor;
     in.forceAfterHours = ti.forceAfterHours;
     in.chosen = time(QDateTime::fromString(p.value(u"when").toString(), Qt::ISODate));
     in.schedule = pc && !pc->installSchedule.empty() ? &pc->installSchedule : &m_config.installSchedule;
@@ -634,19 +629,8 @@ void AgentEngine::applyPolicy(const Policy &policy)
         m_lastResolution.insert(pc.name, res);
         if (res.action == Resolution::Action::Blocked) log(QStringLiteral("warn"), pc.name, QStringLiteral("blocked: %1").arg(q(res.reason)));
 
-        // what the policy says about when this product may install, and about versions to fetch ahead of time
-        TargetInfo ti;
-        const ChannelTarget *ct = nullptr;
-        const ProductPolicy *pp = nullptr;
-        if ((pp = policy.product(ctx.product))) {
-            if (const auto cit = pp->channels.find(ctx.channel); cit != pp->channels.end()) ct = &cit->second;
-            for (const std::string &g : ctx.hostGroups)
-                if (const auto sit = pp->schedules.find("host-group:" + g); sit != pp->schedules.end()) ti.publisher << sit->second;
-        }
-        if (ct && res.target && ct->version == *res.target) {
-            ti.forceAfterHours = ct->forceAfterHours;
-            if (ct->installAt) { ti.floor = QtTime::fromStd(*ct->installAt); InstallSchedule s; s.notBefore = *ct->installAt; ti.publisher << s; }
-        }
+        // what the policy says about when this product may install
+        const PolicyTarget ti = PolicyTarget::of(policy, ctx, res);
         m_targetInfo.insert(pc.name, ti);
 
         QSet<QString> wanted;          // versions that may keep waiting for this machine
@@ -697,16 +681,11 @@ void AgentEngine::applyPolicy(const Policy &policy)
         }
 
         // Fetch ahead of time: a version that is not (yet) this machine's target
-        if (!pc.self && ct && pp) {
-            std::optional<base::Version> pre;
-            QString why;
-            auto fits = [&](const base::Version &c) {
-                return !pp->isRecalled(c) && (!ctx.installed || *ctx.installed < c) && (!res.target || *res.target != c) && m_failedTarget.value(pc.name) != q(c.toString());
-            };
-            if (ct->next && fits(*ct->next)) { pre = ct->next; why = QStringLiteral("next"); }
-            else if (ct->predownload && fits(ct->version) && (!res.target || res.reason.rfind("outside staged rollout", 0) == 0)) { pre = ct->version; why = QStringLiteral("rollout"); }
+        if (!pc.self) {
+            const auto pre = PolicyTarget::fetchAhead(policy, ctx, res, m_failedTarget.value(pc.name).toStdString());
             if (pre) {
-                const QString pv = q(pre->toString());
+                const QString pv = q(pre->version.toString());
+                const QString why = QString::fromStdString(pre->why);
                 wanted.insert(pv);
                 QJsonObject p = pending(pc.name);
                 const QString pr = p.value(u"reason").toString();
@@ -1514,7 +1493,7 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
     if (merge.keepApproval) for (const char *k : {"approved", "when"}) if (old.contains(QLatin1String(k))) p[QLatin1String(k)] = old.value(QLatin1String(k));
     if (j.spec.forceAfterHours >= 0 && !ahead) {
         QDateTime base = QDateTime::fromString(since, Qt::ISODate);
-        if (const auto &fl = m_targetInfo.value(j.spec.product).floor; fl && *fl > base) base = *fl;
+        if (const auto &fl = m_targetInfo.value(j.spec.product).floor; fl && QtTime::fromStd(*fl) > base) base = QtTime::fromStd(*fl);
         p["forceAt"] = base.addSecs(qint64(j.spec.forceAfterHours) * 3600).toString(Qt::ISODate);
     }
     if (!keepOld) setPending(j.spec.product, p);
@@ -1605,7 +1584,7 @@ bool AgentEngine::approve(const QString &product, const QString &version, const 
         return false;
     }
     if (when == u"now" || when.isEmpty()) {
-        if (const QDateTime fl = m_targetInfo.value(product).nextAllowedByPublisher(m_now()); fl > m_now())
+        if (const QDateTime fl = publisherNext(product, m_now()); fl > m_now())
             log(QStringLiteral("info"), product, QStringLiteral("installing %1 now although the publisher scheduled it for %2 (a manual install)").arg(v, fl.toString(QStringLiteral("yyyy-MM-dd HH:mm"))));
         if (!install(product, v, err)) return false;   // a manual job: runs at once, outside any maintenance window
         p["approved"] = true;
@@ -1634,7 +1613,7 @@ bool AgentEngine::approve(const QString &product, const QString &version, const 
         p["approved"] = true;
         p["when"] = at->toString(Qt::ISODate);
         setPending(product, p);
-        const QDateTime floor = m_targetInfo.value(product).nextAllowedByPublisher(m_now());
+        const QDateTime floor = publisherNext(product, m_now());
         log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing at %2%3").arg(v, at->toString(QStringLiteral("yyyy-MM-dd HH:mm")),
             floor > *at ? QStringLiteral(" (not before %1, the publisher's date)").arg(floor.toString(QStringLiteral("yyyy-MM-dd HH:mm"))) : QString()));
         reevaluate();

@@ -8,6 +8,7 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/InstallGate.h"
+#include "updraft/agent/PolicyTarget.h"
 
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
@@ -140,6 +141,24 @@ private slots:
         const auto w = InstallGate::decide(in);   // the window is in local time: check against its own answer
         QCOMPARE(w.reason, closed.contains(now) ? std::string() : std::string("window"));
         if (!w.reason.empty()) QVERIFY(w.until == closed.nextStart(now));
+    }
+    // No publisher schedule means "now", exactly: a later reading of the clock must not look like a publisher date.
+    void policyTargetFloor()
+    {
+        using namespace std::chrono;
+        const updraft::base::TimePoint now = updraft::base::TimePoint(hours(500000));
+        updraft::agent::PolicyTarget t;
+        QVERIFY(t.nextAllowed(now) == now);
+        updraft::agent::InstallGate::Inputs in;
+        in.now = now;
+        in.automatic = true;
+        in.publisherNext = t.nextAllowed(now);
+        QCOMPARE(updraft::agent::InstallGate::decide(in).reason, std::string());
+        updraft::InstallSchedule s;
+        s.notBefore = now + hours(3);
+        t.publisher.push_back(s);
+        QVERIFY(t.nextAllowed(now) == now + hours(3));
+        QVERIFY(t.nextAllowed(now + hours(4)) == now + hours(4));
     }
     void holdRuleMerges()
     {
