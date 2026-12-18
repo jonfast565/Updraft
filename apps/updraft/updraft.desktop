@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Updraft
+Comment=Keeps your software up to date
+Exec=updraft
+Icon=updraft
+Categories=System;Utility;
+Terminal=false

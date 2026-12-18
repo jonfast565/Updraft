@@ -43,6 +43,11 @@ UPDRAFT_UI_STYLE_EXPORT QPixmap glyphPixmap(Glyph g, int px, const QColor &color
 UPDRAFT_UI_STYLE_EXPORT QPixmap brandMark(int px, qreal dpr = 1.0);
 UPDRAFT_UI_STYLE_EXPORT QIcon brandIcon();
 
+// The fleet console's mark: the same tile in teal, with three linked machines under the arrow instead of air currents,
+// so the console is told apart from the agent in the Dock, the tray and the task switcher.
+UPDRAFT_UI_STYLE_EXPORT QPixmap fleetMark(int px, qreal dpr = 1.0);
+UPDRAFT_UI_STYLE_EXPORT QIcon fleetIcon();
+
 // Neutral, product-agnostic art for the setup wizard, which installs other publishers' software and so carries no
 // Updraft branding: a package on a slate tile, or on `base` when the publisher gave a colour.
 UPDRAFT_UI_STYLE_EXPORT QPixmap installerMark(int px, qreal dpr = 1.0, const QColor &base = QColor());

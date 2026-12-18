@@ -38,6 +38,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(UpdraftSodium)
 include(UpdraftZstd)
 include(UpdraftLibrary)
+include(UpdraftAppIcon)
 
 if(MSVC)
   add_compile_options(/W4 /permissive-)

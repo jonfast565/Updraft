@@ -262,7 +262,30 @@ QPixmap glyphPixmap(Glyph g, int px, const QColor &color, qreal dpr)
     return pm;
 }
 
-QPixmap brandMark(int px, qreal dpr)
+namespace {
+const QColor kFleetA(0x14, 0xb8, 0xa6);   // teal-500
+const QColor kFleetB(0x04, 0x78, 0x57);   // emerald-700
+
+// The fleet mark swaps the air currents for three linked nodes: one up arrow over a group of machines.
+void paintFleetGlyph(QPainter &p, qreal k, const QColor &ink)
+{
+    p.save();
+    p.scale(k, k);
+    p.setPen(QPen(ink, 5.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    p.drawLine(QPointF(32, 38), QPointF(32, 13));
+    p.drawPolyline(QPolygonF{{21, 24}, {32, 13}, {43, 24}});
+    QColor soft = ink;
+    soft.setAlphaF(ink.alphaF() * 0.8);
+    p.setPen(QPen(soft, 3.2, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(QPointF(19, 49), QPointF(45, 49));
+    p.setPen(Qt::NoPen);
+    p.setBrush(ink);
+    for (qreal x : {19.0, 32.0, 45.0}) p.drawEllipse(QPointF(x, 49), 4.6, 4.6);
+    p.restore();
+}
+
+QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*glyph)(QPainter &, qreal, const QColor &))
 {
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
@@ -272,8 +295,8 @@ QPixmap brandMark(int px, qreal dpr)
     const qreal k = px / 64.0;
     const QRectF box(2 * k, 2 * k, 60 * k, 60 * k);
     QLinearGradient bg(box.topLeft(), box.bottomRight());
-    bg.setColorAt(0, kBrandA);
-    bg.setColorAt(1, kBrandB);
+    bg.setColorAt(0, a);
+    bg.setColorAt(1, b);
     p.setPen(Qt::NoPen);
     p.setBrush(bg);
     p.drawRoundedRect(box, 14 * k, 14 * k);
@@ -283,14 +306,25 @@ QPixmap brandMark(int px, qreal dpr)
     shine.setColorAt(1, QColor(255, 255, 255, 0));
     p.setBrush(shine);
     p.drawRoundedRect(box, 14 * k, 14 * k);
-    paintMarkGlyph(p, k, Qt::white);
+    glyph(p, k, Qt::white);
     return pm;
 }
+} // namespace
+
+QPixmap brandMark(int px, qreal dpr) { return paintTile(px, dpr, kBrandA, kBrandB, paintMarkGlyph); }
+QPixmap fleetMark(int px, qreal dpr) { return paintTile(px, dpr, kFleetA, kFleetB, paintFleetGlyph); }
 
 QIcon brandIcon()
 {
     QIcon i;
     for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(brandMark(s));
+    return i;
+}
+
+QIcon fleetIcon()
+{
+    QIcon i;
+    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(fleetMark(s));
     return i;
 }
 

@@ -1,3 +1,9 @@
+set(_ui_private)
+if(APPLE)
+  list(APPEND _ui_private "-framework ApplicationServices")   # DockPolicy
+endif()
 updraft_add_library(ui
-  SOURCES include/updraft/ui/MainWindow.h include/updraft/ui/TrayController.h src/MainWindow.cpp src/TrayController.cpp
-  PUBLIC_LIBS Updraft::client Updraft::ui_style Qt6::Widgets)
+  SOURCES include/updraft/ui/MainWindow.h include/updraft/ui/TrayController.h include/updraft/ui/DockPolicy.h
+          src/MainWindow.cpp src/TrayController.cpp src/DockPolicy.cpp
+  PUBLIC_LIBS Updraft::client Updraft::ui_style Qt6::Widgets
+  PRIVATE_LIBS ${_ui_private})

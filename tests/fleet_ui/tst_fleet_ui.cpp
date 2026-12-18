@@ -5,6 +5,8 @@
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/ui/DockPolicy.h"
+#include "updraft/ui_style/Icons.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
@@ -584,6 +586,19 @@ private slots:
             }
             QVERIFY(ratio(ui_style::mutedText(p), p.color(QPalette::Window)) >= 3.0);
         }
+    }
+    void fleetMarkIsDistinctFromTheAgentMarkAtEverySize()
+    {
+        for (int px : {16, 24, 32, 48, 64, 128, 256}) {
+            const QImage a = ui_style::brandMark(px).toImage(), f = ui_style::fleetMark(px).toImage();
+            QCOMPARE(f.size(), QSize(px, px));
+            QVERIFY(qAlpha(f.pixel(px / 2, px / 2)) > 0);          // painted
+            QCOMPARE(qAlpha(f.pixel(0, 0)), 0);                    // rounded tile: corners stay clear
+            QVERIFY(a != f);
+        }
+        QVERIFY(!ui_style::fleetIcon().availableSizes().isEmpty());
+        ui::DockPolicy::windowVisible(true);                        // must not touch the Dock under the offscreen platform
+        ui::DockPolicy::windowVisible(false);
     }
 };
 

@@ -14,7 +14,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft Fleet");
     QApplication::setOrganizationName("Updraft");
-    QApplication::setWindowIcon(ui_style::brandIcon());
+    QApplication::setWindowIcon(ui_style::fleetIcon());
     QCommandLineParser p;
     p.addHelpOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},

@@ -1,7 +1,9 @@
 add_executable(updraft-fleet main.cpp)
 target_link_libraries(updraft-fleet PRIVATE Updraft::fleet_ui Updraft::fleet_client Updraft::ui_style Qt6::Widgets)
+updraft_app_icon(updraft-fleet NAME UpdraftFleet FLEET DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-fleet.desktop")
 if(APPLE)
-  set_target_properties(updraft-fleet PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_BUNDLE_NAME "Updraft Fleet")
+  set_target_properties(updraft-fleet PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+                                                 MACOSX_BUNDLE_ICON_FILE UpdraftFleet.icns)
 endif()
 if(WIN32)
   set_target_properties(updraft-fleet PROPERTIES WIN32_EXECUTABLE ON)

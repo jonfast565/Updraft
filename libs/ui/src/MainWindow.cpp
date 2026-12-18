@@ -1,4 +1,5 @@
 #include "updraft/ui/MainWindow.h"
+#include "updraft/ui/DockPolicy.h"
 #include <QLocale>
 #include <QDesktopServices>
 #include <QTextBrowser>
@@ -476,6 +477,18 @@ void MainWindow::changeEvent(QEvent *e)
 {
     QMainWindow::changeEvent(e);
     if (e->type() == QEvent::PaletteChange || e->type() == QEvent::ApplicationPaletteChange) applyStyle();
+}
+
+void MainWindow::showEvent(QShowEvent *e)
+{
+    QMainWindow::showEvent(e);
+    DockPolicy::windowVisible(true);   // a Dock icon while the window is open (macOS)
+}
+
+void MainWindow::hideEvent(QHideEvent *e)
+{
+    QMainWindow::hideEvent(e);
+    DockPolicy::windowVisible(false);
 }
 
 void MainWindow::showBanner(const QString &text, int tone)

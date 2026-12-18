@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Updraft Fleet
+Comment=Manage a fleet of Updraft agents: telemetry, compliance and software pushes
+Exec=updraft-fleet
+Icon=updraftfleet
+Categories=System;Utility;
+Terminal=false
