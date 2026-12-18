@@ -85,6 +85,7 @@ private slots:
             {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[]}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[0],'reboot_codes':[0]}")},               // both success and reboot
             {q("'asset':'a.exe'"), q("{'type':'nsis','success_codes':[-1]}")},
+            {q("'asset':'a.exe'"), q("{'type':'nsis','attended':'yes'}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','timeout_min':0}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','timeout_min':100000}")},
             {q("'asset':'a.exe'"), q("{'type':'nsis','root':'../etc'}")},

@@ -33,6 +33,7 @@ struct UPDRAFT_MODEL_EXPORT InstallerSpec {
     QList<int> successCodes{0};
     QList<int> rebootCodes;            // exit codes that mean "installed, restart needed"
     int timeoutMinutes = 60;
+    bool attended = false;   // not run silently: verified and held until the signed-in user starts it (vendor GUI, sign-in, questions)
     QString root;                      // where {root} points (an install location for installers that take one)
     std::optional<Signer> signer;
     std::optional<License> license;

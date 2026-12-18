@@ -279,6 +279,58 @@ private slots:
         QTRY_VERIFY(QFile::exists(f.root + "/ran"));
     }
 
+    void anAttendedInstallerIsHeldUntilTheUserStartsIt()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
+        QJsonObject o = QJsonDocument::fromJson(externalManifest("1.0.0", s, {}, "setup.sh")).object();
+        QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
+        inst["attended"] = true;
+        art["installer"] = inst;
+        o["artifacts"] = QJsonArray{art};
+        const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+        f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        QSignalSpy ev(&e, &AgentEngine::event);
+        QVERIFY(runUntilIdle(e));
+        QVERIFY(!QFile::exists(f.root + "/ran"));
+        QVERIFY(f.installed(e.db()).isEmpty());
+        QVERIFY(runUntilIdle(e));   // a later check neither re-downloads nor announces it again
+        int ready = 0;
+        for (const auto &a : ev) ready += a.at(0).toString() == "updateReady";
+        QCOMPARE(ready, 1);
+        QString err;
+        QVERIFY(!e.launchInstaller("acme-app", "9.9.9", &err));
+        QVERIFY2(e.launchInstaller("acme-app", "1.0.0", &err), qPrintable(err));
+        QTRY_VERIFY(QFile::exists(f.root + "/ran"));
+        QVERIFY2(f.installed(e.db()).isEmpty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
+    }
+
+    void aSystemAgentNeverStartsAWindow()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        AgentConfig c = f.config();
+        c.scope = Scope::System;
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        QString err;
+        QVERIFY(!e.launchInstaller("acme-app", {}, &err));
+    }
+
     void aFailingInstallerIsReportedAsFailed()
     {
 #ifdef Q_OS_WIN

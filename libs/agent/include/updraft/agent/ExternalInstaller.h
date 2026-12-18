@@ -40,6 +40,9 @@ public:
     // Checks the vendor signature the manifest declares. A signer that cannot be checked on this OS is a refusal, never a pass.
     static bool verifySigner(const InstallerSpec::Signer &signer, const QString &file, const QString &os, QString *why);
     static QString teamIdFrom(const QString &toolOutput);
+    // Attended: re-verify, then start the installer detached with only its own `args` (its window is the point). The outcome is
+    // the vendor's and the user's; `ok` only says it started.
+    static ExternalResult launch(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os);
     static QProcessEnvironment cleanEnvironment(const QString &os);
     static QString expand(const QString &arg, const QString &file, const QString &root);
 };

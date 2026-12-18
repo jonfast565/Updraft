@@ -646,8 +646,10 @@ void AgentEngine::applyPolicy(const Policy &policy)
                             p["since"] = m_now().toString(Qt::ISODate);   // the grace period starts when it can first be installed here
                             p["reason"] = QString();
                         }
+                        if (p.value(u"reason").toString() == u"attended") go = false;   // waits for the user; nothing to retry
                         const Gate g = installGate(pc.name, p);
-                        if (!g.reason.isEmpty()) {
+                        if (!go) {
+                        } else if (!g.reason.isEmpty()) {
                             go = false;
                             updatePendingGate(pc.name, p, g);
                         } else {
@@ -1097,6 +1099,7 @@ QString AgentEngine::externalRefusal(const Artifact &art, const QString &product
 // failure is reported as a failure; the success path is shared with packages (record the version, health check, report).
 void AgentEngine::phaseExternal(Job &j)
 {
+    if (j.artifact.installer->attended) { holdReady(j, QStringLiteral("attended"), {}); return; }
     j.phase = QStringLiteral("install");
     progress(j, QStringLiteral("install"), 0, QStringLiteral("Running the %1 installer").arg(InstallerSpec::typeName(j.artifact.installer->type)));
     const int id = j.id;
@@ -1435,6 +1438,8 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
     QJsonObject p{{"version", j.spec.version}, {"from", j.from}, {"since", since}, {"mode", mode}, {"reason", reason},
                   {"notes", j.manifest.notesMarkdown.left(64 * 1024)}};
     if (j.manifest.released.isValid()) p["released"] = j.manifest.released.toString(Qt::ISODate);
+    if (reason == u"attended")
+        p["external"] = QJsonObject{{"installer", j.artifact.installer->toJson()}, {"sha256", j.artifact.sha256}, {"size", double(j.artifact.size)}, {"url", j.artifact.url}};
     if (until.isValid()) p["installAt"] = until.toString(Qt::ISODate);
     if (same) for (const char *k : {"approved", "when"}) if (old.contains(QLatin1String(k))) p[QLatin1String(k)] = old.value(QLatin1String(k));
     if (j.spec.forceAfterHours >= 0 && !ahead) {
@@ -1452,7 +1457,8 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
     }
     const QString when = until.isValid() ? QStringLiteral(" until %1").arg(until.toString(QStringLiteral("yyyy-MM-dd HH:mm"))) : QString();
     log(QStringLiteral("info"), j.spec.product,
-        approval ? QStringLiteral("%1 is downloaded and verified; waiting for approval to install it").arg(j.spec.version)
+        reason == u"attended" ? QStringLiteral("%1 is downloaded and verified; its installer needs you: start it from the agent window").arg(j.spec.version)
+        : approval ? QStringLiteral("%1 is downloaded and verified; waiting for approval to install it").arg(j.spec.version)
         : ahead  ? QStringLiteral("%1 is downloaded and verified ahead of time (%2); it installs when it becomes this machine's target").arg(j.spec.version, reason == u"next" ? QStringLiteral("announced") : QStringLiteral("rollout not reached yet"))
                  : QStringLiteral("%1 is downloaded and verified; installing waits for %2%3").arg(j.spec.version, reason == u"window" ? QStringLiteral("the maintenance window") : QStringLiteral("its scheduled time"), when));
     QJsonObject ev = p;
@@ -1472,6 +1478,40 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
     emit event(QStringLiteral("stateChanged"), status());
     pump();
     if (!busy()) emit idle();
+}
+
+// Starts a held attended installer in the signed-in user's session. It is verified again first; Updraft cannot see how the
+// vendor's installer ends, so nothing is recorded as installed.
+bool AgentEngine::launchInstaller(const QString &product, const QString &version, QString *err)
+{
+    const QJsonObject p = pending(product);
+    const auto fail = [&](const QString &m) { if (err) *err = m; return false; };
+    if (p.value(u"reason").toString() != u"attended" || (!version.isEmpty() && p.value(u"version").toString() != version))
+        return fail(QStringLiteral("no attended installer of %1 is waiting").arg(product));
+    if (m_config.scope != Scope::User) return fail(QStringLiteral("an installer with a window can only be started by the per-user agent, not a system service"));
+    const ProductConfig *pc = productConfig(product);
+    const auto v = Version::parse(p.value(u"version").toString());
+    if (!pc || !v) return fail(QStringLiteral("unknown product"));
+    const QString file = cachePath(product, v->toString());
+    // the signed manifest's description of the file was saved with the hold; it is parsed as strictly as the manifest itself
+    const QJsonObject ext = p.value(u"external").toObject();
+    QString perr;
+    const auto spec = InstallerSpec::fromJson(ext.value(u"installer").toObject(), &perr);
+    if (!spec) return fail(QStringLiteral("the held installer description is invalid: %1").arg(perr));
+    Artifact art;
+    art.sha256 = ext.value(u"sha256").toString();
+    art.size = qint64(ext.value(u"size").toDouble());
+    art.url = ext.value(u"url").toString();
+    art.installer = *spec;
+    const QString why = externalRefusal(art, product);
+    if (!why.isEmpty()) return fail(why);
+    const ExternalResult r = ExternalInstaller::launch(*spec, file, art.sha256, art.size, m_config.platform.section(u'-', 0, 0));
+    if (!r.ok) return fail(r.error);
+    QJsonObject np = p;
+    np["launchedAt"] = m_now().toString(Qt::ISODate);
+    setPending(product, np);
+    log(QStringLiteral("info"), product, QStringLiteral("started the %1 installer; Updraft cannot see how it ends").arg(v->toString()));
+    return true;
 }
 
 bool AgentEngine::approve(const QString &product, const QString &version, const QString &when, QString *err)

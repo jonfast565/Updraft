@@ -115,6 +115,31 @@ QProcessEnvironment ExternalInstaller::cleanEnvironment(const QString &os)
     return env;
 }
 
+ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os)
+{
+    ExternalResult res;
+    qint64 actualSize = 0;
+    if (sha256Of(file, &actualSize) != sha256.toLower() || actualSize != size) { res.error = QStringLiteral("the downloaded installer no longer matches the signed manifest; not running it"); return res; }
+    QString why;
+    if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }
+#ifndef Q_OS_WIN
+    QFile::setPermissions(file, QFile::permissions(file) | QFileDevice::ExeOwner);
+#endif
+    QStringList args;
+    for (const QString &a : spec.args) args << expand(a, file, spec.root);
+    QProcess p;
+    p.setProgram(file);
+    p.setArguments(args);
+    QProcessEnvironment env = cleanEnvironment(os);
+    const QProcessEnvironment sys = QProcessEnvironment::systemEnvironment();
+    for (const char *k : {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"}) if (sys.contains(QLatin1String(k))) env.insert(QLatin1String(k), sys.value(QLatin1String(k)));
+    p.setProcessEnvironment(env);
+    p.setWorkingDirectory(QFileInfo(file).absolutePath());
+    if (!p.startDetached()) { res.error = QStringLiteral("cannot start the installer: %1").arg(p.errorString()); return res; }
+    res.ok = true;
+    return res;
+}
+
 ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os, const Host &host)
 {
     ExternalResult res;

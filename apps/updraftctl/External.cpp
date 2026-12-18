@@ -130,7 +130,7 @@ int cmdExternal(const QStringList &args)
                   {"type", "auto (default), msi, nsis, inno, pkg, qtifw or custom", "type"},
                   {"arg", "Replace the type's default arguments; repeat for each ({file} and {root} are filled in)", "arg"},
                   {"success-code", "Exit code that means success (repeatable; default 0)", "n"}, {"reboot-code", "Exit code that means restart needed (repeatable)", "n"},
-                  {"timeout-min", "Give up after this many minutes (default 60)", "n"}, {"root", "Where {root} points", "path"},
+                  {"timeout-min", "Give up after this many minutes (default 60)", "n"}, {"root", "Where {root} points", "path"}, {"attended", "The user runs it (installers that sign in or ask questions)"},
                   {"signer-subject", "Vendor certificate subject the file must carry (Windows)", "text"}, {"signer-team", "Apple team id the file must carry (macOS)", "id"},
                   {"license-name", "Licence the installer asks the user to accept", "name"}, {"license-url", "https address of its text", "url"}, {"license-sha256", "SHA-256 of that text", "hex"},
                   {{"o", "output"}, "Write the description here (then: release create --external FILE)", "file"}});
@@ -161,6 +161,7 @@ int cmdExternal(const QStringList &args)
         if (!a.isEmpty()) inst[QString::fromLatin1(key).replace(u'-', u'_') + QStringLiteral("s")] = a;
     }
     if (p.isSet("timeout-min")) inst["timeout_min"] = p.value("timeout-min").toInt();
+    if (p.isSet("attended")) inst["attended"] = true;
     if (p.isSet("root")) inst["root"] = p.value("root");
     if (p.isSet("signer-subject") || p.isSet("signer-team")) inst["signer"] = QJsonObject{{"subject", p.value("signer-subject")}, {"team_id", p.value("signer-team")}};
     if (p.isSet("license-name")) inst["license"] = QJsonObject{{"name", p.value("license-name")}, {"text_url", p.value("license-url")}, {"sha256", p.value("license-sha256")}};

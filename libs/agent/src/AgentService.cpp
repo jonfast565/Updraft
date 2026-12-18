@@ -53,6 +53,10 @@ Reply AgentService::handle(const QString &method, const QJsonObject &p)
         if (!m_engine.approve(p.value("product").toString(), p.value("version").toString(), p.value("when").toString(QStringLiteral("now")), &err)) return Reply::fail(err);
         return Reply::ok();
     }
+    if (method == u"launchInstaller") {
+        if (!m_engine.launchInstaller(p.value("product").toString(), p.value("version").toString(), &err)) return Reply::fail(err);
+        return Reply::ok();
+    }
     if (method == u"skip") {
         if (!m_engine.skip(p.value("product").toString(), p.value("version").toString(), &err)) return Reply::fail(err);
         return Reply::ok();

@@ -42,6 +42,8 @@ public:
     // Ask-before-install (install_mode ask / download-only): a release that is downloaded and verified waits for
     // approve() ("now": install at once; "window": at the next maintenance window) or skip() (never this version).
     bool approve(const QString &product, const QString &version, const QString &when, QString *err);
+    // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
+    bool launchInstaller(const QString &product, const QString &version, QString *err);
     bool skip(const QString &product, const QString &version, QString *err);
     QString installModeFor(const QString &product) const;
     // Looks at the stored policy again without a network check: used when a scheduled time or window arrives, and after

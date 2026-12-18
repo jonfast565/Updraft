@@ -101,6 +101,10 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const QJsonObject &o, QStri
         s.timeoutMinutes = o.value(u"timeout_min").toInt(0);
         if (!o.value(u"timeout_min").isDouble() || s.timeoutMinutes < 1 || s.timeoutMinutes > kMaxTimeoutMinutes) return bad(QStringLiteral("timeout_min must be 1-%1").arg(kMaxTimeoutMinutes));
     }
+    if (o.contains(u"attended")) {
+        if (!o.value(u"attended").isBool()) return bad(QStringLiteral("attended must be true or false"));
+        s.attended = o.value(u"attended").toBool();
+    }
     if (o.contains(u"root")) {
         s.root = o.value(u"root").toString();
         if (!o.value(u"root").isString() || s.root.isEmpty() || s.root.size() > 260 || s.root.contains(u"..") || s.root.contains(QChar(0))) return bad(QStringLiteral("root must be a path without '..'"));
@@ -132,6 +136,7 @@ QJsonObject InstallerSpec::toJson() const
     o["success_codes"] = codes(successCodes);
     if (!rebootCodes.isEmpty() || type == Type::Msi) o["reboot_codes"] = codes(rebootCodes);
     if (!root.isEmpty()) o["root"] = root;
+    if (attended) o["attended"] = true;
     if (signer) o["signer"] = QJsonObject{{"subject", signer->subject}, {"team_id", signer->teamId}};
     if (license) {
         QJsonObject l{{"name", license->name}};
