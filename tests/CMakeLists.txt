@@ -14,6 +14,7 @@ updraft_add_test(tst_base_version SOURCES base/tst_base_version.cpp LIBS Updraft
 updraft_add_test(tst_base_json SOURCES base/tst_base_json.cpp LIBS Updraft::base)
 updraft_add_test(tst_qtjson SOURCES core/tst_qtjson.cpp LIBS Updraft::core)
 updraft_add_test(tst_base_fstime SOURCES base/tst_base_fstime.cpp LIBS Updraft::base)
+updraft_add_test(tst_base_localtime SOURCES base/tst_base_localtime.cpp LIBS Updraft::base)
 updraft_add_test(tst_db SOURCES db/tst_db.cpp LIBS Updraft::db)
 if(TARGET Updraft::db_postgres)
   target_link_libraries(tst_db PRIVATE Updraft::db_postgres)

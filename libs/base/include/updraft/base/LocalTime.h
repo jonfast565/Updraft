@@ -1,0 +1,33 @@
+#pragma once
+#include "updraft/base/Export.h"
+#include "updraft/base/Time.h"
+
+#include <optional>
+#include <string_view>
+
+namespace updraft::base {
+
+// A wall-clock date and time in the machine's own time zone (what "Sundays at 03:00" means).
+struct UPDRAFT_BASE_EXPORT LocalDateTime {
+    int year = 1970, month = 1, day = 1, hour = 0, minute = 0, second = 0;
+    int weekday() const;   // 1 = Monday .. 7 = Sunday
+    int minuteOfDay() const { return hour * 60 + minute; }
+    friend bool operator==(const LocalDateTime &, const LocalDateTime &) = default;
+};
+
+// Conversions between UTC instants and the machine's local wall time, on the C library (<ctime>), so they follow the
+// zone the OS is configured with (TZ on POSIX). Daylight-saving edges resolve like Qt's: a wall time inside a gap
+// moves forward past it, a repeated wall time means its first occurrence.
+class UPDRAFT_BASE_EXPORT LocalTime {
+public:
+    static LocalDateTime fromUtc(TimePoint t);
+    static TimePoint toUtc(const LocalDateTime &local);
+    // Whether this wall time exists as written (false inside a spring-forward gap).
+    static bool exists(const LocalDateTime &local);
+    // The date `days` after this one (wall clock: time of day unchanged).
+    static LocalDateTime addDays(const LocalDateTime &local, int days);
+    // ISO 8601: "2026-12-20T02:00[:00]" (local), with "Z" or "+01:00" (absolute); a space may replace the T.
+    static std::optional<TimePoint> parse(std::string_view text);
+};
+
+} // namespace updraft::base
