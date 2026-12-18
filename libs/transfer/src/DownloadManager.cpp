@@ -27,8 +27,8 @@ struct DownloadManager::Task {
     QUrl origin;
     bool bodyAccepted = false; // response is 200/206 and we are writing
     bool cancelled = false;
-    QTimer *throttle = nullptr;
-    QTimer *retryTimer = nullptr;
+    std::unique_ptr<QTimer> throttle;     // paces a rate-limited download
+    std::unique_ptr<QTimer> retryTimer;   // the back-off before the next attempt
     QElapsedTimer progressClock;
     QElapsedTimer rateClock;
     qint64 rateBytes = 0;
@@ -245,9 +245,9 @@ void DownloadManager::startRequest(Task &t, const io::HttpRequest &request, int 
 
     if (m_options.maxBytesPerSec > 0) {
         if (!t.throttle) {
-            t.throttle = new QTimer(this);
+            t.throttle = std::make_unique<QTimer>();
             t.throttle->setInterval(100);
-            connect(t.throttle, &QTimer::timeout, this, [this, id] {
+            connect(t.throttle.get(), &QTimer::timeout, this, [this, id] {
                 if (Task *tt = task(id))
                     readAvailable(*tt, m_options.maxBytesPerSec / 10);
             });
@@ -459,10 +459,10 @@ void DownloadManager::retryOrFail(Task &t, const Error &e)
     delay += QRandomGenerator::global()->bounded(qint64(delay / 4 + 1)); // jitter
     setState(t, State::Waiting, e.message);
     if (!t.retryTimer) {
-        t.retryTimer = new QTimer(this);
+        t.retryTimer = std::make_unique<QTimer>();
         t.retryTimer->setSingleShot(true);
         const int id = t.id;
-        connect(t.retryTimer, &QTimer::timeout, this, [this, id] {
+        connect(t.retryTimer.get(), &QTimer::timeout, this, [this, id] {
             if (Task *tt = task(id); tt && tt->state == State::Waiting)
                 start(*tt);
         });
