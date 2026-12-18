@@ -1,4 +1,5 @@
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/core/QtJson.h"
 
 #include "updraft/core/Version.h"
 #include "updraft/model/InstallSchedule.h"
@@ -80,9 +81,9 @@ QString PolicyEditor::setChannelOptions(const QString &prod, const QString &chan
     if (o.installAt) {
         if (o.installAt->isEmpty()) c.remove("install_at");
         else {
-            const auto t = InstallSchedule::parseTime(*o.installAt);
+            const auto t = InstallSchedule::parseTime(o.installAt->toStdString());
             if (!t) return QStringLiteral("install-at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
-            if (*t < QDateTime::currentDateTime()) m_warnings << QStringLiteral("install-at is in the past: machines will install as soon as they have downloaded it");
+            if (*t < base::Time::now()) m_warnings << QStringLiteral("install-at is in the past: machines will install as soon as they have downloaded it");
             c["install_at"] = *o.installAt;
             if (!o.installAt->contains(QRegularExpression(QStringLiteral("(Z|[+-]\\d{2}:?\\d{2})$"))))
                 m_warnings << QStringLiteral("install-at has no UTC offset: every machine uses its own local time (add Z or +01:00 for one moment everywhere)");
@@ -114,8 +115,8 @@ QString PolicyEditor::setSchedule(const QString &prod, const QString &group, con
     if (group.isEmpty()) return QStringLiteral("a schedule needs a host group");
     QJsonObject p = product(prod);
     if (p.isEmpty()) return QStringLiteral("unknown product '%1'").arg(prod);
-    QString why;
-    if (!InstallSchedule::fromJson(schedule, &why)) return why;
+    std::string why;
+    if (!InstallSchedule::fromJson(QtJson::fromQt(schedule), &why)) return QString::fromStdString(why);
     QJsonObject all = p.value("schedules").toObject();
     all[QStringLiteral("host-group:") + group] = schedule;
     p["schedules"] = all;

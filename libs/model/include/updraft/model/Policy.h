@@ -3,6 +3,8 @@
 #include "updraft/core/Version.h"
 #include "updraft/model/InstallSchedule.h"
 
+#include <QDateTime>
+
 #include <QHash>
 #include <QSet>
 #include <QString>

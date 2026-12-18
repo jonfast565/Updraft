@@ -1,6 +1,8 @@
 // GUI end-to-end (offscreen): a real AgentService + fake GitHub drive the actual MainWindow through the actual
 // AgentClient: offline banner -> connect -> products -> update with live progress -> rollback via the picker.
 #include "../agent/AgentFixture.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 #include "../support/Snap.h"
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui/TrayController.h"
@@ -244,7 +246,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.installMode = "ask";
-        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QJsonObject{{"start", "02:00"}, {"end", "05:00"}}, &why);
+        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonObject{{"start", "02:00"}, {"end", "05:00"}}), nullptr);
         agentclientTestService = std::make_unique<AgentService>(cfg);
         QVERIFY2(agentclientTestService->start(&why), qPrintable(why));
         agentclientTestService->engine().setClock([] { return QDateTime(QDate(2026, 12, 16), QTime(12, 0)); });   // outside the window

@@ -820,7 +820,7 @@ SectionEnd
         const QString pkg = root + "/req.upkg";
         QString err;
         QVERIFY2(buildScriptPackage(script, pkg, &err, payload), qPrintable(err));
-        const QByteArray machine = R"({"free_bytes": 4200000000, "commands": {"dotnet --list-runtimes": "Microsoft.WindowsDesktop.App 6.0.25 [C:\x]"}})";
+        const QByteArray machine = R"({"free_bytes": 4200000000, "commands": {"dotnet --list-runtimes": "Microsoft.WindowsDesktop.App 6.0.25 [C:\\x]"}})";
         QVERIFY(updraft::test::writeFile(root + "/req/sys/prereqs.json", machine));
         SetupOptions o;
         o.package = pkg;
@@ -852,7 +852,7 @@ SectionEnd
         QCOMPARE(p.exitCode(), 6);
         // once the machine has what it needs, the installer for the missing runtime runs and the install goes on
         QVERIFY(updraft::test::writeFile(root + "/req/sys/prereqs.json",
-                R"({"free_bytes": 40000000000, "commands": {"dotnet --list-runtimes": "Microsoft.WindowsDesktop.App 8.0.4 [C:\x]"}})"));
+                R"({"free_bytes": 40000000000, "commands": {"dotnet --list-runtimes": "Microsoft.WindowsDesktop.App 8.0.4 [C:\\x]"}})"));
         p.start(UPDRAFT_SETUP_EXE, {"--package", pkg, "--sandbox", root + "/req", "--dir", root + "/req/inst", "/S", "--verbose"});
         QVERIFY(p.waitForFinished(60000));
         const QString out = QString::fromUtf8(p.readAllStandardError() + p.readAllStandardOutput());

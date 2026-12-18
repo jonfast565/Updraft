@@ -1,4 +1,6 @@
 #include "updraft/model/Policy.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 #include "updraft/core/Rollout.h"
 
 #include <QJsonArray>
@@ -55,7 +57,7 @@ std::optional<Policy> Policy::fromJson(const QByteArray &json, QString *error)
             if (t.forceAfterHours < -1 || t.forceAfterHours > 24 * 365)
                 return failed(error, QStringLiteral("%1/%2: force_after_hours out of range").arg(it.key(), c.key()));
             if (co.contains(u"install_at")) {
-                t.installAt = InstallSchedule::parseTime(co.value(u"install_at").toString());
+                t.installAt = QtTime::fromStd(InstallSchedule::parseTime(co.value(u"install_at").toString().toStdString()));
                 if (!t.installAt)
                     return failed(error, QStringLiteral("%1/%2: install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z").arg(it.key(), c.key()));
             }
@@ -84,10 +86,10 @@ std::optional<Policy> Policy::fromJson(const QByteArray &json, QString *error)
         for (auto sc = schedules.begin(); sc != schedules.end(); ++sc) {
             if (!sc.key().startsWith(QStringLiteral("host-group:")))
                 return failed(error, QStringLiteral("%1: schedule '%2' must be named host-group:<name>").arg(it.key(), sc.key()));
-            QString why;
-            const auto s = InstallSchedule::fromJson(sc.value().toObject(), &why);
+            std::string why;
+            const auto s = InstallSchedule::fromJson(QtJson::fromQt(sc.value()), &why);
             if (!s)
-                return failed(error, QStringLiteral("%1/%2: %3").arg(it.key(), sc.key(), why));
+                return failed(error, QStringLiteral("%1/%2: %3").arg(it.key(), sc.key(), QString::fromStdString(why)));
             pp.schedules.insert(sc.key(), *s);
         }
 

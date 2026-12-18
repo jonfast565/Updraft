@@ -2,6 +2,8 @@
 // v1 from its package cache; plus the failure modes that matter (bad signatures, replayed policy, corrupt
 // packages, failing health checks, crashes mid-install) and the IPC surface.
 #include "../support/FakeGitHub.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceUnit.h"
@@ -857,7 +859,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.installMode = "download-only";
-        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QJsonDocument::fromJson(kRaw0()).object(), &why);
+        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw0()).object()), nullptr);
         AgentEngine e(cfg);
         QString err;
         QVERIFY(e.start(&err));
@@ -893,7 +895,7 @@ private slots:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"a", "1"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QJsonDocument::fromJson(kRaw0()).object(), &why);
+        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw0()).object()), nullptr);
         AgentEngine e(cfg);
         QString err;
         QVERIFY(e.start(&err));
@@ -978,7 +980,7 @@ private slots:
         g.publish("1.0.0", g.makePackage("1.0.0", {{"a", "1"}}, &why));
         g.setPolicy(1, "1.0.0");
         AgentConfig c2 = g.config();
-        c2.installSchedule = *InstallSchedule::fromJson(QJsonObject{{"days", QJsonArray{"sun"}}, {"at", "04:00"}}, &why);
+        c2.installSchedule = *InstallSchedule::fromJson(QtJson::fromQt(QJsonObject{{"days", QJsonArray{"sun"}}, {"at", "04:00"}}), nullptr);
         AgentEngine e2(c2);
         QVERIFY(e2.start(&err));
         QDateTime now2(QDate(2026, 12, 16), QTime(12, 0));
@@ -1185,7 +1187,7 @@ private slots:
         f.publish("2.0.0", v2);
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QJsonDocument::fromJson(kRaw0()).object(), &why);
+        cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw0()).object()), nullptr);
         AgentEngine e(cfg);
         QString err;
         QVERIFY(e.start(&err));
@@ -1220,16 +1222,16 @@ private slots:
     void windowAndProxyParsing()
     {
         QString err;
-        const auto w = *MaintenanceWindow::fromJson(QJsonDocument::fromJson(kRaw1()).object(), &err);
-        auto at = [](int y, int m, int d, int h, int mi) { return QDateTime(QDate(y, m, d), QTime(h, mi)); };
+        const auto w = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw1()).object()), nullptr);
+        auto at = [](int y, int m, int d, int h, int mi) { return QtTime::toStd(QDateTime(QDate(y, m, d), QTime(h, mi))); };
         QVERIFY(w.contains(at(2026, 12, 19, 23, 0)));    // Saturday 23:00
         QVERIFY(w.contains(at(2026, 12, 20, 3, 59)));    // ...still the Saturday-night window on Sunday morning
         QVERIFY(!w.contains(at(2026, 12, 20, 4, 0)));
         QVERIFY(!w.contains(at(2026, 12, 20, 23, 0)));   // Sunday night: not a listed day
         QVERIFY(!w.contains(at(2026, 12, 19, 12, 0)));
         QVERIFY(MaintenanceWindow{}.contains(at(2026, 1, 1, 0, 0)));   // no window configured = always
-        QVERIFY(!MaintenanceWindow::fromJson(QJsonDocument::fromJson(kRaw2()).object(), &err));
-        QVERIFY(!MaintenanceWindow::fromJson(QJsonDocument::fromJson(kRaw3()).object(), &err));
+        QVERIFY(!MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw2()).object()), nullptr));
+        QVERIFY(!MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw3()).object()), nullptr));
 
         const auto http = parseProxy("http://user:pw@proxy.corp:8080", &err);
         QVERIFY(http && http->type() == QNetworkProxy::HttpProxy && http->port() == 8080 && http->user() == "user");

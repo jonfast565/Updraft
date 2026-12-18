@@ -1,4 +1,6 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -478,7 +480,7 @@ void AgentEngine::checkNow()
 QString AgentEngine::deferralReason() const
 {
     if (m_paused) return QStringLiteral("paused");
-    if (!m_config.maintenanceWindow.contains(m_now())) return QStringLiteral("outside the maintenance window");
+    if (!m_config.maintenanceWindow.contains(QtTime::toStd(m_now()))) return QStringLiteral("outside the maintenance window");
     if (m_config.deferOnMetered && m_metered && m_metered()) return QStringLiteral("metered connection");
     return {};
 }
@@ -490,14 +492,14 @@ bool AgentEngine::downloadsBlocked() const
 
 QDateTime AgentEngine::TargetInfo::nextAllowedByPublisher(const QDateTime &now) const
 {
-    QDateTime t = now;
+    base::TimePoint t = QtTime::toStd(now);
     for (int i = 0; i < 4; ++i) {
         bool all = true;
         for (const InstallSchedule &sch : publisher)
             if (!sch.allows(t)) { t = sch.nextAllowed(t); all = false; }
         if (all) break;
     }
-    return t;
+    return t == QtTime::toStd(now) ? now : QtTime::fromStd(t);
 }
 
 AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonObject &p) const
@@ -524,8 +526,9 @@ AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonOb
     }
     // 4. the admin's slot, else the maintenance window
     const InstallSchedule &admin = pc && !pc->installSchedule.empty() ? pc->installSchedule : m_config.installSchedule;
-    if (!admin.empty()) return admin.allows(now) ? Gate{} : Gate{QStringLiteral("scheduled"), admin.nextAllowed(now)};
-    if (!m_config.maintenanceWindow.contains(now)) return {QStringLiteral("window"), m_config.maintenanceWindow.nextStart(now)};
+    const base::TimePoint stdNow = QtTime::toStd(now);
+    if (!admin.empty()) return admin.allows(stdNow) ? Gate{} : Gate{QStringLiteral("scheduled"), QtTime::fromStd(admin.nextAllowed(stdNow))};
+    if (!m_config.maintenanceWindow.contains(stdNow)) return {QStringLiteral("window"), QtTime::fromStd(m_config.maintenanceWindow.nextStart(stdNow))};
     return {};
 }
 
@@ -612,7 +615,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
         }
         if (ct && res.target && ct->version == *res.target) {
             ti.forceAfterHours = ct->forceAfterHours;
-            if (ct->installAt) { ti.floor = *ct->installAt; InstallSchedule s; s.notBefore = *ct->installAt; ti.publisher << s; }
+            if (ct->installAt) { ti.floor = *ct->installAt; InstallSchedule s; s.notBefore = QtTime::toStd(*ct->installAt); ti.publisher << s; }
         }
         m_targetInfo.insert(pc.name, ti);
 
@@ -1616,7 +1619,7 @@ bool AgentEngine::approve(const QString &product, const QString &version, const 
         return true;
     }
     // a time the user picked: install then, but never before the publisher's own date
-    if (const auto at = InstallSchedule::parseTime(when)) {
+    if (const auto at = QtTime::fromStd(InstallSchedule::parseTime(when.toStdString()))) {
         if (*at > m_now().addYears(1)) { if (err) *err = QStringLiteral("that is more than a year away"); return false; }
         p["approved"] = true;
         p["when"] = at->toString(Qt::ISODate);

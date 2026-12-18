@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/core/Platform.h"
 
@@ -92,15 +93,17 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
         return std::nullopt;
     }
     if (o.contains("install_schedule")) {
-        const auto s = InstallSchedule::fromJson(o.value("install_schedule").toObject(), &error_);
-        if (!s) { if (error) *error = QStringLiteral("install_schedule: ") + error_; return std::nullopt; }
+        std::string why0;
+        const auto s = InstallSchedule::fromJson(QtJson::fromQt(o.value("install_schedule")), &why0);
+        if (!s) { if (error) *error = QStringLiteral("install_schedule: ") + QString::fromStdString(why0); return std::nullopt; }
         c.installSchedule = *s;
     }
     c.maxBytesPerSec = std::max<qint64>(0, qint64(o.value("max_bytes_per_sec").toDouble(0)));
     QString why;
     if (o.contains("maintenance_window")) {
-        const auto w = MaintenanceWindow::fromJson(o.value("maintenance_window").toObject(), &why);
-        if (!w) return fail(why);
+        std::string whyW;
+        const auto w = MaintenanceWindow::fromJson(QtJson::fromQt(o.value("maintenance_window")), &whyW);
+        if (!w) return fail(QString::fromStdString(whyW));
         c.maintenanceWindow = *w;
     }
     if (o.contains("proxy")) {
@@ -137,9 +140,9 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
             return std::nullopt;
         }
         if (p.contains("install_schedule")) {
-            QString why2;
-            const auto s = InstallSchedule::fromJson(p.value("install_schedule").toObject(), &why2);
-            if (!s) { if (error) *error = QStringLiteral("%1: install_schedule: %2").arg(pc.name, why2); return std::nullopt; }
+            std::string why2;
+            const auto s = InstallSchedule::fromJson(QtJson::fromQt(p.value("install_schedule")), &why2);
+            if (!s) { if (error) *error = QStringLiteral("%1: install_schedule: %2").arg(pc.name, QString::fromStdString(why2)); return std::nullopt; }
             pc.installSchedule = *s;
         }
         pc.self = p.value("self").toBool(false);

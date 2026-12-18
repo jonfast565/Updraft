@@ -107,6 +107,11 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
     if (i < text.size() && text[i] == ':') {
         if (!digits(text, i + 1, 2, &l.second)) return std::nullopt;
         i += 3;
+        if (i < text.size() && text[i] == '.') {   // fractions of a second: accepted, dropped
+            const std::size_t start = ++i;
+            while (i < text.size() && text[i] >= '0' && text[i] <= '9') ++i;
+            if (i == start) return std::nullopt;
+        }
     }
     if (l.hour > 23 || l.minute > 59 || l.second > 59 || !year_month_day{year(l.year), month(unsigned(l.month)), day(unsigned(l.day))}.ok())
         return std::nullopt;

@@ -1,5 +1,7 @@
 #include "updraft/core/Rollout.h"
 #include "updraft/model/Policy.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtTime.h"
 
 #include <QJsonArray>
 #include <QTimeZone>
@@ -90,33 +92,38 @@ private slots:
     // one schedule type for the publisher and the admin
     void installScheduleAllowsAndFindsTheNextMoment()
     {
-        auto at = [](int d, int h, int m) { return QDateTime(QDate(2026, 12, d), QTime(h, m), QTimeZone::UTC); };
-        QString why;
+        using updraft::base::TimePoint;
+        const auto S = [](const QDateTime &t) { return QtTime::toStd(t); };
+        const auto J = [](const QJsonObject &o) { return QtJson::fromQt(o); };
+        auto at = [&](int d, int h, int m) { return S(QDateTime(QDate(2026, 12, d), QTime(h, m), QTimeZone::UTC)); };
+        auto local = [&](int d, int h, int m) { return S(QDateTime(QDate(2026, 12, d), QTime(h, m))); };
+        std::string why;
         // absolute: not before; local time without an offset, a real instant with one
-        const auto abs = InstallSchedule::fromJson(QJsonObject{{"install_at", "2026-12-20T02:00:00Z"}}, &why);
-        QVERIFY2(abs, qPrintable(why));
+        const auto abs = InstallSchedule::fromJson(J(QJsonObject{{"install_at", "2026-12-20T02:00:00Z"}}), &why);
+        QVERIFY2(abs, why.c_str());
         QVERIFY(!abs->allows(at(19, 23, 59)));
         QVERIFY(abs->allows(at(20, 2, 0)));
         QCOMPARE(abs->nextAllowed(at(19, 12, 0)), at(20, 2, 0));
         QCOMPARE(abs->nextAllowed(at(21, 12, 0)), at(21, 12, 0));
-        QVERIFY(InstallSchedule::parseTime("2026-12-20T02:00")->timeSpec() == Qt::LocalTime);   // no seconds, no offset
-        QVERIFY(InstallSchedule::parseTime("2026-12-20 02:00:30+01:00").has_value());
+        QCOMPARE(*InstallSchedule::parseTime("2026-12-20T02:00"), local(20, 2, 0));   // no seconds, no offset: local time
+        QCOMPARE(*InstallSchedule::parseTime("2026-12-20 02:00:30+01:00"), at(20, 1, 0) + std::chrono::seconds(30));
         QVERIFY(!InstallSchedule::parseTime("20 December"));
         // weekly slot: Saturday 03:00 for 90 minutes (2026-12-19 is a Saturday)
-        const auto slot = InstallSchedule::fromJson(QJsonObject{{"days", QJsonArray{"sat"}}, {"at", "03:00"}, {"duration_minutes", 90}}, &why);
-        QVERIFY2(slot, qPrintable(why));
+        const auto slot = InstallSchedule::fromJson(J(QJsonObject{{"days", QJsonArray{"sat"}}, {"at", "03:00"}, {"duration_minutes", 90}}), &why);
+        QVERIFY2(slot, why.c_str());
         QVERIFY(slot->slot.enabled);
-        const QDateTime sat = QDateTime(QDate(2026, 12, 19), QTime(3, 30));
-        QVERIFY(slot->allows(sat));
-        QVERIFY(!slot->allows(QDateTime(QDate(2026, 12, 19), QTime(4, 30))));
-        QCOMPARE(slot->nextAllowed(QDateTime(QDate(2026, 12, 19), QTime(4, 30))), QDateTime(QDate(2026, 12, 26), QTime(3, 0)));
-        QCOMPARE(slot->nextAllowed(QDateTime(QDate(2026, 12, 14), QTime(9, 0))), QDateTime(QDate(2026, 12, 19), QTime(3, 0)));
+        QVERIFY(slot->allows(local(19, 3, 30)));
+        QVERIFY(!slot->allows(local(19, 4, 30)));
+        QCOMPARE(slot->nextAllowed(local(19, 4, 30)), local(26, 3, 0));
+        QCOMPARE(slot->nextAllowed(local(14, 9, 0)), local(19, 3, 0));
         // both given: both must hold
-        const auto both = InstallSchedule::fromJson(QJsonObject{{"install_at", "2026-12-26T00:00"}, {"days", QJsonArray{"sat"}}, {"at", "03:00"}}, &why);
-        QCOMPARE(both->nextAllowed(QDateTime(QDate(2026, 12, 14), QTime(9, 0))), QDateTime(QDate(2026, 12, 26), QTime(3, 0)));
-        QVERIFY(!InstallSchedule::fromJson(QJsonObject{}, &why));
-        QVERIFY(!InstallSchedule::fromJson(QJsonObject{{"at", "03:00"}, {"duration_minutes", 0}}, &why));
-        QVERIFY(!InstallSchedule::fromJson(QJsonObject{{"install_at", "soon"}}, &why));
+        const auto both = InstallSchedule::fromJson(J(QJsonObject{{"install_at", "2026-12-26T00:00"}, {"days", QJsonArray{"sat"}}, {"at", "03:00"}}), &why);
+        QCOMPARE(both->nextAllowed(local(14, 9, 0)), local(26, 3, 0));
+        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{}), &why));
+        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{{"at", "03:00"}, {"duration_minutes", 0}}), &why));
+        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{{"install_at", "soon"}}), &why));
+        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{{"days", QJsonArray{"someday"}}, {"at", "03:00"}}), &why));
+        QVERIFY2(why.find("schedule") != std::string::npos && why.find("maintenance_window") == std::string::npos, why.c_str());
     }
 
     void parseRejects_data()
