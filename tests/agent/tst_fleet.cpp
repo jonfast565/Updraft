@@ -5,6 +5,7 @@
 #include "updraft/core/QtText.h"
 #include "CommandQueue.h"
 #include "MachineStore.h"
+#include "ReportStore.h"
 #include "updraft/core/QtJson.h"
 #include "FleetServer.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -201,6 +202,39 @@ private slots:
         QCOMPARE(one["label"].asString(), std::string("Desk"));
         QCOMPARE(one["facts"]["agent.version"].asString(), std::string("1.2.0"));
         QVERIFY(m.machine("ffffffffffffffff", updraft::base::Time::now()).isNull());
+    }
+
+    // Install reports and state snapshots land in the rows the Qt server wrote; a bad entry is skipped, not fatal.
+    void reportStoreRowsKeepTheirFormat()
+    {
+        std::string err;
+        const auto db = updraft::db::Database::open("sqlite://:memory:", &err);
+        QVERIFY2(db, err.c_str());
+        MachineStore machines(*db);
+        CommandQueue commands(*db);
+        ReportStore reports(*db, machines, commands);
+        QVERIFY(reports.createTables(&err) && machines.createTables(&err) && commands.createTables(&err));
+        const QJsonArray entries{
+            QJsonObject{{"machine", "00112233aabbccdd"}, {"product", "acme-app"}, {"version", "2.0.0"}, {"from", "1.0.0"}, {"outcome", "failed"},
+                        {"error_code", "verify"}, {"automatic", true}, {"channel", QString(41, u'c')}},
+            QJsonObject{{"machine", "00112233aabbccdd"}, {"product", "acme-app"}, {"version", "not a version"}, {"outcome", "failed"}},
+            QJsonObject{{"type", "state"}, {"machine", "00112233aabbccdd"}, {"host_groups", QJsonArray{"lab"}},
+                        {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "1.0.0"}, {"ready", "2.0.0"},
+                                                            {"ready_reason", "scheduled"}, {"install_at", "2026-03-29T03:00:00"}}}}},
+            QJsonObject{{"type", "state"}, {"machine", "00112233aabbccdd"},
+                        {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"ready", "2.0.0"}, {"ready_reason", "because"}}}}}};
+        const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
+        QCOMPARE(reports.store(updraft::QtJson::fromQt(entries), now), 2);
+        const auto r = db->queryRow("SELECT received, channel, automatic, rollback, error_code FROM reports");
+        QCOMPARE(r->text(0), std::string("2026-03-29T01:30:00Z"));
+        QCOMPARE(r->text(1), std::string(40, 'c'));
+        QCOMPARE(r->integer(2), std::int64_t(1));
+        QCOMPARE(r->integer(3), std::int64_t(0));
+        QCOMPARE(r->text(4), std::string("verify"));
+        const auto st = db->queryRow("SELECT host_groups, installed, ready, ready_reason, install_at FROM machine_state");
+        QCOMPARE(st->text(0), std::string("lab"));
+        QCOMPARE(st->text(3), std::string("scheduled"));
+        QCOMPARE(st->text(4), std::string("2026-03-29T03:00:00"));   // a local time without a zone, as Qt accepted it
     }
 
     void policyTargetFloor()

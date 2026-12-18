@@ -15,19 +15,12 @@
 using updraft::http::Request;
 using updraft::QtDb;
 
-namespace {
-
-bool validText(const QString &s, int max) { return s.size() <= max && !s.contains(u'\n') && !s.contains(u'\r'); }
-
-const QStringList kOutcomes = {"succeeded", "failed", "rolledback", "awaiting-approval"};
-
-} // namespace
-
 FleetServer::FleetServer(Options o, QObject *parent) : QObject(parent), m_opt(std::move(o)) {}
 
 FleetServer::~FleetServer()
 {
     m_http.reset();
+    m_reports.reset();
     m_machines.reset();
     m_commands.reset();   // the stores hold a reference to the database: they go first
     m_db.reset();
@@ -40,23 +33,12 @@ bool FleetServer::start(QString *err)
     std::string why;
     m_db = updraft::db::Database::open(url.toStdString(), &why);
     if (!m_db) { *err = QString::fromStdString(why); return false; }
-    const bool ok = m_db->execute(R"(CREATE TABLE IF NOT EXISTS reports (
-            id $ID, received TEXT NOT NULL, machine TEXT NOT NULL, platform TEXT, agent TEXT,
-            product TEXT NOT NULL, from_version TEXT, version TEXT NOT NULL, channel TEXT, kind TEXT, automatic INTEGER,
-            outcome TEXT NOT NULL, error_code TEXT, rollback INTEGER, ts TEXT))") &&
-        m_db->execute("CREATE INDEX IF NOT EXISTS idx_reports_product ON reports(product, id)") &&
-        // the latest snapshot of each machine (what it has, what is downloaded and waiting, until when)
-        m_db->execute(R"(CREATE TABLE IF NOT EXISTS machine_state (
-            machine TEXT NOT NULL, product TEXT NOT NULL, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT,
-            installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
-            PRIMARY KEY (machine, product)))");
-    if (!ok) { *err = QString::fromStdString(m_db->lastError()); return false; }
-    m_db->execute("ALTER TABLE machine_state ADD COLUMN delivery TEXT");   // databases from before vendor installers; fails harmlessly when it exists
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
+    m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
     std::string tableErr;
-    if (!m_machines->createTables(&tableErr)) { *err = QString::fromStdString(tableErr); return false; }
-    if (!m_commands->createTables(&tableErr)) { *err = QString::fromStdString(tableErr); return false; }
+    const bool ok = m_reports->createTables(&tableErr) && m_machines->createTables(&tableErr) && m_commands->createTables(&tableErr);
+    if (!ok) { *err = QString::fromStdString(tableErr); return false; }
     m_http = std::make_unique<updraft::http::HttpServer>(m_opt.http, [this](const updraft::http::ResponderPtr &s, const Request &r) { handle(s, r); });
     return m_http->start(err);
 }
@@ -72,7 +54,7 @@ void FleetServer::handle(const updraft::http::ResponderPtr &s, const Request &r)
         const QJsonArray reports = o->value(u"reports").toArray();
         if (reports.size() > 100) { s->sendJson(413, {{"ok", false}, {"message", "at most 100 reports per request"}}); return; }
         if (m_opt.keepBodies) receivedBodies << r.body;
-        QJsonObject answer{{"ok", true}, {"accepted", store(reports)}};
+        QJsonObject answer{{"ok", true}, {"accepted", m_reports->store(updraft::QtJson::fromQt(reports), updraft::base::Time::now())}};
         const QString machine = o->value(u"machine").toString();
         if (!machine.isEmpty()) {
             std::vector<std::string> groups;
@@ -151,93 +133,6 @@ bool FleetServer::handleCommands(const updraft::http::ResponderPtr &s, const Req
     if (!why.empty()) { s->sendJson(400, {{"ok", false}, {"message", QString::fromStdString(why)}}); return true; }
     s->sendJson(200, {{"ok", true}, {"id", QString::fromStdString(id)}});
     return true;
-}
-
-// A state snapshot replaces everything known about that machine's products. Returns whether it was valid.
-bool FleetServer::storeState(const QJsonObject &o, const QString &now)
-{
-    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
-    static const QRegularExpression group(QStringLiteral("^[A-Za-z0-9._-]{1,40}$"));
-    static const QStringList kReasons = {"approval", "window", "scheduled", "rollout", "next", "attended"};
-    static const QStringList kModes = {"auto", "ask", "download-only"};
-    const QString machine = o.value(u"machine").toString();
-    const QJsonArray products = o.value(u"products").toArray();
-    if (!hex.match(machine).hasMatch() || products.isEmpty() || products.size() > 50) return false;
-    QStringList groups;
-    for (const QJsonValue &g : o.value(u"host_groups").toArray()) {
-        if (!group.match(g.toString()).hasMatch()) return false;
-        groups << g.toString();
-    }
-    if (groups.size() > 20) return false;
-    struct Row { QString product, installed, channel, mode, ready, reason, at, delivery; };
-    QList<Row> rows;
-    for (const QJsonValue &pv : products) {
-        const QJsonObject p = pv.toObject();
-        Row r{p.value(u"product").toString(), p.value(u"installed").toString(), p.value(u"channel").toString().left(40), p.value(u"install_mode").toString(),
-              p.value(u"ready").toString(), p.value(u"ready_reason").toString(), p.value(u"install_at").toString(), p.value(u"delivery").toString()};
-        if (r.product.isEmpty() || !validText(r.product, 100)) return false;
-        if (!r.installed.isEmpty() && !updraft::Version::parse(r.installed)) return false;
-        if (!r.mode.isEmpty() && !kModes.contains(r.mode)) return false;
-        if (!r.delivery.isEmpty() && r.delivery != u"vendor") return false;
-        if (!r.ready.isEmpty()) {
-            if (!updraft::Version::parse(r.ready) || !kReasons.contains(r.reason)) return false;
-            if (!r.at.isEmpty() && !QDateTime::fromString(r.at, Qt::ISODate).isValid()) return false;
-        } else {
-            r.reason.clear();
-            r.at.clear();
-        }
-        rows << r;
-    }
-    m_db->execute("DELETE FROM machine_state WHERE machine = ?", {QtDb::text(machine)});
-    for (const Row &r : rows)
-        m_db->execute("INSERT INTO machine_state(machine, product, received, platform, agent, host_groups, installed, channel, install_mode, ready, ready_reason, install_at, delivery) "
-                      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(machine, product) DO UPDATE SET received = excluded.received, platform = excluded.platform, "
-                      "agent = excluded.agent, host_groups = excluded.host_groups, installed = excluded.installed, channel = excluded.channel, install_mode = excluded.install_mode, "
-                      "ready = excluded.ready, ready_reason = excluded.ready_reason, install_at = excluded.install_at, delivery = excluded.delivery",
-                      {QtDb::text(machine), QtDb::text(r.product), QtDb::text(now), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
-                       QtDb::text(groups.join(u',')), QtDb::text(r.installed), QtDb::text(r.channel), QtDb::text(r.mode), QtDb::text(r.ready), QtDb::text(r.reason), QtDb::text(r.at),
-                       QtDb::text(r.delivery)});
-    return true;
-}
-
-int FleetServer::store(const QJsonArray &reports)
-{
-    updraft::db::Transaction tx(*m_db);
-    int accepted = 0;
-    const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-    for (const QJsonValue &v : reports) {
-        if (storeOne(v.toObject(), now)) ++accepted;
-    }
-    tx.commit();
-    return accepted;
-}
-
-// One report entry, in its own savepoint so a rejected row does not abort the others' transaction.
-bool FleetServer::storeOne(const QJsonObject &o, const QString &now)
-{
-    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{8,64}$"));
-    updraft::db::Savepoint sp(*m_db);
-    if (storeEntry(o, now, hex)) return sp.release();
-    return false;
-}
-
-bool FleetServer::storeEntry(const QJsonObject &o, const QString &now, const QRegularExpression &hex)
-{
-    const QString type = o.value(u"type").toString();
-    if (type == u"state") return storeState(o, now);
-    if (type == u"command_result") return m_commands->storeResult(updraft::QtJson::fromQt(o), now.toStdString());
-    if (type == u"telemetry") return m_machines->storeTelemetry(updraft::QtJson::fromQt(o), now.toStdString());
-    const QString machine = o.value(u"machine").toString(), product = o.value(u"product").toString(),
-                  version = o.value(u"version").toString(), outcome = o.value(u"outcome").toString();
-    if (!hex.match(machine).hasMatch() || product.isEmpty() || !validText(product, 100) || !updraft::Version::parse(version) || !kOutcomes.contains(outcome)) return false;
-    const QString from = o.value(u"from").toString();
-    if (!from.isEmpty() && !updraft::Version::parse(from)) return false;
-    return m_db->execute("INSERT INTO reports(received, machine, platform, agent, product, from_version, version, channel, kind, automatic, outcome, error_code, rollback, ts) "
-                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                         {QtDb::text(now), QtDb::text(machine), QtDb::text(o.value(u"platform").toString().left(40)), QtDb::text(o.value(u"agent").toString().left(40)),
-                          QtDb::text(product), QtDb::text(from), QtDb::text(version), QtDb::text(o.value(u"channel").toString().left(40)), QtDb::text(o.value(u"kind").toString().left(20)),
-                          QtDb::num(o.value(u"automatic").toBool() ? 1 : 0), QtDb::text(outcome), QtDb::text(o.value(u"error_code").toString().left(20)),
-                          QtDb::num(o.value(u"rollback").toBool() ? 1 : 0), QtDb::text(o.value(u"ts").toString().left(40))});
 }
 
 // Per product: what each machine runs now (its last successful install), how the newest version is doing, which

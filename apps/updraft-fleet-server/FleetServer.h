@@ -1,13 +1,12 @@
 #pragma once
 #include "CommandQueue.h"
 #include "MachineStore.h"
+#include "ReportStore.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include <QJsonObject>
 #include <QObject>
 #include "updraft/db/Database.h"
-
-#include <QRegularExpression>
 
 #include <memory>
 
@@ -52,10 +51,6 @@ public:
 
 private:
     void handle(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
-    int store(const QJsonArray &reports);
-    bool storeOne(const QJsonObject &o, const QString &now);
-    bool storeEntry(const QJsonObject &o, const QString &now, const QRegularExpression &hex);
-    bool storeState(const QJsonObject &state, const QString &now);
     bool handleAdmin(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
     bool handleCommands(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
 
@@ -63,5 +58,6 @@ private:
     std::unique_ptr<updraft::db::Database> m_db;
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;
+    std::unique_ptr<ReportStore> m_reports;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

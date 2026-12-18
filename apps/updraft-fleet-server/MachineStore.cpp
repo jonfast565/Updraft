@@ -1,10 +1,9 @@
 #include "MachineStore.h"
+#include "FleetFields.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Presence.h"
 
-#include <algorithm>
-#include <cctype>
 #include <set>
 
 using namespace updraft::fleet;
@@ -13,41 +12,14 @@ using updraft::base::Time;
 using updraft::base::TimePoint;
 using Json = MachineStore::Json;
 
-namespace {
-
-bool nameChars(const std::string &s, std::size_t max)
-{
-    const auto ok = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-'; };
-    return !s.empty() && s.size() <= max && std::all_of(s.begin(), s.end(), ok);
-}
-
-bool machineId(const std::string &s)
-{
-    const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
-    return s.size() >= 8 && s.size() <= 64 && std::all_of(s.begin(), s.end(), hex);
-}
-
-} // namespace
-
-bool MachineStore::plainText(const std::string &s, std::size_t max)
-{
-    return Text::utf16Length(s) <= max && s.find_first_of("\r\n") == std::string::npos;
-}
-
-std::string MachineStore::left(const std::string &s, std::size_t units)
-{
-    if (Text::utf16Length(s) <= units) return s;
-    return Text::fromUtf16(Text::toUtf16(s).substr(0, units));
-}
-
 // Facts are scalars only (a string up to 120 characters, a number or a bool), so one agent cannot bloat the store.
 bool MachineStore::validFacts(const Json &facts, Facts *clean)
 {
     if (!facts.isObject()) return true;   // as the Qt server read it: anything else is no facts
     if (facts.size() > std::size_t(kMaxFacts)) return false;
     for (const auto &[key, v] : facts.object()) {
-        if (!nameChars(key, 80)) return false;
-        if (!(v.isBool() || v.isNumber() || (v.isString() && plainText(v.asString(), 120)))) return false;
+        if (!FleetFields::name(key, 80)) return false;
+        if (!(v.isBool() || v.isNumber() || (v.isString() && FleetFields::plainText(v.asString(), 120)))) return false;
         (*clean)[key] = v;
     }
     return true;
@@ -58,7 +30,7 @@ bool MachineStore::validGroups(const Json &groups, std::vector<std::string> *out
     if (!groups.isArray()) return true;
     if (groups.size() > 20) return false;
     for (const Json &g : groups.array()) {
-        if (!nameChars(g.asString(), 40)) return false;
+        if (!FleetFields::name(g.asString(), 40)) return false;
         out->push_back(g.asString());
     }
     return true;
@@ -90,15 +62,15 @@ bool MachineStore::storeTelemetry(const Json &o, const std::string &now) const
     const std::string &machine = o["machine"].asString(), &label = o["label"].asString(), &hostname = o["hostname"].asString();
     Facts facts;
     std::vector<std::string> groups;
-    if (!machineId(machine) || !validFacts(o["facts"], &facts) || !validGroups(o["host_groups"], &groups)) return false;
-    if (!plainText(label, 60) || !plainText(hostname, 100)) return false;
+    if (!FleetFields::machineId(machine) || !validFacts(o["facts"], &facts) || !validGroups(o["host_groups"], &groups)) return false;
+    if (!FleetFields::plainText(label, 60) || !FleetFields::plainText(hostname, 100)) return false;
     const auto interval = o["check_interval_minutes"].integer().value_or(kDefaultIntervalMinutes);
     if (interval < 1 || interval > 60 * 24 * 7) return false;
 
     if (!m_db.execute("INSERT INTO machine_telemetry(machine, received, platform, agent, host_groups, label, hostname, interval_min, facts) VALUES (?,?,?,?,?,?,?,?,?) "
                       "ON CONFLICT(machine) DO UPDATE SET received = excluded.received, platform = excluded.platform, agent = excluded.agent, host_groups = excluded.host_groups, "
                       "label = excluded.label, hostname = excluded.hostname, interval_min = excluded.interval_min, facts = excluded.facts",
-                      {machine, now, left(o["platform"].asString(), 40), left(o["agent"].asString(), 40), Text::join(groups, ","), label, hostname,
+                      {machine, now, FleetFields::left(o["platform"].asString(), 40), FleetFields::left(o["agent"].asString(), 40), Text::join(groups, ","), label, hostname,
                        std::int64_t(interval), objectOf(facts).dump()}))
         return false;
     storeHistory(machine, facts, now);

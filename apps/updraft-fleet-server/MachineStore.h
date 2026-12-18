@@ -40,11 +40,8 @@ public:
     bool setRules(const Json &rules, std::string *why) const;                      // replaces all, or changes nothing
     Json compliance() const;   // {"rules":[{id,title,pass,fail,unknown,failing:[...]}], "machines":N}
 
-    // Validation of untrusted report fields (lengths in UTF-16 units, as the Qt server counted them).
-    static bool plainText(const std::string &s, std::size_t max);
     static bool validFacts(const Json &facts, Facts *clean);
     static bool validGroups(const Json &groups, std::vector<std::string> *out);
-    static std::string left(const std::string &s, std::size_t units);
 
 private:
     struct Row {
