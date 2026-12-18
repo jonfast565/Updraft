@@ -67,6 +67,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool enabled = false;
         QStringList products;     // product names allowed to use a vendor installer
         QStringList hosts;        // host names a pinned download (and every redirect) may use
+        QStringList licenses;     // licence names the owner has accepted; an installer whose manifest names another one is refused
     } externalInstallers;
     QString platform;                                   // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)

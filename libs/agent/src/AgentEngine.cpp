@@ -1085,6 +1085,8 @@ QString AgentEngine::externalRefusal(const Artifact &art, const QString &product
     if (!ext.enabled) return QStringLiteral("%1 is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)").arg(product);
     if (!ext.products.contains(product)) return QStringLiteral("%1 may not use a vendor installer on this machine (add it to external_installers.products)").arg(product);
     if (productConfig(product)->self) return QStringLiteral("the updater cannot update itself with a vendor installer");
+    if (art.installer->license && !ext.licenses.contains(art.installer->license->name))
+        return QStringLiteral("%1 needs the licence \"%2\" (%3), which is not in external_installers.licenses").arg(product, art.installer->license->name, art.installer->license->textUrl);
     if (art.url.isEmpty()) return {};
     const QString host = QUrl(art.url).host().toLower();
     if (!ext.hosts.contains(host)) return QStringLiteral("%1 downloads from %2, which is not in external_installers.hosts").arg(product, host);

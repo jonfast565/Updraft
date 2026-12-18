@@ -60,6 +60,10 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
             if (!productRe.match(v.toString()).hasMatch()) return fail(QStringLiteral("external_installers.products must be product names"));
             c.externalInstallers.products << v.toString();
         }
+        for (const QJsonValue &v : eo.value("licenses").toArray()) {
+            if (v.toString().isEmpty() || v.toString().size() > 120) return fail(QStringLiteral("external_installers.licenses must be licence names"));
+            c.externalInstallers.licenses << v.toString();
+        }
         for (const QJsonValue &v : eo.value("hosts").toArray()) {
             if (!hostRe.match(v.toString()).hasMatch()) return fail(QStringLiteral("external_installers.hosts must be host names (no scheme, port or path)"));
             c.externalInstallers.hosts << v.toString().toLower();

@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 
 namespace updraft::agent {
@@ -51,6 +52,31 @@ QString lastLines(const QByteArray &output, int maxChars)
 
 } // namespace
 
+// pkgutil and codesign print the signer as "Developer ID ...: Name (TEAMID)" or "TeamIdentifier=TEAMID".
+QString ExternalInstaller::teamIdFrom(const QString &out)
+{
+    static const QRegularExpression ident(QStringLiteral("TeamIdentifier=([A-Z0-9]{10})")), cert(QStringLiteral("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)"));
+    for (const QRegularExpression &re : {ident, cert})
+        if (const auto m = re.match(out); m.hasMatch()) return m.captured(1);
+    return {};
+}
+
+bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const QString &file, const QString &os, QString *why)
+{
+    if (os != u"macos") { *why = QStringLiteral("the manifest names a vendor signer, which this agent can only check on macOS; refusing to run it unchecked"); return false; }
+    if (signer.teamId.isEmpty()) { *why = QStringLiteral("only a Team ID can be checked on macOS; the manifest names just a subject"); return false; }
+    const bool pkg = file.endsWith(u".pkg", Qt::CaseInsensitive);
+    QProcess p;
+    p.setProcessChannelMode(QProcess::MergedChannels);
+    if (pkg) p.start(QStringLiteral("/usr/sbin/pkgutil"), {QStringLiteral("--check-signature"), file});
+    else p.start(QStringLiteral("/usr/bin/codesign"), {QStringLiteral("-dv"), QStringLiteral("--verbose=2"), file});
+    if (!p.waitForFinished(60000)) { p.kill(); *why = QStringLiteral("the signature check did not finish"); return false; }
+    const QString out = QString::fromUtf8(p.readAll());
+    if (p.exitCode() != 0) { *why = QStringLiteral("the installer is not validly signed"); return false; }
+    if (teamIdFrom(out) != signer.teamId) { *why = QStringLiteral("the installer is signed by team %1, not the %2 the manifest names").arg(teamIdFrom(out).isEmpty() ? QStringLiteral("(unknown)") : teamIdFrom(out), signer.teamId); return false; }
+    return true;
+}
+
 QString ExternalInstaller::expand(const QString &arg, const QString &file, const QString &root)
 {
     QString out = arg;
@@ -95,6 +121,7 @@ ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const QString &
     qint64 actualSize = 0;
     if (sha256Of(file, &actualSize) != sha256.toLower() || actualSize != size) { res.error = QStringLiteral("the downloaded installer no longer matches the signed manifest; not running it"); return res; }
     QString why;
+    if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }
     const auto cmd = command(spec, file, os, &why);
     if (!cmd) { res.error = why; return res; }
 #ifndef Q_OS_WIN

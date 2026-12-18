@@ -37,6 +37,9 @@ public:
     // `os` is windows, macos or linux. Fails when the type cannot run there (an MSI on a Mac).
     static std::optional<Command> command(const InstallerSpec &spec, const QString &file, const QString &os, QString *why);
     static ExternalResult run(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os, const Host &host);
+    // Checks the vendor signature the manifest declares. A signer that cannot be checked on this OS is a refusal, never a pass.
+    static bool verifySigner(const InstallerSpec::Signer &signer, const QString &file, const QString &os, QString *why);
+    static QString teamIdFrom(const QString &toolOutput);
     static QProcessEnvironment cleanEnvironment(const QString &os);
     static QString expand(const QString &arg, const QString &file, const QString &root);
 };

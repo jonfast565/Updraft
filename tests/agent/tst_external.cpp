@@ -145,6 +145,25 @@ private slots:
         QVERIFY2(r.error.contains("cancelled"), qPrintable(r.error));
     }
 
+    void anUncheckableSignerIsARefusal()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        QTemporaryDir d;
+        const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
+        InstallerSpec spec = customSpec();
+        spec.signer = InstallerSpec::Signer{"The Vendor", "ABCDE12345"};
+        for (const char *os : {"linux", "windows", "macos"}) {   // macOS can check, but this script is not signed
+            const auto r = ExternalInstaller::run(spec, s.path, s.sha, s.size, os, {});
+            QVERIFY2(!r.ok, os);
+        }
+        QVERIFY(!QFile::exists(d.path() + "/ran"));
+        QCOMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), QString("L8SZTZ6M2P"));
+        QCOMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), QString("ABCDE12345"));
+        QVERIFY(ExternalInstaller::teamIdFrom("nothing here").isEmpty());
+    }
+
     void environmentIsScrubbed()
     {
         qputenv("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
@@ -210,7 +229,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}};
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
         {   // the host is not allowed
             AgentEngine e(c);
             { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
@@ -224,6 +243,40 @@ private slots:
         QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
         QVERIFY(!vendor.requests.isEmpty());
         for (const auto &r : vendor.requests) QVERIFY2(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
+    }
+
+    void aLicenceMustBeAcceptedByTheOwner()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("shell-script installers");
+#endif
+        Fixture f;
+        QVERIFY(f.init());
+        const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
+        QJsonObject o = QJsonDocument::fromJson(externalManifest("1.0.0", s, {}, "setup.sh")).object();
+        QJsonArray arts = o["artifacts"].toArray();
+        QJsonObject art = arts[0].toObject(), inst = art["installer"].toObject();
+        inst["license"] = QJsonObject{{"name", "LGPL-3.0"}, {"text_url", "https://example.org/lgpl.txt"}, {"sha256", QString(64, 'a')}};
+        art["installer"] = inst;
+        o["artifacts"] = QJsonArray{art};
+        const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+        f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig c = f.config();
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        {
+            AgentEngine e(c);
+            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            QVERIFY(runUntilIdle(e));
+            QVERIFY(!QFile::exists(f.root + "/ran"));
+        }
+        c.externalInstallers.licenses = {"LGPL-3.0"};
+        AgentEngine e(c);
+        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        QVERIFY(runUntilIdle(e));
+        QTRY_VERIFY(QFile::exists(f.root + "/ran"));
     }
 
     void aFailingInstallerIsReportedAsFailed()
@@ -240,7 +293,7 @@ private slots:
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", signDocument(m, f.keys.secretKey));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}};
+        c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
         { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
         QVERIFY(runUntilIdle(e));
