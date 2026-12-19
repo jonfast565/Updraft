@@ -298,8 +298,8 @@ QStringList SetupSession::selectedSections() const
     for (const SectionIR &s : m_program.sections) {
         bool on = s.required || (!o.selectionGiven && !s.optional);
         for (const QString &k : o.selectedSections)
-            if (k.compare(s.id, Qt::CaseInsensitive) == 0 || k.compare(s.name, Qt::CaseInsensitive) == 0) on = true;
-        if (on) keys << (s.id.isEmpty() ? s.name : s.id);
+            if (k.compare(q(s.id), Qt::CaseInsensitive) == 0 || k.compare(q(s.name), Qt::CaseInsensitive) == 0) on = true;
+        if (on) keys << q(s.id.empty() ? s.name : s.id);
     }
     return keys;
 }
@@ -405,8 +405,8 @@ bool SetupSession::checkPage(const PageIR &page, QString *why) const
 
 bool SetupSession::offersModify() const
 {
-    auto scan = [](const QList<Instr> &code) {
-        return std::any_of(code.cbegin(), code.cend(), [](const Instr &i) { return i.op == u"AddUninstallEntry" && i.flags.contains(QStringLiteral("modify")); });
+    auto scan = [](const std::vector<Instr> &code) {
+        return std::any_of(code.cbegin(), code.cend(), [](const Instr &i) { return i.op == "AddUninstallEntry" && i.flags.contains("modify"); });
     };
     for (const SectionIR &s : m_program.sections) if (scan(s.code)) return true;
     for (const Function &f : m_program.functions) if (scan(f.code)) return true;
@@ -586,7 +586,7 @@ RunResult SetupSession::install(Host *host)
     QString err;
     const QString dir = Interpreter::defaultInstallDir(m_program, o, &err);
     const QString rec = QDir(dir).filePath(QString::fromLatin1(kRecordDir));
-    const Program &uninstallProg = m_uninstallProgram.name.isEmpty() && m_uninstallProgram.sections.isEmpty() && m_uninstallProgram.functions.isEmpty() ? m_program : m_uninstallProgram;
+    const Program &uninstallProg = m_uninstallProgram.name.isEmpty() && m_uninstallProgram.sections.empty() && m_uninstallProgram.functions.empty() ? m_program : m_uninstallProgram;
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later must
     // get the previous record back too.
     int recordSeq = 0;

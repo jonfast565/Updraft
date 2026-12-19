@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/uds_lang/Export.h"
+#include "updraft/base/Json.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -7,6 +8,7 @@
 #include <QMap>
 #include <QString>
 #include <QStringList>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,10 +18,10 @@ namespace updraft::uds {
 // Compiled script (".udsc"): versioned JSON, flat instruction lists, all control flow lowered to jumps.
 // Compiled for one target platform; platform branches that do not apply are not present.
 struct UPDRAFT_UDS_LANG_EXPORT Instr {
-    QString op;                              // canonical op name ("File", "StrCpy", "__jf", "__jmp", "Call", "Return", ...)
-    QStringList args;                        // uninterpolated; output-variable args hold the bare UPPERCASE name; label args hold the target index ("" = none)
-    QMap<QString, QStringList> flags;        // lower-case flag name -> values
-    QJsonValue data;                         // File: array of entries; __jf: condition tree
+    std::string op;                          // canonical op name ("File", "StrCpy", "__jf", "__jmp", "Call", "Return", ...)
+    std::vector<std::string> args;           // uninterpolated; output-variable args hold the bare UPPERCASE name; label args hold the target index ("" = none)
+    std::map<std::string, std::vector<std::string>> flags;   // lower-case flag name -> values
+    base::Json data;                         // File: array of entries; __jf: condition tree
     int target = -1;                         // __jmp/__jf: instruction index, Call: function index
     int line = 0;
     int file = 0;                            // index into Program::sources
@@ -30,16 +32,16 @@ struct UPDRAFT_UDS_LANG_EXPORT Instr {
 };
 
 struct UPDRAFT_UDS_LANG_EXPORT Function {
-    QString name;
-    QList<Instr> code;
+    std::string name;
+    std::vector<Instr> code;
 };
 
 struct UPDRAFT_UDS_LANG_EXPORT SectionIR {
-    QString name;
-    QString id;
+    std::string name;
+    std::string id;
     bool optional = false;   // /o: not selected by default
     bool required = false;   // /required: always selected
-    QList<Instr> code;
+    std::vector<Instr> code;
 };
 
 // One input of a `Page custom`: `Field <kind> VAR "label" ["default"] [/required] [/pattern "re"] [/options "a|b"] [/if CHECKVAR]`.
@@ -122,8 +124,8 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     std::vector<RequirementIR> requirements;
     // `LangString NAME lang "text" ...`: NAME is also a declared variable; the run picks the text for its language.
     QMap<QString, QMap<QString, QString>> langStrings;
-    QList<SectionIR> sections;
-    QList<Function> functions;
+    std::vector<SectionIR> sections;
+    std::vector<Function> functions;
 
     QJsonObject toJson() const;
     // Text of a LangString for `language` ("pt_BR"): exact, then base ("pt"), then "en", then the first defined.

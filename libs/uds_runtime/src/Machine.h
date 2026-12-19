@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/core/QtJson.h"
 // Internal: the execution engine behind Interpreter (not installed).
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/FsUtil.h"
@@ -15,9 +16,9 @@ namespace updraft::uds::internal {
 
 enum class Flow { Next, Return, Quit, Fail, Crash, Cancel };
 
-inline bool isControlOp(const QString &op)
+inline bool isControlOp(std::string_view op)
 {
-    return op == u"__jmp" || op == u"__jf" || op == u"Call" || op == u"Return" || op == u"Abort" || op == u"Quit";
+    return op == "__jmp" || op == "__jf" || op == "Call" || op == "Return" || op == "Abort" || op == "Quit";
 }
 
 class Machine {
@@ -121,43 +122,43 @@ public:
     {
         error = msg;
         errorLine = in.line;
-        errorFile = in.file >= 0 && in.file < prog.sources.size() ? prog.sources[in.file] : QString();
+        errorFile = in.file >= 0 && in.file < prog.sources.size() ? prog.sources[in.file] : QString();   // sources: Qt until Program's top level moves
     }
 
     // ---------- conditions ----------
-    std::optional<bool> eval(const QJsonObject &c, QString *err)
+    std::optional<bool> eval(const base::Json &c, QString *err)
     {
-        const QString k = c.value(u"k").toString();
-        if (k == u"const") return c.value(u"v").toBool();
-        if (k == u"not") {
-            const auto v = eval(c.value(u"c").toObject(), err);
+        const std::string &k = c["k"].asString();
+        if (k == "const") return c["v"].asBool();
+        if (k == "not") {
+            const auto v = eval(c["c"], err);
             return v ? std::optional<bool>(!*v) : std::nullopt;
         }
-        if (k == u"and" || k == u"or") {
-            const bool isAnd = k == u"and";
-            for (const QJsonValue &t : c.value(u"c").toArray()) {
-                const auto v = eval(t.toObject(), err);
+        if (k == "and" || k == "or") {
+            const bool isAnd = k == "and";
+            for (const base::Json &t : c["c"].array()) {
+                const auto v = eval(t, err);
                 if (!v) return std::nullopt;
                 if (*v != isAnd) return *v;   // short circuit
             }
             return isAnd;
         }
-        if (k == u"pred") {
-            const QString n = c.value(u"n").toString();
-            if (n == u"Silent") return opt.silent;
-            const auto a = expand(c.value(u"a").toString(), err);
+        if (k == "pred") {
+            const std::string &n = c["n"].asString();
+            if (n == "Silent") return opt.silent;
+            const auto a = expand(QString::fromStdString(c["a"].asString()), err);
             if (!a) return std::nullopt;
             const QFileInfo fi(env.path(*a));
-            if (n == u"FileExists") return fi.isFile() || fi.isSymLink();
-            if (n == u"DirExists") return fi.isDir();
-            *err = QStringLiteral("unknown predicate %1").arg(n);
+            if (n == "FileExists") return fi.isFile() || fi.isSymLink();
+            if (n == "DirExists") return fi.isDir();
+            *err = QStringLiteral("unknown predicate %1").arg(QString::fromStdString(n));
             return std::nullopt;
         }
-        if (k == u"cmp") {
-            const auto a = expand(c.value(u"a").toString(), err);
-            const auto b = a ? expand(c.value(u"b").toString(), err) : std::nullopt;
+        if (k == "cmp") {
+            const auto a = expand(QString::fromStdString(c["a"].asString()), err);
+            const auto b = a ? expand(QString::fromStdString(c["b"].asString()), err) : std::nullopt;
             if (!a || !b) return std::nullopt;
-            const QString op = c.value(u"op").toString();
+            const QString op = QString::fromStdString(c["op"].asString());
             if (op.startsWith(u'V')) {
                 const auto r = compareVersions(op, *a, *b);
                 if (!r) warnings << QStringLiteral("version comparison with a non-version value ('%1' %2 '%3') is false").arg(*a, op, *b);
@@ -165,7 +166,7 @@ public:
             }
             return compareValues(op, *a, *b);
         }
-        *err = QStringLiteral("unknown condition kind '%1'").arg(k);
+        *err = QStringLiteral("unknown condition kind '%1'").arg(QString::fromStdString(k));
         return std::nullopt;
     }
 
@@ -176,7 +177,7 @@ public:
         e.file = in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString();
         e.line = in.line;
         e.kind = kind;
-        e.op = in.op;
+        e.op = QString::fromStdString(in.op);
         return e;
     }
     void traceOp(const Instr &in, const QStringList &args, const OpOutcome &o, const QMap<QString, QString> &before, int rowsBefore)
@@ -196,38 +197,40 @@ public:
     // ---------- execution ----------
     Flow executeOp(const Instr &in)
     {
-        const OpSpec *spec = OpTable::find(in.op.toStdString());
+        const QString op = QString::fromStdString(in.op);
+        const OpSpec *spec = OpTable::find(in.op);
         const OpImpl *impl = nullptr;
         if (spec) {
-            impl = (opt.ops ? *opt.ops : OpRegistry::shared()).find(in.op);
+            impl = (opt.ops ? *opt.ops : OpRegistry::shared()).find(op);
         }
-        if (!spec || !impl) { setError(in, QStringLiteral("unknown operation '%1'").arg(in.op)); return Flow::Fail; }
+        if (!spec || !impl) { setError(in, QStringLiteral("unknown operation '%1'").arg(op)); return Flow::Fail; }
         if (host.cancelled()) { setError(in, QStringLiteral("cancelled")); return Flow::Cancel; }
 
         OpArgs a;
-        a.data = in.data;
+        if (!in.data.isNull()) a.data = QtJson::toQt(in.data);
         // flag values are script text like arguments (/icon "$INSTDIR/app.ico", /modify "... $INSTDIR")
-        for (auto it = in.flags.cbegin(); it != in.flags.cend(); ++it) {
+        for (const auto &[name, raws] : in.flags) {
             QStringList vals;
-            for (const QString &raw : it.value()) {
+            for (const std::string &raw : raws) {
                 QString err;
-                const auto v = expand(raw, &err);
+                const auto v = expand(QString::fromStdString(raw), &err);
                 if (!v) { setError(in, err); return Flow::Fail; }
                 vals << *v;
             }
-            a.flags.insert(it.key(), vals);
+            a.flags.insert(QString::fromStdString(name), vals);
         }
-        for (int i = 0; i < in.args.size(); ++i) {
-            if (spec->isOutVar(i) || spec->isLabel(i)) { a.a << in.args[i]; continue; }
+        for (int i = 0; i < int(in.args.size()); ++i) {
+            const QString raw = QString::fromStdString(in.args[i]);
+            if (spec->isOutVar(i) || spec->isLabel(i)) { a.a << raw; continue; }
             QString err;
-            const auto v = expand(in.args[i], &err);
+            const auto v = expand(raw, &err);
             if (!v) { setError(in, err); return Flow::Fail; }
             a.a << *v;
         }
 
         const int idx = opCounter++;
         env.opIndex = idx;
-        host.progress(idx, std::max(opEstimate, idx + 1), in.op + (a.a.isEmpty() ? QString() : u' ' + a.a.first()));
+        host.progress(idx, std::max(opEstimate, idx + 1), op + (a.a.isEmpty() ? QString() : u' ' + a.a.first()));
 
         if (opt.dryRun && spec->mutating) {
             if (host.wantsTrace()) {
@@ -236,8 +239,8 @@ public:
                 e.dryRun = true;
                 host.trace(e);
             }
-            host.detail(QStringLiteral("[dry-run] %1 %2").arg(in.op, a.a.join(u' ')));
-            if (in.op == u"SetOutPath") vars.insert(QStringLiteral("OUTDIR"), env.path(a.a[0]));   // relative paths keep resolving
+            host.detail(QStringLiteral("[dry-run] %1 %2").arg(op, a.a.join(u' ')));
+            if (in.op == "SetOutPath") vars.insert(QStringLiteral("OUTDIR"), env.path(a.a[0]));   // relative paths keep resolving
             return Flow::Next;
         }
         if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute && !spec->mutating) return Flow::Crash;
@@ -252,8 +255,8 @@ public:
         // "crash before execute" on an op that never reached its journal write (nothing to do) still counts
         if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute) return Flow::Crash;
         if (!o.ok) {
-            if (!in.nofail) { setError(in, QStringLiteral("%1: %2").arg(in.op, o.error)); return Flow::Fail; }
-            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString()).arg(in.line).arg(in.op, o.error);
+            if (!in.nofail) { setError(in, QStringLiteral("%1: %2").arg(op, o.error)); return Flow::Fail; }
+            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString()).arg(in.line).arg(op, o.error);
             vars.insert(QStringLiteral("LASTERROR"), QStringLiteral("1"));
         } else if (o.jump >= 0) {
             bool ok = false;
@@ -265,16 +268,16 @@ public:
         return Flow::Next;
     }
 
-    Flow runCode(const QList<Instr> &code, int depth)
+    Flow runCode(const std::vector<Instr> &code, int depth)
     {
         int pc = 0;
-        while (pc >= 0 && pc < code.size()) {
+        while (pc >= 0 && pc < int(code.size())) {
             if (++steps > opt.maxSteps) { setError(code[pc], QStringLiteral("script exceeded the step limit (infinite loop?)")); return Flow::Fail; }
             const Instr &in = code[pc];
-            if (in.op == u"__jmp") { pc = in.target; continue; }
-            if (in.op == u"__jf") {
+            if (in.op == "__jmp") { pc = in.target; continue; }
+            if (in.op == "__jf") {
                 QString err;
-                const auto b = eval(in.data.toObject(), &err);
+                const auto b = eval(in.data, &err);
                 if (!b) { setError(in, err); return Flow::Fail; }
                 if (host.wantsTrace()) {
                     TraceEvent e = traceBase(in, QStringLiteral("if"));
@@ -285,17 +288,17 @@ public:
                 pc = *b ? pc + 1 : in.target;
                 continue;
             }
-            if (in.op == u"Return") return Flow::Return;
-            if (in.op == u"Quit") return Flow::Quit;
-            if (in.op == u"Abort") {
+            if (in.op == "Return") return Flow::Return;
+            if (in.op == "Quit") return Flow::Quit;
+            if (in.op == "Abort") {
                 QString err, msg = QStringLiteral("aborted by script");
-                if (!in.args.isEmpty()) { const auto m = expand(in.args[0], &err); if (m) msg = *m; }
+                if (!in.args.empty()) { const auto m = expand(QString::fromStdString(in.args[0]), &err); if (m) msg = *m; }
                 setError(in, msg);
                 return Flow::Fail;
             }
-            if (in.op == u"Call") {
+            if (in.op == "Call") {
                 if (depth >= 64) { setError(in, QStringLiteral("call depth exceeded (recursion?)")); return Flow::Fail; }
-                if (in.target < 0 || in.target >= prog.functions.size()) { setError(in, QStringLiteral("bad call target")); return Flow::Fail; }
+                if (in.target < 0 || in.target >= int(prog.functions.size())) { setError(in, QStringLiteral("bad call target")); return Flow::Fail; }
                 const Flow f = runCode(prog.functions[in.target].code, depth + 1);
                 if (f != Flow::Next && f != Flow::Return) return f;
                 ++pc;
@@ -317,7 +320,7 @@ public:
         return f == Flow::Return ? Flow::Next : f;
     }
 
-    static int countOps(const QList<Instr> &c)
+    static int countOps(const std::vector<Instr> &c)
     {
         int n = 0;
         for (const Instr &i : c) if (!isControlOp(i.op)) ++n;

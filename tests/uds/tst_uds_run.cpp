@@ -1,3 +1,4 @@
+#include "updraft/core/QtJson.h"
 #include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Files.h"
@@ -627,11 +628,11 @@ SectionEnd
     void fileOpRefusesSourceOutsidePayload()
     {
         Program p = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
-        auto entries = p.sections[0].code[0].data.toArray();
+        auto entries = updraft::QtJson::toQt(p.sections[0].code[0].data).toArray();
         auto e = entries[0].toObject();
         e["src"] = "../outside.txt";
         entries[0] = e;
-        p.sections[0].code[0].data = entries;
+        p.sections[0].code[0].data = updraft::QtJson::fromQt(entries);
         const RunResult r = Interpreter::run(p, options(root + "/s11"));
         QVERIFY(!r.ok);
         QVERIFY(r.error.contains("not a relative payload path"));

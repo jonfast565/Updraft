@@ -102,7 +102,7 @@ RunResult Interpreter::run(const Program &program, const RunOptions &opt)
         Machine &m = s.machine;
         int est = 0;   // for progress
         for (const SectionIR &sec : program.sections) if (sectionSelected(sec, opt)) est += Machine::countOps(sec.code);
-        for (const Function &f : program.functions) if (f.name.startsWith(u'.')) est += Machine::countOps(f.code);
+        for (const Function &f : program.functions) if (f.name.starts_with('.')) est += Machine::countOps(f.code);
         m.opEstimate = std::max(1, est);
 
         FlowChain c;

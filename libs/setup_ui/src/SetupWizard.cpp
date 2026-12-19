@@ -456,8 +456,8 @@ public:
         l->setSpacing(10);
         // real check boxes: they draw in every style and theme (an item view's check marks do not with our style sheet)
         for (const SectionIR &sec : s.program().sections) {
-            const QString key = sec.id.isEmpty() ? sec.name : sec.id;
-            auto *box = new QCheckBox(s.text(sec.name));
+            const QString key = QString::fromStdString(sec.id.empty() ? sec.name : sec.id);
+            auto *box = new QCheckBox(s.text(QString::fromStdString(sec.name)));
             box->setObjectName(QStringLiteral("section-") + key);
             box->setProperty("section", key);
             const bool on = modify ? (sec.required || installed.contains(key, Qt::CaseInsensitive)) : (sec.required || !sec.optional);

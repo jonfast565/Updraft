@@ -78,7 +78,7 @@ private slots:
         for (const char *p : {"windows-x64", "windows-arm64", "linux-x64", "macos-arm64"}) {
             QString why;
             const Program prog = compileFor(p, &why);
-            QVERIFY2(!prog.sections.isEmpty(), qPrintable(QString("%1: %2").arg(p, why)));
+            QVERIFY2(!prog.sections.empty(), qPrintable(QString("%1: %2").arg(p, why)));
         }
     }
 
@@ -86,7 +86,7 @@ private slots:
     {
         const QString sb = root + "/win";
         const Program p = compileFor("windows-x64");
-        QVERIFY(!p.sections.isEmpty());
+        QVERIFY(!p.sections.empty());
         QVERIFY2(readAll(INSTALLER_TEMPLATE).contains("RequestExecutionLevel admin"), "installing a service and HKLM keys needs admin");
 
         const RunResult r = Interpreter::run(p, options(sb));

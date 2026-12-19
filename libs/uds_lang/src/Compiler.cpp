@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include "updraft/base/Fs.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/base/Regex.h"
 
 #include <QRegularExpression>
@@ -112,6 +113,49 @@ struct QtRequirement {
     }
 };
 
+// Instructions and sections as the compiler builds them, in Qt types until the body is ported.
+struct QtInstr {
+    QString op;
+    QStringList args;
+    QMap<QString, QStringList> flags;
+    QJsonValue data;
+    int target = -1;
+    int line = 0;
+    int file = 0;
+    bool nofail = false;
+    Instr toStd() const
+    {
+        Instr i;
+        i.op = op.toStdString();
+        for (const QString &a : args) i.args.push_back(a.toStdString());
+        for (auto it = flags.cbegin(); it != flags.cend(); ++it) {
+            auto &v = i.flags[it.key().toStdString()];
+            for (const QString &x : it.value()) v.push_back(x.toStdString());
+        }
+        i.data = QtJson::fromQt(data);
+        i.target = target;
+        i.line = line;
+        i.file = file;
+        i.nofail = nofail;
+        return i;
+    }
+    static std::vector<Instr> toStd(const QList<QtInstr> &code)
+    {
+        std::vector<Instr> out;
+        out.reserve(code.size());
+        for (const QtInstr &i : code) out.push_back(i.toStd());
+        return out;
+    }
+};
+
+struct QtSection {
+    QString name, id;
+    bool optional = false;
+    bool required = false;
+    QList<QtInstr> code;
+    SectionIR toStd() const { return {name.toStdString(), id.toStdString(), optional, required, QtInstr::toStd(code)}; }
+};
+
 struct QtField {
     QString kind, var, label, def, pattern;
     QStringList options;
@@ -189,9 +233,11 @@ private:
     enum class BlockKind { None, Section, Function } blockKind = BlockKind::None;
     int blockLine = 0;
     int blockFile = 0;
-    QList<Instr> cur;
+    QList<QtInstr> cur;
     QString curName;
-    SectionIR curSection;
+    QtSection curSection;
+    QList<QtSection> sections;            // prog.sections as the checks read them
+    QList<QList<QtInstr>> functionCode;   // prog.functions' code, by index
     int curFunction = -1;
     QMap<QString, int> labels;
     struct Fixup { int instr; int arg; QString label; int line; int file; int col; };
@@ -249,7 +295,7 @@ private:
         return true;
     }
 
-    int put(Instr i, const Line &l)
+    int put(QtInstr i, const Line &l)
     {
         if (!live()) return -1;
         if (++instrCount > kMaxInstructions) {
@@ -279,7 +325,10 @@ private:
                 if (prog.functionIndex(n) >= 0)
                     err(l, t[1], QStringLiteral("function '%1' is defined twice").arg(n));
                 else
-                    prog.functions.append({n, {}});
+                {
+                    prog.functions.push_back({n.toStdString(), {}});
+                    functionCode << QList<QtInstr>();
+                }
             } else if (c == u"langstring" && t.size() >= 2) {
                 const QString u = t[1].text.toUpper();
                 static const QRegularExpression ok(QStringLiteral("^[A-Z_][A-Z0-9_]*$"));
@@ -325,9 +374,11 @@ private:
         }
         if (blockKind == BlockKind::Section) {
             curSection.code = cur;
-            prog.sections << curSection;
+            sections << curSection;
+            prog.sections.push_back(curSection.toStd());
         } else if (blockKind == BlockKind::Function && curFunction >= 0) {
-            prog.functions[curFunction].code = cur;
+            functionCode[curFunction] = cur;
+            prog.functions[curFunction].code = QtInstr::toStd(cur);
         }
         blockKind = BlockKind::None;
         cur.clear();
@@ -353,7 +404,7 @@ private:
         for (const ValidatorUse &v : validators) checkValidator(v);
         for (const SectionUndoUse &u : sectionUndoFns) {
             const QString id = u.name.mid(3);
-            const bool found = std::any_of(prog.sections.cbegin(), prog.sections.cend(), [&](const SectionIR &s) {
+            const bool found = std::any_of(sections.cbegin(), sections.cend(), [&](const QtSection &s) {
                 return s.id.compare(id, Qt::CaseInsensitive) == 0 || (s.id.isEmpty() && s.name.compare(id, Qt::CaseInsensitive) == 0);
             });
             if (!found) diags << make(u.file, u.line, u.col, Diagnostic::Severity::Error,
@@ -532,12 +583,11 @@ private:
         };
         const int root = prog.functionIndex(v.func);
         if (root < 0) { fail(QStringLiteral("page '%1': undefined validate function '%2'").arg(v.page, v.func)); return; }
-        if (prog.functions[root].name.startsWith(u'.')) { fail(QStringLiteral("page '%1': a callback (%2) cannot be a validate function").arg(v.page, v.func)); return; }
+        if (prog.functions[root].name.starts_with('.')) { fail(QStringLiteral("page '%1': a callback (%2) cannot be a validate function").arg(v.page, v.func)); return; }
         QList<int> todo{root};
         QSet<int> seen{root};
         while (!todo.isEmpty()) {
-            const Function &fn = prog.functions[todo.takeLast()];
-            for (const Instr &in : fn.code) {
+            for (const QtInstr &in : functionCode[todo.takeLast()]) {
                 if (in.op == u"Call") {
                     if (in.target >= 0 && !seen.contains(in.target)) { seen.insert(in.target); todo << in.target; }
                     continue;
@@ -603,7 +653,7 @@ private:
 
         if (lc == u"goto") {
             if (toks.size() != 2) { err(l, QStringLiteral("Goto expects one label")); return; }
-            Instr i; i.op = "__jmp";
+            QtInstr i; i.op = "__jmp";
             const int idx = put(i, l);
             if (idx >= 0) fixups << Fixup{idx, -1, toks[1].text, l.line, l.file, toks[1].col + l.colOffset};
             return;
@@ -612,19 +662,19 @@ private:
             if (toks.size() != 2) { err(l, QStringLiteral("Call expects one function name")); return; }
             const int f = prog.functionIndex(toks[1].text);
             if (f < 0) { err(l, toks[1], QStringLiteral("undefined function '%1'").arg(toks[1].text)); return; }
-            Instr i; i.op = "Call"; i.target = f;
+            QtInstr i; i.op = "Call"; i.target = f;
             put(i, l);
             return;
         }
         if (lc == u"return" || lc == u"quit") {
             if (toks.size() != 1) { err(l, QStringLiteral("%1 takes no arguments").arg(cmd)); return; }
-            Instr i; i.op = lc == u"return" ? "Return" : "Quit";
+            QtInstr i; i.op = lc == u"return" ? "Return" : "Quit";
             put(i, l);
             return;
         }
         if (lc == u"abort") {
             if (toks.size() > 2) { err(l, QStringLiteral("Abort takes at most one message")); return; }
-            Instr i; i.op = "Abort";
+            QtInstr i; i.op = "Abort";
             if (toks.size() == 2 && checkString(l, toks[1], toks[1].text)) i.args << toks[1].text;
             put(i, l);
             return;
@@ -852,7 +902,7 @@ private:
     void beginSection(const Line &l, const QList<Word> &t)
     {
         if (blockKind != BlockKind::None) { err(l, QStringLiteral("Section inside another Section/Function")); return; }
-        curSection = SectionIR();
+        curSection = QtSection();
         QStringList positional;
         for (int i = 1; i < t.size(); ++i) {
             if (!t[i].startsQuoted && t[i].text.startsWith(u'/')) {
@@ -967,7 +1017,7 @@ private:
             err(l, toks[0], QStringLiteral("%1 requires /SD <default> (unattended installs cannot answer it)").arg(QString::fromStdString(spec->name)));
             return;
         }
-        Instr in;
+        QtInstr in;
         in.op = QString::fromStdString(spec->name);
         in.nofail = p.nofail;
         in.flags = p.flags;
@@ -1001,7 +1051,7 @@ private:
             }
     }
 
-    bool validateMessageBox(const Line &l, const Word &t, const Instr &in)
+    bool validateMessageBox(const Line &l, const Word &t, const QtInstr &in)
     {
         static const QRegularExpression typeRe(QStringLiteral("^MB_(OK|OKCANCEL|YESNO|YESNOCANCEL|RETRYCANCEL|ABORTRETRYIGNORE)(\\|MB_ICON(INFORMATION|QUESTION|EXCLAMATION|STOP))?$"));
         static const QSet<QString> ids = {"IDOK", "IDCANCEL", "IDYES", "IDNO", "IDRETRY", "IDABORT", "IDIGNORE"};
@@ -1050,7 +1100,7 @@ private:
             if (!ok) { err(l, toks[0], QStringLiteral("/oname must be a relative path")); return; }
         }
         if (dead || !live()) return;
-        Instr in;
+        QtInstr in;
         in.op = "File";
         in.nofail = p.nofail;
         in.args = sources;
@@ -1270,7 +1320,7 @@ private:
         }
         if (f.chainTaken) { f.live = false; return; }
         f.live = true;
-        Instr jf; jf.op = "__jf"; jf.data = cond->json;
+        QtInstr jf; jf.op = "__jf"; jf.data = cond->json;
         // emit manually: the frame may not be on the stack yet
         jf.line = l.line; jf.file = l.file;
         cur.append(jf);
@@ -1306,7 +1356,7 @@ private:
     void closeBranch(Frame &f)
     {
         if (f.parentLive && f.live && !f.chainTaken) {
-            Instr j; j.op = "__jmp"; j.line = 0;
+            QtInstr j; j.op = "__jmp"; j.line = 0;
             cur.append(j);
             f.endJumps << ip() - 1;
         }
@@ -1324,10 +1374,10 @@ private:
             for (int j : f.endJumps) patch(j, ip());
         } else if (f.parentLive && f.live) {
             if (kind == Frame::ForEach) {
-                Instr inc; inc.op = "IntOp"; inc.args = {f.var, QStringLiteral("$") + f.var, "+", "1"}; inc.line = l.line; inc.file = l.file;
+                QtInstr inc; inc.op = "IntOp"; inc.args = {f.var, QStringLiteral("$") + f.var, "+", "1"}; inc.line = l.line; inc.file = l.file;
                 cur.append(inc);
             }
-            Instr back; back.op = "__jmp"; back.target = f.loopTop; back.line = l.line; back.file = l.file;
+            QtInstr back; back.op = "__jmp"; back.target = f.loopTop; back.line = l.line; back.file = l.file;
             cur.append(back);
             if (f.jf >= 0) patch(f.jf, ip());
         }
@@ -1356,10 +1406,10 @@ private:
         }
         if (!ok || !f.parentLive) { f.live = false; frames.append(f); return; }
         f.var = toks[1].text.mid(1).toUpper();
-        Instr init; init.op = "StrCpy"; init.args = {f.var, toks[2].text}; init.line = l.line; init.file = l.file;
+        QtInstr init; init.op = "StrCpy"; init.args = {f.var, toks[2].text}; init.line = l.line; init.file = l.file;
         cur.append(init);
         f.loopTop = ip();
-        Instr jf; jf.op = "__jf"; jf.line = l.line; jf.file = l.file;
+        QtInstr jf; jf.op = "__jf"; jf.line = l.line; jf.file = l.file;
         jf.data = QJsonObject{{"k", "cmp"}, {"op", "<="}, {"a", QStringLiteral("$") + f.var}, {"b", toks[3].text}};
         cur.append(jf);
         f.jf = ip() - 1;

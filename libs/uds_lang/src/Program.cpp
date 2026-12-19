@@ -2,20 +2,23 @@
 #include "updraft/uds/Program.h"
 #include "updraft/base/Regex.h"
 #include "updraft/base/Text.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/uds/QtStrings.h"
 
 namespace updraft::uds {
 
+static QStringList q(const std::vector<std::string> &v);
+
 QJsonObject Instr::toJson() const
 {
-    QJsonObject o{{"op", op}};
-    if (!args.isEmpty()) o["a"] = QJsonArray::fromStringList(args);
-    if (!flags.isEmpty()) {
+    QJsonObject o{{"op", QString::fromStdString(op)}};
+    if (!args.empty()) o["a"] = QJsonArray::fromStringList(q(args));
+    if (!flags.empty()) {
         QJsonObject f;
-        for (auto it = flags.begin(); it != flags.end(); ++it) f[it.key()] = QJsonArray::fromStringList(it.value());
+        for (const auto &[k, v] : flags) f[QString::fromStdString(k)] = QJsonArray::fromStringList(q(v));
         o["fl"] = f;
     }
-    if (!data.isNull() && !data.isUndefined()) o["d"] = data;
+    if (!data.isNull()) o["d"] = QtJson::toQt(data);
     if (target >= 0) o["t"] = target;
     o["l"] = line;
     if (file != 0) o["f"] = file;
@@ -48,15 +51,15 @@ static std::vector<std::string> u8s(const QJsonValue &v)
 std::optional<Instr> Instr::fromJson(const QJsonObject &o, QString *err)
 {
     Instr i;
-    i.op = o.value(u"op").toString();
-    if (i.op.isEmpty()) {
+    i.op = u8(o.value(u"op"));
+    if (i.op.empty()) {
         if (err) *err = QStringLiteral("instruction without op");
         return std::nullopt;
     }
-    i.args = strings(o.value(u"a"));
+    i.args = u8s(o.value(u"a"));
     const QJsonObject f = o.value(u"fl").toObject();
-    for (auto it = f.begin(); it != f.end(); ++it) i.flags.insert(it.key(), strings(it.value()));
-    i.data = o.value(u"d");
+    for (auto it = f.begin(); it != f.end(); ++it) i.flags[it.key().toStdString()] = u8s(it.value());
+    i.data = QtJson::fromQt(o.value(u"d"));
     i.target = o.contains(u"t") ? o.value(u"t").toInt(-1) : -1;
     i.line = o.value(u"l").toInt();
     i.file = o.value(u"f").toInt();
@@ -64,7 +67,7 @@ std::optional<Instr> Instr::fromJson(const QJsonObject &o, QString *err)
     return i;
 }
 
-static QJsonArray codeJson(const QList<Instr> &c)
+static QJsonArray codeJson(const std::vector<Instr> &c)
 {
     QJsonArray a;
     for (const Instr &i : c) a.append(i.toJson());
@@ -88,10 +91,10 @@ QJsonObject Program::toJson() const
     }
     QJsonArray sec;
     for (const auto &s : sections)
-        sec.append(QJsonObject{{"name", s.name}, {"id", s.id}, {"optional", s.optional}, {"required", s.required},
+        sec.append(QJsonObject{{"name", q(s.name)}, {"id", q(s.id)}, {"optional", s.optional}, {"required", s.required},
                                {"code", codeJson(s.code)}});
     QJsonArray fn;
-    for (const auto &f : functions) fn.append(QJsonObject{{"name", f.name}, {"code", codeJson(f.code)}});
+    for (const auto &f : functions) fn.append(QJsonObject{{"name", q(f.name)}, {"code", codeJson(f.code)}});
     QJsonObject root{{"format", requiredFormat()},
                        {"target", target},
                        {"product", product},
@@ -147,19 +150,19 @@ QJsonObject Program::toJson() const
     return root;
 }
 
-static bool readCode(const QJsonArray &a, QList<Instr> *out, int fnCount, int nSources, QString *err)
+static bool readCode(const QJsonArray &a, std::vector<Instr> *out, int fnCount, int nSources, QString *err)
 {
     for (const QJsonValue &v : a) {
         auto i = Instr::fromJson(v.toObject(), err);
         if (!i) return false;
-        const bool jump = i->op == u"__jmp" || i->op == u"__jf";
+        const bool jump = i->op == "__jmp" || i->op == "__jf";
         if ((jump && (i->target < 0 || i->target > a.size()))
-            || (i->op == u"Call" && (i->target < 0 || i->target >= fnCount))
+            || (i->op == "Call" && (i->target < 0 || i->target >= fnCount))
             || i->file < 0 || i->file >= std::max(1, nSources)) {
-            if (err) *err = QStringLiteral("instruction target out of range (op %1)").arg(i->op);
+            if (err) *err = QStringLiteral("instruction target out of range (op %1)").arg(q(i->op));
             return false;
         }
-        out->append(*i);
+        out->push_back(std::move(*i));
     }
     return true;
 }
@@ -249,7 +252,7 @@ std::optional<Program> Program::fromJson(const QJsonObject &o, QString *err)
         p.pages.push_back(pg);
     }
     const QJsonArray fns = o.value(u"functions").toArray();
-    for (const QJsonValue &v : fns) p.functions.append({v.toObject().value(u"name").toString(), {}});
+    for (const QJsonValue &v : fns) p.functions.push_back({u8(v.toObject().value(u"name")), {}});
     int idx = 0;
     for (const QJsonValue &v : fns) {
         if (!readCode(v.toObject().value(u"code").toArray(), &p.functions[idx++].code, int(fns.size()), int(p.sources.size()), err))
@@ -257,19 +260,19 @@ std::optional<Program> Program::fromJson(const QJsonObject &o, QString *err)
     }
     for (const QJsonValue &v : o.value(u"sections").toArray()) {
         const QJsonObject so = v.toObject();
-        SectionIR s{so.value(u"name").toString(), so.value(u"id").toString(), so.value(u"optional").toBool(),
+        SectionIR s{u8(so.value(u"name")), u8(so.value(u"id")), so.value(u"optional").toBool(),
                     so.value(u"required").toBool(), {}};
         if (!readCode(so.value(u"code").toArray(), &s.code, int(fns.size()), int(p.sources.size()), err))
             return std::nullopt;
-        p.sections.append(s);
+        p.sections.push_back(std::move(s));
     }
     return p;
 }
 
 int Program::functionIndex(const QString &n) const
 {
-    for (int i = 0; i < functions.size(); ++i)
-        if (functions[i].name.compare(n, Qt::CaseInsensitive) == 0) return i;
+    for (int i = 0; i < int(functions.size()); ++i)
+        if (QString::fromStdString(functions[i].name).compare(n, Qt::CaseInsensitive) == 0) return i;
     return -1;
 }
 

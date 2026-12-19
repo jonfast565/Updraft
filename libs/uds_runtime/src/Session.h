@@ -24,14 +24,20 @@ inline QString defaultBackupDir(const RunOptions &o)
 }
 
 // What the install log and the install record call a section: its id, else its name.
-inline QString sectionKey(const SectionIR &s) { return s.id.isEmpty() ? s.name : s.id; }
+inline QString sectionKey(const SectionIR &s) { return QString::fromStdString(s.id.empty() ? s.name : s.id); }
+
+// A section named in a selection: by id or name, Unicode case-insensitively.
+inline bool sectionNamed(const QString &sel, const SectionIR &s)
+{
+    return sel.compare(QString::fromStdString(s.id), Qt::CaseInsensitive) == 0 || sel.compare(QString::fromStdString(s.name), Qt::CaseInsensitive) == 0;
+}
 
 inline bool sectionSelected(const SectionIR &s, const RunOptions &o)
 {
     if (s.required) return true;
     if (!o.selectionGiven) return !s.optional;
     for (const QString &sel : o.selectedSections)
-        if (sel.compare(s.id, Qt::CaseInsensitive) == 0 || sel.compare(s.name, Qt::CaseInsensitive) == 0) return true;
+        if (sectionNamed(sel, s)) return true;
     return false;
 }
 

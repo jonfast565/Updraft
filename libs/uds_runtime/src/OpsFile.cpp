@@ -120,17 +120,17 @@ OpOutcome opSetOutPath(OpEnv &env, const OpArgs &a)
     return o;
 }
 
-OpOutcome opFile(OpEnv &env, const OpArgs &, const Instr &in)
+OpOutcome opFile(OpEnv &env, const QJsonArray &entries)
 {
     if (env.opt.payloadDir.isEmpty()) return OpOutcome::fail(QStringLiteral("File needs a payload directory (none given)"));
     const QString outDir = env.outDir().isEmpty() ? env.var(QStringLiteral("INSTDIR")) : env.outDir();
     StepBytes meter{env.host};
-    for (const QJsonValue &v : in.data.toArray()) {
+    for (const QJsonValue &v : entries) {
         const QString rel = v.toObject().value(u"src").toString();
         if (!rel.isEmpty()) meter.total += std::max<qint64>(0, QFileInfo(env.opt.payloadDir + u'/' + rel).size());
     }
     QString last;
-    for (const QJsonValue &v : in.data.toArray()) {
+    for (const QJsonValue &v : entries) {
         const QJsonObject e = v.toObject();
         if (e.contains(u"dir")) {
             const OpOutcome o = makeDirs(env, QStringLiteral("File"), QDir::cleanPath(outDir + u'/' + e.value(u"dir").toString()));
@@ -374,11 +374,7 @@ void registerFileOps(OpRegistry &m)
     m.add(QStringLiteral("chmod"), opChmod);
     m.add(QStringLiteral("symlink"), opSymlink);
     // File needs the instruction's data array, which the engine passes through OpArgs::data.
-    m.add(QStringLiteral("file"), [](OpEnv &env, const OpArgs &a) {
-        Instr in;
-        in.data = a.data;
-        return opFile(env, a, in);
-    });
+    m.add(QStringLiteral("file"), [](OpEnv &env, const OpArgs &a) { return opFile(env, a.data.toArray()); });
 }
 
 } // namespace updraft::uds

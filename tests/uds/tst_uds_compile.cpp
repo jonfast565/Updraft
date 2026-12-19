@@ -1,5 +1,6 @@
 #include "../support/TestUtil.h"
 #include "updraft/base/Regex.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/uds/Compiler.h"
 
 #include <QDir>
@@ -30,10 +31,10 @@ CompileResult compile(const QString &src, const QString &target = "linux-x64", c
     return compileSource("/root/main.uds", src.toUtf8(), o);
 }
 
-QStringList opsOf(const QList<Instr> &c)
+QStringList opsOf(const std::vector<Instr> &c)
 {
     QStringList l;
-    for (const Instr &i : c) l << i.op;
+    for (const Instr &i : c) l << QString::fromStdString(i.op);
     return l;
 }
 
@@ -379,7 +380,7 @@ Var /GLOBAL B
         // behind a platform guard the same op is fine everywhere
         const QString g = "Function f\n${If} ${IsMacOS}\nChmod \"x\" 0755\n${EndIf}\nFunctionEnd\n";
         QVERIFY(compile(g, "windows-x64").ok());
-        QVERIFY(compile(g, "windows-x64").program->functions[0].code.isEmpty());
+        QVERIFY(compile(g, "windows-x64").program->functions[0].code.empty());
         const QString sfx = "Function f\nChmod.macos \"x\" 0755\nFunctionEnd\n";
         QVERIFY(compile(sfx, "windows-x64").ok());
         QCOMPARE(compile(sfx, "macos-x64").program->functions[0].code.size(), 1);
@@ -444,7 +445,7 @@ FunctionEnd
         QCOMPARE(c[3].target, 6); // second test failed -> Else body
         QCOMPARE(c[2].target, 7); // end of first branch -> after the block
         QCOMPARE(c[5].target, 7);
-        QCOMPARE(c[0].data.toObject().value("k").toString(), QStringLiteral("cmp"));
+        QCOMPARE(c[0].data["k"].asString(), std::string("cmp"));
     }
 
     void loopsAndLabelsLower()
@@ -479,9 +480,9 @@ FunctionEnd
         QVERIFY2(r.ok(), qPrintable(messages(r)));
         const auto &c = r.program->functions[0].code;
         QVERIFY(c[0].nofail);
-        QCOMPARE(c[1].flags.value("r"), QStringList({"1"}));
-        QCOMPARE(c[2].flags.value("timeout"), QStringList({"500"}));
-        QCOMPARE(c[2].args, QStringList({"cmd", "0"}));
+        QCOMPARE(c[1].flags.at("r"), std::vector<std::string>({"1"}));
+        QCOMPARE(c[2].flags.at("timeout"), std::vector<std::string>({"500"}));
+        QCOMPARE(c[2].args, std::vector<std::string>({"cmd", "0"}));
     }
 
     void absolutePosixPathIsNotAFlag()
@@ -556,7 +557,7 @@ FunctionEnd
         auto entries = [&](const QString &line) {
             const auto r = compile(body.arg(line), "linux-x64", d.path());
             if (!r.ok()) return QJsonArray{QJsonObject{{"error", messages(r)}}};
-            return r.program->functions[0].code[0].data.toArray();
+            return updraft::QtJson::toQt(r.program->functions[0].code[0].data).toArray();
         };
         auto dests = [](const QJsonArray &a) {
             QStringList l;

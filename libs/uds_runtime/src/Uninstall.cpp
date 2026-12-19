@@ -161,7 +161,7 @@ RunResult Interpreter::modify(const Program &program, const InstallLog &log, con
     opt.selectedSections = add;   // sectionSelected() for the sections that run
     auto in = [](const QStringList &l, const SectionIR &sec) {
         for (const QString &k : l)
-            if (k.compare(sec.id, Qt::CaseInsensitive) == 0 || k.compare(sec.name, Qt::CaseInsensitive) == 0) return true;
+            if (sectionNamed(k, sec)) return true;
         return false;
     };
     InstallLog kept;
