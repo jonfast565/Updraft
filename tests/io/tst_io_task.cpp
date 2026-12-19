@@ -1,5 +1,8 @@
 #include "updraft/io/Await.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/io/Timer.h"
+
+#include <algorithm>
 #include "updraft/io/QtScheduler.h"
 #include "updraft/io/Task.h"
 
@@ -114,6 +117,37 @@ private slots:
         bare.start([&] { loop.stop(); });
         loop.run();
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, bare.result());
+    }
+
+    // A restartable timer: restart moves it, stop and destruction disarm it, a repeating one keeps going until stopped
+    // (also from inside its own callback).
+    void timersRestartStopAndRepeat()
+    {
+        EventLoop loop;
+        std::string trace;
+        Timer once(loop);
+        once.setCallback([&] { trace += "o"; });
+        once.start(50ms);
+        once.start(5ms);                     // restarted: fires once, at the new time
+        auto dropped = std::make_unique<Timer>(loop);
+        dropped->setCallback([&] { trace += "x"; });
+        dropped->start(5ms);
+        dropped.reset();                     // destroyed while armed: never fires
+        Timer stopped(loop);
+        stopped.setCallback([&] { trace += "s"; });
+        stopped.start(5ms);
+        stopped.stop();
+        QVERIFY(!stopped.isActive());
+        Timer repeat(loop);
+        int n = 0;
+        repeat.setRepeating(true);
+        repeat.setCallback([&] { trace += "r"; if (++n == 3) repeat.stop(); });
+        repeat.start(2ms);
+        loop.after(200ms, [&] { loop.stop(); });
+        loop.run();
+        std::sort(trace.begin(), trace.end());
+        QCOMPARE(trace, std::string("orrr"));
+        QVERIFY(!repeat.isActive() && !once.isActive());
     }
 
     // Destroying a suspended task (here two levels deep) cancels its timer: nothing runs later, nothing dangles.

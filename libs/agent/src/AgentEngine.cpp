@@ -43,7 +43,6 @@
 #include "updraft/io/QtScheduler.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Platform.h"
-#include <QProcess>
 #include <QRandomGenerator>
 #include <QStorageInfo>
 #include <thread>
@@ -228,8 +227,8 @@ struct AgentEngine::Job {
     QString lastPhase, lastStage;
     uds::OpProgress ops;
     std::atomic<bool> cancel{false};
-    std::thread thread;           // the install worker; joined before the job goes away
-    QProcess *health = nullptr;   // owned by the engine (Qt parent), released with deleteLater
+    std::thread thread;           // the install worker, then the health check; joined before the job goes away
+    std::atomic<bool> stopHealth{false};   // set when the engine goes away mid-check
 
     ~Job() { joinWorker(); }
     void joinWorker() { if (thread.joinable()) thread.join(); }
@@ -262,7 +261,11 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
       m_http(std::make_unique<io::QtHttpClient>(nam ? nam : m_ownNam.get())),
       m_client(m_config.github, *m_http),
       m_scheduler(std::make_unique<io::QtScheduler>()),
-      m_downloads(*m_http, *m_scheduler, &m_db)
+      m_downloads(*m_http, *m_scheduler, &m_db),
+      m_timer(*m_scheduler),
+      m_dueTimer(*m_scheduler),
+      m_selfConfirm(*m_scheduler),
+      m_swapPoll(*m_scheduler)
 {
     if (const auto &px = m_config.proxy) {
         const auto type = px->type == ProxySpec::Type::Socks5 ? QNetworkProxy::Socks5Proxy : QNetworkProxy::HttpProxy;
@@ -284,10 +287,11 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
                                     m_config.github.userAgent)
         : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef);
     m_downloads.setRequestFactory([this](const std::string &u) { return m_source->downloadRequest(u); });
-    m_timer.setSingleShot(true);
-    connect(&m_timer, &QTimer::timeout, this, [this] { if (!m_paused) checkNow(); scheduleNext(); });
-    m_dueTimer.setSingleShot(true);
-    connect(&m_dueTimer, &QTimer::timeout, this, [this] { reevaluate(); armDueTimer(); });
+    m_timer.setCallback([this] { if (!m_paused) checkNow(); scheduleNext(); });
+    m_dueTimer.setCallback([this] { reevaluate(); armDueTimer(); });
+    m_selfConfirm.setCallback([this] { confirmSwap(); });
+    m_swapPoll.setCallback([this] { pollSwap(); });
+    m_swapPoll.setRepeating(true);
 
     DownloadManager::Events events;
     events.progress = [this](const DownloadProgress &p) {
@@ -322,8 +326,8 @@ AgentEngine::~AgentEngine()
 {
     if (m_job) {
         m_job->cancel = true;
+        m_job->stopHealth = true;
         m_job->joinWorker();
-        if (m_job->health) { m_job->health->kill(); m_job->health->waitForFinished(2000); }
     }
 }
 
@@ -374,7 +378,7 @@ bool AgentEngine::start(QString *err)
         if (p.self && !bad.isEmpty()) m_failedTarget.insert(q(p.name), bad);   // an automatic self-rollback is not retried on its own
     }
     checkSwap();
-    m_timer.start(m_config.startupDelayMs);
+    m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
 }
@@ -450,7 +454,7 @@ swap::SwapPlan AgentEngine::swapPlan(const Job &j, const QString &mode) const
 
 bool AgentEngine::startSwapHelper(const swap::SwapDir &dir)
 {
-    return QProcess::startDetached(q(dir.helperCopy()), {QStringLiteral("--dir"), q(dir.path)}, q(dir.path));
+    return base::Process::startDetached(dir.helperCopy(), {"--dir", dir.path}, dir.path, nullptr);
 }
 
 // Never run a helper, or follow a plan, that someone else could have put there.
@@ -499,12 +503,9 @@ void AgentEngine::checkSwap()
     // manager restarted earlier (during the install) is the old binary and must never confirm.
     if (st->phase == Phase::Starting) {
         const ProductConfig *pc = productConfig(q(plan->product));
-        m_selfConfirm.setSingleShot(true);
-        connect(&m_selfConfirm, &QTimer::timeout, this, &AgentEngine::confirmSwap, Qt::UniqueConnection);
-        m_selfConfirm.start(pc ? pc->selfConfirmMs : 30000);
+        m_selfConfirm.start(std::chrono::milliseconds(pc ? pc->selfConfirmMs : 30000));
     }
-    connect(&m_swapPoll, &QTimer::timeout, this, &AgentEngine::pollSwap, Qt::UniqueConnection);
-    m_swapPoll.start(250);
+    m_swapPoll.start(std::chrono::milliseconds(250));
 }
 
 void AgentEngine::confirmSwap()
@@ -589,7 +590,7 @@ void AgentEngine::scheduleNext()
     if (const QString d = deferralReason(); d == u"metered connection") base = std::min(base, 15 * 60000.0);
     const double j = m_config.jitterPercent / 100.0;
     const double factor = 1.0 + (QRandomGenerator::global()->generateDouble() * 2 - 1) * j;
-    m_timer.start(int(std::min<double>(base * factor, 2.0e9)));
+    m_timer.start(std::chrono::milliseconds(std::int64_t(std::min<double>(base * factor, 2.0e9))));
 }
 
 void AgentEngine::recoverInterrupted()
@@ -783,7 +784,7 @@ void AgentEngine::armDueTimer()
     // a little late rather than a little early (a timer that fires just before the time would find nothing to do);
     // at most 6 hours ahead, so a clock change or a sleep never leaves it far off: it is recomputed on every wake
     const qint64 ms = std::clamp<qint64>(m_now().msecsTo(next) + 1000, 1000, 6 * 3600 * 1000);
-    m_dueTimer.start(int(ms));
+    m_dueTimer.start(std::chrono::milliseconds(ms));
 }
 
 void AgentEngine::reevaluate()
@@ -1464,31 +1465,38 @@ void AgentEngine::phaseHealthCheck(Job &j)
     j.phase = QStringLiteral("health");
     progress(j, QStringLiteral("health"), 0, QStringLiteral("Running health check"));
     const int id = j.id;
-    j.health = new QProcess(this);
-    auto *timer = new QTimer(j.health);
-    timer->setSingleShot(true);
-    connect(timer, &QTimer::timeout, j.health, [p = j.health] { p->kill(); });
-    connect(j.health, &QProcess::finished, this, [this, id](int code, QProcess::ExitStatus st) {
-        if (!m_job || m_job->id != id) return;
-        Job &jj = *m_job;
-        jj.health->deleteLater();
-        jj.health = nullptr;
-        if (st == QProcess::NormalExit && code == 0) { finishJob(true, QStringLiteral("succeeded"), {}); return; }
-        const QString from = jj.from, product = jj.spec.product;
-        finishJob(false, QStringLiteral("failed"), QStringLiteral("health check failed (exit %1)").arg(code));
-        // Automatic rollback to the previous version, from the package cache when possible.
-        if (!from.isEmpty()) {
-            log(QStringLiteral("warn"), product, QStringLiteral("rolling back to %1 after a failed health check").arg(from));
-            QString err;
-            m_failedTarget.remove(product);
-            enqueue({product, from, QStringLiteral("rollback"), true}, &err);
-        }
+    const std::vector<std::string> cmd = pc->healthCheck;
+    const int timeoutMs = pc->healthCheckTimeoutMs;
+    // The install worker is done (joined in onInstallDone): the health check gets the job's thread.
+    j.joinWorker();
+    j.thread = std::thread([this, id, cmd, timeoutMs, stop = &j.stopHealth] {
+        base::Process::Options o;
+        o.timeoutMs = timeoutMs;
+        o.discardOutput = true;
+        o.cancelled = [stop] { return stop->load(); };
+        const auto r = base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), o);
+        if (r.cancelled) return;   // the engine is going away
+        const QString why = !r.started ? QStringLiteral("could not start")
+                          : r.timedOut ? QStringLiteral("did not finish in %1 s").arg(timeoutMs / 1000)
+                          : r.crashed ? QStringLiteral("crashed")
+                          : QStringLiteral("exit %1").arg(r.exitCode);
+        const bool ok = r.ok();
+        postToJob(id, [this, ok, why](Job &jj) { onHealthDone(jj, ok, why); });
     });
-    connect(j.health, &QProcess::errorOccurred, this, [this, id](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart && m_job && m_job->id == id && m_job->health) m_job->health->kill();
-    });
-    j.health->start(q(pc->healthCheck.front()), QtText::fromStd(std::vector<std::string>(pc->healthCheck.begin() + 1, pc->healthCheck.end())));
-    timer->start(pc->healthCheckTimeoutMs);
+}
+
+void AgentEngine::onHealthDone(Job &j, bool ok, const QString &why)
+{
+    if (ok) { finishJob(true, QStringLiteral("succeeded"), {}); return; }
+    const QString from = j.from, product = j.spec.product;
+    finishJob(false, QStringLiteral("failed"), QStringLiteral("health check failed (%1)").arg(why));
+    // Automatic rollback to the previous version, from the package cache when possible.
+    if (!from.isEmpty()) {
+        log(QStringLiteral("warn"), product, QStringLiteral("rolling back to %1 after a failed health check").arg(from));
+        QString err;
+        m_failedTarget.remove(product);
+        enqueue({product, from, QStringLiteral("rollback"), true}, &err);
+    }
 }
 
 void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)

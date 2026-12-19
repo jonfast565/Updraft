@@ -21,7 +21,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QQueue>
-#include <QTimer>
+#include "updraft/io/Timer.h"
 #include <atomic>
 #include <memory>
 
@@ -159,6 +159,7 @@ private:
     QString externalRefusal(const Artifact &art, const QString &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
+    void onHealthDone(Job &j, bool ok, const QString &why);
     void finishJob(bool ok, const QString &state, const QString &error);
     void failJob(const QString &phase, const QString &error);
     void progress(Job &j, const QString &phase, double phaseFraction, const QString &detail, const QJsonObject &extra = {});
@@ -218,8 +219,8 @@ private:
     DownloadManager m_downloads;
     mutable StateDb m_db;
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
-    QTimer m_timer;
-    QTimer m_dueTimer;                           // fires when a held release becomes installable (a schedule, a window)
+    io::Timer m_timer;
+    io::Timer m_dueTimer;                        // fires when a held release becomes installable (a schedule, a window)
     QHash<QString, PolicyTarget> m_targetInfo;
     QQueue<Spec> m_queue;
     std::unique_ptr<Job> m_job;
@@ -230,8 +231,8 @@ private:
     std::function<QDateTime()> m_now = [] { return QDateTime::currentDateTime(); };
     std::function<bool()> m_metered;
     std::function<void(const QString &)> m_restartHook;
-    QTimer m_selfConfirm;                        // the new agent confirms the swap after it stayed up this long
-    QTimer m_swapPoll;
+    io::Timer m_selfConfirm;                     // the new agent confirms the swap after it stayed up this long
+    io::Timer m_swapPoll;
     bool m_swapHold = false;                     // a self-update is in the helper's hands: run no jobs meanwhile
     bool m_checking = false;
     bool m_started = false;

@@ -242,6 +242,31 @@ private slots:
         QVERIFY(sawHealth);
     }
 
+    // A health check that cannot even start is a failed check (rolled back), not a job that waits forever.
+    void healthCheckThatCannotStartRollsBack()
+    {
+        Fixture f;
+        QVERIFY(f.init());
+        QString why, err;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
+        {
+            AgentEngine a(f.config());
+            QVERIFY(a.start(&err));
+            f.setPolicy(1, "1.0.0");
+            QVERIFY(runUntilIdle(a));
+        }
+        AgentEngine b(f.config({f.root + "/no-such-health-check"}));
+        QVERIFY(b.start(&err));
+        f.setPolicy(2, "2.0.0");
+        QVERIFY(runUntilIdle(b));
+        QTRY_VERIFY_WITH_TIMEOUT(!b.busy(), 30000);
+        QCOMPARE(f.installed(b.db()), QStringLiteral("1.0.0"));
+        bool sawReason = false;
+        for (const auto &v : b.history(50)) sawReason |= v.toObject().value("message").toString().contains("health check failed (could not start)");
+        QVERIFY(sawReason);
+    }
+
     // ---------- delta updates ----------
     void deltaUpdateDownloadsOnlyTheDifference()
     {
