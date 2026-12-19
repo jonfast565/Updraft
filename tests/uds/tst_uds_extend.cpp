@@ -120,8 +120,8 @@ private slots:
         QVERIFY(makeEnvBackend("macos"));
         QVERIFY(!makeEnvBackend("plan9"));
         struct Fake : EnvBackend {
-            bool changePath(OpEnv &, const QString &, const QString &, const QString &, QString *) override { return true; }
-            bool changeVar(OpEnv &, bool, const QString &, const QString &, const QString &, QString *) override { return true; }
+            bool changePath(OpEnv &, const std::string &, const std::string &, const std::string &, std::string *) override { return true; }
+            bool changeVar(OpEnv &, bool, const std::string &, const std::string &, const std::string &, std::string *) override { return true; }
         };
         registerEnvBackend("plan9", [] { return std::make_unique<Fake>(); });
         QVERIFY(makeEnvBackend("plan9"));

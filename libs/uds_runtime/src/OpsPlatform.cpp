@@ -769,7 +769,23 @@ OpOutcome opIsUserAdmin(QtEnv &env, const QtArgs &a)
 // shell expects. Every write is journaled like any other registry change, so rollback and uninstall are exact.
 class WindowsRegistryEnvBackend : public EnvBackend {
 public:
-    bool changePath(OpEnv &raw, const QString &how, const QString &scope, const QString &dirIn, QString *err) override
+    bool changePath(OpEnv &raw, const std::string &how, const std::string &scope, const std::string &dir, std::string *err) override
+    {
+        QString e;
+        const bool ok = changePathQt(raw, QString::fromStdString(how), QString::fromStdString(scope), QString::fromStdString(dir), &e);
+        if (!ok) *err = e.toStdString();
+        return ok;
+    }
+    bool changeVar(OpEnv &raw, bool set, const std::string &scope, const std::string &name, const std::string &value, std::string *err) override
+    {
+        QString e;
+        const bool ok = changeVarQt(raw, set, QString::fromStdString(scope), QString::fromStdString(name), QString::fromStdString(value), &e);
+        if (!ok) *err = e.toStdString();
+        return ok;
+    }
+
+private:
+    bool changePathQt(OpEnv &raw, const QString &how, const QString &scope, const QString &dirIn, QString *err)
     {
         QtEnv env(raw);
         QString key;
@@ -795,7 +811,7 @@ public:
         return true;
     }
 
-    bool changeVar(OpEnv &raw, bool set, const QString &scope, const QString &name, const QString &value, QString *err) override
+    bool changeVarQt(OpEnv &raw, bool set, const QString &scope, const QString &name, const QString &value, QString *err)
     {
         QtEnv env(raw);
         static const QRegularExpression valid(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z_][A-Za-z0-9_]*")));
@@ -822,7 +838,6 @@ public:
         return true;
     }
 
-private:
     // Windows spelling regardless of the host running the (sandboxed) script: backslashes, no trailing separator.
     static QString winPath(const QString &p) { QString s = QDir::cleanPath(normalizePath(p)); s.replace(u'/', u'\\'); return s; }
     static bool keyFor(const QString &scope, QString *key, QString *err)
@@ -1157,7 +1172,7 @@ void registerPlatformOps(OpRegistry &m)
     m.add("osversion", qtOp(opOSVersion));
     m.add("isuseradmin", qtOp(opIsUserAdmin));
 
-    registerEnvBackend(QStringLiteral("windows"), [] { return std::make_unique<WindowsRegistryEnvBackend>(); });
+    registerEnvBackend("windows", [] { return std::make_unique<WindowsRegistryEnvBackend>(); });
     registerLogReplayer(QStringLiteral("reg"), replayReg);
     registerLogReplayer(QStringLiteral("reg_owned"), replayRegOwned);
     registerLogReplayer(QStringLiteral("mime_default"), replayMimeDefault);

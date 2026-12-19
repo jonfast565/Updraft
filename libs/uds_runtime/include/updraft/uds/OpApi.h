@@ -130,16 +130,18 @@ UPDRAFT_UDS_RUNTIME_EXPORT void forgetInstalled(OpEnv &env, const QString &path)
 class UPDRAFT_UDS_RUNTIME_EXPORT EnvBackend {
 public:
     virtual ~EnvBackend() = default;
-    virtual bool changePath(OpEnv &env, const QString &how /*append|prepend|remove*/, const QString &scope, const QString &dir, QString *err) = 0;
-    virtual bool changeVar(OpEnv &env, bool set, const QString &scope, const QString &name, const QString &value, QString *err) = 0;
+    virtual bool changePath(OpEnv &env, const std::string &how /*append|prepend|remove*/, const std::string &scope, const std::string &dir,
+                            std::string *err) = 0;
+    virtual bool changeVar(OpEnv &env, bool set, const std::string &scope, const std::string &name, const std::string &value, std::string *err) = 0;
 };
 using EnvBackendFactory = std::function<std::unique_ptr<EnvBackend>()>;
-UPDRAFT_UDS_RUNTIME_EXPORT void registerEnvBackend(const QString &os, EnvBackendFactory factory);   // os: windows | macos | linux
-UPDRAFT_UDS_RUNTIME_EXPORT std::unique_ptr<EnvBackend> makeEnvBackend(const QString &os);           // nullptr if none registered
+UPDRAFT_UDS_RUNTIME_EXPORT void registerEnvBackend(const std::string &os, EnvBackendFactory factory);   // os: windows | macos | linux
+UPDRAFT_UDS_RUNTIME_EXPORT std::unique_ptr<EnvBackend> makeEnvBackend(const std::string &os);           // nullptr if none registered
 
 // Convenience wrappers used by ops and the uninstaller: pick the backend for env.os.
-UPDRAFT_UDS_RUNTIME_EXPORT bool envPathChange(OpEnv &env, const QString &how, const QString &scope, const QString &dir, QString *err);
-UPDRAFT_UDS_RUNTIME_EXPORT bool envVarChange(OpEnv &env, bool set, const QString &scope, const QString &name, const QString &value, QString *err);
+UPDRAFT_UDS_RUNTIME_EXPORT bool envPathChange(OpEnv &env, const std::string &how, const std::string &scope, const std::string &dir, std::string *err);
+UPDRAFT_UDS_RUNTIME_EXPORT bool envVarChange(OpEnv &env, bool set, const std::string &scope, const std::string &name, const std::string &value,
+                                             std::string *err);
 
 // Strategy per install-log kind, used by the automatic uninstaller. M3 adds kinds (reg, shortcut, service...) by
 // registering a replayer; the engine's uninstall loop never changes. `deferred` entries run after all others,

@@ -61,18 +61,18 @@ void replayEnvPath(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnin
 {
     QtEnv env(raw);
     const QtLogEntry e(entry);
-    QString err;
-    if (!envPathChange(env, QStringLiteral("remove"), e.meta, e.target, &err) && !(crash = env.crashed))
-        warnings << QStringLiteral("could not undo PATH entry %1: %2").arg(e.target, err);
+    std::string err;
+    if (!envPathChange(raw, "remove", entry.meta, entry.target, &err) && !(crash = env.crashed))
+        warnings << QStringLiteral("could not undo PATH entry %1: %2").arg(e.target, QString::fromStdString(err));
 }
 
 void replayEnvVar(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
     QtEnv env(raw);
     const QtLogEntry e(entry);
-    QString err;
-    if (!envVarChange(env, false, e.meta, e.target, {}, &err) && !(crash = env.crashed))
-        warnings << QStringLiteral("could not remove variable %1: %2").arg(e.target, err);
+    std::string err;
+    if (!envVarChange(raw, false, entry.meta, entry.target, {}, &err) && !(crash = env.crashed))
+        warnings << QStringLiteral("could not remove variable %1: %2").arg(e.target, QString::fromStdString(err));
 }
 
 std::map<std::string, Replayer> &replayers()
