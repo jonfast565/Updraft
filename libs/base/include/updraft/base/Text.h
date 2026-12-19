@@ -22,6 +22,8 @@ public:
     static std::string upperUnicode(std::string_view utf8);
     // Valid UTF-8: each byte that does not start a valid sequence becomes U+FFFD, as Qt's UTF-8 decoder read it.
     static std::string sanitizeUtf8(std::string_view s);
+    // Bytes as Qt's fromUtf8 read them: sanitized, and one leading byte order mark dropped.
+    static std::string readUtf8(std::string_view s);
     // Unicode normalization forms C and D (canonical composition / decomposition) of UTF-8 text; invalid UTF-8 is
     // sanitized first.
     static std::string nfc(std::string_view utf8);

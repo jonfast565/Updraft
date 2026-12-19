@@ -21,12 +21,7 @@ public:
     static bool asciiDigit(char c) { return c >= '0' && c <= '9'; }
 
     // Text as the compiler takes it in: invalid UTF-8 as U+FFFD, a leading byte order mark dropped.
-    static std::string read(std::string_view s)
-    {
-        std::string t = base::Text::sanitizeUtf8(s);
-        if (t.starts_with("\xEF\xBB\xBF")) t.erase(0, 3);
-        return t;
-    }
+    static std::string read(std::string_view s) { return base::Text::readUtf8(s); }
 
     static std::vector<std::string> splitNonEmpty(std::string_view s, char sep)
     {

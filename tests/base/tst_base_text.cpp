@@ -86,6 +86,11 @@ private slots:
             for (int k = rng.bounded(6); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
             QCOMPARE(updraft::base::Text::sanitizeUtf8(s), QString::fromStdString(s).toStdString());
         }
+        for (int n = 0; n < 20000; ++n) {
+            std::string s;
+            for (int k = rng.bounded(5); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
+            QCOMPARE(updraft::base::Text::readUtf8(s), QString::fromStdString(s).toStdString());
+        }
         QCOMPARE(QString::fromStdString("\xEF\xBB\xBF" "x").toStdString(), std::string("x"));          // what the compiler copies
         QCOMPARE(QString::fromStdString("\xEF\xBB\xBF\xEF\xBB\xBF" "x").toStdString(), std::string("\xEF\xBB\xBF" "x"));
     }

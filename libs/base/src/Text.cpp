@@ -194,6 +194,13 @@ std::string Text::upperUnicode(std::string_view utf8)
 
 std::string Text::sanitizeUtf8(std::string_view s) { return fromUtf16(toUtf16(s)); }
 
+std::string Text::readUtf8(std::string_view s)
+{
+    std::string t = sanitizeUtf8(s);
+    if (t.starts_with("\xEF\xBB\xBF")) t.erase(0, 3);
+    return t;
+}
+
 namespace {
 std::string normalized(std::string_view utf8, utf8proc_option_t form)
 {

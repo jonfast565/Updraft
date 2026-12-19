@@ -1,10 +1,9 @@
-#include "updraft/uds/Files.h"
-#include "QtOpView.h"
-#include "updraft/uds/TextEdit.h"
+#include "BuiltinOps.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/core/QtText.h"
-#include "BuiltinOps.h"
+#include "updraft/uds/Files.h"
+#include "updraft/uds/TextEdit.h"
 
 #include <filesystem>
 
@@ -13,21 +12,25 @@ namespace updraft::uds {
 namespace {
 constexpr std::int64_t kMaxTextFile = 16 * 1024 * 1024;
 
-std::string s(const QString &v) { return v.toStdString(); }
+using base::Text;
+
 bool isFile(const std::string &path)
 {
     std::error_code ec;
     return std::filesystem::is_regular_file(base::Fs::path(path), ec);
 }
 
+// Text from a file goes into variables and messages as Qt read it: valid UTF-8, no leading byte order mark.
+OpOutcome fail(const std::string &why) { return OpOutcome::fail(Text::readUtf8(why)); }
+
 // Stores the file (creating it when `existed` is false) and records created files for the uninstaller.
-OpOutcome store(QtEnv &env, const std::string &path, const std::string &data, bool existed)
+OpOutcome store(OpEnv &env, const std::string &path, const std::string &data, bool existed)
 {
     std::string err;
     const int mode = existed ? Files::modeOf(path) : -1;
-    if (!Files::writeFile(path, data, mode, &err)) return OpOutcome::fail(QtText::fromStd(err));
+    if (!Files::writeFile(path, data, mode, &err)) return fail(err);
     env.done();
-    if (!existed) env.logInstall(QStringLiteral("file"), QtText::fromStd(path));
+    if (!existed) env.logInstall("file", path);
     return {};
 }
 
@@ -36,115 +39,112 @@ bool loadText(const std::string &path, std::string *out, std::string *err)
     return Files::readFileLimited(path, kMaxTextFile, out, err);
 }
 
-OpOutcome fail(const std::string &why) { return OpOutcome::fail(QtText::fromStd(why)); }
-
-OpOutcome opFileWrite(QtEnv &env, const QtArgs &a)
+void setResult(OpEnv &env, const std::string &var, const std::optional<std::string> &v)
 {
-    const QString p = env.path(a.a[0]);
+    env.setVar(var, Text::readUtf8(v.value_or(std::string())));
+    env.setVar("LASTERROR", v ? "0" : "1");
+}
+
+OpOutcome opFileWrite(OpEnv &env, const OpArgs &a)
+{
+    const std::string p = env.path(a.a[0]);
     bool existed = false;
     OpOutcome out;
-    if (!env.beginWrite(QStringLiteral("FileWrite"), {p}, p, &existed, &out)) return out;
+    if (!env.beginWrite("FileWrite", {p}, p, &existed, &out)) return out;
     std::string data, err;
-    if (a.flag(QStringLiteral("append")) && existed && !loadText(s(p), &data, &err)) return fail(err);
-    data += s(a.a[1]);
-    return store(env, s(p), data, existed);
+    if (a.flag("append") && existed && !loadText(p, &data, &err)) return fail(err);
+    data += a.a[1];
+    return store(env, p, data, existed);
 }
 
-OpOutcome opFileReplace(QtEnv &env, const QtArgs &a)
+OpOutcome opFileReplace(OpEnv &env, const OpArgs &a)
 {
-    const QString p = env.path(a.a[0]);
-    if (a.a[1].isEmpty()) return OpOutcome::fail(QStringLiteral("FileReplace: the text to find is empty"));
+    const std::string p = env.path(a.a[0]);
+    if (a.a[1].empty()) return fail("FileReplace: the text to find is empty");
     std::string data, err;
-    if (!isFile(s(p))) return OpOutcome::fail(QStringLiteral("%1 does not exist").arg(p));
-    if (!loadText(s(p), &data, &err)) return fail(err);
-    if (!base::Text::contains(data, s(a.a[1]))) return {};
+    if (!isFile(p)) return fail(p + " does not exist");
+    if (!loadText(p, &data, &err)) return fail(err);
+    if (!Text::contains(data, a.a[1])) return {};
     bool existed = false;
     OpOutcome out;
-    if (!env.beginWrite(QStringLiteral("FileReplace"), {p}, p, &existed, &out)) return out;
-    return store(env, s(p), base::Text::replaceAll(data, s(a.a[1]), s(a.a[2])), existed);
+    if (!env.beginWrite("FileReplace", {p}, p, &existed, &out)) return out;
+    return store(env, p, Text::replaceAll(data, a.a[1], a.a[2]), existed);
 }
 
-OpOutcome opWriteIni(QtEnv &env, const QtArgs &a)
+OpOutcome opWriteIni(OpEnv &env, const OpArgs &a)
 {
-    const QString p = env.path(a.a[0]);
-    if (a.a[1].isEmpty() || a.a[2].isEmpty()) return OpOutcome::fail(QStringLiteral("WriteINIStr needs a section and a key"));
+    const std::string p = env.path(a.a[0]);
+    if (a.a[1].empty() || a.a[2].empty()) return fail("WriteINIStr needs a section and a key");
     std::string raw, err;
-    if (isFile(s(p)) && !loadText(s(p), &raw, &err)) return fail(err);
+    if (isFile(p) && !loadText(p, &raw, &err)) return fail(err);
     bool existed = false;
     OpOutcome out;
-    if (!env.beginWrite(QStringLiteral("WriteINIStr"), {p, a.a[1], a.a[2]}, p, &existed, &out)) return out;
+    if (!env.beginWrite("WriteINIStr", {p, a.a[1], a.a[2]}, p, &existed, &out)) return out;
     IniText ini = IniText::parse(raw);
-    ini.set(s(a.a[1]), s(a.a[2]), s(a.a[3]));
-    return store(env, s(p), ini.serialize(), existed);
+    ini.set(a.a[1], a.a[2], a.a[3]);
+    return store(env, p, ini.serialize(), existed);
 }
 
-OpOutcome opDeleteIni(QtEnv &env, const QtArgs &a)
+OpOutcome opDeleteIni(OpEnv &env, const OpArgs &a)
 {
-    const QString p = env.path(a.a[0]);
+    const std::string p = env.path(a.a[0]);
     std::string raw, err;
-    if (!isFile(s(p))) return {};
-    if (!loadText(s(p), &raw, &err)) return fail(err);
+    if (!isFile(p)) return {};
+    if (!loadText(p, &raw, &err)) return fail(err);
     IniText ini = IniText::parse(raw);
-    if (!ini.get(s(a.a[1]), s(a.a[2]))) return {};
+    if (!ini.get(a.a[1], a.a[2])) return {};
     bool existed = false;
     OpOutcome out;
-    if (!env.beginWrite(QStringLiteral("DeleteINIStr"), {p, a.a[1], a.a[2]}, p, &existed, &out)) return out;
-    ini.remove(s(a.a[1]), s(a.a[2]));
-    return store(env, s(p), ini.serialize(), existed);
+    if (!env.beginWrite("DeleteINIStr", {p, a.a[1], a.a[2]}, p, &existed, &out)) return out;
+    ini.remove(a.a[1], a.a[2]);
+    return store(env, p, ini.serialize(), existed);
 }
 
-OpOutcome opReadIni(QtEnv &env, const QtArgs &a)
+OpOutcome opReadIni(OpEnv &env, const OpArgs &a)
 {
-    const std::string p = s(env.path(a.a[1]));
+    const std::string p = env.path(a.a[1]);
     std::string raw, err;
     std::optional<std::string> v;
-    if (isFile(p) && loadText(p, &raw, &err)) v = IniText::parse(raw).get(s(a.a[2]), s(a.a[3]));
-    env.setVar(a.a[0], QtText::fromStd(v.value_or(std::string())));
-    env.setVar(QStringLiteral("LASTERROR"), v ? QStringLiteral("0") : QStringLiteral("1"));
+    if (isFile(p) && loadText(p, &raw, &err)) v = IniText::parse(raw).get(a.a[2], a.a[3]);
+    setResult(env, a.a[0], v);
     return {};
 }
 
-OpOutcome opJsonSet(QtEnv &env, const QtArgs &a)
+OpOutcome opJsonSet(OpEnv &env, const OpArgs &a)
 {
-    const QString p = env.path(a.a[0]);
+    const std::string p = env.path(a.a[0]);
     std::string err;
-    const auto path = JsonPath::parse(s(a.a[1]), &err);
+    const auto path = JsonPath::parse(a.a[1], &err);
     if (!path) return fail(err);
-    auto val = JsonPath::value(s(a.a[2]), &err);
+    auto val = JsonPath::value(a.a[2], &err);
     if (!val) return fail(err);
     base::Json root = base::Json::Object{};
-    if (isFile(s(p))) {
+    if (isFile(p)) {
         std::string raw;
-        if (!loadText(s(p), &raw, &err)) return fail(err);
+        if (!loadText(p, &raw, &err)) return fail(err);
         auto doc = JsonPath::document(raw, &err);
-        if (!doc) return OpOutcome::fail(QStringLiteral("%1 is not valid JSON: %2").arg(p, QtText::fromStd(err)));
+        if (!doc) return fail(p + " is not valid JSON: " + Text::readUtf8(err));
         root = std::move(*doc);
     }
     if (!path->set(root, std::move(*val), &err)) return fail(err);
     bool existed = false;
     OpOutcome out;
-    if (!env.beginWrite(QStringLiteral("JsonSet"), {p, a.a[1]}, p, &existed, &out)) return out;
-    return store(env, s(p), JsonPath::write(root), existed);
+    if (!env.beginWrite("JsonSet", {p, a.a[1]}, p, &existed, &out)) return out;
+    return store(env, p, JsonPath::write(root), existed);
 }
 
-OpOutcome opJsonGet(QtEnv &env, const QtArgs &a)
+OpOutcome opJsonGet(OpEnv &env, const OpArgs &a)
 {
-    const std::string p = s(env.path(a.a[1]));
+    const std::string p = env.path(a.a[1]);
     std::string err;
-    const auto path = JsonPath::parse(s(a.a[2]), &err);
+    const auto path = JsonPath::parse(a.a[2], &err);
     if (!path) return fail(err);
-    std::string raw, result;
-    bool found = false;
-    if (isFile(p) && loadText(p, &raw, &err)) {
-        if (const auto doc = JsonPath::document(raw, &err)) {
-            if (const base::Json *v = path->get(*doc)) {
-                found = true;
-                result = JsonPath::text(*v);
-            }
-        }
-    }
-    env.setVar(a.a[0], QtText::fromStd(result));
-    env.setVar(QStringLiteral("LASTERROR"), found ? QStringLiteral("0") : QStringLiteral("1"));
+    std::string raw;
+    std::optional<std::string> result;
+    if (isFile(p) && loadText(p, &raw, &err))
+        if (const auto doc = JsonPath::document(raw, &err))
+            if (const base::Json *v = path->get(*doc)) result = JsonPath::text(*v);
+    setResult(env, a.a[0], result);
     return {};
 }
 
@@ -152,13 +152,13 @@ OpOutcome opJsonGet(QtEnv &env, const QtArgs &a)
 
 void registerTextOps(OpRegistry &m)
 {
-    m.add("filewrite", qtOp(opFileWrite));
-    m.add("filereplace", qtOp(opFileReplace));
-    m.add("writeinistr", qtOp(opWriteIni));
-    m.add("readinistr", qtOp(opReadIni));
-    m.add("deleteinistr", qtOp(opDeleteIni));
-    m.add("jsonset", qtOp(opJsonSet));
-    m.add("jsonget", qtOp(opJsonGet));
+    m.add("filewrite", opFileWrite);
+    m.add("filereplace", opFileReplace);
+    m.add("writeinistr", opWriteIni);
+    m.add("readinistr", opReadIni);
+    m.add("deleteinistr", opDeleteIni);
+    m.add("jsonset", opJsonSet);
+    m.add("jsonget", opJsonGet);
 }
 
 } // namespace updraft::uds
