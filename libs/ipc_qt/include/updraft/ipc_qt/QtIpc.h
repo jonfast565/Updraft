@@ -1,5 +1,6 @@
 #pragma once
-#include "updraft/ipc/Export.h"
+#include "updraft/ipc_qt/Export.h"
+#include "updraft/ipc/Protocol.h"
 
 #include <QHash>
 #include <QJsonObject>
@@ -9,17 +10,12 @@
 #include <functional>
 #include <map>
 
-// JSON-lines RPC over a local socket (named pipe on Windows, Unix socket elsewhere).
-//   request   {"id":7,"method":"status","params":{...}}
-//   response  {"id":7,"result":{...}}  |  {"id":7,"error":"message"}
-//   event     {"event":"jobProgress","params":{...}}      (server -> every client)
-// One JSON document per line, at most kMaxLine bytes: a peer cannot make the other side buffer without bound.
-namespace updraft::ipc {
-
-constexpr qint64 kMaxLine = 1 << 20;
+// The Qt side of the local-socket RPC: the server updraftd runs and the event-driven client of the agent window. The
+// wire format and its limits are libs/ipc's Protocol.
+namespace updraft::ipc_qt {
 
 // Handler outcome: either a result object or an error message.
-struct Reply {
+struct UPDRAFT_IPC_QT_EXPORT Reply {
     QJsonObject result;
     QString error;
     static Reply ok(QJsonObject r = {}) { Reply x; x.result = std::move(r); return x; }
@@ -28,17 +24,17 @@ struct Reply {
 using Handler = std::function<Reply(const QString &method, const QJsonObject &params)>;
 
 // Who is on the other end of a connection, from the operating system (not from anything the peer sends).
-struct UPDRAFT_IPC_EXPORT Peer {
+struct UPDRAFT_IPC_QT_EXPORT Peer {
     bool known = false;      // false: the OS could not tell (treat as unprivileged)
     qint64 uid = -1;         // POSIX
     bool sameUser = false;   // the peer runs as the same user as this process
     bool admin = false;      // root, or (Windows, untested) SYSTEM / an enabled Administrators membership
 };
-UPDRAFT_IPC_EXPORT Peer peerOf(QLocalSocket *socket);
+UPDRAFT_IPC_QT_EXPORT Peer peerOf(QLocalSocket *socket);
 // "" = allowed, else the error returned to the peer instead of calling the handler.
 using Authorizer = std::function<QString(const QString &method, const Peer &peer)>;
 
-class UPDRAFT_IPC_EXPORT IpcServer : public QObject {
+class UPDRAFT_IPC_QT_EXPORT IpcServer : public QObject {
     Q_OBJECT
 public:
     ~IpcServer() override;
@@ -52,7 +48,7 @@ public:
     QString name() const { return m_server.fullServerName(); }
 
 private:
-    struct Client { QByteArray buffer; Peer peer; };
+    struct Client { ipc::LineSplitter lines; Peer peer; };
     void onNewConnection();
     void onReadyRead(QLocalSocket *s);
 
@@ -63,7 +59,7 @@ private:
     std::map<QLocalSocket *, Client> m_clients;
 };
 
-class UPDRAFT_IPC_EXPORT IpcClient : public QObject {
+class UPDRAFT_IPC_QT_EXPORT IpcClient : public QObject {
     Q_OBJECT
 public:
     explicit IpcClient(QObject *parent = nullptr);
@@ -83,9 +79,9 @@ private:
     void onReadyRead();
 
     QLocalSocket m_socket;
-    QByteArray m_buffer;
+    ipc::LineSplitter m_lines;
     int m_nextId = 1;
     std::map<int, std::function<void(Reply)>> m_pending;
 };
 
-} // namespace updraft::ipc
+} // namespace updraft::ipc_qt

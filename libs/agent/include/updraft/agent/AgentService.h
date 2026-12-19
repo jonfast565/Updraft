@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/agent/AgentEngine.h"
-#include "updraft/ipc/Ipc.h"
+#include "updraft/ipc_qt/QtIpc.h"
 
 namespace updraft::agent {
 
@@ -14,18 +14,18 @@ public:
     explicit AgentService(AgentConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
     bool start(QString *err);
     AgentEngine &engine() { return m_engine; }
-    ipc::IpcServer &server() { return m_server; }
+    ipc_qt::IpcServer &server() { return m_server; }
 
     // Read-only methods (and checkNow) are open to anyone who can connect; everything that changes what is installed or
     // when (install, rollback, setChannel, pause, resume, cancel, ...) needs root/Administrators or the agent's own user.
-    static QString authorize(const QString &method, const ipc::Peer &peer);
-    void setPeerLookup(std::function<ipc::Peer(QLocalSocket *)> f) { m_server.setPeerLookup(std::move(f)); }   // tests
+    static QString authorize(const QString &method, const ipc_qt::Peer &peer);
+    void setPeerLookup(std::function<ipc_qt::Peer(QLocalSocket *)> f) { m_server.setPeerLookup(std::move(f)); }   // tests
 
 private:
-    ipc::Reply handle(const QString &method, const QJsonObject &params);
+    ipc_qt::Reply handle(const QString &method, const QJsonObject &params);
 
     AgentEngine m_engine;
-    ipc::IpcServer m_server;
+    ipc_qt::IpcServer m_server;
 };
 
 } // namespace updraft::agent

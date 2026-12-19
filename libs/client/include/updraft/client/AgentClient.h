@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/client/Export.h"
-#include "updraft/ipc/Ipc.h"
+#include "updraft/ipc_qt/QtIpc.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -78,7 +78,7 @@ private:
 
     QStringList m_candidates;
     int m_candidate = 0;
-    std::unique_ptr<ipc::IpcClient> m_ipc;
+    std::unique_ptr<ipc_qt::IpcClient> m_ipc;
     QTimer m_retry;
     bool m_connected = false;
     QJsonObject m_status, m_progress;

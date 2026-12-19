@@ -4,17 +4,17 @@
 
 namespace updraft::agent {
 
-using ipc::Reply;
+using ipc_qt::Reply;
 
 AgentService::AgentService(AgentConfig config, QNetworkAccessManager *nam, QObject *parent)
     : QObject(parent), m_engine(std::move(config), nam),
       m_server([this](const QString &m, const QJsonObject &p) { return handle(m, p); })
 {
-    connect(&m_engine, &AgentEngine::event, &m_server, &ipc::IpcServer::broadcast);
+    connect(&m_engine, &AgentEngine::event, &m_server, &ipc_qt::IpcServer::broadcast);
     m_server.setAuthorizer(&AgentService::authorize);
 }
 
-QString AgentService::authorize(const QString &method, const ipc::Peer &peer)
+QString AgentService::authorize(const QString &method, const ipc_qt::Peer &peer)
 {
     static const QSet<QString> open{QStringLiteral("status"), QStringLiteral("listProducts"), QStringLiteral("history"), QStringLiteral("jobs"), QStringLiteral("checkNow")};
     if (open.contains(method)) return {};

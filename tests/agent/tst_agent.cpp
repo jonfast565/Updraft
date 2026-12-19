@@ -425,7 +425,7 @@ private slots:
     // ---------- security ----------
     void ipcChangesNeedAPrivilegedPeer()
     {
-        using ipc::Peer;
+        using ipc_qt::Peer;
         const Peer stranger{true, 4242, false, false}, owner{true, 501, true, false}, root{true, 0, false, true}, unknown{};
         for (const char *m : {"status", "listProducts", "history", "checkNow"}) QVERIFY(AgentService::authorize(m, stranger).isEmpty());
         for (const char *m : {"install", "rollback", "setChannel", "pause", "resume", "cancel", "whatever"}) {
@@ -442,7 +442,7 @@ private slots:
         svc.setPeerLookup([&](QLocalSocket *) { return stranger; });
         QString err;
         QVERIFY2(svc.start(&err), qPrintable(err));
-        ipc::IpcClient client;
+        ipc_qt::IpcClient client;
         client.connectTo(cfg.ipcName);
         QVERIFY(client.waitConnected());
         QVERIFY(client.callSync("status").error.isEmpty());
@@ -455,7 +455,7 @@ private slots:
         cfg2.stateDir += "-2";
         AgentService svc2(cfg2);
         QVERIFY2(svc2.start(&err), qPrintable(err));
-        ipc::IpcClient c2;
+        ipc_qt::IpcClient c2;
         c2.connectTo(cfg2.ipcName);
         QVERIFY(c2.waitConnected());
         QVERIFY2(c2.callSync("pause").error.isEmpty(), qPrintable(c2.callSync("pause").error));
@@ -710,9 +710,9 @@ private slots:
         QString err;
         QVERIFY2(svc.start(&err), qPrintable(err));
 
-        ipc::IpcClient client;
+        ipc_qt::IpcClient client;
         QStringList events;
-        connect(&client, &ipc::IpcClient::event, &client, [&](const QString &n, const QJsonObject &) { events << n; });
+        connect(&client, &ipc_qt::IpcClient::event, &client, [&](const QString &n, const QJsonObject &) { events << n; });
         client.connectTo(cfg.ipcName);
         QVERIFY(client.waitConnected());
 

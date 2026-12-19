@@ -90,15 +90,15 @@ void AgentClient::tryConnect()
 {
     if (m_connected || m_candidates.isEmpty()) return;
     dropIpc();
-    m_ipc = std::make_unique<ipc::IpcClient>();
-    connect(m_ipc.get(), &ipc::IpcClient::connected, this, [this] {
+    m_ipc = std::make_unique<ipc_qt::IpcClient>();
+    connect(m_ipc.get(), &ipc_qt::IpcClient::connected, this, [this] {
         m_connected = true;
         emit connectionChanged(true);
         refresh();
         loadHistory();
         loadJobs();
     });
-    connect(m_ipc.get(), &ipc::IpcClient::disconnected, this, [this] {
+    connect(m_ipc.get(), &ipc_qt::IpcClient::disconnected, this, [this] {
         if (!m_connected) return;
         m_connected = false;
         m_status = {};
@@ -107,7 +107,7 @@ void AgentClient::tryConnect()
         emit statusChanged();
         emit progressChanged();
     });
-    connect(m_ipc.get(), &ipc::IpcClient::event, this, &AgentClient::onEvent);
+    connect(m_ipc.get(), &ipc_qt::IpcClient::event, this, &AgentClient::onEvent);
     m_ipc->connectTo(m_candidates[m_candidate % m_candidates.size()]);
     ++m_candidate;   // next retry tries the other scope's socket
 }
@@ -115,26 +115,26 @@ void AgentClient::tryConnect()
 void AgentClient::send(const QString &method, const QJsonObject &params)
 {
     if (!m_connected) { emit requestFailed(method, QStringLiteral("not connected to the update agent")); return; }
-    m_ipc->call(method, params, [this, method](ipc::Reply r) { if (!r.error.isEmpty()) emit requestFailed(method, r.error); });
+    m_ipc->call(method, params, [this, method](ipc_qt::Reply r) { if (!r.error.isEmpty()) emit requestFailed(method, r.error); });
 }
 
 void AgentClient::refresh()
 {
     if (!m_connected) return;
-    m_ipc->call("status", {}, [this](ipc::Reply r) { if (r.error.isEmpty()) { m_status = r.result; emit statusChanged(); } });
-    m_ipc->call("listProducts", {}, [this](ipc::Reply r) { if (r.error.isEmpty()) { m_products = r.result.value("products").toArray(); emit productsChanged(); } });
+    m_ipc->call("status", {}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_status = r.result; emit statusChanged(); } });
+    m_ipc->call("listProducts", {}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_products = r.result.value("products").toArray(); emit productsChanged(); } });
 }
 
 void AgentClient::loadHistory(int limit)
 {
     if (!m_connected) return;
-    m_ipc->call("history", {{"limit", limit}}, [this](ipc::Reply r) { if (r.error.isEmpty()) { m_history = r.result.value("events").toArray(); emit historyChanged(); } });
+    m_ipc->call("history", {{"limit", limit}}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_history = r.result.value("events").toArray(); emit historyChanged(); } });
 }
 
 void AgentClient::loadJobs(int limit)
 {
     if (!m_connected) return;
-    m_ipc->call("jobs", {{"limit", limit}}, [this](ipc::Reply r) { if (r.error.isEmpty()) { m_jobs = r.result.value("jobs").toArray(); emit jobsChanged(); } });
+    m_ipc->call("jobs", {{"limit", limit}}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_jobs = r.result.value("jobs").toArray(); emit jobsChanged(); } });
 }
 
 QJsonObject AgentClient::progressNow() const
@@ -157,7 +157,7 @@ void AgentClient::onEvent(const QString &name, const QJsonObject &p)
         if (newJob) loadJobs();   // the running job appears in the list
     }
     else if (name == u"jobFinished") { m_progress = {}; emit progressChanged(); emit jobFinished(p); refresh(); loadHistory(); loadJobs(); }
-    else if (name == u"stateChanged") { m_status = p; emit statusChanged(); m_ipc->call("listProducts", {}, [this](ipc::Reply r) { if (r.error.isEmpty()) { m_products = r.result.value("products").toArray(); emit productsChanged(); } }); }
+    else if (name == u"stateChanged") { m_status = p; emit statusChanged(); m_ipc->call("listProducts", {}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_products = r.result.value("products").toArray(); emit productsChanged(); } }); }
     else if (name == u"updateReady") { emit updateReady(p); refresh(); }
     else if (name == u"approvalNeeded") { emit approvalNeeded(p); refresh(); }
     else if (name == u"log") loadHistory();

@@ -37,6 +37,7 @@ using updraft::test::writeFile;
 
 #include "FuzzSupport.h"
 #include "updraft/base/Redirect.h"
+#include "updraft/ipc/Protocol.h"
 #include "updraft/base/Url.h"
 
 class TstFuzz : public QObject {
@@ -109,6 +110,30 @@ private slots:
             QCOMPARE(again->scheme(), std::string("https"));   // never downgraded
         }
         QVERIFY(allowed > 0);
+    }
+
+    // Mutated IPC lines: a request either parses whole (string method, object params) or is refused, and what the
+    // server writes back always reads as one line the client can take apart.
+    void ipcLinesParseOrRefuse()
+    {
+        QRandomGenerator rng(0x1C0);
+        const QByteArray seed = R"({"id":7,"method":"install","params":{"product":"acme","version":"1.0.0"}})";
+        int parsed = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string m = mutate(rng, seed).toStdString();
+            const auto req = ipc::Protocol::parseRequest(m);
+            ipc::Protocol::parseIncoming(m);
+            if (!req) continue;
+            ++parsed;
+            QVERIFY(req->params.isObject());
+            const std::string back = ipc::Protocol::response(req->id, ipc::Reply::ok(req->params));
+            QCOMPARE(std::count(back.begin(), back.end(), '\n'), 1);
+            std::vector<std::string> lines;
+            ipc::LineSplitter split;
+            QVERIFY(split.feed(back, &lines));
+            QCOMPARE(lines.size(), std::size_t(1));
+        }
+        QVERIFY(parsed > 0);
     }
 
     void fleetCommandsAndRulesParseOrRejectCleanly()

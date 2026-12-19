@@ -1,4 +1,6 @@
-#include "updraft/ipc/Ipc.h"
+#include "updraft/ipc_qt/QtIpc.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/core/QtText.h"
 
 #include <memory>
 
@@ -16,21 +18,17 @@
 #include <QtCore/qt_windows.h>
 #endif
 
-namespace updraft::ipc {
+namespace updraft::ipc_qt {
 
 namespace {
-QByteArray line(const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n'; }
-
-// Splits complete lines out of `buf`; returns false when the peer exceeded kMaxLine without a newline.
-bool takeLines(QByteArray &buf, QList<QByteArray> *out)
+QByteArray bytes(const std::string &s) { return QtBytes::fromStd(s); }
+ipc::Reply toStd(const Reply &r)
 {
-    int nl;
-    while ((nl = buf.indexOf('\n')) >= 0) {
-        if (nl > kMaxLine) return false;
-        out->append(buf.left(nl));
-        buf.remove(0, nl + 1);
-    }
-    return buf.size() <= kMaxLine;
+    return r.error.isEmpty() ? ipc::Reply::ok(QtJson::fromQt(r.result)) : ipc::Reply::fail(r.error.toStdString());
+}
+Reply fromStd(const ipc::Reply &r)
+{
+    return r.failed() ? Reply::fail(QString::fromStdString(r.error)) : Reply::ok(QtJson::toQt(r.result).toObject());
 }
 } // namespace
 
@@ -134,30 +132,27 @@ void IpcServer::onReadyRead(QLocalSocket *s)
 {
     auto it = m_clients.find(s);
     if (it == m_clients.end()) return;
-    it->second.buffer += s->readAll();
-    QList<QByteArray> lines;
-    if (!takeLines(it->second.buffer, &lines)) { it->second.buffer.clear(); s->disconnectFromServer(); return; }
+    std::vector<std::string> lines;
+    if (!it->second.lines.feed(QtBytes::view(s->readAll()), &lines)) { s->disconnectFromServer(); return; }
     const QPointer<QLocalSocket> guard(s);
-    for (const QByteArray &l : lines) {
+    const Peer peer = it->second.peer;   // the handler may run a nested loop that erases this entry
+    for (const std::string &l : lines) {
         if (!guard) return;
-        QJsonParseError pe;
-        const QJsonObject req = QJsonDocument::fromJson(l, &pe).object();
-        if (pe.error != QJsonParseError::NoError || !req.contains("method")) {
-            s->write(line({{"error", "malformed request"}}));
+        const auto req = ipc::Protocol::parseRequest(l);
+        if (!req) {
+            s->write(bytes(ipc::Protocol::malformed()));
             continue;
         }
-        const QString method = req.value("method").toString();
-        const QString denied = m_authorize ? m_authorize(method, it->second.peer) : QString();
-        const Reply r = denied.isEmpty() ? m_handler(method, req.value("params").toObject()) : Reply::fail(denied);
-        QJsonObject resp{{"id", req.value("id")}};
-        if (r.error.isEmpty()) resp["result"] = r.result; else resp["error"] = r.error;
-        s->write(line(resp));
+        const QString method = QString::fromStdString(req->method);
+        const QString denied = m_authorize ? m_authorize(method, peer) : QString();
+        const Reply r = denied.isEmpty() ? m_handler(method, QtJson::toQt(req->params).toObject()) : Reply::fail(denied);
+        if (guard) s->write(bytes(ipc::Protocol::response(req->id, toStd(r))));
     }
 }
 
 void IpcServer::broadcast(const QString &event, const QJsonObject &params)
 {
-    const QByteArray l = line({{"event", event}, {"params", params}});
+    const QByteArray l = bytes(ipc::Protocol::event(event.toStdString(), QtJson::fromQt(params)));
     // Writing can make a socket report a disconnect synchronously, which erases it from m_clients:
     // iterate over a snapshot of guarded pointers, never over the map itself.
     QList<QPointer<QLocalSocket>> targets;
@@ -188,7 +183,7 @@ void IpcClient::call(const QString &method, const QJsonObject &params, std::func
 {
     const int id = m_nextId++;
     m_pending.emplace(id, std::move(cb));
-    m_socket.write(line({{"id", id}, {"method", method}, {"params", params}}));
+    m_socket.write(bytes(ipc::Protocol::request(id, method.toStdString(), QtJson::fromQt(params))));
 }
 
 Reply IpcClient::callSync(const QString &method, const QJsonObject &params, int timeoutMs)
@@ -206,19 +201,20 @@ Reply IpcClient::callSync(const QString &method, const QJsonObject &params, int 
 
 void IpcClient::onReadyRead()
 {
-    m_buffer += m_socket.readAll();
-    QList<QByteArray> lines;
-    if (!takeLines(m_buffer, &lines)) { m_socket.disconnectFromServer(); return; }
-    for (const QByteArray &l : lines) {
-        const QJsonObject o = QJsonDocument::fromJson(l).object();
-        if (o.contains("event")) { emit event(o.value("event").toString(), o.value("params").toObject()); continue; }
-        const int id = o.value("id").toInt(-1);
-        const auto it = m_pending.find(id);
+    std::vector<std::string> lines;
+    if (!m_lines.feed(QtBytes::view(m_socket.readAll()), &lines)) { m_socket.disconnectFromServer(); return; }
+    for (const std::string &l : lines) {
+        const ipc::Incoming in = ipc::Protocol::parseIncoming(l);
+        if (in.kind == ipc::Incoming::Kind::Event) {
+            emit event(QString::fromStdString(in.event), QtJson::toQt(in.params).toObject());
+            continue;
+        }
+        const auto it = in.kind == ipc::Incoming::Kind::Response ? m_pending.find(int(in.id)) : m_pending.end();
         if (it == m_pending.end()) continue;
         const auto cb = std::move(it->second);   // moved out first: the callback may re-enter call()/disconnect
         m_pending.erase(it);
-        cb(o.contains("error") ? Reply::fail(o.value("error").toString()) : Reply::ok(o.value("result").toObject()));
+        cb(fromStd(in.reply));
     }
 }
 
-} // namespace updraft::ipc
+} // namespace updraft::ipc_qt

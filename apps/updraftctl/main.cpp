@@ -12,7 +12,8 @@
 #include "updraft/core/Paths.h"
 #include "updraft/core/Platform.h"
 #include "updraft/core/Progress.h"
-#include "updraft/ipc/Ipc.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/ipc/Client.h"
 #include "updraft/package/Package.h"
 #include "updraft/package/Sfx.h"
 #include "updraft/uds/Compiler.h"
@@ -607,22 +608,21 @@ int cmdAgent(const QStringList &args)
     if (c.p.isSet("socket")) candidates << c.p.value("socket");
     else if (c.p.isSet("user")) candidates << paths::ipcSocketName(Scope::User);
     else candidates << paths::ipcSocketName(Scope::System) << paths::ipcSocketName(Scope::User);
-    ipc::IpcClient client;
+    ipc::Client client;
     bool connected = false;
-    for (const QString &name : candidates) {
-        client.connectTo(name);
-        if (client.waitConnected(1500)) { connected = true; break; }
-    }
+    for (const QString &name : candidates)
+        if (client.connect(name.toStdString(), 1500, nullptr)) { connected = true; break; }
     if (!connected) { err() << "error: cannot reach an updraftd agent (tried " << candidates.join(", ") << ")\n"; return kFail; }
     // --wait: listen before asking, so not even the first progress event of the job is missed
     const bool wait = c.p.isSet("wait") && (sub == "install" || sub == "rollback");
     ConsoleProgress bar(wait ? ConsoleProgress::autoMode() : ConsoleProgress::Mode::Off);
-    QEventLoop loop;
     int jobResult = -1;
     int jobId = -1;
     QJsonObject finished;
     if (wait) {
-        QObject::connect(&client, &ipc::IpcClient::event, &loop, [&](const QString &name, const QJsonObject &e) {
+        client.onEvent([&](const std::string &eventName, const base::Json &params_) {
+            const QString name = QString::fromStdString(eventName);
+            const QJsonObject e = QtJson::toQt(params_).toObject();
             const bool ours = jobId >= 0 ? e.value("job").toInt() == jobId
                                          : e.value("product").toString() == params.value("product").toString() &&
                                                (params.value("version").toString().isEmpty() || e.value("version").toString() == params.value("version").toString());
@@ -636,15 +636,17 @@ int cmdAgent(const QStringList &args)
                 finished = e;
                 jobResult = e.value("ok").toBool() ? kOk : kFail;
                 if (jobResult == kOk) bar.finish();
-                loop.quit();
             }
         });
-        QObject::connect(&client, &ipc::IpcClient::disconnected, &loop, [&] { jobResult = kFail; finished = {{"error", "the agent went away"}}; loop.quit(); });
     }
-    const auto reply = client.callSync(method, params, 15000);
-    if (!reply.error.isEmpty()) { err() << "error: " << reply.error << "\n"; return kFail; }
+    const ipc::Reply replyStd = client.call(method.toStdString(), QtJson::fromQt(params), 15000);
+    if (replyStd.failed()) { err() << "error: " << QString::fromStdString(replyStd.error) << "\n"; return kFail; }
+    const struct { QJsonObject result; } reply{QtJson::toQt(replyStd.result).toObject()};
     if (wait) {
-        if (jobResult < 0) loop.exec();
+        if (jobResult < 0 && client.wait([&] { return jobResult >= 0; }) == ipc::Client::Wait::Closed) {
+            jobResult = kFail;
+            finished = {{"error", "the agent went away"}};
+        }
         const QString took = formatDuration(finished.value("seconds").toDouble(-1));
         if (jobResult == kOk) out() << finished.value("kind").toString() << " " << finished.value("product").toString() << " " << finished.value("version").toString() << ": done in " << took << "\n";
         else err() << "error: " << finished.value("error").toString() << "\n";

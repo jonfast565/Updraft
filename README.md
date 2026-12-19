@@ -58,7 +58,8 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `libs/uds_persist` | adapter that stores the journal in `StateDb` and recovers crashed jobs (`runtime` + `state`) |
 | `libs/package` | `.upkg` = zstd-compressed ustar; deterministic writer, hardened streaming reader |
 | `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
-| `libs/ipc` | JSON-lines RPC over `QLocalSocket` (server with broadcast events, async + blocking client) |
+| `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap) and the blocking client `updraftctl agent` uses (std C++) |
+| `libs/ipc_qt` | the IPC server updraftd runs (broadcast events, peer credentials) and the agent window's client, on `QLocalSocket` |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
 | `libs/client` / `libs/ui` | reconnecting GUI-free agent client + view-model helpers / Widgets main window and tray controller |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
