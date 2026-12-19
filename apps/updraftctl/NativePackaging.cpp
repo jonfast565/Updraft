@@ -1,12 +1,18 @@
 #include "NativePackaging.h"
+#include "PackageScript.h"
 
+#include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/LegacyDigest.h"
 #include "updraft/base/Text.h"
 #include "updraft/package/Tar.h"
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <iostream>
 
 namespace updraft::nativepkg {
 
@@ -400,19 +406,6 @@ std::string LinuxPackage::buildRpm(const Spec &s, std::string *)
 
 // ------------------------------------------------------------------ commands
 
-#include "updraft/base/CommandLine.h"
-#include "updraft/base/Fs.h"
-#include "updraft/base/Json.h"
-#include "updraft/core/QtText.h"
-#include "updraft/package/Package.h"
-#include "updraft/uds/Interpreter.h"
-#include "updraft/uds/Program.h"
-#include "updraft/uds/SystemContext.h"
-
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <filesystem>
-#include <iostream>
 
 namespace {
 
@@ -422,12 +415,6 @@ using nativepkg::Spec;
 
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr std::size_t kMaxInput = std::size_t(4) << 30;
-
-// What the install script says about the product, read through the (still Qt) script library.
-struct ScriptFacts {
-    std::string product, name, version, target, instDir, instDirWhy;
-    bool admin = false;
-};
 
 class LinuxPackageCommand {
 public:
@@ -475,45 +462,18 @@ private:
         return (arch == "amd64" || arch == "x86_64") ? machine == 0x3E : machine == 0xB7;
     }
 
-    // The folders of root's account, where a setup run by the package manager installs.
-    static uds::SystemContext linuxRootContext()
-    {
-        uds::SystemContext c;
-        c.home = QStringLiteral("/root");
-        c.temp = QStringLiteral("/tmp");
-        c.programFiles = c.programFiles64 = c.appDirAdmin = QStringLiteral("/opt");
-        c.appDirUser = QStringLiteral("/root/.local/opt");
-        c.appData = QStringLiteral("/root/.config");
-        c.localAppData = QStringLiteral("/root/.local/share");
-        c.desktop = QStringLiteral("/root/Desktop");
-        c.startMenuPrograms = c.localAppData + QStringLiteral("/applications");
-        c.commonStartMenuPrograms = QStringLiteral("/usr/local/share/applications");
-        c.programData = QStringLiteral("/var/lib");
-        return c;
-    }
-
-    std::optional<ScriptFacts> scriptFacts(const std::string &pkgPath) const
+    std::optional<PackageScript> scriptFacts(const std::string &pkgPath) const
     {
         const base::ScratchDir work;
+        std::string why;
         if (!work.isValid()) { fail("cannot make a scratch folder"); return std::nullopt; }
-        const auto c = pkg::Package::extract(pkgPath, work.path() + "/pkg");
-        if (!c) { fail(pkgPath + ": " + c.error().message); return std::nullopt; }
-        QString perr;
-        const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(c->installScript)).object(), &perr);
-        if (!prog) { fail(pkgPath + ": install script: " + perr.toStdString()); return std::nullopt; }
-        ScriptFacts f{prog->product.toStdString(), (prog->name.isEmpty() ? prog->product : prog->name).toStdString(), prog->version.toStdString(),
-                      prog->target.toStdString(), {}, {}, prog->execLevel == u"admin"};
-        uds::RunOptions ro;
-        ro.system = linuxRootContext();
-        ro.allowForeignTarget = true;
-        QString derr;
-        f.instDir = uds::Interpreter::defaultInstallDir(*prog, ro, &derr).toStdString();
-        f.instDirWhy = derr.toStdString();
-        return f;
+        auto script = PackageScript::read(pkgPath, work.path() + "/pkg", &why);
+        if (!script) fail(why);
+        return script;
     }
 
     // Checks the script, the architecture and the inputs, and reads them into the spec.
-    int fill(const base::CommandLine &p, const ScriptFacts &f, const std::string &pkgPath, Spec *s) const
+    int fill(const base::CommandLine &p, const PackageScript &f, const std::string &pkgPath, Spec *s) const
     {
         if (f.target.rfind("linux-", 0) != 0) return fail("the package is for " + f.target + "; a " + m_kind + " needs a linux package (updraftctl package -p linux-x64 …)");
         if (!f.admin)
@@ -531,13 +491,14 @@ private:
         s->sets = p.values("set");
         s->sections = p.value("sections");
         s->product = f.product;
-        s->name = f.name;
+        s->name = f.name.empty() ? f.product : f.name;
         s->version = f.version;
         s->description = s->name;
         s->maintainer = p.isSet("maintainer") ? p.value("maintainer") : "Unknown <root@localhost>";
         // where the setup (running as root) will install: needed to remove it again
-        s->instDir = f.instDir;
-        if (s->instDir.empty()) std::cerr << "warning: cannot work out the install folder (" << f.instDirWhy << "); removing the package will not uninstall the product\n";
+        std::string why;
+        s->instDir = f.linuxRootInstallDir(&why);
+        if (s->instDir.empty()) std::cerr << "warning: cannot work out the install folder (" << why << "); removing the package will not uninstall the product\n";
         return kOk;
     }
 

@@ -18,6 +18,7 @@ add_test(NAME activation_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TAR
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_cmdline SOURCES base/tst_base_cmdline.cpp LIBS Updraft::base)
+updraft_add_test(tst_base_process SOURCES base/tst_base_process.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_version SOURCES base/tst_base_version.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_json SOURCES base/tst_base_json.cpp LIBS Updraft::base)
 updraft_add_test(tst_platform SOURCES base/tst_platform.cpp LIBS Updraft::base Qt6::Core)
@@ -118,7 +119,7 @@ updraft_add_test(tst_notify_gate SOURCES notify/tst_notify_gate.cpp LIBS Updraft
 updraft_add_test(tst_fleet SOURCES agent/tst_fleet.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_fleet PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_fleet updraftctl)
-updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp
+updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
                  LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime Updraft::core)
 target_include_directories(tst_linux_packaging PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraftctl)
 target_compile_definitions(tst_linux_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")

@@ -1,0 +1,323 @@
+#include "updraft/base/Process.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+
+#ifdef _WIN32
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#else
+#  include <cerrno>
+#  include <csignal>
+#  include <climits>
+#  include <cstring>
+#  include <fcntl.h>
+#  include <poll.h>
+#  include <spawn.h>
+#  include <sys/stat.h>
+#  include <sys/wait.h>
+#  include <unistd.h>
+#  ifdef __APPLE__
+#    include <mach-o/dyld.h>
+#  endif
+extern char **environ;
+#endif
+
+namespace updraft::base {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+int msLeft(Clock::time_point deadline)
+{
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+    return left <= 0 ? 0 : int(std::min<long long>(left, 1000));
+}
+
+#ifndef _WIN32
+
+// One child process: spawned with its output on a pipe, drained while it runs, reaped on every path.
+class PosixChild {
+public:
+    explicit PosixChild(const Process::Options &o) : m_options(o) {}
+    ~PosixChild()
+    {
+        if (m_readFd >= 0) ::close(m_readFd);
+    }
+
+    Process::Outcome run(const std::string &program, const std::vector<std::string> &args)
+    {
+        if (!spawn(program, args)) return std::move(m_out);
+        m_out.started = true;
+        const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(m_options.timeoutMs);
+        drain(deadline);
+        reap(deadline);
+        return std::move(m_out);
+    }
+
+private:
+    bool spawn(const std::string &program, const std::vector<std::string> &args)
+    {
+        int fds[2];
+        if (::pipe(fds) != 0) { m_out.error = std::string("pipe: ") + std::strerror(errno); return false; }
+        ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+        ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+        m_readFd = fds[0];
+        posix_spawn_file_actions_t fa;
+        posix_spawn_file_actions_init(&fa);
+        posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+        posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+        if (m_options.mergeStderr) posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+        std::vector<char *> argv;
+        argv.push_back(const_cast<char *>(program.c_str()));
+        for (const std::string &a : args) argv.push_back(const_cast<char *>(a.c_str()));
+        argv.push_back(nullptr);
+        const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), environ);
+        posix_spawn_file_actions_destroy(&fa);
+        ::close(fds[1]);
+        if (rc != 0) { m_out.error = "cannot start " + program + ": " + std::strerror(rc); return false; }
+        return true;
+    }
+
+    // Reads until the child closes its end (or the time is up): waiting first would block once the pipe fills.
+    void drain(Clock::time_point deadline)
+    {
+        char buf[65536];
+        while (Clock::now() < deadline) {
+            pollfd p{m_readFd, POLLIN, 0};
+            const int r = ::poll(&p, 1, std::max(1, msLeft(deadline)));
+            if (r < 0 && errno == EINTR) continue;
+            if (r <= 0) continue;
+            const ssize_t n = ::read(m_readFd, buf, sizeof buf);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) return;
+            m_out.output.append(buf, std::size_t(n));
+        }
+    }
+
+    void reap(Clock::time_point deadline)
+    {
+        int status = 0;
+        for (;;) {
+            const pid_t r = ::waitpid(m_pid, &status, WNOHANG);
+            if (r == m_pid) break;
+            if (r < 0 && errno != EINTR) { m_out.error = std::string("waitpid: ") + std::strerror(errno); return; }
+            if (Clock::now() >= deadline) {
+                ::kill(m_pid, SIGKILL);
+                while (::waitpid(m_pid, &status, 0) < 0 && errno == EINTR) {}
+                m_out.timedOut = true;
+                m_out.error = "did not finish in time";
+                return;
+            }
+            ::usleep(10000);
+        }
+        if (WIFEXITED(status)) m_out.exitCode = WEXITSTATUS(status);
+        else m_out.crashed = true;
+    }
+
+    Process::Options m_options;
+    Process::Outcome m_out;
+    pid_t m_pid = -1;
+    int m_readFd = -1;
+};
+
+#else
+
+// Windows: CreateProcessW with a pipe for the output (written, not yet verified on Windows).
+class WinChild {
+public:
+    explicit WinChild(const Process::Options &o) : m_options(o) {}
+    ~WinChild()
+    {
+        if (m_read) CloseHandle(m_read);
+        if (m_pi.hProcess) CloseHandle(m_pi.hProcess);
+        if (m_pi.hThread) CloseHandle(m_pi.hThread);
+    }
+
+    Process::Outcome run(const std::string &program, const std::vector<std::string> &args)
+    {
+        if (!spawn(program, args)) return std::move(m_out);
+        m_out.started = true;
+        const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(m_options.timeoutMs);
+        drain(deadline);
+        finish(deadline);
+        return std::move(m_out);
+    }
+
+private:
+    // The quoting CommandLineToArgvW undoes.
+    static std::string quote(const std::string &a)
+    {
+        if (!a.empty() && a.find_first_of(" \t\n\v\"") == std::string::npos) return a;
+        std::string q = "\"";
+        std::size_t slashes = 0;
+        for (const char c : a) {
+            if (c == '\\') { ++slashes; continue; }
+            q.append(c == '"' ? slashes * 2 + 1 : slashes, '\\');
+            slashes = 0;
+            q += c;
+        }
+        q.append(slashes * 2, '\\');
+        return q + "\"";
+    }
+
+    bool spawn(const std::string &program, const std::vector<std::string> &args)
+    {
+        SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+        HANDLE write = nullptr;
+        if (!CreatePipe(&m_read, &write, &sa, 0)) { m_out.error = "CreatePipe failed"; return false; }
+        SetHandleInformation(m_read, HANDLE_FLAG_INHERIT, 0);
+        HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+        STARTUPINFOW si{};
+        si.cb = sizeof si;
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = nul;
+        si.hStdOutput = write;
+        si.hStdError = m_options.mergeStderr ? write : GetStdHandle(STD_ERROR_HANDLE);
+        std::string line = quote(program);
+        for (const std::string &a : args) line += " " + quote(a);
+        std::wstring wline = Fs::path(line).wstring();
+        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &m_pi);
+        CloseHandle(write);
+        if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+        if (!ok) { m_out.error = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")"; return false; }
+        return true;
+    }
+
+    void drain(Clock::time_point deadline)
+    {
+        char buf[65536];
+        while (Clock::now() < deadline) {
+            DWORD avail = 0;
+            if (!PeekNamedPipe(m_read, nullptr, 0, nullptr, &avail, nullptr)) return;   // the child closed its end
+            if (avail == 0) { Sleep(10); continue; }
+            DWORD n = 0;
+            if (!ReadFile(m_read, buf, std::min<DWORD>(avail, sizeof buf), &n, nullptr) || n == 0) return;
+            m_out.output.append(buf, n);
+        }
+    }
+
+    void finish(Clock::time_point deadline)
+    {
+        if (WaitForSingleObject(m_pi.hProcess, DWORD(std::max(0, msLeft(deadline)))) != WAIT_OBJECT_0) {
+            TerminateProcess(m_pi.hProcess, 1);
+            WaitForSingleObject(m_pi.hProcess, 5000);
+            m_out.timedOut = true;
+            m_out.error = "did not finish in time";
+            return;
+        }
+        DWORD code = 0;
+        GetExitCodeProcess(m_pi.hProcess, &code);
+        m_out.crashed = code >= 0xC0000000u;
+        m_out.exitCode = int(code);
+    }
+
+    Process::Options m_options;
+    Process::Outcome m_out;
+    HANDLE m_read = nullptr;
+    PROCESS_INFORMATION m_pi{};
+};
+
+#endif
+
+bool isExecutableFile(const std::filesystem::path &p)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(p, ec)) return false;
+#ifdef _WIN32
+    return true;
+#else
+    return ::access(p.c_str(), X_OK) == 0;
+#endif
+}
+
+} // namespace
+
+Process::Outcome Process::run(const std::string &program, const std::vector<std::string> &args, const Options &options)
+{
+#ifdef _WIN32
+    return WinChild(options).run(program, args);
+#else
+    return PosixChild(options).run(program, args);
+#endif
+}
+
+std::vector<std::string> Process::splitCommand(std::string_view command)
+{
+    std::vector<std::string> args;
+    std::string tmp;
+    int quoteCount = 0;
+    bool inQuote = false;
+    for (const char c : command) {
+        if (c == '"') {
+            if (++quoteCount == 3) {   // the third consecutive quote is a literal one
+                quoteCount = 0;
+                tmp += c;
+            }
+            continue;
+        }
+        if (quoteCount) {
+            if (quoteCount == 1) inQuote = !inQuote;
+            quoteCount = 0;
+        }
+        const bool blank = c == ' ' || (c >= '\t' && c <= '\r');
+        if (!inQuote && blank) {
+            if (!tmp.empty()) args.push_back(std::move(tmp));
+            tmp.clear();
+        } else {
+            tmp += c;
+        }
+    }
+    if (!tmp.empty()) args.push_back(std::move(tmp));
+    return args;
+}
+
+std::string Process::findExecutable(const std::string &name)
+{
+    if (name.empty()) return {};
+    const std::filesystem::path given = Fs::path(name);
+    if (given.has_parent_path()) return isExecutableFile(given) ? name : std::string();
+    const char *path = std::getenv("PATH");
+#ifdef _WIN32
+    const char sep = ';';
+#else
+    const char sep = ':';
+#endif
+    for (const std::string &dir : Text::split(path ? path : "", sep)) {
+        if (dir.empty()) continue;
+        const std::filesystem::path p = Fs::path(dir) / given;
+        if (isExecutableFile(p)) return Fs::utf8(p);
+    }
+    return {};
+}
+
+std::string Process::executableDir()
+{
+    std::error_code ec;
+#if defined(_WIN32)
+    wchar_t buf[32768];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, DWORD(std::size(buf)));
+    if (n == 0 || n >= std::size(buf)) return {};
+    const std::filesystem::path exe(std::wstring(buf, n));
+#elif defined(__APPLE__)
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buf(size, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
+    const std::filesystem::path exe(buf.c_str());
+#else
+    const std::filesystem::path exe("/proc/self/exe");
+#endif
+    const std::filesystem::path real = std::filesystem::canonical(exe, ec);
+    if (ec) return {};
+    return Fs::utf8(real.parent_path());
+}
+
+} // namespace updraft::base

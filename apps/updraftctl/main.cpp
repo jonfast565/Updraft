@@ -692,9 +692,9 @@ int main(int argc, char **argv)
     if (cmd == "deb") { out().flush(); return cmdDeb(QtText::toStd(rest.mid(1))); }
     if (cmd == "rpm") { out().flush(); return cmdRpm(QtText::toStd(rest.mid(1))); }
 #ifdef UPDRAFT_MAC_PACKAGING
-    if (cmd == "macapp") return cmdMacApp(rest);
-    if (cmd == "dmg") return cmdDmg(rest);
-    if (cmd == "pkg") return cmdMacPkg(rest);
+    if (cmd == "macapp") { out().flush(); return MacPackaging::app(QtText::toStd(rest.mid(1))); }
+    if (cmd == "dmg") { out().flush(); return MacPackaging::dmg(QtText::toStd(rest.mid(1))); }
+    if (cmd == "pkg") { out().flush(); return MacPackaging::pkg(QtText::toStd(rest.mid(1))); }
 #endif
     if (cmd == "agent") return cmdAgent(rest);
     if (cmd == "fleet") { out().flush(); return FleetCommand::run(QtText::toStd(rest.mid(1))); }

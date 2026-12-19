@@ -1,0 +1,86 @@
+#include "updraft/base/Process.h"
+
+#include <QProcess>
+#include <QRandomGenerator>
+#include <QtTest>
+
+using updraft::base::Process;
+
+class TstBaseProcess : public QObject {
+    Q_OBJECT
+private slots:
+    void runsAndCollectsOutput()
+    {
+        const auto r = Process::run("/bin/sh", {"-c", "echo out; echo err >&2; exit 3"});
+        QVERIFY(r.started);
+        QCOMPARE(r.exitCode, 3);
+        QVERIFY(!r.ok());
+        QCOMPARE(QString::fromStdString(r.output), QString("out\nerr\n"));
+    }
+
+    void findsProgramsInPath()
+    {
+        const auto r = Process::run("sh", {"-c", "printf hi"});
+        QVERIFY2(r.ok(), r.error.c_str());
+        QCOMPARE(r.output, std::string("hi"));
+        QVERIFY(!Process::run("updraft-no-such-tool-here", {}).started);
+        QVERIFY(!Process::findExecutable("sh").empty());
+        QVERIFY(Process::findExecutable("updraft-no-such-tool-here").empty());
+        QCOMPARE(Process::findExecutable("/bin/sh"), std::string("/bin/sh"));
+        QVERIFY(Process::findExecutable("/etc/hosts").empty());   // a file, but not executable
+    }
+
+    // waiting before reading would deadlock once the pipe buffer is full
+    void largeOutputDoesNotDeadlock()
+    {
+        const auto r = Process::run("/bin/sh", {"-c", "head -c 1048576 /dev/zero"});
+        QVERIFY2(r.ok(), r.error.c_str());
+        QCOMPARE(r.output.size(), std::size_t(1048576));
+    }
+
+    void stdinIsEmpty()
+    {
+        const auto r = Process::run("/bin/cat", {});
+        QVERIFY(r.ok());
+        QVERIFY(r.output.empty());
+    }
+
+    void timeoutKillsAndSignalsAreCrashes()
+    {
+        Process::Options o;
+        o.timeoutMs = 300;
+        QElapsedTimer t;
+        t.start();
+        const auto r = Process::run("/bin/sleep", {"30"}, o);
+        QVERIFY(r.timedOut);
+        QVERIFY(t.elapsed() < 5000);
+        const auto k = Process::run("/bin/sh", {"-c", "kill -9 $$"});
+        QVERIFY(k.crashed);
+        QVERIFY(!k.ok());
+    }
+
+    void executableDirIsThisTestsFolder()
+    {
+        QCOMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());
+    }
+
+    void splitCommandAgreesWithQt()
+    {
+        QCOMPARE(Process::splitCommand("codesign -s \"Developer ID Application: A O'B (T)\" {file}"),
+                 (std::vector<std::string>{"codesign", "-s", "Developer ID Application: A O'B (T)", "{file}"}));
+        QCOMPARE(Process::splitCommand("a \"\"\"b\"\"\" c"), (std::vector<std::string>{"a", "\"b\"", "c"}));
+        const char alphabet[] = "ab \"\"\"'\t\n\\x{}";
+        auto *rng = QRandomGenerator::global();
+        for (int i = 0; i < 20000; ++i) {
+            std::string cmd;
+            const int n = int(rng->bounded(24));
+            for (int k = 0; k < n; ++k) cmd += alphabet[rng->bounded(int(sizeof alphabet - 1))];
+            std::vector<std::string> qt;
+            for (const QString &a : QProcess::splitCommand(QString::fromStdString(cmd))) qt.push_back(a.toStdString());
+            QVERIFY2(Process::splitCommand(cmd) == qt, cmd.c_str());
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(TstBaseProcess)
+#include "tst_base_process.moc"

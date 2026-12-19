@@ -13,4 +13,5 @@ updraft_add_library(base STATIC_TWIN
           src/Progress.cpp include/updraft/base/Progress.h
           src/CommandLine.cpp include/updraft/base/CommandLine.h
           src/LegacyDigest.cpp include/updraft/base/LegacyDigest.h
+          src/Process.cpp include/updraft/base/Process.h
   PRIVATE_LIBS Updraft::sodium $<$<PLATFORM_ID:Windows>:advapi32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
