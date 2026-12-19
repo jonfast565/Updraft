@@ -117,7 +117,7 @@ private:
     void recoverInterrupted();
     void applyPolicy(const Policy &policy);
     void finishCheck();
-    void failCheck(const QString &level, const QString &message);
+    void failCheck(const std::string &level, const std::string &message);
     void useStoredPolicy();
     void onPolicyFetched(base::Result<FetchedFile> doc);
     void acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag);
@@ -125,7 +125,7 @@ private:
     ResolveContext resolveContext(const ProductConfig &pc) const;
     bool hasJobFor(const QString &product) const;
     static QString jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
-    bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral, bool blocked, std::set<std::string> &wanted);
+    bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const std::string &deferral, bool blocked, std::set<std::string> &wanted);
     bool releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec);
     void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, std::set<std::string> &wanted);
     void releaseUnwanted(const QString &product, const std::set<std::string> &wanted);
@@ -146,7 +146,7 @@ private:
     QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
     PendingRelease holdRecord(const Job &j, const QString &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
-    static QString holdMessage(const QString &version, const QString &reason, const std::optional<base::TimePoint> &until);
+    static std::string holdMessage(const std::string &version, const std::string &reason, const std::optional<base::TimePoint> &until);
     bool approveNow(const std::string &product, const std::string &v, PendingRelease p, std::string *err);
     bool approveForWindow(const std::string &product, const std::string &v, PendingRelease p, std::string *err);
     bool approveAt(const std::string &product, const std::string &v, PendingRelease p, base::TimePoint at, std::string *err);
@@ -170,7 +170,7 @@ private:
     static base::Json jobFinishedEvent(const Job &j, bool ok, const std::string &state, const std::string &error, double seconds);
     std::string vendorRollbackRefusal(const std::string &product) const;
     static ExternalResult removeVendorInstall(const base::Json &old, const std::string &os, const ExternalInstaller::Host &host);
-    void forgetVendorInstall(const QString &product);
+    void forgetVendorInstall(const std::string &product);
     std::map<std::string, std::set<std::string>> m_acceptedLicenses;   // product -> licences signed commands accepted
     std::string externalRefusal(const Artifact &art, const std::string &product) const;
     void phaseHealthCheck(Job &j);
@@ -179,8 +179,7 @@ private:
     void finishJob(bool ok, const std::string &state, const std::string &error);
     void failJob(const std::string &phase, const std::string &error);
     void progress(Job &j, const std::string &phase, double phaseFraction, const std::string &detail, base::Json extra = {});
-    void log(const QString &level, const QString &product, const QString &message);
-    void log(const QString &level, const std::string &product, const QString &message) { log(level, QString::fromStdString(product), message); }
+    void log(const std::string &level, const std::string &product, const std::string &message);
     void pruneCache(const QString &product);
     PendingRelease pending(const std::string &product) const;   // the release waiting for approval (empty = none)
     PendingRelease pending(const QString &product) const { return pending(product.toStdString()); }
@@ -240,7 +239,7 @@ private:
     std::map<std::string, std::string> m_failedTarget;   // product -> version that failed automatically (not retried until a manual action)
     std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
-    QString m_lastDeferral;
+    std::string m_lastDeferral;
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
     std::function<void(const std::string &)> m_restartHook;
@@ -250,7 +249,7 @@ private:
     bool m_checking = false;
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;
-    QString m_lastCheckError;
+    std::string m_lastCheckError;
 };
 
 } // namespace updraft::agent

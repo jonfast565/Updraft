@@ -213,7 +213,7 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
         if (!m_job || m_job->downloadId != id || m_job->phase != "download") return;
         if (!m_job->deltaPath.empty()) {   // a delta is only an optimisation: any problem falls back to the full package
             Job &j = *m_job;
-            log(QStringLiteral("warn"), j.spec.product, QStringLiteral("delta download failed (%1); downloading the full package").arg(e.message));
+            log("warn", j.spec.product, "delta download failed (" + error.message + "); downloading the full package");
             base::Fs::remove(j.deltaPath);
             j.deltaPath.clear();
             downloadFull(j);
@@ -255,10 +255,10 @@ PackageCache AgentEngine::packageCache() const
     return PackageCache(m_config.stateDir + "/cache", m_config.platform);
 }
 
-void AgentEngine::log(const QString &level, const QString &product, const QString &message)
+void AgentEngine::log(const std::string &level, const std::string &product, const std::string &message)
 {
-    m_db.addEvent(level.toStdString(), product.toStdString(), message.toStdString());
-    emitEvent("log", base::Json().set("level", level.toStdString()).set("product", product.toStdString()).set("message", message.toStdString()));
+    m_db.addEvent(level, product, message);
+    emitEvent("log", base::Json().set("level", level).set("product", product).set("message", message));
 }
 
 bool AgentEngine::start(std::string *err)
@@ -303,7 +303,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
 {
     std::string err;
     if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob("install", err); return; }
-    log(QStringLiteral("info"), j.spec.product, QStringLiteral("handing %1 -> %2 to updraft-swap; restarting").arg(j.from, j.spec.version));
+    log("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
     const QString product = q(j.spec.product);
     m_job.reset();
     emitEvent("stateChanged", status());
@@ -311,7 +311,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
     if (!busy()) notifyIdle();
 }
 
-void AgentEngine::selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) { log(q(level), q(product), q(message)); }
+void AgentEngine::selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) { log(level, product, message); }
 void AgentEngine::selfUpdateEvent(const std::string &name, const base::Json &params) { emitEvent(name, params); }
 
 int AgentEngine::addEventListener(EventListener l)
@@ -420,9 +420,9 @@ void AgentEngine::recoverInterrupted()
         m_db.updateJob(j.id, rep.ok ? "rolledback" : "failed", "recovered", 0,
                        rep.ok ? "interrupted by a restart; changes were rolled back" : base::Text::join(rep.warnings, "; "));
         if (rep.ok) { m_db.clearJournal(j.id); base::Fs::removeTree(backup); }
-        log(rep.ok ? QStringLiteral("warn") : QStringLiteral("error"), j.product,
-            q("job " + std::to_string(j.id) + " (" + j.fromVer + " -> " + j.toVer + ") was interrupted; "
-              + (rep.ok ? std::string("rolled back") : "rollback incomplete: " + base::Text::join(rep.warnings, ";"))));
+        log(rep.ok ? "warn" : "error", j.product,
+            "job " + std::to_string(j.id) + " (" + j.fromVer + " -> " + j.toVer + ") was interrupted; "
+              + (rep.ok ? std::string("rolled back") : "rollback incomplete: " + base::Text::join(rep.warnings, ";")));
     }
 }
 
@@ -454,10 +454,10 @@ void AgentEngine::finishCheck()
     if (!busy()) notifyIdle();
 }
 
-void AgentEngine::failCheck(const QString &level, const QString &message)
+void AgentEngine::failCheck(const std::string &level, const std::string &message)
 {
     m_lastCheckError = message;
-    log(level, QString(), message);
+    log(level, {}, message);
     finishCheck();
 }
 
@@ -470,15 +470,15 @@ void AgentEngine::useStoredPolicy()
 void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 {
     if (!doc.ok()) {
-        m_lastCheckError = q(doc.error().message);
-        log(QStringLiteral("warn"), QString(), QStringLiteral("policy check failed: %1").arg(m_lastCheckError));
+        m_lastCheckError = doc.error().message;
+        log("warn", {}, "policy check failed: " + m_lastCheckError);
         finishCheck();
         return;
     }
     if (doc->notModified) { useStoredPolicy(); return; }
     const QByteArray bytes = QByteArray::fromStdString(doc->bytes), etag = QByteArray::fromStdString(doc->etag);
     m_source->fetchPolicyFile(m_config.policyPath + ".sig", {}, [this, bytes, etag](base::Result<FetchedFile> sig) {
-        if (!sig.ok()) { failCheck(QStringLiteral("error"), QStringLiteral("policy signature unavailable: %1").arg(q(sig.error().message))); return; }
+        if (!sig.ok()) { failCheck("error", "policy signature unavailable: " + sig.error().message); return; }
         acceptPolicy(bytes, QByteArray::fromStdString(sig->bytes), etag);
     });
 }
@@ -487,24 +487,24 @@ void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 void AgentEngine::acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag)
 {
     const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig), m_config.publicKey));
-    if (!bad.isEmpty()) { failCheck(QStringLiteral("error"), QStringLiteral("policy rejected: %1").arg(bad)); return; }
+    if (!bad.isEmpty()) { failCheck("error", "policy rejected: " + bad.toStdString()); return; }
     std::string perr;
     const auto policy = Policy::fromJson(QtBytes::view(bytes), &perr);
-    if (!policy) { failCheck(QStringLiteral("error"), QStringLiteral("policy is invalid: %1").arg(q(perr))); return; }
+    if (!policy) { failCheck("error", "policy is invalid: " + perr); return; }
     storeAndApply(*policy, bytes, etag);
 }
 
 void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag)
 {
-    const auto rejected = [this](const QString &why) {
+    const auto rejected = [this](const std::string &why) {
         m_lastCheckError = why;
-        log(QStringLiteral("error"), QString(), why);
+        log("error", {}, why);
         useStoredPolicy();
     };
     switch (m_db.storePolicy(policy.serial, bytes.toStdString(), etag.toStdString())) {
     case StateDb::PolicyStore::Stored:
         m_db.setSetting("policy.etag", etag.toStdString());
-        log(QStringLiteral("info"), QString(), QStringLiteral("policy serial %1 accepted").arg(policy.serial));
+        log("info", {}, "policy serial " + std::to_string(policy.serial) + " accepted");
         emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
         applyPolicy(policy);
         finishCheck();
@@ -515,13 +515,13 @@ void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, c
         finishCheck();
         return;
     case StateDb::PolicyStore::RejectedOlder:
-        rejected(QStringLiteral("policy serial %1 is older than the one already applied: ignored (rollback attack?)").arg(policy.serial));
+        rejected("policy serial " + std::to_string(policy.serial) + " is older than the one already applied: ignored (rollback attack?)");
         return;
     case StateDb::PolicyStore::RejectedConflict:
-        rejected(QStringLiteral("policy serial %1 changed content without a new serial: ignored").arg(policy.serial));
+        rejected("policy serial " + std::to_string(policy.serial) + " changed content without a new serial: ignored");
         return;
     default:
-        m_lastCheckError = QStringLiteral("cannot store the policy: %1").arg(q(m_db.lastError()));
+        m_lastCheckError = "cannot store the policy: " + m_db.lastError();
         finishCheck();
     }
 }
@@ -610,15 +610,15 @@ void AgentEngine::reevaluate()
 
 void AgentEngine::applyPolicy(const Policy &policy)
 {
-    const QString deferral = q(deferralReason());
-    if (!deferral.isEmpty() && deferral != u"paused" && deferral != m_lastDeferral) log(QStringLiteral("info"), QString(), QStringLiteral("automatic installs deferred: %1").arg(deferral));
+    const std::string deferral = deferralReason();
+    if (!deferral.empty() && deferral != "paused" && deferral != m_lastDeferral) log("info", {}, "automatic installs deferred: " + deferral);
     m_lastDeferral = deferral;
     const bool blocked = downloadsBlocked();
     for (const ProductConfig &pc : m_config.products) {
         const ResolveContext ctx = resolveContext(pc);
         const Resolution res = policy.resolve(ctx);
         m_lastResolution[pc.name] = res;
-        if (res.action == Resolution::Action::Blocked) log(QStringLiteral("warn"), q(pc.name), QStringLiteral("blocked: %1").arg(q(res.reason)));
+        if (res.action == Resolution::Action::Blocked) log("warn", pc.name, "blocked: " + res.reason);
         const PolicyTarget ti = PolicyTarget::of(policy, ctx, res);   // when this product may install
         m_targetInfo[pc.name] = ti;
         std::set<std::string> wanted;   // versions that may keep waiting for this machine
@@ -663,7 +663,7 @@ QString AgentEngine::jobKind(const Resolution &res)
 }
 
 // The policy's target for this machine: queue it, or keep it waiting. Returns whether a job was queued.
-bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral,
+bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const std::string &deferral,
                                  bool blocked, std::set<std::string> &wanted)
 {
     const QString name = q(pc.name);
@@ -672,7 +672,7 @@ bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res,
     if (kind.isEmpty() || Lookup::value(m_failedTarget, name.toStdString()) == v.toStdString()) return false;   // failed before: wait for a manual action or a new target
     std::string err;
     if (pc.self || kind == u"rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
-        return deferral.isEmpty() && enqueue(Spec{name.toStdString(), v.toStdString(), kind.toStdString(), true}, &err);
+        return deferral.empty() && enqueue(Spec{name.toStdString(), v.toStdString(), kind.toStdString(), true}, &err);
     wanted.insert(v.toStdString());
     if (blocked || m_db.setting("skip." + name.toStdString()) == v.toStdString()) return false;
     Spec spec{name.toStdString(), v.toStdString(), kind.toStdString(), true};
@@ -694,7 +694,7 @@ bool AgentEngine::releaseHeld(const QString &product, const QString &v, const Po
     const Gate g = installGate(product, p);
     if (!g.reason.empty()) { updatePendingGate(product, p, g); return false; }
     if (!p.flag("approved") && installModeFor(product.toStdString()) != "auto")
-        log(QStringLiteral("info"), product, QStringLiteral("installing %1 without approval: the publisher requires it after %2 hours").arg(v).arg(ti.forceAfterHours));
+        log("info", product.toStdString(), "installing " + v.toStdString() + " without approval: the publisher requires it after " + std::to_string(ti.forceAfterHours) + " hours");
     spec.approved = true;   // released: nothing holds it any more
     return true;
 }
@@ -839,7 +839,8 @@ void AgentEngine::pump()
     m_job->id = m_db.createJob(m_job->spec.product, m_job->spec.kind, m_job->from, m_job->spec.version);
     m_job->clock.restart();
     m_job->clock.seedTotalSeconds(m_db.typicalJobSeconds(m_job->spec.product));
-    log(QStringLiteral("info"), m_job->spec.product, QStringLiteral("%1 %2 -> %3 started%4").arg(m_job->spec.kind, m_job->from.empty() ? QStringLiteral("(none)") : q(m_job->from), m_job->spec.version, m_job->spec.automatic ? QStringLiteral(" (policy)") : QStringLiteral(" (manual)")));
+    log("info", m_job->spec.product, m_job->spec.kind + " " + (m_job->from.empty() ? std::string("(none)") : m_job->from) + " -> " + m_job->spec.version
+        + " started" + (m_job->spec.automatic ? " (policy)" : " (manual)"));
     ProductRecord r = rec.value_or(ProductRecord{});
     r.name = m_job->spec.product;
     r.state = "updating";
@@ -940,7 +941,7 @@ QString AgentEngine::versionRefusal(const Job &j, const Manifest &m)
     const QString notUndo = q(undoRefusal(j.spec.product, j.from, j.target));
     if (!notUndo.isEmpty())
         return QStringLiteral("%1 does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo of a recent update: %2. To go back to it anyway, pin it in the policy (updraftctl policy pin)").arg(j.spec.version, notUndo);
-    log(QStringLiteral("info"), j.spec.product, QStringLiteral("going back from %1 to %2: allowed as an undo of a recent update").arg(j.from, j.spec.version));
+    log("info", j.spec.product, "going back from " + j.from + " to " + j.spec.version + ": allowed as an undo of a recent update");
     return {};
 }
 
@@ -986,11 +987,11 @@ void AgentEngine::finishDelta(Job &j)
     base::Fs::remove(j.deltaPath);
     j.deltaPath.clear();
     if (r && CachedFile::matches(j.pkgPath, j.artifact)) {
-        log(QStringLiteral("info"), j.spec.product, QStringLiteral("package rebuilt from a delta"));
+        log("info", j.spec.product, "package rebuilt from a delta");
         phasePreflight(j);
         return;
     }
-    log(QStringLiteral("warn"), j.spec.product, QStringLiteral("delta could not be used (%1); downloading the full package").arg(r ? QStringLiteral("hash mismatch") : QString::fromStdString(r.error().message)));
+    log("warn", j.spec.product, "delta could not be used (" + (r ? std::string("hash mismatch") : r.error().message) + "); downloading the full package");
     base::Fs::remove(j.pkgPath);
     downloadFull(j);
 }
@@ -1185,8 +1186,8 @@ void AgentEngine::phaseExternal(Job &j)
         // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
         if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) base::Fs::remove(file);
         m_scheduler->post([this, id, r, er] {
-            if (er.uninstalled) forgetVendorInstall(m_job ? q(m_job->spec.product) : QString());
-            if (er.rebootRequired && m_job && m_job->id == id) log(QStringLiteral("warn"), m_job->spec.product, QStringLiteral("the installer asks for a restart (exit code %1)").arg(er.exitCode));
+            if (er.uninstalled) forgetVendorInstall(m_job ? m_job->spec.product : std::string());
+            if (er.rebootRequired && m_job && m_job->id == id) log("warn", m_job->spec.product, "the installer asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
             onInstallDone(id, r);
         });
     });
@@ -1207,15 +1208,15 @@ ExternalResult AgentEngine::removeVendorInstall(const base::Json &old, const std
 }
 
 // The vendor install is gone: nothing is installed until the older one succeeds.
-void AgentEngine::forgetVendorInstall(const QString &product)
+void AgentEngine::forgetVendorInstall(const std::string &product)
 {
-    if (product.isEmpty()) return;
-    m_db.setSetting("external." + product.toStdString(), {});
-    m_db.setSetting("delivery." + product.toStdString(), {});
-    ProductRecord rec = productRecord(product.toStdString());
+    if (product.empty()) return;
+    m_db.setSetting("external." + product, {});
+    m_db.setSetting("delivery." + product, {});
+    ProductRecord rec = productRecord(product);
     rec.installedVersion.clear();
     m_db.upsertProduct(rec);
-    log(QStringLiteral("info"), product, QStringLiteral("the installed version was removed by its uninstaller"));
+    log("info", product, "the installed version was removed by its uninstaller");
 }
 
 void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
@@ -1243,7 +1244,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
     m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
     m_db.setSetting("external." + j.spec.product, j.artifact.external() ? vendorRecordFor(j).dump() : std::string());
-    for (const std::string &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, QString::fromStdString(w));
+    for (const std::string &w : r.warnings) log("warn", j.spec.product, w);
     phaseHealthCheck(j);
 }
 
@@ -1282,7 +1283,7 @@ void AgentEngine::onHealthDone(Job &j, bool ok, const QString &why)
     finishJob(false, "failed", "health check failed (" + why.toStdString() + ")");
     // Automatic rollback to the previous version, from the package cache when possible.
     if (!from.isEmpty()) {
-        log(QStringLiteral("warn"), product, QStringLiteral("rolling back to %1 after a failed health check").arg(from));
+        log("warn", product.toStdString(), "rolling back to " + from.toStdString() + " after a failed health check");
         std::string err;
         m_failedTarget.erase(product.toStdString());
         enqueue({product.toStdString(), from.toStdString(), "rollback", true}, &err);
@@ -1311,9 +1312,10 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     }
     const double seconds = j.clock.elapsedMs() / 1000.0;
     queueReport(j, state, error);
-    log(ok ? QStringLiteral("info") : QStringLiteral("error"), j.spec.product,
-        ok ? QStringLiteral("%1 to %2 succeeded in %3").arg(j.spec.kind, j.spec.version, formatDuration(seconds))
-           : QStringLiteral("%1 to %2 %3 after %4: %5").arg(j.spec.kind, j.spec.version, state, formatDuration(seconds), error));
+    const std::string took = base::ProgressText::duration(seconds);
+    log(ok ? "info" : "error", j.spec.product,
+        ok ? j.spec.kind + " to " + j.spec.version + " succeeded in " + took
+           : j.spec.kind + " to " + j.spec.version + " " + stdState + " after " + took + ": " + stdError);
     emitEvent("jobFinished", jobFinishedEvent(j, ok, stdState, stdError, seconds));
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
@@ -1422,7 +1424,7 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
 {
     const auto last = StoredValues::serial(m_db.setting("command.serial"));
     if (!last && !envelopes.isEmpty()) {
-        log(QStringLiteral("error"), QString(), QStringLiteral("ignored %1 command(s): the last command serial in the state database is unreadable").arg(envelopes.size()));
+        log("error", {}, "ignored " + std::to_string(envelopes.size()) + " command(s): the last command serial in the state database is unreadable");
         return;
     }
     for (const QJsonValue &e : envelopes) {
@@ -1431,14 +1433,14 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
                                         StoredValues::serial(m_db.setting("command.serial")).value_or(0)};
         const auto v = fleet::CommandVerifier::verify(QtBytes::view(bytes), m_config.publicKey, ctx);
         if (v.notForThisMachine) continue;
-        if (!v.command) { log(QStringLiteral("warn"), QString(), QStringLiteral("ignored a command: %1").arg(QString::fromStdString(v.error))); continue; }
+        if (!v.command) { log("warn", {}, "ignored a command: " + v.error); continue; }
         // The serial is recorded before the command runs, so a crash in the middle can never replay it.
         m_db.setSetting("command.serial", std::to_string(v.command->serial));
         EngineCommands target(*this);
         const auto result = CommandExecutor(target).run(*v.command);
         const QString id = QString::fromStdString(v.command->id);
-        log(QStringLiteral("info"), QString::fromStdString(v.command->product),
-            QStringLiteral("command %1 (%2): %3").arg(id, QString::fromStdString(fleet::CommandCodec::actionName(v.command->action)), q(result.outcome)));
+        log("info", v.command->product,
+            "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + "): " + result.outcome);
         queueCommandResult(id, q(result.outcome), q(result.code));
         m_scheduler->post([this] { flushReports(); });
     }
@@ -1461,7 +1463,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
     hooks.onCommands = [this](const base::Json &commands) {
         if (commands.isArray()) handleCommands(QJsonDocument::fromJson(QByteArray::fromStdString(commands.dump())).array());
     };
-    hooks.warn = [this](const std::string &m) { log(QStringLiteral("warn"), QString(), QString::fromStdString(m)); };
+    hooks.warn = [this](const std::string &m) { log("warn", {}, m); };
     ReportOutbox::Settings s{m_config.report.url, m_config.report.token,
                              m_config.github.userAgent, m_config.report.commands};
     if (m_config.report.url.empty()) s.url.clear();
@@ -1506,7 +1508,7 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
         if (!ahead) rec.state = state.toStdString();   // a package fetched ahead of time is not an update for this machine yet
         m_db.upsertProduct(rec);
     }
-    log(QStringLiteral("info"), q(j.spec.product), holdMessage(q(j.spec.version), reason, until));
+    log("info", j.spec.product, holdMessage(j.spec.version, reason.toStdString(), until));
     base::Json ev = p.json();
     ev.set("product", j.spec.product);
     if (approval) {
@@ -1549,16 +1551,15 @@ PendingRelease AgentEngine::holdRecord(const Job &j, const QString &reason, cons
     return p;
 }
 
-QString AgentEngine::holdMessage(const QString &version, const QString &reason, const std::optional<base::TimePoint> &until)
+std::string AgentEngine::holdMessage(const std::string &version, const std::string &reason, const std::optional<base::TimePoint> &until)
 {
-    if (reason == u"attended") return QStringLiteral("%1 is downloaded and verified; its installer needs you: start it from the agent window").arg(version);
-    if (reason == u"approval") return QStringLiteral("%1 is downloaded and verified; waiting for approval to install it").arg(version);
-    if (HoldRule::fetchedAhead(reason.toStdString()))
-        return QStringLiteral("%1 is downloaded and verified ahead of time (%2); it installs when it becomes this machine's target")
-            .arg(version, reason == u"next" ? QStringLiteral("announced") : QStringLiteral("rollout not reached yet"));
-    const QString when = until ? QStringLiteral(" until %1").arg(q(StoredValues::localMinuteText(*until))) : QString();
-    return QStringLiteral("%1 is downloaded and verified; installing waits for %2%3")
-        .arg(version, reason == u"window" ? QStringLiteral("the maintenance window") : QStringLiteral("its scheduled time"), when);
+    if (reason == "attended") return version + " is downloaded and verified; its installer needs you: start it from the agent window";
+    if (reason == "approval") return version + " is downloaded and verified; waiting for approval to install it";
+    if (HoldRule::fetchedAhead(reason))
+        return version + " is downloaded and verified ahead of time (" + (reason == "next" ? "announced" : "rollout not reached yet")
+               + "); it installs when it becomes this machine's target";
+    const std::string when = until ? " until " + StoredValues::localMinuteText(*until) : std::string();
+    return version + " is downloaded and verified; installing waits for " + (reason == "window" ? "the maintenance window" : "its scheduled time") + when;
 }
 
 // Starts a held attended installer in the signed-in user's session. It is verified again first; Updraft cannot see how the
@@ -1566,7 +1567,7 @@ QString AgentEngine::holdMessage(const QString &version, const QString &reason, 
 void AgentEngine::acceptLicense(const std::string &product, const std::string &licence)
 {
     if (!m_acceptedLicenses[product].insert(licence).second) return;
-    log(QStringLiteral("info"), product, q("licence \"" + licence + "\" accepted by a signed command"));
+    log("info", product, ("licence \"" + licence + "\" accepted by a signed command"));
 }
 
 bool AgentEngine::launchInstaller(const std::string &product, const std::string &version, std::string *err)
@@ -1596,7 +1597,7 @@ bool AgentEngine::launchInstaller(const std::string &product, const std::string 
     PendingRelease np = p;
     np.setTime("launchedAt", m_now());
     setPending(product, np);
-    log(QStringLiteral("info"), product, q("started the " + v->toString().toStdString() + " installer; Updraft cannot see how it ends"));
+    log("info", product, ("started the " + v->toString().toStdString() + " installer; Updraft cannot see how it ends"));
     return true;
 }
 
@@ -1621,11 +1622,11 @@ bool AgentEngine::approveNow(const std::string &product, const std::string &v, P
 {
     const base::TimePoint now = m_now();
     if (const base::TimePoint fl = publisherNext(q(product), now); fl > now)
-        log(QStringLiteral("info"), product, q("installing " + v + " now although the publisher scheduled it for " + StoredValues::localMinuteText(fl) + " (a manual install)"));
+        log("info", product, ("installing " + v + " now although the publisher scheduled it for " + StoredValues::localMinuteText(fl) + " (a manual install)"));
     if (!install(product, v, err)) return false;   // a manual job: runs at once, outside any maintenance window
     p.set("approved", true).set("when", "now");
     setPending(product, p);
-    log(QStringLiteral("info"), product, q(v + " approved: installing now"));
+    log("info", product, (v + " approved: installing now"));
     return true;
 }
 
@@ -1638,7 +1639,7 @@ bool AgentEngine::approveForWindow(const std::string &product, const std::string
     }
     p.set("approved", true).set("when", "window");
     setPending(product, p);
-    log(QStringLiteral("info"), product, q(v + " approved: installing in the next maintenance window"));
+    log("info", product, (v + " approved: installing in the next maintenance window"));
     reevaluate();
     emitEvent("stateChanged", status());
     return true;
@@ -1651,7 +1652,7 @@ bool AgentEngine::approveAt(const std::string &product, const std::string &v, Pe
     p.set("approved", true).setTime("when", at);
     setPending(product, p);
     const base::TimePoint floor = publisherNext(q(product), now);
-    log(QStringLiteral("info"), product, q(v + " approved: installing at " + StoredValues::localMinuteText(at)
+    log("info", product, (v + " approved: installing at " + StoredValues::localMinuteText(at)
         + (floor > at ? " (not before " + StoredValues::localMinuteText(floor) + ", the publisher's date)" : std::string())));
     reevaluate();
     emitEvent("stateChanged", status());
@@ -1671,7 +1672,7 @@ bool AgentEngine::skip(const std::string &product, const std::string &version, s
         if (rec.state == "awaiting-approval") rec.state = "idle";
         m_db.upsertProduct(rec);
     }
-    log(QStringLiteral("info"), product, q("version " + v + " skipped; a newer version will be offered again"));
+    log("info", product, ("version " + v + " skipped; a newer version will be offered again"));
     pruneCache(q(product));
     emitEvent("stateChanged", status());
     return true;
@@ -1731,7 +1732,7 @@ base::Json AgentEngine::status() const
         .set("machineId", m_config.machineId).set("platform", m_config.platform);
     if (const auto serial = m_db.currentPolicySerial()) o.set("policySerial", double(*serial));
     if (m_lastCheck) o.set("lastCheck", StoredValues::timeText(*m_lastCheck));
-    if (!m_lastCheckError.isEmpty()) o.set("lastCheckError", m_lastCheckError.toStdString());
+    if (!m_lastCheckError.empty()) o.set("lastCheckError", m_lastCheckError);
     if (const std::string d = deferralReason(); !d.empty()) o.set("deferred", d);
     o.set("maintenanceWindow", m_config.maintenanceWindow.enabled);
     o.set("source", m_source->describe());   // never the credentials
