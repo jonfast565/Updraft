@@ -39,7 +39,6 @@ namespace updraft::agent {
 
 struct QtProduct;
 struct QtJob;
-class QtState;
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
@@ -167,6 +166,7 @@ private:
     base::Json productJson(const ProductConfig &pc) const;
     void emitEvent(const std::string &name, const base::Json &params);
     void notifyIdle();
+    ProductRecord productRecord(const std::string &name) const;
     static base::Json jobFinishedEvent(const Job &j, bool ok, const std::string &state, const std::string &error, double seconds);
     QString vendorRollbackRefusal(const QString &product) const;
     static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
@@ -221,7 +221,6 @@ private:
     void selfUpdateBadVersion(const std::string &product, const std::string &version) override;
     void selfUpdateSettled() override;
     swap::SwapPlan swapPlan(const Job &j, const QString &mode) const;
-    QtState qtState() const;   // m_db in the Qt types this file still uses
 
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;

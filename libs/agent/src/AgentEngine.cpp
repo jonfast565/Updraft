@@ -10,9 +10,8 @@
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
-#include "updraft/core/QtText.h"
 #include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
+#include "updraft/core/QtText.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"
@@ -37,7 +36,6 @@
 #include <QJsonDocument>
 #include <set>
 #include <filesystem>
-#include <QMetaObject>
 #include <QNetworkInformation>
 #include <QNetworkReply>
 #include <QCoreApplication>
@@ -50,102 +48,6 @@
 
 namespace updraft::agent {
 
-// StateDb's records in Qt types, until this engine is split into std classes.
-struct QtProduct {
-    QString name;
-    QString installDir;
-    QString channel = QStringLiteral("stable");
-    QString installedVersion;
-    QString previousVersion;
-    QString state = QStringLiteral("idle");
-
-    static QtProduct from(const ProductRecord &r)
-    {
-        return {QtText::fromStd(r.name), QtText::fromStd(r.installDir), QtText::fromStd(r.channel), QtText::fromStd(r.installedVersion),
-                QtText::fromStd(r.previousVersion), QtText::fromStd(r.state)};
-    }
-    ProductRecord toStd() const
-    {
-        return {name.toStdString(), installDir.toStdString(), channel.toStdString(), installedVersion.toStdString(), previousVersion.toStdString(),
-                state.toStdString(), std::nullopt};
-    }
-};
-
-struct QtJob {
-    int id = 0;
-    QString product, kind, fromVer, toVer, state;
-    double progress = 0;
-    QString phase, error;
-    QDateTime started, finished;
-    double seconds = -1;
-
-    static QtJob from(const JobRecord &r)
-    {
-        return {r.id, QtText::fromStd(r.product), QtText::fromStd(r.kind), QtText::fromStd(r.fromVer), QtText::fromStd(r.toVer), QtText::fromStd(r.state),
-                r.progress, QtText::fromStd(r.phase), QtText::fromStd(r.error), time(r.started), time(r.finished), r.seconds()};
-    }
-    static QDateTime time(const std::optional<base::TimePoint> &t) { return t ? QtTime::fromStd(*t).toUTC() : QDateTime(); }
-};
-
-class QtState {
-public:
-    explicit QtState(StateDb &db) : m_db(db) {}
-
-    bool open(const QString &path) { return m_db.open(path.toStdString()); }
-    QString lastError() const { return QtText::fromStd(m_db.lastError()); }
-    // A QVariant as the agent reads settings (toString, toByteArray, toLongLong); invalid when absent.
-    QVariant setting(const QString &key) const { return QtText::fromStd(m_db.setting(key.toStdString())); }
-    bool setSetting(const QString &key, const QVariant &value) { return m_db.setSetting(key.toStdString(), value.toString().toStdString()); }
-    bool addEvent(const QString &level, const QString &product, const QString &message)
-    {
-        return m_db.addEvent(level.toStdString(), product.toStdString(), message.toStdString());
-    }
-    std::optional<QtProduct> product(const QString &name) const
-    {
-        const auto r = m_db.product(name.toStdString());
-        return r ? std::optional<QtProduct>(QtProduct::from(*r)) : std::nullopt;
-    }
-    bool upsertProduct(const QtProduct &p) { return m_db.upsertProduct(p.toStd()); }
-    QByteArray currentPolicyJson() const { return QByteArray::fromStdString(m_db.currentPolicyJson()); }
-    StateDb::PolicyStore storePolicy(qint64 serial, const QByteArray &json, const QString &etag)
-    {
-        return m_db.storePolicy(serial, json.toStdString(), etag.toStdString());
-    }
-    int createJob(const QString &product, const QString &kind, const QString &from, const QString &to)
-    {
-        return m_db.createJob(product.toStdString(), kind.toStdString(), from.toStdString(), to.toStdString());
-    }
-    bool updateJob(int id, const QString &state, const QString &phase = {}, double progress = 0, const QString &error = {})
-    {
-        return m_db.updateJob(id, state.toStdString(), phase.toStdString(), progress, error.toStdString());
-    }
-    QList<QtJob> jobsInState(const QString &state) const { return jobs(m_db.jobsInState(state.toStdString())); }
-    QList<QtJob> recentJobs(int limit) const { return jobs(m_db.recentJobs(limit)); }
-    double typicalJobSeconds(const QString &product) const { return m_db.typicalJobSeconds(product.toStdString()); }
-    QDateTime lastInstalled(const QString &product, const QString &version) const
-    {
-        return QtJob::time(m_db.lastInstalled(product.toStdString(), version.toStdString()));
-    }
-    // The database keeps kind, target and meta of each entry (not the section).
-    InstallLog installLog(const QString &product, const QString &version) const { return InstallLogs::read(m_db, product.toStdString(), version.toStdString()); }
-    bool replaceInstallLog(const QString &product, const QString &version, const InstallLog &log)
-    {
-        return InstallLogs::replace(m_db, product.toStdString(), version.toStdString(), log);
-    }
-    bool clearInstallLog(const QString &product, const QString &version) { return m_db.clearInstallLog(product.toStdString(), version.toStdString()); }
-
-private:
-    static QList<QtJob> jobs(const std::vector<JobRecord> &rows)
-    {
-        QList<QtJob> out;
-        for (const JobRecord &r : rows) out.append(QtJob::from(r));
-        return out;
-    }
-
-    StateDb &m_db;
-};
-
-QtState AgentEngine::qtState() const { return QtState(m_db); }
 
 namespace {
 QString q(const std::string &s) { return QString::fromStdString(s); }   // the manifest's std strings, for Qt code
@@ -355,7 +257,7 @@ PackageCache AgentEngine::packageCache() const
 
 void AgentEngine::log(const QString &level, const QString &product, const QString &message)
 {
-    qtState().addEvent(level, product, message);
+    m_db.addEvent(level.toStdString(), product.toStdString(), message.toStdString());
     emitEvent("log", base::Json().set("level", level.toStdString()).set("product", product.toStdString()).set("message", message.toStdString()));
 }
 
@@ -368,20 +270,20 @@ bool AgentEngine::start(QString *err)
     QString why;
     if (!makePrivateDir(q(m_config.stateDir), 0700, &why)) { if (err) *err = QStringLiteral("unsafe state directory: %1").arg(why); return false; }
     if (!base::Fs::makeDirs(m_config.stateDir + "/cache")) { if (err) *err = QStringLiteral("cannot create %1").arg(q(m_config.stateDir)); return false; }
-    if (!qtState().open(dbPath())) { if (err) *err = qtState().lastError(); return false; }
+    if (!m_db.open(dbPath().toStdString())) { if (err) *err = q(m_db.lastError()); return false; }
     for (const ProductConfig &p : m_config.products) {
-        if (qtState().product(q(p.name))) continue;
-        QtProduct r;
-        r.name = q(p.name);
-        r.channel = q(p.channel);
-        r.installDir = q(p.installDir);
-        qtState().upsertProduct(r);
+        if (m_db.product(p.name)) continue;
+        ProductRecord r;
+        r.name = p.name;
+        r.channel = p.channel;
+        r.installDir = p.installDir;
+        m_db.upsertProduct(r);
     }
     recoverInterrupted();
     m_started = true;
     for (const ProductConfig &p : m_config.products) {
-        const QString bad = qtState().setting(QStringLiteral("self.bad.") + q(p.name)).toString();
-        if (p.self && !bad.isEmpty()) m_failedTarget[p.name] = bad.toStdString();   // an automatic self-rollback is not retried on its own
+        const std::string bad = m_db.setting("self.bad." + p.name);
+        if (p.self && !bad.empty()) m_failedTarget[p.name] = bad;   // an automatic self-rollback is not retried on its own
     }
     m_selfUpdate->resume();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
@@ -445,6 +347,14 @@ base::Json AgentEngine::jobFinishedEvent(const Job &j, bool ok, const std::strin
     return e;
 }
 
+// The stored record of a product, or a new one that has only its name.
+ProductRecord AgentEngine::productRecord(const std::string &name) const
+{
+    ProductRecord r = m_db.product(name).value_or(ProductRecord{});
+    r.name = name;
+    return r;
+}
+
 void AgentEngine::notifyIdle()
 {
     const auto listeners = m_idleListeners;
@@ -496,15 +406,15 @@ void AgentEngine::scheduleNext()
 
 void AgentEngine::recoverInterrupted()
 {
-    for (const QtJob &j : qtState().jobsInState(QStringLiteral("running"))) {
-        const QString backup = QtText::fromStd(uds::Journal::backupDirFor(m_config.stateDir, j.id));
-        const uds::RollbackReport rep = uds::recoverJob(&m_db, j.id, backup.toStdString());
-        const QStringList warnings = QtText::fromStd(rep.warnings);
-        qtState().updateJob(j.id, rep.ok ? QStringLiteral("rolledback") : QStringLiteral("failed"), QStringLiteral("recovered"), 0,
-                       rep.ok ? QStringLiteral("interrupted by a restart; changes were rolled back") : warnings.join(QStringLiteral("; ")));
-        if (rep.ok) { m_db.clearJournal(j.id); base::Fs::removeTree(backup.toStdString()); }
+    for (const JobRecord &j : m_db.jobsInState("running")) {
+        const std::string backup = uds::Journal::backupDirFor(m_config.stateDir, j.id);
+        const uds::RollbackReport rep = uds::recoverJob(&m_db, j.id, backup);
+        m_db.updateJob(j.id, rep.ok ? "rolledback" : "failed", "recovered", 0,
+                       rep.ok ? "interrupted by a restart; changes were rolled back" : base::Text::join(rep.warnings, "; "));
+        if (rep.ok) { m_db.clearJournal(j.id); base::Fs::removeTree(backup); }
         log(rep.ok ? QStringLiteral("warn") : QStringLiteral("error"), j.product,
-            QStringLiteral("job %1 (%2 -> %3) was interrupted; %4").arg(j.id).arg(j.fromVer, j.toVer, rep.ok ? QStringLiteral("rolled back") : QStringLiteral("rollback incomplete: ") + warnings.join(u';')));
+            q("job " + std::to_string(j.id) + " (" + j.fromVer + " -> " + j.toVer + ") was interrupted; "
+              + (rep.ok ? std::string("rolled back") : "rollback incomplete: " + base::Text::join(rep.warnings, ";"))));
     }
 }
 
@@ -522,8 +432,8 @@ void AgentEngine::checkNow()
     m_checking = true;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
-    const QByteArray etag = qtState().currentPolicyJson().isEmpty() ? QByteArray() : qtState().setting(QStringLiteral("policy.etag")).toByteArray();
-    m_source->fetchPolicyFile(m_config.policyPath, etag.toStdString(), [this](base::Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
+    const std::string etag = m_db.currentPolicyJson().empty() ? std::string() : m_db.setting("policy.etag");
+    m_source->fetchPolicyFile(m_config.policyPath, etag, [this](base::Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
 }
 
 void AgentEngine::finishCheck()
@@ -545,7 +455,7 @@ void AgentEngine::failCheck(const QString &level, const QString &message)
 
 void AgentEngine::useStoredPolicy()
 {
-    if (const auto stored = Policy::fromJson(QtBytes::view(qtState().currentPolicyJson()))) applyPolicy(*stored);
+    if (const auto stored = Policy::fromJson(m_db.currentPolicyJson())) applyPolicy(*stored);
     finishCheck();
 }
 
@@ -583,16 +493,16 @@ void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, c
         log(QStringLiteral("error"), QString(), why);
         useStoredPolicy();
     };
-    switch (qtState().storePolicy(policy.serial, bytes, QString::fromLatin1(etag))) {
+    switch (m_db.storePolicy(policy.serial, bytes.toStdString(), etag.toStdString())) {
     case StateDb::PolicyStore::Stored:
-        qtState().setSetting(QStringLiteral("policy.etag"), etag);
+        m_db.setSetting("policy.etag", etag.toStdString());
         log(QStringLiteral("info"), QString(), QStringLiteral("policy serial %1 accepted").arg(policy.serial));
         emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
         applyPolicy(policy);
         finishCheck();
         return;
     case StateDb::PolicyStore::Unchanged:
-        qtState().setSetting(QStringLiteral("policy.etag"), etag);
+        m_db.setSetting("policy.etag", etag.toStdString());
         applyPolicy(policy);
         finishCheck();
         return;
@@ -603,7 +513,7 @@ void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, c
         rejected(QStringLiteral("policy serial %1 changed content without a new serial: ignored").arg(policy.serial));
         return;
     default:
-        m_lastCheckError = QStringLiteral("cannot store the policy: %1").arg(qtState().lastError());
+        m_lastCheckError = QStringLiteral("cannot store the policy: %1").arg(q(m_db.lastError()));
         finishCheck();
     }
 }
@@ -655,10 +565,9 @@ void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, co
     p.set("reason", g.reason);
     if (at.empty()) p.erase("installAt"); else p.set("installAt", at);
     setPending(product, p);
-    QtProduct rec = qtState().product(product).value_or(QtProduct{});
-    rec.name = product;
-    rec.state = g.reason == "approval" ? QStringLiteral("awaiting-approval") : QStringLiteral("ready");
-    qtState().upsertProduct(rec);
+    ProductRecord rec = productRecord(product.toStdString());
+    rec.state = g.reason == "approval" ? "awaiting-approval" : "ready";
+    m_db.upsertProduct(rec);
     if (g.reason == "approval" && oldReason != "approval") {
         // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell the user
         base::Json ev = p.json();
@@ -687,7 +596,7 @@ void AgentEngine::armDueTimer()
 void AgentEngine::reevaluate()
 {
     if (!m_started || m_checking || m_selfUpdate->holding()) return;
-    const auto stored = Policy::fromJson(QtBytes::view(qtState().currentPolicyJson()));
+    const auto stored = Policy::fromJson(m_db.currentPolicyJson());
     if (stored) applyPolicy(*stored);
 }
 
@@ -715,14 +624,14 @@ void AgentEngine::applyPolicy(const Policy &policy)
 
 ResolveContext AgentEngine::resolveContext(const ProductConfig &pc) const
 {
-    const auto rec = qtState().product(q(pc.name));
+    const auto rec = m_db.product(pc.name);
     ResolveContext ctx;
     ctx.product = pc.name;
-    ctx.channel = rec && !rec->channel.isEmpty() ? rec->channel.toStdString() : pc.channel;
+    ctx.channel = rec && !rec->channel.empty() ? rec->channel : pc.channel;
     ctx.platform = m_config.platform;
     ctx.machineId = m_config.machineId;
     ctx.hostGroups.insert(ctx.hostGroups.end(), m_config.hostGroups.begin(), m_config.hostGroups.end());
-    if (rec && !rec->installedVersion.isEmpty()) ctx.installed = base::Version::parse(rec->installedVersion.toStdString());
+    if (rec && !rec->installedVersion.empty()) ctx.installed = base::Version::parse(rec->installedVersion);
     return ctx;
 }
 
@@ -757,7 +666,7 @@ bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res,
     if (pc.self || kind == u"rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
         return deferral.isEmpty() && enqueue(Spec{name.toStdString(), v.toStdString(), kind.toStdString(), true}, &err);
     wanted.insert(v.toStdString());
-    if (blocked || qtState().setting(QStringLiteral("skip.") + name).toString() == v) return false;
+    if (blocked || m_db.setting("skip." + name.toStdString()) == v.toStdString()) return false;
     Spec spec{name.toStdString(), v.toStdString(), kind.toStdString(), true};
     spec.forceAfterHours = ti.forceAfterHours;
     if (!releaseHeld(name, v, ti, spec)) return false;
@@ -797,7 +706,7 @@ void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optiona
         if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p.set("reason", why.toStdString()); setPending(name, p); }
         return;
     }
-    if (blocked || enqueued || hasJobFor(name) || qtState().setting(QStringLiteral("skip.") + name).toString() == pv) return;
+    if (blocked || enqueued || hasJobFor(name) || m_db.setting("skip." + name.toStdString()) == pv.toStdString()) return;
     if (!p.empty() && !HoldRule::fetchedAhead(pr.toStdString())) return;
     Spec spec{name.toStdString(), pv.toStdString(), "update", true};
     spec.prestage = why.toStdString();
@@ -811,10 +720,9 @@ void AgentEngine::releaseUnwanted(const QString &product, const std::set<std::st
     const PendingRelease p = pending(product);
     if (p.empty() || wanted.contains(p.version())) return;
     setPending(product, {});
-    QtProduct r = qtState().product(product).value_or(QtProduct{});
-    r.name = product;
-    if (r.state == u"awaiting-approval" || r.state == u"ready") r.state = QStringLiteral("idle");
-    qtState().upsertProduct(r);
+    ProductRecord r = productRecord(product.toStdString());
+    if (r.state == "awaiting-approval" || r.state == "ready") r.state = "idle";
+    m_db.upsertProduct(r);
     pruneCache(product);
     emitEvent("stateChanged", status());
 }
@@ -834,15 +742,15 @@ bool AgentEngine::enqueue(const Spec &spec, QString *err)
 
 bool AgentEngine::install(const QString &product, const QString &version, QString *err)
 {
-    const auto rec = qtState().product(product);
+    const auto rec = m_db.product(product.toStdString());
     const auto target = Version::parse(version);
     if (!target) { if (err) *err = QStringLiteral("'%1' is not a valid version").arg(version); return false; }
     if (const QString why = refusedByPolicy(product, *target); !why.isEmpty()) { if (err) *err = why; return false; }
     m_failedTarget.erase(product.toStdString());   // an explicit request overrides the failure back-off
-    qtState().setSetting(QStringLiteral("self.bad.") + product, QString());
+    m_db.setSetting("self.bad." + product.toStdString(), {});
     QString kind = QStringLiteral("install");
-    if (rec && !rec->installedVersion.isEmpty()) {
-        const auto cur = Version::parse(rec->installedVersion);
+    if (rec && !rec->installedVersion.empty()) {
+        const auto cur = Version::parse(q(rec->installedVersion));
         kind = cur && *target < *cur ? QStringLiteral("rollback") : QStringLiteral("update");
     }
     return enqueue({product.toStdString(), target->toString().toStdString(), kind.toStdString(), false}, err);
@@ -852,30 +760,30 @@ bool AgentEngine::rollback(const QString &product, const QString &version, QStri
 {
     QString v = version;
     if (v.isEmpty()) {
-        const auto rec = qtState().product(product);
-        if (!rec || rec->previousVersion.isEmpty()) { if (err) *err = QStringLiteral("no previous version recorded for '%1'").arg(product); return false; }
-        v = rec->previousVersion;
+        const auto rec = m_db.product(product.toStdString());
+        if (!rec || rec->previousVersion.empty()) { if (err) *err = QStringLiteral("no previous version recorded for '%1'").arg(product); return false; }
+        v = q(rec->previousVersion);
     }
     const auto target = Version::parse(v);
     if (!target) { if (err) *err = QStringLiteral("'%1' is not a valid version").arg(v); return false; }
     // An explicit target must be older; with none, "rollback" undoes the last change (after a downgrade that is newer).
-    if (const auto rec = qtState().product(product); !version.isEmpty() && rec && !rec->installedVersion.isEmpty()) {
-        if (const auto cur = Version::parse(rec->installedVersion); cur && !(*target < *cur)) {
-            if (err) *err = QStringLiteral("%1 is not older than the installed %2: use install").arg(v, rec->installedVersion);
+    if (const auto rec = m_db.product(product.toStdString()); !version.isEmpty() && rec && !rec->installedVersion.empty()) {
+        if (const auto cur = Version::parse(q(rec->installedVersion)); cur && !(*target < *cur)) {
+            if (err) *err = QStringLiteral("%1 is not older than the installed %2: use install").arg(v, q(rec->installedVersion));
             return false;
         }
     }
     if (const QString why = refusedByPolicy(product, *target); !why.isEmpty()) { if (err) *err = why; return false; }
     if (const QString why = vendorRollbackRefusal(product); !why.isEmpty()) { if (err) *err = why; return false; }
     m_failedTarget.erase(product.toStdString());
-    qtState().setSetting(QStringLiteral("self.bad.") + product, QString());
+    m_db.setSetting("self.bad." + product.toStdString(), {});
     return enqueue({product.toStdString(), v.toStdString(), "rollback", false}, err);
 }
 
 // Manual installs and rollbacks may go anywhere except to a version the (signature-checked, stored) policy recalled.
 QString AgentEngine::refusedByPolicy(const QString &product, const Version &v) const
 {
-    const auto policy = Policy::fromJson(QtBytes::view(qtState().currentPolicyJson()));
+    const auto policy = Policy::fromJson(m_db.currentPolicyJson());
     if (!policy) return {};
     const ProductPolicy *pp = policy->product(product.toStdString());
     if (pp && pp->isRecalled(v.std())) return QStringLiteral("%1 %2 was recalled by the policy").arg(product, v.toString());
@@ -917,17 +825,17 @@ void AgentEngine::pump()
     m_job = std::make_unique<Job>();
     m_job->spec = m_queue.front();
     m_queue.pop_front();
-    const auto rec = qtState().product(q(m_job->spec.product));
-    m_job->from = rec ? rec->installedVersion.toStdString() : std::string();
+    const auto rec = m_db.product(m_job->spec.product);
+    m_job->from = rec ? rec->installedVersion : std::string();
     m_job->target = *Version::parse(q(m_job->spec.version));
-    m_job->id = qtState().createJob(q(m_job->spec.product), q(m_job->spec.kind), q(m_job->from), q(m_job->spec.version));
+    m_job->id = m_db.createJob(m_job->spec.product, m_job->spec.kind, m_job->from, m_job->spec.version);
     m_job->clock.restart();
-    m_job->clock.seedTotalSeconds(qtState().typicalJobSeconds(q(m_job->spec.product)));
+    m_job->clock.seedTotalSeconds(m_db.typicalJobSeconds(m_job->spec.product));
     log(QStringLiteral("info"), m_job->spec.product, QStringLiteral("%1 %2 -> %3 started%4").arg(m_job->spec.kind, m_job->from.empty() ? QStringLiteral("(none)") : q(m_job->from), m_job->spec.version, m_job->spec.automatic ? QStringLiteral(" (policy)") : QStringLiteral(" (manual)")));
-    QtProduct r = rec.value_or(QtProduct{});
-    r.name = q(m_job->spec.product);
-    r.state = QStringLiteral("updating");
-    qtState().upsertProduct(r);
+    ProductRecord r = rec.value_or(ProductRecord{});
+    r.name = m_job->spec.product;
+    r.state = "updating";
+    m_db.upsertProduct(r);
     emitEvent("stateChanged", status());
     phaseResolve(*m_job);
 }
@@ -948,7 +856,7 @@ void AgentEngine::progress(Job &j, const std::string &phase, double f, const std
     j.lastPhase = phase;
     if (!stage.empty()) j.lastStage = stage;
     if (!j.throttle.due(force)) return;
-    qtState().updateJob(j.id, QStringLiteral("running"), q(phase), shown);
+    m_db.updateJob(j.id, "running", phase, shown, {});
     extra.set("phaseProgress", std::clamp(f, 0.0, 1.0)).set("elapsed", j.clock.elapsedMs() / 1000.0).set("remaining", j.clock.remainingSeconds())
         .set("job", j.id).set("product", j.spec.product).set("kind", j.spec.kind).set("version", j.spec.version)
         .set("phase", phase).set("progress", shown).set("detail", detail);
@@ -1201,7 +1109,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
 // What was installed by a vendor installer, kept so a rollback knows how to remove it.
 QJsonObject AgentEngine::vendorRecord(const QString &product) const
 {
-    return QJsonDocument::fromJson(qtState().setting(QStringLiteral("external.") + product).toByteArray()).object();
+    return QJsonDocument::fromJson(QByteArray::fromStdString(m_db.setting("external." + product.toStdString()))).object();
 }
 
 // Empty when `product` can be rolled back: it was not installed by a vendor installer, or its manifest says how to remove it.
@@ -1287,12 +1195,11 @@ ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const st
 void AgentEngine::forgetVendorInstall(const QString &product)
 {
     if (product.isEmpty()) return;
-    qtState().setSetting(QStringLiteral("external.") + product, QString());
-    qtState().setSetting(QStringLiteral("delivery.") + product, QString());
-    QtProduct rec = qtState().product(product).value_or(QtProduct{});
-    rec.name = product;
+    m_db.setSetting("external." + product.toStdString(), {});
+    m_db.setSetting("delivery." + product.toStdString(), {});
+    ProductRecord rec = productRecord(product.toStdString());
     rec.installedVersion.clear();
-    qtState().upsertProduct(rec);
+    m_db.upsertProduct(rec);
     log(QStringLiteral("info"), product, QStringLiteral("the installed version was removed by its uninstaller"));
 }
 
@@ -1305,25 +1212,24 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
         finishJob(false, r.rolledBack || r.cancelled ? "rolledback" : "failed", r.cancelled ? std::string("cancelled") : r.error + (r.rolledBack ? " (changes rolled back)" : ""));
         return;
     }
-    const InstallLog oldLog = j.from.empty() ? InstallLog() : qtState().installLog(q(j.spec.product), q(j.from));
-    qtState().replaceInstallLog(q(j.spec.product), q(j.spec.version), r.installLog);
+    const InstallLog oldLog = j.from.empty() ? InstallLog() : InstallLogs::read(m_db, j.spec.product, j.from);
+    InstallLogs::replace(m_db, j.spec.product, j.spec.version, r.installLog);
     if (!j.from.empty() && j.from != j.spec.version && !j.artifact.external()) {   // a vendor installer keeps no log of its files here
         m_selfUpdate->removeStaleFiles(j.spec.product, oldLog, r.installLog);
-        qtState().clearInstallLog(q(j.spec.product), q(j.from));
+        m_db.clearInstallLog(j.spec.product, j.from);
     }
-    QtProduct rec = qtState().product(q(j.spec.product)).value_or(QtProduct{});
-    rec.name = q(j.spec.product);
-    rec.previousVersion = j.from != j.spec.version ? q(j.from) : rec.previousVersion;
-    rec.installedVersion = q(j.spec.version);
-    rec.state = QStringLiteral("idle");
-    qtState().upsertProduct(rec);
+    ProductRecord rec = productRecord(j.spec.product);
+    if (j.from != j.spec.version) rec.previousVersion = j.from;
+    rec.installedVersion = j.spec.version;
+    rec.state = "idle";
+    m_db.upsertProduct(rec);
     // Whether this version may later be undone without consent comes from its own signed manifest; unknown = no.
     const bool undo = q(j.manifest.product) == j.spec.product && Version(j.manifest.version) == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
-    qtState().setSetting(QStringLiteral("undo.allowed.") + q(j.spec.product), undo ? QStringLiteral("1") : QStringLiteral("0"));
-    qtState().setSetting(QStringLiteral("delivery.") + q(j.spec.product), j.artifact.external() ? QStringLiteral("vendor") : QString());
-    qtState().setSetting(QStringLiteral("external.") + q(j.spec.product), j.artifact.external()
+    m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
+    m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
+    m_db.setSetting("external." + j.spec.product, (j.artifact.external()
         ? QString::fromUtf8(QJsonDocument(QJsonObject{{"version", q(j.spec.version)}, {"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"file", q(j.pkgPath)}}).toJson(QJsonDocument::Compact))
-        : QString());
+        : QString()).toStdString());
     for (const std::string &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, QString::fromStdString(w));
     phaseHealthCheck(j);
 }
@@ -1375,7 +1281,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     if (!m_job) return;
     const QString state = q(stdState), error = q(stdError);
     Job &j = *m_job;
-    qtState().updateJob(j.id, state, ok ? QStringLiteral("done") : q(j.phase), ok ? 1.0 : 0.0, error);
+    m_db.updateJob(j.id, stdState, ok ? std::string("done") : j.phase, ok ? 1.0 : 0.0, stdError);
     if (ok) {
         // what was waiting for approval is settled once that version (or a newer one) is installed
         const PendingRelease p = pending(j.spec.product);
@@ -1385,10 +1291,9 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         base::Fs::removeTree(uds::Journal::backupDirFor(m_config.stateDir, j.id));
         pruneCache(q(j.spec.product));
     } else {
-        QtProduct rec = qtState().product(q(j.spec.product)).value_or(QtProduct{});
-        rec.name = q(j.spec.product);
-        rec.state = QStringLiteral("idle");
-        qtState().upsertProduct(rec);
+        ProductRecord rec = productRecord(j.spec.product);
+        rec.state = "idle";
+        m_db.upsertProduct(rec);
         if (j.spec.automatic) m_failedTarget[j.spec.product] = j.spec.version;
     }
     const double seconds = j.clock.elapsedMs() / 1000.0;
@@ -1425,11 +1330,11 @@ void AgentEngine::queueReport(const Job &j, const QString &outcome, const QStrin
 {
     if (m_config.report.url.empty()) return;
     const QString code = QString::fromStdString(ReportFacts::errorCode(error.toStdString()));
-    const auto rec = qtState().product(q(j.spec.product));
+    const auto rec = m_db.product(j.spec.product);
     const ProductConfig *pc = productConfig(j.spec.product);
     QJsonObject r{{"machine", machineHash()}, {"platform", q(m_config.platform)}, {"agent", kAgentVersion.toString()},
                   {"product", q(j.spec.product)}, {"from", q(j.from)}, {"version", q(j.spec.version)},
-                  {"channel", rec && !rec->channel.isEmpty() ? rec->channel : (pc ? q(pc->channel) : QString())},
+                  {"channel", q(rec && !rec->channel.empty() ? rec->channel : (pc ? pc->channel : std::string()))},
                   {"kind", q(j.spec.kind)}, {"automatic", j.spec.automatic}, {"outcome", outcome}, {"rollback", j.spec.kind == "rollback" || outcome == u"rolledback"},
                   {"ts", q(StoredValues::timeText(base::Time::now()))}};
     if (!code.isEmpty()) r["error_code"] = code;
@@ -1469,10 +1374,10 @@ void AgentEngine::maybeQueueState()
     QJsonArray products;
     for (const ProductConfig &pc : m_config.products) {
         const QString name = q(pc.name);
-        const auto rec = qtState().product(name);
-        QJsonObject o{{"product", name}, {"installed", rec ? rec->installedVersion : QString()},
-                      {"channel", rec && !rec->channel.isEmpty() ? rec->channel : q(pc.channel)}, {"install_mode", installModeFor(name)}};
-        if (qtState().setting(QStringLiteral("delivery.") + name).toString() == u"vendor") o["delivery"] = QStringLiteral("vendor");   // installed by the vendor's own installer
+        const auto rec = m_db.product(pc.name);
+        QJsonObject o{{"product", name}, {"installed", q(rec ? rec->installedVersion : std::string())},
+                      {"channel", q(rec && !rec->channel.empty() ? rec->channel : pc.channel)}, {"install_mode", installModeFor(name)}};
+        if (m_db.setting("delivery." + pc.name) == "vendor") o["delivery"] = QStringLiteral("vendor");   // installed by the vendor's own installer
         if (const PendingRelease p = pending(name); !p.empty()) {
             o["ready"] = q(p.version());
             o["ready_reason"] = p.member("reason").isString() ? q(p.reason()) : QStringLiteral("approval");
@@ -1515,7 +1420,7 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
         if (v.notForThisMachine) continue;
         if (!v.command) { log(QStringLiteral("warn"), QString(), QStringLiteral("ignored a command: %1").arg(QString::fromStdString(v.error))); continue; }
         // The serial is recorded before the command runs, so a crash in the middle can never replay it.
-        qtState().setSetting(QStringLiteral("command.serial"), QString::number(v.command->serial));
+        m_db.setSetting("command.serial", std::to_string(v.command->serial));
         EngineCommands target(*this);
         const auto result = CommandExecutor(target).run(*v.command);
         const QString id = QString::fromStdString(v.command->id);
@@ -1582,12 +1487,11 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
     const QString state = approval ? QStringLiteral("awaiting-approval") : QStringLiteral("ready");
     const PendingRelease p = holdRecord(j, reason, until, old, merge);
     if (!merge.keepOld) setPending(j.spec.product, p);
-    qtState().updateJob(j.id, state, approval ? QStringLiteral("approval") : QStringLiteral("ready"), 0.6, {});
+    m_db.updateJob(j.id, state.toStdString(), approval ? "approval" : "ready", 0.6, {});
     if (!merge.keepOld) {
-        QtProduct rec = qtState().product(q(j.spec.product)).value_or(QtProduct{});
-        rec.name = q(j.spec.product);
-        rec.state = ahead ? rec.state : state;   // a package fetched ahead of time is not an update for this machine yet
-        qtState().upsertProduct(rec);
+        ProductRecord rec = productRecord(j.spec.product);
+        if (!ahead) rec.state = state.toStdString();   // a package fetched ahead of time is not an update for this machine yet
+        m_db.upsertProduct(rec);
     }
     log(QStringLiteral("info"), q(j.spec.product), holdMessage(q(j.spec.version), reason, until));
     base::Json ev = p.json();
@@ -1747,13 +1651,12 @@ bool AgentEngine::skip(const QString &product, const QString &version, QString *
     const PendingRelease p = pending(product);
     const QString v = version.isEmpty() ? q(p.version()) : version;
     if (!Version::parse(v)) { if (err) *err = QStringLiteral("which version? nothing is waiting for approval"); return false; }
-    qtState().setSetting(QStringLiteral("skip.") + product, v);
+    m_db.setSetting("skip." + product.toStdString(), v.toStdString());
     if (q(p.version()) == v) {
         setPending(product, {});
-        QtProduct rec = qtState().product(product).value_or(QtProduct{});
-        rec.name = product;
-        if (rec.state == u"awaiting-approval") rec.state = QStringLiteral("idle");
-        qtState().upsertProduct(rec);
+        ProductRecord rec = productRecord(product.toStdString());
+        if (rec.state == "awaiting-approval") rec.state = "idle";
+        m_db.upsertProduct(rec);
     }
     log(QStringLiteral("info"), product, QStringLiteral("version %1 skipped; a newer version will be offered again").arg(v));
     pruneCache(product);
@@ -1763,9 +1666,9 @@ bool AgentEngine::skip(const QString &product, const QString &version, QString *
 
 void AgentEngine::pruneCache(const QString &product)
 {
-    const auto rec = qtState().product(product);
+    const auto rec = m_db.product(product.toStdString());
     std::vector<std::string> keep{pending(product).version()};
-    if (rec) keep.insert(keep.end(), {rec->installedVersion.toStdString(), rec->previousVersion.toStdString()});
+    if (rec) keep.insert(keep.end(), {rec->installedVersion, rec->previousVersion});
     packageCache().prune(product.toStdString(), keep, m_config.keepPackages);
 }
 
