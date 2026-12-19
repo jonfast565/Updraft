@@ -2,6 +2,7 @@
 #include "updraft/base/Text.h"
 
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QtNumeric>
 #include <limits>
 
@@ -73,6 +74,23 @@ private slots:
         QCOMPARE(differ, 0);
         for (const char *s : {"stra\u00dfe", "\xff\xfe" "ab", "istanbul \u0131 \u0130", "\u03c3\u03c2", "\ufb01le", "\u0149", "\U00010428x", "MB_ok"})
             QCOMPARE(QString::fromStdString(updraft::base::Text::upperUnicode(s)), QString::fromUtf8(s).toUpper());
+    }
+
+    // Templates full of escapes, filled one argument at a time as Qt's chained arg() fills them.
+    void qtArgMatchesQString()
+    {
+        const std::vector<std::string> bits = {"%1", "%2", "%L1", "%10", "%0", "%", "x", "%%3", "%L", "%99", "%100", "7", " "};
+        QRandomGenerator rng(17);
+        for (int n = 0; n < 50000; ++n) {
+            std::string s, a;
+            for (int k = rng.bounded(7); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
+            for (int k = rng.bounded(3); k > 0; --k) a += bits[rng.bounded(int(bits.size()))];
+            QString q = QString::fromStdString(s);
+            const bool hasEscape = q.contains(QRegularExpression(QStringLiteral("%L?\\d")));
+            if (!hasEscape) continue;   // Qt warns and leaves the text alone; so does qtArg
+            QCOMPARE(updraft::base::Text::qtArg(s, a), q.arg(QString::fromStdString(a)).toStdString());
+        }
+        QCOMPARE(updraft::base::Text::qtArg("no escape", "a"), std::string("no escape"));
     }
 
     // Random bytes, mostly pieces of valid and broken sequences, read as Qt reads them.

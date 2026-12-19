@@ -55,33 +55,8 @@ public:
     }
     static std::string num(std::int64_t n) { return std::to_string(n); }
 
-    // Qt's chained arg(a) on text that holds user input already: every lowest-numbered %N (N of one or two digits, "%L"
-    // allowed) is replaced, wherever it came from. Kept for the one message that has always been built this way.
-    static std::string qtArg(std::string_view s, std::string_view a)
-    {
-        struct Escape { std::size_t at, len; int n; };
-        std::vector<Escape> found;
-        int lowest = 100;
-        for (std::size_t i = 0; i < s.size(); ++i) {
-            if (s[i] != '%') continue;
-            std::size_t j = i + 1;
-            if (j < s.size() && s[j] == 'L') ++j;
-            if (j >= s.size() || !asciiDigit(s[j])) continue;
-            int n = s[j++] - '0';
-            if (j < s.size() && asciiDigit(s[j])) n = n * 10 + (s[j++] - '0');
-            found.push_back({i, j - i, n});
-            lowest = std::min(lowest, n);
-            i = j - 1;
-        }
-        std::string out;
-        std::size_t from = 0;
-        for (const Escape &e : found) {
-            if (e.n != lowest) continue;
-            out.append(s.substr(from, e.at - from)).append(a);
-            from = e.at + e.len;
-        }
-        return out.append(s.substr(from));
-    }
+    // Kept for the one message that has always been built with chained arguments.
+    static std::string qtArg(std::string_view s, std::string_view a) { return base::Text::qtArg(s, a); }
 
     // Qt's string order: by UTF-16 code unit.
     static bool utf16Less(const std::string &a, const std::string &b) { return base::Text::toUtf16(a) < base::Text::toUtf16(b); }

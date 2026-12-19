@@ -1,10 +1,9 @@
 #include "BuiltinOps.h"
-#include "QtOpView.h"
+
 #include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
-#include "updraft/core/QtText.h"
-
-#include <QFileInfo>
+#include "updraft/base/Text.h"
+#include "updraft/uds/Files.h"
 
 #include <algorithm>
 #include <climits>
@@ -12,114 +11,131 @@
 namespace updraft::uds {
 
 using base::Process;
+using base::Text;
 
 namespace {
-constexpr qint64 kDefaultTimeoutMs = 10 * 60 * 1000;
+constexpr std::int64_t kDefaultTimeoutMs = 10 * 60 * 1000;
 constexpr std::size_t kMaxCapture = 1024 * 1024;
 
 struct Command {
     std::string program;
     std::vector<std::string> args;
 
-    static bool split(const QString &cmd, Command *out, QString *err)
+    static bool split(const std::string &cmd, Command *out, std::string *err)
     {
-        std::vector<std::string> parts = Process::splitCommand(cmd.toStdString());
-        if (parts.empty()) { *err = QStringLiteral("empty command"); return false; }
+        std::vector<std::string> parts = Process::splitCommand(cmd);
+        if (parts.empty()) { *err = "empty command"; return false; }
         out->program = parts.front();
         out->args.assign(parts.begin() + 1, parts.end());
         return true;
     }
 };
 
-std::string workDir(const QtEnv &env)
-{
-    const QString d = env.outDir();
-    return !d.isEmpty() && QFileInfo(d).isDir() ? d.toStdString() : std::string();
-}
+// Process runs for the script: where they start, how long they may take, and how their results read.
+class Run {
+public:
+    static std::string workDir(const OpEnv &env)
+    {
+        const std::string d = env.outDir();
+        return !d.empty() && Files::isDir(d) ? d : std::string();
+    }
 
-QString trimmedNewlines(std::string s)
-{
-    while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
-    return QtText::fromStd(s);
-}
+    // Output as Qt read it into a variable: valid UTF-8, no leading byte order mark, no trailing line breaks.
+    static std::string trimmedNewlines(std::string s)
+    {
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+        return Text::readUtf8(s);
+    }
 
-// Runs to completion (or timeout / cancel). Output is only collected when `capture` is set; stderr is discarded.
-OpOutcome runProcess(QtEnv &env, const QString &cmd, qint64 timeoutMs, bool capture, int *exitCode, QString *output)
-{
-    Command c;
-    QString err;
-    if (!Command::split(cmd, &c, &err)) return OpOutcome::fail(err);
+    static std::int64_t timeoutOf(const OpArgs &a)
+    {
+        std::int64_t t = 0;
+        return Text::toInt64(a.flagValue("timeout"), &t) && t > 0 ? t : kDefaultTimeoutMs;
+    }
+
+    // The message has always been built with chained arguments, so a %N in the command takes the code.
+    static OpOutcome exitedWith(const std::string &cmd, int code)
+    {
+        return OpOutcome::fail(Text::qtArg("'" + cmd + "' exited with code %2", std::to_string(code)));
+    }
+
+    // Runs to completion (or timeout / cancel). Output is only collected when `capture` is set; stderr is discarded.
+    static OpOutcome process(OpEnv &env, const std::string &cmd, std::int64_t timeoutMs, bool capture, int *exitCode, std::string *output)
+    {
+        Command c;
+        std::string err;
+        if (!Command::split(cmd, &c, &err)) return OpOutcome::fail(err);
 #ifndef _WIN32
-    if (env.os == u"windows") std::replace(c.program.begin(), c.program.end(), '\\', '/');   // a Windows script emulated in a sandbox on POSIX (tests)
+        if (env.os == "windows") std::replace(c.program.begin(), c.program.end(), '\\', '/');   // a Windows script emulated in a sandbox on POSIX (tests)
 #endif
-    const QString program = QtText::fromStd(c.program);
-    Process::Options o;
-    o.timeoutMs = int(std::min<qint64>(timeoutMs, INT_MAX));
-    o.discardOutput = !capture;
-    o.mergeStderr = false;
-    o.discardStderr = true;
-    o.maxOutput = kMaxCapture;
-    o.workingDir = workDir(env);
-    o.cancelled = [&env] { return env.host.cancelled(); };
-    const Process::Outcome r = Process::run(c.program, c.args, o);
-    if (!r.started) return OpOutcome::fail(QStringLiteral("cannot start '%1': %2").arg(program, QtText::fromStd(r.error)));
-    if (r.outputTooLarge) return OpOutcome::fail(QStringLiteral("output of '%1' exceeds 1 MiB").arg(program));
-    if (r.cancelled) return OpOutcome::fail(QStringLiteral("cancelled"));
-    if (r.timedOut) return OpOutcome::fail(QStringLiteral("'%1' timed out").arg(program));
-    if (r.crashed) return OpOutcome::fail(QStringLiteral("'%1' crashed").arg(program));
-    *exitCode = r.exitCode;
-    if (output) *output = trimmedNewlines(r.output);
-    return {};
-}
+        const Process::Outcome r = Process::run(c.program, c.args, options(env, timeoutMs, capture));
+        const std::string &p = c.program;
+        if (!r.started) return OpOutcome::fail("cannot start '" + p + "': " + Text::readUtf8(r.error));
+        if (r.outputTooLarge) return OpOutcome::fail("output of '" + p + "' exceeds 1 MiB");
+        if (r.cancelled) return OpOutcome::fail("cancelled");
+        if (r.timedOut) return OpOutcome::fail("'" + p + "' timed out");
+        if (r.crashed) return OpOutcome::fail("'" + p + "' crashed");
+        *exitCode = r.exitCode;
+        if (output) *output = trimmedNewlines(r.output);
+        return {};
+    }
 
-qint64 timeoutOf(const QtArgs &a)
-{
-    bool ok = false;
-    const qint64 t = a.flagValue(QStringLiteral("timeout")).toLongLong(&ok);
-    return ok && t > 0 ? t : kDefaultTimeoutMs;
-}
+private:
+    static Process::Options options(OpEnv &env, std::int64_t timeoutMs, bool capture)
+    {
+        Process::Options o;
+        o.timeoutMs = int(std::min<std::int64_t>(timeoutMs, INT_MAX));
+        o.discardOutput = !capture;
+        o.mergeStderr = false;
+        o.discardStderr = true;
+        o.maxOutput = kMaxCapture;
+        o.workingDir = workDir(env);
+        o.cancelled = [&env] { return env.host.cancelled(); };
+        return o;
+    }
+};
 
-OpOutcome opExec(QtEnv &env, const QtArgs &a)
+OpOutcome opExec(OpEnv &env, const OpArgs &a)
 {
     Command cmd;
-    QString err;
+    std::string err;
     if (!Command::split(a.a[0], &cmd, &err)) return OpOutcome::fail(err);
-    if (!env.record(QStringLiteral("Exec"), {a.a[0]}, {}, true)) return env.abortOutcome();
+    if (!env.record("Exec", {a.a[0]}, {}, true)) return env.abortOutcome();
     std::string why;
-    if (!Process::startDetached(cmd.program, cmd.args, workDir(env), &why)) return OpOutcome::fail(QStringLiteral("cannot start '%1'").arg(QtText::fromStd(cmd.program)));
+    if (!Process::startDetached(cmd.program, cmd.args, Run::workDir(env), &why)) return OpOutcome::fail("cannot start '" + cmd.program + "'");
     return {};
 }
 
-OpOutcome opExecWait(QtEnv &env, const QtArgs &a)
+OpOutcome opExecWait(OpEnv &env, const OpArgs &a)
 {
-    if (!env.record(QStringLiteral("ExecWait"), {a.a[0]}, {}, true)) return env.abortOutcome();
+    if (!env.record("ExecWait", {a.a[0]}, {}, true)) return env.abortOutcome();
     int code = 0;
-    OpOutcome o = runProcess(env, a.a[0], timeoutOf(a), false, &code, nullptr);
+    OpOutcome o = Run::process(env, a.a[0], Run::timeoutOf(a), false, &code, nullptr);
     if (!o.ok) return o;
-    if (a.a.size() > 1 && !a.a[1].isEmpty()) env.setVar(a.a[1], QString::number(code));
-    else if (code != 0) return OpOutcome::fail(QStringLiteral("'%1' exited with code %2").arg(a.a[0]).arg(code));
+    if (a.a.size() > 1 && !a.a[1].empty()) env.setVar(a.a[1], std::to_string(code));
+    else if (code != 0) return Run::exitedWith(a.a[0], code);
     return {};
 }
 
-OpOutcome opExecCapture(QtEnv &env, const QtArgs &a)
+OpOutcome opExecCapture(OpEnv &env, const OpArgs &a)
 {
-    if (!env.record(QStringLiteral("ExecCapture"), {a.a[0]}, {}, true)) return env.abortOutcome();
+    if (!env.record("ExecCapture", {a.a[0]}, {}, true)) return env.abortOutcome();
     int code = 0;
-    QString out;
-    OpOutcome o = runProcess(env, a.a[0], timeoutOf(a), true, &code, &out);
+    std::string out;
+    OpOutcome o = Run::process(env, a.a[0], Run::timeoutOf(a), true, &code, &out);
     if (!o.ok) return o;
     env.setVar(a.a[1], out);
-    if (a.a.size() > 2 && !a.a[2].isEmpty()) env.setVar(a.a[2], QString::number(code));
-    else if (code != 0) return OpOutcome::fail(QStringLiteral("'%1' exited with code %2").arg(a.a[0]).arg(code));
+    if (a.a.size() > 2 && !a.a[2].empty()) env.setVar(a.a[2], std::to_string(code));
+    else if (code != 0) return Run::exitedWith(a.a[0], code);
     return {};
 }
 
-OpOutcome opReadEnvStr(QtEnv &env, const QtArgs &a)
+OpOutcome opReadEnvStr(OpEnv &env, const OpArgs &a)
 {
     std::string value;
-    const bool has = base::Platform::envVar(a.a[1].toStdString(), &value);
-    env.setVar(a.a[0], QtText::fromStd(value));
-    env.setVar(QStringLiteral("LASTERROR"), has ? QStringLiteral("0") : QStringLiteral("1"));
+    const bool has = base::Platform::envVar(a.a[1], &value);
+    env.setVar(a.a[0], Text::readUtf8(value));
+    env.setVar("LASTERROR", has ? "0" : "1");
     return {};
 }
 
@@ -127,10 +143,10 @@ OpOutcome opReadEnvStr(QtEnv &env, const QtArgs &a)
 
 void registerProcOps(OpRegistry &m)
 {
-    m.add("exec", qtOp(opExec));
-    m.add("execwait", qtOp(opExecWait));
-    m.add("execcapture", qtOp(opExecCapture));
-    m.add("readenvstr", qtOp(opReadEnvStr));
+    m.add("exec", opExec);
+    m.add("execwait", opExecWait);
+    m.add("execcapture", opExecCapture);
+    m.add("readenvstr", opReadEnvStr);
 }
 
 } // namespace updraft::uds

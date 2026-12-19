@@ -379,4 +379,31 @@ bool Text::toInt64(std::string_view s, std::int64_t *out)
     return true;
 }
 
+std::string Text::qtArg(std::string_view s, std::string_view a)
+{
+    const auto digit = [](char ch) { return ch >= '0' && ch <= '9'; };
+    struct Escape { std::size_t at, len; int n; };
+    std::vector<Escape> found;
+    int lowest = 100;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] != '%') continue;
+        std::size_t j = i + 1;
+        if (j < s.size() && s[j] == 'L') ++j;
+        if (j >= s.size() || !digit(s[j])) continue;
+        int n = s[j++] - '0';
+        if (j < s.size() && digit(s[j])) n = n * 10 + (s[j++] - '0');
+        found.push_back({i, j - i, n});
+        lowest = std::min(lowest, n);
+        i = j - 1;
+    }
+    std::string out;
+    std::size_t from = 0;
+    for (const Escape &e : found) {
+        if (e.n != lowest) continue;
+        out.append(s.substr(from, e.at - from)).append(a);
+        from = e.at + e.len;
+    }
+    return out.append(s.substr(from));
+}
+
 } // namespace updraft::base
