@@ -1,15 +1,11 @@
 #include "updraft/httpserver/HttpServer.h"
 
+#include "Transport.h"
 #include "updraft/base/Url.h"
 
-#include <QFile>
-#include <QPointer>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslKey>
-#include <QSslServer>
-#include <QTcpServer>
-#include <QTcpSocket>
+#include <algorithm>
+#include <cctype>
+
 
 namespace updraft::http {
 
@@ -50,28 +46,19 @@ std::string Request::header(const std::string &name) const
     return it == headers.end() ? std::string() : it->second;
 }
 
-struct Responder::Connection {
-    QPointer<QTcpSocket> socket;
-};
-
 Responder::Responder(std::shared_ptr<Connection> c) : m_c(std::move(c)) {}
 Responder::~Responder() = default;
 
-bool Responder::connected() const
-{
-    return !m_answered && m_c->socket && m_c->socket->state() == QAbstractSocket::ConnectedState;
-}
+bool Responder::connected() const { return !m_answered && m_c->open(); }
 
 void Responder::send(int status, std::string_view body, const Headers &headers)
 {
-    if (!connected()) return;
-    m_answered = true;
+    if (!m_c->open() || m_answered.exchange(true)) return;
     std::string out = "HTTP/1.1 " + std::to_string(status) + ' ' + HttpServer::reasonPhrase(status) + "\r\n";
     for (const auto &[k, v] : headers) out += k + ": " + v + "\r\n";
     out += "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n";
     out += body;
-    m_c->socket->write(out.data(), qint64(out.size()));
-    m_c->socket->disconnectFromHost();
+    m_c->write(std::move(out));
 }
 
 void Responder::sendJson(int status, const base::Json &body, Headers headers)
@@ -83,140 +70,121 @@ void Responder::sendJson(int status, const base::Json &body, Headers headers)
 void Responder::abort()
 {
     m_answered = true;
-    if (m_c->socket) m_c->socket->abort();
+    m_c->abort();
+}
+
+std::string_view RequestParser::trim(std::string_view s)
+{
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r')) s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
+    return s;
+}
+
+bool RequestParser::token(std::string_view s)
+{
+    static const std::string_view extra = "!#$%&'*+-.^_`|~";
+    return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || extra.find(c) != std::string_view::npos;
+    });
+}
+
+// METHOD SP target [SP HTTP-version]
+bool RequestParser::requestLine(std::string_view line, Request *r)
+{
+    const std::size_t sp1 = line.find(' ');
+    if (sp1 == std::string_view::npos || !token(line.substr(0, sp1))) return false;
+    const std::size_t sp2 = line.find(' ', sp1 + 1);
+    const std::string_view target = line.substr(sp1 + 1, sp2 == std::string_view::npos ? std::string_view::npos : sp2 - sp1 - 1);
+    if (target.empty() || target.find_first_of(" \t") != std::string_view::npos) return false;
+    if (sp2 != std::string_view::npos && line.substr(sp2 + 1).rfind("HTTP/", 0) != 0) return false;
+    r->method = std::string(line.substr(0, sp1));
+    const std::size_t q = target.find('?');
+    r->path = base::Url::percentDecode(target.substr(0, q));
+    if (q != std::string_view::npos) r->query = Query::parse(target.substr(q + 1));
+    return true;
+}
+
+bool RequestParser::headerLine(std::string_view line, Request *r, int *contentLengths)
+{
+    const std::size_t c = line.find(':');
+    if (c == std::string_view::npos || !token(line.substr(0, c))) return false;
+    std::string name(line.substr(0, c));
+    for (char &ch : name) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    if (name == "content-length") ++*contentLengths;
+    if (name == "transfer-encoding") return false;   // chunked bodies are not supported: refuse, never guess the length
+    r->headers[name] = std::string(trim(line.substr(c + 1)));
+    return true;
+}
+
+RequestParser::State RequestParser::parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why)
+{
+    const auto bad = [why](const char *reason) { if (why) *why = reason; return State::Bad; };
+    const std::size_t end = bytes.find("\r\n\r\n");
+    if (end == std::string_view::npos) return State::Incomplete;
+    Request r;
+    const std::string_view head = bytes.substr(0, end);
+    std::size_t start = 0;
+    int lengths = 0;
+    for (bool first = true; start <= head.size(); first = false) {
+        const std::size_t e = std::min(head.find('\n', start), head.size());
+        const std::string_view line = trim(head.substr(start, e - start));
+        start = e + 1;
+        if (first ? !requestLine(line, &r) : !headerLine(line, &r, &lengths)) return bad(first ? "bad request line" : "bad header line");
+    }
+    if (lengths > 1) return bad("more than one Content-Length");
+    const std::string len = r.header("content-length");
+    if (!std::all_of(len.begin(), len.end(), [](char c) { return c >= '0' && c <= '9'; }) || (lengths && len.empty())) return bad("bad Content-Length");
+    if (len.size() > 18 || (!len.empty() && std::stoull(len) > maxBody)) {
+        if (why) *why = "request too large";
+        return State::TooLarge;
+    }
+    const std::size_t length = len.empty() ? 0 : std::size_t(std::stoull(len));
+    if (bytes.size() < end + 4 + length) return State::Incomplete;
+    r.body = std::string(bytes.substr(end + 4, length));
+    *out = std::move(r);
+    return State::Complete;
+}
+
+void Intake::refuse(int status, const char *message)
+{
+    m_done = true;
+    base::Json body;
+    m_responder->sendJson(status, body.set("message", message).set("ok", false));
+}
+
+void Intake::feed(const char *data, std::size_t size)
+{
+    if (m_done) return;
+    m_buf.append(data, size);
+    if (m_buf.size() > m_opt.maxRequest) return refuse(413, "request too large");
+    Request r;
+    switch (RequestParser::parse(m_buf, m_opt.maxRequest, &r)) {
+    case RequestParser::State::Incomplete: return;
+    case RequestParser::State::Bad: return refuse(400, "bad request");
+    case RequestParser::State::TooLarge: return refuse(413, "request too large");
+    case RequestParser::State::Complete: break;
+    }
+    m_done = true;
+    m_buf.clear();
+    m_handler(m_responder, r);
 }
 
 struct HttpServer::Impl {
-    std::unique_ptr<QTcpServer> server;
+    std::unique_ptr<Transport> transport;
 };
-
-namespace {
-
-class Parse {
-public:
-    // The request in `buf`, once it is complete; sets *status to 400/413 when it can never be one.
-    static std::optional<Request> request(const std::string &buf, std::size_t max, int *status)
-    {
-        const std::size_t end = buf.find("\r\n\r\n");
-        if (end == std::string::npos) return std::nullopt;
-        Request r;
-        std::vector<std::string_view> lines;
-        const std::string_view head(buf.data(), end);
-        for (std::size_t s = 0; s <= head.size();) {
-            const std::size_t e = std::min(head.find('\n', s), head.size());
-            lines.push_back(head.substr(s, e - s));
-            s = e + 1;
-        }
-        if (!firstLine(trim(lines[0]), &r)) { *status = 400; return std::nullopt; }
-        for (std::size_t i = 1; i < lines.size(); ++i) {
-            const std::size_t c = lines[i].find(':');
-            if (c != std::string_view::npos && c > 0) r.headers[lower(trim(lines[i].substr(0, c)))] = std::string(trim(lines[i].substr(c + 1)));
-        }
-        const std::string len = r.header("content-length");
-        char *stop = nullptr;
-        const long long length = len.empty() ? 0 : std::strtoll(len.c_str(), &stop, 10);
-        if ((!len.empty() && *stop != '\0') || length < 0 || std::size_t(length) > max) { *status = 413; return std::nullopt; }
-        if (buf.size() < end + 4 + std::size_t(length)) return std::nullopt;   // wait for the rest of the body
-        r.body = buf.substr(end + 4, std::size_t(length));
-        return r;
-    }
-
-private:
-    static bool firstLine(std::string_view line, Request *r)
-    {
-        const std::size_t sp1 = line.find(' ');
-        if (sp1 == std::string_view::npos) return false;
-        const std::size_t sp2 = line.find(' ', sp1 + 1);
-        r->method = std::string(line.substr(0, sp1));
-        const std::string_view target = line.substr(sp1 + 1, sp2 == std::string_view::npos ? std::string_view::npos : sp2 - sp1 - 1);
-        const std::size_t q = target.find('?');
-        r->path = base::Url::percentDecode(target.substr(0, q));
-        if (q != std::string_view::npos) r->query = Query::parse(target.substr(q + 1));
-        return true;
-    }
-    static std::string_view trim(std::string_view s)
-    {
-        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
-        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
-        return s;
-    }
-    static std::string lower(std::string_view s)
-    {
-        std::string out(s);
-        for (char &c : out) c = char(std::tolower(static_cast<unsigned char>(c)));
-        return out;
-    }
-};
-
-std::optional<QSslConfiguration> tlsConfig(const HttpServer::Options &o, std::string *err)
-{
-    QFile c(QString::fromStdString(o.tlsCert)), k(QString::fromStdString(o.tlsKey));
-    if (!c.open(QIODevice::ReadOnly) || !k.open(QIODevice::ReadOnly)) { *err = "cannot read the TLS certificate or key"; return std::nullopt; }
-    QSslConfiguration conf = QSslConfiguration::defaultConfiguration();
-    const auto chain = QSslCertificate::fromData(c.readAll(), QSsl::Pem);
-    if (chain.isEmpty()) { *err = "no certificate in " + o.tlsCert; return std::nullopt; }
-    conf.setLocalCertificateChain(chain);
-    const QByteArray keyPem = k.readAll();
-    QSslKey key(keyPem, QSsl::Rsa, QSsl::Pem);
-    if (key.isNull()) key = QSslKey(keyPem, QSsl::Ec, QSsl::Pem);
-    if (key.isNull()) { *err = "cannot read the private key " + o.tlsKey + " (RSA or EC, PEM)"; return std::nullopt; }
-    conf.setPrivateKey(key);
-    return conf;
-}
-
-} // namespace
 
 HttpServer::HttpServer(Options o, Handler h) : m_opt(std::move(o)), m_handler(std::move(h)), m(std::make_unique<Impl>()) {}
-HttpServer::~HttpServer() = default;
+HttpServer::~HttpServer() = default;   // the transport stops (and joins its thread) before the handler goes
 
-std::uint16_t HttpServer::port() const { return m->server ? m->server->serverPort() : 0; }
+std::uint16_t HttpServer::port() const { return m->transport ? m->transport->port() : 0; }
 
 bool HttpServer::start(std::string *err)
 {
-    if (!m_opt.tlsCert.empty()) {
-        const auto conf = tlsConfig(m_opt, err);
-        if (!conf) return false;
-        auto ssl = std::make_unique<QSslServer>();
-        ssl->setSslConfiguration(*conf);
-        m->server = std::move(ssl);
-    } else {
-        m->server = std::make_unique<QTcpServer>();
-    }
-    QTcpServer *server = m->server.get();
-    QObject::connect(server, &QTcpServer::pendingConnectionAvailable, server, [this, server] {
-        while (QTcpSocket *s = server->nextPendingConnection()) {
-            auto buf = std::make_shared<std::string>();
-            auto done = std::make_shared<bool>(false);
-            auto conn = std::make_shared<Responder::Connection>();
-            conn->socket = s;
-            auto responder = std::make_shared<Responder>(conn);
-            QObject::connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
-            QObject::connect(s, &QTcpSocket::readyRead, s, [this, s, buf, done, responder] {
-                const QByteArray chunk = s->readAll();
-                if (*done) return;
-                buf->append(chunk.constData(), std::size_t(chunk.size()));
-                const auto refuse = [&](int status, const char *message) {
-                    *done = true;
-                    base::Json body;
-                    responder->sendJson(status, body.set("message", message).set("ok", false));
-                };
-                if (buf->size() > m_opt.maxRequest) return refuse(413, "request too large");
-                int status = 0;
-                const auto r = Parse::request(*buf, m_opt.maxRequest, &status);
-                if (status == 400) return refuse(400, "bad request");
-                if (status == 413) return refuse(413, "request too large");
-                if (!r) return;
-                buf->clear();
-                *done = true;
-                m_handler(responder, *r);
-            });
-        }
-    });
-    if (!server->listen(QHostAddress(QString::fromStdString(m_opt.bindAddress)), m_opt.port)) {
-        *err = server->errorString().toStdString();
-        return false;
-    }
-    return true;
+    const bool qt = m_opt.qtTransport || !m_opt.tlsCert.empty();
+    m->transport = qt ? QtTransport::make(m_opt, m_handler) : StdTransport::make(m_opt, m_handler);
+    if (m->transport->start(err)) return true;
+    m->transport.reset();
+    return false;
 }
 
 std::string HttpServer::reasonPhrase(int status)

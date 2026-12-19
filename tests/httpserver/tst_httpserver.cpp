@@ -6,6 +6,9 @@
 #include <QUrlQuery>
 #include <QtTest>
 
+#include <mutex>
+#include <thread>
+
 using updraft::http::HttpServer;
 using updraft::http::Query;
 using updraft::http::Request;
@@ -37,7 +40,24 @@ QByteArray bodyOf(const QByteArray &answer) { return answer.mid(answer.indexOf("
 
 class TstHttpServer : public QObject {
     Q_OBJECT
+    // Every server test runs on the std transport and on the Qt one, which serves HTTPS until both are std.
+    static void transports()
+    {
+        QTest::addColumn<bool>("qt");
+        QTest::newRow("std") << false;
+        QTest::newRow("qt") << true;
+    }
+    static HttpServer::Options options()
+    {
+        QFETCH_GLOBAL(bool, qt);
+        HttpServer::Options o;
+        o.qtTransport = qt;
+        return o;
+    }
+
 private slots:
+    void initTestCase_data() { transports(); }
+
     // The fleet server reads ?product=, ?channel= and ?history= as Qt's QUrlQuery (FullyDecoded) did: '+' is not a space.
     void queryDecodesLikeQt()
     {
@@ -61,11 +81,15 @@ private slots:
 
     void answersAndRefuses()
     {
-        HttpServer::Options o;
+        HttpServer::Options o = options();
         o.maxRequest = 1024;
+        std::mutex lock;
         Request seen;
         HttpServer server(o, [&](const ResponderPtr &s, const Request &r) {
-            seen = r;
+            {
+                std::lock_guard g(lock);
+                seen = r;
+            }
             updraft::base::Json body;
             s->sendJson(HttpServer::bearerMatches(r, "tok") ? 200 : 401, body.set("path", r.path));
         });
@@ -74,33 +98,80 @@ private slots:
         const QByteArray ok = exchange(server.port(), "POST /v1/x%20y?q=1 HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer tok\r\nContent-Length: 4\r\n\r\nbody");
         QCOMPARE(statusOf(ok), 200);
         QCOMPARE(bodyOf(ok), QByteArray(R"({"path":"/v1/x y"})"));
-        QCOMPARE(seen.method, std::string("POST"));
-        QCOMPARE(seen.body, std::string("body"));
-        QCOMPARE(seen.query.value("q"), std::string("1"));
-        QCOMPARE(seen.header("host"), std::string("h"));
+        const Request got = [&] { std::lock_guard g(lock); return seen; }();
+        QCOMPARE(got.method, std::string("POST"));
+        QCOMPARE(got.body, std::string("body"));
+        QCOMPARE(got.query.value("q"), std::string("1"));
+        QCOMPARE(got.header("host"), std::string("h"));
         QCOMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nAuthorization: Bearer nope\r\n\r\n")), 401);
         QCOMPARE(statusOf(exchange(server.port(), "garbage\r\n\r\n")), 400);
         QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: 4096\r\n\r\n")), 413);
-        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: x\r\n\r\n")), 413);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: x\r\n\r\n")), 400);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\na")), 400);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\n\r\n")), 400);
+        QCOMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nno colon here\r\n\r\n")), 400);
         QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\n\r\n" + QByteArray(2000, 'a'))), 413);
     }
 
     // A handler may keep the responder and answer later; once the client has gone, answering does nothing.
     void answersLaterOrNotAtAll()
     {
-        ResponderPtr kept;
-        HttpServer server({}, [&](const ResponderPtr &s, const Request &) { kept = s; });
+        std::mutex lock;   // the std transport calls the handler on its own thread
+        ResponderPtr held;
+        const auto kept = [&] { std::lock_guard g(lock); return held; };
+        HttpServer server(options(), [&](const ResponderPtr &s, const Request &) { std::lock_guard g(lock); held = s; });
         std::string err;
         QVERIFY(server.start(&err));
         QTcpSocket c;
         c.connectToHost(QStringLiteral("127.0.0.1"), server.port());
         QVERIFY(c.waitForConnected(5000));
         c.write("GET / HTTP/1.1\r\n\r\n");
-        QTRY_VERIFY(kept);
-        QVERIFY(kept->connected());
+        QTRY_VERIFY(kept());
+        QVERIFY(kept()->connected());
         c.abort();
-        QTRY_VERIFY(!kept->connected());
-        kept->send(200, "late");   // nothing to send it to: no crash, no effect
+        QTRY_VERIFY(!kept()->connected());
+        kept()->send(200, "late");   // nothing to send it to: no crash, no effect
+    }
+
+    // The body arrives in pieces, and an answer from another thread still reaches the client.
+    void answersFromAnotherThread()
+    {
+        HttpServer server(options(), [](const ResponderPtr &s, const Request &r) {
+            std::thread([s, body = r.body] { s->send(200, body); }).detach();
+        });
+        std::string err;
+        QVERIFY(server.start(&err));
+        QTcpSocket c;
+        c.connectToHost(QStringLiteral("127.0.0.1"), server.port());
+        QVERIFY(c.waitForConnected(5000));
+        c.write("POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nhello");
+        c.flush();
+        QTest::qWait(50);
+        c.write(" you!");
+        QByteArray answer;
+        QTRY_VERIFY((answer += c.readAll()).endsWith("hello you!"));
+        QCOMPARE(statusOf(answer), 200);
+    }
+
+    // A big answer is sent in full even when the socket takes it in parts.
+    void sendsALargeAnswer()
+    {
+        const std::string big(4 * 1024 * 1024, 'x');
+        HttpServer server(options(), [&](const ResponderPtr &s, const Request &) { s->send(200, big); });
+        std::string err;
+        QVERIFY(server.start(&err));
+        const QByteArray answer = exchange(server.port(), "GET / HTTP/1.1\r\n\r\n");
+        QCOMPARE(bodyOf(answer).size(), qsizetype(big.size()));
+    }
+
+    void refusesABadBindAddress()
+    {
+        HttpServer::Options o = options();
+        o.bindAddress = "not an address";
+        HttpServer server(o, [](const ResponderPtr &, const Request &) {});
+        std::string err;
+        QVERIFY(!server.start(&err));
+        QVERIFY(!err.empty());
     }
 };
 

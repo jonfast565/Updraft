@@ -23,7 +23,10 @@ QJsonObject parseObject(const QByteArray &body, bool *ok)
 } // namespace
 
 ActivationServer::ActivationServer(Options o, QObject *parent) : QObject(parent), m_opt(std::move(o)) {}
-ActivationServer::~ActivationServer() = default;
+ActivationServer::~ActivationServer()
+{
+    m_server.reset();   // joins the server thread while this object is still whole
+}
 
 quint16 ActivationServer::port() const { return m_server ? m_server->port() : 0; }
 
@@ -35,7 +38,11 @@ bool ActivationServer::start(QString *err)
     ho.port = m_opt.port;
     ho.tlsCert = m_opt.tlsCert.toStdString();
     ho.tlsKey = m_opt.tlsKey.toStdString();
-    m_server = std::make_unique<updraft::http::HttpServer>(ho, [this](const updraft::http::ResponderPtr &s, const HttpRequest &r) { handle(s, r); });
+    // Plain HTTP calls the handler on the server's own thread: answer on this object's (Qt) thread, where its keys,
+    // faults and timers live. Responders may answer from any thread.
+    m_server = std::make_unique<updraft::http::HttpServer>(ho, [this](const updraft::http::ResponderPtr &s, const HttpRequest &r) {
+        QMetaObject::invokeMethod(this, [this, s, r] { handle(s, r); });
+    });
     std::string why;
     if (m_server->start(&why)) return true;
     *err = QString::fromStdString(why);

@@ -1,5 +1,6 @@
 // Deterministic mutation fuzzing of every parser that consumes untrusted bytes: signed documents (manifest, policy),
-// the agent config, UDS source, the .upkg archive reader/extractor, the SFX trailer and the setup command line.
+// the agent config, UDS source, the .upkg archive reader/extractor, the SFX trailer, the setup command line and the
+// servers' HTTP request parser.
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "updraft/agent/AgentConfig.h"
@@ -10,6 +11,7 @@
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ComplianceRule.h"
+#include "updraft/httpserver/HttpServer.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/SignedDocument.h"
@@ -37,6 +39,30 @@ using updraft::test::writeFile;
 class TstFuzz : public QObject {
     Q_OBJECT
 private slots:
+    // A request is complete only with its whole declared body; bytes after it never change it; nothing else crashes.
+    void httpRequestParserRefusesOrParsesWhole()
+    {
+        using P = http::RequestParser;
+        QRandomGenerator rng(0x477D);
+        const QByteArray seed = "POST /v1/report?product=a%20b HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\n"
+                                "Content-Length: 11\r\n\r\n{\"ok\":true}";
+        http::Request r;
+        QCOMPARE(P::parse(seed.toStdString(), 1024, &r), P::State::Complete);
+        int complete = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string m = mutate(rng, seed).toStdString();
+            http::Request a, b;
+            if (P::parse(m, 1024, &a) != P::State::Complete) continue;
+            ++complete;
+            QCOMPARE(a.body.size(), std::size_t(std::stoull(a.header("content-length").empty() ? "0" : a.header("content-length"))));
+            QVERIFY(a.header("transfer-encoding").empty());
+            QCOMPARE(P::parse(m + "trailing bytes", 1024, &b), P::State::Complete);
+            QCOMPARE(b.body, a.body);
+            QCOMPARE(b.path, a.path);
+        }
+        QVERIFY(complete > 0);
+    }
+
     void fleetCommandsAndRulesParseOrRejectCleanly()
     {
         QRandomGenerator rng(0xF1EE7);

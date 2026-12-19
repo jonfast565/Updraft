@@ -52,6 +52,17 @@ private slots:
         t.join();
     }
 
+    // A server torn down right after start() stops its loop before the thread has entered run().
+    void stopBeforeRunStillStops()
+    {
+        EventLoop loop;
+        std::string ran;
+        loop.post([&] { ran += 'p'; });
+        loop.stop();
+        loop.run();
+        QCOMPARE(ran, std::string("p"));   // what was posted first still runs
+    }
+
     void watchesAndUnwatchesInsideItsCallback()
     {
         EventLoop loop;

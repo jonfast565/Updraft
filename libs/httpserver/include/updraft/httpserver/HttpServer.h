@@ -2,6 +2,7 @@
 #include "updraft/httpserver/Export.h"
 #include "updraft/base/Json.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -37,11 +38,34 @@ struct UPDRAFT_HTTPSERVER_EXPORT Request {
 
 using Headers = std::vector<std::pair<std::string, std::string>>;
 
-// The answer side of one request. A handler answers now or keeps the responder and answers later; once the client
-// has gone, answering does nothing. Handlers never see the connection itself.
+// The HTTP/1.1 request head and body from untrusted bytes. Everything is checked and a request is refused whole:
+// a malformed request line or header line, a repeated or non-numeric Content-Length and any Transfer-Encoding are Bad
+// (chunked bodies are not supported); a body over the limit is TooLarge.
+class UPDRAFT_HTTPSERVER_EXPORT RequestParser {
+public:
+    enum class State { Incomplete, Complete, Bad, TooLarge };
+    static State parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why = nullptr);
+
+private:
+    static bool requestLine(std::string_view line, Request *r);
+    static bool headerLine(std::string_view line, Request *r, int *contentLengths);
+    static bool token(std::string_view s);
+    static std::string_view trim(std::string_view s);
+};
+
+// The answer side of one request. A handler answers now or keeps the responder and answers later, from any thread;
+// once the client has gone, answering does nothing. Handlers never see the connection itself.
 class UPDRAFT_HTTPSERVER_EXPORT Responder {
 public:
-    struct Connection;
+    // What a transport provides for one connection.
+    class Connection {
+    public:
+        virtual ~Connection() = default;
+        virtual void write(std::string bytes) = 0;   // the whole answer; the transport closes after sending it
+        virtual void abort() = 0;
+        virtual bool open() const = 0;
+    };
+
     explicit Responder(std::shared_ptr<Connection> c);
     ~Responder();
     Responder(const Responder &) = delete;
@@ -54,12 +78,15 @@ public:
 
 private:
     std::shared_ptr<Connection> m_c;
-    bool m_answered = false;
+    std::atomic<bool> m_answered{false};
 };
 using ResponderPtr = std::shared_ptr<Responder>;
 
 // One request per connection ("Connection: close"), which is all an installer, an agent or an admin tool needs.
 // Requests larger than maxRequest bytes are answered 413 and never reach the handler.
+//
+// Plain HTTP runs on the server's own thread (an io::EventLoop): handlers are called there. HTTPS still runs on Qt's
+// QSslServer, on the thread that called start(), which then needs a Qt event loop.
 class UPDRAFT_HTTPSERVER_EXPORT HttpServer {
 public:
     struct Options {
@@ -67,6 +94,7 @@ public:
         std::uint16_t port = 0;               // 0 = any free port
         std::string tlsCert, tlsKey;          // PEM files: serve HTTPS
         std::size_t maxRequest = 64 * 1024;
+        bool qtTransport = false;             // plain HTTP on Qt too (tests compare the two transports)
     };
     // The handler answers through the responder (now or later; it may also abort it).
     using Handler = std::function<void(const ResponderPtr &, const Request &)>;

@@ -171,8 +171,7 @@ void EventLoop::dispatch(const std::vector<std::pair<Id, int>> &ready)
 
 void EventLoop::run()
 {
-    m_thread = std::this_thread::get_id();
-    m_stop = false;
+    m_thread = std::this_thread::get_id();   // m_stop is not reset: a stop() before run() still ends it
     std::vector<PollFd> fds;
     std::vector<Id> ids;
     while (!m_stop) {
