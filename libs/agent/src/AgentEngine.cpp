@@ -33,7 +33,6 @@
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/StateJournalSink.h"
 
-#include <QJsonDocument>
 #include <set>
 #include <filesystem>
 #include <QNetworkInformation>
@@ -1303,7 +1302,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         if (j.spec.automatic) m_failedTarget[j.spec.product] = j.spec.version;
     }
     const double seconds = j.clock.elapsedMs() / 1000.0;
-    queueReport(j, state, error);
+    queueReport(j, stdState, stdError);
     const std::string took = base::ProgressText::duration(seconds);
     log(ok ? "info" : "error", j.spec.product,
         ok ? j.spec.kind + " to " + j.spec.version + " succeeded in " + took
@@ -1333,27 +1332,28 @@ void AgentEngine::failJob(const std::string &phase, const std::string &error)
 // One record per finished job. Only what a fleet view needs: no user names, paths, host names or IP addresses, and
 // no error text (it can contain paths), only the phase that failed. The machine is a hash of the publisher key and the
 // machine id, so two publishers cannot match up their machines.
-void AgentEngine::queueReport(const Job &j, const QString &outcome, const QString &error)
+void AgentEngine::queueReport(const Job &j, const std::string &outcome, const std::string &error)
 {
     if (m_config.report.url.empty()) return;
-    const QString code = QString::fromStdString(ReportFacts::errorCode(error.toStdString()));
+    const std::string code = ReportFacts::errorCode(error);
     const auto rec = m_db.product(j.spec.product);
     const ProductConfig *pc = productConfig(j.spec.product);
-    QJsonObject r{{"machine", machineHash()}, {"platform", q(m_config.platform)}, {"agent", kAgentVersion.toString()},
-                  {"product", q(j.spec.product)}, {"from", q(j.from)}, {"version", q(j.spec.version)},
-                  {"channel", q(rec && !rec->channel.empty() ? rec->channel : (pc ? pc->channel : std::string()))},
-                  {"kind", q(j.spec.kind)}, {"automatic", j.spec.automatic}, {"outcome", outcome}, {"rollback", j.spec.kind == "rollback" || outcome == u"rolledback"},
-                  {"ts", q(StoredValues::timeText(base::Time::now()))}};
-    if (!code.isEmpty()) r["error_code"] = code;
+    base::Json r;
+    r.set("machine", machineHash()).set("platform", m_config.platform).set("agent", kAgentVersion.toString().toStdString())
+        .set("product", j.spec.product).set("from", j.from).set("version", j.spec.version)
+        .set("channel", rec && !rec->channel.empty() ? rec->channel : (pc ? pc->channel : std::string()))
+        .set("kind", j.spec.kind).set("automatic", j.spec.automatic).set("outcome", outcome)
+        .set("rollback", j.spec.kind == "rollback" || outcome == "rolledback").set("ts", StoredValues::timeText(base::Time::now()));
+    if (!code.empty()) r.set("error_code", code);
     queueRecord(r);
 }
 
 // A snapshot of this machine, not an event: per product what is installed and what is downloaded and waiting (and until
 // when). It is only sent when it differs from the last one, or after a day. Same privacy rules as job reports; the host
 // groups are the admin's own labels for rings and are what lets a fleet view roll machines up.
-QString AgentEngine::machineHash() const
+std::string AgentEngine::machineHash() const
 {
-    return QString::fromStdString(ReportFacts::machineHash(m_config.publicKey, m_config.machineId));
+    return ReportFacts::machineHash(m_config.publicKey, m_config.machineId);
 }
 
 void AgentEngine::maybeQueueTelemetry()
@@ -1366,10 +1366,10 @@ void AgentEngine::maybeQueueTelemetry()
     TelemetryCollector::Inputs in;
     in.uptimeSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - m_startedAt).count();
     in.queuedReports = m_db.pendingReportCount();
-    in.machineHash = machineHash().toStdString();
+    in.machineHash = machineHash();
     in.agentVersion = kAgentVersion.toString().toStdString();
-    QJsonObject r = QtJson::toQt(TelemetryCollector::collect(m_config, in)).toObject();
-    r["ts"] = q(StoredValues::timeText(now));
+    base::Json r = TelemetryCollector::collect(m_config, in);
+    r.set("ts", StoredValues::timeText(now));
     m_db.setSetting("telemetry.report.ts", StoredValues::timeText(now));
     queueRecord(r);
 }
@@ -1378,62 +1378,69 @@ void AgentEngine::maybeQueueState()
 {
     maybeQueueTelemetry();
     if (m_config.report.url.empty() || !m_config.report.state) return;
-    QJsonArray products;
-    for (const ProductConfig &pc : m_config.products) {
-        const QString name = q(pc.name);
-        const auto rec = m_db.product(pc.name);
-        QJsonObject o{{"product", name}, {"installed", q(rec ? rec->installedVersion : std::string())},
-                      {"channel", q(rec && !rec->channel.empty() ? rec->channel : pc.channel)}, {"install_mode", q(installModeFor(pc.name))}};
-        if (m_db.setting("delivery." + pc.name) == "vendor") o["delivery"] = QStringLiteral("vendor");   // installed by the vendor's own installer
-        if (const PendingRelease p = pending(pc.name); !p.empty()) {
-            o["ready"] = q(p.version());
-            o["ready_reason"] = p.member("reason").isString() ? q(p.reason()) : QStringLiteral("approval");
-            if (p.has("installAt")) o["install_at"] = QtJson::toQt(p.member("installAt"));
-        }
-        products.append(o);
+    base::Json products = base::Json::Array{};
+    for (const ProductConfig &pc : m_config.products) products.push(stateOf(pc));
+    base::Json r;
+    r.set("type", "state").set("machine", machineHash()).set("platform", m_config.platform)
+        .set("agent", kAgentVersion.toString().toStdString()).set("products", std::move(products));
+    if (!m_config.hostGroups.empty()) {
+        base::Json groups = base::Json::Array{};
+        for (const std::string &g : m_config.hostGroups) groups.push(g);
+        r.set("host_groups", std::move(groups));
     }
-    QJsonArray groups;
-    for (const std::string &g : m_config.hostGroups) groups.append(q(g));
-    QJsonObject r{{"type", "state"}, {"machine", machineHash()}, {"platform", q(m_config.platform)}, {"agent", kAgentVersion.toString()}, {"products", products}};
-    if (!groups.isEmpty()) r["host_groups"] = groups;
-    const QByteArray sig = QByteArray::fromStdString(base::Crypto::sha256Hex(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString()));
+    const std::string sig = base::Crypto::sha256Hex(r.dump());
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("state.report.ts"));
-    if (sig.toStdString() == m_db.setting("state.report.sig") && last && now - *last < std::chrono::hours(24)) return;
-    r["ts"] = q(StoredValues::timeText(now));
-    m_db.setSetting("state.report.sig", sig.toStdString());
+    if (sig == m_db.setting("state.report.sig") && last && now - *last < std::chrono::hours(24)) return;
+    r.set("ts", StoredValues::timeText(now));
+    m_db.setSetting("state.report.sig", sig);
     m_db.setSetting("state.report.ts", StoredValues::timeText(now));
     queueRecord(r);
 }
 
-void AgentEngine::queueCommandResult(const QString &commandId, const QString &outcome, const QString &code)
+// One product in the state report: what is installed, and what is downloaded and waiting (and until when).
+base::Json AgentEngine::stateOf(const ProductConfig &pc) const
 {
-    QJsonObject r{{"type", "command_result"}, {"machine", machineHash()}, {"command", commandId}, {"outcome", outcome}, {"code", code}};
-    m_outbox->queue(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString());
+    const auto rec = m_db.product(pc.name);
+    base::Json o;
+    o.set("product", pc.name).set("installed", rec ? rec->installedVersion : std::string())
+        .set("channel", rec && !rec->channel.empty() ? rec->channel : pc.channel).set("install_mode", installModeFor(pc.name));
+    if (m_db.setting("delivery." + pc.name) == "vendor") o.set("delivery", "vendor");   // installed by the vendor's own installer
+    if (const PendingRelease p = pending(pc.name); !p.empty()) {
+        o.set("ready", p.version()).set("ready_reason", p.member("reason").isString() ? p.reason() : std::string("approval"));
+        if (p.has("installAt")) o.set("install_at", p.member("installAt"));
+    }
+    return o;
 }
 
-void AgentEngine::handleCommands(const QJsonArray &envelopes)
+void AgentEngine::queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code)
+{
+    base::Json r;
+    r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", outcome).set("code", code);
+    m_outbox->queue(r.dump());
+}
+
+void AgentEngine::handleCommands(const base::Json &envelopes)
 {
     const auto last = StoredValues::serial(m_db.setting("command.serial"));
-    if (!last && !envelopes.isEmpty()) {
+    if (!last && envelopes.size() > 0) {
         log("error", {}, "ignored " + std::to_string(envelopes.size()) + " command(s): the last command serial in the state database is unreadable");
         return;
     }
-    for (const QJsonValue &e : envelopes) {
-        const QByteArray bytes = QJsonDocument(e.toObject()).toJson(QJsonDocument::Compact);
-        const fleet::CommandContext ctx{machineHash().toStdString(), m_config.hostGroups, base::Time::now(),
+    for (std::size_t i = 0; i < envelopes.size(); ++i) {
+        const std::string bytes = envelopes[i].dump();
+        const fleet::CommandContext ctx{machineHash(), m_config.hostGroups, base::Time::now(),
                                         StoredValues::serial(m_db.setting("command.serial")).value_or(0)};
-        const auto v = fleet::CommandVerifier::verify(QtBytes::view(bytes), m_config.publicKey, ctx);
+        const auto v = fleet::CommandVerifier::verify(bytes, m_config.publicKey, ctx);
         if (v.notForThisMachine) continue;
         if (!v.command) { log("warn", {}, "ignored a command: " + v.error); continue; }
         // The serial is recorded before the command runs, so a crash in the middle can never replay it.
         m_db.setSetting("command.serial", std::to_string(v.command->serial));
         EngineCommands target(*this);
         const auto result = CommandExecutor(target).run(*v.command);
-        const QString id = QString::fromStdString(v.command->id);
         log("info", v.command->product,
             "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + "): " + result.outcome);
-        queueCommandResult(id, q(result.outcome), q(result.code));
+        queueCommandResult(v.command->id, result.outcome, result.code);
         m_scheduler->post([this] { flushReports(); });
     }
 }
@@ -1444,7 +1451,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
     ReportOutbox::Hooks hooks;
     hooks.commandFields = [this] {
         base::Json::Object o;
-        o["machine"] = machineHash().toStdString();
+        o["machine"] = machineHash();
         base::Json groups = base::Json::Array{};
         for (const std::string &g : m_config.hostGroups) groups.push(g);
         o["host_groups"] = std::move(groups);
@@ -1453,7 +1460,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
         return o;
     };
     hooks.onCommands = [this](const base::Json &commands) {
-        if (commands.isArray()) handleCommands(QJsonDocument::fromJson(QByteArray::fromStdString(commands.dump())).array());
+        if (commands.isArray()) handleCommands(commands);
     };
     hooks.warn = [this](const std::string &m) { log("warn", {}, m); };
     ReportOutbox::Settings s{m_config.report.url, m_config.report.token,
@@ -1463,9 +1470,9 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
                                           std::move(s), std::move(hooks));
 }
 
-void AgentEngine::queueRecord(const QJsonObject &r)
+void AgentEngine::queueRecord(const base::Json &r)
 {
-    m_outbox->queue(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString());
+    m_outbox->queue(r.dump());
     m_scheduler->post([this] { flushReports(); });
 }
 
@@ -1504,7 +1511,7 @@ void AgentEngine::holdReady(Job &j, const std::string &reason, const std::option
     base::Json ev = p.json();
     ev.set("product", j.spec.product);
     if (approval) {
-        queueReport(j, QStringLiteral("awaiting-approval"), {});
+        queueReport(j, "awaiting-approval", {});
         ev.set("notify", p.text("mode") == "ask");
         emitEvent("approvalNeeded", ev);
     } else if (!ahead) {

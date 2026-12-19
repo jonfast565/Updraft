@@ -16,9 +16,7 @@
 #include "updraft/transfer/DownloadManager.h"
 #include "updraft/uds/Interpreter.h"
 
-#include <QJsonArray>
 #include <QNetworkAccessManager>
-#include <QJsonObject>
 #include "updraft/core/QtJson.h"
 #include <QObject>
 #include "updraft/io/Timer.h"
@@ -197,17 +195,18 @@ private:
     bool downloadsBlocked() const;                  // paused, or on a metered connection
     void updatePendingGate(const std::string &product, PendingRelease p, const Gate &g);
     void armDueTimer();
-    void queueReport(const Job &j, const QString &outcome, const QString &error);
+    void queueReport(const Job &j, const std::string &outcome, const std::string &error);
     void flushReports();
-    void queueRecord(const QJsonObject &r);   // into the outbox, then a flush on the next turn of the loop
+    void queueRecord(const base::Json &r);   // into the outbox, then a flush on the next turn of the loop
     std::unique_ptr<ReportOutbox> makeOutbox(QNetworkAccessManager *nam);
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
     void maybeQueueTelemetry();   // report.telemetry: scalar facts for the console, at most once per check interval
-    QString machineHash() const;
+    std::string machineHash() const;
+    base::Json stateOf(const ProductConfig &pc) const;
     // report.commands: envelopes from the server's reply; each is verified (publisher key, expiry, serial, target) before it runs
-    void handleCommands(const QJsonArray &envelopes);
-    void queueCommandResult(const QString &commandId, const QString &outcome, const QString &code);
+    void handleCommands(const base::Json &envelopes);
+    void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code);
     base::TimePoint m_startedAt = base::Time::now();
     void requestRestart(const std::string &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
