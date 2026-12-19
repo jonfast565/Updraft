@@ -9,7 +9,7 @@
 #include "updraft/agent/PolicyTarget.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
-#include "updraft/core/Version.h"
+#include "updraft/base/Version.h"
 #include "updraft/model/Policy.h"
 #include "updraft/state/StateDb.h"
 #include "updraft/swap/Swap.h"
@@ -127,9 +127,9 @@ private:
     void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, std::set<std::string> &wanted);
     void releaseUnwanted(const std::string &product, const std::set<std::string> &wanted);
     bool enqueue(const Spec &spec, std::string *err);
-    std::string refusedByPolicy(const std::string &product, const Version &v) const;
+    std::string refusedByPolicy(const std::string &product, const base::Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
-    std::string undoRefusal(const std::string &product, const std::string &from, const Version &to) const;
+    std::string undoRefusal(const std::string &product, const std::string &from, const base::Version &to) const;
     void pump();
 
     // job phases
@@ -154,7 +154,7 @@ private:
         AgentConfig cfg;
         std::atomic<bool> *cancel;
     };
-    static std::string installMode(const std::string &from, const Version &target);   // install, upgrade, downgrade or repair
+    static std::string installMode(const std::string &from, const base::Version &target);   // install, upgrade, downgrade or repair
     uds::RunResult runInstall(const InstallWork &w);
     void postToJob(int id, std::function<void(Job &)> f);
     void phaseExternal(Job &j);
