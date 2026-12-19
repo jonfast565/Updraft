@@ -1,0 +1,49 @@
+#pragma once
+#include "updraft/uds_runtime/Export.h"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft::uds {
+
+// Filesystem steps shared by ops and undo actions. Paths are UTF-8; `mode` is a POSIX permission set (0755).
+// Nothing throws: failures return false with a reason in *err.
+class UPDRAFT_UDS_RUNTIME_EXPORT Files {
+public:
+    static int modeOf(const std::string &path);                                   // of what a link points to; -1 if missing
+    static bool setMode(const std::string &path, int mode);
+    static bool isInside(const std::string &child, const std::string &root);      // canonical-prefix check
+    static bool existsAny(const std::string &path);                               // file, dir or (dangling) symlink
+    static std::vector<std::string> missingDirs(const std::string &dir);         // non-existing ancestors, top-down, including `dir`
+    static bool ensureParent(const std::string &path, std::string *err);
+
+    static bool moveTree(const std::string &from, const std::string &to, std::string *err);   // rename, else copy + remove
+    static bool copyTree(const std::string &from, const std::string &to, std::string *err);   // keeps permissions
+    static bool removeTree(const std::string &path, std::string *err);
+    // Flush a file (and its directory entry) to stable storage. Journal backups use this so a power cut between "backup
+    // written" and "original overwritten" cannot leave the only copy of the old bytes in the page cache.
+    static bool syncFile(const std::string &path, std::string *err);
+    static bool copyFileDurable(const std::string &from, const std::string &to, std::string *err);   // copyFile + syncFile
+    static bool copyFile(const std::string &from, const std::string &to, std::string *err);   // overwrites, keeps permissions
+    static bool removeFileOrLink(const std::string &path);                                     // regular file or symlink only
+
+    // Streams src into dest through an atomic replace while hashing; commits only if the digest matches
+    // `expectedSha256` (lower-case hex, when non-empty). `mode` < 0: the source's permissions plus owner write.
+    // `onChunk` is told the size of every chunk written (1 MiB at most), for progress.
+    static bool installFile(const std::string &src, const std::string &dest, const std::string &expectedSha256, int mode,
+                            std::string *err, const std::function<void(std::int64_t)> &onChunk = {});
+    // Ask the OS to delete `path` at the next restart (Windows MoveFileEx; elsewhere false: nothing to schedule).
+    static bool deleteAtReboot(const std::string &path);
+
+    static std::string readLink(const std::string &path);                         // raw link text ("" if not a link)
+    static bool makeSymlink(const std::string &target, const std::string &linkPath, std::string *err);
+    // Atomic replace; a symlink at `path` is written through to its target. keepMode >= 0 is applied afterwards,
+    // else an existing file keeps its permissions and a new one gets 0666 less the umask.
+    static bool writeFile(const std::string &path, std::string_view data, int keepMode, std::string *err);
+    static bool readFileLimited(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err);
+};
+
+} // namespace updraft::uds

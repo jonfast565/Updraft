@@ -66,6 +66,9 @@ updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runti
 target_compile_definitions(tst_uds_run PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 updraft_add_test(tst_uds_platform SOURCES uds/tst_uds_platform.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)
 updraft_add_test(tst_uds_extend SOURCES uds/tst_uds_extend.cpp LIBS Updraft::uds_runtime Qt6::Core)
+if(UNIX)
+  updraft_add_test(tst_uds_files SOURCES uds/tst_uds_files.cpp LIBS Updraft::uds_runtime Updraft::core Qt6::Core)
+endif()
 updraft_add_test(tst_package SOURCES tst_package.cpp LIBS Updraft::package Updraft::core)
 
 # The setup library once more, built with a throwaway test publisher key, as UPDRAFT_SETUP_PUBLIC_KEY would build it.
