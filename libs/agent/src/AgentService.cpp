@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentService.h"
+#include "updraft/core/QtJson.h"
 
 #include <QSet>
 
@@ -34,10 +35,11 @@ bool AgentService::start(QString *err)
 Reply AgentService::handle(const QString &method, const QJsonObject &p)
 {
     QString err;
-    if (method == u"status") return Reply::ok(m_engine.status());
-    if (method == u"listProducts") return Reply::ok({{"products", m_engine.products()}});
-    if (method == u"history") return Reply::ok({{"events", m_engine.history(std::clamp(p.value("limit").toInt(100), 1, 1000))}});
-    if (method == u"jobs") return Reply::ok({{"jobs", m_engine.jobs(std::clamp(p.value("limit").toInt(50), 1, 1000))}});
+    const auto qt = [](const base::Json &j) { return QtJson::toQt(j); };
+    if (method == u"status") return Reply::ok(qt(m_engine.status()).toObject());
+    if (method == u"listProducts") return Reply::ok({{"products", qt(m_engine.products())}});
+    if (method == u"history") return Reply::ok({{"events", qt(m_engine.history(std::clamp(p.value("limit").toInt(100), 1, 1000)))}});
+    if (method == u"jobs") return Reply::ok({{"jobs", qt(m_engine.jobs(std::clamp(p.value("limit").toInt(50), 1, 1000)))}});
     if (method == u"checkNow") { m_engine.checkNow(); return Reply::ok(); }
     if (method == u"pause") { m_engine.setPaused(true); return Reply::ok(); }
     if (method == u"resume") { m_engine.setPaused(false); m_engine.checkNow(); return Reply::ok(); }

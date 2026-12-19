@@ -529,7 +529,7 @@ private slots:
             f.setPolicy(1, "1.0.0");
             QVERIFY(runUntilIdle(a));
             QTRY_COMPARE_WITH_TIMEOUT(FleetServerTest::count(s), 1, 10000);
-            QCOMPARE(a.status().value("reportsQueued").toInt(), 0);
+            QCOMPARE(updraft::QtJson::toQt(a.status()).toObject().value("reportsQueued").toInt(), 0);
         }
         cfg.products[0].healthCheck = {CMAKE_COMMAND_PATH, "-E", "false"};
         AgentEngine b(cfg);
@@ -658,7 +658,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(e.db().pendingReportCount(), 2, 5000);
         QTest::qWait(200);
-        QCOMPARE(e.status().value("reportsQueued").toInt(), 2);
+        QCOMPARE(updraft::QtJson::toQt(e.status()).toObject().value("reportsQueued").toInt(), 2);
 
         FleetServer s(serverOptions(port));
         QVERIFY2(FleetServerTest::start(s, &err), qPrintable(err));
@@ -840,7 +840,7 @@ private slots:
         QCOMPARE(post(signQ(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
         QVERIFY(runUntilIdle(e));
         QCOMPARE(e.db().settingNumber("command.serial"), qint64(10));   // serial 5 never ran
-        for (const QJsonValue &h : e.history(50)) QVERIFY(h.toObject().value("version").toString() != "3.0.0");
+        for (const QJsonValue &h : updraft::QtJson::toQt(e.history(50)).toArray()) QVERIFY(h.toObject().value("version").toString() != "3.0.0");
         // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
     }
@@ -871,7 +871,7 @@ private slots:
         e.checkNow();
         QVERIFY(runUntilIdle(e));
         QTRY_VERIFY_WITH_TIMEOUT([&] {
-            for (const QJsonValue &h : e.history(50)) if (h.toObject().value("message").toString().contains("command serial")) return true;
+            for (const QJsonValue &h : updraft::QtJson::toQt(e.history(50)).toArray()) if (h.toObject().value("message").toString().contains("command serial")) return true;
             return false;
         }(), 15000);
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
@@ -912,7 +912,7 @@ private slots:
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         QCOMPARE(e.db().pendingReportCount(), 0);
-        QVERIFY(!e.status().contains("reportsQueued"));
+        QVERIFY(!updraft::QtJson::toQt(e.status()).toObject().contains("reportsQueued"));
     }
 
     void fleetStatusAndRolloutWarning()

@@ -1,5 +1,6 @@
 // The agent against a static host (an HTTPS folder or bucket) and a file: mirror instead of GitHub: the same signed
 // policy and manifests, the same verification, a different place for the bytes.
+#include "updraft/core/QtJson.h"
 #include "AgentFixture.h"
 #include "updraft/core/Result.h"
 
@@ -167,13 +168,13 @@ private slots:
         f.setPolicy(3, "1.0.0", {}, {"2.0.0"});
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
-        QVERIFY(e.status().value("lastCheckError").toString().isEmpty());
+        QVERIFY(updraft::QtJson::toQt(e.status()).toObject().value("lastCheckError").toString().isEmpty());
 
         // a server hiccup fails one check; the next one works
         host.failNext = 1;
         f.setPolicy(4, "2.0.0");
         QVERIFY(runUntilIdle(e));
-        QVERIFY2(e.status().value("lastCheckError").toString().contains("503"), qPrintable(e.status().value("lastCheckError").toString()));
+        QVERIFY2(updraft::QtJson::toQt(e.status()).toObject().value("lastCheckError").toString().contains("503"), qPrintable(updraft::QtJson::toQt(e.status()).toObject().value("lastCheckError").toString()));
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("2.0.0"));
     }
@@ -246,7 +247,7 @@ private slots:
         for (const auto &r : host.requests) QCOMPARE(r.headers.value("authorization"), QByteArray("Bearer s3cret"));
         QVERIFY(!cdn.requestsMatching(".upkg").isEmpty());
         for (const auto &r : cdn.requests) QVERIFY2(!r.headers.contains("authorization"), r.target.constData());
-        QVERIFY(!QJsonDocument(e.status()).toJson().contains("s3cret"));
+        QVERIFY(!QJsonDocument(updraft::QtJson::toQt(e.status()).toObject()).toJson().contains("s3cret"));
     }
 
     // What the publisher writes is what the agent reads: updraftctl release create --to dir: + policy promote --file,

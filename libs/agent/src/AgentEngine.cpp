@@ -404,7 +404,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
     log(QStringLiteral("info"), j.spec.product, QStringLiteral("handing %1 -> %2 to updraft-swap; restarting").arg(j.from, j.spec.version));
     const QString product = q(j.spec.product);
     m_job.reset();
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     requestRestart(product);
     if (!busy()) emit idle();
 }
@@ -420,7 +420,7 @@ void AgentEngine::selfUpdateBadVersion(const std::string &product, const std::st
 
 void AgentEngine::selfUpdateSettled()
 {
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     if (m_started) pump();
 }
 
@@ -472,7 +472,7 @@ void AgentEngine::recoverInterrupted()
 void AgentEngine::setPaused(bool p)
 {
     m_paused = p;
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
 }
 
 // ---------------------------------------------------------------- policy
@@ -492,7 +492,7 @@ void AgentEngine::finishCheck()
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
     m_lastCheck = base::Time::now();
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     pump();
     if (!busy()) emit idle();
 }
@@ -627,7 +627,7 @@ void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, co
         ev["notify"] = installModeFor(product) == u"ask";
         emit event(QStringLiteral("approvalNeeded"), ev);
     }
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
 }
 
 void AgentEngine::armDueTimer()
@@ -778,7 +778,7 @@ void AgentEngine::releaseUnwanted(const QString &product, const std::set<std::st
     if (r.state == u"awaiting-approval" || r.state == u"ready") r.state = QStringLiteral("idle");
     qtState().upsertProduct(r);
     pruneCache(product);
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
 }
 
 // ---------------------------------------------------------------- queue
@@ -890,7 +890,7 @@ void AgentEngine::pump()
     r.name = q(m_job->spec.product);
     r.state = QStringLiteral("updating");
     qtState().upsertProduct(r);
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     phaseResolve(*m_job);
 }
 
@@ -1362,7 +1362,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
     m_job.reset();
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
     // or the health check's decision, and failures never loop.
@@ -1566,7 +1566,7 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
     m_job.reset();
     armDueTimer();
     maybeQueueState();
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     pump();
     if (!busy()) emit idle();
 }
@@ -1686,7 +1686,7 @@ bool AgentEngine::approveForWindow(const QString &product, const QString &v, Pen
     setPending(product, p);
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing in the next maintenance window").arg(v));
     reevaluate();
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     return true;
 }
 
@@ -1700,7 +1700,7 @@ bool AgentEngine::approveAt(const QString &product, const QString &v, PendingRel
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing at %2%3").arg(v, q(StoredValues::localMinuteText(at)),
         floor > at ? QStringLiteral(" (not before %1, the publisher's date)").arg(q(StoredValues::localMinuteText(floor))) : QString()));
     reevaluate();
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     return true;
 }
 
@@ -1720,7 +1720,7 @@ bool AgentEngine::skip(const QString &product, const QString &version, QString *
     }
     log(QStringLiteral("info"), product, QStringLiteral("version %1 skipped; a newer version will be offered again").arg(v));
     pruneCache(product);
-    emit event(QStringLiteral("stateChanged"), status());
+    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
     return true;
 }
 
@@ -1734,73 +1734,85 @@ void AgentEngine::pruneCache(const QString &product)
 
 // ---------------------------------------------------------------- introspection
 
-QJsonArray AgentEngine::products() const
+base::Json AgentEngine::products() const
 {
-    QJsonArray a;
-    for (const ProductConfig &pc : m_config.products) {
-        const QString name = q(pc.name);
-        const auto rec = qtState().product(name);
-        QJsonObject o{{"name", name}, {"channel", rec && !rec->channel.isEmpty() ? rec->channel : q(pc.channel)},
-                      {"installed", rec ? rec->installedVersion : QString()}, {"previous", rec ? rec->previousVersion : QString()},
-                      {"state", rec ? rec->state : QStringLiteral("idle")}};
-        if (const auto it = m_lastResolution.find(pc.name); it != m_lastResolution.end()) {
-            const Resolution &r = it->second;
-            static const char *names[] = {"none", "install", "upgrade", "downgrade", "blocked"};
-            // The resolution is from the last check; what is installed may have changed since (a job has just
-            // installed the target). Compare the target with what is installed now, so the list never says
-            // "update available" for the version that is already there.
-            Resolution::Action action = r.action;
-            const auto installed = rec && !rec->installedVersion.isEmpty() ? Version::parse(rec->installedVersion) : std::nullopt;
-            if (r.target && action != Resolution::Action::Blocked)
-                action = !installed ? Resolution::Action::Install
-                       : *installed == *r.target ? Resolution::Action::None
-                       : *installed < *r.target ? Resolution::Action::Upgrade : Resolution::Action::Downgrade;
-            o["action"] = QString::fromLatin1(names[int(action)]);
-            if (r.target) o["target"] = q(r.target->toString());
-            o["reason"] = q(r.reason);
-        }
-        o["installMode"] = installModeFor(name);
-        if (const PendingRelease p = pending(name); !p.empty()) o["pending"] = QtJson::toQt(p.json());
-        if (const QString s = qtState().setting(QStringLiteral("skip.") + name).toString(); !s.isEmpty()) o["skipped"] = s;
-        a.append(o);
+    base::Json a = base::Json::Array{};
+    for (const ProductConfig &pc : m_config.products) a.push(productJson(pc));
+    return a;
+}
+
+base::Json AgentEngine::productJson(const ProductConfig &pc) const
+{
+    const auto rec = m_db.product(pc.name);
+    base::Json o;
+    o.set("name", pc.name).set("channel", rec && !rec->channel.empty() ? rec->channel : pc.channel)
+        .set("installed", rec ? rec->installedVersion : std::string()).set("previous", rec ? rec->previousVersion : std::string())
+        .set("state", rec ? rec->state : std::string("idle"));
+    if (const auto it = m_lastResolution.find(pc.name); it != m_lastResolution.end()) {
+        const Resolution &r = it->second;
+        static const char *names[] = {"none", "install", "upgrade", "downgrade", "blocked"};
+        // The resolution is from the last check; what is installed may have changed since (a job has just
+        // installed the target). Compare the target with what is installed now, so the list never says
+        // "update available" for the version that is already there.
+        Resolution::Action action = r.action;
+        const auto installed = rec && !rec->installedVersion.empty() ? Version::parse(q(rec->installedVersion)) : std::nullopt;
+        if (r.target && action != Resolution::Action::Blocked)
+            action = !installed ? Resolution::Action::Install
+                   : *installed == *r.target ? Resolution::Action::None
+                   : *installed < *r.target ? Resolution::Action::Upgrade : Resolution::Action::Downgrade;
+        o.set("action", names[int(action)]);
+        if (r.target) o.set("target", r.target->toString());
+        o.set("reason", r.reason);
+    }
+    o.set("installMode", installModeFor(pc.name).toStdString());
+    if (const PendingRelease p = pending(pc.name); !p.empty()) o.set("pending", p.json());
+    if (const std::string s = m_db.setting("skip." + pc.name); !s.empty()) o.set("skipped", s);
+    return o;
+}
+
+base::Json AgentEngine::status() const
+{
+    base::Json o;
+    o.set("paused", m_paused).set("checking", m_checking).set("queued", int(m_queue.size()))
+        .set("state", m_job ? "working" : (m_checking ? "checking" : "idle"))
+        .set("machineId", m_config.machineId).set("platform", m_config.platform);
+    if (const auto serial = m_db.currentPolicySerial()) o.set("policySerial", double(*serial));
+    if (m_lastCheck) o.set("lastCheck", StoredValues::timeText(*m_lastCheck));
+    if (!m_lastCheckError.isEmpty()) o.set("lastCheckError", m_lastCheckError.toStdString());
+    if (const QString d = deferralReason(); !d.isEmpty()) o.set("deferred", d.toStdString());
+    o.set("maintenanceWindow", m_config.maintenanceWindow.enabled);
+    o.set("source", m_source->describe());   // never the credentials
+    if (!m_config.report.url.empty()) o.set("reportsQueued", double(m_db.pendingReportCount()));
+    if (m_job) {
+        base::Json job;
+        job.set("id", m_job->id).set("product", m_job->spec.product).set("kind", m_job->spec.kind)
+            .set("version", m_job->spec.version).set("phase", m_job->phase);
+        o.set("job", std::move(job));
+    }
+    return o;
+}
+
+base::Json AgentEngine::history(int limit) const
+{
+    base::Json a = base::Json::Array{};
+    for (const EventRecord &e : m_db.recentEvents(limit)) {
+        base::Json o;
+        o.set("ts", e.ts ? base::Time::toIso(*e.ts) : std::string()).set("level", e.level).set("product", e.product).set("message", e.message);
+        a.push(std::move(o));
     }
     return a;
 }
 
-QJsonObject AgentEngine::status() const
+base::Json AgentEngine::jobs(int limit) const
 {
-    QJsonObject o{{"paused", m_paused}, {"checking", m_checking}, {"queued", int(m_queue.size())},
-                  {"state", m_job ? QStringLiteral("working") : (m_checking ? QStringLiteral("checking") : QStringLiteral("idle"))},
-                  {"machineId", q(m_config.machineId)}, {"platform", q(m_config.platform)}};
-    if (const auto serial = m_db.currentPolicySerial()) o["policySerial"] = double(*serial);
-    if (m_lastCheck) o["lastCheck"] = q(StoredValues::timeText(*m_lastCheck));
-    if (!m_lastCheckError.isEmpty()) o["lastCheckError"] = m_lastCheckError;
-    if (const QString d = deferralReason(); !d.isEmpty()) o["deferred"] = d;
-    o["maintenanceWindow"] = m_config.maintenanceWindow.enabled;
-    o["source"] = q(m_source->describe());   // never the credentials
-    if (!m_config.report.url.empty()) o["reportsQueued"] = m_db.pendingReportCount();
-    if (m_job) o["job"] = QJsonObject{{"id", m_job->id}, {"product", q(m_job->spec.product)}, {"kind", q(m_job->spec.kind)}, {"version", q(m_job->spec.version)}, {"phase", q(m_job->phase)}};
-    return o;
-}
-
-QJsonArray AgentEngine::history(int limit) const
-{
-    QJsonArray a;
-    for (const EventRecord &e : m_db.recentEvents(limit))
-        a.append(QJsonObject{{"ts", e.ts ? QtText::fromStd(base::Time::toIso(*e.ts)) : QString()}, {"level", QtText::fromStd(e.level)},
-                              {"product", QtText::fromStd(e.product)}, {"message", QtText::fromStd(e.message)}});
-    return a;
-}
-
-QJsonArray AgentEngine::jobs(int limit) const
-{
-    QJsonArray a;
-    for (const QtJob &j : qtState().recentJobs(limit)) {
-        QJsonObject o{{"job", j.id}, {"product", j.product}, {"kind", j.kind}, {"from", j.fromVer}, {"version", j.toVer},
-                      {"state", j.state}, {"phase", j.phase}, {"progress", j.progress}, {"error", j.error},
-                      {"started", j.started.toString(Qt::ISODateWithMs)}, {"seconds", j.seconds}};
-        if (j.finished.isValid()) o["finished"] = j.finished.toString(Qt::ISODateWithMs);
-        a.append(o);
+    base::Json a = base::Json::Array{};
+    for (const JobRecord &j : m_db.recentJobs(limit)) {
+        base::Json o;
+        o.set("job", j.id).set("product", j.product).set("kind", j.kind).set("from", j.fromVer).set("version", j.toVer)
+            .set("state", j.state).set("phase", j.phase).set("progress", j.progress).set("error", j.error)
+            .set("started", j.started ? base::Time::toIso(*j.started, true) : std::string()).set("seconds", j.seconds());
+        if (j.finished) o.set("finished", base::Time::toIso(*j.finished, true));
+        a.push(std::move(o));
     }
     return a;
 }

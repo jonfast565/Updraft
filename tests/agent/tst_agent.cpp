@@ -164,7 +164,7 @@ private slots:
         f.setPolicy(2, "2.0.0");   // a validly signed but older policy (replay)
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QStringLiteral("1.0.0"));
-        QVERIFY2(e.status().value("lastCheckError").toString().contains("older"), qPrintable(e.status().value("lastCheckError").toString()));
+        QVERIFY2(updraft::QtJson::toQt(e.status()).toObject().value("lastCheckError").toString().contains("older"), qPrintable(updraft::QtJson::toQt(e.status()).toObject().value("lastCheckError").toString()));
     }
 
     void rejectsPoliciesSignedByAnotherKey()
@@ -180,7 +180,7 @@ private slots:
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
         QVERIFY(f.installed(e.db()).isEmpty());
-        QVERIFY(e.status().value("lastCheckError").toString().contains("rejected"));
+        QVERIFY(updraft::QtJson::toQt(e.status()).toObject().value("lastCheckError").toString().contains("rejected"));
         QVERIFY(!QFileInfo::exists(f.instDir()));
     }
 
@@ -209,8 +209,8 @@ private slots:
         QVERIFY(e2.start(&err));
         QVERIFY(runUntilIdle(e2));
         QVERIFY(g.installed(e2.db()).isEmpty());
-        QVERIFY(e2.history(20).at(0).toObject().value("message").toString().contains("signature") ||
-                e2.history(20).at(1).toObject().value("message").toString().contains("signature"));
+        QVERIFY(updraft::QtJson::toQt(e2.history(20)).toArray().at(0).toObject().value("message").toString().contains("signature") ||
+                updraft::QtJson::toQt(e2.history(20)).toArray().at(1).toObject().value("message").toString().contains("signature"));
     }
 
     void failingHealthCheckRollsBackAutomatically()
@@ -238,7 +238,7 @@ private slots:
         QCOMPARE(f.installed(b.db()), QStringLiteral("1.0.0"));
         QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
         bool sawHealth = false;
-        for (const auto &v : b.history(50)) sawHealth |= v.toObject().value("message").toString().contains("health check");
+        for (const auto &v : updraft::QtJson::toQt(b.history(50)).toArray()) sawHealth |= v.toObject().value("message").toString().contains("health check");
         QVERIFY(sawHealth);
     }
 
@@ -263,7 +263,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!b.busy(), 30000);
         QCOMPARE(f.installed(b.db()), QStringLiteral("1.0.0"));
         bool sawReason = false;
-        for (const auto &v : b.history(50)) sawReason |= v.toObject().value("message").toString().contains("health check failed (could not start)");
+        for (const auto &v : updraft::QtJson::toQt(b.history(50)).toArray()) sawReason |= v.toObject().value("message").toString().contains("health check failed (could not start)");
         QVERIFY(sawReason);
     }
 
@@ -831,7 +831,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(e));
         QVERIFY2(f.installed(e.db()).isEmpty(), "ask mode must not install on its own");
-        QJsonObject p = e.products().at(0).toObject();
+        QJsonObject p = updraft::QtJson::toQt(e.products()).toArray().at(0).toObject();
         QCOMPARE(p.value("installMode").toString(), QString("ask"));
         QCOMPARE(p.value("state").toString(), QString("awaiting-approval"));
         QCOMPARE(p.value("pending").toObject().value("version").toString(), QString("1.0.0"));
@@ -857,15 +857,15 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         QCOMPARE(f.gh.requestsMatching(dl1).size(), before);   // installed from the verified download
-        QVERIFY(!e.products().at(0).toObject().contains("pending"));
+        QVERIFY(!updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().contains("pending"));
 
         // skip: 2.0.0 is never offered again
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(e));
-        QCOMPARE(e.products().at(0).toObject().value("pending").toObject().value("version").toString(), QString("2.0.0"));
+        QCOMPARE(updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().value("pending").toObject().value("version").toString(), QString("2.0.0"));
         QVERIFY(e.skip("acme-app", "2.0.0", &err));
         QVERIFY(runUntilIdle(e));
-        p = e.products().at(0).toObject();
+        p = updraft::QtJson::toQt(e.products()).toArray().at(0).toObject();
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         QVERIFY(!p.contains("pending"));
         QCOMPARE(p.value("skipped").toString(), QString("2.0.0"));
@@ -874,7 +874,7 @@ private slots:
         f.forceAfterHours = 24;
         f.setPolicy(3, "3.0.0");
         QVERIFY(runUntilIdle(e));
-        p = e.products().at(0).toObject();
+        p = updraft::QtJson::toQt(e.products()).toArray().at(0).toObject();
         QCOMPARE(p.value("pending").toObject().value("version").toString(), QString("3.0.0"));
         QCOMPARE(QDateTime::fromString(p.value("pending").toObject().value("forceAt").toString(), Qt::ISODate), now.addSecs(24 * 3600));
         now = now.addSecs(23 * 3600);
@@ -884,7 +884,7 @@ private slots:
         QVERIFY(runUntilIdle(e));
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
         QCOMPARE(f.installed(e.db()), QString("3.0.0"));
-        QVERIFY(!e.products().at(0).toObject().contains("pending"));
+        QVERIFY(!updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().contains("pending"));
 
         // a recall moves the machine back without asking
         f.forceAfterHours = -1;
@@ -915,12 +915,12 @@ private slots:
         bool told = true;
         for (const auto &a : events) if (a.at(0).toString() == "approvalNeeded") told = a.at(1).toJsonObject().value("notify").toBool();
         QVERIFY2(!told, "download-only tells nobody");
-        QCOMPARE(e.products().at(0).toObject().value("pending").toObject().value("version").toString(), QString("1.0.0"));
+        QCOMPARE(updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().value("pending").toObject().value("version").toString(), QString("1.0.0"));
         QVERIFY(QFileInfo::exists(f.state + "/cache/acme-app-1.0.0-" + Fixture::host() + ".upkg"));
         QVERIFY(e.approve("acme-app", {}, "window", &err));
         QVERIFY(runUntilIdle(e));   // noon: outside the window
         QVERIFY(f.installed(e.db()).isEmpty());
-        QCOMPARE(e.products().at(0).toObject().value("pending").toObject().value("when").toString(), QString("window"));
+        QCOMPARE(updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().value("pending").toObject().value("when").toString(), QString("window"));
         now = QDateTime(QDate(2026, 12, 17), QTime(2, 30));
         QVERIFY(runUntilIdle(e));
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
@@ -929,7 +929,7 @@ private slots:
 
     // ---- pre-download and scheduled installs --------------------------------------------------------------------
 
-    static QJsonObject pendingOf(AgentEngine &e) { return e.products().at(0).toObject().value("pending").toObject(); }
+    static QJsonObject pendingOf(AgentEngine &e) { return updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().value("pending").toObject(); }
     static QString cachePkg(const Fixture &f, const QString &v) { return f.state + "/cache/acme-app-" + v + "-" + Fixture::host() + ".upkg"; }
 
     void autoModeDownloadsOutsideTheWindowAndInstallsInIt()
@@ -1243,8 +1243,8 @@ private slots:
 
         QVERIFY(runUntilIdle(e));   // noon: outside the window
         QVERIFY2(f.installed(e.db()).isEmpty(), "automatic install must wait for the window");
-        QCOMPARE(e.status().value("deferred").toString(), QStringLiteral("outside the maintenance window"));
-        QVERIFY(!e.products().at(0).toObject().value("target").toString().isEmpty());   // the GUI still sees what is pending
+        QCOMPARE(updraft::QtJson::toQt(e.status()).toObject().value("deferred").toString(), QStringLiteral("outside the maintenance window"));
+        QVERIFY(!updraft::QtJson::toQt(e.products()).toArray().at(0).toObject().value("target").toString().isEmpty());   // the GUI still sees what is pending
 
         // a manual request is never deferred
         QVERIFY(e.install("acme-app", "1.0.0", &err));
@@ -1257,7 +1257,7 @@ private slots:
         metered = true;
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QStringLiteral("1.0.0"));
-        QCOMPARE(e.status().value("deferred").toString(), QStringLiteral("metered connection"));
+        QCOMPARE(updraft::QtJson::toQt(e.status()).toObject().value("deferred").toString(), QStringLiteral("metered connection"));
 
         metered = false;
         QVERIFY(runUntilIdle(e));

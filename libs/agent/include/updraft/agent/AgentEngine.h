@@ -83,10 +83,10 @@ public:
     QString deferralReason() const;
     bool busy() const { return m_job != nullptr || !m_queue.empty() || m_checking; }
 
-    QJsonObject status() const;
-    QJsonArray products() const;
-    QJsonArray history(int limit) const;
-    QJsonArray jobs(int limit) const;      // recent installs/updates/rollbacks with timing, newest first
+    base::Json status() const;
+    base::Json products() const;            // an array
+    base::Json history(int limit) const;    // an array, newest first
+    base::Json jobs(int limit) const;      // recent installs/updates/rollbacks with timing, newest first
     const AgentConfig &config() const { return m_config; }
     StateDb &db() { return m_db; }
 
@@ -161,6 +161,7 @@ private:
     void postToJob(int id, std::function<void(Job &)> f);
     void phaseExternal(Job &j);
     QJsonObject vendorRecord(const QString &product) const;
+    base::Json productJson(const ProductConfig &pc) const;
     QString vendorRollbackRefusal(const QString &product) const;
     static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);

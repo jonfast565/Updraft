@@ -480,7 +480,7 @@ private slots:
         QCOMPARE(f.installed(e.db()), QStringLiteral("2.0.0"));
         QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("two"));
         bool usedDelta = false;
-        for (const auto &v : e.history(50)) usedDelta |= v.toObject().value("message").toString().contains("rebuilt from a delta");
+        for (const auto &v : updraft::QtJson::toQt(e.history(50)).toArray()) usedDelta |= v.toObject().value("message").toString().contains("rebuilt from a delta");
         QVERIFY(usedDelta);
     }
 };
