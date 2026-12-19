@@ -73,6 +73,20 @@ std::optional<base::TimePoint> StoredValues::time(std::string_view s)
     return base::TimePoint(sys_days(ymd)) + hours(h) + minutes(mi) + seconds(sec) + milliseconds(ms) - *off;
 }
 
+std::string StoredValues::localTimeText(base::TimePoint t)
+{
+    const std::time_t s = std::chrono::system_clock::to_time_t(std::chrono::floor<seconds>(t));
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &s);
+#else
+    localtime_r(&s, &tm);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%S", &tm);
+    return buf;
+}
+
 std::optional<std::int64_t> StoredValues::serial(std::string_view s)
 {
     if (s.empty()) return 0;

@@ -17,6 +17,7 @@
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/agent/StoredValues.h"
+#include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/swap/Swap.h"
@@ -573,7 +574,7 @@ QDateTime AgentEngine::publisherNext(const QString &product, const QDateTime &no
     return t == QtTime::toStd(now) ? now : QtTime::fromStd(t);
 }
 
-AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonObject &p) const
+AgentEngine::Gate AgentEngine::installGate(const QString &product, const PendingRelease &p) const
 {
     const auto time = [](const QDateTime &t) { return t.isValid() ? std::optional(QtTime::toStd(t)) : std::nullopt; };
     const ProductConfig *pc = productConfig(product);
@@ -583,11 +584,11 @@ AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonOb
     in.now = QtTime::toStd(now);
     in.publisherNext = time(publisherNext(product, now));
     in.automatic = installModeFor(product) == u"auto";
-    in.approved = p.value(u"approved").toBool();
-    in.since = time(QDateTime::fromString(p.value(u"since").toString(), Qt::ISODate));
+    in.approved = p.flag("approved");
+    in.since = p.time("since");
     in.floor = ti.floor;
     in.forceAfterHours = ti.forceAfterHours;
-    in.chosen = time(QDateTime::fromString(p.value(u"when").toString(), Qt::ISODate));
+    in.chosen = p.time("when");
     in.schedule = pc && !pc->installSchedule.empty() ? &pc->installSchedule : &m_config.installSchedule;
     in.window = &m_config.maintenanceWindow;
     const InstallGate::Result r = InstallGate::decide(in);
@@ -595,14 +596,14 @@ AgentEngine::Gate AgentEngine::installGate(const QString &product, const QJsonOb
 }
 
 // The held release's reason or time changed (a schedule passed, the rollout reached this machine): remember it and tell the UI.
-void AgentEngine::updatePendingGate(const QString &product, QJsonObject p, const Gate &g)
+void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, const Gate &g)
 {
-    const QString oldReason = p.value(u"reason").toString();
-    const QString oldAt = p.value(u"installAt").toString();
-    const QString at = g.until.isValid() ? g.until.toString(Qt::ISODate) : QString();
+    const QString oldReason = q(p.reason());
+    const std::string oldAt = p.text("installAt");
+    const std::string at = g.until.isValid() ? StoredValues::localTimeText(QtTime::toStd(g.until)) : std::string();
     if (oldReason == g.reason && oldAt == at) return;
-    p["reason"] = g.reason;
-    if (at.isEmpty()) p.remove(u"installAt"); else p["installAt"] = at;
+    p.set("reason", g.reason.toStdString());
+    if (at.empty()) p.erase("installAt"); else p.set("installAt", at);
     setPending(product, p);
     QtProduct rec = qtState().product(product).value_or(QtProduct{});
     rec.name = product;
@@ -610,7 +611,7 @@ void AgentEngine::updatePendingGate(const QString &product, QJsonObject p, const
     qtState().upsertProduct(rec);
     if (g.reason == u"approval" && oldReason != u"approval") {
         // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell the user
-        QJsonObject ev = p;
+        QJsonObject ev = QtJson::toQt(p.json()).toObject();
         ev["product"] = product;
         ev["notify"] = installModeFor(product) == u"ask";
         emit event(QStringLiteral("approvalNeeded"), ev);
@@ -624,8 +625,10 @@ void AgentEngine::armDueTimer()
     if (!m_started) return;
     QDateTime next;
     for (const ProductConfig &pc : m_config.products) {
-        const QDateTime d = QDateTime::fromString(pending(q(pc.name)).value(u"installAt").toString(), Qt::ISODate);
-        if (d.isValid() && (!next.isValid() || d < next)) next = d;
+        const auto at = pending(q(pc.name)).time("installAt");
+        if (!at) continue;
+        const QDateTime d = QtTime::fromStd(*at);
+        if (!next.isValid() || d < next) next = d;
     }
     if (!next.isValid()) return;
     // a little late rather than a little early (a timer that fires just before the time would find nothing to do);
@@ -717,16 +720,16 @@ bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res,
 // The target is already downloaded (fetched ahead of time, or waiting): false while something still holds it.
 bool AgentEngine::releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec)
 {
-    QJsonObject p = pending(product);
-    if (p.value(u"version").toString() != v) return true;
-    if (HoldRule::fetchedAhead(p.value(u"reason").toString().toStdString())) {
-        p["since"] = m_now().toString(Qt::ISODate);   // the grace period starts when it can first be installed here
-        p["reason"] = QString();
+    PendingRelease p = pending(product);
+    if (q(p.version()) != v) return true;
+    if (HoldRule::fetchedAhead(p.reason())) {
+        p.setTime("since", QtTime::toStd(m_now()));   // the grace period starts when it can first be installed here
+        p.set("reason", std::string());
     }
-    if (p.value(u"reason").toString() == u"attended") return false;   // waits for the user; nothing to retry
+    if (p.reason() == "attended") return false;   // waits for the user; nothing to retry
     const Gate g = installGate(product, p);
     if (!g.reason.isEmpty()) { updatePendingGate(product, p, g); return false; }
-    if (!p.value(u"approved").toBool() && installModeFor(product) != u"auto")
+    if (!p.flag("approved") && installModeFor(product) != u"auto")
         log(QStringLiteral("info"), product, QStringLiteral("installing %1 without approval: the publisher requires it after %2 hours").arg(v).arg(ti.forceAfterHours));
     spec.approved = true;   // released: nothing holds it any more
     return true;
@@ -741,14 +744,14 @@ void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optiona
     const QString pv = q(pre->version.toString());
     const QString why = QString::fromStdString(pre->why);
     wanted.insert(pv);
-    QJsonObject p = pending(name);
-    const QString pr = p.value(u"reason").toString();
-    if (p.value(u"version").toString() == pv) {
-        if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p["reason"] = why; setPending(name, p); }
+    PendingRelease p = pending(name);
+    const QString pr = q(p.reason());
+    if (q(p.version()) == pv) {
+        if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p.set("reason", why.toStdString()); setPending(name, p); }
         return;
     }
     if (blocked || enqueued || hasJobFor(name) || qtState().setting(QStringLiteral("skip.") + name).toString() == pv) return;
-    if (!p.isEmpty() && !HoldRule::fetchedAhead(pr.toStdString())) return;
+    if (!p.empty() && !HoldRule::fetchedAhead(pr.toStdString())) return;
     Spec spec{name, pv, QStringLiteral("update"), true};
     spec.prestage = why;
     QString err;
@@ -758,8 +761,8 @@ void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optiona
 // Something held for a version this machine no longer wants (recalled, retargeted, skipped): let it go.
 void AgentEngine::releaseUnwanted(const QString &product, const QSet<QString> &wanted)
 {
-    const QJsonObject p = pending(product);
-    if (p.isEmpty() || wanted.contains(p.value(u"version").toString())) return;
+    const PendingRelease p = pending(product);
+    if (p.empty() || wanted.contains(q(p.version()))) return;
     setPending(product, {});
     QtProduct r = qtState().product(product).value_or(QtProduct{});
     r.name = product;
@@ -1071,8 +1074,8 @@ void AgentEngine::phasePreflight(Job &j)
         if (!j.spec.prestage.isEmpty()) {
             reason = j.spec.prestage;   // fetched ahead of time: it is not this machine's target yet
         } else {
-            QJsonObject p = pending(j.spec.product);
-            if (p.value(u"version").toString() != j.spec.version) p = {};
+            PendingRelease p = pending(j.spec.product);
+            if (q(p.version()) != j.spec.version) p = {};
             const Gate g = installGate(j.spec.product, p);
             reason = g.reason;
             until = g.until;
@@ -1334,9 +1337,9 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
     qtState().updateJob(j.id, state, ok ? QStringLiteral("done") : j.phase, ok ? 1.0 : 0.0, error);
     if (ok) {
         // what was waiting for approval is settled once that version (or a newer one) is installed
-        const QJsonObject p = pending(j.spec.product);
-        const auto waiting = Version::parse(p.value(u"version").toString());
-        if (!p.isEmpty() && (!waiting || !(j.target < *waiting))) setPending(j.spec.product, {});
+        const PendingRelease p = pending(j.spec.product);
+        const auto waiting = Version::parse(q(p.version()));
+        if (!p.empty() && (!waiting || !(j.target < *waiting))) setPending(j.spec.product, {});
         m_db.clearJournal(j.id);
         QDir(QtText::fromStd(uds::Journal::backupDirFor(m_config.stateDir, j.id))).removeRecursively();
         pruneCache(j.spec.product);
@@ -1429,10 +1432,10 @@ void AgentEngine::maybeQueueState()
         QJsonObject o{{"product", name}, {"installed", rec ? rec->installedVersion : QString()},
                       {"channel", rec && !rec->channel.isEmpty() ? rec->channel : q(pc.channel)}, {"install_mode", installModeFor(name)}};
         if (qtState().setting(QStringLiteral("delivery.") + name).toString() == u"vendor") o["delivery"] = QStringLiteral("vendor");   // installed by the vendor's own installer
-        if (const QJsonObject p = pending(name); !p.isEmpty()) {
-            o["ready"] = p.value(u"version").toString();
-            o["ready_reason"] = p.value(u"reason").toString(QStringLiteral("approval"));
-            if (p.contains(u"installAt")) o["install_at"] = p.value(u"installAt").toString();
+        if (const PendingRelease p = pending(name); !p.empty()) {
+            o["ready"] = q(p.version());
+            o["ready_reason"] = p.member("reason").isString() ? q(p.reason()) : QStringLiteral("approval");
+            if (p.has("installAt")) o["install_at"] = QtJson::toQt(p.member("installAt"));
         }
         products.append(o);
     }
@@ -1523,27 +1526,20 @@ QString AgentEngine::installModeFor(const QString &product) const
     return q(pc && !pc->installMode.empty() ? pc->installMode : m_config.installMode);
 }
 
-QJsonObject AgentEngine::pending(const QString &product) const
-{
-    return QJsonDocument::fromJson(qtState().setting(QStringLiteral("pending.") + product).toByteArray()).object();
-}
+PendingRelease AgentEngine::pending(const QString &product) const { return PendingRelease::load(m_db, product.toStdString()); }
 
-void AgentEngine::setPending(const QString &product, const QJsonObject &p)
-{
-    qtState().setSetting(QStringLiteral("pending.") + product, p.isEmpty() ? QByteArray() : QJsonDocument(p).toJson(QJsonDocument::Compact));
-}
+void AgentEngine::setPending(const QString &product, const PendingRelease &p) { PendingRelease::save(m_db, product.toStdString(), p); }
 
 // The package is downloaded and verified: keep it, remember the release (with its notes) and wait (for the user, a
 // maintenance window, a scheduled time, or the rollout reaching this machine).
 void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &until)
 {
-    const QJsonObject old = pending(j.spec.product);
-    const auto merge = HoldRule::merge(old.value(u"version").toString().toStdString(), old.value(u"reason").toString().toStdString(),
-                                       j.spec.version.toStdString(), reason.toStdString());
+    const PendingRelease old = pending(j.spec.product);
+    const auto merge = HoldRule::merge(old.version(), old.reason(), j.spec.version.toStdString(), reason.toStdString());
     const bool ahead = HoldRule::fetchedAhead(reason.toStdString());
     const bool approval = reason == u"approval";
     const QString state = approval ? QStringLiteral("awaiting-approval") : QStringLiteral("ready");
-    const QJsonObject p = holdRecord(j, reason, until, old, merge);
+    const PendingRelease p = holdRecord(j, reason, until, old, merge);
     if (!merge.keepOld) setPending(j.spec.product, p);
     qtState().updateJob(j.id, state, approval ? QStringLiteral("approval") : QStringLiteral("ready"), 0.6, {});
     if (!merge.keepOld) {
@@ -1553,11 +1549,11 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
         qtState().upsertProduct(rec);
     }
     log(QStringLiteral("info"), j.spec.product, holdMessage(j.spec.version, reason, until));
-    QJsonObject ev = p;
+    QJsonObject ev = QtJson::toQt(p.json()).toObject();
     ev["product"] = j.spec.product;
     if (approval) {
         queueReport(j, QStringLiteral("awaiting-approval"), {});
-        ev["notify"] = p.value(u"mode").toString() == u"ask";
+        ev["notify"] = p.text("mode") == "ask";
         emit event(QStringLiteral("approvalNeeded"), ev);
     } else if (!ahead) {
         emit event(QStringLiteral("updateReady"), ev);
@@ -1573,22 +1569,25 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const QDateTime &unti
 }
 
 // The record kept for a held release (the "pending.<product>" setting): what it is, since when and why it waits.
-QJsonObject AgentEngine::holdRecord(const Job &j, const QString &reason, const QDateTime &until, const QJsonObject &old, const HoldRule::Merge &merge) const
+PendingRelease AgentEngine::holdRecord(const Job &j, const QString &reason, const QDateTime &until, const PendingRelease &old, const HoldRule::Merge &merge) const
 {
-    const QString since = merge.keepSince && old.contains(u"since") ? old.value(u"since").toString() : m_now().toString(Qt::ISODate);
-    QJsonObject p{{"version", j.spec.version}, {"from", j.from}, {"since", since}, {"mode", installModeFor(j.spec.product)}, {"reason", reason},
-                  {"notes", q(j.manifest.notesMarkdown).left(64 * 1024)}};
-    if (j.manifest.released) p["released"] = q(base::Time::toIso(*j.manifest.released, false));
+    PendingRelease p;
+    if (merge.keepSince && old.has("since")) p.set("since", old.member("since"));
+    else p.setTime("since", QtTime::toStd(m_now()));
+    p.set("version", j.spec.version.toStdString()).set("from", j.from.toStdString()).set("mode", installModeFor(j.spec.product).toStdString())
+        .set("reason", reason.toStdString()).set("notes", base::Text::leftUtf16(j.manifest.notesMarkdown, 64 * 1024));
+    if (j.manifest.released) p.set("released", base::Time::toIso(*j.manifest.released, false));
     if (reason == u"attended")
-        p["external"] = QJsonObject{{"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"url", q(j.artifact.url)}};
-    if (until.isValid()) p["installAt"] = until.toString(Qt::ISODate);
+        p.set("external", base::Json().set("installer", j.artifact.installer->toJson()).set("sha256", j.artifact.sha256)
+                              .set("size", double(j.artifact.size)).set("url", j.artifact.url));
+    if (until.isValid()) p.setTime("installAt", QtTime::toStd(until));
     if (merge.keepApproval)
         for (const char *k : {"approved", "when"})
-            if (old.contains(QLatin1String(k))) p[QLatin1String(k)] = old.value(QLatin1String(k));
+            if (old.has(k)) p.set(k, old.member(k));
     if (j.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason.toStdString())) {
-        QDateTime base = QDateTime::fromString(since, Qt::ISODate);
-        if (const auto &fl = m_targetInfo.value(j.spec.product).floor; fl && QtTime::fromStd(*fl) > base) base = QtTime::fromStd(*fl);
-        p["forceAt"] = base.addSecs(qint64(j.spec.forceAfterHours) * 3600).toString(Qt::ISODate);
+        base::TimePoint base = p.time("since").value_or(QtTime::toStd(m_now()));
+        if (const auto &fl = m_targetInfo.value(j.spec.product).floor; fl && *fl > base) base = *fl;
+        p.setTime("forceAt", base + std::chrono::hours(j.spec.forceAfterHours));
     }
     return p;
 }
@@ -1616,31 +1615,31 @@ void AgentEngine::acceptLicense(const QString &product, const QString &licence)
 
 bool AgentEngine::launchInstaller(const QString &product, const QString &version, QString *err)
 {
-    const QJsonObject p = pending(product);
+    const PendingRelease p = pending(product);
     const auto fail = [&](const QString &m) { if (err) *err = m; return false; };
-    if (p.value(u"reason").toString() != u"attended" || (!version.isEmpty() && p.value(u"version").toString() != version))
+    if (p.reason() != "attended" || (!version.isEmpty() && q(p.version()) != version))
         return fail(QStringLiteral("no attended installer of %1 is waiting").arg(product));
     if (m_config.scope != Scope::User) return fail(QStringLiteral("an installer with a window can only be started by the per-user agent, not a system service"));
     const ProductConfig *pc = productConfig(product);
-    const auto v = Version::parse(p.value(u"version").toString());
+    const auto v = Version::parse(q(p.version()));
     if (!pc || !v) return fail(QStringLiteral("unknown product"));
     const QString file = cachePath(product, v->toString());
     // the signed manifest's description of the file was saved with the hold; it is parsed as strictly as the manifest itself
-    const QJsonObject ext = p.value(u"external").toObject();
+    const base::Json &ext = p.member("external");
     std::string perr;
-    const auto spec = InstallerSpec::fromJson(QtJson::fromQt(ext.value(u"installer")), &perr);
+    const auto spec = InstallerSpec::fromJson(ext["installer"], &perr);
     if (!spec) return fail(QStringLiteral("the held installer description is invalid: %1").arg(q(perr)));
     Artifact art;
-    art.sha256 = ext.value(u"sha256").toString().toStdString();
-    art.size = qint64(ext.value(u"size").toDouble());
-    art.url = ext.value(u"url").toString().toStdString();
+    art.sha256 = ext["sha256"].asString();
+    art.size = std::int64_t(ext["size"].asNumber());
+    art.url = ext["url"].asString();
     art.installer = *spec;
     const QString why = externalRefusal(art, product);
     if (!why.isEmpty()) return fail(why);
     const ExternalResult r = ExternalInstaller::launch(*spec, file.toStdString(), art.sha256, art.size, m_config.platform.substr(0, m_config.platform.find('-')));
     if (!r.ok) return fail(q(r.error));
-    QJsonObject np = p;
-    np["launchedAt"] = m_now().toString(Qt::ISODate);
+    PendingRelease np = p;
+    np.setTime("launchedAt", QtTime::toStd(m_now()));
     setPending(product, np);
     log(QStringLiteral("info"), product, QStringLiteral("started the %1 installer; Updraft cannot see how it ends").arg(v->toString()));
     return true;
@@ -1649,11 +1648,11 @@ bool AgentEngine::launchInstaller(const QString &product, const QString &version
 bool AgentEngine::approve(const QString &product, const QString &version, const QString &when, QString *err)
 {
     const auto fail = [err](const QString &m) { if (err) *err = m; return false; };
-    QJsonObject p = pending(product);
-    if (p.isEmpty()) return fail(QStringLiteral("nothing of %1 is waiting for approval").arg(product));
-    const QString v = version.isEmpty() ? p.value(u"version").toString() : version;
-    if (p.value(u"version").toString() != v) return fail(QStringLiteral("%1 %2 is not waiting for approval (%3 is)").arg(product, v, p.value(u"version").toString()));
-    if (HoldRule::fetchedAhead(p.value(u"reason").toString().toStdString()))
+    PendingRelease p = pending(product);
+    if (p.empty()) return fail(QStringLiteral("nothing of %1 is waiting for approval").arg(product));
+    const QString v = version.isEmpty() ? q(p.version()) : version;
+    if (q(p.version()) != v) return fail(QStringLiteral("%1 %2 is not waiting for approval (%3 is)").arg(product, v, q(p.version())));
+    if (HoldRule::fetchedAhead(p.reason()))
         return fail(QStringLiteral("%1 %2 is downloaded ahead of time and is not this machine's update yet; to install it anyway use: agent install %1 %2").arg(product, v));
     if (when == u"now" || when.isEmpty()) return approveNow(product, v, p, err);
     if (when == u"window") return approveForWindow(product, v, p, err);
@@ -1662,28 +1661,26 @@ bool AgentEngine::approve(const QString &product, const QString &version, const 
     return fail(QStringLiteral("when must be \"now\", \"window\" or a date and time like 2026-12-20T02:00"));
 }
 
-bool AgentEngine::approveNow(const QString &product, const QString &v, QJsonObject p, QString *err)
+bool AgentEngine::approveNow(const QString &product, const QString &v, PendingRelease p, QString *err)
 {
     const QDateTime now = m_now();
     if (const QDateTime fl = publisherNext(product, now); fl > now)
         log(QStringLiteral("info"), product, QStringLiteral("installing %1 now although the publisher scheduled it for %2 (a manual install)").arg(v, fl.toString(QStringLiteral("yyyy-MM-dd HH:mm"))));
     if (!install(product, v, err)) return false;   // a manual job: runs at once, outside any maintenance window
-    p["approved"] = true;
-    p["when"] = QStringLiteral("now");
+    p.set("approved", true).set("when", "now");
     setPending(product, p);
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing now").arg(v));
     return true;
 }
 
-bool AgentEngine::approveForWindow(const QString &product, const QString &v, QJsonObject p, QString *err)
+bool AgentEngine::approveForWindow(const QString &product, const QString &v, PendingRelease p, QString *err)
 {
     const ProductConfig *pc = productConfig(product);
     if (!m_config.maintenanceWindow.enabled && m_config.installSchedule.empty() && !(pc && !pc->installSchedule.empty())) {
         if (err) *err = QStringLiteral("no maintenance window or install schedule is configured; install it now instead");
         return false;
     }
-    p["approved"] = true;
-    p["when"] = QStringLiteral("window");
+    p.set("approved", true).set("when", "window");
     setPending(product, p);
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing in the next maintenance window").arg(v));
     reevaluate();
@@ -1691,12 +1688,11 @@ bool AgentEngine::approveForWindow(const QString &product, const QString &v, QJs
     return true;
 }
 
-bool AgentEngine::approveAt(const QString &product, const QString &v, QJsonObject p, const QDateTime &at, QString *err)
+bool AgentEngine::approveAt(const QString &product, const QString &v, PendingRelease p, const QDateTime &at, QString *err)
 {
     const QDateTime now = m_now();
     if (at > now.addYears(1)) { if (err) *err = QStringLiteral("that is more than a year away"); return false; }
-    p["approved"] = true;
-    p["when"] = at.toString(Qt::ISODate);
+    p.set("approved", true).setTime("when", QtTime::toStd(at));
     setPending(product, p);
     const QDateTime floor = publisherNext(product, now);
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing at %2%3").arg(v, at.toString(QStringLiteral("yyyy-MM-dd HH:mm")),
@@ -1709,11 +1705,11 @@ bool AgentEngine::approveAt(const QString &product, const QString &v, QJsonObjec
 bool AgentEngine::skip(const QString &product, const QString &version, QString *err)
 {
     if (!productConfig(product)) { if (err) *err = QStringLiteral("unknown product '%1'").arg(product); return false; }
-    const QJsonObject p = pending(product);
-    const QString v = version.isEmpty() ? p.value(u"version").toString() : version;
+    const PendingRelease p = pending(product);
+    const QString v = version.isEmpty() ? q(p.version()) : version;
     if (!Version::parse(v)) { if (err) *err = QStringLiteral("which version? nothing is waiting for approval"); return false; }
     qtState().setSetting(QStringLiteral("skip.") + product, v);
-    if (p.value(u"version").toString() == v) {
+    if (q(p.version()) == v) {
         setPending(product, {});
         QtProduct rec = qtState().product(product).value_or(QtProduct{});
         rec.name = product;
@@ -1729,7 +1725,7 @@ bool AgentEngine::skip(const QString &product, const QString &version, QString *
 void AgentEngine::pruneCache(const QString &product)
 {
     const auto rec = qtState().product(product);
-    std::vector<std::string> keep{pending(product).value(u"version").toString().toStdString()};
+    std::vector<std::string> keep{pending(product).version()};
     if (rec) keep.insert(keep.end(), {rec->installedVersion.toStdString(), rec->previousVersion.toStdString()});
     packageCache().prune(product.toStdString(), keep, m_config.keepPackages);
 }
@@ -1762,7 +1758,7 @@ QJsonArray AgentEngine::products() const
             o["reason"] = q(r.reason);
         }
         o["installMode"] = installModeFor(name);
-        if (const QJsonObject p = pending(name); !p.isEmpty()) o["pending"] = p;
+        if (const PendingRelease p = pending(name); !p.empty()) o["pending"] = QtJson::toQt(p.json());
         if (const QString s = qtState().setting(QStringLiteral("skip.") + name).toString(); !s.isEmpty()) o["skipped"] = s;
         a.append(o);
     }

@@ -18,6 +18,9 @@ public:
     // for the T. Anything else (date only, 24:00, surrounding spaces) is nullopt.
     static std::optional<base::TimePoint> time(std::string_view text);
     static std::string timeText(base::TimePoint t) { return base::Time::toIso(t); }   // UTC with Z: every version reads it
+    // A local time with no offset, as Qt::ISODate wrote one ("2026-12-19T12:00:00"): for records the agent's windows
+    // show as they are (pending releases), whose times must read as this machine's clock.
+    static std::string localTimeText(base::TimePoint t);
     // The last command serial. "" (never set) is 0; anything that is not a whole number is nullopt, and the caller must
     // then refuse commands: a serial it cannot read must never let an old command replay.
     static std::optional<std::int64_t> serial(std::string_view text);

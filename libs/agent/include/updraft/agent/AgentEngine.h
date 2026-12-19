@@ -23,6 +23,7 @@
 #include <QQueue>
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
+#include "updraft/agent/PendingRelease.h"
 #include <atomic>
 #include <memory>
 
@@ -136,11 +137,11 @@ private:
     void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
     QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
-    QJsonObject holdRecord(const Job &j, const QString &reason, const QDateTime &until, const QJsonObject &old, const HoldRule::Merge &merge) const;
+    PendingRelease holdRecord(const Job &j, const QString &reason, const QDateTime &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
     static QString holdMessage(const QString &version, const QString &reason, const QDateTime &until);
-    bool approveNow(const QString &product, const QString &v, QJsonObject p, QString *err);
-    bool approveForWindow(const QString &product, const QString &v, QJsonObject p, QString *err);
-    bool approveAt(const QString &product, const QString &v, QJsonObject p, const QDateTime &at, QString *err);
+    bool approveNow(const QString &product, const QString &v, PendingRelease p, QString *err);
+    bool approveForWindow(const QString &product, const QString &v, PendingRelease p, QString *err);
+    bool approveAt(const QString &product, const QString &v, PendingRelease p, const QDateTime &at, QString *err);
     // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
     struct InstallWork {
         int id;
@@ -166,8 +167,8 @@ private:
     void progress(Job &j, const QString &phase, double phaseFraction, const QString &detail, const QJsonObject &extra = {});
     void log(const QString &level, const QString &product, const QString &message);
     void pruneCache(const QString &product);
-    QJsonObject pending(const QString &product) const;   // the release waiting for approval ({} = none)
-    void setPending(const QString &product, const QJsonObject &p);
+    PendingRelease pending(const QString &product) const;   // the release waiting for approval (empty = none)
+    void setPending(const QString &product, const PendingRelease &p);
     // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled | rollout | next.
     void holdReady(Job &j, const QString &reason, const QDateTime &until);
 
@@ -179,9 +180,9 @@ private:
     //   3. a time the user chose;
     //   4. otherwise the admin's install_schedule, else the maintenance window.
     struct Gate { QString reason; QDateTime until; };
-    Gate installGate(const QString &product, const QJsonObject &pending) const;
+    Gate installGate(const QString &product, const PendingRelease &pending) const;
     bool downloadsBlocked() const;                  // paused, or on a metered connection
-    void updatePendingGate(const QString &product, QJsonObject p, const Gate &g);
+    void updatePendingGate(const QString &product, PendingRelease p, const Gate &g);
     void armDueTimer();
     void queueReport(const Job &j, const QString &outcome, const QString &error);
     void flushReports();

@@ -92,6 +92,7 @@ public:
     // Mutation: set() turns a null into an object, push() a null into an array; on any other type they do nothing.
     Json &set(std::string_view key, Json v);
     Json &push(Json v);
+    bool erase(std::string_view key);                 // an object member; false when absent or not an object
 
     friend bool operator==(const Json &a, const Json &b) { return a.m_v == b.m_v; }
     friend bool operator!=(const Json &a, const Json &b) { return !(a == b); }

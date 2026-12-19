@@ -426,6 +426,11 @@ Json &Json::set(std::string_view key, Json v)
     return *this;
 }
 
+bool Json::erase(std::string_view key)
+{
+    return isObject() && std::get<Object>(m_v).erase(key);
+}
+
 Json &Json::push(Json v)
 {
     if (isNull()) m_v = Array();
