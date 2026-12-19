@@ -73,6 +73,19 @@ GitHubConfig githubConfig(const QCommandLineParser &p)
     return c;
 }
 
+// What the publisher needs from the same options (std types).
+publish::GitHubPublisher publisher(const QCommandLineParser &p)
+{
+    const GitHubConfig c = githubConfig(p);
+    publish::GitHubPublisher::Config pc;
+    pc.apiBase = c.apiBase.toString(QUrl::FullyEncoded).toStdString();
+    pc.token = c.token.toStdString();
+    pc.userAgent = c.userAgent.toStdString();
+    return publish::GitHubPublisher(std::move(pc));
+}
+
+publish::GitHubPublisher::Repo publishRepo(const RepoRef &r) { return {r.owner.toStdString(), r.repo.toStdString()}; }
+
 const QCommandLineOption kKey{"key", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", "file"};
 const QCommandLineOption kToken{"token", "GitHub token (default: $GITHUB_TOKEN; prefer the environment variable)", "token"};
 const QCommandLineOption kApi{"api", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", "url"};
@@ -195,9 +208,9 @@ int cmdRelease(const QStringList &args)
     if (!repo.isValid()) { err() << "error: --repo must be owner/repo\n"; return kUsage; }
     const GitHubConfig cfg = githubConfig(p);
     if (cfg.token.isEmpty()) { err() << "error: a GitHub token with write access is required (set GITHUB_TOKEN)\n"; return kUsage; }
-    publish::GitHubPublisher pub(cfg);
-    const auto rel = pub.createReleaseSync(repo, tag, p.value("title"), QString::fromStdString(in.notesMarkdown), p.isSet("prerelease"));
-    if (!rel) { err() << "error: " << rel.error().message << "\n"; return kFail; }
+    publish::GitHubPublisher pub = publisher(p);
+    const auto rel = pub.createRelease(publishRepo(repo), tag.toStdString(), p.value("title").toStdString(), in.notesMarkdown, p.isSet("prerelease"));
+    if (!rel) { err() << "error: " << QString::fromStdString(rel.error().message) << "\n"; return kFail; }
     // Packages first; the manifest goes last, so a release is never "visible" to agents before its artifacts exist.
     QStringList uploads = pos + hostedExternals;
     for (const auto &d : in.deltas) uploads << QString::fromStdString(d.second);
@@ -206,12 +219,12 @@ int cmdRelease(const QStringList &args)
         const QByteArray data = readFile(path, &ok);
         if (!ok) { err() << "error: cannot read " << path << "\n"; return kFail; }
         out() << "uploading " << QFileInfo(path).fileName() << " (" << data.size() << " bytes)…\n";
-        const auto up = pub.uploadAssetSync(*rel, QFileInfo(path).fileName(), data);
-        if (!up) { err() << "error: " << up.error().message << "\n(the release " << tag << " was created but is incomplete; delete it on GitHub and retry)\n"; return kFail; }
+        const auto up = pub.uploadAsset(*rel, QFileInfo(path).fileName().toStdString(), QtBytes::view(data));
+        if (!up) { err() << "error: " << QString::fromStdString(up.error().message) << "\n(the release " << tag << " was created but is incomplete; delete it on GitHub and retry)\n"; return kFail; }
     }
     for (const auto &[name, bytes] : {std::pair{QString("manifest.json"), built->json}, std::pair{QString("manifest.json.sig"), built->signature}}) {
-        const auto up = pub.uploadAssetSync(*rel, name, bytes);
-        if (!up) { err() << "error: " << up.error().message << "\n(the release " << tag << " is incomplete; delete it on GitHub and retry)\n"; return kFail; }
+        const auto up = pub.uploadAsset(*rel, name.toStdString(), QtBytes::view(bytes));
+        if (!up) { err() << "error: " << QString::fromStdString(up.error().message) << "\n(the release " << tag << " is incomplete; delete it on GitHub and retry)\n"; return kFail; }
     }
     out() << "released " << built->product << " " << built->version << " as " << repo.toString() << "@" << tag << "\n"
           << "next: updraftctl policy promote " << built->product << " " << built->version << " --channel stable --rollout 10 ...\n";
@@ -404,15 +417,15 @@ int cmdPolicy(const QStringList &args)
         return kOk;
     }
     if (!p.isSet("push")) { out() << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n"; return kOk; }
-    publish::GitHubPublisher pub(githubConfig(p));
+    publish::GitHubPublisher pub = publisher(p);
     const QString commit = p.isSet("message") ? p.value("message") : QStringLiteral("policy: %1 (serial %2)").arg(action).arg(s->serial);
     // Document first, signature second: between the two writes the pair is momentarily inconsistent, so agents reject
     // the new document (signature mismatch) and keep their last good policy instead of applying an unverified one.
     const RepoRef repo = RepoRef::parse(p.value("repo"));
-    const auto r1 = pub.putFileSync(repo, path, ref, s->json, commit);
-    if (!r1) { err() << "error: " << r1.error().message << "\n"; return kFail; }
-    const auto r2 = pub.putFileSync(repo, path + ".sig", ref, s->signature, commit);
-    if (!r2) { err() << "error: policy written but the signature write failed: " << r2.error().message << "\nre-run to retry (agents will reject the unsigned update meanwhile)\n"; return kFail; }
+    const auto r1 = pub.putFile(publishRepo(repo), path.toStdString(), ref.toStdString(), QtBytes::view(s->json), commit.toStdString());
+    if (!r1) { err() << "error: " << QString::fromStdString(r1.error().message) << "\n"; return kFail; }
+    const auto r2 = pub.putFile(publishRepo(repo), (path + ".sig").toStdString(), ref.toStdString(), QtBytes::view(s->signature), commit.toStdString());
+    if (!r2) { err() << "error: policy written but the signature write failed: " << QString::fromStdString(r2.error().message) << "\nre-run to retry (agents will reject the unsigned update meanwhile)\n"; return kFail; }
     out() << "policy serial " << s->serial << " pushed to " << repo.toString() << "\n";
     return kOk;
 }

@@ -1,46 +1,47 @@
 #pragma once
-#include "updraft/core/Result.h"
-#include "updraft/github/GitHubClient.h"
+#include "updraft/base/Result.h"
 #include "updraft/publish/Export.h"
-#include "updraft/io/Http.h"
 
-#include <QNetworkAccessManager>
-#include <functional>
-#include <memory>
+#include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace updraft::publish {
 
-// The write half of the GitHub API that publishing needs. Blocking convenience wrappers (`*Sync`) exist for the CLI.
-// The token is only ever sent to `apiBase` (never to the upload URL's host unless it is the same origin or the
-// official uploads host); it is never logged.
-class UPDRAFT_PUBLISH_EXPORT GitHubPublisher : public QObject {
-    Q_OBJECT
+// The write half of the GitHub API that publishing needs, blocking (for the CLI). The token is only ever sent to
+// `apiBase`'s origin and to GitHub's official uploads host; it is never logged. Redirects are not followed.
+class UPDRAFT_PUBLISH_EXPORT GitHubPublisher {
 public:
-    explicit GitHubPublisher(GitHubConfig config, QObject *parent = nullptr);
-    ~GitHubPublisher() override;
+    struct Config {
+        std::string apiBase = "https://api.github.com";   // or GHE: https://ghe.example/api/v3
+        std::string token;
+        std::string userAgent = "Updraft/0.1";
+        int timeoutMs = 600000;                           // inactivity; uploads can be large
+    };
+    struct Repo { std::string owner, name; };
+    struct CreatedRelease { std::int64_t id = 0; std::string tag; std::string uploadUrl; };
 
-    struct CreatedRelease { qint64 id = 0; QString tag; QUrl uploadUrl; };
+    explicit GitHubPublisher(Config config) : m_config(std::move(config)) {}
 
-    void createRelease(const RepoRef &repo, const QString &tag, const QString &title, const QString &notes, bool prerelease,
-                       std::function<void(Result<CreatedRelease>)> cb);
-    void uploadAsset(const CreatedRelease &release, const QString &name, const QByteArray &data, std::function<void(Result<qint64>)> cb);
-    // Creates or updates a file via the contents API (reads the current blob sha first so updates don't clobber a concurrent edit).
-    void putFile(const RepoRef &repo, const QString &path, const QString &branch, const QByteArray &data, const QString &message,
-                 std::function<void(Result<QString>)> cb);
+    base::Result<CreatedRelease> createRelease(const Repo &repo, const std::string &tag, const std::string &title,
+                                               const std::string &notes, bool prerelease);
+    base::Result<std::int64_t> uploadAsset(const CreatedRelease &release, const std::string &name, std::string_view data);
+    // Creates or updates a file via the contents API (reads the current blob sha first so an update cannot clobber
+    // a concurrent edit). Returns the new blob sha.
+    base::Result<std::string> putFile(const Repo &repo, const std::string &path, const std::string &branch, std::string_view data,
+                                      const std::string &message);
 
-    Result<CreatedRelease> createReleaseSync(const RepoRef &repo, const QString &tag, const QString &title, const QString &notes, bool prerelease);
-    Result<qint64> uploadAssetSync(const CreatedRelease &release, const QString &name, const QByteArray &data);
-    Result<QString> putFileSync(const RepoRef &repo, const QString &path, const QString &branch, const QByteArray &data, const QString &message);
+    // %XX for everything but unreserved characters (and '/' when `keepSlash`).
+    static std::string percentEncode(std::string_view s, bool keepSlash);
 
 private:
-    struct Reply { int status = 0; QByteArray body; QString netError; };
-    void send(const QByteArray &verb, const QUrl &url, const QByteArray &contentType, const QByteArray &body, std::function<void(Reply)> cb);
-    QUrl api(const QString &path) const;
-    static Error httpError(const Reply &r, const QString &what);
+    struct Reply { int status = 0; std::string body, netError; };
+    Reply send(const std::string &verb, const std::string &url, const std::string &contentType, std::string_view body) const;
+    std::string api(const std::string &path) const;
+    std::string repoPath(const Repo &repo) const { return "/repos/" + percentEncode(repo.owner, false) + "/" + percentEncode(repo.name, false); }
+    static base::Error httpError(const Reply &r, const std::string &what);
 
-    GitHubConfig m_config;
-    QNetworkAccessManager m_nam;
-    std::unique_ptr<io::HttpClient> m_http;   // on m_nam
+    Config m_config;
 };
 
 } // namespace updraft::publish
