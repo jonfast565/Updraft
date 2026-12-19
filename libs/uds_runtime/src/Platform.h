@@ -49,6 +49,12 @@ private:
     std::string m_root;
 };
 
+// A generated file (desktop entry, plist, unit, JSON record) written with full journaling and logged for uninstall.
+class JournaledFile {
+public:
+    static OpOutcome write(OpEnv &env, const std::string &op, const std::string &path, std::string_view data, int mode);
+};
+
 // The Windows registry strategy for EnvPath* / EnvSet / EnvDelete (EnvWindows.cpp).
 std::unique_ptr<EnvBackend> makeWindowsEnvBackend();
 

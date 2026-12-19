@@ -9,6 +9,7 @@ void registerTextOps(OpRegistry &);   // FileWrite, FileReplace, INI, JSON
 void registerProcOps(OpRegistry &);   // Exec, ExecWait, ExecCapture, ReadEnvStr
 void registerRegistryOps(OpRegistry &); // WriteReg*, ReadRegStr, DeleteRegValue, DeleteRegKey
 void registerSystemOps(OpRegistry &);   // RebootRequired, CheckDiskSpace, OSVersion, IsUserAdmin
+void registerServiceOps(OpRegistry &);  // Service*, FirewallAllow/Remove, ScheduledTask/Remove
 void registerPlatformOps(OpRegistry &); // registry, shortcuts, file assoc, services, ARP, system queries
 void registerEnvOps(OpRegistry &);    // EnvSet, EnvDelete, EnvPath*
 }

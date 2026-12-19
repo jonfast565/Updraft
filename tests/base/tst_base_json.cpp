@@ -6,12 +6,34 @@
 
 using updraft::base::Json;
 
+// JSON documents like the records the platform ops write. None holds an empty array or object, which Qt wrote over two lines.
+static std::vector<const char *> recordDocs()
+{
+    return {
+        "{\"name\":\"acme-web\",\"program\":\"/opt/acme/bin/web\",\"port\":8080,\"proto\":\"tcp\",\"os\":\"linux\"}",
+        "{\"name\":\"t\",\"command\":\"C:\\\\x\\\\y.exe\",\"args\":\"--a \\\"b\\\"\",\"user\":true,\"at\":\"03:00\"}",
+        "{\"c\":[1,2.5,-3,null,false,\"\\u00e9\\u0001\"],\"d\":{\"e\":{\"f\":[{\"g\":1}]}},\"h\":\"\"}",
+    };
+}
+
 class TstBaseJson : public QObject {
     Q_OBJECT
 
     static std::optional<Json> parse(const char *s, std::string *err = nullptr) { return Json::parse(s, err); }
 
 private slots:
+    // Record files the ops write: dump(4) plus a newline is QJsonDocument's indented form.
+    void indentedDumpMatchesQt()
+    {
+        using updraft::base::Json;
+        for (const char *text : recordDocs()) {
+            const auto j = Json::parse(text);
+            QVERIFY(j);
+            const QByteArray qt = QJsonDocument::fromJson(text).toJson(QJsonDocument::Indented);
+            QCOMPARE(QByteArray::fromStdString(j->dump(4) + "\n"), qt);
+        }
+    }
+
     void parsesEveryType()
     {
         const auto j = parse(R"({"s":"hi","n":-12.5e1,"b":true,"z":null,"a":[1,2,{"k":[]}],"o":{}})");

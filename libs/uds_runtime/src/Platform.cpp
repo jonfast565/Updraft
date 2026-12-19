@@ -3,11 +3,24 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/Files.h"
 
 namespace updraft::uds {
 
 using base::Json;
 using base::Text;
+
+OpOutcome JournaledFile::write(OpEnv &env, const std::string &op, const std::string &path, std::string_view data, int mode)
+{
+    bool existed = false;
+    OpOutcome out;
+    if (!env.beginWrite(op, {path}, path, &existed, &out)) return out;
+    std::string err;
+    if (!Files::writeFile(path, data, mode, &err)) return OpOutcome::fail(err);
+    env.done();
+    env.logInstall("file", path);
+    return {};
+}
 
 bool SystemCommand::run(const std::string &program, const std::vector<std::string> &args, std::string *err)
 {
