@@ -38,19 +38,14 @@ struct UPDRAFT_HTTPSERVER_EXPORT Request {
 
 using Headers = std::vector<std::pair<std::string, std::string>>;
 
-// The HTTP/1.1 request head and body from untrusted bytes. Everything is checked and a request is refused whole:
-// a malformed request line or header line, a repeated or non-numeric Content-Length and any Transfer-Encoding are Bad
-// (chunked bodies are not supported); a body over the limit is TooLarge.
+// The HTTP/1.1 request head and body from untrusted bytes, read by Boost.Beast's parser. Everything is checked and a
+// request is refused whole: a malformed request line or header, a missing HTTP version, line ends other than CRLF, a
+// repeated or non-numeric Content-Length and any Transfer-Encoding are Bad (chunked bodies are not supported); a body
+// over the limit is TooLarge. Bytes after a complete request are ignored.
 class UPDRAFT_HTTPSERVER_EXPORT RequestParser {
 public:
     enum class State { Incomplete, Complete, Bad, TooLarge };
     static State parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why = nullptr);
-
-private:
-    static bool requestLine(std::string_view line, Request *r);
-    static bool headerLine(std::string_view line, Request *r, int *contentLengths);
-    static bool token(std::string_view s);
-    static std::string_view trim(std::string_view s);
 };
 
 // The answer side of one request. A handler answers now or keeps the responder and answers later, from any thread;

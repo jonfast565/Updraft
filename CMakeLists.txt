@@ -39,9 +39,10 @@ include(UpdraftSodium)
 include(UpdraftZstd)
 include(UpdraftPcre2)
 include(UpdraftPugixml)
+include(UpdraftBoost)
 include(UpdraftUtf8proc)
 # Updraft:: aliases of third-party libraries: linked as they are, with no static twin of their own
-set(UPDRAFT_THIRD_PARTY_TARGETS sodium zstd pugixml utf8proc pcre2)
+set(UPDRAFT_THIRD_PARTY_TARGETS sodium zstd pugixml utf8proc pcre2 boost_headers)
 include(UpdraftLibrary)
 include(UpdraftAppIcon)
 

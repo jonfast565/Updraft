@@ -140,6 +140,12 @@ private slots:
         QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\n\r\n")), 400);
         QCOMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nno colon here\r\n\r\n")), 400);
         QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\n\r\n" + QByteArray(2000, 'a'))), 413);
+        // read by Beast: stricter than the hand-written parser was, and nothing a real client sends
+        QCOMPARE(statusOf(exchange(server.port(), "GET /\r\n\r\n")), 400);                       // no HTTP version
+        QCOMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\nHost: h\n\n")), 400);           // bare LF (used to wait for more)
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 1\r\n\r\nab")), 400);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n")), 400);
+        QCOMPARE(statusOf(exchange(server.port(), "G\x01T / HTTP/1.1\r\n\r\n")), 400);
     }
 
     // A handler may keep the responder and answer later; once the client has gone, answering does nothing.

@@ -4,8 +4,12 @@
 #include "updraft/httpserver/Transport.h"
 #include "updraft/base/Url.h"
 
+#include <boost/beast/http/parser.hpp>
+#include <boost/beast/http/string_body.hpp>
+
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 
 
 namespace updraft::http {
@@ -74,76 +78,72 @@ void Responder::abort()
     m_c->abort();
 }
 
-std::string_view RequestParser::trim(std::string_view s)
-{
-    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r')) s.remove_prefix(1);
-    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
-    return s;
-}
+namespace {
 
-bool RequestParser::token(std::string_view s)
-{
-    static const std::string_view extra = "!#$%&'*+-.^_`|~";
-    return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
-        return std::isalnum(static_cast<unsigned char>(c)) || extra.find(c) != std::string_view::npos;
-    });
-}
+namespace beast = boost::beast;
+namespace bhttp = boost::beast::http;
 
-// METHOD SP target [SP HTTP-version]
-bool RequestParser::requestLine(std::string_view line, Request *r)
-{
-    const std::size_t sp1 = line.find(' ');
-    if (sp1 == std::string_view::npos || !token(line.substr(0, sp1))) return false;
-    const std::size_t sp2 = line.find(' ', sp1 + 1);
-    const std::string_view target = line.substr(sp1 + 1, sp2 == std::string_view::npos ? std::string_view::npos : sp2 - sp1 - 1);
-    if (target.empty() || target.find_first_of(" \t") != std::string_view::npos) return false;
-    if (sp2 != std::string_view::npos && line.substr(sp2 + 1).rfind("HTTP/", 0) != 0) return false;
-    r->method = std::string(line.substr(0, sp1));
-    const std::size_t q = target.find('?');
-    r->path = base::Url::percentDecode(target.substr(0, q));
-    if (q != std::string_view::npos) r->query = Query::parse(target.substr(q + 1));
-    return true;
-}
+// One request through Beast's parser, turned into a Request (lower-case header names; the last of a repeated header
+// wins). The parser does the HTTP grammar and the Content-Length rules; the rules of this server are added here.
+class BeastRequest {
+public:
+    using State = RequestParser::State;
 
-bool RequestParser::headerLine(std::string_view line, Request *r, int *contentLengths)
-{
-    const std::size_t c = line.find(':');
-    if (c == std::string_view::npos || !token(line.substr(0, c))) return false;
-    std::string name(line.substr(0, c));
-    for (char &ch : name) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-    if (name == "content-length") ++*contentLengths;
-    if (name == "transfer-encoding") return false;   // chunked bodies are not supported: refuse, never guess the length
-    r->headers[name] = std::string(trim(line.substr(c + 1)));
-    return true;
-}
+    static State parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why)
+    {
+        bhttp::request_parser<bhttp::string_body> p;
+        p.eager(true);
+        p.header_limit(std::uint32_t(std::min<std::size_t>(bytes.size() + 1, 1u << 20)));
+        p.body_limit(maxBody);
+        beast::error_code ec;
+        std::size_t used = 0;
+        while (!p.is_done()) {
+            const std::size_t n = p.put(boost::asio::buffer(bytes.data() + used, bytes.size() - used), ec);
+            used += n;
+            if (ec == bhttp::error::need_more) return State::Incomplete;
+            if (ec == bhttp::error::body_limit) return refuse(State::TooLarge, "request too large", why);
+            if (ec) return refuse(State::Bad, ec.message(), why);
+            if (p.is_header_done() && p.get().count(bhttp::field::transfer_encoding))
+                return refuse(State::Bad, "Transfer-Encoding is not supported", why);   // never guess the length
+            // Beast lets identical copies through (RFC 9110); two lengths are refused here whatever they say
+            if (p.is_header_done() && p.get().count(bhttp::field::content_length) > 1) return refuse(State::Bad, "more than one Content-Length", why);
+            if (n == 0 && !p.is_done()) return State::Incomplete;
+        }
+        return fill(p.release(), out, why);
+    }
+
+private:
+    static State refuse(State s, std::string reason, std::string *why)
+    {
+        if (why) *why = std::move(reason);
+        return s;
+    }
+
+    static State fill(bhttp::request<bhttp::string_body> &&m, Request *out, std::string *why)
+    {
+        const std::string_view target = m.target();
+        if (target.empty() || target.find_first_of(" \t") != std::string_view::npos) return refuse(State::Bad, "bad request target", why);
+        Request r;
+        r.method = std::string(m.method_string());
+        const std::size_t q = target.find('?');
+        r.path = base::Url::percentDecode(target.substr(0, q));
+        if (q != std::string_view::npos) r.query = Query::parse(target.substr(q + 1));
+        for (const auto &f : m) {
+            std::string name(f.name_string());
+            for (char &ch : name) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            r.headers[name] = std::string(f.value());
+        }
+        r.body = std::move(m.body());
+        *out = std::move(r);
+        return State::Complete;
+    }
+};
+
+} // namespace
 
 RequestParser::State RequestParser::parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why)
 {
-    const auto bad = [why](const char *reason) { if (why) *why = reason; return State::Bad; };
-    const std::size_t end = bytes.find("\r\n\r\n");
-    if (end == std::string_view::npos) return State::Incomplete;
-    Request r;
-    const std::string_view head = bytes.substr(0, end);
-    std::size_t start = 0;
-    int lengths = 0;
-    for (bool first = true; start <= head.size(); first = false) {
-        const std::size_t e = std::min(head.find('\n', start), head.size());
-        const std::string_view line = trim(head.substr(start, e - start));
-        start = e + 1;
-        if (first ? !requestLine(line, &r) : !headerLine(line, &r, &lengths)) return bad(first ? "bad request line" : "bad header line");
-    }
-    if (lengths > 1) return bad("more than one Content-Length");
-    const std::string len = r.header("content-length");
-    if (!std::all_of(len.begin(), len.end(), [](char c) { return c >= '0' && c <= '9'; }) || (lengths && len.empty())) return bad("bad Content-Length");
-    if (len.size() > 18 || (!len.empty() && std::stoull(len) > maxBody)) {
-        if (why) *why = "request too large";
-        return State::TooLarge;
-    }
-    const std::size_t length = len.empty() ? 0 : std::size_t(std::stoull(len));
-    if (bytes.size() < end + 4 + length) return State::Incomplete;
-    r.body = std::string(bytes.substr(end + 4, length));
-    *out = std::move(r);
-    return State::Complete;
+    return BeastRequest::parse(bytes, maxBody, out, why);
 }
 
 void Intake::refuse(int status, const char *message)
