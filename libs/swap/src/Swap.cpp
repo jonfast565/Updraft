@@ -380,9 +380,9 @@ SwapState SwapRunner::run()
         case Phase::RollingBack:
             rollBack(s, *plan);
             s.installLog.clear();
-            if (!record(s, Phase::RolledBack)) return s;
             runCommand(plan->restartCommand, s, "restart");   // the old version
-            m_dir.writeState(s, nullptr);
+            // The terminal phase is the last write: the agent forgets the swap directory as soon as it reads it.
+            record(s, Phase::RolledBack);
             return s;
         case Phase::Committed:
         case Phase::RolledBack:
