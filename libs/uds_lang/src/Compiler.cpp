@@ -1,4 +1,5 @@
 #include "updraft/uds/Compiler.h"
+#include "CorpusRecorder.h"
 #include "updraft/core/Version.h"
 #include "updraft/uds/Lexer.h"
 #include "updraft/uds/OpTable.h"
@@ -9,6 +10,9 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QDir>
+#include <map>
+#include <memory>
+#include <QJsonDocument>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -1271,8 +1275,48 @@ std::optional<Target> Target::parse(const QString &id)
 bool isBuiltinVariable(const QString &u) { return builtins().contains(u) || isRegister(u); }
 bool isReadOnlyVariable(const QString &u) { return readOnly().contains(u); }
 
-CompileResult compileSource(const QString &name, const QByteArray &source, const CompileOptions &o)
+// The compile as the corpus recorder keeps it (a custom reader is wrapped so what it returns is kept too).
+class CorpusTap {
+public:
+    explicit CorpusTap(const CompileOptions &o) : m_options(o)
+    {
+        if (!CorpusRecorder::active() || !o.readFile) return;
+        auto reads = m_reads;
+        auto inner = o.readFile;
+        m_options.readFile = [reads, inner](const QString &path) {
+            const auto d = inner(path);
+            (*reads)[path.toStdString()] = d ? std::optional<std::string>(d->toStdString()) : std::nullopt;
+            return d;
+        };
+    }
+    const CompileOptions &options() const { return m_options; }
+
+    void record(const QString &name, const QByteArray &source, const CompileOptions &given, const CompileResult &r) const
+    {
+        if (!CorpusRecorder::active()) return;
+        CorpusRecorder::Compile c;
+        c.name = name.toStdString();
+        c.source = source.toStdString();
+        c.target = given.target.id().toStdString();
+        c.includeRoot = given.includeRoot.toStdString();
+        c.payloadDir = given.payloadDir.toStdString();
+        for (auto it = given.defines.begin(); it != given.defines.end(); ++it) c.defines[it.key().toStdString()] = it.value().toStdString();
+        c.customReader = bool(given.readFile);
+        c.reads = *m_reads;
+        for (const Diagnostic &d : r.diagnostics) c.diagnostics.push_back(d.toString().toStdString());
+        if (r.program) c.programJson = QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact).toStdString();
+        CorpusRecorder::record(c);
+    }
+
+private:
+    CompileOptions m_options;
+    std::shared_ptr<std::map<std::string, std::optional<std::string>>> m_reads = std::make_shared<std::map<std::string, std::optional<std::string>>>();
+};
+
+CompileResult compileSource(const QString &name, const QByteArray &source, const CompileOptions &given)
 {
+    const CorpusTap tap(given);
+    const CompileOptions &o = tap.options();
     PreprocessOptions po;
     po.defines = o.defines;
     po.defines.insert(QStringLiteral("OS"), o.target.os);
@@ -1280,7 +1324,9 @@ CompileResult compileSource(const QString &name, const QByteArray &source, const
     po.includeRoot = o.includeRoot;
     po.readFile = o.readFile;
     Compiler c(o, preprocess(name, source, po));
-    return c.run();
+    CompileResult r = c.run();
+    tap.record(name, source, given, r);
+    return r;
 }
 
 CompileResult compileFile(const QString &path, const CompileOptions &o)
