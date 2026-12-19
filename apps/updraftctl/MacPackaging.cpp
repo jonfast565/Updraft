@@ -330,7 +330,7 @@ int cmdMacPkg(const QStringList &args)
     if (!run(QStringLiteral("/usr/bin/ditto"), {app, root + u'/' + rel})) return kFail;
     // postinstall runs as root after the app is copied: the setup app installs for the computer, silently
     // the same silent command line the deb and rpm use (NativePackaging.cpp)
-    QStringList silent = nativepkg::silentSetupArguments(p.values("set"), p.value("sections"));
+    QStringList silent = QtText::fromStd(nativepkg::LinuxPackage::silentSetupArguments(QtText::toStd(p.values("set")), p.value("sections").toStdString()));
     const QString first = silent.takeFirst();   // "/S"
     QString cmd = QStringLiteral("\"$APP/Contents/MacOS/%1\" %3 --log \"/Library/Logs/Updraft/%2-setup.log\" %4")
                       .arg(exe, bundleId, first, silent.join(u' '));

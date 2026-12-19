@@ -689,8 +689,8 @@ int main(int argc, char **argv)
     if (cmd == "package") return cmdPackage(rest);
     if (cmd == "inspect") return cmdInspect(rest);
     if (cmd == "sfx") return cmdSfx(rest);
-    if (cmd == "deb") return cmdDeb(rest);
-    if (cmd == "rpm") return cmdRpm(rest);
+    if (cmd == "deb") { out().flush(); return cmdDeb(QtText::toStd(rest.mid(1))); }
+    if (cmd == "rpm") { out().flush(); return cmdRpm(QtText::toStd(rest.mid(1))); }
 #ifdef UPDRAFT_MAC_PACKAGING
     if (cmd == "macapp") return cmdMacApp(rest);
     if (cmd == "dmg") return cmdDmg(rest);

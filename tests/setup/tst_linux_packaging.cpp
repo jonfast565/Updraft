@@ -1,6 +1,7 @@
 // .deb and .rpm written by updraftctl: our own readers check the container formats (structure, digests, payload), and
 // /bin/sh runs the maintainer scripts against a scratch root so removal vs upgrade is proven, not assumed.
 #include "NativePackaging.h"
+#include "updraft/base/Text.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -12,6 +13,26 @@
 using namespace updraft::nativepkg;
 
 namespace {
+
+// The writer works on std::string; the readers below on Qt types.
+QByteArray buildDeb(const Spec &s, QString *why)
+{
+    std::string w;
+    const std::string b = LinuxPackage::buildDeb(s, &w);
+    *why = QString::fromStdString(w);
+    return QByteArray::fromStdString(b);
+}
+QByteArray buildRpm(const Spec &s, QString *why)
+{
+    std::string w;
+    const std::string b = LinuxPackage::buildRpm(s, &w);
+    *why = QString::fromStdString(w);
+    return QByteArray::fromStdString(b);
+}
+QString nativeVersion(const char *v) { return QString::fromStdString(LinuxPackage::nativeVersion(v)); }
+QString debianName(const char *v) { return QString::fromStdString(LinuxPackage::debianName(v)); }
+QString setupDirFor(const char *v) { return QString::fromStdString(LinuxPackage::setupDirFor(v)); }
+QByteArray bytes(const std::string &s) { return QByteArray::fromStdString(s); }
 
 QByteArray elf(quint16 machine)
 {
@@ -31,8 +52,8 @@ Spec sample()
     s.description = "Acme Tool";
     s.maintainer = "Ops <ops@example.com>";
     s.arch = "amd64";
-    s.stub = elf(0x3E);
-    s.upkg = QByteArray("not really a package, but bytes\n").repeated(40);
+    s.stub = elf(0x3E).toStdString();
+    s.upkg = QByteArray("not really a package, but bytes\n").repeated(40).toStdString();
     s.sets = {"EDITION=pro", "NAME=O'Brien"};
     s.sections = "MAIN,DOCS";
     s.instDir = "/opt/acme-tool";
@@ -161,8 +182,8 @@ private slots:
         QCOMPARE(debianName("a"), QString("a-app"));
         QCOMPARE(debianName("Notes+Pro 2"), QString("notes+pro-2"));
         QCOMPARE(setupDirFor("Acme_Tool"), QString("/usr/lib/updraft/setup/acme-tool"));
-        const QStringList a = silentSetupArguments({"A=b c", "N=O'Brien"}, "MAIN,DOCS");
-        QCOMPARE(a.join(' '), QString("/S --set 'A=b c' --set 'N=O'\\''Brien' --sections 'MAIN,DOCS'"));
+        const std::string a = updraft::base::Text::join(LinuxPackage::silentSetupArguments({"A=b c", "N=O'Brien"}, "MAIN,DOCS"), " ");
+        QCOMPARE(QString::fromStdString(a), QString("/S --set 'A=b c' --set 'N=O'\\''Brien' --sections 'MAIN,DOCS'"));
     }
 
     void debHasTheMembersAndFilesDpkgExpects()
@@ -189,8 +210,8 @@ private slots:
         QCOMPARE(ctlModes["./postinst"], 0755);
         QCOMPARE(ctlModes["./prerm"], 0755);
         const QString dir = "./usr/lib/updraft/setup/acme-tool/";
-        QCOMPARE(data[dir + "setup.upkg"], s.upkg);
-        QCOMPARE(data[dir + "updraft-setup"], s.stub);
+        QCOMPARE(data[dir + "setup.upkg"], bytes(s.upkg));
+        QCOMPARE(data[dir + "updraft-setup"], bytes(s.stub));
         QVERIFY(data.contains("./usr/lib/updraft/setup/"));
         // every file's md5 is listed
         for (const QString &name : {QString("setup.upkg"), QString("updraft-setup")}) {
@@ -238,7 +259,7 @@ private slots:
     {
         Spec s = sample();
         s.arch = "x86_64";
-        s.agentConfig = kAgentJson2;
+        s.agentConfig = kAgentJson2.toStdString();
         QString why;
         const QByteArray rpm = buildRpm(s, &why);
         QVERIFY2(!rpm.isEmpty(), qPrintable(why));
@@ -309,7 +330,7 @@ private slots:
             pos = (p + int(size) + 3) / 4 * 4;
         }
         QCOMPARE(i, int(paths.size()));
-        QCOMPARE(contents[base + "/setup.upkg"], s.upkg);
+        QCOMPARE(contents[base + "/setup.upkg"], bytes(s.upkg));
     }
 
     void rpmModesAndRequiresFollowTheFormat()
@@ -337,7 +358,7 @@ private slots:
     {
         Spec s = sample();
         s.arch = "x86_64";
-        s.agentConfig = QByteArray("{\"a\":1}");
+        s.agentConfig = "{\"a\":1}";
         QString why;
         const QByteArray rpm = buildRpm(s, &why);
         Hdr sig, main;
@@ -432,7 +453,7 @@ private slots:
     {
         Spec s = sample();
         s.instDir.clear();
-        QCOMPARE(preRemoveBody(s).trimmed(), QString(":"));
+        QCOMPARE(LinuxPackage::preRemoveBody(s), std::string(":\n"));
     }
 };
 

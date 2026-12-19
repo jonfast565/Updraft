@@ -31,4 +31,19 @@ public:
     static std::string utf8(const std::filesystem::path &p);
 };
 
+// A new, empty, owner-only folder under the system temp folder, removed with everything in it when this goes away.
+class UPDRAFT_BASE_EXPORT ScratchDir {
+public:
+    ScratchDir();
+    ~ScratchDir();
+    ScratchDir(const ScratchDir &) = delete;
+    ScratchDir &operator=(const ScratchDir &) = delete;
+
+    bool isValid() const { return !m_path.empty(); }
+    const std::string &path() const { return m_path; }   // empty when it could not be made
+
+private:
+    std::string m_path;
+};
+
 } // namespace updraft::base

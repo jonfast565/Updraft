@@ -50,6 +50,42 @@ private slots:
         QVERIFY(Fs::existsAny(base + "/dangling"));
         QCOMPARE(std::distance(std::filesystem::directory_iterator(base + "/a/b"), {}), 1L);   // no temp file left behind
     }
+
+    void scratchDirIsPrivateAndGoesAway()
+    {
+        std::string path;
+        {
+            const updraft::base::ScratchDir d;
+            QVERIFY(d.isValid());
+            path = d.path();
+            const auto perms = std::filesystem::status(updraft::base::Fs::path(path)).permissions();
+            QCOMPARE(perms & std::filesystem::perms::all, std::filesystem::perms::owner_all);
+            QVERIFY(updraft::base::Fs::makeDirs(path + "/a/b"));
+            QVERIFY(updraft::base::Fs::writeFileAtomic(path + "/a/b/f", "x"));
+            const updraft::base::ScratchDir other;
+            QVERIFY(other.path() != path);
+        }
+        QVERIFY(!updraft::base::Fs::existsAny(path));
+    }
+
+    void sharedAndPrivateWrites()
+    {
+        using updraft::base::Fs;
+        const updraft::base::ScratchDir d;
+        namespace fs = std::filesystem;
+        const auto mode = [](const std::string &p) { return fs::status(Fs::path(p)).permissions() & fs::perms::all; };
+        QVERIFY(Fs::writeFileAtomic(d.path() + "/key", "s", Fs::Access::Private));
+        QCOMPARE(mode(d.path() + "/key"), fs::perms::owner_read | fs::perms::owner_write);
+        QVERIFY(Fs::writeFileAtomic(d.path() + "/new", "n"));
+        QCOMPARE(mode(d.path() + "/new"), fs::perms::owner_read | fs::perms::owner_write);
+        QVERIFY(Fs::writeFileAtomic(d.path() + "/shared", "p", Fs::Access::KeepOrShared));
+        QVERIFY((mode(d.path() + "/shared") & fs::perms::owner_read) != fs::perms::none);
+        fs::permissions(Fs::path(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+        QVERIFY(Fs::writeFileAtomic(d.path() + "/shared", "q", Fs::Access::KeepOrShared));   // a replaced file keeps its mode
+        QCOMPARE(mode(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+        QVERIFY(Fs::writeFileAtomic(d.path() + "/shared", "r", Fs::Access::Private));         // unless it must be private
+        QCOMPARE(mode(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write);
+    }
 };
 
 QTEST_APPLESS_MAIN(TstBaseFsTime)

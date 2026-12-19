@@ -121,4 +121,26 @@ bool Fs::makeDirs(const std::string &dir, std::string *err)
     return true;
 }
 
+ScratchDir::ScratchDir()
+{
+    std::error_code ec;
+    const fs::path base = fs::temp_directory_path(ec);
+    if (ec) return;
+    std::random_device rd;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const fs::path dir = base / ("updraft-" + std::to_string(rd()) + "-" + std::to_string(rd()));
+        if (!fs::create_directory(dir, ec) || ec) continue;   // false: someone else's; try another name
+        fs::permissions(dir, fs::perms::owner_all, fs::perm_options::replace, ec);
+        m_path = Fs::utf8(dir);
+        return;
+    }
+}
+
+ScratchDir::~ScratchDir()
+{
+    if (m_path.empty()) return;
+    std::error_code ec;
+    fs::remove_all(Fs::path(m_path), ec);
+}
+
 } // namespace updraft::base

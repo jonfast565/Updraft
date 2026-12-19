@@ -1,391 +1,398 @@
 #include "NativePackaging.h"
-#include "updraft/core/QtText.h"
 
-#include "updraft/package/Package.h"
-#include "updraft/core/QtText.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/LegacyDigest.h"
+#include "updraft/base/Text.h"
 #include "updraft/package/Tar.h"
-#include "updraft/uds/Interpreter.h"
-#include "updraft/uds/Program.h"
-#include "updraft/uds/SystemContext.h"
 
-#include <QCommandLineParser>
-#include <QCryptographicHash>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QRegularExpression>
-#include <QSet>
-#include <QTemporaryDir>
-#include <QTextStream>
 #include <algorithm>
-#include <cstdio>
-
-using namespace updraft;
-
-namespace {
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
-QTextStream &out() { static QTextStream s(stdout); return s; }
-QTextStream &err() { static QTextStream s(stderr); return s; }
-
-void be16(QByteArray &b, quint16 v) { b.append(char(v >> 8)); b.append(char(v & 0xff)); }
-void be32(QByteArray &b, quint32 v) { be16(b, quint16(v >> 16)); be16(b, quint16(v & 0xffff)); }
-QByteArray hex(const QByteArray &d, QCryptographicHash::Algorithm a) { return QCryptographicHash::hash(d, a).toHex(); }
-} // namespace
+#include <array>
 
 namespace updraft::nativepkg {
 
-QStringList silentSetupArguments(const QStringList &sets, const QString &sections)
+using base::Crypto;
+using base::LegacyDigest;
+using base::Text;
+
+namespace {
+
+void be16(std::string &b, std::uint16_t v) { b += char(v >> 8); b += char(v & 0xff); }
+void be32(std::string &b, std::uint32_t v) { be16(b, std::uint16_t(v >> 16)); be16(b, std::uint16_t(v & 0xffff)); }
+std::string padRight(std::string v, std::size_t n, char fill) { v.resize(std::max(v.size(), n), fill); return v; }
+std::string field(const std::string &v, std::size_t n) { return padRight(v.substr(0, n), n, ' '); }
+
+} // namespace
+
+std::vector<std::string> LinuxPackage::silentSetupArguments(const std::vector<std::string> &sets, const std::string &sections)
 {
-    QStringList a{QStringLiteral("/S")};
-    for (const QString &s : sets) a << QStringLiteral("--set") << QtText::shellQuote(s);
-    if (!sections.isEmpty()) a << QStringLiteral("--sections") << QtText::shellQuote(sections);
+    std::vector<std::string> a{"/S"};
+    for (const std::string &s : sets) { a.push_back("--set"); a.push_back(Text::shellQuote(s)); }
+    if (!sections.empty()) { a.push_back("--sections"); a.push_back(Text::shellQuote(sections)); }
     return a;
 }
 
-QString nativeVersion(const QString &semver)
+std::string LinuxPackage::nativeVersion(const std::string &semver)
 {
-    const int dash = semver.indexOf(u'-');
-    if (dash < 0) return semver;
-    QString rest = semver.mid(dash + 1);
-    rest.replace(u'-', u'.');
-    return semver.left(dash) + u'~' + rest;
+    const std::size_t dash = semver.find('-');
+    if (dash == std::string::npos) return semver;
+    return semver.substr(0, dash) + '~' + Text::replaceAll(semver.substr(dash + 1), "-", ".");
 }
 
-QString debianName(const QString &product)
+std::string LinuxPackage::debianName(const std::string &product)
 {
-    QString n = product.toLower();
-    n.replace(QRegularExpression(QStringLiteral("[^a-z0-9+.-]")), QStringLiteral("-"));
-    if (n.size() < 2) n += QStringLiteral("-app");
-    if (!n.front().isLetterOrNumber()) n.prepend(u'p');
+    std::string n;
+    for (std::size_t i = 0; i < product.size(); ++i) {
+        const auto c = static_cast<unsigned char>(product[i]);
+        if (c >= 0x80) {   // one '-' per UTF-16 unit of a non-ASCII character, as before
+            if (c >= 0xC0) n += c >= 0xF0 ? "--" : "-";
+            continue;
+        }
+        const char l = char(std::tolower(c));
+        const bool ok = (l >= 'a' && l <= 'z') || (l >= '0' && l <= '9') || l == '+' || l == '.' || l == '-';
+        n += ok ? l : '-';
+    }
+    if (n.size() < 2) n += "-app";
+    if (!std::isalnum(static_cast<unsigned char>(n.front()))) n.insert(n.begin(), 'p');
     return n;
 }
 
-QString setupDirFor(const QString &product) { return QStringLiteral("/usr/lib/updraft/setup/") + debianName(product); }
+std::string LinuxPackage::setupDirFor(const std::string &product) { return "/usr/lib/updraft/setup/" + debianName(product); }
 
-QList<FileEntry> payloadFiles(const Spec &s)
+std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec &s)
 {
-    const QString dir = setupDirFor(s.product);
-    QList<FileEntry> v;
-    QString acc;
-    for (const QString &part : dir.split(u'/', Qt::SkipEmptyParts)) {
-        acc += u'/' + part;
-        v.append(FileEntry{acc, 0755, {}, true});
+    const std::string dir = setupDirFor(s.product);
+    std::vector<FileEntry> v;
+    std::string acc;
+    for (const std::string &part : Text::split(dir, '/')) {
+        if (part.empty()) continue;
+        acc += "/" + part;
+        v.push_back(FileEntry{acc, 0755, {}, true});
     }
-    v.append(FileEntry{dir + QStringLiteral("/updraft-setup"), 0755, s.stub, false});
-    v.append(FileEntry{dir + QStringLiteral("/setup.upkg"), 0644, s.upkg, false});
-    if (!s.signature.isEmpty()) v.append(FileEntry{dir + QStringLiteral("/setup.upkg.sig"), 0644, s.signature, false});
-    if (!s.agentConfig.isEmpty()) v.append(FileEntry{dir + QStringLiteral("/agent.json"), 0600, s.agentConfig, false});
+    v.push_back(FileEntry{dir + "/updraft-setup", 0755, s.stub, false});
+    v.push_back(FileEntry{dir + "/setup.upkg", 0644, s.upkg, false});
+    if (!s.signature.empty()) v.push_back(FileEntry{dir + "/setup.upkg.sig", 0644, s.signature, false});
+    if (!s.agentConfig.empty()) v.push_back(FileEntry{dir + "/agent.json", 0600, s.agentConfig, false});
     std::sort(v.begin(), v.end(), [](const FileEntry &a, const FileEntry &b) { return a.path < b.path; });
     return v;
 }
 
 // UPDRAFT_PKG_ROOT is a test hook: it prefixes every path so the scripts can run unprivileged against a scratch tree.
-static QString scriptPreamble(const Spec &s)
+std::string LinuxPackage::scriptPreamble(const Spec &s)
 {
-    return QStringLiteral("ROOT=\"${UPDRAFT_PKG_ROOT:-}\"\nD=\"$ROOT%1\"\nLOG=\"$ROOT/var/log/updraft/%2\"\n")
-        .arg(setupDirFor(s.product), debianName(s.product));
+    return "ROOT=\"${UPDRAFT_PKG_ROOT:-}\"\nD=\"$ROOT" + setupDirFor(s.product) + "\"\nLOG=\"$ROOT/var/log/updraft/" + debianName(s.product) + "\"\n";
 }
 
-QString postInstallBody(const Spec &s)
+std::string LinuxPackage::postInstallBody(const Spec &s)
 {
-    QString b = scriptPreamble(s);
-    b += QStringLiteral("mkdir -p \"$ROOT/var/log/updraft\"\n");
-    if (!s.agentConfig.isEmpty())
-        b += QStringLiteral("# enroll this machine: an agent config that is already there is never replaced\n"
-                            "if [ -f \"$D/agent.json\" ] && [ ! -e \"$ROOT/etc/updraft/agent.json\" ]; then\n"
-                            "  mkdir -p \"$ROOT/etc/updraft\"\n"
-                            "  cp \"$D/agent.json\" \"$ROOT/etc/updraft/agent.json\"\n"
-                            "  chmod 600 \"$ROOT/etc/updraft/agent.json\"\n"
-                            "fi\n");
-    b += QStringLiteral("\"$D/updraft-setup\" --package \"$D/setup.upkg\" --log \"$LOG-setup.log\" %1\n")
-             .arg(silentSetupArguments(s.sets, s.sections).join(u' '));
+    std::string b = scriptPreamble(s);
+    b += "mkdir -p \"$ROOT/var/log/updraft\"\n";
+    if (!s.agentConfig.empty())
+        b += "# enroll this machine: an agent config that is already there is never replaced\n"
+             "if [ -f \"$D/agent.json\" ] && [ ! -e \"$ROOT/etc/updraft/agent.json\" ]; then\n"
+             "  mkdir -p \"$ROOT/etc/updraft\"\n"
+             "  cp \"$D/agent.json\" \"$ROOT/etc/updraft/agent.json\"\n"
+             "  chmod 600 \"$ROOT/etc/updraft/agent.json\"\n"
+             "fi\n";
+    b += "\"$D/updraft-setup\" --package \"$D/setup.upkg\" --log \"$LOG-setup.log\" " + Text::join(silentSetupArguments(s.sets, s.sections), " ") + "\n";
     return b;
 }
 
-QString preRemoveBody(const Spec &s)
+std::string LinuxPackage::preRemoveBody(const Spec &s)
 {
-    if (s.instDir.isEmpty()) return QStringLiteral(":\n");
-    return scriptPreamble(s) +
-           QStringLiteral("\"$D/updraft-setup\" --uninstall %1 /S --log \"$LOG-uninstall.log\" || echo \"updraft: the product could not be fully removed (see $LOG-uninstall.log)\" >&2\n")
-               .arg(QtText::shellQuote(s.instDir));
+    if (s.instDir.empty()) return ":\n";
+    return scriptPreamble(s) + "\"$D/updraft-setup\" --uninstall " + Text::shellQuote(s.instDir)
+         + " /S --log \"$LOG-uninstall.log\" || echo \"updraft: the product could not be fully removed (see $LOG-uninstall.log)\" >&2\n";
 }
 
 // ------------------------------------------------------------------ deb
 
-static QByteArray arMember(const QString &name, const QByteArray &data)
+std::string LinuxPackage::arMember(const std::string &name, const std::string &data)
 {
-    auto field = [](const QByteArray &v, int n) { return v.left(n).leftJustified(n, ' '); };
-    QByteArray m;   // names carry no trailing '/', as dpkg-deb writes them
-    m += field(name.toLatin1(), 16) + field("0", 12) + field("0", 6) + field("0", 6) + field("100644", 8) +
-         field(QByteArray::number(data.size()), 10) + "`\n";
+    // names carry no trailing '/', as dpkg-deb writes them
+    std::string m = field(name, 16) + field("0", 12) + field("0", 6) + field("0", 6) + field("100644", 8) + field(std::to_string(data.size()), 10) + "`\n";
     m += data;
     if (data.size() % 2) m += '\n';
     return m;
 }
 
-static bool tarOf(const QList<FileEntry> &files, const QString &prefix, QByteArray *tar, QString *error)
+bool LinuxPackage::tarOf(const std::vector<FileEntry> &files, const std::string &prefix, std::string *tar, std::string *error)
 {
-    QByteArray buf;
-    pkg::TarWriter w([&](const char *d, qint64 n) { buf.append(d, int(n)); return true; });
+    std::string buf;
+    pkg::TarWriter w([&](const char *d, std::int64_t n) { buf.append(d, std::size_t(n)); return true; });
     pkg::TarEntry root;
     root.path = ".";
     root.type = '5';
     root.mode = 0755;
-    std::string err;
-    if (!w.addEntry(root, &err)) { *error = QString::fromStdString(err); return false; }
+    if (!w.addEntry(root, error)) return false;
     for (const FileEntry &f : files) {
         pkg::TarEntry e;
-        e.path = (prefix + f.path).toStdString();
+        e.path = prefix + f.path;
         e.type = f.dir ? '5' : '0';
         e.mode = f.mode;
-        e.data = f.data.toStdString();
-        if (!f.dir && f.data.isEmpty()) e.size = -1;
-        if (!w.addEntry(e, &err)) { *error = QString::fromStdString(err); return false; }
+        e.data = f.data;
+        if (!f.dir && f.data.empty()) e.size = -1;
+        if (!w.addEntry(e, error)) return false;
     }
-    if (!w.finish()) { *error = QStringLiteral("write failed"); return false; }
-    *tar = buf;
+    if (!w.finish()) { *error = "write failed"; return false; }
+    *tar = std::move(buf);
     return true;
 }
 
-QByteArray buildDeb(const Spec &s, QString *error)
+std::string LinuxPackage::buildDeb(const Spec &s, std::string *error)
 {
-    const QList<FileEntry> files = payloadFiles(s);
-    qint64 bytes = 0;
-    QString md5s;
+    const std::vector<FileEntry> files = payloadFiles(s);
+    std::int64_t bytes = 0;
+    std::string md5s;
     for (const FileEntry &f : files)
         if (!f.dir) {
-            bytes += f.data.size();
-            md5s += QString::fromLatin1(hex(f.data, QCryptographicHash::Md5)) + QStringLiteral("  ") + f.path.mid(1) + u'\n';
+            bytes += std::int64_t(f.data.size());
+            md5s += Crypto::toHex(LegacyDigest::md5(f.data)) + "  " + f.path.substr(1) + "\n";
         }
-    const QString control =
-        QStringLiteral("Package: %1\nVersion: %2\nArchitecture: %3\nMaintainer: %4\nInstalled-Size: %5\nSection: misc\nPriority: optional\nDescription: %6\n")
-            .arg(debianName(s.product), nativeVersion(s.version), s.arch, s.maintainer).arg((bytes + 1023) / 1024).arg(s.description);
-    const QString shebang = QStringLiteral("#!/bin/sh\nset -e\n");
+    const std::string control = "Package: " + debianName(s.product) + "\nVersion: " + nativeVersion(s.version) + "\nArchitecture: " + s.arch
+                              + "\nMaintainer: " + s.maintainer + "\nInstalled-Size: " + std::to_string((bytes + 1023) / 1024)
+                              + "\nSection: misc\nPriority: optional\nDescription: " + s.description + "\n";
+    const std::string shebang = "#!/bin/sh\nset -e\n";
     // dpkg runs prerm with "remove" for a real removal and "upgrade" while replacing the package: only the first removes the product
-    const QString postinst = shebang + QStringLiteral("case \"$1\" in\nconfigure)\n") + postInstallBody(s) + QStringLiteral(";;\nesac\nexit 0\n");
-    const QString prerm = shebang + QStringLiteral("case \"$1\" in\nremove)\n") + preRemoveBody(s) + QStringLiteral(";;\nesac\nexit 0\n");
-    QList<FileEntry> ctl{{QStringLiteral("/control"), 0644, control.toUtf8(), false},
-                         {QStringLiteral("/md5sums"), 0644, md5s.toUtf8(), false},
-                         {QStringLiteral("/postinst"), 0755, postinst.toUtf8(), false},
-                         {QStringLiteral("/prerm"), 0755, prerm.toUtf8(), false}};
-    QByteArray controlTar, dataTar;
-    if (!tarOf(ctl, QStringLiteral("."), &controlTar, error)) return {};
-    if (!tarOf(files, QStringLiteral("."), &dataTar, error)) return {};
+    const std::string postinst = shebang + "case \"$1\" in\nconfigure)\n" + postInstallBody(s) + ";;\nesac\nexit 0\n";
+    const std::string prerm = shebang + "case \"$1\" in\nremove)\n" + preRemoveBody(s) + ";;\nesac\nexit 0\n";
+    const std::vector<FileEntry> ctl{{"/control", 0644, control, false}, {"/md5sums", 0644, md5s, false},
+                                     {"/postinst", 0755, postinst, false}, {"/prerm", 0755, prerm, false}};
+    std::string controlTar, dataTar;
+    if (!tarOf(ctl, ".", &controlTar, error) || !tarOf(files, ".", &dataTar, error)) return {};
     // uncompressed members are valid for dpkg (1.10.24 and later); the .upkg inside is zstd already
-    return QByteArray("!<arch>\n") + arMember(QStringLiteral("debian-binary"), "2.0\n") + arMember(QStringLiteral("control.tar"), controlTar) +
-           arMember(QStringLiteral("data.tar"), dataTar);
+    return "!<arch>\n" + arMember("debian-binary", "2.0\n") + arMember("control.tar", controlTar) + arMember("data.tar", dataTar);
 }
 
 // ------------------------------------------------------------------ rpm
 
 namespace {
+
 enum RpmType { kInt16 = 3, kInt32 = 4, kString = 6, kBin = 7, kStringArray = 8, kI18n = 9 };
 
 class RpmHeader {
 public:
-    void string(int tag, const QString &v, bool i18n = false) { put(tag, i18n ? kI18n : kString, 1, v.toUtf8() + '\0'); }
-    void strings(int tag, const QStringList &v)
+    void string(int tag, const std::string &v, bool i18n = false) { put(tag, i18n ? kI18n : kString, 1, v + '\0'); }
+    void strings(int tag, const std::vector<std::string> &v)
     {
-        QByteArray d;
-        for (const QString &s : v) d += s.toUtf8() + '\0';
+        std::string d;
+        for (const std::string &s : v) d += s + '\0';
         put(tag, kStringArray, int(v.size()), d);
     }
-    void int32(int tag, const QList<quint32> &v)
+    void int32(int tag, const std::vector<std::uint32_t> &v)
     {
-        QByteArray d;
-        for (quint32 x : v) be32(d, x);
+        std::string d;
+        for (const std::uint32_t x : v) be32(d, x);
         put(tag, kInt32, int(v.size()), d);
     }
-    void int16(int tag, const QList<quint16> &v)
+    void int16(int tag, const std::vector<std::uint16_t> &v)
     {
-        QByteArray d;
-        for (quint16 x : v) be16(d, x);
+        std::string d;
+        for (const std::uint16_t x : v) be16(d, x);
         put(tag, kInt16, int(v.size()), d);
     }
-    void bin(int tag, const QByteArray &v) { put(tag, kBin, int(v.size()), v); }
+    void bin(int tag, const std::string &v) { put(tag, kBin, int(v.size()), v); }
 
     // regionTag: 62 (signature header) or 63 (main header). The region entry makes rpm treat the header as one signed unit.
-    QByteArray build(int regionTag) const
+    std::string build(int regionTag) const
     {
-        QList<Entry> sorted = m_entries;
-        std::sort(sorted.begin(), sorted.end(), [](const Entry &a, const Entry &b) { return a.tag < b.tag; });
-        QByteArray store, index;
+        std::vector<Entry> sorted = m_entries;
+        std::stable_sort(sorted.begin(), sorted.end(), [](const Entry &a, const Entry &b) { return a.tag < b.tag; });
+        std::string store, index;
         for (const Entry &e : sorted) {
-            const int align = e.type == kInt16 ? 2 : e.type == kInt32 ? 4 : 1;
-            while (store.size() % align) store.append('\0');
-            be32(index, quint32(e.tag)); be32(index, quint32(e.type)); be32(index, quint32(store.size())); be32(index, quint32(e.count));
+            const std::size_t align = e.type == kInt16 ? 2 : e.type == kInt32 ? 4 : 1;
+            while (store.size() % align) store += '\0';
+            be32(index, std::uint32_t(e.tag)); be32(index, std::uint32_t(e.type)); be32(index, std::uint32_t(store.size())); be32(index, std::uint32_t(e.count));
             store += e.data;
         }
         const int nindex = int(sorted.size()) + 1;   // including the region entry
-        QByteArray region;
-        be32(region, quint32(regionTag)); be32(region, kBin);
-        be32(region, quint32(-(nindex * 16))); be32(region, 16);
-        QByteArray regionIndex;
-        be32(regionIndex, quint32(regionTag)); be32(regionIndex, kBin); be32(regionIndex, quint32(store.size())); be32(regionIndex, 16);
+        std::string region;
+        be32(region, std::uint32_t(regionTag)); be32(region, kBin);
+        be32(region, std::uint32_t(-(nindex * 16))); be32(region, 16);
+        std::string regionIndex;
+        be32(regionIndex, std::uint32_t(regionTag)); be32(regionIndex, kBin); be32(regionIndex, std::uint32_t(store.size())); be32(regionIndex, 16);
         store += region;
-        QByteArray h;
-        h.append("\x8e\xad\xe8\x01", 4);
-        h.append(QByteArray(4, '\0'));
-        be32(h, quint32(nindex)); be32(h, quint32(store.size()));
+        std::string h("\x8e\xad\xe8\x01", 4);
+        h += std::string(4, '\0');
+        be32(h, std::uint32_t(nindex)); be32(h, std::uint32_t(store.size()));
         return h + regionIndex + index + store;
     }
 
 private:
-    struct Entry { int tag, type, count; QByteArray data; };
-    void put(int tag, int type, int count, const QByteArray &d) { m_entries.append({tag, type, count, d}); }
-    QList<Entry> m_entries;
+    struct Entry { int tag, type, count; std::string data; };
+    void put(int tag, int type, int count, const std::string &d) { m_entries.push_back({tag, type, count, d}); }
+    std::vector<Entry> m_entries;
 };
 
-QByteArray cpioEntry(quint32 ino, quint32 mode, const QString &name, const QByteArray &data)
+std::string hex8(std::uint32_t v)
 {
-    const QByteArray nm = name.toUtf8() + '\0';
-    auto f = [](quint32 v) { return QByteArray::number(v, 16).rightJustified(8, '0').toUpper(); };
-    QByteArray h = "070701" + f(ino) + f(mode) + f(0) + f(0) + f(1) + f(0) + f(quint32(data.size())) + f(0) + f(0) + f(0) + f(0) + f(quint32(nm.size())) + f(0);
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string s(8, '0');
+    for (int i = 7; i >= 0; --i, v >>= 4) s[std::size_t(i)] = kHex[v & 15];
+    return s;
+}
+
+std::string cpioEntry(std::uint32_t ino, std::uint32_t mode, const std::string &name, const std::string &data)
+{
+    const std::string nm = name + '\0';
+    std::string h = "070701" + hex8(ino) + hex8(mode) + hex8(0) + hex8(0) + hex8(1) + hex8(0) + hex8(std::uint32_t(data.size())) + hex8(0) + hex8(0)
+                  + hex8(0) + hex8(0) + hex8(std::uint32_t(nm.size())) + hex8(0);
     h += nm;
-    while (h.size() % 4) h.append('\0');
+    while (h.size() % 4) h += '\0';
     h += data;
-    while (h.size() % 4) h.append('\0');
+    while (h.size() % 4) h += '\0';
     return h;
 }
 
-quint32 crc32Of(const QByteArray &d)
+std::uint32_t crc32Of(const std::string &d)
 {
     static const auto table = [] {
-        std::array<quint32, 256> t{};
-        for (quint32 i = 0; i < 256; ++i) { quint32 c = i; for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1; t[i] = c; }
+        std::array<std::uint32_t, 256> t{};
+        for (std::uint32_t i = 0; i < 256; ++i) {
+            std::uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            t[i] = c;
+        }
         return t;
     }();
-    quint32 c = 0xFFFFFFFFu;
-    for (const char b : d) c = table[(c ^ quint8(b)) & 0xFF] ^ (c >> 8);
+    std::uint32_t c = 0xFFFFFFFFu;
+    for (const char b : d) c = table[(c ^ static_cast<unsigned char>(b)) & 0xFF] ^ (c >> 8);
     return c ^ 0xFFFFFFFFu;
+}
+
+std::string le(std::uint32_t v, int n)
+{
+    std::string b;
+    for (int i = 0; i < n; ++i) b += char((v >> (8 * i)) & 0xFF);
+    return b;
 }
 
 // A valid gzip stream made of stored (uncompressed) deflate blocks: rpm has no "identity" payload, and the .upkg inside is
 // compressed already, so there is nothing to gain from deflating it.
-QByteArray gzipStored(const QByteArray &data)
+std::string gzipStored(const std::string &data)
 {
-    QByteArray out("\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03", 10);
-    auto le = [](quint32 v, int n) { QByteArray b; for (int i = 0; i < n; ++i) b.append(char((v >> (8 * i)) & 0xFF)); return b; };
-    qsizetype pos = 0;
+    std::string out("\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03", 10);
+    std::size_t pos = 0;
     do {
-        const qsizetype n = std::min<qsizetype>(65535, data.size() - pos);
-        out.append(char(pos + n >= data.size() ? 1 : 0));
-        out += le(quint32(n), 2) + le(quint32(~quint32(n) & 0xFFFF), 2);
-        out += data.mid(pos, n);
+        const std::size_t n = std::min<std::size_t>(65535, data.size() - pos);
+        out += char(pos + n >= data.size() ? 1 : 0);
+        out += le(std::uint32_t(n), 2) + le(~std::uint32_t(n) & 0xFFFF, 2);
+        out.append(data, pos, n);
         pos += n;
     } while (pos < data.size());
-    return out + le(crc32Of(data), 4) + le(quint32(data.size()), 4);
+    return out + le(crc32Of(data), 4) + le(std::uint32_t(data.size()), 4);
 }
+
+// The per-file tags of the main header and the cpio payload, built together.
+struct RpmFiles {
+    std::string payload;
+    std::vector<std::string> dirnames, basenames, digests, linktos, langs, users, groups;
+    std::vector<std::uint32_t> sizes, mtimes, flags, dirIdx, inodes, devices, verify;
+    std::vector<std::uint16_t> modes, rdevs;
+    std::int64_t total = 0;
+
+    void add(const FileEntry &f, std::uint32_t ino)
+    {
+        const std::size_t slash = f.path.rfind('/');
+        const std::string dn = f.path.substr(0, slash + 1), bn = f.path.substr(slash + 1);
+        auto at = std::find(dirnames.begin(), dirnames.end(), dn);
+        if (at == dirnames.end()) at = dirnames.insert(dirnames.end(), dn);
+        dirIdx.push_back(std::uint32_t(at - dirnames.begin()));
+        basenames.push_back(bn);
+        const std::uint32_t mode = (f.dir ? 040000u : 0100000u) | std::uint32_t(f.mode);
+        modes.push_back(std::uint16_t(mode));
+        sizes.push_back(f.dir ? 0u : std::uint32_t(f.data.size()));
+        digests.push_back(f.dir ? std::string() : Crypto::sha256Hex(f.data));
+        linktos.emplace_back(); langs.emplace_back(); users.emplace_back("root"); groups.emplace_back("root");
+        mtimes.push_back(0); flags.push_back(0); inodes.push_back(ino); devices.push_back(1); verify.push_back(0xffffffffu); rdevs.push_back(0);
+        total += f.dir ? 0 : std::int64_t(f.data.size());
+        payload += cpioEntry(ino, mode, "." + f.path, f.dir ? std::string() : f.data);   // every file in the header is in the archive, directories too
+    }
+};
+
 } // namespace
 
-QByteArray buildRpm(const Spec &s, QString *error)
+std::string LinuxPackage::buildRpm(const Spec &s, std::string *)
 {
-    Q_UNUSED(error)
-    const QString name = debianName(s.product), version = nativeVersion(s.version);
-    QList<FileEntry> files;
+    const std::string name = debianName(s.product), version = nativeVersion(s.version);
+    RpmFiles files;
+    std::uint32_t ino = 1;
     for (const FileEntry &f : payloadFiles(s))
-        if (!f.dir || f.path == setupDirFor(s.product)) files.append(f);   // shared parents (/usr/lib …) belong to the system
+        if (!f.dir || f.path == setupDirFor(s.product)) files.add(f, ino++);   // shared parents (/usr/lib …) belong to the system
+    files.payload += cpioEntry(0, 0, "TRAILER!!!", {});
+    const auto uncompressedPayload = std::uint32_t(files.payload.size());   // the signature header's payload size is the uncompressed one
+    const std::string payload = gzipStored(files.payload);
 
-    // payload and the per-file tags
-    QByteArray payload;
-    QStringList dirnames, basenames, digests, linktos, langs, users, groups;
-    QList<quint32> sizes, mtimes, flags, dirIdx, inodes, devices, verify;
-    QList<quint16> modes, rdevs;
-    qint64 total = 0;
-    quint32 ino = 1;
-    for (const FileEntry &f : files) {
-        const int slash = f.path.lastIndexOf(u'/');
-        const QString dn = f.path.left(slash + 1), bn = f.path.mid(slash + 1);
-        int di = int(dirnames.indexOf(dn));
-        if (di < 0) { dirnames << dn; di = int(dirnames.size()) - 1; }
-        dirIdx << quint32(di);
-        basenames << bn;
-        const quint32 mode = (f.dir ? 040000u : 0100000u) | quint32(f.mode);
-        modes << quint16(mode);
-        sizes << (f.dir ? 0u : quint32(f.data.size()));
-        digests << (f.dir ? QString() : QString::fromLatin1(hex(f.data, QCryptographicHash::Sha256)));
-        linktos << QString(); langs << QString(); users << QStringLiteral("root"); groups << QStringLiteral("root");
-        mtimes << 0u; flags << 0u; inodes << ino; devices << 1u; verify << 0xffffffffu; rdevs << quint16(0);
-        total += f.dir ? 0 : f.data.size();
-        payload += cpioEntry(ino, mode, QStringLiteral(".") + f.path, f.dir ? QByteArray() : f.data);   // every file in the header is in the archive, directories too
-        ++ino;
-    }
-    payload += cpioEntry(0, 0, QStringLiteral("TRAILER!!!"), {});
-    const quint32 uncompressedPayload = quint32(payload.size());   // the signature header's payload size is the uncompressed one
-    payload = gzipStored(payload);
-
-    const QString post = QStringLiteral("#!/bin/sh\nset -e\n") + postInstallBody(s);
+    const std::string post = "#!/bin/sh\nset -e\n" + postInstallBody(s);
     // $1 is the number of installed versions after this transaction: 0 only when the last one is being removed
-    const QString preun = QStringLiteral("#!/bin/sh\nif [ \"$1\" -eq 0 ]; then\n") + preRemoveBody(s) + QStringLiteral("fi\nexit 0\n");
+    const std::string preun = "#!/bin/sh\nif [ \"$1\" -eq 0 ]; then\n" + preRemoveBody(s) + "fi\nexit 0\n";
 
     RpmHeader h;
     h.string(1000, name);
     h.string(1001, version);
-    h.string(1002, QStringLiteral("1"));
+    h.string(1002, "1");
     h.string(1004, s.description, true);
     h.string(1005, s.description, true);
     h.int32(1006, {0u});
-    h.string(1007, QStringLiteral("localhost"));
-    h.int32(1009, {quint32(total)});
-    h.string(1014, QStringLiteral("Proprietary"));
-    h.string(1016, QStringLiteral("Applications/System"), true);
-    h.string(1021, QStringLiteral("linux"));
+    h.string(1007, "localhost");
+    h.int32(1009, {std::uint32_t(files.total)});
+    h.string(1014, "Proprietary");
+    h.string(1016, "Applications/System", true);
+    h.string(1021, "linux");
     h.string(1022, s.arch);
     h.string(1024, post);
     h.string(1025, preun);
-    h.string(1086, QStringLiteral("/bin/sh"));
-    h.string(1087, QStringLiteral("/bin/sh"));
-    h.int32(1028, sizes);
-    h.int16(1030, modes);
-    h.int16(1033, rdevs);
-    h.int32(1034, mtimes);
-    h.strings(1035, digests);
-    h.strings(1036, linktos);
-    h.int32(1037, flags);
-    h.strings(1039, users);
-    h.strings(1040, groups);
-    h.int32(1045, verify);
-    h.int32(1095, devices);
-    h.int32(1096, inodes);
-    h.strings(1097, langs);
-    h.int32(1116, dirIdx);
-    h.strings(1117, basenames);
-    h.strings(1118, dirnames);
-    h.string(1124, QStringLiteral("cpio"));
-    h.string(1125, QStringLiteral("gzip"));
-    h.string(1126, QStringLiteral("9"));
+    h.string(1086, "/bin/sh");
+    h.string(1087, "/bin/sh");
+    h.int32(1028, files.sizes);
+    h.int16(1030, files.modes);
+    h.int16(1033, files.rdevs);
+    h.int32(1034, files.mtimes);
+    h.strings(1035, files.digests);
+    h.strings(1036, files.linktos);
+    h.int32(1037, files.flags);
+    h.strings(1039, files.users);
+    h.strings(1040, files.groups);
+    h.int32(1045, files.verify);
+    h.int32(1095, files.devices);
+    h.int32(1096, files.inodes);
+    h.strings(1097, files.langs);
+    h.int32(1116, files.dirIdx);
+    h.strings(1117, files.basenames);
+    h.strings(1118, files.dirnames);
+    h.string(1124, "cpio");
+    h.string(1125, "gzip");
+    h.string(1126, "9");
     h.int32(5011, {8u});   // file digests are SHA-256
     // modern rpm refuses a package with no payload digest ("no digest"): SHA-256 of the payload as stored
-    h.strings(5092, {QString::fromLatin1(hex(payload, QCryptographicHash::Sha256))});
+    h.strings(5092, {Crypto::sha256Hex(payload)});
     h.int32(5093, {8u});
     h.strings(1047, {name});
     h.int32(1112, {8u});
-    h.strings(1113, {version + QStringLiteral("-1")});
-    h.strings(1049, {QStringLiteral("/bin/sh"), QStringLiteral("rpmlib(CompressedFileNames)"), QStringLiteral("rpmlib(PayloadFilesHavePrefix)"), QStringLiteral("rpmlib(FileDigests)")});
+    h.strings(1113, {version + "-1"});
+    h.strings(1049, {"/bin/sh", "rpmlib(CompressedFileNames)", "rpmlib(PayloadFilesHavePrefix)", "rpmlib(FileDigests)"});
     h.int32(1048, {0u, 0x1000000u | 0xAu, 0x1000000u | 0xAu, 0x1000000u | 0xAu});
-    h.strings(1050, {QString(), QStringLiteral("3.0.4-1"), QStringLiteral("4.0-1"), QStringLiteral("4.6.0-1")});
-    const QByteArray header = h.build(63);
+    h.strings(1050, {std::string(), "3.0.4-1", "4.0-1", "4.6.0-1"});
+    const std::string header = h.build(63);
 
     RpmHeader sig;
-    sig.string(269, QString::fromLatin1(hex(header, QCryptographicHash::Sha1)));
-    sig.string(273, QString::fromLatin1(hex(header, QCryptographicHash::Sha256)));
-    sig.int32(1000, {quint32(header.size() + payload.size())});
-    sig.bin(1004, QCryptographicHash::hash(header + payload, QCryptographicHash::Md5));
+    sig.string(269, Crypto::toHex(LegacyDigest::sha1(header)));
+    sig.string(273, Crypto::sha256Hex(header));
+    sig.int32(1000, {std::uint32_t(header.size() + payload.size())});
+    sig.bin(1004, LegacyDigest::md5(header + payload));
     sig.int32(1007, {uncompressedPayload});
-    QByteArray sigBlob = sig.build(62);
-    while (sigBlob.size() % 8) sigBlob.append('\0');
+    std::string sigBlob = sig.build(62);
+    while (sigBlob.size() % 8) sigBlob += '\0';
 
-    QByteArray lead;
+    std::string lead;
     be32(lead, 0xedabeedb);
-    lead.append(char(3)); lead.append(char(0));
+    lead += char(3);
+    lead += char(0);
     be16(lead, 0);                                    // binary package
-    be16(lead, s.arch == u"aarch64" ? 19 : 1);
-    lead += (name + u'-' + version + QStringLiteral("-1")).toLatin1().left(65).leftJustified(66, '\0');
+    be16(lead, s.arch == "aarch64" ? 19 : 1);
+    lead += padRight((name + '-' + version + "-1").substr(0, 65), 66, '\0');
     be16(lead, 1);                                    // linux
     be16(lead, 5);                                    // header-style signature
-    lead += QByteArray(16, '\0');
+    lead += std::string(16, '\0');
     return lead + sigBlob + header + payload;
 }
 
@@ -393,109 +400,173 @@ QByteArray buildRpm(const Spec &s, QString *error)
 
 // ------------------------------------------------------------------ commands
 
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/core/QtText.h"
+#include "updraft/package/Package.h"
+#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/Program.h"
+#include "updraft/uds/SystemContext.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <filesystem>
+#include <iostream>
+
 namespace {
 
-bool elfMatches(const QByteArray &b, const QString &arch)
-{
-    if (b.size() < 20 || b.left(4) != "\x7f""ELF" || b[5] != 1) return false;
-    const quint16 machine = quint16(quint8(b[18])) | quint16(quint8(b[19])) << 8;
-    return (arch == u"amd64" || arch == u"x86_64") ? machine == 0x3E : machine == 0xB7;
-}
+using namespace updraft;
+using nativepkg::LinuxPackage;
+using nativepkg::Spec;
 
-uds::SystemContext linuxRootContext()
-{
-    uds::SystemContext c;
-    c.home = QStringLiteral("/root");
-    c.temp = QStringLiteral("/tmp");
-    c.programFiles = c.programFiles64 = c.appDirAdmin = QStringLiteral("/opt");
-    c.appDirUser = QStringLiteral("/root/.local/opt");
-    c.appData = QStringLiteral("/root/.config");
-    c.localAppData = QStringLiteral("/root/.local/share");
-    c.desktop = QStringLiteral("/root/Desktop");
-    c.startMenuPrograms = c.localAppData + QStringLiteral("/applications");
-    c.commonStartMenuPrograms = QStringLiteral("/usr/local/share/applications");
-    c.programData = QStringLiteral("/var/lib");
-    return c;
-}
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr std::size_t kMaxInput = std::size_t(4) << 30;
 
-int cmdLinuxPackage(const QStringList &args, bool rpm)
-{
-    using namespace nativepkg;
-    QCommandLineParser p;
-    p.addOptions({{{"o", "output"}, "Output file", "file"},
-                  {"stub", "The Linux updraft-setup program for the target architecture (required)", "file"},
-                  {"arch", rpm ? "x86_64 or aarch64 (default: from the package's target)" : "amd64 or arm64 (default: from the package's target)", "arch"},
-                  {"set", "Answer for the silent install: NAME=VALUE (repeatable)", "n=v"},
-                  {"sections", "Sections to install (comma list)", "ids"},
-                  {"agent-config", "An agent config to put in /etc/updraft/agent.json when there is none (fleet enrolment)", "file"},
-                  {"maintainer", "Maintainer line (deb) ", "text"},
-                  {"signature", "Detached package signature (default: PKG.sig when present)", "file"}});
-    if (!p.parse(args)) { err() << "error: " << p.errorText() << "\n"; return kUsage; }
-    if (p.positionalArguments().size() != 1 || !p.isSet("output") || !p.isSet("stub")) {
-        err() << "usage: updraftctl " << (rpm ? "rpm" : "deb") << " FILE.upkg -o OUT --stub updraft-setup [--arch A] [--set N=V]... [--sections a,b] [--agent-config F]\n";
-        return kUsage;
-    }
-    const QString pkgPath = p.positionalArguments().at(0);
-    QTemporaryDir work;
-    const auto c = pkg::Package::extract((pkgPath).toStdString(), (work.filePath(QStringLiteral("pkg"))).toStdString());
-    if (!c) { err() << "error: " << pkgPath << ": " << c.error().message << "\n"; return kFail; }
-    QString perr;
-    const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(c->installScript)).object(), &perr);
-    if (!prog) { err() << "error: " << pkgPath << ": install script: " << perr << "\n"; return kFail; }
-    if (!prog->target.startsWith(QStringLiteral("linux-"))) {
-        err() << "error: the package is for " << prog->target << "; a " << (rpm ? "rpm" : "deb") << " needs a linux package (updraftctl package -p linux-x64 …)\n";
-        return kFail;
-    }
-    if (prog->execLevel != u"admin") {
-        err() << "error: this script installs for the current user (RequestExecutionLevel user), but a " << (rpm ? "rpm" : "deb")
-              << " installs as root, so it would put the product in root's home folder. Use `RequestExecutionLevel admin` "
-                 "(with InstallDir \"$APPDIR/...\" the product lands in /opt).\n";
-        return kFail;
-    }
-    const bool arm = prog->target == u"linux-arm64";
-    Spec s;
-    s.arch = p.isSet("arch") ? p.value("arch") : rpm ? (arm ? QStringLiteral("aarch64") : QStringLiteral("x86_64")) : (arm ? QStringLiteral("arm64") : QStringLiteral("amd64"));
-    const QStringList ok = rpm ? QStringList{"x86_64", "aarch64"} : QStringList{"amd64", "arm64"};
-    if (!ok.contains(s.arch)) { err() << "error: --arch must be " << ok.join(u" or ") << "\n"; return kUsage; }
-    if (arm != (s.arch == u"arm64" || s.arch == u"aarch64")) { err() << "error: --arch " << s.arch << " does not match the package's target " << prog->target << "\n"; return kUsage; }
-    auto readFile = [](const QString &path, QByteArray *d) { QFile f(path); if (!f.open(QIODevice::ReadOnly)) return false; *d = f.readAll(); return true; };
-    if (!readFile(p.value("stub"), &s.stub)) { err() << "error: cannot read " << p.value("stub") << "\n"; return kFail; }
-    if (!elfMatches(s.stub, s.arch)) { err() << "error: " << p.value("stub") << " is not a little-endian Linux (ELF) program for " << s.arch << "\n"; return kFail; }
-    if (!readFile(pkgPath, &s.upkg)) { err() << "error: cannot read " << pkgPath << "\n"; return kFail; }
-    const QString sigPath = p.isSet("signature") ? p.value("signature") : pkgPath + QStringLiteral(".sig");
-    if (QFileInfo::exists(sigPath) && !readFile(sigPath, &s.signature)) { err() << "error: cannot read " << sigPath << "\n"; return kFail; }
-    if (p.isSet("agent-config")) {
-        if (!readFile(p.value("agent-config"), &s.agentConfig)) { err() << "error: cannot read " << p.value("agent-config") << "\n"; return kFail; }
-        if (!QJsonDocument::fromJson(s.agentConfig).isObject()) { err() << "error: " << p.value("agent-config") << " is not a JSON object\n"; return kFail; }
-    }
-    for (const QString &kv : p.values("set"))
-        if (!kv.contains(u'=') || kv.startsWith(u'=')) { err() << "error: --set needs NAME=VALUE (got '" << kv << "')\n"; return kUsage; }
-    s.sets = p.values("set");
-    s.sections = p.value("sections");
-    s.product = prog->product;
-    s.name = prog->name.isEmpty() ? prog->product : prog->name;
-    s.version = prog->version;
-    s.description = s.name;
-    s.maintainer = p.isSet("maintainer") ? p.value("maintainer") : QStringLiteral("Unknown <root@localhost>");
-    // where the setup (running as root) will install: needed to remove it again
-    uds::RunOptions ro;
-    ro.system = linuxRootContext();
-    ro.allowForeignTarget = true;
-    QString derr;
-    s.instDir = uds::Interpreter::defaultInstallDir(*prog, ro, &derr);
-    if (s.instDir.isEmpty()) err() << "warning: cannot work out the install folder (" << derr << "); removing the package will not uninstall the product\n";
+// What the install script says about the product, read through the (still Qt) script library.
+struct ScriptFacts {
+    std::string product, name, version, target, instDir, instDirWhy;
+    bool admin = false;
+};
 
-    QString berr;
-    const QByteArray bytes = rpm ? buildRpm(s, &berr) : buildDeb(s, &berr);
-    if (bytes.isEmpty()) { err() << "error: " << berr << "\n"; return kFail; }
-    const QString outPath = QFileInfo(p.value("output")).absoluteFilePath();
-    QFile f(outPath);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(bytes) != bytes.size()) { err() << "error: cannot write " << outPath << "\n"; return kFail; }
-    out() << "wrote " << outPath << " (" << debianName(s.product) << " " << nativeVersion(s.version) << ", " << s.arch << ")\n";
-    return kOk;
-}
+class LinuxPackageCommand {
+public:
+    explicit LinuxPackageCommand(bool rpm) : m_rpm(rpm), m_kind(rpm ? "rpm" : "deb") {}
+
+    int run(const std::vector<std::string> &args)
+    {
+        base::CommandLine p("updraftctl " + m_kind, m_rpm ? "An RPM package around the setup program" : "A Debian package around the setup program");
+        p.add({"output", "file", "Output file", "", {"o"}})
+            .add({"stub", "file", "The Linux updraft-setup program for the target architecture (required)", ""})
+            .add({"arch", "arch", m_rpm ? "x86_64 or aarch64 (default: from the package's target)" : "amd64 or arm64 (default: from the package's target)", ""})
+            .add({"set", "n=v", "Answer for the silent install: NAME=VALUE (repeatable)", "", {}, true})
+            .add({"sections", "ids", "Sections to install (comma list)", ""})
+            .add({"agent-config", "file", "An agent config to put in /etc/updraft/agent.json when there is none (fleet enrolment)", ""})
+            .add({"maintainer", "text", "Maintainer line (deb) ", ""})
+            .add({"signature", "file", "Detached package signature (default: PKG.sig when present)", ""})
+            .positionals(0, 64, "FILE.upkg");
+        std::string why;
+        if (!p.parse(args, &why)) return usage("error: " + why + "\n");
+        if (p.helpRequested()) { std::cout << p.helpText(); return kOk; }
+        if (p.positional().size() != 1 || !p.isSet("output") || !p.isSet("stub"))
+            return usage("usage: updraftctl " + m_kind + " FILE.upkg -o OUT --stub updraft-setup [--arch A] [--set N=V]... [--sections a,b] [--agent-config F]\n");
+        const std::string pkgPath = p.positional()[0];
+        const auto facts = scriptFacts(pkgPath);
+        if (!facts) return kFail;
+        Spec s;
+        if (const int code = fill(p, *facts, pkgPath, &s); code != kOk) return code;
+        const std::string bytes = m_rpm ? LinuxPackage::buildRpm(s, &why) : LinuxPackage::buildDeb(s, &why);
+        if (bytes.empty()) return fail(why);
+        std::error_code ec;
+        const std::string outPath = base::Fs::utf8(std::filesystem::absolute(base::Fs::path(p.value("output")), ec).lexically_normal());
+        if (!base::Fs::writeFileAtomic(outPath, bytes, base::Fs::Access::KeepOrShared, &why)) return fail("cannot write " + outPath);
+        std::cout << "wrote " << outPath << " (" << LinuxPackage::debianName(s.product) << " " << LinuxPackage::nativeVersion(s.version) << ", " << s.arch << ")\n";
+        return kOk;
+    }
+
+private:
+    static int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
+    static int usage(const std::string &text) { std::cerr << text; return kUsage; }
+
+    static bool elfMatches(const std::string &b, const std::string &arch)
+    {
+        if (b.size() < 20 || b.compare(0, 4, "\x7f" "ELF") != 0 || b[5] != 1) return false;
+        const auto machine = std::uint16_t(static_cast<unsigned char>(b[18]) | static_cast<unsigned char>(b[19]) << 8);
+        return (arch == "amd64" || arch == "x86_64") ? machine == 0x3E : machine == 0xB7;
+    }
+
+    // The folders of root's account, where a setup run by the package manager installs.
+    static uds::SystemContext linuxRootContext()
+    {
+        uds::SystemContext c;
+        c.home = QStringLiteral("/root");
+        c.temp = QStringLiteral("/tmp");
+        c.programFiles = c.programFiles64 = c.appDirAdmin = QStringLiteral("/opt");
+        c.appDirUser = QStringLiteral("/root/.local/opt");
+        c.appData = QStringLiteral("/root/.config");
+        c.localAppData = QStringLiteral("/root/.local/share");
+        c.desktop = QStringLiteral("/root/Desktop");
+        c.startMenuPrograms = c.localAppData + QStringLiteral("/applications");
+        c.commonStartMenuPrograms = QStringLiteral("/usr/local/share/applications");
+        c.programData = QStringLiteral("/var/lib");
+        return c;
+    }
+
+    std::optional<ScriptFacts> scriptFacts(const std::string &pkgPath) const
+    {
+        const base::ScratchDir work;
+        if (!work.isValid()) { fail("cannot make a scratch folder"); return std::nullopt; }
+        const auto c = pkg::Package::extract(pkgPath, work.path() + "/pkg");
+        if (!c) { fail(pkgPath + ": " + c.error().message); return std::nullopt; }
+        QString perr;
+        const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(c->installScript)).object(), &perr);
+        if (!prog) { fail(pkgPath + ": install script: " + perr.toStdString()); return std::nullopt; }
+        ScriptFacts f{prog->product.toStdString(), (prog->name.isEmpty() ? prog->product : prog->name).toStdString(), prog->version.toStdString(),
+                      prog->target.toStdString(), {}, {}, prog->execLevel == u"admin"};
+        uds::RunOptions ro;
+        ro.system = linuxRootContext();
+        ro.allowForeignTarget = true;
+        QString derr;
+        f.instDir = uds::Interpreter::defaultInstallDir(*prog, ro, &derr).toStdString();
+        f.instDirWhy = derr.toStdString();
+        return f;
+    }
+
+    // Checks the script, the architecture and the inputs, and reads them into the spec.
+    int fill(const base::CommandLine &p, const ScriptFacts &f, const std::string &pkgPath, Spec *s) const
+    {
+        if (f.target.rfind("linux-", 0) != 0) return fail("the package is for " + f.target + "; a " + m_kind + " needs a linux package (updraftctl package -p linux-x64 …)");
+        if (!f.admin)
+            return fail("this script installs for the current user (RequestExecutionLevel user), but a " + m_kind
+                        + " installs as root, so it would put the product in root's home folder. Use `RequestExecutionLevel admin` "
+                          "(with InstallDir \"$APPDIR/...\" the product lands in /opt).");
+        const bool arm = f.target == "linux-arm64";
+        s->arch = p.isSet("arch") ? p.value("arch") : m_rpm ? (arm ? "aarch64" : "x86_64") : (arm ? "arm64" : "amd64");
+        const std::vector<std::string> ok = m_rpm ? std::vector<std::string>{"x86_64", "aarch64"} : std::vector<std::string>{"amd64", "arm64"};
+        if (std::find(ok.begin(), ok.end(), s->arch) == ok.end()) return usage("error: --arch must be " + base::Text::join(ok, " or ") + "\n");
+        if (arm != (s->arch == "arm64" || s->arch == "aarch64")) return usage("error: --arch " + s->arch + " does not match the package's target " + f.target + "\n");
+        if (const int code = readInputs(p, pkgPath, s); code != kOk) return code;
+        for (const std::string &kv : p.values("set"))
+            if (kv.find('=') == std::string::npos || kv.front() == '=') return usage("error: --set needs NAME=VALUE (got '" + kv + "')\n");
+        s->sets = p.values("set");
+        s->sections = p.value("sections");
+        s->product = f.product;
+        s->name = f.name;
+        s->version = f.version;
+        s->description = s->name;
+        s->maintainer = p.isSet("maintainer") ? p.value("maintainer") : "Unknown <root@localhost>";
+        // where the setup (running as root) will install: needed to remove it again
+        s->instDir = f.instDir;
+        if (s->instDir.empty()) std::cerr << "warning: cannot work out the install folder (" << f.instDirWhy << "); removing the package will not uninstall the product\n";
+        return kOk;
+    }
+
+    static int readInputs(const base::CommandLine &p, const std::string &pkgPath, Spec *s)
+    {
+        const auto read = [](const std::string &path, std::string *d) {
+            auto b = base::Fs::readFile(path, kMaxInput);
+            if (!b) return false;
+            *d = std::move(*b);
+            return true;
+        };
+        if (!read(p.value("stub"), &s->stub)) return fail("cannot read " + p.value("stub"));
+        if (!elfMatches(s->stub, s->arch)) return fail(p.value("stub") + " is not a little-endian Linux (ELF) program for " + s->arch);
+        if (!read(pkgPath, &s->upkg)) return fail("cannot read " + pkgPath);
+        const std::string sigPath = p.isSet("signature") ? p.value("signature") : pkgPath + ".sig";
+        std::error_code ec;
+        if (std::filesystem::exists(base::Fs::path(sigPath), ec) && !read(sigPath, &s->signature)) return fail("cannot read " + sigPath);
+        if (!p.isSet("agent-config")) return kOk;
+        if (!read(p.value("agent-config"), &s->agentConfig)) return fail("cannot read " + p.value("agent-config"));
+        const auto j = base::Json::parse(s->agentConfig);
+        if (!j || !j->isObject()) return fail(p.value("agent-config") + " is not a JSON object");
+        return kOk;
+    }
+
+    bool m_rpm;
+    std::string m_kind;
+};
 
 } // namespace
 
-int cmdDeb(const QStringList &args) { return cmdLinuxPackage(args, false); }
-int cmdRpm(const QStringList &args) { return cmdLinuxPackage(args, true); }
+int cmdDeb(const std::vector<std::string> &args) { return LinuxPackageCommand(false).run(args); }
+int cmdRpm(const std::vector<std::string> &args) { return LinuxPackageCommand(true).run(args); }
