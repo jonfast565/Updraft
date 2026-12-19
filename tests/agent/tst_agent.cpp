@@ -825,7 +825,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QSignalSpy events(&e, &AgentEngine::event);
 
         f.setPolicy(1, "1.0.0");
@@ -909,7 +909,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QSignalSpy events(&e, &AgentEngine::event);
         QVERIFY(runUntilIdle(e));   // noon, outside the window: downloads and waits anyway (only installing waits for it)
         bool told = true;
@@ -945,7 +945,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QSignalSpy events(&e, &AgentEngine::event);
         QVERIFY(runUntilIdle(e));
         QVERIFY2(QFileInfo::exists(cachePkg(f, "1.0.0")), "downloaded at noon, outside the window");
@@ -975,7 +975,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
         QVERIFY(QFileInfo::exists(cachePkg(f, "1.0.0")));
         QVERIFY(f.installed(e.db()).isEmpty());
@@ -1010,7 +1010,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));   // a Wednesday
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
         QVERIFY(f.installed(e.db()).isEmpty());
         QCOMPARE(pendingOf(e).value("reason").toString(), QString("scheduled"));
@@ -1029,7 +1029,7 @@ private slots:
         AgentEngine e2(c2);
         QVERIFY(e2.start(&err));
         QDateTime now2(QDate(2026, 12, 16), QTime(12, 0));
-        e2.setClock([&] { return now2; });
+        e2.setClock([&] { return updraft::QtTime::toStd(now2); });
         QVERIFY(runUntilIdle(e2));
         QVERIFY(g.installed(e2.db()).isEmpty());
         QCOMPARE(QDateTime::fromString(pendingOf(e2).value("installAt").toString(), Qt::ISODate), QDateTime(QDate(2026, 12, 20), QTime(4, 0)));
@@ -1051,7 +1051,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
         QCOMPARE(pendingOf(e).value("reason").toString(), QString("approval"));
         QVERIFY(!e.approve("acme-app", {}, "next tuesday", &err));
@@ -1080,7 +1080,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
         // held since Dec 16, but the hour starts at the publisher's date, not when it was downloaded
         QCOMPARE(QDateTime::fromString(pendingOf(e).value("forceAt").toString(), Qt::ISODate).toUTC(),
@@ -1184,7 +1184,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         f.channelExtra = R"(,"install_at":"2026-12-20T02:00")";
@@ -1237,7 +1237,7 @@ private slots:
         QString err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         bool metered = false;
         e.setMeteredProbe([&] { return metered; });
 

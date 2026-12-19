@@ -572,7 +572,7 @@ private slots:
         AgentEngine e(cfg);
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return now; });
+        e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
         // 2.0.0 is published for Saturday 03:00
         f.channelExtra = R"(,"install_at":"2026-12-19T03:00")";

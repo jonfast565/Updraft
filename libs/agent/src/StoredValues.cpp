@@ -73,7 +73,7 @@ std::optional<base::TimePoint> StoredValues::time(std::string_view s)
     return base::TimePoint(sys_days(ymd)) + hours(h) + minutes(mi) + seconds(sec) + milliseconds(ms) - *off;
 }
 
-std::string StoredValues::localTimeText(base::TimePoint t)
+std::tm StoredValues::localParts(base::TimePoint t)
 {
     const std::time_t s = std::chrono::system_clock::to_time_t(std::chrono::floor<seconds>(t));
     std::tm tm{};
@@ -82,9 +82,34 @@ std::string StoredValues::localTimeText(base::TimePoint t)
 #else
     localtime_r(&s, &tm);
 #endif
+    return tm;
+}
+
+std::string StoredValues::localTimeText(base::TimePoint t)
+{
+    const std::tm tm = localParts(t);
     char buf[32];
     std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%S", &tm);
     return buf;
+}
+
+std::string StoredValues::localMinuteText(base::TimePoint t)
+{
+    const std::tm tm = localParts(t);
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
+    return buf;
+}
+
+base::TimePoint StoredValues::addLocalYears(base::TimePoint t, int years)
+{
+    std::tm tm = localParts(t);
+    tm.tm_year += years;
+    // 29 February into a year without one: the last day of February, as Qt does
+    if (tm.tm_mon == 1 && tm.tm_mday == 29 && !year(tm.tm_year + 1900).is_leap()) tm.tm_mday = 28;
+    tm.tm_isdst = -1;
+    const auto rest = t - std::chrono::floor<seconds>(t);
+    return base::TimePoint(seconds(std::mktime(&tm))) + rest;
 }
 
 std::optional<std::int64_t> StoredValues::serial(std::string_view s)

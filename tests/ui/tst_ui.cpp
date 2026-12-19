@@ -249,7 +249,7 @@ private slots:
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonObject{{"start", "02:00"}, {"end", "05:00"}}), nullptr);
         agentclientTestService = std::make_unique<AgentService>(cfg);
         QVERIFY2(agentclientTestService->start(&why), qPrintable(why));
-        agentclientTestService->engine().setClock([] { return QDateTime(QDate(2026, 12, 16), QTime(12, 0)); });   // outside the window
+        agentclientTestService->engine().setClock([] { return updraft::QtTime::toStd(QDateTime(QDate(2026, 12, 16), QTime(12, 0))); });   // outside the window
         QString err;
         QVERIFY(agentclientTestService->engine().install("acme-app", "1.0.0", &err));   // the first version, by hand
         QTRY_VERIFY_WITH_TIMEOUT(!agentclientTestService->engine().busy(), 30000);

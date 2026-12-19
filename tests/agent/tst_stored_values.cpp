@@ -99,6 +99,17 @@ private slots:
         QCOMPARE(agent::PendingRelease().stored(), std::string());   // an empty record clears the setting
     }
 
+    // Log text and "a year from now" as the Qt engine computed them on a local QDateTime.
+    void localHelpersMatchQt()
+    {
+        for (const QDateTime &d : {QDateTime(QDate(2026, 12, 19), QTime(12, 34, 56)), QDateTime(QDate(2028, 2, 29), QTime(3, 0)),
+                                   QDateTime(QDate(2026, 3, 8), QTime(1, 59)), QDateTime(QDate(2026, 7, 1), QTime(23, 59, 59))}) {
+            const base::TimePoint t(std::chrono::milliseconds(d.toMSecsSinceEpoch()));
+            QCOMPARE(QString::fromStdString(StoredValues::localMinuteText(t)), d.toString("yyyy-MM-dd HH:mm"));
+            QCOMPARE(msOf(StoredValues::addLocalYears(t, 1)), d.addYears(1).toMSecsSinceEpoch());
+        }
+    }
+
     void serials()
     {
         QCOMPARE(StoredValues::serial(""), std::optional<std::int64_t>(0));

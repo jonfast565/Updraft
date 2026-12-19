@@ -3,6 +3,7 @@
 #include "updraft/base/Time.h"
 
 #include <cstdint>
+#include <ctime>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,11 +22,14 @@ public:
     // A local time with no offset, as Qt::ISODate wrote one ("2026-12-19T12:00:00"): for records the agent's windows
     // show as they are (pending releases), whose times must read as this machine's clock.
     static std::string localTimeText(base::TimePoint t);
+    static std::string localMinuteText(base::TimePoint t);       // "2026-12-19 12:00", for log messages
+    static base::TimePoint addLocalYears(base::TimePoint t, int years);   // as QDateTime::addYears on a local time
     // The last command serial. "" (never set) is 0; anything that is not a whole number is nullopt, and the caller must
     // then refuse commands: a serial it cannot read must never let an old command replay.
     static std::optional<std::int64_t> serial(std::string_view text);
 
 private:
+    static std::tm localParts(base::TimePoint t);
     static std::optional<std::chrono::minutes> offset(std::string_view zone, bool *local);
     static std::optional<base::TimePoint> fromLocal(int y, int mo, int d, int h, int mi, int s);
 };

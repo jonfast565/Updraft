@@ -24,6 +24,7 @@
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
 #include "updraft/agent/PendingRelease.h"
+#include "updraft/agent/InstallGate.h"
 #include <atomic>
 #include <memory>
 
@@ -68,7 +69,7 @@ public:
     void setPaused(bool paused);                                           // pauses automatic work; manual jobs still run
     bool paused() const { return m_paused; }
     // Injection points (tests; also lets a host feed in its own notion of "metered").
-    void setClock(std::function<QDateTime()> now) { m_now = std::move(now); }
+    void setClock(std::function<base::TimePoint()> now) { m_now = std::move(now); }
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
     void setRestartHook(std::function<void(const QString &product)> hook) { m_restartHook = std::move(hook); }
@@ -137,11 +138,11 @@ private:
     void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
     QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
-    PendingRelease holdRecord(const Job &j, const QString &reason, const QDateTime &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
-    static QString holdMessage(const QString &version, const QString &reason, const QDateTime &until);
+    PendingRelease holdRecord(const Job &j, const QString &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
+    static QString holdMessage(const QString &version, const QString &reason, const std::optional<base::TimePoint> &until);
     bool approveNow(const QString &product, const QString &v, PendingRelease p, QString *err);
     bool approveForWindow(const QString &product, const QString &v, PendingRelease p, QString *err);
-    bool approveAt(const QString &product, const QString &v, PendingRelease p, const QDateTime &at, QString *err);
+    bool approveAt(const QString &product, const QString &v, PendingRelease p, base::TimePoint at, QString *err);
     // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
     struct InstallWork {
         int id;
@@ -170,16 +171,16 @@ private:
     PendingRelease pending(const QString &product) const;   // the release waiting for approval (empty = none)
     void setPending(const QString &product, const PendingRelease &p);
     // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled | rollout | next.
-    void holdReady(Job &j, const QString &reason, const QDateTime &until);
+    void holdReady(Job &j, const QString &reason, const std::optional<base::TimePoint> &until);
 
     // What the policy says about a product's target (kept from the last time the policy was applied)
-    QDateTime publisherNext(const QString &product, const QDateTime &now) const;   // the publisher's floor for the product, or now
+    base::TimePoint publisherNext(const QString &product, base::TimePoint now) const;   // the publisher's floor for the product, or now
     // Why a release may not be installed yet ("" = go ahead), and until when if that is known. In this order:
     //   1. the publisher's schedule (install_at / host-group schedule) is a floor: nothing installs before it;
     //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
     //   3. a time the user chose;
     //   4. otherwise the admin's install_schedule, else the maintenance window.
-    struct Gate { QString reason; QDateTime until; };
+    using Gate = InstallGate::Result;
     Gate installGate(const QString &product, const PendingRelease &pending) const;
     bool downloadsBlocked() const;                  // paused, or on a metered connection
     void updatePendingGate(const QString &product, PendingRelease p, const Gate &g);
@@ -195,7 +196,7 @@ private:
     // report.commands: envelopes from the server's reply; each is verified (publisher key, expiry, serial, target) before it runs
     void handleCommands(const QJsonArray &envelopes);
     void queueCommandResult(const QString &commandId, const QString &outcome, const QString &code);
-    QDateTime m_startedAt = QDateTime::currentDateTimeUtc();
+    base::TimePoint m_startedAt = base::Time::now();
     void requestRestart(const QString &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void handOffSelfUpdate(Job &j, const QString &mode);
@@ -225,12 +226,12 @@ private:
     QHash<QString, Resolution> m_lastResolution;
     bool m_paused = false;
     QString m_lastDeferral;
-    std::function<QDateTime()> m_now = [] { return QDateTime::currentDateTime(); };
+    std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
     std::function<void(const QString &)> m_restartHook;
     bool m_checking = false;
     bool m_started = false;
-    QDateTime m_lastCheck;
+    std::optional<base::TimePoint> m_lastCheck;
     QString m_lastCheckError;
 };
 
