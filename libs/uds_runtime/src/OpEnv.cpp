@@ -20,6 +20,8 @@ bool OpEnv::isBusy(const std::string &p) const
     return false;
 }
 
+std::string OpEnv::payloadDir() const { return opt.payloadDir.toStdString(); }
+
 std::string OpEnv::asideName(const std::string &p)
 {
     for (int n = 1;; ++n) {

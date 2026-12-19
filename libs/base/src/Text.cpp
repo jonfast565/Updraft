@@ -365,7 +365,7 @@ bool Text::fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *o
     return true;
 }
 
-bool Text::toInt64(std::string_view s, std::int64_t *out)
+bool Text::toInt64(std::string_view s, std::int64_t *out, int base)
 {
     const std::string t = trimmed(s);
     const char *begin = t.data(), *end = t.data() + t.size();
@@ -373,7 +373,7 @@ bool Text::toInt64(std::string_view s, std::int64_t *out)
     if (begin == end || ((*begin < '0' || *begin > '9') && *begin != '-')) return false;
     if (*begin == '-' && t.data() != begin) return false;   // "+-1"
     std::int64_t v = 0;
-    const auto [ptr, ec] = std::from_chars(begin, end, v);
+    const auto [ptr, ec] = std::from_chars(begin, end, v, base);
     if (ec != std::errc() || ptr != end) return false;
     *out = v;
     return true;

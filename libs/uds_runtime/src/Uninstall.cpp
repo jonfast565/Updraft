@@ -23,10 +23,10 @@ void replayFile(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings,
     QtEnv env(raw);
     const QtLogEntry e(entry);
     OpOutcome out;
-    QString err;
-    if (!removePathJournaled(env, QStringLiteral("Uninstall"), e.target, &err, &out)) {
+    std::string err;
+    if (!removePathJournaled(raw, "Uninstall", entry.target, &err, &out)) {
         if (out.crash) crash = true;
-        else warnings << QStringLiteral("could not remove %1: %2").arg(e.target, err);
+        else warnings << QStringLiteral("could not remove %1: %2").arg(e.target, QString::fromStdString(err));
     }
 }
 
@@ -48,10 +48,10 @@ void replayDir(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, 
     const QtLogEntry e(entry);
     bool nonEmpty = false;
     OpOutcome out;
-    QString err;
-    if (!removeEmptyDirJournaled(env, e.target, &nonEmpty, &err, &out)) {
+    std::string err;
+    if (!removeEmptyDirJournaled(raw, entry.target, &nonEmpty, &err, &out)) {
         if (out.crash) crash = true;
-        else warnings << QStringLiteral("could not remove directory %1: %2").arg(e.target, err);
+        else warnings << QStringLiteral("could not remove directory %1: %2").arg(e.target, QString::fromStdString(err));
     } else if (nonEmpty) {
         warnings << QStringLiteral("left %1 in place (it contains files that were not installed by this package)").arg(e.target);
     }

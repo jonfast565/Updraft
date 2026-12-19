@@ -111,6 +111,14 @@ public:
 using QtOpImpl = OpOutcome (*)(QtEnv &, const QtArgs &);
 
 // An op written against the Qt view, as an OpImpl.
+inline bool removePathJournaledQt(OpEnv &env, const QString &op, const QString &path, QString *err, OpOutcome *crash)
+{
+    std::string why;
+    const bool ok = removePathJournaled(env, op.toStdString(), path.toStdString(), &why, crash);
+    if (!ok && err) *err = QString::fromStdString(why);
+    return ok;
+}
+
 inline OpImpl qtOp(QtOpImpl f)
 {
     return [f](OpEnv &env, const OpArgs &a) {

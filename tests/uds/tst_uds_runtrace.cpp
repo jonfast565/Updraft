@@ -114,6 +114,11 @@ private:
 };
 
 // What a folder holds: type, permission bits, link target and a hash of each file (folder names tokenised inside).
+// Snapshot lines name files in NFC: Qt created names in NFD on macOS and std::filesystem keeps the script's form, and
+// the file system, not the installer, decides which one a lookup matches.
+bool isSnapshotLine(const QString &l) { return l.startsWith(u"d ") || l.startsWith(u"f ") || l.startsWith(u"L "); }
+QString snapshotForm(const QString &l) { return isSnapshotLine(l) ? l.normalized(QString::NormalizationForm_C) : l; }
+
 QStringList snapshot(const QString &root, const Tokens &t)
 {
     namespace fs = std::filesystem;
@@ -121,7 +126,7 @@ QStringList snapshot(const QString &root, const Tokens &t)
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(root.toStdString(), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path p = it->path();
-        const QString rel = QString::fromStdString(p.lexically_relative(root.toStdString()).generic_string());
+        const QString rel = QString::fromStdString(p.lexically_relative(root.toStdString()).generic_string()).normalized(QString::NormalizationForm_C);
         const fs::file_status st = fs::symlink_status(p, ec);
         const int mode = int(st.permissions()) & 07777;
         if (fs::is_symlink(st)) out << "L " + rel + " -> " + t.apply(QString::fromStdString(fs::read_symlink(p, ec).generic_string()));
@@ -339,7 +344,7 @@ private slots:
             const auto j = Json::parse(line);
             QVERIFY(j);
             QStringList l;
-            for (const Json &s : (*j)["lines"].array()) l << QString::fromStdString(s.asString());
+            for (const Json &s : (*j)["lines"].array()) l << snapshotForm(QString::fromStdString(s.asString()));
             want[(*j)["key"].asString()] = l;
         }
         QVERIFY(want.size() > 300);

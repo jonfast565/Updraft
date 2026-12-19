@@ -76,6 +76,23 @@ private slots:
             QCOMPARE(QString::fromStdString(updraft::base::Text::upperUnicode(s)), QString::fromUtf8(s).toUpper());
     }
 
+    // Octal modes as QString::toInt(&ok, 8) read them.
+    void octalMatchesQString()
+    {
+        const std::vector<std::string> bits = {"0", "7", "8", "1", " ", "+", "-", "x", "o", "b", "\t", "777", "99999999999999999999"};
+        QRandomGenerator rng(23);
+        for (int n = 0; n < 50000; ++n) {
+            std::string s;
+            for (int k = rng.bounded(6); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
+            bool ok = false;
+            const qlonglong q = QString::fromStdString(s).toLongLong(&ok, 8);
+            std::int64_t mine = 0;
+            const bool myOk = updraft::base::Text::toInt64(s, &mine, 8);
+            QCOMPARE(myOk, ok);
+            if (ok) QCOMPARE(mine, std::int64_t(q));
+        }
+    }
+
     // Templates full of escapes, filled one argument at a time as Qt's chained arg() fills them.
     void qtArgMatchesQString()
     {

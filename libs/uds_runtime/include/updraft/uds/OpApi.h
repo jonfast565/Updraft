@@ -87,6 +87,8 @@ public:
         installLog.push_back({kind, target, meta, currentSection});
     }
     void note(const std::string &s) { host.detail(QString::fromStdString(s)); }
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) { host.stepProgress(done, total, QString::fromStdString(item)); }
+    std::string payloadDir() const;   // extracted package payload; "" when none was given
     // Locked files (running executables): they can be renamed out of the way but not overwritten or deleted.
     bool isBusy(const std::string &p) const;
     // First unused "<path>.updraft-old-<n>" name for moving a locked file aside.
@@ -120,10 +122,10 @@ private:
 };
 
 // Journaled removal shared by Delete and the auto-uninstaller (files and symlinks; missing = success).
-UPDRAFT_UDS_RUNTIME_EXPORT bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QString *err, OpOutcome *crash);
+UPDRAFT_UDS_RUNTIME_EXPORT bool removePathJournaled(OpEnv &env, const std::string &op, const std::string &path, std::string *err, OpOutcome *crash);
 // rmdir that only succeeds on empty directories; non-empty is reported through *nonEmpty (not an error).
-UPDRAFT_UDS_RUNTIME_EXPORT bool removeEmptyDirJournaled(OpEnv &env, const QString &path, bool *nonEmpty, QString *err, OpOutcome *crash);
-UPDRAFT_UDS_RUNTIME_EXPORT void forgetInstalled(OpEnv &env, const QString &path);
+UPDRAFT_UDS_RUNTIME_EXPORT bool removeEmptyDirJournaled(OpEnv &env, const std::string &path, bool *nonEmpty, std::string *err, OpOutcome *crash);
+UPDRAFT_UDS_RUNTIME_EXPORT void forgetInstalled(OpEnv &env, const std::string &path);
 
 // Strategy for persistent environment changes (PATH entries / variables). One implementation per OS family;
 // POSIX snippet files ship in this library, the Windows registry backend arrives with M3 via registerEnvBackend().

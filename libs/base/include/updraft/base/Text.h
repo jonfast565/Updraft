@@ -32,7 +32,7 @@ public:
     static bool fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *out);
     // A decimal integer as Qt's string-to-number read it: surrounding ASCII white space, one optional sign,
     // digits only, in range; false otherwise.
-    static bool toInt64(std::string_view s, std::int64_t *out);
+    static bool toInt64(std::string_view s, std::int64_t *out, int base = 10);
     // Qt's chained arg(a), which rescans text already filled in: every lowest-numbered %N (N of one or two digits,
     // "%L" allowed) is replaced, wherever it came from; unchanged when there is none.
     static std::string qtArg(std::string_view s, std::string_view a);

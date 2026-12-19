@@ -692,7 +692,7 @@ OpOutcome opServiceRemove(QtEnv &env, const QtArgs &a)
     OpOutcome crash;
     QString err;
     const ServicePaths p = servicePaths(env, name, a.flag("user"));
-    if (!removePathJournaled(env, QStringLiteral("ServiceRemove"), p.file, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
+    if (!removePathJournaledQt(env, QStringLiteral("ServiceRemove"), p.file, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
     return {};
 }
 
@@ -949,7 +949,7 @@ OpOutcome opFirewallRemove(QtEnv &env, const QtArgs &a)
     }
     OpOutcome crash;
     QString err;
-    if (!removePathJournaled(env, QStringLiteral("FirewallRemove"), file, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
+    if (!removePathJournaledQt(env, QStringLiteral("FirewallRemove"), file, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
     return {};
 }
 
@@ -1040,7 +1040,7 @@ OpOutcome opScheduledTaskRemove(QtEnv &env, const QtArgs &a)
     QString err;
     for (const QString &p : {f.timer, f.service, rulesDir(env) + QStringLiteral("/task-%1.json").arg(name)}) {
         if (p.isEmpty()) continue;
-        if (!removePathJournaled(env, QStringLiteral("ScheduledTaskRemove"), p, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
+        if (!removePathJournaledQt(env, QStringLiteral("ScheduledTaskRemove"), p, &err, &crash)) return crash.crash ? crash : OpOutcome::fail(err);
     }
     return {};
 }
