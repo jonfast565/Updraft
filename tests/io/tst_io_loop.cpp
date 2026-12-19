@@ -1,4 +1,5 @@
 #include "updraft/io/EventLoop.h"
+#include "updraft/io/Scoped.h"
 
 #include <QtTest>
 
@@ -13,6 +14,61 @@ using namespace std::chrono_literals;
 class TstIoLoop : public QObject {
     Q_OBJECT
 private slots:
+    // What a ScopedScheduler scheduled never runs once it is gone; the inner loop carries on.
+    void scopedSchedulerDropsItsWork()
+    {
+        EventLoop loop;
+        std::string order;
+        {
+            updraft::io::ScopedScheduler scoped(loop);
+            scoped.post([&] { order += 'x'; });
+            scoped.after(5ms, [&] { order += 'y'; });
+            const auto kept = scoped.after(1ms, [&] { order += 'z'; });
+            scoped.cancel(kept);
+        }
+        loop.post([&] { order += 'a'; });
+        loop.after(20ms, [&] { order += 'b'; loop.stop(); });
+        loop.run();
+        QCOMPARE(order, std::string("ab"));
+    }
+    void scopedSchedulerRunsWhileAlive()
+    {
+        EventLoop loop;
+        updraft::io::ScopedScheduler scoped(loop);
+        std::string order;
+        std::thread([&] { scoped.post([&] { order += 'p'; }); }).join();   // post from another thread
+        scoped.after(5ms, [&] { order += 't'; loop.stop(); });
+        loop.run();
+        QCOMPARE(order, std::string("pt"));
+    }
+    // Calls still in flight when the ScopedHttpClient goes are aborted; finished ones are left alone.
+    void scopedHttpClientAbortsInFlight()
+    {
+        struct Call : updraft::io::HttpCall {
+            bool aborted = false;
+            void abort() override { aborted = true; }
+            std::size_t available() const override { return 0; }
+            std::string read(std::size_t) override { return {}; }
+            bool timedOut() const override { return false; }
+        };
+        struct Fake : updraft::io::HttpClient {
+            std::vector<std::shared_ptr<Call>> calls;
+            std::shared_ptr<updraft::io::HttpCall> send(updraft::io::HttpRequest, Handlers) override
+            {
+                calls.push_back(std::make_shared<Call>());
+                return calls.back();
+            }
+        } fake;
+        std::shared_ptr<updraft::io::HttpCall> held;
+        {
+            updraft::io::ScopedHttpClient scoped(fake);
+            held = scoped.send({}, {});
+            scoped.send({}, {});
+            fake.calls[1].reset();   // finished and released by the backend
+        }
+        QVERIFY(fake.calls[0]->aborted);
+        QVERIFY(held);
+    }
     void timersRunInOrderAndCancel()
     {
         EventLoop loop;

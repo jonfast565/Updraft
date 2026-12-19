@@ -8,6 +8,7 @@
 #include "../support/StaticHost.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
+#include "updraft/io/QtNetwork.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/core/Crypto.h"
@@ -200,6 +201,14 @@ SectionEnd
 };
 
 // The engine's events as a QSignalSpy kept them: each entry is {name, params}.
+// An AgentEngine on a Qt network stack of its own, as AgentService gives it one: the stack is built first and goes last.
+struct TestNetwork { updraft::io::QtNetwork net; };
+class TestEngine : private TestNetwork, public updraft::agent::AgentEngine {
+public:
+    explicit TestEngine(updraft::agent::AgentConfig config)
+        : TestNetwork{}, AgentEngine(std::move(config), updraft::agent::AgentIo{net.http(), net.scheduler(), {}}) {}
+};
+
 class EventSpy : public QList<QVariantList> {
 public:
     explicit EventSpy(AgentEngine &e) : m_e(e)

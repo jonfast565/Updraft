@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/io/QtNetwork.h"
 #include "updraft/ipc_qt/QtIpc.h"
 
 namespace updraft::agent {
@@ -11,7 +12,7 @@ namespace updraft::agent {
 class UPDRAFT_AGENT_EXPORT AgentService : public QObject {
     Q_OBJECT
 public:
-    explicit AgentService(AgentConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
+    explicit AgentService(AgentConfig config, QObject *parent = nullptr);
     bool start(std::string *err);
     AgentEngine &engine() { return m_engine; }
     ipc_qt::IpcServer &server() { return m_server; }
@@ -24,6 +25,9 @@ public:
 private:
     ipc_qt::Reply handle(const QString &method, const QJsonObject &params);
 
+    static std::unique_ptr<io::QtNetwork> network(const AgentConfig &config);   // with the config's proxy
+
+    std::unique_ptr<io::QtNetwork> m_network;   // before the engine, which runs on it
     AgentEngine m_engine;
     ipc_qt::IpcServer m_server;
 };

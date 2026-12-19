@@ -1,13 +1,11 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/uds/Files.h"
-#include "updraft/io/QtHttpClient.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
-#include "updraft/io/QtHttpClient.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
 #include "updraft/core/QtJson.h"
@@ -36,14 +34,8 @@
 
 #include <set>
 #include <filesystem>
-#include <QNetworkInformation>
-#include <QNetworkReply>
-#include <QCoreApplication>
-#include <QNetworkProxy>
-#include "updraft/io/QtScheduler.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Platform.h"
-#include <QRandomGenerator>
 #include <thread>
 
 namespace updraft::agent {
@@ -168,33 +160,24 @@ private:
 
 } // namespace
 
-AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent),
-      m_config(std::move(config)),
-      m_ownNam(nam ? nullptr : std::make_unique<QNetworkAccessManager>()),
-      m_http(std::make_unique<io::QtHttpClient>(nam ? nam : m_ownNam.get())),
+AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
+    : m_config(std::move(config)),
+      m_sharedHttp(io.http),
+      m_scheduler(std::make_unique<io::ScopedScheduler>(io.scheduler)),
+      m_http(std::make_unique<io::ScopedHttpClient>(io.http)),
       m_client(m_config.github, *m_http),
-      m_scheduler(std::make_unique<io::QtScheduler>()),
       m_downloads(*m_http, *m_scheduler, &m_db),
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host &>(*this))),
-      m_dueTimer(*m_scheduler)
+      m_dueTimer(*m_scheduler),
+      m_metered(std::move(io.metered))
 {
-    if (const auto &px = m_config.proxy) {
-        const auto type = px->type == ProxySpec::Type::Socks5 ? QNetworkProxy::Socks5Proxy : QNetworkProxy::HttpProxy;
-        (nam ? nam : m_ownNam.get())->setProxy(QNetworkProxy(type, QString::fromStdString(px->host), quint16(px->port),
-                                                             QString::fromStdString(px->user), QString::fromStdString(px->password)));
-    }
-    m_outbox = makeOutbox(nam ? nam : m_ownNam.get());
+    m_outbox = makeOutbox();
     {
         auto o = m_downloads.options();
         o.maxBytesPerSec = m_config.maxBytesPerSec;
         m_downloads.setOptions(o);
     }
-    m_metered = [] {
-        static const bool loaded = QNetworkInformation::loadDefaultBackend();   // platform backend; may be unavailable
-        return loaded && QNetworkInformation::instance() && QNetworkInformation::instance()->isMetered();
-    };
     m_source = m_config.source.kind == "https"
         ? ReleaseSource::staticHost(m_config.source.url, m_config.source.authorization, *m_http,
                                     m_config.github.userAgent)
@@ -412,7 +395,7 @@ void AgentEngine::scheduleNext()
     // schedule needs no network: the due timer wakes the agent when it opens.)
     if (deferralReason() == "metered connection") base = std::min(base, 15 * 60000.0);
     const double j = m_config.jitterPercent / 100.0;
-    const double factor = 1.0 + (QRandomGenerator::global()->generateDouble() * 2 - 1) * j;
+    const double factor = 1.0 + std::uniform_real_distribution<double>(-1.0, 1.0)(m_random) * j;
     m_timer.start(std::chrono::milliseconds(std::int64_t(std::min<double>(base * factor, 2.0e9))));
 }
 
@@ -1456,7 +1439,7 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
 }
 
 // The outbox keeps its records in the state db; commands in the server's answer go through handleCommands.
-std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam)
+std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 {
     ReportOutbox::Hooks hooks;
     hooks.commandFields = [this] {
@@ -1476,7 +1459,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
     ReportOutbox::Settings s{m_config.report.url, m_config.report.token,
                              m_config.github.userAgent, m_config.report.commands};
     if (m_config.report.url.empty()) s.url.clear();
-    return std::make_unique<ReportOutbox>(std::make_unique<StateDbReportStore>(m_db), std::make_unique<io::QtHttpClient>(nam),
+    return std::make_unique<ReportOutbox>(std::make_unique<StateDbReportStore>(m_db), std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           std::move(s), std::move(hooks));
 }
 

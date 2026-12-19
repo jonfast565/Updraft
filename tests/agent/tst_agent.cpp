@@ -88,7 +88,7 @@ void undoSetup(UndoSetup &u, bool noUndoOn2, int windowHours = 72)
     u.f.setPolicy(1, "1.0.0");
     AgentConfig cfg = u.f.config();
     cfg.undoWindowHours = windowHours;
-    u.a = std::make_unique<AgentEngine>(cfg);
+    u.a = std::make_unique<TestEngine>(cfg);
     UVERIFY(u.a->start(&u.err));
     UVERIFY(runUntilIdle(*u.a));
     UCOMPARE(u.f.installed(u.a->db()), QStringLiteral("1.0.0"));
@@ -123,7 +123,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.publish("2.0.0", v2);
 
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY2(e.start(&err), err.c_str());
         EventSpy finished(e);
@@ -175,7 +175,7 @@ private slots:
         const auto v1 = f.makePackage("1.0.0", {{"a", "1"}}, &why);
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0", {}, {}, crypto::generateKeyPair().secretKey);
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -192,7 +192,7 @@ private slots:
         const auto v1 = f.makePackage("1.0.0", {{"a", "1"}}, &why);
         f.publish("1.0.0", v1, /*tamperSha=*/true);
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -205,7 +205,7 @@ private slots:
         const auto p = g.makePackage("1.0.0", {{"a", "1"}}, &why);
         g.publish("1.0.0", p, false, crypto::generateKeyPair().secretKey);
         g.setPolicy(1, "1.0.0");
-        AgentEngine e2(g.config());
+        TestEngine e2(g.config());
         QVERIFY(e2.start(&err));
         QVERIFY(runUntilIdle(e2));
         QVERIFY(g.installed(e2.db()).isEmpty());
@@ -224,13 +224,13 @@ private slots:
         f.publish("2.0.0", v2);
         std::string err;
         {
-            AgentEngine a(f.config({CMAKE_COMMAND_PATH, "-E", "true"}));
+            TestEngine a(f.config({CMAKE_COMMAND_PATH, "-E", "true"}));
             QVERIFY(a.start(&err));
             f.setPolicy(1, "1.0.0");
             QVERIFY(runUntilIdle(a));
             QCOMPARE(f.installed(a.db()), QStringLiteral("1.0.0"));
         }
-        AgentEngine b(f.config({CMAKE_COMMAND_PATH, "-E", "false"}));
+        TestEngine b(f.config({CMAKE_COMMAND_PATH, "-E", "false"}));
         QVERIFY(b.start(&err));
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(b));
@@ -251,12 +251,12 @@ private slots:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         {
-            AgentEngine a(f.config());
+            TestEngine a(f.config());
             QVERIFY(a.start(&err));
             f.setPolicy(1, "1.0.0");
             QVERIFY(runUntilIdle(a));
         }
-        AgentEngine b(f.config({f.root + "/no-such-health-check"}));
+        TestEngine b(f.config({f.root + "/no-such-health-check"}));
         QVERIFY(b.start(&err));
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(b));
@@ -286,7 +286,7 @@ private slots:
         // 3.0.0's delta is served damaged: the hash check must reject it and the agent must fall back to the full package
         QVERIFY(f.publishWithDelta("3.0.0", v3, "2.0.0", f.root + "/d23.udelta", QByteArray(readAll(f.root + "/d23.udelta")).replace(30, 4, "ZZZZ")));
 
-        AgentEngine a(f.config());
+        TestEngine a(f.config());
         QVERIFY(a.start(&err));
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(a));
@@ -320,7 +320,7 @@ private slots:
         f.publish("1.0.0", v1);
         QVERIFY(pkg::Delta::make(QString(v1.path).toStdString(), QString(v2.path).toStdString(), QString(f.root + "/d.udelta").toStdString(), 5).ok());
         QVERIFY(f.publishWithDelta("2.0.0", v2, "1.0.0", f.root + "/d.udelta"));
-        AgentEngine a(f.config());
+        TestEngine a(f.config());
         QVERIFY(a.start(&err));
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(a));
@@ -350,7 +350,7 @@ private:
         w.f.publish("2.0.0", v2);
         w.cfg = w.f.config();
         {
-            AgentEngine a(w.cfg);
+            TestEngine a(w.cfg);
             if (!a.start(&err)) return false;
             w.f.setPolicy(1, "1.0.0");
             if (!runUntilIdle(a) || w.f.installed(a.db()) != u"1.0.0") return false;
@@ -374,7 +374,7 @@ private:
     static void handOff(SelfWorld &w, QStringList *restarts)
     {
         std::string err;
-        AgentEngine a(w.cfg);
+        TestEngine a(w.cfg);
         a.setRestartHook([&](const std::string &p) { *restarts << QString::fromStdString(p); });
         QVERIFY(a.start(&err));
         w.f.setPolicy(2, "2.0.0");
@@ -398,7 +398,7 @@ private slots:
         QCOMPARE(readAll(w.f.instDir() + "/bin/app.txt"), QByteArray("two"));     // installed, not yet committed
         // the service manager starts the new binary: it holds, confirms after selfConfirmMs, the helper commits
         std::string err;
-        AgentEngine b(w.cfg);
+        TestEngine b(w.cfg);
         EventSpy confirmed(b);
         QVERIFY(b.start(&err));
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(w.swapDir), 30000);
@@ -423,7 +423,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(swapPhase(w.swapDir), QStringLiteral("rolledBack"), 30000);
         QCOMPARE(readAll(w.f.instDir() + "/bin/app.txt"), QByteArray("one"));
         std::string err;
-        AgentEngine c(w.cfg);
+        TestEngine c(w.cfg);
         QVERIFY(c.start(&err));                                               // the old agent records the outcome
         QVERIFY(!QFileInfo::exists(w.swapDir));
         QCOMPARE(w.f.installed(c.db()), QStringLiteral("1.0.0"));
@@ -447,7 +447,7 @@ private slots:
         ::kill(pid_t(pid), SIGKILL);                                          // the helper dies while it waits
         QTRY_VERIFY(!base::Process::isAlive(pid));
         std::string err;
-        AgentEngine b(w.cfg);                                                 // the new agent finds it dead, restarts it, confirms
+        TestEngine b(w.cfg);                                                 // the new agent finds it dead, restarts it, confirms
         QVERIFY(b.start(&err));
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(w.swapDir), 30000);
         QCOMPARE(w.f.installed(b.db()), QStringLiteral("2.0.0"));
@@ -514,7 +514,7 @@ private slots:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "2.0.0", "1.0.0", {"1.0.0"});
-        AgentEngine a(f.config());
+        TestEngine a(f.config());
         QVERIFY(a.start(&err));
         QVERIFY(runUntilIdle(a));
         QCOMPARE(f.installed(a.db()), QStringLiteral("2.0.0"));
@@ -537,7 +537,7 @@ private slots:
         f.allowDowngrade = false;
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "2.0.0");
-        AgentEngine a(f.config());
+        TestEngine a(f.config());
         QVERIFY(a.start(&err));
         QVERIFY(runUntilIdle(a));
         QCOMPARE(f.installed(a.db()), QStringLiteral("2.0.0"));
@@ -625,7 +625,7 @@ private slots:
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         AgentConfig cfg = f.config();
         cfg.keepPackages = 1;
-        AgentEngine a(cfg);
+        TestEngine a(cfg);
         QVERIFY(a.start(&err));
         const QString other = QString::fromStdString(cfg.stateDir + "/cache/acme-app-helper-1.0.0-" + cfg.platform + ".upkg");
         QVERIFY(updraft::test::writeFile(other, "another product's offline-rollback package"));
@@ -659,7 +659,7 @@ private slots:
         AgentConfig cfg = f.config();
         QVERIFY(QFile::link(fine, QString::fromStdString(cfg.stateDir + "-link")));
         cfg.stateDir += "-link";
-        AgentEngine a(cfg);
+        TestEngine a(cfg);
         std::string err;
         QVERIFY(!a.start(&err));
         QVERIFY2(updraft::base::Text::contains(err, "unsafe state directory"), err.c_str());
@@ -734,7 +734,7 @@ private slots:
             QVERIFY(QFileInfo::exists(f.instDir()));   // partial install is on disk
         }
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY2(e.start(&err), err.c_str());   // start() repairs interrupted jobs
         QCOMPARE(e.db().job(jobId)->state, QStringLiteral("rolledback"));
@@ -821,7 +821,7 @@ private slots:
         f.publish("3.0.0", v3);
         AgentConfig cfg = f.config();
         cfg.installMode = "ask";
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -905,7 +905,7 @@ private slots:
         AgentConfig cfg = f.config();
         cfg.installMode = "download-only";
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw0()).object()), nullptr);
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -941,7 +941,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw0()).object()), nullptr);
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -971,7 +971,7 @@ private slots:
         f.channelExtra = R"(,"install_at":"2026-12-20T02:00")";   // no offset: this machine's local time
         f.policyFormat = 2;
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -1006,7 +1006,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.hostGroups = {"lab"};
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));   // a Wednesday
@@ -1026,7 +1026,7 @@ private slots:
         g.setPolicy(1, "1.0.0");
         AgentConfig c2 = g.config();
         c2.installSchedule = *InstallSchedule::fromJson(QtJson::fromQt(QJsonObject{{"days", QJsonArray{"sun"}}, {"at", "04:00"}}), nullptr);
-        AgentEngine e2(c2);
+        TestEngine e2(c2);
         QVERIFY(e2.start(&err));
         QDateTime now2(QDate(2026, 12, 16), QTime(12, 0));
         e2.setClock([&] { return updraft::QtTime::toStd(now2); });
@@ -1047,7 +1047,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.installMode = "ask";
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -1076,7 +1076,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.installMode = "ask";
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -1104,7 +1104,7 @@ private slots:
         f.channelExtra = R"(,"next":"2.0.0")";
         f.policyFormat = 2;
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -1122,7 +1122,7 @@ private slots:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"a", "1"}}, &why));
         f.publish("2.0.0", f.makePackage("2.0.0", {{"a", "2"}}, &why));
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -1157,7 +1157,7 @@ private slots:
         f.channelExtra = R"(,"next":"2.0.0")";
         f.policyFormat = 2;
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -1180,7 +1180,7 @@ private slots:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"a", "1"}}, &why));
         f.publish("2.0.0", f.makePackage("2.0.0", {{"a", "2"}}, &why));
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
@@ -1209,7 +1209,7 @@ private slots:
         QString why;
         f.publish("1.0.0", f.makePackage("1.0.0", {{"a", "1"}}, &why));
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(f.config());
+        TestEngine e(f.config());
         std::string err;
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -1233,7 +1233,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw0()).object()), nullptr);
-        AgentEngine e(cfg);
+        TestEngine e(cfg);
         std::string err;
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));

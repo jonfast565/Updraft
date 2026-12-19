@@ -16,9 +16,9 @@
 #include "updraft/transfer/DownloadManager.h"
 #include "updraft/uds/Interpreter.h"
 
-#include <QNetworkAccessManager>
 #include "updraft/core/QtJson.h"
 #include <QObject>
+#include "updraft/io/Scoped.h"
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
 #include "updraft/agent/PendingRelease.h"
@@ -28,15 +28,19 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <random>
 #include <set>
 #include <string>
 
-namespace updraft::io { class QtHttpClient; }
-
 namespace updraft::agent {
 
-struct QtProduct;
-struct QtJob;
+// What the engine runs on, from its host: both must outlive the engine. Under a Qt event loop io::QtNetwork provides
+// them; a Qt-free host gives an io::EventLoop and a curl client.
+struct AgentIo {
+    io::HttpClient &http;
+    io::Scheduler &scheduler;          // the engine's thread
+    std::function<bool()> metered;     // whether the connection is metered now; empty: never
+};
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
@@ -46,7 +50,7 @@ struct QtJob;
 class UPDRAFT_AGENT_EXPORT AgentEngine : public QObject, private SelfUpdate::Host {
     Q_OBJECT
 public:
-    explicit AgentEngine(AgentConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
+    AgentEngine(AgentConfig config, AgentIo io);
     ~AgentEngine() override;
 
     // Opens the state db, repairs jobs interrupted by a crash (journal replay), arms the poll timer.
@@ -198,7 +202,7 @@ private:
     void queueReport(const Job &j, const std::string &outcome, const std::string &error);
     void flushReports();
     void queueRecord(const base::Json &r);   // into the outbox, then a flush on the next turn of the loop
-    std::unique_ptr<ReportOutbox> makeOutbox(QNetworkAccessManager *nam);
+    std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
     void maybeQueueTelemetry();   // report.telemetry: scalar facts for the console, at most once per check interval
@@ -218,11 +222,11 @@ private:
     swap::SwapPlan swapPlan(const Job &j, const std::string &mode) const;
 
     AgentConfig m_config;
-    std::unique_ptr<QNetworkAccessManager> m_ownNam;
-    std::unique_ptr<io::QtHttpClient> m_http;   // on the agent's network manager; shared by the client and the source
+    io::HttpClient &m_sharedHttp;                          // the host's; the outbox gets a scoped view of its own
+    std::unique_ptr<io::ScopedScheduler> m_scheduler;      // the host's scheduler: nothing posted runs after the engine is gone
+    std::unique_ptr<io::ScopedHttpClient> m_http;          // the host's client: calls still in flight are aborted with the engine
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
-    std::unique_ptr<io::Scheduler> m_scheduler; // on this thread's Qt event loop, for the std components below
     DownloadManager m_downloads;
     mutable StateDb m_db;
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
@@ -238,6 +242,7 @@ private:
     std::string m_lastDeferral;
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
+    std::mt19937 m_random{std::random_device{}()};   // poll jitter
     std::function<void(const std::string &)> m_restartHook;
     std::map<int, EventListener> m_eventListeners;
     std::map<int, std::function<void()>> m_idleListeners;

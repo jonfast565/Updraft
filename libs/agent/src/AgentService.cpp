@@ -7,14 +7,23 @@ namespace updraft::agent {
 
 using ipc_qt::Reply;
 
-AgentService::AgentService(AgentConfig config, QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent), m_engine(std::move(config), nam),
+AgentService::AgentService(AgentConfig config, QObject *parent)
+    : QObject(parent), m_network(network(config)),
+      m_engine(std::move(config), AgentIo{m_network->http(), m_network->scheduler(), &io::QtNetwork::metered}),
       m_server([this](const QString &m, const QJsonObject &p) { return handle(m, p); })
 {
     m_engine.addEventListener([this](const std::string &name, const base::Json &params) {
         m_server.broadcast(QString::fromStdString(name), QtJson::toQt(params).toObject());
     });
     m_server.setAuthorizer(&AgentService::authorize);
+}
+
+std::unique_ptr<io::QtNetwork> AgentService::network(const AgentConfig &config)
+{
+    auto net = std::make_unique<io::QtNetwork>();
+    if (const auto &px = config.proxy)
+        net->setProxy({px->type == ProxySpec::Type::Socks5, px->host, px->port, px->user, px->password});
+    return net;
 }
 
 QString AgentService::authorize(const QString &method, const ipc_qt::Peer &peer)

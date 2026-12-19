@@ -145,7 +145,7 @@ private slots:
         QVERIFY(f.publishWithDelta("2.0.0", v2, "1.0.0", f.root + "/d12.udelta"));
         f.setPolicy(1, "1.0.0");
 
-        AgentEngine e(staticConfig(f, host.baseUrl()));
+        TestEngine e(staticConfig(f, host.baseUrl()));
         QVERIFY2(e.start(&err), err.c_str());
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
@@ -197,7 +197,7 @@ private slots:
         QByteArray pkgBytes = v1.pkg;
         pkgBytes[pkgBytes.size() / 2] = char(pkgBytes[pkgBytes.size() / 2] ^ 0x55);   // same size, different bytes
         QVERIFY(writeFile(dir + v1.asset, pkgBytes));
-        AgentEngine e(staticConfig(f, host.baseUrl()));
+        TestEngine e(staticConfig(f, host.baseUrl()));
         QVERIFY(e.start(&err));
         EventSpy events(e);
         QVERIFY(runUntilIdle(e));
@@ -239,7 +239,7 @@ private slots:
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(staticConfig(f, host.baseUrl(), "Bearer s3cret"));
+        TestEngine e(staticConfig(f, host.baseUrl(), "Bearer s3cret"));
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
@@ -271,7 +271,7 @@ private slots:
         QVERIFY2(r.first == 0, qPrintable(r.second));
         r = ctl({"policy", "promote", "acme-app", "1.0.0", "--file", www + "/channels.json", "--channel", "stable", "--key", f.root + "/pub.key"});
         QVERIFY2(r.first == 0, qPrintable(r.second));
-        AgentEngine e(staticConfig(f, QUrl::fromLocalFile(www)));
+        TestEngine e(staticConfig(f, QUrl::fromLocalFile(www)));
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
@@ -290,7 +290,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.publish("2.0.0", v2);
         f.setPolicy(1, "1.0.0");
-        AgentEngine e(staticConfig(f, QUrl::fromLocalFile(f.staticRoot + "/")));
+        TestEngine e(staticConfig(f, QUrl::fromLocalFile(f.staticRoot + "/")));
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
