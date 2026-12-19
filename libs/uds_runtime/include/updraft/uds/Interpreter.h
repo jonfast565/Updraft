@@ -5,15 +5,11 @@
 #include "updraft/uds/Program.h"
 #include "updraft/uds/SystemContext.h"
 
-#include <QList>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
 #include <vector>
-#include <QMap>
-#include <QString>
-#include <QStringList>
 
 namespace updraft::uds {
 
@@ -69,7 +65,7 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT FaultInjection {
     int failAtOp = -1;               // op k runs, then reports a failure (normal rollback path)
     int crashAtOp = -1;              // "power loss" at op k: no rollback, the journal is left behind
     bool crashBeforeExecute = false; // with crashAtOp: die after the journal row is written, before the op runs
-    QStringList busyPaths;           // simulate files that are locked (running executables): they can be renamed but not overwritten or deleted
+    std::vector<std::string> busyPaths;   // simulate files that are locked (running executables): they can be renamed but not overwritten or deleted
     int crashAtRow = -1;             // die right after journal row k (0-based, counted over the whole run) is written, before its effect
 };
 
@@ -79,17 +75,17 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT RunOptions {
     // Op implementations to use; null = OpRegistry::shared() (the built-ins). Lets embedders add op modules.
     const OpRegistry *ops = nullptr;
     SystemContext system = SystemContext::host();
-    QString payloadDir;                  // extracted package payload (File reads from here)
-    QString instDir;                     // overrides the script's InstallDir
-    QString mode = QStringLiteral("install"); // install | upgrade | downgrade | repair | uninstall
-    QString language;                    // LangString language ("de", "pt-br"); empty = English. Falls back de-AT -> de -> en -> first
-    QString prevVersion;
-    QString exeDir;
-    QString activation;                  // $ACTIVATION: "online" or "offline" after license activation, else ""
-    QMap<QString, QString> presetVars;   // values for declared `Var`s (custom page fields, --set); $VARS are expanded after InstallDir resolves
-    QStringList selectedSections;        // ids or names; used when `selectionGiven`
+    std::string payloadDir;              // extracted package payload (File reads from here)
+    std::string instDir;                 // overrides the script's InstallDir
+    std::string mode = "install";        // install | upgrade | downgrade | repair | uninstall
+    std::string language;                // LangString language ("de", "pt-br"); empty = English. Falls back de-AT -> de -> en -> first
+    std::string prevVersion;
+    std::string exeDir;
+    std::string activation;              // $ACTIVATION: "online" or "offline" after license activation, else ""
+    std::map<std::string, std::string> presetVars;   // values for declared `Var`s (custom page fields, --set); $VARS are expanded after InstallDir resolves
+    std::vector<std::string> selectedSections;   // ids or names; used when `selectionGiven`
     bool selectionGiven = false;
-    QString backupDir;                   // REQUIRED with a durable journalSink (backups must survive a reboot, and recovery
+    std::string backupDir;               // REQUIRED with a durable journalSink (backups must survive a reboot, and recovery
                                          // must find them again: use Journal::backupDirFor(stateDir, jobId)); default for
                                          // in-memory runs: <system.temp>/updraft-backup-<random>
     bool dryRun = false;
@@ -98,7 +94,7 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT RunOptions {
     bool commitOnSuccess = true;         // false: keep the journal and backups after a successful run, so the caller can still
                                          // roll the whole install back (updraft-swap commits only once the new agent is healthy)
     bool allowForeignTarget = false;     // run a script compiled for another OS (tests / dry runs)
-    qint64 maxSteps = 50'000'000;
+    std::int64_t maxSteps = 50'000'000;
     JournalSink *journalSink = nullptr;  // not owned; default: in memory
     Host *host = nullptr;                // not owned; default: headless
     FaultInjection fault;
@@ -110,34 +106,34 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT RunResult {
     bool crashed = false;                // injected crash fired (journal left behind)
     bool quit = false;                   // script ended with Quit
     bool rebootRequired = false;         // a locked file could only be replaced/removed after a restart (or RebootRequired ran)
-    QString error;
-    QString errorFile;
+    std::string error;
+    std::string errorFile;
     int errorLine = 0;
     bool rolledBack = false;
     RollbackReport rollback;
     int opsExecuted = 0;
     int journalRows = 0;                 // rows written (for crash-point sweeps)
     InstallLog installLog;   // what the run installed (persist it on success)
-    QStringList warnings;
+    std::vector<std::string> warnings;
     // Steps only the user can finish, offered after a successful run (the wizard shows a button, silent runs log
     // them): "default-apps <ms-settings URL>" = choose this program as the default in Windows Settings.
-    QStringList followUps;
+    std::vector<std::string> followUps;
 };
 
 // One `Requires` line as this machine meets it (Interpreter::checkRequirements).
 struct RequirementStatus {
-    QString kind;            // os | diskspace | runtime | command | check
-    QString what;            // "Windows 10.0.19041 or later", "500 MB free on C:\\...", "vcredist-x64 14.38"
+    std::string kind;        // os | diskspace | runtime | command | check
+    std::string what;        // "Windows 10.0.19041 or later", "500 MB free on C:\\...", "vcredist-x64 14.38"
     bool met = false;
     bool willInstall = false;   // unmet, but the package carries an installer for it (run before the first op)
-    QString found;           // what is there now ("13.0", "120 MB free", "not found")
-    QString message;         // for the user when unmet
+    std::string found;       // what is there now ("13.0", "120 MB free", "not found")
+    std::string message;     // for the user when unmet
 };
 
 class UPDRAFT_UDS_RUNTIME_EXPORT Interpreter {
 public:
     // Every `Requires` of the script against this machine; installs nothing. A run checks them again itself.
-    static QList<RequirementStatus> checkRequirements(const Program &program, const RunOptions &options, QString *err = nullptr);
+    static std::vector<RequirementStatus> checkRequirements(const Program &program, const RunOptions &options, std::string *err = nullptr);
     // Install / upgrade / downgrade / repair: .onInit -> mode callback -> selected sections -> .onInstSuccess.
     static RunResult run(const Program &program, const RunOptions &options);
     // Uninstall: un.onInit -> un.onUninstall -> remove everything in `log` (reverse order) -> un.onUninstSuccess.
@@ -147,22 +143,22 @@ public:
     // .onInit -> for each section in `remove` (last first): function `un.<id>` if the script has one, then the log
     // entries that section installed, in reverse -> each section in `add` -> .onModifySuccess.
     // The result's installLog is the new complete log (what is left of `log` plus what was added).
-    static RunResult modify(const Program &program, const InstallLog &log, const QStringList &remove, const QStringList &add,
+    static RunResult modify(const Program &program, const InstallLog &log, const std::vector<std::string> &remove, const std::vector<std::string> &add,
                             const RunOptions &options);
 
     // Runs a custom page's validate function against options.presetVars. It may only read (the compiler enforces it).
     // Returns an empty string when the page is accepted, else the text it passed to Abort (or the script error).
-    static QString checkPage(const Program &program, const RunOptions &options, const QString &function);
+    static std::string checkPage(const Program &program, const RunOptions &options, const std::string &function);
 
     // Expands script text ($INSTDIR/data, ${NAME}) the way a run with these options would, for showing it; nothing
     // runs. Returns `text` unchanged (and sets *err) if it cannot be expanded.
-    static QString expandText(const Program &program, const RunOptions &options, const QString &text, QString *err = nullptr);
+    static std::string expandText(const Program &program, const RunOptions &options, const std::string &text, std::string *err = nullptr);
 
     // The directory a run would install into (options.instDir or the script's InstallDir, expanded); empty + *err on failure.
-    static QString defaultInstallDir(const Program &program, const RunOptions &options, QString *err);
+    static std::string defaultInstallDir(const Program &program, const RunOptions &options, std::string *err);
 
     // Ops declared in the compile-time table without a runtime implementation (must be empty).
-    static QStringList missingImplementations(const OpRegistry *ops = nullptr);
+    static std::vector<std::string> missingImplementations(const OpRegistry *ops = nullptr);
 
 private:
     static RunOptions readOnly(const RunOptions &options);

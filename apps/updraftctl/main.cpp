@@ -344,10 +344,10 @@ struct ConsoleHost : uds::Host {
 
 void report(const uds::RunResult &r)
 {
-    for (const QString &w : r.warnings) err() << "warning: " << w << "\n";
+    for (const std::string &w : r.warnings) err() << "warning: " << QString::fromStdString(w) << "\n";
     if (r.ok) { out() << (r.quit ? "done (Quit)\n" : "done\n"); return; }
-    err() << "error: " << r.error;
-    if (r.errorLine) err() << " (" << r.errorFile << ":" << r.errorLine << ")";
+    err() << "error: " << QString::fromStdString(r.error);
+    if (r.errorLine) err() << " (" << QString::fromStdString(r.errorFile) << ":" << r.errorLine << ")";
     err() << "\n";
     if (r.rolledBack) err() << "rolled back " << r.rollback.entriesUndone << " operation(s)\n";
     for (const std::string &w : r.rollback.warnings) err() << "rollback warning: " << w << "\n";
@@ -358,7 +358,7 @@ uds::RunOptions runOptions(Cli &c)
 {
     uds::RunOptions o;
     if (c.p.isSet("sandbox")) o.system = uds::SystemContext::sandbox(QDir(c.p.value("sandbox")).absolutePath().toStdString());
-    o.instDir = c.p.value("instdir");
+    o.instDir = c.p.value("instdir").toStdString();
     return o;
 }
 
@@ -461,11 +461,11 @@ int cmdRun(const QStringList &args)
     if (!load(c, c.p.positionalArguments()[0], false, &l)) return kFail;
     uds::RunOptions ro = runOptions(c);
     if (c.p.isSet("payload")) l.payloadDir = c.p.value("payload");
-    ro.payloadDir = l.payloadDir;
-    ro.mode = c.p.value("mode");
-    ro.prevVersion = c.p.value("prev");
+    ro.payloadDir = l.payloadDir.toStdString();
+    ro.mode = c.p.value("mode").toStdString();
+    ro.prevVersion = c.p.value("prev").toStdString();
     ro.dryRun = c.p.isSet("dry-run");
-    if (c.p.isSet("sections")) { ro.selectionGiven = true; ro.selectedSections = c.p.value("sections").split(u',', Qt::SkipEmptyParts); }
+    if (c.p.isSet("sections")) { ro.selectionGiven = true; ro.selectedSections = QtText::toStd(c.p.value("sections").split(u',', Qt::SkipEmptyParts)); }
     TraceHost host;
     host.lines = c.p.isSet("trace");
     host.breakOnFail = c.p.isSet("break-on-fail");
@@ -477,7 +477,7 @@ int cmdRun(const QStringList &args)
     for (const QString &s : c.p.values("set")) {   // values given on the command line are known before the run
         const qsizetype eq = s.indexOf(u'=');
         if (eq <= 0) { err() << "error: --set needs NAME=VALUE\n"; return kUsage; }
-        ro.presetVars.insert(s.left(eq).toUpper(), QString(s.mid(eq + 1)).replace(u'$', QStringLiteral("$$")));   // data, not script
+        ro.presetVars[s.left(eq).toUpper().toStdString()] = QString(s.mid(eq + 1)).replace(u'$', QStringLiteral("$$")).toStdString();   // data, not script
         host.learn(s.left(eq).toUpper(), s.mid(eq + 1));
     }
     host.on = host.lines || host.breakOnFail || host.json;   // off: no per-op cost

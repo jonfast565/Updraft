@@ -1,7 +1,6 @@
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 #include "updraft/uds/Interpreter.h"
-#include "updraft/uds/QtStrings.h"
 
 #include "updraft/base/Json.h"
 #include "updraft/uds/Undo.h"
@@ -21,7 +20,6 @@ struct OpOutcome {
     bool crash = false;     // injected crash: stop without rollback
     static OpOutcome fail(std::string m) { OpOutcome o; o.ok = false; o.error = std::move(m); return o; }
     static OpOutcome fail(const char *m) { return fail(std::string(m)); }
-    static OpOutcome fail(const QString &m) { return fail(m.toStdString()); }   // for op files still on Qt strings
     static OpOutcome jumpTo(int arg) { OpOutcome o; o.jump = arg; return o; }
 };
 

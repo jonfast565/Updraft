@@ -130,7 +130,7 @@ void registerLogReplayer(const std::string &kind, LogReplayFn fn, bool deferred)
 RunResult Interpreter::uninstall(const Program &program, const InstallLog &log, const RunOptions &optIn)
 {
     RunOptions opt = optIn;
-    opt.mode = QStringLiteral("uninstall");
+    opt.mode = "uninstall";
 
     RunResult result = runSession(program, opt, "uninstall", {}, [&](Session &s) {
         Machine &m = s.machine;
@@ -151,11 +151,11 @@ RunResult Interpreter::uninstall(const Program &program, const InstallLog &log, 
     return result;
 }
 
-RunResult Interpreter::modify(const Program &program, const InstallLog &log, const QStringList &remove, const QStringList &add,
+RunResult Interpreter::modify(const Program &program, const InstallLog &log, const std::vector<std::string> &remove, const std::vector<std::string> &add,
                               const RunOptions &optIn)
 {
     RunOptions opt = optIn;
-    opt.mode = QStringLiteral("modify");
+    opt.mode = "modify";
     opt.selectionGiven = true;
     opt.selectedSections = add;   // sectionSelected() for the sections that run
     InstallLog kept;

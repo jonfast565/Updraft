@@ -9,7 +9,7 @@
 
 namespace updraft::uds::internal {
 
-QList<RequirementStatus> evaluateRequirements(Machine &m);
+std::vector<RequirementStatus> evaluateRequirements(Machine &m);
 // Before the first op: installs what can be installed (journaled as irreversible, like Exec), then fails the run if
 // anything is still missing. In a dry run it only reports.
 Flow ensureRequirements(Machine &m);

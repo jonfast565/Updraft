@@ -134,8 +134,8 @@ class TstUdsPlatform : public QObject {
     {
         RunOptions o;
         o.system = SystemContext::sandbox(sb.toStdString());
-        o.instDir = sb + "/app";
-        o.backupDir = sb + "/backup";
+        o.instDir = updraft::test::u8(sb + "/app");
+        o.backupDir = updraft::test::u8(sb + "/backup");
         o.allowForeignTarget = true;   // scripts target other OSes than the host; the sandbox stands in for them
         return o;
     }
@@ -176,14 +176,14 @@ private slots:
     {
         QVERIFY(m_dir.isValid());
         root = QFileInfo(m_dir.path()).canonicalFilePath();
-        QVERIFY(Interpreter::missingImplementations().isEmpty());
+        QVERIFY(Interpreter::missingImplementations().empty());
     }
 
     void windowsInstallWritesRegistryAndFiles()
     {
         const QString sb = root + "/w1";
         const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QString err;
         const auto reg = openRegistry(sb + "/sys", &err);
         QVERIFY(reg);
@@ -211,7 +211,7 @@ private slots:
         QCOMPARE(v.data, QStringLiteral("acme.acme"));
         QVERIFY(reg->get("HKCU\\Software\\RegisteredApplications", "Acme", &v));
         QCOMPARE(v.data, QStringLiteral("Software\\acme\\Capabilities"));
-        QVERIFY(r.followUps.isEmpty());   // no /default: nothing for the user to finish
+        QVERIFY(r.followUps.empty());   // no /default: nothing for the user to finish
         QVERIFY(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\AcmeSvc", "Start", &v));
         QCOMPARE(v.data, QStringLiteral("2"));
         QVERIFY(QFileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
@@ -230,7 +230,7 @@ private slots:
         const Program p = compile(script, "windows-x64");
         const QString sb = root + "/w-env";
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QString err;
         const auto reg = openRegistry(sb + "/sys", &err);
         RegValue v;
@@ -242,7 +242,7 @@ private slots:
 
         // uninstall takes exactly its own entries out again
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY2(un.ok, qPrintable(updraft::test::q(un.error)));
         const auto reg2 = openRegistry(sb + "/sys", &err);
         QVERIFY(!reg2->get("HKCU\\Environment", "EXAMPLE_HOME", &v));
         QVERIFY(!reg2->get("HKCU\\Environment", "Path", &v) || data(v).isEmpty());
@@ -254,7 +254,7 @@ private slots:
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY2(f.rolledBack, qPrintable(updraft::test::q(f.error)));
             const auto r3 = openRegistry(sb2 + "/sys", &err);
             QVERIFY2(!r3->get("HKCU\\Environment", "Path", &v) && !r3->get("HKCU\\Environment", "EXAMPLE_HOME", &v), qPrintable(QString("fail=%1").arg(fail)));
         }
@@ -281,10 +281,10 @@ private slots:
         const QString sb = root + "/w-un";
         const Program p = compile(kWindows, "windows-x64");
         const RunResult inst = Interpreter::run(p, options(sb));
-        QVERIFY2(inst.ok, qPrintable(inst.error));
+        QVERIFY2(inst.ok, qPrintable(updraft::test::q(inst.error)));
         const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
-        QVERIFY2(un.ok, qPrintable(un.error));
-        QVERIFY(un.warnings.isEmpty());
+        QVERIFY2(un.ok, qPrintable(updraft::test::q(un.error)));
+        QVERIFY(un.warnings.empty());
         QVERIFY2(registryEmpty(sb), qPrintable(QString::fromUtf8(updraft::test::readAll(sb + "/sys/registry.json"))));
         QVERIFY(!QFileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
     }
@@ -302,9 +302,9 @@ private slots:
                 o.journalSink = &sink;
                 const RunResult r = Interpreter::run(p, o);
                 if (!r.crashed) break;
-                Journal j(sink, o.backupDir.toStdString());
+                Journal j(sink, o.backupDir);
                 const RollbackReport rep = j.rollback();
-                QVERIFY2(rep.ok, qPrintable(QtText::fromStd(rep.warnings).join(";")));
+                QVERIFY2(rep.ok, qPrintable(updraft::test::q(rep.warnings).join(";")));
                 QVERIFY2(registryEmpty(sb), qPrintable(QString("op %1 before=%2").arg(crash).arg(before)));
             }
         }
@@ -315,11 +315,11 @@ private slots:
         const char *bad = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  WriteRegStr HKXX \"a\" \"b\" \"c\"\nSectionEnd\n";
         const RunResult r = Interpreter::run(compile(bad, "windows-x64"), options(root + "/w-bad"));
         QVERIFY(!r.ok);
-        QVERIFY(r.error.contains("invalid registry key"));
+        QVERIFY(updraft::test::q(r.error).contains("invalid registry key"));
         const char *dword = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  WriteRegDWORD HKCU \"a\" \"b\" \"notanumber\"\nSectionEnd\n";
         QVERIFY(!Interpreter::run(compile(dword, "windows-x64"), options(root + "/w-bad2")).ok);
         const char *root_ = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  DeleteRegKey HKCU \"\"\nSectionEnd\n";
-        QVERIFY(Interpreter::run(compile(root_, "windows-x64"), options(root + "/w-bad3")).error.contains("hive root"));
+        QVERIFY(Interpreter::run(compile(root_, "windows-x64"), options(root + "/w-bad3")).error.find("hive root") != std::string::npos);
     }
 
     void linuxArtifactsAndSweep()
@@ -327,7 +327,7 @@ private slots:
         const Program p = compile(kLinux, "linux-x64");
         const QString sb = root + "/l1";
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QVERIFY(QFileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
         QVERIFY(QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
         QVERIFY(QFileInfo::exists(sb + "/home/.config/systemd/user/acme-user.service"));
@@ -340,7 +340,7 @@ private slots:
         QVERIFY(!QString::fromUtf8(updraft::test::readAll(sb + "/home/Desktop/Acme.desktop")).isEmpty());
 
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY2(un.ok, qPrintable(updraft::test::q(un.error)));
         QVERIFY(!QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
         QVERIFY(!QFileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
 
@@ -351,7 +351,7 @@ private slots:
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY2(f.rolledBack, qPrintable(updraft::test::q(f.error)));
             QCOMPARE(files(s2), before);
         }
     }
@@ -367,7 +367,7 @@ private slots:
         const QString sb = root + "/sm-user";
         const Program p = compileText(header() + body, "windows-x64");
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         const QString lnk = sb + "/home/startmenu/Acme/Acme Studio.lnk";
         QVERIFY(QFileInfo::exists(lnk));
         QVERIFY(QString::fromUtf8(updraft::test::readAll(lnk)).contains("target=" + sb + "/app/acme.exe"));
@@ -378,7 +378,7 @@ private slots:
         // an admin install: every user's Start Menu
         const QString sb2 = root + "/sm-admin";
         const RunResult r2 = Interpreter::run(compileText(header("admin") + body, "windows-x64"), options(sb2));
-        QVERIFY2(r2.ok, qPrintable(r2.error));
+        QVERIFY2(r2.ok, qPrintable(updraft::test::q(r2.error)));
         QVERIFY(QFileInfo::exists(sb2 + "/programdata/startmenu/Acme/Acme Studio.lnk"));
         QVERIFY(!QFileInfo::exists(sb2 + "/home/startmenu/Acme"));
     }
@@ -403,15 +403,15 @@ private slots:
         const QByteArray bad = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"has space\"\nSectionEnd\n";
         const RunResult r = Interpreter::run(compileText(bad, "windows-x64"), options(root + "/progid3"));
         QVERIFY(!r.ok);
-        QVERIFY2(r.error.contains("invalid ProgId"), qPrintable(r.error));
+        QVERIFY2(updraft::test::q(r.error).contains("invalid ProgId"), qPrintable(updraft::test::q(r.error)));
     }
 
     void windowsDefaultOffersTheSettingsPage()
     {
         const QByteArray src = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default\nSectionEnd\n";
         const RunResult r = Interpreter::run(compileText(src, "windows-x64"), options(root + "/def-user"));
-        QVERIFY2(r.ok, qPrintable(r.error));
-        QCOMPARE(r.followUps, QStringList{"default-apps ms-settings:defaultapps?registeredAppUser=Acme%20Studio"});
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
+        QCOMPARE(updraft::test::q(r.followUps), QStringList{"default-apps ms-settings:defaultapps?registeredAppUser=Acme%20Studio"});
         // the name in the link is the RegisteredApplications value name Windows looks up
         QString err;
         RegValue v;
@@ -419,8 +419,8 @@ private slots:
 
         const QByteArray machine = header("admin") + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default /machine\nSectionEnd\n";
         const RunResult m = Interpreter::run(compileText(machine, "windows-x64"), options(root + "/def-machine"));
-        QVERIFY2(m.ok, qPrintable(m.error));
-        QCOMPARE(m.followUps, QStringList{"default-apps ms-settings:defaultapps?registeredAppMachine=Acme%20Studio"});
+        QVERIFY2(m.ok, qPrintable(updraft::test::q(m.error)));
+        QCOMPARE(updraft::test::q(m.followUps), QStringList{"default-apps ms-settings:defaultapps?registeredAppMachine=Acme%20Studio"});
     }
 
     void windowsLeavesAnotherProgramsDefaultAlone()
@@ -433,7 +433,7 @@ private slots:
         }
         const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\"\nSectionEnd\n", "windows-x64");
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         RegValue v;
         QVERIFY(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme", "", &v));
         QCOMPARE(v.data, QStringLiteral("Other.Editor"));
@@ -463,12 +463,12 @@ private slots:
         // a per-user installer may not set machine policy
         const RunResult user = Interpreter::run(compileText(header() + body, "windows-x64"), options(root + "/pol-user"));
         QVERIFY(!user.ok);
-        QVERIFY2(user.error.contains("RequestExecutionLevel admin"), qPrintable(user.error));
+        QVERIFY2(updraft::test::q(user.error).contains("RequestExecutionLevel admin"), qPrintable(updraft::test::q(user.error)));
 
         const Program p = compileText(header("admin") + body, "windows-x64");
         const QString sb = root + "/pol";
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         const QString xmlFile = sb + "/programdata/acme/DefaultAssociations.xml";
         const QString xml = QString::fromUtf8(updraft::test::readAll(xmlFile));
         QVERIFY2(xml.contains("Identifier=\".acme\" ProgId=\"acme.acme\" ApplicationName=\"Acme Studio\""), qPrintable(xml));
@@ -478,7 +478,7 @@ private slots:
         QVERIFY(openRegistry(sb + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
         QCOMPARE(v.data, QString(xmlFile).replace('/', '\\'));
         QVERIFY(openRegistry(sb + "/sys", &err)->get("HKLM\\Software\\Classes\\acme.acme\\shell\\open\\command", "", &v));   // machine-wide ProgId
-        QVERIFY(r.followUps.isEmpty());
+        QVERIFY(r.followUps.empty());
 
         QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
         QVERIFY(!QFileInfo::exists(xmlFile));
@@ -491,7 +491,7 @@ private slots:
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY2(f.rolledBack, qPrintable(updraft::test::q(f.error)));
             QVERIFY(!QFileInfo::exists(s2 + "/programdata/acme/DefaultAssociations.xml"));
             QVERIFY(!openRegistry(s2 + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
         }
@@ -501,7 +501,7 @@ private slots:
         QVERIFY(openRegistry(sb3 + "/sys", &err)->set("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", {"sz", "\\\\corp\\gpo\\assoc.xml"}, nullptr));
         const RunResult foreign = Interpreter::run(p, options(sb3));
         QVERIFY(!foreign.ok);
-        QVERIFY2(foreign.error.contains("already configured"), qPrintable(foreign.error));
+        QVERIFY2(updraft::test::q(foreign.error).contains("already configured"), qPrintable(updraft::test::q(foreign.error)));
         QVERIFY(openRegistry(sb3 + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
         QCOMPARE(v.data, QStringLiteral("\\\\corp\\gpo\\assoc.xml"));
     }
@@ -534,7 +534,7 @@ private slots:
         QVERIFY(updraft::test::writeFile(list, "[Added Associations]\ntext/plain=gedit.desktop;\n\n[Default Applications]\napplication/x-acme=old-editor.desktop;\ntext/plain=gedit.desktop;\n"));
         const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/acme\" /desc \"Acme document\" /default\nSectionEnd\n", "linux-x64");
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QString text = QString::fromUtf8(updraft::test::readAll(list));
         QVERIFY2(text.contains("application/x-acme=acme.acme.desktop;"), qPrintable(text));
         QVERIFY2(text.contains("text/plain=gedit.desktop;") && text.contains("[Added Associations]"), "other entries are kept");
@@ -565,7 +565,7 @@ private slots:
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY2(f.rolledBack, qPrintable(updraft::test::q(f.error)));
             QCOMPARE(files(s3), before);
         }
     }
@@ -575,7 +575,7 @@ private slots:
         const QByteArray noId = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/Acme.app\"\nSectionEnd\n";
         const RunResult bad = Interpreter::run(compileText(noId, "macos-arm64"), options(root + "/mac-noid"));
         QVERIFY(!bad.ok);
-        QVERIFY2(bad.error.contains("/bundleid"), qPrintable(bad.error));
+        QVERIFY2(updraft::test::q(bad.error).contains("/bundleid"), qPrintable(updraft::test::q(bad.error)));
 
         const QString sb = root + "/mac-assoc";
         QVERIFY(updraft::test::writeFile(sb + "/sys/launchservices.json", R"({"defaults":{".acme":"com.example.viewer"}})"));
@@ -584,7 +584,7 @@ private slots:
                                                  "  CreateShortcut \"$SMPROGRAMS/Acme Studio.app\" \"$INSTDIR/Acme.app\"\n"
                                                  "SectionEnd\n", "macos-arm64");
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QString ls = QString::fromUtf8(updraft::test::readAll(sb + "/sys/launchservices.json"));
         QVERIFY2(ls.contains("\"com.acme.studio\"") && ls.contains(sb + "/app/Acme.app"), qPrintable(ls));
         // an app in the Applications menu is a link to the bundle, not a shell script
@@ -605,7 +605,7 @@ private slots:
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            QVERIFY2(f.rolledBack, qPrintable(f.error));
+            QVERIFY2(f.rolledBack, qPrintable(updraft::test::q(f.error)));
             QVERIFY(QString::fromUtf8(updraft::test::readAll(s2 + "/sys/launchservices.json")).contains("\"com.example.viewer\""));
         }
     }
@@ -616,7 +616,7 @@ private slots:
         const Program p = compile(kRulesLinux, "linux-x64");
         const QString sb = root + "/fw-l1";
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QCOMPARE(findByName(sb, "firewall-acme-web.json").size(), 1);
         const QString svc = sb + "/home/.config/systemd/user/acme-update.service";
         QVERIFY(QString::fromUtf8(updraft::test::readAll(svc)).contains("ExecStart=\"" + sb + "/app/acme\" \"--update\" \"--quiet\""));
@@ -628,7 +628,7 @@ private slots:
         QVERIFY(kinds.contains("firewall") && kinds.contains("task"));
 
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY2(un.ok, qPrintable(updraft::test::q(un.error)));
         QVERIFY(findByName(sb, "firewall-*.json").isEmpty());
         QVERIFY(findByName(sb, "task-*.json").isEmpty());
         QVERIFY(!QFileInfo::exists(svc));
@@ -647,7 +647,7 @@ private slots:
                 o.fault.failAtOp = fail;
                 const RunResult f = Interpreter::run(p, o);
                 if (f.ok) break;
-                QVERIFY2(f.rolledBack, qPrintable(f.error));
+                QVERIFY2(f.rolledBack, qPrintable(updraft::test::q(f.error)));
                 QCOMPARE(files(sb), before);
                 QVERIFY(fail < 20);
             }
@@ -661,7 +661,7 @@ private slots:
             const QString sb = root + "/fw-m1";
             const Program p = compile(kRulesMac, "macos-arm64");
             const RunResult r = Interpreter::run(p, options(sb));
-            QVERIFY2(r.ok, qPrintable(r.error));
+            QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
             const QString plist = QString::fromUtf8(updraft::test::readAll(sb + "/home/Library/LaunchAgents/com.acme.update.plist"));
             QVERIFY2(plist.contains("<key>StartCalendarInterval</key>") && plist.contains("<integer>15</integer>"), qPrintable(plist));
             QCOMPARE(findByName(sb, "firewall-acme-fw.json").size(), 1);
@@ -672,7 +672,7 @@ private slots:
             const QString sb = root + "/fw-w1";
             const Program p = compile(kRulesWindows, "windows-x64");
             const RunResult r = Interpreter::run(p, options(sb));
-            QVERIFY2(r.ok, qPrintable(r.error));
+            QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
             QCOMPARE(findByName(sb, "firewall-AcmeWeb.json").size(), 1);
             QCOMPARE(findByName(sb, "task-AcmeUpdate.json").size(), 1);
             QVERIFY(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
@@ -727,7 +727,7 @@ private slots:
             const auto cr = compileSource("t.uds", src.toStdString(), co);
             if (!cr.ok()) { qWarning() << os << (cr.diagnostics.empty() ? QString() : QString::fromStdString(cr.diagnostics.front().toString())); return RunResult{}; }
             RunOptions o = options(sb);
-            o.presetVars.insert("EVIL", QString(evil).replace("$", "$$"));   // as SetupSession passes a user's answer
+            o.presetVars["EVIL"] = QString(evil).replace("$", "$$").toStdString();   // as SetupSession passes a user's answer
             return Interpreter::run(*cr.program, o);
         };
         const QString nl = "x\nExecStartPre=/tmp/evil";
@@ -740,12 +740,12 @@ private slots:
         // without a line break, shell and systemd metacharacters stay inert data
         const QString meta = "a b\"$(touch /tmp/pwned)`id`%h";
         RunResult r = run("macos", "macos-arm64", "CreateShortcut \"$DESKTOP/A\" \"$INSTDIR/$EVIL\" \"--x $EVIL\"", meta, root + "/inj5");
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         const QString sh = QString::fromUtf8(updraft::test::readAll(root + "/inj5/home/Desktop/A.command"));
         QVERIFY2(sh.contains("exec '" + root + "/inj5/app/a b\"$(touch /tmp/pwned)`id`%h'"), qPrintable(sh));
         QVERIFY2(!sh.contains("exec \""), qPrintable(sh));
         r = run("linux", "linux-x64", "ServiceInstall \"svc\" \"$INSTDIR/$EVIL --flag\"", "a%h$HOME", root + "/inj6");
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         const QString unit = QString::fromUtf8(updraft::test::readAll(root + "/inj6/sys/etc/systemd/system/svc.service"));
         QVERIFY2(unit.contains("ExecStart=\"" + root + "/inj6/app/a%%h$$HOME\" \"--flag\"\n"), qPrintable(unit));
         // a trailing line break used to pass the name checks (PCRE's $ matches before a final \n)
@@ -760,7 +760,7 @@ private slots:
     {
         const QString sb = root + "/m1";
         const RunResult r = Interpreter::run(compile(kMac, "macos-arm64"), options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         const QString plist = QString::fromUtf8(updraft::test::readAll(sb + "/sys/Library/LaunchDaemons/com.acme.svc.plist"));
         QVERIFY(plist.contains("<key>Label</key>"));
         QVERIFY(plist.contains("<string>--daemon</string>"));
@@ -775,7 +775,7 @@ private slots:
         o.system.sysRoot.clear();   // pretend to be the real system
         const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), o);
         QVERIFY(!r.ok);
-        QVERIFY2(r.error.contains("UPDRAFT_WINDOWS_SUPPORT") || r.error.contains("registry is not available"), qPrintable(r.error));
+        QVERIFY2(updraft::test::q(r.error).contains("UPDRAFT_WINDOWS_SUPPORT") || updraft::test::q(r.error).contains("registry is not available"), qPrintable(updraft::test::q(r.error)));
     }
 
     // $APPDIR: the standard place for applications, by who installs; per-OS InstallDir lines still win
@@ -788,16 +788,16 @@ private slots:
             QTemporaryDir sb;
             RunOptions o = options(sb.path());
             o.instDir.clear();
-            QString err;
-            QCOMPARE(Interpreter::defaultInstallDir(user, o, &err), sb.path() + "/appdir-user/Acme");
-            QCOMPARE(Interpreter::defaultInstallDir(admin, o, &err), sb.path() + "/appdir-admin/Acme");
+            std::string err;
+            QCOMPARE(updraft::test::q(Interpreter::defaultInstallDir(user, o, &err)), sb.path() + "/appdir-user/Acme");
+            QCOMPARE(updraft::test::q(Interpreter::defaultInstallDir(admin, o, &err)), sb.path() + "/appdir-admin/Acme");
         }
         const Program over = compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$APPDIR/Acme\"\nInstallDir.macos \"/Applications/Special\"\nSection \"s\"\nSectionEnd\n", "macos-arm64");
         QTemporaryDir sb;
         RunOptions o = options(sb.path());
         o.instDir.clear();
-        QString err;
-        QCOMPARE(Interpreter::defaultInstallDir(over, o, &err), QString("/Applications/Special"));
+        std::string err;
+        QCOMPARE(Interpreter::defaultInstallDir(over, o, &err), std::string("/Applications/Special"));
         // a script without it stays readable by a format-2 setup
         QCOMPARE(compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$HOME/x\"\nSection \"s\"\nSectionEnd\n", "linux-x64").requiredFormat(), 1);
     }

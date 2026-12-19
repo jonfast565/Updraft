@@ -1,5 +1,6 @@
 #include "updraft/setup_ui/SetupWizard.h"
 #include "updraft/core/QtText.h"
+#include "updraft/base/Text.h"
 
 #include <QCoreApplication>
 #include <QLocale>
@@ -23,6 +24,7 @@
 #include <QTimer>
 #include "updraft/core/Progress.h"
 #include "updraft/core/QtText.h"
+#include "updraft/base/Text.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/Theme.h"
 #include <QAbstractButton>
@@ -161,8 +163,8 @@ public:
         QStringList missing, installs;
         for (const RequirementStatus &st : m_s.requirements()) {
             if (st.met) continue;
-            if (st.willInstall) installs << st.what.toHtmlEscaped();
-            else { missing << st.message.toHtmlEscaped(); m_blocked = true; }
+            if (st.willInstall) installs << QString::fromStdString(st.what).toHtmlEscaped();
+            else { missing << QString::fromStdString(st.message).toHtmlEscaped(); m_blocked = true; }
         }
         QString html;
         if (!missing.isEmpty())
@@ -655,8 +657,8 @@ public:
         m_defaultApps->setObjectName(QStringLiteral("defaultApps"));
         m_defaultApps->hide();
         QObject::connect(m_defaultApps, &QPushButton::clicked, this, [this] {
-            for (const QString &f : m_w->result().followUps)
-                if (f.startsWith(u"default-apps ") && m_w->openUrl) m_w->openUrl(QUrl(f.section(u' ', 1)));
+            for (const std::string &s : m_w->result().followUps)
+                if (const QString f = QString::fromStdString(s); f.startsWith(u"default-apps ") && m_w->openUrl) m_w->openUrl(QUrl(f.section(u' ', 1)));
         });
         l->addWidget(m_tail, 1);
         l->addWidget(m_save, 0, Qt::AlignLeft);
@@ -671,9 +673,9 @@ public:
         setPixmap(QWizard::WatermarkPixmap, watermark(m_s, r.ok ? 1 : 2));   // a check, or an alert when it failed or was cancelled
         QString t = r.ok ? QObject::tr("The operation completed successfully.")
                          : (r.cancelled ? QObject::tr("The operation was cancelled and changes were rolled back.")
-                                        : QObject::tr("The operation failed: %1\n%2").arg(r.error, r.rolledBack ? QObject::tr("All changes were rolled back.") : QObject::tr("Some changes may remain.")));
+                                        : QObject::tr("The operation failed: %1\n%2").arg(QString::fromStdString(r.error), r.rolledBack ? QObject::tr("All changes were rolled back.") : QObject::tr("Some changes may remain.")));
         if (r.rebootRequired) t += QStringLiteral("\n\n") + QObject::tr("Restart your computer to finish removing files that were in use.");
-        if (!r.warnings.isEmpty()) t += QStringLiteral("\n\n") + r.warnings.join(u'\n');
+        if (!r.warnings.empty()) t += QStringLiteral("\n\n") + QString::fromStdString(base::Text::join(r.warnings, "\n"));
         m_tail->clear();
         if (!r.ok) {
             const QStringList lines = m_w->logLines();
@@ -682,7 +684,7 @@ public:
         m_tail->setVisible(!r.ok);
         m_save->setVisible(!r.ok);
         bool offer = false;
-        for (const QString &f : r.followUps) offer |= f.startsWith(u"default-apps ");
+        for (const std::string &f : r.followUps) offer |= f.starts_with("default-apps ");
         m_defaultApps->setVisible(r.ok && offer);
         if (r.ok && offer) t += QStringLiteral("\n\n") + QObject::tr("To open its files with %1 by default, choose it in Settings.").arg(m_s.text(QString::fromStdString(m_s.program().name)));
         m_text->setText(t);

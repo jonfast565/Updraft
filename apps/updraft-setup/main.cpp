@@ -140,9 +140,9 @@ int main(int argc, char **argv)
         const uds::RunResult r = opt.uninstall ? session.uninstall(&host) : session.install(&host);
         if (r.ok) bar.finish();
         if (opt.verbose) for (const QString &l : updraft::setup::resultLines(r, opt.uninstall)) err << session.redact(l) << '\n';
-        for (const QString &w : r.warnings) err << "warning: " << session.redact(w) << '\n';
+        for (const std::string &w : r.warnings) err << "warning: " << session.redact(QString::fromStdString(w)) << '\n';
         if (!r.ok) {
-            err << "updraft-setup: " << (r.cancelled ? "cancelled" : session.redact(r.error)) << (r.rolledBack ? " (rolled back)" : "") << '\n';
+            err << "updraft-setup: " << (r.cancelled ? "cancelled" : session.redact(QString::fromStdString(r.error))) << (r.rolledBack ? " (rolled back)" : "") << '\n';
             return r.cancelled ? Cancelled : session.activationFailed() ? ActivationFailed : session.requirementsFailed() ? RequirementsNotMet : Failed;
         }
         return Ok;

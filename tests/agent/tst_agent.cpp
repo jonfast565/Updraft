@@ -697,9 +697,9 @@ private slots:
             uds::RunOptions o;
             o.system = uds::SystemContext::sandbox((f.root + "/sys").toStdString());
             o.system.home = (f.root + "/home").toStdString();
-            o.payloadDir = QString::fromStdString(co.payloadDir);
+            o.payloadDir = updraft::test::u8(QString::fromStdString(co.payloadDir));
             o.journalSink = &sink;
-            o.backupDir = QString::fromStdString(uds::Journal::backupDirFor(f.state.toStdString(), jobId));
+            o.backupDir = updraft::test::u8(QString::fromStdString(uds::Journal::backupDirFor(f.state.toStdString(), jobId)));
             o.fault.crashAtOp = 1;
             const auto r = uds::Interpreter::run(*compiled.program, o);
             QVERIFY(r.crashed);

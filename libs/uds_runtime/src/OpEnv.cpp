@@ -15,12 +15,12 @@ using base::Fs;
 bool OpEnv::isBusy(const std::string &p) const
 {
     const std::string c = Fs::cleanPath(p);
-    for (const QString &b : opt.fault.busyPaths)
-        if (Fs::cleanPath(b.toStdString()) == c) return true;
+    for (const std::string &b : opt.fault.busyPaths)
+        if (Fs::cleanPath(b) == c) return true;
     return false;
 }
 
-std::string OpEnv::payloadDir() const { return opt.payloadDir.toStdString(); }
+std::string OpEnv::payloadDir() const { return opt.payloadDir; }
 
 std::string OpEnv::asideName(const std::string &p)
 {

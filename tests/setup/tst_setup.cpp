@@ -113,7 +113,7 @@ private slots:
         QCOMPARE(s.installDir(), o.instDir);
         QVERIFY(!s.needsElevation());
         const auto r = s.install(nullptr);
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QVERIFY(QFileInfo::exists(o.instDir + "/bin"));
         QVERIFY(QFileInfo::exists(o.instDir + "/.updraft/install-log.json"));
         QVERIFY(QString::fromUtf8(updraft::test::readAll(o.logFile)).contains("Installing"));
@@ -124,7 +124,7 @@ private slots:
         SetupSession us(u);
         QVERIFY2(us.loadInstalled(o.instDir, &err), qPrintable(err));
         const auto ur = us.uninstall(nullptr);
-        QVERIFY2(ur.ok, qPrintable(ur.error));
+        QVERIFY2(ur.ok, qPrintable(updraft::test::q(ur.error)));
         QVERIFY2(!QFileInfo::exists(o.instDir), "the installation directory and its record should be gone");
         QVERIFY(!QFileInfo::exists(o.sandbox + "/home/Desktop/Hello App") && !QFileInfo::exists(o.sandbox + "/home/Desktop/Hello App.command"));
     }
@@ -173,7 +173,7 @@ private slots:
         const QStringList child = elevatedArguments({"/S", "--set", "K=a b", "/D=C:\\Program Files\\Acme"}, QString(64, u'a'));
         QCOMPARE(child.first(), QString("--elevated"));
         const SetupOptions o = parseSetupArgs(child);
-        QVERIFY2(o.error.isEmpty(), qPrintable(o.error));
+        QVERIFY2(o.error.isEmpty(), qPrintable(updraft::test::q(o.error)));
         QVERIFY(o.elevated && o.silent);
         QCOMPARE(o.instDir, QString("C:\\Program Files\\Acme"));
         QCOMPARE(o.expectedSha256, QString(64, u'a'));

@@ -6,6 +6,7 @@
 #include "CorpusSupport.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/core/QtText.h"
 #include "updraft/uds/Interpreter.h"
 
 #include <QtTest>
@@ -149,7 +150,7 @@ QStringList resultLines(const uds::RunResult &r)
     QStringList l;
     l << QStringLiteral("R ok=%1 cancelled=%2 crashed=%3 quit=%4 reboot=%5 rolledBack=%6 ops=%7 rows=%8")
              .arg(r.ok).arg(r.cancelled).arg(r.crashed).arg(r.quit).arg(r.rebootRequired).arg(r.rolledBack).arg(r.opsExecuted).arg(r.journalRows);
-    l << "E " + r.error + " @ " + r.errorFile + u':' + QString::number(r.errorLine);
+    l << "E " + QString::fromStdString(r.error) + " @ " + QString::fromStdString(r.errorFile) + u':' + QString::number(r.errorLine);
     Json rb = Json().set("ok", r.rollback.ok).set("undone", r.rollback.entriesUndone);
     Json w = Json::Array(), irr = Json::Array();
     for (const std::string &s : r.rollback.warnings) w.push(Json(s));
@@ -157,7 +158,7 @@ QStringList resultLines(const uds::RunResult &r)
     rb.set("warnings", w).set("irreversible", irr);
     l << "B " + QString::fromStdString(rb.dump());
     l << "I " + QString::fromStdString(updraft::InstallLogEntry::toJson(r.installLog).dump());
-    l << "W " + r.warnings.join(u'|') << "U " + r.followUps.join(u'|');
+    l << "W " + QtText::fromStd(r.warnings).join(u'|') << "U " + QtText::fromStd(r.followUps).join(u'|');
     return l;
 }
 
@@ -172,9 +173,9 @@ QStringList runOnce(const uds::Program &prog, const QString &payload, const QStr
     t.add(includeRoot, QStringLiteral("@INC@"));
     uds::RunOptions o;
     o.system = uds::SystemContext::sandbox(root.toStdString());
-    o.payloadDir = payload;
-    o.instDir = root + "/app";
-    o.backupDir = root + "/backup";
+    o.payloadDir = QString(payload).toStdString();
+    o.instDir = QString(root + "/app").toStdString();
+    o.backupDir = QString(root + "/backup").toStdString();
     o.allowForeignTarget = true;
     o.maxSteps = 200000;
     RecordingHost host;

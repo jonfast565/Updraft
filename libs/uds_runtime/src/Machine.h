@@ -64,16 +64,16 @@ public:
         put("PROGRAMDATA", s.programData);
         // the standard place for applications, by who installs: the same script works on every OS
         put("APPDIR", prog.execLevel == "admin" && !s.appDirAdmin.empty() ? s.appDirAdmin : s.appDirUser);
-        vars["EXEDIR"] = opt.exeDir.toStdString();
-        vars["PREV_VERSION"] = opt.prevVersion.toStdString();
+        vars["EXEDIR"] = opt.exeDir;
+        vars["PREV_VERSION"] = opt.prevVersion;
         vars["INSTALL_MODE"] = mode;
         vars["NAME"] = prog.name;
         vars["VERSION"] = prog.version;
         vars["PRODUCT"] = prog.product;
-        vars["ACTIVATION"] = opt.activation.toStdString();
+        vars["ACTIVATION"] = opt.activation;
         for (const char *k : {"LASTERROR", "INSTDIR", "OUTDIR"}) vars[k] = std::string();
         for (const std::string &v : prog.vars) vars[v] = std::string();
-        for (const auto &[name, texts] : prog.langStrings) vars[name] = prog.langText(name, opt.language.toStdString());
+        for (const auto &[name, texts] : prog.langStrings) vars[name] = prog.langText(name, opt.language);
         for (int i = 0; i <= 9; ++i) {
             vars[std::to_string(i)] = std::string();
             vars["R" + std::to_string(i)] = std::string();
@@ -84,7 +84,7 @@ public:
 
     bool resolveInstDir(std::string *err)
     {
-        std::string dir = opt.instDir.toStdString();
+        std::string dir = opt.instDir;
         if (dir.empty()) {
             const auto v = expand(prog.installDir, err);
             if (!v) return false;
@@ -100,10 +100,11 @@ public:
     // Values collected before the run (custom wizard pages, --set NAME=VALUE) for variables the script declared.
     bool applyPresets(std::string *err)
     {
-        for (auto it = opt.presetVars.cbegin(); it != opt.presetVars.cend(); ++it) {
-            const std::string k = it.key().toUpper().toStdString();
+        // in key order (std::map's byte order is Qt's UTF-16 order for every key that upper-cases to a declared name)
+        for (const auto &[key, value] : opt.presetVars) {
+            const std::string k = base::Text::upperUnicode(key);
             if (std::find(prog.vars.begin(), prog.vars.end(), k) == prog.vars.end()) continue;
-            const auto v = expand(it.value().toStdString(), err);
+            const auto v = expand(value, err);
             if (!v) return false;
             vars[k] = *v;
         }
@@ -187,12 +188,6 @@ public:
         e.kind = kind;
         e.op = in.op;
         return e;
-    }
-    static QStringList qtList(const std::vector<std::string> &l)
-    {
-        QStringList out;
-        for (const std::string &s : l) out << QString::fromStdString(s);
-        return out;
     }
     void traceOp(const Instr &in, const std::vector<std::string> &args, const OpOutcome &o, const Vars &before, int rowsBefore)
     {

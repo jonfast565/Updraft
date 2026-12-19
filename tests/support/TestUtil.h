@@ -5,10 +5,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
+#include <QStringList>
 #include <QTest>
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 #include <optional>
 
 namespace updraft::test {
@@ -18,12 +20,29 @@ inline std::string u8(const QString &s) { return s.toStdString(); }
 inline std::string u8(const QByteArray &b) { return b.toStdString(); }
 inline std::string u8(const char *s) { return s; }
 inline std::string u8(const std::string &s) { return s; }
+inline std::vector<std::string> u8(const QStringList &l)
+{
+    std::vector<std::string> out;
+    for (const QString &s : l) out.push_back(s.toStdString());
+    return out;
+}
 inline std::map<std::string, std::string> u8(const QMap<QString, QString> &m)
 {
     std::map<std::string, std::string> out;
     for (auto it = m.begin(); it != m.end(); ++it) out[it.key().toStdString()] = it.value().toStdString();
     return out;
 }
+
+// std results as Qt test values (a Qt value passes through), for QCOMPARE, contains() and qPrintable.
+inline QString q(const std::string &s) { return QString::fromStdString(s); }
+inline QString q(const QString &s) { return s; }
+inline QStringList q(const std::vector<std::string> &l)
+{
+    QStringList out;
+    for (const std::string &s : l) out << QString::fromStdString(s);
+    return out;
+}
+inline QStringList q(const QStringList &l) { return l; }
 
 // Runs an async API taking a completion callback and spins the event loop until it fires.
 template <typename T>

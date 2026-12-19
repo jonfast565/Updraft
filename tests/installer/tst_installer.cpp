@@ -38,7 +38,7 @@ class TstInstaller : public QObject {
         src.replace("@UPDRAFT_VERSION@", "9.8.7");
         CompileOptions o;
         o.target = *Target::parse(platform.toStdString());
-        o.payloadDir = payload.toStdString();
+        o.payloadDir = updraft::test::u8(payload.toStdString());
         const auto r = compileSource("updraft.uds", src.toStdString(), o);
         if (!r.ok()) {
             QStringList l;
@@ -53,9 +53,9 @@ class TstInstaller : public QObject {
     {
         RunOptions o;
         o.system = SystemContext::sandbox(sb.toStdString());
-        o.instDir = sb + "/Updraft";
-        o.backupDir = sb + "/backup";
-        o.payloadDir = payload;
+        o.instDir = updraft::test::u8(sb + "/Updraft");
+        o.backupDir = updraft::test::u8(sb + "/backup");
+        o.payloadDir = updraft::test::u8(payload);
         o.allowForeignTarget = true;
         return o;
     }
@@ -90,7 +90,7 @@ private slots:
         QVERIFY2(readAll(INSTALLER_TEMPLATE).contains("RequestExecutionLevel admin"), "installing a service and HKLM keys needs admin");
 
         const RunResult r = Interpreter::run(p, options(sb));
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QVERIFY(QFileInfo::exists(sb + "/Updraft/bin/updraftd.exe"));
         QVERIFY(QFileInfo::exists(sb + "/Updraft/etc/agent.json.sample"));
 
@@ -115,7 +115,7 @@ private slots:
 
         // uninstall removes the files, registry keys, shortcut and the service, and leaves the user's agent config alone
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        QVERIFY2(un.ok, qPrintable(un.error));
+        QVERIFY2(un.ok, qPrintable(updraft::test::q(un.error)));
         QString err2;
         const auto reg2 = openRegistry(sb + "/sys", &err2);
         QVERIFY(!reg2->keyExists("HKLM\\Software\\Updraft"));
@@ -159,7 +159,7 @@ private slots:
         QVERIFY(writeFile(sb + "/PD/Updraft/agent.json", "{\"operator\":\"edited\"}"));
         const RunResult r = Interpreter::run(p, options(sb));
         qunsetenv("ProgramData");
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QCOMPARE(readAll(sb + "/PD/Updraft/agent.json"), QByteArray("{\"operator\":\"edited\"}"));
     }
 
@@ -176,7 +176,7 @@ private slots:
         qputenv("ProgramData", (sb + "/PD").toUtf8());
         const RunResult r = Interpreter::run(compileFor("windows-x64"), options(sb));
         qunsetenv("ProgramData");
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QCOMPARE(readAll(pd + "/agent.json"), QByteArray("{\"scope\":\"system\"}"));          // fresh from the sample
         QCOMPARE(QFileInfo(pd).permissions() & (QFile::WriteGroup | QFile::WriteOther | QFile::ReadOther), QFile::Permissions());
         QCOMPARE(QFileInfo(pd + "/agent.json").permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());

@@ -9,7 +9,7 @@ namespace updraft::uds::internal {
 
 inline bool backupDirOk(const RunOptions &o, std::string *err)
 {
-    if (o.journalSink && o.journalSink->durable() && o.backupDir.isEmpty()) {
+    if (o.journalSink && o.journalSink->durable() && o.backupDir.empty()) {
         *err = "a persistent journal needs an explicit backupDir (use Journal::backupDirFor)";
         return false;
     }
@@ -19,7 +19,7 @@ inline bool backupDirOk(const RunOptions &o, std::string *err)
 // <temp>/updraft-backup-<12 random hex digits>, unless the caller named one.
 inline std::string defaultBackupDir(const RunOptions &o)
 {
-    if (!o.backupDir.isEmpty()) return o.backupDir.toStdString();
+    if (!o.backupDir.empty()) return o.backupDir;
     return o.system.temp + "/updraft-backup-" + base::Crypto::toHex(base::Crypto::randomBytes(6));
 }
 
@@ -32,11 +32,9 @@ inline bool sectionNamed(const std::string &sel, const SectionIR &s)
     return base::Text::equalsIgnoreCase(sel, s.id) || base::Text::equalsIgnoreCase(sel, s.name);
 }
 
-inline bool sectionNamedIn(const QStringList &list, const SectionIR &s)
+inline bool sectionNamedIn(const std::vector<std::string> &list, const SectionIR &s)
 {
-    for (const QString &sel : list)
-        if (sectionNamed(sel.toStdString(), s)) return true;
-    return false;
+    return std::any_of(list.begin(), list.end(), [&](const std::string &sel) { return sectionNamed(sel, s); });
 }
 
 inline bool sectionSelected(const SectionIR &s, const RunOptions &o)
@@ -46,7 +44,7 @@ inline bool sectionSelected(const SectionIR &s, const RunOptions &o)
     return sectionNamedIn(o.selectedSections, s);
 }
 
-// QStringList::removeDuplicates: the first of each stays, in order.
+// Drops repeats: the first of each stays, in order.
 inline void removeDuplicates(std::vector<std::string> &l)
 {
     std::set<std::string> seen;
@@ -69,14 +67,14 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
     r.opsExecuted = m.opCounter;
     r.journalRows = m.env.rows;
     r.rebootRequired = m.env.var("REBOOT_REQUIRED") == "1";
-    r.errorFile = QString::fromStdString(m.errorFile);
+    r.errorFile = m.errorFile;
     r.errorLine = m.errorLine;
     std::vector<std::string> warnings = m.warnings;
     std::string error = m.error;
     if (flow == Flow::Crash) {
-        r.warnings = Machine::qtList(warnings);
+        r.warnings = warnings;
         r.crashed = true;
-        r.error = QStringLiteral("injected crash");
+        r.error = "injected crash";
         return r;
     }
     if (flow == Flow::Next || flow == Flow::Return || flow == Flow::Quit) {
@@ -87,9 +85,9 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
         r.installLog = m.log;
         std::vector<std::string> followUps = m.env.followUps;
         removeDuplicates(followUps);
-        r.followUps = Machine::qtList(followUps);
-        r.warnings = Machine::qtList(warnings);
-        r.error = QString::fromStdString(error);
+        r.followUps = followUps;
+        r.warnings = warnings;
+        r.error = error;
         return r;
     }
     r.cancelled = flow == Flow::Cancel;
@@ -104,8 +102,8 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
         warnings.insert(warnings.end(), m.warnings.begin(), m.warnings.end());
         removeDuplicates(warnings);
     }
-    r.warnings = Machine::qtList(warnings);
-    r.error = flow == Flow::Cancel ? QStringLiteral("cancelled") : QString::fromStdString(error);
+    r.warnings = warnings;
+    r.error = flow == Flow::Cancel ? std::string("cancelled") : error;
     return r;
 }
 
@@ -143,7 +141,7 @@ RunResult runSession(const Program &program, const RunOptions &opt, const std::s
     std::string err;
     if (!s.prepare(opt, &err)) {
         RunResult r;
-        r.error = QString::fromStdString(err);
+        r.error = err;
         return r;
     }
     const Flow flow = body(s);

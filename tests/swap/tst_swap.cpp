@@ -173,7 +173,7 @@ private slots:
         QString err;
         QVERIFY(s.load(&err));
         const auto r2 = s.install(nullptr);
-        QVERIFY2(r2.ok, qPrintable(r2.error));
+        QVERIFY2(r2.ok, qPrintable(updraft::test::q(r2.error)));
         m_new = snapshot(a.sys);
         QVERIFY(m_old != m_new);
         QVERIFY(m_new.value("/home/agent/bin/app.txt") == "two");
@@ -195,7 +195,7 @@ private slots:
         const World w = world("unhealthy", v2, false);
         const SwapState s = SwapRunner(w.swap).run();
         QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
-        QVERIFY2(s.error.contains("did not confirm"), qPrintable(s.error));
+        QVERIFY2(updraft::test::q(s.error).contains("did not confirm"), qPrintable(updraft::test::q(s.error)));
         QCOMPARE(snapshot(w.sys), m_old);
         QVERIFY(s.installLog.empty());
         checkClean(w);
@@ -206,7 +206,7 @@ private slots:
         const World w = world("broken", broken, true);
         const SwapState s = SwapRunner(w.swap).run();
         QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
-        QVERIFY2(s.error.contains("broken build"), qPrintable(s.error));
+        QVERIFY2(updraft::test::q(s.error).contains("broken build"), qPrintable(updraft::test::q(s.error)));
         QCOMPARE(snapshot(w.sys), m_old);
         checkClean(w);
     }
@@ -227,7 +227,7 @@ private slots:
         QVERIFY(QFile::copy(broken, pkg));                                    // replaced after the agent checked it
         const SwapState s = SwapRunner(w.swap).run();
         QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
-        QVERIFY2(s.error.contains("SHA-256"), qPrintable(s.error));
+        QVERIFY2(updraft::test::q(s.error).contains("SHA-256"), qPrintable(updraft::test::q(s.error)));
         QCOMPARE(snapshot(w.sys), m_old);
     }
 
@@ -238,7 +238,7 @@ private slots:
         QFile::setPermissions(w.swap, QFile::Permissions(0x7777));            // anyone could have written the plan
         const SwapState s = SwapRunner(w.swap).run();
         QCOMPARE(phaseName(s.phase), QStringLiteral("failed"));
-        QVERIFY2(s.error.contains("untrusted"), qPrintable(s.error));
+        QVERIFY2(updraft::test::q(s.error).contains("untrusted"), qPrintable(updraft::test::q(s.error)));
         QCOMPARE(snapshot(w.sys), m_old);
         QVERIFY2(!QFileInfo::exists(SwapDir(w.swap).state()), "nothing may be written into an untrusted directory");
         QVERIFY(!QFileInfo::exists(SwapDir(w.swap).confirmed()));          // and no command from the plan was run

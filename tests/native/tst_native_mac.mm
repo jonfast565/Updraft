@@ -77,8 +77,8 @@ RunOptions hostOptions(const QString &instDir, const QString &work)
 {
     RunOptions o;
     o.system = SystemContext::host();   // the real system: no sandbox
-    o.instDir = instDir;
-    o.backupDir = work + "/backup";
+    o.instDir = QString(instDir).toStdString();
+    o.backupDir = QString(work + "/backup").toStdString();
     o.allowForeignTarget = true;        // an x64 Mac runs the arm64-targeted script just as well here
     return o;
 }
@@ -115,20 +115,20 @@ private slots:
 
         const Program a = compileFor(idA, "nativea"), b = compileFor(idB, "nativeb");
         const RunResult ra = Interpreter::run(a, hostOptions(dirA, m_dir.filePath("wa")));
-        QVERIFY2(ra.ok, qPrintable(ra.error));
+        QVERIFY2(ra.ok, ra.error.c_str());
         QTRY_COMPARE_WITH_TIMEOUT(currentHandler(), idA, kConfirmMs);
 
         const RunResult rb = Interpreter::run(b, hostOptions(dirB, m_dir.filePath("wb")));
-        QVERIFY2(rb.ok, qPrintable(rb.error));
+        QVERIFY2(rb.ok, rb.error.c_str());
         QTRY_COMPARE_WITH_TIMEOUT(currentHandler(), idB, kConfirmMs);
 
         // removing B gives the type back to A, the handler before it
         const RunResult ub = Interpreter::uninstall(b, rb.installLog, hostOptions(dirB, m_dir.filePath("wb2")));
-        QVERIFY2(ub.ok, qPrintable(ub.error));
-        for (const QString &w : ub.warnings) QVERIFY2(w.contains("confirm"), qPrintable(w));   // only "waiting for you"
+        QVERIFY2(ub.ok, ub.error.c_str());
+        for (const std::string &w : ub.warnings) QVERIFY2(w.find("confirm") != std::string::npos, w.c_str());   // only "waiting for you"
         QTRY_COMPARE_WITH_TIMEOUT(currentHandler(), idA, kConfirmMs);
         const RunResult ua = Interpreter::uninstall(a, ra.installLog, hostOptions(dirA, m_dir.filePath("wa2")));
-        QVERIFY2(ua.ok, qPrintable(ua.error));
+        QVERIFY2(ua.ok, ua.error.c_str());
     }
 
     void cleanupTestCase()

@@ -66,7 +66,7 @@ private slots:
         updraft::test::snap(&w, "7-wizard-folder");
         w.next();                                                   // hello.uds declares no components page: straight to installing
         QTRY_VERIFY2(w.finished(), "installation did not finish");
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QTRY_COMPARE(w.currentPage()->title(), QStringLiteral("Finished"));
         updraft::test::snap(&w, "9-wizard-finished");
         QVERIFY(QFileInfo::exists(root + "/sb1/chosen/bin"));
@@ -114,7 +114,7 @@ private slots:
         });
         w.show();
         QTRY_VERIFY2(w.finished(), "installation did not finish");
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QVERIFY2(stepBytes.size() >= 2, "a big step must report bytes as it goes");
         QCOMPARE(stepBytes.last(), qint64(48) << 20);
         for (int i = 1; i < overall.size(); ++i) QVERIFY(overall[i] >= overall[i - 1]);   // never backwards
@@ -166,7 +166,7 @@ private slots:
             QString err;
             if (!s.load(&err)) return err;
             const auto r = s.install(nullptr);
-            return r.ok ? QStringLiteral("ok:") + QString::fromUtf8(updraft::test::readAll(root + "/" + name + "/inst/net.txt")) : r.error;
+            return r.ok ? QStringLiteral("ok:") + QString::fromUtf8(updraft::test::readAll(root + "/" + name + "/inst/net.txt")) : updraft::test::q(r.error);
         };
         QCOMPARE(run("v1", {}), QStringLiteral("ok:localhost:8080"));
         QCOMPARE(run("v2", {"/PAGE.net.opts.PORT=80", "/PAGE.net.opts.host=web"}), QStringLiteral("page 'net.opts': ports below 1024 only for localhost"));
@@ -209,7 +209,7 @@ private slots:
         host->setText("localhost");
         w.next();
         QTRY_VERIFY2(w.finished(), "installation did not finish");
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QCOMPARE(updraft::test::readAll(root + "/vw/inst/net.txt"), QByteArray("localhost:22"));
     }
 
@@ -233,19 +233,19 @@ private slots:
         };
         uds::RunResult r;
         QVERIFY(run("h1", {{"AGREE", "1"}, {"WHO", "bob"}, {"MODE", "safe"}}, &r).isEmpty());
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QFile f(root + "/h1/inst/answers.txt");
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(f.readAll()), QString("who=bob mode=safe agree=1 data=%1/h1/inst/data").arg(root));
 
         QVERIFY(run("h2", {{"WHO", "bob"}}, &r).isEmpty());            // I agree is /required and defaults to unticked
         QVERIFY(!r.ok);
-        QVERIFY2(r.error.contains("I agree"), qPrintable(r.error));
+        QVERIFY2(updraft::test::q(r.error).contains("I agree"), qPrintable(updraft::test::q(r.error)));
         QVERIFY(!QFileInfo::exists(root + "/h2/inst/answers.txt"));
         QVERIFY(run("h3", {{"AGREE", "yes"}, {"WHO", "Bob1"}}, &r).isEmpty());
-        QVERIFY(!r.ok && r.error.contains("does not match"));
+        QVERIFY(!r.ok && updraft::test::q(r.error).contains("does not match"));
         QVERIFY(run("h4", {{"AGREE", "1"}, {"MODE", "turbo"}}, &r).isEmpty());
-        QVERIFY(!r.ok && r.error.contains("not one of"));
+        QVERIFY(!r.ok && updraft::test::q(r.error).contains("not one of"));
     }
 
     void customPageInTheWizard()
@@ -284,7 +284,7 @@ private slots:
         mode->setCurrentText("safe");
         w.next();
         QTRY_VERIFY2(w.finished(), "installation did not finish");
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QFile f(root + "/w1/inst/answers.txt");
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(f.readAll()), QString("who=alice mode=safe agree=1 data=%1/w1/inst/data").arg(root));
@@ -316,7 +316,7 @@ private slots:
         QCOMPARE(data->text(), root + "/mine/$HOME");
         w.next();
         QTRY_VERIFY2(w.finished(), "installation did not finish");
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QFile f(root + "/w2/inst/answers.txt");
         QVERIFY(f.open(QIODevice::ReadOnly));
         QVERIFY2(QString::fromUtf8(f.readAll()).endsWith("data=" + root + "/mine/$HOME"), "the folder the user typed, not expanded");
@@ -349,7 +349,7 @@ private slots:
             QString err;
             if (!s.load(&err)) return err;
             const auto r = s.install(nullptr);
-            return r.ok ? QString::fromUtf8(updraft::test::readAll(o.instDir + "/g.txt")) : r.error;
+            return r.ok ? QString::fromUtf8(updraft::test::readAll(o.instDir + "/g.txt")) : updraft::test::q(r.error);
         };
         QCOMPARE(text("de", "ls-de"), QStringLiteral("Hallo"));
         QCOMPARE(text("de_AT", "ls-deat"), QStringLiteral("Hallo"));          // regional variant falls back to the base language
@@ -412,7 +412,7 @@ private slots:
             *label = w.currentPage()->findChild<QLabel *>()->text();
             w.next();                                                   // -> install -> finish
             QTRY_VERIFY2(w.finished(), "installation did not finish");
-            QVERIFY2(w.result().ok, qPrintable(w.result().error));
+            QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
             QCOMPARE(w.result().rebootRequired, locked);
             QTRY_VERIFY(w.currentPage()->findChildren<QLabel *>().size() > 0);
             w.next();
@@ -450,7 +450,7 @@ private slots:
         w.next();   // directory -> installing
         QTRY_VERIFY(w.finished());
         QVERIFY(!w.result().ok);
-        QVERIFY(!w.result().error.isEmpty());
+        QVERIFY(!w.result().error.empty());
     }
 
     // The activity log: every step, DetailPrint lines and the outcome, in the wizard and in the --log file alike
@@ -471,7 +471,7 @@ private slots:
         w.next();
         w.next();
         QTRY_VERIFY(w.finished());
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         const QStringList lines = w.logLines();
         QVERIFY2(lines.size() >= 3, qPrintable(lines.join('\n')));
         static const QRegularExpression stamped("^\\d\\d:\\d\\d:\\d\\d \\[1/\\d+\\] ");
@@ -550,7 +550,7 @@ SectionEnd
                 SetupSession s(o);
                 if (!s.load(&err)) return err;
                 const auto r = s.install(nullptr);
-                return r.ok ? sb : QStringLiteral("failed: ") + r.error;
+                return r.ok ? sb : QStringLiteral("failed: ") + updraft::test::q(r.error);
             };
             // the page's defaults: menu entry, no desktop shortcut, default app for .acme, automatic updates
             const QString a = install("defaults", {});
@@ -602,7 +602,7 @@ SectionEnd
         updraft::test::snap(&w, "16-wizard-integration-page");
         w.next();   // install
         QTRY_VERIFY(w.finished());
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QVERIFY(QString::fromUtf8(updraft::test::readAll(root + "/int-wizard/inst/config.json")).contains("\"updates\": \"notify\""));
     }
 
@@ -661,7 +661,7 @@ FunctionEnd
             s.setSections({"DOCS"});
             updraft::uds::Host quiet;
             const auto r = s.install(&quiet);
-            QVERIFY2(r.ok, qPrintable(r.error));
+            QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         }
         // the record keeps the choices and (because of /modify) the package; the uninstall entry names the command
         const QJsonObject state = QJsonDocument::fromJson(updraft::test::readAll(dir + "/.updraft/state.json")).object();
@@ -768,7 +768,7 @@ FunctionEnd
             updraft::test::snap(&w, "19-wizard-modify");
             w.next();
             QTRY_VERIFY_WITH_TIMEOUT(w.finished(), 30000);
-            QVERIFY2(w.result().ok, qPrintable(w.result().error));
+            QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
             QVERIFY(!QFileInfo::exists(dir + "/docs"));
             QVERIFY(QFileInfo(dir + "/samples/one.txt").isFile());
         }
@@ -787,7 +787,7 @@ FunctionEnd
             updraft::test::snap(&w, "20-wizard-repair");
             w.next();
             QTRY_VERIFY_WITH_TIMEOUT(w.finished(), 30000);
-            QVERIFY2(w.result().ok, qPrintable(w.result().error));
+            QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
             QVERIFY(QFileInfo(dir + "/samples/one.txt").isFile());
         }
         // a record from an older setup (no state.json) is refused with a reason
@@ -891,7 +891,7 @@ SectionEnd
         w.show();
         w.next();
         QTRY_VERIFY(w.finished());
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QTRY_COMPARE(w.currentPage()->title(), QStringLiteral("Finished"));
         auto *button = w.currentPage()->findChild<QPushButton *>("defaultApps");
         QVERIFY(button && button->isVisible());

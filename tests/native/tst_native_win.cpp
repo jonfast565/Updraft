@@ -102,11 +102,11 @@ private slots:
         QVERIFY2(c.ok(), qPrintable((c.diagnostics.empty() ? QString() : QString::fromStdString(c.diagnostics.front().toString()))));
         RunOptions o;
         o.system = SystemContext::host();
-        o.instDir = inst;
-        o.backupDir = m_dir.filePath("backup");
+        o.instDir = QString(inst).toStdString();
+        o.backupDir = QString(m_dir.filePath("backup")).toStdString();
         o.allowForeignTarget = true;   // an arm64 runner runs the x64-targeted script the same way
         const RunResult r = Interpreter::run(*c.program, o);
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, r.error.c_str());
 
         // the shortcut is a real .lnk in this user's Start Menu, in its own folder
         const QString folder = QString::fromStdString(o.system.startMenuPrograms) + "/" + product;
@@ -127,12 +127,12 @@ private slots:
         QVERIFY(found);
         QCOMPARE(regString(HKEY_CURRENT_USER, "Software\\RegisteredApplications", "Updraft Native Test"), "Software\\" + product + "\\Capabilities");
         QCOMPARE(regString(HKEY_CURRENT_USER, "Software\\" + product + "\\Capabilities\\FileAssociations", ext), progId);
-        QCOMPARE(r.followUps, QStringList{"default-apps ms-settings:defaultapps?registeredAppUser=Updraft%20Native%20Test"});
+        QVERIFY((r.followUps == std::vector<std::string>{"default-apps ms-settings:defaultapps?registeredAppUser=Updraft%20Native%20Test"}));
 
         // uninstall leaves nothing behind
-        o.backupDir = m_dir.filePath("backup2");
+        o.backupDir = QString(m_dir.filePath("backup2")).toStdString();
         const RunResult u = Interpreter::uninstall(*c.program, r.installLog, o);
-        QVERIFY2(u.ok, qPrintable(u.error));
+        QVERIFY2(u.ok, u.error.c_str());
         QVERIFY(!QFileInfo::exists(lnk));
         QVERIFY(!QFileInfo::exists(folder));
         QVERIFY(!regKeyExists(HKEY_CURRENT_USER, "Software\\Classes\\" + ext));

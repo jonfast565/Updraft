@@ -1,5 +1,5 @@
 #include "../support/TestUtil.h"
-#include "updraft/uds/FsUtil.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/OpApi.h"
 #include "updraft/uds/Undo.h"
 #include "updraft/uds/Interpreter.h"
@@ -59,19 +59,20 @@ private slots:
         QVERIFY(src.open(QIODevice::WriteOnly));
         src.write("payload");
         src.close();
-        QString err;
-        QVERIFY2(uds::fsu::copyFileDurable(d.path() + "/src.bin", d.path() + "/sub/dst.bin", &err), qPrintable(err));
+        const std::string dir = d.path().toStdString();
+        std::string err;
+        QVERIFY2(uds::Files::copyFileDurable(dir + "/src.bin", dir + "/sub/dst.bin", &err), err.c_str());
         QFile dst(d.path() + "/sub/dst.bin");
         QVERIFY(dst.open(QIODevice::ReadOnly));
         QCOMPARE(dst.readAll(), QByteArray("payload"));
-        QVERIFY(uds::fsu::syncFile(d.path() + "/src.bin", &err));
-        QVERIFY(!uds::fsu::syncFile(d.path() + "/missing", &err));
-        QVERIFY(!uds::fsu::copyFileDurable(d.path() + "/missing", d.path() + "/x", &err));
+        QVERIFY(uds::Files::syncFile(dir + "/src.bin", &err));
+        QVERIFY(!uds::Files::syncFile(dir + "/missing", &err));
+        QVERIFY(!uds::Files::copyFileDurable(dir + "/missing", dir + "/x", &err));
     }
 
     void builtinRegistryCoversEveryDeclaredOp()
     {
-        QVERIFY2(Interpreter::missingImplementations().isEmpty(), qPrintable(Interpreter::missingImplementations().join(",")));
+        QVERIFY2(Interpreter::missingImplementations().empty(), qPrintable(updraft::test::q(Interpreter::missingImplementations()).join(",")));
     }
 
     void registryIsCaseInsensitiveAndExtensible()

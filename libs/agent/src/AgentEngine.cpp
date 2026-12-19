@@ -1231,7 +1231,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
 {
     uds::RunResult r;
     StateDb wdb;
-    if (!wdb.open(w.dbFile.toStdString())) { r.error = QStringLiteral("cannot open the state database: %1").arg(QtText::fromStd(wdb.lastError())); return r; }
+    if (!wdb.open(w.dbFile.toStdString())) { r.error = "cannot open the state database: " + wdb.lastError(); return r; }
     uds::StateJournalSink sink(&wdb, w.id);
     setup::SetupOptions so;
     so.package = w.pkg;
@@ -1246,7 +1246,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
         postToJob(id, [this, f, stage](Job &j) { progress(j, QStringLiteral("install"), kPrepareShare * f, stage, {{"stage", stage}}); });
     });
     QString err;
-    if (!session.load(&err)) { r.error = err; return r; }
+    if (!session.load(&err)) { r.error = err.toStdString(); return r; }
     session.setJournal(&sink, QtText::fromStd(uds::Journal::backupDirFor(w.stateDir.toStdString(), w.id)));
     session.setMode(w.mode, w.from);
     WorkerHost host;
@@ -1329,7 +1329,7 @@ void AgentEngine::phaseExternal(Job &j)
         er.uninstalled = removed;
         uds::RunResult r;
         r.ok = er.ok;
-        r.error = er.error;
+        r.error = er.error.toStdString();
         // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
         if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) QFile::remove(file);
         QMetaObject::invokeMethod(this, [this, id, r, er] {
@@ -1373,7 +1373,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     j.joinWorker();
     if (!r.ok) {
         const QString state = r.rolledBack || r.cancelled ? QStringLiteral("rolledback") : QStringLiteral("failed");
-        finishJob(false, state, r.cancelled ? QStringLiteral("cancelled") : r.error + (r.rolledBack ? QStringLiteral(" (changes rolled back)") : QString()));
+        finishJob(false, state, r.cancelled ? QStringLiteral("cancelled") : QString::fromStdString(r.error) + (r.rolledBack ? QStringLiteral(" (changes rolled back)") : QString()));
         return;
     }
     const InstallLog oldLog = j.from.isEmpty() ? InstallLog() : qtState().installLog(j.spec.product, j.from);
@@ -1395,7 +1395,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     qtState().setSetting(QStringLiteral("external.") + j.spec.product, j.artifact.external()
         ? QString::fromUtf8(QJsonDocument(QJsonObject{{"version", j.spec.version}, {"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"file", j.pkgPath}}).toJson(QJsonDocument::Compact))
         : QString());
-    for (const QString &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, w);
+    for (const std::string &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, QString::fromStdString(w));
     phaseHealthCheck(j);
 }
 

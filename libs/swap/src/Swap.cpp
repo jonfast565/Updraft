@@ -2,7 +2,7 @@
 #include "updraft/core/QtJson.h"
 #include "updraft/core/TrustedPath.h"
 #include "updraft/setup/SetupSession.h"
-#include "updraft/uds/FsUtil.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/Files.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -46,7 +46,10 @@ bool writeJsonDurable(const QString &path, const QJsonObject &o, QString *err)
     if (!f.open(QIODevice::WriteOnly)) { if (err) *err = f.errorString(); return false; }
     f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
     if (!f.commit()) { if (err) *err = f.errorString(); return false; }
-    return uds::fsu::syncFile(path, err);
+    std::string why;
+    if (uds::Files::syncFile(path.toStdString(), &why)) return true;
+    if (err) *err = QString::fromStdString(why);
+    return false;
 }
 
 std::optional<QJsonObject> readJson(const QString &path)
@@ -329,9 +332,9 @@ SwapState SwapRunner::run()
             session.setFaults(f);
             const uds::RunResult r = session.install(nullptr);
             if (r.crashed) return s;   // test hook: "died" mid-install; the recorded phase is still `installing`
-            s.warnings << r.warnings;
+            for (const std::string &w : r.warnings) s.warnings << QString::fromStdString(w);
             if (!r.ok) {
-                s.error = r.error;
+                s.error = QString::fromStdString(r.error);
                 // the interpreter already replayed the journal; a second pass (in rollBack) is a no-op if it succeeded
                 if (!record(s, Phase::RollingBack)) return s;
                 break;

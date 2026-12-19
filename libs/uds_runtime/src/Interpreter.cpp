@@ -8,24 +8,24 @@ namespace updraft::uds {
 
 using namespace internal;
 
-QStringList Interpreter::missingImplementations(const OpRegistry *ops)
+std::vector<std::string> Interpreter::missingImplementations(const OpRegistry *ops)
 {
     const OpRegistry &reg = ops ? *ops : OpRegistry::shared();
-    QStringList missing;
+    std::vector<std::string> missing;
     for (const OpSpec &s : OpTable::all())
-        if (!reg.find(s.name)) missing << QString::fromStdString(s.name);
+        if (!reg.find(s.name)) missing.push_back(s.name);
     return missing;
 }
 
-QString Interpreter::defaultInstallDir(const Program &program, const RunOptions &opt, QString *err)
+std::string Interpreter::defaultInstallDir(const Program &program, const RunOptions &opt, std::string *err)
 {
-    Session s(program, opt, opt.mode.toStdString());
+    Session s(program, opt, opt.mode);
     std::string e;
     if (!s.machine.resolveInstDir(&e)) {
-        if (err) *err = QString::fromStdString(e);
+        if (err) *err = e;
         return {};
     }
-    return QString::fromStdString(s.machine.env.var("INSTDIR"));
+    return s.machine.env.var("INSTDIR");
 }
 
 // Options for a call that only reads: a dry run (a stray mutating op is skipped), nothing to undo, no fault
@@ -40,38 +40,37 @@ RunOptions Interpreter::readOnly(const RunOptions &options)
     return o;
 }
 
-QString Interpreter::checkPage(const Program &program, const RunOptions &options, const QString &function)
+std::string Interpreter::checkPage(const Program &program, const RunOptions &options, const std::string &function)
 {
     const RunOptions o = readOnly(options);
-    Session s(program, o, o.mode.toStdString());
+    Session s(program, o, o.mode);
     std::string err;
-    if (!s.prepare(o, &err)) return QString::fromStdString(err);
-    const std::string fn = function.toStdString();
-    if (program.functionIndex(fn) < 0) return QString::fromStdString("undefined validate function '" + fn + "'");
-    const Flow f = s.machine.runCallback(fn);
+    if (!s.prepare(o, &err)) return err;
+    if (program.functionIndex(function) < 0) return "undefined validate function '" + function + "'";
+    const Flow f = s.machine.runCallback(function);
     if (f == Flow::Next) return {};
-    return QString::fromStdString(s.machine.error.empty() ? "rejected by " + fn : s.machine.error);
+    return s.machine.error.empty() ? "rejected by " + function : s.machine.error;
 }
 
-QList<RequirementStatus> Interpreter::checkRequirements(const Program &program, const RunOptions &options, QString *err)
+std::vector<RequirementStatus> Interpreter::checkRequirements(const Program &program, const RunOptions &options, std::string *err)
 {
     const RunOptions o = readOnly(options);
-    Session s(program, o, o.mode.toStdString());
+    Session s(program, o, o.mode);
     std::string e;
-    if (!s.prepare(o, &e)) { if (err) *err = QString::fromStdString(e); return {}; }
+    if (!s.prepare(o, &e)) { if (err) *err = e; return {}; }
     return evaluateRequirements(s.machine);
 }
 
-QString Interpreter::expandText(const Program &program, const RunOptions &options, const QString &text, QString *err)
+std::string Interpreter::expandText(const Program &program, const RunOptions &options, const std::string &text, std::string *err)
 {
-    if (!text.contains(u'$')) return text;
+    if (text.find('$') == std::string::npos) return text;
     const RunOptions o = readOnly(options);
-    Session s(program, o, o.mode.toStdString());
+    Session s(program, o, o.mode);
     std::string e;
-    if (!s.prepare(o, &e)) { if (err) *err = QString::fromStdString(e); return text; }
-    const auto v = s.machine.expand(text.toStdString(), &e);
-    if (!v) { if (err) *err = QString::fromStdString(e); return text; }
-    return QString::fromStdString(*v);
+    if (!s.prepare(o, &e)) { if (err) *err = e; return text; }
+    const auto v = s.machine.expand(text, &e);
+    if (!v) { if (err) *err = e; return text; }
+    return *v;
 }
 
 namespace {
@@ -93,12 +92,12 @@ RunResult Interpreter::run(const Program &program, const RunOptions &opt)
         const std::string os = program.os();
         if (!os.empty() && os != hostOsName()) {
             RunResult r;
-            r.error = QString::fromStdString("script was compiled for '" + program.target + "' and cannot run on " + hostOsName());
+            r.error = "script was compiled for '" + program.target + "' and cannot run on " + hostOsName();
             return r;
         }
     }
 
-    return runSession(program, opt, opt.mode.toStdString(), ".onInstFailed", [&](Session &s) {
+    return runSession(program, opt, opt.mode, ".onInstFailed", [&](Session &s) {
         Machine &m = s.machine;
         int est = 0;   // for progress
         for (const SectionIR &sec : program.sections) if (sectionSelected(sec, opt)) est += Machine::countOps(sec.code);
@@ -108,8 +107,8 @@ RunResult Interpreter::run(const Program &program, const RunOptions &opt)
         FlowChain c;
         c.step(ensureRequirements(m));   // nothing is installed when the machine cannot run the program
         c.step(m.runCallback(".onInit"));
-        if (c.ok() && opt.mode == u"upgrade") c.step(m.runCallback(".onUpgrade"));
-        if (c.ok() && opt.mode == u"downgrade") c.step(m.runCallback(".onDowngrade"));
+        if (c.ok() && opt.mode == "upgrade") c.step(m.runCallback(".onUpgrade"));
+        if (c.ok() && opt.mode == "downgrade") c.step(m.runCallback(".onDowngrade"));
         for (const SectionIR &sec : program.sections) {
             if (!c.ok()) break;
             if (!sectionSelected(sec, opt)) continue;

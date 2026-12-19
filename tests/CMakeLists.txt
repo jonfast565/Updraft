@@ -67,11 +67,11 @@ updraft_add_test(tst_uds_runtrace SOURCES uds/tst_uds_runtrace.cpp LIBS Updraft:
 target_compile_definitions(tst_uds_runtrace PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst"
                                                    UDS_RUNTRACE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/runtrace.jsonl.zst")
 updraft_add_test(tst_uds_lexer SOURCES uds/tst_uds_lexer.cpp LIBS Updraft::uds_lang)
-updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)
+updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist Updraft::core)
 target_compile_definitions(tst_uds_run PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 updraft_add_test(tst_uds_probe SOURCES uds/tst_uds_probe.cpp LIBS Updraft::uds_runtime)
 updraft_add_test(tst_uds_textedit SOURCES uds/tst_uds_textedit.cpp LIBS Updraft::uds_runtime)
-updraft_add_test(tst_uds_platform SOURCES uds/tst_uds_platform.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)
+updraft_add_test(tst_uds_platform SOURCES uds/tst_uds_platform.cpp LIBS Updraft::uds_runtime Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_extend SOURCES uds/tst_uds_extend.cpp LIBS Updraft::uds_runtime Qt6::Core)
 if(UNIX)
   updraft_add_test(tst_uds_files SOURCES uds/tst_uds_files.cpp LIBS Updraft::uds_runtime Updraft::core Qt6::Core)

@@ -255,7 +255,7 @@ private slots:
             if (!s.load(&e)) return QStringLiteral("load: ") + e;
             const auto r = s.install(nullptr);
             if (activationFailed) *activationFailed = s.activationFailed();
-            return r.ok ? QStringLiteral("ok:") + QString::fromUtf8(updraft::test::readAll(sb + "/inst/edition.txt")) : r.error;
+            return r.ok ? QStringLiteral("ok:") + QString::fromUtf8(updraft::test::readAll(sb + "/inst/edition.txt")) : updraft::test::q(r.error);
         };
         // approved: the server's edition reaches the script; --set cannot pose as the server
         QCOMPARE(run("s-ok", {"--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"}), QStringLiteral("ok:pro online"));
@@ -290,7 +290,7 @@ private slots:
         SetupSession s(parseSetupArgs({"--package", pkg2, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"}));
         QVERIFY(s.load(&err));
         const auto r = s.install(nullptr);
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
         QCOMPARE(QString::fromUtf8(updraft::test::readAll(sb + "/inst/edition.txt")), QStringLiteral(" offline"));   // no edition without the server
         QVERIFY(srv.fault("none"));
     }
@@ -307,15 +307,15 @@ private slots:
             QString e;
             if (!s.load(&e)) return e;
             const auto r = s.install(nullptr);
-            return r.ok ? QString() : r.error;
+            return r.ok ? QString() : updraft::test::q(r.error);
         };
         auto uninstall = [&](const QString &sb, QStringList *warnings) {
             SetupSession s(parseSetupArgs({"--sandbox", sb, "--uninstall", sb + "/inst", "/S"}));
             QString e;
             if (!s.loadInstalled(sb + "/inst", &e)) return e;
             const auto r = s.uninstall(nullptr);
-            *warnings = r.warnings;
-            return r.ok ? QString() : r.error;
+            *warnings = updraft::test::q(r.warnings);
+            return r.ok ? QString() : updraft::test::q(r.error);
         };
         auto seats = [&] { return srv.admin("GET", "/admin/activations/" + kGoodKey).second.value("activations").toArray().size(); };
 
@@ -408,7 +408,7 @@ private slots:
         QCOMPARE(w.currentPage(), page);
         retry->click();
         QTRY_VERIFY_WITH_TIMEOUT(w.finished(), 15000);   // approved: on through installing
-        QVERIFY2(w.result().ok, qPrintable(w.result().error));
+        QVERIFY2(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
         QCOMPARE(QString::fromUtf8(updraft::test::readAll(root + "/wiz/inst/edition.txt")), QStringLiteral("pro online"));
         const QString log = w.logLines().join('\n');
         QVERIFY2(log.contains("Activation: approved") && !log.contains(kGoodKey), qPrintable(log));

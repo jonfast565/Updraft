@@ -91,10 +91,10 @@ private slots:
                                   "SectionEnd\n");
         RunOptions o;
         o.system = system();
-        o.instDir = home + "/app";
-        o.backupDir = home + "/backup";
+        o.instDir = QString(home + "/app").toStdString();
+        o.backupDir = QString(home + "/backup").toStdString();
         const RunResult r = Interpreter::run(p, o);
-        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.ok, r.error.c_str());
         QVERIFY(QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
         QCOMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("updrafttest.updrafttest.desktop"));
         // update-mime-database ran: a file with the extension is recognised as the new type
@@ -104,9 +104,9 @@ private slots:
         sample.close();
         QCOMPARE(xdgMime({"query", "filetype", home + "/sample.updrafttest"}), QStringLiteral("application/x-updrafttest"));
 
-        o.backupDir = home + "/backup2";
+        o.backupDir = QString(home + "/backup2").toStdString();
         const RunResult u = Interpreter::uninstall(p, r.installLog, o);
-        QVERIFY2(u.ok, qPrintable(u.error));
+        QVERIFY2(u.ok, u.error.c_str());
         QCOMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
         QVERIFY(!QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
         QVERIFY(!QFileInfo::exists(home + "/.local/share/applications/updrafttest.updrafttest.desktop"));

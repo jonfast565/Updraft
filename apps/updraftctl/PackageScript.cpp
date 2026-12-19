@@ -47,8 +47,5 @@ std::string PackageScript::linuxRootInstallDir(std::string *why) const
     uds::RunOptions ro;
     ro.system = c;
     ro.allowForeignTarget = true;
-    QString err;
-    const QString dir = uds::Interpreter::defaultInstallDir(*m_program, ro, &err);
-    *why = err.toStdString();
-    return dir.toStdString();
+    return uds::Interpreter::defaultInstallDir(*m_program, ro, why);
 }

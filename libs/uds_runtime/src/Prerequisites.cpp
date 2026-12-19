@@ -16,29 +16,13 @@ using base::Json;
 using base::Text;
 using P = SystemProbe;
 
-// One requirement's arguments; value(i) is "" past the end, as QStringList::value gave.
+// One requirement's arguments; arg(i) is "" past the end.
 struct Req {
     const RequirementIR &ir;
     std::string arg(std::size_t i, const std::string &def = {}) const { return i < ir.args.size() ? ir.args[i] : def; }
 };
 
-// RequirementStatus in std strings; converted once for the host.
-struct Status {
-    std::string kind, what, found, message;
-    bool met = false, willInstall = false;
-
-    RequirementStatus toQt() const
-    {
-        RequirementStatus s;
-        s.kind = QString::fromStdString(kind);
-        s.what = QString::fromStdString(what);
-        s.found = QString::fromStdString(found);
-        s.message = QString::fromStdString(message);
-        s.met = met;
-        s.willInstall = willInstall;
-        return s;
-    }
-};
+using Status = RequirementStatus;
 
 void detail(Machine &m, const std::string &line) { m.detail(line); }
 
@@ -268,10 +252,10 @@ bool runInstaller(Machine &m, const RequirementIR &ir, std::string *err)
 
 } // namespace
 
-QList<RequirementStatus> evaluateRequirements(Machine &m)
+std::vector<RequirementStatus> evaluateRequirements(Machine &m)
 {
-    QList<RequirementStatus> out;
-    for (const RequirementIR &r : m.prog.requirements) out << evaluate(m, r).toQt();
+    std::vector<RequirementStatus> out;
+    for (const RequirementIR &r : m.prog.requirements) out.push_back(evaluate(m, r));
     return out;
 }
 
