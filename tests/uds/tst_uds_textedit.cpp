@@ -1,4 +1,6 @@
-// IniText and JsonPath against the Qt code they replace (kept below in `reference`, as it was in OpsText.cpp).
+// IniText, JsonPath and EnvSnippet against the Qt code they replace (kept below in `reference`, as it was in
+// OpsText.cpp and OpsEnvVars.cpp).
+#include "updraft/uds/EnvSnippet.h"
 #include "updraft/uds/TextEdit.h"
 
 #include <QJsonArray>
@@ -195,6 +197,58 @@ std::optional<QString> jsonGet(const QByteArray &file, const QString &path)
     if (v.isDouble()) return QString::number(v.toDouble(), 'g', 17);
     if (v.isNull()) return QString();
     return QString::fromUtf8(QJsonDocument(v.isArray() ? QJsonDocument(v.toArray()) : QJsonDocument(v.toObject())).toJson(QJsonDocument::Compact));
+}
+
+struct Model {
+    QMap<QString, QString> vars;
+    QStringList append;
+    QStringList prepend;
+};
+
+QString shQuote(const QString &s)
+{
+    QString r = s;
+    r.replace(u'\'', QStringLiteral("'\\''"));
+    return u'\'' + r + u'\'';
+}
+
+Model loadModel(const QByteArray &raw)
+{
+    Model m;
+    for (const QByteArray &line : raw.split('\n')) {
+        static const QByteArray prefix = "# updraft-model: ";
+        if (!line.startsWith(prefix)) continue;
+        const QJsonObject o = QJsonDocument::fromJson(line.mid(prefix.size())).object();
+        const QJsonObject vars = o.value(u"vars").toObject();
+        for (auto it = vars.begin(); it != vars.end(); ++it) m.vars.insert(it.key(), it.value().toString());
+        for (const auto &v : o.value(u"append").toArray()) m.append << v.toString();
+        for (const auto &v : o.value(u"prepend").toArray()) m.prepend << v.toString();
+        break;
+    }
+    return m;
+}
+
+QByteArray renderShell(const Model &m, const QString &id)
+{
+    QJsonObject vars;
+    for (auto it = m.vars.begin(); it != m.vars.end(); ++it) vars[it.key()] = it.value();
+    const QJsonObject model{{"vars", vars}, {"append", QJsonArray::fromStringList(m.append)}, {"prepend", QJsonArray::fromStringList(m.prepend)}};
+    QString s = QStringLiteral("# Managed by Updraft for '%1'. Edits are overwritten.\n").arg(id);
+    s += QStringLiteral("# updraft-model: ") + QString::fromUtf8(QJsonDocument(model).toJson(QJsonDocument::Compact)) + u'\n';
+    for (auto it = m.vars.begin(); it != m.vars.end(); ++it) s += QStringLiteral("export %1=%2\n").arg(it.key(), shQuote(it.value()));
+    for (const QString &d : m.prepend)
+        s += QStringLiteral("__updraft_d=%1; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=\"$__updraft_d:$PATH\" ;; esac\n").arg(shQuote(d));
+    for (const QString &d : m.append)
+        s += QStringLiteral("__updraft_d=%1; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=\"$PATH:$__updraft_d\" ;; esac\n").arg(shQuote(d));
+    if (!m.append.isEmpty() || !m.prepend.isEmpty()) s += QStringLiteral("export PATH; unset __updraft_d\n");
+    return s.toUtf8();
+}
+
+QStringList pathsD(const QByteArray &raw)
+{
+    QStringList out;
+    for (const QString &l : QString::fromUtf8(raw).split(u'\n', Qt::SkipEmptyParts)) out << l.trimmed();
+    return out;
 }
 
 } // namespace reference
@@ -395,6 +449,54 @@ private slots:
             IniText ini = IniText::parse(std::string(s.constData(), std::size_t(s.size())));
             ini.set("a", "b", "c");
             QVERIFY(ini.get("a", "b").value_or("") == "c");
+        }
+    }
+
+    void envSnippetMatchesQt()
+    {
+        QRandomGenerator r(99);
+        static const char *names[] = {"JAVA_HOME", "A", "a", "Z_1", "_x", "LANG"};
+        static const char *values[] = {"", "/opt/a b", "it's", "é", "$HOME", "a'b'c", "line\nbreak", "%s %1"};
+        static const char *dirs[] = {"/opt/acme/bin", "/a b", "/it's", "/é", " /pad ", "/x\ty"};
+        for (int round = 0; round < 3000; ++round) {
+            reference::Model ref;
+            EnvSnippet mine;
+            for (int i = r.bounded(4); i > 0; --i) {
+                const char *n = names[r.bounded(int(std::size(names)))], *v = values[r.bounded(int(std::size(values)))];
+                ref.vars.insert(QString::fromUtf8(n), QString::fromUtf8(v));
+                mine.vars[n] = v;
+            }
+            for (int i = r.bounded(3); i > 0; --i) {
+                const char *d = dirs[r.bounded(int(std::size(dirs)))];
+                (r.bounded(2) ? ref.append : ref.prepend) << QString::fromUtf8(d);
+            }
+            for (const QString &d : ref.append) mine.append.push_back(d.toStdString());
+            for (const QString &d : ref.prepend) mine.prepend.push_back(d.toStdString());
+            const QByteArray shell = reference::renderShell(ref, "acme.app");
+            QCOMPARE(QByteArray::fromStdString(mine.toShell("acme.app")), shell);
+            // read back what Qt wrote: the same model
+            const EnvSnippet back = EnvSnippet::fromShell(shell.toStdString());
+            QCOMPARE(back.toShell("acme.app"), mine.toShell("acme.app"));
+            // a mangled model line reads as Qt read it (no raw control characters: Qt took those inside strings, which
+            // JSON forbids; Updraft never writes them, it escapes them)
+            QByteArray bad = shell;
+            if (!bad.isEmpty()) bad[r.bounded(int(bad.size()))] = "{}[]\",:x"[r.bounded(8)];
+            // Qt also took JSON that is not JSON (unknown escapes such as "\}"): such a line now reads as no model
+            const QByteArray mine2 = QByteArray::fromStdString(EnvSnippet::fromShell(bad.toStdString()).toShell("i"));
+            const QByteArray qt2 = reference::renderShell(reference::loadModel(bad), "i");
+            const QByteArray none = QByteArray::fromStdString(EnvSnippet().toShell("i"));
+            const int at = bad.indexOf("# updraft-model: ");
+            const QByteArray line = at < 0 ? QByteArray() : bad.mid(at + 17, bad.indexOf('\n', at) - at - 17);
+            updraft::base::Json::ParseOptions lax;
+            lax.rejectDuplicateKeys = false;
+            if (at >= 0 && !Json::parse(line.toStdString(), nullptr, lax)) QCOMPARE(mine2, none);
+            else QCOMPARE(mine2, qt2);
+            // paths.d
+            QByteArray list;
+            for (const QString &d : ref.prepend + ref.append) list += d.toUtf8() + (r.bounded(5) ? "\n" : "\n\n");
+            QStringList got;
+            for (const std::string &d : EnvSnippet::fromPathsD(list.toStdString()).append) got << QString::fromStdString(d);
+            QCOMPARE(got, reference::pathsD(list));
         }
     }
 

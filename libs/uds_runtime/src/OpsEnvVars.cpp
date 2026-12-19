@@ -1,10 +1,10 @@
 #include "updraft/core/QtText.h"
+#include "updraft/uds/EnvSnippet.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/FsUtil.h"
 #include "BuiltinOps.h"
 
 #include <QDir>
-#include <QFileInfo>
-#include <QJsonDocument>
 #include <QRegularExpression>
 
 // Persistent environment changes on macOS/Linux. Each product and scope owns one generated file:
@@ -15,20 +15,6 @@
 namespace updraft::uds {
 
 namespace {
-
-struct Model {
-    QMap<QString, QString> vars;
-    QStringList append;
-    QStringList prepend;
-    bool empty() const { return vars.isEmpty() && append.isEmpty() && prepend.isEmpty(); }
-};
-
-QString shQuote(const QString &s)
-{
-    QString r = s;
-    r.replace(u'\'', QStringLiteral("'\\''"));
-    return u'\'' + r + u'\'';
-}
 
 QString productId(const OpEnv &env)
 {
@@ -67,43 +53,20 @@ bool backendFor(OpEnv &env, const QString &scope, bool forPath, Backend *b, QStr
     return false;
 }
 
-Model loadModel(const QString &file)
+std::string readSmall(const QString &file)
 {
-    Model m;
-    QByteArray raw;
-    QString err;
-    if (!fsu::readFileLimited(file, 1 << 20, &raw, &err)) return m;
-    for (const QByteArray &line : raw.split('\n')) {
-        static const QByteArray prefix = "# updraft-model: ";
-        if (!line.startsWith(prefix)) continue;
-        const QJsonObject o = QJsonDocument::fromJson(line.mid(prefix.size())).object();
-        const QJsonObject vars = o.value(u"vars").toObject();
-        for (auto it = vars.begin(); it != vars.end(); ++it) m.vars.insert(it.key(), it.value().toString());
-        for (const auto &v : o.value(u"append").toArray()) m.append << v.toString();
-        for (const auto &v : o.value(u"prepend").toArray()) m.prepend << v.toString();
-        break;
-    }
-    return m;
+    std::string raw, err;
+    return Files::readFileLimited(file.toStdString(), 1 << 20, &raw, &err) ? raw : std::string();
 }
 
-QByteArray renderShell(const Model &m, const QString &id)
+EnvSnippet loadFor(const Backend &b)
 {
-    QJsonObject vars;
-    for (auto it = m.vars.begin(); it != m.vars.end(); ++it) vars[it.key()] = it.value();
-    const QJsonObject model{{"vars", vars}, {"append", QJsonArray::fromStringList(m.append)}, {"prepend", QJsonArray::fromStringList(m.prepend)}};
-    QString s = QStringLiteral("# Managed by Updraft for '%1'. Edits are overwritten.\n").arg(id);
-    s += QStringLiteral("# updraft-model: ") + QString::fromUtf8(QJsonDocument(model).toJson(QJsonDocument::Compact)) + u'\n';
-    for (auto it = m.vars.begin(); it != m.vars.end(); ++it) s += QStringLiteral("export %1=%2\n").arg(it.key(), shQuote(it.value()));
-    for (const QString &d : m.prepend)
-        s += QStringLiteral("__updraft_d=%1; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=\"$__updraft_d:$PATH\" ;; esac\n").arg(shQuote(d));
-    for (const QString &d : m.append)
-        s += QStringLiteral("__updraft_d=%1; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=\"$PATH:$__updraft_d\" ;; esac\n").arg(shQuote(d));
-    if (!m.append.isEmpty() || !m.prepend.isEmpty()) s += QStringLiteral("export PATH; unset __updraft_d\n");
-    return s.toUtf8();
+    const std::string raw = readSmall(b.file);
+    return b.pathsD ? EnvSnippet::fromPathsD(raw) : EnvSnippet::fromShell(raw);
 }
 
 // Journaled write of the generated file; removes it when the model became empty.
-bool commit(OpEnv &env, const QString &op, const QStringList &args, const Backend &b, const Model &m, QString *err)
+bool commit(OpEnv &env, const QString &op, const QStringList &args, const Backend &b, const EnvSnippet &m, QString *err)
 {
     OpOutcome out;
     bool existed = false;
@@ -111,13 +74,12 @@ bool commit(OpEnv &env, const QString &op, const QStringList &args, const Backen
         *err = out.error;      // an injected crash is signalled through env.crashed, checked by the op
         return false;
     }
+    const std::string file = b.file.toStdString();
+    std::string why;
     if (m.empty()) {
-        if (existed) QFile::remove(b.file);
-    } else if (b.pathsD) {
-        QString text;
-        for (const QString &d : m.prepend + m.append) text += d + u'\n';
-        if (!fsu::writeFile(b.file, text.toUtf8(), existed ? fsu::modeOf(b.file) : -1, err)) return false;
-    } else if (!fsu::writeFile(b.file, renderShell(m, productId(env)), existed ? fsu::modeOf(b.file) : -1, err)) {
+        if (existed) Files::removeFileOrLink(file);
+    } else if (!Files::writeFile(file, b.pathsD ? m.toPathsD() : m.toShell(productId(env).toStdString()), existed ? Files::modeOf(file) : -1, &why)) {
+        *err = QtText::fromStd(why);
         return false;
     }
     env.done();
@@ -129,17 +91,6 @@ OpOutcome translate(bool ok, const QString &err, OpEnv &env)
     if (ok) return {};
     if (env.crashed) return env.abortOutcome();
     return OpOutcome::fail(err);
-}
-
-Model loadFor(const Backend &b)
-{
-    if (!b.pathsD) return loadModel(b.file);
-    Model m;                                  // paths.d files are a plain list of directories
-    QByteArray raw;
-    QString ignored;
-    if (fsu::readFileLimited(b.file, 1 << 20, &raw, &ignored))
-        for (const QString &l : QString::fromUtf8(raw).split(u'\n', Qt::SkipEmptyParts)) m.append << l.trimmed();
-    return m;
 }
 
 } // namespace
@@ -154,13 +105,12 @@ public:
         if (!backendFor(env, scope, true, &b, err)) return false;
         const QString dir = QDir::cleanPath(normalizePath(dirIn));
         if (dir.isEmpty() || dir.contains(u'\n')) { *err = QStringLiteral("invalid PATH entry '%1'").arg(dirIn); return false; }
-        Model m = loadFor(b);
+        EnvSnippet m = loadFor(b);
         if (how == u"remove") {
-            m.append.removeAll(dir);
-            m.prepend.removeAll(dir);
+            m.removePath(dir.toStdString());
         } else {
-            if (m.append.contains(dir) || m.prepend.contains(dir)) return true;
-            (how == u"prepend" ? m.prepend : m.append) << dir;
+            if (m.hasPath(dir.toStdString())) return true;
+            (how == u"prepend" ? m.prepend : m.append).push_back(dir.toStdString());
         }
         if (!commit(env, QStringLiteral("EnvPath") + how, {scope, dir}, b, m, err)) return false;
         if (how != u"remove") env.logInstall(QStringLiteral("envpath"), dir, scope);
@@ -176,8 +126,8 @@ public:
         }
         Backend b;
         if (!backendFor(env, scope, false, &b, err)) return false;
-        Model m = loadModel(b.file);
-        if (set) m.vars.insert(name, value); else m.vars.remove(name);
+        EnvSnippet m = EnvSnippet::fromShell(readSmall(b.file));
+        if (set) m.vars[name.toStdString()] = value.toStdString(); else m.vars.erase(name.toStdString());
         if (!commit(env, set ? QStringLiteral("EnvSet") : QStringLiteral("EnvDelete"), {scope, name}, b, m, err)) return false;
         if (set) env.logInstall(QStringLiteral("envvar"), name, scope);
         return true;
