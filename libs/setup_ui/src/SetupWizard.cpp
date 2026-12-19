@@ -14,6 +14,7 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QNetworkAccessManager>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMetaObject>
@@ -23,8 +24,7 @@
 #include <QThread>
 #include <QTimer>
 #include "updraft/core/Progress.h"
-#include "updraft/core/QtText.h"
-#include "updraft/base/Text.h"
+#include "updraft/io/QtHttpClient.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/Theme.h"
 #include <QAbstractButton>
@@ -291,7 +291,8 @@ public:
             QObject::connect(m_retry, &QPushButton::clicked, this, [this] { if (wizard()) wizard()->next(); });
             form->addRow(m_activationStatus);
             form->addRow(m_retry);
-            m_client = new ActivationClient(this);
+            m_http = std::make_unique<io::QtHttpClient>(&m_nam);
+            m_client = std::make_unique<ActivationClient>(*m_http);
         }
     }
 
@@ -340,7 +341,7 @@ private:
         m_activationStatus->setText(QObject::tr("Checking your license…"));
         m_activationStatus->show();
         auto *w = qobject_cast<SetupWizard *>(wizard());
-        const QString masked = ActivationClient::maskKey(m_s.activationKey());
+        const QString masked = QString::fromStdString(ActivationClient::maskKey(m_s.activationKey().toStdString()));
         if (w) emit w->detailLine(QStringLiteral("Activation: checking license %1 with %2").arg(masked, QUrl(QString::fromStdString(m_s.activation().url)).host()));
         if (w) w->button(QWizard::BackButton)->setEnabled(false);   // the answer belongs to this page
         m_client->start(m_s.activationRequest(), [this, w](const ActivationOutcome &o) {
@@ -354,7 +355,7 @@ private:
                                          : QStringLiteral("Activation: %1").arg(why));
             if (go) {
                 m_activationStatus->setText(o.status == ActivationOutcome::Approved
-                                                ? (o.message.isEmpty() ? QObject::tr("License activated.") : o.message)
+                                                ? (o.message.empty() ? QObject::tr("License activated.") : QString::fromStdString(o.message))
                                                 : QObject::tr("The activation server could not be reached; setup continues without activation."));
                 if (wizard() && wizard()->currentPage() == this) wizard()->next();
                 return;
@@ -400,7 +401,10 @@ private:
     QList<Row> m_rows;
     QFormLayout *m_form = nullptr;
     QLabel *m_error;
-    ActivationClient *m_client = nullptr;
+    // the answer arrives on this thread; m_client goes first and abandons a request still running
+    QNetworkAccessManager m_nam;
+    std::unique_ptr<io::HttpClient> m_http;
+    std::unique_ptr<ActivationClient> m_client;
     QLabel *m_activationStatus = nullptr;
     QPushButton *m_retry = nullptr;
     bool m_checking = false;

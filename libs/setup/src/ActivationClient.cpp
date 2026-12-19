@@ -1,40 +1,53 @@
 #include "updraft/setup/ActivationClient.h"
 
-#include "updraft/core/Crypto.h"
-#include "updraft/core/Platform.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Platform.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+#include "updraft/io/EventLoop.h"
+#include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/uds/SystemRules.h"
 
-#include <QEventLoop>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QNetworkAccessManager>
-
-#include "updraft/io/QtHttpClient.h"
-#include <QRandomGenerator>
-#include <QUrl>
+#include <cstdio>
 
 namespace updraft::setup {
 
+using base::Crypto;
+using base::Json;
+using base::Text;
+
 namespace {
 
-constexpr qint64 kMaxAnswer = 64 * 1024;
+constexpr std::size_t kMaxAnswer = 64 * 1024;
 
-bool allowedUrl(const QUrl &u)
+bool allowedUrl(const std::string &text)
 {
-    const bool local = u.host() == u"localhost" || u.host() == u"127.0.0.1";
-    return u.isValid() && !u.host().isEmpty() && (u.scheme() == u"https" || (u.scheme() == u"http" && local));
+    const auto u = base::Url::parse(text);
+    if (!u || u->host().empty()) return false;
+    const bool local = u->host() == "localhost" || u->host() == "127.0.0.1";
+    return u->scheme() == "https" || (u->scheme() == "http" && local);
 }
 
-// Server text shown to the user: one line, no control characters, bounded.
-QString cleanMessage(QString s)
+// Server text shown to the user: one line, no control characters, bounded (300 UTF-16 units).
+std::string cleanMessage(const std::string &s)
 {
-    for (QChar &c : s)
-        if (c.category() == QChar::Other_Control) c = u' ';
-    s = s.simplified();
-    return s.size() > 300 ? s.left(300) + QStringLiteral("…") : s;
+    std::u16string in = Text::toUtf16(s);
+    for (char16_t &c : in)
+        if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) c = u' ';
+    // runs of white space become one space; none at either end
+    std::u16string out;
+    bool space = false;
+    for (const char16_t c : in) {
+        if (Text::isUnicodeSpace(c)) { space = !out.empty(); continue; }
+        if (space) out += u' ';
+        space = false;
+        out += c;
+    }
+    return out.size() > 300 ? Text::fromUtf16(out.substr(0, 300)) + "…" : Text::fromUtf16(out);
 }
 
-ActivationOutcome outcome(ActivationOutcome::Status st, const QString &message)
+ActivationOutcome outcome(ActivationOutcome::Status st, const std::string &message)
 {
     ActivationOutcome o;
     o.status = st;
@@ -42,60 +55,64 @@ ActivationOutcome outcome(ActivationOutcome::Status st, const QString &message)
     return o;
 }
 
+// A JSON number as the value text the script gets (shortest of %g's six significant digits).
+std::string numberText(double d)
+{
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.6g", d);
+    return buf;
+}
+
 } // namespace
 
-ActivationClient::ActivationClient(QObject *parent)
-    : QObject(parent), m_nam(new QNetworkAccessManager(this)), m_http(std::make_unique<io::QtHttpClient>(m_nam))
+ActivationClient::ActivationClient(io::HttpClient &http) : m_http(http) {}
+
+ActivationClient::~ActivationClient()
 {
+    if (auto call = std::move(m_call)) call->abort();
 }
 
-// m_http goes first and aborts a request still running, so no answer reaches a destroyed client.
-ActivationClient::~ActivationClient() = default;
+std::string ActivationClient::machineIdFor(const std::string &product) { return Crypto::sha256Hex(base::Platform::machineId() + "|" + product); }
 
-QString ActivationClient::machineIdFor(const QString &product)
+std::string ActivationClient::keyHash(const std::string &key) { return Crypto::sha256Hex(Text::trimmedUnicode(key)); }
+
+std::string ActivationClient::maskKey(const std::string &key)
 {
-    return crypto::sha256Hex((updraft::machineId() + u'|' + product).toUtf8());
+    const std::u16string k = Text::toUtf16(Text::trimmedUnicode(key));
+    if (k.size() < 12) return "••••";
+    return Text::fromUtf16(k.substr(0, 4)) + "…" + Text::fromUtf16(k.substr(k.size() - 4));
 }
 
-QString ActivationClient::keyHash(const QString &key) { return crypto::sha256Hex(key.trimmed().toUtf8()); }
-
-QString ActivationClient::maskKey(const QString &key)
+std::string ActivationClient::requestBody(const Request &r, const std::string &nonce)
 {
-    const QString k = key.trimmed();
-    if (k.size() < 12) return QStringLiteral("••••");
-    return k.left(4) + QStringLiteral("…") + k.right(4);
+    Json body = Json::Object{};
+    body.set("product", r.product).set("machine_id", machineIdFor(r.product)).set("nonce", nonce);
+    if (r.deactivate) return body.set("key_sha256", r.keySha256).dump();
+    return body.set("version", r.version).set("key", Text::trimmedUnicode(r.key)).set("platform", r.platform).set("language", r.language).dump();
 }
 
 void ActivationClient::start(const Request &r, std::function<void(const ActivationOutcome &)> done)
 {
-    if (auto call = std::move(m_call))
-        call->abort();
+    if (auto call = std::move(m_call)) call->abort();
     m_req = r;
     m_done = std::move(done);
-    const QUrl url(r.url);
-    if (!allowedUrl(url)) {
-        finish(outcome(ActivationOutcome::Unreachable, QObject::tr("The activation address must use https.")));
+    if (!allowedUrl(r.url)) {
+        finish(outcome(ActivationOutcome::Unreachable, "The activation address must use https."));
         return;
     }
-    QByteArray nonce(16, Qt::Uninitialized);
-    QRandomGenerator::system()->fillRange(reinterpret_cast<quint32 *>(nonce.data()), nonce.size() / 4);
-    m_nonce = QString::fromLatin1(nonce.toHex());
-    const QJsonObject body = r.deactivate
-        ? QJsonObject{{"product", r.product}, {"key_sha256", r.keySha256}, {"machine_id", machineIdFor(r.product)}, {"nonce", m_nonce}}
-        : QJsonObject{{"product", r.product}, {"version", r.version}, {"key", r.key.trimmed()},
-                      {"machine_id", machineIdFor(r.product)}, {"platform", r.platform}, {"language", r.language}, {"nonce", m_nonce}};
+    m_nonce = Crypto::toHex(Crypto::randomBytes(16));
     io::HttpRequest req;
     req.method = "POST";
-    req.url = url.toEncoded().toStdString();
+    req.url = base::Url::parse(r.url)->toString();
     req.setHeader("Content-Type", "application/json");
     req.setHeader("User-Agent", "updraft-setup");
     req.timeoutMs = r.timeoutSec * 1000;
-    req.body = QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString();   // never followed elsewhere: the backend does not redirect
+    req.body = requestBody(r, m_nonce);   // never followed elsewhere: the backends do not redirect
     m_answer = Answer{};
     io::HttpClient::Handlers h;
     h.onResponse = [this](const io::HttpResponse &resp) { m_answer.head = resp; return true; };
     h.onData = [this](std::string_view chunk) {
-        m_answer.body.append(chunk.data(), qsizetype(chunk.size()));
+        m_answer.body.append(chunk);
         m_answer.tooLarge = m_answer.body.size() > kMaxAnswer;
         return !m_answer.tooLarge;
     };
@@ -103,50 +120,49 @@ void ActivationClient::start(const Request &r, std::function<void(const Activati
         const auto call = std::move(m_call);
         finish(evaluate(e, call && call->timedOut()));
     };
-    m_call = m_http->send(std::move(req), std::move(h));
+    m_call = m_http.send(std::move(req), std::move(h));
 }
 
 ActivationOutcome ActivationClient::evaluate(const base::Error *error, bool timedOut) const
 {
     const int status = m_answer.head.status;
-    if (timedOut)
-        return outcome(ActivationOutcome::Unreachable, QObject::tr("The activation server did not answer in time."));
+    if (timedOut) return outcome(ActivationOutcome::Unreachable, "The activation server did not answer in time.");
     if (status >= 300 && status < 400)
-        return outcome(ActivationOutcome::Unreachable, QObject::tr("The activation server sent the request elsewhere (HTTP %1); not followed.").arg(status));
-    if (status >= 400)
-        return outcome(ActivationOutcome::Unreachable, QObject::tr("The activation server reported an error (HTTP %1).").arg(status));
-    if (m_answer.tooLarge) return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer is too large."));
+        return outcome(ActivationOutcome::Unreachable, "The activation server sent the request elsewhere (HTTP " + std::to_string(status) + "); not followed.");
+    if (status >= 400) return outcome(ActivationOutcome::Unreachable, "The activation server reported an error (HTTP " + std::to_string(status) + ").");
+    if (m_answer.tooLarge) return outcome(ActivationOutcome::Untrusted, "The activation server's answer is too large.");
     if (error || status == 0)
-        return outcome(ActivationOutcome::Unreachable,
-                       QObject::tr("Couldn't reach the activation server: %1").arg(error ? QString::fromStdString(error->message) : QString()));
-
-    const QByteArray &raw = m_answer.body;
-    if (!m_req.publicKey.isEmpty()) {
-        const auto pub = crypto::fromBase64(m_req.publicKey.toLatin1(), 32);
-        const auto sig = crypto::fromBase64(QByteArray::fromStdString(m_answer.head.header("Updraft-Signature")), 64);
-        if (!pub || !sig || !crypto::verify(raw, *sig, *pub))
-            return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer is not signed by the publisher."));
+        return outcome(ActivationOutcome::Unreachable, "Couldn't reach the activation server: " + (error ? error->message : std::string()));
+    if (!m_req.publicKey.empty()) {
+        // over the raw bytes, before they are parsed
+        const auto pub = Crypto::fromBase64(m_req.publicKey, Crypto::kPublicKeyBytes);
+        const auto sig = Crypto::fromBase64(m_answer.head.header("Updraft-Signature"), Crypto::kSignatureBytes);
+        if (!pub || !sig || !Crypto::verify(m_answer.body, *sig, *pub))
+            return outcome(ActivationOutcome::Untrusted, "The activation server's answer is not signed by the publisher.");
     }
-    QJsonParseError pe;
-    const QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
-    const QJsonObject o = doc.object();
-    if (pe.error != QJsonParseError::NoError || !doc.isObject() || !o.value(u"ok").isBool())
-        return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer could not be read."));
-    if (o.value(u"nonce").toString() != m_nonce)
-        return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server's answer does not belong to this request."));
-    const QString message = cleanMessage(o.value(u"message").toString());
-    if (!o.value(u"ok").toBool())
-        return outcome(ActivationOutcome::Rejected, message.isEmpty() ? QObject::tr("The license key was not accepted.") : message);
+    return evaluateBody();
+}
+
+ActivationOutcome ActivationClient::evaluateBody() const
+{
+    const auto doc = Json::parse(m_answer.body);
+    if (!doc || !doc->isObject() || !(*doc)["ok"].isBool())
+        return outcome(ActivationOutcome::Untrusted, "The activation server's answer could not be read.");
+    const Json &o = *doc;
+    if (!o["nonce"].isString() || o["nonce"].asString() != m_nonce)
+        return outcome(ActivationOutcome::Untrusted, "The activation server's answer does not belong to this request.");
+    const std::string message = cleanMessage(o["message"].isString() ? o["message"].asString() : std::string());
+    if (!o["ok"].asBool()) return outcome(ActivationOutcome::Rejected, message.empty() ? "The license key was not accepted." : message);
 
     ActivationOutcome ok = outcome(ActivationOutcome::Approved, message);
-    const QJsonObject values = o.value(u"values").toObject();
-    for (auto it = values.begin(); it != values.end(); ++it) {
-        const QString name = it.key().toUpper();
-        if (!m_req.outVars.contains(name)) continue;   // only what the script asked for
-        const QString v = it.value().isDouble() ? QString::number(it.value().toDouble()) : it.value().toString();
-        if (uds::SystemRules::hasControlChars(v.toStdString()) || v.size() > 4096)
-            return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server sent an unusable value for %1.").arg(name));
-        ok.values.insert(name, v);
+    if (!o["values"].isObject()) return ok;
+    for (const auto &[key, value] : o["values"].object()) {
+        const std::string name = Text::upperUnicode(key);
+        if (std::find(m_req.outVars.begin(), m_req.outVars.end(), name) == m_req.outVars.end()) continue;   // only what the script asked for
+        const std::string v = value.isNumber() ? numberText(value.asNumber()) : value.isString() ? value.asString() : std::string();
+        if (uds::SystemRules::hasControlChars(v) || Text::utf16Length(v) > 4096)
+            return outcome(ActivationOutcome::Untrusted, "The activation server sent an unusable value for " + name + ".");
+        ok.values[name] = v;
     }
     return ok;
 }
@@ -160,16 +176,17 @@ void ActivationClient::finish(const ActivationOutcome &o)
 
 ActivationOutcome ActivationClient::run(const Request &r)
 {
-    ActivationClient c;
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    ActivationClient c(http);
     ActivationOutcome result;
     bool finished = false;
-    QEventLoop loop;
     c.start(r, [&](const ActivationOutcome &o) {
         result = o;
         finished = true;
-        loop.quit();
+        loop.stop();
     });
-    if (!finished) loop.exec();
+    if (!finished) loop.run();
     return result;
 }
 

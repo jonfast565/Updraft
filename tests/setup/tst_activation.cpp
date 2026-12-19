@@ -4,6 +4,7 @@
 #include "../support/Snap.h"
 #include "../support/TestUtil.h"
 #include "updraft/core/Crypto.h"
+#include "updraft/base/Text.h"
 #include "updraft/setup/ActivationClient.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/SetupWizard.h"
@@ -25,6 +26,8 @@
 using namespace updraft;
 using namespace updraft::setup;
 using updraft::setup_ui::SetupWizard;
+using updraft::base::Text;
+using updraft::test::q;
 
 namespace {
 
@@ -117,12 +120,12 @@ class TstActivation : public QObject {
     ActivationClient::Request request(const QString &key, const QString &product = "licensed", bool signedAnswers = true)
     {
         ActivationClient::Request r;
-        r.url = srv.url();
-        r.product = product;
+        r.url = srv.url().toStdString();
+        r.product = product.toStdString();
         r.version = "1.0.0";
-        r.key = key;
+        r.key = key.toStdString();
         r.platform = "test";
-        r.publicKey = signedAnswers ? srv.publicKey : QString();
+        r.publicKey = signedAnswers ? srv.publicKey.toStdString() : std::string();
         r.outVars = {"EDITION"};
         r.timeoutSec = 2;
         return r;
@@ -171,27 +174,27 @@ private slots:
         // each product id gives a different machine id: three "computers" for a two-seat key
         ActivationOutcome a = ActivationClient::run(request(kGoodKey, "licensed"));
         QCOMPARE(a.status, ActivationOutcome::Approved);
-        QCOMPARE(a.values.value("EDITION"), QStringLiteral("pro"));
+        QCOMPARE(a.values["EDITION"], std::string("pro"));
         QCOMPARE(ActivationClient::run(request(kGoodKey, "licensed")).status, ActivationOutcome::Approved);   // same computer again: no new seat
         QCOMPARE(ActivationClient::run(request(kGoodKey, "licensed-2")).status, ActivationOutcome::Approved);
         const ActivationOutcome third = ActivationClient::run(request(kGoodKey, "licensed-3"));
         QCOMPARE(third.status, ActivationOutcome::Rejected);
-        QVERIFY2(third.message.contains("All 2 activations"), qPrintable(third.message));
+        QVERIFY2(Text::contains(third.message, "All 2 activations"), third.message.c_str());
 
         const auto acts = srv.admin("GET", "/admin/activations/" + kGoodKey);
         QCOMPARE(acts.second.value("activations").toArray().size(), 2);
-        QCOMPARE(acts.second.value("activations").toArray().at(0).toObject().value("machine").toString(), ActivationClient::machineIdFor("licensed"));
+        QCOMPARE(acts.second.value("activations").toArray().at(0).toObject().value("machine").toString(), q(ActivationClient::machineIdFor("licensed")));
         // freeing a seat lets the third computer in
-        QCOMPARE(srv.admin("DELETE", "/admin/activations/" + kGoodKey + "/" + ActivationClient::machineIdFor("licensed-2")).first, 200);
+        QCOMPARE(srv.admin("DELETE", "/admin/activations/" + kGoodKey + "/" + q(ActivationClient::machineIdFor("licensed-2"))).first, 200);
         QCOMPARE(ActivationClient::run(request(kGoodKey, "licensed-3")).status, ActivationOutcome::Approved);
 
         // revoked, expired, unknown, bound to another product
         QCOMPARE(srv.admin("POST", "/admin/keys/" + kGoodKey + "/revoke").first, 200);
         const ActivationOutcome revoked = ActivationClient::run(request(kGoodKey));
         QCOMPARE(revoked.status, ActivationOutcome::Rejected);
-        QVERIFY(revoked.message.contains("revoked"));
+        QVERIFY(Text::contains(revoked.message, "revoked"));
         QVERIFY(srv.addKey({{"key", "OLD0-0000-0000-0000"}, {"expires", "2020-01-31"}}));
-        QVERIFY(ActivationClient::run(request("OLD0-0000-0000-0000")).message.contains("expired on 2020-01-31"));
+        QVERIFY(Text::contains(ActivationClient::run(request("OLD0-0000-0000-0000")).message, "expired on 2020-01-31"));
         QCOMPARE(ActivationClient::run(request("NOPE-0000-0000-0000")).status, ActivationOutcome::Rejected);
         QVERIFY(srv.addKey({{"key", "ONLY-OTHER-PRODUCT0"}, {"product", "other"}}));
         QCOMPARE(ActivationClient::run(request("ONLY-OTHER-PRODUCT0")).status, ActivationOutcome::Rejected);
@@ -218,26 +221,26 @@ private slots:
         for (const Case &c : cases) {
             QVERIFY(srv.fault(c.mode, c.ms, 1));
             const ActivationOutcome o = ActivationClient::run(request(kGoodKey));
-            QVERIFY2(o.status == c.expect, qPrintable(c.mode + ": " + o.message));
-            QVERIFY2(o.message.contains(c.text), qPrintable(c.mode + ": " + o.message));
-            QVERIFY2(o.values.isEmpty(), qPrintable(c.mode));
+            QVERIFY2(o.status == c.expect, qPrintable(c.mode + ": " + q(o.message)));
+            QVERIFY2(Text::contains(o.message, c.text.toStdString()), qPrintable(c.mode + ": " + q(o.message)));
+            QVERIFY2(o.values.empty(), qPrintable(c.mode));
         }
         // after the faults: fine again, signed and checked
         QCOMPARE(ActivationClient::run(request(kGoodKey)).status, ActivationOutcome::Approved);
         // without /pubkey a broken answer is still refused
         QVERIFY(srv.fault("garbage", 0, 1));
-        QVERIFY(ActivationClient::run(request(kGoodKey, "licensed", false)).message.contains("could not be read"));
+        QVERIFY(Text::contains(ActivationClient::run(request(kGoodKey, "licensed", false)).message, "could not be read"));
         // a script without /pubkey accepts the unsigned "badsig" answer (nothing to check it against)
         QVERIFY(srv.fault("badsig", 0, 1));
         QCOMPARE(ActivationClient::run(request(kGoodKey, "licensed", false)).status, ActivationOutcome::Approved);
         // signed by someone else: refused
         ActivationClient::Request wrongKey = request(kGoodKey);
-        wrongKey.publicKey = crypto::toBase64(crypto::generateKeyPair().publicKey);
+        wrongKey.publicKey = crypto::toBase64(crypto::generateKeyPair().publicKey).toStdString();
         QCOMPARE(ActivationClient::run(wrongKey).status, ActivationOutcome::Untrusted);
         // only https, except on this computer
         ActivationClient::Request plain = request(kGoodKey);
         plain.url = "http://licensing.example.com/v1/activate";
-        QVERIFY(ActivationClient::run(plain).message.contains("https"));
+        QVERIFY(Text::contains(ActivationClient::run(plain).message, "https"));
     }
 
     // ---------- silent installs ----------
@@ -324,7 +327,7 @@ private slots:
         QCOMPARE(seats(), 1);
         // the record identifies the key by its hash only
         const QByteArray rec = updraft::test::readAll(sb + "/inst/.updraft/activation.json");
-        QVERIFY2(rec.contains(ActivationClient::keyHash(kGoodKey).toUtf8()) && !rec.contains(kGoodKey.toUtf8()), rec.constData());
+        QVERIFY2(rec.contains(QByteArray::fromStdString(ActivationClient::keyHash(kGoodKey.toStdString()))) && !rec.contains(kGoodKey.toUtf8()), rec.constData());
         QStringList warnings;
         QCOMPARE(uninstall(sb, &warnings), QString());
         QVERIFY2(!warnings.join('\n').contains("seat"), qPrintable(warnings.join('\n')));
