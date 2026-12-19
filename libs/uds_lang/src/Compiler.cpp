@@ -24,6 +24,7 @@
 #include <QUrl>
 #include <QSet>
 #include <algorithm>
+#include <limits>
 #include <set>
 
 namespace updraft::uds {
@@ -461,7 +462,8 @@ private:
             if (!m.hasMatch()) { err(l, QStringLiteral("Requires diskspace takes one size such as 500MB")); return; }
             const QString unit = m.captured(2).toUpper();
             const double mult = unit == u"TB" ? 1e12 : unit == u"GB" ? 1e9 : unit == u"MB" ? 1e6 : unit == u"KB" ? 1e3 : 1;
-            r.args = {QString::number(qint64(m.captured(1).toDouble() * mult))};
+            const double bytes = m.captured(1).toDouble() * mult;   // saturates, as the conversion did on arm64
+            r.args = {QString::number(bytes >= 9223372036854775808.0 ? std::numeric_limits<qint64>::max() : qint64(bytes))};
             if (r.dir.isEmpty()) r.dir = QStringLiteral("$INSTDIR");
         } else if (r.kind == u"runtime") {
             if (pos.isEmpty() || pos.size() > 2) { err(l, QStringLiteral("expected: Requires runtime NAME [\"version\"] [/installer FILE] [/args \"...\"] [/detect \"cmd\"]")); return; }
