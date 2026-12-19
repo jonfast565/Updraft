@@ -80,7 +80,7 @@ private slots:
         QCOMPARE(tray.statusAction()->text(), QStringLiteral("Updraft — update agent not running"));
 
         // 2. the agent comes up: the client reconnects on its own
-        agentclientTestService = std::make_unique<AgentService>(cfg);
+        agentclientTestService = std::make_unique<TestService>(cfg);
         std::string err;
         QVERIFY2(agentclientTestService->start(&err), err.c_str());
         QTRY_VERIFY_WITH_TIMEOUT(agent.connected(), 5000);
@@ -197,7 +197,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();              // the agent only checks when asked: just the install below
-        agentclientTestService = std::make_unique<AgentService>(cfg);
+        agentclientTestService = std::make_unique<TestService>(cfg);
         { std::string e; QVERIFY2(agentclientTestService->start(&e), e.c_str()); }
 
         // the agent's fake GitHub lives in this process: run updraftctl without blocking the event loop
@@ -247,7 +247,7 @@ private slots:
         AgentConfig cfg = f.config();
         cfg.installMode = "ask";
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonObject{{"start", "02:00"}, {"end", "05:00"}}), nullptr);
-        agentclientTestService = std::make_unique<AgentService>(cfg);
+        agentclientTestService = std::make_unique<TestService>(cfg);
         { std::string e; QVERIFY2(agentclientTestService->start(&e), e.c_str()); }
         agentclientTestService->engine().setClock([] { return updraft::QtTime::toStd(QDateTime(QDate(2026, 12, 16), QTime(12, 0))); });   // outside the window
         std::string err;

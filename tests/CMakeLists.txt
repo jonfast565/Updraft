@@ -135,7 +135,7 @@ updraft_add_test(tst_telemetry SOURCES agent/tst_telemetry.cpp LIBS Updraft::age
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
+updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::ipc_qt Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
 add_dependencies(tst_agent updraft-swap)
 updraft_add_test(tst_source SOURCES agent/tst_source.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_qt updraft_testsupport)

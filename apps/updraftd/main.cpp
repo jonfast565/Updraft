@@ -6,6 +6,8 @@
 #include "updraft/agent/StatePrep.h"
 #include "updraft/core/Paths.h"
 #include "updraft/core/TrustedPath.h"
+#include "updraft/io/QtNetwork.h"
+#include "updraft/io/QtReactor.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -70,7 +72,10 @@ int runService(const QString &configPath)
     auto cfg = AgentConfig::fromJson(f.readAll().toStdString(), &perr);
     if (!cfg) { err() << "error: " << configPath << ": " << QString::fromStdString(perr) << "\n"; return 1; }
     std::string why;
-    AgentService svc(*cfg);
+    updraft::io::QtReactor reactor;
+    updraft::io::QtNetwork network;
+    if (const auto px = AgentService::proxyFor(*cfg)) network.setProxy(*px);
+    AgentService svc(*cfg, {reactor, network.http(), &updraft::io::QtNetwork::metered});
     if (!svc.start(&why)) { err() << "error: " << QString::fromStdString(why) << "\n"; return 1; }
     err() << "updraftd: listening on " << QString::fromStdString(cfg->ipcName) << ", " << cfg->products.size() << " product(s)\n";
     // Self-update: leave with a failure code so launchd (KeepAlive) / systemd (Restart=on-failure) / the SCM start the new binary.

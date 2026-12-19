@@ -1,35 +1,53 @@
 #pragma once
 #include "updraft/agent/AgentEngine.h"
-#include "updraft/io/QtNetwork.h"
-#include "updraft/ipc_qt/QtIpc.h"
+#include "updraft/io/Http.h"
+#include "updraft/io/Reactor.h"
+#include "updraft/ipc/Server.h"
+
+#include <optional>
 
 namespace updraft::agent {
 
+// What the service runs on, from its host; all of it must outlive the service. The reactor is also the engine's
+// scheduler. Under Qt: io::QtReactor and io::QtNetwork's client; Qt-free: io::EventLoop and io::CurlHttpClient.
+struct ServiceIo {
+    io::Reactor &reactor;
+    io::HttpClient &http;
+    std::function<bool()> metered;   // empty: never metered
+};
+
 // Facade: an AgentEngine plus its IPC endpoint. This is what updraftd (and the tray app's embedded mode) hosts.
-//   methods: status, listProducts, checkNow, install{product,version}, rollback{product,version?}, cancel{job},
-//            history{limit?}, pause, resume, setChannel{product,channel}
+//   methods: status, listProducts, history, jobs, checkNow, pause, resume, install, rollback, approve,
+//            launchInstaller, skip, cancel, setChannel
 //   events : every AgentEngine event (jobProgress, jobFinished, stateChanged, policyUpdated, log)
-class UPDRAFT_AGENT_EXPORT AgentService : public QObject {
-    Q_OBJECT
+class UPDRAFT_AGENT_EXPORT AgentService {
 public:
-    explicit AgentService(AgentConfig config, QObject *parent = nullptr);
+    AgentService(AgentConfig config, ServiceIo io);
+    virtual ~AgentService();
+    AgentService(const AgentService &) = delete;
+    AgentService &operator=(const AgentService &) = delete;
+
     bool start(std::string *err);
     AgentEngine &engine() { return m_engine; }
-    ipc_qt::IpcServer &server() { return m_server; }
+    ipc::Server &server() { return m_server; }
 
     // Read-only methods (and checkNow) are open to anyone who can connect; everything that changes what is installed or
     // when (install, rollback, setChannel, pause, resume, cancel, ...) needs root/Administrators or the agent's own user.
-    static QString authorize(const QString &method, const ipc_qt::Peer &peer);
-    void setPeerLookup(std::function<ipc_qt::Peer(QLocalSocket *)> f) { m_server.setPeerLookup(std::move(f)); }   // tests
+    static std::string authorize(const std::string &method, const ipc::Peer &peer);
+    // The config's explicit proxy for the host's HTTP client, if it names one.
+    static std::optional<io::Proxy> proxyFor(const AgentConfig &config);
+    void setPeerLookup(ipc::Server::PeerLookup f) { m_server.setPeerLookup(std::move(f)); }   // tests
 
 private:
-    ipc_qt::Reply handle(const QString &method, const QJsonObject &params);
+    using Method = ipc::Reply (*)(AgentService &self, const base::Json &params);
+    static const std::map<std::string, Method> &methods();
+    ipc::Reply handle(const std::string &method, const base::Json &params);
 
-    static std::unique_ptr<io::QtNetwork> network(const AgentConfig &config);   // with the config's proxy
+    static ipc::Reply done(bool ok, const std::string &err) { return ok ? ipc::Reply::ok() : ipc::Reply::fail(err); }
+    static ipc::Reply setChannel(AgentService &self, const base::Json &p);
 
-    std::unique_ptr<io::QtNetwork> m_network;   // before the engine, which runs on it
     AgentEngine m_engine;
-    ipc_qt::IpcServer m_server;
+    ipc::Server m_server;
 };
 
 } // namespace updraft::agent

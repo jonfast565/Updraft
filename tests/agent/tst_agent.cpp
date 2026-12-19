@@ -7,6 +7,9 @@
 #include "updraft/core/QtTime.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
+#include "updraft/ipc_qt/QtIpc.h"
+
+#include <QLocalSocket>
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/core/Platform.h"
@@ -469,21 +472,21 @@ private slots:
     // ---------- security ----------
     void ipcChangesNeedAPrivilegedPeer()
     {
-        using ipc_qt::Peer;
+        using ipc::Peer;
         const Peer stranger{true, 4242, false, false}, owner{true, 501, true, false}, root{true, 0, false, true}, unknown{};
-        for (const char *m : {"status", "listProducts", "history", "checkNow"}) QVERIFY(AgentService::authorize(m, stranger).isEmpty());
+        for (const char *m : {"status", "listProducts", "history", "checkNow"}) QVERIFY(AgentService::authorize(m, stranger).empty());
         for (const char *m : {"install", "rollback", "setChannel", "pause", "resume", "cancel", "whatever"}) {
-            QVERIFY(!AgentService::authorize(m, stranger).isEmpty());
-            QVERIFY(!AgentService::authorize(m, unknown).isEmpty());
-            QVERIFY(AgentService::authorize(m, owner).isEmpty());
-            QVERIFY(AgentService::authorize(m, root).isEmpty());
+            QVERIFY(!AgentService::authorize(m, stranger).empty());
+            QVERIFY(!AgentService::authorize(m, unknown).empty());
+            QVERIFY(AgentService::authorize(m, owner).empty());
+            QVERIFY(AgentService::authorize(m, root).empty());
         }
         // over the socket: the OS-reported identity is used (here replaced by an unprivileged one), not anything sent
         Fixture f;
         QVERIFY(f.init());
         AgentConfig cfg = f.config();
-        AgentService svc(cfg);
-        svc.setPeerLookup([&](QLocalSocket *) { return stranger; });
+        TestService svc(cfg);
+        svc.setPeerLookup([&](std::intptr_t) { return stranger; });
         std::string err;
         QVERIFY2(svc.start(&err), err.c_str());
         ipc_qt::IpcClient client;
@@ -497,7 +500,7 @@ private slots:
         AgentConfig cfg2 = f.config();
         cfg2.ipcName += "-2";
         cfg2.stateDir += "-2";
-        AgentService svc2(cfg2);
+        TestService svc2(cfg2);
         QVERIFY2(svc2.start(&err), err.c_str());
         ipc_qt::IpcClient c2;
         c2.connectTo(QString::fromStdString(cfg2.ipcName));
@@ -750,7 +753,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        AgentService svc(cfg);
+        TestService svc(cfg);
         std::string err;
         QVERIFY2(svc.start(&err), err.c_str());
 

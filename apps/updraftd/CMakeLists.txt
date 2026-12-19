@@ -1,5 +1,5 @@
 add_executable(updraftd main.cpp)
-target_link_libraries(updraftd PRIVATE Updraft::agent Updraft::core Qt6::Core)
+target_link_libraries(updraftd PRIVATE Updraft::agent Updraft::core Updraft::io_qt Qt6::Core)
 if(UPDRAFT_WINDOWS_SUPPORT AND WIN32)
   target_sources(updraftd PRIVATE ServiceWin.cpp ServiceWin.h)
   target_compile_definitions(updraftd PRIVATE UPDRAFT_WINDOWS_SUPPORT)

@@ -2,6 +2,8 @@
 // agent engine in-process (single-user machines, development).
 #include "updraft/agent/AgentService.h"
 #include "updraft/core/Paths.h"
+#include "updraft/io/QtNetwork.h"
+#include "updraft/io/QtReactor.h"
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/Icons.h"
@@ -27,6 +29,8 @@ int main(int argc, char **argv)
                   {"show", "Open the main window at startup"}});
     p.process(app);
 
+    io::QtReactor reactor;   // the embedded agent's loop and network (before it, so they go last)
+    io::QtNetwork network;
     std::unique_ptr<agent::AgentService> embedded;
     QStringList candidates = p.isSet("socket") ? QStringList{p.value("socket")}
                                                : QStringList{paths::ipcSocketName(Scope::System), paths::ipcSocketName(Scope::User)};
@@ -43,7 +47,8 @@ int main(int argc, char **argv)
         }
         if (!cfg) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
         cfg->scope = Scope::User;   // an in-process agent never runs machine-wide
-        embedded = std::make_unique<agent::AgentService>(*cfg);
+        if (const auto px = agent::AgentService::proxyFor(*cfg)) network.setProxy(*px);
+        embedded = std::make_unique<agent::AgentService>(*cfg, agent::ServiceIo{reactor, network.http(), &io::QtNetwork::metered});
         if (std::string startErr; !embedded->start(&startErr)) {
             QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(QString::fromStdString(startErr)));
             return 1;
