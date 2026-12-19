@@ -698,13 +698,13 @@ int main(int argc, char **argv)
 #endif
     if (cmd == "agent") return cmdAgent(rest);
     if (cmd == "fleet") { out().flush(); return FleetCommand::run(QtText::toStd(rest.mid(1))); }
-    if (cmd == "keygen") return cmdKeygen(rest);
-    if (cmd == "delta") return cmdDelta(rest);
-    if (cmd == "sign-package") return cmdSignPackage(rest);
-    if (cmd == "release") return cmdRelease(rest);
+    if (cmd == "keygen") { out().flush(); return PublishCommands::keygen(QtText::toStd(rest.mid(1))); }
+    if (cmd == "delta") { out().flush(); return PublishCommands::delta(QtText::toStd(rest.mid(1))); }
+    if (cmd == "sign-package") { out().flush(); return PublishCommands::signPackage(QtText::toStd(rest.mid(1))); }
+    if (cmd == "release") { out().flush(); return PublishCommands::release(QtText::toStd(rest.mid(1))); }
     if (cmd == "external") { out().flush(); return ExternalCommand::run(QtText::toStd(rest.mid(1))); }
-    if (cmd == "policy") return cmdPolicy(rest);
-    if (cmd == "verify") return cmdVerify(rest);
+    if (cmd == "policy") { out().flush(); return PublishCommands::policy(QtText::toStd(rest.mid(1))); }
+    if (cmd == "verify") { out().flush(); return PublishCommands::verify(QtText::toStd(rest.mid(1))); }
     if (cmd == "run") return cmdRun(rest);
     if (cmd == "grammar") return cmdGrammar(rest);
     if (cmd == "uninstall") return cmdUninstall(rest);

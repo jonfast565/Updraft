@@ -1,10 +1,14 @@
 #pragma once
-#include <QStringList>
+#include <string>
+#include <vector>
 
-// Publisher commands (M6). Each takes the argv tail starting at the command name and returns the process exit code.
-int cmdKeygen(const QStringList &args);
-int cmdDelta(const QStringList &args);
-int cmdSignPackage(const QStringList &args);   // sign-package FILE.upkg --key K
-int cmdRelease(const QStringList &args);   // release create ...
-int cmdPolicy(const QStringList &args);    // policy show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override
-int cmdVerify(const QStringList &args);
+// Publisher commands. Each takes the arguments after its command name and returns the process exit code.
+class PublishCommands {
+public:
+    static int keygen(const std::vector<std::string> &args);
+    static int delta(const std::vector<std::string> &args);
+    static int signPackage(const std::vector<std::string> &args);   // sign-package FILE.upkg --key K
+    static int release(const std::vector<std::string> &args);       // release create ...
+    static int policy(const std::vector<std::string> &args);        // policy show|promote|rollout|recall|...
+    static int verify(const std::vector<std::string> &args);
+};

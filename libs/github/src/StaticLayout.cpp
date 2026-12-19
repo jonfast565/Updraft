@@ -7,7 +7,6 @@
 #include "updraft/base/Url.h"
 
 #include <filesystem>
-#include <fstream>
 
 namespace updraft {
 
@@ -95,15 +94,9 @@ bool StaticLayout::writeRelease(const std::string &root, const std::string &prod
         listed[name] = std::int64_t(std::filesystem::file_size(dest, ec));
     }
     std::vector<std::pair<std::string, std::int64_t>> assets(listed.begin(), listed.end());
-    // world-readable like the assets next to it (a web server serves the folder), replaced in one rename
-    const auto index = base::Fs::path(dir + "/index.json"), tmpIndex = base::Fs::path(dir + "/index.json.tmp");
-    {
-        std::ofstream out(tmpIndex, std::ios::binary | std::ios::trunc);
-        out << indexJson(tag, assets);
-        if (!out.flush()) return fail("cannot write " + dir + "/index.json");
-    }
-    std::filesystem::rename(tmpIndex, index, ec);
-    if (ec) return fail("cannot write " + dir + "/index.json");
+    // readable like the assets next to it (a web server serves the folder), replaced in one rename
+    if (!base::Fs::writeFileAtomic(dir + "/index.json", indexJson(tag, assets), base::Fs::Access::KeepOrShared))
+        return fail("cannot write " + dir + "/index.json");
     return true;
 }
 

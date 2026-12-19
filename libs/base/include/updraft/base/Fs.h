@@ -18,6 +18,13 @@ public:
     // Writes a sibling temp file, fsyncs it and renames it over `path`, so readers see the old or the new content.
     // The new file keeps the old one's permissions (0600 when there was none).
     static bool writeFileAtomic(const std::string &path, std::string_view data, std::string *err = nullptr);
+    // Who may read a file written atomically: a replaced file keeps its permissions unless it must be Private.
+    enum class Access {
+        KeepOrPrivate,   // a new file is 0600 (the default above)
+        KeepOrShared,    // a new file is 0666 less the umask, like any program's output (manifests, policies, public keys)
+        Private,         // always 0600 (secret keys)
+    };
+    static bool writeFileAtomic(const std::string &path, std::string_view data, Access access, std::string *err = nullptr);
     static bool makeDirs(const std::string &dir, std::string *err = nullptr);
     // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on Windows).
     static std::filesystem::path path(const std::string &utf8);

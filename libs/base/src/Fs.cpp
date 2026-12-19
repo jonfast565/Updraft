@@ -17,12 +17,12 @@ namespace updraft::base {
 
 namespace {
 
-// Writes the temp file for writeFileAtomic: flushed to disk, with the permissions of the file it replaces (else 0600
-// on POSIX), so replacing a private file never widens it.
+// Writes the temp file for writeFileAtomic: flushed to disk, with the permissions of the file it replaces (else as
+// Fs::Access says), so replacing a private file never widens it.
 class TempFile {
 public:
 #ifdef _WIN32
-    static bool write(const fs::path &tmp, const fs::path &, std::string_view data)
+    static bool write(const fs::path &tmp, const fs::path &, std::string_view data, Fs::Access)
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
         out.write(data.data(), static_cast<std::streamsize>(data.size()));
@@ -30,13 +30,16 @@ public:
         return bool(out);
     }
 #else
-    static bool write(const fs::path &tmp, const fs::path &target, std::string_view data)
+    static bool write(const fs::path &tmp, const fs::path &target, std::string_view data, Fs::Access access)
     {
         struct stat st {};
-        const mode_t mode = ::stat(target.c_str(), &st) == 0 ? (st.st_mode & 07777) : 0600;
+        const bool exists = ::stat(target.c_str(), &st) == 0;
+        // a new shared file gets 0666 less the umask from open() itself; otherwise the mode is set exactly
+        const bool byUmask = !exists && access == Fs::Access::KeepOrShared;
+        const mode_t mode = access == Fs::Access::Private ? 0600 : exists ? (st.st_mode & 07777) : byUmask ? 0666 : 0600;
         const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
         if (fd < 0) return false;
-        bool ok = ::fchmod(fd, mode) == 0;   // the umask may have narrowed it
+        bool ok = byUmask || ::fchmod(fd, mode) == 0;   // the umask may have narrowed an exact mode
         for (std::size_t done = 0; ok && done < data.size();) {
             const ssize_t n = ::write(fd, data.data() + done, data.size() - done);
             if (n < 0 && errno == EINTR) continue;
@@ -87,11 +90,16 @@ std::optional<std::string> Fs::readFile(const std::string &path, std::size_t max
 
 bool Fs::writeFileAtomic(const std::string &path, std::string_view data, std::string *err)
 {
+    return writeFileAtomic(path, data, Access::KeepOrPrivate, err);
+}
+
+bool Fs::writeFileAtomic(const std::string &path, std::string_view data, Access access, std::string *err)
+{
     const fs::path target = utf8Path(path);
     std::random_device rd;
     fs::path tmp = target;
     tmp += ".tmp-" + std::to_string(rd());
-    if (!TempFile::write(tmp, target, data)) {
+    if (!TempFile::write(tmp, target, data, access)) {
         std::error_code ec;
         fs::remove(tmp, ec);
         return fail(err, "cannot write " + tmp.string());

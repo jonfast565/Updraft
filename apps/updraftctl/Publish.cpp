@@ -1,15 +1,14 @@
-#include <QTemporaryDir>
-#include "updraft/core/Result.h"
-#include "updraft/core/QtText.h"
-#include "updraft/github/ReleaseSource.h"
 #include "Publish.h"
-#include "Fleet.h"
 #include "External.h"
+#include "Fleet.h"
 
-#include <QJsonArray>
-
-#include "updraft/core/Crypto.h"
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/github/StaticLayout.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Manifest.h"
@@ -17,467 +16,582 @@
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/PackageSignature.h"
-#include "updraft/publish/SigningKey.h"
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/publish/SigningKey.h"
 
-#include <QCommandLineParser>
-#include <QCoreApplication>
-#include <QCryptographicHash>
-#include <QDir>
-#include <QEventLoop>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
-#include <QTextStream>
+#include <cstdlib>
+#include <filesystem>
+#include <functional>
+#include <iostream>
+#include <map>
 
 using namespace updraft;
+using base::CommandLine;
+using base::Fs;
+using Option = CommandLine::Option;
 
 namespace {
-constexpr int kOk = 0, kFail = 1, kUsage = 3;
-QTextStream &out() { static QTextStream s(stdout); return s; }
-QTextStream &err() { static QTextStream s(stderr); return s; }
 
-QByteArray readFile(const QString &p, bool *ok = nullptr)
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr std::size_t kMaxDocument = 64 * 1024 * 1024;
+
+int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
+int usage(const std::string &why) { std::cerr << "error: " << why << "\n"; return kUsage; }
+
+std::string env(const char *name)
 {
-    QFile f(p);
-    const bool o = f.open(QIODevice::ReadOnly);
-    if (ok) *ok = o;
-    return o ? f.readAll() : QByteArray();
+    const char *v = std::getenv(name);
+    return v ? v : "";
 }
 
-// Atomic write (tmp + rename) so a crash never leaves a half-written policy or key.
-bool writeFileAtomic(const QString &path, const QByteArray &data, bool secret, QString *why)
+std::string fileName(const std::string &path) { return Fs::utf8(Fs::path(path).filename()); }
+
+std::string absolute(const std::string &path)
 {
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) { *why = f.errorString(); return false; }
-    if (secret) f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    f.write(data);
-    if (!f.commit()) { *why = f.errorString(); return false; }
+    std::error_code ec;
+    return Fs::utf8(std::filesystem::absolute(Fs::path(path), ec).lexically_normal());
+}
+
+bool exists(const std::string &path)
+{
+    std::error_code ec;
+    return std::filesystem::exists(Fs::path(path), ec);
+}
+
+std::optional<std::string> read(const std::string &path) { return Fs::readFile(path, kMaxDocument); }
+
+// Shared files (manifests, policies, the public key) are readable like any output; never a half-written one.
+bool write(const std::string &path, std::string_view data, std::string *why)
+{
+    return Fs::writeFileAtomic(path, data, Fs::Access::KeepOrShared, why);
+}
+
+// A public key given as base64 text or as a file holding it.
+std::string publicKey(const std::string &given)
+{
+    if (exists(given))
+        if (const auto f = read(given)) return *f;
+    return given;
+}
+
+const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""};
+const Option kToken{"token", "token", "GitHub token (default: $GITHUB_TOKEN; prefer the environment variable)", ""};
+const Option kApi{"api", "url", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", ""};
+const Option kRepo{"repo", "owner/repo", "owner/repo", ""};
+
+// Parses, prints the help when asked; false when the command should stop (*code says how).
+bool parse(CommandLine &p, const std::vector<std::string> &args, int *code)
+{
+    std::string why;
+    if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << p.helpText(); *code = kUsage; return false; }
+    if (p.helpRequested()) { std::cout << p.helpText(); *code = kOk; return false; }
     return true;
 }
 
-std::optional<QByteArray> loadSecretKey(const QCommandLineParser &p)
+std::optional<std::string> secretKey(const CommandLine &p)
 {
-    const auto r = publish::SigningKey::load(p.isSet("key") ? p.value("key").toStdString() : std::string());
-    if (!r.ok()) { err() << "error: " << QString::fromStdString(r.error) << "\n"; return std::nullopt; }
-    return QtBytes::fromStd(r.key);
+    const auto r = publish::SigningKey::load(p.value("key"));
+    if (!r.ok()) { std::cerr << "error: " << r.error << "\n"; return std::nullopt; }
+    return r.key;
 }
 
-bool writeStaticRelease(const QString &root, const QString &product, const QString &tag, const QMap<QString, QString> &files, QString *why)
-{
-    std::map<std::string, std::string> f;
-    for (auto it = files.cbegin(); it != files.cend(); ++it) f[it.key().toStdString()] = it.value().toStdString();
-    std::string e;
-    const bool ok = StaticLayout::writeRelease(root.toStdString(), product.toStdString(), tag.toStdString(), f, &e);
-    if (!ok && why) *why = QString::fromStdString(e);
-    return ok;
-}
+// The GitHub options: what the reader and the publisher need.
+class GitHub {
+public:
+    explicit GitHub(const CommandLine &p) : m_repo(RepoRef::parse(p.value("repo")))
+    {
+        if (p.isSet("api")) m_config.apiBase = p.value("api");
+        m_config.token = p.isSet("token") ? p.value("token") : env("GITHUB_TOKEN");
+    }
+    const RepoRef &repo() const { return m_repo; }
+    bool hasToken() const { return !m_config.token.empty(); }
 
-GitHubConfig githubConfig(const QCommandLineParser &p)
-{
-    GitHubConfig c;
-    if (p.isSet("api")) c.apiBase = p.value("api").toStdString();
-    c.token = (p.isSet("token") ? p.value("token") : qEnvironmentVariable("GITHUB_TOKEN")).toStdString();
-    return c;
-}
+    // One file of the repository, read on a local loop with the curl backend.
+    base::Result<FetchedFile> fetch(const std::string &path, const std::string &ref) const
+    {
+        io::EventLoop loop;
+        io::CurlHttpClient http(loop);
+        GitHubClient gh(m_config, http);
+        std::optional<base::Result<FetchedFile>> res;
+        gh.fetchFile(m_repo, path, ref, {}, [&](base::Result<FetchedFile> r) {
+            res.emplace(std::move(r));
+            loop.stop();
+        });
+        if (!res) loop.run();
+        return std::move(*res);
+    }
 
-// One file of a repository, read on a local loop with the curl backend.
-base::Result<FetchedFile> fetchRepoFile(const QCommandLineParser &p, const QString &path, const QString &ref)
-{
-    io::EventLoop loop;
-    io::CurlHttpClient http(loop);
-    GitHubClient gh(githubConfig(p), http);
-    std::optional<base::Result<FetchedFile>> res;
-    gh.fetchFile(RepoRef::parse(p.value("repo").toStdString()), path.toStdString(), ref.toStdString(), {}, [&](base::Result<FetchedFile> r) {
-        res.emplace(std::move(r));
-        loop.stop();
-    });
-    if (!res) loop.run();
-    return std::move(*res);
-}
+    publish::GitHubPublisher publisher() const
+    {
+        publish::GitHubPublisher::Config c;
+        c.apiBase = m_config.apiBase;
+        c.token = m_config.token;
+        c.userAgent = m_config.userAgent;
+        return publish::GitHubPublisher(std::move(c));
+    }
+    publish::GitHubPublisher::Repo target() const { return {m_repo.owner, m_repo.repo}; }
 
-// What the publisher needs from the same options (std types).
-publish::GitHubPublisher publisher(const QCommandLineParser &p)
-{
-    const GitHubConfig c = githubConfig(p);
-    publish::GitHubPublisher::Config pc;
-    pc.apiBase = c.apiBase;
-    pc.token = c.token;
-    pc.userAgent = c.userAgent;
-    return publish::GitHubPublisher(std::move(pc));
-}
-
-publish::GitHubPublisher::Repo publishRepo(const RepoRef &r) { return {r.owner, r.repo}; }
-
-const QCommandLineOption kKey{"key", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", "file"};
-const QCommandLineOption kToken{"token", "GitHub token (default: $GITHUB_TOKEN; prefer the environment variable)", "token"};
-const QCommandLineOption kApi{"api", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", "url"};
-const QCommandLineOption kRepo{"repo", "owner/repo", "owner/repo"};
-
-bool parse(QCommandLineParser &p, const QStringList &args, int minPos, int maxPos)
-{
-    p.addHelpOption();
-    if (!p.parse(args)) { err() << "error: " << p.errorText() << "\n"; return false; }
-    if (p.isSet("help")) { out() << p.helpText(); return false; }
-    const int n = p.positionalArguments().size();
-    if (n < minPos || n > maxPos) { err() << "error: wrong number of arguments\n" << p.helpText(); return false; }
-    return true;
-}
-} // namespace
-
-// ------------------------------------------------------------------------------------------------ keygen
-int cmdKeygen(const QStringList &args)
-{
-    QCommandLineParser p;
-    p.addOption({"out", "Write PREFIX.key (secret, mode 0600) and PREFIX.pub", "prefix"});
-    if (!parse(p, args, 0, 0)) return kUsage;
-    if (!p.isSet("out")) { err() << "error: keygen needs --out PREFIX (the secret key is never printed)\n"; return kUsage; }
-    const QString prefix = p.value("out");
-    if (QFileInfo::exists(prefix + ".key") || QFileInfo::exists(prefix + ".pub")) { err() << "error: " << prefix << ".key/.pub already exist; refusing to overwrite a signing key\n"; return kFail; }
-    const auto kp = crypto::generateKeyPair();
-    QString why;
-    if (!writeFileAtomic(prefix + ".key", crypto::toBase64(kp.secretKey).toUtf8() + "\n", true, &why) ||
-        !writeFileAtomic(prefix + ".pub", crypto::toBase64(kp.publicKey).toUtf8() + "\n", false, &why)) { err() << "error: " << why << "\n"; return kFail; }
-    out() << "public key (put this in the agent config as \"public_key\"):\n" << crypto::toBase64(kp.publicKey) << "\n"
-          << "secret key written to " << prefix << ".key — keep it offline/in a secret store; anyone holding it can push software to every machine.\n";
-    return kOk;
-}
+private:
+    GitHubConfig m_config;
+    RepoRef m_repo;
+};
 
 // ------------------------------------------------------------------------------------------------ release create
-int cmdRelease(const QStringList &args)
-{
-    if (args.size() < 2 || args[1] != "create") { err() << "usage: updraftctl release create (--repo O/R | --to dir:PATH) [--tag vX.Y.Z] --key FILE PKG.upkg...\n"; return kUsage; }
-    QCommandLineParser p;
-    p.addOptions({kRepo, kKey, kToken, kApi, {"tag", "Release tag (default: v<version>)", "tag"}, {"title", "Release title", "text"},
-                  {"notes-file", "Markdown release notes", "file"}, {"prerelease", "Mark as a prerelease"},
-                  {"min-agent", "Minimum agent version", "semver"}, {"upgrade-from", "Version range allowed to upgrade, e.g. >=1.0.0", "range"},
-                  {"allow-downgrade", "Allow installing this version manually over a newer one (policy recalls never need it)"},
-                  {"no-downgrade", "The default; accepted for older scripts"},
-                  {"no-undo", "Machines that update to this version may not go back to the one they had before without that version's --allow-downgrade (use when it changes data one way)"}, {"requires-reboot", "Mark artifacts as requiring a reboot"},
-                  {"released", "ISO-8601 release time (for reproducible output)", "time"},
-                  {"product", "Product name (needed when the release has only vendor installers)", "name"}, {"version", "Version (same)", "x.y.z"},
-                  {"external", "SPEC.json from `updraftctl external add`: publish a vendor installer (repeatable)", "file"},
-                  {"delta", "FROMVERSION=FILE.udelta: upgrade shortcut from an older version (repeatable)", "spec"},
-                  {"out-dir", "Instead of uploading, write manifest.json(+.sig) here", "dir"},
-                  {"to", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket)", "target"}});
-    p.addPositionalArgument("create", "");
-    p.addPositionalArgument("packages", ".upkg files, one per platform", "PKG...");
-    if (!parse(p, args, 1, 64)) return kUsage;
-    const auto key = loadSecretKey(p);
-    if (!key) return kUsage;
-    const QStringList pos = p.positionalArguments().mid(1);
-    if (pos.isEmpty() && !p.isSet("external")) { err() << "error: give at least one package or --external SPEC.json\n"; return kUsage; }
 
-    publish::ManifestInput in;
-    in.packages = QtText::toStd(pos);
-    in.product = p.value("product").toStdString();
-    in.version = p.value("version").toStdString();
-    std::string externalWhy;
-    out().flush();
-    const auto externals = ExternalCommand::load(QtText::toStd(p.values("external")), &externalWhy);
-    if (!externals) { err() << "error: " << QString::fromStdString(externalWhy) << "\n"; return kFail; }
-    in.externals = *externals;
-    QStringList hostedExternals;   // installer files that travel with the release
-    for (const auto &e : in.externals) if (!e.file.empty()) hostedExternals << QString::fromStdString(e.file);
-    in.notesMarkdown = p.isSet("notes-file") ? readFile(p.value("notes-file")).toStdString() : std::string();
-    in.minAgent = p.value("min-agent").toStdString();
-    in.upgradeFrom = p.value("upgrade-from").toStdString();
-    in.downgradeAllowed = p.isSet("allow-downgrade") && !p.isSet("no-downgrade");
-    in.undoAllowed = !p.isSet("no-undo");
-    in.requiresReboot = p.isSet("requires-reboot");
-    in.released = p.value("released").toStdString();
-    for (const QString &spec : p.values("delta")) {
-        const int eq = spec.indexOf(u'=');
-        if (eq <= 0) { err() << "error: --delta expects FROMVERSION=FILE.udelta\n"; return kUsage; }
-        in.deltas.push_back({spec.left(eq).toStdString(), spec.mid(eq + 1).toStdString()});
-    }
-    const auto builtStd = publish::ManifestBuilder::build(in, QtBytes::view(*key));
-    if (!builtStd) { err() << "error: " << QString::fromStdString(builtStd.error().message) << "\n"; return kFail; }
-    const struct { QString product, version; QByteArray json, signature; QStringList assetNames, deltaNames; } builtQt{
-        QString::fromStdString(builtStd->product), QString::fromStdString(builtStd->version), QtBytes::fromStd(builtStd->json),
-        QtBytes::fromStd(builtStd->signature), QtText::fromStd(builtStd->assetNames), QtText::fromStd(builtStd->deltaNames)};
-    const auto *built = &builtQt;
-    const QString tag = p.isSet("tag") ? p.value("tag") : "v" + built->version;
+// One built release on its way to a folder, a static host or GitHub.
+class ReleaseUpload {
+public:
+    ReleaseUpload(const CommandLine &p, publish::BuiltManifest built, std::vector<std::string> files)
+        : m_p(p), m_built(std::move(built)), m_files(std::move(files)), m_tag(p.isSet("tag") ? p.value("tag") : "v" + m_built.version) {}
 
-    if (p.isSet("out-dir")) {
-        QDir().mkpath(p.value("out-dir"));
-        QString why;
-        if (!writeFileAtomic(p.value("out-dir") + "/manifest.json", built->json, false, &why) || !writeFileAtomic(p.value("out-dir") + "/manifest.json.sig", built->signature, false, &why)) { err() << "error: " << why << "\n"; return kFail; }
-        out() << "wrote manifest for " << built->product << " " << built->version << " (" << built->assetNames.size() << " artifact(s)) to " << p.value("out-dir") << "\n";
+    int toFolder() const
+    {
+        const std::string dir = m_p.value("out-dir");
+        std::string why;
+        if (!Fs::makeDirs(dir, &why) || !write(dir + "/manifest.json", m_built.json, &why) || !write(dir + "/manifest.json.sig", m_built.signature, &why))
+            return fail(why);
+        std::cout << "wrote manifest for " << m_built.product << " " << m_built.version << " (" << m_built.assetNames.size() << " artifact(s)) to "
+                  << dir << "\n";
         return kOk;
     }
-    if (p.isSet("to")) {
-        const QString to = p.value("to");
-        if (!to.startsWith(u"dir:") || to.size() <= 4) { err() << "error: --to expects dir:PATH\n"; return kUsage; }
-        const QString root = to.mid(4);
+
+    int toStaticHost() const
+    {
+        const std::string to = m_p.value("to");
+        if (to.rfind("dir:", 0) != 0 || to.size() <= 4) return usage("--to expects dir:PATH");
+        const std::string root = to.substr(4);
         // Packages and deltas first, the manifest last: an agent never sees a release before its files are there.
-        QMap<QString, QString> files;
-        for (const QString &path : pos + hostedExternals) files.insert(QFileInfo(path).fileName(), path);
-        for (const auto &d : in.deltas) files.insert(QFileInfo(QString::fromStdString(d.second)).fileName(), QString::fromStdString(d.second));
-        QString why;
-        if (!writeStaticRelease(root, built->product, tag, files, &why)) { err() << "error: " << why << "\n"; return kFail; }
-        QTemporaryDir tmp;
-        if (!tmp.isValid() || !writeFileAtomic(tmp.filePath("manifest.json"), built->json, false, &why) || !writeFileAtomic(tmp.filePath("manifest.json.sig"), built->signature, false, &why) ||
-            !writeStaticRelease(root, built->product, tag, {{"manifest.json", tmp.filePath("manifest.json")}, {"manifest.json.sig", tmp.filePath("manifest.json.sig")}}, &why)) {
-            err() << "error: " << why << "\n";
-            return kFail;
-        }
-        out() << "released " << built->product << " " << built->version << " to " << QDir(root).absoluteFilePath(QString::fromStdString(StaticLayout::releaseDir(built->product.toStdString(), tag.toStdString()))) << "\n"
-              << "next: updraftctl policy promote " << built->product << " " << built->version << " --file " << QDir(root).absoluteFilePath("channels.json") << " --channel stable ...\n"
-              << "      then copy " << root << " to the server (agents: \"source\": {\"kind\": \"https\", \"url\": ...})\n";
+        std::map<std::string, std::string> files;
+        for (const std::string &path : m_files) files[fileName(path)] = path;
+        std::string why;
+        if (!StaticLayout::writeRelease(root, m_built.product, m_tag, files, &why)) return fail(why);
+        const std::string tmp = root + "/.updraft-manifest-" + base::Crypto::toHex(base::Crypto::randomBytes(6));
+        const bool ok = Fs::makeDirs(tmp, &why) && write(tmp + "/manifest.json", m_built.json, &why) && write(tmp + "/manifest.json.sig", m_built.signature, &why)
+                     && StaticLayout::writeRelease(root, m_built.product, m_tag,
+                                                   {{"manifest.json", tmp + "/manifest.json"}, {"manifest.json.sig", tmp + "/manifest.json.sig"}}, &why);
+        std::error_code ec;
+        std::filesystem::remove_all(Fs::path(tmp), ec);
+        if (!ok) return fail(why);
+        std::cout << "released " << m_built.product << " " << m_built.version << " to " << absolute(root + "/" + StaticLayout::releaseDir(m_built.product, m_tag)) << "\n"
+                  << "next: updraftctl policy promote " << m_built.product << " " << m_built.version << " --file " << absolute(root + "/channels.json")
+                  << " --channel stable ...\n"
+                  << "      then copy " << root << " to the server (agents: \"source\": {\"kind\": \"https\", \"url\": ...})\n";
         return kOk;
     }
-    if (!p.isSet("repo")) { err() << "error: --repo (or --to dir:PATH, or --out-dir) required\n"; return kUsage; }
-    const RepoRef repo = RepoRef::parse(p.value("repo").toStdString());
-    if (!repo.isValid()) { err() << "error: --repo must be owner/repo\n"; return kUsage; }
-    const GitHubConfig cfg = githubConfig(p);
-    if (cfg.token.empty()) { err() << "error: a GitHub token with write access is required (set GITHUB_TOKEN)\n"; return kUsage; }
-    publish::GitHubPublisher pub = publisher(p);
-    const auto rel = pub.createRelease(publishRepo(repo), tag.toStdString(), p.value("title").toStdString(), in.notesMarkdown, p.isSet("prerelease"));
-    if (!rel) { err() << "error: " << QString::fromStdString(rel.error().message) << "\n"; return kFail; }
-    // Packages first; the manifest goes last, so a release is never "visible" to agents before its artifacts exist.
-    QStringList uploads = pos + hostedExternals;
-    for (const auto &d : in.deltas) uploads << QString::fromStdString(d.second);
-    for (const QString &path : uploads) {
-        bool ok = false;
-        const QByteArray data = readFile(path, &ok);
-        if (!ok) { err() << "error: cannot read " << path << "\n"; return kFail; }
-        out() << "uploading " << QFileInfo(path).fileName() << " (" << data.size() << " bytes)…\n";
-        const auto up = pub.uploadAsset(*rel, QFileInfo(path).fileName().toStdString(), QtBytes::view(data));
-        if (!up) { err() << "error: " << QString::fromStdString(up.error().message) << "\n(the release " << tag << " was created but is incomplete; delete it on GitHub and retry)\n"; return kFail; }
-    }
-    for (const auto &[name, bytes] : {std::pair{QString("manifest.json"), built->json}, std::pair{QString("manifest.json.sig"), built->signature}}) {
-        const auto up = pub.uploadAsset(*rel, name.toStdString(), QtBytes::view(bytes));
-        if (!up) { err() << "error: " << QString::fromStdString(up.error().message) << "\n(the release " << tag << " is incomplete; delete it on GitHub and retry)\n"; return kFail; }
-    }
-    out() << "released " << built->product << " " << built->version << " as " << repo.toString() << "@" << tag << "\n"
-          << "next: updraftctl policy promote " << built->product << " " << built->version << " --channel stable --rollout 10 ...\n";
-    return kOk;
-}
 
-// ------------------------------------------------------------------------------------------------ delta
-int cmdSignPackage(const QStringList &args)
-{
-    QCommandLineParser p;
-    p.addOptions({kKey, {{"o", "output"}, "Signature file (default: PACKAGE.sig)", "file"}});
-    p.addPositionalArgument("package", ".upkg to sign");
-    if (!parse(p, args, 1, 1)) return kUsage;
-    const auto key = loadSecretKey(p);
-    if (!key) return kUsage;
-    const QString pkgPath = p.positionalArguments()[0];
-    QFile f(pkgPath);
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    if (!f.open(QIODevice::ReadOnly) || !h.addData(&f)) { err() << "error: cannot read " << pkgPath << "\n"; return kFail; }
-    const QByteArray sig = QtBytes::fromStd(pkg::PackageSignature::sign((QString::fromLatin1(h.result().toHex())).toStdString(), f.size(), QtBytes::view(*key)));
-    const QString outPath = p.isSet("output") ? p.value("output") : pkgPath + ".sig";
-    QString why;
-    if (sig.isEmpty() || !writeFileAtomic(outPath, sig, false, &why)) { err() << "error: cannot write " << outPath << " " << why << "\n"; return kFail; }
-    out() << "wrote " << outPath << " (installers with this publisher key accept " << pkgPath << " only together with it;\n"
-          << "updraftctl sfx embeds it automatically)\n";
-    return kOk;
-}
+    int toGitHub(const std::string &notes) const
+    {
+        if (!m_p.isSet("repo")) return usage("--repo (or --to dir:PATH, or --out-dir) required");
+        const GitHub gh(m_p);
+        if (!gh.repo().isValid()) return usage("--repo must be owner/repo");
+        if (!gh.hasToken()) return usage("a GitHub token with write access is required (set GITHUB_TOKEN)");
+        publish::GitHubPublisher pub = gh.publisher();
+        const auto rel = pub.createRelease(gh.target(), m_tag, m_p.value("title"), notes, m_p.isSet("prerelease"));
+        if (!rel) return fail(rel.error().message);
+        // Packages first; the manifest goes last, so a release is never "visible" to agents before its artifacts exist.
+        for (const std::string &path : m_files) {
+            const auto data = Fs::readFile(path, std::size_t(8) << 30);
+            if (!data) return fail("cannot read " + path);
+            std::cout << "uploading " << fileName(path) << " (" << data->size() << " bytes)…\n" << std::flush;
+            const auto up = pub.uploadAsset(*rel, fileName(path), *data);
+            if (!up) return incomplete(up.error().message, "was created but is incomplete");
+        }
+        for (const auto &[name, bytes] : {std::pair{"manifest.json", &m_built.json}, std::pair{"manifest.json.sig", &m_built.signature}}) {
+            const auto up = pub.uploadAsset(*rel, name, *bytes);
+            if (!up) return incomplete(up.error().message, "is incomplete");
+        }
+        std::cout << "released " << m_built.product << " " << m_built.version << " as " << gh.repo().toString() << "@" << m_tag << "\n"
+                  << "next: updraftctl policy promote " << m_built.product << " " << m_built.version << " --channel stable --rollout 10 ...\n";
+        return kOk;
+    }
 
-int cmdDelta(const QStringList &args)
+private:
+    int incomplete(const std::string &why, const char *state) const
+    {
+        std::cerr << "error: " << why << "\n(the release " << m_tag << " " << state << "; delete it on GitHub and retry)\n";
+        return kFail;
+    }
+
+    const CommandLine &m_p;
+    publish::BuiltManifest m_built;
+    std::vector<std::string> m_files;   // packages, hosted vendor installers and deltas
+    std::string m_tag;
+};
+
+CommandLine releaseOptions()
 {
-    QCommandLineParser p;
-    p.addOptions({{{"o", "output"}, "Output .udelta file", "file"}, {"level", "zstd level (default 19)", "n"}});
-    p.addPositionalArgument("old", "package the agents already have");
-    p.addPositionalArgument("new", "package to build the delta for");
-    if (!parse(p, args, 2, 2)) return kUsage;
-    if (!p.isSet("output")) { err() << "error: delta needs -o\n"; return kUsage; }
-    const QStringList pos = p.positionalArguments();
-    const auto d = pkg::Delta::make(QString(pos[0]).toStdString(), QString(pos[1]).toStdString(), QString(p.value("output")).toStdString(), p.isSet("level") ? p.value("level").toInt() : 19);
-    if (!d) { err() << "error: " << d.error().message << "\n"; return kFail; }
-    out() << "wrote " << p.value("output") << " (" << QFileInfo(p.value("output")).size() << " bytes; the full package is " << QFileInfo(pos[1]).size() << ")\n"
-          << "attach it with: updraftctl release create ... --delta <old version>=" << p.value("output") << " " << pos[1] << "\n";
-    return kOk;
+    CommandLine p("updraftctl release create", "Build, sign and publish a release");
+    p.add(kRepo).add(kKey).add(kToken).add(kApi)
+        .add({"tag", "tag", "Release tag (default: v<version>)", ""})
+        .add({"title", "text", "Release title", ""})
+        .add({"notes-file", "file", "Markdown release notes", ""})
+        .add({"prerelease", "", "Mark as a prerelease", ""})
+        .add({"min-agent", "semver", "Minimum agent version", ""})
+        .add({"upgrade-from", "range", "Version range allowed to upgrade, e.g. >=1.0.0", ""})
+        .add({"allow-downgrade", "", "Allow installing this version manually over a newer one (policy recalls never need it)", ""})
+        .add({"no-downgrade", "", "The default; accepted for older scripts", ""})
+        .add({"no-undo", "", "Machines that update to this version may not go back to the one they had before without that version's --allow-downgrade (use when it changes data one way)", ""})
+        .add({"requires-reboot", "", "Mark artifacts as requiring a reboot", ""})
+        .add({"released", "time", "ISO-8601 release time (for reproducible output)", ""})
+        .add({"product", "name", "Product name (needed when the release has only vendor installers)", ""})
+        .add({"version", "x.y.z", "Version (same)", ""})
+        .add({"external", "file", "SPEC.json from `updraftctl external add`: publish a vendor installer (repeatable)", "", {}, true})
+        .add({"delta", "spec", "FROMVERSION=FILE.udelta: upgrade shortcut from an older version (repeatable)", "", {}, true})
+        .add({"out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", ""})
+        .add({"to", "target", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket)", ""})
+        .positionals(1, 64, "create PKG...");
+    return p;
 }
 
 // ------------------------------------------------------------------------------------------------ policy
-namespace {
-Result<QByteArray> fetchPolicy(const QCommandLineParser &p)
-{
-    if (!QFileInfo::exists(p.value("file"))) return QByteArray();   // first promotion creates the file
-    bool ok = false;
-    const QByteArray b = readFile(p.value("file"), &ok);
-    if (!ok) return Error{Error::Kind::Io, QStringLiteral("cannot read %1").arg(p.value("file"))};
-    return b;
-}
-} // namespace
 
-int cmdPolicy(const QStringList &args)
-{
-    QCommandLineParser p;
-    p.addOptions({{"file", "Local policy file (default mode; writes FILE and FILE.sig)", "file"}, kRepo, kKey, kToken, kApi,
-                  {"path", "Policy path in the repo", "path"}, {"ref", "Branch", "branch"},
-                  {"push", "Write the signed policy back to --repo (contents API)"},
-                  {"pubkey", "Verify the existing policy's signature with this public key (base64 or file) before editing", "key"},
-                  {"channel", "Channel (default: stable)", "name"}, {"rollout", "Rollout percent 0..100", "pct"},
-                  {"to", "Fallback version for `recall`", "version"}, {"platform", "Platform id for `override`", "id"},
-                  {"message", "Commit message for --push", "text"},
-                  {"install-at", "promote/schedule: not before this date and time (2026-12-20T02:00 = each machine's local time; add Z or +01:00 for one moment everywhere); machines download at once", "time"},
-                  {"predownload", "promote: machines outside the rollout download the target too and hold it (--predownload=off turns it off)", "on|off"},
-                  {"force-after", "promote: hours after which a held release installs without approval (-1 = never)", "hours"},
-                  {"group", "schedule/clear-schedule: the host group", "name"},
-                  {"days", "schedule: weekly slot days, e.g. sat,sun (default: every day)", "list"},
-                  {"at", "schedule: weekly slot start HH:mm", "time"},
-                  {"duration", "schedule: weekly slot length in minutes (default 120)", "min"},
-                  {"fleet-server", "promote/rollout: check the fleet server first and warn when the newest version fails too often", "url"},
-                  {"fleet-token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN)", "token"},
-                  {"max-failure-rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", "rate"}});
-    p.setOptionsAfterPositionalArgumentsMode(QCommandLineParser::ParseAsOptions);
-    p.addPositionalArgument("action", "show | promote | rollout | recall | unrecall | pin | unpin | override | clear-override | next | schedule | clear-schedule", "ACTION");
-    p.addPositionalArgument("args", "PRODUCT [VERSION|KEY]...", "...");
-    if (!parse(p, args, 1, 6)) return kUsage;
-    const QStringList pos = p.positionalArguments();
-    const QString action = pos[0];
-    const bool remote = !p.isSet("file");
-    if (remote && !p.isSet("repo")) { err() << "error: give --file FILE (local) or --repo owner/repo\n"; return kUsage; }
-    const QString path = p.isSet("path") ? p.value("path") : "channels.json";
-    const QString channel = p.isSet("channel") ? p.value("channel") : QStringLiteral("stable");
-    const QString ref = p.isSet("ref") ? p.value("ref") : QStringLiteral("main");
+// One policy edit: read the current document (verified when asked), apply the action, sign, write or push.
+class PolicyEdit {
+public:
+    explicit PolicyEdit(const CommandLine &p)
+        : m_p(p), m_remote(!p.isSet("file")), m_path(p.isSet("path") ? p.value("path") : "channels.json"),
+          m_channel(p.isSet("channel") ? p.value("channel") : "stable"), m_ref(p.isSet("ref") ? p.value("ref") : "main"),
+          m_action(p.positional()[0]), m_args(p.positional().begin() + 1, p.positional().end()) {}
 
-    const auto cur = [&]() -> Result<QByteArray> {
-        if (!remote) return fetchPolicy(p);
-        const auto res = fetchRepoFile(p, path, ref);
-        if (!res) return res.error().kind == base::Error::Kind::NotFound ? Result<QByteArray>(QByteArray()) : Result<QByteArray>(Error(res.error()));
-        return QByteArray::fromStdString(res->bytes);
-    }();
-    if (!cur) { err() << "error: " << cur.error().message << "\n"; return kFail; }
-
-    if (p.isSet("pubkey") && !cur->isEmpty()) {
-        QByteArray pk = p.value("pubkey").toUtf8();
-        if (QFileInfo::exists(p.value("pubkey"))) pk = readFile(p.value("pubkey"));
-        QByteArray sig;
-        if (!remote) sig = readFile(p.value("file") + ".sig");
-        else {
-            if (const auto res = fetchRepoFile(p, path + ".sig", ref)) sig = QByteArray::fromStdString(res->bytes);
-        }
-        if (const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(*cur), QtBytes::view(sig), QtBytes::view(pk))); !bad.isEmpty()) { err() << "error: the current policy does not verify: " << bad << "\n"; return kFail; }
+    int run()
+    {
+        if (m_remote && !m_p.isSet("repo")) return usage("give --file FILE (local) or --repo owner/repo");
+        const auto cur = current();
+        if (!cur) return fail(cur.error().message);
+        if (m_p.isSet("pubkey") && !cur->empty())
+            if (const std::string bad = SignedDocument::verify(*cur, signature(), publicKey(m_p.value("pubkey"))); !bad.empty())
+                return fail("the current policy does not verify: " + bad);
+        auto editor = publish::PolicyEditor::parse(*cur);
+        if (!editor) return fail(editor.error().message);
+        if (m_action == "show") { std::cout << (cur->empty() ? std::string("(no policy yet)\n") : *cur); return kOk; }
+        warnFromFleet();
+        const auto handler = handlers().find(m_action);
+        if (handler == handlers().end()) return usage("unknown policy action '" + m_action + "'");
+        if (const std::string msg = handler->second(*this, *editor); !msg.empty()) return fail(msg);
+        for (const std::string &w : editor->warnings()) std::cerr << "warning: " << w << "\n";
+        return save(*editor);
     }
-    auto editor = publish::PolicyEditor::parse(QtBytes::view(*cur));
-    if (!editor) { err() << "error: " << QString::fromStdString(editor.error().message) << "\n"; return kFail; }
 
-    if (action == "show") { out() << (cur->isEmpty() ? QByteArray("(no policy yet)\n") : *cur); return kOk; }
+private:
+    using Handler = std::function<std::string(PolicyEdit &, publish::PolicyEditor &)>;
 
-    const QStringList a = pos.mid(1);
+    base::Result<std::string> current() const
+    {
+        if (m_remote) {
+            const auto res = GitHub(m_p).fetch(m_path, m_ref);
+            if (!res) return res.error().kind == base::Error::Kind::NotFound ? base::Result<std::string>(std::string()) : base::Result<std::string>(res.error());
+            return res->bytes;
+        }
+        const std::string file = m_p.value("file");
+        if (!exists(file)) return std::string();   // the first promotion creates the file
+        const auto b = read(file);
+        if (!b) return base::Error{base::Error::Kind::Io, "cannot read " + file};
+        return *b;
+    }
+
+    std::string signature() const
+    {
+        if (!m_remote) return read(m_p.value("file") + ".sig").value_or(std::string());
+        const auto res = GitHub(m_p).fetch(m_path + ".sig", m_ref);
+        return res ? res->bytes : std::string();
+    }
+
     // Before widening a rollout, look at how it is going. This only warns: the publisher decides.
-    if ((action == "promote" || action == "rollout") && p.isSet("fleet-server") && !a.isEmpty()) {
+    void warnFromFleet() const
+    {
+        if ((m_action != "promote" && m_action != "rollout") || !m_p.isSet("fleet-server") || m_args.empty()) return;
         std::string why;
-        const std::string token = FleetCommand::tokenOr(p.value("fleet-token").toStdString());
-        const auto s = FleetCommand::summary(p.value("fleet-server").toStdString(), token, a[0].toStdString(), channel.toStdString(), 7, &why);
-        if (!s) err() << "warning: could not check the fleet: " << QString::fromStdString(why) << "\n";
-        else
-            for (const base::Json &pv : (*s)["products"].array()) {
-                bool above = false;
-                const QString line = QString::fromStdString(
-                    FleetCommand::newestVersionLine(pv, p.isSet("max-failure-rate") ? p.value("max-failure-rate").toDouble() : 0.05, &above));
-                if (above) err() << "warning: " << a[0] << " " << line << "; check `updraftctl fleet status` before going further\n";
-                else if (!line.isEmpty()) out() << "fleet: " << line << "\n";
-            }
-    }
-    std::string msg;
-    const auto S = [](const QString &q) { return q.toStdString(); };
-    auto need = [&](int n) { if (a.size() < n) { msg = "not enough arguments for '" + S(action) + "'"; return false; } return true; };
-    if (action == "promote") {
-        if (need(2)) {
-            msg = editor->promote(S(a[0]), S(channel), S(a[1]), p.isSet("rollout") ? p.value("rollout").toInt() : 100);
-            if (msg.empty() && (p.isSet("install-at") || p.isSet("predownload") || p.isSet("force-after"))) {
-                publish::PolicyEditor::ChannelOptions o;
-                if (p.isSet("install-at")) o.installAt = S(p.value("install-at"));
-                if (p.isSet("predownload")) o.predownload = p.value("predownload") != u"off";
-                if (p.isSet("force-after")) o.forceAfterHours = p.value("force-after").toInt();
-                const std::vector<std::string> promoteWarnings = editor->warnings();
-                msg = editor->setChannelOptions(S(a[0]), S(channel), o);
-                if (msg.empty()) for (const std::string &w : promoteWarnings) err() << "warning: " << QString::fromStdString(w) << "\n";
-            }
+        const auto s = FleetCommand::summary(m_p.value("fleet-server"), FleetCommand::tokenOr(m_p.value("fleet-token")), m_args[0], m_channel, 7, &why);
+        if (!s) { std::cerr << "warning: could not check the fleet: " << why << "\n"; return; }
+        const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
+        for (const base::Json &pv : (*s)["products"].array()) {
+            bool above = false;
+            const std::string line = FleetCommand::newestVersionLine(pv, maxRate, &above);
+            if (above) std::cerr << "warning: " << m_args[0] << " " << line << "; check `updraftctl fleet status` before going further\n";
+            else if (!line.empty()) std::cout << "fleet: " << line << "\n";
         }
     }
-    else if (action == "next") { if (need(2)) { publish::PolicyEditor::ChannelOptions o; o.next = a[1] == u"-" ? std::string() : S(a[1]); msg = editor->setChannelOptions(S(a[0]), S(channel), o); } }
-    else if (action == "schedule") {
-        if (need(1) && !p.isSet("group")) msg = "schedule needs --group";
-        else if (need(1)) {
-            base::Json s;
-            if (p.isSet("install-at")) s.set("install_at", S(p.value("install-at")));
-            if (p.isSet("at")) s.set("at", S(p.value("at")));
-            if (p.isSet("days")) { base::Json d = base::Json::Array(); for (const QString &x : p.value("days").split(u',', Qt::SkipEmptyParts)) d.push(S(x)); s.set("days", std::move(d)); }
-            if (p.isSet("duration")) s.set("duration_minutes", p.value("duration").toInt());
-            if (s.isNull()) s = base::Json::Object();
-            msg = editor->setSchedule(S(a[0]), S(p.value("group")), s);
-        }
+
+    std::string need(std::size_t n) const { return m_args.size() < n ? "not enough arguments for '" + m_action + "'" : std::string(); }
+    std::string needOption(std::size_t n, const char *option) const
+    {
+        if (std::string m = need(n); !m.empty()) return m;
+        return m_p.isSet(option) ? std::string() : m_action + " needs --" + option;
     }
-    else if (action == "clear-schedule") { if (need(1) && !p.isSet("group")) msg = "clear-schedule needs --group"; else if (need(1)) msg = editor->clearSchedule(S(a[0]), S(p.value("group"))); }
-    else if (action == "rollout") { if (need(2)) msg = editor->setRollout(S(a[0]), S(channel), a[1].toInt()); }
-    else if (action == "recall") { if (need(2)) msg = editor->recall(S(a[0]), S(a[1]), S(p.value("to"))); }
-    else if (action == "unrecall") { if (need(2)) msg = editor->unrecall(S(a[0]), S(a[1])); }
-    else if (action == "pin") { if (need(3)) msg = editor->pin(S(a[0]), S(a[1]), S(a[2])); }
-    else if (action == "unpin") { if (need(2)) msg = editor->unpin(S(a[0]), S(a[1])); }
-    else if (action == "override") { if (need(2) && !p.isSet("platform")) msg = "override needs --platform"; else if (need(2)) msg = editor->setPlatformOverride(S(a[0]), S(p.value("platform")), S(channel), S(a[1])); }
-    else if (action == "clear-override") { if (need(1) && !p.isSet("platform")) msg = "clear-override needs --platform"; else if (need(1)) msg = editor->clearPlatformOverride(S(a[0]), S(p.value("platform")), S(channel)); }
-    else { err() << "error: unknown policy action '" << action << "'\n"; return kUsage; }
-    if (!msg.empty()) { err() << "error: " << QString::fromStdString(msg) << "\n"; return kFail; }
-    for (const std::string &w : editor->warnings()) err() << "warning: " << QString::fromStdString(w) << "\n";
+    int number(const char *option) const { return std::atoi(m_p.value(option).c_str()); }
 
-    const auto key = loadSecretKey(p);
-    if (!key) return kUsage;
-    std::string finishWhy;
-    const auto signedPolicy = editor->finish(QtBytes::view(*key), &finishWhy);
-    if (!signedPolicy) { err() << "error: " << QString::fromStdString(finishWhy) << "\n"; return kFail; }
-    struct { QByteArray json, signature; qint64 serial; } sp{QtBytes::fromStd(signedPolicy->json), QtBytes::fromStd(signedPolicy->signature), signedPolicy->serial};
-    const auto *s = &sp;
-    QString why;
+    std::string promote(publish::PolicyEditor &e)
+    {
+        if (std::string m = need(2); !m.empty()) return m;
+        std::string msg = e.promote(m_args[0], m_channel, m_args[1], m_p.isSet("rollout") ? number("rollout") : 100);
+        if (!msg.empty() || !(m_p.isSet("install-at") || m_p.isSet("predownload") || m_p.isSet("force-after"))) return msg;
+        publish::PolicyEditor::ChannelOptions o;
+        if (m_p.isSet("install-at")) o.installAt = m_p.value("install-at");
+        if (m_p.isSet("predownload")) o.predownload = m_p.value("predownload") != "off";
+        if (m_p.isSet("force-after")) o.forceAfterHours = number("force-after");
+        const std::vector<std::string> promoteWarnings = e.warnings();
+        msg = e.setChannelOptions(m_args[0], m_channel, o);
+        if (msg.empty()) for (const std::string &w : promoteWarnings) std::cerr << "warning: " << w << "\n";
+        return msg;
+    }
 
-    if (!remote) {
-        if (!writeFileAtomic(p.value("file"), s->json, false, &why) || !writeFileAtomic(p.value("file") + ".sig", s->signature, false, &why)) { err() << "error: " << why << "\n"; return kFail; }
-        out() << "policy serial " << s->serial << " written to " << p.value("file") << " (+ .sig)\n";
+    std::string schedule(publish::PolicyEditor &e)
+    {
+        if (std::string m = needOption(1, "group"); !m.empty()) return m;
+        base::Json s = base::Json::Object();
+        if (m_p.isSet("install-at")) s.set("install_at", m_p.value("install-at"));
+        if (m_p.isSet("at")) s.set("at", m_p.value("at"));
+        if (m_p.isSet("days")) {
+            base::Json d = base::Json::Array();
+            for (const std::string &x : base::Text::split(m_p.value("days"), ','))
+                if (!x.empty()) d.push(x);
+            s.set("days", std::move(d));
+        }
+        if (m_p.isSet("duration")) s.set("duration_minutes", number("duration"));
+        return e.setSchedule(m_args[0], m_p.value("group"), s);
+    }
+
+    static const std::map<std::string, Handler> &handlers()
+    {
+        using E = publish::PolicyEditor;
+        static const std::map<std::string, Handler> kHandlers{
+            {"promote", [](PolicyEdit &x, E &e) { return x.promote(e); }},
+            {"schedule", [](PolicyEdit &x, E &e) { return x.schedule(e); }},
+            {"next", [](PolicyEdit &x, E &e) {
+                 if (std::string m = x.need(2); !m.empty()) return m;
+                 E::ChannelOptions o;
+                 o.next = x.m_args[1] == "-" ? std::string() : x.m_args[1];
+                 return e.setChannelOptions(x.m_args[0], x.m_channel, o);
+             }},
+            {"clear-schedule", [](PolicyEdit &x, E &e) {
+                 const std::string m = x.needOption(1, "group");
+                 return m.empty() ? e.clearSchedule(x.m_args[0], x.m_p.value("group")) : m;
+             }},
+            {"rollout", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.setRollout(x.m_args[0], x.m_channel, std::atoi(x.m_args[1].c_str())) : m; }},
+            {"recall", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.recall(x.m_args[0], x.m_args[1], x.m_p.value("to")) : m; }},
+            {"unrecall", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.unrecall(x.m_args[0], x.m_args[1]) : m; }},
+            {"pin", [](PolicyEdit &x, E &e) { const std::string m = x.need(3); return m.empty() ? e.pin(x.m_args[0], x.m_args[1], x.m_args[2]) : m; }},
+            {"unpin", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.unpin(x.m_args[0], x.m_args[1]) : m; }},
+            {"override", [](PolicyEdit &x, E &e) {
+                 const std::string m = x.needOption(2, "platform");
+                 return m.empty() ? e.setPlatformOverride(x.m_args[0], x.m_p.value("platform"), x.m_channel, x.m_args[1]) : m;
+             }},
+            {"clear-override", [](PolicyEdit &x, E &e) {
+                 const std::string m = x.needOption(1, "platform");
+                 return m.empty() ? e.clearPlatformOverride(x.m_args[0], x.m_p.value("platform"), x.m_channel) : m;
+             }},
+        };
+        return kHandlers;
+    }
+
+    int save(publish::PolicyEditor &editor) const
+    {
+        const auto key = secretKey(m_p);
+        if (!key) return kUsage;
+        std::string why;
+        const auto s = editor.finish(*key, &why);
+        if (!s) return fail(why);
+        if (!m_remote) {
+            const std::string file = m_p.value("file");
+            if (!write(file, s->json, &why) || !write(file + ".sig", s->signature, &why)) return fail(why);
+            std::cout << "policy serial " << s->serial << " written to " << file << " (+ .sig)\n";
+            return kOk;
+        }
+        if (!m_p.isSet("push")) { std::cout << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n"; return kOk; }
+        const GitHub gh(m_p);
+        publish::GitHubPublisher pub = gh.publisher();
+        const std::string commit = m_p.isSet("message") ? m_p.value("message") : "policy: " + m_action + " (serial " + std::to_string(s->serial) + ")";
+        // Document first, signature second: between the two writes the pair is momentarily inconsistent, so agents reject
+        // the new document (signature mismatch) and keep their last good policy instead of applying an unverified one.
+        const auto r1 = pub.putFile(gh.target(), m_path, m_ref, s->json, commit);
+        if (!r1) return fail(r1.error().message);
+        const auto r2 = pub.putFile(gh.target(), m_path + ".sig", m_ref, s->signature, commit);
+        if (!r2) {
+            std::cerr << "error: policy written but the signature write failed: " << r2.error().message
+                      << "\nre-run to retry (agents will reject the unsigned update meanwhile)\n";
+            return kFail;
+        }
+        std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << "\n";
         return kOk;
     }
-    if (!p.isSet("push")) { out() << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n"; return kOk; }
-    publish::GitHubPublisher pub = publisher(p);
-    const QString commit = p.isSet("message") ? p.value("message") : QStringLiteral("policy: %1 (serial %2)").arg(action).arg(s->serial);
-    // Document first, signature second: between the two writes the pair is momentarily inconsistent, so agents reject
-    // the new document (signature mismatch) and keep their last good policy instead of applying an unverified one.
-    const RepoRef repo = RepoRef::parse(p.value("repo").toStdString());
-    const auto r1 = pub.putFile(publishRepo(repo), path.toStdString(), ref.toStdString(), QtBytes::view(s->json), commit.toStdString());
-    if (!r1) { err() << "error: " << QString::fromStdString(r1.error().message) << "\n"; return kFail; }
-    const auto r2 = pub.putFile(publishRepo(repo), (path + ".sig").toStdString(), ref.toStdString(), QtBytes::view(s->signature), commit.toStdString());
-    if (!r2) { err() << "error: policy written but the signature write failed: " << QString::fromStdString(r2.error().message) << "\nre-run to retry (agents will reject the unsigned update meanwhile)\n"; return kFail; }
-    out() << "policy serial " << s->serial << " pushed to " << repo.toString() << "\n";
+
+    const CommandLine &m_p;
+    bool m_remote;
+    std::string m_path, m_channel, m_ref, m_action;
+    std::vector<std::string> m_args;
+};
+
+CommandLine policyOptions()
+{
+    CommandLine p("updraftctl policy", "Edit, sign and publish channels.json");
+    p.add({"file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", ""}).add(kRepo).add(kKey).add(kToken).add(kApi)
+        .add({"path", "path", "Policy path in the repo", ""})
+        .add({"ref", "branch", "Branch", ""})
+        .add({"push", "", "Write the signed policy back to --repo (contents API)", ""})
+        .add({"pubkey", "key", "Verify the existing policy's signature with this public key (base64 or file) before editing", ""})
+        .add({"channel", "name", "Channel (default: stable)", ""})
+        .add({"rollout", "pct", "Rollout percent 0..100", ""})
+        .add({"to", "version", "Fallback version for `recall`", ""})
+        .add({"platform", "id", "Platform id for `override`", ""})
+        .add({"message", "text", "Commit message for --push", ""})
+        .add({"install-at", "time", "promote/schedule: not before this date and time (2026-12-20T02:00 = each machine's local time; add Z or +01:00 for one moment everywhere); machines download at once", ""})
+        .add({"predownload", "on|off", "promote: machines outside the rollout download the target too and hold it (--predownload=off turns it off)", ""})
+        .add({"force-after", "hours", "promote: hours after which a held release installs without approval (-1 = never)", ""})
+        .add({"group", "name", "schedule/clear-schedule: the host group", ""})
+        .add({"days", "list", "schedule: weekly slot days, e.g. sat,sun (default: every day)", ""})
+        .add({"at", "time", "schedule: weekly slot start HH:mm", ""})
+        .add({"duration", "min", "schedule: weekly slot length in minutes (default 120)", ""})
+        .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
+        .add({"fleet-token", "token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN)", ""})
+        .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
+        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]...");
+    return p;
+}
+
+} // namespace
+
+// ------------------------------------------------------------------------------------------------ keygen
+int PublishCommands::keygen(const std::vector<std::string> &args)
+{
+    CommandLine p("updraftctl keygen", "Make an Ed25519 signing key pair");
+    p.add({"out", "prefix", "Write PREFIX.key (secret, mode 0600) and PREFIX.pub", ""});
+    int code = kOk;
+    if (!parse(p, args, &code)) return code;
+    if (!p.isSet("out")) return usage("keygen needs --out PREFIX (the secret key is never printed)");
+    const std::string prefix = p.value("out");
+    if (exists(prefix + ".key") || exists(prefix + ".pub")) return fail(prefix + ".key/.pub already exist; refusing to overwrite a signing key");
+    const auto kp = base::Crypto::generateKeyPair();
+    const std::string pub = base::Crypto::toBase64(kp.publicKey);
+    std::string why;
+    if (!Fs::writeFileAtomic(prefix + ".key", base::Crypto::toBase64(kp.secretKey) + "\n", Fs::Access::Private, &why) || !write(prefix + ".pub", pub + "\n", &why))
+        return fail(why);
+    std::cout << "public key (put this in the agent config as \"public_key\"):\n" << pub << "\n"
+              << "secret key written to " << prefix << ".key — keep it offline/in a secret store; anyone holding it can push software to every machine.\n";
     return kOk;
 }
 
-// ------------------------------------------------------------------------------------------------ verify
-int cmdVerify(const QStringList &args)
+int PublishCommands::release(const std::vector<std::string> &args)
 {
-    QCommandLineParser p;
-    p.addOptions({{"sig", "Signature file (default: FILE.sig)", "file"}, {"pubkey", "Public key (base64 text or a file)", "key"}});
-    p.addPositionalArgument("file", "manifest.json or channels.json");
-    if (!parse(p, args, 1, 1)) return kUsage;
-    if (!p.isSet("pubkey")) { err() << "error: --pubkey required\n"; return kUsage; }
-    const QString path = p.positionalArguments()[0];
-    bool ok = false;
-    const QByteArray doc = readFile(path, &ok);
-    if (!ok) { err() << "error: cannot read " << path << "\n"; return kFail; }
-    QByteArray pk = p.value("pubkey").toUtf8();
-    if (QFileInfo::exists(p.value("pubkey"))) pk = readFile(p.value("pubkey"));
-    const QByteArray sig = readFile(p.isSet("sig") ? p.value("sig") : path + ".sig");
-    if (const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sig), QtBytes::view(pk))); !bad.isEmpty()) { err() << "FAILED: " << bad << "\n"; return kFail; }
-    QString why;
-    const QJsonObject o = QJsonDocument::fromJson(doc).object();
+    if (args.empty() || args[0] != "create") {
+        std::cerr << "usage: updraftctl release create (--repo O/R | --to dir:PATH) [--tag vX.Y.Z] --key FILE PKG.upkg...\n";
+        return kUsage;
+    }
+    CommandLine p = releaseOptions();
+    int code = kOk;
+    if (!parse(p, args, &code)) return code;
+    const auto key = secretKey(p);
+    if (!key) return kUsage;
+    const std::vector<std::string> pos(p.positional().begin() + 1, p.positional().end());
+    if (pos.empty() && !p.isSet("external")) return usage("give at least one package or --external SPEC.json");
+
+    publish::ManifestInput in;
+    in.packages = pos;
+    in.product = p.value("product");
+    in.version = p.value("version");
+    std::string why;
+    const auto externals = ExternalCommand::load(p.values("external"), &why);
+    if (!externals) return fail(why);
+    in.externals = *externals;
+    if (p.isSet("notes-file")) {
+        const auto notes = read(p.value("notes-file"));
+        if (!notes) return fail("cannot read " + p.value("notes-file"));
+        in.notesMarkdown = *notes;
+    }
+    in.minAgent = p.value("min-agent");
+    in.upgradeFrom = p.value("upgrade-from");
+    in.downgradeAllowed = p.isSet("allow-downgrade") && !p.isSet("no-downgrade");
+    in.undoAllowed = !p.isSet("no-undo");
+    in.requiresReboot = p.isSet("requires-reboot");
+    in.released = p.value("released");
+    for (const std::string &spec : p.values("delta")) {
+        const std::size_t eq = spec.find('=');
+        if (eq == 0 || eq == std::string::npos) return usage("--delta expects FROMVERSION=FILE.udelta");
+        in.deltas.push_back({spec.substr(0, eq), spec.substr(eq + 1)});
+    }
+    auto built = publish::ManifestBuilder::build(in, *key);
+    if (!built) return fail(built.error().message);
+    std::vector<std::string> files = pos;   // what travels with the release besides the manifest
+    for (const auto &e : in.externals)
+        if (!e.file.empty()) files.push_back(e.file);
+    for (const auto &d : in.deltas) files.push_back(d.second);
+    const ReleaseUpload release(p, std::move(*built), std::move(files));
+    if (p.isSet("out-dir")) return release.toFolder();
+    if (p.isSet("to")) return release.toStaticHost();
+    return release.toGitHub(in.notesMarkdown);
+}
+
+int PublishCommands::signPackage(const std::vector<std::string> &args)
+{
+    CommandLine p("updraftctl sign-package", "Sign a package for installers that know the publisher key");
+    p.add(kKey).add({"output", "file", "Signature file (default: PACKAGE.sig)", "", {"o"}}).positionals(1, 1, "PACKAGE.upkg");
+    int code = kOk;
+    if (!parse(p, args, &code)) return code;
+    const auto key = secretKey(p);
+    if (!key) return kUsage;
+    const std::string pkgPath = p.positional()[0];
+    std::int64_t size = 0;
+    const auto digest = base::Sha256::file(pkgPath, &size);
+    if (!digest) return fail("cannot read " + pkgPath);
+    const std::string sig = pkg::PackageSignature::sign(base::Crypto::toHex(*digest), size, *key);
+    const std::string outPath = p.isSet("output") ? p.value("output") : pkgPath + ".sig";
+    std::string why;
+    if (sig.empty() || !write(outPath, sig, &why)) return fail("cannot write " + outPath + " " + why);
+    std::cout << "wrote " << outPath << " (installers with this publisher key accept " << pkgPath << " only together with it;\n"
+              << "updraftctl sfx embeds it automatically)\n";
+    return kOk;
+}
+
+int PublishCommands::delta(const std::vector<std::string> &args)
+{
+    CommandLine p("updraftctl delta", "An upgrade shortcut from one package to the next");
+    p.add({"output", "file", "Output .udelta file", "", {"o"}}).add({"level", "n", "zstd level (default 19)", ""}).positionals(2, 2, "OLD.upkg NEW.upkg");
+    int code = kOk;
+    if (!parse(p, args, &code)) return code;
+    if (!p.isSet("output")) return usage("delta needs -o");
+    const auto &pos = p.positional();
+    const std::string output = p.value("output");
+    const auto d = pkg::Delta::make(pos[0], pos[1], output, p.isSet("level") ? std::atoi(p.value("level").c_str()) : 19);
+    if (!d) return fail(d.error().message);
+    std::error_code ec;
+    std::cout << "wrote " << output << " (" << std::filesystem::file_size(Fs::path(output), ec) << " bytes; the full package is "
+              << std::filesystem::file_size(Fs::path(pos[1]), ec) << ")\n"
+              << "attach it with: updraftctl release create ... --delta <old version>=" << output << " " << pos[1] << "\n";
+    return kOk;
+}
+
+int PublishCommands::policy(const std::vector<std::string> &args)
+{
+    CommandLine p = policyOptions();
+    int code = kOk;
+    if (!parse(p, args, &code)) return code;
+    return PolicyEdit(p).run();
+}
+
+int PublishCommands::verify(const std::vector<std::string> &args)
+{
+    CommandLine p("updraftctl verify", "Check a signed manifest or policy");
+    p.add({"sig", "file", "Signature file (default: FILE.sig)", ""}).add({"pubkey", "key", "Public key (base64 text or a file)", ""}).positionals(1, 1, "FILE");
+    int code = kOk;
+    if (!parse(p, args, &code)) return code;
+    if (!p.isSet("pubkey")) return usage("--pubkey required");
+    const std::string path = p.positional()[0];
+    const auto doc = read(path);
+    if (!doc) return fail("cannot read " + path);
+    const std::string sig = read(p.isSet("sig") ? p.value("sig") : path + ".sig").value_or(std::string());
+    if (const std::string bad = SignedDocument::verify(*doc, sig, publicKey(p.value("pubkey"))); !bad.empty()) { std::cerr << "FAILED: " << bad << "\n"; return kFail; }
+    const base::Json o = base::Json::parse(*doc).value_or(base::Json());
     if (o.contains("artifacts")) {
-        std::string mwhy;
-        const auto m = Manifest::fromJson(QtBytes::view(doc), &mwhy);
-        if (!m) { err() << "signature OK, but the manifest is invalid: " << QString::fromStdString(mwhy) << "\n"; return kFail; }
-        out() << "OK: manifest for " << QString::fromStdString(m->product) << " " << QString::fromStdString(m->version.toString()) << ", " << qint64(m->artifacts.size()) << " artifact(s), signature valid\n";
+        std::string why;
+        const auto m = Manifest::fromJson(*doc, &why);
+        if (!m) { std::cerr << "signature OK, but the manifest is invalid: " << why << "\n"; return kFail; }
+        std::cout << "OK: manifest for " << m->product << " " << m->version.toString() << ", " << m->artifacts.size() << " artifact(s), signature valid\n";
     } else if (o.contains("products")) {
-        std::string pwhy;
-        const auto pol = Policy::fromJson(QtBytes::view(doc), &pwhy);
-        if (!pol) { err() << "signature OK, but the policy is invalid: " << QString::fromStdString(pwhy) << "\n"; return kFail; }
-        out() << "OK: policy serial " << qint64(pol->serial) << ", " << qint64(pol->products.size()) << " product(s), signature valid\n";
-    } else out() << "OK: signature valid (document type not recognised)\n";
+        std::string why;
+        const auto pol = Policy::fromJson(*doc, &why);
+        if (!pol) { std::cerr << "signature OK, but the policy is invalid: " << why << "\n"; return kFail; }
+        std::cout << "OK: policy serial " << pol->serial << ", " << pol->products.size() << " product(s), signature valid\n";
+    } else std::cout << "OK: signature valid (document type not recognised)\n";
     return kOk;
 }

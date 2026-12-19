@@ -361,8 +361,15 @@ private slots:
         QVERIFY2(fail.err.contains("401") || fail.err.contains("token"), qPrintable(fail.err));
         QVERIFY(f.gh.assetNames("acme", "app", "v1.0.0").isEmpty());
 
+        // a notes file that is not there is a mistake, not empty notes
+        const auto missing = runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", "--notes-file", f.root + "/none.md", v1.path} + common, env);
+        QCOMPARE(missing.code, 1);
+        QVERIFY2(missing.err.contains("none.md"), qPrintable(missing.err));
+        QVERIFY(f.gh.assetNames("acme", "app", "v1.0.0").isEmpty());
+        QVERIFY(writeFile(f.root + "/notes.md", "## What's new\n"));
+
         for (const auto &v : {std::pair{QString("1.0.0"), v1.path}, std::pair{QString("2.0.0"), v2.path}}) {
-            const auto r = runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", "--notes-file", f.root + "/none.md", v.second} + common, env);
+            const auto r = runCtl(QStringList{"release", "create", "--repo", "acme/app", "--key", keyPrefix + ".key", "--notes-file", f.root + "/notes.md", v.second} + common, env);
             QVERIFY2(r.code == 0, qPrintable(r.err));
         }
         QVERIFY(f.gh.assetNames("acme", "app", "v1.0.0").contains("manifest.json.sig"));
