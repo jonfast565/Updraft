@@ -19,6 +19,9 @@ public:
     CurlHttpClient(const CurlHttpClient &) = delete;
     CurlHttpClient &operator=(const CurlHttpClient &) = delete;
     std::shared_ptr<HttpCall> send(HttpRequest request, Handlers handlers) override;
+    // Every later request goes through `proxy`. Without one, curl's own defaults apply (the http_proxy / https_proxy /
+    // no_proxy environment variables).
+    void setProxy(const Proxy &proxy);
 
     class Engine;   // the curl multi handle and its sockets and timer on the loop (src/CurlHttpClient.cpp)
 

@@ -5,6 +5,7 @@
 #include <curl/curl.h>
 
 #include <chrono>
+#include <optional>
 #include <mutex>
 #include <vector>
 
@@ -33,6 +34,7 @@ public:
     void drop(CURL *easy);            // abort: off the multi handle, no handler runs again
     void pauseCont(CURL *easy);       // resume a paused transfer (pull mode)
     EventLoop &loop;
+    std::optional<Proxy> proxy;
 
 private:
     static int onSocket(CURL *, curl_socket_t s, int what, void *self, void *);
@@ -58,6 +60,7 @@ public:
     ~CurlCall() override { stopIdle(); }
 
     CURL *easy() const { return m_easy.get(); }
+    static void setProxy(CURL *e, const Proxy &p);
     bool configure();
     void finish(CURLcode code);
     void detach() { m_engine = nullptr; m_done = true; stopIdle(); }
@@ -96,6 +99,18 @@ private:
     EventLoop::Id m_idle = 0;
 };
 
+// The proxy options of one transfer. curl copies the strings.
+void CurlCall::setProxy(CURL *e, const Proxy &p)
+{
+    curl_easy_setopt(e, CURLOPT_PROXY, p.host.c_str());
+    curl_easy_setopt(e, CURLOPT_PROXYPORT, long(p.port));
+    curl_easy_setopt(e, CURLOPT_PROXYTYPE, long(p.socks5 ? CURLPROXY_SOCKS5_HOSTNAME : CURLPROXY_HTTP));
+    curl_easy_setopt(e, CURLOPT_NOPROXY, "");   // every host, local ones too, like Qt with an explicit proxy
+    if (p.user.empty()) return;
+    curl_easy_setopt(e, CURLOPT_PROXYUSERNAME, p.user.c_str());
+    curl_easy_setopt(e, CURLOPT_PROXYPASSWORD, p.password.c_str());
+}
+
 bool CurlCall::configure()
 {
     CURL *e = easy();
@@ -117,6 +132,7 @@ bool CurlCall::configure()
     curl_easy_setopt(e, CURLOPT_HTTP_VERSION, long(m_req.allowHttp2 ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1));
     if (m_req.header("Accept-Encoding").empty()) curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "");   // what curl can decode
     if (m_req.timeoutMs > 0) curl_easy_setopt(e, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
+    if (const auto &px = m_engine->proxy) setProxy(e, *px);
     curl_slist *list = curl_slist_append(nullptr, "Expect:");   // no 100-continue round trip
     for (const HttpHeader &h : m_req.headers)
         if (!h.value.empty()) list = curl_slist_append(list, (h.name + ": " + h.value).c_str());
@@ -392,6 +408,11 @@ CurlHttpClient::~CurlHttpClient() = default;
 std::shared_ptr<HttpCall> CurlHttpClient::send(HttpRequest request, Handlers handlers)
 {
     return m_engine->send(std::move(request), std::move(handlers));
+}
+
+void CurlHttpClient::setProxy(const Proxy &proxy)
+{
+    m_engine->proxy = proxy;
 }
 
 } // namespace updraft::io

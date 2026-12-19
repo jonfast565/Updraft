@@ -15,12 +15,7 @@ namespace updraft::io {
 // is given http() or scheduler() must be destroyed before this.
 class UPDRAFT_IO_QT_EXPORT QtNetwork {
 public:
-    struct Proxy {
-        bool socks5 = false;   // else an HTTP proxy
-        std::string host;
-        int port = 0;
-        std::string user, password;
-    };
+    using Proxy = io::Proxy;
 
     QtNetwork();
     ~QtNetwork();

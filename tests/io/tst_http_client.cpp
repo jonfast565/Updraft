@@ -1,9 +1,8 @@
 // io::HttpClient backends: the same cases against Qt's (QNetworkAccessManager) and curl's, served by libs/httpserver.
 #include "updraft/httpserver/HttpServer.h"
-#include "updraft/io/QtHttpClient.h"
+#include "updraft/io/QtNetwork.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
-#include <QNetworkAccessManager>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -23,11 +22,13 @@ public:
     virtual HttpClient &client() = 0;
     virtual void runUntil(const std::function<bool()> &done, int ms) = 0;
     virtual void later(int ms, std::function<void()> f) = 0;
+    virtual void setProxy(const io::Proxy &p) = 0;
 };
 
 class QtBackend final : public Backend {
 public:
-    HttpClient &client() override { return m_client; }
+    HttpClient &client() override { return m_net.http(); }
+    void setProxy(const io::Proxy &p) override { m_net.setProxy(p); }
     void runUntil(const std::function<bool()> &done, int ms) override
     {
         QElapsedTimer t;
@@ -37,13 +38,13 @@ public:
     void later(int ms, std::function<void()> f) override { QTimer::singleShot(ms, std::move(f)); }
 
 private:
-    QNetworkAccessManager m_nam;
-    io::QtHttpClient m_client{&m_nam};
+    io::QtNetwork m_net;
 };
 
 class CurlBackend final : public Backend {
 public:
     HttpClient &client() override { return m_client; }
+    void setProxy(const io::Proxy &p) override { m_client.setProxy(p); }
     void runUntil(const std::function<bool()> &done, int ms) override
     {
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
@@ -119,6 +120,11 @@ private slots:
     {
         m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, [this](const http::ResponderPtr &s, const http::Request &r) {
             if (r.path == "/hello") return s->send(200, "hello", {{"X-Test", "1"}});
+            // as an HTTP proxy: the request names the whole URL, and the proxy asks for its credentials first
+            if (r.path == "http://upstream.invalid/hello") {
+                if (r.header("proxy-authorization") != "Basic dTpwQHNz") return s->send(407, "who?", {{"Proxy-Authenticate", "Basic realm=\"p\""}});
+                return s->send(200, "via proxy " + r.header("host"));
+            }
             if (r.path == "/echo") return s->send(200, r.method + " " + r.body + " " + r.header("x-sent") + (r.headers.count("x-empty") ? " empty-sent" : ""));
             if (r.path == "/redirect") return s->send(302, "moved", {{"Location", "/hello"}});
             if (r.path == "/big") return s->send(200, std::string(1 << 20, 'b'));
@@ -133,6 +139,17 @@ private slots:
     }
 
     void cleanupTestCase() { m_server.reset(); }
+
+    // Through an HTTP proxy that wants credentials; the target host is never resolved here.
+    void goesThroughAProxy()
+    {
+        auto b = backend();
+        b->setProxy({false, "127.0.0.1", m_server->port(), "u", "p@ss"});
+        const Outcome o = run(*b, HttpRequest{.url = "http://upstream.invalid/hello"});
+        QVERIFY(o.done && !o.failed);
+        QCOMPARE(o.status, 200);
+        QCOMPARE(o.body, std::string("via proxy upstream.invalid"));
+    }
 
     void getsAResponse()
     {

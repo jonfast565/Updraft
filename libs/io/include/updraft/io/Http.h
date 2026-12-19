@@ -36,6 +36,15 @@ struct UPDRAFT_IO_EXPORT HttpResponse {
     std::string header(std::string_view name) const;     // case-insensitive; "" if absent
 };
 
+// A proxy every request of a client goes through. SOCKS5 resolves host names on the proxy, as Qt's client does;
+// credentials, when given, are sent to the proxy only.
+struct Proxy {
+    bool socks5 = false;   // else an HTTP proxy (CONNECT for https)
+    std::string host;
+    int port = 0;
+    std::string user, password;
+};
+
 // A request in flight. abort() ends it silently: no handler runs afterwards. In pull mode the body is read from here;
 // whatever is still buffered when onDone runs must be read inside onDone (a backend may release it afterwards).
 class UPDRAFT_IO_EXPORT HttpCall {
