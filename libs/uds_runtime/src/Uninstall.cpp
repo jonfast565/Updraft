@@ -1,8 +1,9 @@
 #include "Session.h"
 #include "Prerequisites.h"
 
-#include <QFile>
-#include <QMap>
+#include <map>
+#include <set>
+#include <tuple>
 
 namespace updraft::uds {
 
@@ -29,7 +30,7 @@ void replayFile(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, boo
 void replayPendingDelete(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
 {
     if (!fsu::existsAny(e.target)) return;
-    if (!env.isBusy(e.target) && QFile::remove(e.target)) return;
+    if (!env.isBusy(e.target) && Files::removeFileOrLink(e.target.toStdString())) return;
     fsu::deleteAtReboot(e.target);
     env.setVar(QStringLiteral("REBOOT_REQUIRED"), QStringLiteral("1"));
     warnings << QStringLiteral("%1 is still in use; it will be removed after a restart").arg(e.target);
@@ -62,15 +63,15 @@ void replayEnvVar(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, b
         warnings << QStringLiteral("could not remove variable %1: %2").arg(e.target, err);
 }
 
-QMap<QString, Replayer> &replayers()
+std::map<std::string, Replayer> &replayers()
 {
-    static QMap<QString, Replayer> r = {
-        {QStringLiteral("file"), {replayFile, false}},
-        {QStringLiteral("symlink"), {replayFile, false}},
-        {QStringLiteral("pending_delete"), {replayPendingDelete, false}},
-        {QStringLiteral("dir"), {replayDir, true}},
-        {QStringLiteral("envpath"), {replayEnvPath, false}},
-        {QStringLiteral("envvar"), {replayEnvVar, false}},
+    static std::map<std::string, Replayer> r = {
+        {"file", {replayFile, false}},
+        {"symlink", {replayFile, false}},
+        {"pending_delete", {replayPendingDelete, false}},
+        {"dir", {replayDir, true}},
+        {"envpath", {replayEnvPath, false}},
+        {"envvar", {replayEnvVar, false}},
     };
     return r;
 }
@@ -100,28 +101,27 @@ Flow replayEntries(Session &s, const QList<InstallLogEntry> &entries, int *n, in
     for (int i = int(entries.size()) - 1; i >= 0 && c.ok(); --i) {
         const InstallLogEntry &e = entries[i];
         if (s.host.cancelled()) { m.error = QStringLiteral("cancelled"); c.step(Flow::Cancel); break; }
-        const auto it = replayers().constFind(e.kind);
-        if (it == replayers().cend()) {
+        const auto it = replayers().find(e.kind.toStdString());
+        if (it == replayers().end()) {
             m.warnings << QStringLiteral("unknown install-log entry kind '%1' skipped").arg(e.kind);
             continue;
         }
-        if (it->deferred) { deferred << e; continue; }
-        c.step(replayOne(m, *it, e, (*n)++, total));
+        if (it->second.deferred) { deferred << e; continue; }
+        c.step(replayOne(m, it->second, e, (*n)++, total));
     }
     std::sort(deferred.begin(), deferred.end(), [](const InstallLogEntry &a, const InstallLogEntry &b) { return a.target.size() > b.target.size(); });
-    QSet<QString> seen;
+    std::set<std::tuple<QString, QString, QString>> seen;
     for (const InstallLogEntry &e : deferred) {
         if (!c.ok()) break;
-        if (seen.contains(e.kind + u'\0' + e.target + u'\0' + e.meta)) continue;
-        seen.insert(e.kind + u'\0' + e.target + u'\0' + e.meta);
-        c.step(replayOne(m, *replayers().constFind(e.kind), e, (*n)++, total));
+        if (!seen.insert({e.kind, e.target, e.meta}).second) continue;
+        c.step(replayOne(m, replayers().at(e.kind.toStdString()), e, (*n)++, total));
     }
     return c.flow;
 }
 
 } // namespace
 
-void registerLogReplayer(const QString &kind, LogReplayFn fn, bool deferred) { replayers().insert(kind, {std::move(fn), deferred}); }
+void registerLogReplayer(const QString &kind, LogReplayFn fn, bool deferred) { replayers()[kind.toStdString()] = {std::move(fn), deferred}; }
 
 RunResult Interpreter::uninstall(const Program &program, const QList<InstallLogEntry> &log, const RunOptions &optIn)
 {
