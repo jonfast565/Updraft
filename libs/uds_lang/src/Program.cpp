@@ -29,6 +29,21 @@ static QStringList strings(const QJsonValue &v)
     return l;
 }
 
+static QString q(const std::string &s) { return QString::fromStdString(s); }
+static QStringList q(const std::vector<std::string> &v)
+{
+    QStringList l;
+    for (const std::string &s : v) l << q(s);
+    return l;
+}
+static std::string u8(const QJsonValue &v) { return v.toString().toStdString(); }
+static std::vector<std::string> u8s(const QJsonValue &v)
+{
+    std::vector<std::string> l;
+    for (const QJsonValue &x : v.toArray()) l.push_back(x.toString().toStdString());
+    return l;
+}
+
 std::optional<Instr> Instr::fromJson(const QJsonObject &o, QString *err)
 {
     Instr i;
@@ -96,26 +111,26 @@ QJsonObject Program::toJson() const
         root.insert(QStringLiteral("wizard"), w);
     }
     if (!macBundleId.isEmpty()) root.insert(QStringLiteral("mac_bundle_id"), macBundleId);   // only when used
-    if (!requirements.isEmpty()) {   // only when used
+    if (!requirements.empty()) {   // only when used
         QJsonArray req;
         for (const RequirementIR &r : requirements) {
-            QJsonObject o{{"kind", r.kind}, {"args", QJsonArray::fromStringList(r.args)}, {"file", r.file}, {"line", r.line}};
-            if (!r.dir.isEmpty()) o.insert(QStringLiteral("dir"), r.dir);
-            if (!r.installer.isEmpty()) o.insert(QStringLiteral("installer"), r.installer);
-            if (!r.installerArgs.isEmpty()) o.insert(QStringLiteral("installer_args"), r.installerArgs);
-            if (!r.detect.isEmpty()) o.insert(QStringLiteral("detect"), r.detect);
+            QJsonObject o{{"kind", q(r.kind)}, {"args", QJsonArray::fromStringList(q(r.args))}, {"file", r.file}, {"line", r.line}};
+            if (!r.dir.empty()) o.insert(QStringLiteral("dir"), q(r.dir));
+            if (!r.installer.empty()) o.insert(QStringLiteral("installer"), q(r.installer));
+            if (!r.installerArgs.empty()) o.insert(QStringLiteral("installer_args"), q(r.installerArgs));
+            if (!r.detect.empty()) o.insert(QStringLiteral("detect"), q(r.detect));
             req.append(o);
         }
         root.insert(QStringLiteral("requires"), req);
     }
     if (activation.enabled()) {   // only when used
         root.insert(QStringLiteral("activation"),
-                    QJsonObject{{"url", activation.url}, {"page", activation.page}, {"key", activation.keyVar},
-                                {"out", QJsonArray::fromStringList(activation.outVars)}, {"pubkey", activation.publicKey},
+                    QJsonObject{{"url", q(activation.url)}, {"page", q(activation.page)}, {"key", q(activation.keyVar)},
+                                {"out", QJsonArray::fromStringList(q(activation.outVars))}, {"pubkey", q(activation.publicKey)},
                                 {"timeout", activation.timeoutSec}, {"offline", activation.offlineAllowed}});
-        if (!activation.deactivateUrl.isEmpty()) {
+        if (!activation.deactivateUrl.empty()) {
             QJsonObject a = root.value(u"activation").toObject();
-            a.insert(QStringLiteral("deactivate"), activation.deactivateUrl);
+            a.insert(QStringLiteral("deactivate"), q(activation.deactivateUrl));
             root.insert(QStringLiteral("activation"), a);
         }
     }
@@ -150,7 +165,7 @@ static bool readCode(const QJsonArray &a, QList<Instr> *out, int fnCount, int nS
 
 int Program::requiredFormat() const
 {
-    return std::max(minFormat, !requirements.isEmpty() || activation.enabled() ? 2 : 1);
+    return std::max(minFormat, !requirements.empty() || activation.enabled() ? 2 : 1);
 }
 
 std::optional<Program> Program::fromJson(const QJsonObject &o, QString *err)
@@ -178,27 +193,27 @@ std::optional<Program> Program::fromJson(const QJsonObject &o, QString *err)
     p.macBundleId = o.value(u"mac_bundle_id").toString();
     {
         const QJsonObject a = o.value(u"activation").toObject();
-        p.activation.url = a.value(u"url").toString();
-        p.activation.page = a.value(u"page").toString();
-        p.activation.keyVar = a.value(u"key").toString();
-        p.activation.outVars = strings(a.value(u"out"));
-        p.activation.publicKey = a.value(u"pubkey").toString();
+        p.activation.url = u8(a.value(u"url"));
+        p.activation.page = u8(a.value(u"page"));
+        p.activation.keyVar = u8(a.value(u"key"));
+        p.activation.outVars = u8s(a.value(u"out"));
+        p.activation.publicKey = u8(a.value(u"pubkey"));
         p.activation.timeoutSec = a.value(u"timeout").toInt(20);
         p.activation.offlineAllowed = a.value(u"offline").toBool();
-        p.activation.deactivateUrl = a.value(u"deactivate").toString();
+        p.activation.deactivateUrl = u8(a.value(u"deactivate"));
     }
     for (const QJsonValue &v : o.value(u"requires").toArray()) {
         const QJsonObject r = v.toObject();
-        RequirementIR q;
-        q.kind = r.value(u"kind").toString();
-        q.args = strings(r.value(u"args"));
-        q.dir = r.value(u"dir").toString();
-        q.installer = r.value(u"installer").toString();
-        q.installerArgs = r.value(u"installer_args").toString();
-        q.detect = r.value(u"detect").toString();
-        q.file = r.value(u"file").toInt(-1);
-        q.line = r.value(u"line").toInt();
-        p.requirements << q;
+        RequirementIR req;
+        req.kind = u8(r.value(u"kind"));
+        req.args = u8s(r.value(u"args"));
+        req.dir = u8(r.value(u"dir"));
+        req.installer = u8(r.value(u"installer"));
+        req.installerArgs = u8(r.value(u"installer_args"));
+        req.detect = u8(r.value(u"detect"));
+        req.file = r.value(u"file").toInt(-1);
+        req.line = r.value(u"line").toInt();
+        p.requirements.push_back(req);
     }
     {
         const QJsonObject ls = o.value(u"lang_strings").toObject();

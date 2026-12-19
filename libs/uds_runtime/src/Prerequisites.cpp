@@ -20,6 +20,17 @@ using P = SystemProbe;
 std::string s(const QString &v) { return v.toStdString(); }
 QString q(const std::string &v) { return QtText::fromStd(v); }
 
+// A requirement in the Qt types the checks still use.
+struct Req {
+    QString kind;
+    QStringList args;
+    QString dir, installer, installerArgs, detect;
+    explicit Req(const RequirementIR &r) : kind(q(r.kind)), dir(q(r.dir)), installer(q(r.installer)), installerArgs(q(r.installerArgs)), detect(q(r.detect))
+    {
+        for (const std::string &a : r.args) args << q(a);
+    }
+};
+
 bool sandboxed(const Machine &m) { return !m.env.sys.sysRoot.empty(); }
 std::string fakePath(const Machine &m) { return m.env.sys.sysRoot + "/prereqs.json"; }
 
@@ -66,7 +77,7 @@ std::string registryValue(const Machine &m, const std::string &key, const std::s
 }
 
 // Installed version of a runtime ("" = none). Known names have built-in detection; others use /detect.
-std::string runtimeVersion(const Machine &m, const RequirementIR &r)
+std::string runtimeVersion(const Machine &m, const Req &r)
 {
     const std::string name = s(r.args.value(0)), need = s(r.args.value(1));
     if (sandboxed(m)) {
@@ -102,8 +113,9 @@ std::int64_t freeBytes(Machine &m, const std::string &dir)
     return P::freeBytes(dir);
 }
 
-RequirementStatus evaluate(Machine &m, const RequirementIR &r)
+RequirementStatus evaluate(Machine &m, const RequirementIR &ir)
 {
+    const Req r(ir);
     RequirementStatus st;
     st.kind = r.kind;
     const QString os = m.env.os;
@@ -160,8 +172,9 @@ RequirementStatus evaluate(Machine &m, const RequirementIR &r)
 }
 
 // Runs a bundled prerequisite installer. Exit 0 = done; 3010/1641 = done, restart needed.
-bool runInstaller(Machine &m, const RequirementIR &r, QString *err)
+bool runInstaller(Machine &m, const RequirementIR &ir, QString *err)
 {
+    const Req r(ir);
     const QString name = r.args.value(0);
     const QString payload = QDir::cleanPath(m.opt.payloadDir);
     const QString file = QDir::cleanPath(QDir(payload).filePath(r.installer));
@@ -215,7 +228,7 @@ QList<RequirementStatus> evaluateRequirements(Machine &m)
 
 Flow ensureRequirements(Machine &m)
 {
-    if (m.prog.requirements.isEmpty()) return Flow::Next;
+    if (m.prog.requirements.empty()) return Flow::Next;
     QStringList missing;
     Instr at;
     for (const RequirementIR &r : m.prog.requirements) {

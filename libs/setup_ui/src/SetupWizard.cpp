@@ -155,7 +155,7 @@ public:
 
     void initializePage() override
     {
-        if (m_uninstall || m_s.program().requirements.isEmpty()) return;
+        if (m_uninstall || m_s.program().requirements.empty()) return;
         m_blocked = false;
         const QString danger = ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()));
         QStringList missing, installs;
@@ -264,7 +264,7 @@ public:
         m_error->setWordWrap(true);
         m_error->setStyleSheet(QStringLiteral("color: %1").arg(ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()))));
         form->addRow(m_error);
-        if (s.activation().enabled() && s.activation().page.compare(page.id, Qt::CaseInsensitive) == 0) {
+        if (s.activation().enabled() && QString::fromStdString(s.activation().page).compare(page.id, Qt::CaseInsensitive) == 0) {
             // the license key is checked with the publisher's server when the user moves on
             m_activationStatus = mutedLabel();
             m_activationStatus->setObjectName(QStringLiteral("activation:status"));
@@ -325,7 +325,7 @@ private:
         m_activationStatus->show();
         auto *w = qobject_cast<SetupWizard *>(wizard());
         const QString masked = ActivationClient::maskKey(m_s.activationKey());
-        if (w) emit w->detailLine(QStringLiteral("Activation: checking license %1 with %2").arg(masked, QUrl(m_s.activation().url).host()));
+        if (w) emit w->detailLine(QStringLiteral("Activation: checking license %1 with %2").arg(masked, QUrl(QString::fromStdString(m_s.activation().url)).host()));
         if (w) w->button(QWizard::BackButton)->setEnabled(false);   // the answer belongs to this page
         m_client->start(m_s.activationRequest(), [this, w](const ActivationOutcome &o) {
             m_checking = false;

@@ -94,6 +94,38 @@ struct QtOptions {
         : target{QString::fromStdString(o.target.os), QString::fromStdString(o.target.arch)}, payloadDir(QString::fromStdString(o.payloadDir)) {}
 };
 
+// Requirement and activation as the directive handlers build them, in Qt types until the body is ported.
+struct QtRequirement {
+    QString kind;
+    QStringList args;
+    QString dir, installer, installerArgs, detect;
+    int file = -1, line = 0;
+    static std::vector<std::string> u8(const QStringList &l)
+    {
+        std::vector<std::string> v;
+        for (const QString &s : l) v.push_back(s.toStdString());
+        return v;
+    }
+    RequirementIR toStd() const
+    {
+        return {kind.toStdString(), u8(args), dir.toStdString(), installer.toStdString(), installerArgs.toStdString(), detect.toStdString(), file, line};
+    }
+};
+
+struct QtActivation {
+    QString url, page, keyVar;
+    QStringList outVars;
+    QString publicKey;
+    int timeoutSec = 20;
+    bool offlineAllowed = false;
+    QString deactivateUrl;
+    bool enabled() const { return !url.isEmpty(); }
+    ActivationIR toStd() const
+    {
+        return {url.toStdString(), page.toStdString(), keyVar.toStdString(), QtRequirement::u8(outVars), publicKey.toStdString(), timeoutSec, offlineAllowed, deactivateUrl.toStdString()};
+    }
+};
+
 class Compiler {
 public:
     Compiler(const CompileOptions &o, PreprocessResult pp) : opts(o), pp(std::move(pp))
@@ -313,7 +345,7 @@ private:
     {
         static const QStringList knownRuntimes = {"vcredist-x64", "vcredist-x86", "vcredist-arm64", "dotnet", "dotnet-desktop", "aspnetcore"};
         if (t.size() < 3) { err(l, QStringLiteral("expected: Requires os|diskspace|runtime|command|check ...")); return; }
-        RequirementIR r;
+        QtRequirement r;
         r.kind = t[1].text.toLower();
         r.file = l.file;
         r.line = l.line;
@@ -378,15 +410,16 @@ private:
             err(l, t[1], QStringLiteral("Requires: unknown kind '%1' (os, diskspace, runtime, command, check)").arg(t[1].text));
             return;
         }
-        prog.requirements << r;
+        prog.requirements.push_back(r.toStd());
     }
 
     // Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]
+    QtActivation activation;
     int activationFile = 0, activationLine = 0;
     void activationDirective(const Line &l, const QList<Word> &t)
     {
         if (prog.activation.enabled()) { err(l, QStringLiteral("Activation is given twice")); return; }
-        ActivationIR a;
+        QtActivation a;
         QStringList pos;
         for (int i = 1; i < t.size(); ++i) {
             if (t[i].startsQuoted || !t[i].text.startsWith(u'/')) { pos << t[i].text; continue; }
@@ -438,13 +471,14 @@ private:
         for (const QString &v : a.outVars)
             if (!prog.vars.contains(v)) { err(l, QStringLiteral("Activation /out variable '%1' must be declared with Var").arg(v)); return; }
         a.url = url.toString();
-        prog.activation = a;
+        prog.activation = a.toStd();
+        activation = a;
         activationFile = l.file;
         activationLine = l.line;
     }
     void checkActivation()
     {
-        const ActivationIR &a = prog.activation;
+        const QtActivation &a = activation;
         if (!a.enabled()) return;
         auto fail = [&](const QString &m) { diags << make(activationFile, activationLine, 1, Diagnostic::Severity::Error, m); };
         for (const PageIR &p : prog.pages) {

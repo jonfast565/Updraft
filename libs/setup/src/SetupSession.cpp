@@ -419,7 +419,7 @@ QList<RequirementStatus> SetupSession::requirements() const
     return Interpreter::checkRequirements(m_program, runOptions(nullptr));
 }
 
-QString SetupSession::activationKey() const { return m_options.vars.value(activation().keyVar).trimmed(); }
+QString SetupSession::activationKey() const { return m_options.vars.value(QString::fromStdString(activation().keyVar)).trimmed(); }
 
 bool SetupSession::activationPending() const
 {
@@ -430,14 +430,14 @@ ActivationClient::Request SetupSession::activationRequest() const
 {
     ActivationClient::Request r;
     const uds::ActivationIR &a = activation();
-    r.url = a.url;
+    r.url = QString::fromStdString(a.url);
     r.product = m_program.product;
     r.version = m_program.version;
     r.key = activationKey();
     r.platform = m_program.target;
     r.language = language();
-    r.publicKey = a.publicKey;
-    r.outVars = a.outVars;
+    r.publicKey = QString::fromStdString(a.publicKey);
+    for (const std::string &v : a.outVars) r.outVars << QString::fromStdString(v);
     r.timeoutSec = a.timeoutSec;
     return r;
 }
@@ -446,7 +446,10 @@ bool SetupSession::acceptActivation(const ActivationOutcome &o, QString *why)
 {
     const uds::ActivationIR &a = activation();
     // the server's values replace anything given for these variables (--set cannot pose as the server)
-    for (const QString &v : a.outVars) m_options.vars.insert(v, o.values.value(v));
+    for (const std::string &s : a.outVars) {
+        const QString v = QString::fromStdString(s);
+        m_options.vars.insert(v, o.values.value(v));
+    }
     if (o.status == ActivationOutcome::Approved) {
         m_activatedKey = activationKey();
         m_activationState = QStringLiteral("online");
@@ -518,7 +521,7 @@ RunResult SetupSession::install(Host *host)
     }
     m_activationFailed = false;
     m_requirementsFailed = false;
-    if (!m_program.requirements.isEmpty()) {
+    if (!m_program.requirements.empty()) {
         // before the license check and before any op: a computer that cannot run the program installs nothing
         QStringList missing;
         for (const RequirementStatus &st : requirements())
@@ -533,7 +536,7 @@ RunResult SetupSession::install(Host *host)
     }
     if (activationPending() && !m_options.dryRun) {
         // silent runs (the wizard has done this on the license page): nothing is installed without an approved key
-        const QString host_ = QUrl(activation().url).host();
+        const QString host_ = QUrl(QString::fromStdString(activation().url)).host();
         if (host) host->detail(QStringLiteral("Activation: checking license %1 with %2").arg(ActivationClient::maskKey(activationKey()), host_));
         const ActivationOutcome o = ActivationClient::run(activationRequest());
         QString why;
@@ -611,7 +614,7 @@ RunResult SetupSession::install(Host *host)
     {
         QJsonObject answers;
         for (auto it = m_options.vars.cbegin(); it != m_options.vars.cend(); ++it)
-            if (it.key() != activation().keyVar) answers.insert(it.key(), it.value());
+            if (it.key() != QString::fromStdString(activation().keyVar)) answers.insert(it.key(), it.value());
         const QJsonObject state{{"sections", QJsonArray::fromStringList(selectedSections())}, {"answers", answers},
                                 {"activation", m_activationState}, {"version", m_program.version}};
         if (!writeAtomic(rec + QStringLiteral("/state.json"), QJsonDocument(state).toJson(QJsonDocument::Compact)))
@@ -631,9 +634,9 @@ RunResult SetupSession::install(Host *host)
     }
     // What uninstall needs to free this computer's seat: the key's hash only, never the key.
     const QString actFile = rec + QStringLiteral("/activation.json");
-    if (!activation().deactivateUrl.isEmpty() && m_activationState == u"online") {
-        const QJsonObject a{{"url", activation().deactivateUrl}, {"key_sha256", ActivationClient::keyHash(m_activatedKey)},
-                            {"product", m_program.product}, {"pubkey", activation().publicKey}, {"timeout", activation().timeoutSec}};
+    if (!activation().deactivateUrl.empty() && m_activationState == u"online") {
+        const QJsonObject a{{"url", QString::fromStdString(activation().deactivateUrl)}, {"key_sha256", ActivationClient::keyHash(m_activatedKey)},
+                            {"product", m_program.product}, {"pubkey", QString::fromStdString(activation().publicKey)}, {"timeout", activation().timeoutSec}};
         if (!writeAtomic(actFile, QJsonDocument(a).toJson(QJsonDocument::Compact)))
             r.warnings << QStringLiteral("could not record the activation; uninstall will not free this computer's seat");
     } else {

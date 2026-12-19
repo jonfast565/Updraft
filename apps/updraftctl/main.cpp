@@ -453,7 +453,7 @@ int cmdRun(const QStringList &args)
         host.json = std::make_unique<QFile>(c.p.value("trace-json"));
         if (!host.json->open(QIODevice::WriteOnly | QIODevice::Truncate)) { err() << "error: cannot write " << c.p.value("trace-json") << "\n"; return kFail; }
     }
-    if (!l.program->activation.keyVar.isEmpty()) host.secretVars << l.program->activation.keyVar;
+    if (!l.program->activation.keyVar.empty()) host.secretVars << QString::fromStdString(l.program->activation.keyVar);
     for (const QString &s : c.p.values("set")) {   // values given on the command line are known before the run
         const qsizetype eq = s.indexOf(u'=');
         if (eq <= 0) { err() << "error: --set needs NAME=VALUE\n"; return kUsage; }

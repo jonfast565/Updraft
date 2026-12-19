@@ -8,6 +8,8 @@
 #include <QString>
 #include <QStringList>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace updraft::uds {
 
@@ -68,27 +70,27 @@ UPDRAFT_UDS_LANG_EXPORT bool validateField(const FieldIR &f, const QString &valu
 // `Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]`: the license
 // key entered on a custom page is checked with the publisher's server before anything is installed.
 struct UPDRAFT_UDS_LANG_EXPORT ActivationIR {
-    QString url;             // https (http only for localhost / 127.0.0.1: tests and local servers)
-    QString page;            // custom page id that holds the key
-    QString keyVar;          // its field variable with the key
-    QStringList outVars;     // declared variables the server may fill ("values" in the answer)
-    QString publicKey;       // base64 Ed25519: answers must be signed with the matching key (empty = not checked)
+    std::string url;                   // https (http only for localhost / 127.0.0.1: tests and local servers)
+    std::string page;                  // custom page id that holds the key
+    std::string keyVar;                // its field variable with the key
+    std::vector<std::string> outVars;  // declared variables the server may fill ("values" in the answer)
+    std::string publicKey;             // base64 Ed25519: answers must be signed with the matching key (empty = not checked)
     int timeoutSec = 20;
-    bool offlineAllowed = false;   // unreachable server: install anyway, $ACTIVATION = "offline"
-    QString deactivateUrl;   // /deactivate: uninstall frees this computer's seat there ("" = not)
-    bool enabled() const { return !url.isEmpty(); }
+    bool offlineAllowed = false;       // unreachable server: install anyway, $ACTIVATION = "offline"
+    std::string deactivateUrl;         // /deactivate: uninstall frees this computer's seat there ("" = not)
+    bool enabled() const { return !url.empty(); }
 };
 
 // `Requires KIND ...`: checked before the first op; an unmet one stops the install (or, for a runtime with /installer,
 // runs that installer first).
 struct UPDRAFT_UDS_LANG_EXPORT RequirementIR {
-    QString kind;            // os | diskspace | runtime | command | check
-    QStringList args;        // os: "windows>=10.0.19041"... (any of); diskspace: bytes; runtime: name [version];
-                             // command: name [version]; check: function name
-    QString dir;             // diskspace /dir (script text, expanded at run time; default $INSTDIR)
-    QString installer;       // runtime /installer: payload-relative path
-    QString installerArgs;   // runtime /args
-    QString detect;          // runtime/command /detect: command whose output holds the version
+    std::string kind;               // os | diskspace | runtime | command | check
+    std::vector<std::string> args;  // os: "windows>=10.0.19041"... (any of); diskspace: bytes; runtime: name [version];
+                                    // command: name [version]; check: function name
+    std::string dir;                // diskspace /dir (script text, expanded at run time; default $INSTDIR)
+    std::string installer;          // runtime /installer: payload-relative path
+    std::string installerArgs;      // runtime /args
+    std::string detect;             // runtime/command /detect: command whose output holds the version
     int file = -1, line = 0;
 };
 
@@ -117,7 +119,7 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     QString wizardIcon, wizardImage, wizardColor;
     QString macBundleId;     // MacBundleId "com.acme.studio": the setup app's CFBundleIdentifier (updraftctl macapp)
     ActivationIR activation;
-    QList<RequirementIR> requirements;
+    std::vector<RequirementIR> requirements;
     // `LangString NAME lang "text" ...`: NAME is also a declared variable; the run picks the text for its language.
     QMap<QString, QMap<QString, QString>> langStrings;
     QList<SectionIR> sections;
