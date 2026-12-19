@@ -107,7 +107,6 @@ private:
         std::string prestage;       // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
     };
 
-    const ProductConfig *productConfig(const QString &name) const;
     const ProductConfig *productConfig(const std::string &name) const;
     std::string cachePath(const std::string &product, const std::string &version) const;
     PackageCache packageCache() const;
@@ -123,12 +122,12 @@ private:
     void acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag);
     void storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag);
     ResolveContext resolveContext(const ProductConfig &pc) const;
-    bool hasJobFor(const QString &product) const;
-    static QString jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
+    bool hasJobFor(const std::string &product) const;
+    static std::string jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
     bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const std::string &deferral, bool blocked, std::set<std::string> &wanted);
-    bool releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec);
+    bool releaseHeld(const std::string &product, const std::string &v, const PolicyTarget &ti, Spec &spec);
     void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, std::set<std::string> &wanted);
-    void releaseUnwanted(const QString &product, const std::set<std::string> &wanted);
+    void releaseUnwanted(const std::string &product, const std::set<std::string> &wanted);
     bool enqueue(const Spec &spec, std::string *err);
     std::string refusedByPolicy(const std::string &product, const Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
@@ -145,7 +144,7 @@ private:
     void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
     QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
-    PendingRelease holdRecord(const Job &j, const QString &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
+    PendingRelease holdRecord(const Job &j, const std::string &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
     static std::string holdMessage(const std::string &version, const std::string &reason, const std::optional<base::TimePoint> &until);
     bool approveNow(const std::string &product, const std::string &v, PendingRelease p, std::string *err);
     bool approveForWindow(const std::string &product, const std::string &v, PendingRelease p, std::string *err);
@@ -175,30 +174,28 @@ private:
     std::string externalRefusal(const Artifact &art, const std::string &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
-    void onHealthDone(Job &j, bool ok, const QString &why);
+    void onHealthDone(Job &j, bool ok, const std::string &why);
     void finishJob(bool ok, const std::string &state, const std::string &error);
     void failJob(const std::string &phase, const std::string &error);
     void progress(Job &j, const std::string &phase, double phaseFraction, const std::string &detail, base::Json extra = {});
     void log(const std::string &level, const std::string &product, const std::string &message);
-    void pruneCache(const QString &product);
+    void pruneCache(const std::string &product);
     PendingRelease pending(const std::string &product) const;   // the release waiting for approval (empty = none)
-    PendingRelease pending(const QString &product) const { return pending(product.toStdString()); }
     void setPending(const std::string &product, const PendingRelease &p);
-    void setPending(const QString &product, const PendingRelease &p) { setPending(product.toStdString(), p); }
     // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled | rollout | next.
-    void holdReady(Job &j, const QString &reason, const std::optional<base::TimePoint> &until);
+    void holdReady(Job &j, const std::string &reason, const std::optional<base::TimePoint> &until);
 
     // What the policy says about a product's target (kept from the last time the policy was applied)
-    base::TimePoint publisherNext(const QString &product, base::TimePoint now) const;   // the publisher's floor for the product, or now
+    base::TimePoint publisherNext(const std::string &product, base::TimePoint now) const;   // the publisher's floor for the product, or now
     // Why a release may not be installed yet ("" = go ahead), and until when if that is known. In this order:
     //   1. the publisher's schedule (install_at / host-group schedule) is a floor: nothing installs before it;
     //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
     //   3. a time the user chose;
     //   4. otherwise the admin's install_schedule, else the maintenance window.
     using Gate = InstallGate::Result;
-    Gate installGate(const QString &product, const PendingRelease &pending) const;
+    Gate installGate(const std::string &product, const PendingRelease &pending) const;
     bool downloadsBlocked() const;                  // paused, or on a metered connection
-    void updatePendingGate(const QString &product, PendingRelease p, const Gate &g);
+    void updatePendingGate(const std::string &product, PendingRelease p, const Gate &g);
     void armDueTimer();
     void queueReport(const Job &j, const QString &outcome, const QString &error);
     void flushReports();
@@ -212,7 +209,7 @@ private:
     void handleCommands(const QJsonArray &envelopes);
     void queueCommandResult(const QString &commandId, const QString &outcome, const QString &code);
     base::TimePoint m_startedAt = base::Time::now();
-    void requestRestart(const QString &product);
+    void requestRestart(const std::string &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void handOffSelfUpdate(Job &j, const QString &mode);
     void selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) override;

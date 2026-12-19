@@ -233,11 +233,6 @@ AgentEngine::~AgentEngine()
     }
 }
 
-const ProductConfig *AgentEngine::productConfig(const QString &name) const
-{
-    for (const ProductConfig &p : m_config.products) if (q(p.name) == name) return &p;
-    return nullptr;
-}
 
 const ProductConfig *AgentEngine::productConfig(const std::string &name) const
 {
@@ -291,10 +286,10 @@ bool AgentEngine::start(std::string *err)
     return true;
 }
 
-void AgentEngine::requestRestart(const QString &product)
+void AgentEngine::requestRestart(const std::string &product)
 {
-    emitEvent("restartPending", base::Json().set("product", product.toStdString()));
-    if (m_restartHook) m_restartHook(product.toStdString());
+    emitEvent("restartPending", base::Json().set("product", product));
+    if (m_restartHook) m_restartHook(product);
 }
 
 // ---------------------------------------------------------------- self-update hand-off
@@ -304,7 +299,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
     std::string err;
     if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob("install", err); return; }
     log("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
-    const QString product = q(j.spec.product);
+    const std::string product = j.spec.product;
     m_job.reset();
     emitEvent("stateChanged", status());
     requestRestart(product);
@@ -539,20 +534,20 @@ bool AgentEngine::downloadsBlocked() const
     return m_paused || (m_config.deferOnMetered && m_metered && m_metered());
 }
 
-base::TimePoint AgentEngine::publisherNext(const QString &product, base::TimePoint now) const
+base::TimePoint AgentEngine::publisherNext(const std::string &product, base::TimePoint now) const
 {
-    return Lookup::value(m_targetInfo, product.toStdString()).nextAllowed(now);
+    return Lookup::value(m_targetInfo, product).nextAllowed(now);
 }
 
-AgentEngine::Gate AgentEngine::installGate(const QString &product, const PendingRelease &p) const
+AgentEngine::Gate AgentEngine::installGate(const std::string &product, const PendingRelease &p) const
 {
     const ProductConfig *pc = productConfig(product);
     const base::TimePoint now = m_now();
-    const PolicyTarget ti = Lookup::value(m_targetInfo, product.toStdString());
+    const PolicyTarget ti = Lookup::value(m_targetInfo, product);
     InstallGate::Inputs in;
     in.now = now;
     in.publisherNext = publisherNext(product, now);
-    in.automatic = installModeFor(product.toStdString()) == "auto";
+    in.automatic = installModeFor(product) == "auto";
     in.approved = p.flag("approved");
     in.since = p.time("since");
     in.floor = ti.floor;
@@ -564,7 +559,7 @@ AgentEngine::Gate AgentEngine::installGate(const QString &product, const Pending
 }
 
 // The held release's reason or time changed (a schedule passed, the rollout reached this machine): remember it and tell the UI.
-void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, const Gate &g)
+void AgentEngine::updatePendingGate(const std::string &product, PendingRelease p, const Gate &g)
 {
     const std::string oldReason = p.reason();
     const std::string oldAt = p.text("installAt");
@@ -573,13 +568,13 @@ void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, co
     p.set("reason", g.reason);
     if (at.empty()) p.erase("installAt"); else p.set("installAt", at);
     setPending(product, p);
-    ProductRecord rec = productRecord(product.toStdString());
+    ProductRecord rec = productRecord(product);
     rec.state = g.reason == "approval" ? "awaiting-approval" : "ready";
     m_db.upsertProduct(rec);
     if (g.reason == "approval" && oldReason != "approval") {
         // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell the user
         base::Json ev = p.json();
-        ev.set("product", product.toStdString()).set("notify", installModeFor(product.toStdString()) == "ask");
+        ev.set("product", product).set("notify", installModeFor(product) == "ask");
         emitEvent("approvalNeeded", ev);
     }
     emitEvent("stateChanged", status());
@@ -591,7 +586,7 @@ void AgentEngine::armDueTimer()
     if (!m_started) return;
     std::optional<base::TimePoint> next;
     for (const ProductConfig &pc : m_config.products) {
-        const auto at = pending(q(pc.name)).time("installAt");
+        const auto at = pending(pc.name).time("installAt");
         if (at && (!next || *at < *next)) next = at;
     }
     if (!next) return;
@@ -624,7 +619,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
         std::set<std::string> wanted;   // versions that may keep waiting for this machine
         const bool enqueued = scheduleTarget(pc, res, ti, deferral, blocked, wanted);
         if (!pc.self) scheduleFetchAhead(pc, PolicyTarget::fetchAhead(policy, ctx, res, Lookup::value(m_failedTarget, pc.name)), blocked, enqueued, wanted);
-        releaseUnwanted(q(pc.name), wanted);
+        releaseUnwanted(pc.name, wanted);
     }
     armDueTimer();
     maybeQueueState();
@@ -643,21 +638,19 @@ ResolveContext AgentEngine::resolveContext(const ProductConfig &pc) const
     return ctx;
 }
 
-bool AgentEngine::hasJobFor(const QString &product) const
+bool AgentEngine::hasJobFor(const std::string &product) const
 {
     if (m_job && m_job->spec.product == product) return true;
-    for (const Spec &s : std::as_const(m_queue))
-        if (s.product == product) return true;
-    return false;
+    return std::ranges::any_of(m_queue, [&](const Spec &s) { return s.product == product; });
 }
 
-QString AgentEngine::jobKind(const Resolution &res)
+std::string AgentEngine::jobKind(const Resolution &res)
 {
     if (!res.target) return {};
     switch (res.action) {
-    case Resolution::Action::Install: return QStringLiteral("install");
-    case Resolution::Action::Upgrade: return QStringLiteral("update");
-    case Resolution::Action::Downgrade: return QStringLiteral("rollback");
+    case Resolution::Action::Install: return "install";
+    case Resolution::Action::Upgrade: return "update";
+    case Resolution::Action::Downgrade: return "rollback";
     default: return {};
     }
 }
@@ -666,26 +659,26 @@ QString AgentEngine::jobKind(const Resolution &res)
 bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const std::string &deferral,
                                  bool blocked, std::set<std::string> &wanted)
 {
-    const QString name = q(pc.name);
-    const QString kind = jobKind(res);
-    const QString v = res.target ? q(res.target->toString()) : QString();
-    if (kind.isEmpty() || Lookup::value(m_failedTarget, name.toStdString()) == v.toStdString()) return false;   // failed before: wait for a manual action or a new target
+    const std::string &name = pc.name;
+    const std::string kind = jobKind(res);
+    const std::string v = res.target ? res.target->toString() : std::string();
+    if (kind.empty() || Lookup::value(m_failedTarget, name) == v) return false;   // failed before: wait for a manual action or a new target
     std::string err;
-    if (pc.self || kind == u"rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
-        return deferral.empty() && enqueue(Spec{name.toStdString(), v.toStdString(), kind.toStdString(), true}, &err);
-    wanted.insert(v.toStdString());
-    if (blocked || m_db.setting("skip." + name.toStdString()) == v.toStdString()) return false;
-    Spec spec{name.toStdString(), v.toStdString(), kind.toStdString(), true};
+    if (pc.self || kind == "rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
+        return deferral.empty() && enqueue(Spec{name, v, kind, true}, &err);
+    wanted.insert(v);
+    if (blocked || m_db.setting("skip." + name) == v) return false;
+    Spec spec{name, v, kind, true};
     spec.forceAfterHours = ti.forceAfterHours;
     if (!releaseHeld(name, v, ti, spec)) return false;
     return enqueue(spec, &err);
 }
 
 // The target is already downloaded (fetched ahead of time, or waiting): false while something still holds it.
-bool AgentEngine::releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec)
+bool AgentEngine::releaseHeld(const std::string &product, const std::string &v, const PolicyTarget &ti, Spec &spec)
 {
     PendingRelease p = pending(product);
-    if (q(p.version()) != v) return true;
+    if (p.version() != v) return true;
     if (HoldRule::fetchedAhead(p.reason())) {
         p.setTime("since", m_now());   // the grace period starts when it can first be installed here
         p.set("reason", std::string());
@@ -693,8 +686,8 @@ bool AgentEngine::releaseHeld(const QString &product, const QString &v, const Po
     if (p.reason() == "attended") return false;   // waits for the user; nothing to retry
     const Gate g = installGate(product, p);
     if (!g.reason.empty()) { updatePendingGate(product, p, g); return false; }
-    if (!p.flag("approved") && installModeFor(product.toStdString()) != "auto")
-        log("info", product.toStdString(), "installing " + v.toStdString() + " without approval: the publisher requires it after " + std::to_string(ti.forceAfterHours) + " hours");
+    if (!p.flag("approved") && installModeFor(product) != "auto")
+        log("info", product, "installing " + v + " without approval: the publisher requires it after " + std::to_string(ti.forceAfterHours) + " hours");
     spec.approved = true;   // released: nothing holds it any more
     return true;
 }
@@ -703,32 +696,32 @@ bool AgentEngine::releaseHeld(const QString &product, const QString &v, const Po
 void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued,
                                      std::set<std::string> &wanted)
 {
-    const QString name = q(pc.name);
+    const std::string &name = pc.name;
     if (!pre) return;
-    const QString pv = q(pre->version.toString());
-    const QString why = QString::fromStdString(pre->why);
-    wanted.insert(pv.toStdString());
+    const std::string pv = pre->version.toString();
+    const std::string &why = pre->why;
+    wanted.insert(pv);
     PendingRelease p = pending(name);
-    const QString pr = q(p.reason());
-    if (q(p.version()) == pv) {
-        if (pr != why && HoldRule::fetchedAhead(pr.toStdString())) { p.set("reason", why.toStdString()); setPending(name, p); }
+    const std::string pr = p.reason();
+    if (p.version() == pv) {
+        if (pr != why && HoldRule::fetchedAhead(pr)) { p.set("reason", why); setPending(name, p); }
         return;
     }
-    if (blocked || enqueued || hasJobFor(name) || m_db.setting("skip." + name.toStdString()) == pv.toStdString()) return;
-    if (!p.empty() && !HoldRule::fetchedAhead(pr.toStdString())) return;
-    Spec spec{name.toStdString(), pv.toStdString(), "update", true};
-    spec.prestage = why.toStdString();
+    if (blocked || enqueued || hasJobFor(name) || m_db.setting("skip." + name) == pv) return;
+    if (!p.empty() && !HoldRule::fetchedAhead(pr)) return;
+    Spec spec{name, pv, "update", true};
+    spec.prestage = why;
     std::string err;
     enqueue(spec, &err);
 }
 
 // Something held for a version this machine no longer wants (recalled, retargeted, skipped): let it go.
-void AgentEngine::releaseUnwanted(const QString &product, const std::set<std::string> &wanted)
+void AgentEngine::releaseUnwanted(const std::string &product, const std::set<std::string> &wanted)
 {
     const PendingRelease p = pending(product);
     if (p.empty() || wanted.contains(p.version())) return;
     setPending(product, {});
-    ProductRecord r = productRecord(product.toStdString());
+    ProductRecord r = productRecord(product);
     if (r.state == "awaiting-approval" || r.state == "ready") r.state = "idle";
     m_db.upsertProduct(r);
     pruneCache(product);
@@ -1025,18 +1018,18 @@ void AgentEngine::phasePreflight(Job &j)
         return;
     }
     if (j.spec.automatic && !j.spec.approved && j.spec.kind != "rollback" && !productConfig(j.spec.product)->self) {
-        QString reason;
+        std::string reason;
         std::optional<base::TimePoint> until;
         if (!j.spec.prestage.empty()) {
-            reason = q(j.spec.prestage);   // fetched ahead of time: it is not this machine's target yet
+            reason = j.spec.prestage;   // fetched ahead of time: it is not this machine's target yet
         } else {
             PendingRelease p = pending(j.spec.product);
-            if (q(p.version()) != j.spec.version) p = {};
-            const Gate g = installGate(q(j.spec.product), p);
-            reason = q(g.reason);
+            if (p.version() != j.spec.version) p = {};
+            const Gate g = installGate(j.spec.product, p);
+            reason = g.reason;
             until = g.until;
         }
-        if (!reason.isEmpty()) { holdReady(j, reason, until); return; }
+        if (!reason.empty()) { holdReady(j, reason, until); return; }
     }
     phaseInstall(j);
 }
@@ -1160,7 +1153,7 @@ std::string AgentEngine::externalRefusal(const Artifact &art, const std::string 
 // failure is reported as a failure; the success path is shared with packages (record the version, health check, report).
 void AgentEngine::phaseExternal(Job &j)
 {
-    if (j.artifact.installer->attended) { holdReady(j, QStringLiteral("attended"), {}); return; }
+    if (j.artifact.installer->attended) { holdReady(j, "attended", {}); return; }
     j.phase = "install";
     progress(j, "install", 0, "Running the " + InstallerSpec::typeName(j.artifact.installer->type) + " installer");
     const int id = j.id;
@@ -1267,27 +1260,26 @@ void AgentEngine::phaseHealthCheck(Job &j)
         o.cancelled = [stop] { return stop->load(); };
         const auto r = base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), o);
         if (r.cancelled) return;   // the engine is going away
-        const QString why = !r.started ? QStringLiteral("could not start")
-                          : r.timedOut ? QStringLiteral("did not finish in %1 s").arg(timeoutMs / 1000)
-                          : r.crashed ? QStringLiteral("crashed")
-                          : QStringLiteral("exit %1").arg(r.exitCode);
+        const std::string why = !r.started ? std::string("could not start")
+                              : r.timedOut ? "did not finish in " + std::to_string(timeoutMs / 1000) + " s"
+                              : r.crashed ? std::string("crashed")
+                              : "exit " + std::to_string(r.exitCode);
         const bool ok = r.ok();
         postToJob(id, [this, ok, why](Job &jj) { onHealthDone(jj, ok, why); });
     });
 }
 
-void AgentEngine::onHealthDone(Job &j, bool ok, const QString &why)
+void AgentEngine::onHealthDone(Job &j, bool ok, const std::string &why)
 {
     if (ok) { finishJob(true, "succeeded", {}); return; }
-    const QString from = q(j.from), product = q(j.spec.product);
-    finishJob(false, "failed", "health check failed (" + why.toStdString() + ")");
+    const std::string from = j.from, product = j.spec.product;
+    finishJob(false, "failed", "health check failed (" + why + ")");
     // Automatic rollback to the previous version, from the package cache when possible.
-    if (!from.isEmpty()) {
-        log("warn", product.toStdString(), "rolling back to " + from.toStdString() + " after a failed health check");
-        std::string err;
-        m_failedTarget.erase(product.toStdString());
-        enqueue({product.toStdString(), from.toStdString(), "rollback", true}, &err);
-    }
+    if (from.empty()) return;
+    log("warn", product, "rolling back to " + from + " after a failed health check");
+    std::string err;
+    m_failedTarget.erase(product);
+    enqueue({product, from, "rollback", true}, &err);
 }
 
 void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::string &stdError)
@@ -1303,7 +1295,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         if (!p.empty() && (!waiting || !(j.target < *waiting))) setPending(j.spec.product, {});
         m_db.clearJournal(j.id);
         base::Fs::removeTree(uds::Journal::backupDirFor(m_config.stateDir, j.id));
-        pruneCache(q(j.spec.product));
+        pruneCache(j.spec.product);
     } else {
         ProductRecord rec = productRecord(j.spec.product);
         rec.state = "idle";
@@ -1393,7 +1385,7 @@ void AgentEngine::maybeQueueState()
         QJsonObject o{{"product", name}, {"installed", q(rec ? rec->installedVersion : std::string())},
                       {"channel", q(rec && !rec->channel.empty() ? rec->channel : pc.channel)}, {"install_mode", q(installModeFor(pc.name))}};
         if (m_db.setting("delivery." + pc.name) == "vendor") o["delivery"] = QStringLiteral("vendor");   // installed by the vendor's own installer
-        if (const PendingRelease p = pending(name); !p.empty()) {
+        if (const PendingRelease p = pending(pc.name); !p.empty()) {
             o["ready"] = q(p.version());
             o["ready_reason"] = p.member("reason").isString() ? q(p.reason()) : QStringLiteral("approval");
             if (p.has("installAt")) o["install_at"] = QtJson::toQt(p.member("installAt"));
@@ -1493,22 +1485,22 @@ void AgentEngine::setPending(const std::string &product, const PendingRelease &p
 
 // The package is downloaded and verified: keep it, remember the release (with its notes) and wait (for the user, a
 // maintenance window, a scheduled time, or the rollout reaching this machine).
-void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<base::TimePoint> &until)
+void AgentEngine::holdReady(Job &j, const std::string &reason, const std::optional<base::TimePoint> &until)
 {
     const PendingRelease old = pending(j.spec.product);
-    const auto merge = HoldRule::merge(old.version(), old.reason(), j.spec.version, reason.toStdString());
-    const bool ahead = HoldRule::fetchedAhead(reason.toStdString());
-    const bool approval = reason == u"approval";
-    const QString state = approval ? QStringLiteral("awaiting-approval") : QStringLiteral("ready");
+    const auto merge = HoldRule::merge(old.version(), old.reason(), j.spec.version, reason);
+    const bool ahead = HoldRule::fetchedAhead(reason);
+    const bool approval = reason == "approval";
+    const std::string state = approval ? "awaiting-approval" : "ready";
     const PendingRelease p = holdRecord(j, reason, until, old, merge);
     if (!merge.keepOld) setPending(j.spec.product, p);
-    m_db.updateJob(j.id, state.toStdString(), approval ? "approval" : "ready", 0.6, {});
+    m_db.updateJob(j.id, state, approval ? "approval" : "ready", 0.6, {});
     if (!merge.keepOld) {
         ProductRecord rec = productRecord(j.spec.product);
-        if (!ahead) rec.state = state.toStdString();   // a package fetched ahead of time is not an update for this machine yet
+        if (!ahead) rec.state = state;   // a package fetched ahead of time is not an update for this machine yet
         m_db.upsertProduct(rec);
     }
-    log("info", j.spec.product, holdMessage(j.spec.version, reason.toStdString(), until));
+    log("info", j.spec.product, holdMessage(j.spec.version, reason, until));
     base::Json ev = p.json();
     ev.set("product", j.spec.product);
     if (approval) {
@@ -1518,7 +1510,7 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
     } else if (!ahead) {
         emitEvent("updateReady", ev);
     }
-    emitEvent("jobFinished", jobFinishedEvent(j, true, state.toStdString(), {}, j.clock.elapsedMs() / 1000.0));
+    emitEvent("jobFinished", jobFinishedEvent(j, true, state, {}, j.clock.elapsedMs() / 1000.0));
     m_job.reset();
     armDueTimer();
     maybeQueueState();
@@ -1528,22 +1520,22 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
 }
 
 // The record kept for a held release (the "pending.<product>" setting): what it is, since when and why it waits.
-PendingRelease AgentEngine::holdRecord(const Job &j, const QString &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const
+PendingRelease AgentEngine::holdRecord(const Job &j, const std::string &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const
 {
     PendingRelease p;
     if (merge.keepSince && old.has("since")) p.set("since", old.member("since"));
     else p.setTime("since", m_now());
     p.set("version", j.spec.version).set("from", j.from).set("mode", installModeFor(j.spec.product))
-        .set("reason", reason.toStdString()).set("notes", base::Text::leftUtf16(j.manifest.notesMarkdown, 64 * 1024));
+        .set("reason", reason).set("notes", base::Text::leftUtf16(j.manifest.notesMarkdown, 64 * 1024));
     if (j.manifest.released) p.set("released", base::Time::toIso(*j.manifest.released, false));
-    if (reason == u"attended")
+    if (reason == "attended")
         p.set("external", base::Json().set("installer", j.artifact.installer->toJson()).set("sha256", j.artifact.sha256)
                               .set("size", double(j.artifact.size)).set("url", j.artifact.url));
     if (until) p.setTime("installAt", *until);
     if (merge.keepApproval)
         for (const char *k : {"approved", "when"})
             if (old.has(k)) p.set(k, old.member(k));
-    if (j.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason.toStdString())) {
+    if (j.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason)) {
         base::TimePoint base = p.time("since").value_or(m_now());
         if (const auto fl = Lookup::value(m_targetInfo, j.spec.product).floor; fl && *fl > base) base = *fl;
         p.setTime("forceAt", base + std::chrono::hours(j.spec.forceAfterHours));
@@ -1621,7 +1613,7 @@ bool AgentEngine::approve(const std::string &product, const std::string &version
 bool AgentEngine::approveNow(const std::string &product, const std::string &v, PendingRelease p, std::string *err)
 {
     const base::TimePoint now = m_now();
-    if (const base::TimePoint fl = publisherNext(q(product), now); fl > now)
+    if (const base::TimePoint fl = publisherNext(product, now); fl > now)
         log("info", product, ("installing " + v + " now although the publisher scheduled it for " + StoredValues::localMinuteText(fl) + " (a manual install)"));
     if (!install(product, v, err)) return false;   // a manual job: runs at once, outside any maintenance window
     p.set("approved", true).set("when", "now");
@@ -1651,7 +1643,7 @@ bool AgentEngine::approveAt(const std::string &product, const std::string &v, Pe
     if (at > StoredValues::addLocalYears(now, 1)) { if (err) *err = "that is more than a year away"; return false; }
     p.set("approved", true).setTime("when", at);
     setPending(product, p);
-    const base::TimePoint floor = publisherNext(q(product), now);
+    const base::TimePoint floor = publisherNext(product, now);
     log("info", product, (v + " approved: installing at " + StoredValues::localMinuteText(at)
         + (floor > at ? " (not before " + StoredValues::localMinuteText(floor) + ", the publisher's date)" : std::string())));
     reevaluate();
@@ -1673,17 +1665,17 @@ bool AgentEngine::skip(const std::string &product, const std::string &version, s
         m_db.upsertProduct(rec);
     }
     log("info", product, ("version " + v + " skipped; a newer version will be offered again"));
-    pruneCache(q(product));
+    pruneCache(product);
     emitEvent("stateChanged", status());
     return true;
 }
 
-void AgentEngine::pruneCache(const QString &product)
+void AgentEngine::pruneCache(const std::string &product)
 {
-    const auto rec = m_db.product(product.toStdString());
+    const auto rec = m_db.product(product);
     std::vector<std::string> keep{pending(product).version()};
     if (rec) keep.insert(keep.end(), {rec->installedVersion, rec->previousVersion});
-    packageCache().prune(product.toStdString(), keep, m_config.keepPackages);
+    packageCache().prune(product, keep, m_config.keepPackages);
 }
 
 // ---------------------------------------------------------------- introspection
