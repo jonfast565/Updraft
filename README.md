@@ -480,7 +480,7 @@ Two flags, both off by default:
   retention limit yet: old reports are never deleted.
 - **Freeing the seat on uninstall** was tested against `updraft-activation-server` on 127.0.0.1.
 - The self-update helper was tested with fake restart/stop commands (`cmake -E true`) and a fake "new agent" in the test process; the default `launchctl`/`systemctl`/`sc` commands and the `KillMode`/`AbandonProcessGroup` behaviour have not been run against a real service manager. If the helper dies **and** the new agent cannot start at all, nothing resumes the swap until `updraft-swap --dir <state_dir>/swap` is run by hand.
-- `updraft-setup-static` links the Updraft libraries statically but still loads QtCore, libzstd and libsodium dynamically unless the Qt kit is static, so it is not yet a lone-file installer. The GUI wizard stub is not static at all. There is no install RPATH yet.
+- `updraft-setup-static` links the Updraft libraries statically and no Qt, but still loads libzstd, libsodium, utf8proc, pcre2 and libcurl dynamically (Homebrew or vcpkg), so it is not yet a lone-file installer. The GUI wizard stub is not static at all. There is no install RPATH yet.
 - Delta packages are limited to 1 GiB.
 - Backups are fsync'd, but directory durability on Windows is best-effort and untested.
 - The GUI was exercised by tests and photographed in real macOS windows ([docs/screenshots](docs/screenshots)). The tray icon's

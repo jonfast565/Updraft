@@ -114,6 +114,12 @@ private slots:
     {
         QCOMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());
         QCOMPARE(QString::fromStdString(Process::executablePath()), QCoreApplication::applicationFilePath());
+#ifndef _WIN32   // Windows reads its own UTF-16 command line instead
+        char a0[] = "prog", a1[] = "--dir", a2[] = "/opt/My App";
+        char *argv[] = {a0, a1, a2, nullptr};
+        QCOMPARE(Process::arguments(3, argv), (std::vector<std::string>{"--dir", "/opt/My App"}));
+        QVERIFY(Process::arguments(0, argv).empty());
+#endif
 #ifndef _WIN32
         // forwarded output reaches the parent's stdout, so nothing is collected
         Process::Options o;

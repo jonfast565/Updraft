@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
+#  include <shellapi.h>
 #else
 #  include <cerrno>
 #  include <csignal>
@@ -427,6 +429,21 @@ std::string Process::windowsCommandLine(const std::vector<std::string> &args)
         line += q + "\"";
     }
     return line;
+}
+
+std::vector<std::string> Process::arguments(int argc, char **argv)
+{
+#if defined(_WIN32)
+    (void)argc; (void)argv;
+    int n = 0;
+    LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &n);
+    std::vector<std::string> out;
+    for (int i = 1; w && i < n; ++i) out.push_back(Fs::utf8(std::filesystem::path(w[i])));
+    if (w) LocalFree(w);
+    return out;
+#else
+    return std::vector<std::string>(argv + std::min(argc, 1), argv + argc);
+#endif
 }
 
 std::string Process::executablePath()

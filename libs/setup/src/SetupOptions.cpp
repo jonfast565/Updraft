@@ -5,7 +5,6 @@
 
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 
 namespace updraft::setup {
 
@@ -54,12 +53,9 @@ bool SetupOptions::resolveTrustAnchor(const std::string &builtIn, const std::str
     std::string g = Text::trimmedUnicode(given);
     std::error_code ec;
     if (!g.empty() && std::filesystem::is_regular_file(base::Fs::path(given), ec)) {
-        std::ifstream f(base::Fs::path(given), std::ios::binary);
-        if (!f) { *err = "cannot read the key file " + given; return false; }
-        std::string head(4096, '\0');
-        f.read(head.data(), std::streamsize(head.size()));
-        head.resize(std::size_t(f.gcount()));
-        g = Text::trimmed(head);
+        const auto head = base::Fs::readPrefix(given, 4096);
+        if (!head) { *err = "cannot read the key file " + given; return false; }
+        g = Text::trimmed(*head);
     }
     const std::string b = Text::trimmedUnicode(builtIn);
     if (!b.empty()) {

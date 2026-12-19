@@ -9,7 +9,7 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/uds/SystemRules.h"
 
-#include <cstdio>
+#include <charconv>
 
 namespace updraft::setup {
 
@@ -55,12 +55,12 @@ ActivationOutcome outcome(ActivationOutcome::Status st, const std::string &messa
     return o;
 }
 
-// A JSON number as the value text the script gets (shortest of %g's six significant digits).
+// A JSON number as the value text the script gets: six significant digits (Qt's number format), whatever the C locale.
 std::string numberText(double d)
 {
     char buf[64];
-    std::snprintf(buf, sizeof buf, "%.6g", d);
-    return buf;
+    const auto r = std::to_chars(buf, buf + sizeof buf, d, std::chars_format::general, 6);
+    return std::string(buf, r.ptr);
 }
 
 } // namespace

@@ -48,6 +48,9 @@ public:
     static std::string findExecutable(const std::string &name);
     // The running program and its folder, symlinks resolved; "" when the OS does not say.
     static std::string executablePath();
+    // This program's arguments after argv[0], as UTF-8. Windows: from the UTF-16 command line (argv is in the ANSI
+    // code page there); elsewhere argv as given.
+    static std::vector<std::string> arguments(int argc, char **argv);
     static std::string executableDir();
     // One Windows command line from argv, quoted the way CommandLineToArgvW / the MSVC runtime split it back.
     static std::string windowsCommandLine(const std::vector<std::string> &args);

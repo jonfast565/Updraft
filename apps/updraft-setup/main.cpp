@@ -2,6 +2,7 @@
 // With a package appended to this executable (updraftctl sfx) it is a single-file installer.
 #include "updraft/setup/Elevation.h"
 #include "updraft/setup/SetupSession.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Progress.h"
 #include <functional>
 #include <iostream>
@@ -47,7 +48,7 @@ struct PrintHost : uds::Host {
 
 int main(int argc, char **argv)
 {
-    const std::vector<std::string> args(argv + 1, argv + argc);
+    const std::vector<std::string> args = base::Process::arguments(argc, argv);
     SetupOptions opt = SetupOptions::parse(args);
     std::ostream &err = std::cerr;
     if (!opt.error.empty()) { err << "updraft-setup: " << opt.error << "\n" << SetupOptions::usage(); return Usage; }

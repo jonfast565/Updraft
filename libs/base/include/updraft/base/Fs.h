@@ -15,6 +15,8 @@ public:
     static bool existsAny(const std::string &path);
     // Whole file, at most `maxBytes`.
     static std::optional<std::string> readFile(const std::string &path, std::size_t maxBytes, std::string *err = nullptr);
+    // At most the first `n` bytes of a file, however large it is.
+    static std::optional<std::string> readPrefix(const std::string &path, std::size_t n);
     // Writes a sibling temp file, fsyncs it and renames it over `path`, so readers see the old or the new content.
     // The new file keeps the old one's permissions (0600 when there was none).
     static bool writeFileAtomic(const std::string &path, std::string_view data, std::string *err = nullptr);

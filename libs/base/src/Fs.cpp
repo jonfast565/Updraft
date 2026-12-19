@@ -91,6 +91,17 @@ std::optional<std::string> Fs::readFile(const std::string &path, std::size_t max
     return data;
 }
 
+std::optional<std::string> Fs::readPrefix(const std::string &path, std::size_t n)
+{
+    std::ifstream in(utf8Path(path), std::ios::binary);
+    if (!in) return std::nullopt;
+    std::string s(n, '\0');
+    in.read(s.data(), static_cast<std::streamsize>(n));
+    if (in.bad()) return std::nullopt;
+    s.resize(static_cast<std::size_t>(in.gcount()));
+    return s;
+}
+
 bool Fs::writeFileAtomic(const std::string &path, std::string_view data, std::string *err)
 {
     return writeFileAtomic(path, data, Access::KeepOrPrivate, err);

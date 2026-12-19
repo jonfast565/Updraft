@@ -15,4 +15,4 @@ updraft_add_library(base STATIC_TWIN
           src/CommandLine.cpp include/updraft/base/CommandLine.h
           src/LegacyDigest.cpp include/updraft/base/LegacyDigest.h
           src/Process.cpp include/updraft/base/Process.h
-  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 $<$<PLATFORM_ID:Windows>:advapi32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
+  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 $<$<PLATFORM_ID:Windows>:advapi32> $<$<PLATFORM_ID:Windows>:shell32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")

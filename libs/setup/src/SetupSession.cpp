@@ -97,7 +97,7 @@ namespace {
 constexpr const char *kRecordDir = ".updraft";
 constexpr std::size_t kMaxRecordFile = 256u << 20;
 
-// The installation record's files, written so a reader sees the old or the new content.
+// The installation record's files and the private copy of the package.
 class RecordFile {
 public:
     static std::string join(const std::string &dir, const std::string &name) { return dir.empty() ? name : dir + "/" + name; }
@@ -128,17 +128,6 @@ public:
         return ec ? std::string() : Fs::utf8(p);
     }
 
-    // At most `n` bytes from the start of a file.
-    static std::optional<std::string> head(const std::string &path, std::size_t n)
-    {
-        std::ifstream f(Fs::path(path), std::ios::binary);
-        if (!f) return std::nullopt;
-        std::string s(n, '\0');
-        f.read(s.data(), std::streamsize(n));
-        s.resize(std::size_t(f.gcount()));
-        return s;
-    }
-
     // A file that must not exist yet ("x": O_EXCL, so a link planted under the name is not followed).
     static std::FILE *createNew(const std::string &path)
     {
@@ -149,19 +138,8 @@ public:
 #endif
     }
 
-    static bool writeAtomic(const std::string &path, std::string_view data)
-    {
-        const std::string tmp = path + ".tmp";
-        remove(tmp);
-        std::FILE *f = createNew(tmp);
-        if (!f) return false;
-        const bool written = std::fwrite(data.data(), 1, data.size(), f) == data.size();
-        if (std::fclose(f) != 0 || !written) return false;
-        remove(path);
-        std::error_code ec;
-        fs::rename(Fs::path(tmp), Fs::path(path), ec);
-        return !ec;
-    }
+    // Readers see the old or the new content; a new file is shared like any program's output, as before.
+    static bool writeAtomic(const std::string &path, std::string_view data) { return Fs::writeFileAtomic(path, data, Fs::Access::KeepOrShared); }
 
     // Copies and/or hashes in 1 MiB chunks so a large package shows progress: `report` gets 0..1.
     static bool stream(const std::string &from, const std::string &to, base::Sha256 *hash, const std::function<void(double)> &report)
@@ -292,7 +270,7 @@ bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
     std::string sig;
     if (!m_options.signatureFile.empty() || !m_options.package.empty()) {
         const std::string sigPath = m_options.signatureFile.empty() ? m_options.package + ".sig" : m_options.signatureFile;
-        const auto s = RecordFile::head(sigPath, 64 * 1024 + 1);
+        const auto s = Fs::readPrefix(sigPath, 64 * 1024 + 1);
         if (!s) { *err = "the package is not signed (no " + sigPath + "): refusing it"; return false; }
         sig = *s;
     } else {
@@ -405,7 +383,7 @@ std::string SetupSession::licenseText() const
 {
     for (const PageIR &p : m_program.pages) {
         if (p.type != "license" || p.args.empty()) continue;
-        if (const auto t = RecordFile::head(RecordFile::join(m_payloadDir, p.args.front()), 1 << 20)) return Text::readUtf8(*t);
+        if (const auto t = Fs::readPrefix(RecordFile::join(m_payloadDir, p.args.front()), 1 << 20)) return Text::readUtf8(*t);
     }
     return {};
 }
