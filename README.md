@@ -167,6 +167,7 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key
 # fleet: what the agents report, and a warning before widening a rollout that is failing
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
+# the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 updraftctl fleet status --server https://fleet.example.com --token ADMIN [--product P] [--channel C] [--stale-days 7] [--json]
 updraftctl policy rollout acme-app 50 … --fleet-server https://fleet.example.com --fleet-token ADMIN [--max-failure-rate 0.05]
