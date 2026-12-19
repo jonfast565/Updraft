@@ -58,8 +58,8 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `libs/uds_persist` | adapter that stores the journal in `StateDb` and recovers crashed jobs (`runtime` + `state`) |
 | `libs/package` | `.upkg` = zstd-compressed ustar; deterministic writer, hardened streaming reader |
 | `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
-| `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap) and the blocking client `updraftctl agent` uses (std C++) |
-| `libs/ipc_qt` | the IPC server updraftd runs (broadcast events, peer credentials) and the agent window's client, on `QLocalSocket` |
+| `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) and the blocking client `updraftctl agent` uses (std C++) |
+| `libs/ipc_qt` | the agent window's client on `QLocalSocket` (and a Qt server that only the IPC tests still use) |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
 | `libs/client` / `libs/ui` | reconnecting GUI-free agent client + view-model helpers / Widgets main window and tray controller |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
@@ -68,7 +68,7 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter, the only code that includes OpenSSL |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
-| `apps/updraftd` | the daemon; `install-service` / `uninstall-service` write a launchd plist or systemd unit |
+| `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
@@ -198,6 +198,10 @@ SOCKS proxies); on Windows (untested) the user's Internet settings, or for a ser
 WPAD and PAC; on Linux the `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` variables. localhost and loopback
 addresses never go through a proxy, and a PAC script that cannot be fetched or run within 10 seconds means a direct
 connection.
+
+**TLS.** `updraftd` and `updraftctl` make their requests with libcurl. On macOS it uses Secure Transport, so server
+certificates are checked against the system trust store, including roots added to the keychain or by MDM, as the Qt
+client did; Secure Transport offers TLS 1.2 at most. Elsewhere libcurl's own CA bundle applies.
 
 **Ask before installing.** `"install_mode": "auto" | "ask" | "download-only"` (globally or per product; default `auto`).
 With `ask` the agent downloads and verifies a new release, then holds it: the tray shows "Update ready" and the main
@@ -443,7 +447,7 @@ Two flags, both off by default:
   tray and main window (including the What's new card) and the CLI are English only; the server's own messages are
   whatever the server sends. The wizard has `de/fr/es` catalogs, including its activation and Change/Repair texts and the
   prerequisite headings; the line describing each unmet requirement is built by the runtime and stays English.
-- **No Windows or Linux build has ever been compiled or run.** `RegistryWin.cpp`, `PlatformWin.cpp`, `runas` elevation, `windeployqt` packaging, the SCM service host (`apps/updraftd/ServiceWin.cpp`) and the `UpdraftWindowsInstaller.cmake` target are untested code. pkexec/osascript elevation and live (non-sandbox) service start/stop are untested too.
+- **No Windows or Linux build has ever been compiled or run.** `RegistryWin.cpp`, `PlatformWin.cpp`, `runas` elevation, `windeployqt` packaging, the SCM service host (`apps/updraftd/ServiceWin.cpp`), the `WSAPoll` branch of `io::EventLoop` the agent runs on, and the `UpdraftWindowsInstaller.cmake` target are untested code. pkexec/osascript elevation and live (non-sandbox) service start/stop are untested too.
 - Real GitHub was never contacted; the publisher/agent are tested against an in-process fake (including its write endpoints, which only approximate GitHub's behaviour).
 - Built and tested on macOS only, but only against sandboxes/fakes where they touch the OS: agent self-update (restart + rollback), custom wizard pages, locked-file / delete-on-reboot, firewall / scheduled-task ops, delta updates, `LangString` and wizard translations, `--sign-cmd`. The real `netsh`/`schtasks`/`ufw`/`launchctl` calls, `MoveFileEx`, and Authenticode/`codesign`/notarization with real certificates have never run. The PE-signed trailer lookup was tested with synthetic PE headers, not a real signed `.exe`.
 - The `de/fr/es` translations were machine-written and need a native-speaker review.

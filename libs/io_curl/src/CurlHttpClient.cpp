@@ -284,11 +284,28 @@ void CurlCall::finish(CURLcode code)
 
 std::once_flag g_curlInit;
 
+void initCurl()
+{
+#ifdef __APPLE__
+    // Before curl_global_init, once per process; a libcurl without Secure Transport keeps its default.
+    curl_global_sslset(CURLSSLBACKEND_SECURETRANSPORT, nullptr, nullptr);
+#endif
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+}
+
 } // namespace
+
+std::string CurlHttpClient::tlsBackend()
+{
+    std::call_once(g_curlInit, &initCurl);
+    const char *v = curl_version_info(CURLVERSION_NOW)->ssl_version;
+    const std::string s = v ? v : "";
+    return s.substr(0, s.find_first_of(" /"));
+}
 
 CurlHttpClient::Engine::Engine(Reactor &l) : loop(l)
 {
-    std::call_once(g_curlInit, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+    std::call_once(g_curlInit, &initCurl);
     m_multi = curl_multi_init();
     curl_multi_setopt(m_multi, CURLMOPT_SOCKETFUNCTION, &Engine::onSocket);
     curl_multi_setopt(m_multi, CURLMOPT_SOCKETDATA, this);

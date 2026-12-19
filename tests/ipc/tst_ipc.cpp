@@ -1,4 +1,4 @@
-// libs/ipc: the protocol, and the std blocking client against the Qt server (what updraftctl does against updraftd).
+// libs/ipc: the protocol, and the std blocking client against the Qt server that the agent window's tests still use.
 #include "updraft/ipc/Client.h"
 #include "updraft/ipc_qt/QtIpc.h"
 

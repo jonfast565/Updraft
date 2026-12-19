@@ -177,6 +177,17 @@ private slots:
     }
 
     // curl: each request asks the resolver (io::SystemProxy in updraftd); Direct also overrides *_proxy variables.
+    void checksTlsAgainstTheSystemStore()
+    {
+        if (!backend()->curl()) QSKIP("curl only");
+#ifndef __APPLE__
+        QSKIP("macOS: the system TLS library");
+#else
+        // the macOS presets link the SDK's libcurl, which has Secure Transport next to LibreSSL
+        QCOMPARE(io::CurlHttpClient::tlsBackend(), std::string("SecureTransport"));
+#endif
+    }
+
     void followsTheProxyResolver()
     {
         auto b = backend();

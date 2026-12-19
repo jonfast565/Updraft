@@ -29,6 +29,10 @@ public:
     // io::SystemProxy::forUrl. Direct overrides the environment variables as well.
     using ProxyResolver = std::function<ProxyChoice(const std::string &url)>;
     void setProxyResolver(ProxyResolver resolver);
+    // The TLS library curl uses, as curl names it (e.g. "SecureTransport"). On macOS it is the system one when the
+    // linked libcurl has it, so certificates are checked against the system trust store (keychain and MDM roots),
+    // as the Qt backend did, rather than a CA bundle file.
+    static std::string tlsBackend();
 
     class Engine;   // the curl multi handle and its sockets and timer on the loop (src/CurlHttpClient.cpp)
 

@@ -1,8 +1,12 @@
 #pragma once
-#include <QString>
+#include <functional>
+#include <string>
 
 // Windows Service Control Manager integration for updraftd (compiled only with -DUPDRAFT_WINDOWS_SUPPORT=ON on Windows).
-// The Qt event loop stays on the main thread; the SCM dispatcher runs on a helper thread because StartServiceCtrlDispatcher
-// blocks until the service stops. STOP / SHUTDOWN controls quit the event loop.
-bool beginWindowsService(QString *err);        // false (with *err) when the process was not started by the SCM
-void endWindowsService(int exitCode);          // call after the event loop returned
+// The event loop stays on the main thread; the SCM dispatcher runs on a helper thread because StartServiceCtrlDispatcher
+// blocks until the service stops. STOP / SHUTDOWN controls call `stop`, which must be safe from any thread.
+class ServiceWin {
+public:
+    static bool begin(std::function<void()> stop, std::string *err);   // false (with *err) when the SCM did not start us
+    static void end(int exitCode);                                     // call after the event loop returned
+};

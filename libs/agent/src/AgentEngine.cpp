@@ -7,7 +7,7 @@
 #include "updraft/agent/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
 #include "updraft/base/Time.h"
-#include "updraft/core/Result.h"
+#include "updraft/base/Result.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"
@@ -21,9 +21,7 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/base/Url.h"
 
-#include "updraft/core/Crypto.h"
-#include "updraft/core/Platform.h"
-#include "updraft/core/Progress.h"
+#include "updraft/base/Progress.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/agent/ExternalInstaller.h"
@@ -126,8 +124,8 @@ struct AgentEngine::Job {
     std::string deltaPath;        // set while a delta (not the full package) is being downloaded
     std::string phase = "resolve";
     // one clock per job: every client shows the same elapsed time and time left
-    ProgressClock clock;
-    ProgressThrottle throttle{200};   // each progress update is a database write and an IPC broadcast
+    base::ProgressClock clock;
+    base::ProgressThrottle throttle{200};   // each progress update is a database write and an IPC broadcast
     std::string lastPhase, lastStage;
     uds::OpProgress ops;
     std::atomic<bool> cancel{false};
@@ -199,7 +197,6 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
         phasePreflight(*m_job);
     };
     events.failed = [this](int id, const base::Error &error) {
-        const Error e(error);
         if (!m_job || m_job->downloadId != id || m_job->phase != "download") return;
         if (!m_job->deltaPath.empty()) {   // a delta is only an optimisation: any problem falls back to the full package
             Job &j = *m_job;
@@ -209,7 +206,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
             downloadFull(j);
             return;
         }
-        failJob("download", e.message.toStdString());
+        failJob("download", error.message);
     };
     m_downloads.setEvents(std::move(events));
 }

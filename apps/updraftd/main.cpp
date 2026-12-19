@@ -1,29 +1,28 @@
-// updraftd — the Updraft update agent (headless; no GUI dependencies).
+// updraftd — the Updraft update agent (headless; standard C++, no Qt).
 //   updraftd --config FILE [--foreground | --daemonize [--pidfile F]]
 //   updraftd install-service|uninstall-service --config FILE [--user|--system]
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/agent/StatePrep.h"
-#include "updraft/core/Paths.h"
-#include "updraft/core/TrustedPath.h"
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Platform.h"
+#include "updraft/base/Process.h"
+#include "updraft/base/TrustedPath.h"
+#include "updraft/io/EventLoop.h"
 #include "updraft/io/Metered.h"
-#include "updraft/io/QtNetwork.h"
-#include "updraft/io/QtReactor.h"
+#include "updraft/io/SystemProxy.h"
+#include "updraft/io_curl/CurlHttpClient.h"
 
-#include <QCommandLineParser>
-#include <QCoreApplication>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QProcess>
-#include <QSocketNotifier>
-#include <QTimer>
-#include <QTextStream>
+#include <chrono>
 #include <csignal>
-#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(Q_OS_WIN)
+#include <iostream>
+#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32)
 #include "ServiceWin.h"
+#define UPDRAFTD_SCM 1
 #endif
-#ifndef Q_OS_WIN
+#ifndef _WIN32
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -32,13 +31,153 @@ using namespace updraft;
 using namespace updraft::agent;
 
 namespace {
-QTextStream &err() { static QTextStream s(stderr); return s; }
 
-#ifndef Q_OS_WIN
-int g_sigPipe[2];
-void onSignal(int) { const char c = 1; (void)!::write(g_sigPipe[1], &c, 1); }
+// The agent's process: its command line, the service files it writes, and the run loop it serves IPC and updates on.
+class Daemon {
+public:
+    static int main(int argc, char **argv);
 
-bool daemonize(const QString &pidfile)
+private:
+    static constexpr int kRestartCode = 75;   // self-update: the service manager starts the new binary
+    static constexpr std::size_t kMaxConfigBytes = 1 << 20;
+
+    static base::CommandLine commandLine();
+    static int command(const base::CommandLine &c, const std::string &name);
+    static int prepareState(const base::CommandLine &c);
+    static int runService(const std::string &configPath, bool underScm);
+    static int runLoop(io::EventLoop &loop, const int &code, bool underScm);
+    static int installService(const std::string &configPath, Scope scope, bool remove);
+    static std::string serviceText(const ServiceSpec &s);
+    static void watchSignals(io::EventLoop &loop);
+#ifndef _WIN32
+    static bool daemonize(const std::string &pidfile);
+    static inline int s_sigPipe[2] = {-1, -1};
+    static void onSignal(int) { const char c = 1; (void)!::write(s_sigPipe[1], &c, 1); }
+#endif
+};
+
+base::CommandLine Daemon::commandLine()
+{
+    base::CommandLine c("updraftd", "Updraft update agent");
+    c.positionals(0, 1, "[install-service | uninstall-service | prepare-state]");
+    c.add({"config", "file", "Agent configuration (JSON)"})
+        .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
+        .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
+        .add({"pidfile", "file", "Write the daemon's pid here (with --daemonize)"})
+        .add({"user", "", "Per-user scope"})
+        .add({"system", "", "Machine-wide scope (default)"})
+        .add({"service", "", "Run under the Windows Service Control Manager"})
+        .add({"state-dir", "dir", "prepare-state: the directory holding the agent's config and state"})
+        .add({"sample", "file", "prepare-state: config to start from when there is none"});
+    return c;
+}
+
+int Daemon::main(int argc, char **argv)
+{
+    base::CommandLine c = commandLine();
+    std::string why;
+    if (!c.parse(argc, argv, &why)) { std::cerr << "error: " << why << " (see --help)\n"; return 3; }
+    if (c.helpRequested()) { std::cout << c.helpText(); return 0; }
+    if (!c.isSet("config")) { std::cerr << "error: --config is required\n"; return 3; }
+    if (!c.positional().empty()) return command(c, c.positional().front());
+#ifndef UPDRAFTD_SCM
+    if (c.isSet("service")) { std::cerr << "error: --service needs a Windows build with UPDRAFT_WINDOWS_SUPPORT=ON\n"; return 3; }
+#endif
+#ifndef _WIN32
+    if (c.isSet("daemonize") && !daemonize(c.value("pidfile"))) { std::cerr << "error: cannot daemonize\n"; return 1; }
+#endif
+    return runService(c.value("config"), c.isSet("service"));
+}
+
+int Daemon::command(const base::CommandLine &c, const std::string &name)
+{
+    const Scope scope = c.isSet("user") ? Scope::User : Scope::System;
+    if (name == "install-service") return installService(c.value("config"), scope, false);
+    if (name == "uninstall-service") return installService(c.value("config"), scope, true);
+    if (name == "prepare-state") return prepareState(c);
+    std::cerr << "error: unknown command '" << name << "'\n";
+    return 3;
+}
+
+// Installers run this (elevated) before the first start; see updraft/agent/StatePrep.h.
+int Daemon::prepareState(const base::CommandLine &c)
+{
+    if (!c.isSet("state-dir")) { std::cerr << "error: prepare-state needs --state-dir\n"; return 3; }
+    std::vector<std::string> done;
+    std::string why;
+    const bool ok = StatePrep::prepare(c.value("state-dir"), c.value("config"), c.value("sample"), &done, &why);
+    for (const std::string &d : done) std::cerr << "updraftd: " << d << "\n";
+    if (!ok) { std::cerr << "error: " << why << "\n"; return 1; }
+    return 0;
+}
+
+int Daemon::runService(const std::string &configPath, bool underScm)
+{
+#ifndef _WIN32
+    // Explicit, whoever started us: installed software must be readable by its users (scripts create directories with
+    // the process umask), while the agent's own state is protected by its 0700 state directory, not by the umask.
+    umask(022);
+    std::signal(SIGPIPE, SIG_IGN);   // a closed peer is an error return, never the end of the agent
+#endif
+    // The config names commands this process runs (health checks, the self-update restart) and the publisher key it
+    // trusts: refuse one that another user could have written.
+    std::string why;
+    if (!base::TrustedPath::isTrusted(configPath, &why)) { std::cerr << "error: unsafe config file: " << why << "\n"; return 1; }
+    const auto text = base::Fs::readFile(configPath, kMaxConfigBytes, &why);
+    if (!text) { std::cerr << "error: cannot read " << configPath << ": " << why << "\n"; return 1; }
+    auto cfg = AgentConfig::fromJson(*text, &why);
+    if (!cfg) { std::cerr << "error: " << configPath << ": " << why << "\n"; return 1; }
+
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
+    else http.setProxyResolver(&io::SystemProxy::forUrl);
+    AgentService svc(*cfg, {loop, http, &io::Metered::now});
+    if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
+    std::cerr << "updraftd: listening on " << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
+
+    int code = 0;
+    svc.engine().addEventListener([&loop, &code](const std::string &name, const base::Json &) {
+        if (name != "restartPending") return;
+        loop.after(std::chrono::seconds(1), [&loop, &code] { code = kRestartCode; loop.stop(); });
+    });
+    watchSignals(loop);
+    return runLoop(loop, code, underScm);
+}
+
+int Daemon::runLoop(io::EventLoop &loop, const int &code, bool underScm)
+{
+#ifdef UPDRAFTD_SCM
+    if (underScm) {
+        std::string why;
+        if (!ServiceWin::begin([&loop] { loop.stop(); }, &why)) { std::cerr << "error: " << why << "\n"; return 1; }
+        loop.run();
+        ServiceWin::end(code);
+        return code;
+    }
+#else
+    (void)underScm;
+#endif
+    loop.run();
+    return code;
+}
+
+// SIGINT / SIGTERM end the loop: the handler only writes a byte (async-signal-safe), the loop reads it.
+void Daemon::watchSignals(io::EventLoop &loop)
+{
+#ifndef _WIN32
+    if (s_sigPipe[0] < 0 && ::pipe(s_sigPipe) != 0) return;
+    for (int fd : s_sigPipe) ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+    loop.watch(s_sigPipe[0], io::Reactor::Read, [&loop](int) { loop.stop(); });
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
+#else
+    (void)loop;
+#endif
+}
+
+#ifndef _WIN32
+bool Daemon::daemonize(const std::string &pidfile)
 {
     if (fork() > 0) _exit(0);
     if (setsid() < 0) return false;
@@ -46,136 +185,57 @@ bool daemonize(const QString &pidfile)
     umask(022);   // see runService
     if (chdir("/") != 0) return false;
     // stdio to /dev/null: the daemon logs to the state database
-    freopen("/dev/null", "r", stdin);
-    freopen("/dev/null", "w", stdout);
-    freopen("/dev/null", "w", stderr);
-    if (!pidfile.isEmpty()) {
-        QFile f(pidfile);
-        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(QByteArray::number(qint64(getpid())) + "\n");
-    }
+    (void)!freopen("/dev/null", "r", stdin);
+    (void)!freopen("/dev/null", "w", stdout);
+    (void)!freopen("/dev/null", "w", stderr);
+    if (!pidfile.empty())
+        base::Fs::writeFileAtomic(pidfile, std::to_string(base::Process::currentPid()) + "\n", base::Fs::Access::KeepOrShared);
     return true;
 }
 #endif
 
-int runService(const QString &configPath)
+std::string Daemon::serviceText(const ServiceSpec &s)
 {
-#ifndef Q_OS_WIN
-    // Explicit, whoever started us: installed software must be readable by its users (scripts create directories with
-    // the process umask), while the agent's own state is protected by its 0700 state directory, not by the umask.
-    umask(022);
+#ifdef __APPLE__
+    return ServiceUnit::launchdPlist(s);
+#else
+    return ServiceUnit::systemdUnit(s);
 #endif
-    // The config names commands this process runs (health checks, the self-update restart) and the publisher key it
-    // trusts: refuse one that another user could have written.
-    if (QString why; !updraft::isTrustedPath(configPath, &why)) { err() << "error: unsafe config file: " << why << "\n"; return 1; }
-    QFile f(configPath);
-    if (!f.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << configPath << "\n"; return 1; }
-    std::string perr;
-    auto cfg = AgentConfig::fromJson(f.readAll().toStdString(), &perr);
-    if (!cfg) { err() << "error: " << configPath << ": " << QString::fromStdString(perr) << "\n"; return 1; }
-    std::string why;
-    updraft::io::QtReactor reactor;
-    updraft::io::QtNetwork network;
-    if (const auto px = AgentService::proxyFor(*cfg)) network.setProxy(*px);
-    AgentService svc(*cfg, {reactor, network.http(), &updraft::io::Metered::now});
-    if (!svc.start(&why)) { err() << "error: " << QString::fromStdString(why) << "\n"; return 1; }
-    err() << "updraftd: listening on " << QString::fromStdString(cfg->ipcName) << ", " << cfg->products.size() << " product(s)\n";
-    // Self-update: leave with a failure code so launchd (KeepAlive) / systemd (Restart=on-failure) / the SCM start the new binary.
-    svc.engine().addEventListener([](const std::string &name, const updraft::base::Json &) {
-        if (name == "restartPending") QTimer::singleShot(1000, [] { QCoreApplication::exit(75); });
-    });
-    return QCoreApplication::exec();
 }
 
-int installService(const QString &configPath, Scope scope, bool remove)
+int Daemon::installService(const std::string &configPath, Scope scope, bool remove)
 {
-    const QString home = QDir::homePath();
-    const QString path = QString::fromStdString(ServiceUnit::serviceFilePath(scope, home.toStdString()));
+    const std::string home = base::Platform::homeDir();
+    const std::string path = ServiceUnit::serviceFilePath(scope, home);
     if (remove) {
-        if (QFile::exists(path) && !QFile::remove(path)) { err() << "error: cannot remove " << path << "\n"; return 1; }
-        err() << "removed " << path << "\n";
+        if (!base::Fs::remove(path)) { std::cerr << "error: cannot remove " << path << "\n"; return 1; }
+        std::cerr << "removed " << path << "\n";
         return 0;
     }
     ServiceSpec s;
-    s.exePath = QCoreApplication::applicationFilePath().toStdString();
-    s.configPath = QFileInfo(configPath).absoluteFilePath().toStdString();
+    s.exePath = base::Process::executablePath();
+    s.configPath = base::Fs::absolutePath(configPath);
     s.scope = scope;
-#ifdef Q_OS_MACOS
-    s.logPath = scope == Scope::System ? std::string("/var/log/updraftd.log") : home.toStdString() + "/Library/Logs/updraftd.log";
-    const QString text = QString::fromStdString(ServiceUnit::launchdPlist(s));
-#else
-    const QString text = QString::fromStdString(ServiceUnit::systemdUnit(s));
+#ifdef __APPLE__
+    s.logPath = scope == Scope::System ? std::string("/var/log/updraftd.log") : home + "/Library/Logs/updraftd.log";
 #endif
-    if (text.isEmpty()) { err() << "error: the service file cannot hold these paths (control characters or invalid UTF-8)\n"; return 1; }
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) { err() << "error: cannot write " << path << " (" << f.errorString() << ")" << (scope == Scope::System ? " — system services need root\n" : "\n"); return 1; }
-    f.write(text.toUtf8());
-    err() << "wrote " << path << "\n";
-#ifdef Q_OS_MACOS
-    err() << "enable with: launchctl bootstrap " << (scope == Scope::System ? "system" : "gui/$(id -u)") << " " << path << "\n";
+    const std::string text = serviceText(s);
+    if (text.empty()) { std::cerr << "error: the service file cannot hold these paths (control characters or invalid UTF-8)\n"; return 1; }
+    std::string why;
+    const std::string dir = base::Fs::utf8(base::Fs::path(path).parent_path());
+    if (!base::Fs::makeDirs(dir, &why) || !base::Fs::writeFileAtomic(path, text, base::Fs::Access::KeepOrShared, &why)) {
+        std::cerr << "error: cannot write " << path << " (" << why << ")" << (scope == Scope::System ? " — system services need root\n" : "\n");
+        return 1;
+    }
+    std::cerr << "wrote " << path << "\n";
+#ifdef __APPLE__
+    std::cerr << "enable with: launchctl bootstrap " << (scope == Scope::System ? "system" : "gui/$(id -u)") << " " << path << "\n";
 #else
-    err() << "enable with: systemctl " << (scope == Scope::User ? "--user " : "") << "enable --now updraftd.service\n";
+    std::cerr << "enable with: systemctl " << (scope == Scope::User ? "--user " : "") << "enable --now updraftd.service\n";
 #endif
     return 0;
 }
+
 } // namespace
 
-int main(int argc, char **argv)
-{
-    QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName("updraftd");
-    QCommandLineParser p;
-    p.setApplicationDescription("Updraft update agent");
-    p.addHelpOption();
-    p.addPositionalArgument("command", "install-service | uninstall-service | prepare-state (omit to run the agent)", "[command]");
-    p.addOptions({{"config", "Agent configuration (JSON)", "file"},
-                  {"foreground", "Run in the foreground (default; for launchd/systemd/dev)"},
-                  {"daemonize", "Detach from the terminal (POSIX; for systems without a service manager)"},
-                  {"pidfile", "Write the daemon's pid here (with --daemonize)", "file"},
-                  {"user", "Per-user scope"},
-                  {"system", "Machine-wide scope (default)"},
-                  {"service", "Run under the Windows Service Control Manager"},
-                  {"state-dir", "prepare-state: the directory holding the agent's config and state", "dir"},
-                  {"sample", "prepare-state: config to start from when there is none", "file"}});
-    p.process(app);
-    if (!p.isSet("config")) { err() << "error: --config is required\n"; return 3; }
-    const Scope scope = p.isSet("user") ? Scope::User : Scope::System;
-    const QStringList pos = p.positionalArguments();
-    if (!pos.isEmpty()) {
-        if (pos[0] == "install-service") return installService(p.value("config"), scope, false);
-        if (pos[0] == "uninstall-service") return installService(p.value("config"), scope, true);
-        if (pos[0] == "prepare-state") {
-            // installers run this (elevated) before the first start; see updraft/agent/StatePrep.h
-            if (!p.isSet("state-dir")) { err() << "error: prepare-state needs --state-dir\n"; return 3; }
-            std::vector<std::string> done;
-            std::string why;
-            const bool ok = StatePrep::prepare(p.value("state-dir").toStdString(), p.value("config").toStdString(), p.value("sample").toStdString(), &done, &why);
-            for (const std::string &d : done) err() << "updraftd: " << QString::fromStdString(d) << "\n";
-            if (!ok) { err() << "error: " << QString::fromStdString(why) << "\n"; return 1; }
-            return 0;
-        }
-        err() << "error: unknown command '" << pos[0] << "'\n";
-        return 3;
-    }
-#ifndef Q_OS_WIN
-    if (p.isSet("daemonize") && !daemonize(p.value("pidfile"))) { err() << "error: cannot daemonize\n"; return 1; }
-    if (::pipe(g_sigPipe) == 0) {   // async-signal-safe shutdown: the handler only writes a byte
-        auto *n = new QSocketNotifier(g_sigPipe[0], QSocketNotifier::Read, &app);
-        QObject::connect(n, &QSocketNotifier::activated, &app, [] { QCoreApplication::quit(); });
-        std::signal(SIGINT, onSignal);
-        std::signal(SIGTERM, onSignal);
-    }
-#endif
-#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(Q_OS_WIN)
-    if (p.isSet("service")) {
-        QString why;
-        if (!beginWindowsService(&why)) { err() << "error: " << why << "\n"; return 1; }
-        const int code = runService(p.value("config"));
-        endWindowsService(code);
-        return code;
-    }
-#else
-    if (p.isSet("service")) { err() << "error: --service needs a Windows build with UPDRAFT_WINDOWS_SUPPORT=ON\n"; return 3; }
-#endif
-    return runService(p.value("config"));
-}
+int main(int argc, char **argv) { return Daemon::main(argc, argv); }
