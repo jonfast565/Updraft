@@ -81,7 +81,7 @@ SectionEnd
         if (!r.ok()) { if (why) *why = (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         const QString out = root + "/acme-" + version + (platform.isEmpty() ? QString() : "-" + platform) + ".upkg";
         pkg::PackageInfo info{1, "acme-app", version.toStdString(), QString(plat).toStdString()};
-        const auto b = pkg::Package::build((out).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, (payload).toStdString());
+        const auto b = pkg::Package::build((out).toStdString(), info, r.program->dump(), {}, (payload).toStdString());
         if (!b) { if (why) *why = QString::fromStdString(b.error().message); return {}; }
         Published p;
         p.pkg = readAll(out);

@@ -46,7 +46,7 @@ QString Interpreter::checkPage(const Program &program, const RunOptions &options
     Session s(program, o, o.mode);
     QString err;
     if (!s.prepare(o, &err)) return err;
-    if (program.functionIndex(function) < 0) return QStringLiteral("undefined validate function '%1'").arg(function);
+    if (program.functionIndex(function.toStdString()) < 0) return QStringLiteral("undefined validate function '%1'").arg(function);
     const Flow f = s.machine.runCallback(function);
     if (f == Flow::Next) return {};
     const QString msg = s.machine.error.isEmpty() ? QStringLiteral("rejected by %1").arg(function) : s.machine.error;
@@ -90,10 +90,10 @@ QString hostOsName()
 RunResult Interpreter::run(const Program &program, const RunOptions &opt)
 {
     if (!opt.allowForeignTarget) {
-        const QString os = program.target.section(u'-', 0, 0);
+        const QString os = QString::fromStdString(program.os());
         if (!os.isEmpty() && os != hostOsName()) {
             RunResult r;
-            r.error = QStringLiteral("script was compiled for '%1' and cannot run on %2").arg(program.target, hostOsName());
+            r.error = QStringLiteral("script was compiled for '%1' and cannot run on %2").arg(QString::fromStdString(program.target), hostOsName());
             return r;
         }
     }

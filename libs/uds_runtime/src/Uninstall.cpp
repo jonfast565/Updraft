@@ -180,8 +180,8 @@ RunResult Interpreter::modify(const Program &program, const InstallLog &log, con
             const SectionIR &sec = program.sections[i];
             if (!in(remove, sec) || sec.required) continue;
             const QString key = sectionKey(sec);
-            s.host.detail(QStringLiteral("Removing section: %1").arg(sec.name));
-            if (program.functionIndex(QStringLiteral("un.") + key) >= 0) c.step(m.runCallback(QStringLiteral("un.") + key));
+            s.host.detail(QStringLiteral("Removing section: %1").arg(QString::fromStdString(sec.name)));
+            if (program.functionIndex("un." + key.toStdString()) >= 0) c.step(m.runCallback(QStringLiteral("un.") + key));
             InstallLog mine;
             InstallLog rest;
             for (const InstallLogEntry &e : kept) (QString::fromStdString(e.section).compare(key, Qt::CaseInsensitive) == 0 ? mine : rest).push_back(e);

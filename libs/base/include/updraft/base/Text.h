@@ -27,6 +27,8 @@ public:
     // Without leading and trailing Unicode White_Space (U+00A0, U+3000, ...).
     static std::string trimmedUnicode(std::string_view utf8);
     static bool isUnicodeSpace(char32_t c);
+    // Equal ignoring case as Qt::CaseInsensitive compares: each code point by its simple case folding.
+    static bool equalsIgnoreCase(std::string_view a, std::string_view b);
     static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
     static std::string join(const std::vector<std::string> &parts, std::string_view sep);
     static std::vector<std::string> split(std::string_view s, char sep);        // keeps empty parts

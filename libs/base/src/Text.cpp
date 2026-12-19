@@ -73,6 +73,46 @@ std::string Text::lowerUnicode(std::string_view utf8)
     return fromUtf16(out);
 }
 
+namespace {
+
+// Simple case folding (CaseFolding.txt C+S) for comparison: the lower case of the upper case gathers every cased
+// form of a letter (sigma, long s, the Kelvin sign); the dotted and dotless Turkish i have no simple folding, and three
+// letters fold to another letter that has no case of its own (Unicode 14).
+char32_t simpleFold(char32_t c)
+{
+    if (c == 0x130 || c == 0x131) return c;
+    if (c == 0x1FD3) return 0x390;
+    if (c == 0x1FE3) return 0x3B0;
+    if (c == 0xFB05) return 0xFB06;
+    return static_cast<char32_t>(utf8proc_tolower(utf8proc_toupper(static_cast<utf8proc_int32_t>(c))));
+}
+
+std::u32string codePoints(std::string_view utf8)
+{
+    const std::u16string in = Text::toUtf16(utf8);
+    std::u32string out;
+    out.reserve(in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        char32_t c = in[i];
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < in.size() && in[i + 1] >= 0xDC00 && in[i + 1] <= 0xDFFF)
+            c = 0x10000 + ((c - 0xD800) << 10) + (in[++i] - 0xDC00);
+        out += c;
+    }
+    return out;
+}
+
+} // namespace
+
+bool Text::equalsIgnoreCase(std::string_view a, std::string_view b)
+{
+    if (a == b) return true;
+    const std::u32string x = codePoints(a), y = codePoints(b);
+    if (x.size() != y.size()) return false;
+    for (std::size_t i = 0; i < x.size(); ++i)
+        if (x[i] != y[i] && simpleFold(x[i]) != simpleFold(y[i])) return false;
+    return true;
+}
+
 std::string Text::lower(std::string_view ascii)
 {
     std::string r(ascii);

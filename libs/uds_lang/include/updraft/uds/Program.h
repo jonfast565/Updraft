@@ -1,16 +1,10 @@
 #pragma once
 #include "updraft/uds_lang/Export.h"
 #include "updraft/base/Json.h"
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QJsonValue>
-#include <QList>
-#include <QMap>
-#include <QString>
-#include <QStringList>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace updraft::uds {
@@ -27,8 +21,8 @@ struct UPDRAFT_UDS_LANG_EXPORT Instr {
     int file = 0;                            // index into Program::sources
     bool nofail = false;
 
-    QJsonObject toJson() const;
-    static std::optional<Instr> fromJson(const QJsonObject &o, QString *err);
+    base::Json toJson() const;
+    static std::optional<Instr> fromJson(const base::Json &o, std::string *err);
 };
 
 struct UPDRAFT_UDS_LANG_EXPORT Function {
@@ -107,34 +101,38 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     int requiredFormat() const;
     int minFormat = 1;       // raised by the compiler for features the runtime must know; kept when a program is read back
 
-    QString target;          // "macos-arm64"
-    QString product;
-    QString name;
-    QString version;
-    QString execLevel = QStringLiteral("user");
-    QString installDir;
-    QStringList vars;        // user-declared variables (UPPERCASE)
-    QStringList sources;
+    std::string target;                // "macos-arm64"
+    std::string product;
+    std::string name;
+    std::string version;
+    std::string execLevel = "user";
+    std::string installDir;
+    std::vector<std::string> vars;     // user-declared variables (UPPERCASE)
+    std::vector<std::string> sources;
     std::vector<PageIR> pages;
     // Wizard branding (`WizardIcon`, `WizardImage`, `WizardColor`): image paths are relative to the payload, the colour
     // is #RRGGBB. Empty = the wizard's neutral defaults.
-    QString wizardIcon, wizardImage, wizardColor;
-    QString macBundleId;     // MacBundleId "com.acme.studio": the setup app's CFBundleIdentifier (updraftctl macapp)
+    std::string wizardIcon, wizardImage, wizardColor;
+    std::string macBundleId;           // MacBundleId "com.acme.studio": the setup app's CFBundleIdentifier (updraftctl macapp)
     ActivationIR activation;
     std::vector<RequirementIR> requirements;
     // `LangString NAME lang "text" ...`: NAME is also a declared variable; the run picks the text for its language.
-    QMap<QString, QMap<QString, QString>> langStrings;
+    std::map<std::string, std::map<std::string, std::string>> langStrings;   // NAME -> language -> text
     std::vector<SectionIR> sections;
     std::vector<Function> functions;
 
-    QJsonObject toJson() const;
+    base::Json toJson() const;
+    std::string dump() const { return toJson().dump(); }   // the ".udsc" text
     // Text of a LangString for `language` ("pt_BR"): exact, then base ("pt"), then "en", then the first defined.
-    QString langText(const QString &name, const QString &language) const;
+    // `name` is ASCII, as script variable names are.
+    std::string langText(const std::string &name, const std::string &language) const;
     // `text` with LangString references expanded and $$ / escapes resolved; other references stay as written.
-    QString expandLangText(const QString &text, const QString &language) const;
-    static std::optional<Program> fromJson(const QJsonObject &o, QString *err = nullptr);
+    std::string expandLangText(const std::string &text, const std::string &language) const;
+    static std::optional<Program> fromJson(const base::Json &o, std::string *err = nullptr);
+    static std::optional<Program> parse(std::string_view udsc, std::string *err = nullptr);
 
-    int functionIndex(const QString &name) const; // case-insensitive, -1 if absent
+    std::string os() const { return target.substr(0, target.find('-')); }   // "macos" of "macos-arm64"
+    int functionIndex(std::string_view name) const;   // case-insensitive (Unicode simple folding), -1 if absent
     int instructionCount() const;
 };
 

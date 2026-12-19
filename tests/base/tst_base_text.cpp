@@ -59,6 +59,36 @@ private slots:
             QCOMPARE(QString::fromStdString(updraft::base::Text::lowerUnicode(s)), QString::fromUtf8(s).toLower());
     }
 
+    void equalsIgnoreCaseMatchesQt()
+    {
+        using updraft::base::Text;
+        auto qt = [](const std::string &a, const std::string &b) { return QString::fromStdString(a).compare(QString::fromStdString(b), Qt::CaseInsensitive) == 0; };
+        // every code point Qt knows against every ASCII letter and digit, and against its own Qt cases
+        int differ = 0;
+        for (char32_t c = 0; c <= 0x10FFFF; ++c) {
+            // U+FEFF: QString::fromStdString drops a leading byte order mark, so the reference cannot see it
+            if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF || QChar::unicodeVersion(c) == QChar::Unicode_Unassigned) continue;
+            const QString qc = QString::fromUcs4(&c, 1);
+            const std::string s = qc.toStdString();
+            std::vector<std::string> others = {qc.toUpper().toStdString(), qc.toLower().toStdString(), QString(QChar::fromUcs4(QChar::toCaseFolded(c))).toStdString()};
+            for (char a = '0'; a <= 'z'; ++a) others.emplace_back(1, a);
+            for (const std::string &o : others)
+                if (Text::equalsIgnoreCase(s, o) != qt(s, o) && ++differ <= 20)
+                    qWarning("U+%04X vs '%s': %d", unsigned(c), o.c_str(), int(qt(s, o)));
+        }
+        QCOMPARE(differ, 0);
+        // random strings over letters with several case forms
+        const QStringList bits = {"a", "A", "s", "S", "\u017f", "\u03c3", "\u03c2", "\u03a3", "k", "K", "\u212a", "i", "I", "\u0130",
+                                  "\u0131", "\u00df", "\u1e9e", "\u13a0", "\uab70", "\U00010400", "\U00010428", "\u01c5", "\u01c4", "\u01c6", "."};
+        QRandomGenerator rng(4242);
+        for (int n = 0; n < 50000; ++n) {
+            QString x, y;
+            for (int k = rng.bounded(4); k > 0; --k) x += bits[rng.bounded(int(bits.size()))];
+            for (int k = rng.bounded(4); k > 0; --k) y += bits[rng.bounded(int(bits.size()))];
+            QVERIFY2(Text::equalsIgnoreCase(x.toStdString(), y.toStdString()) == (x.compare(y, Qt::CaseInsensitive) == 0), qPrintable(x + " / " + y));
+        }
+    }
+
     void utf16MatchesQString()
     {
         const std::string samples[] = {"", "abc", "Über café", "😀x😀", "\xEF\xBC\xA1", "\xC3", "a\xC3(b", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xC0\xAF", "\xE2\x82", "\xF0\x9F\x98"};

@@ -6,6 +6,7 @@
 #include "updraft/uds/SystemContext.h"
 
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 

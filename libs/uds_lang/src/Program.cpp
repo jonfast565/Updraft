@@ -1,165 +1,58 @@
-#include <algorithm>
 #include "updraft/uds/Program.h"
 #include "updraft/base/Regex.h"
 #include "updraft/base/Text.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/uds/QtStrings.h"
+#include "updraft/uds/Strings.h"
+
+#include <algorithm>
+#include <limits>
 
 namespace updraft::uds {
 
-static QStringList q(const std::vector<std::string> &v);
+using base::Json;
 
-QJsonObject Instr::toJson() const
-{
-    QJsonObject o{{"op", QString::fromStdString(op)}};
-    if (!args.empty()) o["a"] = QJsonArray::fromStringList(q(args));
-    if (!flags.empty()) {
-        QJsonObject f;
-        for (const auto &[k, v] : flags) f[QString::fromStdString(k)] = QJsonArray::fromStringList(q(v));
-        o["fl"] = f;
-    }
-    if (!data.isNull()) o["d"] = QtJson::toQt(data);
-    if (target >= 0) o["t"] = target;
-    o["l"] = line;
-    if (file != 0) o["f"] = file;
-    if (nofail) o["nf"] = true;
-    return o;
-}
+namespace {
 
-static QStringList strings(const QJsonValue &v)
-{
-    QStringList l;
-    for (const QJsonValue &x : v.toArray()) l << x.toString();
-    return l;
-}
+// Reading follows the Qt reader it replaced: a missing or mistyped member is the type's empty value (or the default).
+std::string str(const Json &v) { return v.asString(); }
 
-static QString q(const std::string &s) { return QString::fromStdString(s); }
-static QStringList q(const std::vector<std::string> &v)
-{
-    QStringList l;
-    for (const std::string &s : v) l << q(s);
-    return l;
-}
-static std::string u8(const QJsonValue &v) { return v.toString().toStdString(); }
-static std::vector<std::string> u8s(const QJsonValue &v)
+std::vector<std::string> strs(const Json &v)
 {
     std::vector<std::string> l;
-    for (const QJsonValue &x : v.toArray()) l.push_back(x.toString().toStdString());
+    for (const Json &x : v.array()) l.push_back(x.asString());
     return l;
 }
 
-std::optional<Instr> Instr::fromJson(const QJsonObject &o, QString *err)
+int num(const Json &v, int def = 0)
 {
-    Instr i;
-    i.op = u8(o.value(u"op"));
-    if (i.op.empty()) {
-        if (err) *err = QStringLiteral("instruction without op");
-        return std::nullopt;
-    }
-    i.args = u8s(o.value(u"a"));
-    const QJsonObject f = o.value(u"fl").toObject();
-    for (auto it = f.begin(); it != f.end(); ++it) i.flags[it.key().toStdString()] = u8s(it.value());
-    i.data = QtJson::fromQt(o.value(u"d"));
-    i.target = o.contains(u"t") ? o.value(u"t").toInt(-1) : -1;
-    i.line = o.value(u"l").toInt();
-    i.file = o.value(u"f").toInt();
-    i.nofail = o.value(u"nf").toBool();
-    return i;
+    const auto n = v.integer();
+    return n && *n >= std::numeric_limits<int>::min() && *n <= std::numeric_limits<int>::max() ? int(*n) : def;
 }
 
-static QJsonArray codeJson(const std::vector<Instr> &c)
+Json strArray(const std::vector<std::string> &v)
 {
-    QJsonArray a;
-    for (const Instr &i : c) a.append(i.toJson());
+    Json a = Json::Array{};
+    for (const std::string &s : v) a.push(s);
     return a;
 }
 
-QJsonObject Program::toJson() const
+Json codeJson(const std::vector<Instr> &c)
 {
-    QJsonArray pg;
-    for (const auto &p : pages) {
-        QJsonArray fl;
-        for (const FieldIR &f : p.fields) {
-            QJsonObject fo{{"kind", q(f.kind)}, {"var", q(f.var)}, {"label", q(f.label)}, {"def", q(f.def)}, {"pattern", q(f.pattern)},
-                           {"options", QJsonArray::fromStringList(q(f.options))}, {"required", f.required}};
-            if (!f.showIf.empty()) fo.insert(QStringLiteral("if"), q(f.showIf));   // only when used: older programs stay byte-identical
-            fl.append(fo);
-        }
-        QJsonObject po{{"type", q(p.type)}, {"args", QJsonArray::fromStringList(q(p.args))}};
-        if (p.type == "custom") { po.insert(QStringLiteral("id"), q(p.id)); po.insert(QStringLiteral("title"), q(p.title)); po.insert(QStringLiteral("fields"), fl); if (!p.validate.empty()) po.insert(QStringLiteral("validate"), q(p.validate)); }
-        pg.append(po);
-    }
-    QJsonArray sec;
-    for (const auto &s : sections)
-        sec.append(QJsonObject{{"name", q(s.name)}, {"id", q(s.id)}, {"optional", s.optional}, {"required", s.required},
-                               {"code", codeJson(s.code)}});
-    QJsonArray fn;
-    for (const auto &f : functions) fn.append(QJsonObject{{"name", q(f.name)}, {"code", codeJson(f.code)}});
-    QJsonObject root{{"format", requiredFormat()},
-                       {"target", target},
-                       {"product", product},
-                       {"name", name},
-                       {"version", version},
-                       {"exec_level", execLevel},
-                       {"install_dir", installDir},
-                       {"vars", QJsonArray::fromStringList(vars)},
-                       {"sources", QJsonArray::fromStringList(sources)},
-                       {"pages", pg},
-                       {"sections", sec},
-                       {"functions", fn}};
-    if (!wizardIcon.isEmpty() || !wizardImage.isEmpty() || !wizardColor.isEmpty()) {   // only when used, as lang_strings
-        QJsonObject w;
-        if (!wizardIcon.isEmpty()) w.insert(QStringLiteral("icon"), wizardIcon);
-        if (!wizardImage.isEmpty()) w.insert(QStringLiteral("image"), wizardImage);
-        if (!wizardColor.isEmpty()) w.insert(QStringLiteral("color"), wizardColor);
-        root.insert(QStringLiteral("wizard"), w);
-    }
-    if (!macBundleId.isEmpty()) root.insert(QStringLiteral("mac_bundle_id"), macBundleId);   // only when used
-    if (!requirements.empty()) {   // only when used
-        QJsonArray req;
-        for (const RequirementIR &r : requirements) {
-            QJsonObject o{{"kind", q(r.kind)}, {"args", QJsonArray::fromStringList(q(r.args))}, {"file", r.file}, {"line", r.line}};
-            if (!r.dir.empty()) o.insert(QStringLiteral("dir"), q(r.dir));
-            if (!r.installer.empty()) o.insert(QStringLiteral("installer"), q(r.installer));
-            if (!r.installerArgs.empty()) o.insert(QStringLiteral("installer_args"), q(r.installerArgs));
-            if (!r.detect.empty()) o.insert(QStringLiteral("detect"), q(r.detect));
-            req.append(o);
-        }
-        root.insert(QStringLiteral("requires"), req);
-    }
-    if (activation.enabled()) {   // only when used
-        root.insert(QStringLiteral("activation"),
-                    QJsonObject{{"url", q(activation.url)}, {"page", q(activation.page)}, {"key", q(activation.keyVar)},
-                                {"out", QJsonArray::fromStringList(q(activation.outVars))}, {"pubkey", q(activation.publicKey)},
-                                {"timeout", activation.timeoutSec}, {"offline", activation.offlineAllowed}});
-        if (!activation.deactivateUrl.empty()) {
-            QJsonObject a = root.value(u"activation").toObject();
-            a.insert(QStringLiteral("deactivate"), q(activation.deactivateUrl));
-            root.insert(QStringLiteral("activation"), a);
-        }
-    }
-    if (!langStrings.isEmpty()) {   // only when used: programs without LangString stay byte-identical
-        QJsonObject ls;
-        for (auto it = langStrings.cbegin(); it != langStrings.cend(); ++it) {
-            QJsonObject per;
-            for (auto l = it->cbegin(); l != it->cend(); ++l) per.insert(l.key(), l.value());
-            ls.insert(it.key(), per);
-        }
-        root.insert(QStringLiteral("lang_strings"), ls);
-    }
-    return root;
+    Json a = Json::Array{};
+    for (const Instr &i : c) a.push(i.toJson());
+    return a;
 }
 
-static bool readCode(const QJsonArray &a, std::vector<Instr> *out, int fnCount, int nSources, QString *err)
+bool readCode(const Json &a, std::vector<Instr> *out, int fnCount, int nSources, std::string *err)
 {
-    for (const QJsonValue &v : a) {
-        auto i = Instr::fromJson(v.toObject(), err);
+    const int n = int(a.size());
+    for (const Json &v : a.array()) {
+        auto i = Instr::fromJson(v, err);
         if (!i) return false;
         const bool jump = i->op == "__jmp" || i->op == "__jf";
-        if ((jump && (i->target < 0 || i->target > a.size()))
+        if ((jump && (i->target < 0 || i->target > n))
             || (i->op == "Call" && (i->target < 0 || i->target >= fnCount))
             || i->file < 0 || i->file >= std::max(1, nSources)) {
-            if (err) *err = QStringLiteral("instruction target out of range (op %1)").arg(q(i->op));
+            if (err) *err = "instruction target out of range (op " + i->op + ")";
             return false;
         }
         out->push_back(std::move(*i));
@@ -167,112 +60,195 @@ static bool readCode(const QJsonArray &a, std::vector<Instr> *out, int fnCount, 
     return true;
 }
 
+Json fieldJson(const FieldIR &f)
+{
+    Json fo = Json::Object{};
+    fo.set("kind", f.kind).set("var", f.var).set("label", f.label).set("def", f.def).set("pattern", f.pattern)
+        .set("options", strArray(f.options)).set("required", f.required);
+    if (!f.showIf.empty()) fo.set("if", f.showIf);   // only when used: older programs stay byte-identical
+    return fo;
+}
+
+Json pageJson(const PageIR &p)
+{
+    Json po = Json::Object{};
+    po.set("type", p.type).set("args", strArray(p.args));
+    if (p.type != "custom") return po;
+    Json fl = Json::Array{};
+    for (const FieldIR &f : p.fields) fl.push(fieldJson(f));
+    po.set("id", p.id).set("title", p.title).set("fields", fl);
+    if (!p.validate.empty()) po.set("validate", p.validate);
+    return po;
+}
+
+Json requirementJson(const RequirementIR &r)
+{
+    Json o = Json::Object{};
+    o.set("kind", r.kind).set("args", strArray(r.args)).set("file", r.file).set("line", r.line);
+    if (!r.dir.empty()) o.set("dir", r.dir);
+    if (!r.installer.empty()) o.set("installer", r.installer);
+    if (!r.installerArgs.empty()) o.set("installer_args", r.installerArgs);
+    if (!r.detect.empty()) o.set("detect", r.detect);
+    return o;
+}
+
+Json activationJson(const ActivationIR &a)
+{
+    Json o = Json::Object{};
+    o.set("url", a.url).set("page", a.page).set("key", a.keyVar).set("out", strArray(a.outVars)).set("pubkey", a.publicKey)
+        .set("timeout", a.timeoutSec).set("offline", a.offlineAllowed);
+    if (!a.deactivateUrl.empty()) o.set("deactivate", a.deactivateUrl);
+    return o;
+}
+
+PageIR pageFrom(const Json &po)
+{
+    PageIR pg{str(po["type"]), strs(po["args"]), str(po["id"]), str(po["title"]), {}, str(po["validate"])};
+    for (const Json &fo : po["fields"].array())
+        pg.fields.push_back({str(fo["kind"]), str(fo["var"]), str(fo["label"]), str(fo["def"]), str(fo["pattern"]), strs(fo["options"]),
+                             fo["required"].asBool(), str(fo["if"])});
+    return pg;
+}
+
+ActivationIR activationFrom(const Json &a)
+{
+    return {str(a["url"]), str(a["page"]), str(a["key"]), strs(a["out"]), str(a["pubkey"]), num(a["timeout"], 20), a["offline"].asBool(), str(a["deactivate"])};
+}
+
+RequirementIR requirementFrom(const Json &r)
+{
+    return {str(r["kind"]), strs(r["args"]), str(r["dir"]), str(r["installer"]), str(r["installer_args"]), str(r["detect"]), num(r["file"], -1), num(r["line"])};
+}
+
+} // namespace
+
+Json Instr::toJson() const
+{
+    Json o = Json::Object{};
+    o.set("op", op);
+    if (!args.empty()) o.set("a", strArray(args));
+    if (!flags.empty()) {
+        Json f = Json::Object{};
+        for (const auto &[k, v] : flags) f.set(k, strArray(v));
+        o.set("fl", f);
+    }
+    if (!data.isNull()) o.set("d", data);
+    if (target >= 0) o.set("t", target);
+    o.set("l", line);
+    if (file != 0) o.set("f", file);
+    if (nofail) o.set("nf", true);
+    return o;
+}
+
+std::optional<Instr> Instr::fromJson(const Json &o, std::string *err)
+{
+    Instr i;
+    i.op = str(o["op"]);
+    if (i.op.empty()) {
+        if (err) *err = "instruction without op";
+        return std::nullopt;
+    }
+    i.args = strs(o["a"]);
+    for (const auto &[k, v] : o["fl"].object()) i.flags[k] = strs(v);
+    i.data = o["d"];
+    i.target = o.contains("t") ? num(o["t"], -1) : -1;
+    i.line = num(o["l"]);
+    i.file = num(o["f"]);
+    i.nofail = o["nf"].asBool();
+    return i;
+}
+
+Json Program::toJson() const
+{
+    Json pg = Json::Array{}, sec = Json::Array{}, fn = Json::Array{};
+    for (const PageIR &p : pages) pg.push(pageJson(p));
+    for (const SectionIR &s : sections)
+        sec.push(Json(Json::Object{}).set("name", s.name).set("id", s.id).set("optional", s.optional).set("required", s.required).set("code", codeJson(s.code)));
+    for (const Function &f : functions) fn.push(Json(Json::Object{}).set("name", f.name).set("code", codeJson(f.code)));
+    Json root = Json::Object{};
+    root.set("format", requiredFormat()).set("target", target).set("product", product).set("name", name).set("version", version)
+        .set("exec_level", execLevel).set("install_dir", installDir).set("vars", strArray(vars)).set("sources", strArray(sources))
+        .set("pages", pg).set("sections", sec).set("functions", fn);
+    // the rest only when used, so programs without them stay byte-identical
+    if (!wizardIcon.empty() || !wizardImage.empty() || !wizardColor.empty()) {
+        Json w = Json::Object{};
+        if (!wizardIcon.empty()) w.set("icon", wizardIcon);
+        if (!wizardImage.empty()) w.set("image", wizardImage);
+        if (!wizardColor.empty()) w.set("color", wizardColor);
+        root.set("wizard", w);
+    }
+    if (!macBundleId.empty()) root.set("mac_bundle_id", macBundleId);
+    if (!requirements.empty()) {
+        Json req = Json::Array{};
+        for (const RequirementIR &r : requirements) req.push(requirementJson(r));
+        root.set("requires", req);
+    }
+    if (activation.enabled()) root.set("activation", activationJson(activation));
+    if (!langStrings.empty()) {
+        Json ls = Json::Object{};
+        for (const auto &[n, per] : langStrings) {
+            Json o = Json::Object{};
+            for (const auto &[lang, text] : per) o.set(lang, text);
+            ls.set(n, o);
+        }
+        root.set("lang_strings", ls);
+    }
+    return root;
+}
+
 int Program::requiredFormat() const
 {
     return std::max(minFormat, !requirements.empty() || activation.enabled() ? 2 : 1);
 }
 
-std::optional<Program> Program::fromJson(const QJsonObject &o, QString *err)
+std::optional<Program> Program::parse(std::string_view udsc, std::string *err)
 {
-    if (const int f = o.value(u"format").toInt(); f < 1 || f > kFormat) {
-        if (err) *err = QStringLiteral("unsupported script format %1").arg(o.value(u"format").toInt());
+    const auto doc = Json::parse(udsc, err);
+    if (!doc) return std::nullopt;
+    return fromJson(*doc, err);
+}
+
+std::optional<Program> Program::fromJson(const Json &o, std::string *err)
+{
+    if (const int f = num(o["format"]); f < 1 || f > kFormat) {
+        if (err) *err = "unsupported script format " + std::to_string(f);
         return std::nullopt;
     }
     Program p;
-    p.minFormat = o.value(u"format").toInt();   // what it was written as: re-writing it must not lower the number
-    p.target = o.value(u"target").toString();
-    p.product = o.value(u"product").toString();
-    p.name = o.value(u"name").toString();
-    p.version = o.value(u"version").toString();
-    p.execLevel = o.value(u"exec_level").toString();
-    p.installDir = o.value(u"install_dir").toString();
-    p.vars = strings(o.value(u"vars"));
-    p.sources = strings(o.value(u"sources"));
-    {
-        const QJsonObject w = o.value(u"wizard").toObject();
-        p.wizardIcon = w.value(u"icon").toString();
-        p.wizardImage = w.value(u"image").toString();
-        p.wizardColor = w.value(u"color").toString();
-    }
-    p.macBundleId = o.value(u"mac_bundle_id").toString();
-    {
-        const QJsonObject a = o.value(u"activation").toObject();
-        p.activation.url = u8(a.value(u"url"));
-        p.activation.page = u8(a.value(u"page"));
-        p.activation.keyVar = u8(a.value(u"key"));
-        p.activation.outVars = u8s(a.value(u"out"));
-        p.activation.publicKey = u8(a.value(u"pubkey"));
-        p.activation.timeoutSec = a.value(u"timeout").toInt(20);
-        p.activation.offlineAllowed = a.value(u"offline").toBool();
-        p.activation.deactivateUrl = u8(a.value(u"deactivate"));
-    }
-    for (const QJsonValue &v : o.value(u"requires").toArray()) {
-        const QJsonObject r = v.toObject();
-        RequirementIR req;
-        req.kind = u8(r.value(u"kind"));
-        req.args = u8s(r.value(u"args"));
-        req.dir = u8(r.value(u"dir"));
-        req.installer = u8(r.value(u"installer"));
-        req.installerArgs = u8(r.value(u"installer_args"));
-        req.detect = u8(r.value(u"detect"));
-        req.file = r.value(u"file").toInt(-1);
-        req.line = r.value(u"line").toInt();
-        p.requirements.push_back(req);
-    }
-    {
-        const QJsonObject ls = o.value(u"lang_strings").toObject();
-        for (auto it = ls.begin(); it != ls.end(); ++it) {
-            QMap<QString, QString> per;
-            const QJsonObject po = it->toObject();
-            for (auto l = po.begin(); l != po.end(); ++l) per.insert(l.key(), l.value().toString());
-            p.langStrings.insert(it.key(), per);
-        }
-    }
-    for (const QJsonValue &v : o.value(u"pages").toArray()) {
-        const QJsonObject po = v.toObject();
-        PageIR pg;
-        pg.type = u8(po.value(u"type"));
-        pg.args = u8s(po.value(u"args"));
-        pg.id = u8(po.value(u"id"));
-        pg.title = u8(po.value(u"title"));
-        pg.validate = u8(po.value(u"validate"));
-        for (const QJsonValue &fv : po.value(u"fields").toArray()) {
-            const QJsonObject fo = fv.toObject();
-            FieldIR f;
-            f.kind = u8(fo.value(u"kind"));
-            f.var = u8(fo.value(u"var"));
-            f.label = u8(fo.value(u"label"));
-            f.def = u8(fo.value(u"def"));
-            f.pattern = u8(fo.value(u"pattern"));
-            f.options = u8s(fo.value(u"options"));
-            f.required = fo.value(u"required").toBool();
-            f.showIf = u8(fo.value(u"if"));
-            pg.fields.push_back(f);
-        }
-        p.pages.push_back(pg);
-    }
-    const QJsonArray fns = o.value(u"functions").toArray();
-    for (const QJsonValue &v : fns) p.functions.push_back({u8(v.toObject().value(u"name")), {}});
-    int idx = 0;
-    for (const QJsonValue &v : fns) {
-        if (!readCode(v.toObject().value(u"code").toArray(), &p.functions[idx++].code, int(fns.size()), int(p.sources.size()), err))
-            return std::nullopt;
-    }
-    for (const QJsonValue &v : o.value(u"sections").toArray()) {
-        const QJsonObject so = v.toObject();
-        SectionIR s{u8(so.value(u"name")), u8(so.value(u"id")), so.value(u"optional").toBool(),
-                    so.value(u"required").toBool(), {}};
-        if (!readCode(so.value(u"code").toArray(), &s.code, int(fns.size()), int(p.sources.size()), err))
-            return std::nullopt;
+    p.minFormat = num(o["format"]);   // what it was written as: re-writing it must not lower the number
+    p.target = str(o["target"]);
+    p.product = str(o["product"]);
+    p.name = str(o["name"]);
+    p.version = str(o["version"]);
+    p.execLevel = str(o["exec_level"]);
+    p.installDir = str(o["install_dir"]);
+    p.vars = strs(o["vars"]);
+    p.sources = strs(o["sources"]);
+    p.wizardIcon = str(o["wizard"]["icon"]);
+    p.wizardImage = str(o["wizard"]["image"]);
+    p.wizardColor = str(o["wizard"]["color"]);
+    p.macBundleId = str(o["mac_bundle_id"]);
+    p.activation = activationFrom(o["activation"]);
+    for (const Json &r : o["requires"].array()) p.requirements.push_back(requirementFrom(r));
+    for (const auto &[n, per] : o["lang_strings"].object())
+        for (const auto &[lang, text] : per.object()) p.langStrings[n][lang] = text.asString();
+    for (const Json &pg : o["pages"].array()) p.pages.push_back(pageFrom(pg));
+    const Json &fns = o["functions"];
+    for (const Json &v : fns.array()) p.functions.push_back({str(v["name"]), {}});
+    for (std::size_t i = 0; i < fns.size(); ++i)
+        if (!readCode(fns[i]["code"], &p.functions[i].code, int(fns.size()), int(p.sources.size()), err)) return std::nullopt;
+    for (const Json &so : o["sections"].array()) {
+        SectionIR s{str(so["name"]), str(so["id"]), so["optional"].asBool(), so["required"].asBool(), {}};
+        if (!readCode(so["code"], &s.code, int(fns.size()), int(p.sources.size()), err)) return std::nullopt;
         p.sections.push_back(std::move(s));
     }
     return p;
 }
 
-int Program::functionIndex(const QString &n) const
+int Program::functionIndex(std::string_view n) const
 {
     for (int i = 0; i < int(functions.size()); ++i)
-        if (QString::fromStdString(functions[i].name).compare(n, Qt::CaseInsensitive) == 0) return i;
+        if (base::Text::equalsIgnoreCase(functions[i].name, n)) return i;
     return -1;
 }
 
@@ -282,6 +258,32 @@ int Program::instructionCount() const
     for (const auto &s : sections) n += int(s.code.size());
     for (const auto &f : functions) n += int(f.code.size());
     return n;
+}
+
+std::string Program::langText(const std::string &name, const std::string &language) const
+{
+    std::string upper(name);
+    for (char &ch : upper)
+        if (ch >= 'a' && ch <= 'z') ch = char(ch - 'a' + 'A');
+    const auto it = langStrings.find(upper);
+    if (it == langStrings.end()) return {};
+    std::string l = base::Text::replaceAll(base::Text::lowerUnicode(language), "_", "-");
+    for (;;) {
+        if (!l.empty()) if (const auto t = it->second.find(l); t != it->second.end()) return t->second;
+        const std::size_t dash = l.rfind('-');
+        if (dash == std::string::npos) break;
+        l.resize(dash);
+    }
+    if (const auto en = it->second.find("en"); en != it->second.end()) return en->second;
+    return it->second.empty() ? std::string() : it->second.begin()->second;
+}
+
+std::string Program::expandLangText(const std::string &text, const std::string &language) const
+{
+    const auto r = Strings::interpolate(text, [&](const std::string &n) -> std::optional<std::string> {
+        return langStrings.contains(n) ? langText(n, language) : "$" + n;
+    }, nullptr);
+    return r.value_or(text);
 }
 
 bool validateField(const FieldIR &f, const std::string &value, std::string *normalized, std::string *why)
@@ -313,33 +315,6 @@ bool validateField(const FieldIR &f, const std::string &value, std::string *norm
     }
     if (normalized) *normalized = value;
     return true;
-}
-
-} // namespace updraft::uds
-
-namespace updraft::uds {
-
-QString Program::langText(const QString &name, const QString &language) const
-{
-    const auto it = langStrings.constFind(name.toUpper());
-    if (it == langStrings.cend()) return {};
-    QString l = language.toLower().replace(u'_', u'-');
-    for (;;) {
-        if (!l.isEmpty() && it->contains(l)) return it->value(l);
-        const int dash = l.lastIndexOf(u'-');
-        if (dash < 0) break;
-        l.truncate(dash);
-    }
-    if (it->contains(QStringLiteral("en"))) return it->value(QStringLiteral("en"));
-    return it->isEmpty() ? QString() : it->cbegin().value();
-}
-
-QString Program::expandLangText(const QString &text, const QString &language) const
-{
-    const auto r = interpolate(text, [&](const QString &n) -> std::optional<QString> {
-        return langStrings.contains(n) ? langText(n, language) : QStringLiteral("$") + n;
-    }, nullptr);
-    return r.value_or(text);
 }
 
 } // namespace updraft::uds

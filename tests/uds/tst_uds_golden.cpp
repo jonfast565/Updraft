@@ -1,3 +1,4 @@
+#include "updraft/core/QtJson.h"
 #include "updraft/uds/Compiler.h"
 
 #include "../support/TestUtil.h"
@@ -74,7 +75,7 @@ private slots:
         QString msgs;
         for (const auto &d : r.diagnostics) msgs += QString::fromStdString(d.toString()) + '\n';
         QVERIFY2(r.ok(), qPrintable(msgs));
-        QJsonObject j = r.program->toJson();
+        QJsonObject j = updraft::QtJson::toQt(r.program->toJson()).toObject();
         QJsonArray src;
         for (const auto &s : j["sources"].toArray()) src.append(baseName(s.toString()));
         j["sources"] = src;
@@ -100,7 +101,7 @@ private slots:
         o.payloadDir = updraft::test::u8(kData + "/golden/payload");
         const auto a = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
         const auto b = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
-        QCOMPARE(a.program->toJson(), b.program->toJson());
+        QCOMPARE(a.program->dump(), b.program->dump());
     }
 
     // Truncated and corrupted input must yield diagnostics, never a crash or a hang.

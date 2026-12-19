@@ -143,11 +143,11 @@ private slots:
 !endif
 )");
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        QCOMPARE(r.program->name, QStringLiteral("has-a"));
-        QCOMPARE(r.program->version, QStringLiteral("2.0.0"));
-        QCOMPARE(r.program->product, QStringLiteral("on-linux"));
+        QCOMPARE(r.program->name, std::string("has-a"));
+        QCOMPARE(r.program->version, std::string("2.0.0"));
+        QCOMPARE(r.program->product, std::string("on-linux"));
         const auto w = compile("!if \"${OS}\" == \"linux\"\nProduct \"p\"\n!else\nProduct \"q\"\n!endif\n", "windows-x64");
-        QCOMPARE(w.program->product, QStringLiteral("q"));
+        QCOMPARE(w.program->product, std::string("q"));
     }
 
     void cliDefinesAndNesting()
@@ -155,7 +155,7 @@ private slots:
         const auto r = compile("!ifdef X\n!ifdef Y\nName \"xy\"\n!else\nName \"x\"\n!endif\n!else\nName \"none\"\n!endif\n",
                                "linux-x64", {}, {{"X", "1"}});
         QVERIFY(r.ok());
-        QCOMPARE(r.program->name, QStringLiteral("x"));
+        QCOMPARE(r.program->name, std::string("x"));
     }
 
     void commentsContinuationBomCrlf()
@@ -168,17 +168,17 @@ private slots:
         o.target = *Target::parse("linux-x64");
         const auto r = compileSource("m.uds", src, o);
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        QCOMPARE(r.program->name, QStringLiteral("a ; not a comment"));
-        QCOMPARE(r.program->version, QStringLiteral("1.0.0"));
-        QCOMPARE(r.program->product, QStringLiteral("cont"));
+        QCOMPARE(r.program->name, std::string("a ; not a comment"));
+        QCOMPARE(r.program->version, std::string("1.0.0"));
+        QCOMPARE(r.program->product, std::string("cont"));
     }
 
     void trailingBackslashInPathIsNotContinuation()
     {
         const auto r = compile("Name \"x\"\nInstallDir \"C:\\Program Files\\Acme\\\"\nProduct \"p\"\n");
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        QCOMPARE(r.program->installDir, QStringLiteral("C:\\Program Files\\Acme\\"));
-        QCOMPARE(r.program->product, QStringLiteral("p"));
+        QCOMPARE(r.program->installDir, std::string("C:\\Program Files\\Acme\\"));
+        QCOMPARE(r.program->product, std::string("p"));
     }
 
     void includes()
@@ -187,8 +187,8 @@ private slots:
                                                  {"/root/inc/b.uds", "!define FROMB yes\n"}};
         const auto r = compile("!include \"inc/a.uds\"\nProduct \"${FROMB}\"\n", "linux-x64", {}, {}, files);
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        QCOMPARE(r.program->name, QStringLiteral("from-a"));
-        QCOMPARE(r.program->product, QStringLiteral("yes"));
+        QCOMPARE(r.program->name, std::string("from-a"));
+        QCOMPARE(r.program->product, std::string("yes"));
     }
 
     void includeErrorsCarryChain()
@@ -281,12 +281,12 @@ Var a
 Var /GLOBAL B
 )");
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        QCOMPARE(r.program->installDir, QStringLiteral("/specific"));
-        QCOMPARE(r.program->execLevel, QStringLiteral("user"));
+        QCOMPARE(r.program->installDir, std::string("/specific"));
+        QCOMPARE(r.program->execLevel, std::string("user"));
         QCOMPARE(r.program->pages.size(), std::size_t(2));
         QCOMPARE(r.program->pages[1].args, std::vector<std::string>({"/run", "$INSTDIR/x"}));
-        QCOMPARE(r.program->vars, QStringList({"A", "B"}));
-        QCOMPARE(compile("InstallDir \"/generic\"\nInstallDir.windows \"w\"\n").program->installDir, QStringLiteral("/generic"));
+        QCOMPARE(r.program->vars, std::vector<std::string>({"A", "B"}));
+        QCOMPARE(compile("InstallDir \"/generic\"\nInstallDir.windows \"w\"\n").program->installDir, std::string("/generic"));
     }
 
     // ---------- semantic errors ----------
@@ -506,9 +506,9 @@ FunctionEnd
         const QString src = "WizardIcon \"art/logo.png\"\nWizardImage \"art/./side.jpg\"\nWizardColor \"#0f766e\"\n";
         const auto r = compile(src, "linux-x64", d.path());
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        QCOMPARE(r.program->wizardIcon, QStringLiteral("art/logo.png"));
-        QCOMPARE(r.program->wizardImage, QStringLiteral("art/side.jpg"));
-        QCOMPARE(r.program->wizardColor, QStringLiteral("#0F766E"));
+        QCOMPARE(r.program->wizardIcon, std::string("art/logo.png"));
+        QCOMPARE(r.program->wizardImage, std::string("art/side.jpg"));
+        QCOMPARE(r.program->wizardColor, std::string("#0F766E"));
         const auto back = Program::fromJson(r.program->toJson());
         QVERIFY(back);
         QCOMPARE(back->wizardIcon, r.program->wizardIcon);
@@ -517,7 +517,7 @@ FunctionEnd
         // unbranded scripts keep their compiled form: no "wizard" key
         QVERIFY(!compile("Name \"x\"\n").program->toJson().contains("wizard"));
         // a per-OS line only counts on that OS
-        QVERIFY(compile("WizardColor.windows \"#112233\"\n").program->wizardColor.isEmpty());
+        QVERIFY(compile("WizardColor.windows \"#112233\"\n").program->wizardColor.empty());
 
         const auto bad = [&](const QString &line, const QString &needle) {
             const auto e = compile(line + "\n", "linux-x64", d.path());
@@ -611,22 +611,25 @@ FunctionEnd
         const auto r = compile("Product \"p\"\nVersion \"1.0.0\"\nFunction f\n${If} $0 == 1\nDetailPrint \"x\"\n${EndIf}\nFunctionEnd\n"
                                "Section \"s\" ID /o\nCall f\nSectionEnd\n");
         QVERIFY2(r.ok(), qPrintable(messages(r)));
-        const QJsonObject j = r.program->toJson();
-        QString err;
-        const auto back = Program::fromJson(QJsonDocument::fromJson(QJsonDocument(j).toJson()).object(), &err);
-        QVERIFY2(back, qPrintable(err));
-        QCOMPARE(back->toJson(), j);
-        QJsonObject bad = j;
-        bad["format"] = 99;
+        const updraft::base::Json j = r.program->toJson();
+        std::string err;
+        const auto back = Program::parse(j.dump(4), &err);
+        QVERIFY2(back, err.c_str());
+        QVERIFY(back->toJson() == j);
+        QCOMPARE(back->dump(), r.program->dump());
+        updraft::base::Json bad = j;
+        bad.set("format", 99);
         QVERIFY(!Program::fromJson(bad));
-        auto fns = j["functions"].toArray();
-        auto f0 = fns[0].toObject();
-        auto code = f0["code"].toArray();
-        auto jf = code[0].toObject();
-        jf["t"] = 99;
-        code[0] = jf; f0["code"] = code; fns[0] = f0;
-        QJsonObject bad2 = j; bad2["functions"] = fns;
-        QVERIFY(!Program::fromJson(bad2)); // jump target out of range is rejected
+        // jump target out of range is rejected
+        updraft::base::Json jf = j["functions"][0]["code"][0];
+        jf.set("t", 99);
+        updraft::base::Json code = j["functions"][0]["code"], f0 = j["functions"][0], fns = j["functions"], bad2 = j;
+        updraft::base::Json::Array c = code.array(), fa = fns.array();
+        c[0] = jf;
+        f0.set("code", c);
+        fa[0] = f0;
+        bad2.set("functions", fa);
+        QVERIFY(!Program::fromJson(bad2));
     }
 
     // Features an older setup must not skip raise the format; everything else stays readable by it.
@@ -634,17 +637,17 @@ FunctionEnd
     {
         const auto plain = compile("Product \"p\"\nVersion \"1.0.0\"\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
         QVERIFY2(plain.ok(), qPrintable(messages(plain)));
-        QCOMPARE(plain.program->toJson().value("format").toInt(), 1);
+        QCOMPARE(plain.program->toJson()["format"].asInt(), std::int64_t(1));
         const auto req = compile("Product \"p\"\nVersion \"1.0.0\"\nRequires diskspace 10MB\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
         QVERIFY2(req.ok(), qPrintable(messages(req)));
-        const QJsonObject j = req.program->toJson();
-        QCOMPARE(j.value("format").toInt(), 2);
-        QString err;
-        QVERIFY2(Program::fromJson(j, &err), qPrintable(err));
-        QJsonObject future = j;
-        future["format"] = Program::kFormat + 1;
+        const updraft::base::Json j = req.program->toJson();
+        QCOMPARE(j["format"].asInt(), std::int64_t(2));
+        std::string err;
+        QVERIFY2(Program::fromJson(j, &err), err.c_str());
+        updraft::base::Json future = j;
+        future.set("format", Program::kFormat + 1);
         QVERIFY(!Program::fromJson(future, &err));
-        QVERIFY(err.contains("unsupported script format"));
+        QVERIFY(err.find("unsupported script format") != std::string::npos);
     }
 };
 

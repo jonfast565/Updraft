@@ -77,7 +77,7 @@ using ui_style::Glyph;
 // The publisher's branding from the script (WizardIcon / WizardImage / WizardColor), each falling back to neutral art.
 QColor accentOf(const SetupSession &s)
 {
-    const QColor c(s.program().wizardColor);
+    const QColor c(QString::fromStdString(s.program().wizardColor));
     return c.isValid() ? c : QColor();
 }
 QPixmap payloadImage(const SetupSession &s, const QString &rel)
@@ -91,7 +91,7 @@ QPixmap payloadImage(const SetupSession &s, const QString &rel)
 QPixmap watermark(const SetupSession &s, int tone)
 {
     const QSize size(184, 460);
-    const QPixmap custom = payloadImage(s, s.program().wizardImage);
+    const QPixmap custom = payloadImage(s, QString::fromStdString(s.program().wizardImage));
     if (!custom.isNull()) return ui_style::coverImage(custom, size, tone, 2.0);
     return ui_style::wizardWatermark(size, tone, 2.0, accentOf(s));
 }
@@ -684,7 +684,7 @@ public:
         bool offer = false;
         for (const QString &f : r.followUps) offer |= f.startsWith(u"default-apps ");
         m_defaultApps->setVisible(r.ok && offer);
-        if (r.ok && offer) t += QStringLiteral("\n\n") + QObject::tr("To open its files with %1 by default, choose it in Settings.").arg(m_s.text(m_s.program().name));
+        if (r.ok && offer) t += QStringLiteral("\n\n") + QObject::tr("To open its files with %1 by default, choose it in Settings.").arg(m_s.text(QString::fromStdString(m_s.program().name)));
         m_text->setText(t);
     }
 private:
@@ -748,7 +748,7 @@ SetupWizard::SetupWizard(SetupSession &session, Mode mode, QWidget *parent) : QW
     setWizardStyle(QWizard::ModernStyle);
     // neutral art: the wizard installs other publishers' software, so it carries no Updraft branding
     // the publisher's WizardIcon for the window and the header logo, else a package tile (in their colour if given)
-    const QPixmap icon = payloadImage(session, session.program().wizardIcon);
+    const QPixmap icon = payloadImage(session, QString::fromStdString(session.program().wizardIcon));
     if (!icon.isNull()) {
         setWindowIcon(QIcon(icon));
         QPixmap logo = icon.scaled(QSize(88, 88), Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -853,7 +853,7 @@ void SetupWizard::buildPages(Mode mode)
         else if (t == u"license") addPage(new LicensePage(m_session));
         else if (t == u"directory") addPage(new DirectoryPage(m_session));
         else if (t == u"components") addPage(new ComponentsPage(m_session, mode == Modify));
-        else if (t == u"instfiles") m_installPage = addPage(new InstallPage(this, mode, m_session.program().name));
+        else if (t == u"instfiles") m_installPage = addPage(new InstallPage(this, mode, QString::fromStdString(m_session.program().name)));
         else if (t == u"finish") addPage(new FinishPage(this, m_session));
     }
     connect(this, &QWizard::rejected, this, [this] { m_cancel = true; });

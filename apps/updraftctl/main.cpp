@@ -143,7 +143,7 @@ int cmdCompile(const QStringList &args)
     const auto r = uds::compileFile(c.p.positionalArguments()[0].toStdString(), co);
     printDiagnostics(r.diagnostics);
     if (!r.ok()) return kFail;
-    const QByteArray json = QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Indented);
+    const QByteArray json = QJsonDocument(QtJson::toQt(r.program->toJson()).toObject()).toJson(QJsonDocument::Indented);
     if (c.p.isSet("output")) {
         QFile f(c.p.value("output"));
         if (!f.open(QIODevice::WriteOnly) || f.write(json) != json.size()) { err() << "error: cannot write " << c.p.value("output") << "\n"; return kFail; }
@@ -245,7 +245,7 @@ int cmdPackage(const QStringList &args)
     const auto r = uds::compileFile(c.p.positionalArguments()[0].toStdString(), co);
     printDiagnostics(r.diagnostics);
     if (!r.ok()) return kFail;
-    if (r.program->product.isEmpty() || r.program->version.isEmpty()) {
+    if (r.program->product.empty() || r.program->version.empty()) {
         err() << "error: the script must declare Product and Version\n";
         return kFail;
     }
@@ -254,12 +254,12 @@ int cmdPackage(const QStringList &args)
         const auto u = uds::compileFile(c.p.value("uninstall").toStdString(), co);
         printDiagnostics(u.diagnostics);
         if (!u.ok()) return kFail;
-        uninstall = QJsonDocument(u.program->toJson()).toJson(QJsonDocument::Compact);
+        uninstall = QByteArray::fromStdString(u.program->dump());
     }
-    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id()};
+    pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
     pkg::BuildOptions bo;
     if (c.p.isSet("level")) bo.compressionLevel = c.p.value("level").toInt();
-    const auto b = pkg::Package::build((c.p.value("output")).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), QtBytes::view(uninstall), co.payloadDir, bo);
+    const auto b = pkg::Package::build((c.p.value("output")).toStdString(), info, r.program->dump(), QtBytes::view(uninstall), co.payloadDir, bo);
     if (!b) { err() << "error: " << b.error().message << "\n"; return kFail; }
     out() << "wrote " << c.p.value("output") << " (" << info.product << " " << info.version << ", " << info.platform << ", "
           << QFileInfo(c.p.value("output")).size() << " bytes)\n";
@@ -283,12 +283,12 @@ int cmdInspect(const QStringList &args)
     }
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << path << "\n"; return kFail; }
-    QString e;
-    const auto p = uds::Program::fromJson(QJsonDocument::fromJson(f.readAll()).object(), &e);
-    if (!p) { err() << "error: not a valid compiled script: " << e << "\n"; return kFail; }
-    out() << "script   " << p->product << " " << p->version << " (" << p->target << ")\n"
+    std::string e;
+    const auto p = uds::Program::parse(f.readAll().toStdString(), &e);
+    if (!p) { err() << "error: not a valid compiled script: " << QString::fromStdString(e) << "\n"; return kFail; }
+    out() << "script   " << QString::fromStdString(p->product) << " " << QString::fromStdString(p->version) << " (" << QString::fromStdString(p->target) << ")\n"
           << "sections " << p->sections.size() << ", functions " << p->functions.size() << ", instructions " << p->instructionCount() << "\n";
-    for (const auto &s : p->sections) out() << "  section " << s.name << (s.required ? " [required]" : s.optional ? " [optional]" : "") << ": " << s.code.size() << " instructions\n";
+    for (const auto &s : p->sections) out() << "  section " << QString::fromStdString(s.name) << (s.required ? " [required]" : s.optional ? " [optional]" : "") << ": " << s.code.size() << " instructions\n";
     return kOk;
 }
 
@@ -306,9 +306,9 @@ bool load(Cli &c, const QString &input, bool forUninstall, Loaded *out_)
         const auto r = pkg::Package::extract((input).toStdString(), (out_->tmp->path() + "/x").toStdString());
         if (!r) { err() << "error: " << r.error().message << "\n"; return false; }
         const QByteArray ir = QtBytes::fromStd(forUninstall && !r->uninstallScript.empty() ? r->uninstallScript : r->installScript);
-        QString e;
-        out_->program = uds::Program::fromJson(QJsonDocument::fromJson(ir).object(), &e);
-        if (!out_->program) { err() << "error: package script is invalid: " << e << "\n"; return false; }
+        std::string e;
+        out_->program = uds::Program::parse(ir.toStdString(), &e);
+        if (!out_->program) { err() << "error: package script is invalid: " << QString::fromStdString(e) << "\n"; return false; }
         out_->payloadDir = QString::fromStdString(r->payloadDir);
         return true;
     }

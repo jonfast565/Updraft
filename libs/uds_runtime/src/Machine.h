@@ -57,27 +57,27 @@ public:
         put("LOCALAPPDATA", s.localAppData);
         put("DESKTOP", s.desktop);
         // all users' Start Menu when the installer runs elevated (a per-user one would only show for the admin account)
-        put("SMPROGRAMS", prog.execLevel == u"admin" && !s.commonStartMenuPrograms.empty() ? s.commonStartMenuPrograms : s.startMenuPrograms);
+        put("SMPROGRAMS", prog.execLevel == "admin" && !s.commonStartMenuPrograms.empty() ? s.commonStartMenuPrograms : s.startMenuPrograms);
         put("PROGRAMDATA", s.programData);
         // the standard place for applications, by who installs: the same script works on every OS
-        put("APPDIR", prog.execLevel == u"admin" && !s.appDirAdmin.empty() ? s.appDirAdmin : s.appDirUser);
+        put("APPDIR", prog.execLevel == "admin" && !s.appDirAdmin.empty() ? s.appDirAdmin : s.appDirUser);
         vars.insert(QStringLiteral("EXEDIR"), opt.exeDir);
         vars.insert(QStringLiteral("PREV_VERSION"), opt.prevVersion);
         vars.insert(QStringLiteral("INSTALL_MODE"), mode);
-        vars.insert(QStringLiteral("NAME"), prog.name);
-        vars.insert(QStringLiteral("VERSION"), prog.version);
-        vars.insert(QStringLiteral("PRODUCT"), prog.product);
+        vars.insert(QStringLiteral("NAME"), QString::fromStdString(prog.name));
+        vars.insert(QStringLiteral("VERSION"), QString::fromStdString(prog.version));
+        vars.insert(QStringLiteral("PRODUCT"), QString::fromStdString(prog.product));
         vars.insert(QStringLiteral("ACTIVATION"), opt.activation);
         vars.insert(QStringLiteral("LASTERROR"), QString());
         vars.insert(QStringLiteral("INSTDIR"), QString());
         vars.insert(QStringLiteral("OUTDIR"), QString());
-        for (const QString &v : prog.vars) vars.insert(v, QString());
-        for (auto it = prog.langStrings.cbegin(); it != prog.langStrings.cend(); ++it) vars.insert(it.key(), prog.langText(it.key(), opt.language));
+        for (const std::string &v : prog.vars) vars.insert(QString::fromStdString(v), QString());
+        for (const auto &[name, texts] : prog.langStrings) vars.insert(QString::fromStdString(name), QString::fromStdString(prog.langText(name, opt.language.toStdString())));
         for (int i = 0; i <= 9; ++i) {
             vars.insert(QString::number(i), QString());
             vars.insert(QStringLiteral("R%1").arg(i), QString());
         }
-        env.os = prog.target.section(u'-', 0, 0);
+        env.os = QString::fromStdString(prog.os());
         env.dry = opt.dryRun;
     }
 
@@ -85,7 +85,7 @@ public:
     {
         QString dir = opt.instDir;
         if (dir.isEmpty()) {
-            const auto v = expand(prog.installDir, err);
+            const auto v = expand(QString::fromStdString(prog.installDir), err);
             if (!v) return false;
             dir = *v;
         }
@@ -101,7 +101,7 @@ public:
     {
         for (auto it = opt.presetVars.cbegin(); it != opt.presetVars.cend(); ++it) {
             const QString k = it.key().toUpper();
-            if (!prog.vars.contains(k)) continue;
+            if (std::find(prog.vars.begin(), prog.vars.end(), k.toStdString()) == prog.vars.end()) continue;
             const auto v = expand(it.value(), err);
             if (!v) return false;
             vars.insert(k, *v);
@@ -122,8 +122,12 @@ public:
     {
         error = msg;
         errorLine = in.line;
-        errorFile = in.file >= 0 && in.file < prog.sources.size() ? prog.sources[in.file] : QString();   // sources: Qt until Program's top level moves
+        errorFile = sourcePath(in.file);
     }
+
+    // The script file an instruction came from: full path, and its file name.
+    QString sourcePath(int file) const { return file >= 0 && file < int(prog.sources.size()) ? QString::fromStdString(prog.sources[file]) : QString(); }
+    QString sourceName(int file) const { return QFileInfo(sourcePath(file)).fileName(); }
 
     // ---------- conditions ----------
     std::optional<bool> eval(const base::Json &c, QString *err)
@@ -174,7 +178,7 @@ public:
     TraceEvent traceBase(const Instr &in, const QString &kind) const
     {
         TraceEvent e;
-        e.file = in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString();
+        e.file = sourceName(in.file);
         e.line = in.line;
         e.kind = kind;
         e.op = QString::fromStdString(in.op);
@@ -256,7 +260,7 @@ public:
         if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute) return Flow::Crash;
         if (!o.ok) {
             if (!in.nofail) { setError(in, QStringLiteral("%1: %2").arg(op, o.error)); return Flow::Fail; }
-            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString()).arg(in.line).arg(op, o.error);
+            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(sourceName(in.file)).arg(in.line).arg(op, o.error);
             vars.insert(QStringLiteral("LASTERROR"), QStringLiteral("1"));
         } else if (o.jump >= 0) {
             bool ok = false;
@@ -314,7 +318,7 @@ public:
 
     Flow runCallback(const QString &name)
     {
-        const int i = prog.functionIndex(name);
+        const int i = prog.functionIndex(name.toStdString());
         if (i < 0) return Flow::Next;
         const Flow f = runCode(prog.functions[i].code, 0);
         return f == Flow::Return ? Flow::Next : f;

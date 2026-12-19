@@ -205,15 +205,19 @@ public:
     CompileResult run()
     {
         diags = QList<Diagnostic>(pp.diagnostics.begin(), pp.diagnostics.end());
-        prog.target = opts.target.id();
-        for (const auto &f : pp.files) prog.sources << QString::fromStdString(f.name);
-        if (prog.sources.isEmpty()) prog.sources << QString();
+        prog.target = opts.target.id().toStdString();
+        for (const auto &f : pp.files) sources << QString::fromStdString(f.name);
+        if (sources.isEmpty()) sources << QString();
         prescan();
         for (const Line &l : lines) {
             if (stop) break;
             handle(l);
         }
         finish();
+        for (const QString &v : vars) prog.vars.push_back(v.toStdString());
+        for (const QString &s : sources) prog.sources.push_back(s.toStdString());
+        for (auto it = langStrings.cbegin(); it != langStrings.cend(); ++it)
+            for (auto l = it->cbegin(); l != it->cend(); ++l) prog.langStrings[it.key().toStdString()][l.key().toStdString()] = l->toStdString();
         CompileResult r;
         r.diagnostics.assign(diags.begin(), diags.end());
         if (!hasErrors(diags)) r.program = prog;
@@ -235,6 +239,9 @@ private:
     int blockFile = 0;
     QList<QtInstr> cur;
     QString curName;
+    // prog.vars, sources and langStrings as the compiler builds and checks them; copied into prog at the end
+    QStringList vars, sources;
+    QMap<QString, QMap<QString, QString>> langStrings;
     QtSection curSection;
     QList<QtSection> sections;            // prog.sections as the checks read them
     QList<QList<QtInstr>> functionCode;   // prog.functions' code, by index
@@ -282,7 +289,7 @@ private:
     bool varKnown(const QString &u) const
     {
         if (u == u"APPDIR") usesAppDir = true;
-        return builtins().contains(u) || isRegister(u) || prog.vars.contains(u);
+        return builtins().contains(u) || isRegister(u) || vars.contains(u);
     }
 
     bool checkString(const Line &l, const Word &t, const QString &s)
@@ -322,7 +329,7 @@ private:
             const QString c = t[0].text.toLower();
             if (c == u"function" && t.size() >= 2) {
                 const QString n = t[1].text;
-                if (prog.functionIndex(n) >= 0)
+                if (prog.functionIndex((n).toStdString()) >= 0)
                     err(l, t[1], QStringLiteral("function '%1' is defined twice").arg(n));
                 else
                 {
@@ -334,7 +341,7 @@ private:
                 static const QRegularExpression ok(QStringLiteral("^[A-Z_][A-Z0-9_]*$"));
                 if (!ok.match(u).hasMatch()) err(l, t[1], QStringLiteral("invalid LangString name '%1'").arg(t[1].text));
                 else if (builtins().contains(u) || isRegister(u)) err(l, t[1], QStringLiteral("'%1' is a built-in variable").arg(t[1].text));
-                else if (!prog.vars.contains(u)) prog.vars << u;
+                else if (!vars.contains(u)) vars << u;
             } else if (c == u"var") {
                 for (int i = 1; i < t.size(); ++i) {
                     if (t[i].text.compare(u"/GLOBAL", Qt::CaseInsensitive) == 0) continue;
@@ -344,8 +351,8 @@ private:
                         err(l, t[i], QStringLiteral("invalid variable name '%1'").arg(t[i].text));
                     else if (builtins().contains(u) || isRegister(u))
                         err(l, t[i], QStringLiteral("'%1' is a built-in variable").arg(t[i].text));
-                    else if (!prog.vars.contains(u))
-                        prog.vars << u;
+                    else if (!vars.contains(u))
+                        vars << u;
                 }
             }
         }
@@ -400,7 +407,7 @@ private:
                                                              : QStringLiteral("Function without FunctionEnd"));
             closeBlock(nullptr);
         }
-        prog.installDir = dirSpecific.isEmpty() ? dirGeneric : dirSpecific;
+        prog.installDir = (dirSpecific.isEmpty() ? dirGeneric : dirSpecific).toStdString();
         for (const ValidatorUse &v : validators) checkValidator(v);
         for (const SectionUndoUse &u : sectionUndoFns) {
             const QString id = u.name.mid(3);
@@ -546,7 +553,7 @@ private:
             { err(l, t[1], QStringLiteral("the activation URL must be https:// (http only for localhost)")); return; }
         if (a.page.isEmpty() || a.keyVar.isEmpty()) { err(l, QStringLiteral("Activation needs /page and /key")); return; }
         for (const QString &v : a.outVars)
-            if (!prog.vars.contains(v)) { err(l, QStringLiteral("Activation /out variable '%1' must be declared with Var").arg(v)); return; }
+            if (!vars.contains(v)) { err(l, QStringLiteral("Activation /out variable '%1' must be declared with Var").arg(v)); return; }
         a.url = url.toString();
         prog.activation = a.toStd();
         activation = a;
@@ -581,7 +588,7 @@ private:
             if (v.page == u"@requires") msg.replace(QStringLiteral("page '@requires': validate function"), QStringLiteral("Requires check")).replace(QStringLiteral("page '@requires'"), QStringLiteral("Requires check")).replace(QStringLiteral("validate functions may"), QStringLiteral("check functions may"));
             diags << make(v.file, v.line, v.col, Diagnostic::Severity::Error, msg);
         };
-        const int root = prog.functionIndex(v.func);
+        const int root = prog.functionIndex((v.func).toStdString());
         if (root < 0) { fail(QStringLiteral("page '%1': undefined validate function '%2'").arg(v.page, v.func)); return; }
         if (prog.functions[root].name.starts_with('.')) { fail(QStringLiteral("page '%1': a callback (%2) cannot be a validate function").arg(v.page, v.func)); return; }
         QList<int> todo{root};
@@ -596,7 +603,7 @@ private:
                 const OpSpec *spec = OpTable::find(in.op.toStdString());
                 if (in.op == u"Quit" || in.op == u"MessageBox" || in.op == u"RebootRequired" || !spec || spec->mutating) {
                     fail(QStringLiteral("page '%1': validate function '%2' uses %3 (%4:%5); validate functions may only read and compare")
-                             .arg(v.page, v.func, in.op, in.file >= 0 && in.file < prog.sources.size() ? QFileInfo(prog.sources[in.file]).fileName() : QString()).arg(in.line));
+                             .arg(v.page, v.func, in.op, in.file >= 0 && in.file < sources.size() ? QFileInfo(sources[in.file]).fileName() : QString()).arg(in.line));
                     return;
                 }
             }
@@ -660,7 +667,7 @@ private:
         }
         if (lc == u"call") {
             if (toks.size() != 2) { err(l, QStringLiteral("Call expects one function name")); return; }
-            const int f = prog.functionIndex(toks[1].text);
+            const int f = prog.functionIndex((toks[1].text).toStdString());
             if (f < 0) { err(l, toks[1], QStringLiteral("undefined function '%1'").arg(toks[1].text)); return; }
             QtInstr i; i.op = "Call"; i.target = f;
             put(i, l);
@@ -702,14 +709,14 @@ private:
             if (!need(1)) return;
             static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]*$"));
             if (!re.match(t[1].text).hasMatch()) { err(l, t[1], QStringLiteral("invalid product id '%1'").arg(t[1].text)); return; }
-            prog.product = t[1].text;
+            prog.product = t[1].text.toStdString();
         } else if (lc == u"name") {
             if (!need(1)) return;
-            prog.name = t[1].text;
+            prog.name = t[1].text.toStdString();
         } else if (lc == u"version") {
             if (!need(1)) return;
             if (!Version::parse(t[1].text)) { err(l, t[1], QStringLiteral("'%1' is not a valid semantic version").arg(t[1].text)); return; }
-            prog.version = t[1].text;
+            prog.version = t[1].text.toStdString();
         } else if (lc == u"installdir") {
             if (!need(1)) return;
             if (!checkString(l, t[1], t[1].text)) return;
@@ -719,7 +726,7 @@ private:
             if (!need(1)) return;
             const QString v = t[1].text.toLower();
             if (v != u"admin" && v != u"user") { err(l, t[1], QStringLiteral("RequestExecutionLevel must be 'admin' or 'user'")); return; }
-            prog.execLevel = v;
+            prog.execLevel = v.toStdString();
         } else if (lc == u"wizardicon" || lc == u"wizardimage") {
             // WizardIcon|WizardImage "path/in/payload.png": the publisher's art for the setup wizard
             if (!need(1)) return;
@@ -738,20 +745,20 @@ private:
                 }
             }
             if (!suffixOs.isEmpty() && suffixOs != opts.target.os) return;
-            (lc == u"wizardicon" ? prog.wizardIcon : prog.wizardImage) = rel;
+            (lc == u"wizardicon" ? prog.wizardIcon : prog.wizardImage) = rel.toStdString();
         } else if (lc == u"macbundleid") {
             // MacBundleId "com.acme.studio": what `updraftctl macapp` names the setup app (reverse DNS)
             if (!need(1)) return;
             static const QRegularExpression id(QStringLiteral("^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"));
             if (!id.match(t[1].text).hasMatch()) { err(l, t[1], QStringLiteral("MacBundleId must be reverse DNS like \"com.acme.studio\"")); return; }
-            prog.macBundleId = t[1].text;
+            prog.macBundleId = t[1].text.toStdString();
         } else if (lc == u"wizardcolor") {
             // WizardColor "#RRGGBB": the accent for buttons, progress and the default art
             if (!need(1)) return;
             static const QRegularExpression hex(QStringLiteral("^#[0-9A-Fa-f]{6}$"));
             if (!hex.match(t[1].text).hasMatch()) { err(l, t[1], QStringLiteral("WizardColor must be a colour like \"#0F766E\"")); return; }
             if (!suffixOs.isEmpty() && suffixOs != opts.target.os) return;
-            prog.wizardColor = t[1].text.toUpper();
+            prog.wizardColor = t[1].text.toUpper().toStdString();
         } else if (lc == u"activation") {
             activationDirective(l, t);
         } else if (lc == u"requires") {
@@ -762,7 +769,7 @@ private:
             // LangString NAME lang "text" [lang "text"]...   (the name was declared as a variable by the prescan)
             if (t.size() < 4 || t.size() % 2 != 0) { err(l, QStringLiteral("expected: LangString NAME lang \"text\" [lang \"text\"]...")); return; }
             const QString name = t[1].text.toUpper();
-            if (prog.langStrings.contains(name)) { err(l, t[1], QStringLiteral("LangString '%1' is defined twice").arg(t[1].text)); return; }
+            if (langStrings.contains(name)) { err(l, t[1], QStringLiteral("LangString '%1' is defined twice").arg(t[1].text)); return; }
             static const QRegularExpression langRe(QStringLiteral("^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"));
             QMap<QString, QString> per;
             for (int i = 2; i + 1 < t.size(); i += 2) {
@@ -774,7 +781,7 @@ private:
                 if (!text) { err(l, t[i + 1], QStringLiteral("invalid escape in LangString text")); return; }
                 per.insert(lang, *text);
             }
-            prog.langStrings.insert(name, per);
+            langStrings.insert(name, per);
         } else if (lc == u"pageend") {
             if (!inCustomPage) { err(l, QStringLiteral("PageEnd without Page custom")); return; }
             if (!pageSkipped) {
@@ -882,7 +889,7 @@ private:
         f.kind = pos[0].toLower();
         if (!QStringList{"text", "check", "dir", "combo", "radio"}.contains(f.kind)) { err(l, posTok[0], QStringLiteral("unknown field kind '%1'").arg(pos[0])); return; }
         f.var = pos[1].toUpper();
-        if (!prog.vars.contains(f.var)) { err(l, posTok[1], QStringLiteral("field variable '%1' must be declared with Var").arg(pos[1])); return; }
+        if (!vars.contains(f.var)) { err(l, posTok[1], QStringLiteral("field variable '%1' must be declared with Var").arg(pos[1])); return; }
         for (const QtField &o : curPage.fields)
             if (o.var == f.var) { err(l, posTok[1], QStringLiteral("variable '%1' is bound by two fields of this page").arg(pos[1])); return; }
         f.label = pos[2];
@@ -945,7 +952,7 @@ private:
             if (n.startsWith(u"un.", Qt::CaseInsensitive) && n.size() > 3) sectionUndoFns << SectionUndoUse{n, l.file, l.line, t[1].col + l.colOffset};
             else err(l, t[1], QStringLiteral("unknown callback '%1'").arg(n));
         }
-        curFunction = prog.functionIndex(n);
+        curFunction = prog.functionIndex((n).toStdString());
         blockKind = BlockKind::Function;
         blockLine = l.line;
         blockFile = l.file;
@@ -1466,7 +1473,7 @@ public:
         c.customReader = bool(given.readFile);
         c.reads = *m_reads;
         for (const Diagnostic &d : r.diagnostics) c.diagnostics.push_back(d.toString());
-        if (r.program) c.programJson = QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact).toStdString();
+        if (r.program) c.programJson = r.program->dump();
         CorpusRecorder::record(c);
     }
 

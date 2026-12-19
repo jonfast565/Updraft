@@ -18,7 +18,7 @@ namespace {
 
 QString productId(const OpEnv &env)
 {
-    QString id = env.prog.product.isEmpty() ? QStringLiteral("default") : env.prog.product;
+    QString id = env.prog.product.empty() ? QStringLiteral("default") : QString::fromStdString(env.prog.product);
     id.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_.-]")), QStringLiteral("_"));
     return id;
 }
@@ -30,7 +30,7 @@ struct Backend {
 
 bool backendFor(OpEnv &env, const QString &scope, bool forPath, Backend *b, QString *err)
 {
-    const QString os = env.prog.target.section(u'-', 0, 0);
+    const QString os = QString::fromStdString(env.prog.os());
     const QString id = productId(env);
     if (scope == u"user") {
         b->file = QtText::fromStd(env.sys.home) + QStringLiteral("/.config/updraft/profile.d/") + id + QStringLiteral(".sh");

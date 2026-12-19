@@ -258,7 +258,7 @@ private slots:
             for (const Json &d : r["diagnostics"].array()) want << QString::fromStdString(d.asString());
             for (const auto &d : got.diagnostics) have << newToToken.apply(QString::fromStdString(d.toString()));
             const QString wantProg = r["program"].isString() ? q(r, "program") : QString();
-            const QString haveProg = got.program ? newToToken.apply(QString::fromUtf8(QJsonDocument(got.program->toJson()).toJson(QJsonDocument::Compact))) : QString();
+            const QString haveProg = got.program ? newToToken.apply(QString::fromStdString(got.program->dump())) : QString();
             if (want == have && wantProg == haveProg) continue;
             if (++failures <= 5)
                 qWarning().noquote() << "MISMATCH" << q(r, "name") << "\n want:" << want.join(" | ") << "\n have:" << have.join(" | ")

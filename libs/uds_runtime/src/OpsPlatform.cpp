@@ -297,7 +297,7 @@ QString alnum(const QString &s)
 // The product's name as used in ProgIds and registry paths: ASCII letters/digits, starting with a letter.
 QString appBase(const OpEnv &env)
 {
-    QString b = alnum(env.prog.product.isEmpty() ? env.prog.name : env.prog.product);
+    QString b = alnum(QString::fromStdString(env.prog.product.empty() ? env.prog.name : env.prog.product));
     if (b.isEmpty() || !b.at(0).isLetter()) b.prepend(QStringLiteral("App"));
     return b;
 }
@@ -313,7 +313,7 @@ QString defaultProgId(const OpEnv &env, const QString &ext)
 // registeredAppUser / registeredAppMachine argument of the ms-settings link, so both come from here.
 QString registeredAppName(const OpEnv &env)
 {
-    QString n = env.prog.name.isEmpty() ? env.prog.product : env.prog.name;
+    QString n = QString::fromStdString(env.prog.name.empty() ? env.prog.product : env.prog.name);
     n.remove(u'\\');
     return n.trimmed().isEmpty() ? appBase(env) : n.trimmed();
 }
@@ -350,7 +350,7 @@ QByteArray mergeDefaultAssociations(const QString &file, const QString &ext, con
 OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command, const QString &desc, const QString &progId)
 {
     const bool policy = a.flag("policy");
-    if (policy && env.prog.execLevel != u"admin")
+    if (policy && env.prog.execLevel != "admin")
         return OpOutcome::fail(QStringLiteral("RegisterFileAssoc /policy needs `RequestExecutionLevel admin` (it writes a machine-wide policy)"));
     const bool machine = a.flag("machine") || policy;
     const QString hive = machine ? QStringLiteral("HKLM") : QStringLiteral("HKCU");

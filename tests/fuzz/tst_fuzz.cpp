@@ -21,6 +21,7 @@
 #include "updraft/package/Sfx.h"
 #include "updraft/setup/SetupOptions.h"
 #include "updraft/uds/Compiler.h"
+#include "updraft/uds/Program.h"
 #include "../support/TestUtil.h"
 
 #include <QDirIterator>
@@ -251,6 +252,39 @@ private slots:
         co.target = *uds::Target::parse("linux-x64");
         QVERIFY(!uds::compileSource("deep", deep, co).ok());
         uds::compileSource("long", "Name \"" + QByteArray(4 * 1024 * 1024, 'a') + "\"\n", co);   // must return, not hang or crash
+    }
+
+    // The compiled program (".udsc" in packages and install records): mutated text is either rejected with a reason or
+    // read into a program that writes itself back unchanged.
+    void compiledProgramReaderRejectsOrRoundTrips()
+    {
+        const QDir golden(UDS_TEST_DATA_DIR "/golden");
+        uds::CompileOptions co;
+        co.target = *uds::Target::parse("linux-x64");
+        co.payloadDir = golden.filePath("payload").toStdString();
+        QRandomGenerator rng(4711);
+        int accepted = 0, rejected = 0;
+        for (const QString &name : golden.entryList({"*.uds"}, QDir::Files)) {
+            const auto r = uds::compileFile(golden.filePath(name).toStdString(), co);
+            if (name == "errors.uds") continue;
+            QVERIFY2(r.ok(), qPrintable(name));
+            const QByteArray seed = QByteArray::fromStdString(r.program->dump());
+            QVERIFY(uds::Program::parse(seed.toStdString()));
+            for (int i = 0; i < 2000; ++i) {
+                std::string why;
+                const auto p = uds::Program::parse(mutate(rng, seed).toStdString(), &why);
+                if (!p) { ++rejected; QVERIFY(!why.empty()); continue; }
+                ++accepted;
+                const std::string text = p->dump();
+                const auto again = uds::Program::parse(text, &why);
+                QVERIFY2(again, why.c_str());
+                QCOMPARE(again->dump(), text);
+            }
+        }
+        QVERIFY2(accepted > 0 && rejected > 0, qPrintable(QString("accepted %1, rejected %2").arg(accepted).arg(rejected)));
+        // hostile shapes: deep nesting is refused, not a stack overflow
+        QVERIFY(!uds::Program::parse(std::string(200000, '[')));
+        QVERIFY(!uds::Program::parse("{\"format\":1,\"sections\":[{\"code\":[{\"op\":\"__jf\",\"d\":" + std::string(100000, '[') + "}]}]}"));
     }
 
     void deltaReaderNeverProducesWrongOutput()

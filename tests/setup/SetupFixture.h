@@ -30,8 +30,8 @@ inline bool buildHelloPackage(const QString &outPath, QString *why)
         *why = l.join('\n');
         return false;
     }
-    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id()};
-    const auto b = pkg::Package::build((outPath).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, co.payloadDir);
+    pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
+    const auto b = pkg::Package::build((outPath).toStdString(), info, r.program->dump(), {}, co.payloadDir);
     if (!b) { *why = QString::fromStdString(b.error().message); return false; }
     return true;
 }
@@ -56,8 +56,8 @@ inline bool buildPackageFrom(const QByteArray &script, const QString &payloadDir
         *why = l.join('\n');
         return false;
     }
-    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id()};
-    const auto b = pkg::Package::build((outPath).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, (payloadDir).toStdString());
+    pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
+    const auto b = pkg::Package::build((outPath).toStdString(), info, r.program->dump(), {}, (payloadDir).toStdString());
     if (!b) { *why = QString::fromStdString(b.error().message); return false; }
     return true;
 }

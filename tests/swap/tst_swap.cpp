@@ -94,7 +94,7 @@ SectionEnd
         if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         const QString out = root + "/agent-" + version + tag + ".upkg";
         if (!pkg::Package::build(out.toStdString(), {1, "agent", version.toStdString(), QString(hostTarget()).toStdString()},
-                                 QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, QString(payload).toStdString()))
+                                 r.program->dump(), {}, QString(payload).toStdString()))
             return {};
         return out;
     }

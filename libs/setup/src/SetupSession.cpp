@@ -198,18 +198,18 @@ bool SetupSession::load(QString *err)
     if (!contents.ok()) { *err = QString::fromStdString(contents.error().message); return false; }
     m_listing = contents->listing;
     m_payloadDir = QString::fromStdString(contents->payloadDir);
-    QString perr;
-    const auto program = Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(contents->installScript)).object(), &perr);
-    if (!program) { *err = QStringLiteral("install script is invalid: %1").arg(perr); return false; }
+    std::string perr;
+    const auto program = Program::parse(contents->installScript, &perr);
+    if (!program) { *err = QStringLiteral("install script is invalid: %1").arg(q(perr)); return false; }
     m_program = *program;
-    if (!m_options.allowForeignTarget && m_program.target != QString::fromStdString(m_listing.info.platform)) {
-        *err = QStringLiteral("package is for %1 but its script targets %2").arg(QString::fromStdString(m_listing.info.platform), m_program.target);
+    if (!m_options.allowForeignTarget && m_program.target != m_listing.info.platform) {
+        *err = QStringLiteral("package is for %1 but its script targets %2").arg(q(m_listing.info.platform), q(m_program.target));
         return false;
     }
     m_installedLog.clear();
     // keep the uninstall script (if any) so the record can use it
     if (!contents->uninstallScript.empty()) {
-        if (const auto un = Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(contents->uninstallScript)).object(), &perr)) m_uninstallProgram = *un;
+        if (const auto un = Program::parse(contents->uninstallScript, &perr)) m_uninstallProgram = *un;
     }
     return true;
 }
@@ -222,9 +222,9 @@ bool SetupSession::loadInstalled(const QString &dir, QString *err)
         *err = QStringLiteral("%1 has no Updraft installation record").arg(dir);
         return false;
     }
-    QString perr;
-    const auto program = Program::fromJson(QJsonDocument::fromJson(pf.readAll()).object(), &perr);
-    if (!program) { *err = QStringLiteral("installation record is invalid: %1").arg(perr); return false; }
+    std::string perr;
+    const auto program = Program::parse(pf.readAll().toStdString(), &perr);
+    if (!program) { *err = QStringLiteral("installation record is invalid: %1").arg(q(perr)); return false; }
     m_program = *program;
     m_installedLog.clear();
     m_installedLog = logFromJson(lf.readAll());
@@ -250,9 +250,9 @@ bool SetupSession::loadForMaintenance(const QString &dir, Maintenance kind, QStr
         *err = QStringLiteral("%1 has no Updraft installation record").arg(clean);
         return false;
     }
-    QString perr;
-    const auto recorded = Program::fromJson(QJsonDocument::fromJson(pf.readAll()).object(), &perr);
-    if (!recorded) { *err = QStringLiteral("installation record is invalid: %1").arg(perr); return false; }
+    std::string perr;
+    const auto recorded = Program::parse(pf.readAll().toStdString(), &perr);
+    if (!recorded) { *err = QStringLiteral("installation record is invalid: %1").arg(q(perr)); return false; }
     if (!sf.open(QIODevice::ReadOnly)) {
         *err = QStringLiteral("%1 was installed by an older setup that did not record its choices; reinstall it to change or repair it").arg(clean);
         return false;
@@ -285,7 +285,7 @@ bool SetupSession::loadForMaintenance(const QString &dir, Maintenance kind, QStr
         m_options.sectionsGiven = true;
     }
     m_mode = kind == Maintenance::Repair ? QStringLiteral("repair") : QStringLiteral("modify");
-    m_prev = m_program.version;
+    m_prev = q(m_program.version);
     return true;
 }
 
@@ -413,7 +413,7 @@ bool SetupSession::offersModify() const
     return false;
 }
 
-bool SetupSession::needsElevation() const { return m_program.execLevel == u"admin" && !isElevated(); }
+bool SetupSession::needsElevation() const { return m_program.execLevel == "admin" && !isElevated(); }
 
 // ---------- license activation ----------
 
@@ -434,10 +434,10 @@ ActivationClient::Request SetupSession::activationRequest() const
     ActivationClient::Request r;
     const uds::ActivationIR &a = activation();
     r.url = QString::fromStdString(a.url);
-    r.product = m_program.product;
-    r.version = m_program.version;
+    r.product = q(m_program.product);
+    r.version = q(m_program.version);
     r.key = activationKey();
-    r.platform = m_program.target;
+    r.platform = q(m_program.target);
     r.language = language();
     r.publicKey = QString::fromStdString(a.publicKey);
     for (const std::string &v : a.outVars) r.outVars << QString::fromStdString(v);
@@ -586,7 +586,7 @@ RunResult SetupSession::install(Host *host)
     QString err;
     const QString dir = Interpreter::defaultInstallDir(m_program, o, &err);
     const QString rec = QDir(dir).filePath(QString::fromLatin1(kRecordDir));
-    const Program &uninstallProg = m_uninstallProgram.name.isEmpty() && m_uninstallProgram.sections.empty() && m_uninstallProgram.functions.empty() ? m_program : m_uninstallProgram;
+    const Program &uninstallProg = m_uninstallProgram.name.empty() && m_uninstallProgram.sections.empty() && m_uninstallProgram.functions.empty() ? m_program : m_uninstallProgram;
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later must
     // get the previous record back too.
     int recordSeq = 0;
@@ -610,7 +610,7 @@ RunResult SetupSession::install(Host *host)
         recordSeq = journal->begin("InstallRecord", {rec.toStdString()}, undo);
     }
     if (!QDir().mkpath(rec) ||
-        !writeAtomic(rec + QStringLiteral("/program.udsc"), QJsonDocument(uninstallProg.toJson()).toJson(QJsonDocument::Compact)) ||
+        !writeAtomic(rec + QStringLiteral("/program.udsc"), QByteArray::fromStdString(uninstallProg.dump())) ||
         !writeAtomic(rec + QStringLiteral("/install-log.json"), QJsonDocument(logToJson(r.installLog)).toJson(QJsonDocument::Compact)))
         r.warnings << QStringLiteral("could not write the installation record in %1; --uninstall will not work").arg(rec);
     // What Modify / Repair need later: the sections and the answers (never the license key).
@@ -619,7 +619,7 @@ RunResult SetupSession::install(Host *host)
         for (auto it = m_options.vars.cbegin(); it != m_options.vars.cend(); ++it)
             if (it.key() != QString::fromStdString(activation().keyVar)) answers.insert(it.key(), it.value());
         const QJsonObject state{{"sections", QJsonArray::fromStringList(selectedSections())}, {"answers", answers},
-                                {"activation", m_activationState}, {"version", m_program.version}};
+                                {"activation", m_activationState}, {"version", q(m_program.version)}};
         if (!writeAtomic(rec + QStringLiteral("/state.json"), QJsonDocument(state).toJson(QJsonDocument::Compact)))
             r.warnings << QStringLiteral("could not record the installation choices; Modify and Repair will not work");
     }
@@ -639,7 +639,7 @@ RunResult SetupSession::install(Host *host)
     const QString actFile = rec + QStringLiteral("/activation.json");
     if (!activation().deactivateUrl.empty() && m_activationState == u"online") {
         const QJsonObject a{{"url", QString::fromStdString(activation().deactivateUrl)}, {"key_sha256", ActivationClient::keyHash(m_activatedKey)},
-                            {"product", m_program.product}, {"pubkey", QString::fromStdString(activation().publicKey)}, {"timeout", activation().timeoutSec}};
+                            {"product", q(m_program.product)}, {"pubkey", QString::fromStdString(activation().publicKey)}, {"timeout", activation().timeoutSec}};
         if (!writeAtomic(actFile, QJsonDocument(a).toJson(QJsonDocument::Compact)))
             r.warnings << QStringLiteral("could not record the activation; uninstall will not free this computer's seat");
     } else {
@@ -696,5 +696,8 @@ RunResult SetupSession::uninstall(Host *host)
 
 namespace updraft::setup {
 QString SetupSession::language() const { return m_options.language.isEmpty() ? QLocale::system().name() : m_options.language; }
-QString SetupSession::text(const QString &scriptText) const { return m_program.expandLangText(scriptText, language()); }
+QString SetupSession::text(const QString &scriptText) const
+{
+    return QString::fromStdString(m_program.expandLangText(scriptText.toStdString(), language().toStdString()));
+}
 } // namespace updraft::setup

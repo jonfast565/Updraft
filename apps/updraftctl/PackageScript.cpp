@@ -15,18 +15,18 @@ std::optional<PackageScript> PackageScript::read(const std::string &pkgPath, con
 {
     const auto c = pkg::Package::extract(pkgPath, workDir);
     if (!c) { *why = pkgPath + ": " + c.error().message; return std::nullopt; }
-    QString perr;
-    const auto prog = uds::Program::fromJson(QJsonDocument::fromJson(QtBytes::fromStd(c->installScript)).object(), &perr);
-    if (!prog) { *why = pkgPath + ": install script: " + perr.toStdString(); return std::nullopt; }
+    std::string perr;
+    const auto prog = uds::Program::parse(c->installScript, &perr);
+    if (!prog) { *why = pkgPath + ": install script: " + perr; return std::nullopt; }
     PackageScript s;
-    s.product = prog->product.toStdString();
-    s.name = prog->name.toStdString();
-    s.version = prog->version.toStdString();
-    s.target = prog->target.toStdString();
-    s.macBundleId = prog->macBundleId.toStdString();
-    s.wizardIcon = prog->wizardIcon.toStdString();
+    s.product = prog->product;
+    s.name = prog->name;
+    s.version = prog->version;
+    s.target = prog->target;
+    s.macBundleId = prog->macBundleId;
+    s.wizardIcon = prog->wizardIcon;
     s.payloadDir = c->payloadDir;
-    s.admin = prog->execLevel == u"admin";
+    s.admin = prog->execLevel == "admin";
     s.m_program = std::make_shared<const uds::Program>(*prog);
     return s;
 }
