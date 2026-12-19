@@ -1,4 +1,9 @@
+#include "updraft/base/Checked.h"
 #include "updraft/base/Text.h"
+
+#include <QRandomGenerator>
+#include <QtNumeric>
+#include <limits>
 
 #include <QtTest>
 
@@ -7,6 +12,35 @@ using updraft::base::Text;
 class TstBaseText : public QObject {
     Q_OBJECT
 private slots:
+    void toInt64AndCheckedMatchQt()
+    {
+        QRandomGenerator r(21);
+        static const char *bits[] = {"0", "1", "9", "-", "+", " ", "\t", "\xc2\xa0", "\xe3\x80\x80", "x", "9223372036854775807",
+                                     "9223372036854775808", "-9223372036854775808", "00", ".", "e", "\n", "0x1"};
+        for (int i = 0; i < 40000; ++i) {
+            std::string s;
+            for (int n = r.bounded(5); n >= 0; --n) s += bits[r.bounded(int(std::size(bits)))];
+            bool ok = false;
+            const qint64 qt = QString::fromStdString(s).toLongLong(&ok);
+            std::int64_t mine = 0;
+            QVERIFY2(updraft::base::Text::toInt64(s, &mine) == ok, s.c_str());
+            if (ok) QCOMPARE(mine, qt);
+        }
+        const qint64 edge[] = {0, 1, -1, 2, -2, 3037000499LL, 3037000500LL, -3037000500LL, std::numeric_limits<qint64>::max(),
+                               std::numeric_limits<qint64>::min(), std::numeric_limits<qint64>::max() - 1, std::numeric_limits<qint64>::min() + 1, 4611686018427387904LL};
+        for (const qint64 a : edge)
+            for (const qint64 b : edge) {
+                qint64 q = 0;
+                std::int64_t m = 0;
+                QCOMPARE(updraft::base::Checked::add(a, b, &m), !qAddOverflow(a, b, &q));
+                if (!qAddOverflow(a, b, &q)) QCOMPARE(m, q);
+                QCOMPARE(updraft::base::Checked::sub(a, b, &m), !qSubOverflow(a, b, &q));
+                if (!qSubOverflow(a, b, &q)) QCOMPARE(m, q);
+                QCOMPARE(updraft::base::Checked::mul(a, b, &m), !qMulOverflow(a, b, &q));
+                if (!qMulOverflow(a, b, &q)) QCOMPARE(m, q);
+            }
+    }
+
     void lowerUnicodeMatchesQString()
     {
         // every code point Qt knows, then mixed strings with invalid UTF-8

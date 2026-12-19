@@ -130,13 +130,8 @@ bool StateDb::setSetting(const std::string &key, const std::string &value)
 
 std::int64_t StateDb::settingNumber(const std::string &key) const
 {
-    // as the Qt string-to-number conversion read it: optional surrounding white space, an optional sign, decimal digits, else 0
-    const std::string t = base::Text::trimmed(setting(key));
     std::int64_t v = 0;
-    const char *end = t.data() + t.size();
-    const char *start = t.data() + (!t.empty() && t[0] == '+' ? 1 : 0);
-    const auto [ptr, ec] = std::from_chars(start, end, v);
-    return ec == std::errc() && ptr == end && ptr != start ? v : 0;
+    return base::Text::toInt64(setting(key), &v) ? v : 0;
 }
 
 std::optional<std::int64_t> StateDb::currentPolicySerial() const

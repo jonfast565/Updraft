@@ -1,12 +1,16 @@
 #include "BuiltinOps.h"
 
-#include <QElapsedTimer>
-#include <QtNumeric>
-#include <QFileInfo>
-#include <QThread>
-#include <limits>
+#include "updraft/base/Checked.h"
+#include "updraft/base/Text.h"
+#include "updraft/uds/Files.h"
+
+#include <chrono>
+#include <thread>
 
 namespace updraft::uds {
+
+using base::Checked;
+using base::Text;
 
 namespace {
 
@@ -27,35 +31,33 @@ OpOutcome opStrCmp(OpEnv &, const OpArgs &a)
 
 OpOutcome opIntOp(OpEnv &env, const OpArgs &a)
 {
-    bool okA = false, okB = false;
-    const qint64 x = a.a[1].trimmed().toLongLong(&okA), y = a.a[3].trimmed().toLongLong(&okB);
-    if (!okA || !okB) return OpOutcome::fail(QStringLiteral("IntOp needs integers, got '%1' and '%2'").arg(a.a[1], a.a[3]));
+    std::int64_t x = 0, y = 0;
+    if (!Text::toInt64(Text::trimmedUnicode(a.a[1].toStdString()), &x) || !Text::toInt64(Text::trimmedUnicode(a.a[3].toStdString()), &y)) return OpOutcome::fail(QStringLiteral("IntOp needs integers, got '%1' and '%2'").arg(a.a[1], a.a[3]));
     const QString op = a.a[2];
-    qint64 r = 0;
+    std::int64_t r = 0;
     bool overflow = false;
-    if (op == u"+") overflow = qAddOverflow(x, y, &r);
-    else if (op == u"-") overflow = qSubOverflow(x, y, &r);
-    else if (op == u"*") overflow = qMulOverflow(x, y, &r);
+    if (op == u"+") overflow = !Checked::add(x, y, &r);
+    else if (op == u"-") overflow = !Checked::sub(x, y, &r);
+    else if (op == u"*") overflow = !Checked::mul(x, y, &r);
     else if (op == u"/" || op == u"%") {
         if (y == 0) return OpOutcome::fail(QStringLiteral("division by zero"));
-        if (x == std::numeric_limits<qint64>::min() && y == -1) overflow = true;
+        if (x == Checked::kMin && y == -1) overflow = true;
         else r = op == u"/" ? x / y : x % y;
     } else return OpOutcome::fail(QStringLiteral("unknown IntOp operator '%1'").arg(op));
     if (overflow) return OpOutcome::fail(QStringLiteral("integer overflow in IntOp"));
-    env.setVar(a.a[0], QString::number(r));
+    env.setVar(a.a[0], QString::fromStdString(std::to_string(r)));
     return {};
 }
 
 OpOutcome opSleep(OpEnv &env, const OpArgs &a)
 {
-    bool ok = false;
-    const qint64 ms = a.a[0].toLongLong(&ok);
-    if (!ok || ms < 0 || ms > 600000) return OpOutcome::fail(QStringLiteral("Sleep takes 0..600000 milliseconds"));
-    QElapsedTimer t;
-    t.start();
-    while (t.elapsed() < ms) {
+    using namespace std::chrono;
+    std::int64_t ms = 0;
+    if (!Text::toInt64(a.a[0].toStdString(), &ms) || ms < 0 || ms > 600000) return OpOutcome::fail(QStringLiteral("Sleep takes 0..600000 milliseconds"));
+    const auto until = steady_clock::now() + milliseconds(ms);
+    while (steady_clock::now() < until) {
         if (env.host.cancelled()) return OpOutcome::fail(QStringLiteral("cancelled"));
-        QThread::msleep(uint(std::min<qint64>(20, ms - t.elapsed())));
+        std::this_thread::sleep_for(std::min<steady_clock::duration>(milliseconds(20), until - steady_clock::now()));
     }
     return {};
 }
@@ -78,8 +80,7 @@ OpOutcome opMessageBox(OpEnv &env, const OpArgs &a)
 
 OpOutcome opIfFileExists(OpEnv &env, const OpArgs &a)
 {
-    const QFileInfo fi(env.path(a.a[0]));
-    const bool exists = fi.exists() || fi.isSymLink();
+    const bool exists = Files::existsAny(env.path(a.a[0]).toStdString());
     if (exists && !a.a.value(1).isEmpty()) return OpOutcome::jumpTo(1);
     if (!exists && !a.a.value(2).isEmpty()) return OpOutcome::jumpTo(2);
     return {};

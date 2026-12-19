@@ -20,6 +20,9 @@ public:
     static std::string lowerUnicode(std::string_view utf8);
     // The n ASCII digits at s[at..at+n) as a number; false if any is missing or not a digit.
     static bool fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *out);
+    // A decimal integer as Qt's string-to-number read it: surrounding ASCII white space, one optional sign,
+    // digits only, in range; false otherwise.
+    static bool toInt64(std::string_view s, std::int64_t *out);
     static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
     // Without leading and trailing Unicode White_Space (U+00A0, U+3000, ...).
     static std::string trimmedUnicode(std::string_view utf8);
