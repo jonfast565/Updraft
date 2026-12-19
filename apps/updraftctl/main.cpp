@@ -354,7 +354,7 @@ void report(const uds::RunResult &r)
 uds::RunOptions runOptions(Cli &c)
 {
     uds::RunOptions o;
-    if (c.p.isSet("sandbox")) o.system = uds::SystemContext::sandbox(QDir(c.p.value("sandbox")).absolutePath());
+    if (c.p.isSet("sandbox")) o.system = uds::SystemContext::sandbox(QDir(c.p.value("sandbox")).absolutePath().toStdString());
     o.instDir = c.p.value("instdir");
     return o;
 }

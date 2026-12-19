@@ -2,7 +2,7 @@
 # all; for the others, the number of source files that still do may only go down (lower the budget when a slice lands).
 set(QT_FREE base db db_postgres fleet github httpserver io io_curl ipc model notify package publish tls tls_openssl)
 set(BUDGET
-  core 17 state 3 agent 19 uds_lang 7 uds_runtime 28 uds_persist 3 transfer 3 setup 9 swap 3 client 3 fleet_client 3)
+  core 17 state 3 agent 19 uds_lang 7 uds_runtime 26 uds_persist 3 transfer 3 setup 9 swap 3 client 3 fleet_client 3)
 
 set(pattern "#include <Q|Q_OBJECT|QString|Qt6::")
 set(failed FALSE)

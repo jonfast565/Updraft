@@ -29,7 +29,7 @@ namespace updraft::uds {
 
 namespace {
 
-bool sandboxed(const OpEnv &env) { return !env.sys.sysRoot.isEmpty(); }
+bool sandboxed(const OpEnv &env) { return !QtText::fromStd(env.sys.sysRoot).isEmpty(); }
 
 // A Windows-targeted op needs either a sandbox (file-backed stand-in) or a native Windows build.
 QString needNativeOrSandbox(const OpEnv &env)
@@ -50,7 +50,7 @@ bool openReg(OpEnv &env, RegCtx *c, QString *err)
 {
     *err = needNativeOrSandbox(env);
     if (!err->isEmpty()) return false;
-    c->root = env.sys.sysRoot;
+    c->root = QtText::fromStd(env.sys.sysRoot);
     c->store = openRegistry(c->root, err);
     return bool(c->store);
 }
@@ -319,7 +319,7 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, cons
     if (!regPut(env, op, hive + QStringLiteral("\\Software\\RegisteredApplications"), registeredAppName(env), {"sz", capsRel}, &out)) return out;
 
     if (policy) {
-        const QString file = env.sys.programData + QStringLiteral("/%1/DefaultAssociations.xml").arg(appBase(env));
+        const QString file = QtText::fromStd(env.sys.programData) + QStringLiteral("/%1/DefaultAssociations.xml").arg(appBase(env));
         const QString polKey = QStringLiteral("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System");
         const QString polName = QStringLiteral("DefaultAssociationsConfiguration");
         RegCtx c;
@@ -387,8 +387,8 @@ bool setMimeDefault(OpEnv &env, const QString &op, const QString &file, const QS
 OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command, const QString &desc, const QString &progId)
 {
     const QString desktopId = progId + QStringLiteral(".desktop");
-    const QString apps = env.sys.home + QStringLiteral("/.local/share/applications/") + desktopId;
-    const QString mimeXml = env.sys.home + QStringLiteral("/.local/share/mime/packages/") + progId + QStringLiteral(".xml");
+    const QString apps = QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share/applications/") + desktopId;
+    const QString mimeXml = QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share/mime/packages/") + progId + QStringLiteral(".xml");
     const QString mime = a.flagValue("mime").isEmpty() ? QStringLiteral("application/x-") + ext.mid(1).toLower() : a.flagValue("mime");
     static const QRegularExpression validMime(QRegularExpression::anchoredPattern(QStringLiteral("[a-z0-9.+-]+/[A-Za-z0-9.+_-]+")));
     if (!validMime.match(mime).hasMatch()) return OpOutcome::fail(QStringLiteral("invalid MIME type '%1'").arg(mime));
@@ -409,7 +409,7 @@ OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const 
     if (!r.ok || r.crash) return r;
     if (a.flag("default")) {
         // the user's own choice list (XDG): this user only, which is also where the desktop file lives
-        const QString list = env.sys.home + QStringLiteral("/.config/mimeapps.list");
+        const QString list = QtText::fromStd(env.sys.home) + QStringLiteral("/.config/mimeapps.list");
         QString previous;
         OpOutcome out;
         if (!setMimeDefault(env, QStringLiteral("RegisterFileAssoc"), list, mime, desktopId + u';', {}, &previous, &out)) return out;
@@ -418,7 +418,7 @@ OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const 
     }
     if (!sandboxed(env)) {   // best effort: refresh the databases so the association takes effect now
         QString ignore;
-        runServiceControl(QStringLiteral("update-mime-database"), {env.sys.home + QStringLiteral("/.local/share/mime")}, &ignore);
+        runServiceControl(QStringLiteral("update-mime-database"), {QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share/mime")}, &ignore);
         runServiceControl(QStringLiteral("update-desktop-database"), {QFileInfo(apps).absolutePath()}, &ignore);
     }
     return {};
@@ -432,7 +432,7 @@ OpOutcome macFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QS
         return OpOutcome::fail(QStringLiteral("RegisterFileAssoc on macOS needs /bundleid with the app's CFBundleIdentifier (got '%1')").arg(bundleId));
     const QString app = env.path(command);
     if (!app.endsWith(u".app", Qt::CaseInsensitive)) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc on macOS takes the installed .app bundle, not '%1'").arg(command));
-    const QString root = sandboxed(env) ? env.sys.sysRoot : QString();
+    const QString root = sandboxed(env) ? QtText::fromStd(env.sys.sysRoot) : QString();
     if (root.isEmpty() && !QFileInfo(app).isDir()) return OpOutcome::fail(QStringLiteral("%1 is not installed").arg(app));
     // The app's Info.plist declares the document types it opens (CFBundleDocumentTypes); registering makes
     // LaunchServices read it now rather than whenever Finder notices the app.
@@ -505,8 +505,8 @@ OpOutcome opAddUninstallEntry(OpEnv &env, const OpArgs &a)
         }
         return {};
     }
-    const QString dir = env.os == u"macos" ? env.sys.home + QStringLiteral("/Library/Application Support/Updraft/installed")
-                                           : env.sys.home + QStringLiteral("/.local/share/updraft/installed");
+    const QString dir = env.os == u"macos" ? QtText::fromStd(env.sys.home) + QStringLiteral("/Library/Application Support/Updraft/installed")
+                                           : QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share/updraft/installed");
     QJsonObject rec{{"id", id}, {"name", name}, {"version", version}, {"publisher", publisher}, {"uninstall", uninstall}, {"location", env.outDir()}};
     if (!a.flagValue("modify").isEmpty()) rec.insert(QStringLiteral("modify"), a.flagValue("modify"));
     return writeJournaled(env, QStringLiteral("AddUninstallEntry"), dir + u'/' + id + QStringLiteral(".json"), QJsonDocument(rec).toJson(), 0644);
@@ -524,11 +524,11 @@ ServicePaths servicePaths(const OpEnv &env, const QString &name, bool user)
     ServicePaths p;
     p.scope = user ? QStringLiteral("user") : QStringLiteral("system");
     if (env.os == u"linux")
-        p.file = user ? env.sys.home + QStringLiteral("/.config/systemd/user/%1.service").arg(name)
-                      : env.sys.sysRoot + QStringLiteral("/etc/systemd/system/%1.service").arg(name);
+        p.file = user ? QtText::fromStd(env.sys.home) + QStringLiteral("/.config/systemd/user/%1.service").arg(name)
+                      : QtText::fromStd(env.sys.sysRoot) + QStringLiteral("/etc/systemd/system/%1.service").arg(name);
     else if (env.os == u"macos")
-        p.file = user ? env.sys.home + QStringLiteral("/Library/LaunchAgents/%1.plist").arg(name)
-                      : env.sys.sysRoot + QStringLiteral("/Library/LaunchDaemons/%1.plist").arg(name);
+        p.file = user ? QtText::fromStd(env.sys.home) + QStringLiteral("/Library/LaunchAgents/%1.plist").arg(name)
+                      : QtText::fromStd(env.sys.sysRoot) + QStringLiteral("/Library/LaunchDaemons/%1.plist").arg(name);
     return p;
 }
 
@@ -776,7 +776,7 @@ private:
 
 QString rulesDir(const OpEnv &env)
 {
-    const QString base = !env.sys.localAppData.isEmpty() ? env.sys.localAppData : env.sys.home + QStringLiteral("/.local/share");
+    const QString base = !QtText::fromStd(env.sys.localAppData).isEmpty() ? QtText::fromStd(env.sys.localAppData) : QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share");
     return base + QStringLiteral("/Updraft/rules");
 }
 

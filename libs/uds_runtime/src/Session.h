@@ -1,5 +1,6 @@
 #pragma once
 // Internal: pieces shared by install and uninstall runs (DRY).
+#include "updraft/core/QtText.h"
 #include "Machine.h"
 
 namespace updraft::uds::internal {
@@ -16,7 +17,7 @@ inline bool backupDirOk(const RunOptions &o, QString *err)
 inline QString defaultBackupDir(const RunOptions &o)
 {
     return o.backupDir.isEmpty()
-        ? o.system.temp + QStringLiteral("/updraft-backup-") + QUuid::createUuid().toString(QUuid::Id128).left(12)
+        ? QtText::fromStd(o.system.temp) + QStringLiteral("/updraft-backup-") + QUuid::createUuid().toString(QUuid::Id128).left(12)
         : o.backupDir;
 }
 

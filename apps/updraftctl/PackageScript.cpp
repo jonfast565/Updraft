@@ -34,16 +34,16 @@ std::optional<PackageScript> PackageScript::read(const std::string &pkgPath, con
 std::string PackageScript::linuxRootInstallDir(std::string *why) const
 {
     uds::SystemContext c;
-    c.home = QStringLiteral("/root");
-    c.temp = QStringLiteral("/tmp");
-    c.programFiles = c.programFiles64 = c.appDirAdmin = QStringLiteral("/opt");
-    c.appDirUser = QStringLiteral("/root/.local/opt");
-    c.appData = QStringLiteral("/root/.config");
-    c.localAppData = QStringLiteral("/root/.local/share");
-    c.desktop = QStringLiteral("/root/Desktop");
-    c.startMenuPrograms = c.localAppData + QStringLiteral("/applications");
-    c.commonStartMenuPrograms = QStringLiteral("/usr/local/share/applications");
-    c.programData = QStringLiteral("/var/lib");
+    c.home = std::string("/root");
+    c.temp = std::string("/tmp");
+    c.programFiles = c.programFiles64 = c.appDirAdmin = std::string("/opt");
+    c.appDirUser = std::string("/root/.local/opt");
+    c.appData = std::string("/root/.config");
+    c.localAppData = std::string("/root/.local/share");
+    c.desktop = std::string("/root/Desktop");
+    c.startMenuPrograms = c.localAppData + std::string("/applications");
+    c.commonStartMenuPrograms = std::string("/usr/local/share/applications");
+    c.programData = std::string("/var/lib");
     uds::RunOptions ro;
     ro.system = c;
     ro.allowForeignTarget = true;

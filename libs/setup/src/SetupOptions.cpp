@@ -9,7 +9,7 @@ namespace updraft::setup {
 uds::SystemContext SetupOptions::system() const
 {
     if (systemOverride) return *systemOverride;
-    return sandbox.isEmpty() ? uds::SystemContext::host() : uds::SystemContext::sandbox(sandbox);
+    return sandbox.isEmpty() ? uds::SystemContext::host() : uds::SystemContext::sandbox(sandbox.toStdString());
 }
 
 QString setupUsage()

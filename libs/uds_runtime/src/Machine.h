@@ -47,7 +47,7 @@ public:
     void init(const QString &mode)
     {
         const SystemContext &s = opt.system;
-        auto put = [&](const char *k, const QString &v) { vars.insert(QLatin1String(k), QDir::cleanPath(normalizePath(v))); };
+        auto put = [&](const char *k, const std::string &v) { vars.insert(QLatin1String(k), QDir::cleanPath(normalizePath(QString::fromStdString(v)))); };
         put("TEMP", s.temp);
         put("HOME", s.home);
         put("PROGRAMFILES", s.programFiles);
@@ -56,10 +56,10 @@ public:
         put("LOCALAPPDATA", s.localAppData);
         put("DESKTOP", s.desktop);
         // all users' Start Menu when the installer runs elevated (a per-user one would only show for the admin account)
-        put("SMPROGRAMS", prog.execLevel == u"admin" && !s.commonStartMenuPrograms.isEmpty() ? s.commonStartMenuPrograms : s.startMenuPrograms);
+        put("SMPROGRAMS", prog.execLevel == u"admin" && !s.commonStartMenuPrograms.empty() ? s.commonStartMenuPrograms : s.startMenuPrograms);
         put("PROGRAMDATA", s.programData);
         // the standard place for applications, by who installs: the same script works on every OS
-        put("APPDIR", prog.execLevel == u"admin" && !s.appDirAdmin.isEmpty() ? s.appDirAdmin : s.appDirUser);
+        put("APPDIR", prog.execLevel == u"admin" && !s.appDirAdmin.empty() ? s.appDirAdmin : s.appDirUser);
         vars.insert(QStringLiteral("EXEDIR"), opt.exeDir);
         vars.insert(QStringLiteral("PREV_VERSION"), opt.prevVersion);
         vars.insert(QStringLiteral("INSTALL_MODE"), mode);

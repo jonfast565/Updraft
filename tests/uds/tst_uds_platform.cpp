@@ -122,7 +122,7 @@ class TstUdsPlatform : public QObject {
     RunOptions options(const QString &sb)
     {
         RunOptions o;
-        o.system = SystemContext::sandbox(sb);
+        o.system = SystemContext::sandbox(sb.toStdString());
         o.instDir = sb + "/app";
         o.backupDir = sb + "/backup";
         o.allowForeignTarget = true;   // scripts target other OSes than the host; the sandbox stands in for them

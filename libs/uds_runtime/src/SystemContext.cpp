@@ -1,63 +1,84 @@
 #include "updraft/uds/SystemContext.h"
 
-#include <QDir>
-#include <QStandardPaths>
+#include "updraft/base/Platform.h"
+#include "updraft/base/Text.h"
+
+#include <cstdlib>
 
 namespace updraft::uds {
+
+std::span<const SystemContext::Field> SystemContext::fields()
+{
+    static constexpr Field all[] = {
+        {"home", &SystemContext::home}, {"temp", &SystemContext::temp},
+        {"programFiles", &SystemContext::programFiles}, {"programFiles64", &SystemContext::programFiles64},
+        {"appData", &SystemContext::appData}, {"localAppData", &SystemContext::localAppData},
+        {"desktop", &SystemContext::desktop}, {"startMenuPrograms", &SystemContext::startMenuPrograms},
+        {"commonStartMenuPrograms", &SystemContext::commonStartMenuPrograms},
+        {"appDirAdmin", &SystemContext::appDirAdmin}, {"appDirUser", &SystemContext::appDirUser},
+        {"programData", &SystemContext::programData}, {"sysRoot", &SystemContext::sysRoot},
+    };
+    // a new member must be listed above too
+    static_assert(sizeof(SystemContext) == std::size(all) * sizeof(std::string));
+    return all;
+}
 
 SystemContext SystemContext::host()
 {
     SystemContext c;
-    c.home = QDir::fromNativeSeparators(QStandardPaths::writableLocation(QStandardPaths::HomeLocation));
-    c.temp = QDir::fromNativeSeparators(QDir::tempPath());
-#if defined(Q_OS_WIN)
-    auto env = [](const char *n, const QString &d) { return QDir::fromNativeSeparators(qEnvironmentVariable(n, d)); };
-    c.programFiles = env("ProgramFiles(x86)", QStringLiteral("C:/Program Files (x86)"));
-    c.programFiles64 = env("ProgramW6432", env("ProgramFiles", QStringLiteral("C:/Program Files")));
-    c.appData = env("APPDATA", c.home + QStringLiteral("/AppData/Roaming"));
-    c.localAppData = env("LOCALAPPDATA", c.home + QStringLiteral("/AppData/Local"));
+    c.home = base::Platform::homeDir();
+    c.temp = base::Platform::tempDir();
+#if defined(_WIN32)
+    auto env = [](const char *n, const std::string &d) {
+        const char *v = std::getenv(n);
+        return base::Text::replaceAll(v ? std::string(v) : d, "\\", "/");   // qEnvironmentVariable: set-but-empty stays empty
+    };
+    c.programFiles = env("ProgramFiles(x86)", std::string("C:/Program Files (x86)"));
+    c.programFiles64 = env("ProgramW6432", env("ProgramFiles", std::string("C:/Program Files")));
+    c.appData = env("APPDATA", c.home + std::string("/AppData/Roaming"));
+    c.localAppData = env("LOCALAPPDATA", c.home + std::string("/AppData/Local"));
     c.appDirAdmin = c.programFiles64;
-    c.appDirUser = c.localAppData + QStringLiteral("/Programs");
-    c.startMenuPrograms = c.appData + QStringLiteral("/Microsoft/Windows/Start Menu/Programs");
-    c.programData = env("ProgramData", QStringLiteral("C:/ProgramData"));
-    c.commonStartMenuPrograms = c.programData + QStringLiteral("/Microsoft/Windows/Start Menu/Programs");
-#elif defined(Q_OS_MACOS)
-    c.programFiles = c.programFiles64 = QStringLiteral("/Applications");
-    c.appData = c.localAppData = c.home + QStringLiteral("/Library/Application Support");
-    c.appDirAdmin = QStringLiteral("/Applications");
-    c.appDirUser = c.home + QStringLiteral("/Applications");
-    c.startMenuPrograms = c.commonStartMenuPrograms = QStringLiteral("/Applications");
-    c.programData = QStringLiteral("/Library/Application Support");
+    c.appDirUser = c.localAppData + std::string("/Programs");
+    c.startMenuPrograms = c.appData + std::string("/Microsoft/Windows/Start Menu/Programs");
+    c.programData = env("ProgramData", std::string("C:/ProgramData"));
+    c.commonStartMenuPrograms = c.programData + std::string("/Microsoft/Windows/Start Menu/Programs");
+#elif defined(__APPLE__)
+    c.programFiles = c.programFiles64 = std::string("/Applications");
+    c.appData = c.localAppData = c.home + std::string("/Library/Application Support");
+    c.appDirAdmin = std::string("/Applications");
+    c.appDirUser = c.home + std::string("/Applications");
+    c.startMenuPrograms = c.commonStartMenuPrograms = std::string("/Applications");
+    c.programData = std::string("/Library/Application Support");
 #else
-    c.programFiles = c.programFiles64 = QStringLiteral("/opt");
-    c.appData = c.home + QStringLiteral("/.config");
-    c.localAppData = c.home + QStringLiteral("/.local/share");
-    c.appDirAdmin = QStringLiteral("/opt");
-    c.appDirUser = c.home + QStringLiteral("/.local/opt");
-    c.startMenuPrograms = c.localAppData + QStringLiteral("/applications");
-    c.commonStartMenuPrograms = QStringLiteral("/usr/local/share/applications");
-    c.programData = QStringLiteral("/var/lib");
+    c.programFiles = c.programFiles64 = std::string("/opt");
+    c.appData = c.home + std::string("/.config");
+    c.localAppData = c.home + std::string("/.local/share");
+    c.appDirAdmin = std::string("/opt");
+    c.appDirUser = c.home + std::string("/.local/opt");
+    c.startMenuPrograms = c.localAppData + std::string("/applications");
+    c.commonStartMenuPrograms = std::string("/usr/local/share/applications");
+    c.programData = std::string("/var/lib");
 #endif
-    c.desktop = c.home + QStringLiteral("/Desktop");
+    c.desktop = c.home + std::string("/Desktop");
     return c;
 }
 
-SystemContext SystemContext::sandbox(const QString &root)
+SystemContext SystemContext::sandbox(const std::string &root)
 {
     SystemContext c;
-    c.home = root + QStringLiteral("/home");
-    c.temp = root + QStringLiteral("/tmp");
-    c.programFiles = root + QStringLiteral("/programfiles");
-    c.programFiles64 = root + QStringLiteral("/programfiles64");
-    c.appData = c.home + QStringLiteral("/appdata");
-    c.localAppData = c.home + QStringLiteral("/localappdata");
-    c.desktop = c.home + QStringLiteral("/Desktop");
-    c.startMenuPrograms = c.home + QStringLiteral("/startmenu");
-    c.appDirAdmin = root + QStringLiteral("/appdir-admin");
-    c.appDirUser = root + QStringLiteral("/appdir-user");
-    c.programData = root + QStringLiteral("/programdata");
-    c.commonStartMenuPrograms = c.programData + QStringLiteral("/startmenu");
-    c.sysRoot = root + QStringLiteral("/sys");
+    c.home = root + std::string("/home");
+    c.temp = root + std::string("/tmp");
+    c.programFiles = root + std::string("/programfiles");
+    c.programFiles64 = root + std::string("/programfiles64");
+    c.appData = c.home + std::string("/appdata");
+    c.localAppData = c.home + std::string("/localappdata");
+    c.desktop = c.home + std::string("/Desktop");
+    c.startMenuPrograms = c.home + std::string("/startmenu");
+    c.appDirAdmin = root + std::string("/appdir-admin");
+    c.appDirUser = root + std::string("/appdir-user");
+    c.programData = root + std::string("/programdata");
+    c.commonStartMenuPrograms = c.programData + std::string("/startmenu");
+    c.sysRoot = root + std::string("/sys");
     return c;
 }
 

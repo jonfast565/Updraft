@@ -1,3 +1,4 @@
+#include "updraft/core/QtText.h"
 #include "updraft/uds/FsUtil.h"
 #include "BuiltinOps.h"
 
@@ -46,17 +47,17 @@ bool backendFor(OpEnv &env, const QString &scope, bool forPath, Backend *b, QStr
     const QString os = env.prog.target.section(u'-', 0, 0);
     const QString id = productId(env);
     if (scope == u"user") {
-        b->file = env.sys.home + QStringLiteral("/.config/updraft/profile.d/") + id + QStringLiteral(".sh");
+        b->file = QtText::fromStd(env.sys.home) + QStringLiteral("/.config/updraft/profile.d/") + id + QStringLiteral(".sh");
         return true;
     }
     if (scope == u"system") {
         if (os == u"linux") {
-            b->file = env.sys.sysRoot + QStringLiteral("/etc/profile.d/updraft-") + id + QStringLiteral(".sh");
+            b->file = QtText::fromStd(env.sys.sysRoot) + QStringLiteral("/etc/profile.d/updraft-") + id + QStringLiteral(".sh");
             return true;
         }
         if (os == u"macos") {
             if (!forPath) { *err = QStringLiteral("system-wide environment variables are not supported on macOS (only PATH entries)"); return false; }
-            b->file = env.sys.sysRoot + QStringLiteral("/etc/paths.d/updraft-") + id;
+            b->file = QtText::fromStd(env.sys.sysRoot) + QStringLiteral("/etc/paths.d/updraft-") + id;
             b->pathsD = true;
             return true;
         }

@@ -63,21 +63,16 @@ bool isTerminal(Phase p) { return p == Phase::Committed || p == Phase::RolledBac
 
 QJsonObject systemToJson(const uds::SystemContext &s)
 {
-    return {{"home", s.home}, {"temp", s.temp}, {"programFiles", s.programFiles}, {"programFiles64", s.programFiles64},
-            {"appData", s.appData}, {"localAppData", s.localAppData}, {"desktop", s.desktop},
-            {"startMenuPrograms", s.startMenuPrograms}, {"commonStartMenuPrograms", s.commonStartMenuPrograms},
-            {"programData", s.programData}, {"sysRoot", s.sysRoot}};
+    QJsonObject o;
+    for (const auto &f : uds::SystemContext::fields()) o.insert(QLatin1String(f.name), QString::fromStdString(s.*f.member));
+    return o;
 }
 
+// A state file written before appDirAdmin / appDirUser were saved leaves them empty, as the helper used to see them.
 uds::SystemContext systemFromJson(const QJsonObject &o)
 {
     uds::SystemContext s;
-    s.home = o.value("home").toString(); s.temp = o.value("temp").toString();
-    s.programFiles = o.value("programFiles").toString(); s.programFiles64 = o.value("programFiles64").toString();
-    s.appData = o.value("appData").toString(); s.localAppData = o.value("localAppData").toString();
-    s.desktop = o.value("desktop").toString(); s.startMenuPrograms = o.value("startMenuPrograms").toString();
-    s.commonStartMenuPrograms = o.value("commonStartMenuPrograms").toString(); s.programData = o.value("programData").toString();
-    s.sysRoot = o.value("sysRoot").toString();
+    for (const auto &f : uds::SystemContext::fields()) s.*f.member = o.value(QLatin1String(f.name)).toString().toStdString();
     return s;
 }
 

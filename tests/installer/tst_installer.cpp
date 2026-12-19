@@ -40,7 +40,7 @@ class TstInstaller : public QObject {
     RunOptions options(const QString &sb)
     {
         RunOptions o;
-        o.system = SystemContext::sandbox(sb);
+        o.system = SystemContext::sandbox(sb.toStdString());
         o.instDir = sb + "/Updraft";
         o.backupDir = sb + "/backup";
         o.payloadDir = payload;

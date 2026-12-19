@@ -41,11 +41,12 @@ class TstNativeLinux : public QObject {
     SystemContext system() const
     {
         SystemContext c = SystemContext::host();
-        c.home = home;
-        c.appData = home + "/.config";
-        c.localAppData = home + "/.local/share";
-        c.desktop = home + "/Desktop";
-        c.startMenuPrograms = home + "/.local/share/applications";
+        const std::string h = home.toStdString();
+        c.home = h;
+        c.appData = h + "/.config";
+        c.localAppData = h + "/.local/share";
+        c.desktop = h + "/Desktop";
+        c.startMenuPrograms = h + "/.local/share/applications";
         return c;
     }
 

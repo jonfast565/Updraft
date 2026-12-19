@@ -109,7 +109,7 @@ private slots:
         QVERIFY2(r.ok, qPrintable(r.error));
 
         // the shortcut is a real .lnk in this user's Start Menu, in its own folder
-        const QString folder = o.system.startMenuPrograms + "/" + product;
+        const QString folder = QString::fromStdString(o.system.startMenuPrograms) + "/" + product;
         const QString lnk = folder + "/Updraft Native Test.lnk";
         QVERIFY(QFileInfo::exists(lnk));
         Link l;

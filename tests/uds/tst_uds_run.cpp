@@ -73,7 +73,7 @@ class TstUdsRun : public QObject {
     RunOptions options(const QString &sandbox)
     {
         RunOptions o;
-        o.system = SystemContext::sandbox(sandbox);
+        o.system = SystemContext::sandbox(sandbox.toStdString());
         o.payloadDir = payload;
         o.instDir = sandbox + "/app";
         o.backupDir = sandbox + "/backup";

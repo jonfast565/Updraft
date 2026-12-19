@@ -1,8 +1,11 @@
 #include "updraft/base/Platform.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -150,6 +153,61 @@ std::string Platform::machineId()
     if (id.empty()) id = hostName();
     // Hash so the raw OS identifier is never exposed in logs or policy matching.
     return Crypto::sha256Hex(id).substr(0, 32);
+}
+
+namespace {
+
+// QDir::cleanPath for an absolute path: no "." or ".." parts, no doubled or trailing '/'.
+std::string withoutTrailingSlash(std::string p)
+{
+    if (!p.empty()) p = Fs::utf8(Fs::path(p).lexically_normal());
+    while (p.size() > 1 && p.back() == '/' && !(p.size() == 3 && p[1] == ':')) p.pop_back();
+    return p;
+}
+
+std::string envValue(const char *name)
+{
+    const char *v = std::getenv(name);
+    return v ? std::string(v) : std::string();
+}
+
+} // namespace
+
+std::string Platform::homeDir()
+{
+#ifdef _WIN32
+    for (const std::string &h : {envValue("USERPROFILE"), envValue("HOMEDRIVE") + envValue("HOMEPATH")}) {
+        std::error_code ec;
+        if (!h.empty() && std::filesystem::exists(Fs::path(h), ec)) return withoutTrailingSlash(Text::replaceAll(h, "\\", "/"));
+    }
+    return "C:";
+#else
+    const std::string h = envValue("HOME");
+    return h.empty() ? "/" : withoutTrailingSlash(h);
+#endif
+}
+
+std::string Platform::tempDir()
+{
+#ifdef _WIN32
+    std::error_code ec;
+    const auto t = std::filesystem::temp_directory_path(ec);   // GetTempPath2W / GetTempPathW
+    return ec ? std::string("C:/Windows/Temp") : withoutTrailingSlash(Text::replaceAll(Fs::utf8(t), "\\", "/"));
+#else
+    std::string t = envValue("TMPDIR");
+#if defined(__APPLE__)
+    if (t.empty()) {   // NSTemporaryDirectory: the per-user folder under /var/folders
+        char buf[1024];
+        if (const std::size_t n = ::confstr(_CS_DARWIN_USER_TEMP_DIR, buf, sizeof buf); n > 0 && n <= sizeof buf) t = buf;
+    }
+#endif
+    if (t.empty()) return "/tmp";
+    if (t[0] != '/') {
+        std::error_code ec;
+        t = Fs::utf8(std::filesystem::absolute(Fs::path(t), ec));
+    }
+    return withoutTrailingSlash(t);
+#endif
 }
 
 } // namespace updraft::base

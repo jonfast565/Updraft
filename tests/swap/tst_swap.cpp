@@ -85,8 +85,8 @@ SectionEnd
     {
         World w;
         w.sys = root + "/" + name + "/sys";
-        w.ctx = uds::SystemContext::sandbox(w.sys);
-        w.inst = w.ctx.home + "/agent";
+        w.ctx = uds::SystemContext::sandbox(w.sys.toStdString());
+        w.inst = QString::fromStdString(w.ctx.home) + "/agent";
         w.swap = root + "/" + name + "/state/swap";
         setup::SetupOptions so;
         so.package = v1;
@@ -122,6 +122,15 @@ SectionEnd
     }
 
 private slots:
+    void systemContextRoundTripsEveryField()
+    {
+        uds::SystemContext c;
+        int n = 0;
+        for (const auto &f : uds::SystemContext::fields()) c.*f.member = "/f" + std::to_string(++n) + "/\u00e9";
+        QCOMPARE(n, 13);   // fields() lists every member (SystemContext.cpp asserts it)
+        QVERIFY(swap::systemFromJson(swap::systemToJson(c)) == c);
+    }
+
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());

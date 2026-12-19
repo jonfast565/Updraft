@@ -181,8 +181,8 @@ SectionEnd
         c.github.token = "tok";
         c.startupDelayMs = 3'600'000;   // tests drive checks explicitly
         c.checkIntervalMinutes = 600;
-        c.system = uds::SystemContext::sandbox(root + "/sys");
-        c.system.home = root + "/home";
+        c.system = uds::SystemContext::sandbox((root + "/sys").toStdString());
+        c.system.home = (root + "/home").toStdString();
         ProductConfig p;
         p.name = "acme-app";
         p.repo = RepoRef::parse("acme/app");

@@ -3,6 +3,7 @@
 #include "updraft/base/Platform.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QSysInfo>
 #include <QtTest>
 
@@ -19,6 +20,31 @@ private slots:
         QCOMPARE(QString::fromStdString(Platform::rawMachineId()), QString::fromUtf8(QSysInfo::machineUniqueId()));
         QCOMPARE(QString::fromStdString(Platform::machineId()), old);
         QCOMPARE(Platform::machineId().size(), size_t(32));
+    }
+
+    void homeAndTempFollowQDir()
+    {
+        const QByteArray home = qgetenv("HOME"), tmp = qgetenv("TMPDIR");
+        const bool hadTmp = qEnvironmentVariableIsSet("TMPDIR");
+#ifndef _WIN32
+        for (const char *h : {"/Users/a", "/home/b/", "/x//y/./z/../w", "/"}) {
+            qputenv("HOME", h);
+            QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
+        }
+        qunsetenv("HOME");
+        QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
+        for (const char *t : {"/var/folders/xy/T/", "/tmp", "/a//b/../c/", "/"}) {
+            qputenv("TMPDIR", t);
+            QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
+        }
+        qunsetenv("TMPDIR");
+        QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
+#endif
+        qputenv("HOME", home);
+        if (hadTmp) qputenv("TMPDIR", tmp);
+        else qunsetenv("TMPDIR");
+        QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
+        QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
     }
 
     void platformIdMatchesQSysInfo()

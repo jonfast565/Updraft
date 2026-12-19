@@ -20,8 +20,8 @@ namespace updraft::uds::internal {
 
 namespace {
 
-bool sandboxed(const Machine &m) { return !m.env.sys.sysRoot.isEmpty(); }
-QString fakePath(const Machine &m) { return m.env.sys.sysRoot + QStringLiteral("/prereqs.json"); }
+bool sandboxed(const Machine &m) { return !QtText::fromStd(m.env.sys.sysRoot).isEmpty(); }
+QString fakePath(const Machine &m) { return QtText::fromStd(m.env.sys.sysRoot) + QStringLiteral("/prereqs.json"); }
 
 QJsonObject fake(const Machine &m)
 {
@@ -89,7 +89,7 @@ QString commandOutput(const Machine &m, const QString &cmd)
 QString registryValue(const Machine &m, const QString &key, const QString &name)
 {
     QString err;
-    const auto reg = openRegistry(m.env.sys.sysRoot, &err);
+    const auto reg = openRegistry(QtText::fromStd(m.env.sys.sysRoot), &err);
     RegValue v;
     if (!reg || !reg->get(key, name, &v)) return {};
     return v.data;

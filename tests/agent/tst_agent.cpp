@@ -695,8 +695,8 @@ private slots:
             QVERIFY(compiled.ok());
             uds::StateJournalSink sink(&db, jobId);
             uds::RunOptions o;
-            o.system = uds::SystemContext::sandbox(f.root + "/sys");
-            o.system.home = f.root + "/home";
+            o.system = uds::SystemContext::sandbox((f.root + "/sys").toStdString());
+            o.system.home = (f.root + "/home").toStdString();
             o.payloadDir = co.payloadDir;
             o.journalSink = &sink;
             o.backupDir = uds::Journal::backupDirFor(f.state, jobId);

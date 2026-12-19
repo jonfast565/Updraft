@@ -21,6 +21,11 @@ public:
     static std::string machineId();
     static std::string rawMachineId();        // the unhashed OS id ("" if none); for tests
     static std::string hostName();
+    // The user's home and temporary folders, UTF-8 with '/' separators and no trailing '/', by the rules
+    // QDir::homePath / QDir::tempPath used: $HOME (else "/") and $TMPDIR (macOS: the per-user temporary folder, else
+    // /tmp) on Unix; USERPROFILE and GetTempPath on Windows.
+    static std::string homeDir();
+    static std::string tempDir();
 };
 
 } // namespace updraft::base

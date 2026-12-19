@@ -1,3 +1,4 @@
+#include "updraft/core/QtText.h"
 #include "updraft/uds/FsUtil.h"
 #include "BuiltinOps.h"
 #include "updraft/uds/Undo.h"
@@ -29,7 +30,7 @@ struct StepBytes {
 bool isDangerousRoot(const OpEnv &env, const QString &p)
 {
     const QString c = QDir::cleanPath(p);
-    if (c.isEmpty() || c == u"/" || c == u"." || c == env.sys.home) return true;
+    if (c.isEmpty() || c == u"/" || c == u"." || c == QtText::fromStd(env.sys.home)) return true;
     if (c.size() == 3 && c[1] == u':' && c[2] == u'/') return true; // drive root
     if (c.size() == 2 && c[1] == u':') return true;
     return c.count(u'/') < 2 && !c.contains(u':');   // "/usr", "/opt"
