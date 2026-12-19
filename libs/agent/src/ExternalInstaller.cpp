@@ -38,45 +38,6 @@ const std::vector<TypeRule> &rules()
     return table;
 }
 
-// Text measured in UTF-16 units, as the messages always were.
-class Units {
-public:
-    // The first `n` units of `s` (a character is never split).
-    static std::string left(const std::string &s, std::size_t n)
-    {
-        std::size_t units = 0, i = 0;
-        while (i < s.size()) {
-            const std::size_t len = charLength(s, i);
-            const std::size_t u = len == 4 ? 2 : 1;
-            if (units + u > n) break;
-            units += u;
-            i += len;
-        }
-        return s.substr(0, i);
-    }
-    // The last `n` units of `s`.
-    static std::string right(const std::string &s, std::size_t n)
-    {
-        std::size_t units = 0, i = s.size();
-        while (i > 0) {
-            std::size_t start = i - 1;
-            while (start > 0 && (static_cast<unsigned char>(s[start]) & 0xC0) == 0x80) --start;
-            const std::size_t u = i - start == 4 ? 2 : 1;
-            if (units + u > n) break;
-            units += u;
-            i = start;
-        }
-        return s.substr(i);
-    }
-private:
-    static std::size_t charLength(const std::string &s, std::size_t i)
-    {
-        const auto c = static_cast<unsigned char>(s[i]);
-        const std::size_t len = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
-        return std::min(len, s.size() - i);
-    }
-};
-
 bool has(const std::vector<int> &codes, int c) { return std::find(codes.begin(), codes.end(), c) != codes.end(); }
 
 std::string sha256Of(const std::string &path, std::int64_t *size)
@@ -101,7 +62,7 @@ std::string sha256Of(const std::string &path, std::int64_t *size)
 std::string lastLines(const std::string &output, std::size_t maxUnits)
 {
     std::string s = Text::trimmedUnicode(Text::sanitizeUtf8(output));
-    if (Text::utf16Length(s) > maxUnits) s = "…" + Units::right(s, maxUnits);
+    if (Text::utf16Length(s) > maxUnits) s = "…" + Text::rightUtf16(s, maxUnits);
     return s;
 }
 
@@ -117,7 +78,7 @@ public:
         m_tail.append(b);
         if (m_tail.size() > ExternalInstaller::kMaxCapture) m_tail.erase(0, m_tail.size() - ExternalInstaller::kMaxCapture);
         for (std::size_t nl; (nl = m_pending.find('\n')) != std::string::npos; m_pending.erase(0, nl + 1))
-            if (m_host.line) m_host.line(Units::left(Text::trimmedUnicode(Text::sanitizeUtf8(m_pending.substr(0, nl))), 400));
+            if (m_host.line) m_host.line(Text::leftUtf16(Text::trimmedUnicode(Text::sanitizeUtf8(m_pending.substr(0, nl))), 400));
         if (m_pending.size() > 4096) m_pending.clear();   // a line with no end: not worth keeping
     }
     const std::string &tail() const { return m_tail; }

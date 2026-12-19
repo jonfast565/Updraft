@@ -56,6 +56,34 @@ std::size_t Text::utf16Length(std::string_view utf8)
     return n;
 }
 
+std::string Text::leftUtf16(std::string_view s, std::size_t n)
+{
+    std::size_t units = 0, i = 0;
+    while (i < s.size()) {
+        std::size_t len = 1;
+        while (i + len < s.size() && (static_cast<unsigned char>(s[i + len]) & 0xC0) == 0x80) ++len;
+        const std::size_t u = static_cast<unsigned char>(s[i]) >= 0xF0 ? 2 : 1;
+        if (units + u > n) break;
+        units += u;
+        i += len;
+    }
+    return std::string(s.substr(0, i));
+}
+
+std::string Text::rightUtf16(std::string_view s, std::size_t n)
+{
+    std::size_t units = 0, i = s.size();
+    while (i > 0) {
+        std::size_t start = i - 1;
+        while (start > 0 && (static_cast<unsigned char>(s[start]) & 0xC0) == 0x80) --start;
+        const std::size_t u = static_cast<unsigned char>(s[start]) >= 0xF0 ? 2 : 1;
+        if (units + u > n) break;
+        units += u;
+        i = start;
+    }
+    return std::string(s.substr(i));
+}
+
 namespace {
 
 struct CaseException {

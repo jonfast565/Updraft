@@ -156,6 +156,26 @@ QtState AgentEngine::qtState() const { return QtState(m_db); }
 
 namespace {
 QString q(const std::string &s) { return QString::fromStdString(s); }   // the manifest's std strings, for Qt code
+// The engine as fleet commands see it.
+class EngineCommands : public CommandTarget {
+public:
+    explicit EngineCommands(AgentEngine &e) : m_e(e) {}
+    void checkNow() override { m_e.checkNow(); }
+    void setPaused(bool paused) override { m_e.setPaused(paused); }
+    std::string deferralReason() const override { return m_e.deferralReason().toStdString(); }
+    std::vector<std::string> productNames() const override
+    {
+        std::vector<std::string> n;
+        for (const ProductConfig &p : m_e.config().products) n.push_back(p.name);
+        return n;
+    }
+    void acceptLicense(const std::string &product, const std::string &licence) override { m_e.acceptLicense(q(product), q(licence)); }
+    bool install(const std::string &product, const std::string &version) override { QString err; return m_e.install(q(product), q(version), &err); }
+    bool rollback(const std::string &product, const std::string &version) override { QString err; return m_e.rollback(q(product), q(version), &err); }
+private:
+    AgentEngine &m_e;
+};
+
 struct Has {
     static bool item(const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 };
@@ -1554,9 +1574,9 @@ void AgentEngine::maybeQueueTelemetry()
     TelemetryCollector::Inputs in;
     in.uptimeSeconds = m_startedAt.secsTo(now);
     in.queuedReports = m_db.pendingReportCount();
-    in.machineHash = machineHash();
-    in.agentVersion = kAgentVersion.toString();
-    QJsonObject r = TelemetryCollector::collect(m_config, in);
+    in.machineHash = machineHash().toStdString();
+    in.agentVersion = kAgentVersion.toString().toStdString();
+    QJsonObject r = QtJson::toQt(TelemetryCollector::collect(m_config, in)).toObject();
     r["ts"] = now.toString(Qt::ISODate);
     qtState().setSetting(QStringLiteral("telemetry.report.ts"), now.toString(Qt::ISODate));
     queueRecord(r);
@@ -1611,11 +1631,12 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
         if (!v.command) { log(QStringLiteral("warn"), {}, QStringLiteral("ignored a command: %1").arg(QString::fromStdString(v.error))); continue; }
         // The serial is recorded before the command runs, so a crash in the middle can never replay it.
         qtState().setSetting(QStringLiteral("command.serial"), QString::number(v.command->serial));
-        const auto result = CommandExecutor(*this).run(*v.command);
+        EngineCommands target(*this);
+        const auto result = CommandExecutor(target).run(*v.command);
         const QString id = QString::fromStdString(v.command->id);
         log(QStringLiteral("info"), QString::fromStdString(v.command->product),
-            QStringLiteral("command %1 (%2): %3").arg(id, QString::fromStdString(fleet::CommandCodec::actionName(v.command->action)), result.outcome));
-        queueCommandResult(id, result.outcome, result.code);
+            QStringLiteral("command %1 (%2): %3").arg(id, QString::fromStdString(fleet::CommandCodec::actionName(v.command->action)), q(result.outcome)));
+        queueCommandResult(id, q(result.outcome), q(result.code));
         QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
     }
 }

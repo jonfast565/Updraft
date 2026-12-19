@@ -1,6 +1,9 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
-#include <QJsonObject>
+#include "updraft/base/Json.h"
+
+#include <cstdint>
+#include <string>
 
 namespace updraft::agent {
 
@@ -11,16 +14,16 @@ namespace updraft::agent {
 class UPDRAFT_AGENT_EXPORT TelemetryCollector {
 public:
     struct Inputs {
-        qint64 uptimeSeconds = 0;
+        std::int64_t uptimeSeconds = 0;
         int queuedReports = 0;
-        QString machineHash;      // the 32-hex id the server already knows this machine by
-        QString agentVersion;
+        std::string machineHash;      // the 32-hex id the server already knows this machine by
+        std::string agentVersion;
     };
-    static QJsonObject collect(const AgentConfig &config, const Inputs &in);
+    static base::Json collect(const AgentConfig &config, const Inputs &in);
+    static double freeGigabytes(const std::string &dir);   // one decimal; -1 when unknown
 
 private:
-    static QJsonObject facts(const AgentConfig &config, const Inputs &in);
-    static double freeGigabytes(const QString &dir);
+    static base::Json facts(const AgentConfig &config, const Inputs &in);
 };
 
 } // namespace updraft::agent

@@ -15,6 +15,9 @@ public:
     static std::string shellQuote(std::string_view s);
     // Length in UTF-16 code units, the unit length limits in signed documents have always been counted in.
     static std::size_t utf16Length(std::string_view utf8);
+    // The first / last `n` UTF-16 units of valid UTF-8 (Qt's left / right), never splitting a character.
+    static std::string leftUtf16(std::string_view utf8, std::size_t n);
+    static std::string rightUtf16(std::string_view utf8, std::size_t n);
     static std::string lower(std::string_view ascii);   // ASCII letters only
     // Unicode lower case, the full mapping Qt gave (invalid UTF-8 becomes U+FFFD first).
     static std::string lowerUnicode(std::string_view utf8);
