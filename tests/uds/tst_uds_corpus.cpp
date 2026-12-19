@@ -369,7 +369,8 @@ private slots:
     }
 
     // Short scripts aimed at the places where Qt text, path and wildcard rules differ from naive byte handling. The
-    // frozen Qt compiler is the oracle: both must give the same diagnostics and program.
+    // frozen Qt compiler is the oracle: both must give the same diagnostics and program. Activation URLs are the one
+    // deliberate difference (base::Url, not QUrl); tst_uds_compile pins them.
     void compilerMatchesTheQtReferenceOnTrapScripts()
     {
         QTemporaryDir dir;
@@ -452,6 +453,8 @@ private slots:
         for (const QString &v : {QString("1.0.0-rc.1+b"), QString("01.0.0"), QString("1.0"), QString::fromUtf8("1.0.\xD9\xA5")})
             scripts << "Product \"p\"\nVersion \"" + v + "\"\n" << inSection("${If} \"1.0.0\" V< \"" + v + "\"\nDetailPrint \"x\"\n${EndIf}");
         // ids, names and messages built from user text
+        for (const QString &fn : {QString("f%0"), QString("f%L1"), QString("f%05"), QString("f%99"), QString("f%100"), QString("f%1%1"), QString("f%"), QString("f%L")})
+            scripts << hdr + "Function " + fn + "\nDelete \"y\"\nFunctionEnd\nRequires check " + fn + "\n";
         scripts << hdr + "Function f%1\nDetailPrint \"x\"\nDelete \"y\"\nFunctionEnd\nVar A\nPage custom \"p\" /validate f%1\nField text A \"a\"\nPageEnd\n"
                 << hdr + "Function f%2\nDelete \"y\"\nFunctionEnd\nRequires check f%2\n"
                 << hdr + "Section \"" + QString::fromUtf8("\xC5\xBF") + "\" " + QString::fromUtf8("\xC4\xB1" "d") + "\nSectionEnd\nSection \"t\" ID\nSectionEnd\n"

@@ -606,6 +606,35 @@ FunctionEnd
         QVERIFY(d[0].message.find("unknown command") != std::string::npos);
     }
 
+    // Activation URLs are read as RFC 3986 ASCII URLs (base::Url) and kept as written, scheme and host lower-cased: an
+    // escape is not decoded (QUrl turned %2F into '/', a different path), a host stays in its ASCII (punycode) form, and
+    // a URL with spaces, broken escapes or non-ASCII is refused rather than repaired.
+    void activationUrlsAreReadStrictly()
+    {
+        const auto activation = [](const QString &url, const QString &deactivate = {}) {
+            const QString d = deactivate.isEmpty() ? QString() : " /deactivate " + deactivate;
+            return compile("Product \"p\"\nVersion \"1.0.0\"\nVar K\nActivation \"" + url + "\" /page p /key K" + d +
+                           "\nPage custom \"p\"\nField text K \"k\"\nPageEnd\n");
+        };
+        const auto urls = [&](const QString &url, const QString &deactivate = {}) {
+            const auto r = activation(url, deactivate);
+            return r.ok() ? QString::fromStdString(r.program->activation.url + " " + r.program->activation.deactivateUrl) : "error: " + messages(r);
+        };
+        QCOMPARE(urls("HTTPS://H.Example.COM:8443/v1/activate?x=1#f", "auto"),
+                 QString("https://h.example.com:8443/v1/activate?x=1#f https://h.example.com:8443/v1/deactivate?x=1#f"));
+        QCOMPARE(urls("https://h/v1/%41ctivate"), QString("https://h/v1/%41ctivate "));
+        QCOMPARE(urls("https://h/v1/a%2Fb/activate", "auto"), QString("https://h/v1/a%2Fb/activate https://h/v1/a%2Fb/deactivate"));
+        QCOMPARE(urls("https://xn--bcher-kva.de/v1/activate"), QString("https://xn--bcher-kva.de/v1/activate "));
+        QCOMPARE(urls("http://127.0.0.1:9/v1/activate", "http://localhost/x"), QString("http://127.0.0.1:9/v1/activate http://localhost/x"));
+        for (const QString &bad : {QString::fromUtf8("https://b\xC3\xBC" "cher.de/v1/activate"), QString("https://h/v1/a b/activate"),
+                                   QString("https://h/v1/activate?q=%zz"), QString("http://h/v1/activate"), QString("ftp://h/x"), QString("//h/v1/activate"),
+                                   QString("https:///v1/activate")})
+            QVERIFY2(urls(bad).contains("the activation URL must be https://"), qPrintable(bad + ": " + urls(bad)));
+        QVERIFY(urls("https://h/v1/a b/activate", "auto").contains("/deactivate auto needs an activation URL ending in /activate"));
+        QVERIFY(urls("https://h/v1/activate", "\"https://h/a b\"").contains("/deactivate must be an https URL"));
+        QVERIFY(urls("https://h/v1/go", "auto").contains("/deactivate auto needs an activation URL ending in /activate"));
+    }
+
     void irRoundTripsThroughJson()
     {
         const auto r = compile("Product \"p\"\nVersion \"1.0.0\"\nFunction f\n${If} $0 == 1\nDetailPrint \"x\"\n${EndIf}\nFunctionEnd\n"

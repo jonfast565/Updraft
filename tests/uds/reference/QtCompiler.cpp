@@ -6,7 +6,7 @@
 #include "updraft/uds/Lexer.h"
 #include "updraft/uds/OpTable.h"
 #include "updraft/uds/Preprocessor.h"
-#include "updraft/uds/QtStrings.h"
+#include "QtStrings.h"
 
 #include <QCryptographicHash>
 #include <QJsonArray>

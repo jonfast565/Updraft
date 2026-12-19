@@ -1,5 +1,5 @@
 #pragma once
-// Qt spellings of uds::Strings for the code that still speaks QString (the compiler and the interpreter until they are
+// Qt spellings of uds::Strings for the code that still speaks QString (the interpreter until it is
 // ported). Header-only; it goes away with its last caller.
 #include "updraft/uds/Strings.h"
 

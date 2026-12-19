@@ -1,7 +1,7 @@
 updraft_add_library(uds_lang STATIC_TWIN
   SOURCES src/Diagnostic.cpp src/Program.cpp src/Strings.cpp src/Lexer.cpp src/Preprocessor.cpp src/OpTable.cpp src/Compiler.cpp
-          src/CorpusRecorder.cpp src/CorpusRecorder.h
-  PUBLIC_LIBS Updraft::core Qt6::Core)
+          src/CorpusRecorder.cpp src/CorpusRecorder.h src/Payload.cpp src/Payload.h src/ScriptText.h
+  PUBLIC_LIBS Updraft::base)
 
 # Records every compile for tests/uds/tst_uds_corpus (see src/CorpusRecorder.h); never on in a release build.
 option(UPDRAFT_UDS_CORPUS_RECORD "Let UPDRAFT_UDS_CORPUS record every uds compile" OFF)

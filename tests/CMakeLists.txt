@@ -57,11 +57,11 @@ updraft_add_test(tst_download SOURCES transfer/tst_download.cpp LIBS Updraft::tr
 updraft_add_test(tst_m1_flow  SOURCES integration/tst_m1_flow.cpp
   LIBS Updraft::transfer Updraft::github Updraft::model Updraft::io_qt updraft_testsupport)
 
-updraft_add_test(tst_uds_compile SOURCES uds/tst_uds_compile.cpp LIBS Updraft::uds_lang)
+updraft_add_test(tst_uds_compile SOURCES uds/tst_uds_compile.cpp LIBS Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_strings_parity SOURCES uds/tst_uds_strings_parity.cpp LIBS Updraft::uds_lang Updraft::core)
-updraft_add_test(tst_uds_golden SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds_lang)
+updraft_add_test(tst_uds_golden SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds_lang Updraft::core)
 target_compile_definitions(tst_uds_golden PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
-updraft_add_test(tst_uds_corpus SOURCES uds/tst_uds_corpus.cpp uds/reference/QtCompiler.cpp LIBS Updraft::uds_lang Updraft::package)
+updraft_add_test(tst_uds_corpus SOURCES uds/tst_uds_corpus.cpp uds/reference/QtCompiler.cpp LIBS Updraft::uds_lang Updraft::package Updraft::core)
 target_compile_definitions(tst_uds_corpus PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst")
 updraft_add_test(tst_uds_lexer SOURCES uds/tst_uds_lexer.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)
@@ -167,7 +167,7 @@ elseif(APPLE)
   # updraftctl macapp/dmg/pkg (needs macdeployqt from the Qt used for the build)
   find_program(UPDRAFT_MACDEPLOYQT macdeployqt HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}" "${Qt6_DIR}/../../../bin" NO_DEFAULT_PATH)
   if(UPDRAFT_MACDEPLOYQT AND TARGET updraft-setup)
-    updraft_add_test(tst_mac_packaging SOURCES setup/tst_mac_packaging.cpp LIBS Updraft::package Updraft::uds_lang Qt6::Gui)
+    updraft_add_test(tst_mac_packaging SOURCES setup/tst_mac_packaging.cpp LIBS Updraft::package Updraft::uds_lang Updraft::core Qt6::Gui)
     target_compile_definitions(tst_mac_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" UPDRAFT_SETUP_EXE="$<TARGET_FILE:updraft-setup>"
       MACDEPLOYQT_EXE="${UPDRAFT_MACDEPLOYQT}" BUILD_DIR="${PROJECT_BINARY_DIR}")
     add_dependencies(tst_mac_packaging updraftctl updraft-setup)

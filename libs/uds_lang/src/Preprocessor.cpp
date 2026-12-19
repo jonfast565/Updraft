@@ -28,7 +28,7 @@ const std::set<U16> &reserved()
     return s;
 }
 
-// UTF-16 helpers with QString's meaning.
+// UTF-16 helpers with the meaning Qt's strings gave them.
 class Str {
 public:
     static U16 u16(std::string_view s) { return Text::toUtf16(s); }
