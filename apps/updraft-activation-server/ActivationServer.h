@@ -1,7 +1,7 @@
 #pragma once
 // A license activation server for installers built with `Activation` (see docs/uds-grammar.md, "License activation").
-// Plain Qt (QTcpServer / QSslServer) with a small HTTP/1.1 layer, so the test faults below are exact: a stalled answer,
-// a dropped connection, a broken body.
+// Standard C++ on libs/httpserver, so the test faults below are exact: a stalled answer, a dropped connection, a
+// broken body.
 //
 //   POST /v1/activate                          the installers' endpoint
 //   POST /v1/deactivate                        uninstall frees a seat {product, key_sha256, machine_id, nonce}
@@ -15,67 +15,64 @@
 //   DELETE /admin/activations/KEY[/MACHINE]     remove activations (frees seats)
 //   POST   /admin/fault {mode, ms, count}       misbehave on the next activation requests (tests)
 //   POST   /admin/reset                         forget all keys, activations and faults
+#include "LicenseBook.h"
 #include "updraft/httpserver/HttpServer.h"
-#include <QByteArray>
-#include <QDateTime>
-#include <QJsonObject>
-#include <QMap>
-#include <QObject>
-#include <QString>
+#include "updraft/io/EventLoop.h"
+
 #include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
 
-class QTcpServer;
-
-struct Activation {
-    QString machine, product, version, platform;
-    QDateTime when;
-};
-
-struct LicenseKey {
-    QString key, edition, product;   // product: "" = any product
-    int seats = 1;
-    QDate expires;                   // invalid = never
-    bool revoked = false;
-    QJsonObject values;              // extra values handed to the installer
-    QList<Activation> activations;
-};
-
-using HttpRequest = updraft::http::Request;
-
-class ActivationServer : public QObject {
-    Q_OBJECT
+class ActivationServer {
 public:
     struct Options {
-        QString bindAddress = QStringLiteral("127.0.0.1");
-        quint16 port = 0;                 // 0 = any free port
-        QString dataFile;                 // "" = in memory only
-        QByteArray signingKey;            // raw 64-byte Ed25519 secret key; empty = answers are not signed
-        QString adminToken;               // "" = no admin API
-        QString tlsCert, tlsKey;          // PEM files: serve HTTPS
+        std::string bindAddress = "127.0.0.1";
+        std::uint16_t port = 0;           // 0 = any free port
+        std::string dataFile;             // "" = in memory only
+        std::string signingKey;           // raw 64-byte Ed25519 secret key; empty = answers are not signed
+        std::string adminToken;           // "" = no admin API
+        std::string tlsCert, tlsKey;      // PEM files: serve HTTPS
     };
-    explicit ActivationServer(Options o, QObject *parent = nullptr);
-    ~ActivationServer() override;
-    bool start(QString *err);
-    quint16 port() const;
-    QString scheme() const { return m_opt.tlsCert.isEmpty() ? QStringLiteral("http") : QStringLiteral("https"); }
+    explicit ActivationServer(Options o);
+    ~ActivationServer();
+    ActivationServer(const ActivationServer &) = delete;
+    ActivationServer &operator=(const ActivationServer &) = delete;
+    bool start(std::string *err);
+    std::uint16_t port() const { return m_server ? m_server->port() : 0; }
+    std::string scheme() const { return m_opt.tlsCert.empty() ? "http" : "https"; }
 
 private:
+    using Json = updraft::base::Json;
+    using ResponderPtr = updraft::http::ResponderPtr;
+    using Request = updraft::http::Request;
+    using Parts = std::vector<std::string>;
     enum class Fault { None, Reject, Delay, Drop, Http500, Garbage, BadSignature };
 
-    void handle(const updraft::http::ResponderPtr &s, const HttpRequest &r);
-    void activate(const updraft::http::ResponderPtr &s, const HttpRequest &r, bool applyFault = true);
-    void deactivate(const updraft::http::ResponderPtr &s, const HttpRequest &r);
-    void admin(const updraft::http::ResponderPtr &s, const HttpRequest &r);
-    void reply(const updraft::http::ResponderPtr &s, int status, const QJsonObject &body, bool sign = false);
-    void replyRaw(const updraft::http::ResponderPtr &s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers = {});
-    bool load(QString *err);
+    void handle(const ResponderPtr &s, const Request &r);
+    void activate(const ResponderPtr &s, const Request &r, bool applyFault = true);
+    bool applyFault(Fault f, const ResponderPtr &s, const Request &r);
+    void grant(const ResponderPtr &s, const Json &req, Fault fault);
+    void deactivate(const ResponderPtr &s, const Request &r);
+    void admin(const ResponderPtr &s, const Request &r);
+    void adminFault(const ResponderPtr &s, const Request &r);
+    void adminKeys(const ResponderPtr &s, const Request &r, const Parts &parts);
+    void addKey(const ResponderPtr &s, const Request &r);
+    void adminActivations(const ResponderPtr &s, const Request &r, const Parts &parts);
+    void reply(const ResponderPtr &s, int status, const Json &body, bool sign = false);
+    static void replyRaw(const ResponderPtr &s, int status, std::string_view body, const updraft::http::Headers &headers = {});
+    static Json message(bool ok, const std::string &text);
+    static std::optional<Json> object(const std::string &body);
     void save();
-    QJsonObject keyJson(const LicenseKey &k) const;
 
     Options m_opt;
-    std::unique_ptr<updraft::http::HttpServer> m_server;
-    QMap<QString, LicenseKey> m_keys;
+    std::mutex m_lock;   // the state below: requests and delayed answers come from two threads
+    LicenseBook m_book;
     Fault m_fault = Fault::None;
     int m_faultMs = 0;
     int m_faultCount = -1;   // -1 = until changed
+    updraft::io::EventLoop m_timers;   // delayed answers (Fault::Delay)
+    std::thread m_timerThread;
+    std::unique_ptr<updraft::http::HttpServer> m_server;
 };

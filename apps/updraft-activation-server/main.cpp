@@ -1,72 +1,99 @@
-// updraft-activation-server: answers `Activation` requests from installers. See ActivationServer.h for the API.
+// updraft-activation-server: answers `Activation` requests from installers. See ActivationServer.h for the API. Links no Qt.
 //
 //   updraft-activation-server --generate-key signing.key        (prints the public key for the script's /pubkey)
 //   updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --admin-token SECRET \
-//                             --tls cert.pem key.pem
+//                             --tls cert.pem --tls-key key.pem
 //
 // The first line on stdout is "listening on <scheme>://<address>:<port>" (tests start it with --port 0 and read it).
+// SIGINT or SIGTERM stops it cleanly.
 #include "ActivationServer.h"
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/io/Termination.h"
 
-#include "updraft/core/Crypto.h"
+#include <cstdlib>
+#include <iostream>
 
-#include <QCommandLineParser>
-#include <QCoreApplication>
-#include <QFile>
-#include <QSaveFile>
-#include <QTextStream>
+using updraft::base::CommandLine;
+using updraft::base::Crypto;
+using updraft::base::Fs;
 
-int main(int argc, char **argv)
-{
-    QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName(QStringLiteral("updraft-activation-server"));
-    QCommandLineParser p;
-    p.setApplicationDescription(QStringLiteral("License activation server for Updraft installers"));
-    p.addHelpOption();
-    const QCommandLineOption bindOpt("bind", "Address to listen on (default 127.0.0.1).", "address", "127.0.0.1");
-    const QCommandLineOption portOpt("port", "Port (0 = any free port).", "port", "8080");
-    const QCommandLineOption dataOpt("data", "JSON file with keys and activations (created if missing).", "file");
-    const QCommandLineOption keyOpt("signing-key", "Ed25519 secret key (base64) to sign answers with.", "file");
-    const QCommandLineOption genOpt("generate-key", "Write a new signing key to FILE, print its public key, exit.", "file");
-    const QCommandLineOption adminOpt("admin-token", "Enables the /admin API for requests with this bearer token.", "token");
-    const QCommandLineOption tlsOpt("tls", "Serve HTTPS with this PEM certificate (and --tls-key).", "cert");
-    const QCommandLineOption tlsKeyOpt("tls-key", "PEM private key for --tls.", "key");
-    p.addOptions({bindOpt, portOpt, dataOpt, keyOpt, genOpt, adminOpt, tlsOpt, tlsKeyOpt});
-    p.process(app);
-    QTextStream out(stdout), err(stderr);
+class ActivationServerMain {
+public:
+    static CommandLine commandLine()
+    {
+        CommandLine c("updraft-activation-server", "License activation server for Updraft installers");
+        c.add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
+            .add({"port", "port", "Port (0 = any free port).", "8080"})
+            .add({"data", "file", "JSON file with keys and activations (created if missing).", ""})
+            .add({"signing-key", "file", "Ed25519 secret key (base64) to sign answers with.", ""})
+            .add({"generate-key", "file", "Write a new signing key to FILE, print its public key, exit.", ""})
+            .add({"admin-token", "token", "Enables the /admin API for requests with this bearer token.", ""})
+            .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
+            .add({"tls-key", "key", "PEM private key for --tls.", ""});
+        return c;
+    }
 
-    if (p.isSet(genOpt)) {
-        const auto kp = updraft::crypto::generateKeyPair();
-        QSaveFile f(p.value(genOpt));
-        if (kp.secretKey.isEmpty() || !f.open(QIODevice::WriteOnly)) { err << "cannot create " << p.value(genOpt) << '\n'; return 1; }
-        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        f.write(updraft::crypto::toBase64(kp.secretKey).toLatin1() + '\n');
-        if (!f.commit()) { err << "cannot write " << p.value(genOpt) << '\n'; return 1; }
-        out << updraft::crypto::toBase64(kp.publicKey) << '\n';
+    // A new key pair: the secret key (base64) into a 0600 file, the public key on stdout.
+    static int generateKey(const std::string &file)
+    {
+        const auto kp = Crypto::generateKeyPair();
+        std::string why;
+        if (kp.secretKey.empty() || !Fs::writeFileAtomic(file, Crypto::toBase64(kp.secretKey) + "\n", &why)) {
+            std::cerr << "cannot create " << file << (why.empty() ? "" : ": " + why) << '\n';
+            return 1;
+        }
+        std::cout << Crypto::toBase64(kp.publicKey) << '\n';
         return 0;
     }
 
+    static bool options(const CommandLine &c, ActivationServer::Options *o, std::string *err)
+    {
+        const std::string port = c.value("port");
+        char *end = nullptr;
+        const unsigned long n = std::strtoul(port.c_str(), &end, 10);
+        if (port.empty() || *end != '\0' || n > 65535) { *err = "invalid --port"; return false; }
+        if (c.isSet("tls") != c.isSet("tls-key")) { *err = "--tls and --tls-key go together"; return false; }
+        o->bindAddress = c.value("bind");
+        o->port = std::uint16_t(n);
+        o->dataFile = c.value("data");
+        o->adminToken = c.value("admin-token");
+        o->tlsCert = c.value("tls");
+        o->tlsKey = c.value("tls-key");
+        if (!c.isSet("signing-key")) return true;
+        const auto text = Fs::readFile(c.value("signing-key"), 4096);
+        const auto key = text ? Crypto::fromBase64(*text, Crypto::kSecretKeyBytes) : std::nullopt;
+        if (!key) { *err = "--signing-key: not a base64 Ed25519 secret key (see --generate-key)"; return false; }
+        o->signingKey = *key;
+        return true;
+    }
+};
+
+int main(int argc, char **argv)
+{
+    updraft::io::Termination::block();   // before the server threads start
+    CommandLine c = ActivationServerMain::commandLine();
     ActivationServer::Options o;
-    o.bindAddress = p.value(bindOpt);
-    bool ok = false;
-    const uint port = p.value(portOpt).toUInt(&ok);
-    if (!ok || port > 65535) { err << "invalid --port\n"; return 2; }
-    o.port = quint16(port);
-    o.dataFile = p.value(dataOpt);
-    o.adminToken = p.value(adminOpt);
-    if (p.isSet(tlsOpt) != p.isSet(tlsKeyOpt)) { err << "--tls and --tls-key go together\n"; return 2; }
-    o.tlsCert = p.value(tlsOpt);
-    o.tlsKey = p.value(tlsKeyOpt);
-    if (p.isSet(keyOpt)) {
-        QFile f(p.value(keyOpt));
-        const auto key = f.open(QIODevice::ReadOnly) ? updraft::crypto::fromBase64(f.readAll(), 64) : std::nullopt;
-        if (!key) { err << "--signing-key: not a base64 Ed25519 secret key (see --generate-key)\n"; return 2; }
-        o.signingKey = *key;
+    std::string why;
+    if (!c.parse(argc, argv, &why)) {
+        std::cerr << "error: " << why << " (see --help)\n";
+        return 2;
+    }
+    if (c.helpRequested()) {
+        std::cout << c.helpText();
+        return 0;
+    }
+    if (c.isSet("generate-key")) return ActivationServerMain::generateKey(c.value("generate-key"));
+    if (!ActivationServerMain::options(c, &o, &why)) {
+        std::cerr << "error: " << why << '\n';
+        return 2;
     }
     ActivationServer server(o);
-    QString why;
-    if (!server.start(&why)) { err << "updraft-activation-server: " << why << '\n'; return 1; }
-    out << "listening on " << server.scheme() << "://" << o.bindAddress << ':' << server.port() << Qt::endl;
-    if (o.signingKey.isEmpty()) err << "warning: answers are not signed (--signing-key); installers with /pubkey will refuse them\n";
-    if (o.adminToken.isEmpty()) err << "note: the /admin API is off (--admin-token)\n";
-    return app.exec();
+    if (!server.start(&why)) { std::cerr << "updraft-activation-server: " << why << '\n'; return 1; }
+    std::cout << "listening on " << server.scheme() << "://" << o.bindAddress << ':' << server.port() << std::endl;
+    if (o.signingKey.empty()) std::cerr << "warning: answers are not signed (--signing-key); installers with /pubkey will refuse them\n";
+    if (o.adminToken.empty()) std::cerr << "note: the /admin API is off (--admin-token)\n";
+    updraft::io::Termination::wait();
+    return 0;
 }
