@@ -40,6 +40,7 @@
 #include <QNetworkReply>
 #include <QCoreApplication>
 #include <QNetworkProxy>
+#include "updraft/io/QtScheduler.h"
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QStorageInfo>
@@ -235,7 +236,8 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
       m_ownNam(nam ? nullptr : std::make_unique<QNetworkAccessManager>()),
       m_http(std::make_unique<io::QtHttpClient>(nam ? nam : m_ownNam.get())),
       m_client(m_config.github, *m_http),
-      m_downloads(nam ? nam : m_ownNam.get(), &m_db)
+      m_scheduler(std::make_unique<io::QtScheduler>()),
+      m_downloads(*m_http, *m_scheduler, &m_db)
 {
     if (const auto &px = m_config.proxy) {
         const auto type = px->type == ProxySpec::Type::Socks5 ? QNetworkProxy::Socks5Proxy : QNetworkProxy::HttpProxy;
@@ -262,19 +264,21 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
     m_dueTimer.setSingleShot(true);
     connect(&m_dueTimer, &QTimer::timeout, this, [this] { reevaluate(); armDueTimer(); });
 
-    connect(&m_downloads, &DownloadManager::progress, this, [this](const DownloadProgress &p) {
+    DownloadManager::Events events;
+    events.progress = [this](const DownloadProgress &p) {
         if (!m_job || m_job->downloadId != p.id) return;
         const double f = p.total > 0 ? double(p.received) / double(p.total) : 0;
         QJsonObject extra{{"bytes", double(p.received)}, {"total", double(p.total)}, {"rate", p.bytesPerSec}};
         if (p.bytesPerSec > 0 && p.total > 0) extra["eta"] = double(p.total - p.received) / p.bytesPerSec;
         progress(*m_job, QStringLiteral("download"), f, QStringLiteral("Downloading %1").arg(m_job->artifact.asset), extra);
-    });
-    connect(&m_downloads, &DownloadManager::finished, this, [this](int id, const QString &) {
+    };
+    events.finished = [this](int id, const std::string &) {
         if (!m_job || m_job->downloadId != id || m_job->phase != u"download") return;
         if (!m_job->deltaPath.isEmpty()) { finishDelta(*m_job); return; }
         phasePreflight(*m_job);
-    });
-    connect(&m_downloads, &DownloadManager::failed, this, [this](int id, const Error &e) {
+    };
+    events.failed = [this](int id, const base::Error &error) {
+        const Error e(error);
         if (!m_job || m_job->downloadId != id || m_job->phase != u"download") return;
         if (!m_job->deltaPath.isEmpty()) {   // a delta is only an optimisation: any problem falls back to the full package
             Job &j = *m_job;
@@ -285,7 +289,8 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
             return;
         }
         failJob(QStringLiteral("download"), e.message);
-    });
+    };
+    m_downloads.setEvents(std::move(events));
 }
 
 AgentEngine::~AgentEngine()
@@ -1124,9 +1129,9 @@ void AgentEngine::phaseDownload(Job &j)
             j.deltaPath = j.pkgPath + QStringLiteral(".udelta");
             DownloadRequest dr;
             dr.request = m_source->downloadRequest(*asset);
-            dr.destPath = j.deltaPath;
+            dr.destPath = j.deltaPath.toStdString();
             dr.expectedSize = d->size;
-            dr.expectedSha256 = q(d->sha256).toLower();
+            dr.expectedSha256 = d->sha256;
             progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading update (%1 instead of %2)").arg(q(d->asset), q(j.artifact.asset)),
                      {{"delta", true}, {"deltaBytes", double(d->size)}, {"fullBytes", double(j.artifact.size)}});
             j.downloadId = m_downloads.enqueue(dr);
@@ -1165,11 +1170,11 @@ void AgentEngine::downloadFull(Job &j)
         dr.request.url = j.artifact.url;
         dr.request.setHeader("User-Agent", "updraft-agent");
         dr.request.timeoutMs = 30000;
-        dr.allowedHosts = m_config.externalInstallers.hosts;
+        dr.allowedHosts = QtText::toStd(m_config.externalInstallers.hosts);
     }
-    dr.destPath = j.pkgPath;
+    dr.destPath = j.pkgPath.toStdString();
     dr.expectedSize = j.artifact.size;
-    dr.expectedSha256 = q(j.artifact.sha256).toLower();
+    dr.expectedSha256 = j.artifact.sha256;
     progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading %1").arg(j.artifact.url.empty() ? q(j.artifact.asset) : QUrl(q(j.artifact.url)).fileName()));
     j.downloadId = m_downloads.enqueue(dr);
 }

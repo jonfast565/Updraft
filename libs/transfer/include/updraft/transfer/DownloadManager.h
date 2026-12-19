@@ -1,117 +1,122 @@
 #pragma once
 #include "updraft/transfer/Export.h"
+#include "updraft/base/Result.h"
 #include "updraft/io/Http.h"
-#include "updraft/core/Result.h"
+#include "updraft/io/Scheduler.h"
 
-#include <QCryptographicHash>
-#include <QElapsedTimer>
-#include <QFile>
-#include <QHash>
-#include <QList>
-#include <QObject>
-#include <QPointer>
+#include <cstdint>
+#include <deque>
 #include <functional>
+#include <map>
 #include <memory>
-
-class QNetworkAccessManager;
-class QTimer;
+#include <string>
+#include <vector>
 
 namespace updraft {
 
 class StateDb;
 
 struct UPDRAFT_TRANSFER_EXPORT DownloadRequest {
-    io::HttpRequest request;   // URL + headers (auth); headers are never persisted
-    QString destPath;          // final path; data goes to destPath + ".part" until verified
-    qint64 expectedSize = -1;  // -1 = unknown
-    QString expectedSha256;    // lower-case hex; empty = no check (not recommended)
-    QStringList allowedHosts;  // non-empty: every redirect hop must stay on one of these hosts
+    io::HttpRequest request;             // URL + headers (auth); headers are never persisted
+    std::string destPath;                // final path; data goes to destPath + ".part" until verified
+    std::int64_t expectedSize = -1;      // -1 = unknown
+    std::string expectedSha256;          // hex (any case); empty = no check (not recommended)
+    std::vector<std::string> allowedHosts;   // non-empty: every redirect hop must stay on one of these hosts
 };
 
 struct UPDRAFT_TRANSFER_EXPORT DownloadProgress {
     int id = 0;
-    qint64 received = 0;
-    qint64 total = -1;
+    std::int64_t received = 0;
+    std::int64_t total = -1;
     double bytesPerSec = 0;
     int attempt = 0;
 };
 
 // Resumable, verifying downloader.
-// - Resumes from an existing .part file with an HTTP Range request (re-hashing the
-//   bytes already on disk), restarting cleanly if the server ignores the range.
+// - Resumes from an existing .part file with an HTTP Range request (re-hashing the bytes already on disk),
+//   restarting cleanly if the server ignores the range.
 // - Retries network errors, 408/429/5xx with exponential backoff.
-// - SHA-256 is computed while streaming; the .part file is renamed only after size
-//   and hash match.
-// - Redirects are followed manually; Authorization is dropped on cross-origin hops.
-// - With a StateDb, progress is persisted so downloads can resume after a restart via
-//   resume(id); supply a request factory to re-attach auth headers.
-class UPDRAFT_TRANSFER_EXPORT DownloadManager : public QObject {
-    Q_OBJECT
+// - SHA-256 is computed while streaming; the .part file is renamed only after size and hash match.
+// - Redirects are followed manually (base::Redirect); Authorization is dropped on cross-origin hops.
+// - With a StateDb, progress is persisted so downloads can resume after a restart via resume(id); supply a request
+//   factory to re-attach auth headers.
+// Runs on `scheduler`'s thread, through `http` (both must outlive it). Events are called on that thread; an event
+// handler must not destroy the manager.
+class UPDRAFT_TRANSFER_EXPORT DownloadManager {
 public:
     struct Options {
         int maxAttempts = 5;
         int baseRetryDelayMs = 1000;
         int maxRetryDelayMs = 60000;
         int maxConcurrent = 2;
-        qint64 maxBytesPerSec = 0; // 0 = unlimited
+        std::int64_t maxBytesPerSec = 0;   // 0 = unlimited
         int progressIntervalMs = 200;
-        int transferTimeoutMs = 30000; // inactivity timeout applied when the request sets none
+        int transferTimeoutMs = 30000;     // inactivity timeout applied when the request sets none
     };
     enum class State { Queued, Active, Waiting, Done, Failed, Cancelled };
-    Q_ENUM(State)
+
+    struct Events {
+        std::function<void(const DownloadProgress &)> progress;
+        std::function<void(int id, State)> stateChanged;
+        std::function<void(int id, const std::string &path)> finished;
+        std::function<void(int id, const base::Error &)> failed;
+    };
 
     using RequestFactory = std::function<io::HttpRequest(const std::string &url)>;
 
-    explicit DownloadManager(QNetworkAccessManager *nam = nullptr, StateDb *db = nullptr, QObject *parent = nullptr);
-    ~DownloadManager() override;
+    DownloadManager(io::HttpClient &http, io::Scheduler &scheduler, StateDb *db = nullptr);
+    ~DownloadManager();
+    DownloadManager(const DownloadManager &) = delete;
+    DownloadManager &operator=(const DownloadManager &) = delete;
 
     void setOptions(const Options &o) { m_options = o; }
     const Options &options() const { return m_options; }
     void setRequestFactory(RequestFactory f) { m_factory = std::move(f); }
+    void setEvents(Events e) { m_events = std::move(e); }
 
-    int enqueue(const DownloadRequest &req);
+    int enqueue(const DownloadRequest &req);   // 0 when it cannot be recorded
     // Resume a download persisted in the StateDb (e.g. after a daemon restart).
     bool resume(int id);
     // Stops the transfer; the .part file is kept so a later resume() continues from it.
     void cancel(int id);
     State state(int id) const;
 
-signals:
-    void progress(const updraft::DownloadProgress &p);
-    void stateChanged(int id, updraft::DownloadManager::State state);
-    void finished(int id, const QString &path);
-    void failed(int id, const updraft::Error &error);
-
 private:
     struct Task;
+    void schedulePump();
     void pump();
     void start(Task &t);
     void startRequest(Task &t, const io::HttpRequest &req, int hopsLeft);
+    void armThrottle(Task &t);
     void onResponseHead(Task &t);
+    bool acceptPartial(Task &t);
+    bool acceptFull(Task &t);
     void redirect(Task &t, const io::HttpRequest &req, int hopsLeft);
-    void readAvailable(Task &t, qint64 budget);
+    void readAvailable(Task &t, std::int64_t budget);
+    bool writeChunk(Task &t, const std::string &chunk);
     void onReplyFinished(Task &t, const base::Error *error);
     void completeOrFail(Task &t);
-    void retryOrFail(Task &t, const Error &e);
-    void fail(Task &t, const Error &e);
-    void setState(Task &t, State s, const QString &error = {});
+    void retryOrFail(Task &t, const base::Error &e);
+    void fail(Task &t, const base::Error &e);
+    void setState(Task &t, State s, const std::string &error = {});
     void emitProgress(Task &t, bool force);
-    void persist(Task &t, const QString &error = {});
+    void persist(Task &t, const std::string &error = {});
     void closeReply(Task &t);
     bool openPart(Task &t, bool truncate);
     Task *task(int id);
+    std::int64_t retryDelayMs(int attempts) const;
 
-    QNetworkAccessManager *m_nam;
-    std::unique_ptr<io::HttpClient> m_http;
+    io::HttpClient &m_http;
+    io::Scheduler &m_s;
     StateDb *m_db;
     Options m_options;
     RequestFactory m_factory;
-    QHash<int, std::shared_ptr<Task>> m_tasks;
-    QList<int> m_queue;
+    Events m_events;
+    std::map<int, std::unique_ptr<Task>> m_tasks;
+    std::deque<int> m_queue;
     int m_nextLocalId = 1;
+    bool m_pumpPosted = false;
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);   // posted callbacks check it
 };
 
 } // namespace updraft
-
-Q_DECLARE_METATYPE(updraft::DownloadProgress)
-Q_DECLARE_METATYPE(updraft::Error)

@@ -214,6 +214,7 @@ private:
     std::unique_ptr<io::QtHttpClient> m_http;   // on the agent's network manager; shared by the client and the source
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
+    std::unique_ptr<io::Scheduler> m_scheduler; // on this thread's Qt event loop, for the std components below
     DownloadManager m_downloads;
     mutable StateDb m_db;
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager

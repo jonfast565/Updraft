@@ -1,172 +1,228 @@
 #include "updraft/transfer/DownloadManager.h"
-#include "updraft/core/Redirect.h"
-#include "updraft/state/StateDb.h"
-#include "updraft/io/QtHttpClient.h"
 
-#include <QDir>
-#include <QFileInfo>
-#include <QNetworkAccessManager>
-#include <QRandomGenerator>
-#include <QRegularExpression>
-#include <QTimer>
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Redirect.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+#include "updraft/state/StateDb.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <random>
 
 namespace updraft {
+
+using base::Error;
+using base::Fs;
+using base::Text;
+using Clock = std::chrono::steady_clock;
+namespace fs = std::filesystem;
 
 struct DownloadManager::Task {
     int id = 0;
     DownloadRequest req;
     State state = State::Queued;
     int attempts = 0;
-    QFile part;
-    std::unique_ptr<QCryptographicHash> hash;
-    qint64 received = 0;       // bytes in .part
-    qint64 total = -1;
+    std::fstream part;
+    std::unique_ptr<base::Sha256> hash;
+    std::int64_t received = 0;   // bytes in .part
+    std::int64_t total = -1;
     std::shared_ptr<io::HttpCall> call;
-    io::HttpResponse response; // head of the current response (status 0 until it arrives)
-    int generation = 0;        // bumped per request, so a late callback of an earlier one is ignored
-    QUrl origin;
-    bool bodyAccepted = false; // response is 200/206 and we are writing
+    io::HttpResponse response;   // head of the current response (status 0 until it arrives)
+    int generation = 0;          // bumped per request, so a late callback of an earlier one is ignored
+    std::string origin;
+    bool bodyAccepted = false;   // response is 200/206 and we are writing
     bool cancelled = false;
-    std::unique_ptr<QTimer> throttle;     // paces a rate-limited download
-    std::unique_ptr<QTimer> retryTimer;   // the back-off before the next attempt
-    QElapsedTimer progressClock;
-    QElapsedTimer rateClock;
-    qint64 rateBytes = 0;
+    io::Scheduler::TimerId throttle = 0;     // paces a rate-limited download
+    io::Scheduler::TimerId retryTimer = 0;   // the back-off before the next attempt
+    std::optional<Clock::time_point> progressAt, rateAt;
+    std::int64_t rateBytes = 0;
     double rate = 0;
-    QString partPath() const { return req.destPath + QStringLiteral(".part"); }
+    std::string partPath() const { return req.destPath + ".part"; }
 };
 
 namespace {
-const char *stateName(DownloadManager::State s)
-{
-    switch (s) {
-    case DownloadManager::State::Queued: return "queued";
-    case DownloadManager::State::Active: return "active";
-    case DownloadManager::State::Waiting: return "waiting";
-    case DownloadManager::State::Done: return "done";
-    case DownloadManager::State::Failed: return "failed";
-    case DownloadManager::State::Cancelled: return "paused";
+
+// Tables and small parsers the manager needs; static members of one class, as everywhere here.
+class Http206 {
+public:
+    static const char *stateName(DownloadManager::State s)
+    {
+        switch (s) {
+        case DownloadManager::State::Queued: return "queued";
+        case DownloadManager::State::Active: return "active";
+        case DownloadManager::State::Waiting: return "waiting";
+        case DownloadManager::State::Done: return "done";
+        case DownloadManager::State::Failed: return "failed";
+        case DownloadManager::State::Cancelled: return "paused";
+        }
+        return "unknown";
     }
-    return "unknown";
-}
+    static bool isRetryableStatus(int s) { return s == 408 || s == 429 || (s >= 500 && s <= 599); }
+    static bool hasHeader(const io::HttpResponse &r, std::string_view name)
+    {
+        for (const auto &h : r.headers)
+            if (io::HttpClient::headerNameEquals(h.name, name)) return true;
+        return false;
+    }
 
-bool isRetryableStatus(int s) { return s == 408 || s == 429 || (s >= 500 && s <= 599); }
+    // The first "bytes <first>-<last>/<length|*>" in a Content-Range value (white space after "bytes" required).
+    struct Range { std::int64_t first = 0; std::int64_t length = -1; };   // length -1 = '*'
+    static std::optional<Range> contentRange(std::string_view v)
+    {
+        for (std::size_t at = v.find("bytes"); at != std::string_view::npos; at = v.find("bytes", at + 1))
+            if (auto r = rangeAt(v.substr(at + 5))) return r;
+        return std::nullopt;
+    }
 
-bool hasHeader(const io::HttpResponse &r, std::string_view name)
-{
-    for (const auto &h : r.headers)
-        if (io::HttpClient::headerNameEquals(h.name, name)) return true;
-    return false;
-}
+private:
+    static bool digits(std::string_view &s, std::string *out)
+    {
+        std::size_t n = 0;
+        while (n < s.size() && s[n] >= '0' && s[n] <= '9') ++n;
+        if (!n) return false;
+        *out = std::string(s.substr(0, n));
+        s.remove_prefix(n);
+        return true;
+    }
+    static std::optional<Range> rangeAt(std::string_view s)
+    {
+        std::size_t sp = 0;
+        while (sp < s.size() && (s[sp] == ' ' || s[sp] == '\t' || s[sp] == '\n' || s[sp] == '\r' || s[sp] == '\f' || s[sp] == '\v')) ++sp;
+        if (!sp) return std::nullopt;
+        s.remove_prefix(sp);
+        std::string a, b, c;
+        if (!digits(s, &a) || s.empty() || s[0] != '-') return std::nullopt;
+        s.remove_prefix(1);
+        if (!digits(s, &b) || s.empty() || s[0] != '/') return std::nullopt;
+        s.remove_prefix(1);
+        Range r;
+        if (!Text::toInt64(a, &r.first)) r.first = -1;
+        if (!s.empty() && s[0] == '*') return r;
+        if (!digits(s, &c)) return std::nullopt;
+        if (!Text::toInt64(c, &r.length)) r.length = 0;
+        return r;
+    }
+};
+
+std::int64_t msSince(Clock::time_point t) { return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count(); }
+
 } // namespace
 
-DownloadManager::DownloadManager(QNetworkAccessManager *nam, StateDb *db, QObject *parent)
-    : QObject(parent), m_nam(nam ? nam : new QNetworkAccessManager(this)), m_http(std::make_unique<io::QtHttpClient>(m_nam)), m_db(db)
+DownloadManager::DownloadManager(io::HttpClient &http, io::Scheduler &scheduler, StateDb *db) : m_http(http), m_s(scheduler), m_db(db)
 {
-    qRegisterMetaType<DownloadProgress>();
-    qRegisterMetaType<Error>();
     m_factory = [](const std::string &u) { io::HttpRequest r; r.url = u; return r; };
 }
 
 DownloadManager::~DownloadManager()
 {
-    for (auto &t : m_tasks)
+    *m_alive = false;
+    for (auto &[id, t] : m_tasks) {
         closeReply(*t);
+        if (t->retryTimer) m_s.cancel(t->retryTimer);
+    }
 }
 
 DownloadManager::Task *DownloadManager::task(int id)
 {
     auto it = m_tasks.find(id);
-    return it == m_tasks.end() ? nullptr : it->get();
+    return it == m_tasks.end() ? nullptr : it->second.get();
 }
 
 DownloadManager::State DownloadManager::state(int id) const
 {
-    auto it = m_tasks.constFind(id);
-    return it == m_tasks.cend() ? State::Failed : (*it)->state;
+    auto it = m_tasks.find(id);
+    return it == m_tasks.end() ? State::Failed : it->second->state;
+}
+
+void DownloadManager::schedulePump()
+{
+    if (m_pumpPosted) return;
+    m_pumpPosted = true;
+    m_s.post([this, alive = std::weak_ptr<bool>(m_alive)] {
+        if (alive.expired()) return;
+        m_pumpPosted = false;
+        pump();
+    });
 }
 
 int DownloadManager::enqueue(const DownloadRequest &req)
 {
+    const std::string sha = Text::lower(req.expectedSha256);
     int id = 0;
     if (m_db) {
-        id = m_db->createDownload(req.request.url, req.destPath.toStdString(), req.expectedSize,
-                                  req.expectedSha256.toLower().toStdString());
-        if (id <= 0)
-            return 0;
+        id = m_db->createDownload(req.request.url, req.destPath, req.expectedSize, sha);
+        if (id <= 0) return 0;
     } else {
         id = m_nextLocalId++;
     }
-    auto t = std::make_shared<Task>();
+    auto t = std::make_unique<Task>();
     t->id = id;
     t->req = req;
-    t->req.expectedSha256 = req.expectedSha256.toLower();
-    m_tasks.insert(id, t);
-    m_queue.append(id);
-    QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
+    t->req.expectedSha256 = sha;
+    m_tasks[id] = std::move(t);
+    m_queue.push_back(id);
+    schedulePump();
     return id;
 }
 
 bool DownloadManager::resume(int id)
 {
     if (Task *existing = task(id)) {
-        if (existing->state == State::Active || existing->state == State::Queued || existing->state == State::Waiting)
-            return true;
-        if (existing->state == State::Done)
-            return false;
+        if (existing->state == State::Active || existing->state == State::Queued || existing->state == State::Waiting) return true;
+        if (existing->state == State::Done) return false;
         existing->cancelled = false;
         existing->attempts = 0;
         existing->state = State::Queued;
-        m_queue.append(id);
-        QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
+        m_queue.push_back(id);
+        schedulePump();
         return true;
     }
-    if (!m_db)
-        return false;
+    if (!m_db) return false;
     const auto rec = m_db->download(id);
-    if (!rec || rec->state == "done")
-        return false;
-    auto t = std::make_shared<Task>();
+    if (!rec || rec->state == "done") return false;
+    auto t = std::make_unique<Task>();
     t->id = id;
     t->req.request = m_factory(rec->url);
-    t->req.destPath = QString::fromStdString(rec->dest);
+    t->req.destPath = rec->dest;
     t->req.expectedSize = rec->size;
-    t->req.expectedSha256 = QString::fromStdString(rec->sha256);
-    m_tasks.insert(id, t);
-    m_queue.append(id);
-    QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
+    t->req.expectedSha256 = rec->sha256;
+    m_tasks[id] = std::move(t);
+    m_queue.push_back(id);
+    schedulePump();
     return true;
 }
 
 void DownloadManager::cancel(int id)
 {
     Task *t = task(id);
-    if (!t || t->state == State::Done || t->state == State::Failed || t->state == State::Cancelled)
-        return;
+    if (!t || t->state == State::Done || t->state == State::Failed || t->state == State::Cancelled) return;
     t->cancelled = true;
-    m_queue.removeAll(id);
-    if (t->retryTimer)
-        t->retryTimer->stop();
+    std::erase(m_queue, id);
+    if (t->retryTimer) m_s.cancel(std::exchange(t->retryTimer, 0));
     closeReply(*t);
-    if (t->part.isOpen()) {
+    if (t->part.is_open()) {
         t->part.flush();
         t->part.close();
     }
     setState(*t, State::Cancelled);
-    emit failed(id, Error{Error::Kind::Cancelled, QStringLiteral("cancelled")});
-    QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
+    if (m_events.failed) m_events.failed(id, Error{Error::Kind::Cancelled, "cancelled"});
+    schedulePump();
 }
 
 void DownloadManager::pump()
 {
     int active = 0;
-    for (const auto &t : std::as_const(m_tasks))
-        if (t->state == State::Active || t->state == State::Waiting)
-            ++active;
-    while (active < m_options.maxConcurrent && !m_queue.isEmpty()) {
-        Task *t = task(m_queue.takeFirst());
-        if (!t || t->state != State::Queued)
-            continue;
+    for (const auto &[id, t] : m_tasks)
+        if (t->state == State::Active || t->state == State::Waiting) ++active;
+    while (active < m_options.maxConcurrent && !m_queue.empty()) {
+        Task *t = task(m_queue.front());
+        m_queue.pop_front();
+        if (!t || t->state != State::Queued) continue;
         ++active;
         start(*t);
     }
@@ -174,27 +230,29 @@ void DownloadManager::pump()
 
 bool DownloadManager::openPart(Task &t, bool truncate)
 {
-    if (t.part.isOpen())
-        t.part.close();
-    QDir().mkpath(QFileInfo(t.req.destPath).absolutePath());
-    t.part.setFileName(t.partPath());
-    t.hash = std::make_unique<QCryptographicHash>(QCryptographicHash::Sha256);
+    if (t.part.is_open()) t.part.close();
+    Fs::makeDirs(Fs::utf8(Fs::path(Fs::absolutePath(t.req.destPath)).parent_path()));
+    t.hash = std::make_unique<base::Sha256>();
     t.received = 0;
-    if (truncate) {
-        if (!t.part.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            return false;
-        return true;
+    const fs::path p = Fs::path(t.partPath());
+    std::error_code ec;
+    if (truncate || !fs::exists(p, ec)) {
+        t.part.open(p, std::ios::out | std::ios::trunc | std::ios::binary);
+        return t.part.is_open();
     }
-    if (!t.part.open(QIODevice::ReadWrite))
-        return false;
+    t.part.open(p, std::ios::in | std::ios::out | std::ios::binary);
+    if (!t.part.is_open()) return false;
     // Re-hash what is already on disk so the final digest covers the whole file.
-    char buf[64 * 1024];
-    qint64 n;
-    while ((n = t.part.read(buf, sizeof buf)) > 0) {
-        t.hash->addData(QByteArrayView(buf, n));
-        t.received += n;
+    std::string buf(64 * 1024, '\0');
+    while (t.part.read(buf.data(), std::streamsize(buf.size())) || t.part.gcount() > 0) {
+        const auto n = static_cast<std::size_t>(t.part.gcount());
+        t.hash->add(std::string_view(buf.data(), n));
+        t.received += std::int64_t(n);
     }
-    return n >= 0 && t.part.seek(t.received);
+    if (t.part.bad()) return false;
+    t.part.clear();
+    t.part.seekp(t.received);
+    return bool(t.part);
 }
 
 void DownloadManager::start(Task &t)
@@ -204,36 +262,47 @@ void DownloadManager::start(Task &t)
     setState(t, State::Active);
 
     // An existing .part larger than expected is junk.
-    const QFileInfo pi(t.partPath());
-    const bool truncate = pi.exists() && t.req.expectedSize >= 0 && pi.size() > t.req.expectedSize;
+    std::error_code ec;
+    const auto partSize = fs::file_size(Fs::path(t.partPath()), ec);
+    const bool truncate = !ec && t.req.expectedSize >= 0 && std::int64_t(partSize) > t.req.expectedSize;
     if (!openPart(t, truncate)) {
-        fail(t, Error{Error::Kind::Io, QStringLiteral("cannot open %1: %2").arg(t.partPath(), t.part.errorString())});
+        fail(t, Error{Error::Kind::Io, "cannot open " + t.partPath()});
         return;
     }
     if (t.req.expectedSize >= 0 && t.received == t.req.expectedSize) {
-        completeOrFail(t); // already fully downloaded before a restart
+        completeOrFail(t);   // already fully downloaded before a restart
         return;
     }
-
     io::HttpRequest req = t.req.request;
-    if (t.received > 0)
-        req.setHeader("Range", "bytes=" + std::to_string(t.received) + "-");
-    t.origin = QUrl::fromEncoded(QByteArray::fromStdString(t.req.request.url));
-    t.rateClock.start();
-    t.progressClock.start();
+    if (t.received > 0) req.setHeader("Range", "bytes=" + std::to_string(t.received) + "-");
+    t.origin = t.req.request.url;
+    t.rateAt = t.progressAt = Clock::now();
     t.rateBytes = 0;
     startRequest(t, req, 5);
+}
+
+// A rate-limited download reads a tenth of the budget every 100 ms.
+void DownloadManager::armThrottle(Task &t)
+{
+    if (m_options.maxBytesPerSec <= 0 || t.throttle) return;
+    const int id = t.id;
+    t.throttle = m_s.after(std::chrono::milliseconds(100), [this, id] {
+        Task *tt = task(id);
+        if (!tt) return;
+        tt->throttle = 0;
+        armThrottle(*tt);
+        readAvailable(*tt, m_options.maxBytesPerSec / 10);
+    });
 }
 
 void DownloadManager::startRequest(Task &t, const io::HttpRequest &request, int hopsLeft)
 {
     io::HttpRequest req = request;
     // Without an inactivity timeout a silently stalled connection would hang forever.
-    if (req.timeoutMs == 0 && m_options.transferTimeoutMs > 0)
-        req.timeoutMs = m_options.transferTimeoutMs;
+    if (req.timeoutMs == 0 && m_options.transferTimeoutMs > 0) req.timeoutMs = m_options.transferTimeoutMs;
     if (m_options.maxBytesPerSec > 0) {
         req.allowHttp2 = false;
-        req.readBufferBytes = size_t(std::max<qint64>(16 * 1024, m_options.maxBytesPerSec / 10));
+        req.readBufferBytes = std::size_t(std::max<std::int64_t>(16 * 1024, m_options.maxBytesPerSec / 10));
     }
     t.bodyAccepted = false;
     t.response = {};
@@ -242,18 +311,7 @@ void DownloadManager::startRequest(Task &t, const io::HttpRequest &request, int 
         Task *tt = task(id);
         return tt && tt->generation == gen && tt->call ? tt : nullptr;
     };
-
-    if (m_options.maxBytesPerSec > 0) {
-        if (!t.throttle) {
-            t.throttle = std::make_unique<QTimer>();
-            t.throttle->setInterval(100);
-            connect(t.throttle.get(), &QTimer::timeout, this, [this, id] {
-                if (Task *tt = task(id))
-                    readAvailable(*tt, m_options.maxBytesPerSec / 10);
-            });
-        }
-        t.throttle->start();
-    }
+    armThrottle(t);
 
     io::HttpClient::Handlers h;
     h.onResponse = [this, live](const io::HttpResponse &r) {
@@ -264,154 +322,147 @@ void DownloadManager::startRequest(Task &t, const io::HttpRequest &request, int 
         return true;
     };
     h.onReadable = [this, live] {
-        if (Task *tt = live(); tt && m_options.maxBytesPerSec <= 0)
-            readAvailable(*tt, -1);
+        if (Task *tt = live(); tt && m_options.maxBytesPerSec <= 0) readAvailable(*tt, -1);
     };
     h.onDone = [this, live, req, hopsLeft](const base::Error *e) {
         Task *tt = live();
-        if (!tt || tt->cancelled)
-            return;
-        if (!e && tt->response.status >= 300 && tt->response.status < 400 && hasHeader(tt->response, "Location"))
+        if (!tt || tt->cancelled) return;
+        if (!e && tt->response.status >= 300 && tt->response.status < 400 && Http206::hasHeader(tt->response, "Location"))
             return redirect(*tt, req, hopsLeft);
         onReplyFinished(*tt, e);
     };
-    t.call = m_http->send(req, std::move(h));
+    t.call = m_http.send(req, std::move(h));
 }
 
 void DownloadManager::redirect(Task &t, const io::HttpRequest &req, int hopsLeft)
 {
     t.call.reset();
     const int status = t.response.status;
-    const QUrl from = QUrl::fromEncoded(QByteArray::fromStdString(t.response.url));
-    const auto d = net::checkRedirect(t.origin, from, QByteArray::fromStdString(t.response.header("Location")));
-    if (d.allowed && !t.req.allowedHosts.isEmpty() && !t.req.allowedHosts.contains(d.target.host(), Qt::CaseInsensitive)) {
-        fail(t, Error{Error::Kind::Http, QStringLiteral("redirected to %1, which is not an allowed download host").arg(d.target.host()), status});
-        return;
+    const auto d = base::Redirect::check(t.origin, t.response.url, t.response.header("Location"));
+    if (d.allowed && !t.req.allowedHosts.empty()) {
+        const auto u = base::Url::parse(d.target);
+        const std::string host = u ? u->host() : std::string();
+        const bool ok = std::any_of(t.req.allowedHosts.begin(), t.req.allowedHosts.end(), [&](const std::string &a) { return Text::equalsIgnoreCase(a, host); });
+        if (!ok) { fail(t, Error{Error::Kind::Http, "redirected to " + host + ", which is not an allowed download host", status}); return; }
     }
     if (hopsLeft <= 0 || !d.allowed) {
-        fail(t, Error{Error::Kind::Http, hopsLeft <= 0 ? QStringLiteral("too many redirects") : d.reason, status});
+        fail(t, Error{Error::Kind::Http, hopsLeft <= 0 ? std::string("too many redirects") : d.reason, status});
         return;
     }
     io::HttpRequest next = req;
-    next.url = d.target.toEncoded().toStdString();
-    if (d.stripAuth)
-        next.setHeader("Authorization", "");
+    next.url = d.target;
+    if (d.stripAuth) next.setHeader("Authorization", "");
     startRequest(t, next, hopsLeft - 1);
+}
+
+// 206: the server must resume exactly where we asked; anything else restarts from zero on the next attempt.
+bool DownloadManager::acceptPartial(Task &t)
+{
+    const auto r = Http206::contentRange(t.response.header("Content-Range"));
+    if (!r || r->first != t.received) {
+        openPart(t, true);
+        persist(t);
+        closeReply(t);
+        retryOrFail(t, Error{Error::Kind::Http, "server returned an unexpected Content-Range", 206});
+        return false;
+    }
+    if (r->length >= 0) t.total = r->length;
+    return true;
+}
+
+// 200 after asking for a range: the range was ignored, so start over.
+bool DownloadManager::acceptFull(Task &t)
+{
+    if (t.received > 0 && !openPart(t, true)) {
+        closeReply(t);
+        fail(t, Error{Error::Kind::Io, "cannot open " + t.partPath()});
+        return false;
+    }
+    std::int64_t len = -1;
+    const bool ok = Text::toInt64(Text::trimmed(t.response.header("Content-Length")), &len);
+    t.total = ok && len >= 0 ? len : t.req.expectedSize;
+    return true;
 }
 
 void DownloadManager::onResponseHead(Task &t)
 {
-    if (t.bodyAccepted)
-        return;
+    if (t.bodyAccepted) return;
     const int status = t.response.status;
-    if (status == 206) {
-        // Server must resume exactly where we asked.
-        static const QRegularExpression re(QStringLiteral(R"(bytes\s+(\d+)-(\d+)/(\d+|\*))"));
-        const auto m = re.match(QString::fromStdString(t.response.header("Content-Range")));
-        if (!m.hasMatch() || m.captured(1).toLongLong() != t.received) {
-            // Unusable range response: restart from zero on the next attempt.
-            openPart(t, true);
-            persist(t);
-            closeReply(t);
-            retryOrFail(t, Error{Error::Kind::Http, QStringLiteral("server returned an unexpected Content-Range"), 206});
-            return;
-        }
-        if (m.captured(3) != u"*")
-            t.total = m.captured(3).toLongLong();
-        t.bodyAccepted = true;
-    } else if (status == 200) {
-        if (t.received > 0) {
-            // Range ignored: start over.
-            if (!openPart(t, true)) {
-                closeReply(t);
-                fail(t, Error{Error::Kind::Io, t.part.errorString()});
-                return;
-            }
-        }
-        bool ok = false;
-        const qint64 len = QByteArray::fromStdString(t.response.header("Content-Length")).trimmed().toLongLong(&ok);
-        t.total = ok && len >= 0 ? len : t.req.expectedSize;
-        t.bodyAccepted = true;
-    }
+    if (status == 206 && !acceptPartial(t)) return;
+    if (status == 200 && !acceptFull(t)) return;
+    t.bodyAccepted = status == 200 || status == 206;
     if (t.bodyAccepted && t.req.expectedSize >= 0 && t.total >= 0 && t.total != t.req.expectedSize) {
         closeReply(t);
-        fail(t, Error{Error::Kind::SizeMismatch,
-                      QStringLiteral("server reports %1 bytes, manifest says %2").arg(t.total).arg(t.req.expectedSize)});
+        fail(t, Error{Error::Kind::SizeMismatch, "server reports " + std::to_string(t.total) + " bytes, manifest says " + std::to_string(t.req.expectedSize)});
     }
 }
 
-void DownloadManager::readAvailable(Task &t, qint64 budget)
+bool DownloadManager::writeChunk(Task &t, const std::string &chunk)
 {
-    if (!t.call || !t.bodyAccepted)
-        return;
-    qint64 avail = qint64(t.call->available());
-    if (budget >= 0)
-        avail = std::min(avail, budget);
+    const auto n = std::int64_t(chunk.size());
+    if (t.req.expectedSize >= 0 && t.received + n > t.req.expectedSize) {
+        closeReply(t);
+        openPart(t, true);
+        persist(t);
+        fail(t, Error{Error::Kind::SizeMismatch, "server sent more data than expected"});
+        return false;
+    }
+    if (!t.part.write(chunk.data(), std::streamsize(n))) {
+        closeReply(t);
+        fail(t, Error{Error::Kind::Io, "write failed: " + t.partPath()});
+        return false;
+    }
+    t.hash->add(chunk);
+    t.received += n;
+    t.rateBytes += n;
+    return true;
+}
+
+void DownloadManager::readAvailable(Task &t, std::int64_t budget)
+{
+    if (!t.call || !t.bodyAccepted) return;
+    auto avail = std::int64_t(t.call->available());
+    if (budget >= 0) avail = std::min(avail, budget);
     while (avail > 0) {
-        const std::string data = t.call->read(size_t(std::min<qint64>(avail, 256 * 1024)));
-        if (data.empty())
-            break;
-        const QByteArrayView chunk(data.data(), qsizetype(data.size()));
-        avail -= chunk.size();
-        if (t.req.expectedSize >= 0 && t.received + chunk.size() > t.req.expectedSize) {
-            closeReply(t);
-            openPart(t, true);
-            persist(t);
-            fail(t, Error{Error::Kind::SizeMismatch, QStringLiteral("server sent more data than expected")});
-            return;
-        }
-        if (t.part.write(chunk.data(), chunk.size()) != chunk.size()) {
-            closeReply(t);
-            fail(t, Error{Error::Kind::Io, QStringLiteral("write failed: %1").arg(t.part.errorString())});
-            return;
-        }
-        t.hash->addData(chunk);
-        t.received += chunk.size();
-        t.rateBytes += chunk.size();
+        const std::string data = t.call->read(std::size_t(std::min<std::int64_t>(avail, 256 * 1024)));
+        if (data.empty()) break;
+        avail -= std::int64_t(data.size());
+        if (!writeChunk(t, data)) return;
     }
     emitProgress(t, false);
 }
 
 void DownloadManager::onReplyFinished(Task &t, const base::Error *error)
 {
-    if (t.throttle)
-        t.throttle->stop();
+    if (t.throttle) m_s.cancel(std::exchange(t.throttle, 0));
     const int status = t.response.status;
-    if (t.bodyAccepted)
-        readAvailable(t, -1); // drain whatever is buffered
+    if (t.bodyAccepted) readAvailable(t, -1);   // drain whatever is buffered
     t.call.reset();
-    if (t.state != State::Active)
-        return; // failed while reading
+    if (t.state != State::Active) return;       // failed while reading
     t.part.flush();
     persist(t);
 
     // A transport failure (including the inactivity timeout) is retryable like any other network failure.
     if (error && (status == 0 || t.bodyAccepted)) {
-        retryOrFail(t, Error{Error::Kind::Network, QString::fromStdString(error->message), status});
+        retryOrFail(t, Error{Error::Kind::Network, error->message, status});
         return;
     }
     if (status == 416) {
         // Our .part may already be complete, or the remote file changed: verify, else restart.
-        if (t.req.expectedSize >= 0 && t.received == t.req.expectedSize) {
-            completeOrFail(t);
-        } else {
-            openPart(t, true);
-            persist(t);
-            retryOrFail(t, Error{Error::Kind::Http, QStringLiteral("range not satisfiable"), 416});
-        }
+        if (t.req.expectedSize >= 0 && t.received == t.req.expectedSize) return completeOrFail(t);
+        openPart(t, true);
+        persist(t);
+        retryOrFail(t, Error{Error::Kind::Http, "range not satisfiable", 416});
         return;
     }
     if (!t.bodyAccepted) {
-        const Error e{status == 404 ? Error::Kind::NotFound : Error::Kind::Http,
-                      QStringLiteral("HTTP %1").arg(status), status};
-        if (isRetryableStatus(status))
-            retryOrFail(t, e);
-        else
-            fail(t, e);
+        const Error e{status == 404 ? Error::Kind::NotFound : Error::Kind::Http, "HTTP " + std::to_string(status), status};
+        if (Http206::isRetryableStatus(status)) retryOrFail(t, e);
+        else fail(t, e);
         return;
     }
     if (t.total >= 0 && t.received < t.total) {
-        retryOrFail(t, Error{Error::Kind::Network, QStringLiteral("connection closed early"), status});
+        retryOrFail(t, Error{Error::Kind::Network, "connection closed early", status});
         return;
     }
     completeOrFail(t);
@@ -420,30 +471,40 @@ void DownloadManager::onReplyFinished(Task &t, const base::Error *error)
 void DownloadManager::completeOrFail(Task &t)
 {
     t.part.flush();
+    std::error_code ec;
     if (t.req.expectedSize >= 0 && t.received != t.req.expectedSize) {
         t.part.close();
-        QFile::remove(t.partPath());
-        retryOrFail(t, Error{Error::Kind::SizeMismatch,
-                             QStringLiteral("got %1 bytes, expected %2").arg(t.received).arg(t.req.expectedSize)});
+        fs::remove(Fs::path(t.partPath()), ec);
+        retryOrFail(t, Error{Error::Kind::SizeMismatch, "got " + std::to_string(t.received) + " bytes, expected " + std::to_string(t.req.expectedSize)});
         return;
     }
-    const QString digest = QString::fromLatin1(t.hash->result().toHex());
-    if (!t.req.expectedSha256.isEmpty() && digest != t.req.expectedSha256) {
+    const std::string digest = base::Crypto::toHex(t.hash->finish());
+    t.hash = std::make_unique<base::Sha256>();
+    if (!t.req.expectedSha256.empty() && digest != t.req.expectedSha256) {
         t.part.close();
-        QFile::remove(t.partPath());
-        retryOrFail(t, Error{Error::Kind::HashMismatch, QStringLiteral("sha256 mismatch: got %1").arg(digest)});
+        fs::remove(Fs::path(t.partPath()), ec);
+        retryOrFail(t, Error{Error::Kind::HashMismatch, "sha256 mismatch: got " + digest});
         return;
     }
     t.part.close();
-    QFile::remove(t.req.destPath);
-    if (!QFile::rename(t.partPath(), t.req.destPath)) {
-        fail(t, Error{Error::Kind::Io, QStringLiteral("cannot move download into place: %1").arg(t.req.destPath)});
+    fs::remove(Fs::path(t.req.destPath), ec);
+    fs::rename(Fs::path(t.partPath()), Fs::path(t.req.destPath), ec);
+    if (ec) {
+        fail(t, Error{Error::Kind::Io, "cannot move download into place: " + t.req.destPath});
         return;
     }
     emitProgress(t, true);
     setState(t, State::Done);
-    emit finished(t.id, t.req.destPath);
-    QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
+    if (m_events.finished) m_events.finished(t.id, t.req.destPath);
+    schedulePump();
+}
+
+std::int64_t DownloadManager::retryDelayMs(int attempts) const
+{
+    static std::mt19937_64 rng{std::random_device{}()};
+    const int exp = std::min(attempts - 1, 16);
+    const std::int64_t delay = std::min<std::int64_t>(std::int64_t(m_options.baseRetryDelayMs) << exp, m_options.maxRetryDelayMs);
+    return delay + std::uniform_int_distribution<std::int64_t>(0, delay / 4)(rng);   // jitter
 }
 
 void DownloadManager::retryOrFail(Task &t, const Error &e)
@@ -452,71 +513,59 @@ void DownloadManager::retryOrFail(Task &t, const Error &e)
         fail(t, e);
         return;
     }
-    if (t.part.isOpen())
-        t.part.close();
-    const int exp = std::min(t.attempts - 1, 16);
-    qint64 delay = std::min<qint64>(qint64(m_options.baseRetryDelayMs) << exp, m_options.maxRetryDelayMs);
-    delay += QRandomGenerator::global()->bounded(qint64(delay / 4 + 1)); // jitter
+    if (t.part.is_open()) t.part.close();
     setState(t, State::Waiting, e.message);
-    if (!t.retryTimer) {
-        t.retryTimer = std::make_unique<QTimer>();
-        t.retryTimer->setSingleShot(true);
-        const int id = t.id;
-        connect(t.retryTimer.get(), &QTimer::timeout, this, [this, id] {
-            if (Task *tt = task(id); tt && tt->state == State::Waiting)
-                start(*tt);
-        });
-    }
-    t.retryTimer->start(int(delay));
+    if (t.retryTimer) m_s.cancel(t.retryTimer);
+    const int id = t.id;
+    t.retryTimer = m_s.after(std::chrono::milliseconds(retryDelayMs(t.attempts)), [this, id] {
+        Task *tt = task(id);
+        if (!tt) return;
+        tt->retryTimer = 0;
+        if (tt->state == State::Waiting) start(*tt);
+    });
 }
 
 void DownloadManager::fail(Task &t, const Error &e)
 {
     closeReply(t);
-    if (t.part.isOpen())
-        t.part.close();
+    if (t.part.is_open()) t.part.close();
     setState(t, State::Failed, e.message);
-    emit failed(t.id, e);
-    QMetaObject::invokeMethod(this, &DownloadManager::pump, Qt::QueuedConnection);
+    if (m_events.failed) m_events.failed(t.id, e);
+    schedulePump();
 }
 
 void DownloadManager::closeReply(Task &t)
 {
-    if (t.throttle)
-        t.throttle->stop();
-    if (auto call = std::move(t.call))
-        call->abort();
+    if (t.throttle) m_s.cancel(std::exchange(t.throttle, 0));
+    if (auto call = std::move(t.call)) call->abort();
 }
 
-void DownloadManager::setState(Task &t, State s, const QString &error)
+void DownloadManager::setState(Task &t, State s, const std::string &error)
 {
-    if (t.state == s && error.isEmpty())
-        return;
+    if (t.state == s && error.empty()) return;
     t.state = s;
     persist(t, error);
-    emit stateChanged(t.id, s);
+    if (m_events.stateChanged) m_events.stateChanged(t.id, s);
 }
 
-void DownloadManager::persist(Task &t, const QString &error)
+void DownloadManager::persist(Task &t, const std::string &error)
 {
-    if (m_db)
-        m_db->updateDownload(t.id, t.received, stateName(t.state), t.attempts, error.toStdString());
+    if (m_db) m_db->updateDownload(t.id, t.received, Http206::stateName(t.state), t.attempts, error);
 }
 
 void DownloadManager::emitProgress(Task &t, bool force)
 {
-    const qint64 elapsed = t.rateClock.isValid() ? t.rateClock.elapsed() : 0;
+    const std::int64_t elapsed = t.rateAt ? msSince(*t.rateAt) : 0;
     if (elapsed >= 500) {
         const double inst = double(t.rateBytes) * 1000.0 / double(elapsed);
         t.rate = t.rate <= 0 ? inst : 0.7 * t.rate + 0.3 * inst;
         t.rateBytes = 0;
-        t.rateClock.restart();
+        t.rateAt = Clock::now();
     }
-    if (!force && t.progressClock.isValid() && t.progressClock.elapsed() < m_options.progressIntervalMs)
-        return;
-    t.progressClock.restart();
+    if (!force && t.progressAt && msSince(*t.progressAt) < m_options.progressIntervalMs) return;
+    t.progressAt = Clock::now();
     persist(t);
-    emit progress(DownloadProgress{t.id, t.received, t.total >= 0 ? t.total : t.req.expectedSize, t.rate, t.attempts});
+    if (m_events.progress) m_events.progress(DownloadProgress{t.id, t.received, t.total >= 0 ? t.total : t.req.expectedSize, t.rate, t.attempts});
 }
 
 } // namespace updraft

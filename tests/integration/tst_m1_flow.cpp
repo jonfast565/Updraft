@@ -10,6 +10,7 @@
 #include "updraft/model/SignedDocument.h"
 #include "updraft/state/StateDb.h"
 #include "updraft/transfer/DownloadManager.h"
+#include "../support/TestDownloads.h"
 #include "../support/FakeGitHub.h"
 #include "../support/TestUtil.h"
 
@@ -83,33 +84,33 @@ private slots:
         gh.dropDlTimes = 2;
         DownloadRequest dr;
         dr.request = client.assetDownloadRequest(pkgAsset->apiUrl);
-        dr.destPath = dir.filePath("cache/" + QString::fromStdString(art->asset));
+        dr.destPath = dir.filePath("cache/" + QString::fromStdString(art->asset)).toStdString();
         dr.expectedSize = art->size;
-        dr.expectedSha256 = QString::fromStdString(art->sha256);
+        dr.expectedSha256 = art->sha256;
 
         int id = 0;
         {
-            DownloadManager first(&nam, &db);
+            TestDownloads first(&db, &nam);
             DownloadManager::Options o;
             o.baseRetryDelayMs = 10;
             o.maxAttempts = 2; // first drop -> retry with Range, second drop -> give up
             first.setOptions(o);
-            QSignalSpy failed(&first, &DownloadManager::failed);
+            QSignalSpy failed(&first, &TestDownloads::failed);
             id = first.enqueue(dr);
             QVERIFY(failed.wait(15000));
         }
         QCOMPARE(db.download(id)->received, 1024 * 1024);
 
-        DownloadManager second(&nam, &db);
+        TestDownloads second(&db, &nam);
         DownloadManager::Options o;
         o.baseRetryDelayMs = 10;
         second.setOptions(o);
         second.setRequestFactory([&client](const std::string &u) { return client.assetDownloadRequest(u); });
-        QSignalSpy done(&second, &DownloadManager::finished);
+        QSignalSpy done(&second, &TestDownloads::finished);
         QVERIFY(second.resume(id));
         QVERIFY(done.wait(15000));
 
-        QFile f(dr.destPath);
+        QFile f(QString::fromStdString(dr.destPath));
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(crypto::sha256Hex(f.readAll()), art->sha256);
 

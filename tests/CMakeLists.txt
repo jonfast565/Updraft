@@ -5,8 +5,8 @@ function(updraft_add_test name)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-add_library(updraft_testsupport STATIC support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h)
-target_link_libraries(updraft_testsupport PUBLIC Qt6::Core Qt6::Network Qt6::Test)
+add_library(updraft_testsupport STATIC support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h)
+target_link_libraries(updraft_testsupport PUBLIC Qt6::Core Qt6::Network Qt6::Test Updraft::transfer Updraft::io_qt Updraft::core)
 
 updraft_add_test(tst_fleet_server_bin SOURCES fleet_server/tst_fleet_server_bin.cpp LIBS Qt6::Network)
 target_compile_definitions(tst_fleet_server_bin PRIVATE FLEET_SERVER_BIN="$<TARGET_FILE:updraft-fleet-server>")
