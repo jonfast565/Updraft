@@ -1,6 +1,5 @@
 #pragma once
 #include "updraft/state/Export.h"
-#include "updraft/core/JournalTypes.h"
 #include "updraft/db/Database.h"
 
 #include "updraft/base/Time.h"
@@ -50,6 +49,23 @@ struct UPDRAFT_STATE_EXPORT JobRecord {
     std::optional<base::TimePoint> started;
     std::optional<base::TimePoint> finished;   // empty while running
     double seconds() const { return started && finished ? std::chrono::duration<double>(*finished - *started).count() : -1; }
+};
+
+// One write-ahead journal row: an installer instruction and how to undo it.
+struct UPDRAFT_STATE_EXPORT JournalRow {
+    int jobId = 0;
+    int seq = 0;
+    std::string op;
+    std::string argsJson;
+    std::string undoJson;   // JSON array of undo actions, applied in reverse order
+    std::string status;     // pending | done | undone | irreversible
+};
+
+// One thing a version installed (file, dir, envvar, ...), for uninstalling it later.
+struct UPDRAFT_STATE_EXPORT InstallLogRow {
+    std::string kind;
+    std::string target;
+    std::string meta;
 };
 
 struct UPDRAFT_STATE_EXPORT EventRecord {
@@ -113,16 +129,15 @@ public:
     double typicalJobSeconds(const std::string &product) const;
     // When `version` of `product` last finished installing successfully (any job kind); empty if never.
     std::optional<base::TimePoint> lastInstalled(const std::string &product, const std::string &version) const;
-    // The journal and install log still speak the uds runtime's records (core/JournalTypes.h); they move with it.
     bool appendJournal(int jobId, int seq, const std::string &op, const std::string &argsJson, const std::string &undoJson,
                        const std::string &status);
     bool setJournalStatus(int jobId, int seq, const std::string &status);
-    QList<JournalEntry> journal(int jobId) const;
+    std::vector<JournalRow> journal(int jobId) const;
     bool clearJournal(int jobId);
 
     // install log: what a version installed, drives automatic uninstall
-    bool replaceInstallLog(const std::string &product, const std::string &version, const QList<InstallLogEntry> &entries);
-    QList<InstallLogEntry> installLog(const std::string &product, const std::string &version) const; // insertion order
+    bool replaceInstallLog(const std::string &product, const std::string &version, const std::vector<InstallLogRow> &entries);
+    std::vector<InstallLogRow> installLog(const std::string &product, const std::string &version) const; // insertion order
     bool clearInstallLog(const std::string &product, const std::string &version);
 
     // events

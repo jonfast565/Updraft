@@ -218,6 +218,38 @@ private slots:
         QCOMPARE(db.storePolicy(1, body), StateDb::PolicyStore::Unchanged);
     }
 
+    void journalAndInstallLogKeepOrder()
+    {
+        QTemporaryDir dir;
+        StateDb db;
+        QVERIFY(db.open(path(dir)));
+        const int job = db.createJob("acme", "install", "", "1.0.0");
+        QVERIFY(db.appendJournal(job, 2, "copy", "{\"b\":1}", "[]", "pending"));
+        QVERIFY(db.appendJournal(job, 1, "mkdir", "{\"a\":\"é\"}", "[{\"k\":\"rmdir\"}]", "done"));
+        QVERIFY(db.setJournalStatus(job, 2, "done"));
+        QVERIFY(!db.setJournalStatus(job, 9, "done"));
+        const auto rows = db.journal(job);
+        QCOMPARE(rows.size(), std::size_t(2));
+        QCOMPARE(rows[0].seq, 1);
+        QCOMPARE(rows[0].argsJson, std::string("{\"a\":\"é\"}"));
+        QCOMPARE(rows[1].status, std::string("done"));
+        QVERIFY(db.clearJournal(job));
+        QVERIFY(db.journal(job).empty());
+
+        const std::vector<InstallLogRow> log{{"file", "/opt/acme/b", ""}, {"dir", "/opt/acme", "owned"}, {"envvar", "ACME", "1"}};
+        QVERIFY(db.replaceInstallLog("acme", "1.0.0", log));
+        const auto got = db.installLog("acme", "1.0.0");
+        QCOMPARE(got.size(), log.size());
+        for (std::size_t i = 0; i < log.size(); ++i) {
+            QCOMPARE(got[i].kind, log[i].kind);
+            QCOMPARE(got[i].target, log[i].target);
+            QCOMPARE(got[i].meta, log[i].meta);
+        }
+        QVERIFY(db.installLog("acme", "2.0.0").empty());
+        QVERIFY(db.clearInstallLog("acme", "1.0.0"));
+        QVERIFY(db.installLog("acme", "1.0.0").empty());
+    }
+
     void twoInstancesUseSeparateConnections()
     {
         QTemporaryDir dir;

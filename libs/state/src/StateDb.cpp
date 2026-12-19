@@ -11,9 +11,6 @@ namespace updraft {
 
 namespace {
 
-// UTF-8 <-> the Qt strings the journal records still hold.
-QString q(const std::string &s) { return QString::fromStdString(s); }
-std::string s(const QString &v) { return v.toStdString(); }
 db::Value orNull(const std::string &v) { return v.empty() ? db::Value{} : db::Value(v); }
 db::Value num(std::int64_t n) { return n; }
 
@@ -133,7 +130,7 @@ bool StateDb::setSetting(const std::string &key, const std::string &value)
 
 std::int64_t StateDb::settingNumber(const std::string &key) const
 {
-    // as QString::toLongLong read it: optional surrounding white space, an optional sign, decimal digits, else 0
+    // as the Qt string-to-number conversion read it: optional surrounding white space, an optional sign, decimal digits, else 0
     const std::string t = base::Text::trimmed(setting(key));
     std::int64_t v = 0;
     const char *end = t.data() + t.size();
@@ -343,37 +340,37 @@ bool StateDb::setJournalStatus(int jobId, int seq, const std::string &status)
            && m_db->changes() == 1;
 }
 
-QList<JournalEntry> StateDb::journal(int jobId) const
+std::vector<JournalRow> StateDb::journal(int jobId) const
 {
-    QList<JournalEntry> out;
+    std::vector<JournalRow> out;
     if (const auto rows = select("SELECT job_id, seq, op, args_json, undo_json, status FROM journal WHERE job_id = ? ORDER BY seq", {num(jobId)}))
-        for (const db::Row &r : *rows) out.append({int(r.integer(0)), int(r.integer(1)), q(r.text(2)), q(r.text(3)), q(r.text(4)), q(r.text(5))});
+        for (const db::Row &r : *rows) out.push_back({int(r.integer(0)), int(r.integer(1)), r.text(2), r.text(3), r.text(4), r.text(5)});
     return out;
 }
 
 bool StateDb::clearJournal(int jobId) { return run("DELETE FROM journal WHERE job_id = ?", {num(jobId)}); }
 
-bool StateDb::replaceInstallLog(const std::string &product, const std::string &version, const QList<InstallLogEntry> &entries)
+bool StateDb::replaceInstallLog(const std::string &product, const std::string &version, const std::vector<InstallLogRow> &entries)
 {
     if (!m_db) return false;
     db::Transaction tx(*m_db);
     if (!tx.started()) { m_error = m_db->lastError(); return false; }
     if (!run("DELETE FROM install_log WHERE product = ? AND version = ?", {product, version})) return false;
-    for (const InstallLogEntry &e : entries)
+    for (const InstallLogRow &e : entries)
         if (!run("INSERT INTO install_log(product, version, kind, target, meta) VALUES (?, ?, ?, ?, ?)",
-                 {product, version, s(e.kind), s(e.target), s(e.meta)}))
+                 {product, version, e.kind, e.target, e.meta}))
             return false;
     if (tx.commit()) return true;
     m_error = m_db->lastError();
     return false;
 }
 
-QList<InstallLogEntry> StateDb::installLog(const std::string &product, const std::string &version) const
+std::vector<InstallLogRow> StateDb::installLog(const std::string &product, const std::string &version) const
 {
-    QList<InstallLogEntry> out;
+    std::vector<InstallLogRow> out;
     if (const auto rows = select("SELECT kind, target, meta FROM install_log WHERE product = ? AND version = ? ORDER BY id",
                                  {product, version}))
-        for (const db::Row &r : *rows) out.append({q(r.text(0)), q(r.text(1)), q(r.text(2))});
+        for (const db::Row &r : *rows) out.push_back({r.text(0), r.text(1), r.text(2)});
     return out;
 }
 

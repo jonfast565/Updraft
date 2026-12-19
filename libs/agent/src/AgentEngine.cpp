@@ -118,13 +118,19 @@ public:
     {
         return QtJob::time(m_db.lastInstalled(product.toStdString(), version.toStdString()));
     }
+    // The database keeps kind, target and meta of each entry (not the section).
     QList<InstallLogEntry> installLog(const QString &product, const QString &version) const
     {
-        return m_db.installLog(product.toStdString(), version.toStdString());
+        QList<InstallLogEntry> out;
+        for (const InstallLogRow &r : m_db.installLog(product.toStdString(), version.toStdString()))
+            out.append({QtText::fromStd(r.kind), QtText::fromStd(r.target), QtText::fromStd(r.meta)});
+        return out;
     }
     bool replaceInstallLog(const QString &product, const QString &version, const QList<InstallLogEntry> &log)
     {
-        return m_db.replaceInstallLog(product.toStdString(), version.toStdString(), log);
+        std::vector<InstallLogRow> rows;
+        for (const InstallLogEntry &e : log) rows.push_back({e.kind.toStdString(), e.target.toStdString(), e.meta.toStdString()});
+        return m_db.replaceInstallLog(product.toStdString(), version.toStdString(), rows);
     }
     bool clearInstallLog(const QString &product, const QString &version) { return m_db.clearInstallLog(product.toStdString(), version.toStdString()); }
 
