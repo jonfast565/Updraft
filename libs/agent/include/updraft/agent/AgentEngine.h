@@ -162,14 +162,15 @@ private:
     uds::RunResult runInstall(const InstallWork &w);
     void postToJob(int id, std::function<void(Job &)> f);
     void phaseExternal(Job &j);
-    QJsonObject vendorRecord(const QString &product) const;
+    base::Json vendorRecord(const std::string &product) const;
+    static base::Json vendorRecordFor(const Job &j);
     base::Json productJson(const ProductConfig &pc) const;
     void emitEvent(const std::string &name, const base::Json &params);
     void notifyIdle();
     ProductRecord productRecord(const std::string &name) const;
     static base::Json jobFinishedEvent(const Job &j, bool ok, const std::string &state, const std::string &error, double seconds);
     QString vendorRollbackRefusal(const QString &product) const;
-    static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
+    static ExternalResult removeVendorInstall(const base::Json &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
     std::map<std::string, std::set<std::string>> m_acceptedLicenses;   // product -> licences signed commands accepted
     std::string externalRefusal(const Artifact &art, const std::string &product) const;

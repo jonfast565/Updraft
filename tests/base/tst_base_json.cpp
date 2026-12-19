@@ -110,6 +110,23 @@ private slots:
         QCOMPARE(Json(std::nan("")).dump(), std::string("null"));
         QCOMPARE(*parse(j.dump(2).c_str()), j);
     }
+    // Stored records once written by QJsonDocument (Compact) are written the same way now: a vendor installer record,
+    // with a path, a URL, non-ASCII text, escapes and a size beyond 32 bits. (Integers beyond 2^53 differ: Qt keeps
+    // them exact, numbers here are doubles; no stored record holds one.)
+    void compactDumpMatchesQt()
+    {
+        const char *docs[] = {
+            "{\"file\":\"/var/lib/updraft/cache/acme-2.0.0.pkg\",\"installer\":{\"args\":[\"/S\",\"--dir=C:\\\\Program Files\\\\Acme\"],\"license\":{\"name\":\"EULA \\\"Pro\\\"\",\"text_url\":\"https://acme.example/eula?v=2&x=y\"},\"type\":\"pkg\"},\"sha256\":\"ab12\",\"size\":5368709120,\"version\":\"2.0.0\"}",
+            "{\"name\":\"caf\\u00e9 \\u2014 \\ud83d\\ude00\",\"tab\":\"a\\tb\",\"nl\":\"x\\ny\",\"ctl\":\"\\u0001\\u001f\",\"slash\":\"a/b\",\"neg\":-0.5,\"big\":1e21,\"tiny\":1e-7}",
+            "{\"empty\":{},\"list\":[],\"null\":null,\"t\":true}",
+        };
+        for (const char *d : docs) {
+            const auto j = parse(d);
+            QVERIFY2(j, d);
+            const QByteArray qt = QJsonDocument::fromJson(d).toJson(QJsonDocument::Compact);
+            QCOMPARE(QByteArray::fromStdString(j->dump()), qt);
+        }
+    }
     void building()
     {
         Json j;

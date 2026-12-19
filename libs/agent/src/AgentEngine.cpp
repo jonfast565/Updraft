@@ -355,6 +355,14 @@ ProductRecord AgentEngine::productRecord(const std::string &name) const
     return r;
 }
 
+base::Json AgentEngine::vendorRecordFor(const Job &j)
+{
+    base::Json r;
+    r.set("version", j.spec.version).set("installer", j.artifact.installer->toJson()).set("sha256", j.artifact.sha256)
+        .set("size", double(j.artifact.size)).set("file", j.pkgPath);
+    return r;
+}
+
 void AgentEngine::notifyIdle()
 {
     const auto listeners = m_idleListeners;
@@ -1107,18 +1115,22 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
 }
 
 // What was installed by a vendor installer, kept so a rollback knows how to remove it.
-QJsonObject AgentEngine::vendorRecord(const QString &product) const
+// What a vendor installer put on this machine: {version, installer, sha256, size, file}; empty when none.
+base::Json AgentEngine::vendorRecord(const std::string &product) const
 {
-    return QJsonDocument::fromJson(QByteArray::fromStdString(m_db.setting("external." + product.toStdString()))).object();
+    base::Json::ParseOptions opt;
+    opt.rejectDuplicateKeys = false;   // as QJsonDocument read it: the last one wins
+    const auto j = base::Json::parse(m_db.setting("external." + product), nullptr, opt);
+    return j && j->isObject() ? *j : base::Json();
 }
 
 // Empty when `product` can be rolled back: it was not installed by a vendor installer, or its manifest says how to remove it.
 QString AgentEngine::vendorRollbackRefusal(const QString &product) const
 {
-    const QJsonObject rec = vendorRecord(product);
-    if (rec.isEmpty()) return {};
-    const auto spec = InstallerSpec::fromJson(QtJson::fromQt(rec.value(u"installer")));
-    if (!spec || !spec->uninstall) return QStringLiteral("%1 %2 was installed by a vendor installer whose manifest gives no way to uninstall it, so Updraft cannot roll it back; remove it by hand and install the older version").arg(product, rec.value(u"version").toString());
+    const base::Json rec = vendorRecord(product.toStdString());
+    if (rec.size() == 0) return {};
+    const auto spec = InstallerSpec::fromJson(rec["installer"]);
+    if (!spec || !spec->uninstall) return QStringLiteral("%1 %2 was installed by a vendor installer whose manifest gives no way to uninstall it, so Updraft cannot roll it back; remove it by hand and install the older version").arg(product, q(rec["version"].asString()));
     if (spec->attended) return QStringLiteral("attended installers are removed by hand");
     return {};
 }
@@ -1153,7 +1165,7 @@ void AgentEngine::phaseExternal(Job &j)
     const std::string file = j.pkgPath, sha = j.artifact.sha256, os = m_config.platform.substr(0, m_config.platform.find('-'));
     const qint64 size = j.artifact.size;
     std::atomic<bool> *cancelFlag = &j.cancel;
-    const QJsonObject old = q(j.spec.kind) == "rollback" ? vendorRecord(q(j.spec.product)) : QJsonObject();   // what to remove before going back
+    const base::Json old = j.spec.kind == "rollback" ? vendorRecord(j.spec.product) : base::Json();   // what to remove before going back
     j.thread = std::thread([this, id, spec, file, sha, size, os, cancelFlag, old] {
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
@@ -1161,9 +1173,9 @@ void AgentEngine::phaseExternal(Job &j)
             m_scheduler->post([this, id, line] { if (m_job && m_job->id == id) emitEvent("jobLog", base::Json().set("job", id).set("line", line)); });
         };
         ExternalResult er;
-        if (!old.isEmpty()) er = removeVendorInstall(old, os, host);
+        if (old.size() > 0) er = removeVendorInstall(old, os, host);
         const bool removed = er.ok;
-        if (old.isEmpty() || er.ok) er = ExternalInstaller::run(spec, file, sha, size, os, host);
+        if (old.size() == 0 || er.ok) er = ExternalInstaller::run(spec, file, sha, size, os, host);
         er.uninstalled = removed;
         uds::RunResult r;
         r.ok = er.ok;
@@ -1179,15 +1191,16 @@ void AgentEngine::phaseExternal(Job &j)
 }
 
 // Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the parser).
-ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host)
+ExternalResult AgentEngine::removeVendorInstall(const base::Json &old, const std::string &os, const ExternalInstaller::Host &host)
 {
     ExternalResult res;
     std::string why;
-    const auto spec = InstallerSpec::fromJson(QtJson::fromQt(old.value(u"installer")), &why);
+    const auto spec = InstallerSpec::fromJson(old["installer"], &why);
     if (!spec) { res.error = "the recorded installer description is invalid: " + why; return res; }
-    res = ExternalInstaller::uninstall(*spec, old.value(u"file").toString().toStdString(), old.value(u"sha256").toString().toStdString(), qint64(old.value(u"size").toDouble()), os, host);
-    if (!res.ok) res.error = "could not uninstall " + old.value(u"version").toString().toStdString() + ": " + res.error;
-    else if (const QString f = old.value(u"file").toString(); !f.isEmpty()) base::Fs::remove(f.toStdString());
+    const std::string &file = old["file"].asString();
+    res = ExternalInstaller::uninstall(*spec, file, old["sha256"].asString(), std::int64_t(old["size"].asNumber()), os, host);
+    if (!res.ok) res.error = "could not uninstall " + old["version"].asString() + ": " + res.error;
+    else if (!file.empty()) base::Fs::remove(file);
     return res;
 }
 
@@ -1227,9 +1240,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     const bool undo = q(j.manifest.product) == j.spec.product && Version(j.manifest.version) == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
     m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
     m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
-    m_db.setSetting("external." + j.spec.product, (j.artifact.external()
-        ? QString::fromUtf8(QJsonDocument(QJsonObject{{"version", q(j.spec.version)}, {"installer", QtJson::toQt(j.artifact.installer->toJson())}, {"sha256", q(j.artifact.sha256)}, {"size", double(j.artifact.size)}, {"file", q(j.pkgPath)}}).toJson(QJsonDocument::Compact))
-        : QString()).toStdString());
+    m_db.setSetting("external." + j.spec.product, j.artifact.external() ? vendorRecordFor(j).dump() : std::string());
     for (const std::string &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, QString::fromStdString(w));
     phaseHealthCheck(j);
 }
