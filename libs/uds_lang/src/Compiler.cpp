@@ -16,6 +16,8 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include "updraft/base/Regex.h"
+
 #include <QRegularExpression>
 #include <QUrl>
 #include <QSet>
@@ -734,7 +736,7 @@ private:
                     const Word &v = t[++i];
                     if (!checkString(l, v, v.text)) return;
                     if (fl == u"/pattern") {
-                        if (!QRegularExpression(v.text).isValid()) { err(l, v, QStringLiteral("invalid regular expression '%1'").arg(v.text)); return; }
+                        if (!base::Regex::compile(v.text.toStdString())) { err(l, v, QStringLiteral("invalid regular expression '%1'").arg(v.text)); return; }
                         f.pattern = v.text;
                     } else {
                         f.options = v.text.split(u'|', Qt::SkipEmptyParts);

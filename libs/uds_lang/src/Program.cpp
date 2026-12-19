@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "updraft/uds/Program.h"
+#include "updraft/base/Regex.h"
 #include "updraft/uds/QtStrings.h"
 
 namespace updraft::uds {
@@ -286,8 +287,8 @@ bool validateField(const FieldIR &f, const QString &value, QString *normalized, 
         return fail(QStringLiteral("'%1' is not one of: %2").arg(v, f.options.join(u", ")));
     if (!f.pattern.isEmpty() && !v.isEmpty()) {
         // \A...\z: with a plain ^...$ wrapper (or an author's own $), "80\n" would match "[0-9]+"
-        const QRegularExpression re(QRegularExpression::anchoredPattern(f.pattern));
-        if (!re.match(v).hasMatch()) return fail(QStringLiteral("'%1' does not match %2").arg(v, f.pattern));
+        const auto re = base::Regex::compile(f.pattern.toStdString());
+        if (!re || !re->matchesWhole(v.toStdString())) return fail(QStringLiteral("'%1' does not match %2").arg(v, f.pattern));
     }
     if (normalized) *normalized = v;
     return true;

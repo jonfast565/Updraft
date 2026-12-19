@@ -1,6 +1,6 @@
-# Standard C++20 only: no Qt, no third-party types in headers (libsodium, pugixml and utf8proc stay private). Everything above it may depend on this library.
+# Standard C++20 only: no Qt, no third-party types in headers (libsodium, pugixml, utf8proc and PCRE2 stay private). Everything above it may depend on this library.
 updraft_add_library(base STATIC_TWIN
-  SOURCES src/Text.cpp include/updraft/base/Text.h include/updraft/base/Checked.h src/Version.cpp include/updraft/base/Version.h
+  SOURCES src/Text.cpp include/updraft/base/Text.h src/Regex.cpp include/updraft/base/Regex.h include/updraft/base/Checked.h src/Version.cpp include/updraft/base/Version.h
           src/Json.cpp include/updraft/base/Json.h
           src/Fs.cpp include/updraft/base/Fs.h src/Time.cpp include/updraft/base/Time.h
           src/LocalTime.cpp include/updraft/base/LocalTime.h
@@ -15,4 +15,4 @@ updraft_add_library(base STATIC_TWIN
           src/CommandLine.cpp include/updraft/base/CommandLine.h
           src/LegacyDigest.cpp include/updraft/base/LegacyDigest.h
           src/Process.cpp include/updraft/base/Process.h
-  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc $<$<PLATFORM_ID:Windows>:advapi32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
+  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 $<$<PLATFORM_ID:Windows>:advapi32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
