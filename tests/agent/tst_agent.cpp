@@ -97,7 +97,7 @@ void undoSetup(UndoSetup &u, bool noUndoOn2, int windowHours = 72)
 QString lastFailure(AgentEngine &a)
 {
     const auto failed = a.db().jobsInState("failed");
-    return failed.isEmpty() ? QString() : failed.last().error;
+    return failed.empty() ? QString() : QString::fromStdString(failed.back().error);
 }
 
 #undef UVERIFY
@@ -380,7 +380,7 @@ private slots:
         for (const auto &e : confirmed) sawConfirm |= e[0].toString() == u"selfUpdateConfirmed";
         QVERIFY(sawConfirm);
         QCOMPARE(b.db().jobsInState("handedoff").size(), qsizetype(0));
-        QVERIFY(!b.db().jobsInState("succeeded").isEmpty());
+        QVERIFY(!b.db().jobsInState("succeeded").empty());
         QVERIFY(runUntilIdle(b));                                             // and it works normally again
         QCOMPARE(w.f.installed(b.db()), QStringLiteral("2.0.0"));
     }
@@ -399,7 +399,7 @@ private slots:
         QVERIFY(c.start(&err));                                               // the old agent records the outcome
         QVERIFY(!QFileInfo::exists(w.swapDir));
         QCOMPARE(w.f.installed(c.db()), QStringLiteral("1.0.0"));
-        QCOMPARE(c.db().setting("self.bad.acme-app").toString(), QStringLiteral("2.0.0"));
+        QCOMPARE(c.db().setting("self.bad.acme-app"), std::string("2.0.0"));
         QCOMPARE(c.db().jobsInState("rolledback").size(), qsizetype(1));
         QVERIFY(runUntilIdle(c));                                             // policy still says 2.0.0: not retried on its own
         QCOMPARE(w.f.installed(c.db()), QStringLiteral("1.0.0"));
@@ -517,7 +517,7 @@ private slots:
         QVERIFY(a.rollback("acme-app", "1.0.0", &err));                 // accepted, then refused by 1.0.0's manifest
         QTRY_VERIFY_WITH_TIMEOUT(!a.busy(), 30000);
         QCOMPARE(f.installed(a.db()), QStringLiteral("2.0.0"));
-        QVERIFY(!a.db().jobsInState("failed").isEmpty());
+        QVERIFY(!a.db().jobsInState("failed").empty());
         QVERIFY(a.install("acme-app", "1.5.0", &err));                  // published with --allow-downgrade
         QTRY_VERIFY_WITH_TIMEOUT(!a.busy(), 30000);
         QCOMPARE(f.installed(a.db()), QStringLiteral("1.5.0"));
@@ -532,7 +532,7 @@ private slots:
         QVERIFY(a.rollback("acme-app", "1.0.0", &u.err));               // 1.0.0 has no downgrade_allowed
         QTRY_VERIFY_WITH_TIMEOUT(!a.busy(), 30000);
         QCOMPARE(u.f.installed(a.db()), QStringLiteral("1.0.0"));
-        QVERIFY2(a.db().jobsInState("failed").isEmpty(), qPrintable(lastFailure(a)));
+        QVERIFY2(a.db().jobsInState("failed").empty(), qPrintable(lastFailure(a)));
         // No chain: from 1.0.0 the "previous" is now 2.0.0, so 0.9.0 still needs its own consent.
         QVERIFY(a.rollback("acme-app", "0.9.0", &u.err));
         QTRY_VERIFY_WITH_TIMEOUT(!a.busy(), 30000);
@@ -686,7 +686,7 @@ private slots:
         int jobId = 0;
         {   // a previous daemon died ("power loss") in the middle of an install
             StateDb db;
-            QVERIFY(db.open(f.state + "/updraft.db"));
+            QVERIFY(db.open((f.state + "/updraft.db").toStdString()));
             jobId = db.createJob("acme-app", "install", "", "1.0.0");
             uds::CompileOptions co;
             co.target = *uds::Target::parse(Fixture::host());

@@ -3,10 +3,10 @@
 #include "updraft/core/JournalTypes.h"
 #include "updraft/db/Database.h"
 
-#include <QDateTime>
-#include <QList>
-#include <QString>
-#include <QVariant>
+#include "updraft/base/Time.h"
+
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,13 +16,13 @@
 namespace updraft {
 
 struct UPDRAFT_STATE_EXPORT ProductRecord {
-    QString name;
-    QString installDir;
-    QString channel = QStringLiteral("stable");
-    QString installedVersion;
-    QString previousVersion;
-    QString state = QStringLiteral("idle");
-    QDateTime updatedAt;
+    std::string name;
+    std::string installDir;
+    std::string channel = "stable";
+    std::string installedVersion;
+    std::string previousVersion;
+    std::string state = "idle";
+    std::optional<base::TimePoint> updatedAt;
 };
 
 struct UPDRAFT_STATE_EXPORT DownloadRecord {
@@ -39,24 +39,24 @@ struct UPDRAFT_STATE_EXPORT DownloadRecord {
 
 struct UPDRAFT_STATE_EXPORT JobRecord {
     int id = 0;
-    QString product;
-    QString kind;      // install | update | rollback | uninstall
-    QString fromVer;
-    QString toVer;
-    QString state;     // running | succeeded | failed | rolledback
+    std::string product;
+    std::string kind;      // install | update | rollback | uninstall
+    std::string fromVer;
+    std::string toVer;
+    std::string state;     // running | succeeded | failed | rolledback
     double progress = 0;
-    QString phase;
-    QString error;
-    QDateTime started;
-    QDateTime finished;   // invalid while running
-    double seconds() const { return started.isValid() && finished.isValid() ? started.msecsTo(finished) / 1000.0 : -1; }
+    std::string phase;
+    std::string error;
+    std::optional<base::TimePoint> started;
+    std::optional<base::TimePoint> finished;   // empty while running
+    double seconds() const { return started && finished ? std::chrono::duration<double>(*finished - *started).count() : -1; }
 };
 
 struct UPDRAFT_STATE_EXPORT EventRecord {
-    QDateTime ts;
-    QString level;
-    QString product;
-    QString message;
+    std::optional<base::TimePoint> ts;
+    std::string level;
+    std::string product;
+    std::string message;
 };
 
 // Local state on a db::Database (SQLite by default; WAL mode + foreign keys are enabled on open). One instance per
@@ -71,28 +71,31 @@ public:
     static int latestSchemaVersion();
 
     // Opens (creating if needed) the SQLite file at `path` and migrates to `targetVersion` (default: latest).
-    bool open(const QString &path, int targetVersion = -1);
+    bool open(const std::string &path, int targetVersion = -1);
     // Same for a database url ("sqlite:///path", "postgres://...").
-    bool openUrl(const QString &url, int targetVersion = -1);
+    bool openUrl(const std::string &url, int targetVersion = -1);
     void close();
     bool isOpen() const;
-    QString lastError() const { return m_error; }
+    std::string lastError() const { return m_error; }
     int schemaVersion() const;
 
-    // settings
-    QVariant setting(const QString &key, const QVariant &def = {}) const;
-    bool setSetting(const QString &key, const QVariant &value);
+    // settings: text ("" when absent or cleared)
+    std::string setting(const std::string &key) const;
+    bool setSetting(const std::string &key, const std::string &value);
+    // The setting as a whole decimal number: 0 when absent, empty or anything else.
+    std::int64_t settingNumber(const std::string &key) const;
 
     // policy (monotonic serial)
     enum class PolicyStore { Stored, Unchanged, RejectedOlder, RejectedConflict, Error };
-    PolicyStore storePolicy(qint64 serial, const QByteArray &json, const QString &etag = {});
-    std::optional<qint64> currentPolicySerial() const;
-    QByteArray currentPolicyJson() const;
+    // `json` is stored and returned byte for byte: its signature is checked over those bytes.
+    PolicyStore storePolicy(std::int64_t serial, const std::string &json, const std::string &etag = {});
+    std::optional<std::int64_t> currentPolicySerial() const;
+    std::string currentPolicyJson() const;
 
     // products
     bool upsertProduct(const ProductRecord &p);
-    std::optional<ProductRecord> product(const QString &name) const;
-    QList<ProductRecord> products() const;
+    std::optional<ProductRecord> product(const std::string &name) const;
+    std::vector<ProductRecord> products() const;
 
     // downloads (resume across restarts). Request headers (auth) are never persisted.
     int createDownload(const std::string &url, const std::string &dest, std::int64_t size, const std::string &sha256);
@@ -101,29 +104,30 @@ public:
     std::vector<DownloadRecord> unfinishedDownloads() const;
 
     // jobs + write-ahead journal (one journal row per script instruction)
-    int createJob(const QString &product, const QString &kind, const QString &fromVer, const QString &toVer);
-    bool updateJob(int id, const QString &state, const QString &phase = {}, double progress = 0, const QString &error = {});
+    int createJob(const std::string &product, const std::string &kind, const std::string &fromVer, const std::string &toVer);
+    bool updateJob(int id, const std::string &state, const std::string &phase = {}, double progress = 0, const std::string &error = {});
     std::optional<JobRecord> job(int id) const;
-    QList<JobRecord> jobsInState(const QString &state) const;
-    QList<JobRecord> recentJobs(int limit = 50) const;                 // newest first
+    std::vector<JobRecord> jobsInState(const std::string &state) const;
+    std::vector<JobRecord> recentJobs(int limit = 50) const;           // newest first
     // How long installing this product usually takes: the median of its last few successful jobs, or -1.
-    double typicalJobSeconds(const QString &product) const;
-    // When `version` of `product` last finished installing successfully (any job kind); invalid if never.
-    QDateTime lastInstalled(const QString &product, const QString &version) const;
-    bool appendJournal(int jobId, int seq, const QString &op, const QString &argsJson, const QString &undoJson,
-                       const QString &status);
-    bool setJournalStatus(int jobId, int seq, const QString &status);
+    double typicalJobSeconds(const std::string &product) const;
+    // When `version` of `product` last finished installing successfully (any job kind); empty if never.
+    std::optional<base::TimePoint> lastInstalled(const std::string &product, const std::string &version) const;
+    // The journal and install log still speak the uds runtime's records (core/JournalTypes.h); they move with it.
+    bool appendJournal(int jobId, int seq, const std::string &op, const std::string &argsJson, const std::string &undoJson,
+                       const std::string &status);
+    bool setJournalStatus(int jobId, int seq, const std::string &status);
     QList<JournalEntry> journal(int jobId) const;
     bool clearJournal(int jobId);
 
     // install log: what a version installed, drives automatic uninstall
-    bool replaceInstallLog(const QString &product, const QString &version, const QList<InstallLogEntry> &entries);
-    QList<InstallLogEntry> installLog(const QString &product, const QString &version) const; // insertion order
-    bool clearInstallLog(const QString &product, const QString &version);
+    bool replaceInstallLog(const std::string &product, const std::string &version, const QList<InstallLogEntry> &entries);
+    QList<InstallLogEntry> installLog(const std::string &product, const std::string &version) const; // insertion order
+    bool clearInstallLog(const std::string &product, const std::string &version);
 
     // events
-    bool addEvent(const QString &level, const QString &product, const QString &message);
-    QList<EventRecord> recentEvents(int limit = 100) const;
+    bool addEvent(const std::string &level, const std::string &product, const std::string &message);
+    std::vector<EventRecord> recentEvents(int limit = 100) const;
 
     // fleet report outbox: kept while the report server is unreachable, at most `cap` (the oldest are dropped)
     bool queueReport(const std::string &json, int cap);
@@ -139,7 +143,7 @@ private:
     std::optional<db::Rows> select(std::string_view sql, const db::Params &params = {}) const;
 
     std::unique_ptr<db::Database> m_db;
-    mutable QString m_error;
+    mutable std::string m_error;
 };
 
 } // namespace updraft

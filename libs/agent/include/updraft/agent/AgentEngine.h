@@ -29,6 +29,10 @@ namespace updraft::io { class QtHttpClient; }
 
 namespace updraft::agent {
 
+struct QtProduct;
+struct QtJob;
+class QtState;
+
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
 //   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).
@@ -196,8 +200,9 @@ private:
     swap::SwapPlan swapPlan(const Job &j, const QString &mode) const;
     static bool startSwapHelper(const swap::SwapDir &dir);
     bool swapDirTrusted(const swap::SwapDir &dir);
-    void recordSwapCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<JobRecord> &job, ProductRecord &rec);
-    void recordSwapFailed(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<JobRecord> &job);
+    void recordSwapCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job, QtProduct &rec);
+    void recordSwapFailed(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job);
+    QtState qtState() const;   // m_db in the Qt types this file still uses
     void checkSwap();                                          // on start: hold, confirm, resume or record a self-update
     void pollSwap();
     void confirmSwap();
@@ -210,7 +215,7 @@ private:
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
     DownloadManager m_downloads;
-    StateDb m_db;
+    mutable StateDb m_db;
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     QTimer m_timer;
     QTimer m_dueTimer;                           // fires when a held release becomes installable (a schedule, a window)

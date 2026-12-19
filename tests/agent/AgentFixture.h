@@ -192,7 +192,7 @@ SectionEnd
         return c;
     }
 
-    QString installed(StateDb &db) const { return db.product("acme-app").value_or(ProductRecord{}).installedVersion; }
+    QString installed(StateDb &db) const { return QString::fromStdString(db.product("acme-app").value_or(ProductRecord{}).installedVersion); }
     QString instDir() const { return root + "/home/acme"; }
 };
 

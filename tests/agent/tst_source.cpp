@@ -209,7 +209,7 @@ private slots:
         QVERIFY(writeFile(dir + "index.json", kJson7));
         QVERIFY(e.install("acme-app", "1.0.0", &err));
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
-        QVERIFY(e.db().recentJobs(1).at(0).error.contains("invalid asset name"));
+        QVERIFY(QString::fromStdString(e.db().recentJobs(1).at(0).error).contains("invalid asset name"));
 
         // a manifest that is not the signed one
         QVERIFY(StaticLayout::writeRelease(f.staticRoot.toStdString(), "acme-app", "v1.0.0", {}, nullptr));   // rebuilds a clean index
@@ -217,7 +217,7 @@ private slots:
         QVERIFY(writeFile(dir + "manifest.json", QByteArray(readAll(dir + "manifest.json")).replace("acme-app", "acme-ap2")));
         QVERIFY(e.install("acme-app", "1.0.0", &err));
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
-        QVERIFY2(e.db().recentJobs(1).at(0).error.contains("signature"), qPrintable(e.db().recentJobs(1).at(0).error));
+        QVERIFY2(e.db().recentJobs(1).at(0).error.find("signature") != std::string::npos, e.db().recentJobs(1).at(0).error.c_str());
         QVERIFY(f.installed(e.db()).isEmpty());
     }
 
@@ -300,7 +300,7 @@ private slots:
         // a release missing from the mirror is a clear error
         QVERIFY(e.install("acme-app", "9.9.9", &err));
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
-        QVERIFY2(e.db().recentJobs(1).at(0).error.contains("not found"), qPrintable(e.db().recentJobs(1).at(0).error));
+        QVERIFY2(e.db().recentJobs(1).at(0).error.find("not found") != std::string::npos, e.db().recentJobs(1).at(0).error.c_str());
     }
 };
 

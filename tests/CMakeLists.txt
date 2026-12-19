@@ -125,7 +125,7 @@ target_compile_definitions(tst_source PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updr
 add_dependencies(tst_source updraftctl)
 updraft_add_test(tst_notify SOURCES notify/tst_notify.cpp LIBS Updraft::ui_style)
 updraft_add_test(tst_notify_gate SOURCES notify/tst_notify_gate.cpp LIBS Updraft::notify)
-updraft_add_test(tst_fleet SOURCES agent/tst_fleet.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+updraft_add_test(tst_fleet SOURCES agent/tst_fleet.cpp LIBS Updraft::agent Updraft::db_qt Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_fleet PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_fleet updraftctl)
 updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp

@@ -64,10 +64,10 @@ Reply AgentService::handle(const QString &method, const QJsonObject &p)
     if (method == u"cancel") return m_engine.cancel(p.value("job").toInt(-1)) ? Reply::ok() : Reply::fail(QStringLiteral("no such running job"));
     if (method == u"setChannel") {
         const QString product = p.value("product").toString(), channel = p.value("channel").toString();
-        auto rec = m_engine.db().product(product);
+        auto rec = m_engine.db().product(product.toStdString());
         if (!rec) return Reply::fail(QStringLiteral("unknown product '%1'").arg(product));
         if (channel.isEmpty()) return Reply::fail(QStringLiteral("channel is required"));
-        rec->channel = channel;
+        rec->channel = channel.toStdString();
         m_engine.db().upsertProduct(*rec);
         m_engine.checkNow();
         return Reply::ok();

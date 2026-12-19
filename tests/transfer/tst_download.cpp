@@ -215,7 +215,7 @@ private slots:
     void resumesAcrossRestartFromStateDb()
     {
         StateDb db;
-        QVERIFY(db.open(dir->filePath("state.db")));
+        QVERIFY(db.open(dir->filePath("state.db").toStdString()));
         gh->dropDlAfter = 400000;
         int id = 0;
         {

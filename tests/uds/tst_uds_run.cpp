@@ -835,7 +835,7 @@ SectionEnd
                 int job = 0;
                 {
                     StateDb db;
-                    QVERIFY(db.open(dbPath));
+                    QVERIFY(db.open(dbPath.toStdString()));
                     job = db.createJob("t", "install", "", "1.0.0");
                     QVERIFY(job > 0);
                     StateJournalSink sink(&db, job);
@@ -850,7 +850,7 @@ SectionEnd
                     db.close();                       // the process "dies": nothing but files remain
                 }
                 StateDb db2;                          // restart
-                QVERIFY(db2.open(dbPath));
+                QVERIFY(db2.open(dbPath.toStdString()));
                 const RollbackReport rep = recoverJob(&db2, job, Journal::backupDirFor(stateDir, job));
                 QVERIFY2(rep.ok, qPrintable(rep.warnings.join("; ")));
                 QVERIFY(recoverJob(&db2, job, Journal::backupDirFor(stateDir, job)).ok);   // idempotent
@@ -887,7 +887,7 @@ Section "s"
 SectionEnd
 )");
         StateDb db;
-        QVERIFY(db.open(sb + "-state.db"));
+        QVERIFY(db.open((sb + "-state.db").toStdString()));
         const int job = db.createJob("t", "install", "", "1.0.0");
         StateJournalSink sink(&db, job);
         RunOptions o = options(sb);
@@ -905,7 +905,7 @@ SectionEnd
     {
         const Program p = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSectionEnd\n");
         StateDb db;
-        QVERIFY(db.open(root + "/dur-state.db"));
+        QVERIFY(db.open((root + "/dur-state.db").toStdString()));
         StateJournalSink sink(&db, db.createJob("t", "install", "", "1.0.0"));
         RunOptions o = options(root + "/dur");
         o.journalSink = &sink;

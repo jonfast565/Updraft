@@ -78,7 +78,7 @@ private slots:
 
         // Download: dropped once, then the "daemon" restarts mid-download.
         StateDb db;
-        QVERIFY(db.open(dir.filePath("state.db")));
+        QVERIFY(db.open(dir.filePath("state.db").toStdString()));
         gh.dropDlAfter = 512 * 1024;
         gh.dropDlTimes = 2;
         DownloadRequest dr;

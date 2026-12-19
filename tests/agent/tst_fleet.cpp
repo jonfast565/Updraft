@@ -820,14 +820,14 @@ private slots:
         QCOMPARE(post(signQ(expired, f.keys.secretKey)).status, 400);   // the relay drops an already expired one
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
-        QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(0));   // none of those counted
+        QCOMPARE(e.db().settingNumber("command.serial"), qint64(0));   // none of those counted
 
         // the genuine one installs, and its result reaches the server
         QCOMPARE(post(signQ(installCommand(10, "2.0.0", me), f.keys.secretKey)).status, 200);
         QVERIFY(runUntilIdle(e));
         QTRY_COMPARE_WITH_TIMEOUT(f.installed(e.db()), QString("2.0.0"), 30000);
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
-        QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(10));
+        QCOMPARE(e.db().settingNumber("command.serial"), qint64(10));
         QJsonObject cmds = request("GET", base.resolved(QUrl("/admin/commands")), "admin").body;
         QTRY_VERIFY_WITH_TIMEOUT((cmds = request("GET", base.resolved(QUrl("/admin/commands")), "admin").body, [&] {
             for (const QJsonValue &v : cmds.value("commands").toArray())
@@ -839,7 +839,7 @@ private slots:
         QCOMPARE(post(signQ(installCommand(10, "3.0.0", me, "cmd-replay"), f.keys.secretKey)).status, 400);   // duplicate serial at the relay
         QCOMPARE(post(signQ(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
         QVERIFY(runUntilIdle(e));
-        QCOMPARE(e.db().setting("command.serial").toLongLong(), qint64(10));   // serial 5 never ran
+        QCOMPARE(e.db().settingNumber("command.serial"), qint64(10));   // serial 5 never ran
         for (const QJsonValue &h : e.history(50)) QVERIFY(h.toObject().value("version").toString() != "3.0.0");
         // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
