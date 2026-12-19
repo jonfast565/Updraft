@@ -60,9 +60,9 @@ bool writeFileAtomic(const QString &path, const QByteArray &data, bool secret, Q
 
 std::optional<QByteArray> loadSecretKey(const QCommandLineParser &p)
 {
-    const auto r = publish::loadSigningKey(p.isSet("key") ? p.value("key") : QString());
-    if (!r.ok()) { err() << "error: " << r.error << "\n"; return std::nullopt; }
-    return r.key;
+    const auto r = publish::SigningKey::load(p.isSet("key") ? p.value("key").toStdString() : std::string());
+    if (!r.ok()) { err() << "error: " << QString::fromStdString(r.error) << "\n"; return std::nullopt; }
+    return QtBytes::fromStd(r.key);
 }
 
 GitHubConfig githubConfig(const QCommandLineParser &p)
@@ -323,8 +323,8 @@ int cmdPolicy(const QStringList &args)
         }
         if (const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(*cur), QtBytes::view(sig), QtBytes::view(pk))); !bad.isEmpty()) { err() << "error: the current policy does not verify: " << bad << "\n"; return kFail; }
     }
-    auto editor = publish::PolicyEditor::parse(*cur);
-    if (!editor) { err() << "error: " << editor.error().message << "\n"; return kFail; }
+    auto editor = publish::PolicyEditor::parse(QtBytes::view(*cur));
+    if (!editor) { err() << "error: " << QString::fromStdString(editor.error().message) << "\n"; return kFail; }
 
     if (action == "show") { out() << (cur->isEmpty() ? QByteArray("(no policy yet)\n") : *cur); return kOk; }
 
@@ -343,51 +343,56 @@ int cmdPolicy(const QStringList &args)
                 else if (!line.isEmpty()) out() << "fleet: " << line << "\n";
             }
     }
-    QString msg;
-    auto need = [&](int n) { if (a.size() < n) { msg = QStringLiteral("not enough arguments for '%1'").arg(action); return false; } return true; };
+    std::string msg;
+    const auto S = [](const QString &q) { return q.toStdString(); };
+    auto need = [&](int n) { if (a.size() < n) { msg = "not enough arguments for '" + S(action) + "'"; return false; } return true; };
     if (action == "promote") {
         if (need(2)) {
-            msg = editor->promote(a[0], channel, a[1], p.isSet("rollout") ? p.value("rollout").toInt() : 100);
-            if (msg.isEmpty() && (p.isSet("install-at") || p.isSet("predownload") || p.isSet("force-after"))) {
+            msg = editor->promote(S(a[0]), S(channel), S(a[1]), p.isSet("rollout") ? p.value("rollout").toInt() : 100);
+            if (msg.empty() && (p.isSet("install-at") || p.isSet("predownload") || p.isSet("force-after"))) {
                 publish::PolicyEditor::ChannelOptions o;
-                if (p.isSet("install-at")) o.installAt = p.value("install-at");
+                if (p.isSet("install-at")) o.installAt = S(p.value("install-at"));
                 if (p.isSet("predownload")) o.predownload = p.value("predownload") != u"off";
                 if (p.isSet("force-after")) o.forceAfterHours = p.value("force-after").toInt();
-                const QStringList promoteWarnings = editor->warnings();
-                msg = editor->setChannelOptions(a[0], channel, o);
-                if (msg.isEmpty()) for (const QString &w : promoteWarnings) err() << "warning: " << w << "\n";
+                const std::vector<std::string> promoteWarnings = editor->warnings();
+                msg = editor->setChannelOptions(S(a[0]), S(channel), o);
+                if (msg.empty()) for (const std::string &w : promoteWarnings) err() << "warning: " << QString::fromStdString(w) << "\n";
             }
         }
     }
-    else if (action == "next") { if (need(2)) { publish::PolicyEditor::ChannelOptions o; o.next = a[1] == u"-" ? QString() : a[1]; msg = editor->setChannelOptions(a[0], channel, o); } }
+    else if (action == "next") { if (need(2)) { publish::PolicyEditor::ChannelOptions o; o.next = a[1] == u"-" ? std::string() : S(a[1]); msg = editor->setChannelOptions(S(a[0]), S(channel), o); } }
     else if (action == "schedule") {
         if (need(1) && !p.isSet("group")) msg = "schedule needs --group";
         else if (need(1)) {
-            QJsonObject s;
-            if (p.isSet("install-at")) s["install_at"] = p.value("install-at");
-            if (p.isSet("at")) s["at"] = p.value("at");
-            if (p.isSet("days")) { QJsonArray d; for (const QString &x : p.value("days").split(u',', Qt::SkipEmptyParts)) d.append(x); s["days"] = d; }
-            if (p.isSet("duration")) s["duration_minutes"] = p.value("duration").toInt();
-            msg = editor->setSchedule(a[0], p.value("group"), s);
+            base::Json s;
+            if (p.isSet("install-at")) s.set("install_at", S(p.value("install-at")));
+            if (p.isSet("at")) s.set("at", S(p.value("at")));
+            if (p.isSet("days")) { base::Json d = base::Json::Array(); for (const QString &x : p.value("days").split(u',', Qt::SkipEmptyParts)) d.push(S(x)); s.set("days", std::move(d)); }
+            if (p.isSet("duration")) s.set("duration_minutes", p.value("duration").toInt());
+            if (s.isNull()) s = base::Json::Object();
+            msg = editor->setSchedule(S(a[0]), S(p.value("group")), s);
         }
     }
-    else if (action == "clear-schedule") { if (need(1) && !p.isSet("group")) msg = "clear-schedule needs --group"; else if (need(1)) msg = editor->clearSchedule(a[0], p.value("group")); }
-    else if (action == "rollout") { if (need(2)) msg = editor->setRollout(a[0], channel, a[1].toInt()); }
-    else if (action == "recall") { if (need(2)) msg = editor->recall(a[0], a[1], p.value("to")); }
-    else if (action == "unrecall") { if (need(2)) msg = editor->unrecall(a[0], a[1]); }
-    else if (action == "pin") { if (need(3)) msg = editor->pin(a[0], a[1], a[2]); }
-    else if (action == "unpin") { if (need(2)) msg = editor->unpin(a[0], a[1]); }
-    else if (action == "override") { if (need(2) && !p.isSet("platform")) msg = "override needs --platform"; else if (need(2)) msg = editor->setPlatformOverride(a[0], p.value("platform"), channel, a[1]); }
-    else if (action == "clear-override") { if (need(1) && !p.isSet("platform")) msg = "clear-override needs --platform"; else if (need(1)) msg = editor->clearPlatformOverride(a[0], p.value("platform"), channel); }
+    else if (action == "clear-schedule") { if (need(1) && !p.isSet("group")) msg = "clear-schedule needs --group"; else if (need(1)) msg = editor->clearSchedule(S(a[0]), S(p.value("group"))); }
+    else if (action == "rollout") { if (need(2)) msg = editor->setRollout(S(a[0]), S(channel), a[1].toInt()); }
+    else if (action == "recall") { if (need(2)) msg = editor->recall(S(a[0]), S(a[1]), S(p.value("to"))); }
+    else if (action == "unrecall") { if (need(2)) msg = editor->unrecall(S(a[0]), S(a[1])); }
+    else if (action == "pin") { if (need(3)) msg = editor->pin(S(a[0]), S(a[1]), S(a[2])); }
+    else if (action == "unpin") { if (need(2)) msg = editor->unpin(S(a[0]), S(a[1])); }
+    else if (action == "override") { if (need(2) && !p.isSet("platform")) msg = "override needs --platform"; else if (need(2)) msg = editor->setPlatformOverride(S(a[0]), S(p.value("platform")), S(channel), S(a[1])); }
+    else if (action == "clear-override") { if (need(1) && !p.isSet("platform")) msg = "clear-override needs --platform"; else if (need(1)) msg = editor->clearPlatformOverride(S(a[0]), S(p.value("platform")), S(channel)); }
     else { err() << "error: unknown policy action '" << action << "'\n"; return kUsage; }
-    if (!msg.isEmpty()) { err() << "error: " << msg << "\n"; return kFail; }
-    for (const QString &w : editor->warnings()) err() << "warning: " << w << "\n";
+    if (!msg.empty()) { err() << "error: " << QString::fromStdString(msg) << "\n"; return kFail; }
+    for (const std::string &w : editor->warnings()) err() << "warning: " << QString::fromStdString(w) << "\n";
 
     const auto key = loadSecretKey(p);
     if (!key) return kUsage;
+    std::string finishWhy;
+    const auto signedPolicy = editor->finish(QtBytes::view(*key), &finishWhy);
+    if (!signedPolicy) { err() << "error: " << QString::fromStdString(finishWhy) << "\n"; return kFail; }
+    struct { QByteArray json, signature; qint64 serial; } sp{QtBytes::fromStd(signedPolicy->json), QtBytes::fromStd(signedPolicy->signature), signedPolicy->serial};
+    const auto *s = &sp;
     QString why;
-    const auto s = editor->finish(*key, &why);
-    if (!s) { err() << "error: " << why << "\n"; return kFail; }
 
     if (!remote) {
         if (!writeFileAtomic(p.value("file"), s->json, false, &why) || !writeFileAtomic(p.value("file") + ".sig", s->signature, false, &why)) { err() << "error: " << why << "\n"; return kFail; }

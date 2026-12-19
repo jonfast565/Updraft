@@ -198,8 +198,8 @@ void PushDialog::refresh()
 bool PushDialog::finish()
 {
     m_problem->clear();
-    const auto key = publish::loadSigningKey(keyFile());
-    if (!key.ok()) { m_problem->setText(key.error); return false; }
+    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
     const auto built = PushPlanner::build(action(), m_product->currentText(), m_version->text(), target(), m_override->isChecked(), QDateTime::currentDateTimeUtc(),
                                           m_lastSerial, m_validFor->currentData().toInt(), m_license->text());
     if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }

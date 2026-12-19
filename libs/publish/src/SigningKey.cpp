@@ -1,22 +1,29 @@
 #include "updraft/publish/SigningKey.h"
-#include "updraft/core/Crypto.h"
 
-#include <QFile>
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+
+#include <cstdlib>
 
 namespace updraft::publish {
 
-SigningKeyResult loadSigningKey(const QString &file)
+SigningKey SigningKey::load(const std::string &file)
 {
-    QByteArray text;
-    if (!file.isEmpty()) {
-        QFile f(file);
-        if (!f.open(QIODevice::ReadOnly)) return {{}, QStringLiteral("Can't read the key file.")};
-        text = f.read(4096);
-    } else if (qEnvironmentVariableIsSet("UPDRAFT_SIGNING_KEY")) text = qgetenv("UPDRAFT_SIGNING_KEY");
-    else return {{}, QStringLiteral("Choose a signing key file (or set UPDRAFT_SIGNING_KEY).")};
-    const auto raw = crypto::fromBase64(text.trimmed(), 64);
-    if (!raw) return {{}, QStringLiteral("That isn't a base64 Ed25519 secret key (64 bytes).")};
-    return {*raw, {}};
+    std::string text;
+    const char *env = std::getenv("UPDRAFT_SIGNING_KEY");
+    if (!file.empty()) {
+        auto bytes = base::Fs::readFile(file, 4096);
+        if (!bytes) return {{}, "Can't read the key file."};
+        text = std::move(*bytes);
+    } else if (env) {
+        text = env;
+    } else {
+        return {{}, "Choose a signing key file (or set UPDRAFT_SIGNING_KEY)."};
+    }
+    auto raw = base::Crypto::fromBase64(base::Text::trimmed(text), 64);
+    if (!raw) return {{}, "That isn't a base64 Ed25519 secret key (64 bytes)."};
+    return {std::move(*raw), {}};
 }
 
 } // namespace updraft::publish

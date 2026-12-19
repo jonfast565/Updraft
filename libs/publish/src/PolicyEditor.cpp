@@ -1,288 +1,321 @@
 #include "updraft/publish/PolicyEditor.h"
-#include "updraft/core/QtText.h"
-#include "updraft/core/QtJson.h"
 
-#include "updraft/core/Version.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Version.h"
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/SignedDocument.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QRegularExpression>
+#include <regex>
 
 namespace updraft::publish {
 
+using base::Json;
+using Obj = Json::Object;
+
 namespace {
-QString badVersion(const QString &v) { return Version::parse(v) ? QString() : QStringLiteral("'%1' is not a valid semantic version").arg(v); }
-QString canon(const QString &v) { return Version::parse(v)->toString(); }
+
+// Small reads and edits on the policy document.
+class Doc {
+public:
+    static std::string badVersion(const std::string &v)
+    {
+        return base::Version::parse(v) ? std::string() : "'" + v + "' is not a valid semantic version";
+    }
+    static std::string canon(const std::string &v) { return base::Version::parse(v)->toString(); }
+    static bool has(const Json &array, const std::string &v)
+    {
+        for (const Json &e : array.array())
+            if (e.isString() && e.asString() == v) return true;
+        return false;
+    }
+    // `o[key]` replaced by `value`, or removed when `value` is an empty object.
+    static void put(Obj &o, std::string_view key, Obj value)
+    {
+        if (value.empty()) o.erase(key);
+        else o[key] = Json(std::move(value));
+    }
+    static Obj channel(const Obj &product, const std::string &name) { return Json(product)["channels"][name].object(); }
+    static void setChannel(Obj &product, const std::string &name, Obj c)
+    {
+        Obj channels = Json(product)["channels"].object();
+        channels[name] = Json(std::move(c));
+        product["channels"] = Json(std::move(channels));
+    }
+    static bool hasChannel(const Obj &product, const std::string &name) { return Json(product)["channels"].contains(name); }
+};
+
 } // namespace
 
 PolicyEditor PolicyEditor::empty()
 {
     PolicyEditor e;
-    e.m_root = {{"serial", 0}, {"products", QJsonObject()}};
+    e.m_root.set("serial", 0);
+    e.m_root.set("products", Obj());
     return e;
 }
 
-Result<PolicyEditor> PolicyEditor::parse(const QByteArray &json)
+base::Result<PolicyEditor> PolicyEditor::parse(std::string_view json)
 {
-    if (json.trimmed().isEmpty()) return empty();
-    QJsonParseError pe;
-    const QJsonDocument d = QJsonDocument::fromJson(json, &pe);
-    if (d.isNull() || !d.isObject()) return Error{Error::Kind::Parse, QStringLiteral("policy is not valid JSON: %1").arg(pe.errorString())};
+    if (base::Text::trimmed(json).empty()) return empty();
+    std::string why;
+    auto doc = Json::parse(json, &why);
+    if (!doc || !doc->isObject()) return base::Error{base::Error::Kind::Parse, "policy is not valid JSON: " + (why.empty() ? "not an object" : why)};
+    if (!Policy::fromJson(json, &why)) return base::Error{base::Error::Kind::Parse, "existing policy is invalid: " + why};
     PolicyEditor e;
-    e.m_root = d.object();
-    if (!e.m_root.contains("products")) e.m_root["products"] = QJsonObject();
-    std::string why;
-    if (!Policy::fromJson(QtBytes::view(json), &why)) return Error{Error::Kind::Parse, QStringLiteral("existing policy is invalid: %1").arg(QString::fromStdString(why))};
+    e.m_root = std::move(*doc);
+    if (!e.m_root.contains("products")) e.m_root.set("products", Obj());
     return e;
 }
 
-void PolicyEditor::setProduct(const QString &name, const QJsonObject &p)
+void PolicyEditor::setProduct(const std::string &name, Obj p)
 {
-    QJsonObject all = m_root.value("products").toObject();
-    all[name] = p;
-    m_root["products"] = all;
+    Obj all = m_root["products"].object();
+    all[name] = Json(std::move(p));
+    m_root.set("products", std::move(all));
 }
 
-QString PolicyEditor::promote(const QString &prod, const QString &channel, const QString &version, int pct)
+std::string PolicyEditor::promote(const std::string &prod, const std::string &channel, const std::string &version, int pct)
 {
     m_warnings.clear();
-    if (prod.isEmpty() || channel.isEmpty()) return QStringLiteral("product and channel are required");
-    if (const QString e = badVersion(version); !e.isEmpty()) return e;
-    if (pct < 0 || pct > 100) return QStringLiteral("rollout must be 0..100");
-    QJsonObject p = product(prod);
-    if (p.value("recalled").toArray().contains(canon(version))) return QStringLiteral("%1 is recalled: un-recall it first").arg(version);
-    QJsonObject channels = p.value("channels").toObject();
-    QJsonObject c = channels.value(channel).toObject();
-    const QString old = c.value("version").toString();
-    // a schedule or announcement belonged to the version it was set for, not to the next one
-    if (!old.isEmpty() && canon(old) != canon(version)) c.remove("install_at");
-    if (c.value("next").toString() == canon(version)) c.remove("next");
-    if (!old.isEmpty() && canon(old) != canon(version)) c["previous"] = old;           // the thing to fall back to
-    else if (old.isEmpty()) c.remove("previous");
-    if (c.value("previous").toString() == canon(version)) c.remove("previous");
-    c["version"] = canon(version);
+    if (prod.empty() || channel.empty()) return "product and channel are required";
+    if (const std::string e = Doc::badVersion(version); !e.empty()) return e;
+    if (pct < 0 || pct > 100) return "rollout must be 0..100";
+    Obj p = product(prod);
+    const std::string v = Doc::canon(version);
+    if (Doc::has(Json(p)["recalled"], v)) return version + " is recalled: un-recall it first";
+    Obj c = Doc::channel(p, channel);
+    const std::string old = Json(c)["version"].asString();
+    const bool moved = !old.empty() && Doc::canon(old) != v;
+    if (moved) c.erase("install_at");   // a schedule belonged to the version it was set for, not to the next one
+    if (Json(c)["next"].asString() == v) c.erase("next");
+    if (moved) c["previous"] = old;     // the thing to fall back to
+    else if (old.empty()) c.erase("previous");
+    if (Json(c)["previous"].asString() == v) c.erase("previous");
+    c["version"] = v;
     c["rollout_pct"] = pct;
-    if (pct < 100 && !c.contains("previous")) m_warnings << QStringLiteral("rollout %1% with no previous version: machines outside the rollout will stay on whatever they have").arg(pct);
-    channels[channel] = c;
-    p["channels"] = channels;
-    setProduct(prod, p);
+    if (pct < 100 && !c.contains("previous"))
+        m_warnings.push_back("rollout " + std::to_string(pct) + "% with no previous version: machines outside the rollout will stay on whatever they have");
+    Doc::setChannel(p, channel, std::move(c));
+    setProduct(prod, std::move(p));
     return {};
 }
 
-QString PolicyEditor::setChannelOptions(const QString &prod, const QString &channel, const ChannelOptions &o)
+std::string PolicyEditor::setChannelOptions(const std::string &prod, const std::string &channel, const ChannelOptions &o)
 {
     m_warnings.clear();
-    QJsonObject p = product(prod);
-    QJsonObject channels = p.value("channels").toObject();
-    if (!channels.contains(channel)) return QStringLiteral("%1 has no channel '%2'").arg(prod, channel);
-    QJsonObject c = channels.value(channel).toObject();
-    if (o.installAt) {
-        if (o.installAt->isEmpty()) c.remove("install_at");
-        else {
-            const auto t = InstallSchedule::parseTime(o.installAt->toStdString());
-            if (!t) return QStringLiteral("install-at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
-            if (*t < base::Time::now()) m_warnings << QStringLiteral("install-at is in the past: machines will install as soon as they have downloaded it");
-            c["install_at"] = *o.installAt;
-            if (!o.installAt->contains(QRegularExpression(QStringLiteral("(Z|[+-]\\d{2}:?\\d{2})$"))))
-                m_warnings << QStringLiteral("install-at has no UTC offset: every machine uses its own local time (add Z or +01:00 for one moment everywhere)");
-        }
+    Obj p = product(prod);
+    if (!Doc::hasChannel(p, channel)) return prod + " has no channel '" + channel + "'";
+    Obj c = Doc::channel(p, channel);
+    if (o.installAt && o.installAt->empty()) c.erase("install_at");
+    if (o.installAt && !o.installAt->empty()) {
+        const auto t = InstallSchedule::parseTime(*o.installAt);
+        if (!t) return "install-at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z";
+        if (*t < base::Time::now()) m_warnings.push_back("install-at is in the past: machines will install as soon as they have downloaded it");
+        c["install_at"] = *o.installAt;
+        static const std::regex offset("(Z|[+-][0-9]{2}:?[0-9]{2})$");
+        if (!std::regex_search(*o.installAt, offset))
+            m_warnings.push_back("install-at has no UTC offset: every machine uses its own local time (add Z or +01:00 for one moment everywhere)");
     }
-    if (o.predownload) { if (*o.predownload) c["predownload"] = true; else c.remove("predownload"); }
-    if (o.next) {
-        if (o.next->isEmpty()) c.remove("next");
-        else {
-            if (const QString e = badVersion(*o.next); !e.isEmpty()) return e;
-            if (p.value("recalled").toArray().contains(canon(*o.next))) return QStringLiteral("%1 is recalled").arg(*o.next);
-            c["next"] = canon(*o.next);
-        }
+    if (o.predownload && *o.predownload) c["predownload"] = true;
+    if (o.predownload && !*o.predownload) c.erase("predownload");
+    if (o.next && o.next->empty()) c.erase("next");
+    if (o.next && !o.next->empty()) {
+        if (const std::string e = Doc::badVersion(*o.next); !e.empty()) return e;
+        if (Doc::has(Json(p)["recalled"], Doc::canon(*o.next))) return *o.next + " is recalled";
+        c["next"] = Doc::canon(*o.next);
     }
-    if (o.forceAfterHours) {
-        if (*o.forceAfterHours < 0) c.remove("force_after_hours");
-        else if (*o.forceAfterHours > 24 * 365) return QStringLiteral("force-after must be at most 8760 hours");
-        else c["force_after_hours"] = *o.forceAfterHours;
-    }
-    channels[channel] = c;
-    p["channels"] = channels;
-    setProduct(prod, p);
+    if (o.forceAfterHours && *o.forceAfterHours > 24 * 365) return "force-after must be at most 8760 hours";
+    if (o.forceAfterHours && *o.forceAfterHours < 0) c.erase("force_after_hours");
+    else if (o.forceAfterHours) c["force_after_hours"] = *o.forceAfterHours;
+    Doc::setChannel(p, channel, std::move(c));
+    setProduct(prod, std::move(p));
     return {};
 }
 
-QString PolicyEditor::setSchedule(const QString &prod, const QString &group, const QJsonObject &schedule)
+std::string PolicyEditor::setSchedule(const std::string &prod, const std::string &group, const Json &schedule)
 {
     m_warnings.clear();
-    if (group.isEmpty()) return QStringLiteral("a schedule needs a host group");
-    QJsonObject p = product(prod);
-    if (p.isEmpty()) return QStringLiteral("unknown product '%1'").arg(prod);
+    if (group.empty()) return "a schedule needs a host group";
+    Obj p = product(prod);
+    if (p.empty()) return "unknown product '" + prod + "'";
     std::string why;
-    if (!InstallSchedule::fromJson(QtJson::fromQt(schedule), &why)) return QString::fromStdString(why);
-    QJsonObject all = p.value("schedules").toObject();
-    all[QStringLiteral("host-group:") + group] = schedule;
-    p["schedules"] = all;
-    setProduct(prod, p);
+    if (!InstallSchedule::fromJson(schedule, &why)) return why;
+    Obj all = Json(p)["schedules"].object();
+    all["host-group:" + group] = schedule;
+    p["schedules"] = Json(std::move(all));
+    setProduct(prod, std::move(p));
     return {};
 }
 
-QString PolicyEditor::clearSchedule(const QString &prod, const QString &group)
+std::string PolicyEditor::clearSchedule(const std::string &prod, const std::string &group)
 {
     m_warnings.clear();
-    QJsonObject p = product(prod);
-    QJsonObject all = p.value("schedules").toObject();
-    const QString key = QStringLiteral("host-group:") + group;
-    if (!all.contains(key)) return QStringLiteral("no schedule for host group '%1'").arg(group);
-    all.remove(key);
-    if (all.isEmpty()) p.remove("schedules"); else p["schedules"] = all;
-    setProduct(prod, p);
+    Obj p = product(prod);
+    Obj all = Json(p)["schedules"].object();
+    if (!all.erase("host-group:" + group)) return "no schedule for host group '" + group + "'";
+    Doc::put(p, "schedules", std::move(all));
+    setProduct(prod, std::move(p));
     return {};
 }
 
-QString PolicyEditor::setRollout(const QString &prod, const QString &channel, int pct)
+std::string PolicyEditor::setRollout(const std::string &prod, const std::string &channel, int pct)
 {
     m_warnings.clear();
-    if (pct < 0 || pct > 100) return QStringLiteral("rollout must be 0..100");
-    QJsonObject p = product(prod);
-    QJsonObject channels = p.value("channels").toObject();
-    if (!channels.contains(channel)) return QStringLiteral("%1 has no channel '%2'").arg(prod, channel);
-    QJsonObject c = channels.value(channel).toObject();
+    if (pct < 0 || pct > 100) return "rollout must be 0..100";
+    Obj p = product(prod);
+    if (!Doc::hasChannel(p, channel)) return prod + " has no channel '" + channel + "'";
+    Obj c = Doc::channel(p, channel);
     c["rollout_pct"] = pct;
-    channels[channel] = c;
-    p["channels"] = channels;
-    setProduct(prod, p);
+    Doc::setChannel(p, channel, std::move(c));
+    setProduct(prod, std::move(p));
     return {};
 }
 
-QString PolicyEditor::recall(const QString &prod, const QString &version, const QString &fallbackTo)
+std::string PolicyEditor::recall(const std::string &prod, const std::string &version, const std::string &fallbackTo)
 {
     m_warnings.clear();
-    if (const QString e = badVersion(version); !e.isEmpty()) return e;
-    if (!fallbackTo.isEmpty()) if (const QString e = badVersion(fallbackTo); !e.isEmpty()) return e;
-    QJsonObject p = product(prod);
-    if (p.isEmpty()) return QStringLiteral("unknown product '%1'").arg(prod);
-    const QString v = canon(version);
-    QJsonArray recalled = p.value("recalled").toArray();
-    if (p.value("recalled").toArray().contains(v)) return QStringLiteral("%1 is already recalled").arg(v);
-    recalled.append(v);
-    QJsonObject channels = p.value("channels").toObject();
-    for (auto it = channels.begin(); it != channels.end(); ++it) {
-        QJsonObject c = it.value().toObject();
-        if (c.value("version").toString() != v) continue;
-        QString to = fallbackTo.isEmpty() ? c.value("previous").toString() : canon(fallbackTo);
-        if (to.isEmpty()) return QStringLiteral("channel '%1' targets %2 and has no previous version: pass a fallback version").arg(it.key(), v);
-        if (to == v || recalled.contains(to)) return QStringLiteral("fallback %1 for channel '%2' is itself recalled").arg(to, it.key());
+    if (const std::string e = Doc::badVersion(version); !e.empty()) return e;
+    if (!fallbackTo.empty())
+        if (const std::string e = Doc::badVersion(fallbackTo); !e.empty()) return e;
+    Obj p = product(prod);
+    if (p.empty()) return "unknown product '" + prod + "'";
+    const std::string v = Doc::canon(version);
+    Json recalled = Json(p)["recalled"].isArray() ? Json(p)["recalled"] : Json(Json::Array());
+    if (Doc::has(recalled, v)) return v + " is already recalled";
+    recalled.push(v);
+    Obj channels = Json(p)["channels"].object();
+    const Json before(channels);   // a local: iterating a temporary's members would dangle
+    for (const auto &[name, value] : before.object()) {
+        Obj c = value.object();
+        if (Json(c)["version"].asString() != v) continue;
+        const std::string to = fallbackTo.empty() ? Json(c)["previous"].asString() : Doc::canon(fallbackTo);
+        if (to.empty()) return "channel '" + name + "' targets " + v + " and has no previous version: pass a fallback version";
+        if (to == v || Doc::has(recalled, to)) return "fallback " + to + " for channel '" + name + "' is itself recalled";
         c["version"] = to;
         c["rollout_pct"] = 100;
-        c.remove("previous");
-        it.value() = c;
-        m_warnings << QStringLiteral("channel '%1' now targets %2").arg(it.key(), to);
+        c.erase("previous");
+        channels[name] = Json(std::move(c));
+        m_warnings.push_back("channel '" + name + "' now targets " + to);
     }
-    const QJsonObject pins = p.value("pins").toObject();
-    for (auto it = pins.begin(); it != pins.end(); ++it)
-        if (it.value().toString() == v) m_warnings << QStringLiteral("pin %1 still targets the recalled version (it will be ignored by agents)").arg(it.key());
-    p["channels"] = channels;
-    p["recalled"] = recalled;
-    setProduct(prod, p);
+    const Json pins = Json(p)["pins"];
+    for (const auto &[key, value] : pins.object())
+        if (value.asString() == v) m_warnings.push_back("pin " + key + " still targets the recalled version (it will be ignored by agents)");
+    p["channels"] = Json(std::move(channels));
+    p["recalled"] = std::move(recalled);
+    setProduct(prod, std::move(p));
     return {};
 }
 
-QString PolicyEditor::unrecall(const QString &prod, const QString &version)
+std::string PolicyEditor::unrecall(const std::string &prod, const std::string &version)
 {
     m_warnings.clear();
-    if (const QString e = badVersion(version); !e.isEmpty()) return e;
-    QJsonObject p = product(prod);
-    QJsonArray out;
+    if (const std::string e = Doc::badVersion(version); !e.empty()) return e;
+    Obj p = product(prod);
+    Json out = Json::Array();
     bool found = false;
-    for (const QJsonValue &v : p.value("recalled").toArray()) { if (v.toString() == canon(version)) found = true; else out.append(v); }
-    if (!found) return QStringLiteral("%1 is not recalled").arg(version);
-    p["recalled"] = out;
-    setProduct(prod, p);
-    return {};
-}
-
-QString PolicyEditor::pin(const QString &prod, const QString &key, const QString &version)
-{
-    m_warnings.clear();
-    if (!key.startsWith("machine:") && !key.startsWith("host-group:")) return QStringLiteral("pin key must be machine:<id> or host-group:<name>");
-    if (key.indexOf(':') == key.size() - 1) return QStringLiteral("pin key is missing its id");
-    if (const QString e = badVersion(version); !e.isEmpty()) return e;
-    QJsonObject p = product(prod);
-    if (p.isEmpty()) return QStringLiteral("unknown product '%1'").arg(prod);
-    if (p.value("recalled").toArray().contains(canon(version))) return QStringLiteral("%1 is recalled: pinning to it would be ignored").arg(version);
-    QJsonObject pins = p.value("pins").toObject();
-    pins[key] = canon(version);
-    p["pins"] = pins;
-    setProduct(prod, p);
-    return {};
-}
-
-QString PolicyEditor::unpin(const QString &prod, const QString &key)
-{
-    m_warnings.clear();
-    QJsonObject p = product(prod);
-    QJsonObject pins = p.value("pins").toObject();
-    if (!pins.contains(key)) return QStringLiteral("no pin '%1'").arg(key);
-    pins.remove(key);
-    if (pins.isEmpty()) p.remove("pins"); else p["pins"] = pins;
-    setProduct(prod, p);
-    return {};
-}
-
-QString PolicyEditor::setPlatformOverride(const QString &prod, const QString &platform, const QString &channel, const QString &version)
-{
-    m_warnings.clear();
-    if (const QString e = badVersion(version); !e.isEmpty()) return e;
-    QJsonObject p = product(prod);
-    if (p.isEmpty()) return QStringLiteral("unknown product '%1'").arg(prod);
-    QJsonObject all = p.value("platform_overrides").toObject();
-    QJsonObject per = all.value(platform).toObject();
-    per[channel] = canon(version);
-    all[platform] = per;
-    p["platform_overrides"] = all;
-    setProduct(prod, p);
-    return {};
-}
-
-QString PolicyEditor::clearPlatformOverride(const QString &prod, const QString &platform, const QString &channel)
-{
-    m_warnings.clear();
-    QJsonObject p = product(prod);
-    QJsonObject all = p.value("platform_overrides").toObject();
-    QJsonObject per = all.value(platform).toObject();
-    if (!per.contains(channel)) return QStringLiteral("no override for %1/%2").arg(platform, channel);
-    per.remove(channel);
-    if (per.isEmpty()) all.remove(platform); else all[platform] = per;
-    if (all.isEmpty()) p.remove("platform_overrides"); else p["platform_overrides"] = all;
-    setProduct(prod, p);
-    return {};
-}
-
-std::optional<PolicyEditor::Signed> PolicyEditor::finish(const QByteArray &secretKey, QString *error)
-{
-    QJsonObject root = m_root;
-    const qint64 next = serial() + 1;
-    root["serial"] = double(next);
-    // The newer keys are only readable by an agent that knows them: say so, so an older one refuses instead of ignoring
-    bool usesNewKeys = false;
-    const QJsonObject products = root.value("products").toObject();
-    for (auto pi = products.begin(); pi != products.end() && !usesNewKeys; ++pi) {
-        const QJsonObject po = pi.value().toObject();
-        usesNewKeys = po.contains("schedules");
-        const QJsonObject chans = po.value("channels").toObject();
-        for (auto ci = chans.begin(); ci != chans.end(); ++ci) {
-            const QJsonObject co = ci.value().toObject();
-            usesNewKeys = usesNewKeys || co.contains("install_at") || co.contains("predownload") || co.contains("next");
-        }
+    const Json recalled = Json(p)["recalled"];
+    for (const Json &v : recalled.array()) {
+        if (v.asString() == Doc::canon(version)) found = true;
+        else out.push(v);
     }
-    if (usesNewKeys) root["format"] = 2; else root.remove("format");
+    if (!found) return version + " is not recalled";
+    p["recalled"] = std::move(out);
+    setProduct(prod, std::move(p));
+    return {};
+}
+
+std::string PolicyEditor::pin(const std::string &prod, const std::string &key, const std::string &version)
+{
+    m_warnings.clear();
+    if (key.rfind("machine:", 0) != 0 && key.rfind("host-group:", 0) != 0) return "pin key must be machine:<id> or host-group:<name>";
+    if (key.find(':') == key.size() - 1) return "pin key is missing its id";
+    if (const std::string e = Doc::badVersion(version); !e.empty()) return e;
+    Obj p = product(prod);
+    if (p.empty()) return "unknown product '" + prod + "'";
+    if (Doc::has(Json(p)["recalled"], Doc::canon(version))) return version + " is recalled: pinning to it would be ignored";
+    Obj pins = Json(p)["pins"].object();
+    pins[key] = Doc::canon(version);
+    p["pins"] = Json(std::move(pins));
+    setProduct(prod, std::move(p));
+    return {};
+}
+
+std::string PolicyEditor::unpin(const std::string &prod, const std::string &key)
+{
+    m_warnings.clear();
+    Obj p = product(prod);
+    Obj pins = Json(p)["pins"].object();
+    if (!pins.erase(key)) return "no pin '" + key + "'";
+    Doc::put(p, "pins", std::move(pins));
+    setProduct(prod, std::move(p));
+    return {};
+}
+
+std::string PolicyEditor::setPlatformOverride(const std::string &prod, const std::string &platform, const std::string &channel,
+                                              const std::string &version)
+{
+    m_warnings.clear();
+    if (const std::string e = Doc::badVersion(version); !e.empty()) return e;
+    Obj p = product(prod);
+    if (p.empty()) return "unknown product '" + prod + "'";
+    Obj all = Json(p)["platform_overrides"].object();
+    Obj per = Json(all)[platform].object();
+    per[channel] = Doc::canon(version);
+    all[platform] = Json(std::move(per));
+    p["platform_overrides"] = Json(std::move(all));
+    setProduct(prod, std::move(p));
+    return {};
+}
+
+std::string PolicyEditor::clearPlatformOverride(const std::string &prod, const std::string &platform, const std::string &channel)
+{
+    m_warnings.clear();
+    Obj p = product(prod);
+    Obj all = Json(p)["platform_overrides"].object();
+    Obj per = Json(all)[platform].object();
+    if (!per.erase(channel)) return "no override for " + platform + "/" + channel;
+    Doc::put(all, platform, std::move(per));
+    Doc::put(p, "platform_overrides", std::move(all));
+    setProduct(prod, std::move(p));
+    return {};
+}
+
+// The newer keys are only readable by an agent that knows them: "format": 2 says so, so an older one refuses
+// instead of ignoring them.
+bool PolicyEditor::usesNewKeys(const Json &root)
+{
+    for (const auto &[name, product] : root["products"].object()) {
+        if (product.contains("schedules")) return true;
+        for (const auto &[cname, c] : product["channels"].object())
+            if (c.contains("install_at") || c.contains("predownload") || c.contains("next")) return true;
+    }
+    return false;
+}
+
+std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secretKey, std::string *error)
+{
+    Json root = m_root;
+    const std::int64_t next = serial() + 1;
+    Obj top = root.object();
+    top["serial"] = next;
+    if (usesNewKeys(root)) top["format"] = 2;
+    else top.erase("format");
+    root = Json(std::move(top));
     Signed s;
     s.serial = next;
-    s.json = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    s.json = root.dump(4) + "\n";
     std::string why;
-    if (!Policy::fromJson(QtBytes::view(s.json), &why)) { if (error) *error = QStringLiteral("the edited policy is invalid (nothing written): %1").arg(QString::fromStdString(why)); return std::nullopt; }
-    s.signature = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(s.json), QtBytes::view(secretKey)));
-    if (s.signature.isEmpty()) { if (error) *error = QStringLiteral("signing failed: is the key a valid 64-byte Ed25519 secret key?"); return std::nullopt; }
-    m_root = root;
+    if (!Policy::fromJson(s.json, &why)) {
+        if (error) *error = "the edited policy is invalid (nothing written): " + why;
+        return std::nullopt;
+    }
+    s.signature = SignedDocument::sign(s.json, secretKey);
+    if (s.signature.empty()) {
+        if (error) *error = "signing failed: is the key a valid 64-byte Ed25519 secret key?";
+        return std::nullopt;
+    }
+    m_root = std::move(root);
     return s;
 }
 

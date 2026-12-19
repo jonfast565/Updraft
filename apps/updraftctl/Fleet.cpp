@@ -100,8 +100,8 @@ int cmdPush(const QCommandLineParser &p)
     target.groups = updraft::QtText::toStd(p.values("group"));
     target.machines = updraft::QtText::toStd(p.values("machine"));
     if (int(target.all) + int(!target.groups.empty()) + int(!target.machines.empty()) != 1) { err() << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable)\n"; return kUsage; }
-    const auto key = updraft::publish::loadSigningKey(p.value("key"));
-    if (!key.ok()) { err() << "error: " << key.error << "\n"; return kUsage; }
+    const auto key = updraft::publish::SigningKey::load(p.value("key").toStdString());
+    if (!key.ok()) { err() << "error: " << QString::fromStdString(key.error) << "\n"; return kUsage; }
     QString why;
     const QString token = tokenFrom(p);
     const auto existing = adminCall(p.value("server"), token, "GET", QStringLiteral("/admin/commands"), {}, &why);
@@ -111,7 +111,7 @@ int cmdPush(const QCommandLineParser &p)
                                              updraft::base::Time::now(), CommandBuilder::highestSerial(updraft::QtJson::fromQt(existing->value(u"commands"))),
                                              minutes, p.value("accept-license").toStdString());
     if (!built.command) { err() << "error: " << built.error << "\n"; return kUsage; }
-    const QByteArray envelope = updraft::QtBytes::fromStd(CommandSigner::sign(*built.command, updraft::QtBytes::view(key.key)));
+    const QByteArray envelope = updraft::QtBytes::fromStd(CommandSigner::sign(*built.command, key.key));
     if (envelope.isEmpty()) { err() << "error: could not sign the command with that key\n"; return kFail; }
     if (p.isSet("dry-run")) { out() << QString::fromUtf8(envelope) << "\n"; return kOk; }
     const auto sent = adminCall(p.value("server"), token, "POST", QStringLiteral("/admin/commands"), envelope, &why);

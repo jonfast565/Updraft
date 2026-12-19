@@ -9,6 +9,8 @@
 #include <functional>
 #include <thread>
 #include "updraft/core/QtText.h"
+#include "updraft/core/QtJson.h"
+#include "updraft/base/Text.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
@@ -50,10 +52,10 @@ CtlResult runCtl(const QStringList &args, const QProcessEnvironment &env)
     return {p.exitCode(), QString::fromUtf8(p.readAllStandardOutput()), QString::fromUtf8(p.readAllStandardError())};
 }
 
-Policy parsePolicy(const QByteArray &json)
+Policy parsePolicy(std::string_view json)
 {
     std::string why;
-    const auto p = Policy::fromJson(std::string_view(json.constData(), size_t(json.size())), &why);
+    const auto p = Policy::fromJson(json, &why);
     if (!p) qFatal("policy invalid: %s", why.c_str());
     return *p;
 }
@@ -168,14 +170,14 @@ private slots:
     {
         const crypto::KeyPair kp = crypto::generateKeyPair();
         auto ed = PolicyEditor::empty();
-        QCOMPARE(ed.promote("app", "stable", "1.0.0"), QString());
-        QVERIFY(ed.finish(kp.secretKey, nullptr));
-        QCOMPARE(ed.promote("app", "stable", "1.1.0", 10), QString());
-        QVERIFY(ed.warnings().isEmpty());   // previous (1.0.0) exists: no warning
-        const auto s = ed.finish(kp.secretKey, nullptr);
+        QCOMPARE(ed.promote("app", "stable", "1.0.0"), std::string());
+        QVERIFY(ed.finish(QtBytes::view(kp.secretKey), nullptr));
+        QCOMPARE(ed.promote("app", "stable", "1.1.0", 10), std::string());
+        QVERIFY(ed.warnings().empty());   // previous (1.0.0) exists: no warning
+        const auto s = ed.finish(QtBytes::view(kp.secretKey), nullptr);
         QVERIFY(s);
         QCOMPARE(s->serial, 2);
-        QVERIFY2(QtBytes::text(SignedDocument::verify(QtBytes::view(s->json), QtBytes::view(s->signature), QtBytes::view(crypto::toBase64(kp.publicKey).toUtf8()))).isEmpty(), "signature must verify");
+        QVERIFY2(QtBytes::text(SignedDocument::verify(s->json, s->signature, QtBytes::view(crypto::toBase64(kp.publicKey).toUtf8()))).isEmpty(), "signature must verify");
         const Policy pol = parsePolicy(s->json);
         const auto &c = pol.products.at("app").channels.at("stable");
         QCOMPARE(c.version.toString(), QStringLiteral("1.1.0"));
@@ -192,10 +194,10 @@ private slots:
             if (r.target && r.target->toString() == "1.1.0") ++on11;
         }
         QVERIFY2(on11 > 10 && on11 < 90, qPrintable(QString::number(on11)));
-        QCOMPARE(ed.setRollout("app", "stable", 100), QString());
+        QCOMPARE(ed.setRollout("app", "stable", 100), std::string());
 
-        QCOMPARE(ed.recall("app", "1.1.0"), QString());
-        const auto r = ed.finish(kp.secretKey, nullptr);
+        QCOMPARE(ed.recall("app", "1.1.0"), std::string());
+        const auto r = ed.finish(QtBytes::view(kp.secretKey), nullptr);
         const Policy after = parsePolicy(r->json);
         QCOMPARE(after.products.at("app").channels.at("stable").version.toString(), std::string("1.0.0"));
         QVERIFY(after.products.at("app").isRecalled(*base::Version::parse("1.1.0")));
@@ -204,30 +206,30 @@ private slots:
         const auto down = after.resolve(on);
         QCOMPARE(down.action, Resolution::Action::Downgrade);
         QCOMPARE(down.target->toString(), QStringLiteral("1.0.0"));
-        QVERIFY2(!ed.promote("app", "stable", "1.1.0").isEmpty(), "promoting a recalled version must be refused");
-        QCOMPARE(ed.unrecall("app", "1.1.0"), QString());
+        QVERIFY2(!ed.promote("app", "stable", "1.1.0").empty(), "promoting a recalled version must be refused");
+        QCOMPARE(ed.unrecall("app", "1.1.0"), std::string());
     }
 
     void editorRejectsBadInput()
     {
         auto ed = PolicyEditor::empty();
-        QVERIFY(!ed.promote("app", "stable", "banana").isEmpty());
-        QVERIFY(!ed.promote("app", "stable", "1.0.0", 101).isEmpty());
-        QVERIFY(!ed.promote("", "stable", "1.0.0").isEmpty());
-        QVERIFY(!ed.recall("ghost", "1.0.0").isEmpty());
-        QCOMPARE(ed.promote("app", "stable", "1.0.0"), QString());
-        QVERIFY2(!ed.recall("app", "1.0.0").isEmpty(), "channel targets 1.0.0 and has nothing to fall back to");
-        QCOMPARE(ed.recall("app", "1.0.0", "0.9.0"), QString());   // explicit fallback
-        QVERIFY(!ed.pin("app", "bogus", "1.0.0").isEmpty());
-        QVERIFY(!ed.pin("app", "machine:", "1.0.0").isEmpty());
-        QCOMPARE(ed.pin("app", "machine:abc", "0.9.0"), QString());
-        QVERIFY(!ed.unpin("app", "machine:zzz").isEmpty());
-        QCOMPARE(ed.unpin("app", "machine:abc"), QString());
+        QVERIFY(!ed.promote("app", "stable", "banana").empty());
+        QVERIFY(!ed.promote("app", "stable", "1.0.0", 101).empty());
+        QVERIFY(!ed.promote("", "stable", "1.0.0").empty());
+        QVERIFY(!ed.recall("ghost", "1.0.0").empty());
+        QCOMPARE(ed.promote("app", "stable", "1.0.0"), std::string());
+        QVERIFY2(!ed.recall("app", "1.0.0").empty(), "channel targets 1.0.0 and has nothing to fall back to");
+        QCOMPARE(ed.recall("app", "1.0.0", "0.9.0"), std::string());   // explicit fallback
+        QVERIFY(!ed.pin("app", "bogus", "1.0.0").empty());
+        QVERIFY(!ed.pin("app", "machine:", "1.0.0").empty());
+        QCOMPARE(ed.pin("app", "machine:abc", "0.9.0"), std::string());
+        QVERIFY(!ed.unpin("app", "machine:zzz").empty());
+        QCOMPARE(ed.unpin("app", "machine:abc"), std::string());
         QVERIFY(!PolicyEditor::parse("{not json"));
         QVERIFY(!PolicyEditor::parse(R"({"serial":1,"products":{"a":{"channels":{"stable":{"version":"x"}}}}})"));
-        QString why;
+        std::string why;
         QVERIFY(!ed.finish("short-key", &why));   // a bad key is an error, not a silently unsigned policy
-        QVERIFY(why.contains("signing failed"));
+        QVERIFY(base::Text::contains(why, "signing failed"));
     }
 
     void editorPreservesUnknownFieldsAndRecallWarnsAboutPins()
@@ -235,11 +237,11 @@ private slots:
         const crypto::KeyPair kp = crypto::generateKeyPair();
         auto ed = PolicyEditor::parse(R"({"serial":7,"x_note":"keep me","products":{"app":{"channels":{"stable":{"version":"2.0.0","previous":"1.0.0"}},"pins":{"machine:m1":"2.0.0"},"extra":1}}})");
         QVERIFY(ed);
-        QCOMPARE(ed->recall("app", "2.0.0"), QString());
-        QVERIFY(ed->warnings().join("\n").contains("pin machine:m1"));
-        const auto s = ed->finish(kp.secretKey, nullptr);
+        QCOMPARE(ed->recall("app", "2.0.0"), std::string());
+        QVERIFY(base::Text::contains(base::Text::join(ed->warnings(), "\n"), "pin machine:m1"));
+        const auto s = ed->finish(QtBytes::view(kp.secretKey), nullptr);
         QCOMPARE(s->serial, 8);
-        QVERIFY(s->json.contains("x_note") && s->json.contains("\"extra\""));
+        QVERIFY(base::Text::contains(s->json, "x_note") && base::Text::contains(s->json, "\"extra\""));
     }
 
     void editorWritesScheduleKeysAndOnlyThenMarksTheFormat()
@@ -248,16 +250,16 @@ private slots:
         auto ed = PolicyEditor::parse(R"({"serial":1,"products":{"app":{"channels":{"stable":{"version":"1.0.0"}}}}})");
         QVERIFY(ed);
         // a plain policy stays format 1: older agents read it
-        QVERIFY(!QJsonDocument::fromJson(ed->finish(kp.secretKey, nullptr)->json).object().contains("format"));
-        QCOMPARE(ed->promote("app", "stable", "2.0.0", 10), QString());
+        QVERIFY(!QJsonDocument::fromJson(QByteArray::fromStdString(ed->finish(QtBytes::view(kp.secretKey), nullptr)->json)).object().contains("format"));
+        QCOMPARE(ed->promote("app", "stable", "2.0.0", 10), std::string());
         PolicyEditor::ChannelOptions o;
-        o.installAt = QString("2099-12-20T02:00:00Z");
+        o.installAt = std::string("2099-12-20T02:00:00Z");
         o.predownload = true;
-        o.next = QString("2.1.0");
+        o.next = std::string("2.1.0");
         o.forceAfterHours = 72;
-        QCOMPARE(ed->setChannelOptions("app", "stable", o), QString());
-        QCOMPARE(ed->setSchedule("app", "lab", QJsonObject{{"days", QJsonArray{"sat"}}, {"at", "03:00"}}), QString());
-        auto s = ed->finish(kp.secretKey, nullptr);
+        QCOMPARE(ed->setChannelOptions("app", "stable", o), std::string());
+        QCOMPARE(ed->setSchedule("app", "lab", QtJson::fromQt(QJsonObject{{"days", QJsonArray{"sat"}}, {"at", "03:00"}})), std::string());
+        auto s = ed->finish(QtBytes::view(kp.secretKey), nullptr);
         QVERIFY(s);
         const Policy pol = parsePolicy(s->json);
         QCOMPARE(pol.format, 2);
@@ -265,28 +267,28 @@ private slots:
         QVERIFY(t.installAt && t.predownload && t.next && t.forceAfterHours == 72);
         QVERIFY(pol.products.at("app").schedules.count("host-group:lab"));
         // promoting the next version drops the old version's date and the announcement it just fulfilled
-        QCOMPARE(ed->promote("app", "stable", "2.1.0", 100), QString());
-        s = ed->finish(kp.secretKey, nullptr);
+        QCOMPARE(ed->promote("app", "stable", "2.1.0", 100), std::string());
+        s = ed->finish(QtBytes::view(kp.secretKey), nullptr);
         const Policy pol1 = parsePolicy(s->json);
         const ChannelTarget &t2 = pol1.products.at("app").channels.at("stable");
         QVERIFY(!t2.installAt && !t2.next && t2.predownload);
         // removing everything new returns it to format 1
         PolicyEditor::ChannelOptions off;
         off.predownload = false;
-        QCOMPARE(ed->setChannelOptions("app", "stable", off), QString());
-        QCOMPARE(ed->clearSchedule("app", "lab"), QString());
-        QVERIFY(!QJsonDocument::fromJson(ed->finish(kp.secretKey, nullptr)->json).object().contains("format"));
+        QCOMPARE(ed->setChannelOptions("app", "stable", off), std::string());
+        QCOMPARE(ed->clearSchedule("app", "lab"), std::string());
+        QVERIFY(!QJsonDocument::fromJson(QByteArray::fromStdString(ed->finish(QtBytes::view(kp.secretKey), nullptr)->json)).object().contains("format"));
         // bad input
         PolicyEditor::ChannelOptions bad;
-        bad.installAt = QString("tonight");
-        QVERIFY(!ed->setChannelOptions("app", "stable", bad).isEmpty());
+        bad.installAt = std::string("tonight");
+        QVERIFY(!ed->setChannelOptions("app", "stable", bad).empty());
         bad = {};
-        bad.next = QString("x");
-        QVERIFY(!ed->setChannelOptions("app", "stable", bad).isEmpty());
-        QVERIFY(!ed->setChannelOptions("app", "nochannel", off).isEmpty());
-        QVERIFY(!ed->setSchedule("app", "", QJsonObject{{"at", "03:00"}}).isEmpty());
-        QVERIFY(!ed->setSchedule("app", "lab", QJsonObject{{"at", "nope"}}).isEmpty());
-        QVERIFY(!ed->clearSchedule("app", "lab").isEmpty());
+        bad.next = std::string("x");
+        QVERIFY(!ed->setChannelOptions("app", "stable", bad).empty());
+        QVERIFY(!ed->setChannelOptions("app", "nochannel", off).empty());
+        QVERIFY(!ed->setSchedule("app", "", QtJson::fromQt(QJsonObject{{"at", "03:00"}})).empty());
+        QVERIFY(!ed->setSchedule("app", "lab", QtJson::fromQt(QJsonObject{{"at", "nope"}})).empty());
+        QVERIFY(!ed->clearSchedule("app", "lab").empty());
     }
 
     void manifestBuilderValidatesAndSigns()
