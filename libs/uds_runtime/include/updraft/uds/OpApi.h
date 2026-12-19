@@ -4,6 +4,7 @@
 #include "updraft/uds/QtStrings.h"
 
 #include <QJsonArray>
+#include "updraft/uds/Undo.h"
 #include <QJsonObject>
 #include <QMap>
 #include <functional>
@@ -57,14 +58,14 @@ public:
 
     // Write-ahead journal entry. Returns false when the run must stop right now (journal failure or
     // an injected crash); the op then returns abortOutcome().
-    bool record(const QString &op, const QStringList &args, const QJsonArray &undo, bool irreversible = false);
+    bool record(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible = false);
     void done();
     OpOutcome abortOutcome() const;
     // Undo action list item for a file that is about to be created/overwritten. Backs the old file up.
-    bool protectFile(const QString &path, QJsonArray *undo, QString *err);
+    bool protectFile(const QString &path, Undo::List *undo, QString *err);
     // Undo items that remove directories this op will create (top-down order).
     QStringList newDirs(const QString &dir) const;
-    void addDirUndo(const QString &dir, QJsonArray *undo, QStringList *created) const;
+    void addDirUndo(const QString &dir, Undo::List *undo, QStringList *created) const;
     // Journal + backups for "write or create this file". Returns false (with `out` filled) on failure/crash.
     bool beginWrite(const QString &op, const QStringList &args, const QString &path, bool *existed, OpOutcome *out);
     void logInstall(const QString &kind, const QString &target, const QString &meta = {}) { installLog.append({kind, target, meta, currentSection}); }

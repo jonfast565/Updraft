@@ -1,117 +1,145 @@
 #include "updraft/uds/Undo.h"
-#include "updraft/core/FileModes.h"
-#include "updraft/uds/FsUtil.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/Registry.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QMap>
+#include <filesystem>
+#include <map>
+#include <mutex>
 
-namespace updraft::uds::undo {
+namespace updraft::uds {
 
-QJsonObject removeFile(const QString &p) { return {{"k", "remove_file"}, {"path", p}}; }
-QJsonObject removeDir(const QString &p) { return {{"k", "remove_dir"}, {"path", p}}; }
-QJsonObject restoreFile(const QString &p, const QString &b, int m) { return {{"k", "restore_file"}, {"path", p}, {"backup", b}, {"mode", m}}; }
-QJsonObject restoreMove(const QString &f, const QString &t) { return {{"k", "restore_move"}, {"from", f}, {"to", t}}; }
-QJsonObject chmod(const QString &p, int m) { return {{"k", "chmod"}, {"path", p}, {"mode", m}}; }
-QJsonObject restoreSymlink(const QString &p, const QString &t) { return {{"k", "restore_symlink"}, {"path", p}, {"target", t}}; }
-QJsonObject makeDir(const QString &p, int m) { return {{"k", "make_dir"}, {"path", p}, {"mode", m}}; }
+namespace fs = std::filesystem;
+using base::Fs;
+using base::Json;
+
+Undo::Action Undo::removeFile(const std::string &p) { return Json().set("k", "remove_file").set("path", p); }
+Undo::Action Undo::removeDir(const std::string &p) { return Json().set("k", "remove_dir").set("path", p); }
+Undo::Action Undo::restoreFile(const std::string &p, const std::string &b, int m)
+{
+    return Json().set("k", "restore_file").set("path", p).set("backup", b).set("mode", m);
+}
+Undo::Action Undo::restoreMove(const std::string &f, const std::string &t) { return Json().set("k", "restore_move").set("from", f).set("to", t); }
+Undo::Action Undo::chmod(const std::string &p, int m) { return Json().set("k", "chmod").set("path", p).set("mode", m); }
+Undo::Action Undo::restoreSymlink(const std::string &p, const std::string &t)
+{
+    return Json().set("k", "restore_symlink").set("path", p).set("target", t);
+}
+Undo::Action Undo::makeDir(const std::string &p, int m) { return Json().set("k", "make_dir").set("path", p).set("mode", m); }
 
 namespace {
 
-QString doRemoveFile(const QJsonObject &a)
-{
-    const QString p = a.value(u"path").toString();
-    const QFileInfo fi(p);
-    if (fsu::existsAny(p) && !fsu::removeFileOrLink(p) && !(fi.isDir() && !fi.isSymLink())) return QStringLiteral("cannot remove %1").arg(p);
-    return {};
-}
-
-QString doRemoveDir(const QJsonObject &a)
-{
-    const QString p = a.value(u"path").toString();
-    const QFileInfo fi(p);
-    if (fi.isDir() && !fi.isSymLink() && QDir(p).isEmpty()) QDir().rmdir(p);   // non-empty: leave user data
-    return {};
-}
-
-QString doRestoreFile(const QJsonObject &a)
-{
-    const QString p = a.value(u"path").toString(), b = a.value(u"backup").toString();
-    // Backups are written before their journal row and deleted only after a fully successful rollback, so a
-    // missing backup for an entry that is not yet "undone" means the original content is lost.
-    if (!QFileInfo::exists(b)) return QStringLiteral("backup %1 is missing; the original content of %2 cannot be restored").arg(b, p);
-    QString err;
-    if (!fsu::copyFile(b, p, &err)) return err;
-    const int mode = a.value(u"mode").toInt(-1);
-    if (mode >= 0) QFile::setPermissions(p, permissionsFromMode(mode));
-    return {};
-}
-
-QString doRestoreMove(const QJsonObject &a)
-{
-    const QString from = a.value(u"from").toString(), to = a.value(u"to").toString();
-    QString err;
-    if (!fsu::existsAny(from)) {
-        // nothing to move back: fine if the destination is intact (operation never ran / already undone),
-        // but if both are gone the data was lost
-        return fsu::existsAny(to) ? QString() : QStringLiteral("neither %1 nor %2 exists; the data cannot be restored").arg(from, to);
+// The built-in kinds; each is a step the forward op can have left half done.
+class FileUndo {
+public:
+    static std::string str(const Json &a, const char *key) { return a[key].asString(); }
+    static int mode(const Json &a, int def) { return int(a["mode"].asInt(def)); }
+    static bool isRealDir(const std::string &p)
+    {
+        std::error_code ec;
+        return fs::is_directory(fs::symlink_status(Fs::path(p), ec));
     }
-    if (fsu::existsAny(to) && !fsu::removeTree(to, &err)) return err;
-    return fsu::moveTree(from, to, &err) ? QString() : err;
-}
+    static bool exists(const std::string &p)   // follows links, as QFileInfo::exists did
+    {
+        std::error_code ec;
+        return fs::exists(fs::status(Fs::path(p), ec));
+    }
 
-QString doChmod(const QJsonObject &a)
-{
-    const QString p = a.value(u"path").toString();
-    if (QFileInfo::exists(p) && !QFile::setPermissions(p, permissionsFromMode(a.value(u"mode").toInt())))
-        return QStringLiteral("cannot restore permissions of %1").arg(p);
-    return {};
-}
+    static std::string removeFile(const Json &a)
+    {
+        const std::string p = str(a, "path");
+        if (Files::existsAny(p) && !Files::removeFileOrLink(p) && !isRealDir(p)) return "cannot remove " + p;
+        return {};
+    }
+    static std::string removeDir(const Json &a)
+    {
+        const std::string p = str(a, "path");
+        std::error_code ec;
+        if (isRealDir(p) && fs::is_empty(Fs::path(p), ec)) fs::remove(Fs::path(p), ec);   // non-empty: leave user data
+        return {};
+    }
+    static std::string restoreFile(const Json &a)
+    {
+        const std::string p = str(a, "path"), b = str(a, "backup");
+        // Backups are written before their journal row and deleted only after a fully successful rollback, so a
+        // missing backup for an entry that is not yet "undone" means the original content is lost.
+        if (!exists(b)) return "backup " + b + " is missing; the original content of " + p + " cannot be restored";
+        std::string err;
+        if (!Files::copyFile(b, p, &err)) return err;
+        if (const int m = mode(a, -1); m >= 0) Files::setMode(p, m);
+        return {};
+    }
+    static std::string restoreMove(const Json &a)
+    {
+        const std::string from = str(a, "from"), to = str(a, "to");
+        std::string err;
+        // nothing to move back: fine if the destination is intact (never ran / already undone); both gone: data lost
+        if (!Files::existsAny(from)) return Files::existsAny(to) ? std::string() : "neither " + from + " nor " + to + " exists; the data cannot be restored";
+        if (Files::existsAny(to) && !Files::removeTree(to, &err)) return err;
+        return Files::moveTree(from, to, &err) ? std::string() : err;
+    }
+    static std::string chmod(const Json &a)
+    {
+        const std::string p = str(a, "path");
+        if (exists(p) && !Files::setMode(p, mode(a, 0))) return "cannot restore permissions of " + p;
+        return {};
+    }
+    static std::string restoreSymlink(const Json &a)
+    {
+        const std::string p = str(a, "path");
+        std::string err;
+        if (Files::existsAny(p)) return {};
+        if (!Files::ensureParent(p, &err)) return err;
+        return Files::makeSymlink(str(a, "target"), p, &err) ? std::string() : err;
+    }
+    static std::string makeDir(const Json &a)
+    {
+        const std::string p = str(a, "path");
+        std::error_code ec;
+        if (!exists(p)) fs::create_directories(Fs::path(p), ec);
+        if (!exists(p)) return "cannot recreate directory " + p;
+        if (const int m = mode(a, -1); m >= 0) Files::setMode(p, m);
+        return {};
+    }
+};
 
-QString doRestoreSymlink(const QJsonObject &a)
-{
-    const QString p = a.value(u"path").toString();
-    QString err;
-    if (fsu::existsAny(p)) return {};
-    if (!fsu::ensureParent(p, &err)) return err;
-    return fsu::makeSymlink(a.value(u"target").toString(), p, &err) ? QString() : err;
-}
-
-QString doMakeDir(const QJsonObject &a)
-{
-    const QString p = a.value(u"path").toString();
-    if (!QFileInfo::exists(p) && !QDir().mkpath(p)) return QStringLiteral("cannot recreate directory %1").arg(p);
-    const int mode = a.value(u"mode").toInt(-1);
-    if (mode >= 0) QFile::setPermissions(p, permissionsFromMode(mode));
-    return {};
-}
-
-QMap<QString, UndoHandler> &handlers()
-{
-    static QMap<QString, UndoHandler> h = {
-        {"remove_file", doRemoveFile}, {"remove_dir", doRemoveDir}, {"restore_file", doRestoreFile},
-        {"restore_move", doRestoreMove}, {"chmod", doChmod}, {"restore_symlink", doRestoreSymlink}, {"make_dir", doMakeDir},
+struct Registry {
+    std::mutex lock;
+    std::map<std::string, Undo::Handler> handlers = {
+        {"remove_file", FileUndo::removeFile},   {"remove_dir", FileUndo::removeDir}, {"restore_file", FileUndo::restoreFile},
+        {"restore_move", FileUndo::restoreMove}, {"chmod", FileUndo::chmod},          {"restore_symlink", FileUndo::restoreSymlink},
+        {"make_dir", FileUndo::makeDir},
     };
-    return h;
-}
+    static Registry &get()
+    {
+        static Registry r;
+        return r;
+    }
+};
 
 } // namespace
 
-void registerKind(const QString &kind, UndoHandler handler) { handlers().insert(kind, std::move(handler)); }
-
-QString apply(const QJsonObject &action)
+void Undo::registerKind(const std::string &kind, Handler handler)
 {
-    const QString k = action.value(u"k").toString();
-    const auto it = handlers().constFind(k);
-    if (it == handlers().cend()) {
-        bool handled = false;
-        const QString r = applyPlatformUndo(action, &handled);   // reg_value / reg_tree / service_remove
-        if (handled) return r;
-    }
-    if (it == handlers().cend()) return QStringLiteral("unknown undo action '%1'").arg(k);
-    return (*it)(action);
+    Registry &r = Registry::get();
+    const std::lock_guard g(r.lock);
+    r.handlers[kind] = std::move(handler);
 }
 
-} // namespace updraft::uds::undo
+std::string Undo::apply(const Action &action)
+{
+    const std::string k = action["k"].asString();
+    Handler h;
+    {
+        Registry &r = Registry::get();
+        const std::lock_guard g(r.lock);
+        if (const auto it = r.handlers.find(k); it != r.handlers.end()) h = it->second;
+    }
+    if (h) return h(action);
+    bool handled = false;
+    const std::string r = applyPlatformUndo(action, &handled);   // reg_value / reg_tree / service_remove / os_cmd / ls_default
+    return handled ? r : "unknown undo action '" + k + "'";
+}
+
+} // namespace updraft::uds

@@ -45,8 +45,8 @@ bool insideInstDir(const OpEnv &env, const QString &p)
 OpOutcome makeDirs(OpEnv &env, const QString &op, const QString &dir)
 {
     const QStringList missing = fsu::missingDirs(dir);
-    QJsonArray undo;
-    for (const QString &d : missing) undo.append(undo::removeDir(d));
+    Undo::List undo;
+    for (const QString &d : missing) undo.push_back(Undo::removeDir(d.toStdString()));
     if (!env.record(op, {dir}, undo)) return env.abortOutcome();
     if (!QDir().mkpath(dir) && !QFileInfo(dir).isDir()) return OpOutcome::fail(QStringLiteral("cannot create directory %1").arg(dir));
     env.done();
@@ -62,7 +62,7 @@ OpOutcome placeFile(OpEnv &env, const QString &op, const QString &src, const QSt
     const QString item = QFileInfo(dest).fileName();
     qint64 written = 0;
     const auto onChunk = [&](qint64 n) { written += n; if (meter) meter->add(n, item); };
-    QJsonArray undo;
+    Undo::List undo;
     QStringList created;
     QString err;
     env.addDirUndo(QFileInfo(dest).absolutePath(), &undo, &created);
@@ -73,7 +73,7 @@ OpOutcome placeFile(OpEnv &env, const QString &op, const QString &src, const QSt
     QString aside;
     if (existed && QFileInfo(dest).isFile() && !QFileInfo(dest).isSymLink() && env.isBusy(dest)) {
         aside = OpEnv::asideName(dest);
-        undo.append(undo::removeFile(aside));
+        undo.push_back(Undo::removeFile(aside.toStdString()));
     }
     if (!env.record(op, {dest}, undo)) return env.abortOutcome();
     if (!aside.isEmpty() && !QFile::rename(dest, aside)) return OpOutcome::fail(QStringLiteral("cannot move locked file %1 aside").arg(dest));
@@ -179,7 +179,7 @@ OpOutcome opRMDir(OpEnv &env, const OpArgs &a)
     }
     if (isDangerousRoot(env, p)) return OpOutcome::fail(QStringLiteral("refusing to recursively remove %1").arg(p));
     const QString backup = env.journal.newBackupPath(fi.fileName());
-    if (!env.record(QStringLiteral("RMDir"), {p}, QJsonArray{undo::restoreMove(backup, p)})) return env.abortOutcome();
+    if (!env.record(QStringLiteral("RMDir"), {p}, Undo::List{Undo::restoreMove(backup.toStdString(), p.toStdString())})) return env.abortOutcome();
     if (!fsu::moveTree(p, backup, &err)) return OpOutcome::fail(err);
     env.done();
     forgetInstalled(env, p);
@@ -192,10 +192,10 @@ OpOutcome opRename(OpEnv &env, const OpArgs &a)
     QString err;
     if (!fsu::existsAny(from)) return OpOutcome::fail(QStringLiteral("%1 does not exist").arg(from));
     if (fsu::existsAny(to)) return OpOutcome::fail(QStringLiteral("rename target %1 already exists").arg(to));
-    QJsonArray undo;
+    Undo::List undo;
     QStringList created;
     env.addDirUndo(QFileInfo(to).absolutePath(), &undo, &created);
-    undo.append(undo::restoreMove(to, from));
+    undo.push_back(Undo::restoreMove(to.toStdString(), from.toStdString()));
     if (!env.record(QStringLiteral("Rename"), {from, to}, undo)) return env.abortOutcome();
     if (!fsu::moveTree(from, to, &err)) return OpOutcome::fail(err);
     env.done();
@@ -258,7 +258,7 @@ OpOutcome opChmod(OpEnv &env, const OpArgs &a)
     if (!ok || mode < 0 || mode > 07777) return OpOutcome::fail(QStringLiteral("invalid octal mode '%1'").arg(a.a[1]));
     const QFileInfo fi(p);
     if (!fi.exists()) return OpOutcome::fail(QStringLiteral("%1 does not exist").arg(p));
-    if (!env.record(QStringLiteral("Chmod"), {p, a.a[1]}, QJsonArray{undo::chmod(p, fsu::toMode(fi.permissions()))})) return env.abortOutcome();
+    if (!env.record(QStringLiteral("Chmod"), {p, a.a[1]}, Undo::List{Undo::chmod(p.toStdString(), fsu::toMode(fi.permissions()))})) return env.abortOutcome();
     if (!QFile::setPermissions(p, fsu::fromMode(mode))) return OpOutcome::fail(QStringLiteral("cannot change permissions of %1").arg(p));
     env.done();
     return {};
@@ -276,10 +276,10 @@ OpOutcome opSymlink(OpEnv &env, const OpArgs &a)
         }
         return OpOutcome::fail(QStringLiteral("%1 already exists").arg(link));
     }
-    QJsonArray undo;
+    Undo::List undo;
     QStringList created;
     env.addDirUndo(QFileInfo(link).absolutePath(), &undo, &created);
-    undo.append(undo::removeFile(link));
+    undo.push_back(Undo::removeFile(link.toStdString()));
     if (!env.record(QStringLiteral("Symlink"), {target, link}, undo)) return env.abortOutcome();
     if (!fsu::ensureParent(link, &err) || !fsu::makeSymlink(target, link, &err)) return OpOutcome::fail(err);
     env.done();
@@ -300,13 +300,13 @@ bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QSt
 {
     const QFileInfo fi(path);
     if (!fsu::existsAny(path)) return true;
-    QJsonArray undoActions;
+    Undo::List undoActions;
     if (fi.isSymLink()) {
-        undoActions.append(undo::restoreSymlink(path, fsu::readLink(path)));
+        undoActions.push_back(Undo::restoreSymlink(path.toStdString(), (fsu::readLink(path)).toStdString()));
     } else if (fi.isFile()) {
         const QString backup = env.journal.newBackupPath(fi.fileName());
         if (!fsu::copyFileDurable(path, backup, err)) return false;
-        undoActions.append(undo::restoreFile(path, backup, fsu::toMode(fi.permissions())));
+        undoActions.push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(fi.permissions())));
     } else {
         if (err) *err = QStringLiteral("%1 is not a file").arg(path);
         return false;
@@ -314,7 +314,7 @@ bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QSt
     const bool plainFile = fi.isFile() && !fi.isSymLink();
     const bool busy = plainFile && env.isBusy(path);
     const QString aside = busy ? OpEnv::asideName(path) : QString();
-    if (busy) undoActions.append(undo::removeFile(aside));
+    if (busy) undoActions.push_back(Undo::removeFile(aside.toStdString()));
     if (!env.record(op, {path}, undoActions)) { *crash = env.abortOutcome(); return false; }
     if (busy) {
         if (!QFile::rename(path, aside)) { if (err) *err = QStringLiteral("cannot move locked file %1 aside").arg(path); return false; }
@@ -349,7 +349,7 @@ bool removeEmptyDirJournaled(OpEnv &env, const QString &path, bool *nonEmpty, QS
         *nonEmpty = true;
         return true;
     }
-    if (!env.record(QStringLiteral("RMDir"), {path}, QJsonArray{undo::makeDir(path, fsu::toMode(fi.permissions()))})) {
+    if (!env.record(QStringLiteral("RMDir"), {path}, Undo::List{Undo::makeDir(path.toStdString(), fsu::toMode(fi.permissions()))})) {
         *crash = env.abortOutcome();
         return false;
     }

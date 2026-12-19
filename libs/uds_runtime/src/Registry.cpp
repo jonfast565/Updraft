@@ -1,6 +1,7 @@
 #include "updraft/uds/Registry.h"
 #include "Platform.h"
 #include "updraft/uds/FsUtil.h"
+#include "updraft/core/QtJson.h"
 
 #include <QFileInfo>
 
@@ -169,7 +170,14 @@ QJsonObject regValueUndo(const QString &root, const QString &key, const QString 
 
 QJsonObject regTreeUndo(const QString &root, const RegTree &tree) { return {{"k", "reg_tree"}, {"root", root}, {"tree", treeToJson(tree)}}; }
 
-QString applyPlatformUndo(const QJsonObject &a, bool *handled)
+static QString applyPlatformUndoQt(const QJsonObject &a, bool *handled);
+
+std::string applyPlatformUndo(const base::Json &action, bool *handled)
+{
+    return applyPlatformUndoQt(QtJson::toQt(action).toObject(), handled).toStdString();
+}
+
+QString applyPlatformUndoQt(const QJsonObject &a, bool *handled)
 {
     *handled = true;
     const QString k = a.value(u"k").toString();

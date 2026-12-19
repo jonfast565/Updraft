@@ -5,6 +5,9 @@
 #include <QMap>
 #include <QString>
 #include <memory>
+#include <string>
+
+#include "updraft/base/Json.h"
 
 namespace updraft::uds {
 
@@ -35,7 +38,7 @@ UPDRAFT_UDS_RUNTIME_EXPORT std::unique_ptr<RegistryStore> openRegistry(const QSt
 // Canonical form "HKLM\Sub\Key" (hive validated, slashes normalised). Empty on invalid input.
 UPDRAFT_UDS_RUNTIME_EXPORT QString makeRegKey(const QString &hive, const QString &subkey);
 
-// Undo handler for the reg_value / reg_tree / service_remove kinds (called from undo::apply).
-UPDRAFT_UDS_RUNTIME_EXPORT QString applyPlatformUndo(const QJsonObject &action, bool *handled);
+// Undo handler for the reg_value / reg_tree / service_remove kinds (called from Undo::apply).
+UPDRAFT_UDS_RUNTIME_EXPORT std::string applyPlatformUndo(const base::Json &action, bool *handled);
 
 } // namespace updraft::uds

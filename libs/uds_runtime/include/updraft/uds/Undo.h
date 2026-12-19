@@ -1,8 +1,12 @@
 #pragma once
 #include "updraft/uds_runtime/Export.h"
-#include <QJsonObject>
-#include <QString>
+
+#include "updraft/base/Json.h"
+
 #include <functional>
+#include <string>
+
+namespace updraft::uds {
 
 // Undo actions are small JSON objects so the journal can be persisted and replayed after a crash.
 // Every action is idempotent: applying it twice, or applying it when the forward step never ran,
@@ -15,22 +19,26 @@
 //   chmod        {path,mode}
 //   restore_symlink {path,target}   recreate a symlink if nothing is there
 //   make_dir     {path,mode}        recreate a directory if missing
-namespace updraft::uds::undo {
+//
+// Command pattern: an action is data ({"k": kind, ...}) executed by the handler registered for its kind. New op
+// families register their own kinds without touching this file (Open/Closed).
+class UPDRAFT_UDS_RUNTIME_EXPORT Undo {
+public:
+    using Action = base::Json;
+    using List = base::Json::Array;
+    using Handler = std::function<std::string(const Action &)>;   // "" on success, else why it failed
 
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject removeFile(const QString &path);
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject removeDir(const QString &path);
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject restoreFile(const QString &path, const QString &backup, int mode);
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject restoreMove(const QString &from, const QString &to);
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject chmod(const QString &path, int mode);
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject restoreSymlink(const QString &path, const QString &target);
-UPDRAFT_UDS_RUNTIME_EXPORT QJsonObject makeDir(const QString &path, int mode);
+    static Action removeFile(const std::string &path);
+    static Action removeDir(const std::string &path);
+    static Action restoreFile(const std::string &path, const std::string &backup, int mode);
+    static Action restoreMove(const std::string &from, const std::string &to);
+    static Action chmod(const std::string &path, int mode);
+    static Action restoreSymlink(const std::string &path, const std::string &target);
+    static Action makeDir(const std::string &path, int mode);
 
-// Command pattern: an undo action is data ({"k": kind, ...}) executed by the handler registered for its kind.
-// New op families register their own kinds (e.g. M3's registry values) without touching this file (Open/Closed).
-using UndoHandler = std::function<QString(const QJsonObject &)>;   // returns "" on success, else why it failed
-UPDRAFT_UDS_RUNTIME_EXPORT void registerKind(const QString &kind, UndoHandler handler);
+    static void registerKind(const std::string &kind, Handler handler);
+    // "" on success, else why it failed.
+    static std::string apply(const Action &action);
+};
 
-// Returns an empty string on success, else why it failed.
-UPDRAFT_UDS_RUNTIME_EXPORT QString apply(const QJsonObject &action);
-
-} // namespace updraft::uds::undo
+} // namespace updraft::uds

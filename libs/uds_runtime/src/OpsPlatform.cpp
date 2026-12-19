@@ -1,4 +1,5 @@
 // Platform integration ops: registry, shortcuts, file associations, services, Add/Remove Programs, system queries.
+#include "updraft/core/QtJson.h"
 // Each op picks its behaviour from the *script's* target OS (env.os); Windows-targeted scripts run against the
 // SystemContext's registry store in sandboxes and against the real system only in UPDRAFT_WINDOWS_SUPPORT builds.
 #include "BuiltinOps.h"
@@ -65,7 +66,7 @@ bool regPut(OpEnv &env, const QString &op, const QString &key, const QString &na
     RegValue old;
     const bool had = c.store->get(key, name, &old);
     const bool keyExisted = c.store->keyExists(key);
-    if (!env.record(op, {key, name}, QJsonArray{regValueUndo(c.root, key, name, had ? &old : nullptr, keyExisted)})) { *out = env.abortOutcome(); return false; }
+    if (!env.record(op, {key, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, name, had ? &old : nullptr, keyExisted))})) { *out = env.abortOutcome(); return false; }
     if (!c.store->set(key, name, v, &err)) { *out = OpOutcome::fail(err); return false; }
     env.done();
     if (owned) env.logInstall(QStringLiteral("reg_owned"), key, QString::fromUtf8(QJsonDocument(QJsonObject{{"name", name}, {"data", v.data}}).toJson(QJsonDocument::Compact)));
@@ -109,7 +110,7 @@ OpOutcome opDeleteRegValue(OpEnv &env, const OpArgs &a)
     if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key"));
     RegValue old;
     if (!c.store->get(key, a.a[2], &old)) return {};   // nothing to delete
-    if (!env.record(QStringLiteral("DeleteRegValue"), {key, a.a[2]}, QJsonArray{regValueUndo(c.root, key, a.a[2], &old, true)})) return env.abortOutcome();
+    if (!env.record(QStringLiteral("DeleteRegValue"), {key, a.a[2]}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, a.a[2], &old, true))})) return env.abortOutcome();
     if (!c.store->removeValue(key, a.a[2], &err)) return OpOutcome::fail(err);
     env.done();
     return {};
@@ -123,7 +124,7 @@ OpOutcome opDeleteRegKey(OpEnv &env, const OpArgs &a)
     const QString key = makeRegKey(a.a[0], a.a[1]);
     if (key.isEmpty() || !key.contains(u'\\')) return OpOutcome::fail(QStringLiteral("refusing to delete a registry hive root"));
     if (!c.store->keyExists(key)) return {};
-    if (!env.record(QStringLiteral("DeleteRegKey"), {key}, QJsonArray{regTreeUndo(c.root, c.store->snapshot(key))})) return env.abortOutcome();
+    if (!env.record(QStringLiteral("DeleteRegKey"), {key}, Undo::List{QtJson::fromQt(regTreeUndo(c.root, c.store->snapshot(key)))})) return env.abortOutcome();
     if (!c.store->removeTree(key, &err)) return OpOutcome::fail(err);
     env.done();
     return {};
@@ -173,10 +174,10 @@ OpOutcome opCreateShortcut(OpEnv &env, const OpArgs &a)
             if (QFileInfo(path).isSymLink() && fsu::readLink(path) == target) { env.logInstall(QStringLiteral("symlink"), path); return {}; }
             return OpOutcome::fail(QStringLiteral("%1 already exists").arg(path));
         }
-        QJsonArray undoList;
+        Undo::List undoList;
         QStringList created;
         env.addDirUndo(QFileInfo(path).absolutePath(), &undoList, &created);
-        undoList.append(undo::removeFile(path));
+        undoList.push_back(Undo::removeFile(path.toStdString()));
         if (!env.record(QStringLiteral("CreateShortcut"), {path, target}, undoList)) return env.abortOutcome();
         QString err;
         if (!fsu::ensureParent(path, &err) || !fsu::makeSymlink(target, path, &err)) return OpOutcome::fail(err);
@@ -454,7 +455,7 @@ OpOutcome macFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QS
     if (!launchservices::registerApp(root, app, &err)) return OpOutcome::fail(err);
     if (!a.flag("default")) return {};
     if (previous == bundleId) return {};
-    if (!env.record(QStringLiteral("RegisterFileAssoc"), {ext, bundleId}, QJsonArray{launchservices::undoDefault(root, ext, previous)})) return env.abortOutcome();
+    if (!env.record(QStringLiteral("RegisterFileAssoc"), {ext, bundleId}, Undo::List{QtJson::fromQt(launchservices::undoDefault(root, ext, previous))})) return env.abortOutcome();
     bool pending = false;
     if (!launchservices::setDefaultHandler(root, ext, bundleId, &err, &pending)) return OpOutcome::fail(err);
     env.done();
@@ -575,7 +576,7 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
         if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
         if (!sandboxed(env)) {
             QString err;
-            if (!env.record(QStringLiteral("ServiceInstall"), {name}, QJsonArray{QJsonObject{{"k", "service_remove"}, {"root", QString()}, {"name", name}}})) return env.abortOutcome();
+            if (!env.record(QStringLiteral("ServiceInstall"), {name}, Undo::List{base::Json().set("k", "service_remove").set("root", "").set("name", name.toStdString())})) return env.abortOutcome();
             if (!runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("create"), name, QStringLiteral("binPath="), QDir::toNativeSeparators(exe),
                                    QStringLiteral("start="), start == u"auto" ? QStringLiteral("auto") : QStringLiteral("demand"), QStringLiteral("DisplayName="), desc}, &err))
                 return OpOutcome::fail(err);
@@ -620,7 +621,7 @@ OpOutcome opServiceRemove(OpEnv &env, const OpArgs &a)
             QString err;
             if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
             if (!c.store->keyExists(key)) return {};
-            if (!env.record(QStringLiteral("ServiceRemove"), {name}, QJsonArray{regTreeUndo(c.root, c.store->snapshot(key))})) return env.abortOutcome();
+            if (!env.record(QStringLiteral("ServiceRemove"), {name}, Undo::List{QtJson::fromQt(regTreeUndo(c.root, c.store->snapshot(key)))})) return env.abortOutcome();
             if (!c.store->removeTree(key, &err)) return OpOutcome::fail(err);
             env.done();
             return {};
@@ -750,7 +751,7 @@ public:
         const bool had = c.store->get(key, name, &cur);
         if (!set) {
             if (!had) return true;
-            if (!env.record(QStringLiteral("EnvDelete"), {scope, name}, QJsonArray{regValueUndo(c.root, key, name, &cur, true)})) { *err = env.abortOutcome().error; return false; }
+            if (!env.record(QStringLiteral("EnvDelete"), {scope, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, name, &cur, true))})) { *err = env.abortOutcome().error; return false; }
             if (!c.store->removeValue(key, name, err)) return false;
             env.done();
             changed(env);
@@ -775,7 +776,7 @@ private:
     static bool write(OpEnv &env, RegCtx &c, const QString &key, const QString &name, const RegValue *old, const RegValue &v, const QString &op, QString *err)
     {
         const bool keyExisted = c.store->keyExists(key);
-        if (!env.record(op, {key, name}, QJsonArray{regValueUndo(c.root, key, name, old, keyExisted)})) { *err = env.abortOutcome().error; return false; }
+        if (!env.record(op, {key, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, name, old, keyExisted))})) { *err = env.abortOutcome().error; return false; }
         if (!c.store->set(key, name, v, err)) return false;
         env.done();
         changed(env);
@@ -809,7 +810,7 @@ sysrules::FirewallRule ruleFromJson(const QJsonObject &o)
 OpOutcome runNative(OpEnv &env, const QString &op, const QString &name, const QList<QStringList> &cmds, const QList<QStringList> &undoCmds, bool reversible)
 {
     if (cmds.isEmpty()) return {};
-    if (!env.record(op, {name}, undoCmds.isEmpty() ? QJsonArray{} : QJsonArray{osCommandsUndo(undoCmds)}, !reversible)) return env.abortOutcome();
+    if (!env.record(op, {name}, undoCmds.isEmpty() ? Undo::List{} : Undo::List{QtJson::fromQt(osCommandsUndo(undoCmds))}, !reversible)) return env.abortOutcome();
     for (const QStringList &c : cmds) {
         QString err;
         if (!runServiceControl(c.first(), c.mid(1), &err)) return OpOutcome::fail(err);
@@ -984,7 +985,7 @@ void replayReg(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool
     if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
     RegValue old;
     if (!c.store->get(e.target, e.meta, &old)) return;
-    if (!env.record(QStringLiteral("Uninstall"), {e.target, e.meta}, QJsonArray{regValueUndo(c.root, e.target, e.meta, &old, true)})) { crash = env.crashed; return; }
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, e.meta}, Undo::List{QtJson::fromQt(regValueUndo(c.root, e.target, e.meta, &old, true))})) { crash = env.crashed; return; }
     if (!c.store->removeValue(e.target, e.meta, &err)) { warnings << err; return; }
     env.done();
     c.store->removeKeyIfEmpty(e.target);
@@ -1000,7 +1001,7 @@ void replayRegOwned(OpEnv &env, const InstallLogEntry &e, QStringList &warnings,
     if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
     RegValue cur;
     if (!c.store->get(e.target, name, &cur) || cur.data.compare(m.value(u"data").toString(), Qt::CaseInsensitive) != 0) return;   // taken over since
-    if (!env.record(QStringLiteral("Uninstall"), {e.target, name}, QJsonArray{regValueUndo(c.root, e.target, name, &cur, true)})) { crash = env.crashed; return; }
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, e.target, name, &cur, true))})) { crash = env.crashed; return; }
     if (!c.store->removeValue(e.target, name, &err)) { warnings << err; return; }
     env.done();
     c.store->removeKeyIfEmpty(e.target);
@@ -1025,7 +1026,7 @@ void replayLsDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings
     const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
     const QString root = m.value(u"root").toString(), ours = m.value(u"bundle").toString(), prev = m.value(u"previous").toString();
     if (prev.isEmpty() || launchservices::defaultHandler(root, e.target) != ours) return;
-    if (!env.record(QStringLiteral("Uninstall"), {e.target, prev}, QJsonArray{launchservices::undoDefault(root, e.target, ours)})) { crash = env.crashed; return; }
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, prev}, Undo::List{QtJson::fromQt(launchservices::undoDefault(root, e.target, ours))})) { crash = env.crashed; return; }
     QString err;
     bool pending = false;
     if (!launchservices::setDefaultHandler(root, e.target, prev, &err, &pending)) { warnings << err; return; }

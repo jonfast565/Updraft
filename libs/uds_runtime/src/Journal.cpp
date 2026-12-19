@@ -4,7 +4,6 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QJsonDocument>
 
 namespace updraft::uds {
 
@@ -15,13 +14,15 @@ Journal::Journal(JournalSink &sink, QString backupDir)
     for (const JournalEntry &e : m_sink.load()) m_seq = std::max(m_seq, e.seq);
 }
 
-int Journal::begin(const QString &op, const QStringList &args, const QJsonArray &undo, bool irreversible)
+int Journal::begin(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible)
 {
     JournalEntry e;
     e.seq = m_seq + 1;
     e.op = op;
-    e.argsJson = QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(args)).toJson(QJsonDocument::Compact));
-    e.undoJson = QString::fromUtf8(QJsonDocument(undo).toJson(QJsonDocument::Compact));
+    base::Json a = base::Json::Array();
+    for (const QString &x : args) a.push(x.toStdString());
+    e.argsJson = QString::fromStdString(a.dump());
+    e.undoJson = QString::fromStdString(base::Json(undo).dump());
     e.status = irreversible ? QStringLiteral("irreversible") : QStringLiteral("pending");
     if (!m_sink.append(e)) return 0;
     m_seq = e.seq;
@@ -53,16 +54,23 @@ RollbackReport Journal::rollback()
         const JournalEntry &e = entries[i];
         if (e.status == u"undone") continue;
         if (e.status == u"irreversible") {
-            rep.irreversible << QStringLiteral("%1 %2").arg(e.op, QString::fromUtf8(QJsonDocument::fromJson(e.argsJson.toUtf8()).toJson(QJsonDocument::Compact)));
+            const auto args = base::Json::parse(e.argsJson.toStdString());
+            rep.irreversible << QStringLiteral("%1 %2").arg(e.op, args ? QString::fromStdString(args->dump()) : e.argsJson);
             continue;
         }
-        const QJsonArray actions = QJsonDocument::fromJson(e.undoJson.toUtf8()).array();
         bool allOk = true;
-        for (int a = int(actions.size()) - 1; a >= 0; --a) {
-            const QString err = undo::apply(actions[a].toObject());
-            if (!err.isEmpty()) {
+        const auto actions = base::Json::parse(e.undoJson.toStdString());
+        if (!actions || !actions->isArray()) {   // a damaged row: say so rather than call it undone
+            allOk = false;
+            rep.warnings << QStringLiteral("undo of %1 failed: its journal row cannot be read").arg(e.op);
+        }
+        const base::Json::Array none;
+        const base::Json::Array &list = actions && actions->isArray() ? actions->array() : none;
+        for (auto a = list.rbegin(); a != list.rend(); ++a) {
+            const std::string err = Undo::apply(*a);
+            if (!err.empty()) {
                 allOk = false;
-                rep.warnings << QStringLiteral("undo of %1 failed: %2").arg(e.op, err);
+                rep.warnings << QStringLiteral("undo of %1 failed: %2").arg(e.op, QString::fromStdString(err));
             }
         }
         if (allOk) {

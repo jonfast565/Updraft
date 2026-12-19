@@ -51,7 +51,7 @@ void OpEnv::done()
     pendingDirs.clear();
 }
 
-bool OpEnv::record(const QString &op, const QStringList &args, const QJsonArray &undo, bool irreversible)
+bool OpEnv::record(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible)
 {
     pendingDirs.clear();
     lastSeq = journal.begin(op, args, undo, irreversible);
@@ -80,7 +80,7 @@ OpOutcome OpEnv::abortOutcome() const
     return o;
 }
 
-bool OpEnv::protectFile(const QString &path, QJsonArray *undo, QString *err)
+bool OpEnv::protectFile(const QString &path, Undo::List *undo, QString *err)
 {
     const QFileInfo fi(path);
     if (fi.isSymLink()) {
@@ -94,16 +94,16 @@ bool OpEnv::protectFile(const QString &path, QJsonArray *undo, QString *err)
     if (fi.exists()) {
         const QString backup = journal.newBackupPath(fi.fileName());
         if (!fsu::copyFileDurable(path, backup, err)) return false;
-        undo->append(undo::restoreFile(path, backup, fsu::toMode(fi.permissions())));
+        undo->push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(fi.permissions())));
     } else {
-        undo->append(undo::removeFile(path));
+        undo->push_back(Undo::removeFile(path.toStdString()));
     }
     return true;
 }
 
 bool OpEnv::beginWrite(const QString &op, const QStringList &args, const QString &path, bool *existed, OpOutcome *out)
 {
-    QJsonArray undo;
+    Undo::List undo;
     QStringList created;
     QString err;
     addDirUndo(QFileInfo(path).absolutePath(), &undo, &created);
@@ -116,12 +116,12 @@ bool OpEnv::beginWrite(const QString &op, const QStringList &args, const QString
 
 QStringList OpEnv::newDirs(const QString &dir) const { return fsu::missingDirs(dir); }
 
-void OpEnv::addDirUndo(const QString &dir, QJsonArray *undo, QStringList *created) const
+void OpEnv::addDirUndo(const QString &dir, Undo::List *undo, QStringList *created) const
 {
     for (const QString &d : fsu::missingDirs(dir)) {
         if (created->contains(d)) continue;
         created->append(d);
-        undo->append(undo::removeDir(d));
+        undo->push_back(Undo::removeDir(d.toStdString()));
     }
 }
 

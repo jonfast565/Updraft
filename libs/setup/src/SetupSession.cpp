@@ -590,8 +590,8 @@ RunResult SetupSession::install(Host *host)
     std::optional<Journal> journal;
     if (m_sink) {
         journal.emplace(*m_sink, m_backupDir);
-        QJsonArray undo;
-        if (!QFileInfo::exists(rec)) undo.append(undo::removeDir(rec));   // applied last (undo runs in reverse)
+        Undo::List undo;
+        if (!QFileInfo::exists(rec)) undo.push_back(Undo::removeDir(rec.toStdString()));   // applied last (undo runs in reverse)
         for (const QString name : {QStringLiteral("program.udsc"), QStringLiteral("install-log.json"), QStringLiteral("activation.json"),
                                    QStringLiteral("state.json"), QStringLiteral("setup.upkg")}) {
             const QString path = rec + u'/' + name;
@@ -599,9 +599,9 @@ RunResult SetupSession::install(Host *host)
                 const QString backup = journal->newBackupPath(name);
                 QString e;
                 if (!fsu::copyFileDurable(path, backup, &e)) { r.warnings << e; continue; }
-                undo.append(undo::restoreFile(path, backup, fsu::toMode(QFileInfo(path).permissions())));
+                undo.push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(QFileInfo(path).permissions())));
             } else {
-                undo.append(undo::removeFile(path));
+                undo.push_back(Undo::removeFile(path.toStdString()));
             }
         }
         recordSeq = journal->begin(QStringLiteral("InstallRecord"), {rec}, undo);

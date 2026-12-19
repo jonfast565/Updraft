@@ -1,8 +1,8 @@
 #pragma once
 #include "updraft/core/JournalTypes.h"
 #include "updraft/uds_runtime/Export.h"
+#include "updraft/uds/Undo.h"
 
-#include <QJsonArray>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -50,7 +50,7 @@ public:
     Journal(JournalSink &sink, QString backupDir);
 
     // Persist an entry first, then let the caller execute the op. Returns the sequence number, or 0 on failure.
-    int begin(const QString &op, const QStringList &args, const QJsonArray &undo, bool irreversible = false);
+    int begin(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible = false);
     void markDone(int seq);
     int lastSeq() const { return m_seq; }
     int entryCount() const { return m_seq; }
