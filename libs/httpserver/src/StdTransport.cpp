@@ -91,6 +91,7 @@ private:
         const bool ok = m_tls->receive({data, size}, &plain, &why);
         queue(m_tls->takeOutgoing());   // handshake records, or the alert of a failed one
         flush();
+        if (m_fd < 0) return false;     // the send failed and closed the connection
         if (!ok || m_tls->peerClosed()) {
             close();
             return false;

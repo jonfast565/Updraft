@@ -229,6 +229,36 @@ private slots:
         QCOMPARE(statusOf(exchangeTls(server.port(), "GET / HTTP/1.1\r\n\r\n")), 200);
     }
 
+    // Clients that reset right after their request, mid-handshake-tickets or mid-answer, never take the server down.
+    void survivesTlsClientsThatReset()
+    {
+        QFETCH_GLOBAL(bool, qt);
+        QTemporaryDir dir;
+        const std::string cert = dir.filePath(QStringLiteral("cert.pem")).toStdString(), key = dir.filePath(QStringLiteral("key.pem")).toStdString();
+        std::string err;
+        QVERIFY(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, updraft::tls::OpenSsl::KeyType::Rsa));
+        HttpServer::Options o = options();
+        o.tlsCert = cert;
+        o.tlsKey = key;
+        HttpServer server(o, [](const ResponderPtr &s, const Request &) { s->send(200, std::string(64 * 1024, 'x')); });
+        QVERIFY(server.start(&err));
+        for (int i = 0; i < 30; ++i) {
+            QSslSocket c;
+            c.setPeerVerifyMode(QSslSocket::VerifyNone);
+            c.connectToHostEncrypted(QStringLiteral("127.0.0.1"), server.port());
+            QElapsedTimer t;
+            t.start();
+            while (!c.isEncrypted() && c.state() != QAbstractSocket::UnconnectedState && t.elapsed() < 5000)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            c.write("GET / HTTP/1.1\r\n\r\n");
+            c.flush();
+            if (i % 2) QTest::qWait(i % 7);
+            c.abort();
+        }
+        QTest::qWait(qt ? 50 : 200);
+        QCOMPARE(statusOf(exchangeTls(server.port(), "GET / HTTP/1.1\r\n\r\n")), 200);   // still serving
+    }
+
     void refusesUnusableTlsFiles()
     {
         QTemporaryDir dir;
