@@ -1144,14 +1144,14 @@ void AgentEngine::phaseInstall(Job &j)
     InstallWork w{j.id, q(j.pkgPath), q(j.artifact.sha256), q(j.from), q(pc->installDir), dbPath(), q(m_config.stateDir), mode, m_config, &j.cancel};
     j.thread = std::thread([this, w] {
         const uds::RunResult r = runInstall(w);
-        QMetaObject::invokeMethod(this, [this, id = w.id, r] { onInstallDone(id, r); }, Qt::QueuedConnection);
+        m_scheduler->post([this, id = w.id, r] { onInstallDone(id, r); });
     });
 }
 
 // From the worker thread: run `f` on the engine's thread if job `id` is still the current one.
 void AgentEngine::postToJob(int id, std::function<void(Job &)> f)
 {
-    QMetaObject::invokeMethod(this, [this, id, f = std::move(f)] { if (m_job && m_job->id == id) f(*m_job); }, Qt::QueuedConnection);
+    m_scheduler->post([this, id, f = std::move(f)] { if (m_job && m_job->id == id) f(*m_job); });
 }
 
 // Runs on the install worker. A database connection is not thread-safe: the worker opens its own.
@@ -1250,7 +1250,7 @@ void AgentEngine::phaseExternal(Job &j)
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
         host.line = [this, id](const std::string &line) {
-            QMetaObject::invokeMethod(this, [this, id, line] { if (m_job && m_job->id == id) emitEvent("jobLog", base::Json().set("job", id).set("line", line)); }, Qt::QueuedConnection);
+            m_scheduler->post([this, id, line] { if (m_job && m_job->id == id) emitEvent("jobLog", base::Json().set("job", id).set("line", line)); });
         };
         ExternalResult er;
         if (!old.isEmpty()) er = removeVendorInstall(old, os, host);
@@ -1262,11 +1262,11 @@ void AgentEngine::phaseExternal(Job &j)
         r.error = er.error;
         // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
         if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) base::Fs::remove(file);
-        QMetaObject::invokeMethod(this, [this, id, r, er] {
+        m_scheduler->post([this, id, r, er] {
             if (er.uninstalled) forgetVendorInstall(m_job ? q(m_job->spec.product) : QString());
             if (er.rebootRequired && m_job && m_job->id == id) log(QStringLiteral("warn"), m_job->spec.product, QStringLiteral("the installer asks for a restart (exit code %1)").arg(er.exitCode));
             onInstallDone(id, r);
-        }, Qt::QueuedConnection);
+        });
     });
 }
 
@@ -1522,7 +1522,7 @@ void AgentEngine::handleCommands(const QJsonArray &envelopes)
         log(QStringLiteral("info"), QString::fromStdString(v.command->product),
             QStringLiteral("command %1 (%2): %3").arg(id, QString::fromStdString(fleet::CommandCodec::actionName(v.command->action)), q(result.outcome)));
         queueCommandResult(id, q(result.outcome), q(result.code));
-        QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
+        m_scheduler->post([this] { flushReports(); });
     }
 }
 
@@ -1554,7 +1554,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
 void AgentEngine::queueRecord(const QJsonObject &r)
 {
     m_outbox->queue(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString());
-    QMetaObject::invokeMethod(this, &AgentEngine::flushReports, Qt::QueuedConnection);
+    m_scheduler->post([this] { flushReports(); });
 }
 
 void AgentEngine::flushReports() { m_outbox->flush(); }
