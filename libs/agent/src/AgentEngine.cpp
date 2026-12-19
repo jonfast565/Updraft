@@ -356,7 +356,7 @@ PackageCache AgentEngine::packageCache() const
 void AgentEngine::log(const QString &level, const QString &product, const QString &message)
 {
     qtState().addEvent(level, product, message);
-    emit event(QStringLiteral("log"), {{"level", level}, {"product", product}, {"message", message}});
+    emitEvent("log", {{"level", level}, {"product", product}, {"message", message}});
 }
 
 bool AgentEngine::start(QString *err)
@@ -391,7 +391,7 @@ bool AgentEngine::start(QString *err)
 
 void AgentEngine::requestRestart(const QString &product)
 {
-    emit event(QStringLiteral("restartPending"), {{"product", product}});
+    emitEvent("restartPending", {{"product", product}});
     if (m_restartHook) m_restartHook(product);
 }
 
@@ -404,13 +404,44 @@ void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
     log(QStringLiteral("info"), j.spec.product, QStringLiteral("handing %1 -> %2 to updraft-swap; restarting").arg(j.from, j.spec.version));
     const QString product = q(j.spec.product);
     m_job.reset();
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     requestRestart(product);
-    if (!busy()) emit idle();
+    if (!busy()) notifyIdle();
 }
 
 void AgentEngine::selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) { log(q(level), q(product), q(message)); }
-void AgentEngine::selfUpdateEvent(const std::string &name, const base::Json &params) { emit event(q(name), QtJson::toQt(params).toObject()); }
+void AgentEngine::selfUpdateEvent(const std::string &name, const base::Json &params) { emitEvent(name, params); }
+
+int AgentEngine::addEventListener(EventListener l)
+{
+    m_eventListeners.emplace(m_nextListener, std::move(l));
+    return m_nextListener++;
+}
+
+int AgentEngine::addIdleListener(std::function<void()> l)
+{
+    m_idleListeners.emplace(m_nextListener, std::move(l));
+    return m_nextListener++;
+}
+
+void AgentEngine::removeListener(int id)
+{
+    m_eventListeners.erase(id);
+    m_idleListeners.erase(id);
+}
+
+// A copy: a listener may add or remove listeners while it runs.
+void AgentEngine::emitEvent(const std::string &name, const base::Json &params)
+{
+    const auto listeners = m_eventListeners;
+    for (const auto &[id, l] : listeners) l(name, params);
+}
+
+void AgentEngine::notifyIdle()
+{
+    const auto listeners = m_idleListeners;
+    for (const auto &[id, l] : listeners) l();
+}
 
 void AgentEngine::selfUpdateBadVersion(const std::string &product, const std::string &version)
 {
@@ -420,7 +451,7 @@ void AgentEngine::selfUpdateBadVersion(const std::string &product, const std::st
 
 void AgentEngine::selfUpdateSettled()
 {
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     if (m_started) pump();
 }
 
@@ -472,7 +503,7 @@ void AgentEngine::recoverInterrupted()
 void AgentEngine::setPaused(bool p)
 {
     m_paused = p;
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
 }
 
 // ---------------------------------------------------------------- policy
@@ -482,7 +513,7 @@ void AgentEngine::checkNow()
     if (m_checking || !m_started || m_selfUpdate->holding()) return;
     m_checking = true;
     m_lastCheckError.clear();
-    emit event(QStringLiteral("checkStarted"), {});
+    emitEvent("checkStarted", base::Json::Object{});
     const QByteArray etag = qtState().currentPolicyJson().isEmpty() ? QByteArray() : qtState().setting(QStringLiteral("policy.etag")).toByteArray();
     m_source->fetchPolicyFile(m_config.policyPath, etag.toStdString(), [this](base::Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
 }
@@ -492,9 +523,9 @@ void AgentEngine::finishCheck()
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
     m_lastCheck = base::Time::now();
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     pump();
-    if (!busy()) emit idle();
+    if (!busy()) notifyIdle();
 }
 
 void AgentEngine::failCheck(const QString &level, const QString &message)
@@ -548,7 +579,7 @@ void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, c
     case StateDb::PolicyStore::Stored:
         qtState().setSetting(QStringLiteral("policy.etag"), etag);
         log(QStringLiteral("info"), QString(), QStringLiteral("policy serial %1 accepted").arg(policy.serial));
-        emit event(QStringLiteral("policyUpdated"), {{"serial", double(policy.serial)}});
+        emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
         applyPolicy(policy);
         finishCheck();
         return;
@@ -625,9 +656,9 @@ void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, co
         QJsonObject ev = QtJson::toQt(p.json()).toObject();
         ev["product"] = product;
         ev["notify"] = installModeFor(product) == u"ask";
-        emit event(QStringLiteral("approvalNeeded"), ev);
+        emitEvent("approvalNeeded", ev);
     }
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
 }
 
 void AgentEngine::armDueTimer()
@@ -778,7 +809,7 @@ void AgentEngine::releaseUnwanted(const QString &product, const std::set<std::st
     if (r.state == u"awaiting-approval" || r.state == u"ready") r.state = QStringLiteral("idle");
     qtState().upsertProduct(r);
     pruneCache(product);
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
 }
 
 // ---------------------------------------------------------------- queue
@@ -890,7 +921,7 @@ void AgentEngine::pump()
     r.name = q(m_job->spec.product);
     r.state = QStringLiteral("updating");
     qtState().upsertProduct(r);
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     phaseResolve(*m_job);
 }
 
@@ -914,7 +945,7 @@ void AgentEngine::progress(Job &j, const std::string &phase, double f, const std
     extra.set("phaseProgress", std::clamp(f, 0.0, 1.0)).set("elapsed", j.clock.elapsedMs() / 1000.0).set("remaining", j.clock.remainingSeconds())
         .set("job", j.id).set("product", j.spec.product).set("kind", j.spec.kind).set("version", j.spec.version)
         .set("phase", phase).set("progress", shown).set("detail", detail);
-    emit event(QStringLiteral("jobProgress"), QtJson::toQt(extra).toObject());
+    emitEvent("jobProgress", extra);
 }
 
 void AgentEngine::phaseResolve(Job &j)
@@ -1155,7 +1186,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
         });
     };
     host.onDetail = [this, id = w.id](const QString &l) {
-        postToJob(id, [this, id, l](Job &) { emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); });
+        postToJob(id, [this, id, l](Job &) { emitEvent("jobLog", {{"job", id}, {"line", l}}); });
     };
     return session.install(&host);
 }
@@ -1212,7 +1243,7 @@ void AgentEngine::phaseExternal(Job &j)
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
         host.line = [this, id](const std::string &line) {
-            QMetaObject::invokeMethod(this, [this, id, l = q(line)] { if (m_job && m_job->id == id) emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, [this, id, l = q(line)] { if (m_job && m_job->id == id) emitEvent("jobLog", {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
         };
         ExternalResult er;
         if (!old.isEmpty()) er = removeVendorInstall(old, os, host);
@@ -1358,18 +1389,18 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     log(ok ? QStringLiteral("info") : QStringLiteral("error"), j.spec.product,
         ok ? QStringLiteral("%1 to %2 succeeded in %3").arg(j.spec.kind, j.spec.version, formatDuration(seconds))
            : QStringLiteral("%1 to %2 %3 after %4: %5").arg(j.spec.kind, j.spec.version, state, formatDuration(seconds), error));
-    emit event(QStringLiteral("jobFinished"), {{"job", j.id}, {"product", q(j.spec.product)}, {"kind", q(j.spec.kind)}, {"version", q(j.spec.version)}, {"ok", ok}, {"state", state}, {"error", error}, {"seconds", seconds}});
+    emitEvent("jobFinished", {{"job", j.id}, {"product", q(j.spec.product)}, {"kind", q(j.spec.kind)}, {"version", q(j.spec.version)}, {"ok", ok}, {"state", state}, {"error", error}, {"seconds", seconds}});
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
     m_job.reset();
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
     // or the health check's decision, and failures never loop.
     if (again && m_queue.empty()) reevaluate();
     maybeQueueState();
     pump();
-    if (!busy()) emit idle();
+    if (!busy()) notifyIdle();
 }
 
 void AgentEngine::failJob(const std::string &phase, const std::string &error)
@@ -1557,18 +1588,18 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
     if (approval) {
         queueReport(j, QStringLiteral("awaiting-approval"), {});
         ev["notify"] = p.text("mode") == "ask";
-        emit event(QStringLiteral("approvalNeeded"), ev);
+        emitEvent("approvalNeeded", ev);
     } else if (!ahead) {
-        emit event(QStringLiteral("updateReady"), ev);
+        emitEvent("updateReady", ev);
     }
-    emit event(QStringLiteral("jobFinished"), {{"job", j.id}, {"product", q(j.spec.product)}, {"kind", q(j.spec.kind)}, {"version", q(j.spec.version)}, {"ok", true},
+    emitEvent("jobFinished", {{"job", j.id}, {"product", q(j.spec.product)}, {"kind", q(j.spec.kind)}, {"version", q(j.spec.version)}, {"ok", true},
                                                {"state", state}, {"error", QString()}, {"seconds", j.clock.elapsedMs() / 1000.0}});
     m_job.reset();
     armDueTimer();
     maybeQueueState();
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     pump();
-    if (!busy()) emit idle();
+    if (!busy()) notifyIdle();
 }
 
 // The record kept for a held release (the "pending.<product>" setting): what it is, since when and why it waits.
@@ -1686,7 +1717,7 @@ bool AgentEngine::approveForWindow(const QString &product, const QString &v, Pen
     setPending(product, p);
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing in the next maintenance window").arg(v));
     reevaluate();
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     return true;
 }
 
@@ -1700,7 +1731,7 @@ bool AgentEngine::approveAt(const QString &product, const QString &v, PendingRel
     log(QStringLiteral("info"), product, QStringLiteral("%1 approved: installing at %2%3").arg(v, q(StoredValues::localMinuteText(at)),
         floor > at ? QStringLiteral(" (not before %1, the publisher's date)").arg(q(StoredValues::localMinuteText(floor))) : QString()));
     reevaluate();
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     return true;
 }
 
@@ -1720,7 +1751,7 @@ bool AgentEngine::skip(const QString &product, const QString &version, QString *
     }
     log(QStringLiteral("info"), product, QStringLiteral("version %1 skipped; a newer version will be offered again").arg(v));
     pruneCache(product);
-    emit event(QStringLiteral("stateChanged"), QtJson::toQt(status()).toObject());
+    emitEvent("stateChanged", status());
     return true;
 }
 

@@ -74,8 +74,8 @@ int runService(const QString &configPath)
     if (!svc.start(&why)) { err() << "error: " << why << "\n"; return 1; }
     err() << "updraftd: listening on " << QString::fromStdString(cfg->ipcName) << ", " << cfg->products.size() << " product(s)\n";
     // Self-update: leave with a failure code so launchd (KeepAlive) / systemd (Restart=on-failure) / the SCM start the new binary.
-    QObject::connect(&svc.engine(), &AgentEngine::event, qApp, [](const QString &name, const QJsonObject &) {
-        if (name == u"restartPending") QTimer::singleShot(1000, [] { QCoreApplication::exit(75); });
+    svc.engine().addEventListener([](const std::string &name, const updraft::base::Json &) {
+        if (name == "restartPending") QTimer::singleShot(1000, [] { QCoreApplication::exit(75); });
     });
     return QCoreApplication::exec();
 }

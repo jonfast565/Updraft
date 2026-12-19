@@ -370,7 +370,7 @@ private slots:
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
         { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
-        QSignalSpy ev(&e, &AgentEngine::event);
+        EventSpy ev(e);
         QVERIFY(runUntilIdle(e));
         QVERIFY(!QFile::exists(f.root + "/ran"));
         QVERIFY(f.installed(e.db()).isEmpty());

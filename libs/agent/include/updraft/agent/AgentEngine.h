@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QNetworkAccessManager>
 #include <QJsonObject>
+#include "updraft/core/QtJson.h"
 #include <QObject>
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
@@ -90,9 +91,11 @@ public:
     const AgentConfig &config() const { return m_config; }
     StateDb &db() { return m_db; }
 
-signals:
-    void event(const QString &name, const QJsonObject &params);   // jobProgress, jobFinished, policyUpdated, log, ...
-    void idle();                                                    // queue drained and no check in flight
+    // Listeners, called on the engine's thread in the order they were added. An id removes one again.
+    using EventListener = std::function<void(const std::string &name, const base::Json &params)>;   // jobProgress, jobFinished, log, ...
+    int addEventListener(EventListener l);
+    int addIdleListener(std::function<void()> l);   // queue drained and no check in flight
+    void removeListener(int id);
 
 private:
     struct Job;
@@ -162,6 +165,9 @@ private:
     void phaseExternal(Job &j);
     QJsonObject vendorRecord(const QString &product) const;
     base::Json productJson(const ProductConfig &pc) const;
+    void emitEvent(const std::string &name, const base::Json &params);
+    void emitEvent(const std::string &name, const QJsonObject &params) { emitEvent(name, QtJson::fromQt(params)); }
+    void notifyIdle();
     QString vendorRollbackRefusal(const QString &product) const;
     static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
@@ -239,6 +245,9 @@ private:
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
     std::function<void(const QString &)> m_restartHook;
+    std::map<int, EventListener> m_eventListeners;
+    std::map<int, std::function<void()>> m_idleListeners;
+    int m_nextListener = 1;
     bool m_checking = false;
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;

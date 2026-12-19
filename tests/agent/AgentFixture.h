@@ -2,6 +2,7 @@
 // (shared fixture) M4 exit criteria: publish v1 -> v2 on a fake GitHub, the agent upgrades; recall in the policy -> it downgrades to
 // v1 from its package cache; plus the failure modes that matter (bad signatures, replayed policy, corrupt
 // packages, failing health checks, crashes mid-install) and the IPC surface.
+#include "updraft/core/QtJson.h"
 #include "../support/FakeGitHub.h"
 #include "updraft/core/QtText.h"
 #include "../support/StaticHost.h"
@@ -21,6 +22,8 @@
 #include <QJsonDocument>
 #include <QRandomGenerator>
 #include <QSignalSpy>
+#include <QTimer>
+#include <QEventLoop>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -196,11 +199,40 @@ SectionEnd
     QString instDir() const { return root + "/home/acme"; }
 };
 
+// The engine's events as a QSignalSpy kept them: each entry is {name, params}.
+class EventSpy : public QList<QVariantList> {
+public:
+    explicit EventSpy(AgentEngine &e) : m_e(e)
+    {
+        m_id = e.addEventListener([this](const std::string &name, const updraft::base::Json &p) {
+            append({QString::fromStdString(name), updraft::QtJson::toQt(p).toObject()});
+        });
+    }
+    ~EventSpy() { m_e.removeListener(m_id); }
+    EventSpy(const EventSpy &) = delete;
+    EventSpy &operator=(const EventSpy &) = delete;
+    bool contains(const QString &name) const
+    {
+        return std::any_of(begin(), end(), [&](const QVariantList &a) { return a.at(0).toString() == name; });
+    }
+
+private:
+    AgentEngine &m_e;
+    int m_id = 0;
+};
+
 bool runUntilIdle(AgentEngine &e, int timeoutMs = 30000)
 {
-    QSignalSpy idle(&e, &AgentEngine::idle);
+    bool idle = false;
+    QEventLoop loop;   // runs events without pausing between them, as QSignalSpy::wait did
+    const int id = e.addIdleListener([&] { idle = true; loop.quit(); });
     e.checkNow();
-    return idle.wait(timeoutMs) || !e.busy();
+    if (!idle) {
+        QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    e.removeListener(id);
+    return idle || !e.busy();
 }
 
 } // namespace agenttest

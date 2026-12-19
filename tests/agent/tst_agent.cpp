@@ -126,7 +126,7 @@ private slots:
         AgentEngine e(f.config());
         QString err;
         QVERIFY2(e.start(&err), qPrintable(err));
-        QSignalSpy finished(&e, &AgentEngine::event);
+        EventSpy finished(e);
 
         // --- push v1, then v2 ---
         f.setPolicy(1, "1.0.0");
@@ -399,7 +399,7 @@ private slots:
         // the service manager starts the new binary: it holds, confirms after selfConfirmMs, the helper commits
         QString err;
         AgentEngine b(w.cfg);
-        QSignalSpy confirmed(&b, &AgentEngine::event);
+        EventSpy confirmed(b);
         QVERIFY(b.start(&err));
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(w.swapDir), 30000);
         QCOMPARE(w.f.installed(b.db()), QStringLiteral("2.0.0"));
@@ -541,7 +541,7 @@ private slots:
         QVERIFY(a.start(&err));
         QVERIFY(runUntilIdle(a));
         QCOMPARE(f.installed(a.db()), QStringLiteral("2.0.0"));
-        QSignalSpy done(&a, &AgentEngine::event);
+        EventSpy done(a);
         QVERIFY(a.rollback("acme-app", "1.0.0", &err));                 // accepted, then refused by 1.0.0's manifest
         QTRY_VERIFY_WITH_TIMEOUT(!a.busy(), 30000);
         QCOMPARE(f.installed(a.db()), QStringLiteral("2.0.0"));
@@ -826,7 +826,7 @@ private slots:
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
         e.setClock([&] { return updraft::QtTime::toStd(now); });
-        QSignalSpy events(&e, &AgentEngine::event);
+        EventSpy events(e);
 
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(e));
@@ -910,7 +910,7 @@ private slots:
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
         e.setClock([&] { return updraft::QtTime::toStd(now); });
-        QSignalSpy events(&e, &AgentEngine::event);
+        EventSpy events(e);
         QVERIFY(runUntilIdle(e));   // noon, outside the window: downloads and waits anyway (only installing waits for it)
         bool told = true;
         for (const auto &a : events) if (a.at(0).toString() == "approvalNeeded") told = a.at(1).toJsonObject().value("notify").toBool();
@@ -946,7 +946,7 @@ private slots:
         QVERIFY(e.start(&err));
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
         e.setClock([&] { return updraft::QtTime::toStd(now); });
-        QSignalSpy events(&e, &AgentEngine::event);
+        EventSpy events(e);
         QVERIFY(runUntilIdle(e));
         QVERIFY2(QFileInfo::exists(cachePkg(f, "1.0.0")), "downloaded at noon, outside the window");
         QVERIFY(f.installed(e.db()).isEmpty());

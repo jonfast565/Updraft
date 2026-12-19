@@ -199,7 +199,7 @@ private slots:
         QVERIFY(writeFile(dir + v1.asset, pkgBytes));
         AgentEngine e(staticConfig(f, host.baseUrl()));
         QVERIFY(e.start(&err));
-        QSignalSpy events(&e, &AgentEngine::event);
+        EventSpy events(e);
         QVERIFY(runUntilIdle(e));
         QVERIFY(f.installed(e.db()).isEmpty());
         QString error;

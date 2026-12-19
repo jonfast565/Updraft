@@ -11,7 +11,9 @@ AgentService::AgentService(AgentConfig config, QNetworkAccessManager *nam, QObje
     : QObject(parent), m_engine(std::move(config), nam),
       m_server([this](const QString &m, const QJsonObject &p) { return handle(m, p); })
 {
-    connect(&m_engine, &AgentEngine::event, &m_server, &ipc_qt::IpcServer::broadcast);
+    m_engine.addEventListener([this](const std::string &name, const base::Json &params) {
+        m_server.broadcast(QString::fromStdString(name), QtJson::toQt(params).toObject());
+    });
     m_server.setAuthorizer(&AgentService::authorize);
 }
 
