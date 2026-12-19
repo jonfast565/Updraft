@@ -26,18 +26,23 @@ QString AgentService::authorize(const QString &method, const ipc_qt::Peer &peer)
                       : QStringLiteral("'%1' refused: the caller could not be identified").arg(method);
 }
 
-bool AgentService::start(QString *err)
+bool AgentService::start(std::string *err)
 {
     if (!m_engine.start(err)) return false;
     // System daemons: the socket is group-accessible, for the daemon's own primary group (root's: no "updraft" group is
     // created). User daemons: owner only. Either way, changes need a privileged peer (authorize()).
-    return m_server.listen(QString::fromStdString(m_engine.config().ipcName), m_engine.config().scope == Scope::System, err);
+    QString why;
+    if (m_server.listen(QString::fromStdString(m_engine.config().ipcName), m_engine.config().scope == Scope::System, &why)) return true;
+    if (err) *err = why.toStdString();
+    return false;
 }
 
 Reply AgentService::handle(const QString &method, const QJsonObject &p)
 {
-    QString err;
     const auto qt = [](const base::Json &j) { return QtJson::toQt(j); };
+    const auto arg = [&p](const char *key) { return p.value(QLatin1StringView(key)).toString().toStdString(); };
+    std::string serr;
+    const auto done = [&serr](bool ok) { return ok ? Reply::ok() : Reply::fail(QString::fromStdString(serr)); };
     if (method == u"status") return Reply::ok(qt(m_engine.status()).toObject());
     if (method == u"listProducts") return Reply::ok({{"products", qt(m_engine.products())}});
     if (method == u"history") return Reply::ok({{"events", qt(m_engine.history(std::clamp(p.value("limit").toInt(100), 1, 1000)))}});
@@ -45,26 +50,11 @@ Reply AgentService::handle(const QString &method, const QJsonObject &p)
     if (method == u"checkNow") { m_engine.checkNow(); return Reply::ok(); }
     if (method == u"pause") { m_engine.setPaused(true); return Reply::ok(); }
     if (method == u"resume") { m_engine.setPaused(false); m_engine.checkNow(); return Reply::ok(); }
-    if (method == u"install") {
-        if (!m_engine.install(p.value("product").toString(), p.value("version").toString(), &err)) return Reply::fail(err);
-        return Reply::ok();
-    }
-    if (method == u"rollback") {
-        if (!m_engine.rollback(p.value("product").toString(), p.value("version").toString(), &err)) return Reply::fail(err);
-        return Reply::ok();
-    }
-    if (method == u"approve") {
-        if (!m_engine.approve(p.value("product").toString(), p.value("version").toString(), p.value("when").toString(QStringLiteral("now")), &err)) return Reply::fail(err);
-        return Reply::ok();
-    }
-    if (method == u"launchInstaller") {
-        if (!m_engine.launchInstaller(p.value("product").toString(), p.value("version").toString(), &err)) return Reply::fail(err);
-        return Reply::ok();
-    }
-    if (method == u"skip") {
-        if (!m_engine.skip(p.value("product").toString(), p.value("version").toString(), &err)) return Reply::fail(err);
-        return Reply::ok();
-    }
+    if (method == u"install") return done(m_engine.install(arg("product"), arg("version"), &serr));
+    if (method == u"rollback") return done(m_engine.rollback(arg("product"), arg("version"), &serr));
+    if (method == u"approve") return done(m_engine.approve(arg("product"), arg("version"), p.value("when").toString(QStringLiteral("now")).toStdString(), &serr));
+    if (method == u"launchInstaller") return done(m_engine.launchInstaller(arg("product"), arg("version"), &serr));
+    if (method == u"skip") return done(m_engine.skip(arg("product"), arg("version"), &serr));
     if (method == u"cancel") return m_engine.cancel(p.value("job").toInt(-1)) ? Reply::ok() : Reply::fail(QStringLiteral("no such running job"));
     if (method == u"setChannel") {
         const QString product = p.value("product").toString(), channel = p.value("channel").toString();

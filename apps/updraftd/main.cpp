@@ -69,9 +69,9 @@ int runService(const QString &configPath)
     std::string perr;
     auto cfg = AgentConfig::fromJson(f.readAll().toStdString(), &perr);
     if (!cfg) { err() << "error: " << configPath << ": " << QString::fromStdString(perr) << "\n"; return 1; }
-    QString why;
+    std::string why;
     AgentService svc(*cfg);
-    if (!svc.start(&why)) { err() << "error: " << why << "\n"; return 1; }
+    if (!svc.start(&why)) { err() << "error: " << QString::fromStdString(why) << "\n"; return 1; }
     err() << "updraftd: listening on " << QString::fromStdString(cfg->ipcName) << ", " << cfg->products.size() << " product(s)\n";
     // Self-update: leave with a failure code so launchd (KeepAlive) / systemd (Restart=on-failure) / the SCM start the new binary.
     svc.engine().addEventListener([](const std::string &name, const updraft::base::Json &) {

@@ -246,7 +246,7 @@ private slots:
         AgentConfig c = f.config();
         {   // default: off
             AgentEngine e(c);
-            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
             QVERIFY(runUntilIdle(e));
             QVERIFY(f.installed(e.db()).isEmpty());
             QVERIFY(!QFile::exists(f.root + "/ran"));
@@ -254,13 +254,13 @@ private slots:
         {   // enabled but the product is not named
             c.externalInstallers.enabled = true;
             AgentEngine e(c);
-            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
             QVERIFY(runUntilIdle(e));
             QVERIFY(!QFile::exists(f.root + "/ran"));
         }
         c.externalInstallers.products = {"acme-app"};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         QVERIFY(runUntilIdle(e));
         QTRY_VERIFY(QFile::exists(f.root + "/ran"));
         QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
@@ -288,13 +288,13 @@ private slots:
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         {   // the host is not allowed
             AgentEngine e(c);
-            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
             QVERIFY(runUntilIdle(e));
             QVERIFY(vendor.requests.isEmpty());
         }
         c.externalInstallers.hosts = {"127.0.0.1"};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         QVERIFY(runUntilIdle(e));
         QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
         QVERIFY(!vendor.requests.isEmpty());
@@ -324,26 +324,26 @@ private slots:
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         {
             AgentEngine e(c);
-            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
             QVERIFY(runUntilIdle(e));
             QVERIFY(!QFile::exists(f.root + "/ran"));
         }
         {   // a signed command that accepts the licence is enough, and only for that licence
             AgentEngine e(c);
-            { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
             e.acceptLicense("acme-app", "GPL-2.0");
             QVERIFY(runUntilIdle(e));
             QVERIFY(!QFile::exists(f.root + "/ran"));
             e.acceptLicense("acme-app", "LGPL-3.0");
-            QString ierr;
-            QVERIFY2(e.install("acme-app", "1.0.0", &ierr), qPrintable(ierr));   // what a signed install command does
+            std::string ierr;
+            QVERIFY2(e.install("acme-app", "1.0.0", &ierr), ierr.c_str());   // what a signed install command does
             QTRY_VERIFY(QFile::exists(f.root + "/ran"));
             QFile::remove(f.root + "/ran");
         }
         c.externalInstallers.licenses = {"LGPL-3.0"};
         c.stateDir = (f.root + "/state2").toStdString();   // a machine that has not installed it yet
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         QVERIFY(runUntilIdle(e));
         QTRY_VERIFY(QFile::exists(f.root + "/ran"));
     }
@@ -369,7 +369,7 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         EventSpy ev(e);
         QVERIFY(runUntilIdle(e));
         QVERIFY(!QFile::exists(f.root + "/ran"));
@@ -378,9 +378,9 @@ private slots:
         int ready = 0;
         for (const auto &a : ev) ready += a.at(0).toString() == "updateReady";
         QCOMPARE(ready, 1);
-        QString err;
+        std::string err;
         QVERIFY(!e.launchInstaller("acme-app", "9.9.9", &err));
-        QVERIFY2(e.launchInstaller("acme-app", "1.0.0", &err), qPrintable(err));
+        QVERIFY2(e.launchInstaller("acme-app", "1.0.0", &err), err.c_str());
         QTRY_VERIFY(QFile::exists(f.root + "/ran"));
         QVERIFY2(f.installed(e.db()).isEmpty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
     }
@@ -395,8 +395,8 @@ private slots:
         AgentConfig c = f.config();
         c.scope = Scope::System;
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
-        QString err;
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+        std::string err;
         QVERIFY(!e.launchInstaller("acme-app", {}, &err));
     }
 
@@ -424,14 +424,14 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("2.0.0"));
-        QString err;
-        QVERIFY2(e.rollback("acme-app", {}, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(e.rollback("acme-app", {}, &err), err.c_str());
         QTRY_COMPARE_WITH_TIMEOUT(f.installed(e.db()), QString("1.0.0"), 20000);
         QCOMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
     }
@@ -453,14 +453,14 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(e));
-        QString err;
+        std::string err;
         QVERIFY(!e.rollback("acme-app", {}, &err));
-        QVERIFY2(err.contains("no way to uninstall"), qPrintable(err));
+        QVERIFY2(updraft::base::Text::contains(err, "no way to uninstall"), err.c_str());
         QCOMPARE(f.installed(e.db()), QString("2.0.0"));
     }
 
@@ -488,13 +488,13 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(e));
-        QString err;
-        QVERIFY2(e.rollback("acme-app", {}, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(e.rollback("acme-app", {}, &err), err.c_str());
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("2.0.0"));
         QCOMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
@@ -516,7 +516,7 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         AgentEngine e(c);
-        { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
+        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
         QVERIFY(runUntilIdle(e));
         QVERIFY(f.installed(e.db()).isEmpty());
     }

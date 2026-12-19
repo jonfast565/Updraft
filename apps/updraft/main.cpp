@@ -44,7 +44,10 @@ int main(int argc, char **argv)
         if (!cfg) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
         cfg->scope = Scope::User;   // an in-process agent never runs machine-wide
         embedded = std::make_unique<agent::AgentService>(*cfg);
-        if (!embedded->start(&why)) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
+        if (std::string startErr; !embedded->start(&startErr)) {
+            QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(QString::fromStdString(startErr)));
+            return 1;
+        }
         candidates = {QString::fromStdString(cfg->ipcName)};
     }
 

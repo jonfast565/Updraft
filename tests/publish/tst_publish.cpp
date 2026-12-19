@@ -390,7 +390,7 @@ private slots:
         cfg.publicKey = pub.toUtf8();
         cfg.github.token = "s3cret";
         AgentEngine e(cfg);
-        QString err;
+        std::string err;
         QVERIFY(e.start(&err));
 
         auto step = promote({"promote", "acme-app", "1.0.0"});
@@ -469,7 +469,7 @@ private slots:
         cfg.publicKey = pub.toUtf8();
         cfg.github.token = "t0k";
         AgentEngine e(cfg);
-        QString err;
+        std::string err;
         QVERIFY(e.start(&err));
         auto promote = [&](const QStringList &a) { return runCtl(QStringList{"policy"} + a + QStringList{"--repo", "acme/policy", "--key", keyPrefix + ".key", "--push"} + common, env); };
         QVERIFY(promote({"promote", "acme-app", "1.0.0"}).code == 0);

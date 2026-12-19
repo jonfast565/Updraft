@@ -12,7 +12,7 @@ class UPDRAFT_AGENT_EXPORT AgentService : public QObject {
     Q_OBJECT
 public:
     explicit AgentService(AgentConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
-    bool start(QString *err);
+    bool start(std::string *err);
     AgentEngine &engine() { return m_engine; }
     ipc_qt::IpcServer &server() { return m_server; }
 

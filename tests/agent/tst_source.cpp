@@ -133,7 +133,7 @@ private slots:
         f.staticRoot = f.root + "/www";
         StaticHost host(f.staticRoot);
         QVERIFY(host.start());
-        QString why, err;
+        QString why; std::string err;
         QByteArray big(200'000, Qt::Uninitialized);
         QRandomGenerator rng(7);
         for (char &c : big) c = char(rng.bounded(256u));
@@ -146,7 +146,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
 
         AgentEngine e(staticConfig(f, host.baseUrl()));
-        QVERIFY2(e.start(&err), qPrintable(err));
+        QVERIFY2(e.start(&err), err.c_str());
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         QCOMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
@@ -188,7 +188,7 @@ private slots:
         f.staticRoot = f.root + "/www";
         StaticHost host(f.staticRoot);
         QVERIFY(host.start());
-        QString why, err;
+        QString why; std::string err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
@@ -235,7 +235,7 @@ private slots:
         cdnBase.setHost("localhost");   // another origin (same machine)
         host.redirectSuffix = ".upkg";
         host.redirectTo = cdnBase;
-        QString why, err;
+        QString why; std::string err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
@@ -256,7 +256,7 @@ private slots:
     {
         Fixture f;
         QVERIFY(f.init());
-        QString why, err;
+        QString why; std::string err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "published"}}, &why);
         QVERIFY2(!v1.pkg.isEmpty(), qPrintable(why));
         QVERIFY(writeFile(f.root + "/pub.key", crypto::toBase64(f.keys.secretKey).toUtf8()));
@@ -284,7 +284,7 @@ private slots:
         Fixture f;
         QVERIFY(f.init());
         f.staticRoot = f.root + "/mirror";
-        QString why, err;
+        QString why; std::string err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
         f.publish("1.0.0", v1);

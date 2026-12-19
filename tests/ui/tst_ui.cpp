@@ -81,8 +81,8 @@ private slots:
 
         // 2. the agent comes up: the client reconnects on its own
         agentclientTestService = std::make_unique<AgentService>(cfg);
-        QString err;
-        QVERIFY2(agentclientTestService->start(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(agentclientTestService->start(&err), err.c_str());
         QTRY_VERIFY_WITH_TIMEOUT(agent.connected(), 5000);
         QTRY_COMPARE_WITH_TIMEOUT(win.productsTable()->rowCount(), 1, 5000);
         QCOMPARE(win.productsTable()->item(0, 0)->text(), QStringLiteral("acme-app"));
@@ -198,7 +198,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();              // the agent only checks when asked: just the install below
         agentclientTestService = std::make_unique<AgentService>(cfg);
-        QVERIFY2(agentclientTestService->start(&why), qPrintable(why));
+        { std::string e; QVERIFY2(agentclientTestService->start(&e), e.c_str()); }
 
         // the agent's fake GitHub lives in this process: run updraftctl without blocking the event loop
         const auto ctl = [&](const QStringList &args, QString *outText, QString *errText) {
@@ -248,9 +248,9 @@ private slots:
         cfg.installMode = "ask";
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonObject{{"start", "02:00"}, {"end", "05:00"}}), nullptr);
         agentclientTestService = std::make_unique<AgentService>(cfg);
-        QVERIFY2(agentclientTestService->start(&why), qPrintable(why));
+        { std::string e; QVERIFY2(agentclientTestService->start(&e), e.c_str()); }
         agentclientTestService->engine().setClock([] { return updraft::QtTime::toStd(QDateTime(QDate(2026, 12, 16), QTime(12, 0))); });   // outside the window
-        QString err;
+        std::string err;
         QVERIFY(agentclientTestService->engine().install("acme-app", "1.0.0", &err));   // the first version, by hand
         QTRY_VERIFY_WITH_TIMEOUT(!agentclientTestService->engine().busy(), 30000);
 

@@ -52,22 +52,21 @@ public:
     ~AgentEngine() override;
 
     // Opens the state db, repairs jobs interrupted by a crash (journal replay), arms the poll timer.
-    bool start(QString *err);
+    bool start(std::string *err);
 
     void checkNow();                                                       // fetch policy now, enqueue what it requires
-    bool install(const QString &product, const QString &version, QString *err);   // explicit target (install/update/downgrade)
-    bool rollback(const QString &product, const QString &version, QString *err);  // empty version = the previous one
+    bool install(const std::string &product, const std::string &version, std::string *err);   // explicit target (install/update/downgrade)
+    bool rollback(const std::string &product, const std::string &version, std::string *err);  // empty version = the previous one
     bool cancel(int jobId);
     // Ask-before-install (install_mode ask / download-only): a release that is downloaded and verified waits for
     // approve() ("now": install at once; "window": at the next maintenance window) or skip() (never this version).
-    bool approve(const QString &product, const QString &version, const QString &when, QString *err);
+    bool approve(const std::string &product, const std::string &version, const std::string &when, std::string *err);
     // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
     // A signed command accepted this licence for `product` (until the agent restarts); it adds to external_installers.licenses.
-    void acceptLicense(const QString &product, const QString &licence);
-    bool launchInstaller(const QString &product, const QString &version, QString *err);
-    bool skip(const QString &product, const QString &version, QString *err);
-    QString installModeFor(const QString &product) const;
-    QString installModeFor(const std::string &product) const { return installModeFor(QString::fromStdString(product)); }
+    void acceptLicense(const std::string &product, const std::string &licence);
+    bool launchInstaller(const std::string &product, const std::string &version, std::string *err);
+    bool skip(const std::string &product, const std::string &version, std::string *err);
+    std::string installModeFor(const std::string &product) const;
     // Looks at the stored policy again without a network check: used when a scheduled time or window arrives, and after
     // the user approves a release (also public so tests can drive time with setClock()).
     void reevaluate();
@@ -77,10 +76,10 @@ public:
     void setClock(std::function<base::TimePoint()> now) { m_now = std::move(now); }
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
-    void setRestartHook(std::function<void(const QString &product)> hook) { m_restartHook = std::move(hook); }
+    void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
-    QString deferralReason() const;
+    std::string deferralReason() const;
     bool busy() const { return m_job != nullptr || !m_queue.empty() || m_checking; }
 
     base::Json status() const;
@@ -130,8 +129,8 @@ private:
     bool releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec);
     void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, std::set<std::string> &wanted);
     void releaseUnwanted(const QString &product, const std::set<std::string> &wanted);
-    bool enqueue(const Spec &spec, QString *err);
-    QString refusedByPolicy(const QString &product, const Version &v) const;
+    bool enqueue(const Spec &spec, std::string *err);
+    std::string refusedByPolicy(const std::string &product, const Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
     std::string undoRefusal(const std::string &product, const std::string &from, const Version &to) const;
     void pump();
@@ -148,9 +147,9 @@ private:
     void phaseInstall(Job &j);
     PendingRelease holdRecord(const Job &j, const QString &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
     static QString holdMessage(const QString &version, const QString &reason, const std::optional<base::TimePoint> &until);
-    bool approveNow(const QString &product, const QString &v, PendingRelease p, QString *err);
-    bool approveForWindow(const QString &product, const QString &v, PendingRelease p, QString *err);
-    bool approveAt(const QString &product, const QString &v, PendingRelease p, base::TimePoint at, QString *err);
+    bool approveNow(const std::string &product, const std::string &v, PendingRelease p, std::string *err);
+    bool approveForWindow(const std::string &product, const std::string &v, PendingRelease p, std::string *err);
+    bool approveAt(const std::string &product, const std::string &v, PendingRelease p, base::TimePoint at, std::string *err);
     // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
     struct InstallWork {
         int id;
@@ -169,7 +168,7 @@ private:
     void notifyIdle();
     ProductRecord productRecord(const std::string &name) const;
     static base::Json jobFinishedEvent(const Job &j, bool ok, const std::string &state, const std::string &error, double seconds);
-    QString vendorRollbackRefusal(const QString &product) const;
+    std::string vendorRollbackRefusal(const std::string &product) const;
     static ExternalResult removeVendorInstall(const base::Json &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
     std::map<std::string, std::set<std::string>> m_acceptedLicenses;   // product -> licences signed commands accepted
@@ -244,7 +243,7 @@ private:
     QString m_lastDeferral;
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
-    std::function<void(const QString &)> m_restartHook;
+    std::function<void(const std::string &)> m_restartHook;
     std::map<int, EventListener> m_eventListeners;
     std::map<int, std::function<void()>> m_idleListeners;
     int m_nextListener = 1;

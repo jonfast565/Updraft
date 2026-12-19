@@ -31,6 +31,7 @@
 using namespace updraft;
 using namespace updraft::agent;
 using namespace agenttest;
+static std::string engineErr;   // what the engine said last (its calls take std strings)
 
 namespace {
 
@@ -525,7 +526,7 @@ private slots:
         cfg.report.state = false;   // these tests are about job reports
         {
             AgentEngine a(cfg);
-            QVERIFY(a.start(&err));
+            QVERIFY2(a.start(&engineErr), engineErr.c_str());
             f.setPolicy(1, "1.0.0");
             QVERIFY(runUntilIdle(a));
             QTRY_COMPARE_WITH_TIMEOUT(FleetServerTest::count(s), 1, 10000);
@@ -533,7 +534,7 @@ private slots:
         }
         cfg.products[0].healthCheck = {CMAKE_COMMAND_PATH, "-E", "false"};
         AgentEngine b(cfg);
-        QVERIFY(b.start(&err));
+        QVERIFY2(b.start(&engineErr), engineErr.c_str());
         f.setPolicy(2, "2.0.0");
         QVERIFY(runUntilIdle(b));
         QTRY_VERIFY_WITH_TIMEOUT(!b.busy(), 30000);
@@ -570,7 +571,7 @@ private slots:
         cfg.report.token = "agents";
         cfg.hostGroups = {"lab"};
         AgentEngine e(cfg);
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
         e.setClock([&] { return updraft::QtTime::toStd(now); });
         QVERIFY(runUntilIdle(e));
@@ -652,9 +653,9 @@ private slots:
         cfg.report.token = "agents";
         cfg.report.state = false;   // these tests are about job reports
         AgentEngine e(cfg);
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QVERIFY(runUntilIdle(e));   // install
-        QVERIFY(e.install("acme-app", "1.0.0", &err));   // repair: a second report
+        QVERIFY2(e.install("acme-app", "1.0.0", &engineErr), engineErr.c_str());   // repair: a second report
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(e.db().pendingReportCount(), 2, 5000);
         QTest::qWait(200);
@@ -753,7 +754,7 @@ private slots:
         cfg.report.label = "Front desk";
         {   // off by default: no telemetry entry
             AgentEngine e(cfg);
-            QVERIFY(e.start(&err));
+            QVERIFY2(e.start(&engineErr), engineErr.c_str());
             QVERIFY(runUntilIdle(e));
             QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
             QVERIFY(!FleetServerTest::bodies(s).contains("telemetry"));
@@ -762,7 +763,7 @@ private slots:
         cfg.report.telemetry = true;
         {   // on, anonymous
             AgentEngine e(cfg);
-            QVERIFY(e.start(&err));
+            QVERIFY2(e.start(&engineErr), engineErr.c_str());
             QVERIFY(runUntilIdle(e));
             QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::bodies(s).contains("telemetry"), 10000);
             const QByteArray all = FleetServerTest::bodies(s);
@@ -774,7 +775,7 @@ private slots:
         cfg.stateDir = (f.root + "/state2").toStdString();   // a fresh agent, so the once-per-interval throttle does not hold it back
         QDir().mkpath(QString::fromStdString(cfg.stateDir));
         AgentEngine e(cfg);
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QVERIFY(runUntilIdle(e));
         QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::bodies(s).contains("hostname"), 10000);
         QVERIFY(FleetServerTest::bodies(s).contains("Front desk"));
@@ -802,7 +803,7 @@ private slots:
         const QString me = machineHashOf(cfg);
 
         AgentEngine e(cfg);
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
 
@@ -864,7 +865,7 @@ private slots:
         cfg.report.commands = true;
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
         AgentEngine e(cfg);
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QVERIFY(runUntilIdle(e));
         QVERIFY(e.db().setSetting("command.serial", "12x"));
         QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(10, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
@@ -894,7 +895,7 @@ private slots:
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
         QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
         AgentEngine e(cfg);   // report.commands is off
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
     }
@@ -908,7 +909,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         AgentEngine e(f.config());
-        QVERIFY(e.start(&err));
+        QVERIFY2(e.start(&engineErr), engineErr.c_str());
         QVERIFY(runUntilIdle(e));
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
         QCOMPARE(e.db().pendingReportCount(), 0);
