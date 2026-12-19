@@ -8,8 +8,6 @@
 #include "updraft/agent/PolicyTarget.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/Result.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtText.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"

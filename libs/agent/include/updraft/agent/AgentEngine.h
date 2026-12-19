@@ -16,8 +16,6 @@
 #include "updraft/transfer/DownloadManager.h"
 #include "updraft/uds/Interpreter.h"
 
-#include "updraft/core/QtJson.h"
-#include <QObject>
 #include "updraft/io/Scoped.h"
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
@@ -47,11 +45,12 @@ struct AgentIo {
 //   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).
 // Hostable by the daemon (updraftd) or in-process by the tray app. Single-threaded apart from the install
 // phase, which runs the UDS interpreter on a worker thread with its own database connection.
-class UPDRAFT_AGENT_EXPORT AgentEngine : public QObject, private SelfUpdate::Host {
-    Q_OBJECT
+class UPDRAFT_AGENT_EXPORT AgentEngine : private SelfUpdate::Host {
 public:
     AgentEngine(AgentConfig config, AgentIo io);
     ~AgentEngine() override;
+    AgentEngine(const AgentEngine &) = delete;
+    AgentEngine &operator=(const AgentEngine &) = delete;
 
     // Opens the state db, repairs jobs interrupted by a crash (journal replay), arms the poll timer.
     bool start(std::string *err);
