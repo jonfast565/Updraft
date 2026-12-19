@@ -67,6 +67,7 @@ public:
     bool launchInstaller(const QString &product, const QString &version, QString *err);
     bool skip(const QString &product, const QString &version, QString *err);
     QString installModeFor(const QString &product) const;
+    QString installModeFor(const std::string &product) const { return installModeFor(QString::fromStdString(product)); }
     // Looks at the stored policy again without a network check: used when a scheduled time or window arrives, and after
     // the user approves a release (also public so tests can drive time with setClock()).
     void reevaluate();
@@ -96,16 +97,17 @@ signals:
 private:
     struct Job;
     struct Spec {
-        QString product;
-        QString version;
-        QString kind;        // install | update | rollback
+        std::string product;
+        std::string version;
+        std::string kind;    // install | update | rollback
         bool automatic = false;
         bool approved = false;      // ask mode: the user approved it (or the policy's grace period ran out)
         int forceAfterHours = -1;   // from the policy's channel: how long it may wait for approval
-        QString prestage;           // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
+        std::string prestage;       // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
     };
 
     const ProductConfig *productConfig(const QString &name) const;
+    const ProductConfig *productConfig(const std::string &name) const;
     QString cachePath(const QString &product, const QString &version) const;
     PackageCache packageCache() const;
     QString dbPath() const { return QString::fromStdString(m_config.stateDir + "/updraft.db"); }
@@ -171,9 +173,12 @@ private:
     void failJob(const QString &phase, const QString &error);
     void progress(Job &j, const QString &phase, double phaseFraction, const QString &detail, const QJsonObject &extra = {});
     void log(const QString &level, const QString &product, const QString &message);
+    void log(const QString &level, const std::string &product, const QString &message) { log(level, QString::fromStdString(product), message); }
     void pruneCache(const QString &product);
-    PendingRelease pending(const QString &product) const;   // the release waiting for approval (empty = none)
-    void setPending(const QString &product, const PendingRelease &p);
+    PendingRelease pending(const std::string &product) const;   // the release waiting for approval (empty = none)
+    PendingRelease pending(const QString &product) const { return pending(product.toStdString()); }
+    void setPending(const std::string &product, const PendingRelease &p);
+    void setPending(const QString &product, const PendingRelease &p) { setPending(product.toStdString(), p); }
     // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled | rollout | next.
     void holdReady(Job &j, const QString &reason, const std::optional<base::TimePoint> &until);
 
