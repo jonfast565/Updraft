@@ -2,12 +2,8 @@
 #include "updraft/agent/Export.h"
 #include "updraft/model/InstallSchedule.h"
 
-#include <QDateTime>
-#include <QJsonObject>
-#include <QNetworkProxy>
-#include <QSet>
-#include <QTime>
 #include <optional>
+#include <string>
 
 namespace updraft::agent {
 
@@ -15,7 +11,17 @@ namespace updraft::agent {
 using updraft::InstallSchedule;
 using updraft::MaintenanceWindow;
 
-// "http://host:3128", "https://host:8443" (HTTP CONNECT) or "socks5://host:1080"; credentials may be embedded.
-UPDRAFT_AGENT_EXPORT std::optional<QNetworkProxy> parseProxy(const QString &url, QString *error);
+// An explicit proxy from the agent config: "http://host:3128", "https://host:8443" (HTTP CONNECT) or
+// "socks5://host:1080"; credentials may be embedded (percent-encoded).
+class UPDRAFT_AGENT_EXPORT ProxySpec {
+public:
+    enum class Type { Http, Socks5 };
+    static std::optional<ProxySpec> parse(const std::string &url, std::string *error);
+
+    Type type = Type::Http;
+    std::string host;
+    int port = 0;
+    std::string user, password;   // decoded; secrets, never logged
+};
 
 } // namespace updraft::agent

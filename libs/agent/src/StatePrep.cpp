@@ -1,75 +1,96 @@
 #include "updraft/agent/StatePrep.h"
-#include "updraft/base/Fs.h"
-#include "updraft/core/TrustedPath.h"
 
-#include <QDateTime>
-#include <QDir>
-#include <QDirIterator>
-#include <QFile>
-#include <QFileInfo>
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+#include "updraft/base/TrustedPath.h"
+
+#include <filesystem>
 
 namespace updraft::agent {
 
-namespace {
-QString normalize(const QString &p)
+using base::Fs;
+using base::TrustedPath;
+namespace fs = std::filesystem;
+
+std::string StatePrep::normalize(const std::string &p)
 {
-    QString s = p;
-#ifndef Q_OS_WIN
-    s.replace(u'\\', u'/');   // the Windows installer script also runs (in tests) on POSIX
+#ifdef _WIN32
+    return Fs::cleanPath(p);
+#else
+    return Fs::cleanPath(base::Text::replaceAll(p, "\\", "/"));   // the Windows installer script also runs (in tests) on POSIX
 #endif
-    return QDir::cleanPath(s);
 }
 
-bool existsAny(const QString &p) { return base::Fs::existsAny(p.toStdString()); }
-
-QString stamp() { return QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddHHmmsszzz")); }
-
-bool moveAside(const QString &path, const QString &destDir, QStringList *done, QString *err)
+// yyyyMMddHHmmsszzz in UTC
+std::string StatePrep::stamp()
 {
-    const QString target = (destDir.isEmpty() ? path : destDir + u'/' + QFileInfo(path).fileName()) + QStringLiteral(".untrusted-") + stamp();
-    if (!QDir().rename(path, target)) { *err = QStringLiteral("cannot move the untrusted %1 aside").arg(path); return false; }
-    *done << QStringLiteral("moved untrusted %1 to %2").arg(path, target);
+    std::string s;
+    for (const char c : base::Time::toIso(base::Time::now(), true))
+        if (c >= '0' && c <= '9') s += c;
+    return s;
+}
+
+bool StatePrep::moveAside(const std::string &path, const std::string &destDir, std::vector<std::string> *done, std::string *err)
+{
+    const std::string name = Fs::utf8(Fs::path(path).filename());
+    const std::string target = (destDir.empty() ? path : destDir + '/' + name) + ".untrusted-" + stamp();
+    std::error_code ec;
+    if (Fs::existsAny(target) || (fs::rename(Fs::path(path), Fs::path(target), ec), ec)) { *err = "cannot move the untrusted " + path + " aside"; return false; }
+    done->push_back("moved untrusted " + path + " to " + target);
     return true;
 }
-} // namespace
 
-bool prepareStateDir(const QString &stateDirIn, const QString &configIn, const QString &sampleIn, QStringList *done, QString *err)
+// After the restriction (which on Windows also re-applies inheritance to the children), every entry that is not
+// trusted goes to a quarantine directory beside `dir`. Links are not followed.
+bool StatePrep::quarantineContents(const std::string &dir, std::vector<std::string> *done, std::string *err)
 {
-    const QString dir = normalize(stateDirIn), config = configIn.isEmpty() ? QString() : normalize(configIn);
-    const QString sample = sampleIn.isEmpty() ? QString() : normalize(sampleIn);
-    QString why;
-    if (existsAny(dir) && !isTrustedPath(dir, &why)) {
+    std::vector<std::string> bad;
+    std::string why;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(Fs::path(dir), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string p = Fs::utf8(it->path());
+        if (!TrustedPath::isTrusted(p, &why)) bad.push_back(p);
+    }
+    if (bad.empty()) return true;
+    const std::string quarantine = dir + ".quarantine-" + stamp();
+    if (!TrustedPath::makePrivateDir(quarantine, 0700, &why)) { *err = why; return false; }
+    // moving a directory moves what is below it, so entries already gone are skipped
+    for (const std::string &p : bad)
+        if (Fs::existsAny(p) && !moveAside(p, quarantine, done, err)) return false;
+    return true;
+}
+
+bool StatePrep::prepareConfig(const std::string &config, const std::string &sample, std::vector<std::string> *done, std::string *err)
+{
+    std::string why;
+    if (Fs::existsAny(config) && !TrustedPath::isTrusted(config, &why) && !moveAside(config, {}, done, err)) return false;
+    if (!Fs::existsAny(config) && !sample.empty()) {
+        std::error_code ec;
+        fs::copy_file(Fs::path(sample), Fs::path(config), fs::copy_options::none, ec);
+        if (ec) { *err = "cannot create " + config + " from " + sample; return false; }
+        fs::permissions(Fs::path(config), fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
+        done->push_back("created " + config + " from the sample");
+    }
+    if (Fs::existsAny(config) && !TrustedPath::isTrusted(config, &why)) { *err = why; return false; }
+    return true;
+}
+
+bool StatePrep::prepare(const std::string &stateDir, const std::string &configIn, const std::string &sampleIn,
+                        std::vector<std::string> *done, std::string *err)
+{
+    const std::string dir = normalize(stateDir), config = configIn.empty() ? std::string() : normalize(configIn);
+    const std::string sample = sampleIn.empty() ? std::string() : normalize(sampleIn);
+    std::string why;
+    if (Fs::existsAny(dir) && !TrustedPath::isTrusted(dir, &why)) {
         // ours but too open: keep it and sort out its contents below; anything else is not ours to look inside
-        const bool oursButOpen = QFileInfo(dir).isDir() && isOwnedByUs(dir);
+        std::error_code ec;
+        const bool oursButOpen = fs::is_directory(fs::symlink_status(Fs::path(dir), ec)) && TrustedPath::isOwnedByUs(dir);
         if (!oursButOpen && !moveAside(dir, {}, done, err)) return false;
     }
-    if (!makePrivateDir(dir, 0700, &why)) { *err = why; return false; }
-    // after the restriction (which on Windows also re-applies inheritance to the children), sort out the contents
-    QStringList bad;
-    QDirIterator it(dir, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString p = it.next();
-        if (!isTrustedPath(p, &why)) bad << p;
-    }
-    if (!bad.isEmpty()) {
-        const QString quarantine = dir + QStringLiteral(".quarantine-") + stamp();
-        if (!makePrivateDir(quarantine, 0700, &why)) { *err = why; return false; }
-        // deepest first is not needed: moving a directory moves what is below it, so skip entries already gone
-        for (const QString &p : std::as_const(bad))
-            if (existsAny(p) && !moveAside(p, quarantine, done, err)) return false;
-    }
-    if (!config.isEmpty()) {
-        if (existsAny(config) && !isTrustedPath(config, &why)) {
-            if (!moveAside(config, {}, done, err)) return false;
-        }
-        if (!existsAny(config) && !sample.isEmpty()) {
-            if (!QFile::copy(sample, config)) { *err = QStringLiteral("cannot create %1 from %2").arg(config, sample); return false; }
-            QFile::setPermissions(config, QFile::ReadOwner | QFile::WriteOwner);
-            *done << QStringLiteral("created %1 from the sample").arg(config);
-        }
-        if (existsAny(config) && !isTrustedPath(config, &why)) { *err = why; return false; }
-    }
-    return true;
+    if (!TrustedPath::makePrivateDir(dir, 0700, &why)) { *err = why; return false; }
+    if (!quarantineContents(dir, done, err)) return false;
+    return config.empty() || prepareConfig(config, sample, done, err);
 }
 
 } // namespace updraft::agent

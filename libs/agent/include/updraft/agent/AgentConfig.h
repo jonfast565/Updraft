@@ -6,6 +6,7 @@
 #include "updraft/uds/SystemContext.h"
 
 #include <QList>
+#include <QUrl>
 #include <QString>
 #include <QStringList>
 #include <optional>
@@ -84,7 +85,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     QString installMode = QStringLiteral("auto");       // auto | ask | download-only (per product: ProductConfig::installMode)
     bool deferOnMetered = true;                         // no automatic downloads on metered connections
     qint64 maxBytesPerSec = 0;                          // download bandwidth cap, 0 = unlimited
-    std::optional<QNetworkProxy> proxy;                 // explicit proxy; default: the system proxy configuration
+    std::optional<ProxySpec> proxy;                     // explicit proxy; default: the system proxy configuration
     QString ipcName;                                    // default: paths::ipcSocketName(scope)
     uds::SystemContext system = uds::SystemContext::host();   // sandboxed in tests
     bool allowForeignTarget = false;                    // tests only

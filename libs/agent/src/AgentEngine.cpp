@@ -39,6 +39,7 @@
 #include <QNetworkInformation>
 #include <QNetworkReply>
 #include <QCoreApplication>
+#include <QNetworkProxy>
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QStorageInfo>
@@ -236,7 +237,11 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
       m_client(m_config.github, *m_http),
       m_downloads(nam ? nam : m_ownNam.get(), &m_db)
 {
-    if (m_config.proxy) (nam ? nam : m_ownNam.get())->setProxy(*m_config.proxy);
+    if (const auto &px = m_config.proxy) {
+        const auto type = px->type == ProxySpec::Type::Socks5 ? QNetworkProxy::Socks5Proxy : QNetworkProxy::HttpProxy;
+        (nam ? nam : m_ownNam.get())->setProxy(QNetworkProxy(type, QString::fromStdString(px->host), quint16(px->port),
+                                                             QString::fromStdString(px->user), QString::fromStdString(px->password)));
+    }
     m_outbox = makeOutbox(nam ? nam : m_ownNam.get());
     {
         auto o = m_downloads.options();
@@ -404,8 +409,8 @@ swap::SwapPlan AgentEngine::swapPlan(const Job &j, const QString &mode) const
     plan.to = j.spec.version;
     plan.mode = mode;
     plan.agentPid = m_config.selfAgentPid == 0 ? QCoreApplication::applicationPid() : std::max<qint64>(0, m_config.selfAgentPid);
-    plan.restartCommand = m_config.selfRestartCommand.isEmpty() ? defaultRestartCommand(m_config.scope) : m_config.selfRestartCommand;
-    plan.stopCommand = m_config.selfStopCommand.isEmpty() ? defaultStopCommand(m_config.scope) : m_config.selfStopCommand;
+    plan.restartCommand = m_config.selfRestartCommand.isEmpty() ? QtText::fromStd(ServiceUnit::defaultRestartCommand(m_config.scope)) : m_config.selfRestartCommand;
+    plan.stopCommand = m_config.selfStopCommand.isEmpty() ? QtText::fromStd(ServiceUnit::defaultStopCommand(m_config.scope)) : m_config.selfStopCommand;
     plan.confirmTimeoutMs = pc->selfSwapTimeoutMs;
     plan.system = m_config.system;
     plan.allowForeignTarget = m_config.allowForeignTarget;

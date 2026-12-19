@@ -107,8 +107,9 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
         c.maintenanceWindow = *w;
     }
     if (o.contains("proxy")) {
-        const auto px = parseProxy(o.value("proxy").toString(), &why);
-        if (!px) return fail(why);
+        std::string whyP;
+        const auto px = ProxySpec::parse(o.value("proxy").toString().toStdString(), &whyP);
+        if (!px) return fail(QString::fromStdString(whyP));
         c.proxy = px;
     }
     c.ipcName = o.value("ipc_name").toString(paths::ipcSocketName(c.scope));

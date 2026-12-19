@@ -82,21 +82,21 @@ int runService(const QString &configPath)
 int installService(const QString &configPath, Scope scope, bool remove)
 {
     const QString home = QDir::homePath();
-    const QString path = serviceFilePath(scope, home);
+    const QString path = QString::fromStdString(ServiceUnit::serviceFilePath(scope, home.toStdString()));
     if (remove) {
         if (QFile::exists(path) && !QFile::remove(path)) { err() << "error: cannot remove " << path << "\n"; return 1; }
         err() << "removed " << path << "\n";
         return 0;
     }
     ServiceSpec s;
-    s.exePath = QCoreApplication::applicationFilePath();
-    s.configPath = QFileInfo(configPath).absoluteFilePath();
+    s.exePath = QCoreApplication::applicationFilePath().toStdString();
+    s.configPath = QFileInfo(configPath).absoluteFilePath().toStdString();
     s.scope = scope;
 #ifdef Q_OS_MACOS
-    s.logPath = scope == Scope::System ? QStringLiteral("/var/log/updraftd.log") : home + QStringLiteral("/Library/Logs/updraftd.log");
-    const QString text = launchdPlist(s);
+    s.logPath = scope == Scope::System ? std::string("/var/log/updraftd.log") : home.toStdString() + "/Library/Logs/updraftd.log";
+    const QString text = QString::fromStdString(ServiceUnit::launchdPlist(s));
 #else
-    const QString text = systemdUnit(s);
+    const QString text = QString::fromStdString(ServiceUnit::systemdUnit(s));
 #endif
     if (text.isEmpty()) { err() << "error: the service file cannot hold these paths (control characters or invalid UTF-8)\n"; return 1; }
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -140,11 +140,11 @@ int main(int argc, char **argv)
         if (pos[0] == "prepare-state") {
             // installers run this (elevated) before the first start; see updraft/agent/StatePrep.h
             if (!p.isSet("state-dir")) { err() << "error: prepare-state needs --state-dir\n"; return 3; }
-            QStringList done;
-            QString why;
-            const bool ok = prepareStateDir(p.value("state-dir"), p.value("config"), p.value("sample"), &done, &why);
-            for (const QString &d : done) err() << "updraftd: " << d << "\n";
-            if (!ok) { err() << "error: " << why << "\n"; return 1; }
+            std::vector<std::string> done;
+            std::string why;
+            const bool ok = StatePrep::prepare(p.value("state-dir").toStdString(), p.value("config").toStdString(), p.value("sample").toStdString(), &done, &why);
+            for (const std::string &d : done) err() << "updraftd: " << QString::fromStdString(d) << "\n";
+            if (!ok) { err() << "error: " << QString::fromStdString(why) << "\n"; return 1; }
             return 0;
         }
         err() << "error: unknown command '" << pos[0] << "'\n";

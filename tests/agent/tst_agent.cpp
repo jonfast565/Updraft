@@ -25,6 +25,8 @@
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/swap/Swap.h"
 #include "updraft/core/TrustedPath.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
 #include "updraft/agent/StatePrep.h"
 #include "updraft/base/Xml.h"
 #ifndef Q_OS_WIN
@@ -429,12 +431,12 @@ private slots:
     void serviceUnitsLetTheHelperOutliveTheAgent()
     {
         ServiceSpec s{"/opt/updraft/bin/updraftd", "/etc/updraft/agent.json", Scope::System, {}};
-        QVERIFY(systemdUnit(s).contains("\nKillMode=process\n"));
-        const QString plist = launchdPlist(s);
+        QVERIFY(updraft::test::q(ServiceUnit::systemdUnit(s)).contains("\nKillMode=process\n"));
+        const QString plist = updraft::test::q(ServiceUnit::launchdPlist(s));
         QCOMPARE(plistValue(plist, "AbandonProcessGroup"), QString("<true"));
-        QVERIFY(!defaultRestartCommand(Scope::System).isEmpty());
+        QVERIFY(!ServiceUnit::defaultRestartCommand(Scope::System).empty());
         // an explicit umask, so installed software stays readable whatever started the service
-        QVERIFY(systemdUnit(s).contains("\nUMask=0022\n"));
+        QVERIFY(updraft::test::q(ServiceUnit::systemdUnit(s)).contains("\nUMask=0022\n"));
         QCOMPARE(plistValue(plist, "Umask"), QString("<integer 18"));
     }
 
@@ -650,26 +652,26 @@ private slots:
         QFile::setPermissions(state, QFile::Permissions(0x7777));
         QFile::setPermissions(state + "/state.db", QFile::ReadOwner | QFile::WriteOwner);
         QFile::setPermissions(state + "/cache/x.upkg.part", QFile::Permissions(0x6666));
-        QStringList done;
-        QString err;
-        QVERIFY2(prepareStateDir(state, state + "/agent.json", sample, &done, &err), qPrintable(err));
-        QVERIFY(isTrustedPath(state, &err));
+        std::vector<std::string> done;
+        std::string err;
+        QVERIFY2(StatePrep::prepare(updraft::test::u8(state), updraft::test::u8(state + "/agent.json"), updraft::test::u8(sample), &done, &err), err.c_str());
+        QVERIFY(base::TrustedPath::isTrusted(updraft::test::u8(state), &err));
         QVERIFY(QFileInfo::exists(state + "/state.db"));                   // ours and private: kept
         QVERIFY(!QFileInfo::exists(state + "/cache/x.upkg.part"));
         QVERIFY(!QFileInfo(state + "/swap").isSymLink());
         QVERIFY(QFileInfo::exists(state + "/agent.json"));
-        QVERIFY2(done.size() >= 3, qPrintable(done.join('\n')));
+        QVERIFY2(done.size() >= 3, base::Text::join(done, "\n").c_str());
         // a second run finds nothing to do; a trusted config is kept as it is
         QVERIFY(updraft::test::writeFile(state + "/agent.json", "{\"edited\":1}"));
         QFile::setPermissions(state + "/agent.json", QFile::ReadOwner | QFile::WriteOwner);
         done.clear();
-        QVERIFY2(prepareStateDir(state, state + "/agent.json", sample, &done, &err), qPrintable(err));
-        QVERIFY2(done.isEmpty(), qPrintable(done.join('\n')));
+        QVERIFY2(StatePrep::prepare(updraft::test::u8(state), updraft::test::u8(state + "/agent.json"), updraft::test::u8(sample), &done, &err), err.c_str());
+        QVERIFY2(done.empty(), base::Text::join(done, "\n").c_str());
         QCOMPARE(updraft::test::readAll(state + "/agent.json"), QByteArray("{\"edited\":1}"));
         // a state "directory" that is a link is moved aside whole and created anew
         const QString linked = d.path() + "/linked";
         QVERIFY(QFile::link(state, linked));
-        QVERIFY2(prepareStateDir(linked, {}, {}, &done, &err), qPrintable(err));
+        QVERIFY2(StatePrep::prepare(updraft::test::u8(linked), {}, {}, &done, &err), err.c_str());
         QVERIFY(QFileInfo(linked).isDir() && !QFileInfo(linked).isSymLink());
         QVERIFY(QFileInfo::exists(state + "/state.db"));                   // the link's target was not touched
     }
@@ -763,17 +765,17 @@ private slots:
         ServiceSpec s;
         s.exePath = "/opt/Up & Draft/updraftd";
         s.configPath = "/etc/updraft/agent.json";
-        const QString plist = launchdPlist(s);
+        const QString plist = updraft::test::q(ServiceUnit::launchdPlist(s));
         QVERIFY(plist.contains("<string>com.updraft.agent</string>"));
         QVERIFY2(plist.contains("Up &amp; Draft"), "paths must be XML-escaped");
         QVERIFY(plist.contains("<key>KeepAlive</key>"));
-        const QString unit = systemdUnit(s);
+        const QString unit = updraft::test::q(ServiceUnit::systemdUnit(s));
         QVERIFY(unit.contains("ExecStart=\"/opt/Up & Draft/updraftd\" --foreground --config /etc/updraft/agent.json"));
         QVERIFY(unit.contains("WantedBy=multi-user.target"));
         s.scope = Scope::User;
-        QVERIFY(systemdUnit(s).contains("WantedBy=default.target"));
-        QVERIFY(launchdPlist(s).contains("com.updraft.agent.user"));
-        QVERIFY(windowsServiceCommand(s).contains("--service"));
+        QVERIFY(updraft::test::q(ServiceUnit::systemdUnit(s)).contains("WantedBy=default.target"));
+        QVERIFY(updraft::test::q(ServiceUnit::launchdPlist(s)).contains("com.updraft.agent.user"));
+        QVERIFY(updraft::test::q(ServiceUnit::windowsServiceCommand(s)).contains("--service"));
     }
 
     // install_mode "ask": download and verify, then wait; approve installs from the cache, skip never offers that
@@ -1250,10 +1252,11 @@ private slots:
         QVERIFY(!MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw2()).object()), nullptr));
         QVERIFY(!MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw3()).object()), nullptr));
 
-        const auto http = parseProxy("http://user:pw@proxy.corp:8080", &err);
-        QVERIFY(http && http->type() == QNetworkProxy::HttpProxy && http->port() == 8080 && http->user() == "user");
-        QVERIFY(parseProxy("socks5://10.0.0.1", &err)->port() == 1080);
-        QVERIFY(!parseProxy("ftp://x", &err) && !parseProxy("nonsense", &err));
+        std::string perr;
+        const auto http = ProxySpec::parse("http://us%40er:p%3Aw@Proxy.Corp:8080", &perr);
+        QVERIFY(http && http->type == ProxySpec::Type::Http && http->port == 8080 && http->user == "us@er" && http->password == "p:w" && http->host == "proxy.corp");
+        QVERIFY(ProxySpec::parse("socks5://10.0.0.1", &perr)->port == 1080 && ProxySpec::parse("https://p", &perr)->port == 443);
+        QVERIFY(!ProxySpec::parse("ftp://x", &perr) && !ProxySpec::parse("nonsense", &perr));
         const auto cfg = AgentConfig::fromJson(kRaw4(), &err);
         QVERIFY2(cfg, qPrintable(err));
         QCOMPARE(cfg->maxBytesPerSec, qint64(524288));
