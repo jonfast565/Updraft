@@ -35,6 +35,7 @@ public:
     void pauseCont(CURL *easy);       // resume a paused transfer (pull mode)
     Reactor &loop;
     std::optional<Proxy> proxy;
+    CurlHttpClient::ProxyResolver resolver;
 
 private:
     static int onSocket(CURL *, curl_socket_t s, int what, void *self, void *);
@@ -61,6 +62,7 @@ public:
 
     CURL *easy() const { return m_easy.get(); }
     static void setProxy(CURL *e, const Proxy &p);
+    static void choose(CURL *e, const ProxyChoice &c);
     bool configure();
     void finish(CURLcode code);
     void detach() { m_engine = nullptr; m_done = true; stopIdle(); }
@@ -111,6 +113,12 @@ void CurlCall::setProxy(CURL *e, const Proxy &p)
     curl_easy_setopt(e, CURLOPT_PROXYPASSWORD, p.password.c_str());
 }
 
+void CurlCall::choose(CURL *e, const ProxyChoice &c)
+{
+    if (c.kind == ProxyChoice::Kind::Via) return setProxy(e, c.proxy);
+    if (c.kind == ProxyChoice::Kind::Direct) curl_easy_setopt(e, CURLOPT_PROXY, "");   // also ignores *_proxy variables
+}
+
 bool CurlCall::configure()
 {
     CURL *e = easy();
@@ -133,6 +141,7 @@ bool CurlCall::configure()
     if (m_req.header("Accept-Encoding").empty()) curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "");   // what curl can decode
     if (m_req.timeoutMs > 0) curl_easy_setopt(e, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
     if (const auto &px = m_engine->proxy) setProxy(e, *px);
+    else if (m_engine->resolver) choose(e, m_engine->resolver(m_req.url));
     curl_slist *list = curl_slist_append(nullptr, "Expect:");   // no 100-continue round trip
     for (const HttpHeader &h : m_req.headers)
         if (!h.value.empty()) list = curl_slist_append(list, (h.name + ": " + h.value).c_str());
@@ -409,6 +418,8 @@ std::shared_ptr<HttpCall> CurlHttpClient::send(HttpRequest request, Handlers han
 {
     return m_engine->send(std::move(request), std::move(handlers));
 }
+
+void CurlHttpClient::setProxyResolver(ProxyResolver resolver) { m_engine->resolver = std::move(resolver); }
 
 void CurlHttpClient::setProxy(const Proxy &proxy)
 {

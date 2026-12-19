@@ -25,6 +25,7 @@ public:
     virtual void runUntil(const std::function<bool()> &done, int ms) = 0;
     virtual void later(int ms, std::function<void()> f) = 0;
     virtual void setProxy(const io::Proxy &p) = 0;
+    virtual io::CurlHttpClient *curl() { return nullptr; }
 };
 
 class QtBackend final : public Backend {
@@ -47,6 +48,7 @@ private:
 class CurlOnQtBackend final : public Backend {
 public:
     HttpClient &client() override { return m_client; }
+    io::CurlHttpClient *curl() override { return &m_client; }
     void setProxy(const io::Proxy &p) override { m_client.setProxy(p); }
     void runUntil(const std::function<bool()> &done, int ms) override
     {
@@ -64,6 +66,7 @@ private:
 class CurlBackend final : public Backend {
 public:
     HttpClient &client() override { return m_client; }
+    io::CurlHttpClient *curl() override { return &m_client; }
     void setProxy(const io::Proxy &p) override { m_client.setProxy(p); }
     void runUntil(const std::function<bool()> &done, int ms) override
     {
@@ -171,6 +174,29 @@ private slots:
         QVERIFY(o.done && !o.failed);
         QCOMPARE(o.status, 200);
         QCOMPARE(o.body, std::string("via proxy upstream.invalid"));
+    }
+
+    // curl: each request asks the resolver (io::SystemProxy in updraftd); Direct also overrides *_proxy variables.
+    void followsTheProxyResolver()
+    {
+        auto b = backend();
+        if (!b->curl()) QSKIP("Qt's client reads the system proxy itself");
+        std::vector<std::string> asked;
+        b->curl()->setProxyResolver([&](const std::string &u) {
+            asked.push_back(u);
+            if (u.find("upstream.invalid") != std::string::npos) return io::ProxyChoice::via({false, "127.0.0.1", m_server->port(), "u", "p@ss"});
+            return io::ProxyChoice::direct();
+        });
+        const Outcome via = run(*b, HttpRequest{.url = "http://upstream.invalid/hello"});
+        QCOMPARE(via.body, std::string("via proxy upstream.invalid"));
+        qputenv("http_proxy", "http://127.0.0.1:1");   // dead: only a request that reads it fails
+        const Outcome direct = run(*b, HttpRequest{.url = url("/hello")});
+        b->curl()->setProxyResolver([](const std::string &) { return io::ProxyChoice::environment(); });
+        const Outcome fromEnv = run(*b, HttpRequest{.url = url("/hello")});
+        qunsetenv("http_proxy");
+        QCOMPARE(direct.body, std::string("hello"));
+        QVERIFY(fromEnv.failed);
+        QCOMPARE(asked, (std::vector<std::string>{"http://upstream.invalid/hello", url("/hello")}));
     }
 
     void getsAResponse()

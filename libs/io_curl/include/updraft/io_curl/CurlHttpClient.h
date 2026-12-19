@@ -1,9 +1,11 @@
 #pragma once
 #include "updraft/io_curl/Export.h"
+#include "updraft/io/ProxyRules.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/io/Http.h"
 
 #include <map>
+#include <functional>
 #include <memory>
 
 namespace updraft::io {
@@ -23,6 +25,10 @@ public:
     // Every later request goes through `proxy`. Without one, curl's own defaults apply (the http_proxy / https_proxy /
     // no_proxy environment variables).
     void setProxy(const Proxy &proxy);
+    // Without an explicit proxy, each request (each redirect too) asks `resolver` which way it goes, e.g.
+    // io::SystemProxy::forUrl. Direct overrides the environment variables as well.
+    using ProxyResolver = std::function<ProxyChoice(const std::string &url)>;
+    void setProxyResolver(ProxyResolver resolver);
 
     class Engine;   // the curl multi handle and its sockets and timer on the loop (src/CurlHttpClient.cpp)
 

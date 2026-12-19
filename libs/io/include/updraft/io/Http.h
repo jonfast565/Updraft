@@ -43,6 +43,7 @@ struct Proxy {
     std::string host;
     int port = 0;
     std::string user, password;
+    bool operator==(const Proxy &) const = default;
 };
 
 // A request in flight. abort() ends it silently: no handler runs afterwards. In pull mode the body is read from here;

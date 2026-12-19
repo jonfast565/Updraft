@@ -185,6 +185,14 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
+**Proxy.** `proxy` (`http://[user:password@]host:port` or `socks5://…`) sends every request through that proxy. Without
+it the agent follows the operating system, asking for each request (`io::SystemProxy`): on macOS the network
+preferences (the exceptions list and "Exclude simple hostnames", a PAC script if one is set, else the HTTP / HTTPS /
+SOCKS proxies); on Windows (untested) the user's Internet settings, or for a service the machine's WinHTTP default, with
+WPAD and PAC; on Linux the `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` variables. localhost and loopback
+addresses never go through a proxy, and a PAC script that cannot be fetched or run within 10 seconds means a direct
+connection.
+
 **Ask before installing.** `"install_mode": "auto" | "ask" | "download-only"` (globally or per product; default `auto`).
 With `ask` the agent downloads and verifies a new release, then holds it: the tray shows "Update ready" and the main
 window a **What's new** card with the release notes (Markdown; only http/https/mailto links open, images are shown as
