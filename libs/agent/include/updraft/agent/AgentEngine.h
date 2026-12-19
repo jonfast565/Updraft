@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QQueue>
 #include "updraft/io/Timer.h"
+#include "updraft/agent/SelfUpdate.h"
 #include <atomic>
 #include <memory>
 
@@ -38,7 +39,7 @@ class QtState;
 //   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).
 // Hostable by the daemon (updraftd) or in-process by the tray app. Single-threaded apart from the install
 // phase, which runs the UDS interpreter on a worker thread with its own database connection.
-class UPDRAFT_AGENT_EXPORT AgentEngine : public QObject {
+class UPDRAFT_AGENT_EXPORT AgentEngine : public QObject, private SelfUpdate::Host {
     Q_OBJECT
 public:
     explicit AgentEngine(AgentConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
@@ -197,18 +198,12 @@ private:
     void requestRestart(const QString &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void handOffSelfUpdate(Job &j, const QString &mode);
-    bool prepareSwapDir(const swap::SwapDir &dir, QString *err) const;
+    void selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) override;
+    void selfUpdateEvent(const std::string &name, const base::Json &params) override;
+    void selfUpdateBadVersion(const std::string &product, const std::string &version) override;
+    void selfUpdateSettled() override;
     swap::SwapPlan swapPlan(const Job &j, const QString &mode) const;
-    static bool startSwapHelper(const swap::SwapDir &dir);
-    bool swapDirTrusted(const swap::SwapDir &dir);
-    void recordSwapCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job, QtProduct &rec);
-    void recordSwapFailed(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job);
     QtState qtState() const;   // m_db in the Qt types this file still uses
-    void checkSwap();                                          // on start: hold, confirm, resume or record a self-update
-    void pollSwap();
-    void confirmSwap();
-    void reconcileSwap();
-    void cleanupStaleFiles(const QString &product, const InstallLog &oldLog, const InstallLog &newLog);
 
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;
@@ -220,6 +215,7 @@ private:
     mutable StateDb m_db;
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     io::Timer m_timer;
+    std::unique_ptr<SelfUpdate> m_selfUpdate;   // after the db and scheduler it uses
     io::Timer m_dueTimer;                        // fires when a held release becomes installable (a schedule, a window)
     QHash<QString, PolicyTarget> m_targetInfo;
     QQueue<Spec> m_queue;
@@ -231,9 +227,6 @@ private:
     std::function<QDateTime()> m_now = [] { return QDateTime::currentDateTime(); };
     std::function<bool()> m_metered;
     std::function<void(const QString &)> m_restartHook;
-    io::Timer m_selfConfirm;                     // the new agent confirms the swap after it stayed up this long
-    io::Timer m_swapPoll;
-    bool m_swapHold = false;                     // a self-update is in the helper's hands: run no jobs meanwhile
     bool m_checking = false;
     bool m_started = false;
     QDateTime m_lastCheck;

@@ -5,6 +5,10 @@
 #include <QRandomGenerator>
 #include <QtTest>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 using updraft::base::Process;
 
 class TstBaseProcess : public QObject {
@@ -108,6 +112,14 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("marker")), 5000);
         QVERIFY(!Process::startDetached("/no/such/program", {}, "", &err));
         QVERIFY(!err.empty());
+        // ...in a session of its own (like QProcess::startDetached), so it outlives this process's group: the swap
+        // helper must survive the service manager stopping the agent
+        QVERIFY(Process::startDetached("/bin/sh", {"-c", "ps -o pgid= -p $$ | tr -d ' ' > group; echo $$ > self"}, d, &err));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile(dir.filePath("self")).size() > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile(dir.filePath("group")).size() > 0, 5000);
+        const auto read = [&](const char *n) { QFile f(dir.filePath(n)); f.open(QIODevice::ReadOnly); return f.readAll().trimmed().toLongLong(); };
+        QCOMPARE(read("group"), read("self"));   // a session leader leads its own group
+        QVERIFY(read("group") != qint64(::getpgrp()));
 #endif
     }
 

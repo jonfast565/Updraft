@@ -375,9 +375,10 @@ bool Detached::start(const std::string &program, const std::vector<std::string> 
     if (!workingDir.empty()) addChdir(&fa, workingDir);
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
-#  ifdef POSIX_SPAWN_SETSID
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+#  ifndef POSIX_SPAWN_SETSID
+#    error "a detached child must lead its own session (POSIX_SPAWN_SETSID: glibc 2.26, macOS 10.15)"
 #  endif
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
     std::vector<char *> argv = PosixChild::argv(program, args);
     pid_t pid = -1;
     const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), env.posix());

@@ -1,0 +1,20 @@
+#pragma once
+#include "updraft/agent/Export.h"
+#include "updraft/state/StateDb.h"
+#include "updraft/uds/InstallLog.h"
+
+#include <string>
+
+namespace updraft::agent {
+
+// What each installed version put on disk, as the state database keeps it (kind, target and meta; not the section).
+class UPDRAFT_AGENT_EXPORT InstallLogs {
+public:
+    static InstallLog read(const StateDb &db, const std::string &product, const std::string &version);
+    static bool replace(StateDb &db, const std::string &product, const std::string &version, const InstallLog &log);
+    // Removes the files, links and (empty) folders the old version installed and the new one does not; the number of
+    // files and links removed.
+    static int removeStale(const InstallLog &oldLog, const InstallLog &newLog);
+};
+
+} // namespace updraft::agent

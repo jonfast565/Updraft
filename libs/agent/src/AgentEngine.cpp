@@ -15,6 +15,7 @@
 #include "updraft/core/QtTime.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/TelemetryCollector.h"
+#include "updraft/agent/InstallLogs.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/swap/Swap.h"
@@ -126,17 +127,10 @@ public:
         return QtJob::time(m_db.lastInstalled(product.toStdString(), version.toStdString()));
     }
     // The database keeps kind, target and meta of each entry (not the section).
-    InstallLog installLog(const QString &product, const QString &version) const
-    {
-        InstallLog out;
-        for (const InstallLogRow &r : m_db.installLog(product.toStdString(), version.toStdString())) out.push_back({r.kind, r.target, r.meta, {}});
-        return out;
-    }
+    InstallLog installLog(const QString &product, const QString &version) const { return InstallLogs::read(m_db, product.toStdString(), version.toStdString()); }
     bool replaceInstallLog(const QString &product, const QString &version, const InstallLog &log)
     {
-        std::vector<InstallLogRow> rows;
-        for (const InstallLogEntry &e : log) rows.push_back({e.kind, e.target, e.meta});
-        return m_db.replaceInstallLog(product.toStdString(), version.toStdString(), rows);
+        return InstallLogs::replace(m_db, product.toStdString(), version.toStdString(), log);
     }
     bool clearInstallLog(const QString &product, const QString &version) { return m_db.clearInstallLog(product.toStdString(), version.toStdString()); }
 
@@ -263,9 +257,8 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
       m_scheduler(std::make_unique<io::QtScheduler>()),
       m_downloads(*m_http, *m_scheduler, &m_db),
       m_timer(*m_scheduler),
-      m_dueTimer(*m_scheduler),
-      m_selfConfirm(*m_scheduler),
-      m_swapPoll(*m_scheduler)
+      m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host &>(*this))),
+      m_dueTimer(*m_scheduler)
 {
     if (const auto &px = m_config.proxy) {
         const auto type = px->type == ProxySpec::Type::Socks5 ? QNetworkProxy::Socks5Proxy : QNetworkProxy::HttpProxy;
@@ -289,9 +282,6 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
     m_downloads.setRequestFactory([this](const std::string &u) { return m_source->downloadRequest(u); });
     m_timer.setCallback([this] { if (!m_paused) checkNow(); scheduleNext(); });
     m_dueTimer.setCallback([this] { reevaluate(); armDueTimer(); });
-    m_selfConfirm.setCallback([this] { confirmSwap(); });
-    m_swapPoll.setCallback([this] { pollSwap(); });
-    m_swapPoll.setRepeating(true);
 
     DownloadManager::Events events;
     events.progress = [this](const DownloadProgress &p) {
@@ -377,7 +367,7 @@ bool AgentEngine::start(QString *err)
         const QString bad = qtState().setting(QStringLiteral("self.bad.") + q(p.name)).toString();
         if (p.self && !bad.isEmpty()) m_failedTarget.insert(q(p.name), bad);   // an automatic self-rollback is not retried on its own
     }
-    checkSwap();
+    m_selfUpdate->resume();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -393,43 +383,29 @@ void AgentEngine::requestRestart(const QString &product)
 
 void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
 {
-    using namespace swap;
-    const SwapDir dir(SwapDir::forStateDir(m_config.stateDir));
-    if (const auto st = dir.readState(); st && !Phases::isTerminal(st->phase)) { failJob(QStringLiteral("install"), QStringLiteral("a self-update is already in progress")); return; }
-    QString err;
-    if (!prepareSwapDir(dir, &err)) { failJob(QStringLiteral("install"), err); return; }
-    std::string werr;
-    if (!dir.writePlan(swapPlan(j, mode), &werr) || !dir.writeState(SwapState{}, &werr)) { QDir(q(dir.path)).removeRecursively(); failJob(QStringLiteral("install"), q(werr)); return; }
-    if (!startSwapHelper(dir)) {
-        QDir(q(dir.path)).removeRecursively();
-        failJob(QStringLiteral("install"), QStringLiteral("cannot start the self-update helper"));
-        return;
-    }
-    qtState().updateJob(j.id, QStringLiteral("handedoff"), QStringLiteral("install"), 0.5, {});
+    std::string err;
+    if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob(QStringLiteral("install"), q(err)); return; }
     log(QStringLiteral("info"), j.spec.product, QStringLiteral("handing %1 -> %2 to updraft-swap; restarting").arg(j.from, j.spec.version));
     const QString product = j.spec.product;
     m_job.reset();
-    m_swapHold = true;
     emit event(QStringLiteral("stateChanged"), status());
     requestRestart(product);
     if (!busy()) emit idle();
 }
 
-// A fresh private swap directory with a copy of the helper: it runs from the state directory, never from the
-// directory it is about to replace.
-bool AgentEngine::prepareSwapDir(const swap::SwapDir &dir, QString *err) const
+void AgentEngine::selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) { log(q(level), q(product), q(message)); }
+void AgentEngine::selfUpdateEvent(const std::string &name, const base::Json &params) { emit event(q(name), QtJson::toQt(params).toObject()); }
+
+void AgentEngine::selfUpdateBadVersion(const std::string &product, const std::string &version)
 {
-    QDir(q(dir.path)).removeRecursively();
-    if (!makePrivateDir(q(dir.path), 0700, err)) return false;
-#ifdef Q_OS_WIN
-    const QString exe = QStringLiteral("/updraft-swap.exe");
-#else
-    const QString exe = QStringLiteral("/updraft-swap");
-#endif
-    const QString helper = m_config.swapHelper.empty() ? QCoreApplication::applicationDirPath() + exe : q(m_config.swapHelper);
-    if (!QFile::copy(helper, q(dir.helperCopy()))) { *err = QStringLiteral("cannot copy the self-update helper %1").arg(helper); return false; }
-    QFile::setPermissions(q(dir.helperCopy()), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-    return true;
+    if (version.empty()) m_failedTarget.remove(q(product));
+    else m_failedTarget.insert(q(product), q(version));
+}
+
+void AgentEngine::selfUpdateSettled()
+{
+    emit event(QStringLiteral("stateChanged"), status());
+    if (m_started) pump();
 }
 
 swap::SwapPlan AgentEngine::swapPlan(const Job &j, const QString &mode) const
@@ -443,143 +419,13 @@ swap::SwapPlan AgentEngine::swapPlan(const Job &j, const QString &mode) const
     plan.from = j.from.toStdString();
     plan.to = j.spec.version.toStdString();
     plan.mode = mode.toStdString();
-    plan.agentPid = m_config.selfAgentPid == 0 ? QCoreApplication::applicationPid() : std::max<qint64>(0, m_config.selfAgentPid);
+    plan.agentPid = m_config.selfAgentPid == 0 ? base::Process::currentPid() : std::max<std::int64_t>(0, m_config.selfAgentPid);
     plan.restartCommand = m_config.selfRestartCommand.empty() ? ServiceUnit::defaultRestartCommand(m_config.scope) : m_config.selfRestartCommand;
     plan.stopCommand = m_config.selfStopCommand.empty() ? ServiceUnit::defaultStopCommand(m_config.scope) : m_config.selfStopCommand;
     plan.confirmTimeoutMs = pc->selfSwapTimeoutMs;
     plan.system = m_config.system;
     plan.allowForeignTarget = m_config.allowForeignTarget;
     return plan;
-}
-
-bool AgentEngine::startSwapHelper(const swap::SwapDir &dir)
-{
-    return base::Process::startDetached(dir.helperCopy(), {"--dir", dir.path}, dir.path, nullptr);
-}
-
-// Never run a helper, or follow a plan, that someone else could have put there.
-bool AgentEngine::swapDirTrusted(const swap::SwapDir &dir)
-{
-    QString err;
-    for (const std::string &p : {dir.path, dir.plan(), dir.state(), dir.helperCopy()}) {
-        if (QFileInfo::exists(q(p)) && !isTrustedPath(q(p), &err)) {
-            log(QStringLiteral("error"), {}, QStringLiteral("ignoring the self-update in %1: %2").arg(q(dir.path), err));
-            return false;
-        }
-    }
-    return true;
-}
-
-void AgentEngine::checkSwap()
-{
-    using namespace swap;
-    const SwapDir dir(SwapDir::forStateDir(m_config.stateDir));
-    if (!dir.exists() || !swapDirTrusted(dir)) return;
-    std::string err;
-    auto st = dir.readState();
-    const auto plan = dir.readPlan(&err);
-    if (!st || !plan) {
-        log(QStringLiteral("error"), {}, QStringLiteral("unreadable self-update state in %1 (%2); discarding it").arg(q(dir.path), q(err)));
-        QDir(q(dir.path)).removeRecursively();
-        return;
-    }
-    if (Phases::isTerminal(st->phase)) { reconcileSwap(); return; }
-    if (!base::Process::isAlive(st->helperPid)) {
-        if (st->phase == Phase::Planned || st->phase == Phase::Waiting) {
-            // The helper never got to change anything.
-            st->phase = Phase::Failed;
-            st->error = "the self-update helper stopped before installing; nothing was changed";
-            dir.writeState(*st, nullptr);
-            reconcileSwap();
-            return;
-        }
-        // It died mid-swap: start it again; it resumes from the recorded phase (rolling back or re-confirming).
-        log(QStringLiteral("warn"), q(plan->product), QStringLiteral("the self-update helper stopped in phase %1; resuming it").arg(q(Phases::name(st->phase))));
-        if (!startSwapHelper(dir))
-            log(QStringLiteral("error"), q(plan->product), QStringLiteral("cannot restart %1: run it by hand with --dir %2").arg(q(dir.helperCopy()), q(dir.path)));
-    }
-    m_swapHold = true;
-    // Only a process that *started* while the helper waits for confirmation is the new version. One that the service
-    // manager restarted earlier (during the install) is the old binary and must never confirm.
-    if (st->phase == Phase::Starting) {
-        const ProductConfig *pc = productConfig(q(plan->product));
-        m_selfConfirm.start(std::chrono::milliseconds(pc ? pc->selfConfirmMs : 30000));
-    }
-    m_swapPoll.start(std::chrono::milliseconds(250));
-}
-
-void AgentEngine::confirmSwap()
-{
-    QFile f(q(swap::SwapDir(swap::SwapDir::forStateDir(m_config.stateDir)).confirmed()));
-    if (f.open(QIODevice::WriteOnly)) f.write(QByteArray::number(QCoreApplication::applicationPid()));
-    log(QStringLiteral("info"), {}, QStringLiteral("this version stayed up: confirming the self-update"));
-}
-
-void AgentEngine::pollSwap()
-{
-    const swap::SwapDir dir(swap::SwapDir::forStateDir(m_config.stateDir));
-    const auto st = dir.readState();
-    if (st && !swap::Phases::isTerminal(st->phase)) return;
-    m_swapPoll.stop();
-    m_selfConfirm.stop();
-    reconcileSwap();
-}
-
-// Records the outcome of a finished swap in the database, then forgets the swap directory.
-void AgentEngine::reconcileSwap()
-{
-    using namespace swap;
-    const SwapDir dir(SwapDir::forStateDir(m_config.stateDir));
-    const auto st = dir.readState();
-    const auto plan = dir.readPlan(nullptr);
-    m_swapHold = false;
-    if (!st || !plan) { QDir(q(dir.path)).removeRecursively(); return; }
-    const QString product = q(plan->product);
-    std::optional<QtJob> job;
-    for (const QtJob &j : qtState().jobsInState(QStringLiteral("handedoff")))
-        if (j.product == product && j.toVer == q(plan->to)) job = j;
-    QtProduct rec = qtState().product(product).value_or(QtProduct{});
-    rec.name = product;
-    rec.state = QStringLiteral("idle");
-    if (st->phase == Phase::Committed) recordSwapCommitted(*plan, *st, job, rec);
-    else recordSwapFailed(*plan, *st, job);
-    for (const std::string &w : st->warnings) log(QStringLiteral("warn"), product, q(w));
-    qtState().upsertProduct(rec);
-    QDir(q(dir.path)).removeRecursively();
-    emit event(QStringLiteral("stateChanged"), status());
-    if (m_started) pump();
-}
-
-void AgentEngine::recordSwapCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job, QtProduct &rec)
-{
-    const QString product = q(plan.product), from = q(plan.from), to = q(plan.to);
-    const InstallLog oldLog = from.isEmpty() ? InstallLog() : qtState().installLog(product, from);
-    qtState().replaceInstallLog(product, to, st.installLog);
-    if (!from.isEmpty() && from != to) {
-        cleanupStaleFiles(product, oldLog, st.installLog);
-        qtState().clearInstallLog(product, from);
-        rec.previousVersion = from;
-    }
-    rec.installedVersion = to;
-    qtState().setSetting(QStringLiteral("self.bad.") + product, QString());
-    m_failedTarget.remove(product);
-    if (job) qtState().updateJob(job->id, QStringLiteral("succeeded"), QStringLiteral("done"), 1.0, {});
-    log(QStringLiteral("info"), product, QStringLiteral("self-update to %1 confirmed").arg(to));
-    emit event(QStringLiteral("selfUpdateConfirmed"), {{"product", product}, {"version", to}});
-}
-
-void AgentEngine::recordSwapFailed(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job)
-{
-    const QString product = q(plan.product), to = q(plan.to), error = q(st.error);
-    const bool rolledBack = st.phase == swap::Phase::RolledBack;
-    if (rolledBack) {
-        // An automatic retry would only loop: remember the bad version across restarts until someone asks for it.
-        qtState().setSetting(QStringLiteral("self.bad.") + product, to);
-        m_failedTarget.insert(product, to);
-    }
-    if (job) qtState().updateJob(job->id, rolledBack ? QStringLiteral("rolledback") : QStringLiteral("failed"), QStringLiteral("install"), 0, error);
-    log(QStringLiteral("error"), product, QStringLiteral("self-update to %1 %2: %3").arg(to, rolledBack ? QStringLiteral("was rolled back") : QStringLiteral("failed"), error));
-    emit event(QStringLiteral("selfUpdateFailed"), {{"product", product}, {"version", to}, {"error", error}});
 }
 
 void AgentEngine::scheduleNext()
@@ -617,7 +463,7 @@ void AgentEngine::setPaused(bool p)
 
 void AgentEngine::checkNow()
 {
-    if (m_checking || !m_started || m_swapHold) return;
+    if (m_checking || !m_started || m_selfUpdate->holding()) return;
     m_checking = true;
     m_lastCheckError.clear();
     emit event(QStringLiteral("checkStarted"), {});
@@ -789,7 +635,7 @@ void AgentEngine::armDueTimer()
 
 void AgentEngine::reevaluate()
 {
-    if (!m_started || m_checking || m_swapHold) return;
+    if (!m_started || m_checking || m_selfUpdate->holding()) return;
     const auto stored = Policy::fromJson(QtBytes::view(qtState().currentPolicyJson()));
     if (stored) applyPolicy(*stored);
 }
@@ -1015,7 +861,7 @@ bool AgentEngine::cancel(int jobId)
 
 void AgentEngine::pump()
 {
-    if (m_job || m_queue.isEmpty() || m_swapHold) return;
+    if (m_job || m_queue.isEmpty() || m_selfUpdate->holding()) return;
     m_job = std::make_unique<Job>();
     m_job->spec = m_queue.dequeue();
     const auto rec = qtState().product(m_job->spec.product);
@@ -1418,7 +1264,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     const InstallLog oldLog = j.from.isEmpty() ? InstallLog() : qtState().installLog(j.spec.product, j.from);
     qtState().replaceInstallLog(j.spec.product, j.spec.version, r.installLog);
     if (!j.from.isEmpty() && j.from != j.spec.version && !j.artifact.external()) {   // a vendor installer keeps no log of its files here
-        cleanupStaleFiles(j.spec.product, oldLog, r.installLog);
+        m_selfUpdate->removeStaleFiles(j.spec.product.toStdString(), oldLog, r.installLog);
         qtState().clearInstallLog(j.spec.product, j.from);
     }
     QtProduct rec = qtState().product(j.spec.product).value_or(QtProduct{});
@@ -1436,25 +1282,6 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
         : QString());
     for (const std::string &w : r.warnings) log(QStringLiteral("warn"), j.spec.product, QString::fromStdString(w));
     phaseHealthCheck(j);
-}
-
-void AgentEngine::cleanupStaleFiles(const QString &product, const InstallLog &oldLog, const InstallLog &newLog)
-{
-    std::set<std::pair<std::string, std::string>> keep;
-    for (const InstallLogEntry &e : newLog) keep.insert({e.kind, e.target});
-    std::vector<std::string> dirs;
-    int removed = 0;
-    for (const InstallLogEntry &e : oldLog) {
-        if (keep.contains({e.kind, e.target})) continue;
-        if (e.kind == "file" || e.kind == "symlink" || e.kind == "pending_delete") { if (uds::Files::removeFileOrLink(e.target)) ++removed; }
-        else if (e.kind == "dir") dirs.push_back(e.target);
-    }
-    std::sort(dirs.begin(), dirs.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
-    for (const std::string &d : dirs) {   // only empty folders go
-        std::error_code ec;
-        if (std::filesystem::is_directory(std::filesystem::symlink_status(base::Fs::path(d), ec))) std::filesystem::remove(base::Fs::path(d), ec);
-    }
-    if (removed) log(QStringLiteral("info"), product, QStringLiteral("removed %1 file(s) the new version no longer ships").arg(removed));
 }
 
 void AgentEngine::phaseHealthCheck(Job &j)
