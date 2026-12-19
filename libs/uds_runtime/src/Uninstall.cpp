@@ -82,14 +82,14 @@ std::map<std::string, Replayer> &replayers()
 Flow replayOne(Machine &m, const Replayer &r, const InstallLogEntry &e, int index, int total)
 {
     m.env.opIndex = m.opCounter++;
-    m.host.progress(index, total, QString::fromStdString(e.kind + ' ' + e.target));
+    m.progress(index, total, e.kind + ' ' + e.target);
     bool crash = false;
     Warnings warnings;
     r.fn(m.env, e, warnings, crash);
-    for (const std::string &w : warnings) m.warnings << QString::fromStdString(w);
+    m.warnings.insert(m.warnings.end(), warnings.begin(), warnings.end());
     if (crash || m.opt.fault.crashAtOp == m.env.opIndex) return Flow::Crash;
     if (m.opt.fault.failAtOp == m.env.opIndex) {
-        m.error = QStringLiteral("injected failure after op %1").arg(m.env.opIndex);
+        m.error = "injected failure after op " + std::to_string(m.env.opIndex);
         return Flow::Fail;
     }
     return Flow::Next;
@@ -104,10 +104,10 @@ Flow replayEntries(Session &s, const InstallLog &entries, int *n, int total)
     InstallLog deferred;
     for (int i = int(entries.size()) - 1; i >= 0 && c.ok(); --i) {
         const InstallLogEntry &e = entries[i];
-        if (s.host.cancelled()) { m.error = QStringLiteral("cancelled"); c.step(Flow::Cancel); break; }
+        if (s.host.cancelled()) { m.error = "cancelled"; c.step(Flow::Cancel); break; }
         const auto it = replayers().find(e.kind);
         if (it == replayers().end()) {
-            m.warnings << QStringLiteral("unknown install-log entry kind '%1' skipped").arg(QString::fromStdString(e.kind));
+            m.warnings.push_back("unknown install-log entry kind '" + e.kind + "' skipped");
             continue;
         }
         if (it->second.deferred) { deferred.push_back(e); continue; }
@@ -132,19 +132,19 @@ RunResult Interpreter::uninstall(const Program &program, const InstallLog &log, 
     RunOptions opt = optIn;
     opt.mode = QStringLiteral("uninstall");
 
-    RunResult result = runSession(program, opt, opt.mode, QString(), [&](Session &s) {
+    RunResult result = runSession(program, opt, "uninstall", {}, [&](Session &s) {
         Machine &m = s.machine;
         m.opEstimate = std::max<int>(1, int(log.size()));
 
         FlowChain c;
-        c.step(m.runCallback(QStringLiteral("un.onInit")));
-        if (c.ok()) c.step(m.runCallback(QStringLiteral("un.onUninstall")));
+        c.step(m.runCallback("un.onInit"));
+        if (c.ok()) c.step(m.runCallback("un.onUninstall"));
 
         // Automatic removal driven by the install log. Failures are warnings: an uninstaller removes as much
         // as it can rather than aborting half way.
         int n = 0;
         if (c.ok()) c.step(replayEntries(s, log, &n, int(log.size())));
-        if (c.ok()) c.step(m.runCallback(QStringLiteral("un.onUninstSuccess")));
+        if (c.ok()) c.step(m.runCallback("un.onUninstSuccess"));
         return c.flow;
     });
     result.installLog.clear();   // an uninstall leaves nothing installed; ops run by un.* callbacks must not be persisted
@@ -158,32 +158,27 @@ RunResult Interpreter::modify(const Program &program, const InstallLog &log, con
     opt.mode = QStringLiteral("modify");
     opt.selectionGiven = true;
     opt.selectedSections = add;   // sectionSelected() for the sections that run
-    auto in = [](const QStringList &l, const SectionIR &sec) {
-        for (const QString &k : l)
-            if (sectionNamed(k, sec)) return true;
-        return false;
-    };
     InstallLog kept;
-    RunResult result = runSession(program, opt, opt.mode, QStringLiteral(".onInstFailed"), [&](Session &s) {
+    RunResult result = runSession(program, opt, "modify", ".onInstFailed", [&](Session &s) {
         Machine &m = s.machine;
         int est = 0;
-        for (const SectionIR &sec : program.sections) if (in(add, sec)) est += Machine::countOps(sec.code);
+        for (const SectionIR &sec : program.sections) if (sectionNamedIn(add, sec)) est += Machine::countOps(sec.code);
         m.opEstimate = std::max<int>(1, est + int(log.size()));
         kept = log;
 
         FlowChain c;
         c.step(ensureRequirements(m));
-        c.step(m.runCallback(QStringLiteral(".onInit")));
+        c.step(m.runCallback(".onInit"));
         int n = 0;
         for (int i = int(program.sections.size()) - 1; i >= 0 && c.ok(); --i) {
             const SectionIR &sec = program.sections[i];
-            if (!in(remove, sec) || sec.required) continue;
-            const QString key = sectionKey(sec);
-            s.host.detail(QStringLiteral("Removing section: %1").arg(QString::fromStdString(sec.name)));
-            if (program.functionIndex("un." + key.toStdString()) >= 0) c.step(m.runCallback(QStringLiteral("un.") + key));
+            if (!sectionNamedIn(remove, sec) || sec.required) continue;
+            const std::string key = sectionKey(sec);
+            m.detail("Removing section: " + sec.name);
+            if (program.functionIndex("un." + key) >= 0) c.step(m.runCallback("un." + key));
             InstallLog mine;
             InstallLog rest;
-            for (const InstallLogEntry &e : kept) (QString::fromStdString(e.section).compare(key, Qt::CaseInsensitive) == 0 ? mine : rest).push_back(e);
+            for (const InstallLogEntry &e : kept) (base::Text::equalsIgnoreCase(e.section, key) ? mine : rest).push_back(e);
             if (c.ok()) c.step(replayEntries(s, mine, &n, m.opEstimate));
             // a folder another section still uses stays in place; it stays in the log too, so uninstall removes it later
             for (InstallLogEntry e : mine)
@@ -192,14 +187,14 @@ RunResult Interpreter::modify(const Program &program, const InstallLog &log, con
         }
         for (const SectionIR &sec : program.sections) {
             if (!c.ok()) break;
-            if (!in(add, sec)) continue;
-            s.host.detail(QStringLiteral("Section: %1").arg(sec.name));
-            m.env.currentSection = sectionKey(sec).toStdString();
+            if (!sectionNamedIn(add, sec)) continue;
+            m.detail("Section: " + sec.name);
+            m.env.currentSection = sectionKey(sec);
             const Flow f = m.runCode(sec.code, 0);
             m.env.currentSection.clear();
             c.step(f == Flow::Return ? Flow::Next : f);
         }
-        if (c.ok()) c.step(m.runCallback(QStringLiteral(".onModifySuccess")));
+        if (c.ok()) c.step(m.runCallback(".onModifySuccess"));
         return c.flow;
     });
     if (result.ok) {

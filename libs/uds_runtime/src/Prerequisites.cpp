@@ -40,7 +40,7 @@ struct Status {
     }
 };
 
-void detail(Machine &m, const std::string &line) { m.host.detail(QString::fromStdString(line)); }
+void detail(Machine &m, const std::string &line) { m.detail(line); }
 
 bool sandboxed(const Machine &m) { return !m.env.sys.sysRoot.empty(); }
 std::string fakePath(const Machine &m) { return m.env.sys.sysRoot + "/prereqs.json"; }
@@ -141,7 +141,7 @@ void evaluateDiskSpace(Machine &m, const Req &r, Status &st)
 {
     std::int64_t need = 0;
     if (!Text::toInt64(r.arg(0), &need)) need = 0;
-    QString err;
+    std::string err;
     const auto dir = m.expand(r.ir.dir, &err);
     const std::string path = dir ? *dir : r.ir.dir;
     const std::int64_t have = freeBytes(m, path);
@@ -180,10 +180,10 @@ void evaluateCheck(Machine &m, const Req &r, Status &st)
 {
     st.what = r.arg(0);
     // read-only (the compiler enforces it); run in dry-run mode so even a stray op changes nothing
-    const Flow f = m.runCallback(QString::fromStdString(r.arg(0)));
+    const Flow f = m.runCallback(r.arg(0));
     st.met = f == Flow::Next;
     st.found = st.met ? "ok" : "refused";
-    if (!st.met) st.message = m.error.isEmpty() ? "rejected by " + st.what : m.error.toStdString();
+    if (!st.met) st.message = m.error.empty() ? "rejected by " + st.what : m.error;
     m.error.clear();
 }
 
@@ -288,7 +288,7 @@ Flow ensureRequirements(Machine &m)
         if (s.willInstall && !m.opt.dryRun) {
             detail(m, "Installing prerequisite " + s.what);
             std::string err;
-            if (!runInstaller(m, r, &err)) { m.setError(at, QString::fromStdString(err)); return Flow::Fail; }
+            if (!runInstaller(m, r, &err)) { m.setError(at, err); return Flow::Fail; }
             s = evaluate(m, r);
             if (s.met) { detail(m, "Requirement: " + s.what + " (" + s.found + ")"); continue; }
             s.message = s.what + " is still missing after running its installer.";
@@ -299,7 +299,7 @@ Flow ensureRequirements(Machine &m)
         missing.push_back(s.message);
     }
     if (missing.empty()) return Flow::Next;
-    m.setError(at, QString::fromStdString(Text::join(missing, " ")));
+    m.setError(at, Text::join(missing, " "));
     return Flow::Fail;
 }
 

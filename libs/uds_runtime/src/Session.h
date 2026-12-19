@@ -2,43 +2,55 @@
 #include <set>
 #include <tuple>
 // Internal: pieces shared by install and uninstall runs (DRY).
-#include "updraft/core/QtText.h"
 #include "Machine.h"
+#include "updraft/base/Crypto.h"
 
 namespace updraft::uds::internal {
 
-inline bool backupDirOk(const RunOptions &o, QString *err)
+inline bool backupDirOk(const RunOptions &o, std::string *err)
 {
     if (o.journalSink && o.journalSink->durable() && o.backupDir.isEmpty()) {
-        *err = QStringLiteral("a persistent journal needs an explicit backupDir (use Journal::backupDirFor)");
+        *err = "a persistent journal needs an explicit backupDir (use Journal::backupDirFor)";
         return false;
     }
     return true;
 }
 
-inline QString defaultBackupDir(const RunOptions &o)
+// <temp>/updraft-backup-<12 random hex digits>, unless the caller named one.
+inline std::string defaultBackupDir(const RunOptions &o)
 {
-    return o.backupDir.isEmpty()
-        ? QtText::fromStd(o.system.temp) + QStringLiteral("/updraft-backup-") + QUuid::createUuid().toString(QUuid::Id128).left(12)
-        : o.backupDir;
+    if (!o.backupDir.isEmpty()) return o.backupDir.toStdString();
+    return o.system.temp + "/updraft-backup-" + base::Crypto::toHex(base::Crypto::randomBytes(6));
 }
 
 // What the install log and the install record call a section: its id, else its name.
-inline QString sectionKey(const SectionIR &s) { return QString::fromStdString(s.id.empty() ? s.name : s.id); }
+inline std::string sectionKey(const SectionIR &s) { return s.id.empty() ? s.name : s.id; }
 
 // A section named in a selection: by id or name, Unicode case-insensitively.
-inline bool sectionNamed(const QString &sel, const SectionIR &s)
+inline bool sectionNamed(const std::string &sel, const SectionIR &s)
 {
-    return sel.compare(QString::fromStdString(s.id), Qt::CaseInsensitive) == 0 || sel.compare(QString::fromStdString(s.name), Qt::CaseInsensitive) == 0;
+    return base::Text::equalsIgnoreCase(sel, s.id) || base::Text::equalsIgnoreCase(sel, s.name);
+}
+
+inline bool sectionNamedIn(const QStringList &list, const SectionIR &s)
+{
+    for (const QString &sel : list)
+        if (sectionNamed(sel.toStdString(), s)) return true;
+    return false;
 }
 
 inline bool sectionSelected(const SectionIR &s, const RunOptions &o)
 {
     if (s.required) return true;
     if (!o.selectionGiven) return !s.optional;
-    for (const QString &sel : o.selectedSections)
-        if (sectionNamed(sel, s)) return true;
-    return false;
+    return sectionNamedIn(o.selectedSections, s);
+}
+
+// QStringList::removeDuplicates: the first of each stays, in order.
+inline void removeDuplicates(std::vector<std::string> &l)
+{
+    std::set<std::string> seen;
+    std::erase_if(l, [&](const std::string &s) { return !seen.insert(s).second; });
 }
 
 inline void dedupe(InstallLog *log)
@@ -51,17 +63,18 @@ inline void dedupe(InstallLog *log)
 }
 
 // Common wrap-up for both run kinds: maps the flow to a RunResult, rolls back, commits.
-inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOptions &opt, const QString &failCallback)
+inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOptions &opt, const std::string &failCallback)
 {
     RunResult r;
     r.opsExecuted = m.opCounter;
     r.journalRows = m.env.rows;
-    r.warnings = m.warnings;
-    r.error = m.error;
     r.rebootRequired = m.env.var("REBOOT_REQUIRED") == "1";
-    r.errorFile = m.errorFile;
+    r.errorFile = QString::fromStdString(m.errorFile);
     r.errorLine = m.errorLine;
+    std::vector<std::string> warnings = m.warnings;
+    std::string error = m.error;
     if (flow == Flow::Crash) {
+        r.warnings = Machine::qtList(warnings);
         r.crashed = true;
         r.error = QStringLiteral("injected crash");
         return r;
@@ -72,23 +85,27 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
         if (opt.commitOnSuccess) journal.commit();
         dedupe(&m.log);
         r.installLog = m.log;
-        for (const std::string &f : m.env.followUps) r.followUps << QString::fromStdString(f);
-        r.followUps.removeDuplicates();
+        std::vector<std::string> followUps = m.env.followUps;
+        removeDuplicates(followUps);
+        r.followUps = Machine::qtList(followUps);
+        r.warnings = Machine::qtList(warnings);
+        r.error = QString::fromStdString(error);
         return r;
     }
     r.cancelled = flow == Flow::Cancel;
     if (opt.autoRollback) {
         r.rollback = journal.rollback();
         r.rolledBack = r.rollback.ok;
-        if (!failCallback.isEmpty()) {
+        if (!failCallback.empty()) {
             const Flow f = m.runCallback(failCallback);
-            if (f == Flow::Fail) r.warnings << QStringLiteral("%1 failed: %2").arg(failCallback, m.error);
+            if (f == Flow::Fail) warnings.push_back(failCallback + " failed: " + m.error);
         }
         if (r.rollback.ok) journal.commit();
-        r.warnings << m.warnings;
-        r.warnings.removeDuplicates();
+        warnings.insert(warnings.end(), m.warnings.begin(), m.warnings.end());
+        removeDuplicates(warnings);
     }
-    r.error = flow == Flow::Cancel ? QStringLiteral("cancelled") : r.error;
+    r.warnings = Machine::qtList(warnings);
+    r.error = flow == Flow::Cancel ? QStringLiteral("cancelled") : QString::fromStdString(error);
     return r;
 }
 
@@ -97,16 +114,16 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
 // that drives the machine, and the common wrap-up in finish().
 class Session {
 public:
-    Session(const Program &program, const RunOptions &opt, const QString &mode)
+    Session(const Program &program, const RunOptions &opt, const std::string &mode)
         : host(opt.host ? *opt.host : m_defaultHost),
-          journal(opt.journalSink ? *opt.journalSink : m_memSink, defaultBackupDir(opt).toStdString()),
+          journal(opt.journalSink ? *opt.journalSink : m_memSink, defaultBackupDir(opt)),
           machine(program, opt, host, journal)
     {
         machine.init(mode);
     }
 
     // Returns false (with *err) when the run must not start.
-    bool prepare(const RunOptions &opt, QString *err) { return backupDirOk(opt, err) && machine.resolveInstDir(err) && machine.applyPresets(err); }
+    bool prepare(const RunOptions &opt, std::string *err) { return backupDirOk(opt, err) && machine.resolveInstDir(err) && machine.applyPresets(err); }
 
 private:
     Host m_defaultHost;            // declared first: the members below borrow these
@@ -120,13 +137,13 @@ public:
 
 // Runs `body` on a prepared session and wraps up. `body` returns the final Flow.
 template <typename Body>
-RunResult runSession(const Program &program, const RunOptions &opt, const QString &mode, const QString &failCallback, Body body)
+RunResult runSession(const Program &program, const RunOptions &opt, const std::string &mode, const std::string &failCallback, Body body)
 {
     Session s(program, opt, mode);
-    QString err;
+    std::string err;
     if (!s.prepare(opt, &err)) {
         RunResult r;
-        r.error = err;
+        r.error = QString::fromStdString(err);
         return r;
     }
     const Flow flow = body(s);
