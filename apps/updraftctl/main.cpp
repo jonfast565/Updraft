@@ -1,6 +1,8 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
+#include "AgentCommand.h"
 #include "External.h"
+#include "SfxCommand.h"
 #include "updraft/core/Result.h"
 #include "updraft/core/QtText.h"
 #include "Publish.h"
@@ -12,18 +14,11 @@
 #include "updraft/core/Paths.h"
 #include "updraft/core/Platform.h"
 #include "updraft/core/Progress.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/ipc/Client.h"
 #include "updraft/package/Package.h"
-#include "updraft/package/Sfx.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
 
 #include <QCommandLineParser>
-#include <QDateTime>
-#include <QEventLoop>
-#include <QTimer>
-#include <QProcess>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -269,74 +264,6 @@ int cmdPackage(const QStringList &args)
     return kOk;
 }
 
-int cmdSfx(const QStringList &args)
-{
-    Cli c;
-    if (!c.parse(args, {QCommandLineOption("stub", "setup executable to use as the stub (default: updraft-setup next to updraftctl)", "file"),
-                         QCommandLineOption({"o", "output"}, "Output installer", "file"),
-                         QCommandLineOption("signature", "package signature to embed (default: FILE.upkg.sig when it exists)", "file"),
-                         QCommandLineOption("sign-cmd", "command that code-signs the installer in place; {file} is replaced by its path (run after the package is appended)", "cmd")}, 1, 1)) return kUsage;
-    if (!c.p.isSet("output")) { err() << "error: sfx needs -o\n"; return kUsage; }
-    QString stub = c.p.value("stub");
-    if (stub.isEmpty()) {
-        // Prefer the self-contained (static, silent-only) stub; fall back to the wizard stub, which needs the libraries beside it.
-        const QString dir = QCoreApplication::applicationDirPath();
-#ifdef Q_OS_WIN
-        const QString ext = QStringLiteral(".exe");
-#else
-        const QString ext;
-#endif
-        stub = QFileInfo::exists(dir + "/updraft-setup-static" + ext) ? dir + "/updraft-setup-static" + ext : dir + "/updraft-setup" + ext;
-    }
-    const QString pkgPath = c.p.positionalArguments()[0];
-    const QString sigPath = c.p.isSet("signature") ? c.p.value("signature") : pkgPath + ".sig";
-    QByteArray signature;
-    if (QFileInfo::exists(sigPath)) {
-        QFile sf(sigPath);
-        if (!sf.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << sigPath << "\n"; return kFail; }
-        signature = sf.readAll();
-    } else if (c.p.isSet("signature")) {
-        err() << "error: " << sigPath << " does not exist\n";
-        return kFail;
-    } else {
-        err() << "note: " << pkgPath << " has no .sig; installers built with a publisher key will refuse it\n";
-    }
-    const auto r = pkg::Sfx::write(QString(stub).toStdString(), QString(pkgPath).toStdString(), QString(c.p.value("output")).toStdString(), QtBytes::view(signature));
-    if (!r) { err() << "error: " << r.error().message << "\n"; return kFail; }
-    if (c.p.isSet("sign-cmd")) {
-        // Signing has to happen last (the signature must cover the appended package) and must leave the package intact.
-        const QString outFile = c.p.value("output");
-        const auto before = pkg::Sfx::find(QString(outFile).toStdString());
-        QStringList argv = QProcess::splitCommand(c.p.value("sign-cmd"));
-        bool usesFile = false;
-        for (QString &a : argv) if (a.contains(QStringLiteral("{file}"))) { a.replace(QStringLiteral("{file}"), outFile); usesFile = true; }
-        if (argv.isEmpty() || !usesFile) { err() << "error: --sign-cmd must name the installer with {file}\n"; return kUsage; }
-        QProcess proc;
-        proc.setProcessChannelMode(QProcess::MergedChannels);
-        proc.start(argv.takeFirst(), argv);
-        if (!proc.waitForFinished(10 * 60 * 1000) || proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
-            err() << "error: the signing command failed:\n" << QString::fromLocal8Bit(proc.readAll()) << "\n";
-            return kFail;
-        }
-        const auto after = pkg::Sfx::find(QString(outFile).toStdString());
-        if (!before || !after || before->offset != after->offset || before->size != after->size) {
-            err() << "error: the signing command damaged the installer (its embedded package can no longer be found); the file must not be used\n";
-            return kFail;
-        }
-        const QString tmp = outFile + QStringLiteral(".check");
-        QByteArray embedded, original;
-        if (pkg::Sfx::copyPackage(QString(outFile).toStdString(), QString(tmp).toStdString()).ok()) {
-            QFile f1(tmp), f2(c.p.positionalArguments()[0]);
-            if (f1.open(QIODevice::ReadOnly) && f2.open(QIODevice::ReadOnly)) { embedded = f1.readAll(); original = f2.readAll(); }
-        }
-        QFile::remove(tmp);
-        if (embedded.isEmpty() || embedded != original) { err() << "error: the signing command altered the embedded package; the file must not be used\n"; return kFail; }
-        out() << "signed " << outFile << "\n";
-    }
-    out() << "wrote " << c.p.value("output") << " (" << QFileInfo(c.p.value("output")).size() << " bytes)\n";
-    return kOk;
-}
-
 int cmdInspect(const QStringList &args)
 {
     Cli c;
@@ -573,106 +500,6 @@ int cmdUninstall(const QStringList &args)
 }
 
 // ---- agent: talk to a running updraftd over its IPC socket -------------------------------------
-int cmdAgent(const QStringList &args)
-{
-    Cli c;
-    if (!c.parse(args, {QCommandLineOption("user", "talk to the per-user agent (default: system agent, falling back to user)"),
-                        QCommandLineOption("socket", "explicit IPC socket name/path", "name"),
-                        QCommandLineOption("json", "print raw JSON"),
-                        QCommandLineOption("wait", "install/rollback: follow the job with a progress bar until it ends (exit 1 if it fails)"),
-                        QCommandLineOption("tonight", "approve: install in the next maintenance window instead of now"),
-                        QCommandLineOption("at", "approve: install at this date and time (local time), e.g. \"2026-12-20 02:00\"", "time")}, 1, 4)) return kUsage;
-    const QStringList pos = c.p.positionalArguments();
-    const QString sub = pos[0];
-    QString method;
-    QJsonObject params;
-    if (sub == "status") method = "status";
-    else if (sub == "products") method = "listProducts";
-    else if (sub == "check") method = "checkNow";
-    else if (sub == "pause" || sub == "resume") method = sub;
-    else if (sub == "history") { method = "history"; if (pos.size() > 1) params["limit"] = pos[1].toInt(); }
-    else if (sub == "jobs") { method = "jobs"; if (pos.size() > 1) params["limit"] = pos[1].toInt(); }
-    else if (sub == "install" && pos.size() == 3) { method = "install"; params = {{"product", pos[1]}, {"version", pos[2]}}; }
-    else if (sub == "rollback" && pos.size() >= 2) { method = "rollback"; params["product"] = pos[1]; if (pos.size() > 2) params["version"] = pos[2]; }
-    else if (sub == "cancel" && pos.size() == 2) { method = "cancel"; params["job"] = pos[1].toInt(); }
-    else if (sub == "approve" && pos.size() >= 2) {
-        method = "approve";
-        params = {{"product", pos[1]}, {"when", c.p.isSet("at") ? c.p.value("at") : c.p.isSet("tonight") ? QStringLiteral("window") : QStringLiteral("now")}};
-        if (pos.size() > 2) params["version"] = pos[2];
-    }
-    else if (sub == "launch" && pos.size() >= 2) { method = "launchInstaller"; params["product"] = pos[1]; if (pos.size() > 2) params["version"] = pos[2]; }
-    else if (sub == "skip" && pos.size() >= 2) { method = "skip"; params["product"] = pos[1]; if (pos.size() > 2) params["version"] = pos[2]; }
-    else { err() << "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]\n"; return kUsage; }
-
-    QStringList candidates;
-    if (c.p.isSet("socket")) candidates << c.p.value("socket");
-    else if (c.p.isSet("user")) candidates << paths::ipcSocketName(Scope::User);
-    else candidates << paths::ipcSocketName(Scope::System) << paths::ipcSocketName(Scope::User);
-    ipc::Client client;
-    bool connected = false;
-    for (const QString &name : candidates)
-        if (client.connect(name.toStdString(), 1500, nullptr)) { connected = true; break; }
-    if (!connected) { err() << "error: cannot reach an updraftd agent (tried " << candidates.join(", ") << ")\n"; return kFail; }
-    // --wait: listen before asking, so not even the first progress event of the job is missed
-    const bool wait = c.p.isSet("wait") && (sub == "install" || sub == "rollback");
-    ConsoleProgress bar(wait ? ConsoleProgress::autoMode() : ConsoleProgress::Mode::Off);
-    int jobResult = -1;
-    int jobId = -1;
-    QJsonObject finished;
-    if (wait) {
-        client.onEvent([&](const std::string &eventName, const base::Json &params_) {
-            const QString name = QString::fromStdString(eventName);
-            const QJsonObject e = QtJson::toQt(params_).toObject();
-            const bool ours = jobId >= 0 ? e.value("job").toInt() == jobId
-                                         : e.value("product").toString() == params.value("product").toString() &&
-                                               (params.value("version").toString().isEmpty() || e.value("version").toString() == params.value("version").toString());
-            if (!ours) return;
-            jobId = e.value("job").toInt();
-            if (name == u"jobProgress") {
-                QString stage = e.value("detail").toString();
-                if (const QString t = e.value("item").toString(); !t.isEmpty()) stage += QStringLiteral(" · ") + t;
-                bar.update(e.value("progress").toDouble(), stage);
-            } else if (name == u"jobFinished") {
-                finished = e;
-                jobResult = e.value("ok").toBool() ? kOk : kFail;
-                if (jobResult == kOk) bar.finish();
-            }
-        });
-    }
-    const ipc::Reply replyStd = client.call(method.toStdString(), QtJson::fromQt(params), 15000);
-    if (replyStd.failed()) { err() << "error: " << QString::fromStdString(replyStd.error) << "\n"; return kFail; }
-    const struct { QJsonObject result; } reply{QtJson::toQt(replyStd.result).toObject()};
-    if (wait) {
-        if (jobResult < 0 && client.wait([&] { return jobResult >= 0; }) == ipc::Client::Wait::Closed) {
-            jobResult = kFail;
-            finished = {{"error", "the agent went away"}};
-        }
-        const QString took = formatDuration(finished.value("seconds").toDouble(-1));
-        if (jobResult == kOk) out() << finished.value("kind").toString() << " " << finished.value("product").toString() << " " << finished.value("version").toString() << ": done in " << took << "\n";
-        else err() << "error: " << finished.value("error").toString() << "\n";
-        return jobResult;
-    }
-    if (sub == "jobs" && !c.p.isSet("json")) {
-        for (const QJsonValue &v : reply.result.value("jobs").toArray()) {
-            const QJsonObject j = v.toObject();
-            const QString state = j.value("state").toString();
-            const double f = state == u"succeeded" ? 1.0 : j.value("progress").toDouble();
-            const double secs = j.value("seconds").toDouble(-1);
-            out() << QStringLiteral("#%1  %2  %3  %4 %5%6  %7  %8  %9\n")
-                         .arg(j.value("job").toInt())
-                         .arg(QDateTime::fromString(j.value("started").toString(), Qt::ISODateWithMs).toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")),
-                              j.value("product").toString(), j.value("kind").toString(),
-                              j.value("from").toString().isEmpty() ? QString() : j.value("from").toString() + QStringLiteral(" -> "), j.value("version").toString(),
-                              state.leftJustified(10), secs >= 0 ? formatDuration(secs) : QStringLiteral("running"), textProgressBar(f, 20));
-        }
-        return kOk;
-    }
-    if (c.p.isSet("json") || sub == "status" || sub == "products" || sub == "history")
-        out() << QJsonDocument(reply.result).toJson(QJsonDocument::Indented);
-    else out() << "ok\n";
-    return kOk;
-}
-
 } // namespace
 
 int main(int argc, char **argv)
@@ -688,7 +515,7 @@ int main(int argc, char **argv)
     if (cmd == "lint") return cmdLint(rest);
     if (cmd == "package") return cmdPackage(rest);
     if (cmd == "inspect") return cmdInspect(rest);
-    if (cmd == "sfx") return cmdSfx(rest);
+    if (cmd == "sfx") { out().flush(); return SfxCommand::run(QtText::toStd(rest.mid(1))); }
     if (cmd == "deb") { out().flush(); return cmdDeb(QtText::toStd(rest.mid(1))); }
     if (cmd == "rpm") { out().flush(); return cmdRpm(QtText::toStd(rest.mid(1))); }
 #ifdef UPDRAFT_MAC_PACKAGING
@@ -696,7 +523,7 @@ int main(int argc, char **argv)
     if (cmd == "dmg") { out().flush(); return MacPackaging::dmg(QtText::toStd(rest.mid(1))); }
     if (cmd == "pkg") { out().flush(); return MacPackaging::pkg(QtText::toStd(rest.mid(1))); }
 #endif
-    if (cmd == "agent") return cmdAgent(rest);
+    if (cmd == "agent") { out().flush(); return AgentCommand::run(QtText::toStd(rest.mid(1))); }
     if (cmd == "fleet") { out().flush(); return FleetCommand::run(QtText::toStd(rest.mid(1))); }
     if (cmd == "keygen") { out().flush(); return PublishCommands::keygen(QtText::toStd(rest.mid(1))); }
     if (cmd == "delta") { out().flush(); return PublishCommands::delta(QtText::toStd(rest.mid(1))); }
