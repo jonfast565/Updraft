@@ -1,120 +1,189 @@
 #include "External.h"
 #include "HttpSync.h"
-#include "updraft/core/QtJson.h"
 
-#include <QCommandLineParser>
-#include <QCryptographicHash>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
-#include <QTextStream>
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
 
 using namespace updraft;
+using base::Json;
 
 namespace {
-constexpr int kOk = 0, kFail = 1, kUsage = 3;
-constexpr qint64 kMaxDownload = 8LL << 30;
-QTextStream &out() { static QTextStream s(stdout); return s; }
-QTextStream &err() { static QTextStream s(stderr); return s; }
+
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr std::int64_t kMaxDownload = 8LL << 30;
+
+std::string absolute(const std::string &path)
+{
+    std::error_code ec;
+    return base::Fs::utf8(std::filesystem::absolute(base::Fs::path(path), ec).lexically_normal());
+}
 
 // Works out what kind of installer a file is from its extension and a look inside; the publisher can always say --type.
 class InstallerSniffer {
 public:
-    static std::optional<InstallerSpec::Type> typeOf(const QString &path, QString *why)
+    static std::optional<InstallerSpec::Type> typeOf(const std::string &path, std::string *why)
     {
-        const QString ext = QFileInfo(path).suffix().toLower();
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly)) { *why = QStringLiteral("cannot read %1").arg(path); return std::nullopt; }
-        const QByteArray head = f.read(8 << 20);
-        if (ext == u"msi" && head.startsWith(QByteArray::fromHex("D0CF11E0A1B11AE1"))) return InstallerSpec::Type::Msi;
-        if (ext == u"pkg" && head.startsWith("xar!")) return InstallerSpec::Type::Pkg;
-        if (ext == u"dmg") { *why = QStringLiteral("disk images are not supported yet; publish the .pkg inside it"); return std::nullopt; }
-        if (ext == u"exe") {
-            if (head.contains("Inno Setup Setup Data")) return InstallerSpec::Type::Inno;
-            if (head.contains("NullsoftInst")) return InstallerSpec::Type::Nsis;
+        const auto p = base::Fs::path(path);
+        const std::string ext = base::Text::lower(base::Fs::utf8(p.extension()));
+        std::ifstream f(p, std::ios::binary);
+        if (!f) { *why = "cannot read " + path; return std::nullopt; }
+        std::string head(8 << 20, '\0');
+        f.read(head.data(), std::streamsize(head.size()));
+        head.resize(std::size_t(f.gcount()));
+        const auto starts = [&](std::string_view s) { return head.compare(0, s.size(), s) == 0; };
+        if (ext == ".msi" && starts("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) return InstallerSpec::Type::Msi;
+        if (ext == ".pkg" && starts("xar!")) return InstallerSpec::Type::Pkg;
+        if (ext == ".dmg") { *why = "disk images are not supported yet; publish the .pkg inside it"; return std::nullopt; }
+        if (ext == ".exe") {
+            if (base::Text::contains(head, "Inno Setup Setup Data")) return InstallerSpec::Type::Inno;
+            if (base::Text::contains(head, "NullsoftInst")) return InstallerSpec::Type::Nsis;
         }
-        *why = QStringLiteral("cannot tell what kind of installer %1 is; say --type (msi, nsis, inno, pkg, qtifw or custom)").arg(QFileInfo(path).fileName());
+        *why = "cannot tell what kind of installer " + base::Fs::utf8(p.filename()) + " is; say --type (msi, nsis, inno, pkg, qtifw or custom)";
         return std::nullopt;
     }
 };
 
-struct Measured { QString sha256; qint64 size = 0; };
+struct Measured { std::string sha256; std::int64_t size = 0; };
 
 // One pass over a download: size and hash, nothing kept on disk.
-std::optional<Measured> measureUrl(const QUrl &url, QString *why)
+std::optional<Measured> measureUrl(const std::string &url, std::string *why)
 {
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    qint64 size = 0, total = -1;
+    base::Sha256 hash;
+    std::int64_t size = 0, total = -1;
     bool tooBig = false;
     io::HttpRequest req;
-    req.url = url.toEncoded().toStdString();
+    req.url = url;
     HttpSync::Options o;
     o.followRedirects = true;   // vendor links usually redirect to a CDN; never to plain http
     o.onHead = [&](const io::HttpResponse &r) {
-        bool ok = false;
-        const qint64 n = QByteArray::fromStdString(r.header("Content-Length")).trimmed().toLongLong(&ok);
-        total = ok ? n : -1;
+        const std::string n = base::Text::trimmed(r.header("Content-Length"));
+        total = !n.empty() && n.find_first_not_of("0123456789") == std::string::npos ? std::atoll(n.c_str()) : -1;
     };
     o.onChunk = [&](std::string_view b) {
-        size += qint64(b.size());
-        hash.addData(QByteArrayView(b.data(), qsizetype(b.size())));
-        err() << "\r  " << (size >> 20) << " MiB" << (total > 0 ? QStringLiteral(" of %1 MiB").arg(total >> 20) : QString()) << "   " << Qt::flush;
+        size += std::int64_t(b.size());
+        hash.add(b);
+        std::cerr << "\r  " << (size >> 20) << " MiB" << (total > 0 ? " of " + std::to_string(total >> 20) + " MiB" : "") << "   " << std::flush;
         tooBig = size > kMaxDownload;
         return !tooBig;
     };
     const HttpSync::Reply r = HttpSync::run(std::move(req), o);
-    err() << "\n";
-    if (tooBig) { *why = QStringLiteral("the download is larger than 8 GiB"); return std::nullopt; }
-    if (!r.error.empty()) { *why = QString::fromStdString(r.error); return std::nullopt; }
-    if (r.status != 200) { *why = QStringLiteral("HTTP %1").arg(r.status); return std::nullopt; }
-    return Measured{QString::fromLatin1(hash.result().toHex()), size};
+    std::cerr << "\n";
+    if (tooBig) { *why = "the download is larger than 8 GiB"; return std::nullopt; }
+    if (!r.error.empty()) { *why = r.error; return std::nullopt; }
+    if (r.status != 200) { *why = "HTTP " + std::to_string(r.status); return std::nullopt; }
+    return Measured{base::Crypto::toHex(hash.finish()), size};
 }
 
-std::optional<QList<int>> codes(const QStringList &values, QString *why)
+std::optional<Json> codes(const std::vector<std::string> &values, std::string *why)
 {
-    QList<int> out;
-    for (const QString &v : values) {
-        bool ok = false;
-        const int c = v.toInt(&ok);
-        if (!ok || c < 0 || c > 65535) { *why = QStringLiteral("'%1' is not an exit code").arg(v); return std::nullopt; }
-        out << c;
+    Json out = Json::Array();
+    for (const std::string &v : values) {
+        const bool digits = !v.empty() && v.size() <= 5 && v.find_first_not_of("0123456789") == std::string::npos;
+        const int c = digits ? std::atoi(v.c_str()) : -1;
+        if (c < 0 || c > 65535) { *why = "'" + v + "' is not an exit code"; return std::nullopt; }
+        out.push(c);
     }
     return out;
 }
+
+Json strings(const std::vector<std::string> &values)
+{
+    Json a = Json::Array();
+    for (const std::string &v : values) a.push(v);
+    return a;
+}
+
+base::CommandLine options()
+{
+    base::CommandLine p("updraftctl external", "Vendor installers as release artifacts");
+    p.add({"url", "url", "Pinned vendor download (https); the file is measured once, not stored", ""})
+        .add({"sha256", "hex", "With --url: the SHA-256 you already know (otherwise it is measured)", ""})
+        .add({"size", "n", "With --url: the size in bytes", ""})
+        .add({"platform", "id", "Platform id, e.g. windows-x64, macos-arm64 (required)", ""})
+        .add({"type", "type", "auto (default), msi, nsis, inno, pkg, qtifw or custom", ""})
+        .add({"arg", "arg", "Replace the type's default arguments; repeat for each ({file} and {root} are filled in)", "", {}, true})
+        .add({"success-code", "n", "Exit code that means success (repeatable; default 0)", "", {}, true})
+        .add({"reboot-code", "n", "Exit code that means restart needed (repeatable)", "", {}, true})
+        .add({"timeout-min", "n", "Give up after this many minutes (default 60)", ""})
+        .add({"root", "path", "Where {root} points", ""})
+        .add({"attended", "", "The user runs it (installers that sign in or ask questions)", ""})
+        .add({"uninstall", "", "Rollback support: msi is removed with msiexec /x; other types need --uninstall-program", ""})
+        .add({"uninstall-program", "path", "Absolute path of the vendor's uninstaller ({root} is filled in)", ""})
+        .add({"uninstall-arg", "arg", "Its arguments (repeatable)", "", {}, true})
+        .add({"signer-subject", "text", "Vendor certificate subject the file must carry (Windows)", ""})
+        .add({"signer-team", "id", "Apple team id the file must carry (macOS)", ""})
+        .add({"license-name", "name", "Licence the installer asks the user to accept", ""})
+        .add({"license-url", "url", "https address of its text", ""})
+        .add({"license-sha256", "hex", "SHA-256 of that text", ""})
+        .add({"output", "file", "Write the description here (then: release create --external FILE)", "", {"o"}})
+        .positionals(1, 2, "add [FILE]");
+    return p;
+}
+
+// The "installer" object from the options; nullopt (and *why) when a value is wrong.
+std::optional<Json> installerOf(const base::CommandLine &p, const std::string &typeName, std::string *why)
+{
+    Json inst;
+    inst.set("type", typeName);
+    if (p.isSet("arg")) inst.set("args", strings(p.values("arg")));
+    for (const std::string key : {"success-code", "reboot-code"}) {
+        const auto c = codes(p.values(key), why);
+        if (!c) return std::nullopt;
+        if (!c->array().empty()) inst.set(base::Text::replaceAll(key, "-", "_") + "s", *c);
+    }
+    if (p.isSet("timeout-min")) inst.set("timeout_min", std::atoi(p.value("timeout-min").c_str()));
+    if (p.isSet("attended")) inst.set("attended", true);
+    if (p.isSet("uninstall") || p.isSet("uninstall-program") || p.isSet("uninstall-arg")) {
+        Json u = Json::Object();
+        if (p.isSet("uninstall-program")) u.set("program", p.value("uninstall-program"));
+        if (p.isSet("uninstall-arg")) u.set("args", strings(p.values("uninstall-arg")));
+        inst.set("uninstall", u);
+    }
+    if (p.isSet("root")) inst.set("root", p.value("root"));
+    if (p.isSet("signer-subject") || p.isSet("signer-team"))
+        inst.set("signer", Json().set("subject", p.value("signer-subject")).set("team_id", p.value("signer-team")));
+    if (p.isSet("license-name"))
+        inst.set("license", Json().set("name", p.value("license-name")).set("text_url", p.value("license-url")).set("sha256", p.value("license-sha256")));
+    if (!InstallerSpec::fromJson(inst, why)) return std::nullopt;
+    return inst;
+}
+
 } // namespace
 
-std::optional<std::vector<publish::ExternalInput>> loadExternals(const QStringList &specFiles, QString *why)
+std::optional<std::vector<publish::ExternalInput>> ExternalCommand::load(const std::vector<std::string> &specFiles, std::string *why)
 {
     std::vector<publish::ExternalInput> result;
-    for (const QString &path : specFiles) {
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly)) { *why = QStringLiteral("cannot read %1").arg(path); return std::nullopt; }
-        QJsonParseError pe;
-        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
-        if (!doc.isObject()) { *why = QStringLiteral("%1: not a JSON object: %2").arg(path, pe.errorString()); return std::nullopt; }
-        const QJsonObject o = doc.object();
-        QString spec_why;
-        std::string parse_why;
-        const auto installer = InstallerSpec::fromJson(QtJson::fromQt(o.value(u"installer")), &parse_why);
-        if (!installer) { *why = QStringLiteral("%1: %2").arg(path, QString::fromStdString(parse_why)); return std::nullopt; }
+    for (const std::string &path : specFiles) {
+        const auto text = base::Fs::readFile(path, 1 << 20);
+        if (!text) { *why = "cannot read " + path; return std::nullopt; }
+        std::string pe;
+        const auto doc = Json::parse(*text, &pe);
+        if (!doc || !doc->isObject()) { *why = path + ": not a JSON object: " + (pe.empty() ? "not an object" : pe); return std::nullopt; }
+        std::string parseWhy;
+        const auto installer = InstallerSpec::fromJson((*doc)["installer"], &parseWhy);
+        if (!installer) { *why = path + ": " + parseWhy; return std::nullopt; }
         publish::ExternalInput e;
-        e.platform = o.value(u"platform").toString().toStdString();
+        e.platform = (*doc)["platform"].asString();
         e.installer = *installer;
-        const QString url = o.value(u"url").toString();
-        e.url = url.toStdString();
-        e.sha256 = o.value(u"sha256").toString().toStdString();
-        e.size = o.value(u"size").toInteger();
-        const QString file = o.value(u"file").toString();
-        if (!file.isEmpty()) e.file = (QFileInfo(file).isRelative() ? QFileInfo(path).dir().filePath(file) : file).toStdString();
-        if (!url.isEmpty() && (e.sha256.empty() || e.size <= 0)) {
-            err() << "measuring " << url << " (once, at publish time)…\n";
-            const auto m = measureUrl(QUrl(url), &spec_why);
-            if (!m) { *why = QStringLiteral("%1: %2").arg(url, spec_why); return std::nullopt; }
-            e.sha256 = m->sha256.toStdString();
+        e.url = (*doc)["url"].asString();
+        e.sha256 = (*doc)["sha256"].asString();
+        e.size = (*doc)["size"].asInt();
+        if (const std::string &file = (*doc)["file"].asString(); !file.empty())
+            e.file = base::Fs::path(file).is_relative() ? base::Fs::utf8(base::Fs::path(path).parent_path() / base::Fs::path(file)) : file;
+        if (!e.url.empty() && (e.sha256.empty() || e.size <= 0)) {
+            std::cerr << "measuring " << e.url << " (once, at publish time)…\n";
+            std::string mwhy;
+            const auto m = measureUrl(e.url, &mwhy);
+            if (!m) { *why = e.url + ": " + mwhy; return std::nullopt; }
+            e.sha256 = m->sha256;
             e.size = m->size;
         }
         result.push_back(std::move(e));
@@ -122,70 +191,45 @@ std::optional<std::vector<publish::ExternalInput>> loadExternals(const QStringLi
     return result;
 }
 
-int cmdExternal(const QStringList &args)
+int ExternalCommand::run(const std::vector<std::string> &args)
 {
-    QCommandLineParser p;
-    p.addOptions({{"url", "Pinned vendor download (https); the file is measured once, not stored", "url"},
-                  {"sha256", "With --url: the SHA-256 you already know (otherwise it is measured)", "hex"}, {"size", "With --url: the size in bytes", "n"},
-                  {"platform", "Platform id, e.g. windows-x64, macos-arm64 (required)", "id"},
-                  {"type", "auto (default), msi, nsis, inno, pkg, qtifw or custom", "type"},
-                  {"arg", "Replace the type's default arguments; repeat for each ({file} and {root} are filled in)", "arg"},
-                  {"success-code", "Exit code that means success (repeatable; default 0)", "n"}, {"reboot-code", "Exit code that means restart needed (repeatable)", "n"},
-                  {"timeout-min", "Give up after this many minutes (default 60)", "n"}, {"root", "Where {root} points", "path"}, {"attended", "The user runs it (installers that sign in or ask questions)"},
-                  {"uninstall", "Rollback support: msi is removed with msiexec /x; other types need --uninstall-program"},
-                  {"uninstall-program", "Absolute path of the vendor's uninstaller ({root} is filled in)", "path"}, {"uninstall-arg", "Its arguments (repeatable)", "arg"},
-                  {"signer-subject", "Vendor certificate subject the file must carry (Windows)", "text"}, {"signer-team", "Apple team id the file must carry (macOS)", "id"},
-                  {"license-name", "Licence the installer asks the user to accept", "name"}, {"license-url", "https address of its text", "url"}, {"license-sha256", "SHA-256 of that text", "hex"},
-                  {{"o", "output"}, "Write the description here (then: release create --external FILE)", "file"}});
-    p.addPositionalArgument("add", "");
-    p.addPositionalArgument("file", "the installer file (omit with --url)", "[FILE]");
-    if (!p.parse(args) || p.positionalArguments().value(0) != "add" || !p.isSet("output") || !p.isSet("platform") || p.positionalArguments().size() > 2 ||
-        (p.positionalArguments().size() == 2) == p.isSet("url")) {
-        err() << (p.errorText().isEmpty() ? QString() : "error: " + p.errorText() + "\n")
-              << "usage: updraftctl external add (FILE | --url URL) --platform ID [--type T] [--arg A]... [--success-code N]... -o SPEC.json\n";
-        return kUsage;
+    base::CommandLine p = options();
+    std::string why;
+    const bool parsed = p.parse(args, &why);
+    const auto &pos = p.positional();
+    if (!parsed || p.helpRequested() || pos[0] != "add" || !p.isSet("output") || !p.isSet("platform") || (pos.size() == 2) == p.isSet("url")) {
+        if (!why.empty()) std::cerr << "error: " << why << "\n";
+        std::cerr << "usage: updraftctl external add (FILE | --url URL) --platform ID [--type T] [--arg A]... [--success-code N]... -o SPEC.json\n";
+        if (p.helpRequested()) std::cerr << "\n" << p.helpText();
+        return p.helpRequested() ? kOk : kUsage;
     }
-    QString why;
-    const QString file = p.positionalArguments().value(1);
-    QString typeName = p.value("type").isEmpty() ? QStringLiteral("auto") : p.value("type");
-    if (typeName == u"auto") {
-        if (file.isEmpty()) { err() << "error: --type is needed with --url (nothing local to look at)\n"; return kUsage; }
+    const std::string file = pos.size() == 2 ? pos[1] : std::string();
+    std::string typeName = p.value("type").empty() ? "auto" : p.value("type");
+    if (typeName == "auto") {
+        if (file.empty()) { std::cerr << "error: --type is needed with --url (nothing local to look at)\n"; return kUsage; }
         const auto t = InstallerSniffer::typeOf(file, &why);
-        if (!t) { err() << "error: " << why << "\n"; return kFail; }
-        typeName = QString::fromStdString(InstallerSpec::typeName(*t));
+        if (!t) { std::cerr << "error: " << why << "\n"; return kFail; }
+        typeName = InstallerSpec::typeName(*t);
     }
-    QJsonObject inst{{"type", typeName}};
-    if (!p.values("arg").isEmpty()) inst["args"] = QJsonArray::fromStringList(p.values("arg"));
-    for (const char *key : {"success-code", "reboot-code"}) {
-        const auto c = codes(p.values(key), &why);
-        if (!c) { err() << "error: " << why << "\n"; return kUsage; }
-        QJsonArray a;
-        for (int v : *c) a.append(v);
-        if (!a.isEmpty()) inst[QString::fromLatin1(key).replace(u'-', u'_') + QStringLiteral("s")] = a;
-    }
-    if (p.isSet("timeout-min")) inst["timeout_min"] = p.value("timeout-min").toInt();
-    if (p.isSet("attended")) inst["attended"] = true;
-    if (p.isSet("uninstall") || p.isSet("uninstall-program") || p.isSet("uninstall-arg")) {
-        QJsonObject u;
-        if (p.isSet("uninstall-program")) u["program"] = p.value("uninstall-program");
-        if (!p.values("uninstall-arg").isEmpty()) u["args"] = QJsonArray::fromStringList(p.values("uninstall-arg"));
-        inst["uninstall"] = u;
-    }
-    if (p.isSet("root")) inst["root"] = p.value("root");
-    if (p.isSet("signer-subject") || p.isSet("signer-team")) inst["signer"] = QJsonObject{{"subject", p.value("signer-subject")}, {"team_id", p.value("signer-team")}};
-    if (p.isSet("license-name")) inst["license"] = QJsonObject{{"name", p.value("license-name")}, {"text_url", p.value("license-url")}, {"sha256", p.value("license-sha256")}};
-    if (std::string w; !InstallerSpec::fromJson(QtJson::fromQt(inst), &w)) { err() << "error: " << QString::fromStdString(w) << "\n"; return kUsage; }
-
-    QJsonObject spec{{"platform", p.value("platform")}, {"installer", inst}};
-    if (!file.isEmpty()) spec["file"] = QFileInfo(file).absoluteFilePath();
+    const auto inst = installerOf(p, typeName, &why);
+    if (!inst) { std::cerr << "error: " << why << "\n"; return kUsage; }
+    Json spec;
+    spec.set("platform", p.value("platform")).set("installer", *inst);
+    if (!file.empty()) spec.set("file", absolute(file));
     else {
-        spec["url"] = p.value("url");
-        if (p.isSet("sha256")) spec["sha256"] = p.value("sha256").toLower();
-        if (p.isSet("size")) spec["size"] = p.value("size").toLongLong();
+        spec.set("url", p.value("url"));
+        if (p.isSet("sha256")) spec.set("sha256", base::Text::lower(p.value("sha256")));
+        if (p.isSet("size")) spec.set("size", std::atoll(p.value("size").c_str()));
     }
-    QSaveFile o(p.value("output"));
-    if (!o.open(QIODevice::WriteOnly) || o.write(QJsonDocument(spec).toJson()) < 0 || !o.commit()) { err() << "error: cannot write " << p.value("output") << "\n"; return kFail; }
-    out() << "wrote " << p.value("output") << " (" << typeName << (file.isEmpty() ? ", pinned to the vendor's address" : ", hosted with the release") << ")\n"
-          << "next: updraftctl release create ... --product P --version V --external " << p.value("output") << "\n";
+    const std::string output = p.value("output");
+    std::ofstream o(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);
+    o << spec.dump(4) << "\n";
+    std::error_code ec;
+    if (!o.flush() || (o.close(), std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec), ec)) {
+        std::cerr << "error: cannot write " << output << "\n";
+        return kFail;
+    }
+    std::cout << "wrote " << output << " (" << typeName << (file.empty() ? ", pinned to the vendor's address" : ", hosted with the release") << ")\n"
+              << "next: updraftctl release create ... --product P --version V --external " << output << "\n";
     return kOk;
 }

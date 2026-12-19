@@ -176,9 +176,10 @@ int cmdRelease(const QStringList &args)
     in.packages = QtText::toStd(pos);
     in.product = p.value("product").toStdString();
     in.version = p.value("version").toStdString();
-    QString externalWhy;
-    const auto externals = loadExternals(p.values("external"), &externalWhy);
-    if (!externals) { err() << "error: " << externalWhy << "\n"; return kFail; }
+    std::string externalWhy;
+    out().flush();
+    const auto externals = ExternalCommand::load(QtText::toStd(p.values("external")), &externalWhy);
+    if (!externals) { err() << "error: " << QString::fromStdString(externalWhy) << "\n"; return kFail; }
     in.externals = *externals;
     QStringList hostedExternals;   // installer files that travel with the release
     for (const auto &e : in.externals) if (!e.file.empty()) hostedExternals << QString::fromStdString(e.file);

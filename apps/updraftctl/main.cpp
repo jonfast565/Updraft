@@ -702,7 +702,7 @@ int main(int argc, char **argv)
     if (cmd == "delta") return cmdDelta(rest);
     if (cmd == "sign-package") return cmdSignPackage(rest);
     if (cmd == "release") return cmdRelease(rest);
-    if (cmd == "external") return cmdExternal(rest);
+    if (cmd == "external") { out().flush(); return ExternalCommand::run(QtText::toStd(rest.mid(1))); }
     if (cmd == "policy") return cmdPolicy(rest);
     if (cmd == "verify") return cmdVerify(rest);
     if (cmd == "run") return cmdRun(rest);
