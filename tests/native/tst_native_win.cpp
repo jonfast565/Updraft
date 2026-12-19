@@ -99,7 +99,7 @@ private slots:
         CompileOptions co;
         co.target = *Target::parse(QStringLiteral("windows-x64"));
         const auto c = compileSource("native.uds", src, co);
-        QVERIFY2(c.ok(), qPrintable(c.diagnostics.value(0).toString()));
+        QVERIFY2(c.ok(), qPrintable((c.diagnostics.empty() ? QString() : QString::fromStdString(c.diagnostics.front().toString()))));
         RunOptions o;
         o.system = SystemContext::host();
         o.instDir = inst;

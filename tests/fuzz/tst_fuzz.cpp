@@ -239,7 +239,7 @@ private slots:
                 t.start();
                 const auto r = uds::compileSource(name, mutate(rng, seed), co);
                 QVERIFY2(t.elapsed() < 2000, "compiler took >2s on a small input (algorithmic blow-up?)");
-                if (r.ok()) ++compiled; else { ++rejected; QVERIFY(!r.diagnostics.isEmpty()); }
+                if (r.ok()) ++compiled; else { ++rejected; QVERIFY(!r.diagnostics.empty()); }
             }
         }
         QVERIFY2(rejected > 0 && compiled > 0, qPrintable(QString("compiled %1, rejected %2").arg(compiled).arg(rejected)));

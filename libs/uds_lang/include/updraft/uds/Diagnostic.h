@@ -1,29 +1,30 @@
 #pragma once
 #include "updraft/uds_lang/Export.h"
-#include <QList>
-#include <QString>
-#include <QStringList>
+
+#include <string>
+#include <vector>
 
 namespace updraft::uds {
 
 struct UPDRAFT_UDS_LANG_EXPORT Diagnostic {
     enum class Severity { Error, Warning };
     Severity severity = Severity::Error;
-    QString file;
+    std::string file;
     int line = 0;
-    int col = 0;                 // 1-based; approximate when defines/continuations changed the line
-    QString message;
-    QStringList includedFrom;    // "file:line" chain, innermost first
+    int col = 0;                            // 1-based, UTF-16 units; approximate when defines/continuations changed the line
+    std::string message;
+    std::vector<std::string> includedFrom;  // "file:line" chain, innermost first
 
     // "file:line:col: error: message" (+ "  included from ..." lines)
-    QString toString() const;
+    std::string toString() const;
 };
 
-inline bool hasErrors(const QList<Diagnostic> &d)
+// Any list of diagnostics holds an error.
+template <class List>
+bool hasErrors(const List &d)
 {
     for (const auto &x : d)
-        if (x.severity == Diagnostic::Severity::Error)
-            return true;
+        if (x.severity == Diagnostic::Severity::Error) return true;
     return false;
 }
 

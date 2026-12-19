@@ -59,10 +59,10 @@ class TstUdsRun : public QObject {
         o.target = *Target::parse(hostTarget());
         o.payloadDir = payload;
         const auto r = compileSource("t.uds", src.toUtf8(), o);
-        if (msgs) for (const auto &d : r.diagnostics) *msgs << d.toString();
+        if (msgs) for (const auto &d : r.diagnostics) *msgs << QString::fromStdString(d.toString());
         if (!r.ok()) {
             QStringList l;
-            for (const auto &d : r.diagnostics) l << d.toString();
+            for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
             QTest::qFail(qPrintable("script did not compile:\n" + l.join('\n')), __FILE__, __LINE__);
             return Program{};
         }

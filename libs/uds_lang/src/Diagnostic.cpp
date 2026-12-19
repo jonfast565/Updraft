@@ -2,15 +2,11 @@
 
 namespace updraft::uds {
 
-QString Diagnostic::toString() const
+std::string Diagnostic::toString() const
 {
-    QString s = QStringLiteral("%1:%2:%3: %4: %5")
-                    .arg(file)
-                    .arg(line)
-                    .arg(col > 0 ? col : 1)
-                    .arg(severity == Severity::Error ? QStringLiteral("error") : QStringLiteral("warning"), message);
-    for (const QString &f : includedFrom)
-        s += QStringLiteral("\n  included from %1").arg(f);
+    std::string s = file + ":" + std::to_string(line) + ":" + std::to_string(col > 0 ? col : 1) + ": "
+                  + (severity == Severity::Error ? "error" : "warning") + ": " + message;
+    for (const std::string &f : includedFrom) s += "\n  included from " + f;
     return s;
 }
 

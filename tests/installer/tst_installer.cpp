@@ -30,7 +30,7 @@ class TstInstaller : public QObject {
         const auto r = compileSource("updraft.uds", src, o);
         if (!r.ok()) {
             QStringList l;
-            for (const auto &d : r.diagnostics) l << d.toString();
+            for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
             if (why) *why = l.join('\n');
             return Program{};
         }

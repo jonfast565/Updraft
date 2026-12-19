@@ -20,6 +20,7 @@
 #include <QUrl>
 #include <QSet>
 #include <algorithm>
+#include <set>
 
 namespace updraft::uds {
 
@@ -28,6 +29,27 @@ using updraft::Version;
 namespace {
 constexpr int kMaxInstructions = 1000000;
 constexpr int kMaxNesting = 64;
+
+// The compiler still works on Qt text: these carry the std lexer and preprocessor output across.
+struct Word {
+    QString text;
+    bool startsQuoted = false;
+    int col = 1;
+};
+struct Line {
+    QString text;
+    int file = 0;
+    int line = 0;
+    int colOffset = 0;
+};
+QList<Word> tokenize(const QString &line, QString *error = nullptr)
+{
+    std::string why;
+    QList<Word> out;
+    for (const Token &t : Lexer::tokenize(line.toStdString(), &why)) out.append({QString::fromStdString(t.text), t.startsQuoted, t.col});
+    if (error && !why.empty()) *error = QString::fromStdString(why);
+    return out;
+}
 
 const QSet<QString> &builtins()
 {
@@ -60,22 +82,25 @@ QJsonObject constJson(bool v) { return QJsonObject{{"k", "const"}, {"v", v}}; }
 
 class Compiler {
 public:
-    Compiler(const CompileOptions &o, PreprocessResult pp) : opts(o), pp(std::move(pp)) {}
+    Compiler(const CompileOptions &o, PreprocessResult pp) : opts(o), pp(std::move(pp))
+    {
+        for (const SourceLine &l : this->pp.lines) lines.append({QString::fromStdString(l.text), l.file, l.line, l.colOffset});
+    }
 
     CompileResult run()
     {
-        diags = pp.diagnostics;
+        diags = QList<Diagnostic>(pp.diagnostics.begin(), pp.diagnostics.end());
         prog.target = opts.target.id();
-        for (const auto &f : pp.files) prog.sources << f.name;
+        for (const auto &f : pp.files) prog.sources << QString::fromStdString(f.name);
         if (prog.sources.isEmpty()) prog.sources << QString();
         prescan();
-        for (const SourceLine &l : pp.lines) {
+        for (const Line &l : lines) {
             if (stop) break;
             handle(l);
         }
         finish();
         CompileResult r;
-        r.diagnostics = diags;
+        r.diagnostics.assign(diags.begin(), diags.end());
         if (!hasErrors(diags)) r.program = prog;
         return r;
     }
@@ -83,6 +108,7 @@ public:
 private:
     const CompileOptions &opts;
     PreprocessResult pp;
+    QList<Line> lines;
     Program prog;
     QList<Diagnostic> diags;
     bool stop = false;
@@ -125,12 +151,13 @@ private:
     bool live() const { return frames.isEmpty() ? true : frames.last().live; }
     int ip() const { return int(cur.size()); }
 
-    void diag(const SourceLine &l, int col, const QString &msg, Diagnostic::Severity sev = Diagnostic::Severity::Error)
+    Diagnostic make(int file, int line, int col, Diagnostic::Severity sev, const QString &msg) const { return pp.make(file, line, col, sev, msg.toStdString()); }
+    void diag(const Line &l, int col, const QString &msg, Diagnostic::Severity sev = Diagnostic::Severity::Error)
     {
-        diags << pp.make(l.file, l.line, col + l.colOffset, sev, msg);
+        diags << make(l.file, l.line, col + l.colOffset, sev, msg);
     }
-    void err(const SourceLine &l, const Token &t, const QString &msg) { diag(l, t.col, msg); }
-    void err(const SourceLine &l, const QString &msg) { diag(l, 1, msg); }
+    void err(const Line &l, const Word &t, const QString &msg) { diag(l, t.col, msg); }
+    void err(const Line &l, const QString &msg) { diag(l, 1, msg); }
 
     // $APPDIR needs a runtime that knows it, so any script that mentions it is format 3 (an older setup refuses it up front)
     mutable bool usesAppDir = false;
@@ -140,7 +167,7 @@ private:
         return builtins().contains(u) || isRegister(u) || prog.vars.contains(u);
     }
 
-    bool checkString(const SourceLine &l, const Token &t, const QString &s)
+    bool checkString(const Line &l, const Word &t, const QString &s)
     {
         QString e;
         if (!validateInterpolation(s, [&](const QString &n) { return varKnown(n); }, &e)) {
@@ -150,7 +177,7 @@ private:
         return true;
     }
 
-    int put(Instr i, const SourceLine &l)
+    int put(Instr i, const Line &l)
     {
         if (!live()) return -1;
         if (++instrCount > kMaxInstructions) {
@@ -171,8 +198,8 @@ private:
     // ---------- pre-scan: function names and Var declarations ----------
     void prescan()
     {
-        for (const SourceLine &l : pp.lines) {
-            const QList<Token> t = tokenize(l.text);
+        for (const Line &l : lines) {
+            const QList<Word> t = tokenize(l.text);
             if (t.isEmpty()) continue;
             const QString c = t[0].text.toLower();
             if (c == u"function" && t.size() >= 2) {
@@ -204,10 +231,10 @@ private:
     }
 
     // ---------- block management ----------
-    void closeBlock(const SourceLine *l)
+    void closeBlock(const Line *l)
     {
         if (!frames.isEmpty()) {
-            diag(pp.lines.isEmpty() ? SourceLine{} : (l ? *l : pp.lines.last()), 1,
+            diag(lines.isEmpty() ? Line{} : (l ? *l : lines.last()), 1,
                  QStringLiteral("unclosed ${%1} (opened at line %2)")
                      .arg(frames.last().kind == Frame::If ? "If" : frames.last().kind == Frame::While ? "While" : "ForEach")
                      .arg(frames.last().line));
@@ -217,7 +244,7 @@ private:
         for (const Fixup &f : fixups) {
             const auto it = labels.constFind(f.label.toLower());
             if (it == labels.cend()) {
-                diags << pp.make(f.file, f.line, f.col, Diagnostic::Severity::Error,
+                diags << make(f.file, f.line, f.col, Diagnostic::Severity::Error,
                                  QStringLiteral("undefined label '%1'").arg(f.label));
                 continue;
             }
@@ -240,12 +267,12 @@ private:
     {
         if (usesAppDir) prog.minFormat = std::max(prog.minFormat, 3);
         if (inCustomPage) {
-            diags << pp.make(pp.lines.isEmpty() ? 0 : pp.lines.last().file, pp.lines.isEmpty() ? 0 : pp.lines.last().line, 1,
+            diags << make(lines.isEmpty() ? 0 : lines.last().file, lines.isEmpty() ? 0 : lines.last().line, 1,
                              Diagnostic::Severity::Error, QStringLiteral("Page custom '%1' without PageEnd").arg(curPage.id));
             inCustomPage = false;
         }
         if (blockKind != BlockKind::None) {
-            diags << pp.make(blockFile, blockLine, 1, Diagnostic::Severity::Error,
+            diags << make(blockFile, blockLine, 1, Diagnostic::Severity::Error,
                              blockKind == BlockKind::Section ? QStringLiteral("Section without SectionEnd")
                                                              : QStringLiteral("Function without FunctionEnd"));
             closeBlock(nullptr);
@@ -257,7 +284,7 @@ private:
             const bool found = std::any_of(prog.sections.cbegin(), prog.sections.cend(), [&](const SectionIR &s) {
                 return s.id.compare(id, Qt::CaseInsensitive) == 0 || (s.id.isEmpty() && s.name.compare(id, Qt::CaseInsensitive) == 0);
             });
-            if (!found) diags << pp.make(u.file, u.line, u.col, Diagnostic::Severity::Error,
+            if (!found) diags << make(u.file, u.line, u.col, Diagnostic::Severity::Error,
                                          QStringLiteral("unknown callback '%1' (un.<section id> needs a section with that id)").arg(u.name));
         }
         checkActivation();
@@ -268,7 +295,7 @@ private:
     // Requires runtime NAME ["version"] [/installer "payload/path"] [/args "..."] [/detect "cmd"]
     // Requires command "name[>=version]" [/detect "cmd"]
     // Requires check Function                                 read-only, like a page's /validate
-    void requiresDirective(const SourceLine &l, const QList<Token> &t)
+    void requiresDirective(const Line &l, const QList<Word> &t)
     {
         static const QStringList knownRuntimes = {"vcredist-x64", "vcredist-x86", "vcredist-arm64", "dotnet", "dotnet-desktop", "aspnetcore"};
         if (t.size() < 3) { err(l, QStringLiteral("expected: Requires os|diskspace|runtime|command|check ...")); return; }
@@ -281,7 +308,7 @@ private:
             if (t[i].startsQuoted || !t[i].text.startsWith(u'/')) { pos << t[i].text; continue; }
             const QString fl = t[i].text.toLower();
             if (i + 1 >= t.size()) { err(l, t[i], QStringLiteral("%1 needs a value").arg(t[i].text)); return; }
-            const Token &v = t[++i];
+            const Word &v = t[++i];
             if (fl == u"/dir" && r.kind == u"diskspace") r.dir = v.text;
             else if (fl == u"/installer" && r.kind == u"runtime") r.installer = v.text;
             else if (fl == u"/args" && r.kind == u"runtime") r.installerArgs = v.text;
@@ -342,7 +369,7 @@ private:
 
     // Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]
     int activationFile = 0, activationLine = 0;
-    void activationDirective(const SourceLine &l, const QList<Token> &t)
+    void activationDirective(const Line &l, const QList<Word> &t)
     {
         if (prog.activation.enabled()) { err(l, QStringLiteral("Activation is given twice")); return; }
         ActivationIR a;
@@ -351,7 +378,7 @@ private:
             if (t[i].startsQuoted || !t[i].text.startsWith(u'/')) { pos << t[i].text; continue; }
             const QString fl = t[i].text.toLower();
             if (i + 1 >= t.size()) { err(l, t[i], QStringLiteral("%1 needs a value").arg(t[i].text)); return; }
-            const Token &v = t[++i];
+            const Word &v = t[++i];
             if (hasVariables(v.text)) { err(l, v, QStringLiteral("Activation %1 must be literal").arg(fl)); return; }
             if (fl == u"/page") a.page = v.text;
             else if (fl == u"/key") a.keyVar = v.text.toUpper();
@@ -405,7 +432,7 @@ private:
     {
         const ActivationIR &a = prog.activation;
         if (!a.enabled()) return;
-        auto fail = [&](const QString &m) { diags << pp.make(activationFile, activationLine, 1, Diagnostic::Severity::Error, m); };
+        auto fail = [&](const QString &m) { diags << make(activationFile, activationLine, 1, Diagnostic::Severity::Error, m); };
         for (const PageIR &p : prog.pages) {
             if (p.type != u"custom" || p.id.compare(a.page, Qt::CaseInsensitive) != 0) continue;
             for (const FieldIR &f : p.fields)
@@ -427,7 +454,7 @@ private:
     {
         auto fail = [&](QString msg) {
             if (v.page == u"@requires") msg.replace(QStringLiteral("page '@requires': validate function"), QStringLiteral("Requires check")).replace(QStringLiteral("page '@requires'"), QStringLiteral("Requires check")).replace(QStringLiteral("validate functions may"), QStringLiteral("check functions may"));
-            diags << pp.make(v.file, v.line, v.col, Diagnostic::Severity::Error, msg);
+            diags << make(v.file, v.line, v.col, Diagnostic::Severity::Error, msg);
         };
         const int root = prog.functionIndex(v.func);
         if (root < 0) { fail(QStringLiteral("page '%1': undefined validate function '%2'").arg(v.page, v.func)); return; }
@@ -453,10 +480,10 @@ private:
     }
 
     // ---------- command dispatch ----------
-    void handle(const SourceLine &l)
+    void handle(const Line &l)
     {
         QString terr;
-        const QList<Token> toks = tokenize(l.text, &terr);
+        const QList<Word> toks = tokenize(l.text, &terr);
         if (!terr.isEmpty()) { err(l, terr); return; }
         if (toks.isEmpty()) return;
         const QString raw = toks[0].text;
@@ -465,7 +492,7 @@ private:
         handleCommand(l, toks);
     }
 
-    void handleCommand(const SourceLine &l, const QList<Token> &toks)
+    void handleCommand(const Line &l, const QList<Word> &toks)
     {
         QString cmd = toks[0].text;
         // label definition
@@ -533,7 +560,7 @@ private:
         compileOp(l, toks, lc, true);
     }
 
-    void validateOnly(const SourceLine &l, const QList<Token> &toks, const QString &lc)
+    void validateOnly(const Line &l, const QList<Word> &toks, const QString &lc)
     {
         if (lc == u"goto" || lc == u"call" || lc == u"return" || lc == u"quit" || lc == u"abort") return;
         if (lc == u"file") { compileFileOp(l, toks, true); return; }
@@ -541,7 +568,7 @@ private:
     }
 
     // ---------- header ----------
-    void header(const SourceLine &l, QList<Token> t, const QString &lc, const QString &suffixOs)
+    void header(const Line &l, QList<Word> t, const QString &lc, const QString &suffixOs)
     {
         auto need = [&](int n) {
             if (t.size() != n + 1) { err(l, QStringLiteral("%1 expects %2 argument(s)").arg(t[0].text).arg(n)); return false; }
@@ -642,7 +669,7 @@ private:
             if (type == u"custom") {
                 // trailing `/validate Func`
                 QString validate;
-                Token validateTok;
+                Word validateTok;
                 if (t.size() >= 2 && !t[t.size() - 2].startsQuoted && t[t.size() - 2].text.compare(QStringLiteral("/validate"), Qt::CaseInsensitive) == 0) {
                     validateTok = t.last();
                     validate = validateTok.text;
@@ -685,26 +712,26 @@ private:
     }
 
     // Field <kind> VAR "label" ["default"] [/required] [/pattern "re"] [/options "a|b|c"]
-    void customField(const SourceLine &l, const QList<Token> &t)
+    void customField(const Line &l, const QList<Word> &t)
     {
         if (pageSkipped) return;
         FieldIR f;
         QStringList pos;
-        QList<Token> posTok;
+        QList<Word> posTok;
         for (int i = 1; i < t.size(); ++i) {
             if (!t[i].startsQuoted && t[i].text.startsWith(u'/')) {
                 const QString fl = t[i].text.toLower();
                 if (fl == u"/required") f.required = true;
                 else if (fl == u"/if" && i + 1 < t.size()) {
                     // shown only while a checkbox above it on this page is ticked
-                    const Token &v = t[++i];
+                    const Word &v = t[++i];
                     const QString ctl = v.text.toUpper();
                     const auto it = std::find_if(curPage.fields.cbegin(), curPage.fields.cend(), [&](const FieldIR &o) { return o.var == ctl; });
                     if (it == curPage.fields.cend() || it->kind != u"check") { err(l, v, QStringLiteral("/if needs a check field earlier on this page, not '%1'").arg(v.text)); return; }
                     f.showIf = ctl;
                 }
                 else if ((fl == u"/pattern" || fl == u"/options") && i + 1 < t.size()) {
-                    const Token &v = t[++i];
+                    const Word &v = t[++i];
                     if (!checkString(l, v, v.text)) return;
                     if (fl == u"/pattern") {
                         if (!QRegularExpression(v.text).isValid()) { err(l, v, QStringLiteral("invalid regular expression '%1'").arg(v.text)); return; }
@@ -742,7 +769,7 @@ private:
     }
 
     // ---------- sections and functions ----------
-    void beginSection(const SourceLine &l, const QList<Token> &t)
+    void beginSection(const Line &l, const QList<Word> &t)
     {
         if (blockKind != BlockKind::None) { err(l, QStringLiteral("Section inside another Section/Function")); return; }
         curSection = SectionIR();
@@ -771,12 +798,12 @@ private:
         blockFile = l.file;
         cur.clear();
     }
-    void endSection(const SourceLine &l, const QList<Token> &)
+    void endSection(const Line &l, const QList<Word> &)
     {
         if (blockKind != BlockKind::Section) { err(l, QStringLiteral("SectionEnd without Section")); return; }
         closeBlock(&l);
     }
-    void beginFunction(const SourceLine &l, const QList<Token> &t)
+    void beginFunction(const Line &l, const QList<Word> &t)
     {
         if (blockKind != BlockKind::None) { err(l, QStringLiteral("Function inside another Section/Function")); return; }
         if (t.size() != 2) { err(l, QStringLiteral("Function expects a name")); return; }
@@ -794,7 +821,7 @@ private:
         blockFile = l.file;
         cur.clear();
     }
-    void endFunction(const SourceLine &l, const QList<Token> &)
+    void endFunction(const Line &l, const QList<Word> &)
     {
         if (blockKind != BlockKind::Function) { err(l, QStringLiteral("FunctionEnd without Function")); return; }
         closeBlock(&l);
@@ -802,13 +829,13 @@ private:
 
     // ---------- ordinary ops ----------
     struct Parsed {
-        QList<Token> pos;
+        QList<Word> pos;
         QMap<QString, QStringList> flags;
         bool nofail = false;
         bool ok = true;
     };
 
-    Parsed splitArgs(const SourceLine &l, const QList<Token> &t, const OpSpec &spec)
+    Parsed splitArgs(const Line &l, const QList<Word> &t, const OpSpec &spec)
     {
         Parsed p;
         static const QRegularExpression flagRe(QStringLiteral("^/([A-Za-z][A-Za-z0-9_-]*)(?:=(.*))?$"),
@@ -836,7 +863,7 @@ private:
         return p;
     }
 
-    void compileOp(const SourceLine &l, const QList<Token> &toks, const QString &lc, bool liveCmd)
+    void compileOp(const Line &l, const QList<Word> &toks, const QString &lc, bool liveCmd)
     {
         const OpSpec *spec = OpTable::find(lc.toStdString());
         if (!spec) { err(l, toks[0], QStringLiteral("unknown command '%1'").arg(toks[0].text)); return; }
@@ -866,7 +893,7 @@ private:
         in.flags = p.flags;
         bool ok = true;
         for (int i = 0; i < n; ++i) {
-            const Token &t = p.pos[i];
+            const Word &t = p.pos[i];
             if (spec->isOutVar(i)) {
                 if (!t.text.startsWith(u'$')) { err(l, t, QStringLiteral("argument %1 must be a variable (e.g. $0)").arg(i + 1)); ok = false; continue; }
                 const QString u = t.text.mid(1).toUpper();
@@ -894,7 +921,7 @@ private:
             }
     }
 
-    bool validateMessageBox(const SourceLine &l, const Token &t, const Instr &in)
+    bool validateMessageBox(const Line &l, const Word &t, const Instr &in)
     {
         static const QRegularExpression typeRe(QStringLiteral("^MB_(OK|OKCANCEL|YESNO|YESNOCANCEL|RETRYCANCEL|ABORTRETRYIGNORE)(\\|MB_ICON(INFORMATION|QUESTION|EXCLAMATION|STOP))?$"));
         static const QSet<QString> ids = {"IDOK", "IDCANCEL", "IDYES", "IDNO", "IDRETRY", "IDABORT", "IDIGNORE"};
@@ -920,7 +947,7 @@ private:
         return QDir::cleanPath(p);
     }
 
-    void compileFileOp(const SourceLine &l, const QList<Token> &toks, bool dead = false)
+    void compileFileOp(const Line &l, const QList<Word> &toks, bool dead = false)
     {
         const OpSpec *spec = OpTable::find("File");
         Parsed p = splitArgs(l, toks, *spec);
@@ -928,7 +955,7 @@ private:
         if (p.pos.isEmpty()) { err(l, toks[0], QStringLiteral("File needs at least one source")); return; }
         const bool recursive = p.flags.contains(QStringLiteral("r"));
         QStringList sources, excludes;
-        for (const Token &t : std::as_const(p.pos)) {
+        for (const Word &t : std::as_const(p.pos)) {
             if (hasVariables(t.text)) { err(l, t, QStringLiteral("File sources must be literal paths (resolved at compile time)")); return; }
             bool ok;
             const QString rel = cleanRel(unescapeLiteral(t.text).value_or(t.text), &ok);
@@ -1037,7 +1064,7 @@ private:
     }
 
     // ---------- ${If} family ----------
-    void handleLogic(const SourceLine &l, const QList<Token> &toks)
+    void handleLogic(const Line &l, const QList<Word> &toks)
     {
         const QString raw = toks[0].text;
         static const QRegularExpression re(QStringLiteral("^\\$\\{([A-Za-z]+)\\}$"));
@@ -1057,14 +1084,14 @@ private:
         else err(l, toks[0], QStringLiteral("undefined constant ${%1}").arg(kw));
     }
 
-    std::optional<Cond> parseCond(const SourceLine &l, const QList<Token> &toks, int from)
+    std::optional<Cond> parseCond(const Line &l, const QList<Word> &toks, int from)
     {
         // split into || groups, each into && atoms
-        QList<QList<QList<Token>>> groups;
-        groups.append(QList<QList<Token>>{QList<Token>{}});
+        QList<QList<QList<Word>>> groups;
+        groups.append(QList<QList<Word>>{QList<Word>{}});
         for (int i = from; i < toks.size(); ++i) {
-            if (!toks[i].startsQuoted && toks[i].text == u"||") { groups.append(QList<QList<Token>>{QList<Token>{}}); continue; }
-            if (!toks[i].startsQuoted && toks[i].text == u"&&") { groups.last().append(QList<Token>{}); continue; }
+            if (!toks[i].startsQuoted && toks[i].text == u"||") { groups.append(QList<QList<Word>>{QList<Word>{}}); continue; }
+            if (!toks[i].startsQuoted && toks[i].text == u"&&") { groups.last().append(QList<Word>{}); continue; }
             groups.last().last().append(toks[i]);
         }
         QList<Cond> orTerms;
@@ -1096,7 +1123,7 @@ private:
         return {QJsonObject{{"k", kind}, {"c", dyn}}, std::nullopt};
     }
 
-    std::optional<Cond> parseAtom(const SourceLine &l, QList<Token> t)
+    std::optional<Cond> parseAtom(const Line &l, QList<Word> t)
     {
         if (t.isEmpty()) { err(l, QStringLiteral("empty condition")); return std::nullopt; }
         bool neg = false;
@@ -1153,7 +1180,7 @@ private:
     }
 
     // sets frame.live and emits the conditional jump
-    void decide(Frame &f, const std::optional<Cond> &cond, const SourceLine &l)
+    void decide(Frame &f, const std::optional<Cond> &cond, const Line &l)
     {
         if (!f.parentLive || !cond) { f.live = false; return; }
         if (cond->constant) {
@@ -1170,7 +1197,7 @@ private:
         f.jf = ip() - 1;
     }
 
-    void beginIf(const SourceLine &l, const QList<Token> &toks)
+    void beginIf(const Line &l, const QList<Word> &toks)
     {
         if (frames.size() >= kMaxNesting) { err(l, QStringLiteral("blocks nested deeper than %1").arg(kMaxNesting)); return; }
         const auto c = parseCond(l, toks, 1);
@@ -1178,7 +1205,7 @@ private:
         decide(f, c, l);
         frames.append(f);
     }
-    void elseIf(const SourceLine &l, const QList<Token> &toks)
+    void elseIf(const Line &l, const QList<Word> &toks)
     {
         if (frames.isEmpty() || frames.last().kind != Frame::If || frames.last().seenElse) { err(l, QStringLiteral("${ElseIf} without ${If}")); return; }
         const auto c = parseCond(l, toks, 1);
@@ -1187,7 +1214,7 @@ private:
         f.live = false;
         decide(f, c, l);
     }
-    void elseBranch(const SourceLine &l)
+    void elseBranch(const Line &l)
     {
         if (frames.isEmpty() || frames.last().kind != Frame::If || frames.last().seenElse) { err(l, QStringLiteral("${Else} without ${If}")); return; }
         Frame &f = frames.last();
@@ -1205,7 +1232,7 @@ private:
         }
         if (f.jf >= 0) { patch(f.jf, ip()); f.jf = -1; }
     }
-    void endBlock(const SourceLine &l, Frame::Kind kind)
+    void endBlock(const Line &l, Frame::Kind kind)
     {
         if (frames.isEmpty() || frames.last().kind != kind) {
             err(l, QStringLiteral("unexpected block terminator (no matching opener)"));
@@ -1225,7 +1252,7 @@ private:
             if (f.jf >= 0) patch(f.jf, ip());
         }
     }
-    void beginWhile(const SourceLine &l, const QList<Token> &toks)
+    void beginWhile(const Line &l, const QList<Word> &toks)
     {
         if (frames.size() >= kMaxNesting) { err(l, QStringLiteral("blocks nested deeper than %1").arg(kMaxNesting)); return; }
         const auto c = parseCond(l, toks, 1);
@@ -1234,7 +1261,7 @@ private:
         decide(f, c, l);
         frames.append(f);
     }
-    void beginForEach(const SourceLine &l, const QList<Token> &toks)
+    void beginForEach(const Line &l, const QList<Word> &toks)
     {
         if (frames.size() >= kMaxNesting) { err(l, QStringLiteral("blocks nested deeper than %1").arg(kMaxNesting)); return; }
         Frame f; f.kind = Frame::ForEach; f.parentLive = live(); f.line = l.line;
@@ -1303,7 +1330,7 @@ public:
         for (auto it = given.defines.begin(); it != given.defines.end(); ++it) c.defines[it.key().toStdString()] = it.value().toStdString();
         c.customReader = bool(given.readFile);
         c.reads = *m_reads;
-        for (const Diagnostic &d : r.diagnostics) c.diagnostics.push_back(d.toString().toStdString());
+        for (const Diagnostic &d : r.diagnostics) c.diagnostics.push_back(d.toString());
         if (r.program) c.programJson = QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact).toStdString();
         CorpusRecorder::record(c);
     }
@@ -1318,12 +1345,16 @@ CompileResult compileSource(const QString &name, const QByteArray &source, const
     const CorpusTap tap(given);
     const CompileOptions &o = tap.options();
     PreprocessOptions po;
-    po.defines = o.defines;
-    po.defines.insert(QStringLiteral("OS"), o.target.os);
-    po.defines.insert(QStringLiteral("ARCH"), o.target.arch);
-    po.includeRoot = o.includeRoot;
-    po.readFile = o.readFile;
-    Compiler c(o, preprocess(name, source, po));
+    for (auto it = o.defines.begin(); it != o.defines.end(); ++it) po.defines[it.key().toStdString()] = it.value().toStdString();
+    po.defines["OS"] = o.target.os.toStdString();
+    po.defines["ARCH"] = o.target.arch.toStdString();
+    po.includeRoot = o.includeRoot.toStdString();
+    if (o.readFile)
+        po.readFile = [read = o.readFile](const std::string &path) -> std::optional<std::string> {
+            const auto d = read(QString::fromStdString(path));
+            return d ? std::optional<std::string>(d->toStdString()) : std::nullopt;
+        };
+    Compiler c(o, Preprocessor::run(name.toStdString(), std::string_view(source.constData(), std::size_t(source.size())), po));
     CompileResult r = c.run();
     tap.record(name, source, given, r);
     return r;
@@ -1335,9 +1366,10 @@ CompileResult compileFile(const QString &path, const CompileOptions &o)
     if (f.size() > 4 * 1024 * 1024 || !f.open(QIODevice::ReadOnly)) {
         CompileResult r;
         Diagnostic d;
-        d.file = path; d.line = 1;
-        d.message = QStringLiteral("cannot read script (missing or larger than 4 MiB)");
-        r.diagnostics << d;
+        d.file = path.toStdString();
+        d.line = 1;
+        d.message = "cannot read script (missing or larger than 4 MiB)";
+        r.diagnostics.push_back(d);
         return r;
     }
     CompileOptions opts = o;
@@ -1345,27 +1377,27 @@ CompileResult compileFile(const QString &path, const CompileOptions &o)
     return compileSource(QFileInfo(path).absoluteFilePath(), f.readAll(), opts);
 }
 
-QList<Diagnostic> lintSource(const QString &name, const QByteArray &source, CompileOptions o)
+std::vector<Diagnostic> lintSource(const QString &name, const QByteArray &source, CompileOptions o)
 {
-    QList<Diagnostic> all;
-    QSet<QString> seen;
+    std::vector<Diagnostic> all;
+    std::set<std::string> seen;
     for (const char *os : {"windows", "macos", "linux"}) {
         o.target = Target{QLatin1String(os), QStringLiteral("x64")};
         for (const Diagnostic &d : compileSource(name, source, o).diagnostics)
-            if (!seen.contains(d.toString())) { seen.insert(d.toString()); all << d; }
+            if (seen.insert(d.toString()).second) all.push_back(d);
     }
     return all;
 }
 
-QList<Diagnostic> lintFile(const QString &path, const CompileOptions &o)
+std::vector<Diagnostic> lintFile(const QString &path, const CompileOptions &o)
 {
-    QList<Diagnostic> all;
-    QSet<QString> seen;
+    std::vector<Diagnostic> all;
+    std::set<std::string> seen;
     for (const char *os : {"windows", "macos", "linux"}) {
         CompileOptions c = o;
         c.target = Target{QLatin1String(os), QStringLiteral("x64")};
         for (const Diagnostic &d : compileFile(path, c).diagnostics)
-            if (!seen.contains(d.toString())) { seen.insert(d.toString()); all << d; }
+            if (seen.insert(d.toString()).second) all.push_back(d);
     }
     return all;
 }

@@ -1,27 +1,43 @@
 #pragma once
 #include "updraft/uds_lang/Export.h"
-#include <QList>
-#include <QString>
+
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace updraft::uds {
 
 struct UPDRAFT_UDS_LANG_EXPORT Token {
-    QString text;        // quotes removed, escapes ($\n ...) left for interpolation
+    std::string text;    // UTF-8; quotes removed, escapes ($\n ...) left for interpolation
     bool startsQuoted = false;
-    int col = 1;         // 1-based, within the logical line
+    int col = 1;         // 1-based, within the logical line, in UTF-16 units (what editors and old diagnostics count)
 };
 
-// Splits one logical line (comments already removed) into words. A quote character opens a
-// quoted segment at the start of a word or right after '='; quoted segments may be concatenated
-// with adjacent text. Inside quotes `$\"` does not terminate the string. Sets *error on an
-// unterminated quote.
-UPDRAFT_UDS_LANG_EXPORT QList<Token> tokenize(const QString &line, QString *error = nullptr);
+// Line-level lexing of UDS script text (UTF-8 in and out; positions in UTF-16 units).
+class UPDRAFT_UDS_LANG_EXPORT Lexer {
+public:
+    // Splits one logical line (comments already removed) into words. A quote character opens a quoted segment at the
+    // start of a word or right after '='; quoted segments may be concatenated with adjacent text. Inside quotes `$\"`
+    // does not terminate the string. Sets *error on an unterminated quote.
+    static std::vector<Token> tokenize(std::string_view line, std::string *error = nullptr);
+    // Removes ; # and /* */ comments (outside quotes, comment markers only at word start) from one physical line.
+    // `inBlock` carries /* */ state across lines.
+    static std::string stripComments(std::string_view line, bool *inBlock);
+    // True when the (comment-stripped) line ends with a continuation backslash outside quotes.
+    static bool endsWithContinuation(std::string_view line);
 
-// Removes ; # and /* */ comments (outside quotes, comment markers only at word start) from one
-// physical line. `inBlock` carries /* */ state across lines.
-UPDRAFT_UDS_LANG_EXPORT QString stripComments(const QString &line, bool *inBlock);
-
-// True when the (comment-stripped) line ends with a continuation backslash outside quotes.
-UPDRAFT_UDS_LANG_EXPORT bool endsWithContinuation(const QString &line);
+    // The same on UTF-16 text, for the preprocessor, which works in UTF-16 so columns and limits stay in those units.
+    struct Token16 {
+        std::u16string text;
+        bool startsQuoted = false;
+        int col = 1;
+    };
+    static std::vector<Token16> tokenize16(std::u16string_view line, std::string *error = nullptr);
+    static std::u16string stripComments16(std::u16string_view line, bool *inBlock);
+    static bool endsWithContinuation16(std::u16string_view line);
+    // QChar::isSpace on one UTF-16 unit (Unicode White_Space; surrogates never are).
+    static bool isSpace(char16_t c);
+    static std::u16string_view trimmed(std::u16string_view s);
+};
 
 } // namespace updraft::uds

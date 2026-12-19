@@ -78,7 +78,7 @@ SectionEnd
         co.target = *uds::Target::parse(plat);
         co.payloadDir = payload;
         const auto r = uds::compileSource("acme.uds", src.toUtf8(), co);
-        if (!r.ok()) { if (why) *why = r.diagnostics.value(0).toString(); return {}; }
+        if (!r.ok()) { if (why) *why = (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         const QString out = root + "/acme-" + version + (platform.isEmpty() ? QString() : "-" + platform) + ".upkg";
         pkg::PackageInfo info{1, "acme-app", version.toStdString(), QString(plat).toStdString()};
         const auto b = pkg::Package::build((out).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, (payload).toStdString());

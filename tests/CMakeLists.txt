@@ -61,6 +61,7 @@ updraft_add_test(tst_uds_golden SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds
 target_compile_definitions(tst_uds_golden PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_uds_corpus SOURCES uds/tst_uds_corpus.cpp LIBS Updraft::uds_lang Updraft::package)
 target_compile_definitions(tst_uds_corpus PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst")
+updraft_add_test(tst_uds_lexer SOURCES uds/tst_uds_lexer.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)
 target_compile_definitions(tst_uds_run PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 updraft_add_test(tst_uds_platform SOURCES uds/tst_uds_platform.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)

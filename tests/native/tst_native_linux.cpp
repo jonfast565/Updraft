@@ -54,7 +54,7 @@ class TstNativeLinux : public QObject {
         CompileOptions o;
         o.target = *Target::parse(QStringLiteral("linux-x64"));
         const auto r = compileSource("native.uds", src, o);
-        if (!r.ok()) { qWarning() << r.diagnostics.value(0).toString(); return {}; }
+        if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         return *r.program;
     }
 

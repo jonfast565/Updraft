@@ -25,7 +25,7 @@ inline bool buildHelloPackage(const QString &outPath, QString *why)
     const auto r = uds::compileFile(example + "/hello.uds", co);
     if (!r.ok()) {
         QStringList l;
-        for (const auto &d : r.diagnostics) l << d.toString();
+        for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
         *why = l.join('\n');
         return false;
     }
@@ -51,7 +51,7 @@ inline bool buildPackageFrom(const QByteArray &script, const QString &payloadDir
     const auto r = uds::compileSource("t.uds", script, co);
     if (!r.ok()) {
         QStringList l;
-        for (const auto &d : r.diagnostics) l << d.toString();
+        for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
         *why = l.join('\n');
         return false;
     }

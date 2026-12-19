@@ -70,7 +70,7 @@ SectionEnd
         co.target = *uds::Target::parse(hostTarget());
         co.payloadDir = payload;
         const auto r = uds::compileSource("agent.uds", src.toUtf8(), co);
-        if (!r.ok()) { qWarning() << r.diagnostics.value(0).toString(); return {}; }
+        if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         const QString out = root + "/agent-" + version + tag + ".upkg";
         if (!pkg::Package::build(out.toStdString(), {1, "agent", version.toStdString(), QString(hostTarget()).toStdString()},
                                  QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, QString(payload).toStdString()))

@@ -37,7 +37,7 @@ QStringList opsOf(const QList<Instr> &c)
 QString messages(const CompileResult &r)
 {
     QStringList l;
-    for (const auto &d : r.diagnostics) l << d.toString();
+    for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
     return l.join('\n');
 }
 } // namespace
@@ -130,9 +130,9 @@ private slots:
         const QMap<QString, QByteArray> files = {{"/root/inc/a.uds", "Version \"nope\"\n"}};
         const auto r = compile("\n!include \"inc/a.uds\"\n", "linux-x64", {}, {}, files);
         QVERIFY(!r.ok());
-        QCOMPARE(r.diagnostics.first().file, QStringLiteral("/root/inc/a.uds"));
-        QCOMPARE(r.diagnostics.first().line, 1);
-        QCOMPARE(r.diagnostics.first().includedFrom, QStringList{"/root/main.uds:2"});
+        QCOMPARE(r.diagnostics.front().file, std::string("/root/inc/a.uds"));
+        QCOMPARE(r.diagnostics.front().line, 1);
+        QCOMPARE(r.diagnostics.front().includedFrom, std::vector<std::string>{"/root/main.uds:2"});
     }
 
     void includeEscapesRootRefused()
@@ -295,11 +295,11 @@ Var /GLOBAL B
     {
         const auto r = compile("Name \"x\"\n\n  Version \"nope\"\n");
         QVERIFY(!r.ok());
-        const auto &d = r.diagnostics.first();
-        QCOMPARE(d.file, QStringLiteral("/root/main.uds"));
+        const auto &d = r.diagnostics.front();
+        QCOMPARE(d.file, std::string("/root/main.uds"));
         QCOMPARE(d.line, 3);
         QCOMPARE(d.col, 11); // column of the offending token (indent restored)
-        QVERIFY(d.toString().startsWith("/root/main.uds:3:11: error:"));
+        QVERIFY(d.toString().starts_with("/root/main.uds:3:11: error:"));
     }
 
     // ---------- platform handling and folding ----------
@@ -536,8 +536,8 @@ FunctionEnd
         CompileOptions o;
         const auto d = lintSource("m.uds", src.toUtf8(), o);
         QVERIFY(hasErrors(d));
-        QVERIFY2(d.size() == 1, qPrintable(QString::number(d.size()) + ": " + (d.isEmpty() ? QString() : d[0].toString() + " | " + d.last().toString()))); // dead-branch Chmod is fine; unknown command reported once
-        QVERIFY(d[0].message.contains("unknown command"));
+        QVERIFY2(d.size() == 1, qPrintable(QString::number(d.size()) + ": " + (d.empty() ? QString() : QString::fromStdString(d[0].toString() + " | " + d.back().toString())))); // dead-branch Chmod is fine; unknown command reported once
+        QVERIFY(d[0].message.find("unknown command") != std::string::npos);
     }
 
     void irRoundTripsThroughJson()

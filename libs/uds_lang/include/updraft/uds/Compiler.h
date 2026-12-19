@@ -8,6 +8,7 @@
 #include <QString>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace updraft::uds {
 
@@ -28,7 +29,7 @@ struct UPDRAFT_UDS_LANG_EXPORT CompileOptions {
 
 struct UPDRAFT_UDS_LANG_EXPORT CompileResult {
     std::optional<Program> program;
-    QList<Diagnostic> diagnostics;
+    std::vector<Diagnostic> diagnostics;
     bool ok() const { return program.has_value(); }
 };
 
@@ -36,8 +37,8 @@ UPDRAFT_UDS_LANG_EXPORT CompileResult compileSource(const QString &name, const Q
 UPDRAFT_UDS_LANG_EXPORT CompileResult compileFile(const QString &path, const CompileOptions &opts);
 
 // Compiles for windows, macos and linux (x64) and merges the diagnostics (deduplicated).
-UPDRAFT_UDS_LANG_EXPORT QList<Diagnostic> lintSource(const QString &name, const QByteArray &source, CompileOptions opts);
-UPDRAFT_UDS_LANG_EXPORT QList<Diagnostic> lintFile(const QString &path, const CompileOptions &opts);
+UPDRAFT_UDS_LANG_EXPORT std::vector<Diagnostic> lintSource(const QString &name, const QByteArray &source, CompileOptions opts);
+UPDRAFT_UDS_LANG_EXPORT std::vector<Diagnostic> lintFile(const QString &path, const CompileOptions &opts);
 
 // Names the runtime provides (used for compile-time variable validation).
 UPDRAFT_UDS_LANG_EXPORT bool isBuiltinVariable(const QString &upperName);

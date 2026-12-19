@@ -119,9 +119,9 @@ bool buildOptions(Cli &c, uds::CompileOptions *o, const QString &defaultPlatform
     return ok;
 }
 
-void printDiagnostics(const QList<uds::Diagnostic> &d)
+void printDiagnostics(const std::vector<uds::Diagnostic> &d)
 {
-    for (const auto &x : d) err() << x.toString() << "\n";
+    for (const auto &x : d) err() << QString::fromStdString(x.toString()) << "\n";
 }
 
 const QList<QCommandLineOption> kCommon = {
@@ -166,9 +166,9 @@ int cmdLint(const QStringList &args)
         // [{file, line, col, severity, message, includedFrom}]; exit code as without --json
         QJsonArray a;
         for (const auto &x : d)
-            a.append(QJsonObject{{"file", x.file}, {"line", x.line}, {"col", x.col},
+            a.append(QJsonObject{{"file", QString::fromStdString(x.file)}, {"line", x.line}, {"col", x.col},
                                  {"severity", x.severity == uds::Diagnostic::Severity::Error ? "error" : "warning"},
-                                 {"message", x.message}, {"includedFrom", QJsonArray::fromStringList(x.includedFrom)}});
+                                 {"message", QString::fromStdString(x.message)}, {"includedFrom", QJsonArray::fromStringList(QtText::fromStd(x.includedFrom))}});
         out() << QJsonDocument(a).toJson(QJsonDocument::Compact) << "\n";
         return uds::hasErrors(d) ? kFail : kOk;
     }

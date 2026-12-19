@@ -69,7 +69,7 @@ Program compileFor(const QString &bundleId, const QString &product)
     CompileOptions o;
     o.target = *Target::parse(QStringLiteral("macos-arm64"));
     const auto r = compileSource("native.uds", src, o);
-    if (!r.ok()) { qWarning() << r.diagnostics.value(0).toString(); return {}; }
+    if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
     return *r.program;
 }
 

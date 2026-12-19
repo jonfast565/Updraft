@@ -1,32 +1,46 @@
 #include "updraft/uds/Lexer.h"
 
+#include "updraft/base/Text.h"
+
 namespace updraft::uds {
 
+using base::Text;
+
 namespace {
-bool isQuote(QChar c) { return c == u'"' || c == u'\'' || c == u'`'; }
+bool isQuote(char16_t c) { return c == u'"' || c == u'\'' || c == u'`'; }
 }
 
-QList<Token> tokenize(const QString &line, QString *error)
+bool Lexer::isSpace(char16_t c) { return (c < 0xD800 || c > 0xDFFF) && Text::isUnicodeSpace(char32_t(c)); }
+
+std::u16string_view Lexer::trimmed(std::u16string_view s)
 {
-    QList<Token> out;
-    qsizetype i = 0;
-    const qsizetype n = line.size();
+    std::size_t b = 0, e = s.size();
+    while (b < e && isSpace(s[b])) ++b;
+    while (e > b && isSpace(s[e - 1])) --e;
+    return s.substr(b, e - b);
+}
+
+std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::string *error)
+{
+    std::vector<Token16> out;
+    std::size_t i = 0;
+    const std::size_t n = line.size();
     while (i < n) {
-        while (i < n && line[i].isSpace()) ++i;
+        while (i < n && isSpace(line[i])) ++i;
         if (i >= n) break;
-        Token t;
+        Token16 t;
         t.col = int(i) + 1;
         t.startsQuoted = isQuote(line[i]);
-        bool prevEq = true; // a quote may open at word start or right after '='
-        while (i < n && !line[i].isSpace()) {
-            const QChar c = line[i];
+        bool prevEq = true;   // a quote may open at word start or right after '='
+        while (i < n && !isSpace(line[i])) {
+            const char16_t c = line[i];
             if (isQuote(c) && prevEq) {
-                const QChar q = c;
+                const char16_t q = c;
                 ++i;
                 bool closed = false;
                 while (i < n) {
-                    if (line[i] == u'$' && i + 2 < n + 0 && line[i + 1] == u'\\') {
-                        t.text += line.mid(i, 3); // keep $\x escape intact, even $\"
+                    if (line[i] == u'$' && i + 2 < n && line[i + 1] == u'\\') {
+                        t.text += line.substr(i, 3);   // keep $\x escape intact, even $\"
                         i += 3;
                         continue;
                     }
@@ -38,7 +52,7 @@ QList<Token> tokenize(const QString &line, QString *error)
                     t.text += line[i++];
                 }
                 if (!closed) {
-                    if (error) *error = QStringLiteral("unterminated string starting at column %1").arg(t.col);
+                    if (error) *error = "unterminated string starting at column " + std::to_string(t.col);
                     return out;
                 }
                 prevEq = false;
@@ -48,20 +62,20 @@ QList<Token> tokenize(const QString &line, QString *error)
             t.text += c;
             ++i;
         }
-        out.append(t);
+        out.push_back(std::move(t));
     }
     return out;
 }
 
-QString stripComments(const QString &line, bool *inBlock)
+std::u16string Lexer::stripComments16(std::u16string_view line, bool *inBlock)
 {
-    QString out;
-    qsizetype i = 0;
-    const qsizetype n = line.size();
-    QChar quote;               // active quote char, or null
+    std::u16string out;
+    std::size_t i = 0;
+    const std::size_t n = line.size();
+    char16_t quote = 0;   // the open quote, or 0
     bool wordStart = true;
     while (i < n) {
-        const QChar c = line[i];
+        const char16_t c = line[i];
         if (*inBlock) {
             if (c == u'*' && i + 1 < n && line[i + 1] == u'/') {
                 *inBlock = false;
@@ -72,50 +86,57 @@ QString stripComments(const QString &line, bool *inBlock)
             }
             continue;
         }
-        if (!quote.isNull()) {
-            if (c == u'$' && i + 2 < n + 0 && line[i + 1] == u'\\') {
-                out += line.mid(i, 3);
+        if (quote) {
+            if (c == u'$' && i + 2 < n && line[i + 1] == u'\\') {
+                out += line.substr(i, 3);
                 i += 3;
                 continue;
             }
-            if (c == quote) quote = QChar();
+            if (c == quote) quote = 0;
             out += c;
             ++i;
             continue;
         }
-        if (wordStart && (c == u';' || c == u'#'))
-            break;
+        if (wordStart && (c == u';' || c == u'#')) break;
         if (wordStart && c == u'/' && i + 1 < n && line[i + 1] == u'*') {
             *inBlock = true;
             i += 2;
             continue;
         }
-        if (isQuote(c) && (wordStart || (i > 0 && line[i - 1] == u'=')))
-            quote = c;
-        wordStart = c.isSpace();
+        if (isQuote(c) && (wordStart || (i > 0 && line[i - 1] == u'='))) quote = c;
+        wordStart = isSpace(c);
         out += c;
         ++i;
     }
     return out;
 }
 
-bool endsWithContinuation(const QString &line)
+bool Lexer::endsWithContinuation16(std::u16string_view line)
 {
-    const QString t = line.trimmed();
-    if (!t.endsWith(u'\\'))
-        return false;
-    // Outside quotes? Count quote state up to the end.
-    QChar quote;
-    for (qsizetype i = 0; i < t.size(); ++i) {
-        const QChar c = t[i];
-        if (!quote.isNull()) {
-            if (c == u'$' && i + 2 < t.size() + 0 && t[i + 1] == u'\\') { i += 2; continue; }
-            if (c == quote) quote = QChar();
-        } else if (isQuote(c) && (i == 0 || t[i - 1].isSpace() || t[i - 1] == u'=')) {
+    const std::u16string_view t = trimmed(line);
+    if (t.empty() || t.back() != u'\\') return false;
+    char16_t quote = 0;   // quote state up to the end
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        const char16_t c = t[i];
+        if (quote) {
+            if (c == u'$' && i + 2 < t.size() && t[i + 1] == u'\\') { i += 2; continue; }
+            if (c == quote) quote = 0;
+        } else if (isQuote(c) && (i == 0 || isSpace(t[i - 1]) || t[i - 1] == u'=')) {
             quote = c;
         }
     }
-    return quote.isNull();
+    return !quote;
 }
+
+std::vector<Token> Lexer::tokenize(std::string_view line, std::string *error)
+{
+    std::vector<Token> out;
+    for (Token16 &t : tokenize16(Text::toUtf16(line), error)) out.push_back({Text::fromUtf16(t.text), t.startsQuoted, t.col});
+    return out;
+}
+
+std::string Lexer::stripComments(std::string_view line, bool *inBlock) { return Text::fromUtf16(stripComments16(Text::toUtf16(line), inBlock)); }
+
+bool Lexer::endsWithContinuation(std::string_view line) { return endsWithContinuation16(Text::toUtf16(line)); }
 
 } // namespace updraft::uds

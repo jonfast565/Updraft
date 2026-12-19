@@ -72,7 +72,7 @@ private slots:
         o.payloadDir = kData + "/golden/payload";
         const auto r = compileFile(kData + "/golden/basic.uds", o);
         QString msgs;
-        for (const auto &d : r.diagnostics) msgs += d.toString() + '\n';
+        for (const auto &d : r.diagnostics) msgs += QString::fromStdString(d.toString()) + '\n';
         QVERIFY2(r.ok(), qPrintable(msgs));
         QJsonObject j = r.program->toJson();
         QJsonArray src;
@@ -89,7 +89,7 @@ private slots:
         const auto r = compileFile(kData + "/golden/errors.uds", o);
         QVERIFY(!r.ok());
         QString text;
-        for (const auto &d : r.diagnostics) text += baseName(d.toString()) + '\n';
+        for (const auto &d : r.diagnostics) text += baseName(QString::fromStdString(d.toString())) + '\n';
         checkGolden("errors.linux-x64.err", text.toUtf8());
     }
 
@@ -110,7 +110,7 @@ private slots:
         CompileOptions o;
         for (int cut = 0; cut <= src.size(); ++cut) {
             const auto r = compileSource("fuzz.uds", src.left(cut), o);
-            QVERIFY2(r.ok() || !r.diagnostics.isEmpty(), qPrintable(QString("cut %1").arg(cut)));
+            QVERIFY2(r.ok() || !r.diagnostics.empty(), qPrintable(QString("cut %1").arg(cut)));
         }
     }
 
@@ -132,7 +132,7 @@ private slots:
                 }
             }
             const auto r = compileSource("fuzz.uds", s, o);
-            QVERIFY2(r.ok() || !r.diagnostics.isEmpty(), qPrintable(QString("iteration %1").arg(iter)));
+            QVERIFY2(r.ok() || !r.diagnostics.empty(), qPrintable(QString("iteration %1").arg(iter)));
         }
     }
 

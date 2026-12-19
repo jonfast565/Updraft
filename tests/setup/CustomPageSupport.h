@@ -67,7 +67,7 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
     const auto r = uds::compileSource("cp.uds", source, co);
     if (!r.ok()) {
         QStringList l;
-        for (const auto &d : r.diagnostics) l << d.toString();
+        for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
         *why = l.join('\n');
         return false;
     }
@@ -85,7 +85,7 @@ inline QString compileDiagnostics(const QByteArray &source)
     co.target = *uds::Target::parse(hostTargetId());
     const auto r = uds::compileSource("t.uds", source, co);
     QStringList l;
-    for (const auto &d : r.diagnostics) l << d.toString();
+    for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
     return l.join('\n');
 }
 
