@@ -1,13 +1,19 @@
 #pragma once
-#include <QJsonObject>
-#include <QString>
-#include <QStringList>
+#include "updraft/base/Json.h"
+
 #include <optional>
+#include <string>
+#include <vector>
 
-int cmdFleet(const QStringList &args);   // fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--json]
+// updraftctl fleet status|machines|compliance|push|rules: the fleet server's admin API from the command line.
+class FleetCommand {
+public:
+    static int run(const std::vector<std::string> &args);   // the arguments after "fleet"
 
-// GET <server>/admin/fleet; nullopt (and *error) when the server cannot be asked.
-std::optional<QJsonObject> fetchFleetSummary(const QString &server, const QString &token, const QString &product, const QString &channel,
-                                             int staleDays, QString *error);
-// "newest 2.1.0: 40 attempts, 3 failed (7.5%)"; *above is set when the failure rate passes maxRate.
-QString newestVersionLine(const QJsonObject &product, double maxRate, bool *above);
+    // GET <server>/admin/fleet; nullopt (and *error) when the server cannot be asked.
+    static std::optional<updraft::base::Json> summary(const std::string &server, const std::string &token, const std::string &product,
+                                                      const std::string &channel, int staleDays, std::string *error);
+    // "newest 2.1.0: 40 attempts, 3 failed (7.5%)"; *above is set when the failure rate passes maxRate.
+    static std::string newestVersionLine(const updraft::base::Json &product, double maxRate, bool *above);
+    static std::string tokenOr(const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN
+};

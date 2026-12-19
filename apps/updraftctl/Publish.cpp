@@ -366,14 +366,15 @@ int cmdPolicy(const QStringList &args)
     const QStringList a = pos.mid(1);
     // Before widening a rollout, look at how it is going. This only warns: the publisher decides.
     if ((action == "promote" || action == "rollout") && p.isSet("fleet-server") && !a.isEmpty()) {
-        QString why;
-        const QString token = p.isSet("fleet-token") ? p.value("fleet-token") : qEnvironmentVariable("UPDRAFT_FLEET_TOKEN");
-        const auto s = fetchFleetSummary(p.value("fleet-server"), token, a[0], channel, 7, &why);
-        if (!s) err() << "warning: could not check the fleet: " << why << "\n";
+        std::string why;
+        const std::string token = FleetCommand::tokenOr(p.value("fleet-token").toStdString());
+        const auto s = FleetCommand::summary(p.value("fleet-server").toStdString(), token, a[0].toStdString(), channel.toStdString(), 7, &why);
+        if (!s) err() << "warning: could not check the fleet: " << QString::fromStdString(why) << "\n";
         else
-            for (const QJsonValue &pv : s->value(u"products").toArray()) {
+            for (const base::Json &pv : (*s)["products"].array()) {
                 bool above = false;
-                const QString line = newestVersionLine(pv.toObject(), p.isSet("max-failure-rate") ? p.value("max-failure-rate").toDouble() : 0.05, &above);
+                const QString line = QString::fromStdString(
+                    FleetCommand::newestVersionLine(pv, p.isSet("max-failure-rate") ? p.value("max-failure-rate").toDouble() : 0.05, &above));
                 if (above) err() << "warning: " << a[0] << " " << line << "; check `updraftctl fleet status` before going further\n";
                 else if (!line.isEmpty()) out() << "fleet: " << line << "\n";
             }

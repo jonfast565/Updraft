@@ -38,6 +38,22 @@ public:
 
 } // namespace
 
+std::string Url::percentEncode(std::string_view text, bool keepSlash)
+{
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (const char ch : text) {
+        const auto c = static_cast<unsigned char>(ch);
+        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_'
+                        || c == '~' || (keepSlash && c == '/');
+        if (plain) { out += ch; continue; }
+        out += '%';
+        out += kHex[c >> 4];
+        out += kHex[c & 15];
+    }
+    return out;
+}
+
 std::string Url::percentDecode(std::string_view text)
 {
     const auto nibble = [](char c) { return Chars::digit(c) ? c - '0' : (c | 0x20) - 'a' + 10; };

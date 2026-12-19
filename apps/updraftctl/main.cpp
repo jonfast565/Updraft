@@ -697,7 +697,7 @@ int main(int argc, char **argv)
     if (cmd == "pkg") return cmdMacPkg(rest);
 #endif
     if (cmd == "agent") return cmdAgent(rest);
-    if (cmd == "fleet") return cmdFleet(rest);
+    if (cmd == "fleet") { out().flush(); return FleetCommand::run(QtText::toStd(rest.mid(1))); }
     if (cmd == "keygen") return cmdKeygen(rest);
     if (cmd == "delta") return cmdDelta(rest);
     if (cmd == "sign-package") return cmdSignPackage(rest);

@@ -1,241 +1,303 @@
 #include "Fleet.h"
 #include "HttpSync.h"
-#include "updraft/base/Time.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtText.h"
 
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+#include "updraft/base/Url.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/RuleSchema.h"
-
-#include <QFile>
 #include "updraft/publish/SigningKey.h"
 
-#include <QCommandLineParser>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QTextStream>
-#include <QUrlQuery>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <map>
+
+using updraft::base::CommandLine;
+using updraft::base::Json;
+using updraft::base::Text;
 
 namespace {
+
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
-QTextStream &out() { static QTextStream s(stdout); return s; }
-QTextStream &err() { static QTextStream s(stderr); return s; }
-} // namespace
 
-namespace {
-// One admin API call; nullopt (and *error) when it can't be made or the server says no.
-std::optional<QJsonObject> adminCall(const QString &server, const QString &token, const QByteArray &method, const QString &path, const QByteArray &body,
-                                     QString *error, const QUrlQuery &query = {})
-{
-    QUrl url(server);
-    if (!url.isValid() || (url.scheme() != u"https" && url.scheme() != u"http")) { *error = QStringLiteral("--server must be an http(s) URL"); return std::nullopt; }
-    url.setPath((url.path().endsWith(u'/') ? url.path().chopped(1) : url.path()) + path);
-    if (!query.isEmpty()) url.setQuery(query);
-    updraft::io::HttpRequest req;
-    req.method = method.toStdString();
-    req.url = url.toEncoded().toStdString();
-    req.body = body.toStdString();
-    req.setHeader("Authorization", "Bearer " + token.toStdString());   // redirects are not followed: the token stays here
-    if (!body.isEmpty()) req.setHeader("Content-Type", "application/json");
-    req.timeoutMs = 30000;
-    const HttpSync::Reply r = HttpSync::run(std::move(req));
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(r.body)).object();
-    if (r.status == 401) { *error = QStringLiteral("the fleet server refused the token (--token)"); return std::nullopt; }
-    if (r.status != 200 || !r.error.empty()) {
-        *error = r.status && r.error.empty() ? QStringLiteral("fleet server: HTTP %1 %2").arg(r.status).arg(o.value(u"message").toString())
-                                             : QString::fromStdString(r.error);
-        return std::nullopt;
+// The admin API of one server, with one token.
+class Admin {
+public:
+    Admin(std::string server, std::string token) : m_server(std::move(server)), m_token(std::move(token)) {}
+
+    // One call; nullopt (and *error) when it can't be made or the server says no.
+    std::optional<Json> call(const std::string &method, const std::string &path, const std::string &body, std::string *error,
+                             const std::map<std::string, std::string> &query = {}) const
+    {
+        const auto u = updraft::base::Url::parse(m_server);
+        if (!u || (u->scheme() != "https" && u->scheme() != "http")) { *error = "--server must be an http(s) URL"; return std::nullopt; }
+        std::string base = m_server.substr(0, m_server.find_first_of("?#"));
+        while (!base.empty() && base.back() == '/') base.pop_back();
+        std::string q;
+        for (const auto &[k, v] : query) q += (q.empty() ? "?" : "&") + updraft::base::Url::percentEncode(k) + "=" + updraft::base::Url::percentEncode(v);
+        updraft::io::HttpRequest req;
+        req.method = method;
+        req.url = base + path + q;
+        req.body = body;
+        req.setHeader("Authorization", "Bearer " + m_token);   // redirects are not followed: the token stays here
+        if (!body.empty()) req.setHeader("Content-Type", "application/json");
+        req.timeoutMs = 30000;
+        const HttpSync::Reply r = HttpSync::run(std::move(req));
+        const Json o = Json::parse(r.body).value_or(Json());
+        if (r.status == 401) { *error = "the fleet server refused the token (--token)"; return std::nullopt; }
+        if (r.status != 200 || !r.error.empty()) {
+            *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + o["message"].asString()) : r.error;
+            return std::nullopt;
+        }
+        return o;
     }
-    return o;
-}
 
-QString tokenFrom(const QCommandLineParser &p) { return p.isSet("token") ? p.value("token") : qEnvironmentVariable("UPDRAFT_FLEET_TOKEN"); }
+private:
+    std::string m_server, m_token;
+};
 
-int cmdMachines(const QCommandLineParser &p)
-{
-    QString why;
-    const auto r = adminCall(p.value("server"), tokenFrom(p), "GET", QStringLiteral("/admin/machines"), {}, &why);
-    if (!r) { err() << "error: " << why << "\n"; return kFail; }
-    if (p.isSet("json")) { out() << QJsonDocument(*r).toJson(); return kOk; }
-    const QJsonArray ms = r->value(u"machines").toArray();
-    if (ms.isEmpty()) { out() << "no machines yet\n"; return kOk; }
-    for (const QJsonValue &v : ms) {
-        const QJsonObject m = v.toObject();
-        const QJsonObject c = m.value(u"compliance").toObject();
-        QStringList products;
-        for (const QJsonValue &pv : m.value(u"products").toArray()) products << pv.toObject().value(u"product").toString() + ' ' + pv.toObject().value(u"installed").toString();
-        out() << m.value(u"id").toString().left(12) << "  " << m.value(u"presence").toString().leftJustified(8) << "  "
-              << (m.value(u"label").toString().isEmpty() ? QStringLiteral("-") : m.value(u"label").toString()) << "  [" << products.join(", ") << "]  "
-              << "pass " << c.value(u"pass").toInt() << " fail " << c.value(u"fail").toInt() << " unknown " << c.value(u"unknown").toInt() << "\n";
+std::string num(const Json &v) { return std::to_string(v.asInt()); }
+std::string padded(std::string s, std::size_t width) { return s.size() < width ? s + std::string(width - s.size(), ' ') : s; }
+std::string left(const std::string &s, std::size_t n) { return s.substr(0, n); }
+int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
+void printJson(const Json &j) { std::cout << j.dump(4) << "\n"; }
+
+// The verbs, one handler each.
+class Verbs {
+public:
+    explicit Verbs(const CommandLine &p) : m_p(p), m_admin(p.value("server"), FleetCommand::tokenOr(p.value("token"))) {}
+
+    int machines() const
+    {
+        std::string why;
+        const auto r = m_admin.call("GET", "/admin/machines", {}, &why);
+        if (!r) return fail(why);
+        if (m_p.isSet("json")) { printJson(*r); return kOk; }
+        const auto &ms = (*r)["machines"].array();
+        if (ms.empty()) { std::cout << "no machines yet\n"; return kOk; }
+        for (const Json &m : ms) {
+            const Json &c = m["compliance"];
+            std::vector<std::string> products;
+            for (const Json &pv : m["products"].array()) products.push_back(pv["product"].asString() + ' ' + pv["installed"].asString());
+            const std::string &label = m["label"].asString();
+            std::cout << left(m["id"].asString(), 12) << "  " << padded(m["presence"].asString(), 8) << "  " << (label.empty() ? "-" : label)
+                      << "  [" << Text::join(products, ", ") << "]  pass " << num(c["pass"]) << " fail " << num(c["fail"]) << " unknown "
+                      << num(c["unknown"]) << "\n";
+        }
+        return kOk;
     }
-    return kOk;
-}
 
-int cmdCompliance(const QCommandLineParser &p)
-{
-    QString why;
-    const auto r = adminCall(p.value("server"), tokenFrom(p), "GET", QStringLiteral("/admin/compliance"), {}, &why);
-    if (!r) { err() << "error: " << why << "\n"; return kFail; }
-    if (p.isSet("json")) { out() << QJsonDocument(*r).toJson(); return kOk; }
-    const QJsonArray rules = r->value(u"rules").toArray();
-    if (rules.isEmpty()) { out() << "no compliance rules (PUT /admin/rules, or add one in the console)\n"; return kOk; }
-    bool anyFail = false;
-    for (const QJsonValue &v : rules) {
-        const QJsonObject o = v.toObject();
-        out() << o.value(u"id").toString() << ": pass " << o.value(u"pass").toInt() << ", fail " << o.value(u"fail").toInt() << ", unknown " << o.value(u"unknown").toInt() << "   " << o.value(u"title").toString() << "\n";
-        for (const QJsonValue &f : o.value(u"failing").toArray()) { out() << "    " << f.toObject().value(u"machine").toString().left(12) << "  " << f.toObject().value(u"evidence").toString() << "\n"; anyFail = true; }
+    int compliance() const
+    {
+        std::string why;
+        const auto r = m_admin.call("GET", "/admin/compliance", {}, &why);
+        if (!r) return fail(why);
+        if (m_p.isSet("json")) { printJson(*r); return kOk; }
+        const auto &rules = (*r)["rules"].array();
+        if (rules.empty()) { std::cout << "no compliance rules (PUT /admin/rules, or add one in the console)\n"; return kOk; }
+        bool anyFail = false;
+        for (const Json &o : rules) {
+            std::cout << o["id"].asString() << ": pass " << num(o["pass"]) << ", fail " << num(o["fail"]) << ", unknown " << num(o["unknown"])
+                      << "   " << o["title"].asString() << "\n";
+            for (const Json &f : o["failing"].array()) {
+                std::cout << "    " << left(f["machine"].asString(), 12) << "  " << f["evidence"].asString() << "\n";
+                anyFail = true;
+            }
+        }
+        return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;   // for scripts and CI
     }
-    return p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;   // for scripts and CI
-}
 
-int cmdPush(const QCommandLineParser &p)
-{
-    using namespace updraft::fleet;
-    const auto action = CommandCodec::actionFromName(p.value("action").toStdString());
-    if (!action) { err() << "error: --action must be install, rollback, check-now, pause or resume\n"; return kUsage; }
-    CommandTarget target;
-    target.all = p.isSet("all");
-    target.groups = updraft::QtText::toStd(p.values("group"));
-    target.machines = updraft::QtText::toStd(p.values("machine"));
-    if (int(target.all) + int(!target.groups.empty()) + int(!target.machines.empty()) != 1) { err() << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable)\n"; return kUsage; }
-    const auto key = updraft::publish::SigningKey::load(p.value("key").toStdString());
-    if (!key.ok()) { err() << "error: " << QString::fromStdString(key.error) << "\n"; return kUsage; }
-    QString why;
-    const QString token = tokenFrom(p);
-    const auto existing = adminCall(p.value("server"), token, "GET", QStringLiteral("/admin/commands"), {}, &why);
-    if (!existing) { err() << "error: " << why << "\n"; return kFail; }
-    const int minutes = p.isSet("valid-for") ? p.value("valid-for").toInt() : 24 * 60;
-    const auto built = CommandBuilder::build(*action, p.value("product").toStdString(), p.value("version").toStdString(), target, p.isSet("override-window"),
-                                             updraft::base::Time::now(), CommandBuilder::highestSerial(updraft::QtJson::fromQt(existing->value(u"commands"))),
-                                             minutes, p.value("accept-license").toStdString());
-    if (!built.command) { err() << "error: " << built.error << "\n"; return kUsage; }
-    const QByteArray envelope = updraft::QtBytes::fromStd(CommandSigner::sign(*built.command, key.key));
-    if (envelope.isEmpty()) { err() << "error: could not sign the command with that key\n"; return kFail; }
-    if (p.isSet("dry-run")) { out() << QString::fromUtf8(envelope) << "\n"; return kOk; }
-    const auto sent = adminCall(p.value("server"), token, "POST", QStringLiteral("/admin/commands"), envelope, &why);
-    if (!sent) { err() << "error: " << why << "\n"; return kFail; }
-    out() << "queued " << sent->value(u"id").toString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
-    return kOk;
-}
-} // namespace
+    int push() const
+    {
+        using namespace updraft::fleet;
+        const auto action = CommandCodec::actionFromName(m_p.value("action"));
+        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause or resume\n"; return kUsage; }
+        CommandTarget target;
+        target.all = m_p.isSet("all");
+        target.groups = m_p.values("group");
+        target.machines = m_p.values("machine");
+        if (int(target.all) + int(!target.groups.empty()) + int(!target.machines.empty()) != 1) {
+            std::cerr << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable)\n";
+            return kUsage;
+        }
+        const auto key = updraft::publish::SigningKey::load(m_p.value("key"));
+        if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
+        std::string why;
+        const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
+        if (!existing) return fail(why);
+        const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : 24 * 60;
+        const auto built = CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"),
+                                                 updraft::base::Time::now(), CommandBuilder::highestSerial((*existing)["commands"]), minutes,
+                                                 m_p.value("accept-license"));
+        if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
+        const std::string envelope = CommandSigner::sign(*built.command, key.key);
+        if (envelope.empty()) return fail("could not sign the command with that key");
+        if (m_p.isSet("dry-run")) { std::cout << envelope << "\n"; return kOk; }
+        const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
+        if (!sent) return fail(why);
+        std::cout << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
+        return kOk;
+    }
 
-std::optional<QJsonObject> fetchFleetSummary(const QString &server, const QString &token, const QString &product, const QString &channel,
-                                             int staleDays, QString *error)
-{
-    QUrlQuery q;
-    if (!product.isEmpty()) q.addQueryItem(QStringLiteral("product"), product);
-    if (!channel.isEmpty()) q.addQueryItem(QStringLiteral("channel"), channel);
-    q.addQueryItem(QStringLiteral("stale_days"), QString::number(staleDays));
-    return adminCall(server, token, "GET", QStringLiteral("/admin/fleet"), {}, error, q);
-}
+    int status() const
+    {
+        const int stale = m_p.isSet("stale-days") ? std::atoi(m_p.value("stale-days").c_str()) : 7;
+        const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
+        std::string why;
+        const auto s = FleetCommand::summary(m_p.value("server"), FleetCommand::tokenOr(m_p.value("token")), m_p.value("product"),
+                                             m_p.value("channel"), stale, &why);
+        if (!s) return fail(why);
+        if (m_p.isSet("json")) { printJson(*s); return kOk; }
+        const auto &products = (*s)["products"].array();
+        if (products.empty()) { std::cout << "no reports yet\n"; return kOk; }
+        for (const Json &pr : products) printProduct(pr, stale, maxRate);
+        return kOk;
+    }
 
-QString newestVersionLine(const QJsonObject &product, double maxRate, bool *above)
-{
-    const QJsonObject n = product.value(u"newest").toObject();
-    *above = false;
-    if (n.isEmpty()) return {};
-    const double rate = n.value(u"failure_rate").toDouble();
-    *above = rate > maxRate;
-    return QStringLiteral("newest %1: %2 attempt(s), %3 failed (%4%)")
-        .arg(n.value(u"version").toString()).arg(n.value(u"attempts").toInt()).arg(n.value(u"failed").toInt())
-        .arg(QString::number(rate * 100, 'f', rate * 100 < 10 ? 1 : 0));
-}
+private:
+    // "<a> ×<n>" for each entry of a list, joined.
+    static std::string counted(const Json &list, const std::string &name, const std::string &count, const std::string &sep)
+    {
+        std::vector<std::string> parts;
+        for (const Json &v : list.array()) parts.push_back(v[name].asString() + " ×" + num(v[count]));
+        return Text::join(parts, sep);
+    }
+
+    static void printProduct(const Json &pr, int stale, double maxRate)
+    {
+        std::cout << pr["product"].asString() << ": " << num(pr["machines"]) << " machine(s)\n";
+        std::cout << "  versions:   " << counted(pr["versions"], "version", "machines", "   ") << "\n";
+        bool above = false;
+        if (const std::string n = FleetCommand::newestVersionLine(pr, maxRate, &above); !n.empty()) {
+            char pct[32];
+            std::snprintf(pct, sizeof pct, "%g", maxRate * 100);
+            std::cout << "  " << n << (above ? std::string("   <- above ") + pct + "%: consider pausing the rollout" : std::string()) << "\n";
+        }
+        std::vector<std::string> failures, ready;
+        for (const Json &f : pr["failures"].array())
+            failures.push_back(f["version"].asString() + " " + f["error_code"].asString() + " ×" + num(f["count"]));
+        std::cout << "  failures:   " << (failures.empty() ? "none" : Text::join(failures, ", ")) << "\n";
+        std::cout << "  rollbacks:  " << num(pr["rollbacks"]) << "\n";
+        for (const Json &r : pr["ready"].array())
+            ready.push_back(r["version"].asString() + " ×" + num(r["machines"]) + " (" + r["reason"].asString() + ")");
+        if (!ready.empty()) std::cout << "  downloaded: " << Text::join(ready, "   ") << "\n";
+        if (const std::string sch = counted(pr["scheduled"], "install_at", "machines", "   "); !sch.empty())
+            std::cout << "  installs at: " << sch << "\n";
+        const auto &staleList = pr["stale"].array();
+        std::cout << "  not seen for " << stale << " day(s): " << (staleList.empty() ? "none" : std::to_string(staleList.size())) << "\n";
+        for (const Json &m : staleList)
+            std::cout << "    " << m["machine"].asString() << "  " << m["version"].asString() << "  last seen " << m["last_seen"].asString() << "\n";
+    }
+
+    const CommandLine &m_p;
+    Admin m_admin;
+};
 
 // updraftctl fleet rules check FILE [--json]   |   updraftctl fleet rules reference
-int cmdRules(const QStringList &args)
+int rules(const std::vector<std::string> &args)
 {
     using namespace updraft::fleet;
-    QCommandLineParser p;
-    p.addOption({"json", "check: print the compiled rules as the JSON the server stores"});
-    p.addPositionalArgument("verb", "check FILE | reference");
-    if (!p.parse(args)) { err() << "error: " << p.errorText() << "\n"; return kUsage; }
-    const QStringList a = p.positionalArguments();
-    if (a.value(0) == "reference" && a.size() == 1) { out() << RuleSchema::markdown(); return kOk; }
-    if (a.value(0) != "check" || a.size() != 2) {
-        err() << "usage: updraftctl fleet rules check FILE [--json]\n       updraftctl fleet rules reference\n";
+    CommandLine p("updraftctl fleet rules", "The compliance rule language");
+    p.add({"json", "", "check: print the compiled rules as the JSON the server stores", ""}).positionals(1, 2, "check FILE | reference");
+    std::string why;
+    const bool parsed = p.parse(args, &why) && !p.helpRequested();
+    const auto &a = p.positional();
+    if (parsed && a.size() == 1 && a[0] == "reference") { std::cout << RuleSchema::markdown(); return kOk; }
+    if (!parsed || a.size() != 2 || a[0] != "check") {
+        std::cerr << "usage: updraftctl fleet rules check FILE [--json]\n       updraftctl fleet rules reference\n";
         return kUsage;
     }
-    QFile f(a[1]);
-    if (!f.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << a[1] << ": " << f.errorString() << "\n"; return kFail; }
-    const QByteArray text = f.readAll();
-    const RuleLanguage::Result r = RuleLanguage::parse(std::string_view(text.constData(), size_t(text.size())));
-    for (const Diagnostic &d : r.errors) err() << a[1] << ":" << d.line << ":" << d.column << ": error: " << d.message << "\n";
-    if (!r.ok()) { err() << r.errors.size() << " error(s); nothing was accepted\n"; return kFail; }
-    if (p.isSet("json")) {
-        QJsonArray rules;
-        for (const ComplianceRule &rule : r.rules) rules.append(updraft::QtJson::toQt(RuleParser::toJson(rule)));
-        out() << QJsonDocument(QJsonObject{{"rules", rules}}).toJson();
-    } else out() << r.rules.size() << " rule(s) OK\n";
+    const auto text = updraft::base::Fs::readFile(a[1], 16 * 1024 * 1024, &why);
+    if (!text) return fail("cannot read " + a[1] + ": " + why);
+    const RuleLanguage::Result r = RuleLanguage::parse(*text);
+    for (const Diagnostic &d : r.errors) std::cerr << a[1] << ":" << d.line << ":" << d.column << ": error: " << d.message << "\n";
+    if (!r.ok()) { std::cerr << r.errors.size() << " error(s); nothing was accepted\n"; return kFail; }
+    if (!p.isSet("json")) { std::cout << r.rules.size() << " rule(s) OK\n"; return kOk; }
+    Json list = Json::Array();
+    for (const ComplianceRule &rule : r.rules) list.push(RuleParser::toJson(rule));
+    printJson(Json().set("rules", std::move(list)));
     return kOk;
 }
 
-int cmdFleet(const QStringList &args)
+const char *const kUsageText =
+    "usage: updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
+    "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
+    "       updraftctl fleet rules check FILE [--json] | reference      (the rule language; no server needed)\n"
+    "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
+    "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n";
+
+CommandLine options()
 {
-    if (args.value(1) == "rules") return cmdRules(args.mid(1));
-    QCommandLineParser p;
-    p.addOptions({{"server", "Fleet server base URL (updraft-fleet-server)", "url"}, {"token", "Admin token (or UPDRAFT_FLEET_TOKEN)", "token"},
-                  {"product", "Only this product (push: the product to install or roll back)", "name"}, {"channel", "Only machines on this channel", "name"},
-                  {"stale-days", "List machines not seen for this many days (default 7)", "n"},
-                  {"max-failure-rate", "Warn when the newest version fails more often than this (default 0.05)", "rate"},
-                  {"json", "Print the server's JSON"},
-                  {"fail-on-noncompliant", "compliance: exit 1 when any machine fails a rule"},
-                  {"action", "push: install, rollback, check-now, pause or resume", "name"}, {"version", "push install: version to install", "x.y.z"},
-                  {"all", "push: every machine"}, {"group", "push: machines in this host group (repeatable)", "group"}, {"machine", "push: this machine id (repeatable)", "id"},
-                  {"key", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", "file"}, {"valid-for", "push: minutes the command stays valid (default 1440)", "minutes"},
-                  {"override-window", "push install: ignore the maintenance window"}, {"accept-license", "push install: the licence of a vendor installer you accept for these machines", "name"}, {"dry-run", "push: print the signed command instead of sending it"}});
-    p.addPositionalArgument("status", "status|machines|compliance|push");
-    if (!p.parse(args)) { err() << "error: " << p.errorText() << "\n"; return kUsage; }
-    const QStringList verbs{"status", "machines", "compliance", "push"};
-    if (p.positionalArguments().size() != 1 || !verbs.contains(p.positionalArguments().first()) || !p.isSet("server")) {
-        err() << "usage: updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
-                 "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
-                 "       updraftctl fleet rules check FILE [--json] | reference      (the rule language; no server needed)\n"
-                 "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
-                 "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n";
-        return kUsage;
-    }
-    const QString verb = p.positionalArguments().first();
-    if (verb == "machines") return cmdMachines(p);
-    if (verb == "compliance") return cmdCompliance(p);
-    if (verb == "push") return cmdPush(p);
-    const QString token = p.isSet("token") ? p.value("token") : qEnvironmentVariable("UPDRAFT_FLEET_TOKEN");
-    const int stale = p.isSet("stale-days") ? p.value("stale-days").toInt() : 7;
-    const double maxRate = p.isSet("max-failure-rate") ? p.value("max-failure-rate").toDouble() : 0.05;
-    QString why;
-    const auto s = fetchFleetSummary(p.value("server"), token, p.value("product"), p.value("channel"), stale, &why);
-    if (!s) { err() << "error: " << why << "\n"; return kFail; }
-    if (p.isSet("json")) { out() << QJsonDocument(*s).toJson(); return kOk; }
-    const QJsonArray products = s->value(u"products").toArray();
-    if (products.isEmpty()) { out() << "no reports yet\n"; return kOk; }
-    for (const QJsonValue &pv : products) {
-        const QJsonObject pr = pv.toObject();
-        out() << pr.value(u"product").toString() << ": " << pr.value(u"machines").toInt() << " machine(s)\n";
-        QStringList versions;
-        for (const QJsonValue &v : pr.value(u"versions").toArray())
-            versions << QStringLiteral("%1 ×%2").arg(v.toObject().value(u"version").toString()).arg(v.toObject().value(u"machines").toInt());
-        out() << "  versions:   " << versions.join(QStringLiteral("   ")) << "\n";
-        bool above = false;
-        if (const QString n = newestVersionLine(pr, maxRate, &above); !n.isEmpty())
-            out() << "  " << n << (above ? QStringLiteral("   <- above %1%: consider pausing the rollout").arg(maxRate * 100) : QString()) << "\n";
-        QStringList failures;
-        for (const QJsonValue &f : pr.value(u"failures").toArray())
-            failures << QStringLiteral("%1 %2 ×%3").arg(f.toObject().value(u"version").toString(), f.toObject().value(u"error_code").toString()).arg(f.toObject().value(u"count").toInt());
-        out() << "  failures:   " << (failures.isEmpty() ? QStringLiteral("none") : failures.join(QStringLiteral(", "))) << "\n";
-        out() << "  rollbacks:  " << pr.value(u"rollbacks").toInt() << "\n";
-        QStringList ready;
-        for (const QJsonValue &r : pr.value(u"ready").toArray())
-            ready << QStringLiteral("%1 ×%2 (%3)").arg(r.toObject().value(u"version").toString()).arg(r.toObject().value(u"machines").toInt()).arg(r.toObject().value(u"reason").toString());
-        if (!ready.isEmpty()) out() << "  downloaded: " << ready.join(QStringLiteral("   ")) << "\n";
-        QStringList scheduled;
-        for (const QJsonValue &r : pr.value(u"scheduled").toArray())
-            scheduled << QStringLiteral("%1 ×%2").arg(r.toObject().value(u"install_at").toString()).arg(r.toObject().value(u"machines").toInt());
-        if (!scheduled.isEmpty()) out() << "  installs at: " << scheduled.join(QStringLiteral("   ")) << "\n";
-        const QJsonArray staleList = pr.value(u"stale").toArray();
-        out() << "  not seen for " << stale << " day(s): " << (staleList.isEmpty() ? QStringLiteral("none") : QString::number(staleList.size())) << "\n";
-        for (const QJsonValue &m : staleList)
-            out() << "    " << m.toObject().value(u"machine").toString() << "  " << m.toObject().value(u"version").toString() << "  last seen " << m.toObject().value(u"last_seen").toString() << "\n";
-    }
-    return kOk;
+    CommandLine p("updraftctl fleet", "The fleet server's admin API");
+    p.add({"server", "url", "Fleet server base URL (updraft-fleet-server)", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN)", ""})
+        .add({"product", "name", "Only this product (push: the product to install or roll back)", ""})
+        .add({"channel", "name", "Only machines on this channel", ""})
+        .add({"stale-days", "n", "List machines not seen for this many days (default 7)", ""})
+        .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
+        .add({"json", "", "Print the server's JSON", ""})
+        .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
+        .add({"action", "name", "push: install, rollback, check-now, pause or resume", ""})
+        .add({"version", "x.y.z", "push install: version to install", ""})
+        .add({"all", "", "push: every machine", ""})
+        .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
+        .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
+        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440)", ""})
+        .add({"override-window", "", "push install: ignore the maintenance window", ""})
+        .add({"accept-license", "name", "push install: the licence of a vendor installer you accept for these machines", ""})
+        .add({"dry-run", "", "push: print the signed command instead of sending it", ""})
+        .positionals(1, 1, "status|machines|compliance|push");
+    return p;
+}
+
+} // namespace
+
+std::string FleetCommand::tokenOr(const std::string &given)
+{
+    if (!given.empty()) return given;
+    const char *env = std::getenv("UPDRAFT_FLEET_TOKEN");
+    return env ? env : "";
+}
+
+std::optional<Json> FleetCommand::summary(const std::string &server, const std::string &token, const std::string &product,
+                                          const std::string &channel, int staleDays, std::string *error)
+{
+    std::map<std::string, std::string> q{{"stale_days", std::to_string(staleDays)}};
+    if (!product.empty()) q["product"] = product;
+    if (!channel.empty()) q["channel"] = channel;
+    return Admin(server, token).call("GET", "/admin/fleet", {}, error, q);
+}
+
+std::string FleetCommand::newestVersionLine(const Json &product, double maxRate, bool *above)
+{
+    const Json &n = product["newest"];
+    *above = false;
+    if (n.object().empty()) return {};
+    const double rate = n["failure_rate"].asNumber();
+    *above = rate > maxRate;
+    char pct[32];
+    std::snprintf(pct, sizeof pct, rate * 100 < 10 ? "%.1f" : "%.0f", rate * 100);
+    return "newest " + n["version"].asString() + ": " + num(n["attempts"]) + " attempt(s), " + num(n["failed"]) + " failed (" + pct + "%)";
+}
+
+int FleetCommand::run(const std::vector<std::string> &args)
+{
+    if (!args.empty() && args[0] == "rules") return rules(std::vector<std::string>(args.begin() + 1, args.end()));
+    CommandLine p = options();
+    std::string why;
+    if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kUsageText; return kUsage; }
+    if (p.helpRequested()) { std::cout << kUsageText << "\n" << p.helpText(); return kOk; }
+    using Handler = int (Verbs::*)() const;
+    static const std::map<std::string, Handler> kVerbs{
+        {"status", &Verbs::status}, {"machines", &Verbs::machines}, {"compliance", &Verbs::compliance}, {"push", &Verbs::push}};
+    const auto verb = kVerbs.find(p.positional()[0]);
+    if (verb == kVerbs.end() || !p.isSet("server")) { std::cerr << kUsageText; return kUsage; }
+    const Verbs verbs(p);
+    return (verbs.*verb->second)();
 }

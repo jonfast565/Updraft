@@ -5,7 +5,6 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 
-#include <cctype>
 
 namespace updraft {
 
@@ -28,19 +27,7 @@ const ReleaseAsset *Release::asset(std::string_view n) const
 
 // ---------------------------------------------------------------- requests
 
-std::string GitHubApi::encode(std::string_view s, bool keepSlash)
-{
-    static constexpr char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    for (const char ch : s) {
-        const auto c = static_cast<unsigned char>(ch);
-        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~' || (keepSlash && c == '/')) { out += ch; continue; }
-        out += '%';
-        out += kHex[c >> 4];
-        out += kHex[c & 15];
-    }
-    return out;
-}
+std::string GitHubApi::encode(std::string_view s, bool keepSlash) { return base::Url::percentEncode(s, keepSlash); }
 
 std::string GitHubApi::url(const GitHubConfig &config, const std::string &path)
 {

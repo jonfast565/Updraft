@@ -14,6 +14,9 @@ public:
     static std::optional<Url> parse(std::string_view text);
     // %XX escapes turned into their bytes; a '%' not followed by two hex digits stays as it is, and '+' stays '+'.
     static std::string percentDecode(std::string_view text);
+    // Every byte but the unreserved characters (letters, digits, "-._~") and, when `keepSlash`, '/' as %XX: safe in a
+    // path segment or a query value.
+    static std::string percentEncode(std::string_view text, bool keepSlash = false);
     // A reference (absolute, "//host/x", "/x", "x", "?q", "../x") against `base` (RFC 3986 section 5.2), then parsed
     // as strictly as parse(); nullopt when the result is not a valid URL.
     static std::optional<Url> resolve(const Url &base, std::string_view reference);
