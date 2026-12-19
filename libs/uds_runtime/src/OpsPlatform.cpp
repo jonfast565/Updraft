@@ -1173,13 +1173,13 @@ void registerPlatformOps(OpRegistry &m)
     m.add("isuseradmin", qtOp(opIsUserAdmin));
 
     registerEnvBackend("windows", [] { return std::make_unique<WindowsRegistryEnvBackend>(); });
-    registerLogReplayer(QStringLiteral("reg"), replayReg);
-    registerLogReplayer(QStringLiteral("reg_owned"), replayRegOwned);
-    registerLogReplayer(QStringLiteral("mime_default"), replayMimeDefault);
-    registerLogReplayer(QStringLiteral("ls_default"), replayLsDefault);
-    registerLogReplayer(QStringLiteral("service"), replayService);
-    registerLogReplayer(QStringLiteral("firewall"), replayFirewall);
-    registerLogReplayer(QStringLiteral("task"), replayTask);
+    registerLogReplayer("reg", qtReplayer(replayReg));
+    registerLogReplayer("reg_owned", qtReplayer(replayRegOwned));
+    registerLogReplayer("mime_default", qtReplayer(replayMimeDefault));
+    registerLogReplayer("ls_default", qtReplayer(replayLsDefault));
+    registerLogReplayer("service", qtReplayer(replayService));
+    registerLogReplayer("firewall", qtReplayer(replayFirewall));
+    registerLogReplayer("task", qtReplayer(replayTask));
 }
 
 } // namespace updraft::uds

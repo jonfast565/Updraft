@@ -148,14 +148,7 @@ UPDRAFT_UDS_RUNTIME_EXPORT bool envVarChange(OpEnv &env, bool set, const std::st
 // Strategy per install-log kind, used by the automatic uninstaller. M3 adds kinds (reg, shortcut, service...) by
 // registering a replayer; the engine's uninstall loop never changes. `deferred` entries run after all others,
 // longest target first (directories must be removed bottom-up).
-// Qt view of one install-log entry, for replayers whose bodies are still Qt.
-struct QtLogEntry {
-    QString kind, target, meta, section;
-    explicit QtLogEntry(const InstallLogEntry &e)
-        : kind(QString::fromStdString(e.kind)), target(QString::fromStdString(e.target)), meta(QString::fromStdString(e.meta)),
-          section(QString::fromStdString(e.section)) {}
-};
-using LogReplayFn = std::function<void(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)>;
-UPDRAFT_UDS_RUNTIME_EXPORT void registerLogReplayer(const QString &kind, LogReplayFn fn, bool deferred = false);
+using LogReplayFn = std::function<void(OpEnv &env, const InstallLogEntry &entry, std::vector<std::string> &warnings, bool &crash)>;
+UPDRAFT_UDS_RUNTIME_EXPORT void registerLogReplayer(const std::string &kind, LogReplayFn fn, bool deferred = false);
 
 } // namespace updraft::uds

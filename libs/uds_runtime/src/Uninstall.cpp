@@ -1,6 +1,5 @@
 #include "Session.h"
-#include "QtOpView.h"
-#include "updraft/uds/FsUtil.h"
+#include "updraft/uds/Files.h"
 #include "Prerequisites.h"
 
 #include <map>
@@ -18,61 +17,52 @@ struct Replayer {
     bool deferred = false;
 };
 
-void replayFile(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+using Warnings = std::vector<std::string>;
+
+void replayFile(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &crash)
 {
-    QtEnv env(raw);
-    const QtLogEntry e(entry);
     OpOutcome out;
     std::string err;
-    if (!removePathJournaled(raw, "Uninstall", entry.target, &err, &out)) {
-        if (out.crash) crash = true;
-        else warnings << QStringLiteral("could not remove %1: %2").arg(e.target, QString::fromStdString(err));
-    }
+    if (removePathJournaled(env, "Uninstall", e.target, &err, &out)) return;
+    if (out.crash) crash = true;
+    else warnings.push_back("could not remove " + e.target + ": " + err);
 }
 
 // Leftovers of locked files that were moved aside: delete now, else at the next restart.
-void replayPendingDelete(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &)
+void replayPendingDelete(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &)
 {
-    QtEnv env(raw);
-    const QtLogEntry e(entry);
-    if (!fsu::existsAny(e.target)) return;
-    if (!env.isBusy(e.target) && Files::removeFileOrLink(e.target.toStdString())) return;
-    fsu::deleteAtReboot(e.target);
-    env.setVar(QStringLiteral("REBOOT_REQUIRED"), QStringLiteral("1"));
-    warnings << QStringLiteral("%1 is still in use; it will be removed after a restart").arg(e.target);
+    if (!Files::existsAny(e.target)) return;
+    if (!env.isBusy(e.target) && Files::removeFileOrLink(e.target)) return;
+    Files::deleteAtReboot(e.target);
+    env.setVar("REBOOT_REQUIRED", "1");
+    warnings.push_back(e.target + " is still in use; it will be removed after a restart");
 }
 
-void replayDir(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayDir(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &crash)
 {
-    QtEnv env(raw);
-    const QtLogEntry e(entry);
     bool nonEmpty = false;
     OpOutcome out;
     std::string err;
-    if (!removeEmptyDirJournaled(raw, entry.target, &nonEmpty, &err, &out)) {
+    if (!removeEmptyDirJournaled(env, e.target, &nonEmpty, &err, &out)) {
         if (out.crash) crash = true;
-        else warnings << QStringLiteral("could not remove directory %1: %2").arg(e.target, QString::fromStdString(err));
+        else warnings.push_back("could not remove directory " + e.target + ": " + err);
     } else if (nonEmpty) {
-        warnings << QStringLiteral("left %1 in place (it contains files that were not installed by this package)").arg(e.target);
+        warnings.push_back("left " + e.target + " in place (it contains files that were not installed by this package)");
     }
 }
 
-void replayEnvPath(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayEnvPath(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &crash)
 {
-    QtEnv env(raw);
-    const QtLogEntry e(entry);
     std::string err;
-    if (!envPathChange(raw, "remove", entry.meta, entry.target, &err) && !(crash = env.crashed))
-        warnings << QStringLiteral("could not undo PATH entry %1: %2").arg(e.target, QString::fromStdString(err));
+    if (!envPathChange(env, "remove", e.meta, e.target, &err) && !(crash = env.crashed))
+        warnings.push_back("could not undo PATH entry " + e.target + ": " + err);
 }
 
-void replayEnvVar(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayEnvVar(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &crash)
 {
-    QtEnv env(raw);
-    const QtLogEntry e(entry);
     std::string err;
-    if (!envVarChange(raw, false, entry.meta, entry.target, {}, &err) && !(crash = env.crashed))
-        warnings << QStringLiteral("could not remove variable %1: %2").arg(e.target, QString::fromStdString(err));
+    if (!envVarChange(env, false, e.meta, e.target, {}, &err) && !(crash = env.crashed))
+        warnings.push_back("could not remove variable " + e.target + ": " + err);
 }
 
 std::map<std::string, Replayer> &replayers()
@@ -94,7 +84,9 @@ Flow replayOne(Machine &m, const Replayer &r, const InstallLogEntry &e, int inde
     m.env.opIndex = m.opCounter++;
     m.host.progress(index, total, QString::fromStdString(e.kind + ' ' + e.target));
     bool crash = false;
-    r.fn(m.env, e, m.warnings, crash);
+    Warnings warnings;
+    r.fn(m.env, e, warnings, crash);
+    for (const std::string &w : warnings) m.warnings << QString::fromStdString(w);
     if (crash || m.opt.fault.crashAtOp == m.env.opIndex) return Flow::Crash;
     if (m.opt.fault.failAtOp == m.env.opIndex) {
         m.error = QStringLiteral("injected failure after op %1").arg(m.env.opIndex);
@@ -133,7 +125,7 @@ Flow replayEntries(Session &s, const InstallLog &entries, int *n, int total)
 
 } // namespace
 
-void registerLogReplayer(const QString &kind, LogReplayFn fn, bool deferred) { replayers()[kind.toStdString()] = {std::move(fn), deferred}; }
+void registerLogReplayer(const std::string &kind, LogReplayFn fn, bool deferred) { replayers()[kind] = {std::move(fn), deferred}; }
 
 RunResult Interpreter::uninstall(const Program &program, const InstallLog &log, const RunOptions &optIn)
 {

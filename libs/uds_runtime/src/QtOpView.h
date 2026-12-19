@@ -111,6 +111,24 @@ public:
 using QtOpImpl = OpOutcome (*)(QtEnv &, const QtArgs &);
 
 // An op written against the Qt view, as an OpImpl.
+// Qt view of one install-log entry, for replayers whose bodies are still Qt.
+struct QtLogEntry {
+    QString kind, target, meta, section;
+    explicit QtLogEntry(const InstallLogEntry &e)
+        : kind(QString::fromStdString(e.kind)), target(QString::fromStdString(e.target)), meta(QString::fromStdString(e.meta)),
+          section(QString::fromStdString(e.section)) {}
+};
+
+using QtReplayFn = void (*)(OpEnv &, const InstallLogEntry &, QStringList &, bool &);
+inline LogReplayFn qtReplayer(QtReplayFn f)
+{
+    return [f](OpEnv &env, const InstallLogEntry &e, std::vector<std::string> &warnings, bool &crash) {
+        QStringList w;
+        f(env, e, w, crash);
+        for (const QString &s : w) warnings.push_back(s.toStdString());
+    };
+}
+
 inline bool removePathJournaledQt(OpEnv &env, const QString &op, const QString &path, QString *err, OpOutcome *crash)
 {
     std::string why;
