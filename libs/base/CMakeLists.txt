@@ -1,4 +1,4 @@
-# Standard C++20 only: no Qt, no third-party types in headers (libsodium, pugixml, utf8proc and PCRE2 stay private). Everything above it may depend on this library.
+# Standard C++20 only: no Qt, no third-party types in headers (libsodium, pugixml, utf8proc, PCRE2 and libidn2 stay private). Everything above it may depend on this library.
 updraft_add_library(base STATIC_TWIN
   SOURCES src/Text.cpp include/updraft/base/Text.h src/Regex.cpp include/updraft/base/Regex.h include/updraft/base/Checked.h src/Version.cpp include/updraft/base/Version.h
           src/Json.cpp include/updraft/base/Json.h
@@ -6,7 +6,7 @@ updraft_add_library(base STATIC_TWIN
           src/LocalTime.cpp include/updraft/base/LocalTime.h
           src/Crypto.cpp include/updraft/base/Crypto.h
           src/Xml.cpp include/updraft/base/Xml.h src/Plist.cpp include/updraft/base/Plist.h
-          src/Url.cpp include/updraft/base/Url.h src/Redirect.cpp include/updraft/base/Redirect.h
+          src/Url.cpp include/updraft/base/Url.h src/Idn.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
           src/TrustedPath.cpp include/updraft/base/TrustedPath.h
           src/AppPaths.cpp include/updraft/base/AppPaths.h
@@ -16,4 +16,4 @@ updraft_add_library(base STATIC_TWIN
           src/LegacyDigest.cpp include/updraft/base/LegacyDigest.h
           src/Process.cpp include/updraft/base/Process.h
           src/OsVersion.cpp include/updraft/base/OsVersion.h
-  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 $<$<PLATFORM_ID:Windows>:advapi32> $<$<PLATFORM_ID:Windows>:shell32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
+  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 Updraft::idn2 $<$<PLATFORM_ID:Windows>:advapi32> $<$<PLATFORM_ID:Windows>:shell32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")

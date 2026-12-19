@@ -1152,8 +1152,9 @@ std::string AgentEngine::externalRefusal(const Artifact &art, const std::string 
     if (lic && !Has::item(ext.licenses, lic->name) && !Lookup::value(m_acceptedLicenses, product).contains(lic->name))
         return product + " needs the licence \"" + lic->name + "\" (" + lic->textUrl + "), which is not in external_installers.licenses";
     if (art.url.empty()) return {};
-    // as Qt decodes it (international names in Unicode), which is how the hosts list has always been matched
-    const std::string host = QUrl(QString::fromStdString(art.url)).host().toLower().toStdString();
+    // ASCII on both sides: the manifest's URL is ASCII, and the hosts list keeps an international name as "xn--..."
+    const auto url = base::Url::parse(art.url);
+    const std::string host = url ? url->host() : std::string();
     if (!Has::item(ext.hosts, host)) return product + " downloads from " + host + ", which is not in external_installers.hosts";
     return {};
 }

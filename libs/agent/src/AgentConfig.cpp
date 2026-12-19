@@ -1,5 +1,6 @@
 #include "updraft/agent/AgentConfig.h"
 
+#include "updraft/base/Idn.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
@@ -11,6 +12,7 @@
 
 namespace updraft::agent {
 
+using base::Idn;
 using base::Json;
 using base::Text;
 
@@ -143,8 +145,10 @@ private:
             e.licenses.push_back(l);
         }
         for (const std::string &h : Value::strings(eo["hosts"])) {
-            if (!Value::name(h, 253, ".-")) return fail("external_installers.hosts must be host names (no scheme, port or path)");
-            e.hosts.push_back(Text::lower(h));
+            // an international name is kept in its ASCII ("xn--") form, the form a URL and every redirect hop carry
+            const auto ascii = Idn::toAscii(h);
+            if (!ascii || !Value::name(*ascii, 253, ".-")) return fail("external_installers.hosts must be host names (no scheme, port or path)");
+            e.hosts.push_back(*ascii);
         }
         return true;
     }

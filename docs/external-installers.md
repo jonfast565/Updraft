@@ -24,7 +24,8 @@ Explicit `args` replace the defaults.
 "external_installers": { "enabled": true, "products": ["qt"], "hosts": ["download.qt.io"], "licenses": ["LGPL-3.0"] }
 ```
 - `products`: only these product names may use a vendor installer.
-- `hosts`: a pinned download, and every redirect hop, must stay on these hosts. The update source's `Authorization` is never sent to them.
+- `hosts`: a pinned download, and every redirect hop, must stay on these hosts. The update source's `Authorization` is never sent to them. A name may be written in Unicode (`bücher.de`); it is kept and compared in its ASCII form (`xn--bcher-kva.de`), and a
+  name that is not valid under IDNA 2008 (for example one with a zero-width character) is refused.
 - `licenses`: an installer naming a licence the owner has not listed is refused (the error shows the licence text URL).
 
 ## What the agent does

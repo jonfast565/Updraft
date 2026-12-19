@@ -1,0 +1,8 @@
+# Provides the imported target Updraft::idn2 (IDNA 2008 host names, libidn2). Homebrew and vcpkg both ship pkg-config files.
+if(TARGET Updraft::idn2)
+  return()
+endif()
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(IDN2 REQUIRED IMPORTED_TARGET libidn2)
+add_library(Updraft::idn2 ALIAS PkgConfig::IDN2)

@@ -248,6 +248,21 @@ private slots:
         }
         QVERIFY2(diff.empty(), diff.c_str());
     }
+    // A host written in Unicode is kept in the ASCII form a URL carries; look-alikes and broken names are refused.
+    void externalHostsInternational()
+    {
+        const auto hosts = [](const std::string &list) {
+            std::string err;
+            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","machine_id":"m1","platform":"linux-x64",)"
+                                                 R"("state_dir":"/s","ipc_name":"ipc","external_installers":{"hosts":)" + list + "}}", &err);
+            return c ? L(c->externalInstallers.hosts) : "ERROR: " + err;
+        };
+        QCOMPARE(hosts("[\"B\u00dccher.de\",\"xn--bcher-kva.example\",\"Download.Qt.io\"]"),
+                 std::string("[xn--bcher-kva.de|xn--bcher-kva.example|download.qt.io]"));
+        const std::string refused = "ERROR: external_installers.hosts must be host names (no scheme, port or path)";
+        QCOMPARE(hosts("[\"a\u200bb.example\"]"), refused);   // zero-width space: a look-alike of ab.example
+        QCOMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
+    }
 };
 
 QTEST_GUILESS_MAIN(TstAgentConfig)
