@@ -36,6 +36,8 @@ using updraft::test::readAll;
 using updraft::test::writeFile;
 
 #include "FuzzSupport.h"
+#include "updraft/base/Redirect.h"
+#include "updraft/base/Url.h"
 
 class TstFuzz : public QObject {
     Q_OBJECT
@@ -88,6 +90,25 @@ private slots:
             QCOMPARE(b.path, a.path);
         }
         QVERIFY(complete > 0);
+    }
+
+    // A mutated Location either is refused or names a canonical http(s) URL: parsing it again gives the same text.
+    void redirectTargetsAreCanonicalOrRefused()
+    {
+        QRandomGenerator rng(0x2ED1);
+        const QByteArray seed = "../assets/a%20b.zip?sig=1&x=y#frag";
+        int allowed = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string m = mutate(rng, seed).toStdString();
+            const auto d = base::Redirect::check("https://api.example/o", "https://api.example/repos/o/r/x", m);
+            if (!d.allowed) { QVERIFY(!d.reason.empty()); continue; }
+            ++allowed;
+            const auto again = base::Url::parse(d.target);
+            QVERIFY2(again, d.target.c_str());
+            QCOMPARE(again->toString(), d.target);
+            QCOMPARE(again->scheme(), std::string("https"));   // never downgraded
+        }
+        QVERIFY(allowed > 0);
     }
 
     void fleetCommandsAndRulesParseOrRejectCleanly()

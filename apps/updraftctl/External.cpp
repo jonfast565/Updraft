@@ -69,7 +69,7 @@ std::optional<Measured> measureUrl(const QUrl &url, QString *why)
     const HttpSync::Reply r = HttpSync::run(std::move(req), o);
     err() << "\n";
     if (tooBig) { *why = QStringLiteral("the download is larger than 8 GiB"); return std::nullopt; }
-    if (!r.error.isEmpty()) { *why = r.error; return std::nullopt; }
+    if (!r.error.empty()) { *why = QString::fromStdString(r.error); return std::nullopt; }
     if (r.status != 200) { *why = QStringLiteral("HTTP %1").arg(r.status); return std::nullopt; }
     return Measured{QString::fromLatin1(hash.result().toHex()), size};
 }

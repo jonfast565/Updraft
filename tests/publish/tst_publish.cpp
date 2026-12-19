@@ -4,6 +4,10 @@
 #include "../agent/AgentFixture.h"
 #include "../support/FakeGitHub.h"
 #include "HttpSync.h"
+
+#include <atomic>
+#include <functional>
+#include <thread>
 #include "updraft/core/QtText.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/ManifestBuilder.h"
@@ -57,6 +61,17 @@ Policy parsePolicy(const QByteArray &json)
 
 class TstPublish : public QObject {
     Q_OBJECT
+    // HttpSync blocks on its own loop; the fake servers answer from this thread's Qt events, so the call runs aside.
+    static HttpSync::Reply served(const std::function<HttpSync::Reply()> &call)
+    {
+        HttpSync::Reply reply;
+        std::atomic<bool> done = false;
+        std::thread worker([&] { reply = call(); done = true; });
+        while (!done) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        worker.join();
+        return reply;
+    }
+
 private slots:
     void vendorInstallersAreDescribedHashedAndSigned()
     {
@@ -134,8 +149,8 @@ private slots:
         HttpSync::Options o;
         o.followRedirects = true;
         o.onChunk = [&](std::string_view b) { size += qint64(b.size()); hash.addData(QByteArrayView(b.data(), qsizetype(b.size()))); return true; };
-        const HttpSync::Reply r = HttpSync::run(req, o);
-        QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+        const HttpSync::Reply r = served([&] { return HttpSync::run(req, o); });
+        QVERIFY2(r.error.empty(), r.error.c_str());
         QCOMPARE(r.status, 200);
         QCOMPARE(size, qint64(data.size()));
         QCOMPARE(hash.result(), QCryptographicHash::hash(data, QCryptographicHash::Sha256));
@@ -144,9 +159,9 @@ private slots:
         QVERIFY2(!dl[0].headers.contains("authorization"), "token followed the redirect to another origin");
 
         req.url = (gh.baseUrl().toString() + "/loop").toStdString();
-        QVERIFY(HttpSync::run(req, o).error.contains("too many redirects"));
+        QCOMPARE(served([&] { return HttpSync::run(req, o); }).error, std::string("too many redirects"));
         // without followRedirects the 302 itself is the answer
-        QCOMPARE(HttpSync::run(req).status, 302);
+        QCOMPARE(served([&] { return HttpSync::run(req); }).status, 302);
     }
 
     void promoteRolloutRecallSemantics()

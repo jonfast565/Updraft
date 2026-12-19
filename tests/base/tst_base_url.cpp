@@ -34,6 +34,55 @@ private slots:
         const QString host = q.host().contains(':') ? '[' + q.host() + ']' : q.host();
         QCOMPARE(QString::fromStdString(u->host()), host);
     }
+
+    // RFC 3986 section 5.4: normal and abnormal examples against http://a/b/c/d;p?q
+    void resolvesReferences_data()
+    {
+        QTest::addColumn<QString>("ref");
+        QTest::addColumn<QString>("expected");
+        const char *cases[][2] = {
+            {"g:h", "g:h"}, {"g", "http://a/b/c/g"}, {"./g", "http://a/b/c/g"}, {"g/", "http://a/b/c/g/"},
+            {"/g", "http://a/g"}, {"//g", "http://g"}, {"?y", "http://a/b/c/d;p?y"}, {"g?y", "http://a/b/c/g?y"},
+            {"#s", "http://a/b/c/d;p?q#s"}, {"g#s", "http://a/b/c/g#s"}, {"g?y#s", "http://a/b/c/g?y#s"},
+            {";x", "http://a/b/c/;x"}, {"g;x", "http://a/b/c/g;x"}, {"", "http://a/b/c/d;p?q"}, {".", "http://a/b/c/"},
+            {"./", "http://a/b/c/"}, {"..", "http://a/b/"}, {"../", "http://a/b/"}, {"../g", "http://a/b/g"},
+            {"../..", "http://a/"}, {"../../", "http://a/"}, {"../../g", "http://a/g"}, {"../../../g", "http://a/g"},
+            {"../../../../g", "http://a/g"}, {"/./g", "http://a/g"}, {"/../g", "http://a/g"}, {"g.", "http://a/b/c/g."},
+            {".g", "http://a/b/c/.g"}, {"g..", "http://a/b/c/g.."}, {"..g", "http://a/b/c/..g"},
+            {"./../g", "http://a/b/g"}, {"./g/.", "http://a/b/c/g/"}, {"g/./h", "http://a/b/c/g/h"},
+            {"g/../h", "http://a/b/c/h"}, {"g;x=1/./y", "http://a/b/c/g;x=1/y"}, {"g;x=1/../y", "http://a/b/c/y"},
+            {"g?y/./x", "http://a/b/c/g?y/./x"}, {"g#s/../x", "http://a/b/c/g#s/../x"},
+        };
+        for (const auto &c : cases) QTest::newRow(c[0]) << QString(c[0]) << QString(c[1]);
+    }
+    void resolvesReferences()
+    {
+        QFETCH(QString, ref);
+        QFETCH(QString, expected);
+        const auto base = Url::parse("http://a/b/c/d;p?q");
+        const auto r = Url::resolve(*base, ref.toStdString());
+        QVERIFY(r);
+        QCOMPARE(QString::fromStdString(r->toString()), expected);
+        QCOMPARE(QString::fromStdString(r->toString()), QUrl("http://a/b/c/d;p?q").resolved(QUrl(ref)).toString(QUrl::FullyEncoded));
+    }
+
+    void refusesBadResolvedReferences()
+    {
+        const auto base = Url::parse("https://h/x");
+        QVERIFY(!Url::resolve(*base, "/a b"));        // a space is not a URL character
+        QVERIFY(!Url::resolve(*base, "//[zz]/"));
+        QVERIFY(!Url::resolve(*base, "/%zz"));
+        QVERIFY(Url::resolve(*base, "HTTPS://Other:8443/p")->toString() == "https://other:8443/p");
+    }
+
+    void rebuildsAndComparesOrigins()
+    {
+        for (const char *t : {"https://u:p@h:1/a?b=c#d", "http://h", "http://h/", "file:///tmp/x", "mailto:a@b", "https://@h/"})
+            QCOMPARE(Url::parse(t)->toString(), std::string(t));
+        QVERIFY(Url::sameOrigin(*Url::parse("https://H/a"), *Url::parse("https://h:443/b")));
+        QVERIFY(!Url::sameOrigin(*Url::parse("https://h"), *Url::parse("http://h")));
+        QVERIFY(!Url::sameOrigin(*Url::parse("https://h"), *Url::parse("https://h:8443")));
+    }
 };
 
 QTEST_APPLESS_MAIN(TstBaseUrl)

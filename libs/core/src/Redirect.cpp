@@ -1,39 +1,27 @@
 #include "updraft/core/Redirect.h"
 
+#include "updraft/base/Redirect.h"
+#include "updraft/base/Url.h"
+
 #include <QFileInfo>
 
 namespace updraft::net {
 
-namespace {
-int effectivePort(const QUrl &u) { return u.port(u.scheme() == u"https" ? 443 : 80); }
-}
-
 bool sameOrigin(const QUrl &a, const QUrl &b)
 {
-    return a.scheme().compare(b.scheme(), Qt::CaseInsensitive) == 0
-        && a.host().compare(b.host(), Qt::CaseInsensitive) == 0 && effectivePort(a) == effectivePort(b);
+    const auto x = base::Url::parse(a.toEncoded().toStdString()), y = base::Url::parse(b.toEncoded().toStdString());
+    return x && y && base::Url::sameOrigin(*x, *y);
 }
 
 RedirectDecision checkRedirect(const QUrl &origin, const QUrl &from, const QByteArray &location)
 {
-    RedirectDecision d;
-    if (location.isEmpty()) {
-        d.reason = QStringLiteral("redirect without Location");
-        return d;
-    }
-    d.target = from.resolved(QUrl::fromEncoded(location));
-    const QString scheme = d.target.scheme().toLower();
-    if (!d.target.isValid() || d.target.host().isEmpty() || (scheme != u"http" && scheme != u"https")) {
-        d.reason = QStringLiteral("refusing redirect to %1").arg(d.target.toDisplayString());
-        return d;
-    }
-    if (from.scheme().compare(u"https", Qt::CaseInsensitive) == 0 && scheme != u"https") {
-        d.reason = QStringLiteral("refusing https -> http downgrade");
-        return d;
-    }
-    d.allowed = true;
-    d.stripAuth = !sameOrigin(origin, d.target);
-    return d;
+    const auto d = base::Redirect::check(origin.toEncoded().toStdString(), from.toEncoded().toStdString(), location.toStdString());
+    RedirectDecision r;
+    r.allowed = d.allowed;
+    r.stripAuth = d.stripAuth;
+    r.target = QUrl::fromEncoded(QByteArray::fromStdString(d.target));
+    r.reason = QString::fromStdString(d.reason);
+    return r;
 }
 
 int effectiveStatus(const QUrl &url, int httpStatus, int networkError)

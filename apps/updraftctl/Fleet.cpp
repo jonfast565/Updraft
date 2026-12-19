@@ -41,10 +41,11 @@ std::optional<QJsonObject> adminCall(const QString &server, const QString &token
     if (!body.isEmpty()) req.setHeader("Content-Type", "application/json");
     req.timeoutMs = 30000;
     const HttpSync::Reply r = HttpSync::run(std::move(req));
-    const QJsonObject o = QJsonDocument::fromJson(r.body).object();
+    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(r.body)).object();
     if (r.status == 401) { *error = QStringLiteral("the fleet server refused the token (--token)"); return std::nullopt; }
-    if (r.status != 200 || !r.error.isEmpty()) {
-        *error = r.status && r.error.isEmpty() ? QStringLiteral("fleet server: HTTP %1 %2").arg(r.status).arg(o.value(u"message").toString()) : r.error;
+    if (r.status != 200 || !r.error.empty()) {
+        *error = r.status && r.error.empty() ? QStringLiteral("fleet server: HTTP %1 %2").arg(r.status).arg(o.value(u"message").toString())
+                                             : QString::fromStdString(r.error);
         return std::nullopt;
     }
     return o;

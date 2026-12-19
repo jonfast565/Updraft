@@ -67,14 +67,17 @@ std::optional<Url> Url::parse(std::string_view text)
     if (const auto hash = rest.find('#'); hash != std::string_view::npos) {
         if (!Chars::valid(rest.substr(hash + 1), ":@/?")) return std::nullopt;
         u.m_hasFragment = true;
+        u.m_fragment = std::string(rest.substr(hash + 1));
         rest = rest.substr(0, hash);
     }
     if (const auto q = rest.find('?'); q != std::string_view::npos) {
         if (!Chars::valid(rest.substr(q + 1), ":@/?")) return std::nullopt;
         u.m_hasQuery = true;
+        u.m_query = std::string(rest.substr(q + 1));
         rest = rest.substr(0, q);
     }
     if (rest.substr(0, 2) == "//") {
+        u.m_hasAuthority = true;
         rest = rest.substr(2);
         const auto slash = rest.find('/');
         std::string_view authority = rest.substr(0, slash);
@@ -116,6 +119,125 @@ std::optional<Url> Url::parse(std::string_view text)
     if (!Chars::valid(rest, ":@/")) return std::nullopt;
     u.m_path = std::string(rest);
     return u;
+}
+
+std::string Url::authority() const
+{
+    std::string a;
+    if (!m_userInfo.empty()) a += m_userInfo == "@" ? "@" : m_userInfo + "@";
+    a += m_host;
+    if (m_port >= 0) a += ":" + std::to_string(m_port);
+    return a;
+}
+
+std::string Url::toString() const
+{
+    std::string s = m_scheme + ":";
+    if (m_hasAuthority) s += "//" + authority();
+    s += m_path;
+    if (m_hasQuery) s += "?" + m_query;
+    if (m_hasFragment) s += "#" + m_fragment;
+    return s;
+}
+
+int Url::effectivePort() const
+{
+    if (m_port >= 0) return m_port;
+    if (m_scheme == "https") return 443;
+    return m_scheme == "http" ? 80 : -1;
+}
+
+bool Url::sameOrigin(const Url &a, const Url &b)
+{
+    return a.m_scheme == b.m_scheme && a.m_host == b.m_host && a.effectivePort() == b.effectivePort();
+}
+
+std::string Url::removeDotSegments(std::string_view in)
+{
+    std::string out;
+    const auto popLast = [&out] {
+        const std::size_t cut = out.rfind('/');
+        out.erase(cut == std::string::npos ? 0 : cut);
+    };
+    while (!in.empty()) {
+        if (in.substr(0, 3) == "../") in.remove_prefix(3);
+        else if (in.substr(0, 2) == "./") in.remove_prefix(2);
+        else if (in.substr(0, 3) == "/./") in.remove_prefix(2);
+        else if (in == "/.") in = "/";
+        else if (in.substr(0, 4) == "/../") { in.remove_prefix(3); popLast(); }
+        else if (in == "/..") { in = "/"; popLast(); }
+        else if (in == "." || in == "..") in = {};
+        else {
+            const std::size_t next = in.find('/', 1);
+            out += in.substr(0, next);
+            in.remove_prefix(next == std::string_view::npos ? in.size() : next);
+        }
+    }
+    return out;
+}
+
+namespace {
+
+// The parts of a relative reference (RFC 3986 section 4.2), still encoded.
+struct Reference {
+    std::string_view path, query, fragment;
+    bool hasQuery = false, hasFragment = false;
+
+    static bool hasScheme(std::string_view r)
+    {
+        const std::size_t colon = r.find(':');
+        if (colon == 0 || colon == std::string_view::npos || colon > r.find_first_of("/?#")) return false;
+        if (!Chars::alpha(r[0])) return false;
+        for (char c : r.substr(0, colon))
+            if (!Chars::alpha(c) && !Chars::digit(c) && c != '+' && c != '-' && c != '.') return false;
+        return true;
+    }
+    static Reference split(std::string_view r)
+    {
+        Reference ref;
+        if (const auto hash = r.find('#'); hash != std::string_view::npos) {
+            ref.hasFragment = true;
+            ref.fragment = r.substr(hash + 1);
+            r = r.substr(0, hash);
+        }
+        if (const auto q = r.find('?'); q != std::string_view::npos) {
+            ref.hasQuery = true;
+            ref.query = r.substr(q + 1);
+            r = r.substr(0, q);
+        }
+        ref.path = r;
+        return ref;
+    }
+};
+
+} // namespace
+
+std::optional<Url> Url::resolve(const Url &base, std::string_view reference)
+{
+    if (Reference::hasScheme(reference)) return parse(reference);
+    if (reference.substr(0, 2) == "//") return parse(base.m_scheme + ":" + std::string(reference));
+    const Reference ref = Reference::split(reference);
+    std::string path, query = ref.hasQuery ? std::string(ref.query) : base.m_query;
+    bool hasQuery = ref.hasQuery || base.m_hasQuery;
+    if (ref.path.empty()) {
+        path = base.m_path;
+    } else if (ref.path.front() == '/') {
+        path = removeDotSegments(ref.path);
+        hasQuery = ref.hasQuery;
+        query = std::string(ref.query);
+    } else {
+        const std::size_t slash = base.m_path.rfind('/');
+        const std::string merged = base.m_hasAuthority && base.m_path.empty()
+            ? "/" + std::string(ref.path)
+            : (slash == std::string::npos ? std::string() : base.m_path.substr(0, slash + 1)) + std::string(ref.path);
+        path = removeDotSegments(merged);
+        hasQuery = ref.hasQuery;
+        query = std::string(ref.query);
+    }
+    std::string text = base.m_scheme + ":" + (base.m_hasAuthority ? "//" + base.authority() : "") + path;
+    if (hasQuery) text += "?" + query;
+    if (ref.hasFragment) text += "#" + std::string(ref.fragment);
+    return parse(text);
 }
 
 } // namespace updraft::base

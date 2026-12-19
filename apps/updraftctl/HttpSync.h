@@ -1,23 +1,22 @@
 #pragma once
+#include "updraft/io/EventLoop.h"
 #include "updraft/io/Http.h"
 
-#include <QByteArray>
-#include <QString>
-
 #include <functional>
+#include <string>
 #include <string_view>
 
 // A blocking HTTP exchange for the command-line tools: runs one request (and its redirects, when asked) to the end on
-// a local event loop.
+// a local io::EventLoop with the curl backend.
 class HttpSync {
 public:
     struct Reply {
         int status = 0;         // 0: no answer (error says why)
-        QByteArray body;        // empty when onChunk took the body
-        QString error;
+        std::string body;       // empty when onChunk took the body
+        std::string error;
     };
     struct Options {
-        bool followRedirects = false;   // through net::checkRedirect: http(s) only, never https -> http; the
+        bool followRedirects = false;   // through base::Redirect: http(s) only, never https -> http; the
                                         // Authorization header is dropped when a hop leaves the first origin
         std::function<void(const updraft::io::HttpResponse &)> onHead;
         std::function<bool(std::string_view)> onChunk;   // streams the body instead of keeping it; false stops (error set)
@@ -26,5 +25,8 @@ public:
     static Reply run(updraft::io::HttpRequest request) { return run(std::move(request), Options{}); }
 
 private:
-    static constexpr int kMaxHops = 10;
+    struct Hop { Reply reply; updraft::io::HttpResponse head; };
+    static Hop once(updraft::io::HttpClient &client, updraft::io::EventLoop &loop, const updraft::io::HttpRequest &request,
+                    const Options &options);
+    static bool isRedirect(int status) { return status >= 300 && status < 400; }
 };

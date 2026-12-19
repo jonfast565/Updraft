@@ -3,7 +3,7 @@
 #include <QString>
 #include <QUrl>
 
-// One policy for every HTTP redirect Updraft follows (GitHubClient and DownloadManager).
+// Qt adapters over base::Redirect and base::Url::sameOrigin, for the Qt callers (GitHubClient, DownloadManager).
 namespace updraft::net {
 
 UPDRAFT_CORE_EXPORT bool sameOrigin(const QUrl &a, const QUrl &b); // scheme + host (case-insensitive) + effective port
