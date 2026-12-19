@@ -88,6 +88,37 @@ bool openReg(OpEnv &env, RegCtx *c, QString *err)
     return bool(c->store);
 }
 
+// The std platform helpers, spoken to in the ops' Qt strings.
+bool runCommand(const QString &program, const QStringList &args, QString *err)
+{
+    std::string e;
+    const bool ok = SystemCommand::run(program.toStdString(), QtText::toStd(args), &e);
+    if (!ok && err) *err = QString::fromStdString(e);
+    return ok;
+}
+
+SystemRules::Commands stdCommands(const QList<QStringList> &cmds)
+{
+    SystemRules::Commands out;
+    for (const QStringList &c : cmds) out.push_back(QtText::toStd(c));
+    return out;
+}
+
+QString lsDefault(const QString &root, const QString &ext) { return QString::fromStdString(LaunchServices::defaultHandler(root.toStdString(), ext.toStdString())); }
+
+bool lsSetDefault(const QString &root, const QString &ext, const QString &bundleId, QString *err, bool *pending)
+{
+    std::string e;
+    const bool ok = LaunchServices::setDefaultHandler(root.toStdString(), ext.toStdString(), bundleId.toStdString(), &e, pending);
+    if (!ok && err) *err = QString::fromStdString(e);
+    return ok;
+}
+
+Undo::List lsUndo(const QString &root, const QString &ext, const QString &previous)
+{
+    return {LaunchServices::undoDefault(root.toStdString(), ext.toStdString(), previous.toStdString())};
+}
+
 QString regKey(const QString &hive, const QString &sub) { return QString::fromStdString(Registry::key(hive.toStdString(), sub.toStdString())); }
 RegValue rv(const char *type, const QString &data) { return {type, data.toStdString()}; }
 QString text(const std::string &s) { return QString::fromStdString(s); }
@@ -239,7 +270,10 @@ OpOutcome opCreateShortcut(OpEnv &env, const OpArgs &a)
         if (!env.beginWrite(QStringLiteral("CreateShortcut"), {path}, path, &existed, &out)) return out;
         QString err;
         if (!fsu::ensureParent(path, &err)) return OpOutcome::fail(err);   // e.g. a Start Menu folder of its own
-        if (!writeWindowsShortcut(path, target, args, icon.isEmpty() ? QString() : env.path(icon), desc, workDir.isEmpty() ? QString() : env.path(workDir), &err)) return OpOutcome::fail(err);
+        std::string why;
+        if (!WindowsShell::writeShortcut(path.toStdString(), target.toStdString(), args.toStdString(), icon.isEmpty() ? std::string() : env.path(icon).toStdString(),
+                                         desc.toStdString(), workDir.isEmpty() ? std::string() : env.path(workDir).toStdString(), &why))
+            return OpOutcome::fail(QString::fromStdString(why));
         env.done();
         env.logInstall(QStringLiteral("file"), path);
         return {};
@@ -378,7 +412,7 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, cons
                                      QString::fromLatin1(QUrl::toPercentEncoding(registeredAppName(env))));
         env.followUps << QStringLiteral("default-apps ") + url;
     }
-    if (!sandboxed(env)) notifyAssociationsChanged();
+    if (!sandboxed(env)) WindowsShell::notifyAssociationsChanged();
     return {};
 }
 
@@ -455,8 +489,8 @@ OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const 
     }
     if (!sandboxed(env)) {   // best effort: refresh the databases so the association takes effect now
         QString ignore;
-        runServiceControl(QStringLiteral("update-mime-database"), {QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share/mime")}, &ignore);
-        runServiceControl(QStringLiteral("update-desktop-database"), {QFileInfo(apps).absolutePath()}, &ignore);
+        runCommand(QStringLiteral("update-mime-database"), {QtText::fromStd(env.sys.home) + QStringLiteral("/.local/share/mime")}, &ignore);
+        runCommand(QStringLiteral("update-desktop-database"), {QFileInfo(apps).absolutePath()}, &ignore);
     }
     return {};
 }
@@ -475,14 +509,14 @@ OpOutcome macFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QS
     // LaunchServices read it now rather than whenever Finder notices the app.
     // Read the current handler first: for a type nobody has chosen a default for, registering an app that claims it
     // makes that app the handler at once, and the earlier one would never be restored on uninstall.
-    const QString previous = a.flag("default") ? launchservices::defaultHandler(root, ext) : QString();
+    const QString previous = a.flag("default") ? lsDefault(root, ext) : QString();
     QString err;
-    if (!launchservices::registerApp(root, app, &err)) return OpOutcome::fail(err);
+    if (std::string why; !LaunchServices::registerApp(root.toStdString(), app.toStdString(), &why)) return OpOutcome::fail(QString::fromStdString(why));
     if (!a.flag("default")) return {};
     if (previous == bundleId) return {};
-    if (!env.record(QStringLiteral("RegisterFileAssoc"), {ext, bundleId}, Undo::List{QtJson::fromQt(launchservices::undoDefault(root, ext, previous))})) return env.abortOutcome();
+    if (!env.record(QStringLiteral("RegisterFileAssoc"), {ext, bundleId}, lsUndo(root, ext, previous))) return env.abortOutcome();
     bool pending = false;
-    if (!launchservices::setDefaultHandler(root, ext, bundleId, &err, &pending)) return OpOutcome::fail(err);
+    if (!lsSetDefault(root, ext, bundleId, &err, &pending)) return OpOutcome::fail(err);
     env.done();
     if (pending)
         env.note(QStringLiteral("macOS asked to confirm opening %1 files with %2; it changes once the user confirms").arg(ext, bundleId));
@@ -598,7 +632,7 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
         if (!sandboxed(env)) {
             QString err;
             if (!env.record(QStringLiteral("ServiceInstall"), {name}, Undo::List{base::Json().set("k", "service_remove").set("root", "").set("name", name.toStdString())})) return env.abortOutcome();
-            if (!runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("create"), name, QStringLiteral("binPath="), QDir::toNativeSeparators(exe),
+            if (!runCommand(QStringLiteral("sc.exe"), {QStringLiteral("create"), name, QStringLiteral("binPath="), QDir::toNativeSeparators(exe),
                                    QStringLiteral("start="), start == u"auto" ? QStringLiteral("auto") : QStringLiteral("demand"), QStringLiteral("DisplayName="), desc}, &err))
                 return OpOutcome::fail(err);
             env.done();
@@ -651,8 +685,8 @@ OpOutcome opServiceRemove(OpEnv &env, const OpArgs &a)
         }
         if (!env.record(QStringLiteral("ServiceRemove"), {name}, {}, true)) return env.abortOutcome();   // not undoable
         QString err;
-        runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("stop"), name}, &err);
-        return runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("delete"), name}, &err) ? (env.done(), OpOutcome{}) : OpOutcome::fail(err);
+        runCommand(QStringLiteral("sc.exe"), {QStringLiteral("stop"), name}, &err);
+        return runCommand(QStringLiteral("sc.exe"), {QStringLiteral("delete"), name}, &err) ? (env.done(), OpOutcome{}) : OpOutcome::fail(err);
     }
     OpOutcome crash;
     QString err;
@@ -686,7 +720,7 @@ OpOutcome serviceControl(OpEnv &env, const OpArgs &a, bool start)
     }
     if (!env.record(start ? QStringLiteral("ServiceStart") : QStringLiteral("ServiceStop"), {name}, {}, true)) return env.abortOutcome();
     QString err;
-    if (!runServiceControl(program, args, &err)) return OpOutcome::fail(err);
+    if (!runCommand(program, args, &err)) return OpOutcome::fail(err);
     env.done();
     return {};
 }
@@ -795,7 +829,7 @@ private:
         else { *err = QStringLiteral("scope must be 'user' or 'system', not '%1'").arg(scope); return false; }
         return true;
     }
-    static void changed(OpEnv &env) { if (kWindowsNative && !sandboxed(env)) broadcastEnvironmentChange(); }
+    static void changed(OpEnv &env) { if (kWindowsNative && !sandboxed(env)) WindowsShell::broadcastEnvironmentChange(); }
     static bool write(OpEnv &env, RegCtx &c, const QString &key, const QString &name, const RegValue *old, const RegValue &v, const QString &op, QString *err)
     {
         const bool keyExisted = c.keyExists(key);
@@ -841,10 +875,10 @@ QList<QStringList> qtCommands(const SystemRules::Commands &cmds)
 OpOutcome runNative(OpEnv &env, const QString &op, const QString &name, const QList<QStringList> &cmds, const QList<QStringList> &undoCmds, bool reversible)
 {
     if (cmds.isEmpty()) return {};
-    if (!env.record(op, {name}, undoCmds.isEmpty() ? Undo::List{} : Undo::List{QtJson::fromQt(osCommandsUndo(undoCmds))}, !reversible)) return env.abortOutcome();
+    if (!env.record(op, {name}, undoCmds.isEmpty() ? Undo::List{} : Undo::List{SystemCommand::undo(stdCommands(undoCmds))}, !reversible)) return env.abortOutcome();
     for (const QStringList &c : cmds) {
         QString err;
-        if (!runServiceControl(c.first(), c.mid(1), &err)) return OpOutcome::fail(err);
+        if (!runCommand(c.first(), c.mid(1), &err)) return OpOutcome::fail(err);
     }
     env.done();
     return {};
@@ -1039,7 +1073,7 @@ void replayRegOwned(OpEnv &env, const InstallLogEntry &e, QStringList &warnings,
     if (!c.removeValue(e.target, name, &err)) { warnings << err; return; }
     env.done();
     c.removeKeyIfEmpty(e.target);
-    if (!sandboxed(env)) notifyAssociationsChanged();
+    if (!sandboxed(env)) WindowsShell::notifyAssociationsChanged();
 }
 
 // mimeapps.list: put back the previous default app, unless the user has chosen another one since.
@@ -1059,11 +1093,11 @@ void replayLsDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings
 {
     const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
     const QString root = m.value(u"root").toString(), ours = m.value(u"bundle").toString(), prev = m.value(u"previous").toString();
-    if (prev.isEmpty() || launchservices::defaultHandler(root, e.target) != ours) return;
-    if (!env.record(QStringLiteral("Uninstall"), {e.target, prev}, Undo::List{QtJson::fromQt(launchservices::undoDefault(root, e.target, ours))})) { crash = env.crashed; return; }
+    if (prev.isEmpty() || lsDefault(root, e.target) != ours) return;
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, prev}, lsUndo(root, e.target, ours))) { crash = env.crashed; return; }
     QString err;
     bool pending = false;
-    if (!launchservices::setDefaultHandler(root, e.target, prev, &err, &pending)) { warnings << err; return; }
+    if (!lsSetDefault(root, e.target, prev, &err, &pending)) { warnings << err; return; }
     env.done();
     if (pending) warnings << QStringLiteral("macOS asked to confirm giving %1 files back to %2; it changes once the user confirms").arg(e.target, prev);
 }

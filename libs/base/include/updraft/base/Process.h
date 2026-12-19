@@ -28,9 +28,8 @@ public:
     static Outcome run(const std::string &program, const std::vector<std::string> &args, const Options &options);
     static Outcome run(const std::string &program, const std::vector<std::string> &args) { return run(program, args, Options{}); }
 
-    // A command line split into words the way QProcess::splitCommand does it: ASCII blanks separate (a non-ASCII space
-    // does not, unlike Qt), double quotes group,
-    // three double quotes in a row are one literal quote. Single quotes are ordinary characters.
+    // A command line split into words the way Qt's splitCommand does it: any Unicode space separates, double quotes
+    // group, three double quotes in a row are one literal quote. Single quotes are ordinary characters.
     static std::vector<std::string> splitCommand(std::string_view command);
     // The first executable file called `name` in PATH (or `name` itself when it has a folder and is executable); "" if none.
     static std::string findExecutable(const std::string &name);

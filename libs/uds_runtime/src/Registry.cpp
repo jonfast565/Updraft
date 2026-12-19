@@ -3,7 +3,6 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/core/QtJson.h"
 
 namespace updraft::uds {
 
@@ -192,10 +191,9 @@ std::string applyPlatformUndo(const Json &action, bool *handled)
     *handled = true;
     const std::string &k = action["k"].asString();
     if (k == "reg_value" || k == "reg_tree") return Registry::applyUndo(action);
-    const QJsonObject a = QtJson::toQt(action).toObject();
-    if (k == "service_remove") return applyServiceRemove(a).toStdString();
-    if (k == "os_cmd") return applyOsCommands(a).toStdString();
-    if (k == "ls_default") return launchservices::applyUndo(a).toStdString();
+    if (k == "service_remove") return SystemCommand::applyServiceRemove(action);
+    if (k == "os_cmd") return SystemCommand::applyUndo(action);
+    if (k == "ls_default") return LaunchServices::applyUndo(action);
     *handled = false;
     return {};
 }

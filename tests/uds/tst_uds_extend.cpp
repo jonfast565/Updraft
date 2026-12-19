@@ -1,7 +1,9 @@
+#include "../support/TestUtil.h"
 #include "updraft/uds/FsUtil.h"
 #include "updraft/uds/OpApi.h"
 #include "updraft/uds/Undo.h"
 #include "updraft/uds/Interpreter.h"
+#include "updraft/uds/Registry.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -18,6 +20,37 @@ using namespace updraft::uds;
 class TstUdsExtend : public QObject {
     Q_OBJECT
 private slots:
+    void platformUndoKinds()
+    {
+        using updraft::base::Json;
+        QTemporaryDir dir;
+        const std::string root = dir.path().toStdString();
+#ifndef _WIN32
+        // os_cmd: every command runs; the failures are reported together
+        Json cmds = Json::Array{};
+        cmds.push(Json(Json::Array{"/usr/bin/true"}));
+        cmds.push(Json(Json::Array{"/usr/bin/false"}));
+        cmds.push(Json(Json::Array{"/bin/sh", "-c", "touch '" + root + "/ran'"}));
+        const std::string why = Undo::apply(Json().set("k", "os_cmd").set("cmds", cmds));
+        QVERIFY2(why.find("/usr/bin/false") != std::string::npos, why.c_str());
+        QVERIFY(QFile::exists(dir.filePath("ran")));
+#endif
+        // ls_default in a sandbox: the stand-in gets the previous app back, keyed by the lower-cased extension
+        QCOMPARE(Undo::apply(Json().set("k", "ls_default").set("root", root).set("ext", ".ÄCME").set("bundle", "com.example.viewer")), std::string());
+        const auto ls = Json::parse(updraft::test::readAll(dir.filePath("launchservices.json")).toStdString());
+        QVERIFY(ls);
+        QCOMPARE((*ls)["defaults"][".äcme"].asString(), std::string("com.example.viewer"));
+        // a damaged stand-in is refused and left as it is
+        QVERIFY(updraft::test::writeFile(dir.filePath("launchservices.json"), "{oops"));
+        QVERIFY(!Undo::apply(Json().set("k", "ls_default").set("root", root).set("ext", ".x").set("bundle", "b")).empty());
+        QCOMPARE(updraft::test::readAll(dir.filePath("launchservices.json")), QByteArray("{oops"));
+        // service_remove in a sandbox deletes the service's registry tree
+        std::string err;
+        QVERIFY(Registry::open(root, &err)->set("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Acme", "Start", {"dword", "2"}, &err));
+        QCOMPARE(Undo::apply(Json().set("k", "service_remove").set("root", root).set("name", "Acme")), std::string());
+        QVERIFY(!Registry::open(root, &err)->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Acme"));
+    }
+
     void durableCopyWritesTheBytesAndReportsMissingFiles()
     {
         QTemporaryDir d;

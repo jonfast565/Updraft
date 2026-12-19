@@ -1,5 +1,5 @@
 // Native macOS LaunchServices: register an app bundle and choose which app opens a file type.
-// Compiled with ARC (see CMakeLists.txt). Only used outside sandboxes; tests/native/tst_native_mac.cpp exercises it.
+// Compiled with ARC (see CMakeLists.txt). Only used outside sandboxes; tests/native/tst_native_mac.mm exercises it.
 #include "Platform.h"
 
 #import <AppKit/AppKit.h>
@@ -9,42 +9,44 @@ namespace updraft::uds {
 
 namespace {
 
-UTType *typeFor(const QString &ext)
+NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_str()] ?: @""; }
+std::string utf8(NSString *s) { return s ? std::string(s.UTF8String) : std::string(); }
+
+UTType *typeFor(const std::string &ext)
 {
-    const QString bare = ext.startsWith(u'.') ? ext.mid(1) : ext;
+    const std::string bare = !ext.empty() && ext.front() == '.' ? ext.substr(1) : ext;
     // A type declared by an installed app, else a dynamic type for the extension (enough to record a default).
-    return [UTType typeWithFilenameExtension:bare.toNSString()];
+    return [UTType typeWithFilenameExtension:ns(bare)];
 }
 
 } // namespace
 
-bool macRegisterApp(const QString &appPath, QString *err)
+bool LaunchServices::nativeRegister(const std::string &appPath, std::string *err)
 {
-    static const QString lsregister = QStringLiteral(
-        "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister");
-    return runServiceControl(lsregister, {QStringLiteral("-f"), appPath}, err);
+    static const std::string lsregister =
+        "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+    return SystemCommand::run(lsregister, {"-f", appPath}, err);
 }
 
-QString macDefaultHandler(const QString &ext)
+std::string LaunchServices::nativeDefault(const std::string &ext)
 {
     @autoreleasepool {
         UTType *type = typeFor(ext);
         if (!type) return {};
         NSURL *app = [[NSWorkspace sharedWorkspace] URLForApplicationToOpenContentType:type];
         if (!app) return {};
-        NSString *bundleId = [NSBundle bundleWithURL:app].bundleIdentifier;
-        return bundleId ? QString::fromNSString(bundleId) : QString();
+        return utf8([NSBundle bundleWithURL:app].bundleIdentifier);
     }
 }
 
-bool macSetDefaultHandler(const QString &ext, const QString &bundleId, QString *err, bool *pending)
+bool LaunchServices::nativeSetDefault(const std::string &ext, const std::string &bundleId, std::string *err, bool *pending)
 {
     if (pending) *pending = false;
     @autoreleasepool {
         UTType *type = typeFor(ext);
-        NSURL *app = [[NSWorkspace sharedWorkspace] URLForApplicationWithBundleIdentifier:bundleId.toNSString()];
-        if (!type) { if (err) *err = QStringLiteral("no content type for %1").arg(ext); return false; }
-        if (!app) { if (err) *err = QStringLiteral("no application with bundle id %1 is registered (macOS ignores apps in temporary folders)").arg(bundleId); return false; }
+        NSURL *app = [[NSWorkspace sharedWorkspace] URLForApplicationWithBundleIdentifier:ns(bundleId)];
+        if (!type) { if (err) *err = "no content type for " + ext; return false; }
+        if (!app) { if (err) *err = "no application with bundle id " + bundleId + " is registered (macOS ignores apps in temporary folders)"; return false; }
 
         __block bool finished = false;
         __block NSString *failure = nil;
@@ -66,13 +68,13 @@ bool macSetDefaultHandler(const QString &ext, const QString &bundleId, QString *
         if (!finished) {
             // No answer in time. Usually macOS is showing the user a confirmation ("Do you want to change the default
             // app…?"): the change happens when they confirm, so this is not a failure.
-            if (macDefaultHandler(ext) == bundleId) return true;
+            if (nativeDefault(ext) == bundleId) return true;
             if (pending) { *pending = true; return true; }
-            if (err) *err = QStringLiteral("macOS did not confirm the default app for %1 in time").arg(ext);
+            if (err) *err = "macOS did not confirm the default app for " + ext + " in time";
             return false;
         }
         if (failure) {
-            if (err) *err = QStringLiteral("cannot make %1 the default app for %2: %3").arg(bundleId, ext, QString::fromNSString(failure));
+            if (err) *err = "cannot make " + bundleId + " the default app for " + ext + ": " + utf8(failure);
             return false;
         }
         return true;

@@ -1,44 +1,63 @@
 // Native Windows shortcut (.lnk) creation. Compiled only with -DUPDRAFT_WINDOWS_SUPPORT=ON on Windows.
+// Not verified on Windows since its move to std C++.
 #include "Platform.h"
 
-#include <QDir>
-#include <QtCore/qt_windows.h>
+#include "updraft/base/Text.h"
+
+#include <windows.h>
 #include <shlobj.h>
 
 namespace updraft::uds {
 
-void notifyAssociationsChanged()
+namespace {
+
+// UTF-16 with backslashes, as the shell wants paths
+std::wstring native(const std::string &s)
 {
-    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);   // untested: Windows-only. Explorer refreshes icons and "Open with".
+    const std::u16string u = base::Text::toUtf16(base::Text::replaceAll(s, "/", "\\"));
+    return std::wstring(u.begin(), u.end());
 }
 
-void broadcastEnvironmentChange()
+std::wstring wide(const std::string &s)
 {
-    DWORD_PTR result = 0;   // untested: Windows-only. Lets Explorer and new processes pick up PATH changes without a logoff.
+    const std::u16string u = base::Text::toUtf16(s);
+    return std::wstring(u.begin(), u.end());
+}
+
+} // namespace
+
+void WindowsShell::notifyAssociationsChanged()
+{
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);   // Explorer refreshes icons and "Open with"
+}
+
+void WindowsShell::broadcastEnvironmentChange()
+{
+    DWORD_PTR result = 0;   // lets Explorer and new processes pick up PATH changes without a logoff
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"Environment"), SMTO_ABORTIFHUNG, 5000, &result);
 }
 
-bool writeWindowsShortcut(const QString &lnk, const QString &target, const QString &args, const QString &icon,
-                          const QString &description, const QString &workDir, QString *err)
+bool WindowsShell::writeShortcut(const std::string &lnk, const std::string &target, const std::string &args, const std::string &icon,
+                                 const std::string &description, const std::string &workDir, std::string *err)
 {
     const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     IShellLinkW *link = nullptr;
     IPersistFile *file = nullptr;
     bool ok = false;
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void **>(&link)))) {
-        link->SetPath(QDir::toNativeSeparators(target).toStdWString().c_str());
-        if (!args.isEmpty()) link->SetArguments(args.toStdWString().c_str());
-        if (!description.isEmpty()) link->SetDescription(description.toStdWString().c_str());
-        if (!icon.isEmpty()) link->SetIconLocation(QDir::toNativeSeparators(icon).toStdWString().c_str(), 0);
-        if (!workDir.isEmpty()) link->SetWorkingDirectory(QDir::toNativeSeparators(workDir).toStdWString().c_str());
+        link->SetPath(native(target).c_str());
+        if (!args.empty()) link->SetArguments(wide(args).c_str());
+        if (!description.empty()) link->SetDescription(wide(description).c_str());
+        if (!icon.empty()) link->SetIconLocation(native(icon).c_str(), 0);
+        if (!workDir.empty()) link->SetWorkingDirectory(native(workDir).c_str());
         if (SUCCEEDED(link->QueryInterface(IID_IPersistFile, reinterpret_cast<void **>(&file)))) {
-            ok = SUCCEEDED(file->Save(QDir::toNativeSeparators(lnk).toStdWString().c_str(), TRUE));
+            ok = SUCCEEDED(file->Save(native(lnk).c_str(), TRUE));
             file->Release();
         }
         link->Release();
     }
     if (SUCCEEDED(init)) CoUninitialize();
-    if (!ok && err) *err = QStringLiteral("cannot create shortcut %1").arg(lnk);
+    if (!ok && err) *err = "cannot create shortcut " + lnk;
     return ok;
 }
 
