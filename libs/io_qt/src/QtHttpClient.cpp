@@ -125,15 +125,6 @@ private:
 
 } // namespace
 
-HttpRequest QtHttpClient::fromQt(const QNetworkRequest &q)
-{
-    HttpRequest r;
-    r.url = q.url().toEncoded().toStdString();
-    for (const QByteArray &name : q.rawHeaderList()) r.headers.push_back({name.toStdString(), q.rawHeader(name).toStdString()});
-    r.timeoutMs = q.transferTimeout();
-    return r;
-}
-
 QtHttpClient::~QtHttpClient()
 {
     for (const auto &w : m_calls)

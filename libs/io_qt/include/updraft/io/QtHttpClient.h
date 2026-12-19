@@ -20,9 +20,6 @@ public:
     QtHttpClient &operator=(const QtHttpClient &) = delete;
     std::shared_ptr<HttpCall> send(HttpRequest request, Handlers handlers) override;
 
-    // URL, raw headers and transfer timeout of a QNetworkRequest (what Updraft's callers set), as an io request.
-    static HttpRequest fromQt(const QNetworkRequest &request);
-
 private:
     QNetworkAccessManager *m_nam;
     std::vector<std::weak_ptr<HttpCall>> m_calls;

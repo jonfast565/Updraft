@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Url.h"
+#include "updraft/github/GitHubClient.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
@@ -13,45 +14,32 @@ namespace updraft::publish {
 using base::Json;
 using Kind = base::Error::Kind;
 
-std::string GitHubPublisher::percentEncode(std::string_view s, bool keepSlash)
+// The API conventions (URLs, headers, the token's origin rule) are GitHubApi's, shared with the agent's client.
+GitHubConfig GitHubPublisher::apiConfig() const
 {
-    static constexpr char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    for (const char ch : s) {
-        const auto c = static_cast<unsigned char>(ch);
-        const bool plain = std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~' || (keepSlash && c == '/');
-        if (plain) { out += ch; continue; }
-        out += '%';
-        out += kHex[c >> 4];
-        out += kHex[c & 15];
-    }
-    return out;
+    GitHubConfig c;
+    c.apiBase = m_config.apiBase;
+    c.token = m_config.token;
+    c.userAgent = m_config.userAgent;
+    c.timeoutMs = m_config.timeoutMs;
+    return c;
 }
 
-std::string GitHubPublisher::api(const std::string &path) const
-{
-    std::string base = m_config.apiBase;
-    while (!base.empty() && base.back() == '/') base.pop_back();
-    return base + path;
-}
+std::string GitHubPublisher::repoPath(const Repo &repo) { return GitHubApi::repoPath({repo.owner, repo.name}); }
+
+std::string GitHubPublisher::api(const std::string &path) const { return GitHubApi::url(apiConfig(), path); }
 
 // One exchange on its own loop. The token goes to the API's origin and to GitHub's upload host; nowhere else.
 GitHubPublisher::Reply GitHubPublisher::send(const std::string &verb, const std::string &url, const std::string &contentType,
                                              std::string_view body) const
 {
-    io::HttpRequest req;
+    io::HttpRequest req = GitHubApi::request(apiConfig(), url, "application/vnd.github+json");
     req.method = verb;
-    req.url = url;
     req.body = std::string(body);
-    req.setHeader("Accept", "application/vnd.github+json");
-    req.setHeader("User-Agent", m_config.userAgent);
-    req.setHeader("X-GitHub-Api-Version", "2022-11-28");
-    const auto target = base::Url::parse(url), apiBase = base::Url::parse(m_config.apiBase);
-    const bool sameOrigin = target && apiBase && base::Url::sameOrigin(*target, *apiBase);
+    const auto target = base::Url::parse(url);
     const bool uploads = target && target->scheme() == "https" && target->host() == "uploads.github.com";
-    if (!m_config.token.empty() && (sameOrigin || uploads)) req.setHeader("Authorization", "Bearer " + m_config.token);
+    if (!m_config.token.empty() && uploads) req.setHeader("Authorization", "Bearer " + m_config.token);
     if (!contentType.empty()) req.setHeader("Content-Type", contentType);
-    req.timeoutMs = m_config.timeoutMs;
 
     io::EventLoop loop;
     io::CurlHttpClient client(loop);
@@ -100,7 +88,7 @@ base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::createRelease(con
 
 base::Result<std::int64_t> GitHubPublisher::uploadAsset(const CreatedRelease &release, const std::string &name, std::string_view data)
 {
-    const Reply r = send("POST", release.uploadUrl + "?name=" + percentEncode(name, false), "application/octet-stream", data);
+    const Reply r = send("POST", release.uploadUrl + "?name=" + GitHubApi::encode(name), "application/octet-stream", data);
     if (r.status != 201) return httpError(r, "uploading " + name);
     const auto o = Json::parse(r.body);
     return o ? (*o)["id"].asInt() : std::int64_t(0);
@@ -109,8 +97,8 @@ base::Result<std::int64_t> GitHubPublisher::uploadAsset(const CreatedRelease &re
 base::Result<std::string> GitHubPublisher::putFile(const Repo &repo, const std::string &path, const std::string &branch, std::string_view data,
                                                    const std::string &message)
 {
-    const std::string url = api(repoPath(repo) + "/contents/" + percentEncode(path, true));
-    const Reply cur = send("GET", branch.empty() ? url : url + "?ref=" + percentEncode(branch, false), {}, {});
+    const std::string url = api(repoPath(repo) + "/contents/" + GitHubApi::encode(path, true));
+    const Reply cur = send("GET", branch.empty() ? url : url + "?ref=" + GitHubApi::encode(branch), {}, {});
     if (cur.status != 200 && cur.status != 404) return httpError(cur, "reading " + path);
     const auto existing = cur.status == 200 ? Json::parse(cur.body) : std::nullopt;
     Json body;

@@ -8,7 +8,6 @@
 #include <QFile>
 #include <QHash>
 #include <QList>
-#include <QNetworkRequest>
 #include <QObject>
 #include <QPointer>
 #include <functional>
@@ -22,7 +21,7 @@ namespace updraft {
 class StateDb;
 
 struct UPDRAFT_TRANSFER_EXPORT DownloadRequest {
-    QNetworkRequest request;   // URL + headers (auth); headers are never persisted
+    io::HttpRequest request;   // URL + headers (auth); headers are never persisted
     QString destPath;          // final path; data goes to destPath + ".part" until verified
     qint64 expectedSize = -1;  // -1 = unknown
     QString expectedSha256;    // lower-case hex; empty = no check (not recommended)
@@ -61,7 +60,7 @@ public:
     enum class State { Queued, Active, Waiting, Done, Failed, Cancelled };
     Q_ENUM(State)
 
-    using RequestFactory = std::function<QNetworkRequest(const QUrl &)>;
+    using RequestFactory = std::function<io::HttpRequest(const std::string &url)>;
 
     explicit DownloadManager(QNetworkAccessManager *nam = nullptr, StateDb *db = nullptr, QObject *parent = nullptr);
     ~DownloadManager() override;

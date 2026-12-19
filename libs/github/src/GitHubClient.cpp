@@ -1,297 +1,205 @@
 #include "updraft/github/GitHubClient.h"
-#include "HttpGet.h"
-#include "updraft/core/Redirect.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QRegularExpression>
-#include <QTimeZone>
-#include <QUrlQuery>
+#include "HttpGet.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+
+#include <cctype>
 
 namespace updraft {
 
-RepoRef RepoRef::parse(const QString &s)
+using base::Json;
+using Kind = base::Error::Kind;
+
+RepoRef RepoRef::parse(std::string_view s)
 {
-    const QStringList p = s.split(u'/');
-    if (p.size() != 2)
-        return {};
-    return {p[0].trimmed(), p[1].trimmed()};
+    const auto parts = base::Text::split(s, '/');
+    if (parts.size() != 2) return {};
+    return {base::Text::trimmed(parts[0]), base::Text::trimmed(parts[1])};
 }
 
-const ReleaseAsset *Release::asset(const QString &n) const
+const ReleaseAsset *Release::asset(std::string_view n) const
 {
     for (const auto &a : assets)
-        if (a.name == n)
-            return &a;
+        if (a.name == n) return &a;
     return nullptr;
 }
 
-namespace {
-QByteArray kJson = "application/vnd.github+json";
+// ---------------------------------------------------------------- requests
 
-// Parses the RFC 8288 Link header and returns rel="next", if any.
-QUrl nextLink(const QByteArray &link)
+std::string GitHubApi::encode(std::string_view s, bool keepSlash)
 {
-    static const QRegularExpression re(QStringLiteral(R"(<([^>]+)>\s*;\s*rel="next")"));
-    const auto m = re.match(QString::fromLatin1(link));
-    return m.hasMatch() ? QUrl(m.captured(1)) : QUrl();
-}
-} // namespace
-
-GitHubClient::GitHubClient(GitHubConfig config, QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent), m_config(std::move(config)), m_nam(nam ? nam : new QNetworkAccessManager(this))
-{
-}
-
-GitHubClient::~GitHubClient() = default;
-
-QUrl GitHubClient::apiUrl(const QString &path) const
-{
-    QUrl u = m_config.apiBase;
-    QString base = u.path();
-    if (base.endsWith(u'/'))
-        base.chop(1);
-    u.setPath(base + path);
-    return u;
-}
-
-QNetworkRequest GitHubClient::apiRequest(const QUrl &url, const QByteArray &accept) const
-{
-    QNetworkRequest req(url);
-    req.setRawHeader("Accept", accept);
-    req.setRawHeader("User-Agent", m_config.userAgent);
-    req.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
-    if (!m_config.token.isEmpty())
-        req.setRawHeader("Authorization", "Bearer " + m_config.token.toUtf8());
-    req.setTransferTimeout(m_config.timeoutMs);
-    return req;
-}
-
-void GitHubClient::apiGet(const QUrl &url, const QByteArray &accept, const QByteArray &etag, qint64 maxBytes,
-                          std::function<void(Result<HttpResult>)> cb)
-{
-    if (m_rateLimit.remaining == 0 && m_rateLimit.reset.isValid()
-        && QDateTime::currentDateTimeUtc() < m_rateLimit.reset) {
-        Error e{Error::Kind::RateLimited, QStringLiteral("GitHub API rate limit exhausted until %1")
-                                              .arg(m_rateLimit.reset.toString(Qt::ISODate))};
-        e.retryAfter = m_rateLimit.reset;
-        cb(e);
-        return;
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~' || (keepSlash && c == '/')) { out += ch; continue; }
+        out += '%';
+        out += kHex[c >> 4];
+        out += kHex[c & 15];
     }
+    return out;
+}
 
-    QNetworkRequest req = apiRequest(url, accept);
-    if (!etag.isEmpty())
-        req.setRawHeader("If-None-Match", etag);
+std::string GitHubApi::url(const GitHubConfig &config, const std::string &path)
+{
+    std::string base = config.apiBase;
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    return base + path;
+}
 
-    httpGet(m_nam, req, maxBytes, [this, cb = std::move(cb)](Result<HttpResult> r) {
-        if (!r) {
-            cb(r.error());
-            return;
+std::string GitHubApi::repoPath(const RepoRef &repo) { return "/repos/" + encode(repo.owner) + "/" + encode(repo.repo); }
+
+bool GitHubApi::onApiOrigin(const GitHubConfig &config, const std::string &url)
+{
+    const auto a = base::Url::parse(url), b = base::Url::parse(config.apiBase);
+    return a && b && base::Url::sameOrigin(*a, *b);
+}
+
+io::HttpRequest GitHubApi::request(const GitHubConfig &config, const std::string &url, const std::string &accept)
+{
+    io::HttpRequest r;
+    r.url = url;
+    r.setHeader("Accept", accept);
+    r.setHeader("User-Agent", config.userAgent);
+    r.setHeader("X-GitHub-Api-Version", "2022-11-28");
+    if (!config.token.empty() && onApiOrigin(config, url)) r.setHeader("Authorization", "Bearer " + config.token);
+    r.timeoutMs = config.timeoutMs;
+    return r;
+}
+
+// ---------------------------------------------------------------- client
+
+struct GitHubClient::Answer {
+    int status = 0;
+    std::string body;
+    std::string etag;
+};
+
+std::optional<base::Error> GitHubClient::rateLimited() const
+{
+    if (m_rateLimit.remaining != 0 || !m_rateLimit.reset || base::Time::now() >= *m_rateLimit.reset) return std::nullopt;
+    base::Error e{Kind::RateLimited, "GitHub API rate limit exhausted until " + base::Time::toIso(*m_rateLimit.reset)};
+    e.retryAfter = m_rateLimit.reset;
+    return e;
+}
+
+// The error a status stands for, or nullopt for 200 and 304.
+std::optional<base::Error> GitHubClient::failure(const Answer &a, const RateLimit &limit)
+{
+    if (a.status == 403 || a.status == 429) {
+        const std::optional<base::TimePoint> retry = limit.remaining == 0 ? limit.reset : std::nullopt;
+        if (retry || a.status == 429) {
+            base::Error e{Kind::RateLimited, "GitHub API rate limited", a.status};
+            e.retryAfter = retry;
+            return e;
         }
-        const HttpResult &h = *r;
-        if (const QByteArray rem = h.header("X-RateLimit-Remaining"); !rem.isEmpty()) {
-            m_rateLimit.remaining = rem.toInt();
-            m_rateLimit.limit = h.header("X-RateLimit-Limit").toInt();
-            m_rateLimit.reset = QDateTime::fromSecsSinceEpoch(h.header("X-RateLimit-Reset").toLongLong(), QTimeZone::UTC);
-            emit rateLimitChanged(m_rateLimit);
+    }
+    if (a.status == 404) return base::Error{Kind::NotFound, "not found", 404};
+    if (a.status == 200 || a.status == 304) return std::nullopt;
+    const auto doc = Json::parse(a.body);
+    const std::string msg = doc ? (*doc)["message"].asString() : std::string();
+    return base::Error{Kind::Http, base::Text::trimmed("HTTP " + std::to_string(a.status) + " " + msg), a.status};
+}
+
+void GitHubClient::apiGet(const std::string &url, const std::string &accept, const std::string &etag, std::int64_t maxBytes,
+                          std::function<void(base::Result<Answer>)> cb)
+{
+    if (const auto limited = rateLimited()) return cb(*limited);
+    io::HttpRequest req = GitHubApi::request(m_config, url, accept);
+    if (!etag.empty()) req.setHeader("If-None-Match", etag);
+    HttpGet::run(m_http, std::move(req), maxBytes, [this, cb = std::move(cb)](base::Result<HttpResult> r) {
+        if (!r) return cb(r.error());
+        if (const std::string rem = r->header("X-RateLimit-Remaining"); !rem.empty()) {
+            m_rateLimit.remaining = std::atoi(rem.c_str());
+            m_rateLimit.limit = std::atoi(r->header("X-RateLimit-Limit").c_str());
+            m_rateLimit.reset = base::TimePoint(std::chrono::seconds(std::atoll(r->header("X-RateLimit-Reset").c_str())));
         }
-        if (h.status == 403 || h.status == 429) {
-            QDateTime retry;
-            if (const QByteArray ra = h.header("Retry-After"); !ra.isEmpty())
-                retry = QDateTime::currentDateTimeUtc().addSecs(ra.toLongLong());
-            else if (m_rateLimit.remaining == 0)
-                retry = m_rateLimit.reset;
-            if (retry.isValid() || h.status == 429) {
-                Error e{Error::Kind::RateLimited, QStringLiteral("GitHub API rate limited"), h.status};
-                e.retryAfter = retry;
-                cb(e);
-                return;
+        Answer a{r->status, std::move(r->body), r->header("ETag")};
+        if (a.status == 403 || a.status == 429) {
+            if (const std::string ra = r->header("Retry-After"); !ra.empty()) {
+                base::Error e{Kind::RateLimited, "GitHub API rate limited", a.status};
+                e.retryAfter = base::Time::now() + std::chrono::seconds(std::atoll(ra.c_str()));
+                return cb(e);
             }
         }
-        if (h.status == 404) {
-            cb(Error{Error::Kind::NotFound, QStringLiteral("not found"), 404});
-            return;
-        }
-        if (h.status != 200 && h.status != 304) {
-            QString msg = QJsonDocument::fromJson(h.body).object().value(u"message").toString();
-            cb(Error{Error::Kind::Http, QStringLiteral("HTTP %1 %2").arg(h.status).arg(msg).trimmed(), h.status});
-            return;
-        }
-        cb(r);
+        if (const auto e = failure(a, m_rateLimit)) return cb(*e);
+        cb(std::move(a));
     });
 }
 
-std::optional<Release> GitHubClient::parseRelease(const QJsonObject &o)
+std::optional<Release> GitHubClient::parseRelease(const Json &o)
 {
-    if (!o.contains(u"id") || !o.contains(u"tag_name"))
-        return std::nullopt;
+    if (!o.isObject() || !o.contains("id") || !o.contains("tag_name")) return std::nullopt;
     Release r;
-    r.id = o.value(u"id").toInteger();
-    r.tag = o.value(u"tag_name").toString();
-    r.name = o.value(u"name").toString();
-    r.draft = o.value(u"draft").toBool();
-    r.prerelease = o.value(u"prerelease").toBool();
-    r.publishedAt = QDateTime::fromString(o.value(u"published_at").toString(), Qt::ISODate);
-    for (const QJsonValue &av : o.value(u"assets").toArray()) {
-        const QJsonObject a = av.toObject();
+    r.id = o["id"].asInt();
+    r.tag = o["tag_name"].asString();
+    r.name = o["name"].asString();
+    r.draft = o["draft"].asBool();
+    r.prerelease = o["prerelease"].asBool();
+    r.publishedAt = base::Time::parseIso(o["published_at"].asString());
+    for (const Json &a : o["assets"].array()) {
         ReleaseAsset asset;
-        asset.id = a.value(u"id").toInteger();
-        asset.name = a.value(u"name").toString();
-        asset.size = a.value(u"size").toInteger();
-        asset.contentType = a.value(u"content_type").toString();
-        asset.apiUrl = QUrl(a.value(u"url").toString());
-        asset.browserDownloadUrl = QUrl(a.value(u"browser_download_url").toString());
-        if (asset.name.isEmpty() || !asset.apiUrl.isValid())
-            return std::nullopt;
-        r.assets.append(asset);
+        asset.id = a["id"].asInt();
+        asset.name = a["name"].asString();
+        asset.size = a["size"].asInt();
+        asset.contentType = a["content_type"].asString();
+        asset.apiUrl = a["url"].asString();
+        asset.browserDownloadUrl = a["browser_download_url"].asString();
+        if (asset.name.empty() || !base::Url::parse(asset.apiUrl)) return std::nullopt;
+        r.assets.push_back(std::move(asset));
     }
     return r;
 }
 
-void GitHubClient::fetchReleasePage(const RepoRef &repo, QUrl url, int pagesLeft, QList<Release> acc,
-                                    std::function<void(Result<QList<Release>>)> cb)
+void GitHubClient::releaseByTag(const RepoRef &repo, const std::string &tag, std::function<void(base::Result<Release>)> cb)
 {
-    const QByteArray cachedEtag = m_etagCache.value(url).etag;
-    apiGet(url, kJson, cachedEtag, m_config.maxJsonBytes,
-           [this, repo, url, pagesLeft, acc = std::move(acc), cb = std::move(cb)](Result<HttpResult> r) mutable {
-               if (!r) {
-                   cb(r.error());
-                   return;
-               }
-               QByteArray body = r->body;
-               QByteArray link = r->header("Link");
-               if (r->status == 304) {
-                   // A 304 need not repeat Link; use the one cached with the body.
-                   const CachedResponse c = m_etagCache.value(url);
-                   body = c.body;
-                   link = c.link;
-               } else if (const QByteArray et = r->header("ETag"); !et.isEmpty()) {
-                   m_etagCache.insert(url, {et, body, link});
-               }
-               const QJsonDocument doc = QJsonDocument::fromJson(body);
-               if (!doc.isArray()) {
-                   cb(Error{Error::Kind::Parse, QStringLiteral("releases: expected JSON array")});
-                   return;
-               }
-               for (const QJsonValue &v : doc.array()) {
-                   auto rel = parseRelease(v.toObject());
-                   if (!rel) {
-                       cb(Error{Error::Kind::Parse, QStringLiteral("releases: malformed release entry")});
-                       return;
-                   }
-                   acc.append(*rel);
-               }
-               const QUrl next = nextLink(link);
-               if (next.isValid() && pagesLeft > 1 && net::sameOrigin(next, m_config.apiBase))
-                   fetchReleasePage(repo, next, pagesLeft - 1, std::move(acc), std::move(cb));
-               else
-                   cb(std::move(acc));
+    const std::string url = GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/releases/tags/" + GitHubApi::encode(tag));
+    const auto cached = m_etagCache.find(url);
+    apiGet(url, "application/vnd.github+json", cached == m_etagCache.end() ? std::string() : cached->second.etag, m_config.maxJsonBytes,
+           [this, url, cb = std::move(cb)](base::Result<Answer> r) {
+               if (!r) return cb(r.error());
+               std::string body = std::move(r->body);
+               if (r->status == 304) body = m_etagCache[url].body;
+               else if (!r->etag.empty()) m_etagCache[url] = {r->etag, body};
+               const auto doc = Json::parse(body);
+               auto rel = doc ? parseRelease(*doc) : std::nullopt;
+               if (!rel) return cb(base::Error{Kind::Parse, "release: malformed JSON"});
+               cb(std::move(*rel));
            });
 }
 
-void GitHubClient::listReleases(const RepoRef &repo, std::function<void(Result<QList<Release>>)> cb, int maxPages)
+io::HttpRequest GitHubClient::assetDownloadRequest(const std::string &assetApiUrl) const
 {
-    QUrl url = apiUrl(QStringLiteral("/repos/%1/%2/releases").arg(repo.owner, repo.repo));
-    QUrlQuery q;
-    q.addQueryItem(QStringLiteral("per_page"), QStringLiteral("100"));
-    url.setQuery(q);
-    fetchReleasePage(repo, url, std::max(1, maxPages), {}, std::move(cb));
+    return GitHubApi::request(m_config, assetApiUrl, "application/octet-stream");   // the token only on the API's origin
 }
 
-void GitHubClient::getRelease(const QUrl &url, std::function<void(Result<Release>)> cb)
+void GitHubClient::fetchAsset(const ReleaseAsset &asset, std::function<void(base::Result<std::string>)> cb, std::int64_t maxBytes)
 {
-    apiGet(url, kJson, m_etagCache.value(url).etag, m_config.maxJsonBytes, [this, url, cb = std::move(cb)](Result<HttpResult> r) {
-        if (!r) {
-            cb(r.error());
-            return;
-        }
-        QByteArray body = r->body;
-        if (r->status == 304)
-            body = m_etagCache.value(url).body;
-        else if (const QByteArray et = r->header("ETag"); !et.isEmpty())
-            m_etagCache.insert(url, {et, body, {}});
-        auto rel = parseRelease(QJsonDocument::fromJson(body).object());
-        if (!rel) {
-            cb(Error{Error::Kind::Parse, QStringLiteral("release: malformed JSON")});
-            return;
-        }
-        cb(*rel);
+    if (!GitHubApi::onApiOrigin(m_config, asset.apiUrl)) return cb(base::Error{Kind::Http, "asset URL is not on the configured API host"});
+    HttpGet::run(m_http, assetDownloadRequest(asset.apiUrl), maxBytes, [cb = std::move(cb)](base::Result<HttpResult> r) {
+        if (!r) return cb(r.error());
+        if (r->status == 404) return cb(base::Error{Kind::NotFound, "asset not found", 404});
+        if (r->status != 200) return cb(base::Error{Kind::Http, "asset download: HTTP " + std::to_string(r->status), r->status});
+        cb(std::move(r->body));
     });
 }
 
-void GitHubClient::releaseByTag(const RepoRef &repo, const QString &tag, std::function<void(Result<Release>)> cb)
+void GitHubClient::fetchFile(const RepoRef &repo, const std::string &path, const std::string &ref, const std::string &knownEtag,
+                             std::function<void(base::Result<FetchedFile>)> cb, std::int64_t maxBytes)
 {
-    getRelease(apiUrl(QStringLiteral("/repos/%1/%2/releases/tags/%3")
-                          .arg(repo.owner, repo.repo, QString::fromLatin1(QUrl::toPercentEncoding(tag)))),
-               std::move(cb));
-}
-
-void GitHubClient::latestRelease(const RepoRef &repo, std::function<void(Result<Release>)> cb)
-{
-    getRelease(apiUrl(QStringLiteral("/repos/%1/%2/releases/latest").arg(repo.owner, repo.repo)), std::move(cb));
-}
-
-QNetworkRequest GitHubClient::assetDownloadRequest(const QUrl &assetApiUrl) const
-{
-    QNetworkRequest req = apiRequest(assetApiUrl, "application/octet-stream");
-    // Never hand the token to a host other than the configured API (URLs may come from the DB).
-    if (!net::sameOrigin(assetApiUrl, m_config.apiBase))
-        req.setRawHeader("Authorization", QByteArray());
-    return req;
-}
-
-QNetworkRequest GitHubClient::assetDownloadRequest(const ReleaseAsset &asset) const
-{
-    return assetDownloadRequest(asset.apiUrl);
-}
-
-void GitHubClient::fetchAsset(const ReleaseAsset &asset, std::function<void(Result<QByteArray>)> cb, qint64 maxBytes)
-{
-    if (!net::sameOrigin(asset.apiUrl, m_config.apiBase)) {
-        cb(Error{Error::Kind::Http, QStringLiteral("asset URL is not on the configured API host")});
-        return;
-    }
-    httpGet(m_nam, assetDownloadRequest(asset), maxBytes, [cb = std::move(cb)](Result<HttpResult> r) {
-        if (!r) {
-            cb(r.error());
-            return;
-        }
-        if (r->status == 404) {
-            cb(Error{Error::Kind::NotFound, QStringLiteral("asset not found"), 404});
-            return;
-        }
-        if (r->status != 200) {
-            cb(Error{Error::Kind::Http, QStringLiteral("asset download: HTTP %1").arg(r->status), r->status});
-            return;
-        }
-        cb(r->body);
-    });
-}
-
-void GitHubClient::fetchFile(const RepoRef &repo, const QString &path, const QString &ref, const QByteArray &knownEtag,
-                             std::function<void(Result<FetchedFile>)> cb, qint64 maxBytes)
-{
-    QString encodedPath;
-    for (const QString &seg : path.split(u'/', Qt::SkipEmptyParts))
-        encodedPath += u'/' + QString::fromLatin1(QUrl::toPercentEncoding(seg));
-    QUrl url = apiUrl(QStringLiteral("/repos/%1/%2/contents").arg(repo.owner, repo.repo) + encodedPath);
-    if (!ref.isEmpty()) {
-        QUrlQuery q;
-        q.addQueryItem(QStringLiteral("ref"), ref);
-        url.setQuery(q);
-    }
-    apiGet(url, "application/vnd.github.raw", knownEtag, maxBytes, [cb = std::move(cb)](Result<HttpResult> r) {
-        if (!r) {
-            cb(r.error());
-            return;
-        }
+    std::string encodedPath;
+    for (const std::string &seg : base::Text::split(path, '/'))
+        if (!seg.empty()) encodedPath += "/" + GitHubApi::encode(seg);
+    std::string url = GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/contents" + encodedPath);
+    if (!ref.empty()) url += "?ref=" + GitHubApi::encode(ref);
+    apiGet(url, "application/vnd.github.raw", knownEtag, maxBytes, [cb = std::move(cb)](base::Result<Answer> r) {
+        if (!r) return cb(r.error());
         FetchedFile f;
-        f.etag = r->header("ETag");
+        f.etag = r->etag;
         f.notModified = r->status == 304;
-        if (!f.notModified)
-            f.bytes = r->body;
+        if (!f.notModified) f.bytes = std::move(r->body);
         cb(std::move(f));
     });
 }

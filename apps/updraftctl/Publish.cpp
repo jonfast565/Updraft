@@ -10,6 +10,8 @@
 
 #include "updraft/core/Crypto.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/io/EventLoop.h"
+#include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/SignedDocument.h"
@@ -78,9 +80,24 @@ bool writeStaticRelease(const QString &root, const QString &product, const QStri
 GitHubConfig githubConfig(const QCommandLineParser &p)
 {
     GitHubConfig c;
-    if (p.isSet("api")) c.apiBase = QUrl(p.value("api"));
-    c.token = p.isSet("token") ? p.value("token") : qEnvironmentVariable("GITHUB_TOKEN");
+    if (p.isSet("api")) c.apiBase = p.value("api").toStdString();
+    c.token = (p.isSet("token") ? p.value("token") : qEnvironmentVariable("GITHUB_TOKEN")).toStdString();
     return c;
+}
+
+// One file of a repository, read on a local loop with the curl backend.
+base::Result<FetchedFile> fetchRepoFile(const QCommandLineParser &p, const QString &path, const QString &ref)
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    GitHubClient gh(githubConfig(p), http);
+    std::optional<base::Result<FetchedFile>> res;
+    gh.fetchFile(RepoRef::parse(p.value("repo").toStdString()), path.toStdString(), ref.toStdString(), {}, [&](base::Result<FetchedFile> r) {
+        res.emplace(std::move(r));
+        loop.stop();
+    });
+    if (!res) loop.run();
+    return std::move(*res);
 }
 
 // What the publisher needs from the same options (std types).
@@ -88,13 +105,13 @@ publish::GitHubPublisher publisher(const QCommandLineParser &p)
 {
     const GitHubConfig c = githubConfig(p);
     publish::GitHubPublisher::Config pc;
-    pc.apiBase = c.apiBase.toString(QUrl::FullyEncoded).toStdString();
-    pc.token = c.token.toStdString();
-    pc.userAgent = c.userAgent.toStdString();
+    pc.apiBase = c.apiBase;
+    pc.token = c.token;
+    pc.userAgent = c.userAgent;
     return publish::GitHubPublisher(std::move(pc));
 }
 
-publish::GitHubPublisher::Repo publishRepo(const RepoRef &r) { return {r.owner.toStdString(), r.repo.toStdString()}; }
+publish::GitHubPublisher::Repo publishRepo(const RepoRef &r) { return {r.owner, r.repo}; }
 
 const QCommandLineOption kKey{"key", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", "file"};
 const QCommandLineOption kToken{"token", "GitHub token (default: $GITHUB_TOKEN; prefer the environment variable)", "token"};
@@ -214,10 +231,10 @@ int cmdRelease(const QStringList &args)
         return kOk;
     }
     if (!p.isSet("repo")) { err() << "error: --repo (or --to dir:PATH, or --out-dir) required\n"; return kUsage; }
-    const RepoRef repo = RepoRef::parse(p.value("repo"));
+    const RepoRef repo = RepoRef::parse(p.value("repo").toStdString());
     if (!repo.isValid()) { err() << "error: --repo must be owner/repo\n"; return kUsage; }
     const GitHubConfig cfg = githubConfig(p);
-    if (cfg.token.isEmpty()) { err() << "error: a GitHub token with write access is required (set GITHUB_TOKEN)\n"; return kUsage; }
+    if (cfg.token.empty()) { err() << "error: a GitHub token with write access is required (set GITHUB_TOKEN)\n"; return kUsage; }
     publish::GitHubPublisher pub = publisher(p);
     const auto rel = pub.createRelease(publishRepo(repo), tag.toStdString(), p.value("title").toStdString(), in.notesMarkdown, p.isSet("prerelease"));
     if (!rel) { err() << "error: " << QString::fromStdString(rel.error().message) << "\n"; return kFail; }
@@ -325,13 +342,9 @@ int cmdPolicy(const QStringList &args)
 
     const auto cur = [&]() -> Result<QByteArray> {
         if (!remote) return fetchPolicy(p);
-        GitHubClient gh(githubConfig(p));
-        QEventLoop loop;
-        std::optional<Result<FetchedFile>> res;
-        gh.fetchFile(RepoRef::parse(p.value("repo")), path, ref, {}, [&](Result<FetchedFile> r) { res.emplace(std::move(r)); loop.quit(); });
-        if (!res) loop.exec();
-        if (!*res) return res->error().kind == Error::Kind::NotFound ? Result<QByteArray>(QByteArray()) : Result<QByteArray>(res->error());
-        return (*res)->bytes;
+        const auto res = fetchRepoFile(p, path, ref);
+        if (!res) return res.error().kind == base::Error::Kind::NotFound ? Result<QByteArray>(QByteArray()) : Result<QByteArray>(Error(res.error()));
+        return QByteArray::fromStdString(res->bytes);
     }();
     if (!cur) { err() << "error: " << cur.error().message << "\n"; return kFail; }
 
@@ -341,12 +354,7 @@ int cmdPolicy(const QStringList &args)
         QByteArray sig;
         if (!remote) sig = readFile(p.value("file") + ".sig");
         else {
-            GitHubClient gh(githubConfig(p));
-            QEventLoop loop;
-            std::optional<Result<FetchedFile>> res;
-            gh.fetchFile(RepoRef::parse(p.value("repo")), path + ".sig", ref, {}, [&](Result<FetchedFile> r) { res.emplace(std::move(r)); loop.quit(); });
-            if (!res) loop.exec();
-            if (*res) sig = (*res)->bytes;
+            if (const auto res = fetchRepoFile(p, path + ".sig", ref)) sig = QByteArray::fromStdString(res->bytes);
         }
         if (const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(*cur), QtBytes::view(sig), QtBytes::view(pk))); !bad.isEmpty()) { err() << "error: the current policy does not verify: " << bad << "\n"; return kFail; }
     }
@@ -431,7 +439,7 @@ int cmdPolicy(const QStringList &args)
     const QString commit = p.isSet("message") ? p.value("message") : QStringLiteral("policy: %1 (serial %2)").arg(action).arg(s->serial);
     // Document first, signature second: between the two writes the pair is momentarily inconsistent, so agents reject
     // the new document (signature mismatch) and keep their last good policy instead of applying an unverified one.
-    const RepoRef repo = RepoRef::parse(p.value("repo"));
+    const RepoRef repo = RepoRef::parse(p.value("repo").toStdString());
     const auto r1 = pub.putFile(publishRepo(repo), path.toStdString(), ref.toStdString(), QtBytes::view(s->json), commit.toStdString());
     if (!r1) { err() << "error: " << QString::fromStdString(r1.error().message) << "\n"; return kFail; }
     const auto r2 = pub.putFile(publishRepo(repo), (path + ".sig").toStdString(), ref.toStdString(), QtBytes::view(s->signature), commit.toStdString());

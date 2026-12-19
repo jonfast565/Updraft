@@ -1,27 +1,29 @@
 #pragma once
-#include "updraft/core/Result.h"
+#include "updraft/base/Result.h"
+#include "updraft/io/Http.h"
 
-#include <QByteArray>
-#include <QList>
-#include <QNetworkRequest>
-#include <QPair>
+#include <cstdint>
 #include <functional>
-
-class QNetworkAccessManager;
+#include <string>
+#include <vector>
 
 namespace updraft {
 
 struct HttpResult {
     int status = 0;
-    QByteArray body;
-    QList<QPair<QByteArray, QByteArray>> headers;
-    QByteArray header(const QByteArray &name) const;
+    std::string body;
+    std::vector<io::HttpHeader> headers;
+    std::string header(std::string_view name) const;   // case-insensitive; "" if absent
 };
 
-// GET with manual redirect handling (max 5 hops). The Authorization header is dropped
-// whenever a redirect leaves the original scheme+host+port. Bodies larger than maxBytes
-// abort with Error::TooLarge. Any HTTP status is returned as success; callers map it.
-void httpGet(QNetworkAccessManager *nam, QNetworkRequest request, qint64 maxBytes,
-             std::function<void(Result<HttpResult>)> cb);
+// A GET through any io::HttpClient (which must outlive it), redirects followed by hand through base::Redirect (at most
+// 5 hops): the Authorization header is dropped once a hop leaves the first origin, and https never goes to http.
+// Bodies larger than maxBytes end with Error::TooLarge. Any final HTTP status is a success; callers map it.
+class HttpGet {
+public:
+    using Done = std::function<void(base::Result<HttpResult>)>;
+    static void run(io::HttpClient &client, io::HttpRequest request, std::int64_t maxBytes, Done done);
+    static constexpr int kMaxHops = 5;
+};
 
 } // namespace updraft

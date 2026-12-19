@@ -65,7 +65,7 @@ DownloadManager::DownloadManager(QNetworkAccessManager *nam, StateDb *db, QObjec
 {
     qRegisterMetaType<DownloadProgress>();
     qRegisterMetaType<Error>();
-    m_factory = [](const QUrl &u) { return QNetworkRequest(u); };
+    m_factory = [](const std::string &u) { io::HttpRequest r; r.url = u; return r; };
 }
 
 DownloadManager::~DownloadManager()
@@ -90,7 +90,7 @@ int DownloadManager::enqueue(const DownloadRequest &req)
 {
     int id = 0;
     if (m_db) {
-        id = m_db->createDownload(req.request.url().toString().toStdString(), req.destPath.toStdString(), req.expectedSize,
+        id = m_db->createDownload(req.request.url, req.destPath.toStdString(), req.expectedSize,
                                   req.expectedSha256.toLower().toStdString());
         if (id <= 0)
             return 0;
@@ -128,7 +128,7 @@ bool DownloadManager::resume(int id)
         return false;
     auto t = std::make_shared<Task>();
     t->id = id;
-    t->req.request = m_factory(QUrl(QString::fromStdString(rec->url)));
+    t->req.request = m_factory(rec->url);
     t->req.destPath = QString::fromStdString(rec->dest);
     t->req.expectedSize = rec->size;
     t->req.expectedSha256 = QString::fromStdString(rec->sha256);
@@ -215,10 +215,10 @@ void DownloadManager::start(Task &t)
         return;
     }
 
-    io::HttpRequest req = io::QtHttpClient::fromQt(t.req.request);
+    io::HttpRequest req = t.req.request;
     if (t.received > 0)
         req.setHeader("Range", "bytes=" + std::to_string(t.received) + "-");
-    t.origin = t.req.request.url();
+    t.origin = QUrl::fromEncoded(QByteArray::fromStdString(t.req.request.url));
     t.rateClock.start();
     t.progressClock.start();
     t.rateBytes = 0;

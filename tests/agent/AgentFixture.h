@@ -177,7 +177,7 @@ SectionEnd
         c.publicKey = keys.publicKey.toBase64();
         c.machineId = "machine-1";
         c.platform = host();
-        c.github.apiBase = gh.baseUrl();
+        c.github.apiBase = gh.baseUrl().toString().toStdString();
         c.github.token = "tok";
         c.startupDelayMs = 3'600'000;   // tests drive checks explicitly
         c.checkIntervalMinutes = 600;

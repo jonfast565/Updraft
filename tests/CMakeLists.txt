@@ -49,10 +49,10 @@ updraft_add_test(tst_ipc SOURCES ipc/tst_ipc.cpp LIBS Updraft::ipc Updraft::ipc_
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
 updraft_add_test(tst_http_client SOURCES io/tst_http_client.cpp LIBS Updraft::io_curl Updraft::io_qt Updraft::httpserver)
 updraft_add_test(tst_httpserver SOURCES httpserver/tst_httpserver.cpp LIBS Updraft::httpserver Updraft::httpserver_qt Updraft::tls_openssl Qt6::Network)
-updraft_add_test(tst_github   SOURCES github/tst_github.cpp     LIBS Updraft::github updraft_testsupport)
-updraft_add_test(tst_download SOURCES transfer/tst_download.cpp LIBS Updraft::transfer Updraft::github updraft_testsupport)
+updraft_add_test(tst_github   SOURCES github/tst_github.cpp     LIBS Updraft::github Updraft::io_qt updraft_testsupport)
+updraft_add_test(tst_download SOURCES transfer/tst_download.cpp LIBS Updraft::transfer Updraft::github Updraft::io_qt updraft_testsupport)
 updraft_add_test(tst_m1_flow  SOURCES integration/tst_m1_flow.cpp
-  LIBS Updraft::transfer Updraft::github Updraft::model updraft_testsupport)
+  LIBS Updraft::transfer Updraft::github Updraft::model Updraft::io_qt updraft_testsupport)
 
 updraft_add_test(tst_uds_compile SOURCES uds/tst_uds_compile.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_strings_parity SOURCES uds/tst_uds_strings_parity.cpp LIBS Updraft::uds_lang Updraft::core)
@@ -110,7 +110,7 @@ updraft_add_test(tst_external SOURCES agent/tst_external.cpp LIBS Updraft::agent
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
 add_dependencies(tst_agent updraft-swap)
-updraft_add_test(tst_source SOURCES agent/tst_source.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
+updraft_add_test(tst_source SOURCES agent/tst_source.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_qt updraft_testsupport)
 target_compile_definitions(tst_source PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_source updraftctl)
 updraft_add_test(tst_notify SOURCES notify/tst_notify.cpp LIBS Updraft::ui_style)

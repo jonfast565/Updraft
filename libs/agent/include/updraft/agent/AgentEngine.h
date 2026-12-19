@@ -25,6 +25,7 @@
 #include <atomic>
 #include <memory>
 
+namespace updraft::io { class QtHttpClient; }
 
 namespace updraft::agent {
 
@@ -104,7 +105,7 @@ private:
     void finishCheck();
     void failCheck(const QString &level, const QString &message);
     void useStoredPolicy();
-    void onPolicyFetched(Result<FetchedFile> doc);
+    void onPolicyFetched(base::Result<FetchedFile> doc);
     void acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag);
     void storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag);
     ResolveContext resolveContext(const ProductConfig &pc) const;
@@ -126,7 +127,7 @@ private:
     void phasePreflight(Job &j);
     void downloadFull(Job &j);
     void finishDelta(Job &j);
-    void onRelease(Job &j, Result<Release> rel);
+    void onRelease(Job &j, base::Result<Release> rel);
     void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
     QString versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
@@ -205,6 +206,7 @@ private:
 
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;
+    std::unique_ptr<io::QtHttpClient> m_http;   // on the agent's network manager; shared by the client and the source
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
     DownloadManager m_downloads;

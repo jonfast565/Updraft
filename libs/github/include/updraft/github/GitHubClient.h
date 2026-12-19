@@ -1,89 +1,71 @@
 #pragma once
+#include "updraft/base/Json.h"
+#include "updraft/base/Result.h"
 #include "updraft/github/Export.h"
-#include "updraft/core/Result.h"
 #include "updraft/github/Release.h"
+#include "updraft/io/Http.h"
 
-#include <QHash>
-#include <QJsonObject>
-#include <QNetworkRequest>
-#include <QObject>
+#include <cstdint>
 #include <functional>
-
-class QNetworkAccessManager;
+#include <map>
+#include <string>
 
 namespace updraft {
 
-struct HttpResult;
-
 struct UPDRAFT_GITHUB_EXPORT GitHubConfig {
-    QUrl apiBase = QUrl(QStringLiteral("https://api.github.com")); // or GHE: https://ghe.example/api/v3
-    QString token;                                                   // optional; required for private repos
-    QByteArray userAgent = "Updraft/0.1";
+    std::string apiBase = "https://api.github.com";   // or GHE: https://ghe.example/api/v3
+    std::string token;                                // optional; required for private repos
+    std::string userAgent = "Updraft/0.1";
     int timeoutMs = 30000;
-    qint64 maxJsonBytes = 8 * 1024 * 1024;
+    std::int64_t maxJsonBytes = 8 * 1024 * 1024;
 };
 
-struct UPDRAFT_GITHUB_EXPORT FetchedFile {
-    QByteArray bytes;
-    QByteArray etag;
-    bool notModified = false; // server answered 304 to the supplied ETag; bytes empty
-};
-
-// Asynchronous GitHub REST client. All callbacks run on the client's thread.
-// Redirects are followed manually so the Authorization header is never sent to
-// another host (GitHub asset downloads redirect to object storage).
-class UPDRAFT_GITHUB_EXPORT GitHubClient : public QObject {
-    Q_OBJECT
+// The request every GitHub call starts from: API headers, and the token only when `url` is on the API's own origin.
+class UPDRAFT_GITHUB_EXPORT GitHubApi {
 public:
-    explicit GitHubClient(GitHubConfig config, QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
-    ~GitHubClient() override;
+    static io::HttpRequest request(const GitHubConfig &config, const std::string &url, const std::string &accept);
+    static std::string url(const GitHubConfig &config, const std::string &path);   // apiBase + path
+    static bool onApiOrigin(const GitHubConfig &config, const std::string &url);
+    static std::string repoPath(const RepoRef &repo);   // "/repos/<owner>/<repo>", encoded
+    static std::string encode(std::string_view s, bool keepSlash = false);   // all but unreserved characters as %XX
+};
+
+// Asynchronous GitHub REST client on an io::HttpClient (not owned; it must outlive this client). Callbacks run where
+// the HTTP client runs them. Redirects are followed by hand so the Authorization header never reaches another host
+// (asset downloads redirect to object storage).
+class UPDRAFT_GITHUB_EXPORT GitHubClient {
+public:
+    GitHubClient(GitHubConfig config, io::HttpClient &http) : m_config(std::move(config)), m_http(http) {}
 
     const GitHubConfig &config() const { return m_config; }
     RateLimit rateLimit() const { return m_rateLimit; }
-    QNetworkAccessManager *networkAccessManager() const { return m_nam; }
 
-    // Newest first, as GitHub returns them. Drafts are only visible with a token that has push access.
-    void listReleases(const RepoRef &repo, std::function<void(Result<QList<Release>>)> cb, int maxPages = 3);
-    void releaseByTag(const RepoRef &repo, const QString &tag, std::function<void(Result<Release>)> cb);
-    void latestRelease(const RepoRef &repo, std::function<void(Result<Release>)> cb);
-
+    void releaseByTag(const RepoRef &repo, const std::string &tag, std::function<void(base::Result<Release>)> cb);
     // Small assets (manifest.json, .sig) fetched into memory, capped at maxBytes.
-    void fetchAsset(const ReleaseAsset &asset, std::function<void(Result<QByteArray>)> cb,
-                    qint64 maxBytes = 4 * 1024 * 1024);
+    void fetchAsset(const ReleaseAsset &asset, std::function<void(base::Result<std::string>)> cb, std::int64_t maxBytes = 4 * 1024 * 1024);
+    // Raw file from a repository (e.g. channels.json in the policy repo). Pass the last ETag to get a cheap 304 (which
+    // does not count against the rate limit).
+    void fetchFile(const RepoRef &repo, const std::string &path, const std::string &ref, const std::string &knownEtag,
+                   std::function<void(base::Result<FetchedFile>)> cb, std::int64_t maxBytes = 4 * 1024 * 1024);
+    // For streaming a large asset with DownloadManager; no token unless `assetApiUrl` is on the API's origin.
+    io::HttpRequest assetDownloadRequest(const std::string &assetApiUrl) const;
 
-    // Raw file from a repository (e.g. channels.json in the policy repo). Pass the last
-    // ETag to get a cheap 304 (which does not count against the rate limit).
-    void fetchFile(const RepoRef &repo, const QString &path, const QString &ref, const QByteArray &knownEtag,
-                   std::function<void(Result<FetchedFile>)> cb, qint64 maxBytes = 4 * 1024 * 1024);
-
-    // Request for streaming a large asset with DownloadManager.
-    QNetworkRequest assetDownloadRequest(const ReleaseAsset &asset) const;
-    QNetworkRequest assetDownloadRequest(const QUrl &assetApiUrl) const;
-
-    static std::optional<Release> parseRelease(const QJsonObject &o);
-
-signals:
-    void rateLimitChanged(const updraft::RateLimit &limit);
+    static std::optional<Release> parseRelease(const base::Json &o);
 
 private:
-    QNetworkRequest apiRequest(const QUrl &url, const QByteArray &accept) const;
-    void apiGet(const QUrl &url, const QByteArray &accept, const QByteArray &etag, qint64 maxBytes,
-                std::function<void(Result<HttpResult>)> cb);
-    void fetchReleasePage(const RepoRef &repo, QUrl url, int pagesLeft, QList<Release> acc,
-                          std::function<void(Result<QList<Release>>)> cb);
-    void getRelease(const QUrl &url, std::function<void(Result<Release>)> cb);
-    QUrl apiUrl(const QString &path) const;
+    struct Answer;
+    void apiGet(const std::string &url, const std::string &accept, const std::string &etag, std::int64_t maxBytes,
+                std::function<void(base::Result<Answer>)> cb);
+    std::optional<base::Error> rateLimited() const;
+    void noteRateLimit(const Answer &a);
+    static std::optional<base::Error> failure(const Answer &a, const RateLimit &limit);
 
     GitHubConfig m_config;
-    QNetworkAccessManager *m_nam;
+    io::HttpClient &m_http;
     RateLimit m_rateLimit;
-    // In-memory ETag cache for JSON endpoints: 304s don't count against the rate limit.
-    struct CachedResponse {
-        QByteArray etag;
-        QByteArray body;
-        QByteArray link;
-    };
-    QHash<QUrl, CachedResponse> m_etagCache;
+    // ETag cache for release JSON: 304s don't count against the rate limit.
+    struct Cached { std::string etag, body; };
+    std::map<std::string, Cached> m_etagCache;
 };
 
 } // namespace updraft

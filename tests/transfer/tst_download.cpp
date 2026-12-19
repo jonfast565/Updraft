@@ -1,5 +1,7 @@
 #include "updraft/core/Crypto.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/io/QtHttpClient.h"
+#include <QNetworkAccessManager>
 #include "updraft/state/StateDb.h"
 #include "updraft/transfer/DownloadManager.h"
 #include "../support/FakeGitHub.h"
@@ -34,7 +36,7 @@ class TstDownload : public QObject {
     DownloadRequest request(const QString &name = "pkg.upkg")
     {
         DownloadRequest r;
-        r.request = QNetworkRequest(dlUrl());
+        r.request.url = dlUrl().toString().toStdString();
         r.destPath = dir->filePath(name);
         r.expectedSize = data.size();
         r.expectedSha256 = crypto::sha256Hex(data);
@@ -179,7 +181,7 @@ private slots:
         dm.setOptions(fast());
         QSignalSpy failed(&dm, &DownloadManager::failed);
         auto req = request();
-        req.request.setUrl(QUrl(gh->baseUrl().toString() + "/dl/999999"));
+        req.request.url = (gh->baseUrl().toString() + "/dl/999999").toStdString();
         dm.enqueue(req);
         QVERIFY(failed.wait(10000));
         QCOMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::NotFound);
@@ -234,9 +236,10 @@ private slots:
         // "Daemon restarted": new manager, same db, factory re-attaches headers.
         DownloadManager second(nullptr, &db);
         second.setOptions(fast());
-        second.setRequestFactory([](const QUrl &u) {
-            QNetworkRequest r(u);
-            r.setRawHeader("X-Test", "rebuilt");
+        second.setRequestFactory([](const std::string &u) {
+            io::HttpRequest r;
+            r.url = u;
+            r.setHeader("X-Test", "rebuilt");
             return r;
         });
         QSignalSpy done(&second, &DownloadManager::finished);
@@ -311,15 +314,17 @@ private slots:
     void authDroppedOnRedirectToStorage()
     {
         GitHubConfig cfg;
-        cfg.apiBase = gh->baseUrl();
+        cfg.apiBase = gh->baseUrl().toString().toStdString();
         cfg.token = "tok";
-        GitHubClient client(cfg);
+        QNetworkAccessManager nam;
+        io::QtHttpClient http(&nam);
+        GitHubClient client(cfg, http);
         DownloadManager dm;
         dm.setOptions(fast());
         QSignalSpy done(&dm, &DownloadManager::finished);
         auto req = request();
         req.request = client.assetDownloadRequest(
-            QUrl(gh->baseUrl().toString() + "/repos/acme/app/releases/assets/" + QString::number(assetId)));
+            (gh->baseUrl().toString() + "/repos/acme/app/releases/assets/" + QString::number(assetId)).toStdString());
         dm.enqueue(req);
         QVERIFY(done.wait(10000));
         QCOMPARE(gh->requestsMatching("/repos/").first().headers.value("authorization"), QByteArray("Bearer tok"));

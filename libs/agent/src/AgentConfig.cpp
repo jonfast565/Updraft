@@ -71,7 +71,7 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
         }
     }
     const bool github = c.source.kind == u"github";
-    c.policyRepo = RepoRef::parse(o.value("policy_repo").toString());
+    c.policyRepo = RepoRef::parse(o.value("policy_repo").toString().toStdString());
     if (github && !c.policyRepo.isValid()) return fail(QStringLiteral("policy_repo must be 'owner/repo'"));
     c.policyPath = o.value("policy_path").toString(c.policyPath);
     c.policyRef = o.value("policy_ref").toString(c.policyRef);
@@ -114,11 +114,12 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
     c.ipcName = o.value("ipc_name").toString(paths::ipcSocketName(c.scope));
     const QString api = o.value("github_api").toString();
     if (!api.isEmpty()) {
-        c.github.apiBase = QUrl(api);
-        if (!c.github.apiBase.isValid() || (c.github.apiBase.scheme() != u"https" && c.github.apiBase.host() != u"127.0.0.1" && c.github.apiBase.host() != u"localhost"))
+        const QUrl u(api);
+        if (!u.isValid() || (u.scheme() != u"https" && u.host() != u"127.0.0.1" && u.host() != u"localhost"))
             return fail(QStringLiteral("github_api must be an https URL"));
+        c.github.apiBase = u.toEncoded().toStdString();
     }
-    c.github.token = o.value("github_token").toString();
+    c.github.token = o.value("github_token").toString().toStdString();
     c.swapHelper = o.value("swap_helper").toString();
     for (const QJsonValue &v : o.value("self_restart_command").toArray()) c.selfRestartCommand << v.toString();
     for (const QJsonValue &v : o.value("self_stop_command").toArray()) c.selfStopCommand << v.toString();
@@ -126,7 +127,7 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
         const QJsonObject p = v.toObject();
         ProductConfig pc;
         pc.name = p.value("name").toString();
-        pc.repo = RepoRef::parse(p.value("repo").toString());
+        pc.repo = RepoRef::parse(p.value("repo").toString().toStdString());
         if (pc.name.isEmpty() || (github && !pc.repo.isValid())) return fail(QStringLiteral("every product needs a name and a repo ('owner/repo')"));
         if (!github && !StaticLayout::validSegment(pc.name.toStdString())) return fail(QStringLiteral("product name '%1' cannot be used in an update server path").arg(pc.name));
         pc.channel = p.value("channel").toString(pc.channel);

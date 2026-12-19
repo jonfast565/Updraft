@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/io/QtHttpClient.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/HoldRule.h"
@@ -123,7 +124,8 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
     : QObject(parent),
       m_config(std::move(config)),
       m_ownNam(nam ? nullptr : std::make_unique<QNetworkAccessManager>()),
-      m_client(m_config.github, nam ? nam : m_ownNam.get()),
+      m_http(std::make_unique<io::QtHttpClient>(nam ? nam : m_ownNam.get())),
+      m_client(m_config.github, *m_http),
       m_downloads(nam ? nam : m_ownNam.get(), &m_db)
 {
     if (m_config.proxy) (nam ? nam : m_ownNam.get())->setProxy(*m_config.proxy);
@@ -138,9 +140,10 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
         return loaded && QNetworkInformation::instance() && QNetworkInformation::instance()->isMetered();
     };
     m_source = m_config.source.kind == u"https"
-        ? makeHttpSource(m_config.source.url, m_config.source.authorization, m_client.networkAccessManager(), m_config.github.userAgent)
-        : makeGitHubSource(m_client, m_config.policyRepo, m_config.policyRef);
-    m_downloads.setRequestFactory([this](const QUrl &u) { return m_source->downloadRequest(u); });
+        ? ReleaseSource::staticHost(m_config.source.url.toEncoded().toStdString(), m_config.source.authorization.toStdString(), *m_http,
+                                    m_config.github.userAgent)
+        : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef.toStdString());
+    m_downloads.setRequestFactory([this](const std::string &u) { return m_source->downloadRequest(u); });
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this] { if (!m_paused) checkNow(); scheduleNext(); });
     m_dueTimer.setSingleShot(true);
@@ -473,7 +476,7 @@ void AgentEngine::checkNow()
     m_lastCheckError.clear();
     emit event(QStringLiteral("checkStarted"), {});
     const QByteArray etag = m_db.currentPolicyJson().isEmpty() ? QByteArray() : m_db.setting(QStringLiteral("policy.etag")).toByteArray();
-    m_source->fetchPolicyFile(m_config.policyPath, etag, [this](Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
+    m_source->fetchPolicyFile(m_config.policyPath.toStdString(), etag.toStdString(), [this](base::Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
 }
 
 void AgentEngine::finishCheck()
@@ -499,19 +502,19 @@ void AgentEngine::useStoredPolicy()
     finishCheck();
 }
 
-void AgentEngine::onPolicyFetched(Result<FetchedFile> doc)
+void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 {
     if (!doc.ok()) {
-        m_lastCheckError = doc.error().message;
-        log(QStringLiteral("warn"), {}, QStringLiteral("policy check failed: %1").arg(doc.error().message));
+        m_lastCheckError = q(doc.error().message);
+        log(QStringLiteral("warn"), {}, QStringLiteral("policy check failed: %1").arg(m_lastCheckError));
         finishCheck();
         return;
     }
     if (doc->notModified) { useStoredPolicy(); return; }
-    const QByteArray bytes = doc->bytes, etag = doc->etag;
-    m_source->fetchPolicyFile(m_config.policyPath + QStringLiteral(".sig"), {}, [this, bytes, etag](Result<FetchedFile> sig) {
-        if (!sig.ok()) { failCheck(QStringLiteral("error"), QStringLiteral("policy signature unavailable: %1").arg(sig.error().message)); return; }
-        acceptPolicy(bytes, sig->bytes, etag);
+    const QByteArray bytes = QByteArray::fromStdString(doc->bytes), etag = QByteArray::fromStdString(doc->etag);
+    m_source->fetchPolicyFile((m_config.policyPath + QStringLiteral(".sig")).toStdString(), {}, [this, bytes, etag](base::Result<FetchedFile> sig) {
+        if (!sig.ok()) { failCheck(QStringLiteral("error"), QStringLiteral("policy signature unavailable: %1").arg(q(sig.error().message))); return; }
+        acceptPolicy(bytes, QByteArray::fromStdString(sig->bytes), etag);
     });
 }
 
@@ -917,26 +920,26 @@ void AgentEngine::phaseResolve(Job &j)
 {
     const ProductConfig *pc = productConfig(j.spec.product);
     progress(j, QStringLiteral("resolve"), 0, QStringLiteral("Looking up release %1").arg(j.spec.version));
-    m_source->releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version, [this, id = j.id](Result<Release> rel) {
+    m_source->releaseByTag(pc->name.toStdString(), pc->repo, (pc->tagPrefix + j.spec.version).toStdString(), [this, id = j.id](base::Result<Release> rel) {
         if (m_job && m_job->id == id) onRelease(*m_job, std::move(rel));
     });
 }
 
 // The release is found: fetch its manifest and the manifest's signature.
-void AgentEngine::onRelease(Job &j, Result<Release> rel)
+void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
 {
-    if (!rel.ok()) { failJob(QStringLiteral("resolve"), rel.error().message); return; }
+    if (!rel.ok()) { failJob(QStringLiteral("resolve"), q(rel.error().message)); return; }
     j.release = *rel;
-    const ReleaseAsset *ma = j.release.asset(QStringLiteral("manifest.json"));
-    const ReleaseAsset *sa = j.release.asset(QStringLiteral("manifest.json.sig"));
+    const ReleaseAsset *ma = j.release.asset("manifest.json");
+    const ReleaseAsset *sa = j.release.asset("manifest.json.sig");
     if (!ma || !sa) { failJob(QStringLiteral("resolve"), QStringLiteral("release has no signed manifest")); return; }
-    m_source->fetchAsset(*ma, [this, id = j.id, sa](Result<QByteArray> mb) {
+    m_source->fetchAsset(*ma, [this, id = j.id, sa](base::Result<std::string> mb) {
         if (!m_job || m_job->id != id) return;
-        if (!mb.ok()) { failJob(QStringLiteral("resolve"), mb.error().message); return; }
-        m_source->fetchAsset(*sa, [this, id, manifestBytes = *mb](Result<QByteArray> sb) {
+        if (!mb.ok()) { failJob(QStringLiteral("resolve"), q(mb.error().message)); return; }
+        m_source->fetchAsset(*sa, [this, id, manifestBytes = QByteArray::fromStdString(*mb)](base::Result<std::string> sb) {
             if (!m_job || m_job->id != id) return;
-            if (!sb.ok()) { failJob(QStringLiteral("resolve"), sb.error().message); return; }
-            acceptManifest(*m_job, manifestBytes, *sb);
+            if (!sb.ok()) { failJob(QStringLiteral("resolve"), q(sb.error().message)); return; }
+            acceptManifest(*m_job, manifestBytes, QByteArray::fromStdString(*sb));
         });
     });
 }
@@ -961,7 +964,7 @@ void AgentEngine::acceptManifest(Job &j, const QByteArray &bytes, const QByteArr
     if (art->external()) {
         if (const QString refusal = externalRefusal(*art, j.spec.product); !refusal.isEmpty()) { failJob(QStringLiteral("verify"), refusal); return; }
     }
-    if (art->url.empty() && !j.release.asset(q(art->asset))) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
+    if (art->url.empty() && !j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
     j.manifest = *m;
     j.artifact = *art;
     phaseDownload(j);
@@ -1002,7 +1005,7 @@ void AgentEngine::phaseDownload(Job &j)
     if (!j.from.isEmpty() && j.spec.kind != u"rollback") {
         const auto fromV = Version::parse(j.from);
         const DeltaRef *d = fromV ? j.artifact.deltaFrom(fromV->std()) : nullptr;
-        const ReleaseAsset *asset = d ? j.release.asset(q(d->asset)) : nullptr;
+        const ReleaseAsset *asset = d ? j.release.asset(d->asset) : nullptr;
         if (d && asset && d->size < j.artifact.size && QFileInfo::exists(cachePath(j.spec.product, j.from))) {
             j.deltaPath = j.pkgPath + QStringLiteral(".udelta");
             DownloadRequest dr;
@@ -1043,11 +1046,11 @@ void AgentEngine::downloadFull(Job &j)
 {
     DownloadRequest dr;
     if (j.artifact.url.empty()) {
-        dr.request = m_source->downloadRequest(*j.release.asset(q(j.artifact.asset)));
+        dr.request = m_source->downloadRequest(*j.release.asset(j.artifact.asset));
     } else {   // pinned to the vendor: a plain request, never the update source's credentials, and no hop off the allowed hosts
-        dr.request = QNetworkRequest(QUrl(q(j.artifact.url)));
-        dr.request.setRawHeader("User-Agent", "updraft-agent");
-        dr.request.setTransferTimeout(30000);
+        dr.request.url = j.artifact.url;
+        dr.request.setHeader("User-Agent", "updraft-agent");
+        dr.request.timeoutMs = 30000;
         dr.allowedHosts = m_config.externalInstallers.hosts;
     }
     dr.destPath = j.pkgPath;
@@ -1504,7 +1507,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
     };
     hooks.warn = [this](const std::string &m) { log(QStringLiteral("warn"), {}, QString::fromStdString(m)); };
     ReportOutbox::Settings s{m_config.report.url.toEncoded().toStdString(), m_config.report.token.toStdString(),
-                             m_config.github.userAgent.toStdString(), m_config.report.commands};
+                             m_config.github.userAgent, m_config.report.commands};
     if (m_config.report.url.isEmpty()) s.url.clear();
     return std::make_unique<ReportOutbox>(std::make_unique<StateDbReportStore>(m_db), std::make_unique<io::QtHttpClient>(nam),
                                           std::move(s), std::move(hooks));
@@ -1781,7 +1784,7 @@ QJsonObject AgentEngine::status() const
     if (!m_lastCheckError.isEmpty()) o["lastCheckError"] = m_lastCheckError;
     if (const QString d = deferralReason(); !d.isEmpty()) o["deferred"] = d;
     o["maintenanceWindow"] = m_config.maintenanceWindow.enabled;
-    o["source"] = m_source->describe();   // never the credentials
+    o["source"] = q(m_source->describe());   // never the credentials
     if (!m_config.report.url.isEmpty()) o["reportsQueued"] = m_db.pendingReportCount();
     if (m_job) o["job"] = QJsonObject{{"id", m_job->id}, {"product", m_job->spec.product}, {"kind", m_job->spec.kind}, {"version", m_job->spec.version}, {"phase", m_job->phase}};
     return o;

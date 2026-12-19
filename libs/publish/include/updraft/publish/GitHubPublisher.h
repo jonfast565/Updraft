@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/base/Result.h"
+#include "updraft/github/GitHubClient.h"
 #include "updraft/publish/Export.h"
 
 #include <cstdint>
@@ -31,14 +32,12 @@ public:
     base::Result<std::string> putFile(const Repo &repo, const std::string &path, const std::string &branch, std::string_view data,
                                       const std::string &message);
 
-    // %XX for everything but unreserved characters (and '/' when `keepSlash`).
-    static std::string percentEncode(std::string_view s, bool keepSlash);
-
 private:
     struct Reply { int status = 0; std::string body, netError; };
     Reply send(const std::string &verb, const std::string &url, const std::string &contentType, std::string_view body) const;
     std::string api(const std::string &path) const;
-    std::string repoPath(const Repo &repo) const { return "/repos/" + percentEncode(repo.owner, false) + "/" + percentEncode(repo.name, false); }
+    static std::string repoPath(const Repo &repo);
+    GitHubConfig apiConfig() const;
     static base::Error httpError(const Reply &r, const std::string &what);
 
     Config m_config;

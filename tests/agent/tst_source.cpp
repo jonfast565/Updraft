@@ -3,7 +3,10 @@
 #include "AgentFixture.h"
 #include "updraft/core/Result.h"
 
+#include "updraft/io/QtHttpClient.h"
+
 #include <QDir>
+#include <QNetworkAccessManager>
 #include <QJsonArray>
 #include <QProcess>
 
@@ -75,6 +78,28 @@ private slots:
                 const std::string ours = StaticLayout::assetUrl(base, "acme-app", "v1.0 beta", name);
                 QCOMPARE(QString::fromStdString(ours), QString::fromStdString(qt(QUrl::fromEncoded(base), "acme-app", "v1.0 beta", QString::fromUtf8(name))));
             }
+        }
+    }
+
+    // The static host's credentials go to its own origin (scheme, host and port) only, and it fetches assets under its
+    // own folder only, comparing encoded paths.
+    void staticHostScopesCredentialsAndAssets()
+    {
+        QNetworkAccessManager nam;
+        io::QtHttpClient http(&nam);
+        const auto src = ReleaseSource::staticHost("https://cdn.example/a%20b/", "Bearer t", http);
+        QCOMPARE(src->downloadRequest("https://cdn.example/a%20b/x").header("Authorization"), std::string("Bearer t"));
+        QCOMPARE(src->downloadRequest("https://other.example/a%20b/x").header("Authorization"), std::string());
+        QCOMPARE(src->downloadRequest("http://cdn.example/a%20b/x").header("Authorization"), std::string());
+        QCOMPARE(src->downloadRequest("https://cdn.example:8443/a%20b/x").header("Authorization"), std::string());
+        for (const char *url : {"https://cdn.example/other/x", "https://cdn.example/a b/x", "https://evil.example/a%20b/x"}) {
+            ReleaseAsset a;
+            a.name = "x";
+            a.apiUrl = url;
+            std::optional<base::Result<std::string>> got;
+            src->fetchAsset(a, [&](base::Result<std::string> r) { got.emplace(std::move(r)); });
+            QVERIFY2(got && !got->ok(), url);   // refused before any request
+            QVERIFY2(got->error().message.find("not on the update server") != std::string::npos, url);
         }
     }
 

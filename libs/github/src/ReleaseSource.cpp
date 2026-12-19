@@ -1,157 +1,158 @@
 #include "updraft/github/ReleaseSource.h"
-#include "updraft/core/Redirect.h"
-#include "HttpGet.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
+#include "HttpGet.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Url.h"
 
 namespace updraft {
 
-// ---------------------------------------------------------------- GitHub
+using base::Json;
+using Kind = base::Error::Kind;
 
 namespace {
 
+// ---------------------------------------------------------------- GitHub
+
 class GitHubSource final : public ReleaseSource {
 public:
-    GitHubSource(GitHubClient &c, RepoRef policyRepo, QString policyRef) : m_c(c), m_repo(std::move(policyRepo)), m_ref(std::move(policyRef)) {}
-    QString describe() const override { return QStringLiteral("GitHub %1").arg(m_repo.toString()); }
-    void fetchPolicyFile(const QString &path, const QByteArray &etag, std::function<void(Result<FetchedFile>)> cb) override
+    GitHubSource(GitHubClient &c, RepoRef policyRepo, std::string policyRef) : m_c(c), m_repo(std::move(policyRepo)), m_ref(std::move(policyRef)) {}
+    std::string describe() const override { return "GitHub " + m_repo.toString(); }
+    void fetchPolicyFile(const std::string &path, const std::string &etag, Done<FetchedFile> cb) override
     {
         m_c.fetchFile(m_repo, path, m_ref, etag, std::move(cb));
     }
-    void releaseByTag(const QString &, const RepoRef &repo, const QString &tag, std::function<void(Result<Release>)> cb) override
+    void releaseByTag(const std::string &, const RepoRef &repo, const std::string &tag, Done<Release> cb) override
     {
         m_c.releaseByTag(repo, tag, std::move(cb));
     }
-    void fetchAsset(const ReleaseAsset &a, std::function<void(Result<QByteArray>)> cb, qint64 maxBytes) override { m_c.fetchAsset(a, std::move(cb), maxBytes); }
-    QNetworkRequest downloadRequest(const QUrl &url) const override { return m_c.assetDownloadRequest(url); }
+    void fetchAsset(const ReleaseAsset &a, Done<std::string> cb, std::int64_t maxBytes) override { m_c.fetchAsset(a, std::move(cb), maxBytes); }
+    io::HttpRequest downloadRequest(const std::string &url) const override { return m_c.assetDownloadRequest(url); }
 
 private:
     GitHubClient &m_c;
     RepoRef m_repo;
-    QString m_ref;
+    std::string m_ref;
 };
 
 // ---------------------------------------------------------------- static host (https / file)
 
 class HttpSource final : public ReleaseSource {
 public:
-    HttpSource(QUrl base, QByteArray auth, QNetworkAccessManager *nam, QByteArray ua)
-        : m_base(std::move(base)), m_auth(std::move(auth)), m_nam(nam), m_ua(std::move(ua))
+    HttpSource(std::string base, std::string auth, io::HttpClient &http, std::string ua)
+        : m_base(std::move(base)), m_auth(std::move(auth)), m_http(http), m_ua(std::move(ua))
     {
-        if (!m_base.path().endsWith(u'/')) m_base.setPath(m_base.path() + u'/');   // resolved() keeps the last segment
+        if (m_base.empty() || m_base.back() != '/') m_base += '/';
+        if (const auto u = base::Url::parse(m_base)) m_basePath = u->path();
     }
-    QString describe() const override { return m_base.toDisplayString(QUrl::RemoveUserInfo); }
-
-    QNetworkRequest downloadRequest(const QUrl &url) const override
+    std::string describe() const override
     {
-        QNetworkRequest r(url);
-        r.setRawHeader("User-Agent", m_ua);
-        r.setTransferTimeout(30000);
-        if (!m_auth.isEmpty() && net::sameOrigin(url, m_base)) r.setRawHeader("Authorization", m_auth);
+        const auto u = base::Url::parse(m_base);
+        return u ? u->scheme() + "://" + u->host() + (u->port() > 0 ? ":" + std::to_string(u->port()) : "") + u->path() : m_base;
+    }
+
+    io::HttpRequest downloadRequest(const std::string &url) const override
+    {
+        io::HttpRequest r;
+        r.url = url;
+        r.setHeader("User-Agent", m_ua);
+        r.timeoutMs = 30000;
+        if (!m_auth.empty() && sameOrigin(url)) r.setHeader("Authorization", m_auth);
         return r;
     }
 
-    void fetchPolicyFile(const QString &path, const QByteArray &etag, std::function<void(Result<FetchedFile>)> cb) override
+    void fetchPolicyFile(const std::string &path, const std::string &etag, Done<FetchedFile> cb) override
     {
-        if (path.isEmpty() || path.contains(QStringLiteral("..")) || path.startsWith(u'/') || path.contains(u'?') || path.contains(u'#')) {
-            cb(Error{Error::Kind::Parse, QStringLiteral("policy path '%1' is not a relative path").arg(path)});
-            return;
-        }
-        QNetworkRequest r = downloadRequest(QUrl::fromEncoded(QByteArray::fromStdString(StaticLayout::under(base(), path.toStdString()))));
-        if (!etag.isEmpty()) r.setRawHeader("If-None-Match", etag);
-        httpGet(m_nam, r, 4 * 1024 * 1024, [cb = std::move(cb), path](Result<HttpResult> res) {
-            if (!res) { cb(res.error()); return; }
-            if (res->status == 304) { FetchedFile f; f.notModified = true; f.etag = res->header("ETag"); cb(f); return; }
-            if (res->status == 404) { cb(Error{Error::Kind::NotFound, QStringLiteral("%1 not found on the update server").arg(path), 404}); return; }
-            if (res->status != 200) { cb(Error{Error::Kind::Http, QStringLiteral("%1: HTTP %2").arg(path).arg(res->status), res->status}); return; }
+        if (path.empty() || path.find("..") != std::string::npos || path.front() == '/' || path.find_first_of("?#") != std::string::npos)
+            return cb(base::Error{Kind::Parse, "policy path '" + path + "' is not a relative path"});
+        io::HttpRequest r = downloadRequest(StaticLayout::under(m_base, path));
+        if (!etag.empty()) r.setHeader("If-None-Match", etag);
+        HttpGet::run(m_http, std::move(r), 4 * 1024 * 1024, [cb = std::move(cb), path](base::Result<HttpResult> res) {
+            if (!res) return cb(res.error());
             FetchedFile f;
-            f.bytes = res->body;
             f.etag = res->header("ETag");
-            cb(f);
+            if (res->status == 304) { f.notModified = true; return cb(std::move(f)); }
+            if (res->status == 404) return cb(base::Error{Kind::NotFound, path + " not found on the update server", 404});
+            if (res->status != 200) return cb(base::Error{Kind::Http, path + ": HTTP " + std::to_string(res->status), res->status});
+            f.bytes = std::move(res->body);
+            cb(std::move(f));
         });
     }
 
-    void releaseByTag(const QString &product, const RepoRef &, const QString &tag, std::function<void(Result<Release>)> cb) override
+    void releaseByTag(const std::string &product, const RepoRef &, const std::string &tag, Done<Release> cb) override
     {
-        if (!StaticLayout::validSegment(product.toStdString()) || !StaticLayout::validSegment(tag.toStdString())) {
-            cb(Error{Error::Kind::Parse, QStringLiteral("'%1' / '%2' cannot be used in an update server path").arg(product, tag)});
-            return;
-        }
-        const QUrl index = assetUrl(product, tag, QStringLiteral("index.json"));
-        httpGet(m_nam, downloadRequest(index), 1024 * 1024, [this, cb = std::move(cb), product, tag](Result<HttpResult> res) {
-            if (!res) { cb(res.error()); return; }
-            if (res->status == 404) { cb(Error{Error::Kind::NotFound, QStringLiteral("release %1 of %2 not found on the update server").arg(tag, product), 404}); return; }
-            if (res->status != 200) { cb(Error{Error::Kind::Http, QStringLiteral("release index: HTTP %1").arg(res->status), res->status}); return; }
-            QJsonParseError pe;
-            const QJsonObject o = QJsonDocument::fromJson(res->body, &pe).object();
-            if (pe.error != QJsonParseError::NoError) { cb(Error{Error::Kind::Parse, QStringLiteral("release index is not JSON: %1").arg(pe.errorString())}); return; }
-            if (o.value(u"tag").toString() != tag) { cb(Error{Error::Kind::Parse, QStringLiteral("release index is for '%1', not '%2'").arg(o.value(u"tag").toString(), tag)}); return; }
-            Release rel;
-            rel.tag = tag;
-            rel.name = tag;
-            rel.publishedAt = QDateTime::fromString(o.value(u"published").toString(), Qt::ISODate);
-            qint64 id = 1;
-            for (const QJsonValue &v : o.value(u"assets").toArray()) {
-                const QJsonObject a = v.toObject();
-                const QString name = a.value(u"name").toString();
-                // the index is unsigned: it names files, it never supplies a URL
-                if (!StaticLayout::validSegment(name.toStdString())) { cb(Error{Error::Kind::Parse, QStringLiteral("release index lists an invalid asset name '%1'").arg(name)}); return; }
-                ReleaseAsset ra;
-                ra.id = id++;
-                ra.name = name;
-                ra.size = qint64(a.value(u"size").toDouble(-1));
-                ra.apiUrl = assetUrl(product, tag, name);
-                ra.browserDownloadUrl = ra.apiUrl;
-                rel.assets << ra;
-            }
-            cb(rel);
+        if (!StaticLayout::validSegment(product) || !StaticLayout::validSegment(tag))
+            return cb(base::Error{Kind::Parse, "'" + product + "' / '" + tag + "' cannot be used in an update server path"});
+        const std::string index = StaticLayout::assetUrl(m_base, product, tag, "index.json");
+        HttpGet::run(m_http, downloadRequest(index), 1024 * 1024, [this, cb = std::move(cb), product, tag](base::Result<HttpResult> res) {
+            if (!res) return cb(res.error());
+            if (res->status == 404) return cb(base::Error{Kind::NotFound, "release " + tag + " of " + product + " not found on the update server", 404});
+            if (res->status != 200) return cb(base::Error{Kind::Http, "release index: HTTP " + std::to_string(res->status), res->status});
+            cb(parseIndex(res->body, product, tag));
         });
     }
 
-    void fetchAsset(const ReleaseAsset &asset, std::function<void(Result<QByteArray>)> cb, qint64 maxBytes) override
+    void fetchAsset(const ReleaseAsset &asset, Done<std::string> cb, std::int64_t maxBytes) override
     {
-        if (!net::sameOrigin(asset.apiUrl, m_base) || !asset.apiUrl.path().startsWith(m_base.path())) {
-            cb(Error{Error::Kind::Http, QStringLiteral("asset URL is not on the update server")});
-            return;
-        }
-        httpGet(m_nam, downloadRequest(asset.apiUrl), maxBytes, [cb = std::move(cb), name = asset.name](Result<HttpResult> res) {
-            if (!res) { cb(res.error()); return; }
-            if (res->status == 404) { cb(Error{Error::Kind::NotFound, QStringLiteral("%1 not found").arg(name), 404}); return; }
-            if (res->status != 200) { cb(Error{Error::Kind::Http, QStringLiteral("%1: HTTP %2").arg(name).arg(res->status), res->status}); return; }
-            cb(res->body);
+        const auto u = base::Url::parse(asset.apiUrl);
+        // both paths as encoded: the base was encoded by its owner, asset URLs by StaticLayout
+        if (!u || !sameOrigin(asset.apiUrl) || u->path().rfind(m_basePath, 0) != 0)
+            return cb(base::Error{Kind::Http, "asset URL is not on the update server"});
+        HttpGet::run(m_http, downloadRequest(asset.apiUrl), maxBytes, [cb = std::move(cb), name = asset.name](base::Result<HttpResult> res) {
+            if (!res) return cb(res.error());
+            if (res->status == 404) return cb(base::Error{Kind::NotFound, name + " not found", 404});
+            if (res->status != 200) return cb(base::Error{Kind::Http, name + ": HTTP " + std::to_string(res->status), res->status});
+            cb(std::move(res->body));
         });
     }
 
 private:
-    std::string base() const { return m_base.toEncoded().toStdString(); }
-    QUrl assetUrl(const QString &product, const QString &tag, const QString &name) const
+    bool sameOrigin(const std::string &url) const
     {
-        return QUrl::fromEncoded(QByteArray::fromStdString(StaticLayout::assetUrl(base(), product.toStdString(), tag.toStdString(), name.toStdString())));
+        const auto a = base::Url::parse(url), b = base::Url::parse(m_base);
+        return a && b && base::Url::sameOrigin(*a, *b);
     }
 
-    QUrl m_base;
-    QByteArray m_auth;
-    QNetworkAccessManager *m_nam;
-    QByteArray m_ua;
+    // The index is unsigned: it names files, it never supplies a URL.
+    base::Result<Release> parseIndex(const std::string &body, const std::string &product, const std::string &tag) const
+    {
+        std::string why;
+        const auto doc = Json::parse(body, &why);
+        if (!doc || !doc->isObject()) return base::Error{Kind::Parse, "release index is not JSON: " + (why.empty() ? "not an object" : why)};
+        if ((*doc)["tag"].asString() != tag) return base::Error{Kind::Parse, "release index is for '" + (*doc)["tag"].asString() + "', not '" + tag + "'"};
+        Release rel;
+        rel.tag = rel.name = tag;
+        rel.publishedAt = base::Time::parseIso((*doc)["published"].asString());
+        std::int64_t id = 1;
+        for (const Json &a : (*doc)["assets"].array()) {
+            const std::string &name = a["name"].asString();
+            if (!StaticLayout::validSegment(name)) return base::Error{Kind::Parse, "release index lists an invalid asset name '" + name + "'"};
+            ReleaseAsset ra;
+            ra.id = id++;
+            ra.name = name;
+            ra.size = a["size"].isNumber() ? std::int64_t(a["size"].asNumber()) : -1;
+            ra.apiUrl = ra.browserDownloadUrl = StaticLayout::assetUrl(m_base, product, tag, name);
+            rel.assets.push_back(std::move(ra));
+        }
+        return rel;
+    }
+
+    std::string m_base;
+    std::string m_basePath;
+    std::string m_auth;
+    io::HttpClient &m_http;
+    std::string m_ua;
 };
 
 } // namespace
 
-std::unique_ptr<ReleaseSource> makeGitHubSource(GitHubClient &client, const RepoRef &policyRepo, const QString &policyRef)
+std::unique_ptr<ReleaseSource> ReleaseSource::gitHub(GitHubClient &client, const RepoRef &policyRepo, const std::string &policyRef)
 {
     return std::make_unique<GitHubSource>(client, policyRepo, policyRef);
 }
 
-std::unique_ptr<ReleaseSource> makeHttpSource(QUrl base, QByteArray authorization, QNetworkAccessManager *nam, QByteArray userAgent)
+std::unique_ptr<ReleaseSource> ReleaseSource::staticHost(std::string base, std::string authorization, io::HttpClient &http, std::string userAgent)
 {
-    return std::make_unique<HttpSource>(std::move(base), std::move(authorization), nam, std::move(userAgent));
+    return std::make_unique<HttpSource>(std::move(base), std::move(authorization), http, std::move(userAgent));
 }
-
 
 } // namespace updraft

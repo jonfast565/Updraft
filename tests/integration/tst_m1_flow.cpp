@@ -4,6 +4,8 @@
 #include "updraft/core/QtText.h"
 #include "updraft/core/Platform.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/io/QtHttpClient.h"
+#include <QNetworkAccessManager>
 #include "updraft/model/Manifest.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/state/StateDb.h"
@@ -44,31 +46,33 @@ private slots:
 
         // --- agent side ---
         GitHubConfig cfg;
-        cfg.apiBase = gh.baseUrl();
+        cfg.apiBase = gh.baseUrl().toString().toStdString();
         cfg.token = "tok";
-        GitHubClient client(cfg);
+        QNetworkAccessManager nam;
+        io::QtHttpClient http(&nam);
+        GitHubClient client(cfg, http);
         const RepoRef repo{"acme", "app"};
 
-        auto rel = await<Result<Release>>([&](auto cb) { client.releaseByTag(repo, "v1.4.2", cb); });
+        auto rel = await<base::Result<Release>>([&](auto cb) { client.releaseByTag(repo, "v1.4.2", cb); });
         QVERIFY(rel && rel->ok());
         const ReleaseAsset *mAsset = (*rel)->asset("manifest.json");
         const ReleaseAsset *sAsset = (*rel)->asset("manifest.json.sig");
         QVERIFY(mAsset && sAsset);
-        auto mBytes = await<Result<QByteArray>>([&](auto cb) { client.fetchAsset(*mAsset, cb); });
-        auto sBytes = await<Result<QByteArray>>([&](auto cb) { client.fetchAsset(*sAsset, cb); });
+        auto mBytes = await<base::Result<std::string>>([&](auto cb) { client.fetchAsset(*mAsset, cb); });
+        auto sBytes = await<base::Result<std::string>>([&](auto cb) { client.fetchAsset(*sAsset, cb); });
         QVERIFY(mBytes && mBytes->ok() && sBytes && sBytes->ok());
 
         // Wrong key must be rejected before parsing.
         const auto otherKey = crypto::generateKeyPair().publicKey.toBase64();
-        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(**mBytes), QtBytes::view(**sBytes), QtBytes::view(otherKey))).isEmpty());
-        QCOMPARE(QtBytes::text(SignedDocument::verify(QtBytes::view(**mBytes), QtBytes::view(**sBytes), QtBytes::view(keys.publicKey.toBase64()))), QString());
+        QVERIFY(!QtBytes::text(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), QtBytes::view(otherKey))).isEmpty());
+        QCOMPARE(QtBytes::text(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), QtBytes::view(keys.publicKey.toBase64()))), QString());
 
         std::string err;
-        const auto m = Manifest::fromJson(QtBytes::view(**mBytes), &err);
+        const auto m = Manifest::fromJson(std::string_view(**mBytes), &err);
         QVERIFY2(m, err.c_str());
         const Artifact *art = m->artifactFor(platform.toStdString());
         QVERIFY(art);
-        const ReleaseAsset *pkgAsset = (*rel)->asset(QString::fromStdString(art->asset));
+        const ReleaseAsset *pkgAsset = (*rel)->asset(art->asset);
         QVERIFY(pkgAsset);
         QCOMPARE(pkgAsset->size, art->size);
 
@@ -78,14 +82,14 @@ private slots:
         gh.dropDlAfter = 512 * 1024;
         gh.dropDlTimes = 2;
         DownloadRequest dr;
-        dr.request = client.assetDownloadRequest(*pkgAsset);
+        dr.request = client.assetDownloadRequest(pkgAsset->apiUrl);
         dr.destPath = dir.filePath("cache/" + QString::fromStdString(art->asset));
         dr.expectedSize = art->size;
         dr.expectedSha256 = QString::fromStdString(art->sha256);
 
         int id = 0;
         {
-            DownloadManager first(client.networkAccessManager(), &db);
+            DownloadManager first(&nam, &db);
             DownloadManager::Options o;
             o.baseRetryDelayMs = 10;
             o.maxAttempts = 2; // first drop -> retry with Range, second drop -> give up
@@ -96,11 +100,11 @@ private slots:
         }
         QCOMPARE(db.download(id)->received, 1024 * 1024);
 
-        DownloadManager second(client.networkAccessManager(), &db);
+        DownloadManager second(&nam, &db);
         DownloadManager::Options o;
         o.baseRetryDelayMs = 10;
         second.setOptions(o);
-        second.setRequestFactory([&client](const QUrl &u) { return client.assetDownloadRequest(u); });
+        second.setRequestFactory([&client](const std::string &u) { return client.assetDownloadRequest(u); });
         QSignalSpy done(&second, &DownloadManager::finished);
         QVERIFY(second.resume(id));
         QVERIFY(done.wait(15000));
