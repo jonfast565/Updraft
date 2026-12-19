@@ -62,7 +62,8 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
 | `libs/client` / `libs/ui` | reconnecting GUI-free agent client + view-model helpers / Widgets main window and tray controller |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
-| `libs/httpserver` | small HTTP/1.1 server on `QTcpServer` (optional TLS, size limits, constant-time bearer check) shared by the activation and fleet servers |
+| `libs/httpserver` | small HTTP/1.1 server in std C++ on `io::EventLoop` (size limits, strict request parser, constant-time bearer check) shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
+| `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter, the only code that includes OpenSSL |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon; `install-service` / `uninstall-service` write a launchd plist or systemd unit |
@@ -114,11 +115,11 @@ publish ← model, package, github
 | DRY | one file-mode mapping (`core/FileModes.h`), one run skeleton for install/uninstall, shared record types (`core/JournalTypes.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.5+ (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd`.
+Requires Qt 6.5+ (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3`.
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```
-CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium (`ci` preset).
+CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3 and OpenSSL 3 (`ci` preset).
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
@@ -165,6 +166,7 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+# --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 updraftctl fleet status --server https://fleet.example.com --token ADMIN [--product P] [--channel C] [--stale-days 7] [--json]
 updraftctl policy rollout acme-app 50 … --fleet-server https://fleet.example.com --fleet-token ADMIN [--max-failure-rate 0.05]
@@ -417,7 +419,8 @@ Two flags, both off by default:
   `.updrafttest` type (and restores it). Run by hand on macOS 27, it showed that macOS asks the user to confirm each change of
   default app, so it needs someone at the Mac to click.
 - **License activation** was tested end to end on this Mac against `updraft-activation-server` over plain HTTP on 127.0.0.1.
-  Its `--tls` mode, a real HTTPS deployment, proxies and captive portals have not been tried. The server keeps state in one
+  Its `--tls` mode (OpenSSL) is tested in-process with a self-signed certificate (`tst_httpserver`); a real HTTPS deployment,
+  proxies and captive portals have not been tried. The server keeps state in one
   JSON file and is meant for small deployments and tests, not for heavy load.
 - The activity log's result lines ("Installation completed…", "Rolled back…"), the client's activation messages, the
   tray and main window (including the What's new card) and the CLI are English only; the server's own messages are
@@ -470,7 +473,7 @@ Two flags, both off by default:
   ([6-whats-new](docs/screenshots/6-whats-new.png)); a real notification in Notification Center was not seen.
 - **Static-host sources** were tested against a local fake host and `file:` mirrors, not against a real CDN or bucket.
 - **Fleet reports** were tested with the fleet server in-process and as its own program on 127.0.0.1 over plain HTTP.
-  `--tls`, a real deployment and many agents at once have not been tried. The server keeps one SQLite file and has no
+  HTTPS is tested in-process only (`tst_httpserver`); a real deployment and many agents at once have not been tried. The server keeps one SQLite file and has no
   retention limit yet: old reports are never deleted.
 - **Freeing the seat on uninstall** was tested against `updraft-activation-server` on 127.0.0.1.
 - The self-update helper was tested with fake restart/stop commands (`cmake -E true`) and a fake "new agent" in the test process; the default `launchctl`/`systemctl`/`sc` commands and the `KillMode`/`AbandonProcessGroup` behaviour have not been run against a real service manager. If the helper dies **and** the new agent cannot start at all, nothing resumes the swap until `updraft-swap --dir <state_dir>/swap` is run by hand.

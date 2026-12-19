@@ -12,6 +12,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/tls_openssl/OpenSsl.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/SignedDocument.h"
@@ -39,6 +40,32 @@ using updraft::test::writeFile;
 class TstFuzz : public QObject {
     Q_OBJECT
 private slots:
+    // Garbage and mutated TLS records never crash a server session and never come out as plaintext.
+    void tlsSessionRefusesGarbage()
+    {
+        QTemporaryDir dir;
+        const std::string cert = dir.filePath("c.pem").toStdString(), key = dir.filePath("k.pem").toStdString();
+        std::string err;
+        QVERIFY2(tls::OpenSsl::writeSelfSigned(cert, key, &err), err.c_str());
+        const auto ctx = tls::OpenSsl::server(cert, key, &err);
+        QVERIFY2(ctx, err.c_str());
+        QRandomGenerator rng(0x7151);
+        // the start of a TLS 1.2 ClientHello record: handshake (0x16), version 3.1, a length, ClientHello (0x01)
+        const QByteArray seed = QByteArray::fromHex("160301004a010000460303") + QByteArray(32, '\x11') + QByteArray::fromHex("000004c02bc02f0100001900000014000f000000000a000400020017");
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto s = ctx->accept();
+            std::string plain, why;
+            const QByteArray m = mutate(rng, seed);
+            for (int at = 0; at < m.size(); at += 7) {   // in pieces, as a socket delivers it
+                if (!s->receive(std::string_view(m.constData() + at, std::size_t(std::min<qsizetype>(7, m.size() - at))), &plain, &why)) break;
+            }
+            s->takeOutgoing();
+            QVERIFY(plain.empty());
+            std::string again;
+            if (!why.empty()) QVERIFY(!s->receive("more", &again, &why));   // a failed session stays failed
+        }
+    }
+
     // A request is complete only with its whole declared body; bytes after it never change it; nothing else crashes.
     void httpRequestParserRefusesOrParsesWhole()
     {

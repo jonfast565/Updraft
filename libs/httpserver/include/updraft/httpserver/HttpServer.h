@@ -82,11 +82,14 @@ private:
 };
 using ResponderPtr = std::shared_ptr<Responder>;
 
+class Transport;
+
 // One request per connection ("Connection: close"), which is all an installer, an agent or an admin tool needs.
 // Requests larger than maxRequest bytes are answered 413 and never reach the handler.
 //
-// Plain HTTP runs on the server's own thread (an io::EventLoop): handlers are called there. HTTPS still runs on Qt's
-// QSslServer, on the thread that called start(), which then needs a Qt event loop.
+// By default it runs on std sockets on the server's own thread (an io::EventLoop), with HTTPS through the TLS adapter
+// (OpenSSL 3): handlers are called on that thread. Options::transport swaps the whole transport, for instance for
+// Qt's (libs/httpserver_qt), which calls handlers on the thread that called start().
 class UPDRAFT_HTTPSERVER_EXPORT HttpServer {
 public:
     struct Options {
@@ -94,10 +97,12 @@ public:
         std::uint16_t port = 0;               // 0 = any free port
         std::string tlsCert, tlsKey;          // PEM files: serve HTTPS
         std::size_t maxRequest = 64 * 1024;
-        bool qtTransport = false;             // plain HTTP on Qt too (tests compare the two transports)
+        std::function<std::unique_ptr<Transport>(const Options &, const std::function<void(const ResponderPtr &, const Request &)> &)>
+            transport;                        // empty = std sockets (+ OpenSSL)
     };
     // The handler answers through the responder (now or later; it may also abort it).
     using Handler = std::function<void(const ResponderPtr &, const Request &)>;
+    using TransportFactory = decltype(Options::transport);
 
     HttpServer(Options o, Handler h);
     ~HttpServer();

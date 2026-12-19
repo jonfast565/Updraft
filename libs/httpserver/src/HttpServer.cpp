@@ -1,6 +1,7 @@
 #include "updraft/httpserver/HttpServer.h"
 
-#include "Transport.h"
+#include "StdTransport.h"
+#include "updraft/httpserver/Transport.h"
 #include "updraft/base/Url.h"
 
 #include <algorithm>
@@ -180,8 +181,7 @@ std::uint16_t HttpServer::port() const { return m->transport ? m->transport->por
 
 bool HttpServer::start(std::string *err)
 {
-    const bool qt = m_opt.qtTransport || !m_opt.tlsCert.empty();
-    m->transport = qt ? QtTransport::make(m_opt, m_handler) : StdTransport::make(m_opt, m_handler);
+    m->transport = m_opt.transport ? m_opt.transport(m_opt, m_handler) : StdTransport::make(m_opt, m_handler);
     if (m->transport->start(err)) return true;
     m->transport.reset();
     return false;

@@ -1,6 +1,7 @@
 #include "Socket.h"
-#include "Transport.h"
+#include "StdTransport.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/tls_openssl/OpenSsl.h"
 
 #include <map>
 #include <mutex>
@@ -29,7 +30,8 @@ struct Gate {
 // One accepted socket. Everything but write(), abort() and open() runs on the loop thread.
 class StdConnection final : public Responder::Connection, public std::enable_shared_from_this<StdConnection> {
 public:
-    StdConnection(EventLoop &loop, std::shared_ptr<Gate> gate, int fd) : m_loop(loop), m_gate(std::move(gate)), m_fd(fd) {}
+    StdConnection(EventLoop &loop, std::shared_ptr<Gate> gate, int fd, std::unique_ptr<tls::Session> tls)
+        : m_loop(loop), m_gate(std::move(gate)), m_fd(fd), m_tls(std::move(tls)) {}
 
     void write(std::string bytes) override { m_gate->post([self = shared_from_this(), b = std::move(bytes)]() mutable { self->answer(std::move(b)); }); }
     void abort() override { m_gate->post([self = shared_from_this()] { self->close(); }); }
@@ -73,28 +75,65 @@ private:
             const long n = Socket::receive(m_fd, buf, sizeof buf);
             if (n == -1) return;
             if (n <= 0) return close();   // the client went away (or finished, once we have answered)
-            if (!m_draining && m_intake) m_intake->feed(buf, std::size_t(n));
+            if (!m_draining && !take(buf, std::size_t(n))) return;
             if (m_fd < 0) return;
         }
+    }
+
+    // Bytes from the socket: plaintext to the intake, ciphertext through the TLS session first. False once closed.
+    bool take(const char *data, std::size_t size)
+    {
+        if (!m_tls) {
+            m_intake->feed(data, size);
+            return m_fd >= 0;
+        }
+        std::string plain, why;
+        const bool ok = m_tls->receive({data, size}, &plain, &why);
+        queue(m_tls->takeOutgoing());   // handshake records, or the alert of a failed one
+        flush();
+        if (!ok || m_tls->peerClosed()) {
+            close();
+            return false;
+        }
+        if (!plain.empty()) m_intake->feed(plain.data(), plain.size());
+        return m_fd >= 0;
     }
 
     void answer(std::string bytes)
     {
         if (m_fd < 0) return;
         m_open = false;
-        m_out = std::move(bytes);
+        m_answered = true;
+        if (m_tls) {
+            std::string why;
+            if (!m_tls->send(bytes, &why)) return close();
+            m_tls->close();
+            bytes = m_tls->takeOutgoing();
+        }
+        queue(std::move(bytes));
         flush();
+    }
+
+    void queue(std::string bytes)
+    {
+        if (m_sent == m_out.size()) {
+            m_out.clear();
+            m_sent = 0;
+        }
+        m_out += bytes;
     }
 
     void flush()
     {
-        while (m_sent < m_out.size()) {
+        while (m_fd >= 0 && m_sent < m_out.size()) {
             const long n = Socket::send(m_fd, m_out.data() + m_sent, m_out.size() - m_sent);
             if (n == -1) return m_loop.modify(m_watch, EventLoop::Read | EventLoop::Write);
             if (n < 0) return close();
             m_sent += std::size_t(n);
         }
+        if (m_fd < 0) return;
         m_loop.modify(m_watch, EventLoop::Read);
+        if (!m_answered || m_draining) return;
         Socket::shutdownWrite(m_fd);   // then wait for the client to close, at most two seconds
         m_draining = true;
         m_loop.cancel(m_timer);
@@ -104,6 +143,7 @@ private:
     EventLoop &m_loop;
     std::shared_ptr<Gate> m_gate;
     int m_fd;
+    std::unique_ptr<tls::Session> m_tls;   // null for plain HTTP
     int m_key = -1;
     std::atomic<bool> m_open{true};
     std::unique_ptr<Intake> m_intake;
@@ -111,6 +151,7 @@ private:
     EventLoop::Id m_watch = 0, m_timer = 0;
     std::string m_out;
     std::size_t m_sent = 0;
+    bool m_answered = false;
     bool m_draining = false;
 };
 
@@ -132,6 +173,7 @@ public:
 
     bool start(std::string *err) override
     {
+        if (!m_opt.tlsCert.empty() && !(m_tls = tls::OpenSsl::server(m_opt.tlsCert, m_opt.tlsKey, err))) return false;
         m_listener = Socket::listenOn(m_opt.bindAddress, m_opt.port, err);
         if (m_listener < 0) return false;
         m_port = Socket::localPort(m_listener);
@@ -146,7 +188,7 @@ private:
     void acceptAll()
     {
         for (int fd = Socket::accept(m_listener); fd >= 0; fd = Socket::accept(m_listener)) {
-            auto c = std::make_shared<StdConnection>(m_loop, m_gate, fd);
+            auto c = std::make_shared<StdConnection>(m_loop, m_gate, fd, m_tls ? m_tls->accept() : nullptr);
             const int key = m_nextKey++;
             c->setKey(key);
             m_conns.emplace(key, c);
@@ -162,6 +204,7 @@ private:
 
     const HttpServer::Options &m_opt;
     const HttpServer::Handler &m_handler;
+    std::unique_ptr<tls::ServerContext> m_tls;   // null for plain HTTP
     EventLoop m_loop;
     std::shared_ptr<Gate> m_gate = std::make_shared<Gate>();
     std::map<int, std::shared_ptr<StdConnection>> m_conns;

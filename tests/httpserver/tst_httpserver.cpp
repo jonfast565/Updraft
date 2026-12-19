@@ -1,7 +1,11 @@
 #include "updraft/base/Url.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver_qt/QtTransport.h"
+#include "updraft/tls_openssl/OpenSsl.h"
 
+#include <QSslSocket>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QtTest>
@@ -33,6 +37,31 @@ QByteArray exchange(std::uint16_t port, const QByteArray &raw)
     return answer + s.readAll();
 }
 
+// The same over TLS, trusting any certificate (the tests' own is self-signed).
+QByteArray exchangeTls(std::uint16_t port, const QByteArray &raw, QString *error = nullptr)
+{
+    QSslSocket s;
+    s.setPeerVerifyMode(QSslSocket::VerifyNone);
+    s.connectToHostEncrypted(QStringLiteral("127.0.0.1"), port);
+    QElapsedTimer wait;   // pump events rather than block: Qt's server may run on this same thread
+    wait.start();
+    while (!s.isEncrypted() && s.state() != QAbstractSocket::UnconnectedState && wait.elapsed() < 10000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    if (!s.isEncrypted()) {
+        if (error) *error = s.errorString();
+        return {};
+    }
+    s.write(raw);
+    QByteArray answer;
+    QElapsedTimer t;
+    t.start();
+    while (s.state() == QAbstractSocket::ConnectedState && t.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        if (s.waitForReadyRead(20)) answer += s.readAll();
+    }
+    return answer + s.readAll();
+}
+
 int statusOf(const QByteArray &answer) { return answer.mid(9, 3).toInt(); }
 QByteArray bodyOf(const QByteArray &answer) { return answer.mid(answer.indexOf("\r\n\r\n") + 4); }
 
@@ -51,7 +80,7 @@ class TstHttpServer : public QObject {
     {
         QFETCH_GLOBAL(bool, qt);
         HttpServer::Options o;
-        o.qtTransport = qt;
+        if (qt) o.transport = updraft::http::QtTransport::factory();
         return o;
     }
 
@@ -162,6 +191,65 @@ private slots:
         QVERIFY(server.start(&err));
         const QByteArray answer = exchange(server.port(), "GET / HTTP/1.1\r\n\r\n");
         QCOMPARE(bodyOf(answer).size(), qsizetype(big.size()));
+    }
+
+    // HTTPS: OpenSSL in the std transport, QSslServer in Qt's, from the same PEM files.
+    void servesHttps_data()
+    {
+        QTest::addColumn<bool>("rsa");
+        QTest::newRow("ec") << false;
+        QTest::newRow("rsa") << true;
+    }
+    void servesHttps()
+    {
+        QFETCH_GLOBAL(bool, qt);
+        QFETCH(bool, rsa);
+#ifdef Q_OS_MACOS
+        if (qt && !rsa) QSKIP("Qt's Secure Transport backend cannot serve an EC key (SecPKCS12Import fails); OpenSSL can");
+#endif
+        QTemporaryDir dir;
+        const std::string cert = dir.filePath(QStringLiteral("cert.pem")).toStdString(), key = dir.filePath(QStringLiteral("key.pem")).toStdString();
+        std::string err;
+        using Key = updraft::tls::OpenSsl::KeyType;
+        QVERIFY2(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, rsa ? Key::Rsa : Key::Ec), err.c_str());
+        HttpServer::Options o = options();
+        o.tlsCert = cert;
+        o.tlsKey = key;
+        HttpServer server(o, [](const ResponderPtr &s, const Request &r) { s->send(200, "secure " + r.body); });
+        QVERIFY2(server.start(&err), err.c_str());
+        QCOMPARE(server.scheme(), std::string("https"));
+        QString tlsError;
+        const QByteArray answer = exchangeTls(server.port(), "POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\nhi", &tlsError);
+        QVERIFY2(!answer.isEmpty(), qPrintable(tlsError));
+        QCOMPARE(statusOf(answer), 200);
+        QCOMPARE(bodyOf(answer), QByteArray("secure hi"));
+        QCOMPARE(statusOf(exchangeTls(server.port(), "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n")), 413);
+        // a client that does not speak TLS gets nothing and the server goes on
+        QVERIFY(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\n\r\n")) != 200);
+        QCOMPARE(statusOf(exchangeTls(server.port(), "GET / HTTP/1.1\r\n\r\n")), 200);
+    }
+
+    void refusesUnusableTlsFiles()
+    {
+        QTemporaryDir dir;
+        const std::string cert = dir.filePath(QStringLiteral("cert.pem")).toStdString(), key = dir.filePath(QStringLiteral("key.pem")).toStdString();
+        const std::string other = dir.filePath(QStringLiteral("other.pem")).toStdString(), otherKey = dir.filePath(QStringLiteral("otherkey.pem")).toStdString();
+        std::string err;
+        QVERIFY(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err));
+        QVERIFY(updraft::tls::OpenSsl::writeSelfSigned(other, otherKey, &err));
+        const auto fails = [&](const std::string &c, const std::string &k) {
+            HttpServer::Options o = options();
+            o.tlsCert = c;
+            o.tlsKey = k;
+            HttpServer server(o, [](const ResponderPtr &, const Request &) {});
+            std::string why;
+            return !server.start(&why) && !why.empty();
+        };
+        QVERIFY(fails(cert, dir.filePath(QStringLiteral("missing.pem")).toStdString()));
+        QVERIFY(fails(key, key));   // a key is not a certificate
+        QVERIFY(fails(cert, cert));   // a certificate is not a key
+        QFETCH_GLOBAL(bool, qt);
+        if (!qt) QVERIFY(fails(cert, otherKey));   // OpenSSL also checks that they belong together
     }
 
     void refusesABadBindAddress()

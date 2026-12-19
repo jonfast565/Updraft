@@ -1,4 +1,5 @@
-#include "Transport.h"
+#include "updraft/httpserver_qt/QtTransport.h"
+#include "updraft/httpserver/Transport.h"
 
 #include <QFile>
 #include <QSslCertificate>
@@ -123,9 +124,9 @@ private:
 
 } // namespace
 
-std::unique_ptr<Transport> QtTransport::make(const HttpServer::Options &o, const HttpServer::Handler &h)
+HttpServer::TransportFactory QtTransport::factory()
 {
-    return std::make_unique<QtServer>(o, h);
+    return [](const HttpServer::Options &o, const HttpServer::Handler &h) -> std::unique_ptr<Transport> { return std::make_unique<QtServer>(o, h); };
 }
 
 } // namespace updraft::http
