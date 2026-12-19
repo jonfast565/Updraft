@@ -37,9 +37,9 @@ class TstInstaller : public QObject {
         QByteArray src = readAll(INSTALLER_TEMPLATE);
         src.replace("@UPDRAFT_VERSION@", "9.8.7");
         CompileOptions o;
-        o.target = *Target::parse(platform);
-        o.payloadDir = payload;
-        const auto r = compileSource("updraft.uds", src, o);
+        o.target = *Target::parse(platform.toStdString());
+        o.payloadDir = payload.toStdString();
+        const auto r = compileSource("updraft.uds", src.toStdString(), o);
         if (!r.ok()) {
             QStringList l;
             for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());

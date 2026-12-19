@@ -97,8 +97,8 @@ private slots:
             "  RegisterFileAssoc \"EXT\" '\"$INSTDIR\\tool.exe\" \"%1\"' /desc \"Updraft test document\" /default\n"
             "SectionEnd\n").replace("PRODUCT", product).replace("EXT", ext).toUtf8();
         CompileOptions co;
-        co.target = *Target::parse(QStringLiteral("windows-x64"));
-        const auto c = compileSource("native.uds", src, co);
+        co.target = *Target::parse("windows-x64");
+        const auto c = compileSource("native.uds", src.toStdString(), co);
         QVERIFY2(c.ok(), qPrintable((c.diagnostics.empty() ? QString() : QString::fromStdString(c.diagnostics.front().toString()))));
         RunOptions o;
         o.system = SystemContext::host();

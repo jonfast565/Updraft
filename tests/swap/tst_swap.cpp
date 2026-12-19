@@ -88,9 +88,9 @@ Section "Core" CORE /required
 SectionEnd
 )").arg(version, extra);
         uds::CompileOptions co;
-        co.target = *uds::Target::parse(hostTarget());
-        co.payloadDir = payload;
-        const auto r = uds::compileSource("agent.uds", src.toUtf8(), co);
+        co.target = *uds::Target::parse(hostTarget().toStdString());
+        co.payloadDir = payload.toStdString();
+        const auto r = uds::compileSource("agent.uds", src.toStdString(), co);
         if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         const QString out = root + "/agent-" + version + tag + ".upkg";
         if (!pkg::Package::build(out.toStdString(), {1, "agent", version.toStdString(), QString(hostTarget()).toStdString()},

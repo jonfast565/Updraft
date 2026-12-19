@@ -1,4 +1,7 @@
 #include "updraft/base/Fs.h"
+#include <vector>
+#include <cctype>
+#include <algorithm>
 
 #include <filesystem>
 #include <fstream>
@@ -141,6 +144,53 @@ ScratchDir::~ScratchDir()
     if (m_path.empty()) return;
     std::error_code ec;
     fs::remove_all(Fs::path(m_path), ec);
+}
+
+std::string Fs::cleanPath(std::string_view in)
+{
+    if (in.empty()) return {};
+    std::string p(in);
+#ifdef _WIN32
+    std::replace(p.begin(), p.end(), '\\', '/');
+    const bool unc = p.size() > 1 && p[0] == '/' && p[1] == '/';
+#else
+    const bool unc = false;
+#endif
+    // the root: "/", "//" (UNC on Windows), or "C:/"; then segments
+    std::string root;
+    std::size_t i = 0;
+    if (unc) { root = "//"; i = 2; }
+    else if (p[0] == '/') { root = "/"; i = 1; }
+#ifdef _WIN32
+    else if (p.size() > 1 && p[1] == ':' && std::isalpha(static_cast<unsigned char>(p[0]))) {
+        root = p.substr(0, 2);
+        i = 2;
+        if (p.size() > 2 && p[2] == '/') { root += '/'; i = 3; }
+    }
+#endif
+    std::vector<std::string> parts;
+    while (i <= p.size()) {
+        const std::size_t slash = std::min(p.find('/', i), p.size());
+        const std::string seg = p.substr(i, slash - i);
+        i = slash + 1;
+        if (seg.empty() || seg == ".") continue;
+        if (seg == "..") {
+            if (!parts.empty() && parts.back() != "..") { parts.pop_back(); continue; }   // else kept, as Qt kept it ("/..")
+        }
+        parts.push_back(seg);
+    }
+    std::string out = root;
+    for (std::size_t k = 0; k < parts.size(); ++k) out += (k ? "/" : "") + parts[k];
+    if (out.empty()) return ".";
+    return out;
+}
+
+std::string Fs::absolutePath(std::string_view in)
+{
+    const std::filesystem::path given = path(std::string(in));
+    if (given.is_absolute()) return cleanPath(in);
+    std::error_code ec;
+    return cleanPath(utf8(std::filesystem::current_path(ec)) + "/" + std::string(in));
 }
 
 } // namespace updraft::base

@@ -1,4 +1,5 @@
 #pragma once
+#include "../support/TestUtil.h"
 #include "updraft/package/Package.h"
 #include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
@@ -62,8 +63,8 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
 {
     using namespace updraft;
     uds::CompileOptions co;
-    co.target = *uds::Target::parse(target.isEmpty() ? hostTargetId() : target);
-    co.payloadDir = payloadDir;
+    co.target = *uds::Target::parse(updraft::test::u8(target.isEmpty() ? hostTargetId() : target));
+    co.payloadDir = updraft::test::u8(payloadDir);
     const auto r = uds::compileSource("cp.uds", source, co);
     if (!r.ok()) {
         QStringList l;
@@ -71,7 +72,7 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
         *why = l.join('\n');
         return false;
     }
-    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id().toStdString()};
+    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id()};
     const auto b = pkg::Package::build((outPath).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), {}, (payloadDir).toStdString());
     if (!b) { *why = QString::fromStdString(b.error().message); return false; }
     return true;
@@ -82,7 +83,7 @@ inline QString compileDiagnostics(const QByteArray &source)
 {
     using namespace updraft;
     uds::CompileOptions co;
-    co.target = *uds::Target::parse(hostTargetId());
+    co.target = *uds::Target::parse(updraft::test::u8(hostTargetId()));
     const auto r = uds::compileSource("t.uds", source, co);
     QStringList l;
     for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());

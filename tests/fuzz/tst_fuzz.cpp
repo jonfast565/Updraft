@@ -234,10 +234,10 @@ private slots:
             for (int i = 0; i < 600; ++i) {
                 uds::CompileOptions co;
                 co.target = *uds::Target::parse(i % 3 == 0 ? "windows-x64" : (i % 3 == 1 ? "linux-x64" : "macos-arm64"));
-                co.payloadDir = golden.path();
+                co.payloadDir = golden.path().toStdString();
                 QElapsedTimer t;
                 t.start();
-                const auto r = uds::compileSource(name, mutate(rng, seed), co);
+                const auto r = uds::compileSource(updraft::test::u8(name), mutate(rng, seed), co);
                 QVERIFY2(t.elapsed() < 2000, "compiler took >2s on a small input (algorithmic blow-up?)");
                 if (r.ok()) ++compiled; else { ++rejected; QVERIFY(!r.diagnostics.empty()); }
             }

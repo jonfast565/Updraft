@@ -7,9 +7,23 @@
 #include <QMap>
 #include <QTest>
 #include <functional>
+#include <map>
+#include <string>
 #include <optional>
 
 namespace updraft::test {
+
+// Qt test values for std APIs (UTF-8).
+inline std::string u8(const QString &s) { return s.toStdString(); }
+inline std::string u8(const QByteArray &b) { return b.toStdString(); }
+inline std::string u8(const char *s) { return s; }
+inline std::string u8(const std::string &s) { return s; }
+inline std::map<std::string, std::string> u8(const QMap<QString, QString> &m)
+{
+    std::map<std::string, std::string> out;
+    for (auto it = m.begin(); it != m.end(); ++it) out[it.key().toStdString()] = it.value().toStdString();
+    return out;
+}
 
 // Runs an async API taking a completion callback and spins the event loop until it fires.
 template <typename T>

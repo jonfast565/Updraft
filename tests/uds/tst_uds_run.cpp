@@ -58,9 +58,9 @@ class TstUdsRun : public QObject {
     Program compile(const QString &src, QStringList *msgs = nullptr)
     {
         CompileOptions o;
-        o.target = *Target::parse(hostTarget());
-        o.payloadDir = payload;
-        const auto r = compileSource("t.uds", src.toUtf8(), o);
+        o.target = *Target::parse(hostTarget().toStdString());
+        o.payloadDir = updraft::test::u8(payload);
+        const auto r = compileSource("t.uds", updraft::test::u8(src.toUtf8()), o);
         if (msgs) for (const auto &d : r.diagnostics) *msgs << QString::fromStdString(d.toString());
         if (!r.ok()) {
             QStringList l;
@@ -922,8 +922,8 @@ SectionEnd
         const QString pl = root + "/payload-dots";
         QVERIFY(updraft::test::writeFile(pl + "/v1..2.txt", "dots"));
         CompileOptions c;
-        c.target = *Target::parse(hostTarget());
-        c.payloadDir = pl;
+        c.target = *Target::parse(updraft::test::u8(hostTarget()));
+        c.payloadDir = updraft::test::u8(pl);
         const auto cr = compileSource("t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"v1..2.txt\"\nSectionEnd\n", c);
         QVERIFY(cr.ok());
         RunOptions o = options(root + "/dots");
@@ -941,8 +941,8 @@ SectionEnd
         QVERIFY(updraft::test::writeFile(pl + "/data/a.bin", mib.repeated(6)));
         QVERIFY(updraft::test::writeFile(pl + "/data/b.bin", mib.repeated(2)));
         CompileOptions c;
-        c.target = *Target::parse(hostTarget());
-        c.payloadDir = pl;
+        c.target = *Target::parse(updraft::test::u8(hostTarget()));
+        c.payloadDir = updraft::test::u8(pl);
         const auto cr = compileSource("t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSetOutPath \"$INSTDIR\"\nFile /r \"data\"\nSectionEnd\n", c);
         QVERIFY(cr.ok());
         RunOptions o = options(root + "/big");

@@ -68,9 +68,9 @@ private slots:
     {
         QFETCH(QString, target);
         CompileOptions o;
-        o.target = *Target::parse(target);
-        o.payloadDir = kData + "/golden/payload";
-        const auto r = compileFile(kData + "/golden/basic.uds", o);
+        o.target = *Target::parse(target.toStdString());
+        o.payloadDir = updraft::test::u8(kData + "/golden/payload");
+        const auto r = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
         QString msgs;
         for (const auto &d : r.diagnostics) msgs += QString::fromStdString(d.toString()) + '\n';
         QVERIFY2(r.ok(), qPrintable(msgs));
@@ -86,7 +86,7 @@ private slots:
     {
         CompileOptions o;
         o.target = *Target::parse("linux-x64");
-        const auto r = compileFile(kData + "/golden/errors.uds", o);
+        const auto r = compileFile(updraft::test::u8(kData + "/golden/errors.uds"), o);
         QVERIFY(!r.ok());
         QString text;
         for (const auto &d : r.diagnostics) text += baseName(QString::fromStdString(d.toString())) + '\n';
@@ -97,9 +97,9 @@ private slots:
     {
         CompileOptions o;
         o.target = *Target::parse("macos-arm64");
-        o.payloadDir = kData + "/golden/payload";
-        const auto a = compileFile(kData + "/golden/basic.uds", o);
-        const auto b = compileFile(kData + "/golden/basic.uds", o);
+        o.payloadDir = updraft::test::u8(kData + "/golden/payload");
+        const auto a = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
+        const auto b = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
         QCOMPARE(a.program->toJson(), b.program->toJson());
     }
 

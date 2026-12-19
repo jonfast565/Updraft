@@ -689,15 +689,15 @@ private slots:
             QVERIFY(db.open((f.state + "/updraft.db").toStdString()));
             jobId = db.createJob("acme-app", "install", "", "1.0.0");
             uds::CompileOptions co;
-            co.target = *uds::Target::parse(Fixture::host());
-            co.payloadDir = f.root + "/payload-1.0.0";
+            co.target = *uds::Target::parse(updraft::test::u8(Fixture::host()));
+            co.payloadDir = updraft::test::u8(f.root + "/payload-1.0.0");
             const auto compiled = uds::compileSource("t", QByteArray("Product \"acme-app\"\nName \"A\"\nVersion \"1.0.0\"\nInstallDir \"$HOME/acme\"\nSection \"s\" S /required\n  SetOutPath \"$INSTDIR\"\n  File /r \"bin\"\nSectionEnd\n"), co);
             QVERIFY(compiled.ok());
             uds::StateJournalSink sink(&db, jobId);
             uds::RunOptions o;
             o.system = uds::SystemContext::sandbox((f.root + "/sys").toStdString());
             o.system.home = (f.root + "/home").toStdString();
-            o.payloadDir = co.payloadDir;
+            o.payloadDir = QString::fromStdString(co.payloadDir);
             o.journalSink = &sink;
             o.backupDir = QString::fromStdString(uds::Journal::backupDirFor(f.state.toStdString(), jobId));
             o.fault.crashAtOp = 1;

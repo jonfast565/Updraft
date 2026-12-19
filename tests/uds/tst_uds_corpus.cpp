@@ -1,6 +1,7 @@
 // Replays every compile a full test run made (recorded with -DUPDRAFT_UDS_CORPUS_RECORD=ON, see
 // libs/uds_lang/src/CorpusRecorder.h) and requires the same program and diagnostics, with folder paths normalised.
 // To refresh: record into DIR with UPDRAFT_UDS_CORPUS=DIR ctest -E 'native|tst_uds_corpus', then run this suite with UPDRAFT_UDS_CORPUS_PACK=DIR.
+#include "../support/TestUtil.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -237,21 +238,21 @@ private slots:
             for (const QString &d : {pay, QFileInfo(pay).canonicalFilePath()}) newToToken.add(d, "@PAY@");
 
             uds::CompileOptions o;
-            o.target = *uds::Target::parse(q(r, "target"));
-            o.includeRoot = r["includeRoot"].asString().empty() ? QString() : inc;
-            o.payloadDir = r["payloadDir"].asString().empty() ? QString() : pay;
-            for (const auto &[k, v] : r["defines"].object()) o.defines.insert(QString::fromStdString(k), toNew.apply(QString::fromStdString(v.asString())));
+            o.target = *uds::Target::parse(updraft::test::u8(q(r, "target")));
+            o.includeRoot = updraft::test::u8(r["includeRoot"].asString().empty() ? QString() : inc);
+            o.payloadDir = updraft::test::u8(r["payloadDir"].asString().empty() ? QString() : pay);
+            for (const auto &[k, v] : r["defines"].object()) o.defines[k] = toNew.apply(QString::fromStdString(v.asString())).toStdString();
             if (custom) {
                 const Json reads = r["reads"];
-                o.readFile = [reads, &c, newToToken](const QString &path) -> std::optional<QByteArray> {
-                    const Json &v = reads[newToToken.apply(path).toStdString()];
+                o.readFile = [reads, &c, newToToken](const std::string &path) -> std::optional<std::string> {
+                    const Json &v = reads[newToToken.apply(QString::fromStdString(path)).toStdString()];
                     if (!v.isString()) return std::nullopt;
-                    return QByteArray::fromStdString(c.blobs.at(v.asString()));
+                    return c.blobs.at(v.asString());
                 };
             }
             const QString name = toNew.apply(q(r, "name"));
             const std::string &src = c.blobs.at(r["source"].asString());
-            const uds::CompileResult got = uds::compileSource(name, QByteArray::fromStdString(src), o);
+            const uds::CompileResult got = uds::compileSource(updraft::test::u8(name), QByteArray::fromStdString(src), o);
 
             QStringList want, have;
             for (const Json &d : r["diagnostics"].array()) want << QString::fromStdString(d.asString());

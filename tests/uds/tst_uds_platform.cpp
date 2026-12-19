@@ -119,8 +119,8 @@ class TstUdsPlatform : public QObject {
     Program compile(const char *src, const QString &platform)
     {
         CompileOptions o;
-        o.target = *Target::parse(platform);
-        const auto r = compileSource("t.uds", QByteArray(src), o);
+        o.target = *Target::parse(platform.toStdString());
+        const auto r = compileSource("t.uds", src, o);
         if (!r.ok()) {
             QStringList l;
             for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
@@ -724,7 +724,7 @@ private slots:
             const QByteArray src = QByteArray("Product \"a\"\nName \"a\"\nVersion 1.0.0\nVar EVIL\nSection \"S\"\n") + body + "\nSectionEnd\n";
             CompileOptions co;
             co.target = *Target::parse(target);
-            const auto cr = compileSource("t.uds", src, co);
+            const auto cr = compileSource("t.uds", src.toStdString(), co);
             if (!cr.ok()) { qWarning() << os << (cr.diagnostics.empty() ? QString() : QString::fromStdString(cr.diagnostics.front().toString())); return RunResult{}; }
             RunOptions o = options(sb);
             o.presetVars.insert("EVIL", QString(evil).replace("$", "$$"));   // as SetupSession passes a user's answer

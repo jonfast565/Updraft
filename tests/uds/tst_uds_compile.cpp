@@ -1,3 +1,4 @@
+#include "../support/TestUtil.h"
 #include "updraft/uds/Compiler.h"
 
 #include <QDir>
@@ -13,15 +14,15 @@ CompileResult compile(const QString &src, const QString &target = "linux-x64", c
                       const QMap<QString, QString> &defines = {}, const QMap<QString, QByteArray> &files = {})
 {
     CompileOptions o;
-    o.target = *Target::parse(target);
-    o.payloadDir = payload;
-    o.defines = defines;
+    o.target = *Target::parse(target.toStdString());
+    o.payloadDir = updraft::test::u8(payload);
+    o.defines = updraft::test::u8(defines);
     if (!files.isEmpty()) {
         o.includeRoot = "/root";
-        o.readFile = [files](const QString &p) -> std::optional<QByteArray> {
-            const auto it = files.constFind(p);
+        o.readFile = [files](const std::string &p) -> std::optional<std::string> {
+            const auto it = files.constFind(QString::fromStdString(p));
             if (it == files.cend()) return std::nullopt;
-            return *it;
+            return it->toStdString();
         };
     }
     return compileSource("/root/main.uds", src.toUtf8(), o);

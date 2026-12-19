@@ -67,8 +67,8 @@ Program compileFor(const QString &bundleId, const QString &product)
                                           "  RegisterFileAssoc \".%2\" \"$INSTDIR/Test.app\" /bundleid %3 /default\nSectionEnd\n")
                                .arg(product, kExt, bundleId).toUtf8();
     CompileOptions o;
-    o.target = *Target::parse(QStringLiteral("macos-arm64"));
-    const auto r = compileSource("native.uds", src, o);
+    o.target = *Target::parse("macos-arm64");
+    const auto r = compileSource("native.uds", src.toStdString(), o);
     if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
     return *r.program;
 }

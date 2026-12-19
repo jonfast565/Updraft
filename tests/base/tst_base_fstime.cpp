@@ -1,6 +1,9 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 
+#include <QDir>
+#include <QFileInfo>
+#include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -11,6 +14,32 @@ using namespace updraft::base;
 class TstBaseFsTime : public QObject {
     Q_OBJECT
 private slots:
+    void cleanAndAbsolutePathsMatchQt()
+    {
+        QRandomGenerator r(17);
+        int compared = 0;
+        static const char *bits[] = {"/", "/", "a", "bc", ".", "..", "...", "./", "../", "//", "é", "x y", "\\", "~", ".a", "a.", ":"};
+        for (int i = 0; i < 40000; ++i) {
+            std::string s;
+            for (int n = r.bounded(7); n >= 0; --n) s += bits[r.bounded(int(std::size(bits)))];
+            if (r.bounded(8) == 0) s.clear();
+            // Where Qt's result is itself clean they agree; Qt sometimes was not ("/.///x" gave "//x", "..//a" stayed, "../" kept its '/')
+            const QString qt = QDir::cleanPath(QString::fromStdString(s));
+            const std::string mine = Fs::cleanPath(s);
+            const auto clean = [](const QString &p) { return !p.contains("//") && !p.contains("/./") && !p.endsWith("/.") && !p.startsWith("./") && !(p.size() > 1 && p.endsWith("/")); };
+            // Qt also mishandled ".." after an empty segment ("..//../x" gave "../x"): inputs with "//" are only checked
+            // for being clean
+            if (clean(qt) && s.find("//") == std::string::npos && ++compared) QVERIFY2(QString::fromStdString(mine) == qt, qPrintable(QString::fromStdString(s) + " -> " + qt + " vs " + QString::fromStdString(mine)));
+            QVERIFY2(clean(QString::fromStdString(mine)) || mine == ".", mine.c_str());
+            QCOMPARE(Fs::cleanPath(mine), mine);
+            // Qt left some of its absolute paths uncleaned ("/x/../" gave "//", "a/" kept the '/'); these are always clean.
+            // A leading ':' was a Qt resource path.
+            const QString qtAbs = QDir::cleanPath(QFileInfo(QString::fromStdString(s)).absoluteFilePath());
+            if (!s.empty() && s[0] != ':' && clean(qtAbs) && s.find("//") == std::string::npos) QCOMPARE(QString::fromStdString(Fs::absolutePath(s)), qtAbs);
+        }
+        QVERIFY2(compared > 15000, qPrintable(QString::number(compared)));
+    }
+
     void isoRoundTrip()
     {
         const auto t = Time::parseIso("2026-12-18T09:30:05.123Z");

@@ -75,8 +75,8 @@ SectionEnd
 )").arg(version);
         uds::CompileOptions co;
         const QString plat = platform.isEmpty() ? host() : platform;
-        co.target = *uds::Target::parse(plat);
-        co.payloadDir = payload;
+        co.target = *uds::Target::parse(updraft::test::u8(plat));
+        co.payloadDir = updraft::test::u8(payload);
         const auto r = uds::compileSource("acme.uds", src.toUtf8(), co);
         if (!r.ok()) { if (why) *why = (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
         const QString out = root + "/acme-" + version + (platform.isEmpty() ? QString() : "-" + platform) + ".upkg";

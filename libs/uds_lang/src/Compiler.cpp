@@ -16,6 +16,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include "updraft/base/Fs.h"
 #include "updraft/base/Regex.h"
 
 #include <QRegularExpression>
@@ -82,6 +83,17 @@ struct Cond {
 
 QJsonObject constJson(bool v) { return QJsonObject{{"k", "const"}, {"v", v}}; }
 
+// The options as the compiler body reads them, in Qt types until the body is ported.
+struct QtOptions {
+    struct {
+        QString os, arch;
+        QString id() const { return os + u'-' + arch; }
+    } target;
+    QString payloadDir;
+    explicit QtOptions(const CompileOptions &o)
+        : target{QString::fromStdString(o.target.os), QString::fromStdString(o.target.arch)}, payloadDir(QString::fromStdString(o.payloadDir)) {}
+};
+
 class Compiler {
 public:
     Compiler(const CompileOptions &o, PreprocessResult pp) : opts(o), pp(std::move(pp))
@@ -108,7 +120,7 @@ public:
     }
 
 private:
-    const CompileOptions &opts;
+    const QtOptions opts;
     PreprocessResult pp;
     QList<Line> lines;
     Program prog;
@@ -1292,17 +1304,22 @@ private:
 
 } // namespace
 
-std::optional<Target> Target::parse(const QString &id)
+std::optional<Target> Target::parse(std::string_view id)
 {
-    const QStringList p = id.split(u'-');
-    if (p.size() != 2) return std::nullopt;
-    static const QStringList oses = {"windows", "macos", "linux"}, arches = {"x64", "arm64", "x86"};
-    if (!oses.contains(p[0]) || !arches.contains(p[1])) return std::nullopt;
-    return Target{p[0], p[1]};
+    const std::size_t dash = id.find('-');
+    if (dash == std::string_view::npos || id.find('-', dash + 1) != std::string_view::npos) return std::nullopt;
+    const std::string_view os = id.substr(0, dash), arch = id.substr(dash + 1);
+    if (os != "windows" && os != "macos" && os != "linux") return std::nullopt;
+    if (arch != "x64" && arch != "arm64" && arch != "x86") return std::nullopt;
+    return Target{std::string(os), std::string(arch)};
 }
 
-bool isBuiltinVariable(const QString &u) { return builtins().contains(u) || isRegister(u); }
-bool isReadOnlyVariable(const QString &u) { return readOnly().contains(u); }
+bool isBuiltinVariable(const std::string &u)
+{
+    const QString q = QString::fromStdString(u);
+    return builtins().contains(q) || isRegister(q);
+}
+bool isReadOnlyVariable(const std::string &u) { return readOnly().contains(QString::fromStdString(u)); }
 
 // The compile as the corpus recorder keeps it (a custom reader is wrapped so what it returns is kept too).
 class CorpusTap {
@@ -1312,24 +1329,24 @@ public:
         if (!CorpusRecorder::active() || !o.readFile) return;
         auto reads = m_reads;
         auto inner = o.readFile;
-        m_options.readFile = [reads, inner](const QString &path) {
+        m_options.readFile = [reads, inner](const std::string &path) {
             const auto d = inner(path);
-            (*reads)[path.toStdString()] = d ? std::optional<std::string>(d->toStdString()) : std::nullopt;
+            (*reads)[path] = d;
             return d;
         };
     }
     const CompileOptions &options() const { return m_options; }
 
-    void record(const QString &name, const QByteArray &source, const CompileOptions &given, const CompileResult &r) const
+    void record(const std::string &name, std::string_view source, const CompileOptions &given, const CompileResult &r) const
     {
         if (!CorpusRecorder::active()) return;
         CorpusRecorder::Compile c;
-        c.name = name.toStdString();
-        c.source = source.toStdString();
-        c.target = given.target.id().toStdString();
-        c.includeRoot = given.includeRoot.toStdString();
-        c.payloadDir = given.payloadDir.toStdString();
-        for (auto it = given.defines.begin(); it != given.defines.end(); ++it) c.defines[it.key().toStdString()] = it.value().toStdString();
+        c.name = name;
+        c.source = std::string(source);
+        c.target = given.target.id();
+        c.includeRoot = given.includeRoot;
+        c.payloadDir = given.payloadDir;
+        c.defines = given.defines;
         c.customReader = bool(given.readFile);
         c.reads = *m_reads;
         for (const Diagnostic &d : r.diagnostics) c.diagnostics.push_back(d.toString());
@@ -1342,62 +1359,59 @@ private:
     std::shared_ptr<std::map<std::string, std::optional<std::string>>> m_reads = std::make_shared<std::map<std::string, std::optional<std::string>>>();
 };
 
-CompileResult compileSource(const QString &name, const QByteArray &source, const CompileOptions &given)
+CompileResult compileSource(const std::string &name, std::string_view source, const CompileOptions &given)
 {
     const CorpusTap tap(given);
     const CompileOptions &o = tap.options();
     PreprocessOptions po;
-    for (auto it = o.defines.begin(); it != o.defines.end(); ++it) po.defines[it.key().toStdString()] = it.value().toStdString();
-    po.defines["OS"] = o.target.os.toStdString();
-    po.defines["ARCH"] = o.target.arch.toStdString();
-    po.includeRoot = o.includeRoot.toStdString();
-    if (o.readFile)
-        po.readFile = [read = o.readFile](const std::string &path) -> std::optional<std::string> {
-            const auto d = read(QString::fromStdString(path));
-            return d ? std::optional<std::string>(d->toStdString()) : std::nullopt;
-        };
-    Compiler c(o, Preprocessor::run(name.toStdString(), std::string_view(source.constData(), std::size_t(source.size())), po));
+    po.defines = o.defines;
+    po.defines["OS"] = o.target.os;
+    po.defines["ARCH"] = o.target.arch;
+    po.includeRoot = o.includeRoot;
+    po.readFile = o.readFile;
+    Compiler c(o, Preprocessor::run(name, source, po));
     CompileResult r = c.run();
     tap.record(name, source, given, r);
     return r;
 }
 
-CompileResult compileFile(const QString &path, const CompileOptions &o)
+CompileResult compileFile(const std::string &path, const CompileOptions &o)
 {
-    QFile f(path);
-    if (f.size() > 4 * 1024 * 1024 || !f.open(QIODevice::ReadOnly)) {
+    const auto text = base::Fs::readFile(path, 4 * 1024 * 1024);
+    if (!text) {
         CompileResult r;
         Diagnostic d;
-        d.file = path.toStdString();
+        d.file = path;
         d.line = 1;
         d.message = "cannot read script (missing or larger than 4 MiB)";
         r.diagnostics.push_back(d);
         return r;
     }
+    const std::string absolute = base::Fs::absolutePath(path);
     CompileOptions opts = o;
-    if (opts.includeRoot.isEmpty()) opts.includeRoot = QFileInfo(path).absolutePath();
-    return compileSource(QFileInfo(path).absoluteFilePath(), f.readAll(), opts);
+    if (opts.includeRoot.empty()) opts.includeRoot = absolute.substr(0, absolute.rfind('/') == 0 ? 1 : absolute.rfind('/'));
+    return compileSource(absolute, *text, opts);
 }
 
-std::vector<Diagnostic> lintSource(const QString &name, const QByteArray &source, CompileOptions o)
+std::vector<Diagnostic> lintSource(const std::string &name, std::string_view source, CompileOptions o)
 {
     std::vector<Diagnostic> all;
     std::set<std::string> seen;
     for (const char *os : {"windows", "macos", "linux"}) {
-        o.target = Target{QLatin1String(os), QStringLiteral("x64")};
+        o.target = Target{os, "x64"};
         for (const Diagnostic &d : compileSource(name, source, o).diagnostics)
             if (seen.insert(d.toString()).second) all.push_back(d);
     }
     return all;
 }
 
-std::vector<Diagnostic> lintFile(const QString &path, const CompileOptions &o)
+std::vector<Diagnostic> lintFile(const std::string &path, const CompileOptions &o)
 {
     std::vector<Diagnostic> all;
     std::set<std::string> seen;
     for (const char *os : {"windows", "macos", "linux"}) {
         CompileOptions c = o;
-        c.target = Target{QLatin1String(os), QStringLiteral("x64")};
+        c.target = Target{os, "x64"};
         for (const Diagnostic &d : compileFile(path, c).diagnostics)
             if (seen.insert(d.toString()).second) all.push_back(d);
     }

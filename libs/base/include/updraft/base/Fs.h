@@ -29,6 +29,12 @@ public:
     // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on Windows).
     static std::filesystem::path path(const std::string &utf8);
     static std::string utf8(const std::filesystem::path &p);
+    // QDir::cleanPath's rules: '/' separators (Windows: '\\' too), no empty or "." segments, ".." folded where it can be
+    // (one that cannot be, as in "/.." or "../a", stays), no trailing '/' except the root; "" stays "". Unlike Qt, the
+    // result is always clean ("/.///x" is "/x"; Qt gave "//x").
+    static std::string cleanPath(std::string_view path);
+    // A relative path taken from the current folder, then cleaned (QFileInfo::absoluteFilePath, always cleaned).
+    static std::string absolutePath(std::string_view path);
 };
 
 // A new, empty, owner-only folder under the system temp folder, removed with everything in it when this goes away.

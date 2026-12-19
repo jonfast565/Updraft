@@ -98,24 +98,24 @@ struct Cli {
     }
 };
 
-QMap<QString, QString> definesOf(const QStringList &list, bool *ok)
+std::map<std::string, std::string> definesOf(const QStringList &list, bool *ok)
 {
-    QMap<QString, QString> m;
+    std::map<std::string, std::string> m;
     *ok = true;
     for (const QString &d : list) {
         const int eq = d.indexOf(u'=');
         if (d.isEmpty() || eq == 0) { err() << "error: bad -D '" << d << "' (use NAME=VALUE)\n"; *ok = false; continue; }
-        m.insert(eq < 0 ? d : d.left(eq), eq < 0 ? QStringLiteral("1") : d.mid(eq + 1));
+        m[(eq < 0 ? d : d.left(eq)).toStdString()] = eq < 0 ? std::string("1") : d.mid(eq + 1).toStdString();
     }
     return m;
 }
 
 bool buildOptions(Cli &c, uds::CompileOptions *o, const QString &defaultPlatform = currentPlatformId())
 {
-    const auto t = uds::Target::parse(c.p.isSet("platform") ? c.p.value("platform") : defaultPlatform);
+    const auto t = uds::Target::parse((c.p.isSet("platform") ? c.p.value("platform") : defaultPlatform).toStdString());
     if (!t) { err() << "error: unknown platform '" << c.p.value("platform") << "' (expected os-arch, e.g. linux-x64)\n"; return false; }
     o->target = *t;
-    o->payloadDir = c.p.value("payload");
+    o->payloadDir = c.p.value("payload").toStdString();
     bool ok = true;
     o->defines = definesOf(c.p.values("define"), &ok);
     return ok;
@@ -140,7 +140,7 @@ int cmdCompile(const QStringList &args)
     if (!c.parse(args, o, 1, 1)) return kUsage;
     uds::CompileOptions co;
     if (!buildOptions(c, &co)) return kUsage;
-    const auto r = uds::compileFile(c.p.positionalArguments()[0], co);
+    const auto r = uds::compileFile(c.p.positionalArguments()[0].toStdString(), co);
     printDiagnostics(r.diagnostics);
     if (!r.ok()) return kFail;
     const QByteArray json = QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Indented);
@@ -161,9 +161,9 @@ int cmdLint(const QStringList &args)
     uds::CompileOptions co;
     bool ok = true;
     co.defines = definesOf(c.p.values("define"), &ok);
-    co.payloadDir = c.p.value("payload");
+    co.payloadDir = c.p.value("payload").toStdString();
     if (!ok) return kUsage;
-    const auto d = uds::lintFile(c.p.positionalArguments()[0], co);
+    const auto d = uds::lintFile(c.p.positionalArguments()[0].toStdString(), co);
     if (c.p.isSet(json)) {
         // [{file, line, col, severity, message, includedFrom}]; exit code as without --json
         QJsonArray a;
@@ -242,7 +242,7 @@ int cmdPackage(const QStringList &args)
     if (!c.p.isSet("output") || !c.p.isSet("payload")) { err() << "error: package needs -o and --payload\n"; return kUsage; }
     uds::CompileOptions co;
     if (!buildOptions(c, &co)) return kUsage;
-    const auto r = uds::compileFile(c.p.positionalArguments()[0], co);
+    const auto r = uds::compileFile(c.p.positionalArguments()[0].toStdString(), co);
     printDiagnostics(r.diagnostics);
     if (!r.ok()) return kFail;
     if (r.program->product.isEmpty() || r.program->version.isEmpty()) {
@@ -251,15 +251,15 @@ int cmdPackage(const QStringList &args)
     }
     QByteArray uninstall;
     if (c.p.isSet("uninstall")) {
-        const auto u = uds::compileFile(c.p.value("uninstall"), co);
+        const auto u = uds::compileFile(c.p.value("uninstall").toStdString(), co);
         printDiagnostics(u.diagnostics);
         if (!u.ok()) return kFail;
         uninstall = QJsonDocument(u.program->toJson()).toJson(QJsonDocument::Compact);
     }
-    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id().toStdString()};
+    pkg::PackageInfo info{1, r.program->product.toStdString(), r.program->version.toStdString(), co.target.id()};
     pkg::BuildOptions bo;
     if (c.p.isSet("level")) bo.compressionLevel = c.p.value("level").toInt();
-    const auto b = pkg::Package::build((c.p.value("output")).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), QtBytes::view(uninstall), (co.payloadDir).toStdString(), bo);
+    const auto b = pkg::Package::build((c.p.value("output")).toStdString(), info, QtBytes::view(QJsonDocument(r.program->toJson()).toJson(QJsonDocument::Compact)), QtBytes::view(uninstall), co.payloadDir, bo);
     if (!b) { err() << "error: " << b.error().message << "\n"; return kFail; }
     out() << "wrote " << c.p.value("output") << " (" << info.product << " " << info.version << ", " << info.platform << ", "
           << QFileInfo(c.p.value("output")).size() << " bytes)\n";
@@ -314,11 +314,11 @@ bool load(Cli &c, const QString &input, bool forUninstall, Loaded *out_)
     }
     uds::CompileOptions co;
     if (!buildOptions(c, &co)) return false;
-    const auto r = uds::compileFile(input, co);
+    const auto r = uds::compileFile(input.toStdString(), co);
     printDiagnostics(r.diagnostics);
     if (!r.ok()) return false;
     out_->program = r.program;
-    out_->payloadDir = co.payloadDir;
+    out_->payloadDir = QString::fromStdString(co.payloadDir);
     return true;
 }
 
