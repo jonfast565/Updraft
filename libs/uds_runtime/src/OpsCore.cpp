@@ -73,7 +73,7 @@ OpOutcome opDetailPrint(OpEnv &env, const OpArgs &a)
 OpOutcome opMessageBox(OpEnv &env, const OpArgs &a)
 {
     const std::string sd = a.flagValue("sd");
-    const std::string answer = env.host.messageBox(QString::fromStdString(a.a[0]), QString::fromStdString(a.a[1]), QString::fromStdString(sd)).toStdString();
+    const std::string answer = env.host.messageBox(a.a[0], a.a[1], sd);
     const std::string id = answer.empty() ? sd : answer;
     for (std::size_t i = 2; i < a.a.size(); i += 2)
         if (Text::equalsIgnoreCase(a.a[i], id) && !a.arg(i + 1).empty()) return OpOutcome::jumpTo(int(i + 1));

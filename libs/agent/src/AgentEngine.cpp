@@ -176,9 +176,9 @@ struct WorkerHost : uds::Host {
     std::function<void(const QString &)> onDetail;
     std::function<void(qint64, qint64, const QString &)> onStep;
     std::atomic<bool> *cancelFlag = nullptr;
-    void detail(const QString &l) override { onDetail(l); }
-    void progress(int i, int n, const QString &d) override { onProgress(i, n, d); }
-    void stepProgress(qint64 done, qint64 total, const QString &item) override { if (onStep) onStep(done, total, item); }
+    void detail(const std::string &l) override { onDetail(QString::fromStdString(l)); }
+    void progress(int i, int n, const std::string &d) override { onProgress(i, n, QString::fromStdString(d)); }
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { if (onStep) onStep(done, total, QString::fromStdString(item)); }
     bool cancelled() override { return cancelFlag && cancelFlag->load(); }
 };
 } // namespace
@@ -1253,14 +1253,14 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     host.cancelFlag = w.cancel;
     host.onProgress = [this, id = w.id](int i, int n, const QString &d) {
         postToJob(id, [this, i, n, d](Job &j) {
-            j.ops.op(i, n, d);
+            j.ops.op(i, n, d.toStdString());
             progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d, {{"opIndex", i}, {"opCount", n}});
         });
     };
     host.onStep = [this, id = w.id](qint64 done, qint64 total, const QString &item) {
         postToJob(id, [this, done, total, item](Job &j) {
-            j.ops.step(done, total, item);
-            progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
+            j.ops.step(done, total, item.toStdString());
+            progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), QString::fromStdString(j.ops.detail()),
                      {{"opIndex", j.ops.index()}, {"opCount", j.ops.count()}, {"item", item}, {"bytes", double(done)}, {"total", double(total)}});
         });
     };

@@ -6,62 +6,62 @@
 #include "updraft/uds/SystemContext.h"
 
 #include <QList>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
 #include <QMap>
 #include <QString>
 #include <QStringList>
 
 namespace updraft::uds {
 
-// UI/progress callbacks. The default implementation is headless: no output, message boxes answer
-// with their mandatory /SD default, never cancelled. The setup wizard (M3) and the agent (M4)
-// subclass it.
 // One executed instruction, for debugging (`updraftctl run --trace`). Only produced when Host::wantsTrace().
 struct TraceEvent {
-    QString file;            // script file name
+    std::string file;            // script file name
     int line = 0;
-    QString kind;            // "op" | "if" (a condition: ok is its value) | "call" | "abort"
-    QString op;
-    QStringList args;        // expanded (output variables and labels raw)
+    std::string kind;            // "op" | "if" (a condition: ok is its value) | "call" | "abort"
+    std::string op;
+    std::vector<std::string> args;   // expanded (output variables and labels raw)
     bool ok = true;
-    QString error;
+    std::string error;
     bool dryRun = false;
     int journalRowsBefore = 0, journalRowsAfter = 0;
-    QList<QPair<QString, QString>> changed;   // variables the instruction changed, new values
-    QMap<QString, QString> vars;              // all variables, only on a failing op (for --break-on-fail)
+    std::vector<std::pair<std::string, std::string>> changed;   // variables the instruction changed, new values
+    std::map<std::string, std::string> vars;                    // all variables, only on a failing op (for --break-on-fail)
 };
 
+// UI/progress callbacks. The default implementation is headless: no output, message boxes answer with their
+// mandatory /SD default, never cancelled. The setup wizard and the agent subclass it.
 class UPDRAFT_UDS_RUNTIME_EXPORT Host {
 public:
     virtual ~Host() = default;
     virtual bool wantsTrace() const { return false; }                                  // costs nothing unless true
-    virtual void trace(const TraceEvent &e) { Q_UNUSED(e); }
-    virtual void detail(const QString &line) { Q_UNUSED(line); }                       // DetailPrint and op notes
-    virtual void progress(int opIndex, int opCount, const QString &detail) { Q_UNUSED(opIndex); Q_UNUSED(opCount); Q_UNUSED(detail); }
+    virtual void trace(const TraceEvent &) {}
+    virtual void detail(const std::string &) {}                                         // DetailPrint and op notes
+    virtual void progress(int /*opIndex*/, int /*opCount*/, const std::string & /*detail*/) {}
     // Progress inside the current op (the last progress() call), for ops that copy many or large files: `done` of
     // `total` bytes, now at `item`. At most every 100 ms, plus once at the end of the op.
-    virtual void stepProgress(qint64 done, qint64 total, const QString &item) { Q_UNUSED(done); Q_UNUSED(total); Q_UNUSED(item); }
-    virtual QString messageBox(const QString &type, const QString &text, const QString &sdDefault)
-    {
-        Q_UNUSED(type); Q_UNUSED(text);
-        return sdDefault;
-    }
+    virtual void stepProgress(std::int64_t /*done*/, std::int64_t /*total*/, const std::string & /*item*/) {}
+    virtual std::string messageBox(const std::string & /*type*/, const std::string & /*text*/, const std::string &sdDefault) { return sdDefault; }
     virtual bool cancelled() { return false; }                                          // polled between ops
 };
 
 // Turns a host's progress() and stepProgress() calls into one fraction of the whole run, for any progress bar.
 class OpProgress {
 public:
-    void op(int index, int count, const QString &detail) { m_i = index; m_n = count > 0 ? count : 1; m_sub = 0; m_detail = detail; m_item.clear(); }
-    void step(qint64 done, qint64 total, const QString &item) { m_sub = total > 0 ? double(done) / double(total) : 0; m_item = item; }
+    void op(int index, int count, const std::string &detail) { m_i = index; m_n = count > 0 ? count : 1; m_sub = 0; m_detail = detail; m_item.clear(); }
+    void step(std::int64_t done, std::int64_t total, const std::string &item) { m_sub = total > 0 ? double(done) / double(total) : 0; m_item = item; }
     double fraction() const { const double f = (m_i + m_sub) / m_n; return f < 0 ? 0 : (f > 1 ? 1 : f); }
     int index() const { return m_i; }
     int count() const { return m_n; }
-    QString detail() const { return m_detail; }
-    QString item() const { return m_item; }      // the file being copied inside the current step, if any
+    const std::string &detail() const { return m_detail; }
+    const std::string &item() const { return m_item; }      // the file being copied inside the current step, if any
 private:
     int m_i = 0, m_n = 1;
     double m_sub = 0;
-    QString m_detail, m_item;
+    std::string m_detail, m_item;
 };
 
 // Test/diagnostic hooks: prove that every op can be rolled back or recovered.

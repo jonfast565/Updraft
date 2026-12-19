@@ -28,20 +28,23 @@ public:
     bool wantsTrace() const override { return true; }
     void trace(const uds::TraceEvent &e) override
     {
+        const auto q = [](const std::string &s) { return QString::fromStdString(s); };
         QStringList changed;
-        for (const auto &[k, v] : e.changed) changed << k + u'=' + v;
+        for (const auto &[k, v] : e.changed) changed << q(k) + u'=' + q(v);
         QStringList vars;
-        for (auto it = e.vars.cbegin(); it != e.vars.cend(); ++it) vars << it.key() + u'=' + it.value();
+        for (const auto &[k, v] : e.vars) vars << q(k) + u'=' + q(v);
+        QStringList args;
+        for (const std::string &a : e.args) args << q(a);
         lines << QStringLiteral("T %1:%2 %3 %4 [%5] ok=%6 dry=%7 rows=%8..%9 err=%10 changed=[%11] vars=[%12]")
-                     .arg(e.file, QString::number(e.line), e.kind, e.op, e.args.join(u'|'), QString::number(e.ok), QString::number(e.dryRun),
+                     .arg(q(e.file), QString::number(e.line), q(e.kind), q(e.op), args.join(u'|'), QString::number(e.ok), QString::number(e.dryRun),
                           QString::number(e.journalRowsBefore), QString::number(e.journalRowsAfter))
-                     .arg(e.error, changed.join(u'|'), vars.join(u'|'));
+                     .arg(q(e.error), changed.join(u'|'), vars.join(u'|'));
     }
-    void detail(const QString &line) override { lines << "D " + line; }
-    void progress(int i, int n, const QString &d) override { lines << QStringLiteral("P %1/%2 %3").arg(i).arg(n).arg(d); }
-    QString messageBox(const QString &type, const QString &text, const QString &sd) override
+    void detail(const std::string &line) override { lines << "D " + QString::fromStdString(line); }
+    void progress(int i, int n, const std::string &d) override { lines << QStringLiteral("P %1/%2 %3").arg(i).arg(n).arg(QString::fromStdString(d)); }
+    std::string messageBox(const std::string &type, const std::string &text, const std::string &sd) override
     {
-        lines << "M " + type + u' ' + text + u' ' + sd;
+        lines << QString::fromStdString("M " + type + ' ' + text + ' ' + sd);
         return sd;
     }
 };

@@ -45,8 +45,8 @@ public:
     std::vector<std::string> warnings;
 
     // The host, spoken to in std strings.
-    void detail(const std::string &line) { host.detail(QString::fromStdString(line)); }
-    void progress(int index, int count, const std::string &what) { host.progress(index, count, QString::fromStdString(what)); }
+    void detail(const std::string &line) { host.detail(line); }
+    void progress(int index, int count, const std::string &what) { host.progress(index, count, what); }
 
     void init(const std::string &mode)
     {
@@ -179,13 +179,13 @@ public:
     }
 
     // ---------- tracing ----------
-    TraceEvent traceBase(const Instr &in, const QString &kind) const
+    TraceEvent traceBase(const Instr &in, const std::string &kind) const
     {
         TraceEvent e;
-        e.file = QString::fromStdString(sourceName(in.file));
+        e.file = sourceName(in.file);
         e.line = in.line;
         e.kind = kind;
-        e.op = QString::fromStdString(in.op);
+        e.op = in.op;
         return e;
     }
     static QStringList qtList(const std::vector<std::string> &l)
@@ -196,18 +196,18 @@ public:
     }
     void traceOp(const Instr &in, const std::vector<std::string> &args, const OpOutcome &o, const Vars &before, int rowsBefore)
     {
-        TraceEvent e = traceBase(in, QStringLiteral("op"));
-        e.args = qtList(args);
+        TraceEvent e = traceBase(in, "op");
+        e.args = args;
         e.ok = o.ok;
-        e.error = QString::fromStdString(o.error);
+        e.error = o.error;
         e.journalRowsBefore = rowsBefore;
         e.journalRowsAfter = env.rows;
         for (const auto &[k, v] : vars) {
             const auto b = before.find(k);
-            if ((b == before.end() ? std::string() : b->second) != v) e.changed.append({QString::fromStdString(k), QString::fromStdString(v)});
+            if ((b == before.end() ? std::string() : b->second) != v) e.changed.emplace_back(k, v);
         }
         if (!o.ok && !in.nofail)
-            for (const auto &[k, v] : vars) e.vars.insert(QString::fromStdString(k), QString::fromStdString(v));
+            e.vars.insert(vars.begin(), vars.end());
         host.trace(e);
     }
 
@@ -248,8 +248,8 @@ public:
 
         if (opt.dryRun && spec->mutating) {
             if (host.wantsTrace()) {
-                TraceEvent e = traceBase(in, QStringLiteral("op"));
-                e.args = qtList(a.a);
+                TraceEvent e = traceBase(in, "op");
+                e.args = a.a;
                 e.dryRun = true;
                 host.trace(e);
             }
@@ -293,8 +293,8 @@ public:
                 const auto b = eval(in.data, &err);
                 if (!b) { setError(in, err); return Flow::Fail; }
                 if (host.wantsTrace()) {
-                    TraceEvent e = traceBase(in, QStringLiteral("if"));
-                    e.op = QStringLiteral("If");
+                    TraceEvent e = traceBase(in, "if");
+                    e.op = "If";
                     e.ok = *b;
                     host.trace(e);
                 }

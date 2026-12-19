@@ -70,16 +70,22 @@ void LoggingHost::write(const QString &line)
     QTextStream(&f) << QDateTime::currentDateTime().toString(Qt::ISODate) << ' ' << (m_redact ? m_redact(line) : line) << '\n';
 }
 
-void LoggingHost::detail(const QString &line)
+void LoggingHost::detail(const std::string &line)
 {
-    write(line);
+    write(QString::fromStdString(line));
     if (m_inner) m_inner->detail(line);
 }
 
-QString LoggingHost::messageBox(const QString &type, const QString &text, const QString &sd)
+void LoggingHost::progress(int i, int n, const std::string &d)
 {
-    const QString answer = m_inner ? m_inner->messageBox(type, text, sd) : sd;
-    write(QStringLiteral("[%1] %2 -> %3").arg(type, text, answer));
+    if (const QString l = stepLine(i, n, QString::fromStdString(d)); !l.isEmpty()) write(l);
+    if (m_inner) m_inner->progress(i, n, d);
+}
+
+std::string LoggingHost::messageBox(const std::string &type, const std::string &text, const std::string &sd)
+{
+    const std::string answer = m_inner ? m_inner->messageBox(type, text, sd) : sd;
+    write(QStringLiteral("[%1] %2 -> %3").arg(QString::fromStdString(type), QString::fromStdString(text), QString::fromStdString(answer)));
     return answer;
 }
 
@@ -540,7 +546,7 @@ RunResult SetupSession::install(Host *host)
     if (activationPending() && !m_options.dryRun) {
         // silent runs (the wizard has done this on the license page): nothing is installed without an approved key
         const QString host_ = QUrl(QString::fromStdString(activation().url)).host();
-        if (host) host->detail(QStringLiteral("Activation: checking license %1 with %2").arg(ActivationClient::maskKey(activationKey()), host_));
+        if (host) host->detail((QStringLiteral("Activation: checking license %1 with %2").arg(ActivationClient::maskKey(activationKey()), host_)).toStdString());
         const ActivationOutcome o = ActivationClient::run(activationRequest());
         QString why;
         if (!acceptActivation(o, &why)) {
@@ -550,8 +556,8 @@ RunResult SetupSession::install(Host *host)
             if (logging) logging->finished(bad, false);
             return bad;
         }
-        if (host) host->detail(m_activationState == u"offline" ? QStringLiteral("Activation: server unreachable; installing without activation (/offline allow)")
-                                                             : QStringLiteral("Activation: approved"));
+        if (host) host->detail((m_activationState == u"offline" ? QStringLiteral("Activation: server unreachable; installing without activation (/offline allow)")
+                                                             : QStringLiteral("Activation: approved")).toStdString());
     }
     RunOptions o = runOptions(host);
     RunResult r;
@@ -560,9 +566,9 @@ RunResult SetupSession::install(Host *host)
         QStringList remove, add;
         for (const QString &k : m_installedSections) if (!now.contains(k, Qt::CaseInsensitive)) remove << k;
         for (const QString &k : now) if (!m_installedSections.contains(k, Qt::CaseInsensitive)) add << k;
-        if (host) host->detail(remove.isEmpty() && add.isEmpty() ? QStringLiteral("Nothing to change")
+        if (host) host->detail((remove.isEmpty() && add.isEmpty() ? QStringLiteral("Nothing to change")
                                                                  : QStringLiteral("Modify: adding %1; removing %2").arg(add.isEmpty() ? QStringLiteral("nothing") : add.join(QStringLiteral(", ")),
-                                                                                                                        remove.isEmpty() ? QStringLiteral("nothing") : remove.join(QStringLiteral(", "))));
+                                                                                                                        remove.isEmpty() ? QStringLiteral("nothing") : remove.join(QStringLiteral(", ")))).toStdString());
         r = Interpreter::modify(m_program, m_installedLog, remove, add, o);
     } else {
         r = Interpreter::run(m_program, o);
@@ -667,10 +673,10 @@ void SetupSession::deactivateSeat(Host *host, RunResult *r)
     q.publicKey = a.value(u"pubkey").toString();
     q.timeoutSec = std::clamp(a.value(u"timeout").toInt(20), 1, 120);
     if (q.url.isEmpty() || q.keySha256.isEmpty()) return;
-    if (host) host->detail(QStringLiteral("Activation: freeing this computer's seat with %1").arg(QUrl(q.url).host()));
+    if (host) host->detail((QStringLiteral("Activation: freeing this computer's seat with %1").arg(QUrl(q.url).host())).toStdString());
     const ActivationOutcome o = ActivationClient::run(q);
     if (o.status == ActivationOutcome::Approved) {
-        if (host) host->detail(QStringLiteral("Activation: seat freed"));
+        if (host) host->detail((QStringLiteral("Activation: seat freed")).toStdString());
     } else {
         r->warnings << QStringLiteral("could not free this computer's license seat: %1").arg(o.message);
     }

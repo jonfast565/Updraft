@@ -29,15 +29,19 @@ struct PrintHost : uds::Host {
     std::function<QString(const QString &)> redact;   // masks the license key
     PrintHost(ConsoleProgress &b, QString v, bool verb_, std::function<QString(const QString &)> r)
         : bar(b), verb(std::move(v)), verbose(verb_), redact(std::move(r)) {}
-    void detail(const QString &l) override { bar.note(redact(l)); }
-    void progress(int i, int n, const QString &d) override
+    void detail(const std::string &l) override { bar.note(redact(QString::fromStdString(l))); }
+    void progress(int i, int n, const std::string &d) override
     {
-        if (verbose) if (const QString l = updraft::setup::stepLine(i, n, d); !l.isEmpty()) bar.note(redact(l));
+        if (verbose) if (const QString l = updraft::setup::stepLine(i, n, QString::fromStdString(d)); !l.isEmpty()) bar.note(redact(l));
         p.op(i, n, d);
         show();
     }
-    void stepProgress(qint64 done, qint64 total, const QString &item) override { p.step(done, total, item); show(); }
-    void show() { bar.update(p.fraction(), QStringLiteral("%1: step %2 of %3%4").arg(verb).arg(p.index() + 1).arg(p.count()).arg(p.item().isEmpty() ? QString() : QStringLiteral(" · ") + p.item())); }
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { p.step(done, total, item); show(); }
+    void show()
+    {
+        const QString item = QString::fromStdString(p.item());
+        bar.update(p.fraction(), QStringLiteral("%1: step %2 of %3%4").arg(verb).arg(p.index() + 1).arg(p.count()).arg(item.isEmpty() ? QString() : QStringLiteral(" · ") + item));
+    }
 };
 }
 

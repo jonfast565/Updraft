@@ -20,11 +20,11 @@ public:
     // `redact` rewrites each line before it is written (the session masks the license key).
     LoggingHost(uds::Host *inner, const QString &logFile, std::function<QString(const QString &)> redact = {})
         : m_inner(inner), m_log(logFile), m_redact(std::move(redact)) {}
-    void detail(const QString &line) override;
-    void progress(int i, int n, const QString &d) override { if (const QString l = stepLine(i, n, d); !l.isEmpty()) write(l); if (m_inner) m_inner->progress(i, n, d); }
-    void stepProgress(qint64 done, qint64 total, const QString &item) override { if (m_inner) m_inner->stepProgress(done, total, item); }
+    void detail(const std::string &line) override;
+    void progress(int i, int n, const std::string &d) override;
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { if (m_inner) m_inner->stepProgress(done, total, item); }
     void finished(const uds::RunResult &r, bool uninstall) { for (const QString &l : resultLines(r, uninstall)) write(l); }
-    QString messageBox(const QString &type, const QString &text, const QString &sd) override;
+    std::string messageBox(const std::string &type, const std::string &text, const std::string &sd) override;
     bool cancelled() override { return m_inner && m_inner->cancelled(); }
 private:
     void write(const QString &line);

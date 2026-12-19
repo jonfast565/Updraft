@@ -326,19 +326,20 @@ bool load(Cli &c, const QString &input, bool forUninstall, Loaded *out_)
 struct ConsoleHost : uds::Host {
     ConsoleProgress bar;
     uds::OpProgress p;
-    void detail(const QString &l) override
+    void detail(const std::string &line) override
     {
+        const QString l = QString::fromStdString(line);
         if (bar.mode() == ConsoleProgress::Mode::Redraw) { out().flush(); bar.note(l); }
         else { out() << l << "\n"; out().flush(); }
     }
-    void progress(int i, int n, const QString &d) override
+    void progress(int i, int n, const std::string &d) override
     {
-        if (qEnvironmentVariableIsSet("UPDRAFTCTL_PROGRESS")) { out() << "[" << i + 1 << "/" << n << "] " << d << "\n"; }   // older scripts
+        if (qEnvironmentVariableIsSet("UPDRAFTCTL_PROGRESS")) { out() << "[" << i + 1 << "/" << n << "] " << QString::fromStdString(d) << "\n"; }   // older scripts
         p.op(i, n, d);
         show();
     }
-    void stepProgress(qint64 done, qint64 total, const QString &item) override { p.step(done, total, item); show(); }
-    void show() { bar.update(p.fraction(), QStringLiteral("step %1 of %2 · %3").arg(p.index() + 1).arg(p.count()).arg(p.item().isEmpty() ? p.detail() : p.item())); }
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { p.step(done, total, item); show(); }
+    void show() { bar.update(p.fraction(), QStringLiteral("step %1 of %2 · %3").arg(p.index() + 1).arg(p.count()).arg(QString::fromStdString(p.item().empty() ? p.detail() : p.item()))); }
 };
 
 void report(const uds::RunResult &r)
@@ -379,8 +380,27 @@ struct TraceHost : ConsoleHost {
         if (secretVars.contains(var) && value.size() >= 4) secrets.insert(value, QStringLiteral("••••"));
     }
     static QString quoted(const QString &s) { return u'"' + QString(s).replace(u'"', QStringLiteral("\\\"")) + u'"'; }
-    void trace(const uds::TraceEvent &e) override
+    // The event in Qt strings, for the printers below.
+    struct QtTrace {
+        QString file, kind, op, error;
+        int line = 0, journalRowsBefore = 0, journalRowsAfter = 0;
+        bool ok = true, dryRun = false;
+        QStringList args;
+        QList<QPair<QString, QString>> changed;
+        QMap<QString, QString> vars;
+    };
+    static QtTrace qtTrace(const uds::TraceEvent &t)
     {
+        QtTrace e{QString::fromStdString(t.file), QString::fromStdString(t.kind), QString::fromStdString(t.op), QString::fromStdString(t.error),
+                  t.line, t.journalRowsBefore, t.journalRowsAfter, t.ok, t.dryRun, {}, {}, {}};
+        for (const std::string &a : t.args) e.args << QString::fromStdString(a);
+        for (const auto &[k, v] : t.changed) e.changed.append({QString::fromStdString(k), QString::fromStdString(v)});
+        for (const auto &[k, v] : t.vars) e.vars.insert(QString::fromStdString(k), QString::fromStdString(v));
+        return e;
+    }
+    void trace(const uds::TraceEvent &event) override
+    {
+        const QtTrace e = qtTrace(event);
         for (const auto &[k, v] : e.changed) learn(k, v);
         for (auto it = e.vars.cbegin(); it != e.vars.cend(); ++it) learn(it.key(), it.value());
         if (json) {

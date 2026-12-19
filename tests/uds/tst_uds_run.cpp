@@ -40,12 +40,12 @@ struct RecordingHost : Host {
     QString boxAnswer;
     int cancelAfter = -1;
     int calls = 0;
-    void detail(const QString &l) override { lines << l; }
-    void progress(int i, int n, const QString &) override { progressCalls << qMakePair(i, n); }
+    void detail(const std::string &l) override { lines << QString::fromStdString(l); }
+    void progress(int i, int n, const std::string &) override { progressCalls << qMakePair(i, n); }
     struct Step { qint64 done, total; QString item; };
     QList<Step> steps;
-    void stepProgress(qint64 d, qint64 t, const QString &item) override { steps << Step{d, t, item}; }
-    QString messageBox(const QString &, const QString &, const QString &sd) override { return boxAnswer.isEmpty() ? sd : boxAnswer; }
+    void stepProgress(std::int64_t d, std::int64_t t, const std::string &item) override { steps << Step{d, t, QString::fromStdString(item)}; }
+    std::string messageBox(const std::string &, const std::string &, const std::string &sd) override { return boxAnswer.isEmpty() ? sd : boxAnswer.toStdString(); }
     bool cancelled() override { return cancelAfter >= 0 && calls++ >= cancelAfter; }
 };
 
@@ -196,13 +196,13 @@ SectionEnd
         const RunResult r = Interpreter::run(p, o);
         QVERIFY(!r.ok && r.rolledBack);
         QStringList seen;
-        for (const TraceEvent &e : host.events) seen << QStringLiteral("%1:%2:%3:%4").arg(e.line).arg(e.op).arg(e.ok).arg(e.journalRowsAfter - e.journalRowsBefore);
+        for (const TraceEvent &e : host.events) seen << QStringLiteral("%1:%2:%3:%4").arg(e.line).arg(QString::fromStdString(e.op)).arg(e.ok).arg(e.journalRowsAfter - e.journalRowsBefore);
         QCOMPARE(seen, QStringList({"6:StrCpy:1:0", "7:If:0:0", "10:CreateDirectory:1:1", "11:Rename:0:0"}));
-        QCOMPARE(host.events[0].changed, (QList<QPair<QString, QString>>{{"A", "one"}}));
-        QCOMPARE(host.events[0].file, QStringLiteral("t.uds"));
-        QVERIFY(host.events[0].vars.isEmpty());
-        QCOMPARE(host.events[3].vars.value("A"), QStringLiteral("one"));   // all variables at the failure
-        QVERIFY(host.events[3].error.contains("does not exist"));
+        QVERIFY((host.events[0].changed == std::vector<std::pair<std::string, std::string>>{{"A", "one"}}));
+        QCOMPARE(host.events[0].file, std::string("t.uds"));
+        QVERIFY(host.events[0].vars.empty());
+        QCOMPARE(host.events[3].vars.at("A"), std::string("one"));   // all variables at the failure
+        QVERIFY(host.events[3].error.find("does not exist") != std::string::npos);
 
         // off: no events (and no per-op snapshot)
         host.events.clear();

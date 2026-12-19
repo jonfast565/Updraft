@@ -575,12 +575,12 @@ public:
         // the activity log: every step, DetailPrint lines and the outcome, timestamped (the same lines as --log)
         QObject::connect(w, &SetupWizard::logLineAdded, this, [this](const QString &line) { appendLogLine(m_log, line); });
         QObject::connect(w, &SetupWizard::progressChanged, this, [this](int v, int max, const QString &t) {
-            m_p.op(v, max, t);
+            m_p.op(v, max, t.toStdString());
             m_stepBar->hide();
             refresh();
         });
         QObject::connect(w, &SetupWizard::stepProgressChanged, this, [this](qint64 done, qint64 total, const QString &item) {
-            m_p.step(done, total, item);
+            m_p.step(done, total, item.toStdString());
             m_stepBar->setValue(total > 0 ? int(1000.0 * double(done) / double(total)) : 0);
             m_stepBar->setVisible(total > 0);
             refresh();
@@ -609,9 +609,9 @@ private:
     void refresh()
     {
         m_bar->setValue(int(1000 * m_clock.update(m_p.fraction())));
-        m_status->setText(m_p.detail());
+        m_status->setText(QString::fromStdString(m_p.detail()));
         QString step = QObject::tr("Step %1 of %2").arg(m_p.index() + 1).arg(m_p.count());
-        if (!m_p.item().isEmpty()) step += QStringLiteral(" · ") + m_p.item();
+        if (!m_p.item().empty()) step += QStringLiteral(" · ") + QString::fromStdString(m_p.item());
         if (m_stepBar->isVisible()) step += QStringLiteral(" · %1%").arg(m_stepBar->value() / 10);
         m_step->setText(step);
         m_time->setText(timeLine());
@@ -702,13 +702,19 @@ private:
 class SetupWizard::Worker : public QObject, public Host {
 public:
     Worker(SetupWizard *w, SetupSession &s, Mode m) : m_w(w), m_s(s), m_mode(m) {}
-    void detail(const QString &line) override { emit m_w->detailLine(line); }
-    void progress(int i, int n, const QString &d) override { emit m_w->progressChanged(i, n, d); if (const QString l = stepLine(i, n, d); !l.isEmpty()) emit m_w->detailLine(l); }
-    void stepProgress(qint64 done, qint64 total, const QString &item) override { emit m_w->stepProgressChanged(done, total, item); }
-    bool cancelled() override { return m_w->cancelRequested(); }
-    QString messageBox(const QString &type, const QString &text, const QString &sd) override
+    void detail(const std::string &line) override { emit m_w->detailLine(QString::fromStdString(line)); }
+    void progress(int i, int n, const std::string &step) override
     {
-        if (m_s.options().silent) return sd;
+        const QString d = QString::fromStdString(step);
+        emit m_w->progressChanged(i, n, d);
+        if (const QString l = stepLine(i, n, d); !l.isEmpty()) emit m_w->detailLine(l);
+    }
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { emit m_w->stepProgressChanged(done, total, QString::fromStdString(item)); }
+    bool cancelled() override { return m_w->cancelRequested(); }
+    std::string messageBox(const std::string &kind, const std::string &message, const std::string &sdDefault) override
+    {
+        if (m_s.options().silent) return sdDefault;
+        const QString type = QString::fromStdString(kind), text = QString::fromStdString(message), sd = QString::fromStdString(sdDefault);
         QString answer = sd;
         QMetaObject::invokeMethod(m_w, [&] {
             QMessageBox box(m_w);
@@ -718,7 +724,7 @@ public:
             box.exec();
             answer = box.clickedButton() == yes ? QStringLiteral("IDYES") : (box.clickedButton() == no ? QStringLiteral("IDNO") : sd);
         }, Qt::BlockingQueuedConnection);
-        return answer;
+        return answer.toStdString();
     }
     void run()
     {

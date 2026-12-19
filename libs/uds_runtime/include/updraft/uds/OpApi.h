@@ -86,8 +86,8 @@ public:
     {
         installLog.push_back({kind, target, meta, currentSection});
     }
-    void note(const std::string &s) { host.detail(QString::fromStdString(s)); }
-    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) { host.stepProgress(done, total, QString::fromStdString(item)); }
+    void note(const std::string &s) { host.detail(s); }
+    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) { host.stepProgress(done, total, item); }
     std::string payloadDir() const;   // extracted package payload; "" when none was given
     // Locked files (running executables): they can be renamed out of the way but not overwritten or deleted.
     bool isBusy(const std::string &p) const;
