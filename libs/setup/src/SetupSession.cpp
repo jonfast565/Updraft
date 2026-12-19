@@ -418,7 +418,7 @@ bool SetupSession::offersModify() const
     return false;
 }
 
-bool SetupSession::needsElevation() const { return m_program.execLevel == "admin" && !isElevated(); }
+bool SetupSession::needsElevation() const { return m_program.execLevel == "admin" && !Elevation::isElevated(); }
 
 // ---------- license activation ----------
 

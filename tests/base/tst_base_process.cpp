@@ -113,6 +113,15 @@ private slots:
     void executableDirIsThisTestsFolder()
     {
         QCOMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());
+        QCOMPARE(QString::fromStdString(Process::executablePath()), QCoreApplication::applicationFilePath());
+#ifndef _WIN32
+        // forwarded output reaches the parent's stdout, so nothing is collected
+        Process::Options o;
+        o.forwardOutput = true;
+        const Process::Outcome r = Process::run("/bin/sh", {"-c", "echo forwarded; exit 3"}, o);
+        QVERIFY(r.started && r.output.empty());
+        QCOMPARE(r.exitCode, 3);
+#endif
     }
 
     void splitCommandAgreesWithQt()

@@ -126,8 +126,11 @@ int main(int argc, char **argv)
     // Relaunch with elevation when the script asks for it (never for dry runs, sandboxes or when already elevated).
     if (session.needsElevation() && !opt.dryRun && opt.sandbox.isEmpty() && !opt.elevated) {
         int code = 0;
-        QString why;
-        if (!relaunchElevated(updraft::setup::elevatedArguments(app->arguments().mid(1), session.packageSha256()), &code, &why)) return fail(QStringLiteral("administrator rights are required: %1").arg(why), NoElevation);
+        std::string why;
+        std::vector<std::string> args;
+        for (const QString &a : app->arguments().mid(1)) args.push_back(a.toStdString());
+        if (!updraft::setup::Elevation::relaunch(updraft::setup::Elevation::childArguments(args, session.packageSha256().toStdString()), &code, &why))
+            return fail(QStringLiteral("administrator rights are required: %1").arg(QString::fromStdString(why)), NoElevation);
         return code;
     }
 

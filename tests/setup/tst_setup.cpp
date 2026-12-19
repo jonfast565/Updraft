@@ -6,6 +6,7 @@
 #include "updraft/package/PackageSignature.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/setup/Elevation.h"
+#include "updraft/base/Process.h"
 #include "updraft/setup/SetupOptions.h"
 #include "updraft/setup/SetupSession.h"
 #include <QCryptographicHash>
@@ -170,7 +171,7 @@ private slots:
     void elevatedRelaunchKeepsArgumentsIntact()
     {
         // --elevated used to go after /D=, which swallows the rest of the command line
-        const QStringList child = elevatedArguments({"/S", "--set", "K=a b", "/D=C:\\Program Files\\Acme"}, QString(64, u'a'));
+        const QStringList child = updraft::test::q(Elevation::childArguments({"/S", "--set", "K=a b", "/D=C:\\Program Files\\Acme"}, std::string(64, 'a')));
         QCOMPARE(child.first(), QString("--elevated"));
         const SetupOptions o = parseSetupArgs(child);
         QVERIFY2(o.error.isEmpty(), qPrintable(updraft::test::q(o.error)));
@@ -179,10 +180,10 @@ private slots:
         QCOMPARE(o.expectedSha256, QString(64, u'a'));
         QCOMPARE(o.vars.value("K"), QString("a b"));
         // an explicit --sha256 is not doubled, a stray --elevated is not repeated
-        QCOMPARE(elevatedArguments({"--sha256", "x", "--elevated"}, "y"), (QStringList{"--elevated", "--sha256", "x"}));
+        QCOMPARE(updraft::test::q(Elevation::childArguments({"--sha256", "x", "--elevated"}, "y")), (QStringList{"--elevated", "--sha256", "x"}));
         // Windows: CommandLineToArgvW rules
-        QCOMPARE(windowsCommandLine({"plain", "a b", "", "say \"hi\"", "C:\\a b\\", "C:\\x\\y"}),
-                 QString("plain \"a b\" \"\" \"say \\\"hi\\\"\" \"C:\\a b\\\\\" C:\\x\\y"));
+        QCOMPARE(updraft::base::Process::windowsCommandLine({"plain", "a b", "", "say \"hi\"", "C:\\a b\\", "C:\\x\\y"}),
+                 std::string("plain \"a b\" \"\" \"say \\\"hi\\\"\" \"C:\\a b\\\\\" C:\\x\\y"));
     }
 
     void installerTrailerWithAHugeSizeIsRejected()

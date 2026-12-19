@@ -1,114 +1,103 @@
 #include "updraft/setup/Elevation.h"
-#include "updraft/core/QtText.h"
 
-#include <QCoreApplication>
-#include <QProcess>
-#include <QRegularExpression>
-#include <QStandardPaths>
+#include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 
-#ifdef Q_OS_UNIX
+#include <algorithm>
+#include <climits>
+
+#if !defined(_WIN32)
 #include <unistd.h>
 #endif
-#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(Q_OS_WIN)
-#include <QtCore/qt_windows.h>
+#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32)
+#include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include "updraft/base/Fs.h"
 #endif
 
 namespace updraft::setup {
 
-bool isElevated()
+using base::Process;
+using base::Text;
+
+bool Elevation::isElevated()
 {
-#ifdef Q_OS_UNIX
+#if !defined(_WIN32)
     return geteuid() == 0;
-#elif defined(UPDRAFT_WINDOWS_SUPPORT) && defined(Q_OS_WIN)
+#elif defined(UPDRAFT_WINDOWS_SUPPORT)
     return IsUserAnAdmin() != FALSE;
 #else
     return false;
 #endif
 }
 
-QStringList elevatedArguments(const QStringList &args, const QString &packageSha256)
+std::vector<std::string> Elevation::childArguments(const std::vector<std::string> &args, const std::string &packageSha256)
 {
-    QStringList full{QStringLiteral("--elevated")};
-    if (!packageSha256.isEmpty()) {
-        // the child re-checks its own copy against what the parent saw; an explicit --sha256 is kept as given
-        bool given = false;
-        for (const QString &a : args) given |= a == u"--sha256";
-        if (!given) full << QStringLiteral("--sha256") << packageSha256;
-    }
-    for (const QString &a : args)
-        if (a != u"--elevated") full << a;
+    std::vector<std::string> full{"--elevated"};
+    // the child re-checks its own copy against what the parent saw; an explicit --sha256 is kept as given
+    const bool given = std::find(args.begin(), args.end(), "--sha256") != args.end();
+    if (!packageSha256.empty() && !given) full.insert(full.end(), {"--sha256", packageSha256});
+    for (const std::string &a : args)
+        if (a != "--elevated") full.push_back(a);
     return full;
 }
 
-QString windowsCommandLine(const QStringList &args)
+// Waits for the helper however long the user takes at the prompt.
+bool Elevation::runHelper(const std::string &program, const std::vector<std::string> &args, bool forward, int *exitCode, std::string *output)
 {
-    QStringList out;
-    for (const QString &a : args) {
-        if (!a.isEmpty() && !a.contains(QRegularExpression(QStringLiteral("[ \t\n\v\"]")))) { out << a; continue; }
-        QString q = QStringLiteral("\"");
-        int backslashes = 0;
-        for (const QChar c : a) {
-            if (c == u'\\') { ++backslashes; continue; }
-            if (c == u'"') q += QString(backslashes * 2 + 1, u'\\');
-            else q += QString(backslashes, u'\\');
-            backslashes = 0;
-            q += c;
-        }
-        q += QString(backslashes * 2, u'\\');   // before the closing quote, backslashes must be doubled
-        q += u'"';
-        out << q;
-    }
-    return out.join(u' ');
+    Process::Options o;
+    o.timeoutMs = INT_MAX;
+    o.forwardOutput = forward;
+    const Process::Outcome r = Process::run(program, args, o);
+    if (output) *output = r.output;
+    *exitCode = r.exitCode;
+    return r.started && !r.crashed && !r.timedOut;
 }
 
-bool relaunchElevated(const QStringList &args, int *exitCode, QString *err)
+bool Elevation::relaunch(const std::vector<std::string> &args, int *exitCode, std::string *err)
 {
-    const QString self = QCoreApplication::applicationFilePath();
-    const QStringList &full = args;   // already elevatedArguments()
-#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(Q_OS_WIN)
+    const std::string self = Process::executablePath();
+#if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32)
     SHELLEXECUTEINFOW sei{};
     sei.cbSize = sizeof(sei);
     sei.fMask = SEE_MASK_NOCLOSEPROCESS;
     sei.lpVerb = L"runas";
-    const std::wstring file = self.toStdWString(), params = windowsCommandLine(full).toStdWString();
+    const std::wstring file = base::Fs::path(self).wstring(), params = base::Fs::path(Process::windowsCommandLine(args)).wstring();
     sei.lpFile = file.c_str();
     sei.lpParameters = params.c_str();
     sei.nShow = SW_NORMAL;
-    if (!ShellExecuteExW(&sei) || !sei.hProcess) { if (err) *err = QStringLiteral("elevation was declined or failed"); return false; }
+    if (!ShellExecuteExW(&sei) || !sei.hProcess) { if (err) *err = "elevation was declined or failed"; return false; }
     WaitForSingleObject(sei.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(sei.hProcess, &code);
     CloseHandle(sei.hProcess);
     *exitCode = int(code);
     return true;
-#elif defined(Q_OS_MACOS)
-    QStringList quoted;
-    for (const QString &a : full) quoted << QtText::shellQuote(a);
-    const QString script = QStringLiteral("do shell script %1 with administrator privileges")
-                               .arg(QStringLiteral("\"") + (QtText::shellQuote(self) + u' ' + quoted.join(u' ')).replace(u'\\', QStringLiteral("\\\\")).replace(u'"', QStringLiteral("\\\"")) + u'"');
-    QProcess p;
-    p.start(QStringLiteral("osascript"), {QStringLiteral("-e"), script});
-    p.waitForFinished(-1);
-    if (p.exitStatus() != QProcess::NormalExit || (p.exitCode() != 0 && p.readAllStandardError().contains("User canceled"))) {
-        if (err) *err = QStringLiteral("elevation was declined");
+#elif defined(__APPLE__)
+    std::string command = Text::shellQuote(self) + ' ';
+    for (std::size_t i = 0; i < args.size(); ++i) command += (i ? " " : "") + Text::shellQuote(args[i]);
+    std::string escaped;
+    for (const char c : command) escaped += c == '\\' ? "\\\\" : c == '"' ? "\\\"" : std::string(1, c);
+    const std::string script = "do shell script \"" + escaped + "\" with administrator privileges";
+    std::string output;
+    const bool finished = runHelper("osascript", {"-e", script}, false, exitCode, &output);
+    if (!finished || (*exitCode != 0 && output.find("User canceled") != std::string::npos)) {
+        if (err) *err = "elevation was declined";
         return false;
     }
-    *exitCode = p.exitCode();
     return true;
-#elif defined(Q_OS_UNIX)
-    const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
-    if (pkexec.isEmpty()) { if (err) *err = QStringLiteral("pkexec is not installed; re-run with sudo"); return false; }
-    QProcess p;
-    p.setProcessChannelMode(QProcess::ForwardedChannels);
-    p.start(pkexec, QStringList{self} + full);
-    p.waitForFinished(-1);
-    if (p.exitCode() == 126 || p.exitCode() == 127) { if (err) *err = QStringLiteral("elevation was declined"); return false; }
-    *exitCode = p.exitCode();
+#elif !defined(_WIN32)
+    const std::string pkexec = Process::findExecutable("pkexec");
+    if (pkexec.empty()) { if (err) *err = "pkexec is not installed; re-run with sudo"; return false; }
+    std::vector<std::string> full{self};
+    full.insert(full.end(), args.begin(), args.end());
+    runHelper(pkexec, full, true, exitCode, nullptr);
+    if (*exitCode == 126 || *exitCode == 127) { if (err) *err = "elevation was declined"; return false; }
     return true;
 #else
-    Q_UNUSED(full); Q_UNUSED(exitCode);
-    if (err) *err = QStringLiteral("elevation is not available in this build (configure with -DUPDRAFT_WINDOWS_SUPPORT=ON)");
+    (void)args; (void)exitCode;
+    if (err) *err = "elevation is not available in this build (configure with -DUPDRAFT_WINDOWS_SUPPORT=ON)";
     return false;
 #endif
 }

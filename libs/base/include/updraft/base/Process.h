@@ -17,6 +17,7 @@ public:
         bool mergeStderr = true;          // stderr joins stdout in `output`; otherwise it is the parent's stderr
         bool discardOutput = false;       // stdout and stderr go to the null device (`output` stays empty)
         bool discardStderr = false;       // with mergeStderr off: stderr goes to the null device, not the parent's
+        bool forwardOutput = false;       // stdout and stderr are the parent's (`output` stays empty)
         std::size_t maxOutput = 0;        // more output than this kills the child (outputTooLarge); 0 = no limit
         std::string workingDir;           // "" = the parent's
         std::function<bool()> cancelled;  // polled while the child runs; true kills it
@@ -45,8 +46,11 @@ public:
     static std::vector<std::string> splitCommand(std::string_view command);
     // The first executable file called `name` in PATH (or `name` itself when it has a folder and is executable); "" if none.
     static std::string findExecutable(const std::string &name);
-    // The folder of the running program, symlinks resolved; "" when the OS does not say.
+    // The running program and its folder, symlinks resolved; "" when the OS does not say.
+    static std::string executablePath();
     static std::string executableDir();
+    // One Windows command line from argv, quoted the way CommandLineToArgvW / the MSVC runtime split it back.
+    static std::string windowsCommandLine(const std::vector<std::string> &args);
 };
 
 } // namespace updraft::base

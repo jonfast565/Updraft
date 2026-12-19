@@ -77,7 +77,7 @@ private:
     bool spawn(const std::string &program, const std::vector<std::string> &args)
     {
         int fds[2] = {-1, -1};
-        if (!m_options.discardOutput) {
+        if (!m_options.discardOutput && !m_options.forwardOutput) {
             if (::pipe(fds) != 0) { m_out.error = std::string("pipe: ") + std::strerror(errno); return false; }
             ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
             ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
@@ -86,7 +86,9 @@ private:
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
         posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-        if (m_options.discardOutput) {
+        if (m_options.forwardOutput) {
+            // stdout and stderr stay the parent's
+        } else if (m_options.discardOutput) {
             posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
             posix_spawn_file_actions_adddup2(&fa, 1, 2);
         } else {
@@ -195,23 +197,6 @@ public:
         return std::move(m_out);
     }
 
-public:
-    // The quoting CommandLineToArgvW undoes.
-    static std::string quote(const std::string &a)
-    {
-        if (!a.empty() && a.find_first_of(" \t\n\v\"") == std::string::npos) return a;
-        std::string q = "\"";
-        std::size_t slashes = 0;
-        for (const char c : a) {
-            if (c == '\\') { ++slashes; continue; }
-            q.append(c == '"' ? slashes * 2 + 1 : slashes, '\\');
-            slashes = 0;
-            q += c;
-        }
-        q.append(slashes * 2, '\\');
-        return q + "\"";
-    }
-
 private:
     bool spawn(const std::string &program, const std::vector<std::string> &args)
     {
@@ -225,12 +210,14 @@ private:
         si.dwFlags = STARTF_USESTDHANDLES;
         si.hStdInput = nul;
         HANDLE nulOut = m_options.discardOutput ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
-        si.hStdOutput = nulOut ? nulOut : write;
+        si.hStdOutput = m_options.forwardOutput ? GetStdHandle(STD_OUTPUT_HANDLE) : nulOut ? nulOut : write;
         HANDLE nulErr = !nulOut && !m_options.mergeStderr && m_options.discardStderr
                             ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
-        si.hStdError = nulOut ? nulOut : m_options.mergeStderr ? write : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
-        std::string line = quote(program);
-        for (const std::string &a : args) line += " " + quote(a);
+        si.hStdError = m_options.forwardOutput ? GetStdHandle(STD_ERROR_HANDLE)
+                     : nulOut ? nulOut : m_options.mergeStderr ? write : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
+        std::vector<std::string> argv{program};
+        argv.insert(argv.end(), args.begin(), args.end());
+        const std::string line = Process::windowsCommandLine(argv);
         std::wstring wline = Fs::path(line).wstring();
         const std::wstring wdir = Fs::path(m_options.workingDir).wstring();
         const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
@@ -246,7 +233,7 @@ private:
     void drain(Clock::time_point deadline)
     {
         char buf[65536];
-        while (!m_options.discardOutput && Clock::now() < deadline && !(m_options.cancelled && m_options.cancelled())) {
+        while (!m_options.discardOutput && !m_options.forwardOutput && Clock::now() < deadline && !(m_options.cancelled && m_options.cancelled())) {
             DWORD avail = 0;
             if (!PeekNamedPipe(m_read, nullptr, 0, nullptr, &avail, nullptr)) return;   // the child closed its end
             if (avail == 0) { Sleep(10); continue; }
@@ -311,8 +298,9 @@ bool isExecutableFile(const std::filesystem::path &p)
 bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, std::string *err)
 {
 #ifdef _WIN32
-    std::string line = WinChild::quote(program);
-    for (const std::string &a : args) line += " " + WinChild::quote(a);
+    std::vector<std::string> argv{program};
+    argv.insert(argv.end(), args.begin(), args.end());
+    const std::string line = Process::windowsCommandLine(argv);
     std::wstring wline = Fs::path(line).wstring();
     const std::wstring wdir = Fs::path(workingDir).wstring();
     STARTUPINFOW si{};
@@ -415,6 +403,34 @@ std::string Process::findExecutable(const std::string &name)
 
 std::string Process::executableDir()
 {
+    const std::string exe = executablePath();
+    return exe.empty() ? std::string() : Fs::utf8(Fs::path(exe).parent_path());
+}
+
+// The quoting CommandLineToArgvW undoes.
+std::string Process::windowsCommandLine(const std::vector<std::string> &args)
+{
+    std::string line;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string &a = args[i];
+        if (i > 0) line += ' ';
+        if (!a.empty() && a.find_first_of(" \t\n\v\"") == std::string::npos) { line += a; continue; }
+        std::string q = "\"";
+        std::size_t slashes = 0;
+        for (const char ch : a) {
+            if (ch == '\\') { ++slashes; continue; }
+            q.append(ch == '"' ? slashes * 2 + 1 : slashes, '\\');
+            slashes = 0;
+            q += ch;
+        }
+        q.append(slashes * 2, '\\');   // before the closing quote, backslashes must be doubled
+        line += q + "\"";
+    }
+    return line;
+}
+
+std::string Process::executablePath()
+{
     std::error_code ec;
 #if defined(_WIN32)
     wchar_t buf[32768];
@@ -432,7 +448,7 @@ std::string Process::executableDir()
 #endif
     const std::filesystem::path real = std::filesystem::canonical(exe, ec);
     if (ec) return {};
-    return Fs::utf8(real.parent_path());
+    return Fs::utf8(real);
 }
 
 } // namespace updraft::base
