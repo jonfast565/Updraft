@@ -356,7 +356,7 @@ PackageCache AgentEngine::packageCache() const
 void AgentEngine::log(const QString &level, const QString &product, const QString &message)
 {
     qtState().addEvent(level, product, message);
-    emitEvent("log", {{"level", level}, {"product", product}, {"message", message}});
+    emitEvent("log", base::Json().set("level", level.toStdString()).set("product", product.toStdString()).set("message", message.toStdString()));
 }
 
 bool AgentEngine::start(QString *err)
@@ -391,7 +391,7 @@ bool AgentEngine::start(QString *err)
 
 void AgentEngine::requestRestart(const QString &product)
 {
-    emitEvent("restartPending", {{"product", product}});
+    emitEvent("restartPending", base::Json().set("product", product.toStdString()));
     if (m_restartHook) m_restartHook(product);
 }
 
@@ -435,6 +435,14 @@ void AgentEngine::emitEvent(const std::string &name, const base::Json &params)
 {
     const auto listeners = m_eventListeners;
     for (const auto &[id, l] : listeners) l(name, params);
+}
+
+base::Json AgentEngine::jobFinishedEvent(const Job &j, bool ok, const std::string &state, const std::string &error, double seconds)
+{
+    base::Json e;
+    e.set("job", j.id).set("product", j.spec.product).set("kind", j.spec.kind).set("version", j.spec.version)
+        .set("ok", ok).set("state", state).set("error", error).set("seconds", seconds);
+    return e;
 }
 
 void AgentEngine::notifyIdle()
@@ -653,9 +661,8 @@ void AgentEngine::updatePendingGate(const QString &product, PendingRelease p, co
     qtState().upsertProduct(rec);
     if (g.reason == "approval" && oldReason != "approval") {
         // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell the user
-        QJsonObject ev = QtJson::toQt(p.json()).toObject();
-        ev["product"] = product;
-        ev["notify"] = installModeFor(product) == u"ask";
+        base::Json ev = p.json();
+        ev.set("product", product.toStdString()).set("notify", installModeFor(product) == u"ask");
         emitEvent("approvalNeeded", ev);
     }
     emitEvent("stateChanged", status());
@@ -1186,7 +1193,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
         });
     };
     host.onDetail = [this, id = w.id](const QString &l) {
-        postToJob(id, [this, id, l](Job &) { emitEvent("jobLog", {{"job", id}, {"line", l}}); });
+        postToJob(id, [this, id, l](Job &) { emitEvent("jobLog", base::Json().set("job", id).set("line", l.toStdString())); });
     };
     return session.install(&host);
 }
@@ -1243,7 +1250,7 @@ void AgentEngine::phaseExternal(Job &j)
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
         host.line = [this, id](const std::string &line) {
-            QMetaObject::invokeMethod(this, [this, id, l = q(line)] { if (m_job && m_job->id == id) emitEvent("jobLog", {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, [this, id, line] { if (m_job && m_job->id == id) emitEvent("jobLog", base::Json().set("job", id).set("line", line)); }, Qt::QueuedConnection);
         };
         ExternalResult er;
         if (!old.isEmpty()) er = removeVendorInstall(old, os, host);
@@ -1389,7 +1396,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     log(ok ? QStringLiteral("info") : QStringLiteral("error"), j.spec.product,
         ok ? QStringLiteral("%1 to %2 succeeded in %3").arg(j.spec.kind, j.spec.version, formatDuration(seconds))
            : QStringLiteral("%1 to %2 %3 after %4: %5").arg(j.spec.kind, j.spec.version, state, formatDuration(seconds), error));
-    emitEvent("jobFinished", {{"job", j.id}, {"product", q(j.spec.product)}, {"kind", q(j.spec.kind)}, {"version", q(j.spec.version)}, {"ok", ok}, {"state", state}, {"error", error}, {"seconds", seconds}});
+    emitEvent("jobFinished", jobFinishedEvent(j, ok, stdState, stdError, seconds));
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
     m_job.reset();
@@ -1583,17 +1590,16 @@ void AgentEngine::holdReady(Job &j, const QString &reason, const std::optional<b
         qtState().upsertProduct(rec);
     }
     log(QStringLiteral("info"), q(j.spec.product), holdMessage(q(j.spec.version), reason, until));
-    QJsonObject ev = QtJson::toQt(p.json()).toObject();
-    ev["product"] = q(j.spec.product);
+    base::Json ev = p.json();
+    ev.set("product", j.spec.product);
     if (approval) {
         queueReport(j, QStringLiteral("awaiting-approval"), {});
-        ev["notify"] = p.text("mode") == "ask";
+        ev.set("notify", p.text("mode") == "ask");
         emitEvent("approvalNeeded", ev);
     } else if (!ahead) {
         emitEvent("updateReady", ev);
     }
-    emitEvent("jobFinished", {{"job", j.id}, {"product", q(j.spec.product)}, {"kind", q(j.spec.kind)}, {"version", q(j.spec.version)}, {"ok", true},
-                                               {"state", state}, {"error", QString()}, {"seconds", j.clock.elapsedMs() / 1000.0}});
+    emitEvent("jobFinished", jobFinishedEvent(j, true, state.toStdString(), {}, j.clock.elapsedMs() / 1000.0));
     m_job.reset();
     armDueTimer();
     maybeQueueState();

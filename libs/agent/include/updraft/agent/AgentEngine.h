@@ -166,8 +166,8 @@ private:
     QJsonObject vendorRecord(const QString &product) const;
     base::Json productJson(const ProductConfig &pc) const;
     void emitEvent(const std::string &name, const base::Json &params);
-    void emitEvent(const std::string &name, const QJsonObject &params) { emitEvent(name, QtJson::fromQt(params)); }
     void notifyIdle();
+    static base::Json jobFinishedEvent(const Job &j, bool ok, const std::string &state, const std::string &error, double seconds);
     QString vendorRollbackRefusal(const QString &product) const;
     static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
