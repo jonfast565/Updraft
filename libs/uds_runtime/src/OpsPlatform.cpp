@@ -1,5 +1,7 @@
 // Platform integration ops: registry, shortcuts, file associations, services, Add/Remove Programs, system queries.
 #include "updraft/core/QtJson.h"
+#include "updraft/core/QtText.h"
+#include "updraft/base/XmlWriter.h"
 // Each op picks its behaviour from the *script's* target OS (env.os); Windows-targeted scripts run against the
 // SystemContext's registry store in sandboxes and against the real system only in UPDRAFT_WINDOWS_SUPPORT builds.
 #include "BuiltinOps.h"
@@ -19,7 +21,6 @@
 #include <QUrl>
 #include <QXmlStreamReader>
 #include <QSysInfo>
-#include <QXmlStreamWriter>
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
@@ -153,14 +154,14 @@ OpOutcome opCreateShortcut(OpEnv &env, const OpArgs &a)
     const QString args = a.a.value(2);
     const QString icon = a.flagValue("icon"), desc = a.flagValue("desc"), workDir = a.flagValue("workdir");
     for (const QString &v : {path, target, args, icon, desc, workDir})
-        if (sysrules::hasControlChars(v)) return OpOutcome::fail(QStringLiteral("CreateShortcut: a value contains a control character"));
+        if (SystemRules::hasControlChars(v.toStdString())) return OpOutcome::fail(QStringLiteral("CreateShortcut: a value contains a control character"));
     QStringList argv{target};
     if (!args.trimmed().isEmpty()) argv += QProcess::splitCommand(args);
     if (env.os == u"linux") {
         if (!path.endsWith(u".desktop")) path += QStringLiteral(".desktop");
         const QString name = QFileInfo(path).completeBaseName();
         QStringList exec;
-        for (const QString &w : argv) exec << sysrules::desktopExecArg(w);
+        for (const QString &w : argv) exec << QString::fromStdString(SystemRules::desktopExecArg(w.toStdString()));
         QString text = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=%2\nTerminal=false\n").arg(name, exec.join(u' '));
         if (!icon.isEmpty()) text += QStringLiteral("Icon=%1\n").arg(env.path(icon));
         if (!desc.isEmpty()) text += QStringLiteral("Comment=%1\n").arg(desc);
@@ -189,7 +190,7 @@ OpOutcome opCreateShortcut(OpEnv &env, const OpArgs &a)
     if (env.os == u"macos") {
         if (!path.endsWith(u".command")) path += QStringLiteral(".command");
         QStringList words;
-        for (const QString &w : argv) words << sysrules::shellArg(w);
+        for (const QString &w : argv) words << QString::fromStdString(SystemRules::shellArg(w.toStdString()));
         const QString text = QStringLiteral("#!/bin/sh\nexec %1 \"$@\"\n").arg(words.join(u' '));
         return writeJournaled(env, QStringLiteral("CreateShortcut"), path, text.toUtf8(), 0755);
     }
@@ -267,20 +268,18 @@ QByteArray mergeDefaultAssociations(const QString &file, const QString &ext, con
         }
     }
     entries.insert(ext.toLower(), {progId, app});
-    QByteArray xml;
-    QXmlStreamWriter w(&xml);
-    w.setAutoFormatting(true);
-    w.writeStartDocument();
-    w.writeStartElement(QStringLiteral("DefaultAssociations"));
+    base::XmlWriter w(true);
+    w.startDocument();
+    w.startElement("DefaultAssociations");
     for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
-        w.writeEmptyElement(QStringLiteral("Association"));
-        w.writeAttribute(QStringLiteral("Identifier"), it.key());
-        w.writeAttribute(QStringLiteral("ProgId"), it.value().first);
-        w.writeAttribute(QStringLiteral("ApplicationName"), it.value().second);
+        w.emptyElement("Association");
+        w.attribute("Identifier", it.key().toStdString());
+        w.attribute("ProgId", it.value().first.toStdString());
+        w.attribute("ApplicationName", it.value().second.toStdString());
     }
-    w.writeEndElement();
-    w.writeEndDocument();
-    return xml;
+    w.endElement();
+    w.endDocument();
+    return QByteArray::fromStdString(w.text());
 }
 
 OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command, const QString &desc, const QString &progId)
@@ -295,7 +294,7 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, cons
     OpOutcome out;
     QString icon = a.flagValue("icon");
     icon = icon.isEmpty() ? winPath(QProcess::splitCommand(command).value(0)) + QStringLiteral(",0") : winPath(env.path(icon));
-    if (sysrules::hasControlChars(icon)) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
+    if (SystemRules::hasControlChars(icon.toStdString())) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
 
     // the ProgId: what opening a file runs, its icon, its description
     if (!regPut(env, op, classes + u'\\' + progId, {}, {"sz", desc}, &out)) return out;
@@ -398,23 +397,23 @@ OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const 
     static const QRegularExpression validMime(QRegularExpression::anchoredPattern(QStringLiteral("[a-z0-9.+-]+/[A-Za-z0-9.+_-]+")));
     if (!validMime.match(mime).hasMatch()) return OpOutcome::fail(QStringLiteral("invalid MIME type '%1'").arg(mime));
     QStringList exec;
-    for (const QString &w : QProcess::splitCommand(command)) exec << sysrules::desktopExecArg(w);
+    for (const QString &w : QProcess::splitCommand(command)) exec << QString::fromStdString(SystemRules::desktopExecArg(w.toStdString()));
     QString desktop = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=%2 %f\nMimeType=%3;\nNoDisplay=true\n").arg(desc, exec.join(u' '), mime);
     if (!a.flagValue("icon").isEmpty()) desktop += QStringLiteral("Icon=%1\n").arg(env.path(a.flagValue("icon")));
-    QByteArray xml;
-    QXmlStreamWriter w(&xml);
-    w.writeStartDocument();
-    w.writeStartElement(QStringLiteral("mime-info"));
-    w.writeDefaultNamespace(QStringLiteral("http://www.freedesktop.org/standards/shared-mime-info"));
-    w.writeStartElement(QStringLiteral("mime-type"));
-    w.writeAttribute(QStringLiteral("type"), mime);
-    w.writeTextElement(QStringLiteral("comment"), desc);
-    w.writeStartElement(QStringLiteral("glob"));
-    w.writeAttribute(QStringLiteral("pattern"), QStringLiteral("*") + ext);
-    w.writeEndElement();
-    w.writeEndElement();
-    w.writeEndElement();
-    w.writeEndDocument();
+    base::XmlWriter w;
+    w.startDocument();
+    w.startElement("mime-info");
+    w.defaultNamespace("http://www.freedesktop.org/standards/shared-mime-info");
+    w.startElement("mime-type");
+    w.attribute("type", mime.toStdString());
+    w.textElement("comment", desc.toStdString());
+    w.startElement("glob");
+    w.attribute("pattern", "*" + ext.toStdString());
+    w.endElement();
+    w.endElement();
+    w.endElement();
+    w.endDocument();
+    const QByteArray xml = QByteArray::fromStdString(w.text());
     OpOutcome r = writeJournaled(env, QStringLiteral("RegisterFileAssoc"), apps, desktop.toUtf8(), 0644);
     if (!r.ok || r.crash) return r;
     r = writeJournaled(env, QStringLiteral("RegisterFileAssoc"), mimeXml, xml, 0644);
@@ -476,7 +475,7 @@ OpOutcome opRegisterFileAssoc(OpEnv &env, const OpArgs &a)
     const QString command = a.a[1];
     const QString desc = a.flagValue("desc").isEmpty() ? ext.mid(1).toUpper() + QStringLiteral(" file") : a.flagValue("desc");
     for (const QString &v : {command, desc, a.flagValue("icon"), a.flagValue("progid"), a.flagValue("mime"), a.flagValue("bundleid")})
-        if (sysrules::hasControlChars(v)) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
+        if (SystemRules::hasControlChars(v.toStdString())) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
     QString progId = a.flagValue("progid");
     static const QRegularExpression validProgId(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z][A-Za-z0-9.]{0,38}")));
     if (progId.isEmpty()) progId = defaultProgId(env, ext);
@@ -552,12 +551,12 @@ bool validServiceName(const QString &n)
 
 QByteArray plist(const QString &label, const QStringList &argv, bool autoStart)
 {
-    return sysrules::LaunchdPlist::build(label, argv, [autoStart](QXmlStreamWriter &w) {
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));
-        w.writeEmptyElement(autoStart ? QStringLiteral("true") : QStringLiteral("false"));
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("KeepAlive"));
-        w.writeEmptyElement(QStringLiteral("true"));
-    });
+    return QByteArray::fromStdString(SystemRules::launchdPlist(label.toStdString(), QtText::toStd(argv), [autoStart](base::XmlWriter &w) {
+        w.textElement("key", "RunAtLoad");
+        w.emptyElement(autoStart ? "true" : "false");
+        w.textElement("key", "KeepAlive");
+        w.emptyElement("true");
+    }));
 }
 
 OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
@@ -569,7 +568,7 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
     if (start != u"auto" && start != u"manual") return OpOutcome::fail(QStringLiteral("/start must be auto or manual"));
     const bool user = a.flag("user");
     const QString desc = a.flagValue("desc").isEmpty() ? name : a.flagValue("desc");
-    if (sysrules::hasControlChars(exe) || sysrules::hasControlChars(desc)) return OpOutcome::fail(QStringLiteral("ServiceInstall: the command or description contains a control character"));
+    if (SystemRules::hasControlChars(exe.toStdString()) || SystemRules::hasControlChars(desc.toStdString())) return OpOutcome::fail(QStringLiteral("ServiceInstall: the command or description contains a control character"));
 
     if (env.os == u"windows") {
         if (user) return OpOutcome::fail(QStringLiteral("/user services do not exist on Windows"));
@@ -597,9 +596,9 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
     QByteArray text;
     if (env.os == u"linux") {
         QStringList words;
-        for (const QString &w : QProcess::splitCommand(exe)) words << sysrules::systemdArg(w);
+        for (const QString &w : QProcess::splitCommand(exe)) words << QString::fromStdString(SystemRules::systemdArg(w.toStdString()));
         text = QStringLiteral("[Unit]\nDescription=%1\n\n[Service]\nExecStart=%2\nRestart=on-failure\n\n[Install]\nWantedBy=%3\n")
-                   .arg(sysrules::systemdText(desc), words.join(u' '), user ? QStringLiteral("default.target") : QStringLiteral("multi-user.target")).toUtf8();
+                   .arg(QString::fromStdString(SystemRules::systemdText(desc.toStdString())), words.join(u' '), user ? QStringLiteral("default.target") : QStringLiteral("multi-user.target")).toUtf8();
     } else {
         text = plist(name, QProcess::splitCommand(exe), start == u"auto");
     }
@@ -796,14 +795,22 @@ QString rulesDir(const OpEnv &env)
 
 QString compactJson(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
 
-sysrules::FirewallRule ruleFromJson(const QJsonObject &o)
+FirewallRule ruleFromJson(const QJsonObject &o)
 {
-    sysrules::FirewallRule r;
-    r.name = o.value(u"name").toString();
-    r.program = o.value(u"program").toString();
+    FirewallRule r;
+    r.name = o.value(u"name").toString().toStdString();
+    r.program = o.value(u"program").toString().toStdString();
     r.port = o.value(u"port").toInt();
-    r.proto = o.value(u"proto").toString(QStringLiteral("tcp"));
+    r.proto = o.value(u"proto").toString(QStringLiteral("tcp")).toStdString();
     return r;
+}
+
+// SystemRules speaks UTF-8 std strings; this carries its commands back to the Qt ops until they move over.
+QList<QStringList> qtCommands(const SystemRules::Commands &cmds)
+{
+    QList<QStringList> out;
+    for (const SystemRules::Command &c : cmds) out << QtText::fromStd(c);
+    return out;
 }
 
 // Run OS commands under a journal row whose undo is `undoCmds` (empty + !reversible = irreversible).
@@ -821,32 +828,33 @@ OpOutcome runNative(OpEnv &env, const QString &op, const QString &name, const QL
 
 OpOutcome opFirewallAllow(OpEnv &env, const OpArgs &a)
 {
-    sysrules::FirewallRule r;
-    r.name = a.a[0];
-    if (!validServiceName(r.name)) return OpOutcome::fail(QStringLiteral("invalid rule name '%1'").arg(r.name));
-    if (a.a.size() > 1) r.program = env.path(a.a[1]);
-    r.proto = a.flagValue(QStringLiteral("proto")).isEmpty() ? QStringLiteral("tcp") : a.flagValue(QStringLiteral("proto")).toLower();
-    if (r.proto != u"tcp" && r.proto != u"udp") return OpOutcome::fail(QStringLiteral("/proto must be tcp or udp"));
+    const QString name = a.a[0];
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid rule name '%1'").arg(name));
+    const QString program = a.a.size() > 1 ? env.path(a.a[1]) : QString();
+    const QString proto = a.flagValue(QStringLiteral("proto")).isEmpty() ? QStringLiteral("tcp") : a.flagValue(QStringLiteral("proto")).toLower();
+    if (proto != u"tcp" && proto != u"udp") return OpOutcome::fail(QStringLiteral("/proto must be tcp or udp"));
+    int port = 0;
     if (a.flag(QStringLiteral("port"))) {
         bool ok = false;
-        r.port = a.flagValue(QStringLiteral("port")).toInt(&ok);
-        if (!ok || r.port < 1 || r.port > 65535) return OpOutcome::fail(QStringLiteral("/port must be 1-65535"));
+        port = a.flagValue(QStringLiteral("port")).toInt(&ok);
+        if (!ok || port < 1 || port > 65535) return OpOutcome::fail(QStringLiteral("/port must be 1-65535"));
     }
-    if (r.program.isEmpty() && r.port == 0) return OpOutcome::fail(QStringLiteral("FirewallAllow needs a program or /port"));
+    if (program.isEmpty() && port == 0) return OpOutcome::fail(QStringLiteral("FirewallAllow needs a program or /port"));
     if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
-    const QJsonObject rec{{"name", r.name}, {"program", r.program}, {"port", r.port}, {"proto", r.proto}, {"os", env.os}};
-    OpOutcome w = writeJournaled(env, QStringLiteral("FirewallAllow"), rulesDir(env) + QStringLiteral("/firewall-%1.json").arg(r.name), QJsonDocument(rec).toJson(), 0644);
+    const FirewallRule r{name.toStdString(), program.toStdString(), port, proto.toStdString()};
+    const QJsonObject rec{{"name", name}, {"program", program}, {"port", port}, {"proto", proto}, {"os", env.os}};
+    OpOutcome w = writeJournaled(env, QStringLiteral("FirewallAllow"), rulesDir(env) + QStringLiteral("/firewall-%1.json").arg(name), QJsonDocument(rec).toJson(), 0644);
     if (!w.ok) return w;
-    QString note;
-    const QList<QStringList> add = sysrules::firewallAdd(env.os, r, &note);
-    if (!note.isEmpty()) env.warnings << note;
+    std::string note;
+    const QList<QStringList> add = qtCommands(SystemRules::firewallAdd(env.os.toStdString(), r, &note));
+    if (!note.empty()) env.warnings << QString::fromStdString(note);
     if (sandboxed(env)) {
         for (const QStringList &c : add) env.note(QStringLiteral("(sandbox) would run: %1").arg(c.join(u' ')));
     } else {
-        OpOutcome n = runNative(env, QStringLiteral("FirewallAllow"), r.name, add, sysrules::firewallRemove(env.os, r), true);
+        OpOutcome n = runNative(env, QStringLiteral("FirewallAllow"), name, add, qtCommands(SystemRules::firewallRemove(env.os.toStdString(), r)), true);
         if (!n.ok) return n;
     }
-    env.logInstall(QStringLiteral("firewall"), r.name, compactJson(rec));
+    env.logInstall(QStringLiteral("firewall"), name, compactJson(rec));
     return {};
 }
 
@@ -856,11 +864,11 @@ OpOutcome opFirewallRemove(OpEnv &env, const OpArgs &a)
     if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid rule name '%1'").arg(name));
     if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
     const QString file = rulesDir(env) + QStringLiteral("/firewall-%1.json").arg(name);
-    sysrules::FirewallRule r;
-    r.name = name;
+    FirewallRule r;
+    r.name = name.toStdString();
     if (QFile f(file); f.open(QIODevice::ReadOnly)) r = ruleFromJson(QJsonDocument::fromJson(f.readAll()).object());
     if (!sandboxed(env)) {
-        OpOutcome n = runNative(env, QStringLiteral("FirewallRemove"), name, sysrules::firewallRemove(env.os, r), {}, false);
+        OpOutcome n = runNative(env, QStringLiteral("FirewallRemove"), name, qtCommands(SystemRules::firewallRemove(env.os.toStdString(), r)), {}, false);
         if (!n.ok) return n;
     }
     OpOutcome crash;
@@ -893,7 +901,7 @@ QList<QStringList> taskActivate(const QString &os, const QString &name, bool use
 
 QList<QStringList> taskDeactivate(const QString &os, const QString &name, bool user, const TaskFiles &f)
 {
-    if (os == u"windows") return sysrules::windowsTaskDelete(name);
+    if (os == u"windows") return qtCommands(SystemRules::windowsTaskDelete(name.toStdString()));
     if (os == u"macos") return {{QStringLiteral("launchctl"), QStringLiteral("unload"), QStringLiteral("-w"), f.service}};
     QStringList sc{QStringLiteral("systemctl")};
     if (user) sc << QStringLiteral("--user");
@@ -902,40 +910,39 @@ QList<QStringList> taskDeactivate(const QString &os, const QString &name, bool u
 
 OpOutcome opScheduledTask(OpEnv &env, const OpArgs &a)
 {
-    sysrules::TaskDef t;
-    t.name = a.a[0];
-    if (!validServiceName(t.name)) return OpOutcome::fail(QStringLiteral("invalid task name '%1'").arg(t.name));
-    t.command = env.path(a.a[1]);
-    t.args = a.flagValue(QStringLiteral("args"));
-    t.user = a.flag(QStringLiteral("user"));
-    if (a.flag(QStringLiteral("trigger"))) t.trigger = a.flagValue(QStringLiteral("trigger")).toLower();
-    if (t.trigger != u"logon" && t.trigger != u"boot" && t.trigger != u"daily") return OpOutcome::fail(QStringLiteral("/trigger must be logon, boot or daily"));
-    if (a.flag(QStringLiteral("at"))) t.at = a.flagValue(QStringLiteral("at"));
-    if (!sysrules::validTime(t.at)) return OpOutcome::fail(QStringLiteral("/at must be HH:MM"));
-    if (sysrules::hasControlChars(t.command) || sysrules::hasControlChars(t.args)) return OpOutcome::fail(QStringLiteral("ScheduledTask: the command contains a control character"));
+    const QString name = a.a[0];
+    if (!validServiceName(name)) return OpOutcome::fail(QStringLiteral("invalid task name '%1'").arg(name));
+    const QString command = env.path(a.a[1]), args = a.flagValue(QStringLiteral("args"));
+    const bool user = a.flag(QStringLiteral("user"));
+    const QString trigger = a.flag(QStringLiteral("trigger")) ? a.flagValue(QStringLiteral("trigger")).toLower() : QStringLiteral("logon");
+    if (trigger != u"logon" && trigger != u"boot" && trigger != u"daily") return OpOutcome::fail(QStringLiteral("/trigger must be logon, boot or daily"));
+    const QString at = a.flag(QStringLiteral("at")) ? a.flagValue(QStringLiteral("at")) : QStringLiteral("03:00");
+    if (!SystemRules::validTime(at.toStdString())) return OpOutcome::fail(QStringLiteral("/at must be HH:MM"));
+    if (SystemRules::hasControlChars(command.toStdString()) || SystemRules::hasControlChars(args.toStdString())) return OpOutcome::fail(QStringLiteral("ScheduledTask: the command contains a control character"));
     if (const QString why = needNativeOrSandbox(env); !why.isEmpty()) return OpOutcome::fail(why);
+    const TaskDef t{name.toStdString(), command.toStdString(), args.toStdString(), trigger.toStdString(), at.toStdString(), user};
 
-    const QJsonObject rec{{"name", t.name}, {"command", t.command}, {"args", t.args}, {"trigger", t.trigger}, {"at", t.at}, {"user", t.user}, {"os", env.os}};
-    OpOutcome w = writeJournaled(env, QStringLiteral("ScheduledTask"), rulesDir(env) + QStringLiteral("/task-%1.json").arg(t.name), QJsonDocument(rec).toJson(), 0644);
+    const QJsonObject rec{{"name", name}, {"command", command}, {"args", args}, {"trigger", trigger}, {"at", at}, {"user", user}, {"os", env.os}};
+    OpOutcome w = writeJournaled(env, QStringLiteral("ScheduledTask"), rulesDir(env) + QStringLiteral("/task-%1.json").arg(name), QJsonDocument(rec).toJson(), 0644);
     if (!w.ok) return w;
-    const TaskFiles f = taskFiles(env, t.name, t.user);
+    const TaskFiles f = taskFiles(env, name, user);
     if (env.os == u"linux") {
-        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, sysrules::systemdTaskService(t), 0644);
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, QByteArray::fromStdString(SystemRules::systemdTaskService(t)), 0644);
         if (!w.ok) return w;
-        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.timer, sysrules::systemdTaskTimer(t), 0644);
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.timer, QByteArray::fromStdString(SystemRules::systemdTaskTimer(t)), 0644);
         if (!w.ok) return w;
     } else if (env.os == u"macos") {
-        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, sysrules::launchdTaskPlist(t), 0644);
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, QByteArray::fromStdString(SystemRules::launchdTaskPlist(t)), 0644);
         if (!w.ok) return w;
     }
-    const QList<QStringList> on = env.os == u"windows" ? sysrules::windowsTaskCreate(t) : taskActivate(env.os, t.name, t.user, f);
+    const QList<QStringList> on = env.os == u"windows" ? qtCommands(SystemRules::windowsTaskCreate(t)) : taskActivate(env.os, name, user, f);
     if (sandboxed(env)) {
         for (const QStringList &c : on) env.note(QStringLiteral("(sandbox) would run: %1").arg(c.join(u' ')));
     } else {
-        OpOutcome n = runNative(env, QStringLiteral("ScheduledTask"), t.name, on, taskDeactivate(env.os, t.name, t.user, f), true);
+        OpOutcome n = runNative(env, QStringLiteral("ScheduledTask"), name, on, taskDeactivate(env.os, name, user, f), true);
         if (!n.ok) return n;
     }
-    env.logInstall(QStringLiteral("task"), t.name, compactJson({{"os", env.os}, {"user", t.user}, {"file", f.service}}));
+    env.logInstall(QStringLiteral("task"), name, compactJson({{"os", env.os}, {"user", user}, {"file", f.service}}));
     return {};
 }
 
@@ -962,7 +969,7 @@ OpOutcome opScheduledTaskRemove(OpEnv &env, const OpArgs &a)
 void replayFirewall(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
 {
     if (sandboxed(env) || (env.os == u"windows" && !kWindowsNative)) return;   // the record file itself is removed as a normal file
-    const OpOutcome r = runNative(env, QStringLiteral("Uninstall"), e.target, sysrules::firewallRemove(env.os, ruleFromJson(QJsonDocument::fromJson(e.meta.toUtf8()).object())), {}, false);
+    const OpOutcome r = runNative(env, QStringLiteral("Uninstall"), e.target, qtCommands(SystemRules::firewallRemove(env.os.toStdString(), ruleFromJson(QJsonDocument::fromJson(e.meta.toUtf8()).object()))), {}, false);
     if (!r.ok) warnings << QStringLiteral("could not remove firewall rule %1: %2").arg(e.target, r.error);
 }
 

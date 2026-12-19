@@ -251,12 +251,17 @@ Process::Outcome Process::run(const std::string &program, const std::vector<std:
 
 std::vector<std::string> Process::splitCommand(std::string_view command)
 {
+    // UTF-16 units, as QProcess::splitCommand saw them: a word ends at any Unicode space (U+00A0, U+3000, ...)
     std::vector<std::string> args;
-    std::string tmp;
+    std::u16string tmp;
     int quoteCount = 0;
     bool inQuote = false;
-    for (const char c : command) {
-        if (c == '"') {
+    const auto flush = [&] {
+        if (!tmp.empty()) args.push_back(Text::fromUtf16(tmp));
+        tmp.clear();
+    };
+    for (const char16_t c : Text::toUtf16(command)) {
+        if (c == u'"') {
             if (++quoteCount == 3) {   // the third consecutive quote is a literal one
                 quoteCount = 0;
                 tmp += c;
@@ -267,15 +272,11 @@ std::vector<std::string> Process::splitCommand(std::string_view command)
             if (quoteCount == 1) inQuote = !inQuote;
             quoteCount = 0;
         }
-        const bool blank = c == ' ' || (c >= '\t' && c <= '\r');
-        if (!inQuote && blank) {
-            if (!tmp.empty()) args.push_back(std::move(tmp));
-            tmp.clear();
-        } else {
-            tmp += c;
-        }
+        const bool blank = (c < 0xD800 || c > 0xDFFF) && Text::isUnicodeSpace(c);
+        if (!inQuote && blank) flush();
+        else tmp += c;
     }
-    if (!tmp.empty()) args.push_back(std::move(tmp));
+    flush();
     return args;
 }
 

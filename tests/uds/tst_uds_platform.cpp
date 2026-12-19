@@ -689,20 +689,21 @@ private slots:
 
     void commandGeneratorsProduceTheNativeCommandLines()
     {
-        using namespace sysrules;
+        using C = SystemRules::Command;
+        const auto has = [](const C &c, const std::string &w) { return std::find(c.begin(), c.end(), w) != c.end(); };
         FirewallRule r{"AcmeWeb", "C:/Acme/acme.exe", 443, "tcp"};
-        QString note;
-        const auto add = firewallAdd("windows", r, &note);
-        QCOMPARE(add.size(), 1);
-        QVERIFY(add[0].contains("name=AcmeWeb") && add[0].contains("localport=443") && add[0].contains("protocol=TCP"));
-        QCOMPARE(firewallRemove("windows", r)[0].last(), QString("name=AcmeWeb"));
-        QVERIFY(firewallAdd("macos", {"n", "", 80, "tcp"}, &note).isEmpty() && note.contains("program"));
-        QVERIFY(firewallAdd("linux", {"n", "/bin/x", 0, "tcp"}, &note).isEmpty() && note.contains("port"));
+        std::string note;
+        const auto add = SystemRules::firewallAdd("windows", r, &note);
+        QCOMPARE(add.size(), std::size_t(1));
+        QVERIFY(has(add[0], "name=AcmeWeb") && has(add[0], "localport=443") && has(add[0], "protocol=TCP"));
+        QCOMPARE(SystemRules::firewallRemove("windows", r)[0].back(), std::string("name=AcmeWeb"));
+        QVERIFY(SystemRules::firewallAdd("macos", {"n", "", 80, "tcp"}, &note).empty() && note.find("program") != std::string::npos);
+        QVERIFY(SystemRules::firewallAdd("linux", {"n", "/bin/x", 0, "tcp"}, &note).empty() && note.find("port") != std::string::npos);
         TaskDef t;
         t.name = "AcmeUpdate"; t.command = "C:/Acme/acme.exe"; t.args = "--update"; t.trigger = "daily"; t.at = "04:30"; t.user = false;
-        const auto cmd = windowsTaskCreate(t)[0];
-        QVERIFY(cmd.contains("DAILY") && cmd.contains("04:30") && cmd.contains("SYSTEM") && cmd.contains("/F"));
-        QVERIFY(validTime("00:00") && validTime("23:59") && !validTime("24:00") && !validTime("4:30"));
+        const auto cmd = SystemRules::windowsTaskCreate(t)[0];
+        QVERIFY(has(cmd, "DAILY") && has(cmd, "04:30") && has(cmd, "SYSTEM") && has(cmd, "/F"));
+        QVERIFY(SystemRules::validTime("00:00") && SystemRules::validTime("23:59") && !SystemRules::validTime("24:00") && !SystemRules::validTime("4:30"));
     }
 
     // ---------- security: values from the user must not change the structure of generated files ----------
@@ -737,11 +738,11 @@ private slots:
         const QString unit = QString::fromUtf8(updraft::test::readAll(root + "/inj6/sys/etc/systemd/system/svc.service"));
         QVERIFY2(unit.contains("ExecStart=\"" + root + "/inj6/app/a%%h$$HOME\" \"--flag\"\n"), qPrintable(unit));
         // a trailing line break used to pass the name checks (PCRE's $ matches before a final \n)
-        QVERIFY(!sysrules::validTime("04:30\n"));
+        QVERIFY(!SystemRules::validTime("04:30\n"));
         QVERIFY(!run("linux", "linux-x64", "ScheduledTask \"$EVIL\" \"/bin/true\" /trigger boot", "t\n", root + "/inj7").ok);
-        QCOMPARE(sysrules::systemdArg("a\"b\\c$d%e"), QString("\"a\\\"b\\\\c$$d%%e\""));
-        QCOMPARE(sysrules::shellArg("it's"), QString("'it'\\''s'"));
-        QVERIFY(sysrules::hasControlChars("a\rb") && !sysrules::hasControlChars("a b"));
+        QCOMPARE(SystemRules::systemdArg("a\"b\\c$d%e"), std::string("\"a\\\"b\\\\c$$d%%e\""));
+        QCOMPARE(SystemRules::shellArg("it's"), std::string("'it'\\''s'"));
+        QVERIFY(SystemRules::hasControlChars("a\rb") && !SystemRules::hasControlChars("a b"));
     }
 
     void macOsServiceIsAPlist()

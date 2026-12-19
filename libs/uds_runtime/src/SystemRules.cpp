@@ -1,176 +1,205 @@
 #include "updraft/uds/SystemRules.h"
 
-#include <QDir>
-#include <QProcess>
-#include <QRegularExpression>
-#include <QStandardPaths>
-#include <QXmlStreamWriter>
+#include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/XmlWriter.h"
 
-namespace updraft::uds::sysrules {
+namespace updraft::uds {
 
-bool validTime(const QString &t)
+using base::Text;
+
+namespace {
+
+// QDir::toNativeSeparators: backslashes on a Windows host only (the commands run on the host that builds them).
+std::string nativePath(std::string p)
 {
-    static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("([01]\\d|2[0-3]):[0-5]\\d")));
-    return re.match(t).hasMatch();
+#ifdef _WIN32
+    for (char &c : p)
+        if (c == '/') c = '\\';
+#endif
+    return p;
 }
 
-bool hasControlChars(const QString &s)
+std::string upperAscii(std::string s)
 {
-    for (const QChar c : s)
-        if (c.unicode() < 0x20 || c.unicode() == 0x7f) return true;
+    for (char &c : s)
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    return s;
+}
+
+bool isBlank(const std::string &s) { return Text::trimmedUnicode(s).empty(); }
+
+std::vector<std::string> argvOf(const TaskDef &t)
+{
+    std::vector<std::string> v{t.command};
+    if (!isBlank(t.args))
+        for (std::string &w : base::Process::splitCommand(t.args)) v.push_back(std::move(w));
+    return v;
+}
+
+bool installed(const char *tool) { return !base::Process::findExecutable(tool).empty(); }
+
+int digitsAt(const std::string &s, std::size_t at)   // "HH:MM" parts; validTime has checked the shape
+{
+    int n = 0;
+    return Text::fixedDigits(s, at, 2, &n) ? n : 0;
+}
+
+} // namespace
+
+bool SystemRules::validTime(const std::string &t)
+{
+    int h = 0, m = 0;
+    return t.size() == 5 && t[2] == ':' && Text::fixedDigits(t, 0, 2, &h) && Text::fixedDigits(t, 3, 2, &m) && h <= 23 && m <= 59;
+}
+
+bool SystemRules::hasControlChars(const std::string &s)
+{
+    for (const char c : s)
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) return true;
     return false;
 }
 
-QString systemdArg(const QString &arg)
+std::string SystemRules::systemdArg(const std::string &arg)
 {
-    QString r = arg;
-    r.replace(u'\\', QStringLiteral("\\\\")).replace(u'"', QStringLiteral("\\\"")).replace(u'%', QStringLiteral("%%")).replace(u'$', QStringLiteral("$$"));
-    return u'"' + r + u'"';
-}
-
-QString systemdText(const QString &text) { return QString(text).replace(u'%', QStringLiteral("%%")); }
-
-QString desktopExecArg(const QString &arg)
-{
-    // Desktop Entry spec: inside double quotes, escape " ` $ and \ with a backslash; then the key's own \ escaping doubles every backslash
-    QString r;
-    for (const QChar c : arg) {
-        if (c == u'"' || c == u'`' || c == u'$' || c == u'\\') r += u'\\';
+    std::string r;
+    for (const char c : arg) {
+        if (c == '\\' || c == '"') r += '\\';
+        if (c == '%' || c == '$') r += c;   // %% and $$: no specifier or variable expansion
         r += c;
     }
-    r.replace(u'\\', QStringLiteral("\\\\"));
-    r.replace(u'%', QStringLiteral("%%"));
-    return u'"' + r + u'"';
+    return '"' + r + '"';
 }
 
-QString shellArg(const QString &arg) { return u'\'' + QString(arg).replace(u'\'', QStringLiteral("'\\''")) + u'\''; }
+std::string SystemRules::systemdText(const std::string &text) { return Text::replaceAll(text, "%", "%%"); }
 
-namespace {
-QString nativePath(const QString &p) { return QDir::toNativeSeparators(p); }
-
-QString quoteWin(const QString &s) { return QStringLiteral("\"%1\"").arg(s); }
-
-QStringList argvOf(const TaskDef &t)
+std::string SystemRules::desktopExecArg(const std::string &arg)
 {
-    QStringList v{t.command};
-    if (!t.args.trimmed().isEmpty()) v += QProcess::splitCommand(t.args);
-    return v;
+    // Desktop Entry spec: inside double quotes, escape " ` $ and \ with a backslash; then the key's own \ escaping
+    // doubles every backslash
+    std::string r;
+    for (const char c : arg) {
+        if (c == '"' || c == '`' || c == '$' || c == '\\') r += '\\';
+        r += c;
+    }
+    r = Text::replaceAll(Text::replaceAll(r, "\\", "\\\\"), "%", "%%");
+    return '"' + r + '"';
 }
-} // namespace
 
-QList<QStringList> firewallAdd(const QString &os, const FirewallRule &r, QString *note)
+std::string SystemRules::shellArg(const std::string &arg) { return '\'' + Text::replaceAll(arg, "'", "'\\''") + '\''; }
+
+SystemRules::Commands SystemRules::firewallAdd(const std::string &os, const FirewallRule &r, std::string *note)
 {
-    if (os == u"windows") {
-        QStringList a{QStringLiteral("netsh"), QStringLiteral("advfirewall"), QStringLiteral("firewall"), QStringLiteral("add"), QStringLiteral("rule"),
-                      QStringLiteral("name=") + r.name, QStringLiteral("dir=in"), QStringLiteral("action=allow"), QStringLiteral("enable=yes")};
-        if (!r.program.isEmpty()) a << QStringLiteral("program=") + nativePath(r.program);
-        if (r.port > 0) a << QStringLiteral("protocol=") + r.proto.toUpper() << QStringLiteral("localport=%1").arg(r.port);
+    if (os == "windows") {
+        Command a{"netsh", "advfirewall", "firewall", "add", "rule", "name=" + r.name, "dir=in", "action=allow", "enable=yes"};
+        if (!r.program.empty()) a.push_back("program=" + nativePath(r.program));
+        if (r.port > 0) {
+            a.push_back("protocol=" + upperAscii(r.proto));
+            a.push_back("localport=" + std::to_string(r.port));
+        }
         return {a};
     }
-    if (os == u"macos") {
-        if (r.port > 0 && note) *note = QStringLiteral("the macOS application firewall filters by program, not port; the port was ignored");
-        if (r.program.isEmpty()) { if (note) *note = QStringLiteral("macOS firewall rules need a program"); return {}; }
-        const QString tool = QStringLiteral("/usr/libexec/ApplicationFirewall/socketfilterfw");
-        return {{tool, QStringLiteral("--add"), r.program}, {tool, QStringLiteral("--unblockapp"), r.program}};
+    if (os == "macos") {
+        if (r.port > 0 && note) *note = "the macOS application firewall filters by program, not port; the port was ignored";
+        if (r.program.empty()) {
+            if (note) *note = "macOS firewall rules need a program";
+            return {};
+        }
+        const std::string tool = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+        return {{tool, "--add", r.program}, {tool, "--unblockapp", r.program}};
     }
     // linux: ufw or firewalld, whichever is installed
-    if (r.port <= 0) { if (note) *note = QStringLiteral("Linux firewalls filter by port; give /port (program-only rule skipped)"); return {}; }
-    const QString spec = QStringLiteral("%1/%2").arg(r.port).arg(r.proto);
-    if (!QStandardPaths::findExecutable(QStringLiteral("ufw")).isEmpty()) return {{QStringLiteral("ufw"), QStringLiteral("allow"), spec}};
-    if (!QStandardPaths::findExecutable(QStringLiteral("firewall-cmd")).isEmpty())
-        return {{QStringLiteral("firewall-cmd"), QStringLiteral("--permanent"), QStringLiteral("--add-port=") + spec}, {QStringLiteral("firewall-cmd"), QStringLiteral("--reload")}};
-    if (note) *note = QStringLiteral("no supported firewall (ufw, firewalld) found; nothing changed");
+    if (r.port <= 0) {
+        if (note) *note = "Linux firewalls filter by port; give /port (program-only rule skipped)";
+        return {};
+    }
+    const std::string spec = std::to_string(r.port) + "/" + r.proto;
+    if (installed("ufw")) return {{"ufw", "allow", spec}};
+    if (installed("firewall-cmd")) return {{"firewall-cmd", "--permanent", "--add-port=" + spec}, {"firewall-cmd", "--reload"}};
+    if (note) *note = "no supported firewall (ufw, firewalld) found; nothing changed";
     return {};
 }
 
-QList<QStringList> firewallRemove(const QString &os, const FirewallRule &r)
+SystemRules::Commands SystemRules::firewallRemove(const std::string &os, const FirewallRule &r)
 {
-    if (os == u"windows")
-        return {{QStringLiteral("netsh"), QStringLiteral("advfirewall"), QStringLiteral("firewall"), QStringLiteral("delete"), QStringLiteral("rule"), QStringLiteral("name=") + r.name}};
-    if (os == u"macos") {
-        if (r.program.isEmpty()) return {};
-        return {{QStringLiteral("/usr/libexec/ApplicationFirewall/socketfilterfw"), QStringLiteral("--remove"), r.program}};
+    if (os == "windows") return {{"netsh", "advfirewall", "firewall", "delete", "rule", "name=" + r.name}};
+    if (os == "macos") {
+        if (r.program.empty()) return {};
+        return {{"/usr/libexec/ApplicationFirewall/socketfilterfw", "--remove", r.program}};
     }
     if (r.port <= 0) return {};
-    const QString spec = QStringLiteral("%1/%2").arg(r.port).arg(r.proto);
-    if (!QStandardPaths::findExecutable(QStringLiteral("ufw")).isEmpty()) return {{QStringLiteral("ufw"), QStringLiteral("delete"), QStringLiteral("allow"), spec}};
-    if (!QStandardPaths::findExecutable(QStringLiteral("firewall-cmd")).isEmpty())
-        return {{QStringLiteral("firewall-cmd"), QStringLiteral("--permanent"), QStringLiteral("--remove-port=") + spec}, {QStringLiteral("firewall-cmd"), QStringLiteral("--reload")}};
+    const std::string spec = std::to_string(r.port) + "/" + r.proto;
+    if (installed("ufw")) return {{"ufw", "delete", "allow", spec}};
+    if (installed("firewall-cmd")) return {{"firewall-cmd", "--permanent", "--remove-port=" + spec}, {"firewall-cmd", "--reload"}};
     return {};
 }
 
-QList<QStringList> windowsTaskCreate(const TaskDef &t)
+SystemRules::Commands SystemRules::windowsTaskCreate(const TaskDef &t)
 {
-    QString tr = quoteWin(nativePath(t.command));
-    if (!t.args.trimmed().isEmpty()) tr += u' ' + t.args;
-    QStringList a{QStringLiteral("schtasks"), QStringLiteral("/Create"), QStringLiteral("/TN"), t.name, QStringLiteral("/TR"), tr, QStringLiteral("/F")};
-    if (t.trigger == u"boot") a << QStringLiteral("/SC") << QStringLiteral("ONSTART");
-    else if (t.trigger == u"daily") a << QStringLiteral("/SC") << QStringLiteral("DAILY") << QStringLiteral("/ST") << t.at;
-    else a << QStringLiteral("/SC") << QStringLiteral("ONLOGON");
-    if (!t.user) a << QStringLiteral("/RU") << QStringLiteral("SYSTEM");
+    std::string tr = '"' + nativePath(t.command) + '"';
+    if (!isBlank(t.args)) tr += ' ' + t.args;
+    Command a{"schtasks", "/Create", "/TN", t.name, "/TR", tr, "/F"};
+    if (t.trigger == "boot") a.insert(a.end(), {"/SC", "ONSTART"});
+    else if (t.trigger == "daily") a.insert(a.end(), {"/SC", "DAILY", "/ST", t.at});
+    else a.insert(a.end(), {"/SC", "ONLOGON"});
+    if (!t.user) a.insert(a.end(), {"/RU", "SYSTEM"});
     return {a};
 }
 
-QList<QStringList> windowsTaskDelete(const QString &name)
-{
-    return {{QStringLiteral("schtasks"), QStringLiteral("/Delete"), QStringLiteral("/TN"), name, QStringLiteral("/F")}};
-}
+SystemRules::Commands SystemRules::windowsTaskDelete(const std::string &name) { return {{"schtasks", "/Delete", "/TN", name, "/F"}}; }
 
-QByteArray LaunchdPlist::build(const QString &label, const QStringList &argv, const std::function<void(QXmlStreamWriter &)> &rest)
+std::string SystemRules::launchdPlist(const std::string &label, const std::vector<std::string> &argv,
+                                      const std::function<void(base::XmlWriter &)> &rest)
 {
-    QByteArray out;
-    QXmlStreamWriter w(&out);
-    w.setAutoFormatting(true);
-    w.writeStartDocument();
-    w.writeDTD(QStringLiteral("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"));
-    w.writeStartElement(QStringLiteral("plist"));
-    w.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
-    w.writeStartElement(QStringLiteral("dict"));
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
-    w.writeTextElement(QStringLiteral("string"), label);
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
-    w.writeStartElement(QStringLiteral("array"));
-    for (const QString &s : argv) w.writeTextElement(QStringLiteral("string"), s);
-    w.writeEndElement();
+    base::XmlWriter w(true);
+    w.startDocument();
+    w.dtd("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
+    w.startElement("plist");
+    w.attribute("version", "1.0");
+    w.startElement("dict");
+    w.textElement("key", "Label");
+    w.textElement("string", label);
+    w.textElement("key", "ProgramArguments");
+    w.startElement("array");
+    for (const std::string &s : argv) w.textElement("string", s);
+    w.endElement();
     rest(w);
-    w.writeEndElement();
-    w.writeEndElement();
-    w.writeEndDocument();
-    return out;
+    w.endElement();
+    w.endElement();
+    w.endDocument();
+    return w.text();
 }
 
-QByteArray launchdTaskPlist(const TaskDef &t)
+std::string SystemRules::launchdTaskPlist(const TaskDef &t)
 {
-    return LaunchdPlist::build(t.name, argvOf(t), [&t](QXmlStreamWriter &w) {
-        if (t.trigger == u"daily") {
-            w.writeTextElement(QStringLiteral("key"), QStringLiteral("StartCalendarInterval"));
-            w.writeStartElement(QStringLiteral("dict"));
-            w.writeTextElement(QStringLiteral("key"), QStringLiteral("Hour"));
-            w.writeTextElement(QStringLiteral("integer"), QString::number(t.at.section(u':', 0, 0).toInt()));
-            w.writeTextElement(QStringLiteral("key"), QStringLiteral("Minute"));
-            w.writeTextElement(QStringLiteral("integer"), QString::number(t.at.section(u':', 1, 1).toInt()));
-            w.writeEndElement();
+    return launchdPlist(t.name, argvOf(t), [&t](base::XmlWriter &w) {
+        if (t.trigger == "daily") {
+            w.textElement("key", "StartCalendarInterval");
+            w.startElement("dict");
+            w.textElement("key", "Hour");
+            w.textElement("integer", std::to_string(digitsAt(t.at, 0)));
+            w.textElement("key", "Minute");
+            w.textElement("integer", std::to_string(digitsAt(t.at, 3)));
+            w.endElement();
             return;
         }
-        w.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));   // logon (agents) / boot (daemons): when launchd loads it
-        w.writeEmptyElement(QStringLiteral("true"));
+        w.textElement("key", "RunAtLoad");   // logon (agents) / boot (daemons): when launchd loads it
+        w.emptyElement("true");
     });
 }
 
-QByteArray systemdTaskService(const TaskDef &t)
+std::string SystemRules::systemdTaskService(const TaskDef &t)
 {
-    QStringList parts;
-    for (const QString &s : argvOf(t)) parts << systemdArg(s);
-    return QStringLiteral("[Unit]\nDescription=%1\n\n[Service]\nType=oneshot\nExecStart=%2\n").arg(systemdText(t.name), parts.join(u' ')).toUtf8();
+    std::vector<std::string> parts;
+    for (const std::string &s : argvOf(t)) parts.push_back(systemdArg(s));
+    return "[Unit]\nDescription=" + systemdText(t.name) + "\n\n[Service]\nType=oneshot\nExecStart=" + Text::join(parts, " ") + "\n";
 }
 
-QByteArray systemdTaskTimer(const TaskDef &t)
+std::string SystemRules::systemdTaskTimer(const TaskDef &t)
 {
-    QString when;
-    if (t.trigger == u"daily") when = QStringLiteral("OnCalendar=*-*-* %1:00\nPersistent=true\n").arg(t.at);
-    else when = QStringLiteral("OnBootSec=1min\n");   // boot, and logon for user timers: the user manager starts with the session
-    return QStringLiteral("[Unit]\nDescription=Timer for %1\n\n[Timer]\n%2\n[Install]\nWantedBy=%3\n")
-        .arg(t.name, when, t.user ? QStringLiteral("timers.target") : QStringLiteral("timers.target")).toUtf8();
+    // boot, and logon for user timers: the user manager starts with the session
+    const std::string when = t.trigger == "daily" ? "OnCalendar=*-*-* " + t.at + ":00\nPersistent=true\n" : std::string("OnBootSec=1min\n");
+    return "[Unit]\nDescription=Timer for " + t.name + "\n\n[Timer]\n" + when + "\n[Install]\nWantedBy=timers.target\n";
 }
 
-} // namespace updraft::uds::sysrules
+} // namespace updraft::uds

@@ -69,12 +69,14 @@ private slots:
         QCOMPARE(Process::splitCommand("codesign -s \"Developer ID Application: A O'B (T)\" {file}"),
                  (std::vector<std::string>{"codesign", "-s", "Developer ID Application: A O'B (T)", "{file}"}));
         QCOMPARE(Process::splitCommand("a \"\"\"b\"\"\" c"), (std::vector<std::string>{"a", "\"b\"", "c"}));
-        const char alphabet[] = "ab \"\"\"'\t\n\\x{}";
+        // Unicode spaces split words too (QChar::isSpace), and invalid UTF-8 reads as U+FFFD
+        const char *alphabet[] = {"a", "b", " ", "\"", "'", "\t", "\n", "\\", "x", "{", "}", "\u00a0", "\u3000", "\u2028", "\u0085",
+                                  "\u00e9", "\U0001F600", "\xff", "\x0b"};
         auto *rng = QRandomGenerator::global();
         for (int i = 0; i < 20000; ++i) {
             std::string cmd;
             const int n = int(rng->bounded(24));
-            for (int k = 0; k < n; ++k) cmd += alphabet[rng->bounded(int(sizeof alphabet - 1))];
+            for (int k = 0; k < n; ++k) cmd += alphabet[rng->bounded(int(std::size(alphabet)))];
             std::vector<std::string> qt;
             for (const QString &a : QProcess::splitCommand(QString::fromStdString(cmd))) qt.push_back(a.toStdString());
             QVERIFY2(Process::splitCommand(cmd) == qt, cmd.c_str());

@@ -17,6 +17,7 @@ target_include_directories(tst_license_book PRIVATE ${PROJECT_SOURCE_DIR}/apps/u
 add_test(NAME activation_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-activation-server> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base)
+updraft_add_test(tst_base_xml SOURCES base/tst_base_xml.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_cmdline SOURCES base/tst_base_cmdline.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_process SOURCES base/tst_base_process.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_version SOURCES base/tst_base_version.cpp LIBS Updraft::base)
@@ -69,6 +70,7 @@ updraft_add_test(tst_uds_extend SOURCES uds/tst_uds_extend.cpp LIBS Updraft::uds
 if(UNIX)
   updraft_add_test(tst_uds_files SOURCES uds/tst_uds_files.cpp LIBS Updraft::uds_runtime Updraft::core Qt6::Core)
 endif()
+updraft_add_test(tst_uds_sysrules SOURCES uds/tst_uds_sysrules.cpp LIBS Updraft::uds_runtime Qt6::Core)
 updraft_add_test(tst_package SOURCES tst_package.cpp LIBS Updraft::package Updraft::core)
 
 # The setup library once more, built with a throwaway test publisher key, as UPDRAFT_SETUP_PUBLIC_KEY would build it.

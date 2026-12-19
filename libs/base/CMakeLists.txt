@@ -5,6 +5,7 @@ updraft_add_library(base STATIC_TWIN
           src/Fs.cpp include/updraft/base/Fs.h src/Time.cpp include/updraft/base/Time.h
           src/LocalTime.cpp include/updraft/base/LocalTime.h
           src/Crypto.cpp include/updraft/base/Crypto.h
+          src/XmlWriter.cpp include/updraft/base/XmlWriter.h
           src/Url.cpp include/updraft/base/Url.h src/Redirect.cpp include/updraft/base/Redirect.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
           src/TrustedPath.cpp include/updraft/base/TrustedPath.h

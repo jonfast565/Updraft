@@ -144,7 +144,7 @@ ActivationOutcome ActivationClient::evaluate(const base::Error *error, bool time
         const QString name = it.key().toUpper();
         if (!m_req.outVars.contains(name)) continue;   // only what the script asked for
         const QString v = it.value().isDouble() ? QString::number(it.value().toDouble()) : it.value().toString();
-        if (uds::sysrules::hasControlChars(v) || v.size() > 4096)
+        if (uds::SystemRules::hasControlChars(v.toStdString()) || v.size() > 4096)
             return outcome(ActivationOutcome::Untrusted, QObject::tr("The activation server sent an unusable value for %1.").arg(name));
         ok.values.insert(name, v);
     }
