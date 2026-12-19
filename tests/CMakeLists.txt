@@ -54,6 +54,7 @@ target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_
 updraft_add_test(tst_state    SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_ipc SOURCES ipc/tst_ipc.cpp LIBS Updraft::ipc Updraft::ipc_qt)
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
+updraft_add_test(tst_io_task SOURCES io/tst_io_task.cpp LIBS Updraft::io Updraft::io_qt)
 updraft_add_test(tst_http_client SOURCES io/tst_http_client.cpp LIBS Updraft::io_curl Updraft::io_qt Updraft::httpserver)
 updraft_add_test(tst_httpserver SOURCES httpserver/tst_httpserver.cpp LIBS Updraft::httpserver Updraft::httpserver_qt Updraft::tls_openssl Qt6::Network)
 updraft_add_test(tst_github   SOURCES github/tst_github.cpp     LIBS Updraft::github Updraft::io_qt updraft_testsupport)

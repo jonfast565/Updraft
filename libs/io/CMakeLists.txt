@@ -3,6 +3,7 @@
 updraft_add_library(io STATIC_TWIN
   SOURCES src/Http.cpp include/updraft/io/Http.h src/EventLoop.cpp include/updraft/io/EventLoop.h
           src/Termination.cpp include/updraft/io/Termination.h
+          include/updraft/io/Scheduler.h include/updraft/io/Task.h src/Await.cpp include/updraft/io/Await.h
   PUBLIC_LIBS Updraft::base)
 if(WIN32)
   target_link_libraries(updraft_io PUBLIC ws2_32)          # EventLoop: WSAPoll and the wake socket
