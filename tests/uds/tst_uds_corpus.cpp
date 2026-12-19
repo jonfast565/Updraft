@@ -7,11 +7,15 @@
 #include "updraft/base/Json.h"
 #include "updraft/package/Zstd.h"
 #include "updraft/uds/Compiler.h"
+#include "reference/QtCompiler.h"
+#include "../fuzz/FuzzSupport.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -189,6 +193,92 @@ private:
 
 } // namespace
 
+// One record's compile: its options with the folders rebuilt here, and how to name those folders back.
+struct Replay {
+    uds::CompileOptions options;
+    std::string name, source;
+    Paths newToToken;
+
+    static Replay prepare(const Json &r, Trees &trees, const Corpus &c)
+    {
+        Replay p;
+        const bool custom = r["customReader"].asBool();
+        // a custom reader never touches the disk: its include root only has to look like a path
+        const QString inc = custom ? QStringLiteral("/corpus/inc") : trees.make(r["includeTree"], !r["includeRootCanonical"].asString().empty());
+        const QString pay = trees.make(r["payloadTree"], !r["payloadDirCanonical"].asString().empty());
+        Paths toNew;
+        toNew.add(QStringLiteral("@INC@"), inc);
+        toNew.add(QStringLiteral("@PAY@"), pay);
+        for (const QString &d : {inc, QFileInfo(inc).canonicalFilePath()}) p.newToToken.add(d, "@INC@");
+        for (const QString &d : {pay, QFileInfo(pay).canonicalFilePath()}) p.newToToken.add(d, "@PAY@");
+        uds::CompileOptions &o = p.options;
+        o.target = *uds::Target::parse(r["target"].asString());
+        o.includeRoot = r["includeRoot"].asString().empty() ? std::string() : inc.toStdString();
+        o.payloadDir = r["payloadDir"].asString().empty() ? std::string() : pay.toStdString();
+        for (const auto &[k, v] : r["defines"].object()) o.defines[k] = toNew.apply(QString::fromStdString(v.asString())).toStdString();
+        if (custom) {
+            const Json reads = r["reads"];
+            const Paths back = p.newToToken;
+            o.readFile = [reads, &c, back](const std::string &path) -> std::optional<std::string> {
+                const Json &v = reads[back.apply(QString::fromStdString(path)).toStdString()];
+                if (!v.isString()) return std::nullopt;
+                return c.blobs.at(v.asString());
+            };
+        }
+        p.name = toNew.apply(q(r, "name")).toStdString();
+        p.source = c.blobs.at(r["source"].asString());
+        return p;
+    }
+};
+
+// Script mutations: the byte-level ones every parser fuzz uses, plus edits a script author makes (a word from another
+// script, a line dropped or doubled, a word's case changed) and characters whose case or width trips text code.
+class Mutator {
+public:
+    explicit Mutator(const Corpus &c)
+    {
+        for (const auto &[id, data] : c.blobs) {
+            if (m_words.size() > 20000) break;
+            for (const QString &w : QString::fromStdString(data).split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts))
+                if (w.size() < 40) m_words << w;
+        }
+        if (m_words.isEmpty()) m_words << "x";
+    }
+    std::string mutate(QRandomGenerator &rng, const std::string &source) const
+    {
+        QString s = QString::fromStdString(source);
+        for (int n = rng.bounded(4u) == 0 ? 2 : 1; n > 0; --n) s = once(rng, s);
+        return s.toStdString();
+    }
+
+private:
+    QString once(QRandomGenerator &rng, const QString &s) const
+    {
+        static const QStringList tricky = {"\u0130", "\u0131", "\u00df", "\u212a", "\u017f", "\u00e9", "\U0001F600", "\t", "\"", "'", "`", "$", "$$", "${",
+                                           "}", "/", "..", "%1", "\\", "|", "&&", "||", "!", "\u00a0", "\u3000", ";", "#", "\r\n", "\n"};
+        QStringList lines = s.split(u'\n');
+        const int li = lines.isEmpty() ? 0 : int(rng.bounded(quint32(lines.size())));
+        switch (rng.bounded(7u)) {
+        case 0: return QString::fromUtf8(::mutate(rng, s.toUtf8()));
+        case 1: if (!lines.isEmpty()) lines.removeAt(li); break;
+        case 2: if (!lines.isEmpty()) lines.insert(li, lines[li]); break;
+        case 3: if (!lines.isEmpty()) lines.insert(li, m_words[rng.bounded(quint32(m_words.size()))] + u' ' + m_words[rng.bounded(quint32(m_words.size()))]); break;
+        default: {
+            if (lines.isEmpty()) break;
+            QStringList w = lines[li].split(u' ');
+            const int wi = int(rng.bounded(quint32(w.size())));
+            const quint32 k = rng.bounded(4u);
+            if (k == 0) w[wi] = m_words[rng.bounded(quint32(m_words.size()))];
+            else if (k == 1) w[wi] = rng.bounded(2u) ? w[wi].toUpper() : w[wi].toLower();
+            else w[wi].insert(int(rng.bounded(quint32(w[wi].size() + 1))), tricky[rng.bounded(quint32(tricky.size()))]);
+            lines[li] = w.join(u' ');
+        }
+        }
+        return lines.join(u'\n');
+    }
+    QStringList m_words;
+};
+
 class TstUdsCorpus : public QObject {
     Q_OBJECT
 private slots:
@@ -227,43 +317,53 @@ private slots:
         Trees trees(c);
         int failures = 0;
         for (const Json &r : c.records) {
-            const bool custom = r["customReader"].asBool();
-            // a custom reader never touches the disk: its include root only has to look like a path
-            const QString inc = custom ? QStringLiteral("/corpus/inc") : trees.make(r["includeTree"], !r["includeRootCanonical"].asString().empty());
-            const QString pay = trees.make(r["payloadTree"], !r["payloadDirCanonical"].asString().empty());
-            Paths toNew, newToToken;
-            toNew.add(QStringLiteral("@INC@"), inc);
-            toNew.add(QStringLiteral("@PAY@"), pay);
-            for (const QString &d : {inc, QFileInfo(inc).canonicalFilePath()}) newToToken.add(d, "@INC@");
-            for (const QString &d : {pay, QFileInfo(pay).canonicalFilePath()}) newToToken.add(d, "@PAY@");
-
-            uds::CompileOptions o;
-            o.target = *uds::Target::parse(updraft::test::u8(q(r, "target")));
-            o.includeRoot = updraft::test::u8(r["includeRoot"].asString().empty() ? QString() : inc);
-            o.payloadDir = updraft::test::u8(r["payloadDir"].asString().empty() ? QString() : pay);
-            for (const auto &[k, v] : r["defines"].object()) o.defines[k] = toNew.apply(QString::fromStdString(v.asString())).toStdString();
-            if (custom) {
-                const Json reads = r["reads"];
-                o.readFile = [reads, &c, newToToken](const std::string &path) -> std::optional<std::string> {
-                    const Json &v = reads[newToToken.apply(QString::fromStdString(path)).toStdString()];
-                    if (!v.isString()) return std::nullopt;
-                    return c.blobs.at(v.asString());
-                };
-            }
-            const QString name = toNew.apply(q(r, "name"));
-            const std::string &src = c.blobs.at(r["source"].asString());
-            const uds::CompileResult got = uds::compileSource(updraft::test::u8(name), QByteArray::fromStdString(src), o);
-
+            const Replay p = Replay::prepare(r, trees, c);
+            const uds::CompileResult got = uds::compileSource(p.name, p.source, p.options);
             QStringList want, have;
             for (const Json &d : r["diagnostics"].array()) want << QString::fromStdString(d.asString());
-            for (const auto &d : got.diagnostics) have << newToToken.apply(QString::fromStdString(d.toString()));
+            for (const auto &d : got.diagnostics) have << p.newToToken.apply(QString::fromStdString(d.toString()));
             const QString wantProg = r["program"].isString() ? q(r, "program") : QString();
-            const QString haveProg = got.program ? newToToken.apply(QString::fromStdString(got.program->dump())) : QString();
+            const QString haveProg = got.program ? p.newToToken.apply(QString::fromStdString(got.program->dump())) : QString();
             if (want == have && wantProg == haveProg) continue;
             if (++failures <= 5)
                 qWarning().noquote() << "MISMATCH" << q(r, "name") << "\n want:" << want.join(" | ") << "\n have:" << have.join(" | ")
                                      << (wantProg == haveProg ? QString() : "\n program differs at:\n " + firstDifference(wantProg, haveProg));
         }
+        QCOMPARE(failures, 0);
+    }
+
+    // Every recorded script, mutated the ways script authors and attackers get things wrong, compiles to the same
+    // diagnostics and program with the compiler as with its frozen Qt reference (reference/QtCompiler.cpp).
+    void compilerMatchesTheQtReferenceOnMutatedScripts()
+    {
+        Corpus c;
+        QString why;
+        QVERIFY2(readCorpus(&c, &why), qPrintable(why));
+        Trees trees(c);
+        Mutator mutator(c);
+        QRandomGenerator rng(20261219);
+        const int perRecord = qEnvironmentVariableIntValue("UPDRAFT_UDS_DIFF_ROUNDS") > 0 ? qEnvironmentVariableIntValue("UPDRAFT_UDS_DIFF_ROUNDS") : 2;
+        int failures = 0, compiled = 0, rejected = 0;
+        for (const Json &r : c.records) {
+            Replay p = Replay::prepare(r, trees, c);
+            for (int i = 0; i < perRecord; ++i) {
+                const std::string src = mutator.mutate(rng, p.source);
+                const uds::CompileResult got = uds::compileSource(p.name, src, p.options);
+                const uds::CompileResult want = uds::reference::compileSource(p.name, src, p.options);
+                QStringList w, h;
+                for (const auto &d : want.diagnostics) w << QString::fromStdString(d.toString());
+                for (const auto &d : got.diagnostics) h << QString::fromStdString(d.toString());
+                const std::string wp = want.program ? want.program->dump() : std::string(), hp = got.program ? got.program->dump() : std::string();
+                (got.ok() ? compiled : rejected)++;
+                if (w == h && wp == hp) continue;
+                if (++failures <= 5)
+                    qWarning().noquote() << "DIFFERS" << q(r, "name") << "\n source:" << QString::fromStdString(src).left(2000) << "\n want:" << w.join(" | ")
+                                         << "\n have:" << h.join(" | ")
+                                         << (wp == hp ? QString() : "\n program differs at:\n " + firstDifference(QString::fromStdString(wp), QString::fromStdString(hp)));
+            }
+        }
+        qInfo("differential: %d compiled, %d rejected", compiled, rejected);
+        QVERIFY2(compiled > 500 && rejected > 500, "the mutations should leave many scripts valid and break many");
         QCOMPARE(failures, 0);
     }
 };

@@ -61,7 +61,7 @@ updraft_add_test(tst_uds_compile SOURCES uds/tst_uds_compile.cpp LIBS Updraft::u
 updraft_add_test(tst_uds_strings_parity SOURCES uds/tst_uds_strings_parity.cpp LIBS Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_golden SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds_lang)
 target_compile_definitions(tst_uds_golden PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
-updraft_add_test(tst_uds_corpus SOURCES uds/tst_uds_corpus.cpp LIBS Updraft::uds_lang Updraft::package)
+updraft_add_test(tst_uds_corpus SOURCES uds/tst_uds_corpus.cpp uds/reference/QtCompiler.cpp LIBS Updraft::uds_lang Updraft::package)
 target_compile_definitions(tst_uds_corpus PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst")
 updraft_add_test(tst_uds_lexer SOURCES uds/tst_uds_lexer.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)
