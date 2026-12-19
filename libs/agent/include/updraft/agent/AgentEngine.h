@@ -20,13 +20,17 @@
 #include <QNetworkAccessManager>
 #include <QJsonObject>
 #include <QObject>
-#include <QQueue>
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
 #include "updraft/agent/PendingRelease.h"
 #include "updraft/agent/InstallGate.h"
 #include <atomic>
+#include <deque>
+#include <functional>
+#include <map>
 #include <memory>
+#include <set>
+#include <string>
 
 namespace updraft::io { class QtHttpClient; }
 
@@ -76,7 +80,7 @@ public:
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
     QString deferralReason() const;
-    bool busy() const { return m_job != nullptr || !m_queue.isEmpty() || m_checking; }
+    bool busy() const { return m_job != nullptr || !m_queue.empty() || m_checking; }
 
     QJsonObject status() const;
     QJsonArray products() const;
@@ -118,10 +122,10 @@ private:
     ResolveContext resolveContext(const ProductConfig &pc) const;
     bool hasJobFor(const QString &product) const;
     static QString jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
-    bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral, bool blocked, QSet<QString> &wanted);
+    bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral, bool blocked, std::set<std::string> &wanted);
     bool releaseHeld(const QString &product, const QString &v, const PolicyTarget &ti, Spec &spec);
-    void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, QSet<QString> &wanted);
-    void releaseUnwanted(const QString &product, const QSet<QString> &wanted);
+    void scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued, std::set<std::string> &wanted);
+    void releaseUnwanted(const QString &product, const std::set<std::string> &wanted);
     bool enqueue(const Spec &spec, QString *err);
     QString refusedByPolicy(const QString &product, const Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
@@ -158,7 +162,7 @@ private:
     QString vendorRollbackRefusal(const QString &product) const;
     static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
-    QHash<QString, QStringList> m_acceptedLicenses;
+    std::map<std::string, std::set<std::string>> m_acceptedLicenses;   // product -> licences signed commands accepted
     QString externalRefusal(const Artifact &art, const QString &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
@@ -219,11 +223,11 @@ private:
     io::Timer m_timer;
     std::unique_ptr<SelfUpdate> m_selfUpdate;   // after the db and scheduler it uses
     io::Timer m_dueTimer;                        // fires when a held release becomes installable (a schedule, a window)
-    QHash<QString, PolicyTarget> m_targetInfo;
-    QQueue<Spec> m_queue;
+    std::map<std::string, PolicyTarget> m_targetInfo;
+    std::deque<Spec> m_queue;
     std::unique_ptr<Job> m_job;
-    QHash<QString, QString> m_failedTarget;      // product -> version that failed automatically (not retried until a manual action)
-    QHash<QString, Resolution> m_lastResolution;
+    std::map<std::string, std::string> m_failedTarget;   // product -> version that failed automatically (not retried until a manual action)
+    std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
     QString m_lastDeferral;
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };

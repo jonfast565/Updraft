@@ -169,6 +169,15 @@ private:
     AgentEngine &m_e;
 };
 
+// A map entry, or a default-made value when the key is absent (QHash::value).
+struct Lookup {
+    template <class M> static typename M::mapped_type value(const M &m, const typename M::key_type &k)
+    {
+        const auto it = m.find(k);
+        return it == m.end() ? typename M::mapped_type{} : it->second;
+    }
+};
+
 struct Has {
     static bool item(const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 };
@@ -365,7 +374,7 @@ bool AgentEngine::start(QString *err)
     m_started = true;
     for (const ProductConfig &p : m_config.products) {
         const QString bad = qtState().setting(QStringLiteral("self.bad.") + q(p.name)).toString();
-        if (p.self && !bad.isEmpty()) m_failedTarget.insert(q(p.name), bad);   // an automatic self-rollback is not retried on its own
+        if (p.self && !bad.isEmpty()) m_failedTarget[p.name] = bad.toStdString();   // an automatic self-rollback is not retried on its own
     }
     m_selfUpdate->resume();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
@@ -398,8 +407,8 @@ void AgentEngine::selfUpdateEvent(const std::string &name, const base::Json &par
 
 void AgentEngine::selfUpdateBadVersion(const std::string &product, const std::string &version)
 {
-    if (version.empty()) m_failedTarget.remove(q(product));
-    else m_failedTarget.insert(q(product), q(version));
+    if (version.empty()) m_failedTarget.erase(product);
+    else m_failedTarget[product] = version;
 }
 
 void AgentEngine::selfUpdateSettled()
@@ -568,14 +577,14 @@ bool AgentEngine::downloadsBlocked() const
 
 base::TimePoint AgentEngine::publisherNext(const QString &product, base::TimePoint now) const
 {
-    return m_targetInfo.value(product).nextAllowed(now);
+    return Lookup::value(m_targetInfo, product.toStdString()).nextAllowed(now);
 }
 
 AgentEngine::Gate AgentEngine::installGate(const QString &product, const PendingRelease &p) const
 {
     const ProductConfig *pc = productConfig(product);
     const base::TimePoint now = m_now();
-    const PolicyTarget ti = m_targetInfo.value(product);
+    const PolicyTarget ti = Lookup::value(m_targetInfo, product.toStdString());
     InstallGate::Inputs in;
     in.now = now;
     in.publisherNext = publisherNext(product, now);
@@ -646,13 +655,13 @@ void AgentEngine::applyPolicy(const Policy &policy)
     for (const ProductConfig &pc : m_config.products) {
         const ResolveContext ctx = resolveContext(pc);
         const Resolution res = policy.resolve(ctx);
-        m_lastResolution.insert(q(pc.name), res);
+        m_lastResolution[pc.name] = res;
         if (res.action == Resolution::Action::Blocked) log(QStringLiteral("warn"), q(pc.name), QStringLiteral("blocked: %1").arg(q(res.reason)));
         const PolicyTarget ti = PolicyTarget::of(policy, ctx, res);   // when this product may install
-        m_targetInfo.insert(q(pc.name), ti);
-        QSet<QString> wanted;   // versions that may keep waiting for this machine
+        m_targetInfo[pc.name] = ti;
+        std::set<std::string> wanted;   // versions that may keep waiting for this machine
         const bool enqueued = scheduleTarget(pc, res, ti, deferral, blocked, wanted);
-        if (!pc.self) scheduleFetchAhead(pc, PolicyTarget::fetchAhead(policy, ctx, res, m_failedTarget.value(q(pc.name)).toStdString()), blocked, enqueued, wanted);
+        if (!pc.self) scheduleFetchAhead(pc, PolicyTarget::fetchAhead(policy, ctx, res, Lookup::value(m_failedTarget, pc.name)), blocked, enqueued, wanted);
         releaseUnwanted(q(pc.name), wanted);
     }
     armDueTimer();
@@ -693,16 +702,16 @@ QString AgentEngine::jobKind(const Resolution &res)
 
 // The policy's target for this machine: queue it, or keep it waiting. Returns whether a job was queued.
 bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const QString &deferral,
-                                 bool blocked, QSet<QString> &wanted)
+                                 bool blocked, std::set<std::string> &wanted)
 {
     const QString name = q(pc.name);
     const QString kind = jobKind(res);
     const QString v = res.target ? q(res.target->toString()) : QString();
-    if (kind.isEmpty() || m_failedTarget.value(name) == v) return false;   // failed before: wait for a manual action or a new target
+    if (kind.isEmpty() || Lookup::value(m_failedTarget, name.toStdString()) == v.toStdString()) return false;   // failed before: wait for a manual action or a new target
     QString err;
     if (pc.self || kind == u"rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
         return deferral.isEmpty() && enqueue(Spec{name, v, kind, true}, &err);
-    wanted.insert(v);
+    wanted.insert(v.toStdString());
     if (blocked || qtState().setting(QStringLiteral("skip.") + name).toString() == v) return false;
     Spec spec{name, v, kind, true};
     spec.forceAfterHours = ti.forceAfterHours;
@@ -730,13 +739,13 @@ bool AgentEngine::releaseHeld(const QString &product, const QString &v, const Po
 
 // Fetch ahead of time: a version that is not (yet) this machine's target.
 void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optional<PolicyTarget::Ahead> &pre, bool blocked, bool enqueued,
-                                     QSet<QString> &wanted)
+                                     std::set<std::string> &wanted)
 {
     const QString name = q(pc.name);
     if (!pre) return;
     const QString pv = q(pre->version.toString());
     const QString why = QString::fromStdString(pre->why);
-    wanted.insert(pv);
+    wanted.insert(pv.toStdString());
     PendingRelease p = pending(name);
     const QString pr = q(p.reason());
     if (q(p.version()) == pv) {
@@ -752,10 +761,10 @@ void AgentEngine::scheduleFetchAhead(const ProductConfig &pc, const std::optiona
 }
 
 // Something held for a version this machine no longer wants (recalled, retargeted, skipped): let it go.
-void AgentEngine::releaseUnwanted(const QString &product, const QSet<QString> &wanted)
+void AgentEngine::releaseUnwanted(const QString &product, const std::set<std::string> &wanted)
 {
     const PendingRelease p = pending(product);
-    if (p.empty() || wanted.contains(q(p.version()))) return;
+    if (p.empty() || wanted.contains(p.version())) return;
     setPending(product, {});
     QtProduct r = qtState().product(product).value_or(QtProduct{});
     r.name = product;
@@ -773,7 +782,7 @@ bool AgentEngine::enqueue(const Spec &spec, QString *err)
     if (!Version::parse(spec.version)) { if (err) *err = QStringLiteral("'%1' is not a valid version").arg(spec.version); return false; }
     if (m_job && m_job->spec.product == spec.product && m_job->spec.version == spec.version) return true;   // already running
     for (const Spec &q : std::as_const(m_queue)) if (q.product == spec.product && q.version == spec.version) return true;
-    m_queue.enqueue(spec);
+    m_queue.push_back(spec);
     pump();
     return true;
 }
@@ -784,7 +793,7 @@ bool AgentEngine::install(const QString &product, const QString &version, QStrin
     const auto target = Version::parse(version);
     if (!target) { if (err) *err = QStringLiteral("'%1' is not a valid version").arg(version); return false; }
     if (const QString why = refusedByPolicy(product, *target); !why.isEmpty()) { if (err) *err = why; return false; }
-    m_failedTarget.remove(product);   // an explicit request overrides the failure back-off
+    m_failedTarget.erase(product.toStdString());   // an explicit request overrides the failure back-off
     qtState().setSetting(QStringLiteral("self.bad.") + product, QString());
     QString kind = QStringLiteral("install");
     if (rec && !rec->installedVersion.isEmpty()) {
@@ -813,7 +822,7 @@ bool AgentEngine::rollback(const QString &product, const QString &version, QStri
     }
     if (const QString why = refusedByPolicy(product, *target); !why.isEmpty()) { if (err) *err = why; return false; }
     if (const QString why = vendorRollbackRefusal(product); !why.isEmpty()) { if (err) *err = why; return false; }
-    m_failedTarget.remove(product);
+    m_failedTarget.erase(product.toStdString());
     qtState().setSetting(QStringLiteral("self.bad.") + product, QString());
     return enqueue({product, v, QStringLiteral("rollback"), false}, err);
 }
@@ -859,9 +868,10 @@ bool AgentEngine::cancel(int jobId)
 
 void AgentEngine::pump()
 {
-    if (m_job || m_queue.isEmpty() || m_selfUpdate->holding()) return;
+    if (m_job || m_queue.empty() || m_selfUpdate->holding()) return;
     m_job = std::make_unique<Job>();
-    m_job->spec = m_queue.dequeue();
+    m_job->spec = m_queue.front();
+    m_queue.pop_front();
     const auto rec = qtState().product(m_job->spec.product);
     m_job->from = rec ? rec->installedVersion : QString();
     m_job->target = *Version::parse(m_job->spec.version);
@@ -1176,7 +1186,7 @@ QString AgentEngine::externalRefusal(const Artifact &art, const QString &product
     if (!ext.enabled) return QStringLiteral("%1 is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)").arg(product);
     if (!Has::item(ext.products, product.toStdString())) return QStringLiteral("%1 may not use a vendor installer on this machine (add it to external_installers.products)").arg(product);
     if (productConfig(product)->self) return QStringLiteral("the updater cannot update itself with a vendor installer");
-    if (art.installer->license && !Has::item(ext.licenses, art.installer->license->name) && !m_acceptedLicenses.value(product).contains(q(art.installer->license->name)))
+    if (art.installer->license && !Has::item(ext.licenses, art.installer->license->name) && !Lookup::value(m_acceptedLicenses, product.toStdString()).contains(art.installer->license->name))
         return QStringLiteral("%1 needs the licence \"%2\" (%3), which is not in external_installers.licenses").arg(product, q(art.installer->license->name), q(art.installer->license->textUrl));
     if (art.url.empty()) return {};
     const QString host = QUrl(q(art.url)).host().toLower();
@@ -1317,7 +1327,7 @@ void AgentEngine::onHealthDone(Job &j, bool ok, const QString &why)
     if (!from.isEmpty()) {
         log(QStringLiteral("warn"), product, QStringLiteral("rolling back to %1 after a failed health check").arg(from));
         QString err;
-        m_failedTarget.remove(product);
+        m_failedTarget.erase(product.toStdString());
         enqueue({product, from, QStringLiteral("rollback"), true}, &err);
     }
 }
@@ -1340,7 +1350,7 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
         rec.name = j.spec.product;
         rec.state = QStringLiteral("idle");
         qtState().upsertProduct(rec);
-        if (j.spec.automatic) m_failedTarget.insert(j.spec.product, j.spec.version);
+        if (j.spec.automatic) m_failedTarget[j.spec.product.toStdString()] = j.spec.version.toStdString();
     }
     const double seconds = j.clock.elapsedMs() / 1000.0;
     queueReport(j, state, error);
@@ -1355,7 +1365,7 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
     // or the health check's decision, and failures never loop.
-    if (again && m_queue.isEmpty()) reevaluate();
+    if (again && m_queue.empty()) reevaluate();
     maybeQueueState();
     pump();
     if (!busy()) emit idle();
@@ -1578,7 +1588,7 @@ PendingRelease AgentEngine::holdRecord(const Job &j, const QString &reason, cons
             if (old.has(k)) p.set(k, old.member(k));
     if (j.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason.toStdString())) {
         base::TimePoint base = p.time("since").value_or(m_now());
-        if (const auto &fl = m_targetInfo.value(j.spec.product).floor; fl && *fl > base) base = *fl;
+        if (const auto fl = Lookup::value(m_targetInfo, j.spec.product.toStdString()).floor; fl && *fl > base) base = *fl;
         p.setTime("forceAt", base + std::chrono::hours(j.spec.forceAfterHours));
     }
     return p;
@@ -1600,8 +1610,7 @@ QString AgentEngine::holdMessage(const QString &version, const QString &reason, 
 // vendor's installer ends, so nothing is recorded as installed.
 void AgentEngine::acceptLicense(const QString &product, const QString &licence)
 {
-    if (m_acceptedLicenses[product].contains(licence)) return;
-    m_acceptedLicenses[product] << licence;
+    if (!m_acceptedLicenses[product.toStdString()].insert(licence.toStdString()).second) return;
     log(QStringLiteral("info"), product, QStringLiteral("licence \"%1\" accepted by a signed command").arg(licence));
 }
 
@@ -1733,8 +1742,8 @@ QJsonArray AgentEngine::products() const
         QJsonObject o{{"name", name}, {"channel", rec && !rec->channel.isEmpty() ? rec->channel : q(pc.channel)},
                       {"installed", rec ? rec->installedVersion : QString()}, {"previous", rec ? rec->previousVersion : QString()},
                       {"state", rec ? rec->state : QStringLiteral("idle")}};
-        if (m_lastResolution.contains(name)) {
-            const Resolution &r = m_lastResolution[name];
+        if (const auto it = m_lastResolution.find(pc.name); it != m_lastResolution.end()) {
+            const Resolution &r = it->second;
             static const char *names[] = {"none", "install", "upgrade", "downgrade", "blocked"};
             // The resolution is from the last check; what is installed may have changed since (a job has just
             // installed the target). Compare the target with what is installed now, so the list never says
