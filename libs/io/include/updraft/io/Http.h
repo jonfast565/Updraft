@@ -36,7 +36,8 @@ struct UPDRAFT_IO_EXPORT HttpResponse {
     std::string header(std::string_view name) const;     // case-insensitive; "" if absent
 };
 
-// A request in flight. abort() ends it silently: no handler runs afterwards. In pull mode the body is read from here.
+// A request in flight. abort() ends it silently: no handler runs afterwards. In pull mode the body is read from here;
+// whatever is still buffered when onDone runs must be read inside onDone (a backend may release it afterwards).
 class UPDRAFT_IO_EXPORT HttpCall {
 public:
     virtual ~HttpCall() = default;

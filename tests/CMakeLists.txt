@@ -46,6 +46,7 @@ updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet
 target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md")
 updraft_add_test(tst_state    SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
+updraft_add_test(tst_http_client SOURCES io/tst_http_client.cpp LIBS Updraft::io_curl Updraft::io_qt Updraft::httpserver)
 updraft_add_test(tst_httpserver SOURCES httpserver/tst_httpserver.cpp LIBS Updraft::httpserver Updraft::httpserver_qt Updraft::tls_openssl Qt6::Network)
 updraft_add_test(tst_github   SOURCES github/tst_github.cpp     LIBS Updraft::github updraft_testsupport)
 updraft_add_test(tst_download SOURCES transfer/tst_download.cpp LIBS Updraft::transfer Updraft::github updraft_testsupport)

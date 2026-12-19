@@ -42,8 +42,8 @@ int effectiveStatus(const QUrl &url, int httpStatus, int networkError)
     constexpr int kContentNotFound = 203, kContentAccessDenied = 201;
     if (networkError == kContentNotFound) return 404;
     if (networkError == kContentAccessDenied) return 403;
-    if (networkError != 0) return 0;
     const QFileInfo fi(url.toLocalFile());
+    if (networkError != 0) return fi.isDir() ? 404 : 0;   // a directory is not a document
     return fi.isFile() ? 200 : 404;
 }
 

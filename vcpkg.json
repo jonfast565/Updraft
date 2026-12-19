@@ -3,6 +3,7 @@
   "version-string": "0.1.0",
   "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
   "dependencies": [
+    "curl",
     "libsodium",
     "openssl",
     "sqlite3",

@@ -30,8 +30,8 @@ public:
     EventLoop(const EventLoop &) = delete;
     EventLoop &operator=(const EventLoop &) = delete;
 
-    void run();                     // until stop(); returns at once when stop() came first
-    void stop();                    // any thread; final: a stopped loop does not run again
+    void run();                     // until stop(); returns at once when stop() came first; may run again
+    void stop();                    // any thread: ends the current run, or the next one when none is running
     void post(Callback cb);         // any thread: runs `cb` on the loop thread, in order
     bool inLoopThread() const { return std::this_thread::get_id() == m_thread.load(); }
 

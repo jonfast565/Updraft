@@ -1,0 +1,267 @@
+// io::HttpClient backends: the same cases against Qt's (QNetworkAccessManager) and curl's, served by libs/httpserver.
+#include "updraft/httpserver/HttpServer.h"
+#include "updraft/io/QtHttpClient.h"
+#include "updraft/io_curl/CurlHttpClient.h"
+
+#include <QNetworkAccessManager>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <mutex>
+
+using namespace updraft;
+using namespace std::chrono_literals;
+using io::HttpClient;
+using io::HttpRequest;
+
+namespace {
+
+// One backend and the loop it runs on.
+class Backend {
+public:
+    virtual ~Backend() = default;
+    virtual HttpClient &client() = 0;
+    virtual void runUntil(const std::function<bool()> &done, int ms) = 0;
+    virtual void later(int ms, std::function<void()> f) = 0;
+};
+
+class QtBackend final : public Backend {
+public:
+    HttpClient &client() override { return m_client; }
+    void runUntil(const std::function<bool()> &done, int ms) override
+    {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    void later(int ms, std::function<void()> f) override { QTimer::singleShot(ms, std::move(f)); }
+
+private:
+    QNetworkAccessManager m_nam;
+    io::QtHttpClient m_client{&m_nam};
+};
+
+class CurlBackend final : public Backend {
+public:
+    HttpClient &client() override { return m_client; }
+    void runUntil(const std::function<bool()> &done, int ms) override
+    {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        std::function<void()> tick = [&] {
+            if (done() || std::chrono::steady_clock::now() > end) return m_loop.stop();
+            m_loop.after(5ms, tick);
+        };
+        m_loop.post(tick);
+        m_loop.run();
+    }
+    void later(int ms, std::function<void()> f) override { m_loop.after(std::chrono::milliseconds(ms), std::move(f)); }
+
+private:
+    io::EventLoop m_loop;
+    io::CurlHttpClient m_client{m_loop};
+};
+
+// What one exchange produced.
+struct Outcome {
+    int status = 0;
+    std::string body, location, xtest, url;
+    bool done = false, failed = false;
+    base::Error::Kind kind{};
+};
+
+} // namespace
+
+class TstHttpClient : public QObject {
+    Q_OBJECT
+    std::unique_ptr<http::HttpServer> m_server;
+    std::mutex m_lock;
+    std::vector<http::ResponderPtr> m_held;   // /slow never answers
+    std::string url(const char *path) const { return "http://127.0.0.1:" + std::to_string(m_server->port()) + path; }
+
+    static std::unique_ptr<Backend> backend()
+    {
+        QFETCH_GLOBAL(QString, name);
+        if (name == "qt") return std::make_unique<QtBackend>();
+        return std::make_unique<CurlBackend>();
+    }
+
+    Outcome run(Backend &b, HttpRequest r, std::function<bool(const io::HttpResponse &)> onResponse = {})
+    {
+        Outcome o;
+        HttpClient::Handlers h;
+        h.onResponse = [&, onResponse](const io::HttpResponse &resp) {
+            o.status = resp.status;
+            o.location = resp.header("location");
+            o.xtest = resp.header("X-Test");
+            o.url = resp.url;
+            return onResponse ? onResponse(resp) : true;
+        };
+        h.onData = [&](std::string_view chunk) { o.body += chunk; return true; };
+        h.onDone = [&](const base::Error *e) {
+            o.done = true;
+            o.failed = e != nullptr;
+            if (e) o.kind = e->kind;
+        };
+        auto call = b.client().send(std::move(r), std::move(h));
+        b.runUntil([&] { return o.done; }, 10000);
+        return o;
+    }
+
+private slots:
+    void initTestCase_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::newRow("qt") << QStringLiteral("qt");
+        QTest::newRow("curl") << QStringLiteral("curl");
+    }
+
+    void initTestCase()
+    {
+        m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, [this](const http::ResponderPtr &s, const http::Request &r) {
+            if (r.path == "/hello") return s->send(200, "hello", {{"X-Test", "1"}});
+            if (r.path == "/echo") return s->send(200, r.method + " " + r.body + " " + r.header("x-sent") + (r.headers.count("x-empty") ? " empty-sent" : ""));
+            if (r.path == "/redirect") return s->send(302, "moved", {{"Location", "/hello"}});
+            if (r.path == "/big") return s->send(200, std::string(1 << 20, 'b'));
+            if (r.path == "/slow") {
+                std::lock_guard g(m_lock);
+                return m_held.push_back(s);
+            }
+            s->send(404, "nope");
+        });
+        std::string err;
+        QVERIFY2(m_server->start(&err), err.c_str());
+    }
+
+    void cleanupTestCase() { m_server.reset(); }
+
+    void getsAResponse()
+    {
+        auto b = backend();
+        const Outcome o = run(*b, HttpRequest{.url = url("/hello")});
+        QVERIFY(o.done && !o.failed);
+        QCOMPARE(o.status, 200);
+        QCOMPARE(o.body, std::string("hello"));
+        QCOMPARE(o.xtest, std::string("1"));
+        QCOMPARE(o.url, url("/hello"));
+    }
+
+    void sendsMethodBodyAndHeaders()
+    {
+        auto b = backend();
+        HttpRequest r{.method = "POST", .url = url("/echo"), .headers = {{"X-Sent", "yes"}, {"X-Empty", ""}}, .body = "data"};
+        const Outcome o = run(*b, r);
+        QCOMPARE(o.body, std::string("POST data yes"));   // an empty header is not sent
+        r.method = "PUT";
+        QCOMPARE(run(*b, r).body, std::string("PUT data yes"));
+    }
+
+    void redirectsAndErrorStatusesAreResponses()
+    {
+        auto b = backend();
+        const Outcome r = run(*b, HttpRequest{.url = url("/redirect")});
+        QVERIFY(r.done && !r.failed);
+        QCOMPARE(r.status, 302);
+        QCOMPARE(r.location, std::string("/hello"));
+        const Outcome n = run(*b, HttpRequest{.url = url("/missing")});
+        QVERIFY(n.done && !n.failed);
+        QCOMPARE(n.status, 404);
+        QCOMPARE(n.body, std::string("nope"));
+    }
+
+    void transportFailuresAreNetworkErrors()
+    {
+        auto b = backend();
+        std::uint16_t closed = 0;
+        {
+            http::HttpServer probe({}, [](const http::ResponderPtr &, const http::Request &) {});
+            std::string err;
+            QVERIFY(probe.start(&err));
+            closed = probe.port();
+        }
+        const Outcome o = run(*b, HttpRequest{.url = "http://127.0.0.1:" + std::to_string(closed) + "/"});
+        QVERIFY(o.done && o.failed);
+        QCOMPARE(o.kind, base::Error::Kind::Network);
+    }
+
+    void timesOutWhenTheServerGoesQuiet()
+    {
+        auto b = backend();
+        Outcome o;
+        HttpClient::Handlers h;
+        h.onDone = [&](const base::Error *e) { o.done = true; o.failed = e; if (e) o.kind = e->kind; };
+        auto call = b->client().send(HttpRequest{.url = url("/slow"), .timeoutMs = 300}, std::move(h));
+        b->runUntil([&] { return o.done; }, 10000);
+        QVERIFY(o.done && o.failed);
+        QCOMPARE(o.kind, base::Error::Kind::Network);
+        QVERIFY(call->timedOut());
+    }
+
+    void cancelsAndAborts()
+    {
+        auto b = backend();
+        const Outcome c = run(*b, HttpRequest{.url = url("/big")}, [](const io::HttpResponse &) { return false; });
+        QVERIFY(c.done && c.failed);
+        QCOMPARE(c.kind, base::Error::Kind::Cancelled);
+        // abort() from inside a handler: nothing runs afterwards
+        bool doneRan = false;
+        int chunks = 0;
+        std::shared_ptr<io::HttpCall> call;
+        HttpClient::Handlers h;
+        h.onData = [&](std::string_view) { ++chunks; call->abort(); return true; };
+        h.onDone = [&](const base::Error *) { doneRan = true; };
+        call = b->client().send(HttpRequest{.url = url("/big")}, std::move(h));
+        b->runUntil([&] { return chunks > 0; }, 10000);
+        b->runUntil([] { return false; }, 200);
+        QCOMPARE(chunks, 1);
+        QVERIFY(!doneRan);
+    }
+
+    // Pull mode with a small buffer: the reader drains it at its own pace and still gets every byte.
+    void pullModeReadsAtTheCallersPace()
+    {
+        auto b = backend();
+        // shared: a drain timer may still be queued when the exchange ends
+        struct Reader { std::size_t got = 0; bool done = false, failed = false, draining = false; std::shared_ptr<io::HttpCall> call; };
+        auto st = std::make_shared<Reader>();
+        Backend *be = b.get();
+        auto drain = std::make_shared<std::function<void()>>();
+        *drain = [st, be, w = std::weak_ptr<std::function<void()>>(drain)] {
+            st->draining = false;
+            if (st->done) return;
+            st->got += st->call->read(8 * 1024).size();
+            if (auto d = w.lock(); d && st->call->available() > 0) { st->draining = true; be->later(1, *d); }
+        };
+        HttpClient::Handlers h;
+        h.onReadable = [st, be, drain] { if (!st->draining) { st->draining = true; be->later(1, *drain); } };
+        h.onDone = [st](const base::Error *e) {
+            st->done = true;
+            st->failed = e;
+            while (st->call->available() > 0) st->got += st->call->read(64 * 1024).size();   // the rest, before it may go
+        };
+        st->call = b->client().send(HttpRequest{.url = url("/big"), .readBufferBytes = 16 * 1024}, std::move(h));
+        b->runUntil([&] { return st->done && !st->draining; }, 20000);
+        QVERIFY(st->done && !st->failed);
+        QCOMPARE(st->got, std::size_t(1 << 20));
+        st->call.reset();
+    }
+
+    void readsFileUrls()
+    {
+        auto b = backend();
+        QTemporaryDir dir;
+        QFile f(dir.filePath(QStringLiteral("a b.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("local bytes");
+        f.close();
+        const std::string base = QUrl::fromLocalFile(dir.path()).toEncoded().toStdString();
+        const Outcome ok = run(*b, HttpRequest{.url = base + "/a%20b.txt"});
+        QVERIFY(ok.done && !ok.failed);
+        QCOMPARE(ok.status, 200);
+        QCOMPARE(ok.body, std::string("local bytes"));
+        QCOMPARE(run(*b, HttpRequest{.url = base + "/missing.txt"}).status, 404);
+        QCOMPARE(run(*b, HttpRequest{.url = base}).status, 404);   // a directory
+    }
+};
+
+QTEST_GUILESS_MAIN(TstHttpClient)
+#include "tst_http_client.moc"

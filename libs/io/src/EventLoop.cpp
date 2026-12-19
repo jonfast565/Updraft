@@ -171,7 +171,7 @@ void EventLoop::dispatch(const std::vector<std::pair<Id, int>> &ready)
 
 void EventLoop::run()
 {
-    m_thread = std::this_thread::get_id();   // m_stop is not reset: a stop() before run() still ends it
+    m_thread = std::this_thread::get_id();   // m_stop is not reset here: a stop() before run() still ends it
     std::vector<PollFd> fds;
     std::vector<Id> ids;
     while (!m_stop) {
@@ -201,6 +201,7 @@ void EventLoop::run()
     }
     runPosted();   // what was posted before stop() still runs
     m_thread = std::thread::id{};
+    m_stop = false;   // consumed: the loop may run again
 }
 
 } // namespace updraft::io

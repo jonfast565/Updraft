@@ -1,0 +1,29 @@
+#pragma once
+#include "updraft/io_curl/Export.h"
+#include "updraft/io/EventLoop.h"
+#include "updraft/io/Http.h"
+
+#include <map>
+#include <memory>
+
+namespace updraft::io {
+
+// io::HttpClient on libcurl's multi interface, driven by an io::EventLoop (not owned; it must outlive this client).
+// Everything, the handlers included, runs on the loop's thread. Redirects are never followed; file: URLs are read
+// locally (200 / 403 / 404, like the Qt backend). Destroying the client aborts what is still in flight, so no
+// handler runs after its owner is gone; do not destroy it from inside one of its own handlers.
+class UPDRAFT_IO_CURL_EXPORT CurlHttpClient : public HttpClient {
+public:
+    explicit CurlHttpClient(EventLoop &loop);
+    ~CurlHttpClient() override;
+    CurlHttpClient(const CurlHttpClient &) = delete;
+    CurlHttpClient &operator=(const CurlHttpClient &) = delete;
+    std::shared_ptr<HttpCall> send(HttpRequest request, Handlers handlers) override;
+
+    class Engine;   // the curl multi handle and its sockets and timer on the loop (src/CurlHttpClient.cpp)
+
+private:
+    std::unique_ptr<Engine> m_engine;
+};
+
+} // namespace updraft::io

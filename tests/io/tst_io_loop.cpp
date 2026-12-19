@@ -61,6 +61,9 @@ private slots:
         loop.stop();
         loop.run();
         QCOMPARE(ran, std::string("p"));   // what was posted first still runs
+        loop.after(5ms, [&] { ran += 'a'; loop.stop(); });
+        loop.run();   // the stop was consumed: this run lasts until the timer stops it
+        QCOMPARE(ran, std::string("pa"));
     }
 
     void watchesAndUnwatchesInsideItsCallback()
