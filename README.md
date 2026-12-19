@@ -185,6 +185,12 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
+**Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
+connection costs per byte, as the operating system reports it (`io::Metered`): on macOS a path Network.framework marks
+expensive (cellular, a phone's hotspot) or constrained (Low Data Mode); on Windows (untested) a Fixed or Variable cost
+from the Network List Manager; on Linux (untested) NetworkManager's Metered property, read over D-Bus when the build
+found libsystemd. When the system cannot tell, the connection counts as not metered.
+
 **Proxy.** `proxy` (`http://[user:password@]host:port` or `socks5://…`) sends every request through that proxy. Without
 it the agent follows the operating system, asking for each request (`io::SystemProxy`): on macOS the network
 preferences (the exceptions list and "Exclude simple hostnames", a PAC script if one is set, else the HTTP / HTTPS /

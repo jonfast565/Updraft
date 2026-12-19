@@ -11,8 +11,8 @@ class QNetworkAccessManager;
 namespace updraft::io {
 
 // The Qt network stack for code that runs under a Qt event loop: a QNetworkAccessManager (with an optional proxy),
-// the io::HttpClient on it, an io::Scheduler on this thread's loop, and whether the connection is metered. Whatever
-// is given http() or scheduler() must be destroyed before this.
+// the io::HttpClient on it and an io::Scheduler on this thread's loop. Whatever is given http() or scheduler() must be
+// destroyed before this. Whether the connection is metered is io::Metered's.
 class UPDRAFT_IO_QT_EXPORT QtNetwork {
 public:
     using Proxy = io::Proxy;
@@ -25,7 +25,6 @@ public:
     void setProxy(const Proxy &p);
     HttpClient &http() { return *m_http; }
     Scheduler &scheduler() { return m_scheduler; }
-    static bool metered();   // from the platform's network information backend; false when there is none
 
 private:
     std::unique_ptr<QNetworkAccessManager> m_nam;
