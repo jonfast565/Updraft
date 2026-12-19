@@ -1,4 +1,5 @@
 #include "BuiltinOps.h"
+#include "QtOpView.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
 #include "updraft/core/QtText.h"
@@ -30,7 +31,7 @@ struct Command {
     }
 };
 
-std::string workDir(const OpEnv &env)
+std::string workDir(const QtEnv &env)
 {
     const QString d = env.outDir();
     return !d.isEmpty() && QFileInfo(d).isDir() ? d.toStdString() : std::string();
@@ -43,7 +44,7 @@ QString trimmedNewlines(std::string s)
 }
 
 // Runs to completion (or timeout / cancel). Output is only collected when `capture` is set; stderr is discarded.
-OpOutcome runProcess(OpEnv &env, const QString &cmd, qint64 timeoutMs, bool capture, int *exitCode, QString *output)
+OpOutcome runProcess(QtEnv &env, const QString &cmd, qint64 timeoutMs, bool capture, int *exitCode, QString *output)
 {
     Command c;
     QString err;
@@ -71,14 +72,14 @@ OpOutcome runProcess(OpEnv &env, const QString &cmd, qint64 timeoutMs, bool capt
     return {};
 }
 
-qint64 timeoutOf(const OpArgs &a)
+qint64 timeoutOf(const QtArgs &a)
 {
     bool ok = false;
     const qint64 t = a.flagValue(QStringLiteral("timeout")).toLongLong(&ok);
     return ok && t > 0 ? t : kDefaultTimeoutMs;
 }
 
-OpOutcome opExec(OpEnv &env, const OpArgs &a)
+OpOutcome opExec(QtEnv &env, const QtArgs &a)
 {
     Command cmd;
     QString err;
@@ -89,7 +90,7 @@ OpOutcome opExec(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opExecWait(OpEnv &env, const OpArgs &a)
+OpOutcome opExecWait(QtEnv &env, const QtArgs &a)
 {
     if (!env.record(QStringLiteral("ExecWait"), {a.a[0]}, {}, true)) return env.abortOutcome();
     int code = 0;
@@ -100,7 +101,7 @@ OpOutcome opExecWait(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opExecCapture(OpEnv &env, const OpArgs &a)
+OpOutcome opExecCapture(QtEnv &env, const QtArgs &a)
 {
     if (!env.record(QStringLiteral("ExecCapture"), {a.a[0]}, {}, true)) return env.abortOutcome();
     int code = 0;
@@ -113,7 +114,7 @@ OpOutcome opExecCapture(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opReadEnvStr(OpEnv &env, const OpArgs &a)
+OpOutcome opReadEnvStr(QtEnv &env, const QtArgs &a)
 {
     std::string value;
     const bool has = base::Platform::envVar(a.a[1].toStdString(), &value);
@@ -126,10 +127,10 @@ OpOutcome opReadEnvStr(OpEnv &env, const OpArgs &a)
 
 void registerProcOps(OpRegistry &m)
 {
-    m.add(QStringLiteral("exec"), opExec);
-    m.add(QStringLiteral("execwait"), opExecWait);
-    m.add(QStringLiteral("execcapture"), opExecCapture);
-    m.add(QStringLiteral("readenvstr"), opReadEnvStr);
+    m.add("exec", qtOp(opExec));
+    m.add("execwait", qtOp(opExecWait));
+    m.add("execcapture", qtOp(opExecCapture));
+    m.add("readenvstr", qtOp(opReadEnvStr));
 }
 
 } // namespace updraft::uds

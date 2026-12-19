@@ -22,30 +22,32 @@ OpOutcome opStrCpy(OpEnv &env, const OpArgs &a)
 
 OpOutcome opStrCmp(OpEnv &, const OpArgs &a)
 {
+    // byte equality of valid UTF-8 is UTF-16 equality: interpolated text is always valid
     const bool eq = a.a[0] == a.a[1];
     const int eqLabel = 2, neLabel = 3;
-    if (eq && !a.a.value(eqLabel).isEmpty()) return OpOutcome::jumpTo(eqLabel);
-    if (!eq && !a.a.value(neLabel).isEmpty()) return OpOutcome::jumpTo(neLabel);
+    if (eq && !a.arg(eqLabel).empty()) return OpOutcome::jumpTo(eqLabel);
+    if (!eq && !a.arg(neLabel).empty()) return OpOutcome::jumpTo(neLabel);
     return {};
 }
 
 OpOutcome opIntOp(OpEnv &env, const OpArgs &a)
 {
     std::int64_t x = 0, y = 0;
-    if (!Text::toInt64(Text::trimmedUnicode(a.a[1].toStdString()), &x) || !Text::toInt64(Text::trimmedUnicode(a.a[3].toStdString()), &y)) return OpOutcome::fail(QStringLiteral("IntOp needs integers, got '%1' and '%2'").arg(a.a[1], a.a[3]));
-    const QString op = a.a[2];
+    if (!Text::toInt64(Text::trimmedUnicode(a.a[1]), &x) || !Text::toInt64(Text::trimmedUnicode(a.a[3]), &y))
+        return OpOutcome::fail("IntOp needs integers, got '" + a.a[1] + "' and '" + a.a[3] + "'");
+    const std::string &op = a.a[2];
     std::int64_t r = 0;
     bool overflow = false;
-    if (op == u"+") overflow = !Checked::add(x, y, &r);
-    else if (op == u"-") overflow = !Checked::sub(x, y, &r);
-    else if (op == u"*") overflow = !Checked::mul(x, y, &r);
-    else if (op == u"/" || op == u"%") {
-        if (y == 0) return OpOutcome::fail(QStringLiteral("division by zero"));
+    if (op == "+") overflow = !Checked::add(x, y, &r);
+    else if (op == "-") overflow = !Checked::sub(x, y, &r);
+    else if (op == "*") overflow = !Checked::mul(x, y, &r);
+    else if (op == "/" || op == "%") {
+        if (y == 0) return OpOutcome::fail("division by zero");
         if (x == Checked::kMin && y == -1) overflow = true;
-        else r = op == u"/" ? x / y : x % y;
-    } else return OpOutcome::fail(QStringLiteral("unknown IntOp operator '%1'").arg(op));
-    if (overflow) return OpOutcome::fail(QStringLiteral("integer overflow in IntOp"));
-    env.setVar(a.a[0], QString::fromStdString(std::to_string(r)));
+        else r = op == "/" ? x / y : x % y;
+    } else return OpOutcome::fail("unknown IntOp operator '" + op + "'");
+    if (overflow) return OpOutcome::fail("integer overflow in IntOp");
+    env.setVar(a.a[0], std::to_string(r));
     return {};
 }
 
@@ -53,10 +55,10 @@ OpOutcome opSleep(OpEnv &env, const OpArgs &a)
 {
     using namespace std::chrono;
     std::int64_t ms = 0;
-    if (!Text::toInt64(a.a[0].toStdString(), &ms) || ms < 0 || ms > 600000) return OpOutcome::fail(QStringLiteral("Sleep takes 0..600000 milliseconds"));
+    if (!Text::toInt64(a.a[0], &ms) || ms < 0 || ms > 600000) return OpOutcome::fail("Sleep takes 0..600000 milliseconds");
     const auto until = steady_clock::now() + milliseconds(ms);
     while (steady_clock::now() < until) {
-        if (env.host.cancelled()) return OpOutcome::fail(QStringLiteral("cancelled"));
+        if (env.host.cancelled()) return OpOutcome::fail("cancelled");
         std::this_thread::sleep_for(std::min<steady_clock::duration>(milliseconds(20), until - steady_clock::now()));
     }
     return {};
@@ -64,25 +66,25 @@ OpOutcome opSleep(OpEnv &env, const OpArgs &a)
 
 OpOutcome opDetailPrint(OpEnv &env, const OpArgs &a)
 {
-    env.host.detail(a.a[0]);
+    env.note(a.a[0]);
     return {};
 }
 
 OpOutcome opMessageBox(OpEnv &env, const OpArgs &a)
 {
-    const QString sd = a.flagValue(QStringLiteral("sd"));
-    const QString answer = env.host.messageBox(a.a[0], a.a[1], sd);
-    const QString id = answer.isEmpty() ? sd : answer;
-    for (int i = 2; i < a.a.size(); i += 2)
-        if (a.a[i].compare(id, Qt::CaseInsensitive) == 0 && !a.a.value(i + 1).isEmpty()) return OpOutcome::jumpTo(i + 1);
+    const std::string sd = a.flagValue("sd");
+    const std::string answer = env.host.messageBox(QString::fromStdString(a.a[0]), QString::fromStdString(a.a[1]), QString::fromStdString(sd)).toStdString();
+    const std::string id = answer.empty() ? sd : answer;
+    for (std::size_t i = 2; i < a.a.size(); i += 2)
+        if (Text::equalsIgnoreCase(a.a[i], id) && !a.arg(i + 1).empty()) return OpOutcome::jumpTo(int(i + 1));
     return {};
 }
 
 OpOutcome opIfFileExists(OpEnv &env, const OpArgs &a)
 {
-    const bool exists = Files::existsAny(env.path(a.a[0]).toStdString());
-    if (exists && !a.a.value(1).isEmpty()) return OpOutcome::jumpTo(1);
-    if (!exists && !a.a.value(2).isEmpty()) return OpOutcome::jumpTo(2);
+    const bool exists = Files::existsAny(env.path(a.a[0]));
+    if (exists && !a.arg(1).empty()) return OpOutcome::jumpTo(1);
+    if (!exists && !a.arg(2).empty()) return OpOutcome::jumpTo(2);
     return {};
 }
 
@@ -90,13 +92,13 @@ OpOutcome opIfFileExists(OpEnv &env, const OpArgs &a)
 
 void registerCoreOps(OpRegistry &m)
 {
-    m.add(QStringLiteral("strcpy"), opStrCpy);
-    m.add(QStringLiteral("strcmp"), opStrCmp);
-    m.add(QStringLiteral("intop"), opIntOp);
-    m.add(QStringLiteral("sleep"), opSleep);
-    m.add(QStringLiteral("detailprint"), opDetailPrint);
-    m.add(QStringLiteral("messagebox"), opMessageBox);
-    m.add(QStringLiteral("iffileexists"), opIfFileExists);
+    m.add("strcpy", opStrCpy);
+    m.add("strcmp", opStrCmp);
+    m.add("intop", opIntOp);
+    m.add("sleep", opSleep);
+    m.add("detailprint", opDetailPrint);
+    m.add("messagebox", opMessageBox);
+    m.add("iffileexists", opIfFileExists);
 }
 
 } // namespace updraft::uds

@@ -1,4 +1,5 @@
 #include "updraft/core/QtText.h"
+#include "QtOpView.h"
 #include "updraft/uds/EnvSnippet.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/FsUtil.h"
@@ -16,7 +17,7 @@ namespace updraft::uds {
 
 namespace {
 
-QString productId(const OpEnv &env)
+QString productId(const QtEnv &env)
 {
     QString id = env.prog.product.empty() ? QStringLiteral("default") : QString::fromStdString(env.prog.product);
     id.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_.-]")), QStringLiteral("_"));
@@ -28,7 +29,7 @@ struct Backend {
     bool pathsD = false;
 };
 
-bool backendFor(OpEnv &env, const QString &scope, bool forPath, Backend *b, QString *err)
+bool backendFor(QtEnv &env, const QString &scope, bool forPath, Backend *b, QString *err)
 {
     const QString os = QString::fromStdString(env.prog.os());
     const QString id = productId(env);
@@ -66,12 +67,12 @@ EnvSnippet loadFor(const Backend &b)
 }
 
 // Journaled write of the generated file; removes it when the model became empty.
-bool commit(OpEnv &env, const QString &op, const QStringList &args, const Backend &b, const EnvSnippet &m, QString *err)
+bool commit(QtEnv &env, const QString &op, const QStringList &args, const Backend &b, const EnvSnippet &m, QString *err)
 {
     OpOutcome out;
     bool existed = false;
     if (!env.beginWrite(op, args, b.file, &existed, &out)) {
-        *err = out.error;      // an injected crash is signalled through env.crashed, checked by the op
+        *err = QString::fromStdString(out.error);      // an injected crash is signalled through env.crashed, checked by the op
         return false;
     }
     const std::string file = b.file.toStdString();
@@ -86,7 +87,7 @@ bool commit(OpEnv &env, const QString &op, const QStringList &args, const Backen
     return true;
 }
 
-OpOutcome translate(bool ok, const QString &err, OpEnv &env)
+OpOutcome translate(bool ok, const QString &err, QtEnv &env)
 {
     if (ok) return {};
     if (env.crashed) return env.abortOutcome();
@@ -99,8 +100,9 @@ namespace {
 // Strategy implementation for macOS and Linux (managed snippet files, see the file comment).
 class PosixSnippetBackend : public EnvBackend {
 public:
-    bool changePath(OpEnv &env, const QString &how, const QString &scope, const QString &dirIn, QString *err) override
-        {
+    bool changePath(OpEnv &raw, const QString &how, const QString &scope, const QString &dirIn, QString *err) override
+    {
+        QtEnv env(raw);
         Backend b;
         if (!backendFor(env, scope, true, &b, err)) return false;
         const QString dir = QDir::cleanPath(normalizePath(dirIn));
@@ -117,8 +119,9 @@ public:
         return true;
     }
 
-    bool changeVar(OpEnv &env, bool set, const QString &scope, const QString &name, const QString &value, QString *err) override
-        {
+    bool changeVar(OpEnv &raw, bool set, const QString &scope, const QString &name, const QString &value, QString *err) override
+    {
+        QtEnv env(raw);
         static const QRegularExpression valid(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z_][A-Za-z0-9_]*")));
         if (!valid.match(name).hasMatch() || name == u"PATH") {
             *err = QStringLiteral("invalid variable name '%1' (use EnvPath* for PATH)").arg(name);
@@ -156,22 +159,24 @@ std::unique_ptr<EnvBackend> makeEnvBackend(const QString &os)
     return it == factories().cend() ? nullptr : (*it)();
 }
 
-bool envPathChange(OpEnv &env, const QString &how, const QString &scope, const QString &dir, QString *err)
+bool envPathChange(OpEnv &raw, const QString &how, const QString &scope, const QString &dir, QString *err)
 {
+    QtEnv env(raw);
     const auto backend = makeEnvBackend(env.os);
     if (!backend) { *err = QStringLiteral("no environment backend for '%1'").arg(env.os); return false; }
     return backend->changePath(env, how, scope, dir, err);
 }
 
-bool envVarChange(OpEnv &env, bool set, const QString &scope, const QString &name, const QString &value, QString *err)
+bool envVarChange(OpEnv &raw, bool set, const QString &scope, const QString &name, const QString &value, QString *err)
 {
+    QtEnv env(raw);
     const auto backend = makeEnvBackend(env.os);
     if (!backend) { *err = QStringLiteral("no environment backend for '%1'").arg(env.os); return false; }
     return backend->changeVar(env, set, scope, name, value, err);
 }
 
 namespace {
-OpOutcome pathOp(OpEnv &env, const OpArgs &a, const QString &how)
+OpOutcome pathOp(QtEnv &env, const QtArgs &a, const QString &how)
 {
     QString err;
     const bool ok = envPathChange(env, how, a.a[0], a.a[1], &err);
@@ -181,19 +186,19 @@ OpOutcome pathOp(OpEnv &env, const OpArgs &a, const QString &how)
 
 void registerEnvOps(OpRegistry &m)
 {
-    m.add(QStringLiteral("envset"), [](OpEnv &env, const OpArgs &a) {
+    m.add("envset", qtOp([](QtEnv &env, const QtArgs &a) {
         QString err;
         const bool ok = envVarChange(env, true, a.a[0], a.a[1], a.a[2], &err);
         return translate(ok, err, env);
-    });
-    m.add(QStringLiteral("envdelete"), [](OpEnv &env, const OpArgs &a) {
+    }));
+    m.add("envdelete", qtOp([](QtEnv &env, const QtArgs &a) {
         QString err;
         const bool ok = envVarChange(env, false, a.a[0], a.a[1], {}, &err);
         return translate(ok, err, env);
-    });
-    m.add(QStringLiteral("envpathappend"), [](OpEnv &env, const OpArgs &a) { return pathOp(env, a, QStringLiteral("append")); });
-    m.add(QStringLiteral("envpathprepend"), [](OpEnv &env, const OpArgs &a) { return pathOp(env, a, QStringLiteral("prepend")); });
-    m.add(QStringLiteral("envpathremove"), [](OpEnv &env, const OpArgs &a) { return pathOp(env, a, QStringLiteral("remove")); });
+    }));
+    m.add("envpathappend", qtOp([](QtEnv &env, const QtArgs &a) { return pathOp(env, a, QStringLiteral("append")); }));
+    m.add("envpathprepend", qtOp([](QtEnv &env, const QtArgs &a) { return pathOp(env, a, QStringLiteral("prepend")); }));
+    m.add("envpathremove", qtOp([](QtEnv &env, const QtArgs &a) { return pathOp(env, a, QStringLiteral("remove")); }));
 }
 
 } // namespace updraft::uds

@@ -118,7 +118,7 @@ RequirementStatus evaluate(Machine &m, const RequirementIR &ir)
     const Req r(ir);
     RequirementStatus st;
     st.kind = r.kind;
-    const QString os = m.env.os;
+    const QString os = QString::fromStdString(m.env.os);
     if (r.kind == u"os") {
         QStringList wanted;
         const QString have = q(osVersion(m));
@@ -133,8 +133,8 @@ RequirementStatus evaluate(Machine &m, const RequirementIR &ir)
     } else if (r.kind == u"diskspace") {
         const qint64 need = r.args.value(0).toLongLong();
         QString err;
-        const auto dir = m.expand(r.dir, &err);
-        const QString path = dir ? *dir : r.dir;
+        const auto dir = m.expand(s(r.dir), &err);
+        const QString path = dir ? q(*dir) : r.dir;
         const qint64 have = freeBytes(m, s(path));
         const QString shown = q(P::nativeSeparators(s(path)));
         st.what = QStringLiteral("%1 free on %2").arg(QtText::bytesSi(need), shown);
@@ -182,7 +182,7 @@ bool runInstaller(Machine &m, const RequirementIR &ir, QString *err)
         *err = QStringLiteral("the installer for %1 (%2) is not in the package").arg(name, r.installer);
         return false;
     }
-    if (!m.env.record(QStringLiteral("Requires"), {name, r.installer}, {}, /*irreversible*/ true)) { *err = m.env.abortOutcome().error; return false; }
+    if (!m.env.record("Requires", {s(name), s(r.installer)}, {}, /*irreversible*/ true)) { *err = QString::fromStdString(m.env.abortOutcome().error); return false; }
     int code = 0;
     if (sandboxed(m)) {
         // tests: nothing runs; prereqs.json says how it went, and a success makes the runtime "installed"
@@ -209,7 +209,7 @@ bool runInstaller(Machine &m, const RequirementIR &ir, QString *err)
     }
     m.env.done();
     if (code == 3010 || code == 1641) {
-        m.vars.insert(QStringLiteral("REBOOT_REQUIRED"), QStringLiteral("1"));
+        m.vars["REBOOT_REQUIRED"] = "1";
         m.host.detail(QStringLiteral("%1 was installed; a restart is needed to finish").arg(name));
         return true;
     }

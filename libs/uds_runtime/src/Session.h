@@ -58,7 +58,7 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
     r.journalRows = m.env.rows;
     r.warnings = m.warnings;
     r.error = m.error;
-    r.rebootRequired = m.env.var(QStringLiteral("REBOOT_REQUIRED")) == u"1";
+    r.rebootRequired = m.env.var("REBOOT_REQUIRED") == "1";
     r.errorFile = m.errorFile;
     r.errorLine = m.errorLine;
     if (flow == Flow::Crash) {
@@ -72,7 +72,7 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
         if (opt.commitOnSuccess) journal.commit();
         dedupe(&m.log);
         r.installLog = m.log;
-        r.followUps = m.env.followUps;
+        for (const std::string &f : m.env.followUps) r.followUps << QString::fromStdString(f);
         r.followUps.removeDuplicates();
         return r;
     }

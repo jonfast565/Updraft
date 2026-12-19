@@ -1,75 +1,72 @@
-#include "updraft/core/QtText.h"
-#include "updraft/uds/FsUtil.h"
 #include "updraft/uds/OpApi.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/uds/Files.h"
+#include "updraft/uds/Strings.h"
 #include "updraft/uds/Undo.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
+#include <algorithm>
 
 namespace updraft::uds {
 
-bool OpEnv::isBusy(const QString &p) const
+using base::Fs;
+
+bool OpEnv::isBusy(const std::string &p) const
 {
-    const QString c = QDir::cleanPath(p);
+    const std::string c = Fs::cleanPath(p);
     for (const QString &b : opt.fault.busyPaths)
-        if (QDir::cleanPath(b) == c) return true;
+        if (Fs::cleanPath(b.toStdString()) == c) return true;
     return false;
 }
 
-QString OpEnv::asideName(const QString &p)
+std::string OpEnv::asideName(const std::string &p)
 {
     for (int n = 1;; ++n) {
-        const QString cand = QStringLiteral("%1.updraft-old-%2").arg(p).arg(n);
-        if (!QFileInfo::exists(cand)) return cand;
+        const std::string cand = p + ".updraft-old-" + std::to_string(n);
+        if (!Files::exists(cand)) return cand;
     }
 }
 
-void OpEnv::deferCleanup(const QString &aside)
+void OpEnv::deferCleanup(const std::string &aside)
 {
-    if (!isBusy(aside) && !isBusy(aside.left(aside.lastIndexOf(QStringLiteral(".updraft-old-")))) && QFile::remove(aside)) return;
-    logInstall(QStringLiteral("pending_delete"), aside);
-    fsu::deleteAtReboot(aside);
-    setVar(QStringLiteral("REBOOT_REQUIRED"), QStringLiteral("1"));
-    warnings << QStringLiteral("%1 is in use; the old copy will be removed after a restart").arg(aside);
+    const std::string original = aside.substr(0, aside.rfind(".updraft-old-"));
+    if (!isBusy(aside) && !isBusy(original) && Files::removeFileOrLink(aside)) return;
+    logInstall("pending_delete", aside);
+    Files::deleteAtReboot(aside);
+    setVar("REBOOT_REQUIRED", "1");
+    warnings.push_back(aside + " is in use; the old copy will be removed after a restart");
 }
 
-QString OpEnv::path(const QString &p) const
+std::string OpEnv::path(const std::string &p) const
 {
-    QString n = normalizePath(p);
-    const bool absolute = QFileInfo(n).isAbsolute() || (n.size() > 1 && n[1] == u':');
-    if (!absolute) {
-        const QString base = outDir().isEmpty() ? var(QStringLiteral("INSTDIR")) : outDir();
-        n = base + u'/' + n;
-    }
-    return QDir::cleanPath(n);
+    std::string n = Strings::normalizePath(p);
+    const std::u16string u = base::Text::toUtf16(n);
+    // absolute as QFileInfo judged it ('/' or a ":" resource path), or a drive letter
+    const bool absolute = n.starts_with('/') || n.starts_with(':') || (u.size() > 1 && u[1] == u':');
+    if (!absolute) n = (outDir().empty() ? var("INSTDIR") : outDir()) + '/' + n;
+    return Fs::cleanPath(n);
 }
 
 void OpEnv::done()
 {
     journal.markDone(lastSeq);
-    for (const QString &d : pendingDirs) logInstall(QStringLiteral("dir"), d);
+    for (const std::string &d : pendingDirs) logInstall("dir", d);
     pendingDirs.clear();
 }
 
-bool OpEnv::record(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible)
+bool OpEnv::record(const std::string &op, const std::vector<std::string> &args, const Undo::List &undo, bool irreversible)
 {
     pendingDirs.clear();
-    lastSeq = journal.begin(op.toStdString(), QtText::toStd(args), undo, irreversible);
+    lastSeq = journal.begin(op, args, undo, irreversible);
     if (lastSeq == 0) {
-        journalError = QStringLiteral("cannot write the install journal");
+        journalError = "cannot write the install journal";
         return false;
     }
     const int thisRow = rows++;
-    if (opt.fault.crashAtRow >= 0 && opt.fault.crashAtRow == thisRow) {
-        crashed = true;
-        return false;
-    }
-    if (opt.fault.crashAtOp == opIndex && opt.fault.crashBeforeExecute) {
-        crashed = true;
-        return false;
-    }
-    return true;
+    const bool crashHere = (opt.fault.crashAtRow >= 0 && opt.fault.crashAtRow == thisRow) || (opt.fault.crashAtOp == opIndex && opt.fault.crashBeforeExecute);
+    if (crashHere) crashed = true;
+    return !crashHere;
 }
 
 OpOutcome OpEnv::abortOutcome() const
@@ -77,52 +74,47 @@ OpOutcome OpEnv::abortOutcome() const
     OpOutcome o;
     o.ok = false;
     o.crash = crashed;
-    o.error = crashed ? QStringLiteral("injected crash") : journalError;
+    o.error = crashed ? std::string("injected crash") : journalError;
     return o;
 }
 
-bool OpEnv::protectFile(const QString &path, Undo::List *undo, QString *err)
+bool OpEnv::protectFile(const std::string &path, Undo::List *undo, std::string *err)
 {
-    const QFileInfo fi(path);
-    if (fi.isSymLink()) {
-        if (err) *err = QStringLiteral("%1 is a symlink; refusing to overwrite").arg(path);
+    const auto fail = [&](const char *why) {
+        if (err) *err = path + why;
         return false;
+    };
+    if (Files::isLink(path)) return fail(" is a symlink; refusing to overwrite");
+    if (Files::isDir(path)) return fail(" is a directory");
+    if (!Files::exists(path)) {
+        undo->push_back(Undo::removeFile(path));
+        return true;
     }
-    if (fi.isDir()) {
-        if (err) *err = QStringLiteral("%1 is a directory").arg(path);
-        return false;
-    }
-    if (fi.exists()) {
-        const QString backup = QtText::fromStd(journal.newBackupPath(fi.fileName().toStdString()));
-        if (!fsu::copyFileDurable(path, backup, err)) return false;
-        undo->push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(fi.permissions())));
-    } else {
-        undo->push_back(Undo::removeFile(path.toStdString()));
-    }
+    const std::string backup = journal.newBackupPath(Files::fileName(path));
+    if (!Files::copyFileDurable(path, backup, err)) return false;
+    undo->push_back(Undo::restoreFile(path, backup, Files::modeOf(path)));
     return true;
 }
 
-bool OpEnv::beginWrite(const QString &op, const QStringList &args, const QString &path, bool *existed, OpOutcome *out)
+bool OpEnv::beginWrite(const std::string &op, const std::vector<std::string> &args, const std::string &path, bool *existed, OpOutcome *out)
 {
     Undo::List undo;
-    QStringList created;
-    QString err;
-    addDirUndo(QFileInfo(path).absolutePath(), &undo, &created);
-    *existed = fsu::existsAny(path);
+    std::vector<std::string> created;
+    std::string err;
+    addDirUndo(Files::folderOf(path), &undo, &created);
+    *existed = Files::existsAny(path);
     if (!protectFile(path, &undo, &err)) { *out = OpOutcome::fail(err); return false; }
     if (!record(op, args, undo)) { *out = abortOutcome(); return false; }
     pendingDirs = created;
     return true;
 }
 
-QStringList OpEnv::newDirs(const QString &dir) const { return fsu::missingDirs(dir); }
-
-void OpEnv::addDirUndo(const QString &dir, Undo::List *undo, QStringList *created) const
+void OpEnv::addDirUndo(const std::string &dir, Undo::List *undo, std::vector<std::string> *created) const
 {
-    for (const QString &d : fsu::missingDirs(dir)) {
-        if (created->contains(d)) continue;
-        created->append(d);
-        undo->push_back(Undo::removeDir(d.toStdString()));
+    for (const std::string &d : Files::missingDirs(dir)) {
+        if (std::find(created->begin(), created->end(), d) != created->end()) continue;
+        created->push_back(d);
+        undo->push_back(Undo::removeDir(d));
     }
 }
 

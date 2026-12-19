@@ -13,7 +13,7 @@ QStringList Interpreter::missingImplementations(const OpRegistry *ops)
     const OpRegistry &reg = ops ? *ops : OpRegistry::shared();
     QStringList missing;
     for (const OpSpec &s : OpTable::all())
-        if (!reg.find(QString::fromStdString(s.name))) missing << QString::fromStdString(s.name);
+        if (!reg.find(s.name)) missing << QString::fromStdString(s.name);
     return missing;
 }
 
@@ -25,7 +25,7 @@ QString Interpreter::defaultInstallDir(const Program &program, const RunOptions 
         if (err) *err = e;
         return {};
     }
-    return s.machine.env.var(QStringLiteral("INSTDIR"));
+    return QString::fromStdString(s.machine.env.var("INSTDIR"));
 }
 
 // Options for a call that only reads: a dry run (a stray mutating op is skipped), nothing to undo, no fault
@@ -69,9 +69,9 @@ QString Interpreter::expandText(const Program &program, const RunOptions &option
     Session s(program, o, o.mode);
     QString e;
     if (!s.prepare(o, &e)) { if (err) *err = e; return text; }
-    const auto v = s.machine.expand(text, &e);
+    const auto v = s.machine.expand(text.toStdString(), &e);
     if (!v) { if (err) *err = e; return text; }
-    return *v;
+    return QString::fromStdString(*v);
 }
 
 namespace {
@@ -114,7 +114,7 @@ RunResult Interpreter::run(const Program &program, const RunOptions &opt)
             if (!c.ok()) break;
             if (!sectionSelected(sec, opt)) continue;
             s.host.detail(QStringLiteral("Section: %1").arg(sec.name));
-            m.env.currentSection = sectionKey(sec);
+            m.env.currentSection = sectionKey(sec).toStdString();
             const Flow f = m.runCode(sec.code, 0);
             m.env.currentSection.clear();
             c.step(f == Flow::Return ? Flow::Next : f);

@@ -1,15 +1,15 @@
 #pragma once
-#include "updraft/core/QtJson.h"
 // Internal: the execution engine behind Interpreter (not installed).
 #include "updraft/uds/Interpreter.h"
-#include "updraft/uds/FsUtil.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/OpApi.h"
 #include "updraft/uds/OpTable.h"
-#include <QDir>
-#include <QFileInfo>
-#include <QSet>
+#include "updraft/uds/Strings.h"
 #include <QUuid>
 #include <algorithm>
+#include <limits>
 
 namespace updraft::uds::internal {
 
@@ -31,7 +31,7 @@ public:
     const Program &prog;
     const RunOptions &opt;
     Host &host;
-    QMap<QString, QString> vars;
+    Vars vars;
     InstallLog log;
     OpEnv env;
 
@@ -48,7 +48,7 @@ public:
     void init(const QString &mode)
     {
         const SystemContext &s = opt.system;
-        auto put = [&](const char *k, const std::string &v) { vars.insert(QLatin1String(k), QDir::cleanPath(normalizePath(QString::fromStdString(v)))); };
+        auto put = [&](const char *k, const std::string &v) { vars[k] = base::Fs::cleanPath(Strings::normalizePath(v)); };
         put("TEMP", s.temp);
         put("HOME", s.home);
         put("PROGRAMFILES", s.programFiles);
@@ -61,38 +61,36 @@ public:
         put("PROGRAMDATA", s.programData);
         // the standard place for applications, by who installs: the same script works on every OS
         put("APPDIR", prog.execLevel == "admin" && !s.appDirAdmin.empty() ? s.appDirAdmin : s.appDirUser);
-        vars.insert(QStringLiteral("EXEDIR"), opt.exeDir);
-        vars.insert(QStringLiteral("PREV_VERSION"), opt.prevVersion);
-        vars.insert(QStringLiteral("INSTALL_MODE"), mode);
-        vars.insert(QStringLiteral("NAME"), QString::fromStdString(prog.name));
-        vars.insert(QStringLiteral("VERSION"), QString::fromStdString(prog.version));
-        vars.insert(QStringLiteral("PRODUCT"), QString::fromStdString(prog.product));
-        vars.insert(QStringLiteral("ACTIVATION"), opt.activation);
-        vars.insert(QStringLiteral("LASTERROR"), QString());
-        vars.insert(QStringLiteral("INSTDIR"), QString());
-        vars.insert(QStringLiteral("OUTDIR"), QString());
-        for (const std::string &v : prog.vars) vars.insert(QString::fromStdString(v), QString());
-        for (const auto &[name, texts] : prog.langStrings) vars.insert(QString::fromStdString(name), QString::fromStdString(prog.langText(name, opt.language.toStdString())));
+        vars["EXEDIR"] = opt.exeDir.toStdString();
+        vars["PREV_VERSION"] = opt.prevVersion.toStdString();
+        vars["INSTALL_MODE"] = mode.toStdString();
+        vars["NAME"] = prog.name;
+        vars["VERSION"] = prog.version;
+        vars["PRODUCT"] = prog.product;
+        vars["ACTIVATION"] = opt.activation.toStdString();
+        for (const char *k : {"LASTERROR", "INSTDIR", "OUTDIR"}) vars[k] = std::string();
+        for (const std::string &v : prog.vars) vars[v] = std::string();
+        for (const auto &[name, texts] : prog.langStrings) vars[name] = prog.langText(name, opt.language.toStdString());
         for (int i = 0; i <= 9; ++i) {
-            vars.insert(QString::number(i), QString());
-            vars.insert(QStringLiteral("R%1").arg(i), QString());
+            vars[std::to_string(i)] = std::string();
+            vars["R" + std::to_string(i)] = std::string();
         }
-        env.os = QString::fromStdString(prog.os());
+        env.os = prog.os();
         env.dry = opt.dryRun;
     }
 
     bool resolveInstDir(QString *err)
     {
-        QString dir = opt.instDir;
-        if (dir.isEmpty()) {
-            const auto v = expand(QString::fromStdString(prog.installDir), err);
+        std::string dir = opt.instDir.toStdString();
+        if (dir.empty()) {
+            const auto v = expand(prog.installDir, err);
             if (!v) return false;
             dir = *v;
         }
-        if (dir.isEmpty()) { *err = QStringLiteral("no installation directory (script has no InstallDir)"); return false; }
-        const QString clean = QDir::cleanPath(normalizePath(dir));
-        vars.insert(QStringLiteral("INSTDIR"), clean);
-        vars.insert(QStringLiteral("OUTDIR"), clean);
+        if (dir.empty()) { *err = QStringLiteral("no installation directory (script has no InstallDir)"); return false; }
+        const std::string clean = base::Fs::cleanPath(Strings::normalizePath(dir));
+        vars["INSTDIR"] = clean;
+        vars["OUTDIR"] = clean;
         return true;
     }
 
@@ -100,22 +98,25 @@ public:
     bool applyPresets(QString *err)
     {
         for (auto it = opt.presetVars.cbegin(); it != opt.presetVars.cend(); ++it) {
-            const QString k = it.key().toUpper();
-            if (std::find(prog.vars.begin(), prog.vars.end(), k.toStdString()) == prog.vars.end()) continue;
-            const auto v = expand(it.value(), err);
+            const std::string k = it.key().toUpper().toStdString();
+            if (std::find(prog.vars.begin(), prog.vars.end(), k) == prog.vars.end()) continue;
+            const auto v = expand(it.value().toStdString(), err);
             if (!v) return false;
-            vars.insert(k, *v);
+            vars[k] = *v;
         }
         return true;
     }
 
-    std::optional<QString> expand(const QString &s, QString *err)
+    std::optional<std::string> expand(const std::string &s, QString *err)
     {
-        return interpolate(s, [this](const QString &n) -> std::optional<QString> {
-            const auto it = vars.constFind(n);
-            if (it == vars.cend()) return std::nullopt;
-            return *it;
-        }, err);
+        std::string why;
+        const auto r = Strings::interpolate(s, [this](const std::string &n) -> std::optional<std::string> {
+            const auto it = vars.find(n);
+            if (it == vars.end()) return std::nullopt;
+            return it->second;
+        }, &why);
+        if (!r && err) *err = QString::fromStdString(why);
+        return r;
     }
 
     void setError(const Instr &in, const QString &msg)
@@ -127,7 +128,7 @@ public:
 
     // The script file an instruction came from: full path, and its file name.
     QString sourcePath(int file) const { return file >= 0 && file < int(prog.sources.size()) ? QString::fromStdString(prog.sources[file]) : QString(); }
-    QString sourceName(int file) const { return QFileInfo(sourcePath(file)).fileName(); }
+    QString sourceName(int file) const { return QString::fromStdString(Files::fileName(sourcePath(file).toStdString())); }
 
     // ---------- conditions ----------
     std::optional<bool> eval(const base::Json &c, QString *err)
@@ -150,25 +151,25 @@ public:
         if (k == "pred") {
             const std::string &n = c["n"].asString();
             if (n == "Silent") return opt.silent;
-            const auto a = expand(QString::fromStdString(c["a"].asString()), err);
+            const auto a = expand(c["a"].asString(), err);
             if (!a) return std::nullopt;
-            const QFileInfo fi(env.path(*a));
-            if (n == "FileExists") return fi.isFile() || fi.isSymLink();
-            if (n == "DirExists") return fi.isDir();
+            const std::string p = env.path(*a);
+            if (n == "FileExists") return Files::isFile(p) || Files::isLink(p);
+            if (n == "DirExists") return Files::isDir(p);
             *err = QStringLiteral("unknown predicate %1").arg(QString::fromStdString(n));
             return std::nullopt;
         }
         if (k == "cmp") {
-            const auto a = expand(QString::fromStdString(c["a"].asString()), err);
-            const auto b = a ? expand(QString::fromStdString(c["b"].asString()), err) : std::nullopt;
+            const auto a = expand(c["a"].asString(), err);
+            const auto b = a ? expand(c["b"].asString(), err) : std::nullopt;
             if (!a || !b) return std::nullopt;
-            const QString op = QString::fromStdString(c["op"].asString());
-            if (op.startsWith(u'V')) {
-                const auto r = compareVersions(op, *a, *b);
-                if (!r) warnings << QStringLiteral("version comparison with a non-version value ('%1' %2 '%3') is false").arg(*a, op, *b);
+            const std::string &op = c["op"].asString();
+            if (op.starts_with('V')) {
+                const auto r = Strings::compareVersions(op, *a, *b);
+                if (!r) warnings << QString::fromStdString("version comparison with a non-version value ('" + *a + "' " + op + " '" + *b + "') is false");
                 return r.value_or(false);
             }
-            return compareValues(op, *a, *b);
+            return Strings::compareValues(op, *a, *b);
         }
         *err = QStringLiteral("unknown condition kind '%1'").arg(QString::fromStdString(k));
         return std::nullopt;
@@ -184,17 +185,26 @@ public:
         e.op = QString::fromStdString(in.op);
         return e;
     }
-    void traceOp(const Instr &in, const QStringList &args, const OpOutcome &o, const QMap<QString, QString> &before, int rowsBefore)
+    static QStringList qtList(const std::vector<std::string> &l)
+    {
+        QStringList out;
+        for (const std::string &s : l) out << QString::fromStdString(s);
+        return out;
+    }
+    void traceOp(const Instr &in, const std::vector<std::string> &args, const OpOutcome &o, const Vars &before, int rowsBefore)
     {
         TraceEvent e = traceBase(in, QStringLiteral("op"));
-        e.args = args;
+        e.args = qtList(args);
         e.ok = o.ok;
-        e.error = o.error;
+        e.error = QString::fromStdString(o.error);
         e.journalRowsBefore = rowsBefore;
         e.journalRowsAfter = env.rows;
-        for (auto it = vars.cbegin(); it != vars.cend(); ++it)
-            if (before.value(it.key()) != it.value()) e.changed.append({it.key(), it.value()});
-        if (!o.ok && !in.nofail) e.vars = vars;
+        for (const auto &[k, v] : vars) {
+            const auto b = before.find(k);
+            if ((b == before.end() ? std::string() : b->second) != v) e.changed.append({QString::fromStdString(k), QString::fromStdString(v)});
+        }
+        if (!o.ok && !in.nofail)
+            for (const auto &[k, v] : vars) e.vars.insert(QString::fromStdString(k), QString::fromStdString(v));
         host.trace(e);
     }
 
@@ -203,54 +213,51 @@ public:
     {
         const QString op = QString::fromStdString(in.op);
         const OpSpec *spec = OpTable::find(in.op);
-        const OpImpl *impl = nullptr;
-        if (spec) {
-            impl = (opt.ops ? *opt.ops : OpRegistry::shared()).find(op);
-        }
+        const OpImpl *impl = spec ? (opt.ops ? *opt.ops : OpRegistry::shared()).find(in.op) : nullptr;
         if (!spec || !impl) { setError(in, QStringLiteral("unknown operation '%1'").arg(op)); return Flow::Fail; }
         if (host.cancelled()) { setError(in, QStringLiteral("cancelled")); return Flow::Cancel; }
 
         OpArgs a;
-        if (!in.data.isNull()) a.data = QtJson::toQt(in.data);
+        a.data = in.data;
         // flag values are script text like arguments (/icon "$INSTDIR/app.ico", /modify "... $INSTDIR")
         for (const auto &[name, raws] : in.flags) {
-            QStringList vals;
+            std::vector<std::string> vals;
             for (const std::string &raw : raws) {
                 QString err;
-                const auto v = expand(QString::fromStdString(raw), &err);
+                const auto v = expand(raw, &err);
                 if (!v) { setError(in, err); return Flow::Fail; }
-                vals << *v;
+                vals.push_back(*v);
             }
-            a.flags.insert(QString::fromStdString(name), vals);
+            a.flags[name] = vals;
         }
         for (int i = 0; i < int(in.args.size()); ++i) {
-            const QString raw = QString::fromStdString(in.args[i]);
-            if (spec->isOutVar(i) || spec->isLabel(i)) { a.a << raw; continue; }
+            const std::string &raw = in.args[std::size_t(i)];
+            if (spec->isOutVar(i) || spec->isLabel(i)) { a.a.push_back(raw); continue; }
             QString err;
             const auto v = expand(raw, &err);
             if (!v) { setError(in, err); return Flow::Fail; }
-            a.a << *v;
+            a.a.push_back(*v);
         }
 
         const int idx = opCounter++;
         env.opIndex = idx;
-        host.progress(idx, std::max(opEstimate, idx + 1), op + (a.a.isEmpty() ? QString() : u' ' + a.a.first()));
+        host.progress(idx, std::max(opEstimate, idx + 1), QString::fromStdString(in.op + (a.a.empty() ? std::string() : ' ' + a.a.front())));
 
         if (opt.dryRun && spec->mutating) {
             if (host.wantsTrace()) {
                 TraceEvent e = traceBase(in, QStringLiteral("op"));
-                e.args = a.a;
+                e.args = qtList(a.a);
                 e.dryRun = true;
                 host.trace(e);
             }
-            host.detail(QStringLiteral("[dry-run] %1 %2").arg(op, a.a.join(u' ')));
-            if (in.op == "SetOutPath") vars.insert(QStringLiteral("OUTDIR"), env.path(a.a[0]));   // relative paths keep resolving
+            host.detail(QString::fromStdString("[dry-run] " + in.op + ' ' + base::Text::join(a.a, " ")));
+            if (in.op == "SetOutPath") vars["OUTDIR"] = env.path(a.a[0]);   // relative paths keep resolving
             return Flow::Next;
         }
         if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute && !spec->mutating) return Flow::Crash;
 
         const bool tracing = host.wantsTrace();
-        QMap<QString, QString> before;
+        Vars before;
         const int rowsBefore = env.rows;
         if (tracing) before = vars;
         const OpOutcome o = (*impl)(env, a);
@@ -259,13 +266,13 @@ public:
         // "crash before execute" on an op that never reached its journal write (nothing to do) still counts
         if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute) return Flow::Crash;
         if (!o.ok) {
-            if (!in.nofail) { setError(in, QStringLiteral("%1: %2").arg(op, o.error)); return Flow::Fail; }
-            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(sourceName(in.file)).arg(in.line).arg(op, o.error);
-            vars.insert(QStringLiteral("LASTERROR"), QStringLiteral("1"));
+            const QString why = QString::fromStdString(o.error);
+            if (!in.nofail) { setError(in, QStringLiteral("%1: %2").arg(op, why)); return Flow::Fail; }
+            warnings << QStringLiteral("%1:%2: %3 failed (ignored): %4").arg(sourceName(in.file)).arg(in.line).arg(op, why);
+            vars["LASTERROR"] = "1";
         } else if (o.jump >= 0) {
-            bool ok = false;
-            const int t = a.a.value(o.jump).toInt(&ok);
-            if (ok) jump = t;
+            std::int64_t t = 0;
+            if (base::Text::toInt64(a.arg(std::size_t(o.jump)), &t) && t >= 0 && t <= std::numeric_limits<int>::max()) jump = int(t);
         }
         if (opt.fault.crashAtOp == idx && !opt.fault.crashBeforeExecute) return Flow::Crash;
         if (opt.fault.failAtOp == idx) { setError(in, QStringLiteral("injected failure after op %1").arg(idx)); return Flow::Fail; }
@@ -296,7 +303,7 @@ public:
             if (in.op == "Quit") return Flow::Quit;
             if (in.op == "Abort") {
                 QString err, msg = QStringLiteral("aborted by script");
-                if (!in.args.empty()) { const auto m = expand(QString::fromStdString(in.args[0]), &err); if (m) msg = *m; }
+                if (!in.args.empty()) { const auto m = expand(in.args[0], &err); if (m) msg = QString::fromStdString(*m); }
                 setError(in, msg);
                 return Flow::Fail;
             }

@@ -82,7 +82,7 @@ private slots:
         r.addModule([](OpRegistry &reg) { reg.add("RegWriteFoo", [](OpEnv &, const OpArgs &) { return OpOutcome{}; }); });
         QVERIFY(r.find("regwritefoo"));
         QVERIFY(!OpRegistry::shared().find("RegWriteFoo"));   // extending a copy leaves the shared default untouched
-        QVERIFY(r.names().contains("detailprint"));
+        { const auto n = r.names(); QVERIFY(std::find(n.begin(), n.end(), "detailprint") != n.end()); }
     }
 
     // Journal rows keep the bytes the Qt writer gave them, so rows from either build read back the same.

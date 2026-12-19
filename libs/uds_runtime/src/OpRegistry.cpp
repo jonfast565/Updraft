@@ -1,16 +1,23 @@
 #include "BuiltinOps.h"
 
+#include "updraft/base/Text.h"
+
 namespace updraft::uds {
 
-void OpRegistry::add(const QString &name, OpImpl impl) { m_ops.insert(name.toLower(), std::move(impl)); }
+void OpRegistry::add(const std::string &name, OpImpl impl) { m_ops[base::Text::lowerUnicode(name)] = std::move(impl); }
 
-const OpImpl *OpRegistry::find(const QString &name) const
+const OpImpl *OpRegistry::find(const std::string &name) const
 {
-    const auto it = m_ops.constFind(name.toLower());
-    return it == m_ops.cend() ? nullptr : &*it;
+    const auto it = m_ops.find(base::Text::lowerUnicode(name));
+    return it == m_ops.end() ? nullptr : &it->second;
 }
 
-QStringList OpRegistry::names() const { return m_ops.keys(); }
+std::vector<std::string> OpRegistry::names() const
+{
+    std::vector<std::string> out;
+    for (const auto &[name, impl] : m_ops) out.push_back(name);
+    return out;
+}
 
 OpRegistry OpRegistry::builtin()
 {

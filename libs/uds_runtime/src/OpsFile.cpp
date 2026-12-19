@@ -1,4 +1,5 @@
 #include "updraft/core/QtText.h"
+#include "QtOpView.h"
 #include "updraft/uds/FsUtil.h"
 #include "BuiltinOps.h"
 #include "updraft/uds/Undo.h"
@@ -27,7 +28,7 @@ struct StepBytes {
     void finish(const QString &item) { if (total > 0) host.stepProgress(total, total, item); }
 };
 
-bool isDangerousRoot(const OpEnv &env, const QString &p)
+bool isDangerousRoot(const QtEnv &env, const QString &p)
 {
     const QString c = QDir::cleanPath(p);
     if (c.isEmpty() || c == u"/" || c == u"." || c == QtText::fromStd(env.sys.home)) return true;
@@ -36,14 +37,14 @@ bool isDangerousRoot(const OpEnv &env, const QString &p)
     return c.count(u'/') < 2 && !c.contains(u':');   // "/usr", "/opt"
 }
 
-bool insideInstDir(const OpEnv &env, const QString &p)
+bool insideInstDir(const QtEnv &env, const QString &p)
 {
     const QString inst = QDir::cleanPath(env.var(QStringLiteral("INSTDIR")));
     return !inst.isEmpty() && (p == inst || p.startsWith(inst + u'/'));
 }
 
 // Creates the directory chain for `dir` with undo records; each created level is logged for the uninstaller.
-OpOutcome makeDirs(OpEnv &env, const QString &op, const QString &dir)
+OpOutcome makeDirs(QtEnv &env, const QString &op, const QString &dir)
 {
     const QStringList missing = fsu::missingDirs(dir);
     Undo::List undo;
@@ -57,7 +58,7 @@ OpOutcome makeDirs(OpEnv &env, const QString &op, const QString &dir)
 }
 
 // One file placed on disk with full journaling. `sha` may be empty (no verification).
-OpOutcome placeFile(OpEnv &env, const QString &op, const QString &src, const QString &dest, const QString &sha, int mode,
+OpOutcome placeFile(QtEnv &env, const QString &op, const QString &src, const QString &dest, const QString &sha, int mode,
                     StepBytes *meter = nullptr)
 {
     const QString item = QFileInfo(dest).fileName();
@@ -73,7 +74,7 @@ OpOutcome placeFile(OpEnv &env, const QString &op, const QString &src, const QSt
     // write the new one, and leave the old one to be deleted once nothing holds it (or after a restart).
     QString aside;
     if (existed && QFileInfo(dest).isFile() && !QFileInfo(dest).isSymLink() && env.isBusy(dest)) {
-        aside = OpEnv::asideName(dest);
+        aside = QtEnv::asideName(dest);
         undo.push_back(Undo::removeFile(aside.toStdString()));
     }
     if (!env.record(op, {dest}, undo)) return env.abortOutcome();
@@ -81,7 +82,7 @@ OpOutcome placeFile(OpEnv &env, const QString &op, const QString &src, const QSt
     if (!fsu::installFile(src, dest, sha, mode, &err, onChunk)) {
         // Real locks: the direct replace failed although the file exists; retry through the rename route.
         if (aside.isEmpty() && existed && QFileInfo(dest).isFile() && !err.contains(u"checksum")) {
-            aside = OpEnv::asideName(dest);
+            aside = QtEnv::asideName(dest);
             if (QFile::rename(dest, aside)) {
                 err.clear();
                 if (meter) meter->done -= written;   // the retry writes it all again
@@ -111,7 +112,7 @@ bool safeRelative(const QString &rel)
     return true;
 }
 
-OpOutcome opSetOutPath(OpEnv &env, const OpArgs &a)
+OpOutcome opSetOutPath(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     OpOutcome o = makeDirs(env, QStringLiteral("SetOutPath"), p);
@@ -120,7 +121,7 @@ OpOutcome opSetOutPath(OpEnv &env, const OpArgs &a)
     return o;
 }
 
-OpOutcome opFile(OpEnv &env, const QJsonArray &entries)
+OpOutcome opFile(QtEnv &env, const QJsonArray &entries)
 {
     if (env.opt.payloadDir.isEmpty()) return OpOutcome::fail(QStringLiteral("File needs a payload directory (none given)"));
     const QString outDir = env.outDir().isEmpty() ? env.var(QStringLiteral("INSTDIR")) : env.outDir();
@@ -153,7 +154,7 @@ OpOutcome opFile(OpEnv &env, const QJsonArray &entries)
     return {};
 }
 
-OpOutcome opDelete(OpEnv &env, const OpArgs &a)
+OpOutcome opDelete(QtEnv &env, const QtArgs &a)
 {
     OpOutcome crash;
     QString err;
@@ -164,7 +165,7 @@ OpOutcome opDelete(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opRMDir(OpEnv &env, const OpArgs &a)
+OpOutcome opRMDir(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     const QFileInfo fi(p);
@@ -187,7 +188,7 @@ OpOutcome opRMDir(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opRename(OpEnv &env, const OpArgs &a)
+OpOutcome opRename(QtEnv &env, const QtArgs &a)
 {
     const QString from = env.path(a.a[0]), to = env.path(a.a[1]);
     QString err;
@@ -207,7 +208,7 @@ OpOutcome opRename(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opCopyFiles(OpEnv &env, const OpArgs &a)
+OpOutcome opCopyFiles(QtEnv &env, const QtArgs &a)
 {
     const QString src = env.path(a.a[0]);
     QString dst = env.path(a.a[1]);
@@ -247,12 +248,12 @@ OpOutcome opCopyFiles(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opCreateDirectory(OpEnv &env, const OpArgs &a)
+OpOutcome opCreateDirectory(QtEnv &env, const QtArgs &a)
 {
     return makeDirs(env, QStringLiteral("CreateDirectory"), env.path(a.a[0]));
 }
 
-OpOutcome opChmod(OpEnv &env, const OpArgs &a)
+OpOutcome opChmod(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     bool ok = false;
@@ -266,7 +267,7 @@ OpOutcome opChmod(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opSymlink(OpEnv &env, const OpArgs &a)
+OpOutcome opSymlink(QtEnv &env, const QtArgs &a)
 {
     const QString target = a.a[0];   // kept exactly as written (may be relative)
     const QString link = env.path(a.a[1]);
@@ -292,14 +293,16 @@ OpOutcome opSymlink(OpEnv &env, const OpArgs &a)
 
 } // namespace
 
-void forgetInstalled(OpEnv &env, const QString &path)
+void forgetInstalled(OpEnv &raw, const QString &path)
 {
+    QtEnv env(raw);
     const std::string p = path.toStdString();
     std::erase_if(env.installLog, [&](const InstallLogEntry &e) { return e.target == p || e.target.starts_with(p + '/'); });
 }
 
-bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QString *err, OpOutcome *crash)
+bool removePathJournaled(OpEnv &raw, const QString &op, const QString &path, QString *err, OpOutcome *crash)
 {
+    QtEnv env(raw);
     const QFileInfo fi(path);
     if (!fsu::existsAny(path)) return true;
     Undo::List undoActions;
@@ -315,7 +318,7 @@ bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QSt
     }
     const bool plainFile = fi.isFile() && !fi.isSymLink();
     const bool busy = plainFile && env.isBusy(path);
-    const QString aside = busy ? OpEnv::asideName(path) : QString();
+    const QString aside = busy ? QtEnv::asideName(path) : QString();
     if (busy) undoActions.push_back(Undo::removeFile(aside.toStdString()));
     if (!env.record(op, {path}, undoActions)) { *crash = env.abortOutcome(); return false; }
     if (busy) {
@@ -327,7 +330,7 @@ bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QSt
     }
     if (!QFile::remove(path)) {
         // Windows: a running executable cannot be deleted but can be renamed; park it and delete it later.
-        const QString parked = plainFile ? OpEnv::asideName(path) : QString();
+        const QString parked = plainFile ? QtEnv::asideName(path) : QString();
         if (parked.isEmpty() || !QFile::rename(path, parked)) {
             if (err) *err = QStringLiteral("cannot remove %1").arg(path);
             return false;
@@ -342,8 +345,9 @@ bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QSt
     return true;
 }
 
-bool removeEmptyDirJournaled(OpEnv &env, const QString &path, bool *nonEmpty, QString *err, OpOutcome *crash)
+bool removeEmptyDirJournaled(OpEnv &raw, const QString &path, bool *nonEmpty, QString *err, OpOutcome *crash)
 {
+    QtEnv env(raw);
     *nonEmpty = false;
     const QFileInfo fi(path);
     if (!fi.isDir() || fi.isSymLink()) return true;
@@ -365,16 +369,16 @@ bool removeEmptyDirJournaled(OpEnv &env, const QString &path, bool *nonEmpty, QS
 
 void registerFileOps(OpRegistry &m)
 {
-    m.add(QStringLiteral("setoutpath"), opSetOutPath);
-    m.add(QStringLiteral("delete"), opDelete);
-    m.add(QStringLiteral("rmdir"), opRMDir);
-    m.add(QStringLiteral("rename"), opRename);
-    m.add(QStringLiteral("copyfiles"), opCopyFiles);
-    m.add(QStringLiteral("createdirectory"), opCreateDirectory);
-    m.add(QStringLiteral("chmod"), opChmod);
-    m.add(QStringLiteral("symlink"), opSymlink);
+    m.add("setoutpath", qtOp(opSetOutPath));
+    m.add("delete", qtOp(opDelete));
+    m.add("rmdir", qtOp(opRMDir));
+    m.add("rename", qtOp(opRename));
+    m.add("copyfiles", qtOp(opCopyFiles));
+    m.add("createdirectory", qtOp(opCreateDirectory));
+    m.add("chmod", qtOp(opChmod));
+    m.add("symlink", qtOp(opSymlink));
     // File needs the instruction's data array, which the engine passes through OpArgs::data.
-    m.add(QStringLiteral("file"), [](OpEnv &env, const OpArgs &a) { return opFile(env, a.data.toArray()); });
+    m.add("file", qtOp([](QtEnv &env, const QtArgs &a) { return opFile(env, a.data.toArray()); }));
 }
 
 } // namespace updraft::uds

@@ -235,6 +235,12 @@ bool Files::isInside(const std::string &child, const std::string &root)
 }
 
 bool Files::existsAny(const std::string &path) { return Fs::existsAny(path); }
+bool Files::isLink(const std::string &path) { return uds::isLink(path); }
+bool Files::isDir(const std::string &path) { return uds::isDir(path); }
+bool Files::exists(const std::string &path) { return uds::exists(path); }
+bool Files::isFile(const std::string &path) { return fs::is_regular_file(targetStatus(path)); }
+std::string Files::folderOf(const std::string &path) { return uds::folderOf(path); }
+std::string Files::fileName(const std::string &path) { return path.substr(path.rfind('/') + 1); }
 
 std::vector<std::string> Files::missingDirs(const std::string &dir)
 {

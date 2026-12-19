@@ -13,6 +13,13 @@ namespace updraft::uds {
 // Nothing throws: failures return false with a reason in *err.
 class UPDRAFT_UDS_RUNTIME_EXPORT Files {
 public:
+    // What QFileInfo reported: isLink does not follow a link, isDir and exists do (a dangling link is missing).
+    static bool isLink(const std::string &path);
+    static bool isDir(const std::string &path);
+    static bool isFile(const std::string &path);
+    static bool exists(const std::string &path);
+    static std::string folderOf(const std::string &path);   // the folder part ("." when there is none, "/" for "/x")
+    static std::string fileName(const std::string &path);   // after the last '/'
     static int modeOf(const std::string &path);                                   // of what a link points to; -1 if missing
     static bool setMode(const std::string &path, int mode);
     static bool isInside(const std::string &child, const std::string &root);      // canonical-prefix check

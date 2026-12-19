@@ -1,4 +1,5 @@
 #include "updraft/uds/Files.h"
+#include "QtOpView.h"
 #include "updraft/uds/TextEdit.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -20,7 +21,7 @@ bool isFile(const std::string &path)
 }
 
 // Stores the file (creating it when `existed` is false) and records created files for the uninstaller.
-OpOutcome store(OpEnv &env, const std::string &path, const std::string &data, bool existed)
+OpOutcome store(QtEnv &env, const std::string &path, const std::string &data, bool existed)
 {
     std::string err;
     const int mode = existed ? Files::modeOf(path) : -1;
@@ -37,7 +38,7 @@ bool loadText(const std::string &path, std::string *out, std::string *err)
 
 OpOutcome fail(const std::string &why) { return OpOutcome::fail(QtText::fromStd(why)); }
 
-OpOutcome opFileWrite(OpEnv &env, const OpArgs &a)
+OpOutcome opFileWrite(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     bool existed = false;
@@ -49,7 +50,7 @@ OpOutcome opFileWrite(OpEnv &env, const OpArgs &a)
     return store(env, s(p), data, existed);
 }
 
-OpOutcome opFileReplace(OpEnv &env, const OpArgs &a)
+OpOutcome opFileReplace(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     if (a.a[1].isEmpty()) return OpOutcome::fail(QStringLiteral("FileReplace: the text to find is empty"));
@@ -63,7 +64,7 @@ OpOutcome opFileReplace(OpEnv &env, const OpArgs &a)
     return store(env, s(p), base::Text::replaceAll(data, s(a.a[1]), s(a.a[2])), existed);
 }
 
-OpOutcome opWriteIni(OpEnv &env, const OpArgs &a)
+OpOutcome opWriteIni(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     if (a.a[1].isEmpty() || a.a[2].isEmpty()) return OpOutcome::fail(QStringLiteral("WriteINIStr needs a section and a key"));
@@ -77,7 +78,7 @@ OpOutcome opWriteIni(OpEnv &env, const OpArgs &a)
     return store(env, s(p), ini.serialize(), existed);
 }
 
-OpOutcome opDeleteIni(OpEnv &env, const OpArgs &a)
+OpOutcome opDeleteIni(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     std::string raw, err;
@@ -92,7 +93,7 @@ OpOutcome opDeleteIni(OpEnv &env, const OpArgs &a)
     return store(env, s(p), ini.serialize(), existed);
 }
 
-OpOutcome opReadIni(OpEnv &env, const OpArgs &a)
+OpOutcome opReadIni(QtEnv &env, const QtArgs &a)
 {
     const std::string p = s(env.path(a.a[1]));
     std::string raw, err;
@@ -103,7 +104,7 @@ OpOutcome opReadIni(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-OpOutcome opJsonSet(OpEnv &env, const OpArgs &a)
+OpOutcome opJsonSet(QtEnv &env, const QtArgs &a)
 {
     const QString p = env.path(a.a[0]);
     std::string err;
@@ -126,7 +127,7 @@ OpOutcome opJsonSet(OpEnv &env, const OpArgs &a)
     return store(env, s(p), JsonPath::write(root), existed);
 }
 
-OpOutcome opJsonGet(OpEnv &env, const OpArgs &a)
+OpOutcome opJsonGet(QtEnv &env, const QtArgs &a)
 {
     const std::string p = s(env.path(a.a[1]));
     std::string err;
@@ -151,13 +152,13 @@ OpOutcome opJsonGet(OpEnv &env, const OpArgs &a)
 
 void registerTextOps(OpRegistry &m)
 {
-    m.add(QStringLiteral("filewrite"), opFileWrite);
-    m.add(QStringLiteral("filereplace"), opFileReplace);
-    m.add(QStringLiteral("writeinistr"), opWriteIni);
-    m.add(QStringLiteral("readinistr"), opReadIni);
-    m.add(QStringLiteral("deleteinistr"), opDeleteIni);
-    m.add(QStringLiteral("jsonset"), opJsonSet);
-    m.add(QStringLiteral("jsonget"), opJsonGet);
+    m.add("filewrite", qtOp(opFileWrite));
+    m.add("filereplace", qtOp(opFileReplace));
+    m.add("writeinistr", qtOp(opWriteIni));
+    m.add("readinistr", qtOp(opReadIni));
+    m.add("deleteinistr", qtOp(opDeleteIni));
+    m.add("jsonset", qtOp(opJsonSet));
+    m.add("jsonget", qtOp(opJsonGet));
 }
 
 } // namespace updraft::uds

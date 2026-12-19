@@ -1,4 +1,6 @@
 #include "Session.h"
+#include "QtOpView.h"
+#include "updraft/uds/FsUtil.h"
 #include "Prerequisites.h"
 
 #include <map>
@@ -16,8 +18,9 @@ struct Replayer {
     bool deferred = false;
 };
 
-void replayFile(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayFile(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    QtEnv env(raw);
     const QtLogEntry e(entry);
     OpOutcome out;
     QString err;
@@ -28,8 +31,9 @@ void replayFile(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings,
 }
 
 // Leftovers of locked files that were moved aside: delete now, else at the next restart.
-void replayPendingDelete(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &)
+void replayPendingDelete(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &)
 {
+    QtEnv env(raw);
     const QtLogEntry e(entry);
     if (!fsu::existsAny(e.target)) return;
     if (!env.isBusy(e.target) && Files::removeFileOrLink(e.target.toStdString())) return;
@@ -38,8 +42,9 @@ void replayPendingDelete(OpEnv &env, const InstallLogEntry &entry, QStringList &
     warnings << QStringLiteral("%1 is still in use; it will be removed after a restart").arg(e.target);
 }
 
-void replayDir(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayDir(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    QtEnv env(raw);
     const QtLogEntry e(entry);
     bool nonEmpty = false;
     OpOutcome out;
@@ -52,16 +57,18 @@ void replayDir(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, 
     }
 }
 
-void replayEnvPath(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayEnvPath(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    QtEnv env(raw);
     const QtLogEntry e(entry);
     QString err;
     if (!envPathChange(env, QStringLiteral("remove"), e.meta, e.target, &err) && !(crash = env.crashed))
         warnings << QStringLiteral("could not undo PATH entry %1: %2").arg(e.target, err);
 }
 
-void replayEnvVar(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
+void replayEnvVar(OpEnv &raw, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    QtEnv env(raw);
     const QtLogEntry e(entry);
     QString err;
     if (!envVarChange(env, false, e.meta, e.target, {}, &err) && !(crash = env.crashed))
@@ -195,7 +202,7 @@ RunResult Interpreter::modify(const Program &program, const InstallLog &log, con
             if (!c.ok()) break;
             if (!in(add, sec)) continue;
             s.host.detail(QStringLiteral("Section: %1").arg(sec.name));
-            m.env.currentSection = sectionKey(sec);
+            m.env.currentSection = sectionKey(sec).toStdString();
             const Flow f = m.runCode(sec.code, 0);
             m.env.currentSection.clear();
             c.step(f == Flow::Return ? Flow::Next : f);
