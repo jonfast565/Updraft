@@ -59,6 +59,30 @@ private slots:
         QVERIFY(!k.ok());
     }
 
+    void discardedOutputAndCancel()
+    {
+#ifndef _WIN32
+        Process::Options quiet;
+        quiet.discardOutput = true;
+        const auto q = Process::run("/bin/sh", {"-c", "echo out; echo err >&2; exit 3"}, quiet);
+        QVERIFY(q.started);
+        QCOMPARE(q.exitCode, 3);
+        QVERIFY(q.output.empty());
+        // cancelled while it runs, with and without an output pipe
+        for (const bool discard : {true, false}) {
+            Process::Options o;
+            o.discardOutput = discard;
+            const auto start = std::chrono::steady_clock::now();
+            o.cancelled = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(150); };
+            const auto r = Process::run("/bin/sleep", {"20"}, o);
+            QVERIFY(r.started);
+            QVERIFY(r.cancelled);
+            QVERIFY(!r.ok());
+            QVERIFY(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+        }
+#endif
+    }
+
     void executableDirIsThisTestsFolder()
     {
         QCOMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());

@@ -65,23 +65,30 @@ public:
 private:
     bool spawn(const std::string &program, const std::vector<std::string> &args)
     {
-        int fds[2];
-        if (::pipe(fds) != 0) { m_out.error = std::string("pipe: ") + std::strerror(errno); return false; }
-        ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
-        ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
-        m_readFd = fds[0];
+        int fds[2] = {-1, -1};
+        if (!m_options.discardOutput) {
+            if (::pipe(fds) != 0) { m_out.error = std::string("pipe: ") + std::strerror(errno); return false; }
+            ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+            ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+            m_readFd = fds[0];
+        }
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
         posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-        posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
-        if (m_options.mergeStderr) posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+        if (m_options.discardOutput) {
+            posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+            posix_spawn_file_actions_adddup2(&fa, 1, 2);
+        } else {
+            posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+            if (m_options.mergeStderr) posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+        }
         std::vector<char *> argv;
         argv.push_back(const_cast<char *>(program.c_str()));
         for (const std::string &a : args) argv.push_back(const_cast<char *>(a.c_str()));
         argv.push_back(nullptr);
         const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), environ);
         posix_spawn_file_actions_destroy(&fa);
-        ::close(fds[1]);
+        if (fds[1] >= 0) ::close(fds[1]);
         if (rc != 0) { m_out.error = "cannot start " + program + ": " + std::strerror(rc); return false; }
         return true;
     }
@@ -90,7 +97,7 @@ private:
     void drain(Clock::time_point deadline)
     {
         char buf[65536];
-        while (Clock::now() < deadline) {
+        while (m_readFd >= 0 && Clock::now() < deadline && !cancelledNow()) {
             pollfd p{m_readFd, POLLIN, 0};
             const int r = ::poll(&p, 1, std::max(1, msLeft(deadline)));
             if (r < 0 && errno == EINTR) continue;
@@ -109,6 +116,13 @@ private:
             const pid_t r = ::waitpid(m_pid, &status, WNOHANG);
             if (r == m_pid) break;
             if (r < 0 && errno != EINTR) { m_out.error = std::string("waitpid: ") + std::strerror(errno); return; }
+            if (cancelledNow()) {
+                ::kill(m_pid, SIGKILL);
+                while (::waitpid(m_pid, &status, 0) < 0 && errno == EINTR) {}
+                m_out.cancelled = true;
+                m_out.error = "cancelled";
+                return;
+            }
             if (Clock::now() >= deadline) {
                 ::kill(m_pid, SIGKILL);
                 while (::waitpid(m_pid, &status, 0) < 0 && errno == EINTR) {}
@@ -121,6 +135,8 @@ private:
         if (WIFEXITED(status)) m_out.exitCode = WEXITSTATUS(status);
         else m_out.crashed = true;
     }
+
+    bool cancelledNow() const { return m_options.cancelled && m_options.cancelled(); }
 
     Process::Options m_options;
     Process::Outcome m_out;
@@ -179,14 +195,16 @@ private:
         si.cb = sizeof si;
         si.dwFlags = STARTF_USESTDHANDLES;
         si.hStdInput = nul;
-        si.hStdOutput = write;
-        si.hStdError = m_options.mergeStderr ? write : GetStdHandle(STD_ERROR_HANDLE);
+        HANDLE nulOut = m_options.discardOutput ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
+        si.hStdOutput = nulOut ? nulOut : write;
+        si.hStdError = nulOut ? nulOut : m_options.mergeStderr ? write : GetStdHandle(STD_ERROR_HANDLE);
         std::string line = quote(program);
         for (const std::string &a : args) line += " " + quote(a);
         std::wstring wline = Fs::path(line).wstring();
         const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &m_pi);
         CloseHandle(write);
         if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+        if (nulOut && nulOut != INVALID_HANDLE_VALUE) CloseHandle(nulOut);
         if (!ok) { m_out.error = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")"; return false; }
         return true;
     }
@@ -194,7 +212,7 @@ private:
     void drain(Clock::time_point deadline)
     {
         char buf[65536];
-        while (Clock::now() < deadline) {
+        while (!m_options.discardOutput && Clock::now() < deadline && !(m_options.cancelled && m_options.cancelled())) {
             DWORD avail = 0;
             if (!PeekNamedPipe(m_read, nullptr, 0, nullptr, &avail, nullptr)) return;   // the child closed its end
             if (avail == 0) { Sleep(10); continue; }
@@ -206,7 +224,16 @@ private:
 
     void finish(Clock::time_point deadline)
     {
-        if (WaitForSingleObject(m_pi.hProcess, DWORD(std::max(0, msLeft(deadline)))) != WAIT_OBJECT_0) {
+        DWORD w = WAIT_TIMEOUT;
+        while ((w = WaitForSingleObject(m_pi.hProcess, 200)) == WAIT_TIMEOUT && Clock::now() < deadline) {
+            if (!m_options.cancelled || !m_options.cancelled()) continue;
+            TerminateProcess(m_pi.hProcess, 1);
+            WaitForSingleObject(m_pi.hProcess, 5000);
+            m_out.cancelled = true;
+            m_out.error = "cancelled";
+            return;
+        }
+        if (w != WAIT_OBJECT_0) {
             TerminateProcess(m_pi.hProcess, 1);
             WaitForSingleObject(m_pi.hProcess, 5000);
             m_out.timedOut = true;

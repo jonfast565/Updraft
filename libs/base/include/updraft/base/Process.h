@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,15 +14,18 @@ public:
     struct Options {
         int timeoutMs = 10 * 60 * 1000;   // then the child is killed
         bool mergeStderr = true;          // stderr joins stdout in `output`; otherwise it is the parent's stderr
+        bool discardOutput = false;       // stdout and stderr go to the null device (`output` stays empty)
+        std::function<bool()> cancelled;  // polled while the child runs; true kills it
     };
     struct Outcome {
         bool started = false;
         bool timedOut = false;
         bool crashed = false;             // ended by a signal (POSIX) or an exception code (Windows)
+        bool cancelled = false;           // killed because Options::cancelled said so
         int exitCode = -1;
         std::string output;
         std::string error;                // why it did not start or finish
-        bool ok() const { return started && !timedOut && !crashed && exitCode == 0; }
+        bool ok() const { return started && !timedOut && !cancelled && !crashed && exitCode == 0; }
     };
 
     // `program` without a folder is looked up in PATH, like a shell does.

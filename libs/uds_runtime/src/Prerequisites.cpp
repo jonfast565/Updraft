@@ -1,201 +1,162 @@
 #include "Prerequisites.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Process.h"
 #include "updraft/core/QtText.h"
-
+#include "updraft/uds/Files.h"
 #include "updraft/uds/Registry.h"
-#include "updraft/core/QtText.h"
+#include "updraft/uds/SystemProbe.h"
 
-#include <QDeadlineTimer>
-#include <QFile>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QOperatingSystemVersion>
-#include <QProcess>
-#include <QRegularExpression>
-#include <QSaveFile>
-#include <QStorageInfo>
-#include <QSysInfo>
-#include <QVersionNumber>
+#include <QDir>
+#include <QFileInfo>
 
 namespace updraft::uds::internal {
 
 namespace {
 
-bool sandboxed(const Machine &m) { return !QtText::fromStd(m.env.sys.sysRoot).isEmpty(); }
-QString fakePath(const Machine &m) { return QtText::fromStd(m.env.sys.sysRoot) + QStringLiteral("/prereqs.json"); }
+using base::Json;
+using P = SystemProbe;
 
-QJsonObject fake(const Machine &m)
+std::string s(const QString &v) { return v.toStdString(); }
+QString q(const std::string &v) { return QtText::fromStd(v); }
+
+bool sandboxed(const Machine &m) { return !m.env.sys.sysRoot.empty(); }
+std::string fakePath(const Machine &m) { return m.env.sys.sysRoot + "/prereqs.json"; }
+
+// The sandbox's prereqs.json; an empty object when it is missing or does not parse.
+Json fake(const Machine &m)
 {
-    QFile f(fakePath(m));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(f.readAll()).object();
+    std::string raw, err;
+    if (!Files::readFileLimited(fakePath(m), 1 << 20, &raw, &err)) return Json::Object{};
+    auto doc = Json::parse(raw);
+    return doc && doc->isObject() ? *doc : Json(Json::Object{});
 }
 
-void saveFake(const Machine &m, const QJsonObject &o)
-{
-    QSaveFile f(fakePath(m));
-    if (f.open(QIODevice::WriteOnly)) { f.write(QJsonDocument(o).toJson()); f.commit(); }
-}
+void saveFake(const Machine &m, const Json &o) { base::Fs::writeFileAtomic(fakePath(m), o.dump(4) + "\n"); }
 
 QString osLabel(const QString &os)
 {
     return os == u"windows" ? QStringLiteral("Windows") : os == u"macos" ? QStringLiteral("macOS") : QStringLiteral("Linux");
 }
 
-QString firstVersion(const QString &text)
-{
-    static const QRegularExpression re(QStringLiteral("(\\d+(?:\\.\\d+)+)"));
-    const auto m = re.match(text);
-    return m.hasMatch() ? m.captured(1) : QString();
-}
-
-bool atLeast(const QString &have, const QString &need)
-{
-    if (need.isEmpty()) return true;
-    if (have.isEmpty()) return false;
-    return QVersionNumber::fromString(have) >= QVersionNumber::fromString(need);
-}
-
 // The running OS's version, as `Requires os` compares it.
-QString osVersion(const Machine &m)
+std::string osVersion(const Machine &m)
 {
     if (sandboxed(m)) {
-        const QString v = fake(m).value(u"os").toObject().value(u"version").toString();
-        if (!v.isEmpty()) return v;
+        const Json f = fake(m);
+        const std::string v = f["os"]["version"].asString();
+        if (!v.empty()) return v;
     }
-    const QOperatingSystemVersion cur = QOperatingSystemVersion::current();
-    if (cur.type() == QOperatingSystemVersion::Windows || cur.type() == QOperatingSystemVersion::MacOS) {
-        QStringList parts{QString::number(cur.majorVersion())};
-        if (cur.minorVersion() >= 0) parts << QString::number(cur.minorVersion());
-        if (cur.microVersion() >= 0) parts << QString::number(cur.microVersion());
-        return parts.join(u'.');
-    }
-    return firstVersion(QSysInfo::kernelVersion());
+    return P::osVersion();
 }
 
 // Output of a detection command ("" when it cannot run). Sandbox: prereqs.json "commands".
-QString commandOutput(const Machine &m, const QString &cmd)
+std::string commandOutput(const Machine &m, const std::string &cmd)
 {
-    if (sandboxed(m)) return fake(m).value(u"commands").toObject().value(cmd).toString();
-    QStringList parts = QProcess::splitCommand(cmd);
-    if (parts.isEmpty()) return {};
-    QProcess p;
-    p.setProcessChannelMode(QProcess::MergedChannels);
-    p.start(parts.takeFirst(), parts, QIODevice::ReadOnly);
-    if (!p.waitForStarted(5000)) return {};
-    if (!p.waitForFinished(15000)) { p.kill(); p.waitForFinished(1000); return {}; }
-    return QString::fromUtf8(p.readAll().left(64 * 1024));
+    if (sandboxed(m)) return std::string(fake(m)["commands"][cmd].asString());
+    return P::commandOutput(cmd);
 }
 
-QString registryValue(const Machine &m, const QString &key, const QString &name)
+std::string registryValue(const Machine &m, const std::string &key, const std::string &name)
 {
     const auto reg = Registry::open(m.env.sys.sysRoot, nullptr);
     RegValue v;
-    if (!reg || !reg->get(key.toStdString(), name.toStdString(), &v)) return {};
-    return QString::fromStdString(v.data);
+    if (!reg || !reg->get(key, name, &v)) return {};
+    return v.data;
 }
 
 // Installed version of a runtime ("" = none). Known names have built-in detection; others use /detect.
-QString runtimeVersion(const Machine &m, const RequirementIR &r)
+std::string runtimeVersion(const Machine &m, const RequirementIR &r)
 {
-    const QString name = r.args.value(0), need = r.args.value(1);
+    const std::string name = s(r.args.value(0)), need = s(r.args.value(1));
     if (sandboxed(m)) {
-        const QJsonValue v = fake(m).value(u"runtimes").toObject().value(name);
-        if (v.isString()) return v.toString();
+        const Json f = fake(m);
+        const Json &v = f["runtimes"][name];
+        if (v.isString()) return v.asString();
     }
-    if (!r.detect.isEmpty()) return firstVersion(commandOutput(m, r.detect));
-    if (name.startsWith(u"vcredist-")) {
-        const QString arch = name.mid(9);
-        const QString key = arch == u"x86" ? QStringLiteral("HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x86")
-                                           : QStringLiteral("HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\") + arch;
-        if (registryValue(m, key, QStringLiteral("Installed")) != u"1") return {};
-        return firstVersion(registryValue(m, key, QStringLiteral("Version")));   // "v14.38.33130.00"
+    if (!r.detect.isEmpty()) return P::firstVersion(commandOutput(m, s(r.detect)));
+    if (name.rfind("vcredist-", 0) == 0) {
+        const std::string arch = name.substr(9);
+        const std::string key = arch == "x86" ? "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x86"
+                                              : "HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\" + arch;
+        if (registryValue(m, key, "Installed") != "1") return {};
+        return P::firstVersion(registryValue(m, key, "Version"));   // "v14.38.33130.00"
     }
     // .NET: `dotnet --list-runtimes` lines "Microsoft.WindowsDesktop.App 8.0.1 [path]". A newer major does not run an
     // app built for an older one, so take the newest of the same major as the required version.
-    const QString family = name == u"dotnet-desktop" ? QStringLiteral("Microsoft.WindowsDesktop.App")
-                           : name == u"aspnetcore"   ? QStringLiteral("Microsoft.AspNetCore.App")
-                                                     : QStringLiteral("Microsoft.NETCore.App");
-    QVersionNumber best;
-    const int major = need.isEmpty() ? -1 : QVersionNumber::fromString(need).majorVersion();
-    for (const QString &line : commandOutput(m, QStringLiteral("dotnet --list-runtimes")).split(u'\n')) {
-        const QStringList w = line.simplified().split(u' ');
-        if (w.size() < 2 || w[0] != family) continue;
-        const QVersionNumber v = QVersionNumber::fromString(w[1]);
-        if ((major < 0 || v.majorVersion() == major) && v > best) best = v;
-    }
-    return best.isNull() ? QString() : best.toString();
+    const std::string family = name == "dotnet-desktop" ? "Microsoft.WindowsDesktop.App"
+                               : name == "aspnetcore"   ? "Microsoft.AspNetCore.App"
+                                                        : "Microsoft.NETCore.App";
+    const P::Segments needV = P::segments(need);
+    const int major = need.empty() ? -1 : needV.empty() ? 0 : int(needV[0]);
+    return P::newestRuntime(commandOutput(m, "dotnet --list-runtimes"), family, major);
 }
 
-qint64 freeBytes(Machine &m, const QString &dir)
+std::int64_t freeBytes(Machine &m, const std::string &dir)
 {
     if (sandboxed(m)) {
-        const QJsonValue v = fake(m).value(u"free_bytes");
-        if (v.isDouble()) return qint64(v.toDouble());
+        const Json f = fake(m);
+        const Json &v = f["free_bytes"];
+        if (v.isNumber()) return std::int64_t(v.asNumber());
     }
-    QString d = dir;
-    while (!d.isEmpty() && !QFileInfo::exists(d)) {   // the install folder usually does not exist yet
-        const QString up = QFileInfo(d).path();
-        if (up == d) break;
-        d = up;
-    }
-    const QStorageInfo s(d.isEmpty() ? QDir::rootPath() : d);
-    return s.isValid() ? s.bytesAvailable() : -1;
+    return P::freeBytes(dir);
 }
 
 RequirementStatus evaluate(Machine &m, const RequirementIR &r)
 {
-    RequirementStatus s;
-    s.kind = r.kind;
+    RequirementStatus st;
+    st.kind = r.kind;
     const QString os = m.env.os;
     if (r.kind == u"os") {
         QStringList wanted;
-        const QString have = osVersion(m);
+        const QString have = q(osVersion(m));
         for (const QString &alt : r.args) {
             const QString name = alt.section(u'>', 0, 0).toLower(), need = alt.contains(u">=") ? alt.section(u'=', 1) : QString();
             wanted << (need.isEmpty() ? osLabel(name) : QStringLiteral("%1 %2 or later").arg(osLabel(name), need));
-            if (name == os && atLeast(have, need)) s.met = true;
+            if (name == os && P::atLeast(s(have), s(need))) st.met = true;
         }
-        s.what = wanted.join(QStringLiteral(" or "));
-        s.found = QStringLiteral("%1 %2").arg(osLabel(os), have);
-        if (!s.met) s.message = QStringLiteral("This program needs %1; this computer has %2.").arg(s.what, s.found);
+        st.what = wanted.join(QStringLiteral(" or "));
+        st.found = QStringLiteral("%1 %2").arg(osLabel(os), have);
+        if (!st.met) st.message = QStringLiteral("This program needs %1; this computer has %2.").arg(st.what, st.found);
     } else if (r.kind == u"diskspace") {
         const qint64 need = r.args.value(0).toLongLong();
         QString err;
         const auto dir = m.expand(r.dir, &err);
         const QString path = dir ? *dir : r.dir;
-        const qint64 have = freeBytes(m, path);
-        s.what = QStringLiteral("%1 free on %2").arg(QtText::bytesSi(need), QDir::toNativeSeparators(path));
-        s.found = have < 0 ? QStringLiteral("unknown") : QStringLiteral("%1 free").arg(QtText::bytesSi(have));
-        s.met = have < 0 || have >= need;   // unknown: do not block (the copy itself reports a full disk)
-        if (!s.met) s.message = QStringLiteral("Not enough disk space: %1 needed on %2, %3 available.").arg(QtText::bytesSi(need), QDir::toNativeSeparators(path), QtText::bytesSi(have));
+        const qint64 have = freeBytes(m, s(path));
+        const QString shown = q(P::nativeSeparators(s(path)));
+        st.what = QStringLiteral("%1 free on %2").arg(QtText::bytesSi(need), shown);
+        st.found = have < 0 ? QStringLiteral("unknown") : QStringLiteral("%1 free").arg(QtText::bytesSi(have));
+        st.met = have < 0 || have >= need;   // unknown: do not block (the copy itself reports a full disk)
+        if (!st.met) st.message = QStringLiteral("Not enough disk space: %1 needed on %2, %3 available.").arg(QtText::bytesSi(need), shown, QtText::bytesSi(have));
     } else if (r.kind == u"runtime") {
         const QString name = r.args.value(0), need = r.args.value(1);
-        const QString have = runtimeVersion(m, r);
-        s.what = need.isEmpty() ? name : QStringLiteral("%1 %2").arg(name, need);
-        s.found = have.isEmpty() ? QStringLiteral("not found") : have;
-        s.met = !have.isEmpty() && atLeast(have, need);
-        s.willInstall = !s.met && !r.installer.isEmpty();
-        if (!s.met) s.message = have.isEmpty() ? QStringLiteral("%1 is required but not installed.").arg(s.what)
-                                               : QStringLiteral("%1 is required; %2 is installed.").arg(s.what, have);
+        const QString have = q(runtimeVersion(m, r));
+        st.what = need.isEmpty() ? name : QStringLiteral("%1 %2").arg(name, need);
+        st.found = have.isEmpty() ? QStringLiteral("not found") : have;
+        st.met = !have.isEmpty() && P::atLeast(s(have), s(need));
+        st.willInstall = !st.met && !r.installer.isEmpty();
+        if (!st.met) st.message = have.isEmpty() ? QStringLiteral("%1 is required but not installed.").arg(st.what)
+                                               : QStringLiteral("%1 is required; %2 is installed.").arg(st.what, have);
     } else if (r.kind == u"command") {
         const QString name = r.args.value(0), need = r.args.value(1);
-        const QString out = commandOutput(m, r.detect.isEmpty() ? name + QStringLiteral(" --version") : r.detect);
-        const QString have = firstVersion(out);
-        s.what = need.isEmpty() ? name : QStringLiteral("%1 %2 or later").arg(name, need);
-        s.found = out.isEmpty() ? QStringLiteral("not found") : have.isEmpty() ? QStringLiteral("found") : have;
-        s.met = !out.isEmpty() && (need.isEmpty() || atLeast(have, need));
-        if (!s.met) s.message = out.isEmpty() ? QStringLiteral("The program '%1' is required but was not found.").arg(name)
-                                              : QStringLiteral("%1 is required; %2 was found.").arg(s.what, have.isEmpty() ? QStringLiteral("an unknown version") : have);
+        const QString out = q(commandOutput(m, s(r.detect.isEmpty() ? name + QStringLiteral(" --version") : r.detect)));
+        const QString have = q(P::firstVersion(s(out)));
+        st.what = need.isEmpty() ? name : QStringLiteral("%1 %2 or later").arg(name, need);
+        st.found = out.isEmpty() ? QStringLiteral("not found") : have.isEmpty() ? QStringLiteral("found") : have;
+        st.met = !out.isEmpty() && (need.isEmpty() || P::atLeast(s(have), s(need)));
+        if (!st.met) st.message = out.isEmpty() ? QStringLiteral("The program '%1' is required but was not found.").arg(name)
+                                              : QStringLiteral("%1 is required; %2 was found.").arg(st.what, have.isEmpty() ? QStringLiteral("an unknown version") : have);
     } else if (r.kind == u"check") {
-        s.what = r.args.value(0);
+        st.what = r.args.value(0);
         // read-only (the compiler enforces it); run in dry-run mode so even a stray op changes nothing
         const Flow f = m.runCallback(r.args.value(0));
-        s.met = f == Flow::Next;
-        s.found = s.met ? QStringLiteral("ok") : QStringLiteral("refused");
-        if (!s.met) s.message = m.error.isEmpty() ? QStringLiteral("rejected by %1").arg(s.what) : m.error;
+        st.met = f == Flow::Next;
+        st.found = st.met ? QStringLiteral("ok") : QStringLiteral("refused");
+        if (!st.met) st.message = m.error.isEmpty() ? QStringLiteral("rejected by %1").arg(st.what) : m.error;
         m.error.clear();
     }
-    return s;
+    return st;
 }
 
 // Runs a bundled prerequisite installer. Exit 0 = done; 3010/1641 = done, restart needed.
@@ -212,31 +173,26 @@ bool runInstaller(Machine &m, const RequirementIR &r, QString *err)
     int code = 0;
     if (sandboxed(m)) {
         // tests: nothing runs; prereqs.json says how it went, and a success makes the runtime "installed"
-        QJsonObject f = fake(m);
-        code = f.value(u"installer_exit").toObject().value(name).toInt(0);
+        Json f = fake(m);
+        code = int(f["installer_exit"][s(name)].asNumber(0));
         m.host.detail(QStringLiteral("[sandbox] would run %1 %2").arg(r.installer, r.installerArgs));
         if (code == 0 || code == 3010 || code == 1641) {
-            QJsonObject rt = f.value(u"runtimes").toObject();
-            rt.insert(name, r.args.value(1, QStringLiteral("1.0")));
-            f.insert(QStringLiteral("runtimes"), rt);
+            Json rt = f["runtimes"].isObject() ? f["runtimes"] : Json(Json::Object{});
+            rt.set(s(name), s(r.args.value(1, QStringLiteral("1.0"))));
+            f.set("runtimes", rt);
             saveFake(m, f);
         }
     } else {
-        QProcess p;
-        p.setProgram(file);
-        p.setArguments(QProcess::splitCommand(r.installerArgs));
-        p.setStandardOutputFile(QProcess::nullDevice());
-        p.setStandardErrorFile(QProcess::nullDevice());
-        p.start(QIODevice::ReadOnly);
-        if (!p.waitForStarted(30000)) { *err = QStringLiteral("cannot start the installer for %1: %2").arg(name, p.errorString()); return false; }
-        QDeadlineTimer deadline(30 * 60 * 1000);
-        while (!p.waitForFinished(200)) {
-            if (m.host.cancelled()) { p.kill(); p.waitForFinished(2000); *err = QStringLiteral("cancelled"); return false; }
-            if (deadline.hasExpired()) { p.kill(); p.waitForFinished(2000); *err = QStringLiteral("the installer for %1 did not finish in 30 minutes").arg(name); return false; }
-            if (p.state() == QProcess::NotRunning) break;
-        }
-        if (p.exitStatus() != QProcess::NormalExit) { *err = QStringLiteral("the installer for %1 crashed").arg(name); return false; }
-        code = p.exitCode();
+        base::Process::Options o;
+        o.discardOutput = true;
+        o.timeoutMs = 30 * 60 * 1000;
+        o.cancelled = [&m] { return m.host.cancelled(); };
+        const auto run = base::Process::run(s(file), base::Process::splitCommand(s(r.installerArgs)), o);
+        if (!run.started) { *err = QStringLiteral("cannot start the installer for %1: %2").arg(name, q(run.error)); return false; }
+        if (run.cancelled) { *err = QStringLiteral("cancelled"); return false; }
+        if (run.timedOut) { *err = QStringLiteral("the installer for %1 did not finish in 30 minutes").arg(name); return false; }
+        if (run.crashed) { *err = QStringLiteral("the installer for %1 crashed").arg(name); return false; }
+        code = run.exitCode;
     }
     m.env.done();
     if (code == 3010 || code == 1641) {
