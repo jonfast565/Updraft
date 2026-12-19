@@ -227,7 +227,7 @@ struct AgentEngine::Job {
     // one clock per job: every client shows the same elapsed time and time left
     ProgressClock clock;
     ProgressThrottle throttle{200};   // each progress update is a database write and an IPC broadcast
-    QString lastPhase, lastStage;
+    std::string lastPhase, lastStage;
     uds::OpProgress ops;
     std::atomic<bool> cancel{false};
     std::thread thread;           // the install worker, then the health check; joined before the job goes away
@@ -296,9 +296,10 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
     events.progress = [this](const DownloadProgress &p) {
         if (!m_job || m_job->downloadId != p.id) return;
         const double f = p.total > 0 ? double(p.received) / double(p.total) : 0;
-        QJsonObject extra{{"bytes", double(p.received)}, {"total", double(p.total)}, {"rate", p.bytesPerSec}};
-        if (p.bytesPerSec > 0 && p.total > 0) extra["eta"] = double(p.total - p.received) / p.bytesPerSec;
-        progress(*m_job, QStringLiteral("download"), f, QStringLiteral("Downloading %1").arg(m_job->artifact.asset), extra);
+        base::Json extra;
+        extra.set("bytes", double(p.received)).set("total", double(p.total)).set("rate", p.bytesPerSec);
+        if (p.bytesPerSec > 0 && p.total > 0) extra.set("eta", double(p.total - p.received) / p.bytesPerSec);
+        progress(*m_job, "download", f, "Downloading " + m_job->artifact.asset, std::move(extra));
     };
     events.finished = [this](int id, const std::string &) {
         if (!m_job || m_job->downloadId != id || m_job->phase != "download") return;
@@ -316,7 +317,7 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
             downloadFull(j);
             return;
         }
-        failJob(QStringLiteral("download"), e.message);
+        failJob("download", e.message.toStdString());
     };
     m_downloads.setEvents(std::move(events));
 }
@@ -399,7 +400,7 @@ void AgentEngine::requestRestart(const QString &product)
 void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
 {
     std::string err;
-    if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob(QStringLiteral("install"), q(err)); return; }
+    if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob("install", err); return; }
     log(QStringLiteral("info"), j.spec.product, QStringLiteral("handing %1 -> %2 to updraft-swap; restarting").arg(j.from, j.spec.version));
     const QString product = q(j.spec.product);
     m_job.reset();
@@ -867,7 +868,7 @@ bool AgentEngine::cancel(int jobId)
     m_job->cancel = true;
     if (m_job->phase == "download") {
         m_downloads.cancel(m_job->downloadId);
-        failJob(QStringLiteral("download"), QStringLiteral("cancelled"));
+        failJob("download", "cancelled");
     }
     return true;
 }
@@ -895,39 +896,31 @@ void AgentEngine::pump()
 
 // ---------------------------------------------------------------- phases
 
-void AgentEngine::progress(Job &j, const QString &phase, double f, const QString &detail, const QJsonObject &extra)
+void AgentEngine::progress(Job &j, const std::string &phase, double f, const std::string &detail, base::Json extra)
 {
-    if (phase == u"download" || phase == u"install" || phase == u"resolve") j.phase = phase.toStdString();
-    static const QHash<QString, QPair<double, double>> range = {
+    if (phase == "download" || phase == "install" || phase == "resolve") j.phase = phase;
+    static const std::map<std::string, std::pair<double, double>, std::less<>> range = {
         {"resolve", {0.0, 0.05}}, {"download", {0.05, 0.55}}, {"preflight", {0.55, 0.6}}, {"install", {0.6, 0.95}}, {"health", {0.95, 1.0}}};
-    const auto r = range.value(phase, {0.0, 1.0});
+    const auto it = range.find(phase);
+    const auto r = it == range.end() ? std::pair{0.0, 1.0} : it->second;
     const double shown = j.clock.update(r.first + (r.second - r.first) * std::clamp(f, 0.0, 1.0));
     // always passed on: a new phase, a new preparation stage (copying / checking / unpacking), the end of a phase
-    const QString stage = extra.value("stage").toString();
-    const bool force = phase != j.lastPhase || f >= 1 || (!stage.isEmpty() && stage != j.lastStage);
+    const std::string stage = extra["stage"].asString();
+    const bool force = phase != j.lastPhase || f >= 1 || (!stage.empty() && stage != j.lastStage);
     j.lastPhase = phase;
-    if (!stage.isEmpty()) j.lastStage = stage;
+    if (!stage.empty()) j.lastStage = stage;
     if (!j.throttle.due(force)) return;
-    const double overall = shown;
-    qtState().updateJob(j.id, QStringLiteral("running"), phase, overall);
-    QJsonObject p = extra;
-    p["phaseProgress"] = std::clamp(f, 0.0, 1.0);
-    p["elapsed"] = j.clock.elapsedMs() / 1000.0;
-    p["remaining"] = j.clock.remainingSeconds();
-    p["job"] = j.id;
-    p["product"] = q(j.spec.product);
-    p["kind"] = q(j.spec.kind);
-    p["version"] = q(j.spec.version);
-    p["phase"] = phase;
-    p["progress"] = overall;
-    p["detail"] = detail;
-    emit event(QStringLiteral("jobProgress"), p);
+    qtState().updateJob(j.id, QStringLiteral("running"), q(phase), shown);
+    extra.set("phaseProgress", std::clamp(f, 0.0, 1.0)).set("elapsed", j.clock.elapsedMs() / 1000.0).set("remaining", j.clock.remainingSeconds())
+        .set("job", j.id).set("product", j.spec.product).set("kind", j.spec.kind).set("version", j.spec.version)
+        .set("phase", phase).set("progress", shown).set("detail", detail);
+    emit event(QStringLiteral("jobProgress"), QtJson::toQt(extra).toObject());
 }
 
 void AgentEngine::phaseResolve(Job &j)
 {
     const ProductConfig *pc = productConfig(j.spec.product);
-    progress(j, QStringLiteral("resolve"), 0, QStringLiteral("Looking up release %1").arg(j.spec.version));
+    progress(j, "resolve", 0, "Looking up release " + j.spec.version);
     m_source->releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version, [this, id = j.id](base::Result<Release> rel) {
         if (m_job && m_job->id == id) onRelease(*m_job, std::move(rel));
     });
@@ -936,17 +929,17 @@ void AgentEngine::phaseResolve(Job &j)
 // The release is found: fetch its manifest and the manifest's signature.
 void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
 {
-    if (!rel.ok()) { failJob(QStringLiteral("resolve"), q(rel.error().message)); return; }
+    if (!rel.ok()) { failJob("resolve", rel.error().message); return; }
     j.release = *rel;
     const ReleaseAsset *ma = j.release.asset("manifest.json");
     const ReleaseAsset *sa = j.release.asset("manifest.json.sig");
-    if (!ma || !sa) { failJob(QStringLiteral("resolve"), QStringLiteral("release has no signed manifest")); return; }
+    if (!ma || !sa) { failJob("resolve", "release has no signed manifest"); return; }
     m_source->fetchAsset(*ma, [this, id = j.id, sa](base::Result<std::string> mb) {
         if (!m_job || m_job->id != id) return;
-        if (!mb.ok()) { failJob(QStringLiteral("resolve"), q(mb.error().message)); return; }
+        if (!mb.ok()) { failJob("resolve", mb.error().message); return; }
         m_source->fetchAsset(*sa, [this, id, manifestBytes = QByteArray::fromStdString(*mb)](base::Result<std::string> sb) {
             if (!m_job || m_job->id != id) return;
-            if (!sb.ok()) { failJob(QStringLiteral("resolve"), q(sb.error().message)); return; }
+            if (!sb.ok()) { failJob("resolve", sb.error().message); return; }
             acceptManifest(*m_job, manifestBytes, QByteArray::fromStdString(*sb));
         });
     });
@@ -956,23 +949,23 @@ void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
 void AgentEngine::acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig)
 {
     const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig), m_config.publicKey));
-    if (!bad.isEmpty()) { failJob(QStringLiteral("verify"), QStringLiteral("manifest signature: %1").arg(bad)); return; }
+    if (!bad.isEmpty()) { failJob("verify", "manifest signature: " + bad.toStdString()); return; }
     std::string perr;
     const auto m = Manifest::fromJson(QtBytes::view(bytes), &perr);
-    if (!m) { failJob(QStringLiteral("verify"), QStringLiteral("manifest invalid: %1").arg(q(perr))); return; }
+    if (!m) { failJob("verify", "manifest invalid: " + perr); return; }
     // The tag chooses the release, the signed manifest decides what it is: they must agree.
     if (q(m->product) != j.spec.product || Version(m->version) != j.target) {
-        failJob(QStringLiteral("verify"), QStringLiteral("manifest describes %1 %2, expected %3 %4").arg(q(m->product), q(m->version.toString()), j.spec.product, j.spec.version));
+        failJob("verify", "manifest describes " + m->product + " " + m->version.toString() + ", expected " + j.spec.product + " " + j.spec.version);
         return;
     }
-    if (m->minAgent && Version(*m->minAgent) > kAgentVersion) { failJob(QStringLiteral("verify"), QStringLiteral("requires agent %1 or newer").arg(q(m->minAgent->toString()))); return; }
+    if (m->minAgent && Version(*m->minAgent) > kAgentVersion) { failJob("verify", "requires agent " + m->minAgent->toString() + " or newer"); return; }
     const Artifact *art = m->artifactFor(m_config.platform);
-    if (!art) { failJob(QStringLiteral("verify"), QStringLiteral("no artifact for %1").arg(q(m_config.platform))); return; }
-    if (const QString why = versionRefusal(j, *m); !why.isEmpty()) { failJob(QStringLiteral("verify"), why); return; }
+    if (!art) { failJob("verify", "no artifact for " + m_config.platform); return; }
+    if (const QString why = versionRefusal(j, *m); !why.isEmpty()) { failJob("verify", why.toStdString()); return; }
     if (art->external()) {
-        if (const std::string refusal = externalRefusal(*art, j.spec.product); !refusal.empty()) { failJob(QStringLiteral("verify"), q(refusal)); return; }
+        if (const std::string refusal = externalRefusal(*art, j.spec.product); !refusal.empty()) { failJob("verify", refusal); return; }
     }
-    if (art->url.empty() && !j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
+    if (art->url.empty() && !j.release.asset(art->asset)) { failJob("resolve", "release is missing asset " + art->asset); return; }
     j.manifest = *m;
     j.artifact = *art;
     phaseDownload(j);
@@ -1002,7 +995,7 @@ void AgentEngine::phaseDownload(Job &j)
     j.phase = "download";
     j.pkgPath = cachePath(j.spec.product, j.spec.version);
     if (base::Fs::existsAny(j.pkgPath) && CachedFile::matches(j.pkgPath, j.artifact)) {
-        progress(j, QStringLiteral("download"), 1, QStringLiteral("Using cached package"));
+        progress(j, "download", 1, "Using cached package");
         phasePreflight(j);
         return;
     }
@@ -1020,8 +1013,8 @@ void AgentEngine::phaseDownload(Job &j)
             dr.destPath = j.deltaPath;
             dr.expectedSize = d->size;
             dr.expectedSha256 = d->sha256;
-            progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading update (%1 instead of %2)").arg(q(d->asset), q(j.artifact.asset)),
-                     {{"delta", true}, {"deltaBytes", double(d->size)}, {"fullBytes", double(j.artifact.size)}});
+            progress(j, "download", 0, "Downloading update (" + d->asset + " instead of " + j.artifact.asset + ")",
+                     base::Json().set("delta", true).set("deltaBytes", double(d->size)).set("fullBytes", double(j.artifact.size)));
             j.downloadId = m_downloads.enqueue(dr);
             return;
         }
@@ -1033,7 +1026,7 @@ void AgentEngine::phaseDownload(Job &j)
 // base. The *full* package hash from the signed manifest is checked again; anything wrong falls back to a full download.
 void AgentEngine::finishDelta(Job &j)
 {
-    progress(j, QStringLiteral("download"), 1, QStringLiteral("Rebuilding the package from the delta"));
+    progress(j, "download", 1, "Rebuilding the package from the delta");
     const std::string base = cachePath(j.spec.product, j.from);
     const auto r = pkg::Delta::apply(base, j.deltaPath, j.pkgPath);
     base::Fs::remove(j.deltaPath);
@@ -1062,18 +1055,18 @@ void AgentEngine::downloadFull(Job &j)
     dr.destPath = j.pkgPath;
     dr.expectedSize = j.artifact.size;
     dr.expectedSha256 = j.artifact.sha256;
-    progress(j, QStringLiteral("download"), 0, QStringLiteral("Downloading %1").arg(j.artifact.url.empty() ? q(j.artifact.asset) : QUrl(q(j.artifact.url)).fileName()));
+    progress(j, "download", 0, "Downloading " + (j.artifact.url.empty() ? j.artifact.asset : QUrl(q(j.artifact.url)).fileName().toStdString()));
     j.downloadId = m_downloads.enqueue(dr);
 }
 
 void AgentEngine::phasePreflight(Job &j)
 {
     j.phase = "preflight";
-    progress(j, QStringLiteral("preflight"), 0, QStringLiteral("Checking disk space"));
+    progress(j, "preflight", 0, "Checking disk space");
     const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);
     const std::int64_t needed = j.artifact.size * (j.artifact.external() ? 2 : 3);   // a vendor installer is run in place, not unpacked
     if (free >= 0 && free < needed) {
-        failJob(QStringLiteral("preflight"), QStringLiteral("not enough disk space (%1 MiB free, %2 MiB needed)").arg(free >> 20).arg(needed >> 20));
+        failJob("preflight", "not enough disk space (" + std::to_string(free >> 20) + " MiB free, " + std::to_string(needed >> 20) + " MiB needed)");
         return;
     }
     if (j.spec.automatic && !j.spec.approved && j.spec.kind != "rollback" && !productConfig(j.spec.product)->self) {
@@ -1104,7 +1097,7 @@ std::string AgentEngine::installMode(const std::string &from, const Version &tar
 void AgentEngine::phaseInstall(Job &j)
 {
     j.phase = "install";
-    progress(j, QStringLiteral("install"), 0, QStringLiteral("Installing %1 %2").arg(j.spec.product, j.spec.version));
+    progress(j, "install", 0, "Installing " + j.spec.product + " " + j.spec.version);
     const ProductConfig *pc = productConfig(j.spec.product);
     const QString mode = q(installMode(j.from, j.target));
     if (j.artifact.external()) { phaseExternal(j); return; }
@@ -1140,8 +1133,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     setup::SetupSession session(so);
     // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
     session.setLoadProgress([this, id = w.id](double f, const std::string &stdStage) {
-        const QString stage = QString::fromStdString(stdStage);
-        postToJob(id, [this, f, stage](Job &j) { progress(j, QStringLiteral("install"), kPrepareShare * f, stage, {{"stage", stage}}); });
+        postToJob(id, [this, f, stage = stdStage](Job &j) { progress(j, "install", kPrepareShare * f, stage, base::Json().set("stage", stage)); });
     });
     if (!session.load(&r.error)) return r;
     session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir.toStdString(), w.id));
@@ -1151,14 +1143,15 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     host.onProgress = [this, id = w.id](int i, int n, const QString &d) {
         postToJob(id, [this, i, n, d](Job &j) {
             j.ops.op(i, n, d.toStdString());
-            progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d, {{"opIndex", i}, {"opCount", n}});
+            progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d.toStdString(), base::Json().set("opIndex", i).set("opCount", n));
         });
     };
     host.onStep = [this, id = w.id](qint64 done, qint64 total, const QString &item) {
         postToJob(id, [this, done, total, item](Job &j) {
             j.ops.step(done, total, item.toStdString());
-            progress(j, QStringLiteral("install"), kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), QString::fromStdString(j.ops.detail()),
-                     {{"opIndex", j.ops.index()}, {"opCount", j.ops.count()}, {"item", item}, {"bytes", double(done)}, {"total", double(total)}});
+            progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
+                     base::Json().set("opIndex", j.ops.index()).set("opCount", j.ops.count()).set("item", item.toStdString())
+                         .set("bytes", double(done)).set("total", double(total)));
         });
     };
     host.onDetail = [this, id = w.id](const QString &l) {
@@ -1208,7 +1201,7 @@ void AgentEngine::phaseExternal(Job &j)
 {
     if (j.artifact.installer->attended) { holdReady(j, QStringLiteral("attended"), {}); return; }
     j.phase = "install";
-    progress(j, QStringLiteral("install"), 0, QStringLiteral("Running the %1 installer").arg(q(InstallerSpec::typeName(j.artifact.installer->type))));
+    progress(j, "install", 0, "Running the " + InstallerSpec::typeName(j.artifact.installer->type) + " installer");
     const int id = j.id;
     const InstallerSpec spec = *j.artifact.installer;
     const std::string file = j.pkgPath, sha = j.artifact.sha256, os = m_config.platform.substr(0, m_config.platform.find('-'));
@@ -1271,8 +1264,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     Job &j = *m_job;
     j.joinWorker();
     if (!r.ok) {
-        const QString state = r.rolledBack || r.cancelled ? QStringLiteral("rolledback") : QStringLiteral("failed");
-        finishJob(false, state, r.cancelled ? QStringLiteral("cancelled") : QString::fromStdString(r.error) + (r.rolledBack ? QStringLiteral(" (changes rolled back)") : QString()));
+        finishJob(false, r.rolledBack || r.cancelled ? "rolledback" : "failed", r.cancelled ? std::string("cancelled") : r.error + (r.rolledBack ? " (changes rolled back)" : ""));
         return;
     }
     const InstallLog oldLog = j.from.empty() ? InstallLog() : qtState().installLog(q(j.spec.product), q(j.from));
@@ -1302,9 +1294,9 @@ void AgentEngine::phaseHealthCheck(Job &j)
 {
     const ProductConfig *pc = productConfig(j.spec.product);
     // Rollbacks are the escape hatch: they are never health-gated (that could flap between two versions).
-    if (pc->healthCheck.empty() || j.spec.kind == "rollback") { finishJob(true, QStringLiteral("succeeded"), {}); return; }
+    if (pc->healthCheck.empty() || j.spec.kind == "rollback") { finishJob(true, "succeeded", {}); return; }
     j.phase = "health";
-    progress(j, QStringLiteral("health"), 0, QStringLiteral("Running health check"));
+    progress(j, "health", 0, "Running health check");
     const int id = j.id;
     const std::vector<std::string> cmd = pc->healthCheck;
     const int timeoutMs = pc->healthCheckTimeoutMs;
@@ -1328,9 +1320,9 @@ void AgentEngine::phaseHealthCheck(Job &j)
 
 void AgentEngine::onHealthDone(Job &j, bool ok, const QString &why)
 {
-    if (ok) { finishJob(true, QStringLiteral("succeeded"), {}); return; }
+    if (ok) { finishJob(true, "succeeded", {}); return; }
     const QString from = q(j.from), product = q(j.spec.product);
-    finishJob(false, QStringLiteral("failed"), QStringLiteral("health check failed (%1)").arg(why));
+    finishJob(false, "failed", "health check failed (" + why.toStdString() + ")");
     // Automatic rollback to the previous version, from the package cache when possible.
     if (!from.isEmpty()) {
         log(QStringLiteral("warn"), product, QStringLiteral("rolling back to %1 after a failed health check").arg(from));
@@ -1340,9 +1332,10 @@ void AgentEngine::onHealthDone(Job &j, bool ok, const QString &why)
     }
 }
 
-void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
+void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::string &stdError)
 {
     if (!m_job) return;
+    const QString state = q(stdState), error = q(stdError);
     Job &j = *m_job;
     qtState().updateJob(j.id, state, ok ? QStringLiteral("done") : q(j.phase), ok ? 1.0 : 0.0, error);
     if (ok) {
@@ -1379,10 +1372,10 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
     if (!busy()) emit idle();
 }
 
-void AgentEngine::failJob(const QString &phase, const QString &error)
+void AgentEngine::failJob(const std::string &phase, const std::string &error)
 {
     if (!m_job) return;
-    finishJob(false, QStringLiteral("failed"), QStringLiteral("%1: %2").arg(phase, error));
+    finishJob(false, "failed", phase + ": " + error);
 }
 
 // ---------------------------------------------------------------- fleet reports

@@ -169,9 +169,9 @@ private:
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
     void onHealthDone(Job &j, bool ok, const QString &why);
-    void finishJob(bool ok, const QString &state, const QString &error);
-    void failJob(const QString &phase, const QString &error);
-    void progress(Job &j, const QString &phase, double phaseFraction, const QString &detail, const QJsonObject &extra = {});
+    void finishJob(bool ok, const std::string &state, const std::string &error);
+    void failJob(const std::string &phase, const std::string &error);
+    void progress(Job &j, const std::string &phase, double phaseFraction, const std::string &detail, base::Json extra = {});
     void log(const QString &level, const QString &product, const QString &message);
     void log(const QString &level, const std::string &product, const QString &message) { log(level, QString::fromStdString(product), message); }
     void pruneCache(const QString &product);
