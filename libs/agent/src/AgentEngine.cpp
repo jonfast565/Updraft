@@ -265,7 +265,7 @@ bool AgentEngine::start(std::string *err)
     QString why;
     if (!makePrivateDir(q(m_config.stateDir), 0700, &why)) { if (err) *err = "unsafe state directory: " + why.toStdString(); return false; }
     if (!base::Fs::makeDirs(m_config.stateDir + "/cache")) { if (err) *err = "cannot create " + m_config.stateDir; return false; }
-    if (!m_db.open(dbPath().toStdString())) { if (err) *err = m_db.lastError(); return false; }
+    if (!m_db.open(dbPath())) { if (err) *err = m_db.lastError(); return false; }
     for (const ProductConfig &p : m_config.products) {
         if (m_db.product(p.name)) continue;
         ProductRecord r;
@@ -294,7 +294,7 @@ void AgentEngine::requestRestart(const std::string &product)
 
 // ---------------------------------------------------------------- self-update hand-off
 
-void AgentEngine::handOffSelfUpdate(Job &j, const QString &mode)
+void AgentEngine::handOffSelfUpdate(Job &j, const std::string &mode)
 {
     std::string err;
     if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob("install", err); return; }
@@ -376,7 +376,7 @@ void AgentEngine::selfUpdateSettled()
     if (m_started) pump();
 }
 
-swap::SwapPlan AgentEngine::swapPlan(const Job &j, const QString &mode) const
+swap::SwapPlan AgentEngine::swapPlan(const Job &j, const std::string &mode) const
 {
     const ProductConfig *pc = productConfig(j.spec.product);
     swap::SwapPlan plan;
@@ -386,7 +386,7 @@ swap::SwapPlan AgentEngine::swapPlan(const Job &j, const QString &mode) const
     plan.instDir = pc->installDir;
     plan.from = j.from;
     plan.to = j.spec.version;
-    plan.mode = mode.toStdString();
+    plan.mode = mode;
     plan.agentPid = m_config.selfAgentPid == 0 ? base::Process::currentPid() : std::max<std::int64_t>(0, m_config.selfAgentPid);
     plan.restartCommand = m_config.selfRestartCommand.empty() ? ServiceUnit::defaultRestartCommand(m_config.scope) : m_config.selfRestartCommand;
     plan.stopCommand = m_config.selfStopCommand.empty() ? ServiceUnit::defaultStopCommand(m_config.scope) : m_config.selfStopCommand;
@@ -471,41 +471,41 @@ void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
         return;
     }
     if (doc->notModified) { useStoredPolicy(); return; }
-    const QByteArray bytes = QByteArray::fromStdString(doc->bytes), etag = QByteArray::fromStdString(doc->etag);
+    std::string bytes = std::move(doc->bytes), etag = std::move(doc->etag);
     m_source->fetchPolicyFile(m_config.policyPath + ".sig", {}, [this, bytes, etag](base::Result<FetchedFile> sig) {
         if (!sig.ok()) { failCheck("error", "policy signature unavailable: " + sig.error().message); return; }
-        acceptPolicy(bytes, QByteArray::fromStdString(sig->bytes), etag);
+        acceptPolicy(bytes, sig->bytes, etag);
     });
 }
 
 // The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good one.
-void AgentEngine::acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag)
+void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig, const std::string &etag)
 {
-    const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig), m_config.publicKey));
-    if (!bad.isEmpty()) { failCheck("error", "policy rejected: " + bad.toStdString()); return; }
+    const std::string bad = SignedDocument::verify(bytes, sig, m_config.publicKey);
+    if (!bad.empty()) { failCheck("error", "policy rejected: " + bad); return; }
     std::string perr;
-    const auto policy = Policy::fromJson(QtBytes::view(bytes), &perr);
+    const auto policy = Policy::fromJson(bytes, &perr);
     if (!policy) { failCheck("error", "policy is invalid: " + perr); return; }
     storeAndApply(*policy, bytes, etag);
 }
 
-void AgentEngine::storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag)
+void AgentEngine::storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag)
 {
     const auto rejected = [this](const std::string &why) {
         m_lastCheckError = why;
         log("error", {}, why);
         useStoredPolicy();
     };
-    switch (m_db.storePolicy(policy.serial, bytes.toStdString(), etag.toStdString())) {
+    switch (m_db.storePolicy(policy.serial, bytes, etag)) {
     case StateDb::PolicyStore::Stored:
-        m_db.setSetting("policy.etag", etag.toStdString());
+        m_db.setSetting("policy.etag", etag);
         log("info", {}, "policy serial " + std::to_string(policy.serial) + " accepted");
         emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
         applyPolicy(policy);
         finishCheck();
         return;
     case StateDb::PolicyStore::Unchanged:
-        m_db.setSetting("policy.etag", etag.toStdString());
+        m_db.setSetting("policy.etag", etag);
         applyPolicy(policy);
         finishCheck();
         return;
@@ -885,31 +885,31 @@ void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
     m_source->fetchAsset(*ma, [this, id = j.id, sa](base::Result<std::string> mb) {
         if (!m_job || m_job->id != id) return;
         if (!mb.ok()) { failJob("resolve", mb.error().message); return; }
-        m_source->fetchAsset(*sa, [this, id, manifestBytes = QByteArray::fromStdString(*mb)](base::Result<std::string> sb) {
+        m_source->fetchAsset(*sa, [this, id, manifestBytes = *mb](base::Result<std::string> sb) {
             if (!m_job || m_job->id != id) return;
             if (!sb.ok()) { failJob("resolve", sb.error().message); return; }
-            acceptManifest(*m_job, manifestBytes, QByteArray::fromStdString(*sb));
+            acceptManifest(*m_job, manifestBytes, *sb);
         });
     });
 }
 
 // The signature is checked over the raw bytes before the manifest is parsed; then the manifest must describe this job.
-void AgentEngine::acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig)
+void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::string &sig)
 {
-    const QString bad = QtBytes::text(SignedDocument::verify(QtBytes::view(bytes), QtBytes::view(sig), m_config.publicKey));
-    if (!bad.isEmpty()) { failJob("verify", "manifest signature: " + bad.toStdString()); return; }
+    const std::string bad = SignedDocument::verify(bytes, sig, m_config.publicKey);
+    if (!bad.empty()) { failJob("verify", "manifest signature: " + bad); return; }
     std::string perr;
-    const auto m = Manifest::fromJson(QtBytes::view(bytes), &perr);
+    const auto m = Manifest::fromJson(bytes, &perr);
     if (!m) { failJob("verify", "manifest invalid: " + perr); return; }
     // The tag chooses the release, the signed manifest decides what it is: they must agree.
-    if (q(m->product) != j.spec.product || Version(m->version) != j.target) {
+    if (m->product != j.spec.product || Version(m->version) != j.target) {
         failJob("verify", "manifest describes " + m->product + " " + m->version.toString() + ", expected " + j.spec.product + " " + j.spec.version);
         return;
     }
     if (m->minAgent && Version(*m->minAgent) > kAgentVersion) { failJob("verify", "requires agent " + m->minAgent->toString() + " or newer"); return; }
     const Artifact *art = m->artifactFor(m_config.platform);
     if (!art) { failJob("verify", "no artifact for " + m_config.platform); return; }
-    if (const QString why = versionRefusal(j, *m); !why.isEmpty()) { failJob("verify", why.toStdString()); return; }
+    if (const std::string why = versionRefusal(j, *m); !why.empty()) { failJob("verify", why); return; }
     if (art->external()) {
         if (const std::string refusal = externalRefusal(*art, j.spec.product); !refusal.empty()) { failJob("verify", refusal); return; }
     }
@@ -920,20 +920,20 @@ void AgentEngine::acceptManifest(Job &j, const QByteArray &bytes, const QByteArr
 }
 
 // Whether the release may replace the installed version: "" = yes.
-QString AgentEngine::versionRefusal(const Job &j, const Manifest &m)
+std::string AgentEngine::versionRefusal(const Job &j, const Manifest &m)
 {
     if (j.from.empty()) return {};
     const auto cur = Version::parse(q(j.from));
     if (!cur) return {};
     if (*cur < j.target && !m.upgradeFrom.contains(cur->std()))
-        return QStringLiteral("%1 cannot be installed over %2 (upgrade_from %3)").arg(j.spec.version, j.from, q(m.upgradeFrom.toString()));
+        return j.spec.version + " cannot be installed over " + j.from + " (upgrade_from " + m.upgradeFrom.toString() + ")";
     // A manual downgrade needs the target release's consent. Downgrades the signed policy decided (recall -> previous,
     // pins) and the automatic rollback after a failed health check do not. One exception: undoing a recent update,
     // i.e. going back to the version installed just before (see undoRefusal for the exact conditions).
     if (!(j.target < *cur) || m.downgradeAllowed || j.spec.automatic) return {};
-    const QString notUndo = q(undoRefusal(j.spec.product, j.from, j.target));
-    if (!notUndo.isEmpty())
-        return QStringLiteral("%1 does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo of a recent update: %2. To go back to it anyway, pin it in the policy (updraftctl policy pin)").arg(j.spec.version, notUndo);
+    if (const std::string notUndo = undoRefusal(j.spec.product, j.from, j.target); !notUndo.empty())
+        return j.spec.version + " does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo "
+               "of a recent update: " + notUndo + ". To go back to it anyway, pin it in the policy (updraftctl policy pin)";
     log("info", j.spec.product, "going back from " + j.from + " to " + j.spec.version + ": allowed as an undo of a recent update");
     return {};
 }
@@ -1047,11 +1047,11 @@ void AgentEngine::phaseInstall(Job &j)
     j.phase = "install";
     progress(j, "install", 0, "Installing " + j.spec.product + " " + j.spec.version);
     const ProductConfig *pc = productConfig(j.spec.product);
-    const QString mode = q(installMode(j.from, j.target));
+    const std::string mode = installMode(j.from, j.target);
     if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
     // everything the worker needs is copied: it never touches the engine except through postToJob
-    InstallWork w{j.id, q(j.pkgPath), q(j.artifact.sha256), q(j.from), q(pc->installDir), dbPath(), q(m_config.stateDir), mode, m_config, &j.cancel};
+    InstallWork w{j.id, j.pkgPath, j.artifact.sha256, j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel};
     j.thread = std::thread([this, w] {
         const uds::RunResult r = runInstall(w);
         m_scheduler->post([this, id = w.id, r] { onInstallDone(id, r); });
@@ -1069,12 +1069,12 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
 {
     uds::RunResult r;
     StateDb wdb;
-    if (!wdb.open(w.dbFile.toStdString())) { r.error = "cannot open the state database: " + wdb.lastError(); return r; }
+    if (!wdb.open(w.dbFile)) { r.error = "cannot open the state database: " + wdb.lastError(); return r; }
     uds::StateJournalSink sink(&wdb, w.id);
     setup::SetupOptions so;
-    so.package = w.pkg.toStdString();
-    so.trustedSha256 = w.sha.toStdString();   // from the signed manifest: stands in for a package signature
-    so.instDir = w.instDir.toStdString();
+    so.package = w.pkg;
+    so.trustedSha256 = w.sha;   // from the signed manifest: stands in for a package signature
+    so.instDir = w.instDir;
     so.silent = true;
     so.systemOverride = w.cfg.system;
     so.allowForeignTarget = w.cfg.allowForeignTarget;
@@ -1084,8 +1084,8 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
         postToJob(id, [this, f, stage = stdStage](Job &j) { progress(j, "install", kPrepareShare * f, stage, base::Json().set("stage", stage)); });
     });
     if (!session.load(&r.error)) return r;
-    session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir.toStdString(), w.id));
-    session.setMode(w.mode.toStdString(), w.from.toStdString());
+    session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir, w.id));
+    session.setMode(w.mode, w.from);
     WorkerHost host;
     host.cancelFlag = w.cancel;
     host.onProgress = [this, id = w.id](int i, int n, const QString &d) {

@@ -110,7 +110,7 @@ private:
     const ProductConfig *productConfig(const std::string &name) const;
     std::string cachePath(const std::string &product, const std::string &version) const;
     PackageCache packageCache() const;
-    QString dbPath() const { return QString::fromStdString(m_config.stateDir + "/updraft.db"); }
+    std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
 
     void scheduleNext();
     void recoverInterrupted();
@@ -119,8 +119,8 @@ private:
     void failCheck(const std::string &level, const std::string &message);
     void useStoredPolicy();
     void onPolicyFetched(base::Result<FetchedFile> doc);
-    void acceptPolicy(const QByteArray &bytes, const QByteArray &sig, const QByteArray &etag);
-    void storeAndApply(const Policy &policy, const QByteArray &bytes, const QByteArray &etag);
+    void acceptPolicy(const std::string &bytes, const std::string &sig, const std::string &etag);
+    void storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag);
     ResolveContext resolveContext(const ProductConfig &pc) const;
     bool hasJobFor(const std::string &product) const;
     static std::string jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
@@ -141,8 +141,8 @@ private:
     void downloadFull(Job &j);
     void finishDelta(Job &j);
     void onRelease(Job &j, base::Result<Release> rel);
-    void acceptManifest(Job &j, const QByteArray &bytes, const QByteArray &sig);
-    QString versionRefusal(const Job &j, const Manifest &m);
+    void acceptManifest(Job &j, const std::string &bytes, const std::string &sig);
+    std::string versionRefusal(const Job &j, const Manifest &m);
     void phaseInstall(Job &j);
     PendingRelease holdRecord(const Job &j, const std::string &reason, const std::optional<base::TimePoint> &until, const PendingRelease &old, const HoldRule::Merge &merge) const;
     static std::string holdMessage(const std::string &version, const std::string &reason, const std::optional<base::TimePoint> &until);
@@ -152,7 +152,7 @@ private:
     // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
     struct InstallWork {
         int id;
-        QString pkg, sha, from, instDir, dbFile, stateDir, mode;
+        std::string pkg, sha, from, instDir, dbFile, stateDir, mode;
         AgentConfig cfg;
         std::atomic<bool> *cancel;
     };
@@ -211,12 +211,12 @@ private:
     base::TimePoint m_startedAt = base::Time::now();
     void requestRestart(const std::string &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
-    void handOffSelfUpdate(Job &j, const QString &mode);
+    void handOffSelfUpdate(Job &j, const std::string &mode);
     void selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) override;
     void selfUpdateEvent(const std::string &name, const base::Json &params) override;
     void selfUpdateBadVersion(const std::string &product, const std::string &version) override;
     void selfUpdateSettled() override;
-    swap::SwapPlan swapPlan(const Job &j, const QString &mode) const;
+    swap::SwapPlan swapPlan(const Job &j, const std::string &mode) const;
 
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;
