@@ -63,6 +63,9 @@ public:
 
     // indent < 0: compact; otherwise that many spaces per level. NaN and infinity become null.
     std::string dump(int indent = -1) const;
+    // Four spaces per level, an empty array or object opened and closed on two lines, and a final newline: the layout
+    // of Qt's indented documents, byte for byte, for files that are compared or diffed.
+    std::string dumpPretty() const;
 
     Type type() const { return static_cast<Type>(m_v.index()); }
     bool isNull() const { return type() == Type::Null; }

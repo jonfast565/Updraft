@@ -18,6 +18,7 @@ add_test(NAME activation_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TAR
 if(TARGET updraft-setup-static)
   add_test(NAME setup_stub_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-setup-static> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 endif()
+add_test(NAME updraftctl_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraftctl> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 updraft_add_test(tst_base_regex SOURCES base/tst_base_regex.cpp LIBS Updraft::base Qt6::Core)
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base Qt6::Core)

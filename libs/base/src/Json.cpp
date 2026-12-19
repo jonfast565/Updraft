@@ -259,7 +259,7 @@ private:
 // Serializer: appends to one string.
 class Writer {
 public:
-    Writer(std::string &out, int indent) : m_out(out), m_indent(indent) {}
+    Writer(std::string &out, int indent, bool openEmpty = false) : m_out(out), m_indent(indent), m_openEmpty(openEmpty) {}
 
     void write(const Json &v, int level)
     {
@@ -313,7 +313,7 @@ private:
 
     void array(const Json::Array &a, int level)
     {
-        if (a.empty()) { m_out += "[]"; return; }
+        if (a.empty()) { m_out += '['; if (m_openEmpty) newline(level); m_out += ']'; return; }
         m_out += '[';
         for (std::size_t i = 0; i < a.size(); ++i) {
             if (i) m_out += ',';
@@ -326,7 +326,7 @@ private:
 
     void object(const Json::Object &o, int level)
     {
-        if (o.empty()) { m_out += "{}"; return; }
+        if (o.empty()) { m_out += '{'; if (m_openEmpty) newline(level); m_out += '}'; return; }
         m_out += '{';
         bool first = true;
         for (const auto &[key, val] : o) {
@@ -343,6 +343,7 @@ private:
 
     std::string &m_out;
     int m_indent;
+    bool m_openEmpty;
 };
 
 } // namespace
@@ -380,6 +381,13 @@ std::string Json::dump(int indent) const
     std::string out;
     Writer(out, indent).write(*this, 0);
     return out;
+}
+
+std::string Json::dumpPretty() const
+{
+    std::string out;
+    Writer(out, 4, true).write(*this, 0);
+    return out + '\n';
 }
 
 std::int64_t Json::asInt(std::int64_t def) const

@@ -6,7 +6,7 @@
 namespace updraft::uds { struct Program; }
 
 // What a built .upkg's install script says about its product. The one place updraftctl's packaging commands read
-// the (still Qt) script library; everything here is std.
+// the script library; everything here is std.
 class PackageScript {
 public:
     // Unpacks `pkgPath` into `workDir` (which must be empty or missing) and parses its install script.

@@ -1,13 +1,9 @@
 #include "PackageScript.h"
 
-#include "updraft/core/QtText.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/Program.h"
 #include "updraft/uds/SystemContext.h"
-
-#include <QJsonDocument>
-#include <QJsonObject>
 
 using namespace updraft;
 
