@@ -1,5 +1,9 @@
 # Standard C++20 only: the I/O seams (HTTP for now) that backend code programs against. Backends live elsewhere
 # (io_qt on QNetworkAccessManager; a curl backend for Qt-free executables later).
 updraft_add_library(io STATIC_TWIN
-  SOURCES src/Http.cpp include/updraft/io/Http.h
+  SOURCES src/Http.cpp include/updraft/io/Http.h src/EventLoop.cpp include/updraft/io/EventLoop.h
   PUBLIC_LIBS Updraft::base)
+if(WIN32)
+  target_link_libraries(updraft_io PUBLIC ws2_32)          # EventLoop: WSAPoll and the wake socket
+  target_link_libraries(updraft_io_static PUBLIC ws2_32)
+endif()

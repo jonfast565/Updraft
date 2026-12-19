@@ -1,0 +1,65 @@
+#pragma once
+#include "updraft/io/Export.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace updraft::io {
+
+// A single-threaded run loop on poll(): file-descriptor watchers, one-shot timers and a thread-safe post().
+// Everything but post() and stop() must be called on the loop's thread (or before run()). poll() is enough for
+// the connection counts Updraft's servers see, and one code path covers macOS and Linux; the Windows branch
+// (WSAPoll, sockets only) is written but not verified.
+class UPDRAFT_IO_EXPORT EventLoop {
+public:
+    using Callback = std::function<void()>;
+    using Id = std::uint64_t;
+    enum Events : int { Read = 1, Write = 2 };
+    // `ready` is a mask of Events; a hang-up or error is reported as Read, so the reader sees the end of the stream.
+    using FdCallback = std::function<void(int ready)>;
+
+    EventLoop();
+    ~EventLoop();
+    EventLoop(const EventLoop &) = delete;
+    EventLoop &operator=(const EventLoop &) = delete;
+
+    void run();                     // until stop()
+    void stop();                    // any thread
+    void post(Callback cb);         // any thread: runs `cb` on the loop thread, in order
+    bool inLoopThread() const { return std::this_thread::get_id() == m_thread.load(); }
+
+    Id after(std::chrono::milliseconds delay, Callback cb);   // one-shot
+    void cancel(Id timer);
+    Id watch(int fd, int events, FdCallback cb);
+    void modify(Id watcher, int events);
+    void unwatch(Id watcher);
+
+private:
+    struct Watch { int fd; int events; FdCallback cb; };
+    struct Waker;
+    using Clock = std::chrono::steady_clock;
+
+    int pollTimeoutMs() const;
+    void runPosted();
+    void runTimers();
+    void dispatch(const std::vector<std::pair<Id, int>> &ready);
+
+    std::unique_ptr<Waker> m_waker;
+    std::atomic<bool> m_stop{false};
+    std::atomic<std::thread::id> m_thread{};
+    std::mutex m_postLock;
+    std::vector<Callback> m_posted;
+    Id m_next = 1;
+    std::map<Id, Watch> m_watches;
+    std::multimap<Clock::time_point, Id> m_timerOrder;
+    std::map<Id, std::pair<Clock::time_point, Callback>> m_timers;
+};
+
+} // namespace updraft::io

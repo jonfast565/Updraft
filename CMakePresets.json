@@ -29,6 +29,17 @@
       }
     },
     {
+      "name": "mac-tsan",
+      "inherits": "mac-debug",
+      "displayName": "macOS Debug with ThreadSanitizer (for the threaded suites: io loop, servers)",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=thread"
+      }
+    },
+    {
       "name": "ci",
       "inherits": "base",
       "displayName": "CI (Qt from env QT_ROOT_DIR, libsodium from vcpkg)",
@@ -42,12 +53,15 @@
   "buildPresets": [
     { "name": "mac-debug", "configurePreset": "mac-debug" },
     { "name": "mac-asan", "configurePreset": "mac-asan" },
+    { "name": "mac-tsan", "configurePreset": "mac-tsan" },
     { "name": "ci", "configurePreset": "ci" }
   ],
   "testPresets": [
     { "name": "mac-debug", "configurePreset": "mac-debug", "output": { "outputOnFailure": true } },
     { "name": "mac-asan", "configurePreset": "mac-asan", "output": { "outputOnFailure": true },
       "environment": { "ASAN_OPTIONS": "detect_container_overflow=0", "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1" } },
+    { "name": "mac-tsan", "configurePreset": "mac-tsan", "output": { "outputOnFailure": true },
+      "environment": { "TSAN_OPTIONS": "halt_on_error=1" } },
     { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } }
   ]
 }
