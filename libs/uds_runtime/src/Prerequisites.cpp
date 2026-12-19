@@ -2,34 +2,45 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Process.h"
-#include "updraft/core/QtText.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/SystemProbe.h"
 
-#include <QDir>
-#include <QFileInfo>
+#include <map>
 
 namespace updraft::uds::internal {
 
 namespace {
 
 using base::Json;
+using base::Text;
 using P = SystemProbe;
 
-std::string s(const QString &v) { return v.toStdString(); }
-QString q(const std::string &v) { return QtText::fromStd(v); }
-
-// A requirement in the Qt types the checks still use.
+// One requirement's arguments; value(i) is "" past the end, as QStringList::value gave.
 struct Req {
-    QString kind;
-    QStringList args;
-    QString dir, installer, installerArgs, detect;
-    explicit Req(const RequirementIR &r) : kind(q(r.kind)), dir(q(r.dir)), installer(q(r.installer)), installerArgs(q(r.installerArgs)), detect(q(r.detect))
+    const RequirementIR &ir;
+    std::string arg(std::size_t i, const std::string &def = {}) const { return i < ir.args.size() ? ir.args[i] : def; }
+};
+
+// RequirementStatus in std strings; converted once for the host.
+struct Status {
+    std::string kind, what, found, message;
+    bool met = false, willInstall = false;
+
+    RequirementStatus toQt() const
     {
-        for (const std::string &a : r.args) args << q(a);
+        RequirementStatus s;
+        s.kind = QString::fromStdString(kind);
+        s.what = QString::fromStdString(what);
+        s.found = QString::fromStdString(found);
+        s.message = QString::fromStdString(message);
+        s.met = met;
+        s.willInstall = willInstall;
+        return s;
     }
 };
+
+void detail(Machine &m, const std::string &line) { m.host.detail(QString::fromStdString(line)); }
 
 bool sandboxed(const Machine &m) { return !m.env.sys.sysRoot.empty(); }
 std::string fakePath(const Machine &m) { return m.env.sys.sysRoot + "/prereqs.json"; }
@@ -45,10 +56,7 @@ Json fake(const Machine &m)
 
 void saveFake(const Machine &m, const Json &o) { base::Fs::writeFileAtomic(fakePath(m), o.dump(4) + "\n"); }
 
-QString osLabel(const QString &os)
-{
-    return os == u"windows" ? QStringLiteral("Windows") : os == u"macos" ? QStringLiteral("macOS") : QStringLiteral("Linux");
-}
+std::string osLabel(const std::string &os) { return os == "windows" ? "Windows" : os == "macos" ? "macOS" : "Linux"; }
 
 // The running OS's version, as `Requires os` compares it.
 std::string osVersion(const Machine &m)
@@ -79,13 +87,13 @@ std::string registryValue(const Machine &m, const std::string &key, const std::s
 // Installed version of a runtime ("" = none). Known names have built-in detection; others use /detect.
 std::string runtimeVersion(const Machine &m, const Req &r)
 {
-    const std::string name = s(r.args.value(0)), need = s(r.args.value(1));
+    const std::string name = r.arg(0), need = r.arg(1);
     if (sandboxed(m)) {
         const Json f = fake(m);
         const Json &v = f["runtimes"][name];
         if (v.isString()) return v.asString();
     }
-    if (!r.detect.isEmpty()) return P::firstVersion(commandOutput(m, s(r.detect)));
+    if (!r.ir.detect.empty()) return P::firstVersion(commandOutput(m, r.ir.detect));
     if (name.rfind("vcredist-", 0) == 0) {
         const std::string arch = name.substr(9);
         const std::string key = arch == "x86" ? "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x86"
@@ -113,107 +121,148 @@ std::int64_t freeBytes(Machine &m, const std::string &dir)
     return P::freeBytes(dir);
 }
 
-RequirementStatus evaluate(Machine &m, const RequirementIR &ir)
+// `os` alternatives: "windows>=10.0.19041", "macos", ...
+void evaluateOs(Machine &m, const Req &r, Status &st)
 {
-    const Req r(ir);
-    RequirementStatus st;
-    st.kind = r.kind;
-    const QString os = QString::fromStdString(m.env.os);
-    if (r.kind == u"os") {
-        QStringList wanted;
-        const QString have = q(osVersion(m));
-        for (const QString &alt : r.args) {
-            const QString name = alt.section(u'>', 0, 0).toLower(), need = alt.contains(u">=") ? alt.section(u'=', 1) : QString();
-            wanted << (need.isEmpty() ? osLabel(name) : QStringLiteral("%1 %2 or later").arg(osLabel(name), need));
-            if (name == os && P::atLeast(s(have), s(need))) st.met = true;
-        }
-        st.what = wanted.join(QStringLiteral(" or "));
-        st.found = QStringLiteral("%1 %2").arg(osLabel(os), have);
-        if (!st.met) st.message = QStringLiteral("This program needs %1; this computer has %2.").arg(st.what, st.found);
-    } else if (r.kind == u"diskspace") {
-        const qint64 need = r.args.value(0).toLongLong();
-        QString err;
-        const auto dir = m.expand(s(r.dir), &err);
-        const QString path = dir ? q(*dir) : r.dir;
-        const qint64 have = freeBytes(m, s(path));
-        const QString shown = q(P::nativeSeparators(s(path)));
-        st.what = QStringLiteral("%1 free on %2").arg(QtText::bytesSi(need), shown);
-        st.found = have < 0 ? QStringLiteral("unknown") : QStringLiteral("%1 free").arg(QtText::bytesSi(have));
-        st.met = have < 0 || have >= need;   // unknown: do not block (the copy itself reports a full disk)
-        if (!st.met) st.message = QStringLiteral("Not enough disk space: %1 needed on %2, %3 available.").arg(QtText::bytesSi(need), shown, QtText::bytesSi(have));
-    } else if (r.kind == u"runtime") {
-        const QString name = r.args.value(0), need = r.args.value(1);
-        const QString have = q(runtimeVersion(m, r));
-        st.what = need.isEmpty() ? name : QStringLiteral("%1 %2").arg(name, need);
-        st.found = have.isEmpty() ? QStringLiteral("not found") : have;
-        st.met = !have.isEmpty() && P::atLeast(s(have), s(need));
-        st.willInstall = !st.met && !r.installer.isEmpty();
-        if (!st.met) st.message = have.isEmpty() ? QStringLiteral("%1 is required but not installed.").arg(st.what)
-                                               : QStringLiteral("%1 is required; %2 is installed.").arg(st.what, have);
-    } else if (r.kind == u"command") {
-        const QString name = r.args.value(0), need = r.args.value(1);
-        const QString out = q(commandOutput(m, s(r.detect.isEmpty() ? name + QStringLiteral(" --version") : r.detect)));
-        const QString have = q(P::firstVersion(s(out)));
-        st.what = need.isEmpty() ? name : QStringLiteral("%1 %2 or later").arg(name, need);
-        st.found = out.isEmpty() ? QStringLiteral("not found") : have.isEmpty() ? QStringLiteral("found") : have;
-        st.met = !out.isEmpty() && (need.isEmpty() || P::atLeast(s(have), s(need)));
-        if (!st.met) st.message = out.isEmpty() ? QStringLiteral("The program '%1' is required but was not found.").arg(name)
-                                              : QStringLiteral("%1 is required; %2 was found.").arg(st.what, have.isEmpty() ? QStringLiteral("an unknown version") : have);
-    } else if (r.kind == u"check") {
-        st.what = r.args.value(0);
-        // read-only (the compiler enforces it); run in dry-run mode so even a stray op changes nothing
-        const Flow f = m.runCallback(r.args.value(0));
-        st.met = f == Flow::Next;
-        st.found = st.met ? QStringLiteral("ok") : QStringLiteral("refused");
-        if (!st.met) st.message = m.error.isEmpty() ? QStringLiteral("rejected by %1").arg(st.what) : m.error;
-        m.error.clear();
+    std::vector<std::string> wanted;
+    const std::string have = Text::readUtf8(osVersion(m));
+    for (const std::string &alt : r.ir.args) {
+        const std::string name = Text::lowerUnicode(alt.substr(0, alt.find('>')));
+        const std::string need = Text::contains(alt, ">=") ? alt.substr(alt.find('=') + 1) : std::string();
+        wanted.push_back(need.empty() ? osLabel(name) : osLabel(name) + " " + need + " or later");
+        if (name == m.env.os && P::atLeast(have, need)) st.met = true;
     }
+    st.what = Text::join(wanted, " or ");
+    st.found = osLabel(m.env.os) + " " + have;
+    if (!st.met) st.message = "This program needs " + st.what + "; this computer has " + st.found + ".";
+}
+
+void evaluateDiskSpace(Machine &m, const Req &r, Status &st)
+{
+    std::int64_t need = 0;
+    if (!Text::toInt64(r.arg(0), &need)) need = 0;
+    QString err;
+    const auto dir = m.expand(r.ir.dir, &err);
+    const std::string path = dir ? *dir : r.ir.dir;
+    const std::int64_t have = freeBytes(m, path);
+    const std::string shown = P::nativeSeparators(path);
+    st.what = Text::bytesSi(need) + " free on " + shown;
+    st.found = have < 0 ? "unknown" : Text::bytesSi(have) + " free";
+    st.met = have < 0 || have >= need;   // unknown: do not block (the copy itself reports a full disk)
+    if (!st.met) st.message = "Not enough disk space: " + Text::bytesSi(need) + " needed on " + shown + ", " + Text::bytesSi(have) + " available.";
+}
+
+void evaluateRuntime(Machine &m, const Req &r, Status &st)
+{
+    const std::string name = r.arg(0), need = r.arg(1);
+    const std::string have = Text::readUtf8(runtimeVersion(m, r));
+    st.what = need.empty() ? name : name + " " + need;
+    st.found = have.empty() ? "not found" : have;
+    st.met = !have.empty() && P::atLeast(have, need);
+    st.willInstall = !st.met && !r.ir.installer.empty();
+    if (!st.met) st.message = have.empty() ? st.what + " is required but not installed." : st.what + " is required; " + have + " is installed.";
+}
+
+void evaluateCommand(Machine &m, const Req &r, Status &st)
+{
+    const std::string name = r.arg(0), need = r.arg(1);
+    const std::string out = Text::readUtf8(commandOutput(m, r.ir.detect.empty() ? name + " --version" : r.ir.detect));
+    const std::string have = P::firstVersion(out);
+    st.what = need.empty() ? name : name + " " + need + " or later";
+    st.found = out.empty() ? "not found" : have.empty() ? "found" : have;
+    st.met = !out.empty() && (need.empty() || P::atLeast(have, need));
+    if (st.met) return;
+    st.message = out.empty() ? "The program '" + name + "' is required but was not found."
+                             : st.what + " is required; " + (have.empty() ? std::string("an unknown version") : have) + " was found.";
+}
+
+void evaluateCheck(Machine &m, const Req &r, Status &st)
+{
+    st.what = r.arg(0);
+    // read-only (the compiler enforces it); run in dry-run mode so even a stray op changes nothing
+    const Flow f = m.runCallback(QString::fromStdString(r.arg(0)));
+    st.met = f == Flow::Next;
+    st.found = st.met ? "ok" : "refused";
+    if (!st.met) st.message = m.error.isEmpty() ? "rejected by " + st.what : m.error.toStdString();
+    m.error.clear();
+}
+
+Status evaluate(Machine &m, const RequirementIR &ir)
+{
+    using Check = void (*)(Machine &, const Req &, Status &);
+    static const std::map<std::string, Check> checks = {
+        {"os", evaluateOs}, {"diskspace", evaluateDiskSpace}, {"runtime", evaluateRuntime}, {"command", evaluateCommand}, {"check", evaluateCheck},
+    };
+    const Req r{ir};
+    Status st;
+    st.kind = ir.kind;
+    if (const auto it = checks.find(ir.kind); it != checks.end()) it->second(m, r, st);
     return st;
 }
 
-// Runs a bundled prerequisite installer. Exit 0 = done; 3010/1641 = done, restart needed.
-bool runInstaller(Machine &m, const RequirementIR &ir, QString *err)
+// Where a bundled installer is: inside the payload, or "" when it is not (QDir::filePath, then cleaned).
+std::string installerFile(const Machine &m, const std::string &installer)
 {
-    const Req r(ir);
-    const QString name = r.args.value(0);
-    const QString payload = QDir::cleanPath(m.opt.payloadDir);
-    const QString file = QDir::cleanPath(QDir(payload).filePath(r.installer));
-    if (payload.isEmpty() || !file.startsWith(payload + u'/') || !QFileInfo(file).isFile()) {
-        *err = QStringLiteral("the installer for %1 (%2) is not in the package").arg(name, r.installer);
+    const std::string payload = base::Fs::cleanPath(m.env.payloadDir());
+    const bool absolute = installer.starts_with('/') || installer.starts_with(':');
+    const std::string file = base::Fs::cleanPath(absolute || payload.empty() ? installer : payload + '/' + installer);
+    return !payload.empty() && file.starts_with(payload + '/') && Files::isFile(file) ? file : std::string();
+}
+
+// Sandbox: nothing runs; prereqs.json says how it went, and a success makes the runtime "installed".
+int fakeInstall(Machine &m, const Req &r)
+{
+    Json f = fake(m);
+    const std::string name = r.arg(0);
+    const int code = int(f["installer_exit"][name].asNumber(0));
+    detail(m, "[sandbox] would run " + r.ir.installer + " " + r.ir.installerArgs);
+    if (code == 0 || code == 3010 || code == 1641) {
+        Json rt = f["runtimes"].isObject() ? f["runtimes"] : Json(Json::Object{});
+        rt.set(name, r.arg(1, "1.0"));
+        f.set("runtimes", rt);
+        saveFake(m, f);
+    }
+    return code;
+}
+
+bool realInstall(Machine &m, const Req &r, const std::string &file, int *code, std::string *err)
+{
+    const std::string name = r.arg(0);
+    base::Process::Options o;
+    o.discardOutput = true;
+    o.timeoutMs = 30 * 60 * 1000;
+    o.cancelled = [&m] { return m.host.cancelled(); };
+    const auto run = base::Process::run(file, base::Process::splitCommand(r.ir.installerArgs), o);
+    if (!run.started) { *err = "cannot start the installer for " + name + ": " + Text::readUtf8(run.error); return false; }
+    if (run.cancelled) { *err = "cancelled"; return false; }
+    if (run.timedOut) { *err = "the installer for " + name + " did not finish in 30 minutes"; return false; }
+    if (run.crashed) { *err = "the installer for " + name + " crashed"; return false; }
+    *code = run.exitCode;
+    return true;
+}
+
+// Runs a bundled prerequisite installer. Exit 0 = done; 3010/1641 = done, restart needed.
+bool runInstaller(Machine &m, const RequirementIR &ir, std::string *err)
+{
+    const Req r{ir};
+    const std::string name = r.arg(0);
+    const std::string file = installerFile(m, ir.installer);
+    if (file.empty()) {
+        *err = "the installer for " + name + " (" + ir.installer + ") is not in the package";
         return false;
     }
-    if (!m.env.record("Requires", {s(name), s(r.installer)}, {}, /*irreversible*/ true)) { *err = QString::fromStdString(m.env.abortOutcome().error); return false; }
+    if (!m.env.record("Requires", {name, ir.installer}, {}, /*irreversible*/ true)) { *err = m.env.abortOutcome().error; return false; }
     int code = 0;
-    if (sandboxed(m)) {
-        // tests: nothing runs; prereqs.json says how it went, and a success makes the runtime "installed"
-        Json f = fake(m);
-        code = int(f["installer_exit"][s(name)].asNumber(0));
-        m.host.detail(QStringLiteral("[sandbox] would run %1 %2").arg(r.installer, r.installerArgs));
-        if (code == 0 || code == 3010 || code == 1641) {
-            Json rt = f["runtimes"].isObject() ? f["runtimes"] : Json(Json::Object{});
-            rt.set(s(name), s(r.args.value(1, QStringLiteral("1.0"))));
-            f.set("runtimes", rt);
-            saveFake(m, f);
-        }
-    } else {
-        base::Process::Options o;
-        o.discardOutput = true;
-        o.timeoutMs = 30 * 60 * 1000;
-        o.cancelled = [&m] { return m.host.cancelled(); };
-        const auto run = base::Process::run(s(file), base::Process::splitCommand(s(r.installerArgs)), o);
-        if (!run.started) { *err = QStringLiteral("cannot start the installer for %1: %2").arg(name, q(run.error)); return false; }
-        if (run.cancelled) { *err = QStringLiteral("cancelled"); return false; }
-        if (run.timedOut) { *err = QStringLiteral("the installer for %1 did not finish in 30 minutes").arg(name); return false; }
-        if (run.crashed) { *err = QStringLiteral("the installer for %1 crashed").arg(name); return false; }
-        code = run.exitCode;
-    }
+    if (sandboxed(m)) code = fakeInstall(m, r);
+    else if (!realInstall(m, r, file, &code, err)) return false;
     m.env.done();
     if (code == 3010 || code == 1641) {
         m.vars["REBOOT_REQUIRED"] = "1";
-        m.host.detail(QStringLiteral("%1 was installed; a restart is needed to finish").arg(name));
+        detail(m, name + " was installed; a restart is needed to finish");
         return true;
     }
-    if (code != 0) { *err = QStringLiteral("the installer for %1 failed (exit code %2)").arg(name).arg(code); return false; }
+    // chained arguments, as the message has always been built
+    if (code != 0) { *err = Text::qtArg("the installer for " + name + " failed (exit code %2)", std::to_string(code)); return false; }
     return true;
 }
 
@@ -222,35 +271,35 @@ bool runInstaller(Machine &m, const RequirementIR &ir, QString *err)
 QList<RequirementStatus> evaluateRequirements(Machine &m)
 {
     QList<RequirementStatus> out;
-    for (const RequirementIR &r : m.prog.requirements) out << evaluate(m, r);
+    for (const RequirementIR &r : m.prog.requirements) out << evaluate(m, r).toQt();
     return out;
 }
 
 Flow ensureRequirements(Machine &m)
 {
     if (m.prog.requirements.empty()) return Flow::Next;
-    QStringList missing;
+    std::vector<std::string> missing;
     Instr at;
     for (const RequirementIR &r : m.prog.requirements) {
-        RequirementStatus s = evaluate(m, r);
+        Status s = evaluate(m, r);
         at.file = r.file;
         at.line = r.line;
-        if (s.met) { m.host.detail(QStringLiteral("Requirement: %1 (%2)").arg(s.what, s.found)); continue; }
+        if (s.met) { detail(m, "Requirement: " + s.what + " (" + s.found + ")"); continue; }
         if (s.willInstall && !m.opt.dryRun) {
-            m.host.detail(QStringLiteral("Installing prerequisite %1").arg(s.what));
-            QString err;
-            if (!runInstaller(m, r, &err)) { m.setError(at, err); return Flow::Fail; }
+            detail(m, "Installing prerequisite " + s.what);
+            std::string err;
+            if (!runInstaller(m, r, &err)) { m.setError(at, QString::fromStdString(err)); return Flow::Fail; }
             s = evaluate(m, r);
-            if (s.met) { m.host.detail(QStringLiteral("Requirement: %1 (%2)").arg(s.what, s.found)); continue; }
-            s.message = QStringLiteral("%1 is still missing after running its installer.").arg(s.what);
+            if (s.met) { detail(m, "Requirement: " + s.what + " (" + s.found + ")"); continue; }
+            s.message = s.what + " is still missing after running its installer.";
         } else if (s.willInstall) {
-            m.host.detail(QStringLiteral("[dry-run] would install prerequisite %1").arg(s.what));
+            detail(m, "[dry-run] would install prerequisite " + s.what);
             continue;
         }
-        missing << s.message;
+        missing.push_back(s.message);
     }
-    if (missing.isEmpty()) return Flow::Next;
-    m.setError(at, missing.join(u' '));
+    if (missing.empty()) return Flow::Next;
+    m.setError(at, QString::fromStdString(Text::join(missing, " ")));
     return Flow::Fail;
 }
 
