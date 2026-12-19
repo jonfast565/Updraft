@@ -1,5 +1,6 @@
 #include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/StateJournalSink.h"
 #include "updraft/core/Crypto.h"
@@ -227,7 +228,7 @@ SectionEnd
         QCOMPARE(QFile(target + ".updraft-old-1").size(), qint64(18));
         QCOMPARE(QFile(target).size(), qint64(7));   // "readme\n"                              // the new content is in place
         QStringList kinds;
-        for (const auto &e : r.installLog) if (e.kind == "pending_delete") kinds << e.target;
+        for (const auto &e : r.installLog) if (e.kind == "pending_delete") kinds << QString::fromStdString(e.target);
         QCOMPARE(kinds, QStringList{target + ".updraft-old-1"});
 
         // uninstall while still locked: the leftover stays (needs a restart) and the run reports it
@@ -282,9 +283,9 @@ SectionEnd
         QVERIFY(QFileInfo(sb + "/app/empty/sub").isDir());
         QVERIFY(!QDir(sb + "/backup").exists()); // pruned after commit
         QVERIFY(host.lines.contains("Section: Core"));
-        QVERIFY(!r.installLog.isEmpty());
+        QVERIFY(!r.installLog.empty());
         QSet<QString> files;
-        for (const auto &e : r.installLog) if (e.kind == "file") files << e.target;
+        for (const auto &e : r.installLog) if (e.kind == "file") files << QString::fromStdString(e.target);
         QVERIFY(files.contains(sb + "/app/bin/app"));
         QVERIFY(files.contains(sb + "/app/settings.json"));
         QVERIFY(files.contains(sb + "/app/hello.txt"));
@@ -492,7 +493,7 @@ SectionEnd
         QCOMPARE(r.errorLine, 11);
         QVERIFY(!QFileInfo::exists(sb + "/app")); // directories created by the run are gone too
         QVERIFY(h.lines.contains("FAILED-CALLBACK"));
-        QVERIFY(r.installLog.isEmpty());
+        QVERIFY(r.installLog.empty());
     }
 
     void nofailContinuesAndSetsLastError()
@@ -568,7 +569,7 @@ SectionEnd
         const RunResult r = Interpreter::run(p, o);
         QVERIFY2(r.ok, qPrintable(r.error));
         QVERIFY2(!QFileInfo::exists(sb + "/app"), qPrintable(snapshot(sb).keys().join(",") + "\n" + h.lines.join("\n")));
-        QVERIFY(r.installLog.isEmpty());
+        QVERIFY(r.installLog.empty());
         bool saw = false;
         for (const QString &l : h.lines) saw |= l.startsWith("[dry-run] File");
         QVERIFY(saw);
@@ -793,7 +794,7 @@ SectionEnd
                 for (auto it = after.begin(); it != after.end(); ++it) if (!before.contains(it.key())) diff << "extra: " + it.key();
                 QFAIL(qPrintable(QString("sandbox differs after failure at op %1:\n%2").arg(k).arg(diff.join('\n'))));
             }
-            QVERIFY(r.installLog.isEmpty());
+            QVERIFY(r.installLog.empty());
             ++checked;
             QDir(sb).removeRecursively();
         }
@@ -975,7 +976,7 @@ SectionEnd
         QVERIFY(updraft::test::writeFile(sb + "/app/bin/lib/user-notes.txt", "keep me"));
 
         const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
-        QVERIFY2(un.installLog.isEmpty(), "an uninstall result must not carry an install log");
+        QVERIFY2(un.installLog.empty(), "an uninstall result must not carry an install log");
         QVERIFY2(un.ok, qPrintable(un.error));
         QVERIFY(QFileInfo::exists(sb + "/app/bin/lib/user-notes.txt"));
         QVERIFY(!QFileInfo::exists(sb + "/app/bin/app"));
@@ -1077,7 +1078,7 @@ SectionEnd
         QVERIFY(QFileInfo(sb + "/app/link").isSymLink());
         QCOMPARE(QFile::symLinkTarget(sb + "/app/link"), sb + "/app/sub/b.txt");
         // the install log forgot things that no longer exist
-        for (const auto &e : r.installLog) QVERIFY2(QFileInfo::exists(e.target) || QFileInfo(e.target).isSymLink(), qPrintable(e.kind + " " + e.target));
+        for (const auto &e : r.installLog) QVERIFY2(updraft::uds::Files::existsAny(e.target), (e.kind + " " + e.target).c_str());
     }
 
     void dangerousRmdirRefused()

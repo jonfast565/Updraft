@@ -16,8 +16,9 @@ struct Replayer {
     bool deferred = false;
 };
 
-void replayFile(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayFile(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     OpOutcome out;
     QString err;
     if (!removePathJournaled(env, QStringLiteral("Uninstall"), e.target, &err, &out)) {
@@ -27,8 +28,9 @@ void replayFile(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, boo
 }
 
 // Leftovers of locked files that were moved aside: delete now, else at the next restart.
-void replayPendingDelete(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+void replayPendingDelete(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &)
 {
+    const QtLogEntry e(entry);
     if (!fsu::existsAny(e.target)) return;
     if (!env.isBusy(e.target) && Files::removeFileOrLink(e.target.toStdString())) return;
     fsu::deleteAtReboot(e.target);
@@ -36,8 +38,9 @@ void replayPendingDelete(OpEnv &env, const InstallLogEntry &e, QStringList &warn
     warnings << QStringLiteral("%1 is still in use; it will be removed after a restart").arg(e.target);
 }
 
-void replayDir(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayDir(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     bool nonEmpty = false;
     OpOutcome out;
     QString err;
@@ -49,15 +52,17 @@ void replayDir(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool
     }
 }
 
-void replayEnvPath(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayEnvPath(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     QString err;
     if (!envPathChange(env, QStringLiteral("remove"), e.meta, e.target, &err) && !(crash = env.crashed))
         warnings << QStringLiteral("could not undo PATH entry %1: %2").arg(e.target, err);
 }
 
-void replayEnvVar(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayEnvVar(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     QString err;
     if (!envVarChange(env, false, e.meta, e.target, {}, &err) && !(crash = env.crashed))
         warnings << QStringLiteral("could not remove variable %1: %2").arg(e.target, err);
@@ -80,7 +85,7 @@ std::map<std::string, Replayer> &replayers()
 Flow replayOne(Machine &m, const Replayer &r, const InstallLogEntry &e, int index, int total)
 {
     m.env.opIndex = m.opCounter++;
-    m.host.progress(index, total, e.kind + u' ' + e.target);
+    m.host.progress(index, total, QString::fromStdString(e.kind + ' ' + e.target));
     bool crash = false;
     r.fn(m.env, e, m.warnings, crash);
     if (crash || m.opt.fault.crashAtOp == m.env.opIndex) return Flow::Crash;
@@ -93,28 +98,28 @@ Flow replayOne(Machine &m, const Replayer &r, const InstallLogEntry &e, int inde
 
 // Removes `entries` the way uninstall does: last installed first, directories (deferred kinds) after everything else,
 // deepest first. Failures to remove are warnings.
-Flow replayEntries(Session &s, const QList<InstallLogEntry> &entries, int *n, int total)
+Flow replayEntries(Session &s, const InstallLog &entries, int *n, int total)
 {
     Machine &m = s.machine;
     FlowChain c;
-    QList<InstallLogEntry> deferred;
+    InstallLog deferred;
     for (int i = int(entries.size()) - 1; i >= 0 && c.ok(); --i) {
         const InstallLogEntry &e = entries[i];
         if (s.host.cancelled()) { m.error = QStringLiteral("cancelled"); c.step(Flow::Cancel); break; }
-        const auto it = replayers().find(e.kind.toStdString());
+        const auto it = replayers().find(e.kind);
         if (it == replayers().end()) {
-            m.warnings << QStringLiteral("unknown install-log entry kind '%1' skipped").arg(e.kind);
+            m.warnings << QStringLiteral("unknown install-log entry kind '%1' skipped").arg(QString::fromStdString(e.kind));
             continue;
         }
-        if (it->second.deferred) { deferred << e; continue; }
+        if (it->second.deferred) { deferred.push_back(e); continue; }
         c.step(replayOne(m, it->second, e, (*n)++, total));
     }
     std::sort(deferred.begin(), deferred.end(), [](const InstallLogEntry &a, const InstallLogEntry &b) { return a.target.size() > b.target.size(); });
-    std::set<std::tuple<QString, QString, QString>> seen;
+    std::set<std::tuple<std::string, std::string, std::string>> seen;
     for (const InstallLogEntry &e : deferred) {
         if (!c.ok()) break;
         if (!seen.insert({e.kind, e.target, e.meta}).second) continue;
-        c.step(replayOne(m, replayers().at(e.kind.toStdString()), e, (*n)++, total));
+        c.step(replayOne(m, replayers().at(e.kind), e, (*n)++, total));
     }
     return c.flow;
 }
@@ -123,7 +128,7 @@ Flow replayEntries(Session &s, const QList<InstallLogEntry> &entries, int *n, in
 
 void registerLogReplayer(const QString &kind, LogReplayFn fn, bool deferred) { replayers()[kind.toStdString()] = {std::move(fn), deferred}; }
 
-RunResult Interpreter::uninstall(const Program &program, const QList<InstallLogEntry> &log, const RunOptions &optIn)
+RunResult Interpreter::uninstall(const Program &program, const InstallLog &log, const RunOptions &optIn)
 {
     RunOptions opt = optIn;
     opt.mode = QStringLiteral("uninstall");
@@ -147,7 +152,7 @@ RunResult Interpreter::uninstall(const Program &program, const QList<InstallLogE
     return result;
 }
 
-RunResult Interpreter::modify(const Program &program, const QList<InstallLogEntry> &log, const QStringList &remove, const QStringList &add,
+RunResult Interpreter::modify(const Program &program, const InstallLog &log, const QStringList &remove, const QStringList &add,
                               const RunOptions &optIn)
 {
     RunOptions opt = optIn;
@@ -159,7 +164,7 @@ RunResult Interpreter::modify(const Program &program, const QList<InstallLogEntr
             if (k.compare(sec.id, Qt::CaseInsensitive) == 0 || k.compare(sec.name, Qt::CaseInsensitive) == 0) return true;
         return false;
     };
-    QList<InstallLogEntry> kept;
+    InstallLog kept;
     RunResult result = runSession(program, opt, opt.mode, QStringLiteral(".onInstFailed"), [&](Session &s) {
         Machine &m = s.machine;
         int est = 0;
@@ -177,13 +182,13 @@ RunResult Interpreter::modify(const Program &program, const QList<InstallLogEntr
             const QString key = sectionKey(sec);
             s.host.detail(QStringLiteral("Removing section: %1").arg(sec.name));
             if (program.functionIndex(QStringLiteral("un.") + key) >= 0) c.step(m.runCallback(QStringLiteral("un.") + key));
-            QList<InstallLogEntry> mine;
-            QList<InstallLogEntry> rest;
-            for (const InstallLogEntry &e : std::as_const(kept)) (e.section.compare(key, Qt::CaseInsensitive) == 0 ? mine : rest) << e;
+            InstallLog mine;
+            InstallLog rest;
+            for (const InstallLogEntry &e : kept) (QString::fromStdString(e.section).compare(key, Qt::CaseInsensitive) == 0 ? mine : rest).push_back(e);
             if (c.ok()) c.step(replayEntries(s, mine, &n, m.opEstimate));
             // a folder another section still uses stays in place; it stays in the log too, so uninstall removes it later
-            for (InstallLogEntry e : std::as_const(mine))
-                if ((e.kind == u"dir" || e.kind == u"pending_delete") && fsu::existsAny(e.target)) { e.section.clear(); rest << e; }
+            for (InstallLogEntry e : mine)
+                if ((e.kind == "dir" || e.kind == "pending_delete") && Files::existsAny(e.target)) { e.section.clear(); rest.push_back(e); }
             kept = rest;
         }
         for (const SectionIR &sec : program.sections) {
@@ -199,8 +204,8 @@ RunResult Interpreter::modify(const Program &program, const QList<InstallLogEntr
         return c.flow;
     });
     if (result.ok) {
-        QList<InstallLogEntry> merged = kept;
-        merged += result.installLog;
+        InstallLog merged = kept;
+        merged.insert(merged.end(), result.installLog.begin(), result.installLog.end());
         result.installLog = merged;
     }
     return result;

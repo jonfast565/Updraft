@@ -207,7 +207,7 @@ private:
     void pollSwap();
     void confirmSwap();
     void reconcileSwap();
-    void cleanupStaleFiles(const QString &product, const QList<InstallLogEntry> &oldLog, const QList<InstallLogEntry> &newLog);
+    void cleanupStaleFiles(const QString &product, const InstallLog &oldLog, const InstallLog &newLog);
 
     AgentConfig m_config;
     std::unique_ptr<QNetworkAccessManager> m_ownNam;

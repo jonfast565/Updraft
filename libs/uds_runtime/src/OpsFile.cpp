@@ -200,9 +200,10 @@ OpOutcome opRename(OpEnv &env, const OpArgs &a)
     if (!env.record(QStringLiteral("Rename"), {from, to}, undo)) return env.abortOutcome();
     if (!fsu::moveTree(from, to, &err)) return OpOutcome::fail(err);
     env.done();
+    const std::string f = from.toStdString(), t = to.toStdString();
     for (InstallLogEntry &e : env.installLog)
-        if (e.target == from) e.target = to;
-        else if (e.target.startsWith(from + u'/')) e.target = to + e.target.mid(from.size());
+        if (e.target == f) e.target = t;
+        else if (e.target.starts_with(f + '/')) e.target = t + e.target.substr(f.size());
     return {};
 }
 
@@ -293,8 +294,8 @@ OpOutcome opSymlink(OpEnv &env, const OpArgs &a)
 
 void forgetInstalled(OpEnv &env, const QString &path)
 {
-    for (int i = int(env.installLog.size()) - 1; i >= 0; --i)
-        if (env.installLog[i].target == path || env.installLog[i].target.startsWith(path + u'/')) env.installLog.removeAt(i);
+    const std::string p = path.toStdString();
+    std::erase_if(env.installLog, [&](const InstallLogEntry &e) { return e.target == p || e.target.starts_with(p + '/'); });
 }
 
 bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QString *err, OpOutcome *crash)

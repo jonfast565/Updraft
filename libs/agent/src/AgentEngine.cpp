@@ -1,4 +1,6 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/base/Fs.h"
+#include "updraft/uds/Files.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
@@ -30,6 +32,8 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QDir>
+#include <set>
+#include <filesystem>
 #include <QFile>
 #include <QMetaObject>
 #include <QNetworkInformation>
@@ -119,17 +123,16 @@ public:
         return QtJob::time(m_db.lastInstalled(product.toStdString(), version.toStdString()));
     }
     // The database keeps kind, target and meta of each entry (not the section).
-    QList<InstallLogEntry> installLog(const QString &product, const QString &version) const
+    InstallLog installLog(const QString &product, const QString &version) const
     {
-        QList<InstallLogEntry> out;
-        for (const InstallLogRow &r : m_db.installLog(product.toStdString(), version.toStdString()))
-            out.append({QtText::fromStd(r.kind), QtText::fromStd(r.target), QtText::fromStd(r.meta)});
+        InstallLog out;
+        for (const InstallLogRow &r : m_db.installLog(product.toStdString(), version.toStdString())) out.push_back({r.kind, r.target, r.meta, {}});
         return out;
     }
-    bool replaceInstallLog(const QString &product, const QString &version, const QList<InstallLogEntry> &log)
+    bool replaceInstallLog(const QString &product, const QString &version, const InstallLog &log)
     {
         std::vector<InstallLogRow> rows;
-        for (const InstallLogEntry &e : log) rows.push_back({e.kind.toStdString(), e.target.toStdString(), e.meta.toStdString()});
+        for (const InstallLogEntry &e : log) rows.push_back({e.kind, e.target, e.meta});
         return m_db.replaceInstallLog(product.toStdString(), version.toStdString(), rows);
     }
     bool clearInstallLog(const QString &product, const QString &version) { return m_db.clearInstallLog(product.toStdString(), version.toStdString()); }
@@ -513,7 +516,7 @@ void AgentEngine::reconcileSwap()
 void AgentEngine::recordSwapCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<QtJob> &job, QtProduct &rec)
 {
     const QString &product = plan.product;
-    const QList<InstallLogEntry> oldLog = plan.from.isEmpty() ? QList<InstallLogEntry>() : qtState().installLog(product, plan.from);
+    const InstallLog oldLog = plan.from.isEmpty() ? InstallLog() : qtState().installLog(product, plan.from);
     qtState().replaceInstallLog(product, plan.to, st.installLog);
     if (!plan.from.isEmpty() && plan.from != plan.to) {
         cleanupStaleFiles(product, oldLog, st.installLog);
@@ -1373,7 +1376,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
         finishJob(false, state, r.cancelled ? QStringLiteral("cancelled") : r.error + (r.rolledBack ? QStringLiteral(" (changes rolled back)") : QString()));
         return;
     }
-    const QList<InstallLogEntry> oldLog = j.from.isEmpty() ? QList<InstallLogEntry>() : qtState().installLog(j.spec.product, j.from);
+    const InstallLog oldLog = j.from.isEmpty() ? InstallLog() : qtState().installLog(j.spec.product, j.from);
     qtState().replaceInstallLog(j.spec.product, j.spec.version, r.installLog);
     if (!j.from.isEmpty() && j.from != j.spec.version && !j.artifact.external()) {   // a vendor installer keeps no log of its files here
         cleanupStaleFiles(j.spec.product, oldLog, r.installLog);
@@ -1396,19 +1399,22 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     phaseHealthCheck(j);
 }
 
-void AgentEngine::cleanupStaleFiles(const QString &product, const QList<InstallLogEntry> &oldLog, const QList<InstallLogEntry> &newLog)
+void AgentEngine::cleanupStaleFiles(const QString &product, const InstallLog &oldLog, const InstallLog &newLog)
 {
-    QSet<QString> keep;
-    for (const InstallLogEntry &e : newLog) keep.insert(e.kind + u'\0' + e.target);
-    QStringList dirs;
+    std::set<std::pair<std::string, std::string>> keep;
+    for (const InstallLogEntry &e : newLog) keep.insert({e.kind, e.target});
+    std::vector<std::string> dirs;
     int removed = 0;
     for (const InstallLogEntry &e : oldLog) {
-        if (keep.contains(e.kind + u'\0' + e.target)) continue;
-        if (e.kind == u"file" || e.kind == u"symlink" || e.kind == u"pending_delete") { if (QFile::remove(e.target)) ++removed; }
-        else if (e.kind == u"dir") dirs << e.target;
+        if (keep.contains({e.kind, e.target})) continue;
+        if (e.kind == "file" || e.kind == "symlink" || e.kind == "pending_delete") { if (uds::Files::removeFileOrLink(e.target)) ++removed; }
+        else if (e.kind == "dir") dirs.push_back(e.target);
     }
-    std::sort(dirs.begin(), dirs.end(), [](const QString &a, const QString &b) { return a.size() > b.size(); });
-    for (const QString &d : dirs) QDir().rmdir(d);   // only succeeds when empty
+    std::sort(dirs.begin(), dirs.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
+    for (const std::string &d : dirs) {   // only empty folders go
+        std::error_code ec;
+        if (std::filesystem::is_directory(std::filesystem::symlink_status(base::Fs::path(d), ec))) std::filesystem::remove(base::Fs::path(d), ec);
+    }
     if (removed) log(QStringLiteral("info"), product, QStringLiteral("removed %1 file(s) the new version no longer ships").arg(removed));
 }
 

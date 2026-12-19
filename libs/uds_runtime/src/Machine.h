@@ -31,7 +31,7 @@ public:
     const RunOptions &opt;
     Host &host;
     QMap<QString, QString> vars;
-    QList<InstallLogEntry> log;
+    InstallLog log;
     OpEnv env;
 
     // result bookkeeping

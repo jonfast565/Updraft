@@ -1,4 +1,6 @@
 #pragma once
+#include <set>
+#include <tuple>
 // Internal: pieces shared by install and uninstall runs (DRY).
 #include "updraft/core/QtText.h"
 #include "Machine.h"
@@ -33,17 +35,13 @@ inline bool sectionSelected(const SectionIR &s, const RunOptions &o)
     return false;
 }
 
-inline void dedupe(QList<InstallLogEntry> *log)
+inline void dedupe(InstallLog *log)
 {
-    QSet<QString> seen;
-    QList<InstallLogEntry> out;
-    for (const InstallLogEntry &e : *log) {
-        const QString k = e.kind + u'\0' + e.target + u'\0' + e.meta;
-        if (seen.contains(k)) continue;
-        seen.insert(k);
-        out << e;
-    }
-    *log = out;
+    std::set<std::tuple<std::string, std::string, std::string>> seen;
+    InstallLog out;
+    for (const InstallLogEntry &e : *log)
+        if (seen.insert({e.kind, e.target, e.meta}).second) out.push_back(e);
+    *log = std::move(out);
 }
 
 // Common wrap-up for both run kinds: maps the flow to a RunResult, rolls back, commits.

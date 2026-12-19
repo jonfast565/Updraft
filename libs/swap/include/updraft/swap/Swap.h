@@ -3,7 +3,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/SystemContext.h"
-#include "updraft/core/JournalTypes.h"
+#include "updraft/uds/InstallLog.h"
 
 #include <QFile>
 #include <QJsonObject>
@@ -52,7 +52,7 @@ struct UPDRAFT_SWAP_EXPORT SwapState {
     Phase phase = Phase::Planned;
     qint64 helperPid = 0;
     QString error;
-    QList<InstallLogEntry> installLog;   // what the new version installed (the agent records it on `committed`)
+    InstallLog installLog;   // what the new version installed (the agent records it on `committed`)
     QStringList warnings;
 
     QJsonObject toJson() const;
@@ -81,8 +81,6 @@ struct UPDRAFT_SWAP_EXPORT SwapDir {
 UPDRAFT_SWAP_EXPORT bool processAlive(qint64 pid);
 UPDRAFT_SWAP_EXPORT QJsonObject systemToJson(const uds::SystemContext &s);
 UPDRAFT_SWAP_EXPORT uds::SystemContext systemFromJson(const QJsonObject &o);
-UPDRAFT_SWAP_EXPORT QJsonArray installLogToJson(const QList<InstallLogEntry> &log);
-UPDRAFT_SWAP_EXPORT QList<InstallLogEntry> installLogFromJson(const QJsonArray &a);
 
 // Durable journal for the helper (no database): one JSON object per line, fsync'd after every write.
 class UPDRAFT_SWAP_EXPORT FileJournalSink : public uds::JournalSink {

@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/uds_runtime/Export.h"
-#include "updraft/core/JournalTypes.h"
+#include "updraft/uds/InstallLog.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/Program.h"
 #include "updraft/uds/SystemContext.h"
@@ -116,7 +116,7 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT RunResult {
     RollbackReport rollback;
     int opsExecuted = 0;
     int journalRows = 0;                 // rows written (for crash-point sweeps)
-    QList<InstallLogEntry> installLog;   // what the run installed (persist it on success)
+    InstallLog installLog;   // what the run installed (persist it on success)
     QStringList warnings;
     // Steps only the user can finish, offered after a successful run (the wizard shows a button, silent runs log
     // them): "default-apps <ms-settings URL>" = choose this program as the default in Windows Settings.
@@ -140,13 +140,13 @@ public:
     // Install / upgrade / downgrade / repair: .onInit -> mode callback -> selected sections -> .onInstSuccess.
     static RunResult run(const Program &program, const RunOptions &options);
     // Uninstall: un.onInit -> un.onUninstall -> remove everything in `log` (reverse order) -> un.onUninstSuccess.
-    static RunResult uninstall(const Program &program, const QList<InstallLogEntry> &log, const RunOptions &options);
+    static RunResult uninstall(const Program &program, const InstallLog &log, const RunOptions &options);
 
     // Modify (change which sections are installed), in one journaled run, so a failure puts everything back:
     // .onInit -> for each section in `remove` (last first): function `un.<id>` if the script has one, then the log
     // entries that section installed, in reverse -> each section in `add` -> .onModifySuccess.
     // The result's installLog is the new complete log (what is left of `log` plus what was added).
-    static RunResult modify(const Program &program, const QList<InstallLogEntry> &log, const QStringList &remove, const QStringList &add,
+    static RunResult modify(const Program &program, const InstallLog &log, const QStringList &remove, const QStringList &add,
                             const RunOptions &options);
 
     // Runs a custom page's validate function against options.presetVars. It may only read (the compiler enforces it).

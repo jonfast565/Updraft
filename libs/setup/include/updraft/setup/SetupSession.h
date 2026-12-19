@@ -126,7 +126,7 @@ private:
     uds::Program m_uninstallProgram;   // from uninstall.udsc when the package has one
     pkg::PackageListing m_listing;
     QString m_payloadDir;
-    QList<InstallLogEntry> m_installedLog;
+    InstallLog m_installedLog;
     QStringList m_installedSections;
     QString m_installedDir;
     uds::JournalSink *m_sink = nullptr;

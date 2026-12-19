@@ -517,7 +517,7 @@ private slots:
             QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile", "", {"sz", "Acme document"}, nullptr));
             QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", "", {"sz", "acme.exe"}, nullptr));
         }
-        const QList<InstallLogEntry> oldLog{{"reg", "HKCU\\Software\\Classes\\.acme", ""},
+        const InstallLog oldLog{{"reg", "HKCU\\Software\\Classes\\.acme", ""},
                                             {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile", ""},
                                             {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", ""}};
         const Program p = compileText(header() + "Section \"s\" S /required\nSectionEnd\n", "windows-x64");
@@ -624,7 +624,7 @@ private slots:
         QVERIFY2(timer.contains("OnCalendar=*-*-* 04:30:00"), qPrintable(timer));
         QVERIFY(QString::fromUtf8(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-boot.timer")).contains("OnBootSec=1min"));
         QStringList kinds;
-        for (const auto &e : r.installLog) kinds << e.kind;
+        for (const auto &e : r.installLog) kinds << QString::fromStdString(e.kind);
         QVERIFY(kinds.contains("firewall") && kinds.contains("task"));
 
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));

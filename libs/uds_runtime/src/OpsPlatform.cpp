@@ -1027,15 +1027,17 @@ OpOutcome opScheduledTaskRemove(OpEnv &env, const OpArgs &a)
     return {};
 }
 
-void replayFirewall(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+void replayFirewall(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &)
 {
+    const QtLogEntry e(entry);
     if (sandboxed(env) || (env.os == u"windows" && !kWindowsNative)) return;   // the record file itself is removed as a normal file
     const OpOutcome r = runNative(env, QStringLiteral("Uninstall"), e.target, qtCommands(SystemRules::firewallRemove(env.os.toStdString(), ruleFromJson(QJsonDocument::fromJson(e.meta.toUtf8()).object()))), {}, false);
     if (!r.ok) warnings << QStringLiteral("could not remove firewall rule %1: %2").arg(e.target, r.error);
 }
 
-void replayTask(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+void replayTask(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &)
 {
+    const QtLogEntry e(entry);
     if (sandboxed(env) || (env.os == u"windows" && !kWindowsNative)) return;
     const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
     TaskFiles f;
@@ -1046,8 +1048,9 @@ void replayTask(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, boo
 
 // ---------- uninstall replayers ----------
 
-void replayReg(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayReg(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     RegCtx c;
     QString err;
     if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
@@ -1060,8 +1063,9 @@ void replayReg(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool
 }
 
 // A shared value (an extension's default ProgId): removed only while it still holds what this product wrote.
-void replayRegOwned(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayRegOwned(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
     const QString name = m.value(u"name").toString();
     RegCtx c;
@@ -1077,8 +1081,9 @@ void replayRegOwned(OpEnv &env, const InstallLogEntry &e, QStringList &warnings,
 }
 
 // mimeapps.list: put back the previous default app, unless the user has chosen another one since.
-void replayMimeDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayMimeDefault(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
     OpOutcome out;
     if (!setMimeDefault(env, QStringLiteral("Uninstall"), e.target, m.value(u"mime").toString(), m.value(u"previous").toString(),
@@ -1089,8 +1094,9 @@ void replayMimeDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnin
 }
 
 // LaunchServices: put back the previous default app, unless another one was chosen since.
-void replayLsDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &crash)
+void replayLsDefault(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)
 {
+    const QtLogEntry e(entry);
     const QJsonObject m = QJsonDocument::fromJson(e.meta.toUtf8()).object();
     const QString root = m.value(u"root").toString(), ours = m.value(u"bundle").toString(), prev = m.value(u"previous").toString();
     if (prev.isEmpty() || lsDefault(root, e.target) != ours) return;
@@ -1102,8 +1108,9 @@ void replayLsDefault(OpEnv &env, const InstallLogEntry &e, QStringList &warnings
     if (pending) warnings << QStringLiteral("macOS asked to confirm giving %1 files back to %2; it changes once the user confirms").arg(e.target, prev);
 }
 
-void replayService(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool &)
+void replayService(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &)
 {
+    const QtLogEntry e(entry);
     if (!sandboxed(env) && !(env.os == u"windows" && !kWindowsNative)) {   // best effort: stop a live service before its files go
         OpArgs a;
         a.a = {e.target};

@@ -24,6 +24,8 @@
 #include <QFile>
 #include <QRegularExpression>
 #include "updraft/uds/OpTable.h"
+#include "updraft/core/QtJson.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -464,8 +466,7 @@ int cmdRun(const QStringList &args)
     if (r.ok) host.bar.finish();
     report(r);
     if (r.ok && c.p.isSet("save-log")) {
-        QJsonArray a;
-        for (const auto &e : r.installLog) a.append(logEntryToJson(e));
+        const QJsonArray a = QtJson::toQt(InstallLogEntry::toJson(r.installLog)).toArray();
         QFile f(c.p.value("save-log"));
         if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(a).toJson()) < 0) { err() << "error: cannot write the install log\n"; return kFail; }
     }
@@ -483,11 +484,7 @@ int cmdUninstall(const QStringList &args)
     if (!c.p.isSet("log")) { err() << "error: uninstall needs --log\n"; return kUsage; }
     QFile lf(c.p.value("log"));
     if (!lf.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << c.p.value("log") << "\n"; return kFail; }
-    QList<InstallLogEntry> log;
-    for (const auto &v : QJsonDocument::fromJson(lf.readAll()).array()) {
-        const QJsonObject e = v.toObject();
-        log.append(logEntryFromJson(e));
-    }
+    const InstallLog log = InstallLogEntry::fromJsonArray(QtJson::fromQt(QJsonDocument::fromJson(lf.readAll()).array()));
     Loaded l;
     if (!load(c, c.p.positionalArguments()[0], true, &l)) return kFail;
     uds::RunOptions ro = runOptions(c);

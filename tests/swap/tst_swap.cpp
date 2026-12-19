@@ -7,7 +7,11 @@
 #include "updraft/swap/Swap.h"
 #include "updraft/uds/Compiler.h"
 
+#include "updraft/core/QtJson.h"
+
 #include <QDirIterator>
+#include <QJsonArray>
+#include <QRandomGenerator>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -44,6 +48,23 @@ QMap<QString, QByteArray> snapshot(const QString &dir)
     return m;
 }
 } // namespace
+
+
+// The install-log JSON as the Qt code wrote and read it (core/JournalTypes.h before the std port).
+namespace reference {
+struct Entry { QString kind, target, meta, section; };
+QJsonObject toJson(const Entry &e)
+{
+    QJsonObject o{{"kind", e.kind}, {"target", e.target}, {"meta", e.meta}};
+    if (!e.section.isEmpty()) o.insert(QStringLiteral("section"), e.section);
+    return o;
+}
+Entry fromJson(const QJsonObject &o)
+{
+    return {o.value(QStringLiteral("kind")).toString(), o.value(QStringLiteral("target")).toString(), o.value(QStringLiteral("meta")).toString(),
+            o.value(QStringLiteral("section")).toString()};
+}
+} // namespace reference
 
 class TstSwap : public QObject {
     Q_OBJECT
@@ -164,7 +185,7 @@ private slots:
         const SwapState s = SwapRunner(w.swap).run();
         QCOMPARE(phaseName(s.phase), QStringLiteral("committed"));
         QCOMPARE(snapshot(w.sys), m_new);
-        QVERIFY(!s.installLog.isEmpty());
+        QVERIFY(!s.installLog.empty());
         QCOMPARE(SwapDir(w.swap).readState()->phase, Phase::Committed);
         checkClean(w);
     }
@@ -176,7 +197,7 @@ private slots:
         QCOMPARE(phaseName(s.phase), QStringLiteral("rolledBack"));
         QVERIFY2(s.error.contains("did not confirm"), qPrintable(s.error));
         QCOMPARE(snapshot(w.sys), m_old);
-        QVERIFY(s.installLog.isEmpty());
+        QVERIFY(s.installLog.empty());
         checkClean(w);
     }
 
@@ -312,6 +333,38 @@ private slots:
     }
 
     // A journal written by the earlier Qt sink (keys in sorted order, one object per line) reads back the same.
+    void installLogJsonMatchesQt()
+    {
+        QRandomGenerator r(8);
+        static const char *texts[] = {"", "file", "dir", "/opt/a b/é", "C:\\Prog\\x", "{\"mime\":\"text/x\"}", "\xf0\x9f\x98\x80", "\xee\x80\x80",
+                                      "core", "line\nbreak", "tab\t\"q\"", "\x7f"};
+        const auto pick = [&] { return QString::fromUtf8(texts[r.bounded(int(std::size(texts)))]); };
+        for (int round = 0; round < 3000; ++round) {
+            QJsonArray qt;
+            InstallLog mine;
+            for (int n = r.bounded(5); n > 0; --n) {
+                const reference::Entry e{pick(), pick(), pick(), r.bounded(2) ? pick() : QString()};
+                qt.append(reference::toJson(e));
+                mine.push_back({e.kind.toStdString(), e.target.toStdString(), e.meta.toStdString(), e.section.toStdString()});
+            }
+            // what is written: the same bytes as Qt wrote
+            QCOMPARE(QJsonDocument(QtJson::toQt(InstallLogEntry::toJson(mine)).toArray()).toJson(QJsonDocument::Compact),
+                     QJsonDocument(qt).toJson(QJsonDocument::Compact));
+            QCOMPARE(QByteArray::fromStdString(InstallLogEntry::toJson(mine).dump()), QJsonDocument(qt).toJson(QJsonDocument::Compact));
+            // what is read: a record Qt wrote, also with odd entries (not objects, fields of other types)
+            if (r.bounded(3) == 0) qt.append(r.bounded(2) ? QJsonValue(7) : QJsonValue(QJsonObject{{"kind", 3}, {"target", QJsonArray{}}}));
+            const InstallLog back = InstallLogEntry::fromJsonArray(QtJson::fromQt(qt));
+            QCOMPARE(qsizetype(back.size()), qt.size());
+            for (qsizetype i = 0; i < qt.size(); ++i) {
+                const reference::Entry q = reference::fromJson(qt[i].toObject());
+                QCOMPARE(QString::fromStdString(back[size_t(i)].kind), q.kind);
+                QCOMPARE(QString::fromStdString(back[size_t(i)].target), q.target);
+                QCOMPARE(QString::fromStdString(back[size_t(i)].meta), q.meta);
+                QCOMPARE(QString::fromStdString(back[size_t(i)].section), q.section);
+            }
+        }
+    }
+
     void fileJournalReadsTheQtFormat()
     {
         const QString path = root + "/qt.jsonl";

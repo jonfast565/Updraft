@@ -32,7 +32,7 @@ struct OpArgs {
 class UPDRAFT_UDS_RUNTIME_EXPORT OpEnv {
 public:
     OpEnv(const RunOptions &o, const Program &p, Host &h, Journal &j, const SystemContext &s,
-          QMap<QString, QString> &v, QList<InstallLogEntry> &log)
+          QMap<QString, QString> &v, InstallLog &log)
         : opt(o), prog(p), host(h), journal(j), sys(s), vars(v), installLog(log) {}
 
     const RunOptions &opt;
@@ -41,7 +41,7 @@ public:
     Journal &journal;
     SystemContext sys;
     QMap<QString, QString> &vars;
-    QList<InstallLogEntry> &installLog;
+    InstallLog &installLog;
     bool dry = false;
     QString os;              // target OS of the running script (selects env backends)
     int opIndex = 0;         // index of the op being executed (fault injection)
@@ -68,7 +68,7 @@ public:
     void addDirUndo(const QString &dir, Undo::List *undo, QStringList *created) const;
     // Journal + backups for "write or create this file". Returns false (with `out` filled) on failure/crash.
     bool beginWrite(const QString &op, const QStringList &args, const QString &path, bool *existed, OpOutcome *out);
-    void logInstall(const QString &kind, const QString &target, const QString &meta = {}) { installLog.append({kind, target, meta, currentSection}); }
+    void logInstall(const QString &kind, const QString &target, const QString &meta = {}) { installLog.push_back({kind.toStdString(), target.toStdString(), meta.toStdString(), currentSection.toStdString()}); }
     QString currentSection;   // set while a section runs
     void note(const QString &s) { host.detail(s); }
     // Locked files (running executables): they can be renamed out of the way but not overwritten or deleted.
@@ -128,6 +128,13 @@ UPDRAFT_UDS_RUNTIME_EXPORT bool envVarChange(OpEnv &env, bool set, const QString
 // Strategy per install-log kind, used by the automatic uninstaller. M3 adds kinds (reg, shortcut, service...) by
 // registering a replayer; the engine's uninstall loop never changes. `deferred` entries run after all others,
 // longest target first (directories must be removed bottom-up).
+// Qt view of one install-log entry, for replayers whose bodies are still Qt.
+struct QtLogEntry {
+    QString kind, target, meta, section;
+    explicit QtLogEntry(const InstallLogEntry &e)
+        : kind(QString::fromStdString(e.kind)), target(QString::fromStdString(e.target)), meta(QString::fromStdString(e.meta)),
+          section(QString::fromStdString(e.section)) {}
+};
 using LogReplayFn = std::function<void(OpEnv &env, const InstallLogEntry &entry, QStringList &warnings, bool &crash)>;
 UPDRAFT_UDS_RUNTIME_EXPORT void registerLogReplayer(const QString &kind, LogReplayFn fn, bool deferred = false);
 

@@ -16,7 +16,10 @@
 #include <QHash>
 #include <QFile>
 #include <QFileInfo>
+#include "updraft/core/QtJson.h"
+
 #include <QJsonArray>
+#include <set>
 #include <QJsonDocument>
 #include <QStorageInfo>
 #include <QTextStream>
@@ -85,12 +88,8 @@ QString LoggingHost::messageBox(const QString &type, const QString &text, const 
 namespace {
 constexpr const char *kRecordDir = ".updraft";
 
-QJsonArray logToJson(const QList<InstallLogEntry> &log)
-{
-    QJsonArray a;
-    for (const InstallLogEntry &e : log) a.append(logEntryToJson(e));
-    return a;
-}
+QJsonArray logToJson(const InstallLog &log) { return QtJson::toQt(InstallLogEntry::toJson(log)).toArray(); }
+InstallLog logFromJson(const QByteArray &text) { return InstallLogEntry::fromJsonArray(QtJson::fromQt(QJsonDocument::fromJson(text).array())); }
 
 bool writeAtomic(const QString &path, const QByteArray &data)
 {
@@ -226,10 +225,7 @@ bool SetupSession::loadInstalled(const QString &dir, QString *err)
     if (!program) { *err = QStringLiteral("installation record is invalid: %1").arg(perr); return false; }
     m_program = *program;
     m_installedLog.clear();
-    for (const QJsonValue &v : QJsonDocument::fromJson(lf.readAll()).array()) {
-        const QJsonObject o = v.toObject();
-        m_installedLog.append(logEntryFromJson(o));
-    }
+    m_installedLog = logFromJson(lf.readAll());
     m_installedDir = QDir::cleanPath(dir);
     return true;
 }
@@ -273,7 +269,8 @@ bool SetupSession::loadForMaintenance(const QString &dir, Maintenance kind, QStr
         *err = QStringLiteral("the package is %1, but %2 holds %3").arg(m_program.product, clean, recorded->product);
         return false;
     }
-    for (const QJsonValue &v : QJsonDocument::fromJson(lf.readAll()).array()) m_installedLog.append(logEntryFromJson(v.toObject()));
+    const InstallLog recordedLog = logFromJson(lf.readAll());
+    m_installedLog.insert(m_installedLog.end(), recordedLog.begin(), recordedLog.end());
     m_installedDir = clean;
     m_options.instDir = clean;
     for (const QJsonValue &v : state.value(u"sections").toArray()) m_installedSections << v.toString();
@@ -569,13 +566,13 @@ RunResult SetupSession::install(Host *host)
     if (m_mode == u"repair") {
         // Ops log only what they create, and a repair finds most things in place: keep what the installation had,
         // with this run's entries replacing those for the same target.
-        QList<InstallLogEntry> merged;
-        QSet<QString> fresh;
-        for (const InstallLogEntry &e : std::as_const(r.installLog)) fresh.insert(e.kind + u'\0' + e.target);
-        for (const InstallLogEntry &e : std::as_const(m_installedLog))
-            if (!fresh.contains(e.kind + u'\0' + e.target)) merged << e;
-        merged += r.installLog;
-        r.installLog = merged;
+        InstallLog merged;
+        std::set<std::pair<std::string, std::string>> fresh;
+        for (const InstallLogEntry &e : r.installLog) fresh.insert({e.kind, e.target});
+        for (const InstallLogEntry &e : m_installedLog)
+            if (!fresh.contains({e.kind, e.target})) merged.push_back(e);
+        merged.insert(merged.end(), r.installLog.begin(), r.installLog.end());
+        r.installLog = std::move(merged);
     }
 
     // Write the installation record so `--uninstall DIR` works later. A failure here is reported, not fatal:

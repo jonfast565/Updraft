@@ -1,4 +1,5 @@
 #include "updraft/swap/Swap.h"
+#include "updraft/core/QtJson.h"
 #include "updraft/core/TrustedPath.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/FsUtil.h"
@@ -82,23 +83,6 @@ uds::SystemContext systemFromJson(const QJsonObject &o)
     return s;
 }
 
-QJsonArray installLogToJson(const QList<InstallLogEntry> &log)
-{
-    QJsonArray a;
-    for (const InstallLogEntry &e : log) a.append(logEntryToJson(e));
-    return a;
-}
-
-QList<InstallLogEntry> installLogFromJson(const QJsonArray &a)
-{
-    QList<InstallLogEntry> out;
-    for (const QJsonValue &v : a) {
-        const QJsonObject o = v.toObject();
-        out << logEntryFromJson(o);
-    }
-    return out;
-}
-
 QJsonObject SwapPlan::toJson() const
 {
     QJsonObject o{{"product", product}, {"package", package}, {"instDir", instDir}, {"from", from}, {"to", to}, {"mode", mode},
@@ -136,7 +120,7 @@ std::optional<SwapPlan> SwapPlan::fromJson(const QJsonObject &o, QString *err)
 QJsonObject SwapState::toJson() const
 {
     return {{"phase", phaseName(phase)}, {"helperPid", helperPid}, {"error", error},
-            {"installLog", installLogToJson(installLog)}, {"warnings", QJsonArray::fromStringList(warnings)}};
+            {"installLog", QtJson::toQt(InstallLogEntry::toJson(installLog))}, {"warnings", QJsonArray::fromStringList(warnings)}};
 }
 
 SwapState SwapState::fromJson(const QJsonObject &o)
@@ -145,7 +129,7 @@ SwapState SwapState::fromJson(const QJsonObject &o)
     s.phase = parsePhase(o.value("phase").toString()).value_or(Phase::Failed);
     s.helperPid = o.value("helperPid").toInteger();
     s.error = o.value("error").toString();
-    s.installLog = installLogFromJson(o.value("installLog").toArray());
+    s.installLog = InstallLogEntry::fromJsonArray(QtJson::fromQt(o.value("installLog").toArray()));
     s.warnings = strings(o.value("warnings"));
     return s;
 }
