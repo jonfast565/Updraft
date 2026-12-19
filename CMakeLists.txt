@@ -37,6 +37,9 @@ qt_standard_project_setup(REQUIRES 6.5)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(UpdraftSodium)
 include(UpdraftZstd)
+include(UpdraftPugixml)
+# Updraft:: aliases of third-party libraries: linked as they are, with no static twin of their own
+set(UPDRAFT_THIRD_PARTY_TARGETS sodium zstd pugixml)
 include(UpdraftLibrary)
 include(UpdraftAppIcon)
 

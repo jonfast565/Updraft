@@ -15,7 +15,7 @@ struct ServiceSpec {
 };
 
 UPDRAFT_AGENT_EXPORT QString launchdLabel(Scope scope);                         // com.updraft.agent[.user]
-UPDRAFT_AGENT_EXPORT QString launchdPlist(const ServiceSpec &s);                // macOS LaunchDaemon / LaunchAgent
+UPDRAFT_AGENT_EXPORT QString launchdPlist(const ServiceSpec &s);                // macOS LaunchDaemon / LaunchAgent; empty when a path cannot go in XML
 UPDRAFT_AGENT_EXPORT QString systemdUnit(const ServiceSpec &s);                 // Linux system or --user unit
 UPDRAFT_AGENT_EXPORT QString windowsServiceCommand(const ServiceSpec &s);       // binPath= for sc.exe create
 // Where the definition goes on this OS: /Library/LaunchDaemons, ~/Library/LaunchAgents, /etc/systemd/system, ~/.config/systemd/user

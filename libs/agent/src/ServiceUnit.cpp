@@ -1,6 +1,8 @@
 #include "updraft/agent/ServiceUnit.h"
 
-#include <QXmlStreamWriter>
+#include "updraft/base/Plist.h"
+
+#include <QStringList>
 #ifndef Q_OS_WIN
 #include <unistd.h>
 #endif
@@ -11,31 +13,18 @@ QString launchdLabel(Scope scope) { return scope == Scope::System ? QStringLiter
 
 QString launchdPlist(const ServiceSpec &s)
 {
-    QString out;
-    QXmlStreamWriter w(&out);   // escapes paths for us
-    w.setAutoFormatting(true);
-    w.writeStartDocument();
-    out += QStringLiteral("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n");
-    w.writeStartElement("plist");
-    w.writeAttribute("version", "1.0");
-    w.writeStartElement("dict");
-    auto kv = [&](const char *k, const QString &v) { w.writeTextElement("key", k); w.writeTextElement("string", v); };
-    auto kb = [&](const char *k, bool v) { w.writeTextElement("key", k); w.writeEmptyElement(v ? "true" : "false"); };
-    kv("Label", launchdLabel(s.scope));
-    w.writeTextElement("key", "ProgramArguments");
-    w.writeStartElement("array");
-    for (const QString &a : {s.exePath, QStringLiteral("--foreground"), QStringLiteral("--config"), s.configPath}) w.writeTextElement("string", a);
-    w.writeEndElement();
-    kb("RunAtLoad", true);
-    kb("KeepAlive", true);
-    kb("AbandonProcessGroup", true);   // the self-update helper must survive the agent's exit
-    w.writeTextElement("key", "Umask");   // 0022, as an integer: installed software stays readable
-    w.writeTextElement("integer", "18");
-    if (!s.logPath.isEmpty()) { kv("StandardOutPath", s.logPath); kv("StandardErrorPath", s.logPath); }
-    w.writeEndElement();
-    w.writeEndElement();
-    w.writeEndDocument();
-    return out;
+    using base::Plist;
+    Plist::Dict d{{"Label", launchdLabel(s.scope).toStdString()},
+                  {"ProgramArguments", Plist::strings({s.exePath.toStdString(), "--foreground", "--config", s.configPath.toStdString()})},
+                  {"RunAtLoad", Plist::boolean(true)},
+                  {"KeepAlive", Plist::boolean(true)},
+                  {"AbandonProcessGroup", Plist::boolean(true)},   // the self-update helper must survive the agent's exit
+                  {"Umask", Plist::integer(18)}};                  // 0022: installed software stays readable
+    if (!s.logPath.isEmpty()) {
+        d.emplace_back("StandardOutPath", s.logPath.toStdString());
+        d.emplace_back("StandardErrorPath", s.logPath.toStdString());
+    }
+    return QString::fromStdString(Plist(std::move(d)).toXml(nullptr));
 }
 
 QString systemdUnit(const ServiceSpec &s)

@@ -2,7 +2,6 @@
 
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/XmlWriter.h"
 
 namespace updraft::uds {
 
@@ -148,44 +147,21 @@ SystemRules::Commands SystemRules::windowsTaskCreate(const TaskDef &t)
 
 SystemRules::Commands SystemRules::windowsTaskDelete(const std::string &name) { return {{"schtasks", "/Delete", "/TN", name, "/F"}}; }
 
-std::string SystemRules::launchdPlist(const std::string &label, const std::vector<std::string> &argv,
-                                      const std::function<void(base::XmlWriter &)> &rest)
+std::string SystemRules::launchdPlist(const std::string &label, const std::vector<std::string> &argv, base::Plist::Dict rest,
+                                      std::string *error)
 {
-    base::XmlWriter w(true);
-    w.startDocument();
-    w.dtd("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
-    w.startElement("plist");
-    w.attribute("version", "1.0");
-    w.startElement("dict");
-    w.textElement("key", "Label");
-    w.textElement("string", label);
-    w.textElement("key", "ProgramArguments");
-    w.startElement("array");
-    for (const std::string &s : argv) w.textElement("string", s);
-    w.endElement();
-    rest(w);
-    w.endElement();
-    w.endElement();
-    w.endDocument();
-    return w.text();
+    base::Plist::Dict d{{"Label", label}, {"ProgramArguments", base::Plist::strings(argv)}};
+    for (auto &entry : rest) d.push_back(std::move(entry));
+    return base::Plist(std::move(d)).toXml(error);
 }
 
-std::string SystemRules::launchdTaskPlist(const TaskDef &t)
+std::string SystemRules::launchdTaskPlist(const TaskDef &t, std::string *error)
 {
-    return launchdPlist(t.name, argvOf(t), [&t](base::XmlWriter &w) {
-        if (t.trigger == "daily") {
-            w.textElement("key", "StartCalendarInterval");
-            w.startElement("dict");
-            w.textElement("key", "Hour");
-            w.textElement("integer", std::to_string(digitsAt(t.at, 0)));
-            w.textElement("key", "Minute");
-            w.textElement("integer", std::to_string(digitsAt(t.at, 3)));
-            w.endElement();
-            return;
-        }
-        w.textElement("key", "RunAtLoad");   // logon (agents) / boot (daemons): when launchd loads it
-        w.emptyElement("true");
-    });
+    if (t.trigger == "daily")
+        return launchdPlist(t.name, argvOf(t), {{"StartCalendarInterval", base::Plist::Dict{{"Hour", base::Plist::integer(digitsAt(t.at, 0))},
+                                                                                        {"Minute", base::Plist::integer(digitsAt(t.at, 3))}}}}, error);
+    // logon (agents) / boot (daemons): when launchd loads it
+    return launchdPlist(t.name, argvOf(t), {{"RunAtLoad", base::Plist::boolean(true)}}, error);
 }
 
 std::string SystemRules::systemdTaskService(const TaskDef &t)

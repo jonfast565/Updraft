@@ -1,13 +1,10 @@
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 
-#include <functional>
 #include <string>
 #include <vector>
 
-namespace updraft::base {
-class XmlWriter;
-}
+#include "updraft/base/Plist.h"
 
 namespace updraft::uds {
 
@@ -42,10 +39,11 @@ public:
 
     static Commands windowsTaskCreate(const TaskDef &t);
     static Commands windowsTaskDelete(const std::string &name);
-    static std::string launchdTaskPlist(const TaskDef &t);
-    // A launchd property list: Label and ProgramArguments, then whatever `rest` writes into the same dict.
-    static std::string launchdPlist(const std::string &label, const std::vector<std::string> &argv,
-                                    const std::function<void(base::XmlWriter &)> &rest);
+    // launchd property lists: Label and ProgramArguments, then `rest`. Empty with *error when a value cannot be
+    // carried in XML (a control character, invalid UTF-8).
+    static std::string launchdTaskPlist(const TaskDef &t, std::string *error);
+    static std::string launchdPlist(const std::string &label, const std::vector<std::string> &argv, base::Plist::Dict rest,
+                                    std::string *error);
     static std::string systemdTaskService(const TaskDef &t);
     static std::string systemdTaskTimer(const TaskDef &t);
 

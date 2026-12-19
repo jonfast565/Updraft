@@ -1,10 +1,12 @@
 #include "updraft/uds/SystemRules.h"
+#include "updraft/base/Xml.h"
 
 #include <QDir>
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QtTest>
 
@@ -230,6 +232,32 @@ using updraft::uds::SystemRules;
 using updraft::uds::TaskDef;
 
 namespace {
+// The XML a document holds, read by Qt's parser: elements, attributes and leaf text, without the indentation, so the
+// old writer's output and pugixml's can be compared.
+QStringList tokens(const QByteArray &doc)
+{
+    QStringList out;
+    QXmlStreamReader r(doc);
+    QString text;
+    while (!r.atEnd()) {
+        r.readNext();
+        if (r.isDTD()) out << "dtd " + r.text().toString();
+        else if (r.isStartElement()) {
+            QString t = "<" + r.qualifiedName().toString();
+            for (const QXmlStreamAttribute &a : r.attributes()) t += " " + a.qualifiedName().toString() + "=" + a.value().toString();
+            out << t;
+            text.clear();
+        } else if (r.isCharacters()) text += r.text().toString();
+        else if (r.isEndElement()) {
+            if (!out.isEmpty() && out.last().startsWith("<" + r.qualifiedName().toString())) out << "text " + text;
+            out << "</" + r.qualifiedName().toString();
+            text.clear();
+        }
+    }
+    if (r.hasError()) out << "error " + r.errorString();
+    return out;
+}
+
 QList<QStringList> qt(const SystemRules::Commands &c)
 {
     QList<QStringList> out;
@@ -287,7 +315,10 @@ private slots:
             const TaskDef st{qt_.name.toStdString(), qt_.command.toStdString(), qt_.args.toStdString(), qt_.trigger.toStdString(), qt_.at.toStdString(), qt_.user};
             QCOMPARE(qt(SystemRules::windowsTaskCreate(st)), reference::windowsTaskCreate(qt_));
             QCOMPARE(qt(SystemRules::windowsTaskDelete(st.name)), reference::windowsTaskDelete(qt_.name));
-            QCOMPARE(QByteArray::fromStdString(SystemRules::launchdTaskPlist(st)), reference::launchdTaskPlist(qt_));
+            std::string error;
+            const std::string plist = SystemRules::launchdTaskPlist(st, &error);
+            QVERIFY2(!plist.empty(), error.c_str());
+            QCOMPARE(tokens(QByteArray::fromStdString(plist)), tokens(reference::launchdTaskPlist(qt_)));
             QCOMPARE(QByteArray::fromStdString(SystemRules::systemdTaskService(st)), reference::systemdTaskService(qt_));
             QCOMPARE(QByteArray::fromStdString(SystemRules::systemdTaskTimer(st)), reference::systemdTaskTimer(qt_));
         }

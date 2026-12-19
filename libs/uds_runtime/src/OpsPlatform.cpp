@@ -1,7 +1,7 @@
 // Platform integration ops: registry, shortcuts, file associations, services, Add/Remove Programs, system queries.
 #include "updraft/core/QtJson.h"
 #include "updraft/core/QtText.h"
-#include "updraft/base/XmlWriter.h"
+#include "updraft/base/Xml.h"
 // Each op picks its behaviour from the *script's* target OS (env.os); Windows-targeted scripts run against the
 // SystemContext's registry store in sandboxes and against the real system only in UPDRAFT_WINDOWS_SUPPORT builds.
 #include "BuiltinOps.h"
@@ -19,7 +19,6 @@
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QUrl>
-#include <QXmlStreamReader>
 #include <QSysInfo>
 
 #ifdef Q_OS_UNIX
@@ -252,34 +251,29 @@ QString winPath(QString p) { return p.replace(u'/', u'\\'); }
 
 // Windows "IT policy" default associations: an XML file named by
 // HKLM\SOFTWARE\Policies\Microsoft\Windows\System\DefaultAssociationsConfiguration, applied at each user's next sign-in.
-QByteArray mergeDefaultAssociations(const QString &file, const QString &ext, const QString &progId, const QString &app)
+// Empty with *error when the existing file does not parse (the other entries in it would be lost) or a value cannot
+// be carried in XML.
+QByteArray mergeDefaultAssociations(const QString &file, const QString &ext, const QString &progId, const QString &app, QString *error)
 {
     QMap<QString, QPair<QString, QString>> entries;   // .ext -> (ProgId, ApplicationName)
-    QFile in(file);
-    if (in.open(QIODevice::ReadOnly)) {
-        QXmlStreamReader r(&in);
-        while (r.readNextStartElement()) {
-            if (r.name() == u"DefaultAssociations") continue;
-            if (r.name() == u"Association") {
-                const auto at = r.attributes();
-                entries.insert(at.value(u"Identifier").toString().toLower(), {at.value(u"ProgId").toString(), at.value(u"ApplicationName").toString()});
-            }
-            r.skipCurrentElement();
+    base::XmlElement old;
+    std::string why;
+    if (QFile in(file); in.open(QIODevice::ReadOnly)) {
+        if (!base::Xml::read(in.readAll().toStdString(), &old, &why)) {
+            *error = QStringLiteral("%1 is not valid XML (%2); it is not replaced").arg(file, QString::fromStdString(why));
+            return {};
         }
+        const auto attr = [](const base::XmlElement &e, const char *k) { const std::string *v = e.attribute(k); return v ? QString::fromStdString(*v) : QString(); };
+        for (const base::XmlElement &e : old.children)
+            if (e.name == "Association") entries.insert(attr(e, "Identifier").toLower(), {attr(e, "ProgId"), attr(e, "ApplicationName")});
     }
     entries.insert(ext.toLower(), {progId, app});
-    base::XmlWriter w(true);
-    w.startDocument();
-    w.startElement("DefaultAssociations");
-    for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
-        w.emptyElement("Association");
-        w.attribute("Identifier", it.key().toStdString());
-        w.attribute("ProgId", it.value().first.toStdString());
-        w.attribute("ApplicationName", it.value().second.toStdString());
-    }
-    w.endElement();
-    w.endDocument();
-    return QByteArray::fromStdString(w.text());
+    base::XmlElement root{"DefaultAssociations", {}, {}, {}};
+    for (auto it = entries.cbegin(); it != entries.cend(); ++it)
+        root.add("Association").set("Identifier", it.key().toStdString()).set("ProgId", it.value().first.toStdString()).set("ApplicationName", it.value().second.toStdString());
+    const std::string xml = base::Xml::write(root, &why);
+    if (xml.empty()) *error = QString::fromStdString(why);
+    return QByteArray::fromStdString(xml);
 }
 
 OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const QString &command, const QString &desc, const QString &progId)
@@ -334,7 +328,9 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, cons
         RegValue cur;
         if (c.store->get(polKey, polName, &cur) && !cur.data.isEmpty() && cur.data.compare(winPath(file), Qt::CaseInsensitive) != 0)
             return OpOutcome::fail(QStringLiteral("a default-associations policy is already configured (%1); it is not replaced").arg(cur.data));
-        OpOutcome w = writeJournaled(env, op, file, mergeDefaultAssociations(file, ext, progId, registeredAppName(env)), 0644);
+        const QByteArray merged = mergeDefaultAssociations(file, ext, progId, registeredAppName(env), &err);
+        if (merged.isEmpty()) return OpOutcome::fail(err);
+        OpOutcome w = writeJournaled(env, op, file, merged, 0644);
         if (!w.ok || w.crash) return w;
         if (!regPut(env, op, polKey, polName, {"sz", winPath(file)}, &out)) return out;
         env.note(QStringLiteral("%1 will open %2 files for every user from their next sign-in (Windows default-associations policy)").arg(registeredAppName(env), ext));
@@ -400,20 +396,13 @@ OpOutcome linuxFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, const 
     for (const QString &w : QProcess::splitCommand(command)) exec << QString::fromStdString(SystemRules::desktopExecArg(w.toStdString()));
     QString desktop = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=%2 %f\nMimeType=%3;\nNoDisplay=true\n").arg(desc, exec.join(u' '), mime);
     if (!a.flagValue("icon").isEmpty()) desktop += QStringLiteral("Icon=%1\n").arg(env.path(a.flagValue("icon")));
-    base::XmlWriter w;
-    w.startDocument();
-    w.startElement("mime-info");
-    w.defaultNamespace("http://www.freedesktop.org/standards/shared-mime-info");
-    w.startElement("mime-type");
-    w.attribute("type", mime.toStdString());
-    w.textElement("comment", desc.toStdString());
-    w.startElement("glob");
-    w.attribute("pattern", "*" + ext.toStdString());
-    w.endElement();
-    w.endElement();
-    w.endElement();
-    w.endDocument();
-    const QByteArray xml = QByteArray::fromStdString(w.text());
+    base::XmlElement info{"mime-info", {{"xmlns", "http://www.freedesktop.org/standards/shared-mime-info"}}, {}, {}};
+    base::XmlElement &type = info.add("mime-type").set("type", mime.toStdString());
+    type.add("comment", desc.toStdString());
+    type.add("glob").set("pattern", "*" + ext.toStdString());
+    std::string why;
+    const QByteArray xml = QByteArray::fromStdString(base::Xml::write(info, &why));
+    if (xml.isEmpty()) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: %1").arg(QString::fromStdString(why)));
     OpOutcome r = writeJournaled(env, QStringLiteral("RegisterFileAssoc"), apps, desktop.toUtf8(), 0644);
     if (!r.ok || r.crash) return r;
     r = writeJournaled(env, QStringLiteral("RegisterFileAssoc"), mimeXml, xml, 0644);
@@ -549,14 +538,10 @@ bool validServiceName(const QString &n)
     return re.match(n).hasMatch();
 }
 
-QByteArray plist(const QString &label, const QStringList &argv, bool autoStart)
+QByteArray plist(const QString &label, const QStringList &argv, bool autoStart, std::string *error)
 {
-    return QByteArray::fromStdString(SystemRules::launchdPlist(label.toStdString(), QtText::toStd(argv), [autoStart](base::XmlWriter &w) {
-        w.textElement("key", "RunAtLoad");
-        w.emptyElement(autoStart ? "true" : "false");
-        w.textElement("key", "KeepAlive");
-        w.emptyElement("true");
-    }));
+    return QByteArray::fromStdString(SystemRules::launchdPlist(
+        label.toStdString(), QtText::toStd(argv), {{"RunAtLoad", base::Plist::boolean(autoStart)}, {"KeepAlive", base::Plist::boolean(true)}}, error));
 }
 
 OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
@@ -600,7 +585,9 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
         text = QStringLiteral("[Unit]\nDescription=%1\n\n[Service]\nExecStart=%2\nRestart=on-failure\n\n[Install]\nWantedBy=%3\n")
                    .arg(QString::fromStdString(SystemRules::systemdText(desc.toStdString())), words.join(u' '), user ? QStringLiteral("default.target") : QStringLiteral("multi-user.target")).toUtf8();
     } else {
-        text = plist(name, QProcess::splitCommand(exe), start == u"auto");
+        std::string why;
+        text = plist(name, QProcess::splitCommand(exe), start == u"auto", &why);
+        if (text.isEmpty()) return OpOutcome::fail(QStringLiteral("ServiceInstall: %1").arg(QString::fromStdString(why)));
     }
     OpOutcome r = writeJournaled(env, QStringLiteral("ServiceInstall"), p.file, text, 0644);
     if (!r.ok || r.crash) return r;
@@ -932,7 +919,10 @@ OpOutcome opScheduledTask(OpEnv &env, const OpArgs &a)
         w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.timer, QByteArray::fromStdString(SystemRules::systemdTaskTimer(t)), 0644);
         if (!w.ok) return w;
     } else if (env.os == u"macos") {
-        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, QByteArray::fromStdString(SystemRules::launchdTaskPlist(t)), 0644);
+        std::string why;
+        const QByteArray text = QByteArray::fromStdString(SystemRules::launchdTaskPlist(t, &why));
+        if (text.isEmpty()) return OpOutcome::fail(QStringLiteral("ScheduledTask: %1").arg(QString::fromStdString(why)));
+        w = writeJournaled(env, QStringLiteral("ScheduledTask"), f.service, text, 0644);
         if (!w.ok) return w;
     }
     const QList<QStringList> on = env.os == u"windows" ? qtCommands(SystemRules::windowsTaskCreate(t)) : taskActivate(env.os, name, user, f);

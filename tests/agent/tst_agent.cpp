@@ -26,9 +26,25 @@
 #include "updraft/swap/Swap.h"
 #include "updraft/core/TrustedPath.h"
 #include "updraft/agent/StatePrep.h"
+#include "updraft/base/Xml.h"
 #ifndef Q_OS_WIN
 #include <csignal>
 #endif
+
+namespace {
+// The value a launchd plist gives `key` in its top dict: "<element text", e.g. "<true" or "<integer 18".
+QString plistValue(const QString &plist, const std::string &key)
+{
+    updraft::base::XmlElement root;
+    std::string error;
+    if (!updraft::base::Xml::read(plist.toStdString(), &root, &error) || root.children.empty()) return QString::fromStdString("error " + error);
+    const auto &dict = root.children[0].children;
+    for (std::size_t i = 0; i + 1 < dict.size(); ++i)
+        if (dict[i].name == "key" && dict[i].text == key)
+            return QString::fromStdString("<" + dict[i + 1].name + (dict[i + 1].text.empty() ? "" : " " + dict[i + 1].text));
+    return {};
+}
+} // namespace
 
 namespace {
 QByteArray cfgNoKey() { return R"({"policy_repo":"a/b"})"; }
@@ -415,11 +431,11 @@ private slots:
         ServiceSpec s{"/opt/updraft/bin/updraftd", "/etc/updraft/agent.json", Scope::System, {}};
         QVERIFY(systemdUnit(s).contains("\nKillMode=process\n"));
         const QString plist = launchdPlist(s);
-        QVERIFY(plist.contains("<key>AbandonProcessGroup</key>\n        <true/>") || plist.contains("<key>AbandonProcessGroup</key><true/>"));
+        QCOMPARE(plistValue(plist, "AbandonProcessGroup"), QString("<true"));
         QVERIFY(!defaultRestartCommand(Scope::System).isEmpty());
         // an explicit umask, so installed software stays readable whatever started the service
         QVERIFY(systemdUnit(s).contains("\nUMask=0022\n"));
-        QVERIFY(plist.contains("<key>Umask</key>") && plist.contains("<integer>18</integer>"));
+        QCOMPARE(plistValue(plist, "Umask"), QString("<integer 18"));
     }
 
     // ---------- security ----------

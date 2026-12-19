@@ -6,6 +6,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Plist.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
@@ -16,6 +17,7 @@
 using namespace updraft;
 using base::CommandLine;
 using base::Fs;
+using base::Plist;
 using base::Process;
 using base::Text;
 namespace fs = std::filesystem;
@@ -104,22 +106,6 @@ public:
     }
 };
 
-// XML text and attribute escaping as Qt's toHtmlEscaped: & < > and ".
-std::string xml(const std::string &s)
-{
-    std::string o;
-    for (const char c : s) {
-        switch (c) {
-        case '&': o += "&amp;"; break;
-        case '<': o += "&lt;"; break;
-        case '>': o += "&gt;"; break;
-        case '"': o += "&quot;"; break;
-        default: o += c;
-        }
-    }
-    return o;
-}
-
 // The wizard executable next to updraftctl (installed layout) or in the build tree's sibling folder.
 std::string defaultStub()
 {
@@ -148,29 +134,25 @@ std::vector<std::string> rpathsOf(const std::string &binary)
     return dirs;
 }
 
-std::string infoPlist(const PackageScript &p, const std::string &bundleId, const std::string &exe, bool icon)
+// Empty with *error when a name or version cannot go in XML.
+std::string infoPlist(const PackageScript &p, const std::string &bundleId, const std::string &exe, bool icon, std::string *error)
 {
-    const std::string version = xml(p.version.empty() ? "1.0" : p.version);
-    const std::string name = xml(p.name.empty() ? p.product : p.name);
-    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-           "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-           "<plist version=\"1.0\">\n"
-           "<dict>\n"
-           "\t<key>CFBundleDevelopmentRegion</key><string>en</string>\n"
-           "\t<key>CFBundleDisplayName</key><string>" + name + " Setup</string>\n"
-           "\t<key>CFBundleExecutable</key><string>" + xml(exe) + "</string>\n"
-           "\t<key>CFBundleIdentifier</key><string>" + xml(bundleId) + "</string>\n"
-           "\t<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>\n"
-           "\t<key>CFBundleName</key><string>" + name + " Setup</string>\n"
-           "\t<key>CFBundlePackageType</key><string>APPL</string>\n"
-           "\t<key>CFBundleShortVersionString</key><string>" + version + "</string>\n"
-           "\t<key>CFBundleVersion</key><string>" + version + "</string>\n"
-           "\t<key>LSMinimumSystemVersion</key><string>12.0</string>\n"
-           "\t<key>NSHighResolutionCapable</key><true/>\n"
-           "\t<key>NSPrincipalClass</key><string>NSApplication</string>\n"
-           + (icon ? "\t<key>CFBundleIconFile</key><string>AppIcon</string>\n" : "") +
-           "</dict>\n"
-           "</plist>\n";
+    const std::string version = p.version.empty() ? "1.0" : p.version;
+    const std::string name = (p.name.empty() ? p.product : p.name) + " Setup";
+    Plist::Dict d{{"CFBundleDevelopmentRegion", "en"},
+                  {"CFBundleDisplayName", name},
+                  {"CFBundleExecutable", exe},
+                  {"CFBundleIdentifier", bundleId},
+                  {"CFBundleInfoDictionaryVersion", "6.0"},
+                  {"CFBundleName", name},
+                  {"CFBundlePackageType", "APPL"},
+                  {"CFBundleShortVersionString", version},
+                  {"CFBundleVersion", version},
+                  {"LSMinimumSystemVersion", "12.0"},
+                  {"NSHighResolutionCapable", Plist::boolean(true)},
+                  {"NSPrincipalClass", "NSApplication"}};
+    if (icon) d.emplace_back("CFBundleIconFile", "AppIcon");
+    return Plist(std::move(d)).toXml(error);
 }
 
 // Reverse DNS: at least two dot-separated labels of letters, digits and '-'.
@@ -199,7 +181,10 @@ public:
         Tools::setMode(exe, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec);
         if (const int code = addPackage(pkgPath); code != kOk) return code;
         const bool icon = addIcon();
-        if (!Tools::write(m_contents + "/Info.plist", infoPlist(m_script, m_bundleId, kExe, icon))) return fail("cannot write Info.plist");
+        std::string why;
+        const std::string plist = infoPlist(m_script, m_bundleId, kExe, icon, &why);
+        if (plist.empty()) return fail("cannot write Info.plist: " + why);
+        if (!Tools::write(m_contents + "/Info.plist", plist)) return fail("cannot write Info.plist");
         Tools::write(m_contents + "/PkgInfo", "APPL????");
         if (const int code = deploy(stub); code != kOk) return code;
         // signed last, so the signature covers the libraries and the package

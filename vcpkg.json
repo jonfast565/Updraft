@@ -6,6 +6,7 @@
     "curl",
     "libsodium",
     "openssl",
+    "pugixml",
     "sqlite3",
     "zstd"
   ],

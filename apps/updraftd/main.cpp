@@ -98,6 +98,7 @@ int installService(const QString &configPath, Scope scope, bool remove)
 #else
     const QString text = systemdUnit(s);
 #endif
+    if (text.isEmpty()) { err() << "error: the service file cannot hold these paths (control characters or invalid UTF-8)\n"; return 1; }
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) { err() << "error: cannot write " << path << " (" << f.errorString() << ")" << (scope == Scope::System ? " — system services need root\n" : "\n"); return 1; }
