@@ -44,28 +44,28 @@ struct UPDRAFT_UDS_LANG_EXPORT SectionIR {
 
 // One input of a `Page custom`: `Field <kind> VAR "label" ["default"] [/required] [/pattern "re"] [/options "a|b"] [/if CHECKVAR]`.
 struct UPDRAFT_UDS_LANG_EXPORT FieldIR {
-    QString kind;            // text | check | dir | combo | radio
-    QString var;             // declared script variable (UPPERCASE) that receives the value
-    QString label;
-    QString def;             // default (may use $VARS; expanded when the run starts)
-    QString pattern;         // text: the value must match this regular expression (whole value)
-    QStringList options;     // combo / radio choices
-    bool required = false;   // non-empty (checkboxes: must be ticked)
-    QString showIf;          // a check field earlier on the page: this one applies (is shown, checked) only while it is ticked
+    std::string kind;                  // text | check | dir | combo | radio
+    std::string var;                   // declared script variable (UPPERCASE) that receives the value
+    std::string label;
+    std::string def;                   // default (may use $VARS; expanded when the run starts)
+    std::string pattern;               // text: the value must match this regular expression (whole value)
+    std::vector<std::string> options;  // combo / radio choices
+    bool required = false;             // non-empty (checkboxes: must be ticked)
+    std::string showIf;                // a check field earlier on the page: this one applies (is shown, checked) only while it is ticked
 };
 
 struct UPDRAFT_UDS_LANG_EXPORT PageIR {
-    QString type;
-    QStringList args;
-    QString id;              // custom pages: unique id
-    QString title;
-    QList<FieldIR> fields;
-    QString validate;        // custom pages: Function run when the user leaves the page; `Abort "text"` keeps it open
+    std::string type;
+    std::vector<std::string> args;
+    std::string id;                    // custom pages: unique id
+    std::string title;
+    std::vector<FieldIR> fields;
+    std::string validate;              // custom pages: Function run when the user leaves the page; `Abort "text"` keeps it open
 };
 
 // Shared by the wizard and the silent runner: returns false with a user-readable reason when `value` is not
-// acceptable for `f`. `*normalized` receives the stored form (checkboxes become "1" / "0").
-UPDRAFT_UDS_LANG_EXPORT bool validateField(const FieldIR &f, const QString &value, QString *normalized, QString *why);
+// acceptable for `f`. `*normalized` receives the stored form (checkboxes become "1" / "0"). Text is UTF-8.
+UPDRAFT_UDS_LANG_EXPORT bool validateField(const FieldIR &f, const std::string &value, std::string *normalized, std::string *why);
 
 // `Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]`: the license
 // key entered on a custom page is checked with the publisher's server before anything is installed.
@@ -113,7 +113,7 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     QString installDir;
     QStringList vars;        // user-declared variables (UPPERCASE)
     QStringList sources;
-    QList<PageIR> pages;
+    std::vector<PageIR> pages;
     // Wizard branding (`WizardIcon`, `WizardImage`, `WizardColor`): image paths are relative to the payload, the colour
     // is #RRGGBB. Empty = the wizard's neutral defaults.
     QString wizardIcon, wizardImage, wizardColor;

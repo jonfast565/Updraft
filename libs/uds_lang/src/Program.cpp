@@ -1,6 +1,7 @@
 #include <algorithm>
 #include "updraft/uds/Program.h"
 #include "updraft/base/Regex.h"
+#include "updraft/base/Text.h"
 #include "updraft/uds/QtStrings.h"
 
 namespace updraft::uds {
@@ -76,13 +77,13 @@ QJsonObject Program::toJson() const
     for (const auto &p : pages) {
         QJsonArray fl;
         for (const FieldIR &f : p.fields) {
-            QJsonObject fo{{"kind", f.kind}, {"var", f.var}, {"label", f.label}, {"def", f.def}, {"pattern", f.pattern},
-                           {"options", QJsonArray::fromStringList(f.options)}, {"required", f.required}};
-            if (!f.showIf.isEmpty()) fo.insert(QStringLiteral("if"), f.showIf);   // only when used: older programs stay byte-identical
+            QJsonObject fo{{"kind", q(f.kind)}, {"var", q(f.var)}, {"label", q(f.label)}, {"def", q(f.def)}, {"pattern", q(f.pattern)},
+                           {"options", QJsonArray::fromStringList(q(f.options))}, {"required", f.required}};
+            if (!f.showIf.empty()) fo.insert(QStringLiteral("if"), q(f.showIf));   // only when used: older programs stay byte-identical
             fl.append(fo);
         }
-        QJsonObject po{{"type", p.type}, {"args", QJsonArray::fromStringList(p.args)}};
-        if (p.type == u"custom") { po.insert(QStringLiteral("id"), p.id); po.insert(QStringLiteral("title"), p.title); po.insert(QStringLiteral("fields"), fl); if (!p.validate.isEmpty()) po.insert(QStringLiteral("validate"), p.validate); }
+        QJsonObject po{{"type", q(p.type)}, {"args", QJsonArray::fromStringList(q(p.args))}};
+        if (p.type == "custom") { po.insert(QStringLiteral("id"), q(p.id)); po.insert(QStringLiteral("title"), q(p.title)); po.insert(QStringLiteral("fields"), fl); if (!p.validate.empty()) po.insert(QStringLiteral("validate"), q(p.validate)); }
         pg.append(po);
     }
     QJsonArray sec;
@@ -227,25 +228,25 @@ std::optional<Program> Program::fromJson(const QJsonObject &o, QString *err)
     for (const QJsonValue &v : o.value(u"pages").toArray()) {
         const QJsonObject po = v.toObject();
         PageIR pg;
-        pg.type = po.value(u"type").toString();
-        pg.args = strings(po.value(u"args"));
-        pg.id = po.value(u"id").toString();
-        pg.title = po.value(u"title").toString();
-        pg.validate = po.value(u"validate").toString();
+        pg.type = u8(po.value(u"type"));
+        pg.args = u8s(po.value(u"args"));
+        pg.id = u8(po.value(u"id"));
+        pg.title = u8(po.value(u"title"));
+        pg.validate = u8(po.value(u"validate"));
         for (const QJsonValue &fv : po.value(u"fields").toArray()) {
             const QJsonObject fo = fv.toObject();
             FieldIR f;
-            f.kind = fo.value(u"kind").toString();
-            f.var = fo.value(u"var").toString();
-            f.label = fo.value(u"label").toString();
-            f.def = fo.value(u"def").toString();
-            f.pattern = fo.value(u"pattern").toString();
-            f.options = strings(fo.value(u"options"));
+            f.kind = u8(fo.value(u"kind"));
+            f.var = u8(fo.value(u"var"));
+            f.label = u8(fo.value(u"label"));
+            f.def = u8(fo.value(u"def"));
+            f.pattern = u8(fo.value(u"pattern"));
+            f.options = u8s(fo.value(u"options"));
             f.required = fo.value(u"required").toBool();
-            f.showIf = fo.value(u"if").toString();
-            pg.fields << f;
+            f.showIf = u8(fo.value(u"if"));
+            pg.fields.push_back(f);
         }
-        p.pages.append(pg);
+        p.pages.push_back(pg);
     }
     const QJsonArray fns = o.value(u"functions").toArray();
     for (const QJsonValue &v : fns) p.functions.append({v.toObject().value(u"name").toString(), {}});
@@ -280,32 +281,34 @@ int Program::instructionCount() const
     return n;
 }
 
-bool validateField(const FieldIR &f, const QString &value, QString *normalized, QString *why)
+bool validateField(const FieldIR &f, const std::string &value, std::string *normalized, std::string *why)
 {
-    auto fail = [&](const QString &m) { if (why) *why = m; return false; };
-    QString v = value;
-    if (f.kind == u"check") {
-        const QString l = v.trimmed().toLower();
-        const bool on = l == u"1" || l == u"true" || l == u"yes" || l == u"on";
-        const bool off = l.isEmpty() || l == u"0" || l == u"false" || l == u"no" || l == u"off";
-        if (!on && !off) return fail(QStringLiteral("'%1' is not a yes/no value").arg(value));
-        if (f.required && !on) return fail(QStringLiteral("must be ticked"));
-        if (normalized) *normalized = on ? QStringLiteral("1") : QStringLiteral("0");
+    using base::Text;
+    auto fail = [&](const std::string &m) { if (why) *why = m; return false; };
+    if (f.kind == "check") {
+        // only ASCII words are accepted, so ASCII lower-casing decides the same as Unicode would
+        const std::string l = Text::lower(Text::trimmedUnicode(value));
+        const bool on = l == "1" || l == "true" || l == "yes" || l == "on";
+        const bool off = l.empty() || l == "0" || l == "false" || l == "no" || l == "off";
+        if (!on && !off) return fail("'" + value + "' is not a yes/no value");
+        if (f.required && !on) return fail("must be ticked");
+        if (normalized) *normalized = on ? "1" : "0";
         return true;
     }
     // No field takes a line break or other control character (the wizard cannot type one; the command line can), and
     // answers end up in files and command lines.
-    for (const QChar c : v)
-        if (c.unicode() < 0x20 || c.unicode() == 0x7f) return fail(QStringLiteral("contains a control character"));
-    if (f.required && v.trimmed().isEmpty()) return fail(QStringLiteral("is required"));
-    if ((f.kind == u"combo" || f.kind == u"radio") && !(v.isEmpty() && !f.required) && !f.options.contains(v))
-        return fail(QStringLiteral("'%1' is not one of: %2").arg(v, f.options.join(u", ")));
-    if (!f.pattern.isEmpty() && !v.isEmpty()) {
+    for (const char c : value)
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) return fail("contains a control character");
+    if (f.required && Text::trimmedUnicode(value).empty()) return fail("is required");
+    const bool listed = std::find(f.options.begin(), f.options.end(), value) != f.options.end();
+    if ((f.kind == "combo" || f.kind == "radio") && !(value.empty() && !f.required) && !listed)
+        return fail("'" + value + "' is not one of: " + Text::join(f.options, ", "));
+    if (!f.pattern.empty() && !value.empty()) {
         // \A...\z: with a plain ^...$ wrapper (or an author's own $), "80\n" would match "[0-9]+"
-        const auto re = base::Regex::compile(f.pattern.toStdString());
-        if (!re || !re->matchesWhole(v.toStdString())) return fail(QStringLiteral("'%1' does not match %2").arg(v, f.pattern));
+        const auto re = base::Regex::compile(f.pattern);
+        if (!re || !re->matchesWhole(value)) return fail("'" + value + "' does not match " + f.pattern);
     }
-    if (normalized) *normalized = v;
+    if (normalized) *normalized = value;
     return true;
 }
 

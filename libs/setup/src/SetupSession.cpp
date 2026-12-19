@@ -86,6 +86,8 @@ QString LoggingHost::messageBox(const QString &type, const QString &text, const 
 // ---------- SetupSession ----------
 
 namespace {
+
+QString q(const std::string &s) { return QString::fromStdString(s); }
 constexpr const char *kRecordDir = ".updraft";
 
 QJsonArray logToJson(const InstallLog &log) { return QtJson::toQt(InstallLogEntry::toJson(log)).toArray(); }
@@ -313,8 +315,8 @@ QString SetupSession::installDir() const
 QString SetupSession::licenseText() const
 {
     for (const PageIR &p : m_program.pages) {
-        if (p.type != u"license" || p.args.isEmpty()) continue;
-        QFile f(QDir(m_payloadDir).filePath(p.args.first()));
+        if (p.type != "license" || p.args.empty()) continue;
+        QFile f(QDir(m_payloadDir).filePath(q(p.args.front())));
         if (f.open(QIODevice::ReadOnly)) return QString::fromUtf8(f.read(1 << 20));
     }
     return {};
@@ -346,12 +348,12 @@ bool SetupSession::fillPageAnswers(QString *err)
     for (const PageAnswer &a : std::as_const(m_options.pageAnswers)) {
         const PageIR *page = nullptr;
         for (const PageIR &p : m_program.pages)
-            if (p.type == u"custom" && p.id.compare(a.page, Qt::CaseInsensitive) == 0) page = &p;
+            if (p.type == "custom" && q(p.id).compare(a.page, Qt::CaseInsensitive) == 0) page = &p;
         if (!page) { if (err) *err = QStringLiteral("/PAGE.%1.%2: the script has no custom page '%1'").arg(a.page, a.var); return false; }
-        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(), [&](const FieldIR &f) { return f.var == a.var; });
-        if (!owns) { if (err) *err = QStringLiteral("/PAGE.%1.%2: page '%1' has no field %2").arg(page->id, a.var); return false; }
+        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(), [&](const FieldIR &f) { return q(f.var) == a.var; });
+        if (!owns) { if (err) *err = QStringLiteral("/PAGE.%1.%2: page '%1' has no field %2").arg(q(page->id), a.var); return false; }
         if (m_options.vars.contains(a.var) && m_options.vars.value(a.var) != a.value && !m_pageAnswersApplied) {
-            if (err) *err = QStringLiteral("%1 is given twice with different values (--set and /PAGE.%2.%1)").arg(a.var, page->id);
+            if (err) *err = QStringLiteral("%1 is given twice with different values (--set and /PAGE.%2.%1)").arg(a.var, q(page->id));
             return false;
         }
         m_options.vars.insert(a.var, a.value);
@@ -359,29 +361,30 @@ bool SetupSession::fillPageAnswers(QString *err)
     m_pageAnswersApplied = true;   // the wizard calls this again at install time, after the user may have changed answers
     m_options.pageAnswers.clear();
     for (const PageIR &p : m_program.pages) {
-        if (p.type != u"custom") continue;
+        if (p.type != "custom") continue;
         QSet<QString> hidden;
         for (const FieldIR &f : p.fields) {
+            const QString var = q(f.var), showIf = q(f.showIf), def = q(f.def);
             // a field that does not apply (its /if checkbox is off or itself hidden) keeps the script's default, unchecked
-            if (!f.showIf.isEmpty() && (hidden.contains(f.showIf) || m_options.vars.value(f.showIf) != u"1")) {
-                hidden.insert(f.var);
-                m_options.vars.insert(f.var, f.def);
+            if (!showIf.isEmpty() && (hidden.contains(showIf) || m_options.vars.value(showIf) != u"1")) {
+                hidden.insert(var);
+                m_options.vars.insert(var, def);
                 continue;
             }
-            QString v = m_options.vars.contains(f.var) ? m_options.vars.value(f.var) : f.def;
-            QString norm, why;
+            const QString v = m_options.vars.contains(var) ? m_options.vars.value(var) : def;
+            std::string norm, why;
             // Defaults may still contain $VARS: validate them by their literal text, which is what a user would see.
-            if (!validateField(f, v, &norm, &why)) {
-                if (err) *err = QStringLiteral("page '%1': \"%2\" %3").arg(p.id, f.label, why);
+            if (!validateField(f, v.toStdString(), &norm, &why)) {
+                if (err) *err = QStringLiteral("page '%1': \"%2\" %3").arg(q(p.id), q(f.label), q(why));
                 return false;
             }
-            m_options.vars.insert(f.var, norm);
+            m_options.vars.insert(var, q(norm));
         }
     }
     for (const PageIR &p : m_program.pages) {
-        if (p.type != u"custom" || p.validate.isEmpty()) continue;
+        if (p.type != "custom" || p.validate.empty()) continue;
         QString why;
-        if (!checkPage(p, &why)) { if (err) *err = QStringLiteral("page '%1': %2").arg(p.id, why); return false; }
+        if (!checkPage(p, &why)) { if (err) *err = QStringLiteral("page '%1': %2").arg(q(p.id), why); return false; }
     }
     return true;
 }
@@ -393,8 +396,8 @@ QString SetupSession::expand(const QString &scriptText) const
 
 bool SetupSession::checkPage(const PageIR &page, QString *why) const
 {
-    if (page.validate.isEmpty()) return true;
-    const QString r = Interpreter::checkPage(m_program, runOptions(nullptr), page.validate);
+    if (page.validate.empty()) return true;
+    const QString r = Interpreter::checkPage(m_program, runOptions(nullptr), q(page.validate));
     if (r.isEmpty()) return true;
     if (why) *why = r;
     return false;
@@ -485,7 +488,7 @@ RunOptions SetupSession::runOptions(Host *host) const
         // typed or passed is data: '$' is escaped so it can never reference, or break on, a script variable.
         QHash<QString, QString> defaults;
         for (const PageIR &p : m_program.pages)
-            for (const FieldIR &f : p.fields) defaults.insert(f.var, f.def);
+            for (const FieldIR &f : p.fields) defaults.insert(q(f.var), q(f.def));
         for (auto it = m_options.vars.cbegin(); it != m_options.vars.cend(); ++it) {
             const auto d = defaults.constFind(it.key());
             o.presetVars.insert(it.key(), d != defaults.cend() && *d == it.value() ? it.value() : QString(it.value()).replace(u'$', QStringLiteral("$$")));

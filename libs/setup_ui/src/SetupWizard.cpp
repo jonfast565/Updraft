@@ -200,16 +200,30 @@ public:
     }
 };
 
+// A script field in the Qt types the page builds its widgets from.
+struct UiField {
+    explicit UiField(const FieldIR &f)
+        : ir(&f), kind(QString::fromStdString(f.kind)), var(QString::fromStdString(f.var)), label(QString::fromStdString(f.label)),
+          def(QString::fromStdString(f.def)), showIf(QString::fromStdString(f.showIf))
+    {
+        for (const std::string &o : f.options) options << QString::fromStdString(o);
+    }
+    const FieldIR *ir;
+    QString kind, var, label, def, showIf;
+    QStringList options;
+};
+
 // A `Page custom` from the script: one row per Field. Answers go to the session when the user presses Next.
 class ScriptPage : public QWizardPage {
 public:
     ScriptPage(SetupSession &s, const PageIR &page) : m_s(s), m_page(page)
     {
-        setTitle(s.text(page.title));
+        setTitle(s.text(QString::fromStdString(page.title)));
+        for (const FieldIR &f : m_page.fields) m_fields.emplace_back(f);
         auto *form = new QFormLayout(this);
         m_form = form;
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);   // macOS keeps fields at their hint width otherwise
-        for (const FieldIR &f : page.fields) {
+        for (const UiField &f : m_fields) {
             Row r;
             r.f = &f;
             if (f.kind == u"check") {
@@ -264,7 +278,7 @@ public:
         m_error->setWordWrap(true);
         m_error->setStyleSheet(QStringLiteral("color: %1").arg(ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()))));
         form->addRow(m_error);
-        if (s.activation().enabled() && QString::fromStdString(s.activation().page).compare(page.id, Qt::CaseInsensitive) == 0) {
+        if (s.activation().enabled() && QString::fromStdString(s.activation().page).compare(QString::fromStdString(page.id), Qt::CaseInsensitive) == 0) {
             // the license key is checked with the publisher's server when the user moves on
             m_activationStatus = mutedLabel();
             m_activationStatus->setObjectName(QStringLiteral("activation:status"));
@@ -300,12 +314,12 @@ public:
             else if (r.group) { for (auto *b : r.group->buttons()) if (b->isChecked()) raw = b->text(); }
             else if (!r.edited && r.f->def.contains(u'$')) raw = r.f->def;   // untouched default: the script's own text, expanded at install time
             else raw = r.edit->text().trimmed();
-            QString norm, why;
-            if (!validateField(*r.f, raw, &norm, &why)) {
-                m_error->setText(QStringLiteral("%1 %2").arg(m_s.text(r.f->label), why));
+            std::string norm, why;
+            if (!validateField(*r.f->ir, raw.toStdString(), &norm, &why)) {
+                m_error->setText(QStringLiteral("%1 %2").arg(m_s.text(r.f->label), QString::fromStdString(why)));
                 return false;
             }
-            answers.insert(r.f->var, norm);
+            answers.insert(r.f->var, QString::fromStdString(norm));
         }
         for (auto it = answers.cbegin(); it != answers.cend(); ++it) m_s.setAnswer(it.key(), it.value());
         QString why;
@@ -353,7 +367,7 @@ public:
 
 private:
     struct Row {
-        const FieldIR *f = nullptr;
+        const UiField *f = nullptr;
         QLineEdit *edit = nullptr;
         QCheckBox *check = nullptr;
         QComboBox *combo = nullptr;
@@ -373,13 +387,14 @@ private:
         for (const Row &r : m_rows)
             if (r.formRow >= 0) m_form->setRowVisible(r.formRow, applies(r));
     }
-    static QString validateDefault(const FieldIR &f)
+    static QString validateDefault(const UiField &f)
     {
-        QString n;
-        return validateField(f, f.def, &n, nullptr) ? n : QStringLiteral("0");
+        std::string n;
+        return validateField(*f.ir, f.ir->def, &n, nullptr) ? QString::fromStdString(n) : QStringLiteral("0");
     }
     SetupSession &m_s;
-    PageIR m_page;
+    const PageIR m_page;
+    std::vector<UiField> m_fields;   // built once, before the rows point into it
     QList<Row> m_rows;
     QFormLayout *m_form = nullptr;
     QLabel *m_error;
@@ -814,7 +829,7 @@ SetupWizard::~SetupWizard()
 void SetupWizard::buildPages(Mode mode)
 {
     QStringList order;
-    for (const PageIR &p : m_session.program().pages) order << p.type;
+    for (const PageIR &p : m_session.program().pages) order << QString::fromStdString(p.type);
     if (order.isEmpty()) order = mode == Install ? QStringList{"welcome", "directory", "components", "instfiles", "finish"} : QStringList{"welcome", "instfiles", "finish"};
     if (mode == Uninstall) order.removeAll("license"), order.removeAll("directory"), order.removeAll("components");
     // Modify: only the component choice (the folder, license and answers were settled when it was installed);
@@ -824,7 +839,7 @@ void SetupWizard::buildPages(Mode mode)
     if (!order.contains("instfiles")) order << "instfiles";
     if (!order.contains("finish")) order << "finish";
     QList<PageIR> customPages;
-    for (const PageIR &p : m_session.program().pages) if (p.type == u"custom") customPages << p;
+    for (const PageIR &p : m_session.program().pages) if (p.type == "custom") customPages << p;
     int nextCustom = 0;
     for (const QString &t : order) {
         if (t == u"custom") {

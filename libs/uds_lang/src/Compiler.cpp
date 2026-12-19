@@ -112,6 +112,31 @@ struct QtRequirement {
     }
 };
 
+struct QtField {
+    QString kind, var, label, def, pattern;
+    QStringList options;
+    bool required = false;
+    QString showIf;
+    FieldIR toStd() const
+    {
+        return {kind.toStdString(), var.toStdString(), label.toStdString(), def.toStdString(), pattern.toStdString(), QtRequirement::u8(options), required, showIf.toStdString()};
+    }
+};
+
+struct QtPage {
+    QString type;
+    QStringList args;
+    QString id, title;
+    QList<QtField> fields;
+    QString validate;
+    PageIR toStd() const
+    {
+        PageIR p{type.toStdString(), QtRequirement::u8(args), id.toStdString(), title.toStdString(), {}, validate.toStdString()};
+        for (const QtField &f : fields) p.fields.push_back(f.toStd());
+        return p;
+    }
+};
+
 struct QtActivation {
     QString url, page, keyVar;
     QStringList outVars;
@@ -172,7 +197,8 @@ private:
     struct Fixup { int instr; int arg; QString label; int line; int file; int col; };
     QList<Fixup> fixups;
     QSet<QString> sectionIds;
-    PageIR curPage;                // the `Page custom` being filled by Field lines
+    QtPage curPage;                // the `Page custom` being filled by Field lines
+    QList<QtPage> pages;           // prog.pages as the checks read them
     bool inCustomPage = false;
     bool pageSkipped = false;      // Page.<os> custom for another OS: fields are parsed and dropped
     QSet<QString> pageIds;
@@ -481,9 +507,9 @@ private:
         const QtActivation &a = activation;
         if (!a.enabled()) return;
         auto fail = [&](const QString &m) { diags << make(activationFile, activationLine, 1, Diagnostic::Severity::Error, m); };
-        for (const PageIR &p : prog.pages) {
+        for (const QtPage &p : pages) {
             if (p.type != u"custom" || p.id.compare(a.page, Qt::CaseInsensitive) != 0) continue;
-            for (const FieldIR &f : p.fields)
+            for (const QtField &f : p.fields)
                 if (f.var == a.keyVar) {
                     if (f.kind != u"text") fail(QStringLiteral("Activation /key %1 must be a text field").arg(a.keyVar));
                     else if (!f.showIf.isEmpty()) fail(QStringLiteral("Activation /key %1 cannot depend on /if").arg(a.keyVar));
@@ -703,7 +729,7 @@ private:
             if (!inCustomPage) { err(l, QStringLiteral("PageEnd without Page custom")); return; }
             if (!pageSkipped) {
                 if (curPage.fields.isEmpty()) err(l, QStringLiteral("Page custom '%1' has no Field").arg(curPage.id));
-                else prog.pages << curPage;
+                else addPage(curPage);
             }
             inCustomPage = false;
         } else if (lc == u"field") {
@@ -733,7 +759,7 @@ private:
                 if (t.size() == 4 && !checkString(l, t[3], t[3].text)) return;
                 inCustomPage = true;
                 pageSkipped = !suffixOs.isEmpty() && suffixOs != opts.target.os;
-                curPage = PageIR();
+                curPage = QtPage();
                 curPage.type = type;
                 curPage.id = t[2].text;
                 curPage.title = t.size() == 4 ? t[3].text : t[2].text;
@@ -746,12 +772,12 @@ private:
                 return;
             }
             if (!suffixOs.isEmpty() && suffixOs != opts.target.os) return;
-            PageIR p; p.type = type;
+            QtPage p; p.type = type;
             for (int i = 2; i < t.size(); ++i) {
                 if (!checkString(l, t[i], t[i].text)) return;
                 p.args << t[i].text;
             }
-            prog.pages << p;
+            addPage(p);
         } else if (OpTable::find(lc.toStdString()) || lc == u"goto" || lc == u"call" || lc == u"return" || lc == u"abort" || lc == u"quit" || lc == u"file") {
             err(l, t[0], QStringLiteral("command '%1' must be inside a Section or Function").arg(t[0].text));
         } else {
@@ -759,11 +785,17 @@ private:
         }
     }
 
+    void addPage(const QtPage &p)
+    {
+        pages << p;
+        prog.pages.push_back(p.toStd());
+    }
+
     // Field <kind> VAR "label" ["default"] [/required] [/pattern "re"] [/options "a|b|c"]
     void customField(const Line &l, const QList<Word> &t)
     {
         if (pageSkipped) return;
-        FieldIR f;
+        QtField f;
         QStringList pos;
         QList<Word> posTok;
         for (int i = 1; i < t.size(); ++i) {
@@ -774,7 +806,7 @@ private:
                     // shown only while a checkbox above it on this page is ticked
                     const Word &v = t[++i];
                     const QString ctl = v.text.toUpper();
-                    const auto it = std::find_if(curPage.fields.cbegin(), curPage.fields.cend(), [&](const FieldIR &o) { return o.var == ctl; });
+                    const auto it = std::find_if(curPage.fields.cbegin(), curPage.fields.cend(), [&](const QtField &o) { return o.var == ctl; });
                     if (it == curPage.fields.cend() || it->kind != u"check") { err(l, v, QStringLiteral("/if needs a check field earlier on this page, not '%1'").arg(v.text)); return; }
                     f.showIf = ctl;
                 }
@@ -801,7 +833,7 @@ private:
         if (!QStringList{"text", "check", "dir", "combo", "radio"}.contains(f.kind)) { err(l, posTok[0], QStringLiteral("unknown field kind '%1'").arg(pos[0])); return; }
         f.var = pos[1].toUpper();
         if (!prog.vars.contains(f.var)) { err(l, posTok[1], QStringLiteral("field variable '%1' must be declared with Var").arg(pos[1])); return; }
-        for (const FieldIR &o : curPage.fields)
+        for (const QtField &o : curPage.fields)
             if (o.var == f.var) { err(l, posTok[1], QStringLiteral("variable '%1' is bound by two fields of this page").arg(pos[1])); return; }
         f.label = pos[2];
         if (pos.size() == 4) f.def = pos[3];
