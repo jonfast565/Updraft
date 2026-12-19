@@ -1,200 +1,201 @@
 #include "updraft/uds/Registry.h"
 #include "Platform.h"
-#include "updraft/uds/FsUtil.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
 #include "updraft/core/QtJson.h"
-
-#include <QFileInfo>
-
-#include <QDir>
-#include <QFile>
-#include <QJsonDocument>
-#include <QSaveFile>
 
 namespace updraft::uds {
 
-QString makeRegKey(const QString &hiveIn, const QString &subkey)
+using base::Json;
+using base::Text;
+
+std::string Registry::fold(const std::string &s) { return Text::lowerUnicode(s); }
+
+std::string Registry::key(const std::string &hiveIn, const std::string &subkey)
 {
-    const QString hive = hiveIn.toUpper();
-    static const QStringList ok{"HKLM", "HKCU", "HKCR"};
-    if (!ok.contains(hive)) return {};
-    QString sub = subkey;
-    sub.replace(u'/', u'\\');
-    while (sub.startsWith(u'\\')) sub.remove(0, 1);
-    while (sub.endsWith(u'\\')) sub.chop(1);
-    if (sub.contains(u'\n') || sub.contains(u'\0') || sub.contains(u"\\\\")) return {};
-    return sub.isEmpty() ? hive : hive + u'\\' + sub;
+    const std::string hive = Text::lower(hiveIn);
+    if (hive != "hklm" && hive != "hkcu" && hive != "hkcr") return {};
+    std::string sub = Text::replaceAll(subkey, "/", "\\");
+    while (!sub.empty() && sub.front() == '\\') sub.erase(0, 1);
+    while (!sub.empty() && sub.back() == '\\') sub.pop_back();
+    if (sub.find('\n') != std::string::npos || sub.find('\0') != std::string::npos || sub.find("\\\\") != std::string::npos) return {};
+    std::string h;
+    for (const char c : hive) h += char(c - 'a' + 'A');
+    return sub.empty() ? h : h + '\\' + sub;
 }
 
-namespace {
-
-class FileRegistry : public RegistryStore {
-public:
-    explicit FileRegistry(QString root) : m_path(root + QStringLiteral("/registry.json")) { load(); }
-
-    bool get(const QString &key, const QString &name, RegValue *out) override
-    {
-        const auto k = m_tree.constFind(key.toLower());
-        if (k == m_tree.cend()) return false;
-        const auto v = k->constFind(name.toLower());
-        if (v == k->cend()) return false;
-        if (out) *out = *v;
-        return true;
-    }
-    bool set(const QString &key, const QString &name, const RegValue &v, QString *err) override
-    {
-        m_tree[key.toLower()][name.toLower()] = v;
-        return save(err);
-    }
-    bool removeValue(const QString &key, const QString &name, QString *err) override
-    {
-        const auto k = m_tree.find(key.toLower());
-        if (k != m_tree.end()) k->remove(name.toLower());
-        return save(err);
-    }
-    bool keyExists(const QString &key) override
-    {
-        const QString p = key.toLower();
-        for (auto it = m_tree.cbegin(); it != m_tree.cend(); ++it)
-            if (it.key() == p || it.key().startsWith(p + u'\\')) return true;
-        return false;
-    }
-    RegTree snapshot(const QString &key) override
-    {
-        RegTree out;
-        const QString p = key.toLower();
-        for (auto it = m_tree.cbegin(); it != m_tree.cend(); ++it)
-            if (it.key() == p || it.key().startsWith(p + u'\\')) out.insert(it.key(), it.value());
-        return out;
-    }
-    bool removeTree(const QString &key, QString *err) override
-    {
-        const QString p = key.toLower();
-        for (auto it = m_tree.begin(); it != m_tree.end();) {
-            if (it.key() == p || it.key().startsWith(p + u'\\')) it = m_tree.erase(it); else ++it;
-        }
-        return save(err);
-    }
-    bool restoreTree(const RegTree &tree, QString *err) override
-    {
-        for (auto it = tree.cbegin(); it != tree.cend(); ++it) m_tree[it.key()] = it.value();
-        return save(err);
-    }
-    bool removeKeyIfEmpty(const QString &key) override
-    {
-        const QString p = key.toLower();
-        for (auto it = m_tree.cbegin(); it != m_tree.cend(); ++it)
-            if (it.key().startsWith(p + u'\\') || (it.key() == p && !it->isEmpty())) return false;
-        m_tree.remove(p);
-        return save(nullptr);
-    }
-
-private:
-    void load()
-    {
-        QFile f(m_path);
-        if (!f.open(QIODevice::ReadOnly)) return;
-        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-        for (auto k = o.begin(); k != o.end(); ++k) {
-            const QJsonObject vals = k->toObject();
-            for (auto v = vals.begin(); v != vals.end(); ++v)
-                m_tree[k.key()][v.key()] = {v->toObject().value("t").toString(), v->toObject().value("v").toString()};
-            if (vals.isEmpty()) m_tree[k.key()];
-        }
-    }
-    bool save(QString *err)
-    {
-        QJsonObject o;
-        for (auto k = m_tree.cbegin(); k != m_tree.cend(); ++k) {
-            QJsonObject vals;
-            for (auto v = k->cbegin(); v != k->cend(); ++v) vals[v.key()] = QJsonObject{{"t", v->type}, {"v", v->data}};
-            o[k.key()] = vals;
-        }
-        QDir().mkpath(QFileInfo(m_path).absolutePath());
-        QSaveFile f(m_path);
-        if (!f.open(QIODevice::WriteOnly) ) { if (err) *err = f.errorString(); return false; }
-        f.write(QJsonDocument(o).toJson());
-        if (!f.commit()) { if (err) *err = f.errorString(); return false; }
-        return true;
-    }
-
-    QString m_path;
-    RegTree m_tree;
-};
-
-QJsonObject treeToJson(const RegTree &t)
+Json Registry::treeToJson(const RegTree &t)
 {
-    QJsonObject o;
-    for (auto k = t.cbegin(); k != t.cend(); ++k) {
-        QJsonObject vals;
-        for (auto v = k->cbegin(); v != k->cend(); ++v) vals[v.key()] = QJsonObject{{"t", v->type}, {"v", v->data}};
-        o[k.key()] = vals;
+    Json o = Json::Object{};
+    for (const auto &[k, vals] : t) {
+        Json v = Json::Object{};
+        for (const auto &[name, value] : vals) v.set(name, Json().set("t", value.type).set("v", value.data));
+        o.set(k, std::move(v));
     }
     return o;
 }
 
-RegTree treeFromJson(const QJsonObject &o)
+bool Registry::treeFromJson(const Json &j, RegTree *out)
 {
+    if (!j.isObject()) return false;
     RegTree t;
-    for (auto k = o.begin(); k != o.end(); ++k) {
-        t[k.key()];
-        const QJsonObject vals = k->toObject();
-        for (auto v = vals.begin(); v != vals.end(); ++v)
-            t[k.key()][v.key()] = {v->toObject().value("t").toString(), v->toObject().value("v").toString()};
+    for (const auto &[k, vals] : j.object()) {
+        if (!vals.isObject()) return false;
+        auto &key = t[k];
+        for (const auto &[name, v] : vals.object()) {
+            if (!v.isObject() || !v["t"].isString() || !v["v"].isString()) return false;
+            key[name] = {v["t"].asString(), v["v"].asString()};
+        }
     }
-    return t;
+    *out = std::move(t);
+    return true;
 }
+
+namespace {
+
+bool under(const std::string &k, const std::string &prefix) { return k == prefix || k.starts_with(prefix + '\\'); }
+
+// The sandbox registry: one JSON file, rewritten atomically on every change.
+class FileRegistry : public RegistryStore {
+public:
+    explicit FileRegistry(std::string root) : m_path(std::move(root) + "/registry.json") {}
+
+    bool load(std::string *err)
+    {
+        if (!base::Fs::existsAny(m_path)) return true;
+        std::string why;
+        const auto text = base::Fs::readFile(m_path, 64u << 20, &why);
+        const auto j = text ? Json::parse(*text, &why) : std::nullopt;
+        if (j && Registry::treeFromJson(*j, &m_tree)) return true;
+        if (err) *err = m_path + " is not a registry file (" + (why.empty() ? "unexpected shape" : why) + "); it is left as it is";
+        return false;
+    }
+
+    bool get(const std::string &key, const std::string &name, RegValue *out) override
+    {
+        const auto k = m_tree.find(Registry::fold(key));
+        if (k == m_tree.end()) return false;
+        const auto v = k->second.find(Registry::fold(name));
+        if (v == k->second.end()) return false;
+        if (out) *out = v->second;
+        return true;
+    }
+    bool set(const std::string &key, const std::string &name, const RegValue &v, std::string *err) override
+    {
+        m_tree[Registry::fold(key)][Registry::fold(name)] = v;
+        return save(err);
+    }
+    bool removeValue(const std::string &key, const std::string &name, std::string *err) override
+    {
+        if (const auto k = m_tree.find(Registry::fold(key)); k != m_tree.end()) k->second.erase(Registry::fold(name));
+        return save(err);
+    }
+    bool keyExists(const std::string &key) override
+    {
+        const std::string p = Registry::fold(key);
+        for (const auto &[k, vals] : m_tree)
+            if (under(k, p)) return true;
+        return false;
+    }
+    RegTree snapshot(const std::string &key) override
+    {
+        RegTree out;
+        const std::string p = Registry::fold(key);
+        for (const auto &[k, vals] : m_tree)
+            if (under(k, p)) out.emplace(k, vals);
+        return out;
+    }
+    bool removeTree(const std::string &key, std::string *err) override
+    {
+        const std::string p = Registry::fold(key);
+        std::erase_if(m_tree, [&p](const auto &entry) { return under(entry.first, p); });
+        return save(err);
+    }
+    bool restoreTree(const RegTree &tree, std::string *err) override
+    {
+        for (const auto &[k, vals] : tree) m_tree[k] = vals;
+        return save(err);
+    }
+    bool removeKeyIfEmpty(const std::string &key) override
+    {
+        const std::string p = Registry::fold(key);
+        for (const auto &[k, vals] : m_tree)
+            if (k.starts_with(p + '\\') || (k == p && !vals.empty())) return false;
+        m_tree.erase(p);
+        return save(nullptr);
+    }
+
+private:
+    bool save(std::string *err)
+    {
+        const std::size_t slash = m_path.rfind('/');
+        return base::Fs::makeDirs(m_path.substr(0, slash), err) && base::Fs::writeFileAtomic(m_path, Registry::treeToJson(m_tree).dump(4), err);
+    }
+
+    std::string m_path;
+    RegTree m_tree;
+};
 
 } // namespace
 
-#if !(defined(UPDRAFT_WINDOWS_SUPPORT) && defined(Q_OS_WIN))
-std::unique_ptr<RegistryStore> openNativeRegistry(QString *err)
+#if !(defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32))
+std::unique_ptr<RegistryStore> openNativeRegistry(std::string *err)
 {
-    if (err) *err = QStringLiteral("the Windows registry is not available on this platform");
+    if (err) *err = "the Windows registry is not available on this platform";
     return nullptr;
 }
 #else
-std::unique_ptr<RegistryStore> openNativeRegistry(QString *err);   // RegistryWin.cpp
+std::unique_ptr<RegistryStore> openNativeRegistry(std::string *err);   // RegistryWin.cpp
 #endif
 
-std::unique_ptr<RegistryStore> openRegistry(const QString &sysRoot, QString *err)
+std::unique_ptr<RegistryStore> Registry::open(const std::string &sysRoot, std::string *err)
 {
-    if (!sysRoot.isEmpty()) return std::make_unique<FileRegistry>(sysRoot);
-    return openNativeRegistry(err);
+    if (sysRoot.empty()) return openNativeRegistry(err);
+    auto r = std::make_unique<FileRegistry>(sysRoot);
+    if (!r->load(err)) return nullptr;
+    return r;
 }
 
-QJsonObject regValueUndo(const QString &root, const QString &key, const QString &name, const RegValue *old, bool keyExisted)
+Json Registry::valueUndo(const std::string &root, const std::string &key, const std::string &name, const RegValue *old, bool keyExisted)
 {
-    return {{"k", "reg_value"}, {"root", root}, {"key", key}, {"name", name}, {"had", old != nullptr},
-            {"type", old ? old->type : QString()}, {"data", old ? old->data : QString()}, {"keyExisted", keyExisted}};
+    return Json()
+        .set("k", "reg_value").set("root", root).set("key", key).set("name", name).set("had", old != nullptr)
+        .set("type", old ? old->type : std::string()).set("data", old ? old->data : std::string()).set("keyExisted", keyExisted);
 }
 
-QJsonObject regTreeUndo(const QString &root, const RegTree &tree) { return {{"k", "reg_tree"}, {"root", root}, {"tree", treeToJson(tree)}}; }
-
-static QString applyPlatformUndoQt(const QJsonObject &a, bool *handled);
-
-std::string applyPlatformUndo(const base::Json &action, bool *handled)
+Json Registry::treeUndo(const std::string &root, const RegTree &tree)
 {
-    return applyPlatformUndoQt(QtJson::toQt(action).toObject(), handled).toStdString();
+    return Json().set("k", "reg_tree").set("root", root).set("tree", treeToJson(tree));
 }
 
-QString applyPlatformUndoQt(const QJsonObject &a, bool *handled)
+std::string Registry::applyUndo(const Json &a)
+{
+    std::string err;
+    const auto reg = open(a["root"].asString(), &err);
+    if (!reg) return err;
+    if (a["k"].asString() == "reg_tree") {
+        RegTree tree;
+        if (!treeFromJson(a["tree"], &tree)) return "the undo record's registry tree is damaged";
+        return reg->restoreTree(tree, &err) ? std::string() : err;
+    }
+    const std::string &key = a["key"].asString(), &name = a["name"].asString();
+    if (a["had"].asBool())
+        return reg->set(key, name, {a["type"].asString(), a["data"].asString()}, &err) ? std::string() : err;
+    if (!reg->removeValue(key, name, &err)) return err;
+    if (!a["keyExisted"].asBool()) reg->removeKeyIfEmpty(key);
+    return {};
+}
+
+std::string applyPlatformUndo(const Json &action, bool *handled)
 {
     *handled = true;
-    const QString k = a.value(u"k").toString();
-    QString err;
-    if (k == u"reg_value" || k == u"reg_tree") {
-        const auto reg = openRegistry(a.value(u"root").toString(), &err);
-        if (!reg) return err;
-        if (k == u"reg_tree") return reg->restoreTree(treeFromJson(a.value(u"tree").toObject()), &err) ? QString() : err;
-        const QString key = a.value(u"key").toString(), name = a.value(u"name").toString();
-        if (a.value(u"had").toBool()) return reg->set(key, name, {a.value(u"type").toString(), a.value(u"data").toString()}, &err) ? QString() : err;
-        if (!reg->removeValue(key, name, &err)) return err;
-        if (!a.value(u"keyExisted").toBool()) reg->removeKeyIfEmpty(key);
-        return {};
-    }
-    if (k == u"service_remove") return applyServiceRemove(a);
-    if (k == u"os_cmd") return applyOsCommands(a);
-    if (k == u"ls_default") return launchservices::applyUndo(a);
+    const std::string &k = action["k"].asString();
+    if (k == "reg_value" || k == "reg_tree") return Registry::applyUndo(action);
+    const QJsonObject a = QtJson::toQt(action).toObject();
+    if (k == "service_remove") return applyServiceRemove(a).toStdString();
+    if (k == "os_cmd") return applyOsCommands(a).toStdString();
+    if (k == "ls_default") return launchservices::applyUndo(a).toStdString();
     *handled = false;
     return {};
 }

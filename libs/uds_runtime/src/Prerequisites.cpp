@@ -88,11 +88,10 @@ QString commandOutput(const Machine &m, const QString &cmd)
 
 QString registryValue(const Machine &m, const QString &key, const QString &name)
 {
-    QString err;
-    const auto reg = openRegistry(QtText::fromStd(m.env.sys.sysRoot), &err);
+    const auto reg = Registry::open(m.env.sys.sysRoot, nullptr);
     RegValue v;
-    if (!reg || !reg->get(key, name, &v)) return {};
-    return v.data;
+    if (!reg || !reg->get(key.toStdString(), name.toStdString(), &v)) return {};
+    return QString::fromStdString(v.data);
 }
 
 // Installed version of a runtime ("" = none). Known names have built-in detection; others use /detect.

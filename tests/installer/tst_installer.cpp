@@ -12,6 +12,18 @@
 
 using namespace updraft;
 using namespace updraft::uds;
+
+namespace {
+// The sandbox registry, opened the way the tests name it.
+std::unique_ptr<RegistryStore> openRegistry(const QString &root, QString *err)
+{
+    std::string why;
+    auto r = Registry::open(root.toStdString(), &why);
+    if (err) *err = QString::fromStdString(why);
+    return r;
+}
+QString data(const RegValue &v) { return QString::fromStdString(v.data); }
+} // namespace
 using updraft::test::readAll;
 using updraft::test::writeFile;
 
@@ -92,12 +104,12 @@ private slots:
         QVERIFY(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft", "DisplayName", &v));
         QCOMPARE(v.data, QStringLiteral("Updraft"));
         QVERIFY(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent", "ImagePath", &v));
-        QVERIFY2(v.data.contains("updraftd.exe --service --config"), qPrintable(v.data));
+        QVERIFY2(data(v).contains("updraftd.exe --service --config"), v.data.c_str());
         QVERIFY(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent", "Start", &v));
         QCOMPARE(v.data, QStringLiteral("2"));   // automatic
         QVERIFY(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &v));
         QCOMPARE(v.type, QStringLiteral("expand"));
-        QVERIFY2(v.data.contains("Updraft") && v.data.endsWith("bin"), qPrintable(v.data));
+        QVERIFY2(data(v).contains("Updraft") && data(v).endsWith("bin"), v.data.c_str());
         QVERIFY2(!reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Updraft", &v), "autostart is an opt-in component");
         QVERIFY(QFileInfo::exists(sb + "/sys/ProgramData/Updraft/agent.json") || QFileInfo::exists(sb + "/Updraft/data/Updraft/agent.json"));
 
@@ -108,7 +120,7 @@ private slots:
         const auto reg2 = openRegistry(sb + "/sys", &err2);
         QVERIFY(!reg2->keyExists("HKLM\\Software\\Updraft"));
         RegValue pathAfter;
-        QVERIFY2(!reg2->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &pathAfter) || !pathAfter.data.contains("Updraft"), "PATH entry must be removed on uninstall");
+        QVERIFY2(!reg2->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &pathAfter) || !data(pathAfter).contains("Updraft"), "PATH entry must be removed on uninstall");
         QVERIFY(!reg2->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent"));
         QVERIFY(!reg2->keyExists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft"));
         QVERIFY(!QFileInfo::exists(sb + "/Updraft/bin/updraft.exe"));

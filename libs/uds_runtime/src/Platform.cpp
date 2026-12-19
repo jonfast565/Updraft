@@ -48,9 +48,10 @@ QString applyServiceRemove(const QJsonObject &a)
         if (!kWindowsNative) return QStringLiteral("service removal needs native Windows support");
         return runServiceControl(QStringLiteral("sc.exe"), {QStringLiteral("delete"), name}, &err) ? QString() : err;
     }
-    const auto reg = openRegistry(root, &err);
-    if (!reg) return err;
-    return reg->removeTree(QStringLiteral("HKLM\\SYSTEM\\CurrentControlSet\\Services\\") + name, &err) ? QString() : err;
+    std::string why;
+    const auto reg = Registry::open(root.toStdString(), &why);
+    if (!reg) return QString::fromStdString(why);
+    return reg->removeTree("HKLM\\SYSTEM\\CurrentControlSet\\Services\\" + name.toStdString(), &why) ? QString() : QString::fromStdString(why);
 }
 
 // ---------- LaunchServices (macOS) ----------

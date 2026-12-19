@@ -38,8 +38,9 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(UpdraftSodium)
 include(UpdraftZstd)
 include(UpdraftPugixml)
+include(UpdraftUtf8proc)
 # Updraft:: aliases of third-party libraries: linked as they are, with no static twin of their own
-set(UPDRAFT_THIRD_PARTY_TARGETS sodium zstd pugixml)
+set(UPDRAFT_THIRD_PARTY_TARGETS sodium zstd pugixml utf8proc)
 include(UpdraftLibrary)
 include(UpdraftAppIcon)
 

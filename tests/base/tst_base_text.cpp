@@ -7,6 +7,24 @@ using updraft::base::Text;
 class TstBaseText : public QObject {
     Q_OBJECT
 private slots:
+    void lowerUnicodeMatchesQString()
+    {
+        // every code point Qt knows, then mixed strings with invalid UTF-8
+        int differ = 0;
+        for (char32_t c = 0; c <= 0x10FFFF; ++c) {
+            // utf8proc may know a newer Unicode than Qt's tables (Unicode 17 added cased letters): compare what both know
+            if ((c >= 0xD800 && c <= 0xDFFF) || QChar::unicodeVersion(c) == QChar::Unicode_Unassigned) continue;
+            const QString q = QString::fromUcs4(&c, 1);
+            const std::string mine = updraft::base::Text::lowerUnicode(q.toStdString());
+            if (QString::fromStdString(mine) != q.toLower()) {
+                if (++differ <= 20) qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), q.toLower().toUtf8().constData());
+            }
+        }
+        QCOMPARE(differ, 0);
+        for (const char *s : {"HKLM\\Software\\ÄÖÜ", "\xff\xfe" "AB", "İSTANBUL", "ΣΑΣ", "\xc0\x80" "Z", "Straße", "\U0001041C"})
+            QCOMPARE(QString::fromStdString(updraft::base::Text::lowerUnicode(s)), QString::fromUtf8(s).toLower());
+    }
+
     void utf16MatchesQString()
     {
         const std::string samples[] = {"", "abc", "Über café", "😀x😀", "\xEF\xBC\xA1", "\xC3", "a\xC3(b", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xC0\xAF", "\xE2\x82", "\xF0\x9F\x98"};

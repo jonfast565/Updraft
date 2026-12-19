@@ -104,16 +104,16 @@ public:
     }
 };
 
-struct Registry {
+struct KindTable {
     std::mutex lock;
     std::map<std::string, Undo::Handler> handlers = {
         {"remove_file", FileUndo::removeFile},   {"remove_dir", FileUndo::removeDir}, {"restore_file", FileUndo::restoreFile},
         {"restore_move", FileUndo::restoreMove}, {"chmod", FileUndo::chmod},          {"restore_symlink", FileUndo::restoreSymlink},
         {"make_dir", FileUndo::makeDir},
     };
-    static Registry &get()
+    static KindTable &get()
     {
-        static Registry r;
+        static KindTable r;
         return r;
     }
 };
@@ -122,7 +122,7 @@ struct Registry {
 
 void Undo::registerKind(const std::string &kind, Handler handler)
 {
-    Registry &r = Registry::get();
+    KindTable &r = KindTable::get();
     const std::lock_guard g(r.lock);
     r.handlers[kind] = std::move(handler);
 }
@@ -132,7 +132,7 @@ std::string Undo::apply(const Action &action)
     const std::string k = action["k"].asString();
     Handler h;
     {
-        Registry &r = Registry::get();
+        KindTable &r = KindTable::get();
         const std::lock_guard g(r.lock);
         if (const auto it = r.handlers.find(k); it != r.handlers.end()) h = it->second;
     }

@@ -15,8 +15,6 @@ inline constexpr bool kWindowsNative = true;
 inline constexpr bool kWindowsNative = false;
 #endif
 
-QJsonObject regValueUndo(const QString &root, const QString &key, const QString &name, const RegValue *old, bool keyExisted);
-QJsonObject regTreeUndo(const QString &root, const RegTree &tree);
 QString applyServiceRemove(const QJsonObject &action);
 // Undo action {k:"os_cmd", cmds:[[program,args...],...]}: runs each command; failures are reported but do not stop the rest.
 QString applyOsCommands(const QJsonObject &action);

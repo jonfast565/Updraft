@@ -41,19 +41,56 @@ QString needNativeOrSandbox(const OpEnv &env)
 
 // ---------- registry ----------
 
+// An open registry store, spoken to in the ops' Qt strings.
 struct RegCtx {
     std::unique_ptr<RegistryStore> store;
-    QString root;
+    std::string root;
+
+    bool get(const QString &key, const QString &name, RegValue *v) const { return store->get(key.toStdString(), name.toStdString(), v); }
+    bool keyExists(const QString &key) const { return store->keyExists(key.toStdString()); }
+    bool set(const QString &key, const QString &name, const RegValue &v, QString *err) const
+    {
+        return carry(err, [&](std::string *e) { return store->set(key.toStdString(), name.toStdString(), v, e); });
+    }
+    bool removeValue(const QString &key, const QString &name, QString *err) const
+    {
+        return carry(err, [&](std::string *e) { return store->removeValue(key.toStdString(), name.toStdString(), e); });
+    }
+    bool removeTree(const QString &key, QString *err) const
+    {
+        return carry(err, [&](std::string *e) { return store->removeTree(key.toStdString(), e); });
+    }
+    void removeKeyIfEmpty(const QString &key) const { store->removeKeyIfEmpty(key.toStdString()); }
+    Undo::List valueUndo(const QString &key, const QString &name, const RegValue *old, bool keyExisted) const
+    {
+        return {Registry::valueUndo(root, key.toStdString(), name.toStdString(), old, keyExisted)};
+    }
+    Undo::List treeUndo(const QString &key) const { return {Registry::treeUndo(root, store->snapshot(key.toStdString()))}; }
+
+    template <typename F>
+    static bool carry(QString *err, F &&f)
+    {
+        std::string e;
+        const bool ok = f(&e);
+        if (!ok && err) *err = QString::fromStdString(e);
+        return ok;
+    }
 };
 
 bool openReg(OpEnv &env, RegCtx *c, QString *err)
 {
     *err = needNativeOrSandbox(env);
     if (!err->isEmpty()) return false;
-    c->root = QtText::fromStd(env.sys.sysRoot);
-    c->store = openRegistry(c->root, err);
+    c->root = env.sys.sysRoot;
+    std::string why;
+    c->store = Registry::open(c->root, &why);
+    if (!c->store) *err = QString::fromStdString(why);
     return bool(c->store);
 }
+
+QString regKey(const QString &hive, const QString &sub) { return QString::fromStdString(Registry::key(hive.toStdString(), sub.toStdString())); }
+RegValue rv(const char *type, const QString &data) { return {type, data.toStdString()}; }
+QString text(const std::string &s) { return QString::fromStdString(s); }
 
 // Journaled single value write. Returns false with `out` set when the op must stop.
 // `owned`: uninstall removes the value only while it still holds what was written here (shared values such as an
@@ -64,19 +101,19 @@ bool regPut(OpEnv &env, const QString &op, const QString &key, const QString &na
     QString err;
     if (!openReg(env, &c, &err)) { *out = OpOutcome::fail(err); return false; }
     RegValue old;
-    const bool had = c.store->get(key, name, &old);
-    const bool keyExisted = c.store->keyExists(key);
-    if (!env.record(op, {key, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, name, had ? &old : nullptr, keyExisted))})) { *out = env.abortOutcome(); return false; }
-    if (!c.store->set(key, name, v, &err)) { *out = OpOutcome::fail(err); return false; }
+    const bool had = c.get(key, name, &old);
+    const bool keyExisted = c.keyExists(key);
+    if (!env.record(op, {key, name}, c.valueUndo(key, name, had ? &old : nullptr, keyExisted))) { *out = env.abortOutcome(); return false; }
+    if (!c.set(key, name, v, &err)) { *out = OpOutcome::fail(err); return false; }
     env.done();
-    if (owned) env.logInstall(QStringLiteral("reg_owned"), key, QString::fromUtf8(QJsonDocument(QJsonObject{{"name", name}, {"data", v.data}}).toJson(QJsonDocument::Compact)));
+    if (owned) env.logInstall(QStringLiteral("reg_owned"), key, QString::fromUtf8(QJsonDocument(QJsonObject{{"name", name}, {"data", text(v.data)}}).toJson(QJsonDocument::Compact)));
     else env.logInstall(QStringLiteral("reg"), key, name);
     return true;
 }
 
 OpOutcome writeReg(OpEnv &env, const OpArgs &a, const QString &type)
 {
-    const QString key = makeRegKey(a.a[0], a.a[1]);
+    const QString key = regKey(a.a[0], a.a[1]);
     if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key '%1\\%2' (hive must be HKLM, HKCU or HKCR)").arg(a.a[0], a.a[1]));
     if (type == u"dword" || type == u"qword") {
         bool ok = false;
@@ -84,7 +121,7 @@ OpOutcome writeReg(OpEnv &env, const OpArgs &a, const QString &type)
         if (!ok) return OpOutcome::fail(QStringLiteral("'%1' is not a valid %2 value").arg(a.a[3], type));
     }
     OpOutcome out;
-    return regPut(env, QStringLiteral("WriteReg"), key, a.a[2], {type, a.a[3]}, &out) ? OpOutcome{} : out;
+    return regPut(env, QStringLiteral("WriteReg"), key, a.a[2], {type.toStdString(), a.a[3].toStdString()}, &out) ? OpOutcome{} : out;
 }
 
 OpOutcome opReadRegStr(OpEnv &env, const OpArgs &a)
@@ -92,11 +129,11 @@ OpOutcome opReadRegStr(OpEnv &env, const OpArgs &a)
     RegCtx c;
     QString err;
     if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
-    const QString key = makeRegKey(a.a[1], a.a[2]);
+    const QString key = regKey(a.a[1], a.a[2]);
     if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key"));
     RegValue v;
-    const bool found = c.store->get(key, a.a[3], &v);
-    env.setVar(a.a[0], found ? v.data : QString());
+    const bool found = c.get(key, a.a[3], &v);
+    env.setVar(a.a[0], found ? text(v.data) : QString());
     env.setVar(QStringLiteral("LASTERROR"), found ? QStringLiteral("0") : QStringLiteral("1"));
     return {};
 }
@@ -106,12 +143,12 @@ OpOutcome opDeleteRegValue(OpEnv &env, const OpArgs &a)
     RegCtx c;
     QString err;
     if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
-    const QString key = makeRegKey(a.a[0], a.a[1]);
+    const QString key = regKey(a.a[0], a.a[1]);
     if (key.isEmpty()) return OpOutcome::fail(QStringLiteral("invalid registry key"));
     RegValue old;
-    if (!c.store->get(key, a.a[2], &old)) return {};   // nothing to delete
-    if (!env.record(QStringLiteral("DeleteRegValue"), {key, a.a[2]}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, a.a[2], &old, true))})) return env.abortOutcome();
-    if (!c.store->removeValue(key, a.a[2], &err)) return OpOutcome::fail(err);
+    if (!c.get(key, a.a[2], &old)) return {};   // nothing to delete
+    if (!env.record(QStringLiteral("DeleteRegValue"), {key, a.a[2]}, c.valueUndo(key, a.a[2], &old, true))) return env.abortOutcome();
+    if (!c.removeValue(key, a.a[2], &err)) return OpOutcome::fail(err);
     env.done();
     return {};
 }
@@ -121,11 +158,11 @@ OpOutcome opDeleteRegKey(OpEnv &env, const OpArgs &a)
     RegCtx c;
     QString err;
     if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
-    const QString key = makeRegKey(a.a[0], a.a[1]);
+    const QString key = regKey(a.a[0], a.a[1]);
     if (key.isEmpty() || !key.contains(u'\\')) return OpOutcome::fail(QStringLiteral("refusing to delete a registry hive root"));
-    if (!c.store->keyExists(key)) return {};
-    if (!env.record(QStringLiteral("DeleteRegKey"), {key}, Undo::List{QtJson::fromQt(regTreeUndo(c.root, c.store->snapshot(key)))})) return env.abortOutcome();
-    if (!c.store->removeTree(key, &err)) return OpOutcome::fail(err);
+    if (!c.keyExists(key)) return {};
+    if (!env.record(QStringLiteral("DeleteRegKey"), {key}, c.treeUndo(key))) return env.abortOutcome();
+    if (!c.removeTree(key, &err)) return OpOutcome::fail(err);
     env.done();
     return {};
 }
@@ -291,32 +328,32 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, cons
     if (SystemRules::hasControlChars(icon.toStdString())) return OpOutcome::fail(QStringLiteral("RegisterFileAssoc: a value contains a control character"));
 
     // the ProgId: what opening a file runs, its icon, its description
-    if (!regPut(env, op, classes + u'\\' + progId, {}, {"sz", desc}, &out)) return out;
-    if (!regPut(env, op, classes + u'\\' + progId + QStringLiteral("\\DefaultIcon"), {}, {"sz", icon}, &out)) return out;
-    if (!regPut(env, op, classes + u'\\' + progId + QStringLiteral("\\shell\\open\\command"), {}, {"sz", command}, &out)) return out;
+    if (!regPut(env, op, classes + u'\\' + progId, {}, rv("sz", desc), &out)) return out;
+    if (!regPut(env, op, classes + u'\\' + progId + QStringLiteral("\\DefaultIcon"), {}, rv("sz", icon), &out)) return out;
+    if (!regPut(env, op, classes + u'\\' + progId + QStringLiteral("\\shell\\open\\command"), {}, rv("sz", command), &out)) return out;
     // the extension's own default: only taken when no other program has it (a user's or another program's choice stays)
     {
         RegCtx c;
         QString err;
         if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
         RegValue cur;
-        const bool had = c.store->get(classes + u'\\' + ext, {}, &cur) && !cur.data.isEmpty();
-        if (!had || cur.data.compare(progId, Qt::CaseInsensitive) == 0) {
-            if (!regPut(env, op, classes + u'\\' + ext, {}, {"sz", progId}, &out, true)) return out;
+        const bool had = c.get(classes + u'\\' + ext, {}, &cur) && !cur.data.empty();
+        if (!had || text(cur.data).compare(progId, Qt::CaseInsensitive) == 0) {
+            if (!regPut(env, op, classes + u'\\' + ext, {}, rv("sz", progId), &out, true)) return out;
         } else {
-            env.note(QStringLiteral("%1 files already open with %2; %3 is offered under \"Open with\"").arg(ext, cur.data, registeredAppName(env)));
+            env.note(QStringLiteral("%1 files already open with %2; %3 is offered under \"Open with\"").arg(ext, text(cur.data), registeredAppName(env)));
         }
     }
     // listed under "Open with" (after the extension's own value: undo and uninstall run backwards, so the key that
     // value may have created is emptied last and removed with it)
-    if (!regPut(env, op, classes + u'\\' + ext + QStringLiteral("\\OpenWithProgids"), progId, {"sz", QString()}, &out)) return out;
+    if (!regPut(env, op, classes + u'\\' + ext + QStringLiteral("\\OpenWithProgids"), progId, rv("sz", QString()), &out)) return out;
     // Default Apps: Capabilities + RegisteredApplications
     const QString capsRel = QStringLiteral("Software\\%1\\Capabilities").arg(appBase(env));
     const QString caps = hive + u'\\' + capsRel;
-    if (!regPut(env, op, caps, QStringLiteral("ApplicationName"), {"sz", registeredAppName(env)}, &out)) return out;
-    if (!regPut(env, op, caps, QStringLiteral("ApplicationDescription"), {"sz", desc}, &out)) return out;
-    if (!regPut(env, op, caps + QStringLiteral("\\FileAssociations"), ext, {"sz", progId}, &out)) return out;
-    if (!regPut(env, op, hive + QStringLiteral("\\Software\\RegisteredApplications"), registeredAppName(env), {"sz", capsRel}, &out)) return out;
+    if (!regPut(env, op, caps, QStringLiteral("ApplicationName"), rv("sz", registeredAppName(env)), &out)) return out;
+    if (!regPut(env, op, caps, QStringLiteral("ApplicationDescription"), rv("sz", desc), &out)) return out;
+    if (!regPut(env, op, caps + QStringLiteral("\\FileAssociations"), ext, rv("sz", progId), &out)) return out;
+    if (!regPut(env, op, hive + QStringLiteral("\\Software\\RegisteredApplications"), registeredAppName(env), rv("sz", capsRel), &out)) return out;
 
     if (policy) {
         const QString file = QtText::fromStd(env.sys.programData) + QStringLiteral("/%1/DefaultAssociations.xml").arg(appBase(env));
@@ -326,13 +363,13 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const QString &ext, cons
         QString err;
         if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
         RegValue cur;
-        if (c.store->get(polKey, polName, &cur) && !cur.data.isEmpty() && cur.data.compare(winPath(file), Qt::CaseInsensitive) != 0)
-            return OpOutcome::fail(QStringLiteral("a default-associations policy is already configured (%1); it is not replaced").arg(cur.data));
+        if (c.get(polKey, polName, &cur) && !cur.data.empty() && text(cur.data).compare(winPath(file), Qt::CaseInsensitive) != 0)
+            return OpOutcome::fail(QStringLiteral("a default-associations policy is already configured (%1); it is not replaced").arg(text(cur.data)));
         const QByteArray merged = mergeDefaultAssociations(file, ext, progId, registeredAppName(env), &err);
         if (merged.isEmpty()) return OpOutcome::fail(err);
         OpOutcome w = writeJournaled(env, op, file, merged, 0644);
         if (!w.ok || w.crash) return w;
-        if (!regPut(env, op, polKey, polName, {"sz", winPath(file)}, &out)) return out;
+        if (!regPut(env, op, polKey, polName, rv("sz", winPath(file)), &out)) return out;
         env.note(QStringLiteral("%1 will open %2 files for every user from their next sign-in (Windows default-associations policy)").arg(registeredAppName(env), ext));
     } else if (a.flag("default")) {
         // Windows 10/11 only let the user choose the default app: hand them the Settings page for this program
@@ -493,15 +530,15 @@ OpOutcome opAddUninstallEntry(OpEnv &env, const OpArgs &a)
         const std::pair<const char *, QString> strs[] = {{"DisplayName", name}, {"DisplayVersion", version}, {"Publisher", publisher},
                                                           {"UninstallString", uninstall}, {"InstallLocation", env.outDir()}};
         for (const auto &[n, v] : strs)
-            if (!regPut(env, QStringLiteral("AddUninstallEntry"), key, QString::fromLatin1(n), {"sz", v}, &out)) return out;
-        if (!a.flagValue("icon").isEmpty() && !regPut(env, QStringLiteral("AddUninstallEntry"), key, QStringLiteral("DisplayIcon"), {"sz", env.path(a.flagValue("icon"))}, &out)) return out;
+            if (!regPut(env, QStringLiteral("AddUninstallEntry"), key, QString::fromLatin1(n), rv("sz", v), &out)) return out;
+        if (!a.flagValue("icon").isEmpty() && !regPut(env, QStringLiteral("AddUninstallEntry"), key, QStringLiteral("DisplayIcon"), rv("sz", env.path(a.flagValue("icon"))), &out)) return out;
         // /modify: Settings and Programs and Features show a Modify (Change) button that runs this command
         // (for example "<setup>" --modify "$INSTDIR"); Windows has no Repair button for programs that are not MSI.
         const QString modify = a.flagValue("modify");
-        if (!modify.isEmpty() && !regPut(env, QStringLiteral("AddUninstallEntry"), key, QStringLiteral("ModifyPath"), {"sz", modify}, &out)) return out;
+        if (!modify.isEmpty() && !regPut(env, QStringLiteral("AddUninstallEntry"), key, QStringLiteral("ModifyPath"), rv("sz", modify), &out)) return out;
         for (const char *n : {"NoModify", "NoRepair"}) {
             if (!modify.isEmpty() && qstrcmp(n, "NoModify") == 0) continue;
-            if (!regPut(env, QStringLiteral("AddUninstallEntry"), key, QString::fromLatin1(n), {"dword", QStringLiteral("1")}, &out)) return out;
+            if (!regPut(env, QStringLiteral("AddUninstallEntry"), key, QString::fromLatin1(n), rv("dword", QStringLiteral("1")), &out)) return out;
         }
         return {};
     }
@@ -570,9 +607,9 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
         }
         const QString key = QStringLiteral("HKLM\\SYSTEM\\CurrentControlSet\\Services\\") + name;
         OpOutcome out;
-        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("ImagePath"), {"expand", exe}, &out)) return out;
-        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("Start"), {"dword", start == u"auto" ? QStringLiteral("2") : QStringLiteral("3")}, &out)) return out;
-        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("DisplayName"), {"sz", desc}, &out)) return out;
+        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("ImagePath"), rv("expand", exe), &out)) return out;
+        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("Start"), rv("dword", start == u"auto" ? QStringLiteral("2") : QStringLiteral("3")), &out)) return out;
+        if (!regPut(env, QStringLiteral("ServiceInstall"), key, QStringLiteral("DisplayName"), rv("sz", desc), &out)) return out;
         env.logInstall(QStringLiteral("service"), name, QStringLiteral("system"));
         return {};
     }
@@ -606,9 +643,9 @@ OpOutcome opServiceRemove(OpEnv &env, const OpArgs &a)
             RegCtx c;
             QString err;
             if (!openReg(env, &c, &err)) return OpOutcome::fail(err);
-            if (!c.store->keyExists(key)) return {};
-            if (!env.record(QStringLiteral("ServiceRemove"), {name}, Undo::List{QtJson::fromQt(regTreeUndo(c.root, c.store->snapshot(key)))})) return env.abortOutcome();
-            if (!c.store->removeTree(key, &err)) return OpOutcome::fail(err);
+            if (!c.keyExists(key)) return {};
+            if (!env.record(QStringLiteral("ServiceRemove"), {name}, c.treeUndo(key))) return env.abortOutcome();
+            if (!c.removeTree(key, &err)) return OpOutcome::fail(err);
             env.done();
             return {};
         }
@@ -706,8 +743,8 @@ public:
         RegCtx c;
         if (!openReg(env, &c, err)) return false;
         RegValue cur;
-        const bool had = c.store->get(key, QStringLiteral("Path"), &cur);
-        QStringList parts = had ? cur.data.split(u';', Qt::SkipEmptyParts) : QStringList();
+        const bool had = c.get(key, QStringLiteral("Path"), &cur);
+        QStringList parts = had ? text(cur.data).split(u';', Qt::SkipEmptyParts) : QStringList();
         auto same = [&](const QString &p) { return QString::compare(winPath(p), dir, Qt::CaseInsensitive) == 0; };
         const bool present = std::any_of(parts.cbegin(), parts.cend(), same);
         if (how == u"remove") {
@@ -717,7 +754,7 @@ public:
             if (present) return true;
             if (how == u"prepend") parts.prepend(dir); else parts.append(dir);
         }
-        if (!write(env, c, key, QStringLiteral("Path"), had ? &cur : nullptr, {had ? cur.type : QStringLiteral("expand"), parts.join(u';')}, QStringLiteral("EnvPath") + how, err)) return false;
+        if (!write(env, c, key, QStringLiteral("Path"), had ? &cur : nullptr, {had ? cur.type : std::string("expand"), parts.join(u';').toStdString()}, QStringLiteral("EnvPath") + how, err)) return false;
         if (how != u"remove") env.logInstall(QStringLiteral("envpath"), dir, scope);
         return true;
     }
@@ -734,16 +771,16 @@ public:
         RegCtx c;
         if (!openReg(env, &c, err)) return false;
         RegValue cur;
-        const bool had = c.store->get(key, name, &cur);
+        const bool had = c.get(key, name, &cur);
         if (!set) {
             if (!had) return true;
-            if (!env.record(QStringLiteral("EnvDelete"), {scope, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, name, &cur, true))})) { *err = env.abortOutcome().error; return false; }
-            if (!c.store->removeValue(key, name, err)) return false;
+            if (!env.record(QStringLiteral("EnvDelete"), {scope, name}, c.valueUndo(key, name, &cur, true))) { *err = env.abortOutcome().error; return false; }
+            if (!c.removeValue(key, name, err)) return false;
             env.done();
             changed(env);
             return true;
         }
-        if (!write(env, c, key, name, had ? &cur : nullptr, {QStringLiteral("sz"), value}, QStringLiteral("EnvSet"), err)) return false;
+        if (!write(env, c, key, name, had ? &cur : nullptr, rv("sz", value), QStringLiteral("EnvSet"), err)) return false;
         env.logInstall(QStringLiteral("envvar"), name, scope);
         return true;
     }
@@ -761,9 +798,9 @@ private:
     static void changed(OpEnv &env) { if (kWindowsNative && !sandboxed(env)) broadcastEnvironmentChange(); }
     static bool write(OpEnv &env, RegCtx &c, const QString &key, const QString &name, const RegValue *old, const RegValue &v, const QString &op, QString *err)
     {
-        const bool keyExisted = c.store->keyExists(key);
-        if (!env.record(op, {key, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, key, name, old, keyExisted))})) { *err = env.abortOutcome().error; return false; }
-        if (!c.store->set(key, name, v, err)) return false;
+        const bool keyExisted = c.keyExists(key);
+        if (!env.record(op, {key, name}, c.valueUndo(key, name, old, keyExisted))) { *err = env.abortOutcome().error; return false; }
+        if (!c.set(key, name, v, err)) return false;
         env.done();
         changed(env);
         return true;
@@ -981,11 +1018,11 @@ void replayReg(OpEnv &env, const InstallLogEntry &e, QStringList &warnings, bool
     QString err;
     if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
     RegValue old;
-    if (!c.store->get(e.target, e.meta, &old)) return;
-    if (!env.record(QStringLiteral("Uninstall"), {e.target, e.meta}, Undo::List{QtJson::fromQt(regValueUndo(c.root, e.target, e.meta, &old, true))})) { crash = env.crashed; return; }
-    if (!c.store->removeValue(e.target, e.meta, &err)) { warnings << err; return; }
+    if (!c.get(e.target, e.meta, &old)) return;
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, e.meta}, c.valueUndo(e.target, e.meta, &old, true))) { crash = env.crashed; return; }
+    if (!c.removeValue(e.target, e.meta, &err)) { warnings << err; return; }
     env.done();
-    c.store->removeKeyIfEmpty(e.target);
+    c.removeKeyIfEmpty(e.target);
 }
 
 // A shared value (an extension's default ProgId): removed only while it still holds what this product wrote.
@@ -997,11 +1034,11 @@ void replayRegOwned(OpEnv &env, const InstallLogEntry &e, QStringList &warnings,
     QString err;
     if (!openReg(env, &c, &err)) { warnings << QStringLiteral("could not open registry for %1: %2").arg(e.target, err); return; }
     RegValue cur;
-    if (!c.store->get(e.target, name, &cur) || cur.data.compare(m.value(u"data").toString(), Qt::CaseInsensitive) != 0) return;   // taken over since
-    if (!env.record(QStringLiteral("Uninstall"), {e.target, name}, Undo::List{QtJson::fromQt(regValueUndo(c.root, e.target, name, &cur, true))})) { crash = env.crashed; return; }
-    if (!c.store->removeValue(e.target, name, &err)) { warnings << err; return; }
+    if (!c.get(e.target, name, &cur) || text(cur.data).compare(m.value(u"data").toString(), Qt::CaseInsensitive) != 0) return;   // taken over since
+    if (!env.record(QStringLiteral("Uninstall"), {e.target, name}, c.valueUndo(e.target, name, &cur, true))) { crash = env.crashed; return; }
+    if (!c.removeValue(e.target, name, &err)) { warnings << err; return; }
     env.done();
-    c.store->removeKeyIfEmpty(e.target);
+    c.removeKeyIfEmpty(e.target);
     if (!sandboxed(env)) notifyAssociationsChanged();
 }
 

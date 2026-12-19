@@ -14,6 +14,16 @@ using namespace updraft::uds;
 
 namespace {
 
+// The sandbox registry, opened the way the tests name it.
+std::unique_ptr<RegistryStore> openRegistry(const QString &root, QString *err)
+{
+    std::string why;
+    auto r = Registry::open(root.toStdString(), &why);
+    if (err) *err = QString::fromStdString(why);
+    return r;
+}
+QString data(const RegValue &v) { return QString::fromStdString(v.data); }
+
 const char *kWindows = R"(
 Product "acme"
 Name "Acme"
@@ -184,7 +194,7 @@ private slots:
         QVERIFY(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "DisplayName", &v));
         // /modify: a Modify button runs the command (expanded); Repair stays off (no Repair for non-MSI programs)
         QVERIFY(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "ModifyPath", &v));
-        QVERIFY2(v.data.contains("/setup.exe --modify /") && !v.data.contains('$'), qPrintable(v.data));
+        QVERIFY2(data(v).contains("/setup.exe --modify /") && !data(v).contains('$'), v.data.c_str());
         QVERIFY(!reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoModify", &v));
         QVERIFY(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoRepair", &v));
         // file association: "<product>.<ext>" ProgId, Open with, Default Apps registration
@@ -195,7 +205,7 @@ private slots:
         QCOMPARE(v.data, QStringLiteral("Acme document"));
         QVERIFY(reg->get("HKCU\\Software\\Classes\\acme.acme\\shell\\open\\command", "", &v));
         QVERIFY(reg->get("HKCU\\Software\\Classes\\acme.acme\\DefaultIcon", "", &v));
-        QVERIFY2(v.data.endsWith("acme.exe,0"), qPrintable(v.data));
+        QVERIFY2(data(v).endsWith("acme.exe,0"), v.data.c_str());
         QVERIFY(reg->get("HKCU\\Software\\acme\\Capabilities\\FileAssociations", ".acme", &v));
         QCOMPARE(v.data, QStringLiteral("acme.acme"));
         QVERIFY(reg->get("HKCU\\Software\\RegisteredApplications", "Acme", &v));
@@ -234,7 +244,7 @@ private slots:
         QVERIFY2(un.ok, qPrintable(un.error));
         const auto reg2 = openRegistry(sb + "/sys", &err);
         QVERIFY(!reg2->get("HKCU\\Environment", "EXAMPLE_HOME", &v));
-        QVERIFY(!reg2->get("HKCU\\Environment", "Path", &v) || v.data.isEmpty());
+        QVERIFY(!reg2->get("HKCU\\Environment", "Path", &v) || data(v).isEmpty());
 
         // a failure at any op restores the environment keys
         for (int fail = 0; fail < 8; ++fail) {
@@ -418,7 +428,7 @@ private slots:
         QString err;
         {
             const auto reg = openRegistry(sb + "/sys", &err);
-            QVERIFY(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Other.Editor"}, &err));
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Other.Editor"}, nullptr));
         }
         const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\"\nSectionEnd\n", "windows-x64");
         const RunResult r = Interpreter::run(p, options(sb));
@@ -437,7 +447,7 @@ private slots:
         const QString sb2 = root + "/taken-over";
         const RunResult r2 = Interpreter::run(p, options(sb2));
         QVERIFY(r2.ok);
-        QVERIFY(openRegistry(sb2 + "/sys", &err)->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Later.App"}, &err));
+        QVERIFY(openRegistry(sb2 + "/sys", &err)->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Later.App"}, nullptr));
         QVERIFY(Interpreter::uninstall(p, r2.installLog, options(sb2)).ok);
         QVERIFY(openRegistry(sb2 + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme", "", &v));
         QCOMPARE(v.data, QStringLiteral("Later.App"));
@@ -487,7 +497,7 @@ private slots:
 
         // an IT department's own policy is never replaced
         const QString sb3 = root + "/pol-foreign";
-        QVERIFY(openRegistry(sb3 + "/sys", &err)->set("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", {"sz", "\\\\corp\\gpo\\assoc.xml"}, &err));
+        QVERIFY(openRegistry(sb3 + "/sys", &err)->set("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", {"sz", "\\\\corp\\gpo\\assoc.xml"}, nullptr));
         const RunResult foreign = Interpreter::run(p, options(sb3));
         QVERIFY(!foreign.ok);
         QVERIFY2(foreign.error.contains("already configured"), qPrintable(foreign.error));
@@ -502,9 +512,9 @@ private slots:
         QString err;
         {
             const auto reg = openRegistry(sb + "/sys", &err);
-            QVERIFY(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "UpdraftACMEFile"}, &err));
-            QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile", "", {"sz", "Acme document"}, &err));
-            QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", "", {"sz", "acme.exe"}, &err));
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "UpdraftACMEFile"}, nullptr));
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile", "", {"sz", "Acme document"}, nullptr));
+            QVERIFY(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", "", {"sz", "acme.exe"}, nullptr));
         }
         const QList<InstallLogEntry> oldLog{{"reg", "HKCU\\Software\\Classes\\.acme", ""},
                                             {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile", ""},
@@ -759,7 +769,7 @@ private slots:
 
     void windowsOpsNeedNativeSupportOutsideSandbox()
     {
-        if (updraft::uds::openRegistry(QString(), nullptr)) QSKIP("native Windows support is compiled in");
+        if (updraft::uds::Registry::open({}, nullptr)) QSKIP("native Windows support is compiled in");
         RunOptions o = options(root + "/w-real");
         o.system.sysRoot.clear();   // pretend to be the real system
         const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), o);

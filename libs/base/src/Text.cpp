@@ -1,5 +1,7 @@
 #include "updraft/base/Text.h"
 
+#include <utf8proc.h>
+
 #include <cstdio>
 
 namespace updraft::base {
@@ -47,6 +49,26 @@ std::size_t Text::utf16Length(std::string_view utf8)
         n += c >= 0xF0 ? 2 : 1;             // 4-byte sequences are surrogate pairs
     }
     return n;
+}
+
+std::string Text::lowerUnicode(std::string_view utf8)
+{
+    std::u16string out;
+    const std::u16string in = toUtf16(utf8);
+    out.reserve(in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        char32_t c = in[i];
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < in.size() && in[i + 1] >= 0xDC00 && in[i + 1] <= 0xDFFF)
+            c = 0x10000 + ((c - 0xD800) << 10) + (in[++i] - 0xDC00);
+        if (c == 0x130) {   // the one unconditional multi-character lower case (SpecialCasing.txt): i + combining dot
+            out += u"i\u0307";
+            continue;
+        }
+        const auto l = static_cast<char32_t>(utf8proc_tolower(static_cast<utf8proc_int32_t>(c)));
+        if (l < 0x10000) out += static_cast<char16_t>(l);
+        else out += {static_cast<char16_t>(0xD800 + ((l - 0x10000) >> 10)), static_cast<char16_t>(0xDC00 + ((l - 0x10000) & 0x3FF))};
+    }
+    return fromUtf16(out);
 }
 
 std::string Text::lower(std::string_view ascii)
