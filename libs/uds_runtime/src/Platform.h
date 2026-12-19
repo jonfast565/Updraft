@@ -49,6 +49,9 @@ private:
     std::string m_root;
 };
 
+// The Windows registry strategy for EnvPath* / EnvSet / EnvDelete (EnvWindows.cpp).
+std::unique_ptr<EnvBackend> makeWindowsEnvBackend();
+
 // Command lines run on the system (sc.exe, systemctl, launchctl, lsregister, update-mime-database ...).
 class SystemCommand {
 public:

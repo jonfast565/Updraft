@@ -1,4 +1,5 @@
 #include "BuiltinOps.h"
+#include "Platform.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -90,13 +91,6 @@ public:
         env.done();
         return true;
     }
-
-    // [A-Za-z_][A-Za-z0-9_]*
-    static bool validName(const std::string &n)
-    {
-        if (n.empty() || !(asciiAlpha(n[0]) || n[0] == '_')) return false;
-        return std::all_of(n.begin(), n.end(), [](char c) { return asciiAlnum(c) || c == '_'; });
-    }
 };
 
 // Strategy implementation for macOS and Linux (managed snippet files, see the file comment).
@@ -122,7 +116,7 @@ public:
 
     bool changeVar(OpEnv &env, bool set, const std::string &scope, const std::string &name, const std::string &value, std::string *err) override
     {
-        if (!Snippets::validName(name) || name == "PATH") {
+        if (!validVarName(name) || name == "PATH") {
             *err = "invalid variable name '" + name + "' (use EnvPath* for PATH)";
             return false;
         }
@@ -141,6 +135,7 @@ std::map<std::string, EnvBackendFactory> &factories()
     static std::map<std::string, EnvBackendFactory> f = {
         {"macos", [] { return std::make_unique<PosixSnippetBackend>(); }},
         {"linux", [] { return std::make_unique<PosixSnippetBackend>(); }},
+        {"windows", makeWindowsEnvBackend},
     };
     return f;
 }
@@ -167,6 +162,12 @@ OpOutcome varOp(OpEnv &env, const OpArgs &a, bool set)
 }
 
 } // namespace
+
+bool EnvBackend::validVarName(const std::string &n)
+{
+    if (n.empty() || !(asciiAlpha(n[0]) || n[0] == '_')) return false;
+    return std::all_of(n.begin(), n.end(), [](char c) { return asciiAlnum(c) || c == '_'; });
+}
 
 void registerEnvBackend(const std::string &os, EnvBackendFactory factory) { factories()[os] = std::move(factory); }
 

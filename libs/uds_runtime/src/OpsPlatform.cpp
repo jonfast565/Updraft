@@ -115,7 +115,6 @@ Undo::List lsUndo(const QString &root, const QString &ext, const QString &previo
     return {LaunchServices::undoDefault(root.toStdString(), ext.toStdString(), previous.toStdString())};
 }
 
-QString regKey(const QString &hive, const QString &sub) { return QString::fromStdString(Registry::key(hive.toStdString(), sub.toStdString())); }
 RegValue rv(const char *type, const QString &data) { return {type, data.toStdString()}; }
 QString text(const std::string &s) { return QString::fromStdString(s); }
 
@@ -654,139 +653,6 @@ OpOutcome serviceControl(QtEnv &env, const QtArgs &a, bool start)
     return {};
 }
 
-// ---------- system queries ----------
-
-OpOutcome opRebootRequired(QtEnv &env, const QtArgs &)
-{
-    env.setVar(QStringLiteral("REBOOT_REQUIRED"), QStringLiteral("1"));
-    env.note(QStringLiteral("A restart is required to finish this installation"));
-    return {};
-}
-
-OpOutcome opCheckDiskSpace(QtEnv &env, const QtArgs &a)
-{
-    QString p = env.path(a.a[1]);
-    while (!QFileInfo::exists(p) && p.contains(u'/')) p = p.left(p.lastIndexOf(u'/'));   // nearest existing ancestor
-    const QStorageInfo si(p.isEmpty() ? QStringLiteral("/") : p);
-    if (!si.isValid()) return OpOutcome::fail(QStringLiteral("cannot determine free space for %1").arg(a.a[1]));
-    env.setVar(a.a[0], QString::number(si.bytesAvailable() / (1024 * 1024)));   // MiB
-    return {};
-}
-
-OpOutcome opOSVersion(QtEnv &env, const QtArgs &a)
-{
-    env.setVar(a.a[0], QSysInfo::productVersion());
-    return {};
-}
-
-OpOutcome opIsUserAdmin(QtEnv &env, const QtArgs &a)
-{
-    bool admin = false;
-#ifdef Q_OS_UNIX
-    admin = geteuid() == 0;
-#elif defined(Q_OS_WIN)
-    admin = false;   // elevation is checked by the setup front-end (M3 wizard) on Windows
-#endif
-    env.setVar(a.a[0], admin ? QStringLiteral("1") : QStringLiteral("0"));
-    return {};
-}
-
-// ---------- environment (Windows): the Environment registry keys ----------
-
-// PATH entries / variables live in HKCU\Environment (user) or the Session Manager\Environment key (system), as the
-// shell expects. Every write is journaled like any other registry change, so rollback and uninstall are exact.
-class WindowsRegistryEnvBackend : public EnvBackend {
-public:
-    bool changePath(OpEnv &raw, const std::string &how, const std::string &scope, const std::string &dir, std::string *err) override
-    {
-        QString e;
-        const bool ok = changePathQt(raw, QString::fromStdString(how), QString::fromStdString(scope), QString::fromStdString(dir), &e);
-        if (!ok) *err = e.toStdString();
-        return ok;
-    }
-    bool changeVar(OpEnv &raw, bool set, const std::string &scope, const std::string &name, const std::string &value, std::string *err) override
-    {
-        QString e;
-        const bool ok = changeVarQt(raw, set, QString::fromStdString(scope), QString::fromStdString(name), QString::fromStdString(value), &e);
-        if (!ok) *err = e.toStdString();
-        return ok;
-    }
-
-private:
-    bool changePathQt(OpEnv &raw, const QString &how, const QString &scope, const QString &dirIn, QString *err)
-    {
-        QtEnv env(raw);
-        QString key;
-        if (!keyFor(scope, &key, err)) return false;
-        const QString dir = winPath(dirIn);
-        if (dir.isEmpty() || dir.contains(u';') || dir.contains(u'\n')) { *err = QStringLiteral("invalid PATH entry '%1'").arg(dirIn); return false; }
-        RegCtx c;
-        if (!openReg(env, &c, err)) return false;
-        RegValue cur;
-        const bool had = c.get(key, QStringLiteral("Path"), &cur);
-        QStringList parts = had ? text(cur.data).split(u';', Qt::SkipEmptyParts) : QStringList();
-        auto same = [&](const QString &p) { return QString::compare(winPath(p), dir, Qt::CaseInsensitive) == 0; };
-        const bool present = std::any_of(parts.cbegin(), parts.cend(), same);
-        if (how == u"remove") {
-            if (!present) return true;
-            parts.erase(std::remove_if(parts.begin(), parts.end(), same), parts.end());
-        } else {
-            if (present) return true;
-            if (how == u"prepend") parts.prepend(dir); else parts.append(dir);
-        }
-        if (!write(env, c, key, QStringLiteral("Path"), had ? &cur : nullptr, {had ? cur.type : std::string("expand"), parts.join(u';').toStdString()}, QStringLiteral("EnvPath") + how, err)) return false;
-        if (how != u"remove") env.logInstall(QStringLiteral("envpath"), dir, scope);
-        return true;
-    }
-
-    bool changeVarQt(OpEnv &raw, bool set, const QString &scope, const QString &name, const QString &value, QString *err)
-    {
-        QtEnv env(raw);
-        static const QRegularExpression valid(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z_][A-Za-z0-9_]*")));
-        if (!valid.match(name).hasMatch() || name.compare(QStringLiteral("PATH"), Qt::CaseInsensitive) == 0) {
-            *err = QStringLiteral("invalid variable name '%1' (use EnvPath* for PATH)").arg(name);
-            return false;
-        }
-        QString key;
-        if (!keyFor(scope, &key, err)) return false;
-        RegCtx c;
-        if (!openReg(env, &c, err)) return false;
-        RegValue cur;
-        const bool had = c.get(key, name, &cur);
-        if (!set) {
-            if (!had) return true;
-            if (!env.record(QStringLiteral("EnvDelete"), {scope, name}, c.valueUndo(key, name, &cur, true))) { *err = QString::fromStdString(env.abortOutcome().error); return false; }
-            if (!c.removeValue(key, name, err)) return false;
-            env.done();
-            changed(env);
-            return true;
-        }
-        if (!write(env, c, key, name, had ? &cur : nullptr, rv("sz", value), QStringLiteral("EnvSet"), err)) return false;
-        env.logInstall(QStringLiteral("envvar"), name, scope);
-        return true;
-    }
-
-    // Windows spelling regardless of the host running the (sandboxed) script: backslashes, no trailing separator.
-    static QString winPath(const QString &p) { QString s = QDir::cleanPath(normalizePath(p)); s.replace(u'/', u'\\'); return s; }
-    static bool keyFor(const QString &scope, QString *key, QString *err)
-    {
-        if (scope == u"user") *key = QStringLiteral("HKCU\\Environment");
-        else if (scope == u"system") *key = QStringLiteral("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment");
-        else { *err = QStringLiteral("scope must be 'user' or 'system', not '%1'").arg(scope); return false; }
-        return true;
-    }
-    static void changed(QtEnv &env) { if (kWindowsNative && !sandboxed(env)) WindowsShell::broadcastEnvironmentChange(); }
-    static bool write(QtEnv &env, RegCtx &c, const QString &key, const QString &name, const RegValue *old, const RegValue &v, const QString &op, QString *err)
-    {
-        const bool keyExisted = c.keyExists(key);
-        if (!env.record(op, {key, name}, c.valueUndo(key, name, old, keyExisted))) { *err = QString::fromStdString(env.abortOutcome().error); return false; }
-        if (!c.set(key, name, v, err)) return false;
-        env.done();
-        changed(env);
-        return true;
-    }
-};
-
 // ---------- firewall rules and scheduled tasks ----------
 // Every rule/task leaves a small JSON record under <data>/Updraft/rules (journaled like any file, so rollback and
 // uninstall are exact); on a real system the OS is configured as well, with a journaled undo command.
@@ -1054,12 +920,7 @@ void registerPlatformOps(OpRegistry &m)
     m.add("firewallremove", qtOp(opFirewallRemove));
     m.add("scheduledtask", qtOp(opScheduledTask));
     m.add("scheduledtaskremove", qtOp(opScheduledTaskRemove));
-    m.add("rebootrequired", qtOp(opRebootRequired));
-    m.add("checkdiskspace", qtOp(opCheckDiskSpace));
-    m.add("osversion", qtOp(opOSVersion));
-    m.add("isuseradmin", qtOp(opIsUserAdmin));
 
-    registerEnvBackend("windows", [] { return std::make_unique<WindowsRegistryEnvBackend>(); });
     registerLogReplayer("mime_default", qtReplayer(replayMimeDefault));
     registerLogReplayer("ls_default", qtReplayer(replayLsDefault));
     registerLogReplayer("service", qtReplayer(replayService));

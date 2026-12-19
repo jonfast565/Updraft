@@ -26,6 +26,9 @@ public:
 
     // The running OS: macOS and Windows major.minor.patch/build, Linux the kernel release.
     static std::string osVersion();
+    // The OS product version as QSysInfo::productVersion gave it to scripts (OSVersion): macOS "major.minor.patch",
+    // Linux the os-release VERSION_ID, Windows "10" / "11" for desktop releases (unverified); "unknown" when unreadable.
+    static std::string productVersion();
     // Free space for a non-root user where `dir` is, or its nearest existing parent; -1 if unknown.
     static std::int64_t freeBytes(const std::string &dir);
     // What a detection command prints (stdout and stderr, at most 64 KiB), "" if it cannot run or takes over 15 s.

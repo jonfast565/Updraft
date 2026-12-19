@@ -121,6 +121,38 @@ std::string SystemProbe::osVersion()
 #endif
 }
 
+#if !defined(__APPLE__) && !defined(_WIN32)
+namespace {
+// VERSION_ID from an os-release file, unquoted; "" when absent.
+std::string osReleaseVersion(const std::string &file)
+{
+    const auto text = base::Fs::readFile(file, 64 * 1024);
+    if (!text) return {};
+    for (const std::string &line : base::Text::split(*text, '\n')) {
+        if (!line.starts_with("VERSION_ID=")) continue;
+        std::string v = line.substr(11);
+        if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'') && v.back() == v.front()) v = v.substr(1, v.size() - 2);
+        return v;
+    }
+    return {};
+}
+} // namespace
+#endif
+
+std::string SystemProbe::productVersion()
+{
+#if defined(__APPLE__)
+    const std::string v = osVersion();
+#elif defined(_WIN32)
+    const Segments s = segments(osVersion());
+    const std::string v = s.size() >= 3 && s[0] == 10 ? (s[2] >= 22000 ? "11" : "10") : osVersion();
+#else
+    std::string v = osReleaseVersion("/etc/os-release");
+    if (v.empty()) v = osReleaseVersion("/usr/lib/os-release");
+#endif
+    return v.empty() ? "unknown" : v;
+}
+
 std::int64_t SystemProbe::freeBytes(const std::string &dir)
 {
     namespace fs = std::filesystem;

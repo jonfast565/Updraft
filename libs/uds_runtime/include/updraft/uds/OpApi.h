@@ -135,6 +135,7 @@ public:
     virtual bool changePath(OpEnv &env, const std::string &how /*append|prepend|remove*/, const std::string &scope, const std::string &dir,
                             std::string *err) = 0;
     virtual bool changeVar(OpEnv &env, bool set, const std::string &scope, const std::string &name, const std::string &value, std::string *err) = 0;
+    static bool validVarName(const std::string &name);   // [A-Za-z_][A-Za-z0-9_]*
 };
 using EnvBackendFactory = std::function<std::unique_ptr<EnvBackend>()>;
 UPDRAFT_UDS_RUNTIME_EXPORT void registerEnvBackend(const std::string &os, EnvBackendFactory factory);   // os: windows | macos | linux
