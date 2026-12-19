@@ -7,6 +7,7 @@ void registerCoreOps(OpRegistry &);   // StrCpy, StrCmp, IntOp, Sleep, DetailPri
 void registerFileOps(OpRegistry &);   // SetOutPath, File, Delete, RMDir, Rename, CopyFiles, CreateDirectory, Chmod, Symlink
 void registerTextOps(OpRegistry &);   // FileWrite, FileReplace, INI, JSON
 void registerProcOps(OpRegistry &);   // Exec, ExecWait, ExecCapture, ReadEnvStr
+void registerRegistryOps(OpRegistry &); // WriteReg*, ReadRegStr, DeleteRegValue, DeleteRegKey
 void registerPlatformOps(OpRegistry &); // registry, shortcuts, file assoc, services, ARP, system queries
 void registerEnvOps(OpRegistry &);    // EnvSet, EnvDelete, EnvPath*
 }

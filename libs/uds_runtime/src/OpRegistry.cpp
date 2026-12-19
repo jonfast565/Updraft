@@ -22,7 +22,7 @@ std::vector<std::string> OpRegistry::names() const
 OpRegistry OpRegistry::builtin()
 {
     OpRegistry r;
-    for (const Module &m : {Module(registerCoreOps), Module(registerFileOps), Module(registerTextOps), Module(registerProcOps), Module(registerEnvOps), Module(registerPlatformOps)})
+    for (const Module &m : {Module(registerCoreOps), Module(registerFileOps), Module(registerTextOps), Module(registerProcOps), Module(registerEnvOps), Module(registerRegistryOps), Module(registerPlatformOps)})
         r.addModule(m);
     return r;
 }

@@ -379,6 +379,19 @@ bool Text::toInt64(std::string_view s, std::int64_t *out, int base)
     return true;
 }
 
+bool Text::toUInt64(std::string_view s, std::uint64_t *out)
+{
+    const std::string t = trimmed(s);
+    const char *begin = t.data(), *end = t.data() + t.size();
+    if (begin != end && *begin == '+') ++begin;
+    if (begin == end || *begin < '0' || *begin > '9') return false;
+    std::uint64_t v = 0;
+    const auto [ptr, ec] = std::from_chars(begin, end, v);
+    if (ec != std::errc() || ptr != end) return false;
+    *out = v;
+    return true;
+}
+
 std::string Text::qtArg(std::string_view s, std::string_view a)
 {
     const auto digit = [](char ch) { return ch >= '0' && ch <= '9'; };

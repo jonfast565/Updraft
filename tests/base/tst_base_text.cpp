@@ -93,6 +93,26 @@ private slots:
         }
     }
 
+    // Unsigned values as QString::toULongLong and toUInt read them.
+    void unsignedMatchesQString()
+    {
+        const std::vector<std::string> bits = {"0", "9", "1", " ", "+", "-", "x", "\t", "4294967295", "4294967296", "18446744073709551615", "18446744073709551616"};
+        QRandomGenerator rng(29);
+        for (int n = 0; n < 50000; ++n) {
+            std::string s;
+            for (int k = rng.bounded(4); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
+            bool ok = false, okU = false;
+            const qulonglong q = QString::fromStdString(s).toULongLong(&ok);
+            const uint u = QString::fromStdString(s).toUInt(&okU);
+            std::uint64_t mine = 0;
+            const bool myOk = updraft::base::Text::toUInt64(s, &mine);
+            QCOMPARE(myOk, ok);
+            if (ok) QCOMPARE(mine, std::uint64_t(q));
+            QCOMPARE(myOk && mine <= 0xFFFFFFFFu, okU);
+            if (okU) QCOMPARE(mine, std::uint64_t(u));
+        }
+    }
+
     // Templates full of escapes, filled one argument at a time as Qt's chained arg() fills them.
     void qtArgMatchesQString()
     {
