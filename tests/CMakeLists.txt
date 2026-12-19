@@ -55,6 +55,7 @@ updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet
 target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md")
 updraft_add_test(tst_state    SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_ipc SOURCES ipc/tst_ipc.cpp LIBS Updraft::ipc Updraft::ipc_qt)
+updraft_add_test(tst_ipc_server SOURCES ipc/tst_ipc_server.cpp LIBS Updraft::ipc Updraft::ipc_qt Updraft::io_qt)
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
 updraft_add_test(tst_io_task SOURCES io/tst_io_task.cpp LIBS Updraft::io Updraft::io_qt)
 updraft_add_test(tst_http_client SOURCES io/tst_http_client.cpp LIBS Updraft::io_curl Updraft::io_qt Updraft::httpserver)

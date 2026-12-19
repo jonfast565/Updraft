@@ -2,5 +2,4 @@
 # libs/ipc's protocol.
 updraft_add_library(ipc_qt
   SOURCES include/updraft/ipc_qt/QtIpc.h src/QtIpc.cpp
-  PUBLIC_LIBS Updraft::ipc Updraft::core Qt6::Network Qt6::Core
-  PRIVATE_LIBS $<$<PLATFORM_ID:Windows>:advapi32>)
+  PUBLIC_LIBS Updraft::ipc Updraft::core Qt6::Network Qt6::Core)

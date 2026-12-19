@@ -1,0 +1,81 @@
+#pragma once
+#include "updraft/io/Reactor.h"
+#include "updraft/ipc/Export.h"
+#include "updraft/ipc/Peer.h"
+#include "updraft/ipc/Protocol.h"
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+
+namespace updraft::ipc {
+
+// The server end of the local-socket RPC (updraftd, and the tray app's embedded agent), on an io::Reactor: an
+// io::EventLoop in the daemon, io::QtReactor under Qt. Everything runs on the reactor's thread, the handler included.
+// Names resolve as Client::socketPath does (a Unix socket; on Windows, untested, the pipe \\.\pipe\<name>).
+//
+// The socket is created with its final permissions (bound in a private directory, then moved into place), the
+// listener and every connection are close-on-exec, a peer that disconnects mid-write cannot raise SIGPIPE, and a peer
+// that stops reading is dropped once kMaxQueued bytes wait for it.
+class UPDRAFT_IPC_EXPORT Server {
+public:
+    using Handler = std::function<Reply(const std::string &method, const base::Json &params)>;
+    // "" = allowed, else the error returned to the peer instead of calling the handler.
+    using Authorizer = std::function<std::string(const std::string &method, const Peer &peer)>;
+    using PeerLookup = std::function<Peer(std::intptr_t handle)>;
+    static constexpr std::size_t kMaxQueued = 4 * kMaxLine;
+
+    Server(io::Reactor &reactor, Handler handler);
+    ~Server();
+    Server(const Server &) = delete;
+    Server &operator=(const Server &) = delete;
+
+    // `allowGroup`: the socket is also open to the process's primary group (system daemons); otherwise owner-only.
+    bool listen(const std::string &name, bool allowGroup, std::string *err);
+    void setAuthorizer(Authorizer a) { m_authorize = std::move(a); }
+    void setPeerLookup(PeerLookup f) { m_peerOf = std::move(f); }   // tests
+    void broadcast(const std::string &event, const base::Json &params);
+    std::size_t clientCount() const { return m_conns.size(); }
+    const std::string &path() const { return m_path; }   // the socket (POSIX) or the pipe
+
+private:
+    struct Conn {
+        std::intptr_t handle;
+        Peer peer;
+        LineSplitter lines;
+        std::string out;
+        io::Reactor::Id watch = 0;
+    };
+    using ConnId = std::uint64_t;
+
+    // per platform
+    bool openListener(const std::string &name, bool allowGroup, std::string *err);
+    void closeListener();
+    void acceptPending();
+    void poll();   // Windows: accept, read and write every pipe, then again in a moment
+    void readFrom(ConnId id);
+    void flush(ConnId id);
+    void drop(ConnId id);
+
+    void adopt(std::intptr_t handle);
+    void onInput(ConnId id, const std::string &bytes);
+    void dispatch(ConnId id, const std::string &line);
+    void send(ConnId id, const std::string &bytes);
+    Conn *find(ConnId id);
+
+    io::Reactor &m_reactor;
+    Handler m_handler;
+    Authorizer m_authorize;
+    PeerLookup m_peerOf = &Peer::of;
+    std::intptr_t m_listener = -1;
+    io::Reactor::Id m_listenWatch = 0;
+    std::uint64_t m_socketInode = 0;   // POSIX: the socket file this server made, removed again on close
+    bool m_allowGroup = false;
+    std::string m_path;
+    ConnId m_nextId = 1;
+    std::map<ConnId, std::unique_ptr<Conn>> m_conns;
+};
+
+} // namespace updraft::ipc

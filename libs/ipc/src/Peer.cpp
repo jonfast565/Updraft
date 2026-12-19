@@ -1,0 +1,80 @@
+#include "updraft/ipc/Peer.h"
+
+#ifdef _WIN32
+#include <windows.h>
+
+#include <vector>
+#else
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
+#endif
+
+namespace updraft::ipc {
+
+#ifdef _WIN32
+namespace {
+// Untested: one TOKEN_INFORMATION_CLASS of a token, or an empty buffer.
+std::vector<char> tokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS c)
+{
+    DWORD len = 0;
+    GetTokenInformation(token, c, nullptr, 0, &len);
+    std::vector<char> b(len);
+    if (!len || !GetTokenInformation(token, c, b.data(), len, &len)) b.clear();
+    return b;
+}
+} // namespace
+
+// Untested: the pipe's client process -> its token -> user SID and enabled groups.
+Peer Peer::of(std::intptr_t handle)
+{
+    Peer p;
+    ULONG pid = 0;
+    if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(handle), &pid)) return p;
+    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!proc) return p;
+    HANDLE tok = nullptr, mine = nullptr;
+    const bool ok = OpenProcessToken(proc, TOKEN_QUERY, &tok) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine);
+    CloseHandle(proc);
+    if (ok) {
+        const auto user = tokenInfo(tok, TokenUser), myUser = tokenInfo(mine, TokenUser), groups = tokenInfo(tok, TokenGroups);
+        if (!user.empty() && !myUser.empty()) {
+            const PSID sid = reinterpret_cast<const TOKEN_USER *>(user.data())->User.Sid;
+            p.known = true;
+            p.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER *>(myUser.data())->User.Sid) != FALSE;
+            p.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
+            if (!groups.empty()) {
+                const auto *g = reinterpret_cast<const TOKEN_GROUPS *>(groups.data());
+                for (DWORD i = 0; i < g->GroupCount; ++i)
+                    if ((g->Groups[i].Attributes & SE_GROUP_ENABLED) && IsWellKnownSid(g->Groups[i].Sid, WinBuiltinAdministratorsSid)) p.admin = true;
+            }
+        }
+    }
+    if (tok) CloseHandle(tok);
+    if (mine) CloseHandle(mine);
+    return p;
+}
+#else
+Peer Peer::of(std::intptr_t handle)
+{
+    Peer p;
+    if (handle < 0) return p;
+#if defined(__linux__)
+    struct ucred cr{};
+    socklen_t len = sizeof cr;
+    if (::getsockopt(int(handle), SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0) return p;   // untested
+    p.uid = cr.uid;
+#else
+    uid_t uid = 0;
+    gid_t gid = 0;
+    if (::getpeereid(int(handle), &uid, &gid) != 0) return p;
+    p.uid = uid;
+#endif
+    p.known = true;
+    p.sameUser = p.uid == std::int64_t(::geteuid());
+    p.admin = p.uid == 0;
+    return p;
+}
+#endif
+
+} // namespace updraft::ipc

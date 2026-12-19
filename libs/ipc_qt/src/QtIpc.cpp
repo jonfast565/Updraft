@@ -9,14 +9,6 @@
 #include <QPointer>
 #include <QTimer>
 
-#ifdef Q_OS_UNIX
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
-#endif
-#ifdef Q_OS_WIN
-#include <QtCore/qt_windows.h>
-#endif
 
 namespace updraft::ipc_qt {
 
@@ -47,61 +39,7 @@ IpcServer::~IpcServer()
     }
 }
 
-Peer peerOf(QLocalSocket *socket)
-{
-    Peer p;
-    const qintptr fd = socket->socketDescriptor();
-    if (fd == -1) return p;
-#if defined(Q_OS_LINUX)
-    struct ucred cr{};
-    socklen_t len = sizeof cr;
-    if (::getsockopt(int(fd), SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0) return p;   // untested
-    p.uid = cr.uid;
-#elif defined(Q_OS_UNIX)
-    uid_t uid = 0;
-    gid_t gid = 0;
-    if (::getpeereid(int(fd), &uid, &gid) != 0) return p;
-    p.uid = uid;
-#endif
-#ifdef Q_OS_UNIX
-    p.known = true;
-    p.sameUser = p.uid == qint64(::geteuid());
-    p.admin = p.uid == 0;
-#elif defined(Q_OS_WIN)
-    // untested: the pipe's client process -> its token -> user SID and enabled groups
-    ULONG pid = 0;
-    if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(fd), &pid)) return p;
-    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!proc) return p;
-    HANDLE tok = nullptr, mine = nullptr;
-    const bool ok = OpenProcessToken(proc, TOKEN_QUERY, &tok) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine);
-    CloseHandle(proc);
-    auto info = [](HANDLE t, TOKEN_INFORMATION_CLASS c) {
-        DWORD len = 0;
-        GetTokenInformation(t, c, nullptr, 0, &len);
-        QByteArray b(int(len), Qt::Uninitialized);
-        if (!len || !GetTokenInformation(t, c, b.data(), len, &len)) b.clear();
-        return b;
-    };
-    if (ok) {
-        const QByteArray user = info(tok, TokenUser), myUser = info(mine, TokenUser), groups = info(tok, TokenGroups);
-        if (!user.isEmpty() && !myUser.isEmpty()) {
-            const PSID sid = reinterpret_cast<const TOKEN_USER *>(user.constData())->User.Sid;
-            p.known = true;
-            p.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER *>(myUser.constData())->User.Sid) != FALSE;
-            p.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
-            if (!groups.isEmpty()) {
-                const auto *g = reinterpret_cast<const TOKEN_GROUPS *>(groups.constData());
-                for (DWORD i = 0; i < g->GroupCount; ++i)
-                    if ((g->Groups[i].Attributes & SE_GROUP_ENABLED) && IsWellKnownSid(g->Groups[i].Sid, WinBuiltinAdministratorsSid)) p.admin = true;
-            }
-        }
-    }
-    if (tok) CloseHandle(tok);
-    if (mine) CloseHandle(mine);
-#endif
-    return p;
-}
+Peer peerOf(QLocalSocket *socket) { return Peer::of(std::intptr_t(socket->socketDescriptor())); }
 
 IpcServer::IpcServer(Handler handler, QObject *parent) : QObject(parent), m_handler(std::move(handler))
 {

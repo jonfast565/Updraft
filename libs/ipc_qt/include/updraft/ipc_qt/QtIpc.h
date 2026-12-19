@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/ipc_qt/Export.h"
+#include "updraft/ipc/Peer.h"
 #include "updraft/ipc/Protocol.h"
 
 #include <QHash>
@@ -23,13 +24,7 @@ struct UPDRAFT_IPC_QT_EXPORT Reply {
 };
 using Handler = std::function<Reply(const QString &method, const QJsonObject &params)>;
 
-// Who is on the other end of a connection, from the operating system (not from anything the peer sends).
-struct UPDRAFT_IPC_QT_EXPORT Peer {
-    bool known = false;      // false: the OS could not tell (treat as unprivileged)
-    qint64 uid = -1;         // POSIX
-    bool sameUser = false;   // the peer runs as the same user as this process
-    bool admin = false;      // root, or (Windows, untested) SYSTEM / an enabled Administrators membership
-};
+using Peer = ipc::Peer;
 UPDRAFT_IPC_QT_EXPORT Peer peerOf(QLocalSocket *socket);
 // "" = allowed, else the error returned to the peer instead of calling the handler.
 using Authorizer = std::function<QString(const QString &method, const Peer &peer)>;
