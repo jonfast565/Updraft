@@ -845,6 +845,39 @@ private slots:
         QCOMPARE(f.installed(e.db()), QString("1.0.0"));
     }
 
+    // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
+    // old one could replay.
+    void anUnreadableSerialRefusesCommands()
+    {
+        FleetServer s(serverOptions());
+        QString err, why;
+        QVERIFY(FleetServerTest::start(s, &err));
+        Fixture f;
+        QVERIFY(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        AgentConfig cfg = f.config();
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.token = "agents";
+        cfg.report.state = false;
+        cfg.report.commands = true;
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        AgentEngine e(cfg);
+        QVERIFY(e.start(&err));
+        QVERIFY(runUntilIdle(e));
+        QVERIFY(e.db().setSetting("command.serial", "12x"));
+        QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(10, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        e.checkNow();
+        QVERIFY(runUntilIdle(e));
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            for (const QJsonValue &h : e.history(50)) if (h.toObject().value("message").toString().contains("command serial")) return true;
+            return false;
+        }(), 15000);
+        QCOMPARE(f.installed(e.db()), QString("1.0.0"));
+        QCOMPARE(e.db().setting("command.serial"), std::string("12x"));
+    }
+
     void commandsAreIgnoredWhenTheAgentDidNotOptIn()
     {
         FleetServer s(serverOptions());

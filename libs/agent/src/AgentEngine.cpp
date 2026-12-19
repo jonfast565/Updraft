@@ -16,6 +16,7 @@
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"
+#include "updraft/agent/StoredValues.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/swap/Swap.h"
@@ -1457,10 +1458,15 @@ void AgentEngine::queueCommandResult(const QString &commandId, const QString &ou
 
 void AgentEngine::handleCommands(const QJsonArray &envelopes)
 {
+    const auto last = StoredValues::serial(m_db.setting("command.serial"));
+    if (!last && !envelopes.isEmpty()) {
+        log(QStringLiteral("error"), {}, QStringLiteral("ignored %1 command(s): the last command serial in the state database is unreadable").arg(envelopes.size()));
+        return;
+    }
     for (const QJsonValue &e : envelopes) {
         const QByteArray bytes = QJsonDocument(e.toObject()).toJson(QJsonDocument::Compact);
         const fleet::CommandContext ctx{machineHash().toStdString(), m_config.hostGroups, base::Time::now(),
-                                        qtState().setting(QStringLiteral("command.serial")).toLongLong()};
+                                        StoredValues::serial(m_db.setting("command.serial")).value_or(0)};
         const auto v = fleet::CommandVerifier::verify(QtBytes::view(bytes), m_config.publicKey, ctx);
         if (v.notForThisMachine) continue;
         if (!v.command) { log(QStringLiteral("warn"), {}, QStringLiteral("ignored a command: %1").arg(QString::fromStdString(v.error))); continue; }
@@ -1486,7 +1492,8 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox(QNetworkAccessManager *nam
         base::Json groups = base::Json::Array{};
         for (const std::string &g : m_config.hostGroups) groups.push(g);
         o["host_groups"] = std::move(groups);
-        o["after"] = qtState().setting(QStringLiteral("command.serial")).toLongLong();
+        // unreadable: handleCommands refuses whatever comes back until the setting is repaired
+        o["after"] = StoredValues::serial(m_db.setting("command.serial")).value_or(0);
         return o;
     };
     hooks.onCommands = [this](const base::Json &commands) {

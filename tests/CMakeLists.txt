@@ -130,6 +130,7 @@ endif()
 
 updraft_add_test(tst_external SOURCES agent/tst_external.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_telemetry SOURCES agent/tst_telemetry.cpp LIBS Updraft::agent)
+updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
