@@ -128,7 +128,7 @@ std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString
         pc.name = p.value("name").toString();
         pc.repo = RepoRef::parse(p.value("repo").toString());
         if (pc.name.isEmpty() || (github && !pc.repo.isValid())) return fail(QStringLiteral("every product needs a name and a repo ('owner/repo')"));
-        if (!github && !static_layout::validSegment(pc.name)) return fail(QStringLiteral("product name '%1' cannot be used in an update server path").arg(pc.name));
+        if (!github && !StaticLayout::validSegment(pc.name.toStdString())) return fail(QStringLiteral("product name '%1' cannot be used in an update server path").arg(pc.name));
         pc.channel = p.value("channel").toString(pc.channel);
         pc.installDir = p.value("install_dir").toString();
         pc.tagPrefix = p.value("tag_prefix").toString(pc.tagPrefix);

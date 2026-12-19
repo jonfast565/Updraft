@@ -3,6 +3,7 @@
 #include "updraft/core/Result.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/github/Release.h"
+#include "updraft/github/StaticLayout.h"
 
 #include <QMap>
 #include <QNetworkRequest>
@@ -39,24 +40,11 @@ public:
 UPDRAFT_GITHUB_EXPORT std::unique_ptr<ReleaseSource> makeGitHubSource(GitHubClient &client, const RepoRef &policyRepo, const QString &policyRef);
 
 // Any static host: an HTTPS folder, an S3 / R2 / GCS bucket served over HTTPS, or a file: folder (an air-gapped
-// mirror). The layout is in static_layout below. `authorization` (optional) is sent as the Authorization header,
+// mirror). The layout is StaticLayout. `authorization` (optional) is sent as the Authorization header,
 // only to `base`'s own origin: every redirect that leaves it drops the header.
 UPDRAFT_GITHUB_EXPORT std::unique_ptr<ReleaseSource> makeHttpSource(QUrl base, QByteArray authorization, QNetworkAccessManager *nam,
                                                                     QByteArray userAgent = "Updraft/0.1");
 
-// The static layout, the same for the publisher (updraftctl release create --to dir:) and the agent:
-//   <base>/<policy_path>                               channels.json and channels.json.sig
-//   <base>/releases/<product>/<tag>/index.json         {"tag":..., "published":..., "assets":[{"name":..., "size":...}]}
-//   <base>/releases/<product>/<tag>/<asset>            manifest.json, manifest.json.sig, packages, deltas
-// index.json is not signed: it only lists names. Asset URLs are always built from the base and a checked name.
-namespace static_layout {
-UPDRAFT_GITHUB_EXPORT bool validSegment(const QString &s);        // a product, tag or asset name: no '/', '\\', "..", '?', '#', control characters
-UPDRAFT_GITHUB_EXPORT QString releaseDir(const QString &product, const QString &tag);   // "releases/<product>/<tag>"
-UPDRAFT_GITHUB_EXPORT QUrl assetUrl(const QUrl &base, const QString &product, const QString &tag, const QString &name);
-UPDRAFT_GITHUB_EXPORT QByteArray indexJson(const QString &tag, const QList<QPair<QString, qint64>> &assets);
-// Copies `files` (asset name -> local file) into <root>/releases/<product>/<tag>/ and writes its index.json, adding to
-// what is there (an existing asset is replaced).
-UPDRAFT_GITHUB_EXPORT bool writeRelease(const QString &root, const QString &product, const QString &tag, const QMap<QString, QString> &files, QString *error);
-} // namespace static_layout
+// The static layout (URLs, index.json, writing a release folder) is StaticLayout.
 
 } // namespace updraft

@@ -43,14 +43,39 @@ class TstSource : public QObject {
 private slots:
     void layoutNamesAreChecked()
     {
-        QVERIFY(static_layout::validSegment("acme-app"));
-        QVERIFY(static_layout::validSegment("v1.2.3"));
-        QVERIFY(static_layout::validSegment("Acme Notes 2.0.upkg"));
-        for (const char *bad : {"", "..", "a/b", "a\\b", "x?y", "x#y", "%2e%2e", "a..b", "\n"})
-            QVERIFY2(!static_layout::validSegment(QString::fromLatin1(bad)), bad);
-        QCOMPARE(static_layout::assetUrl(QUrl("https://cdn.example/acme"), "acme-app", "v1.0.0", "Acme 1.0.upkg").toString(),
-                 QString("https://cdn.example/acme/releases/acme-app/v1.0.0/Acme 1.0.upkg"));
-        QCOMPARE(static_layout::assetUrl(QUrl("https://cdn.example/acme/"), "a", "t", "n").toEncoded(), QByteArray("https://cdn.example/acme/releases/a/t/n"));
+        QVERIFY(StaticLayout::validSegment("acme-app"));
+        QVERIFY(StaticLayout::validSegment("v1.2.3"));
+        QVERIFY(StaticLayout::validSegment("Acme Notes 2.0.upkg"));
+        QVERIFY(StaticLayout::validSegment("Café ☕.upkg"));
+        for (const char *bad : {"", ".", "..", "a/b", "a\\b", "x?y", "x#y", "%2e%2e", "a..b", "\n", "\x7f", "\xff\xfe"})
+            QVERIFY2(!StaticLayout::validSegment(bad), bad);
+        // 200 UTF-16 units, not 200 bytes: 200 two-byte letters still fit, 201 do not
+        std::string e200;
+        for (int i = 0; i < 200; ++i) e200 += "é";
+        QVERIFY(StaticLayout::validSegment(e200));
+        QVERIFY(!StaticLayout::validSegment(e200 + "é"));
+        QVERIFY(!StaticLayout::validSegment(std::string(201, 'a')));
+        QCOMPARE(StaticLayout::assetUrl("https://cdn.example/acme/", "a", "t", "n"), std::string("https://cdn.example/acme/releases/a/t/n"));
+        QCOMPARE(StaticLayout::assetUrl("https://cdn.example/acme?x=1#f", "a", "t", "n"), std::string("https://cdn.example/acme/releases/a/t/n"));
+        QCOMPARE(StaticLayout::assetUrl("file:///srv/mirror", "a", "t", "n"), std::string("file:///srv/mirror/releases/a/t/n"));
+    }
+
+    // The URLs agents request must not change with the port: compared with what QUrl built before.
+    void assetUrlsEncodeLikeQUrl()
+    {
+        const auto qt = [](const QUrl &base, const QString &product, const QString &tag, const QString &name) {
+            QUrl b = base;
+            if (!b.path().endsWith(u'/')) b.setPath(b.path() + u'/');
+            QUrl rel;
+            rel.setPath(QStringLiteral("releases/%1/%2/%3").arg(product, tag, name));
+            return b.resolved(rel).toEncoded().toStdString();
+        };
+        for (const char *name : {"Acme 1.0.upkg", "Café ☕.upkg", "a+b=c;d,e!f$g&h'i(j)k*l.zip", "x@y:z~_-.bin", "q\"<>{}|^`[].pkg"}) {
+            for (const char *base : {"https://cdn.example/acme", "https://cdn.example/a%20b/", "file:///srv/mirror"}) {
+                const std::string ours = StaticLayout::assetUrl(base, "acme-app", "v1.0 beta", name);
+                QCOMPARE(QString::fromStdString(ours), QString::fromStdString(qt(QUrl::fromEncoded(base), "acme-app", "v1.0 beta", QString::fromUtf8(name))));
+            }
+        }
     }
 
     void configNeedsAnHttpsSource()
@@ -162,8 +187,8 @@ private slots:
         QVERIFY(e.db().recentJobs(1).at(0).error.contains("invalid asset name"));
 
         // a manifest that is not the signed one
-        QVERIFY(static_layout::writeRelease(f.staticRoot, "acme-app", "v1.0.0", {}, &err));   // rebuilds a clean index
-        QVERIFY(writeFile(dir + "index.json", static_layout::indexJson("v1.0.0", {{"manifest.json", 10}, {"manifest.json.sig", 10}, {v1.asset, v1.pkg.size()}})));
+        QVERIFY(StaticLayout::writeRelease(f.staticRoot.toStdString(), "acme-app", "v1.0.0", {}, nullptr));   // rebuilds a clean index
+        QVERIFY(writeFile(dir + "index.json", QByteArray::fromStdString(StaticLayout::indexJson("v1.0.0", {{"manifest.json", 10}, {"manifest.json.sig", 10}, {v1.asset.toStdString(), v1.pkg.size()}}))));
         QVERIFY(writeFile(dir + "manifest.json", QByteArray(readAll(dir + "manifest.json")).replace("acme-app", "acme-ap2")));
         QVERIFY(e.install("acme-app", "1.0.0", &err));
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 30000);

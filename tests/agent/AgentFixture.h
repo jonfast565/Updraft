@@ -103,7 +103,7 @@ SectionEnd
         const QString tmp = root + "/mirror-tmp-" + name;
         writeFile(tmp, bytes);
         QString err;
-        if (!static_layout::writeRelease(staticRoot, "acme-app", tag, {{name, tmp}}, &err)) qFatal("mirror: %s", qPrintable(err));
+        if (std::string e; !StaticLayout::writeRelease(staticRoot.toStdString(), "acme-app", tag.toStdString(), {{name.toStdString(), tmp.toStdString()}}, &e)) qFatal("mirror: %s", e.c_str());
         QFile::remove(tmp);
     }
     int forceAfterHours = -1;      // setPolicy: the stable channel's "force_after_hours"

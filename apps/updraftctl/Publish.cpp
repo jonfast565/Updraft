@@ -65,6 +65,16 @@ std::optional<QByteArray> loadSecretKey(const QCommandLineParser &p)
     return QtBytes::fromStd(r.key);
 }
 
+bool writeStaticRelease(const QString &root, const QString &product, const QString &tag, const QMap<QString, QString> &files, QString *why)
+{
+    std::map<std::string, std::string> f;
+    for (auto it = files.cbegin(); it != files.cend(); ++it) f[it.key().toStdString()] = it.value().toStdString();
+    std::string e;
+    const bool ok = StaticLayout::writeRelease(root.toStdString(), product.toStdString(), tag.toStdString(), f, &e);
+    if (!ok && why) *why = QString::fromStdString(e);
+    return ok;
+}
+
 GitHubConfig githubConfig(const QCommandLineParser &p)
 {
     GitHubConfig c;
@@ -191,14 +201,14 @@ int cmdRelease(const QStringList &args)
         for (const QString &path : pos + hostedExternals) files.insert(QFileInfo(path).fileName(), path);
         for (const auto &d : in.deltas) files.insert(QFileInfo(QString::fromStdString(d.second)).fileName(), QString::fromStdString(d.second));
         QString why;
-        if (!static_layout::writeRelease(root, built->product, tag, files, &why)) { err() << "error: " << why << "\n"; return kFail; }
+        if (!writeStaticRelease(root, built->product, tag, files, &why)) { err() << "error: " << why << "\n"; return kFail; }
         QTemporaryDir tmp;
         if (!tmp.isValid() || !writeFileAtomic(tmp.filePath("manifest.json"), built->json, false, &why) || !writeFileAtomic(tmp.filePath("manifest.json.sig"), built->signature, false, &why) ||
-            !static_layout::writeRelease(root, built->product, tag, {{"manifest.json", tmp.filePath("manifest.json")}, {"manifest.json.sig", tmp.filePath("manifest.json.sig")}}, &why)) {
+            !writeStaticRelease(root, built->product, tag, {{"manifest.json", tmp.filePath("manifest.json")}, {"manifest.json.sig", tmp.filePath("manifest.json.sig")}}, &why)) {
             err() << "error: " << why << "\n";
             return kFail;
         }
-        out() << "released " << built->product << " " << built->version << " to " << QDir(root).absoluteFilePath(static_layout::releaseDir(built->product, tag)) << "\n"
+        out() << "released " << built->product << " " << built->version << " to " << QDir(root).absoluteFilePath(QString::fromStdString(StaticLayout::releaseDir(built->product.toStdString(), tag.toStdString()))) << "\n"
               << "next: updraftctl policy promote " << built->product << " " << built->version << " --file " << QDir(root).absoluteFilePath("channels.json") << " --channel stable ...\n"
               << "      then copy " << root << " to the server (agents: \"source\": {\"kind\": \"https\", \"url\": ...})\n";
         return kOk;
