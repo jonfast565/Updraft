@@ -70,6 +70,30 @@ private slots:
         QVERIFY(!Regex::compile("a\\Cb"));      // a single code unit
         QVERIFY2(err.find("offset") != std::string::npos, err.c_str());
     }
+
+    // Wildcards as QRegularExpression::fromWildcard reads them, both cases, on random patterns and names.
+    void wildcardMatchesQt()
+    {
+        static const char *const pat[] = {"a", "A", "b", "*", "**", "?", "[", "]", "!", "-", "\\", "/", ".", "$", "(", ")", "{", "}", "|", "^", "+",
+                                          "\xc3\xa9", "\xc3\x89", "\xf0\x9f\x98\x80", "\xe2\x84\xaa", "k", "s", "\xc5\xbf", " ", "[a-c]", "[!a]", "[]]",
+                                          "[[:alpha:]]", "#", "%1", "\xc3\x9f", "SS", ","};
+        static const char *const name[] = {"a", "A", "b", "B", "c", ".", "/", "\\", "-", "]", "[", "!", "\xc3\xa9", "\xc3\x89", "\xf0\x9f\x98\x80",
+                                           "k", "K", "\xe2\x84\xaa", "s", "S", "\xc5\xbf", " ", "$", "\n", "\xc3\x9f", "SS", "x"};
+        QRandomGenerator r(31);
+        int matched = 0;
+        for (int n = 0; n < 60000; ++n) {
+            const std::string p = build(r, pat, int(std::size(pat)), 5), v = build(r, name, int(std::size(name)), 5);
+            const bool ci = n % 2;
+            const QRegularExpression q = QRegularExpression::fromWildcard(QString::fromStdString(p), ci ? Qt::CaseInsensitive : Qt::CaseSensitive);
+            const bool want = q.isValid() && q.match(QString::fromStdString(v)).hasMatch();
+            const auto mine = Regex::fromWildcard(p, ci);
+            const bool have = mine && mine->matchesWhole(v);
+            QVERIFY2(want == have, qPrintable(QString::fromStdString(p + "  ~  " + v) + (ci ? " (ci)" : "")));
+            QCOMPARE(bool(mine), q.isValid());
+            matched += want;
+        }
+        QVERIFY2(matched > 500, qPrintable(QString::number(matched)));
+    }
 };
 
 QTEST_GUILESS_MAIN(TstBaseRegex)

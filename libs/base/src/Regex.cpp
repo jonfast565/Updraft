@@ -45,6 +45,59 @@ std::optional<Regex> Regex::compile(std::string_view pattern, std::string *err)
     return Regex(std::move(c));
 }
 
+namespace {
+// QRegularExpression::wildcardToRegularExpression with path globbing (Unix rules), without the anchoring that
+// compile() adds; nullopt for a class holding '/', which Qt turned into an invalid expression.
+class Wildcard {
+public:
+    static std::optional<std::string> translate(std::string_view wc)
+    {
+        std::string rx = "(?s:";
+        for (std::size_t i = 0; i < wc.size();) {
+            const char c = wc[i++];
+            if (c == '*') {
+                rx += "[^/]*";
+                while (i < wc.size() && wc[i] == '*') ++i;
+            } else if (c == '?') {
+                rx += "[^/]";
+            } else if (c == '[') {
+                if (!charClass(wc, &i, &rx)) return std::nullopt;
+            } else {
+                if (std::string_view("\\$()+.^{|}").find(c) != std::string_view::npos) rx += '\\';
+                rx += c;
+            }
+        }
+        return rx + ")";
+    }
+
+private:
+    // "[...]" from just after '['; "[!" is a negated class and a ']' right after the opening is a member.
+    static bool charClass(std::string_view wc, std::size_t *i, std::string *rx)
+    {
+        *rx += '[';
+        if (*i >= wc.size()) return true;
+        if (wc[*i] == '!') {
+            *rx += '^';
+            ++*i;
+        }
+        if (*i < wc.size() && wc[*i] == ']') *rx += wc[(*i)++];
+        while (*i < wc.size() && wc[*i] != ']') {
+            if (wc[*i] == '/') return false;
+            if (wc[*i] == '\\') *rx += '\\';
+            *rx += wc[(*i)++];
+        }
+        return true;
+    }
+};
+} // namespace
+
+std::optional<Regex> Regex::fromWildcard(std::string_view pattern, bool caseInsensitive)
+{
+    const auto rx = Wildcard::translate(pattern);
+    if (!rx) return std::nullopt;
+    return compile(caseInsensitive ? "(?i)" + *rx : *rx);
+}
+
 bool Regex::matchesWhole(std::string_view subject) const
 {
     pcre2_match_data *md = pcre2_match_data_create_from_pattern(m_code->code, nullptr);

@@ -46,8 +46,8 @@ private slots:
         // every code point Qt knows, then mixed strings with invalid UTF-8
         int differ = 0;
         for (char32_t c = 0; c <= 0x10FFFF; ++c) {
-            // utf8proc may know a newer Unicode than Qt's tables (Unicode 17 added cased letters): compare what both know
-            if ((c >= 0xD800 && c <= 0xDFFF) || QChar::unicodeVersion(c) == QChar::Unicode_Unassigned) continue;
+            // U+FEFF: QString::fromStdString drops a leading byte order mark, so the reference cannot see it
+            if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF) continue;
             const QString q = QString::fromUcs4(&c, 1);
             const std::string mine = updraft::base::Text::lowerUnicode(q.toStdString());
             if (QString::fromStdString(mine) != q.toLower()) {
@@ -59,6 +59,52 @@ private slots:
             QCOMPARE(QString::fromStdString(updraft::base::Text::lowerUnicode(s)), QString::fromUtf8(s).toLower());
     }
 
+    // Every code point, including the ones Qt's Unicode does not assign yet (they keep their case), then strings.
+    void upperUnicodeMatchesQString()
+    {
+        int differ = 0;
+        for (char32_t c = 0; c <= 0x10FFFF; ++c) {
+            if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF) continue;
+            const QString q = QString::fromUcs4(&c, 1);
+            const std::string mine = updraft::base::Text::upperUnicode(q.toStdString());
+            if (QString::fromStdString(mine) != q.toUpper() && ++differ <= 20)
+                qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), q.toUpper().toUtf8().constData());
+        }
+        QCOMPARE(differ, 0);
+        for (const char *s : {"stra\u00dfe", "\xff\xfe" "ab", "istanbul \u0131 \u0130", "\u03c3\u03c2", "\ufb01le", "\u0149", "\U00010428x", "MB_ok"})
+            QCOMPARE(QString::fromStdString(updraft::base::Text::upperUnicode(s)), QString::fromUtf8(s).toUpper());
+    }
+
+    // Random bytes, mostly pieces of valid and broken sequences, read as Qt reads them.
+    void sanitizeUtf8MatchesQString()
+    {
+        const std::vector<std::string> bits = {"a", "\xC3\xA9", "\xC3", "\xA9", "\xE2\x82\xAC", "\xE2\x82", "\xF0\x9F\x98\x80", "\xF0\x9F", "\xED\xA0\x80",
+                                               "\xF4\x90\x80\x80", "\xC0\xAF", "\xFF", "\xFE", "\x80", "\xEF\xBB\xBF", "\0", "\xF8\x88\x80\x80\x80"};
+        QRandomGenerator rng(99);
+        for (int n = 0; n < 100000; ++n) {
+            std::string s = "x";   // not a leading byte order mark, which QString drops
+            for (int k = rng.bounded(6); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
+            QCOMPARE(updraft::base::Text::sanitizeUtf8(s), QString::fromStdString(s).toStdString());
+        }
+        QCOMPARE(QString::fromStdString("\xEF\xBB\xBF" "x").toStdString(), std::string("x"));          // what the compiler copies
+        QCOMPARE(QString::fromStdString("\xEF\xBB\xBF\xEF\xBB\xBF" "x").toStdString(), std::string("\xEF\xBB\xBF" "x"));
+    }
+
+    // Composed, decomposed and singleton forms in random order, against QString::normalized.
+    void normalizationMatchesQString()
+    {
+        const QStringList bits = {"e", "\u0301", "\u00e9", "\u0308", "a", "\u00c5", "\u212b", "\uf900", "\u8c48", "\u1e9b", "\u0323", "\uac00",
+                                  "\u1100", "\u1161", "\u11a8", "\U0001d15e", "\U0001d157", "\U0001d165", "\u0344", "\u2126", "\u0390", "x"};
+        QRandomGenerator rng(5);
+        for (int n = 0; n < 40000; ++n) {
+            QString s;
+            for (int k = rng.bounded(6); k > 0; --k) s += bits[rng.bounded(int(bits.size()))];
+            const std::string u = s.toStdString();
+            QCOMPARE(QString::fromStdString(updraft::base::Text::nfc(u)), s.normalized(QString::NormalizationForm_C));
+            QCOMPARE(QString::fromStdString(updraft::base::Text::nfd(u)), s.normalized(QString::NormalizationForm_D));
+        }
+    }
+
     void equalsIgnoreCaseMatchesQt()
     {
         using updraft::base::Text;
@@ -67,11 +113,12 @@ private slots:
         int differ = 0;
         for (char32_t c = 0; c <= 0x10FFFF; ++c) {
             // U+FEFF: QString::fromStdString drops a leading byte order mark, so the reference cannot see it
-            if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF || QChar::unicodeVersion(c) == QChar::Unicode_Unassigned) continue;
+            if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF) continue;
             const QString qc = QString::fromUcs4(&c, 1);
             const std::string s = qc.toStdString();
             std::vector<std::string> others = {qc.toUpper().toStdString(), qc.toLower().toStdString(), QString(QChar::fromUcs4(QChar::toCaseFolded(c))).toStdString()};
-            for (char a = '0'; a <= 'z'; ++a) others.emplace_back(1, a);
+            if (QChar::unicodeVersion(c) != QChar::Unicode_Unassigned)   // what Qt does not assign only meets its own cases
+                for (char a = '0'; a <= 'z'; ++a) others.emplace_back(1, a);
             for (const std::string &o : others)
                 if (Text::equalsIgnoreCase(s, o) != qt(s, o) && ++differ <= 20)
                     qWarning("U+%04X vs '%s': %d", unsigned(c), o.c_str(), int(qt(s, o)));

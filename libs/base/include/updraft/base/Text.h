@@ -18,6 +18,14 @@ public:
     static std::string lower(std::string_view ascii);   // ASCII letters only
     // Unicode lower case, the full mapping Qt gave (invalid UTF-8 becomes U+FFFD first).
     static std::string lowerUnicode(std::string_view utf8);
+    // Unicode upper case, the full mapping Qt gave ("stra\u00dfe" is "STRASSE").
+    static std::string upperUnicode(std::string_view utf8);
+    // Valid UTF-8: each byte that does not start a valid sequence becomes U+FFFD, as Qt's UTF-8 decoder read it.
+    static std::string sanitizeUtf8(std::string_view s);
+    // Unicode normalization forms C and D (canonical composition / decomposition) of UTF-8 text; invalid UTF-8 is
+    // sanitized first.
+    static std::string nfc(std::string_view utf8);
+    static std::string nfd(std::string_view utf8);
     // The n ASCII digits at s[at..at+n) as a number; false if any is missing or not a digit.
     static bool fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *out);
     // A decimal integer as Qt's string-to-number read it: surrounding ASCII white space, one optional sign,
