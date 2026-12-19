@@ -42,10 +42,10 @@ class TstSetupKey : public QObject {
 
     QString load(SetupOptions o)
     {
-        o.sandbox = root + "/sb";
+        o.sandbox = updraft::test::u8(root + "/sb");
         SetupSession s(o);
-        QString err;
-        return s.load(&err) ? QStringLiteral("ok:") + s.packageTrust() : err;
+        std::string err;
+        return updraft::test::q(s.load(&err) ? "ok:" + s.packageTrust() : err);
     }
 
 private slots:
@@ -56,17 +56,17 @@ private slots:
         QString why;
         QVERIFY2(buildHelloPackage(upkg, &why), qPrintable(why));
         hash = sha(upkg, &size);
-        QCOMPARE(builtInPublicKey().toUtf8(), kPub);
+        QCOMPARE(QByteArray::fromStdString(SetupOptions::builtInPublicKey()), kPub);
     }
 
     void builtInKeyIsRequired()
     {
         SetupOptions o;
-        o.package = upkg;
+        o.package = updraft::test::u8(upkg);
         QFile::remove(upkg + ".sig");
         QVERIFY(load(o).contains("not signed"));
         // a --sha256 from the command line is no substitute for a signature
-        o.expectedSha256 = hash;
+        o.expectedSha256 = updraft::test::u8(hash);
         QVERIFY(load(o).contains("not signed"));
         o.expectedSha256.clear();
 
@@ -75,9 +75,9 @@ private slots:
 
         // another key may not take over, not even when the package is signed by it
         const auto other = crypto::generateKeyPair();
-        o.publicKey = crypto::toBase64(other.publicKey);
+        o.publicKey = updraft::test::u8(crypto::toBase64(other.publicKey));
         QVERIFY(load(o).contains("only trusts its built-in"));
-        o.publicKey = QString::fromUtf8(kPub);                       // naming the built-in key itself is fine
+        o.publicKey = updraft::test::u8(QString::fromUtf8(kPub));                       // naming the built-in key itself is fine
         QCOMPARE(load(o), QStringLiteral("ok:signature"));
         o.publicKey.clear();
 
@@ -94,11 +94,11 @@ private slots:
     void embeddersVouchWithTheManifestHash()
     {
         SetupOptions o;
-        o.package = upkg;
+        o.package = updraft::test::u8(upkg);
         QFile::remove(upkg + ".sig");
-        o.trustedSha256 = hash;                                       // the agent: hash from a signed manifest
+        o.trustedSha256 = updraft::test::u8(hash);                                       // the agent: hash from a signed manifest
         QCOMPARE(load(o), QStringLiteral("ok:manifest"));
-        o.trustedSha256 = QString(64, u'1');
+        o.trustedSha256 = updraft::test::u8(QString(64, u'1'));
         QVERIFY(load(o).contains("signed manifest says"));
     }
 };

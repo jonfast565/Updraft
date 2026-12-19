@@ -1234,21 +1234,21 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     if (!wdb.open(w.dbFile.toStdString())) { r.error = "cannot open the state database: " + wdb.lastError(); return r; }
     uds::StateJournalSink sink(&wdb, w.id);
     setup::SetupOptions so;
-    so.package = w.pkg;
-    so.trustedSha256 = w.sha;   // from the signed manifest: stands in for a package signature
-    so.instDir = w.instDir;
+    so.package = w.pkg.toStdString();
+    so.trustedSha256 = w.sha.toStdString();   // from the signed manifest: stands in for a package signature
+    so.instDir = w.instDir.toStdString();
     so.silent = true;
     so.systemOverride = w.cfg.system;
     so.allowForeignTarget = w.cfg.allowForeignTarget;
     setup::SetupSession session(so);
     // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
-    session.setLoadProgress([this, id = w.id](double f, const QString &stage) {
+    session.setLoadProgress([this, id = w.id](double f, const std::string &stdStage) {
+        const QString stage = QString::fromStdString(stdStage);
         postToJob(id, [this, f, stage](Job &j) { progress(j, QStringLiteral("install"), kPrepareShare * f, stage, {{"stage", stage}}); });
     });
-    QString err;
-    if (!session.load(&err)) { r.error = err.toStdString(); return r; }
-    session.setJournal(&sink, QtText::fromStd(uds::Journal::backupDirFor(w.stateDir.toStdString(), w.id)));
-    session.setMode(w.mode, w.from);
+    if (!session.load(&r.error)) return r;
+    session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir.toStdString(), w.id));
+    session.setMode(w.mode.toStdString(), w.from.toStdString());
     WorkerHost host;
     host.cancelFlag = w.cancel;
     host.onProgress = [this, id = w.id](int i, int n, const QString &d) {

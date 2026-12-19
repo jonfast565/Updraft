@@ -367,7 +367,7 @@ private slots:
         for (int i = 0; i < 4000; ++i) {
             QStringList args;
             for (int n = int(rng.bounded(8u)); n > 0; --n) args << atoms[int(rng.bounded(quint32(atoms.size())))] + (rng.bounded(4u) == 0 ? QString::number(rng.bounded(100u)) : QString());
-            const auto o = setup::parseSetupArgs(args);
+            const auto o = setup::SetupOptions::parse(updraft::test::u8(args));
             Q_UNUSED(o)
         }
     }

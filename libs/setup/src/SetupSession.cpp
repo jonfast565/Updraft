@@ -1,91 +1,92 @@
 #include "updraft/setup/SetupSession.h"
-#include "updraft/core/Result.h"
-#include "updraft/core/QtText.h"
-#include "updraft/setup/Elevation.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/LocalTime.h"
+#include "updraft/base/Platform.h"
+#include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/package/Sfx.h"
+#include "updraft/setup/Elevation.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Undo.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <optional>
-
-#include <QCoreApplication>
-#include <QCryptographicHash>
-#include <QDateTime>
-#include <QDir>
-#include <QHash>
-#include <QFile>
-#include <QFileInfo>
-#include "updraft/core/QtJson.h"
-
-#include <QJsonArray>
 #include <set>
-#include <QJsonDocument>
-#include <QStorageInfo>
-#include <QTextStream>
-
-#include <QSet>
-#include <QUrl>
 
 namespace updraft::setup {
 
 using namespace uds;
+using base::Fs;
+using base::Json;
+using base::Text;
+namespace fs = std::filesystem;
 
 // ---------- activity log lines ----------
 
-QString stepLine(int index, int count, const QString &detail)
+std::string LoggingHost::stepLine(int index, int count, const std::string &detail)
 {
-    if (detail.startsWith(u"DetailPrint")) return {};   // the printed text itself is logged next
-    return QStringLiteral("[%1/%2] %3").arg(index + 1).arg(std::max(count, index + 1)).arg(detail);
+    if (detail.starts_with("DetailPrint")) return {};   // the printed text itself is logged next
+    return "[" + std::to_string(index + 1) + "/" + std::to_string(std::max(count, index + 1)) + "] " + detail;
 }
 
-QStringList resultLines(const uds::RunResult &r, bool uninstall)
+std::vector<std::string> LoggingHost::resultLines(const uds::RunResult &r, bool uninstall)
 {
-    QStringList l;
-    for (const std::string &w : r.warnings) l << QStringLiteral("Warning: %1").arg(QString::fromStdString(w));
+    std::vector<std::string> l;
+    for (const std::string &w : r.warnings) l.push_back("Warning: " + w);
     if (r.ok) {
-        l << (uninstall ? QStringLiteral("Removal completed (%1 operations).") : QStringLiteral("Installation completed (%1 operations).")).arg(r.opsExecuted);
-        if (r.rebootRequired) l << QStringLiteral("A restart is needed to finish replacing files that were in use.");
-        for (const std::string &s : r.followUps)
-            if (const QString f = QString::fromStdString(s); f.startsWith(u"default-apps "))
-                l << QStringLiteral("To open its files by default, choose it in Settings > Default apps (%1).").arg(f.section(u' ', 1));
+        l.push_back(std::string(uninstall ? "Removal" : "Installation") + " completed (" + std::to_string(r.opsExecuted) + " operations).");
+        if (r.rebootRequired) l.push_back("A restart is needed to finish replacing files that were in use.");
+        for (const std::string &f : r.followUps)
+            if (f.starts_with("default-apps "))
+                l.push_back("To open its files by default, choose it in Settings > Default apps (" + f.substr(f.find(' ') + 1) + ").");
         return l;
     }
-    l << (r.cancelled ? QStringLiteral("Cancelled.") : QStringLiteral("Error: %1").arg(QString::fromStdString(r.error)));
+    l.push_back(r.cancelled ? std::string("Cancelled.") : "Error: " + r.error);
     if (r.rolledBack || r.rollback.entriesUndone > 0) {
-        l << QStringLiteral("Rolled back: %1 change(s) undone.").arg(r.rollback.entriesUndone);
-        for (const std::string &w : r.rollback.warnings) l << QStringLiteral("Rollback warning: %1").arg(QString::fromStdString(w));
-        for (const std::string &i : r.rollback.irreversible) l << QStringLiteral("Could not be undone: %1").arg(QString::fromStdString(i));
+        l.push_back("Rolled back: " + std::to_string(r.rollback.entriesUndone) + " change(s) undone.");
+        for (const std::string &w : r.rollback.warnings) l.push_back("Rollback warning: " + w);
+        for (const std::string &i : r.rollback.irreversible) l.push_back("Could not be undone: " + i);
     }
     return l;
 }
 
 // ---------- LoggingHost ----------
 
-void LoggingHost::write(const QString &line)
+void LoggingHost::write(const std::string &line)
 {
-    if (m_log.isEmpty()) return;
-    QFile f(m_log);
-    if (!f.open(QIODevice::Append | QIODevice::Text)) return;
-    QTextStream(&f) << QDateTime::currentDateTime().toString(Qt::ISODate) << ' ' << (m_redact ? m_redact(line) : line) << '\n';
+    if (m_log.empty()) return;
+    std::ofstream f(Fs::path(m_log), std::ios::app);
+    if (!f) return;
+    const base::LocalDateTime t = base::LocalTime::fromUtc(base::Time::now());
+    char stamp[32];
+    std::snprintf(stamp, sizeof stamp, "%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second);
+    f << stamp << ' ' << (m_redact ? m_redact(line) : line) << '\n';
 }
 
 void LoggingHost::detail(const std::string &line)
 {
-    write(QString::fromStdString(line));
+    write(line);
     if (m_inner) m_inner->detail(line);
 }
 
 void LoggingHost::progress(int i, int n, const std::string &d)
 {
-    if (const QString l = stepLine(i, n, QString::fromStdString(d)); !l.isEmpty()) write(l);
+    if (const std::string l = stepLine(i, n, d); !l.empty()) write(l);
     if (m_inner) m_inner->progress(i, n, d);
 }
 
 std::string LoggingHost::messageBox(const std::string &type, const std::string &text, const std::string &sd)
 {
     const std::string answer = m_inner ? m_inner->messageBox(type, text, sd) : sd;
-    write(QStringLiteral("[%1] %2 -> %3").arg(QString::fromStdString(type), QString::fromStdString(text), QString::fromStdString(answer)));
+    write("[" + type + "] " + text + " -> " + answer);
     return answer;
 }
 
@@ -93,123 +94,176 @@ std::string LoggingHost::messageBox(const std::string &type, const std::string &
 
 namespace {
 
-QString q(const std::string &s) { return QString::fromStdString(s); }
 constexpr const char *kRecordDir = ".updraft";
+constexpr std::size_t kMaxRecordFile = 256u << 20;
 
-QJsonArray logToJson(const InstallLog &log) { return QtJson::toQt(InstallLogEntry::toJson(log)).toArray(); }
-InstallLog logFromJson(const QByteArray &text) { return InstallLogEntry::fromJsonArray(QtJson::fromQt(QJsonDocument::fromJson(text).array())); }
+// The installation record's files, written so a reader sees the old or the new content.
+class RecordFile {
+public:
+    static std::string join(const std::string &dir, const std::string &name) { return dir.empty() ? name : dir + "/" + name; }
 
-bool writeAtomic(const QString &path, const QByteArray &data)
-{
-    // NewOnly (O_EXCL): a link planted under the temporary name is not followed, the open fails instead
-    QFile::remove(path + QStringLiteral(".tmp"));
-    QFile f(path + QStringLiteral(".tmp"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly) || f.write(data) != data.size()) return false;
-    f.close();
-    QFile::remove(path);
-    return f.rename(path);
-}
-// Copies and/or hashes in 1 MiB chunks so a large package shows progress: `report` gets 0..1.
-bool streamFile(const QString &from, const QString &to, QCryptographicHash *hash, const std::function<void(double)> &report)
-{
-    QFile in(from);
-    if (!in.open(QIODevice::ReadOnly)) return false;
-    QFile out(to);
-    if (!to.isEmpty() && !out.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
-    const qint64 total = std::max<qint64>(1, in.size());
-    QByteArray buf(1 << 20, Qt::Uninitialized);
-    qint64 n, done = 0;
-    while ((n = in.read(buf.data(), buf.size())) > 0) {
-        if (!to.isEmpty() && out.write(buf.constData(), n) != n) return false;
-        if (hash) hash->addData(QByteArrayView(buf.constData(), n));
-        done += n;
-        if (report) report(double(done) / double(total));
+    static bool exists(const std::string &path)
+    {
+        std::error_code ec;
+        return fs::exists(Fs::path(path), ec);
     }
-    return n == 0;
+
+    static bool isFile(const std::string &path)
+    {
+        std::error_code ec;
+        return fs::is_regular_file(Fs::path(path), ec);
+    }
+
+    static void remove(const std::string &path)
+    {
+        std::error_code ec;
+        fs::remove(Fs::path(path), ec);
+    }
+
+    // The canonical path, or "" when there is nothing there.
+    static std::string canonical(const std::string &path)
+    {
+        std::error_code ec;
+        const fs::path p = fs::canonical(Fs::path(path), ec);
+        return ec ? std::string() : Fs::utf8(p);
+    }
+
+    // At most `n` bytes from the start of a file.
+    static std::optional<std::string> head(const std::string &path, std::size_t n)
+    {
+        std::ifstream f(Fs::path(path), std::ios::binary);
+        if (!f) return std::nullopt;
+        std::string s(n, '\0');
+        f.read(s.data(), std::streamsize(n));
+        s.resize(std::size_t(f.gcount()));
+        return s;
+    }
+
+    // A file that must not exist yet ("x": O_EXCL, so a link planted under the name is not followed).
+    static std::FILE *createNew(const std::string &path)
+    {
+#ifdef _WIN32
+        return _wfopen(Fs::path(path).c_str(), L"wbx");
+#else
+        return std::fopen(path.c_str(), "wbx");
+#endif
+    }
+
+    static bool writeAtomic(const std::string &path, std::string_view data)
+    {
+        const std::string tmp = path + ".tmp";
+        remove(tmp);
+        std::FILE *f = createNew(tmp);
+        if (!f) return false;
+        const bool written = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+        if (std::fclose(f) != 0 || !written) return false;
+        remove(path);
+        std::error_code ec;
+        fs::rename(Fs::path(tmp), Fs::path(path), ec);
+        return !ec;
+    }
+
+    // Copies and/or hashes in 1 MiB chunks so a large package shows progress: `report` gets 0..1.
+    static bool stream(const std::string &from, const std::string &to, base::Sha256 *hash, const std::function<void(double)> &report)
+    {
+        std::ifstream in(Fs::path(from), std::ios::binary);
+        if (!in) return false;
+        std::error_code ec;
+        const std::uintmax_t size = fs::file_size(Fs::path(from), ec);
+        const double total = double(std::max<std::uintmax_t>(1, ec ? 1 : size));
+        std::unique_ptr<std::FILE, int (*)(std::FILE *)> out(to.empty() ? nullptr : createNew(to), &std::fclose);
+        if (!to.empty() && !out) return false;
+        std::string buf(1 << 20, '\0');
+        double done = 0;
+        while (in) {
+            in.read(buf.data(), std::streamsize(buf.size()));
+            const std::size_t n = std::size_t(in.gcount());
+            if (n == 0) break;
+            if (out && std::fwrite(buf.data(), 1, n, out.get()) != n) return false;
+            if (hash) hash->add(std::string_view(buf.data(), n));
+            done += double(n);
+            if (report) report(done / total);
+        }
+        return in.eof() && (!out || std::fclose(out.release()) == 0);
+    }
+
+    static Json readJson(const std::string &path)
+    {
+        const auto text = Fs::readFile(path, kMaxRecordFile);
+        const auto doc = text ? Json::parse(*text) : std::nullopt;
+        return doc ? *doc : Json();
+    }
+
+    static InstallLog logFromText(const std::string &text)
+    {
+        const auto doc = Json::parse(text);
+        return InstallLogEntry::fromJsonArray(doc && doc->isArray() ? *doc : Json(Json::Array{}));
+    }
+};
+
+bool containsNoCase(const std::vector<std::string> &list, const std::string &s)
+{
+    return std::any_of(list.begin(), list.end(), [&](const std::string &x) { return Text::equalsIgnoreCase(x, s); });
 }
+
+std::string orNothing(const std::vector<std::string> &l) { return l.empty() ? std::string("nothing") : Text::join(l, ", "); }
+
 } // namespace
 
 SetupSession::SetupSession(SetupOptions o) : m_options(std::move(o)) {}
 SetupSession::~SetupSession() = default;
 
-bool SetupSession::load(QString *err)
+void SetupSession::setAnswer(const std::string &var, const std::string &value) { m_options.vars[Text::upperUnicode(var)] = value; }
+
+bool SetupSession::load(std::string *err)
 {
-    if (!m_work.isValid()) { *err = QStringLiteral("cannot create a working directory"); return false; }
-    // Work only on a private copy (m_work is 0700): the file given on the command line, or this executable, may be
-    // writable by someone else, who could otherwise swap it between the hash check and the extraction.
-    const QString pkgPath = m_work.filePath(QStringLiteral("package.upkg"));
-    QFile::remove(pkgPath);
+    if (!m_work.isValid()) { *err = "cannot create a temporary folder"; return false; }
+    const std::string pkgPath = workFile("package.upkg");
+    RecordFile::remove(pkgPath);
     // stages: copy 0-20%, hash 20-35%, unpack 35-100%
-    const auto report = [this](double from, double to, const QString &stage) {
+    const auto report = [this](double from, double to, const std::string &stage) {
         return std::function<void(double)>([this, from, to, stage](double f) { if (m_loadProgress) m_loadProgress(from + (to - from) * std::clamp(f, 0.0, 1.0), stage); });
     };
-    if (m_loadProgress) m_loadProgress(0, QStringLiteral("Copying the package"));
-    if (m_options.package.isEmpty()) {
+    if (m_loadProgress) m_loadProgress(0, "Copying the package");
+    if (m_options.package.empty()) {
         // a macOS setup app (`updraftctl macapp`) carries its package as a resource, inside the signed bundle
-        const QString bundled = bundledPackage();
-        if (!bundled.isEmpty()) {
+        const std::string bundled = bundledPackage();
+        if (!bundled.empty()) {
             m_options.package = bundled;
-            if (m_options.signatureFile.isEmpty() && QFileInfo::exists(bundled + QStringLiteral(".sig"))) m_options.signatureFile = bundled + QStringLiteral(".sig");
+            if (m_options.signatureFile.empty() && RecordFile::exists(bundled + ".sig")) m_options.signatureFile = bundled + ".sig";
             return load(err);
         }
-        const auto c = pkg::Sfx::copyPackage(QString(QCoreApplication::applicationFilePath()).toStdString(), QString(pkgPath).toStdString());
+        const auto c = pkg::Sfx::copyPackage(base::Process::executablePath(), pkgPath);
         if (!c.ok()) {
-            *err = c.error().kind == base::Error::Kind::NotFound ? QStringLiteral("no package given (use --package FILE) and none is embedded in this installer") : QString::fromStdString(c.error().message);
+            *err = c.error().kind == base::Error::Kind::NotFound ? "no package given (use --package FILE) and none is embedded in this installer" : c.error().message;
             return false;
         }
-    } else if (!streamFile(m_options.package, pkgPath, nullptr, report(0, 0.2, QStringLiteral("Copying the package")))) {
-        *err = QStringLiteral("cannot read %1").arg(m_options.package);
+    } else if (!RecordFile::stream(m_options.package, pkgPath, nullptr, report(0, 0.2, "Copying the package"))) {
+        *err = "cannot read " + m_options.package;
         return false;
     }
     {
-        QCryptographicHash h(QCryptographicHash::Sha256);
-        if (!streamFile(pkgPath, {}, &h, report(0.2, 0.35, QStringLiteral("Checking the package")))) { *err = QStringLiteral("cannot read %1").arg(pkgPath); return false; }
-        m_packageSha256 = QString::fromLatin1(h.result().toHex());
+        base::Sha256 h;
+        if (!RecordFile::stream(pkgPath, {}, &h, report(0.2, 0.35, "Checking the package"))) { *err = "cannot read " + pkgPath; return false; }
+        m_packageSha256 = base::Crypto::toHex(h.finish());
     }
-    if (!m_options.expectedSha256.isEmpty() && m_packageSha256 != m_options.expectedSha256.toLower()) {
-        *err = QStringLiteral("the package's SHA-256 is %1, expected %2: refusing it").arg(m_packageSha256, m_options.expectedSha256);
+    if (!m_options.expectedSha256.empty() && m_packageSha256 != Text::lowerUnicode(m_options.expectedSha256)) {
+        *err = "the package's SHA-256 is " + m_packageSha256 + ", expected " + m_options.expectedSha256 + ": refusing it";
         return false;
     }
     // Authenticate before extracting: the archive and compression parsers are attack surface.
-    m_packageTrust.clear();
-    if (!m_options.trustedSha256.isEmpty()) {
-        if (m_packageSha256 != m_options.trustedSha256.toLower()) {
-            *err = QStringLiteral("the package's SHA-256 is %1, but the signed manifest says %2: refusing it").arg(m_packageSha256, m_options.trustedSha256);
-            return false;
-        }
-        m_packageTrust = QStringLiteral("manifest");
-    } else {
-        QByteArray key;
-        if (!resolveTrustAnchor(builtInPublicKey(), m_options.publicKey, &key, err)) return false;
-        if (!key.isEmpty()) {
-            QByteArray sig;
-            if (!m_options.signatureFile.isEmpty() || !m_options.package.isEmpty()) {
-                const QString sigPath = m_options.signatureFile.isEmpty() ? m_options.package + QStringLiteral(".sig") : m_options.signatureFile;
-                QFile sf(sigPath);
-                if (!sf.open(QIODevice::ReadOnly)) { *err = QStringLiteral("the package is not signed (no %1): refusing it").arg(sigPath); return false; }
-                sig = sf.read(64 * 1024 + 1);
-            } else {
-                const auto s = pkg::Sfx::readSignature(QString(QCoreApplication::applicationFilePath()).toStdString());
-                if (!s.ok()) { *err = QString::fromStdString(s.error().message); return false; }
-                if (s->empty()) { *err = QStringLiteral("this installer's package is not signed: refusing it"); return false; }
-                sig = QtBytes::fromStd(*s);
-            }
-            const QString why = QtBytes::text(pkg::PackageSignature::verify(QtBytes::view(sig), (m_packageSha256).toStdString(), QFileInfo(pkgPath).size(), QtBytes::view(key)));
-            if (!why.isEmpty()) { *err = QStringLiteral("package signature: %1: refusing it").arg(why); return false; }
-            m_packageTrust = QStringLiteral("signature");
-        }
-    }
-    const auto unpack = report(0.35, 1.0, QStringLiteral("Unpacking"));
-    const auto contents = pkg::Package::extract((pkgPath).toStdString(), (m_work.filePath(QStringLiteral("pkg"))).toStdString(), {}, [&](qint64 d, qint64 t) { unpack(t > 0 ? double(d) / double(t) : 0); });
-    if (!contents.ok()) { *err = QString::fromStdString(contents.error().message); return false; }
+    if (!authenticate(pkgPath, err)) return false;
+    const auto unpack = report(0.35, 1.0, "Unpacking");
+    const auto contents = pkg::Package::extract(pkgPath, workFile("pkg"), {}, [&](std::int64_t d, std::int64_t t) { unpack(t > 0 ? double(d) / double(t) : 0); });
+    if (!contents.ok()) { *err = contents.error().message; return false; }
     m_listing = contents->listing;
-    m_payloadDir = QString::fromStdString(contents->payloadDir);
+    m_payloadDir = contents->payloadDir;
     std::string perr;
     const auto program = Program::parse(contents->installScript, &perr);
-    if (!program) { *err = QStringLiteral("install script is invalid: %1").arg(q(perr)); return false; }
+    if (!program) { *err = "install script is invalid: " + perr; return false; }
     m_program = *program;
     if (!m_options.allowForeignTarget && m_program.target != m_listing.info.platform) {
-        *err = QStringLiteral("package is for %1 but its script targets %2").arg(q(m_listing.info.platform), q(m_program.target));
+        *err = "package is for " + m_listing.info.platform + " but its script targets " + m_program.target;
         return false;
     }
     m_installedLog.clear();
@@ -220,190 +274,222 @@ bool SetupSession::load(QString *err)
     return true;
 }
 
-bool SetupSession::loadInstalled(const QString &dir, QString *err)
+// The trusted manifest hash, else the package signature against the trust anchor (none: not checked).
+bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
 {
-    const QString rec = QDir(dir).filePath(QString::fromLatin1(kRecordDir));
-    QFile pf(rec + QStringLiteral("/program.udsc")), lf(rec + QStringLiteral("/install-log.json"));
-    if (!pf.open(QIODevice::ReadOnly) || !lf.open(QIODevice::ReadOnly)) {
-        *err = QStringLiteral("%1 has no Updraft installation record").arg(dir);
-        return false;
+    m_packageTrust.clear();
+    if (!m_options.trustedSha256.empty()) {
+        if (m_packageSha256 != Text::lowerUnicode(m_options.trustedSha256)) {
+            *err = "the package's SHA-256 is " + m_packageSha256 + ", but the signed manifest says " + m_options.trustedSha256 + ": refusing it";
+            return false;
+        }
+        m_packageTrust = "manifest";
+        return true;
     }
-    std::string perr;
-    const auto program = Program::parse(pf.readAll().toStdString(), &perr);
-    if (!program) { *err = QStringLiteral("installation record is invalid: %1").arg(q(perr)); return false; }
-    m_program = *program;
-    m_installedLog.clear();
-    m_installedLog = logFromJson(lf.readAll());
-    m_installedDir = QDir::cleanPath(dir);
+    std::string key;
+    if (!SetupOptions::resolveTrustAnchor(SetupOptions::builtInPublicKey(), m_options.publicKey, &key, err)) return false;
+    if (key.empty()) return true;
+    std::string sig;
+    if (!m_options.signatureFile.empty() || !m_options.package.empty()) {
+        const std::string sigPath = m_options.signatureFile.empty() ? m_options.package + ".sig" : m_options.signatureFile;
+        const auto s = RecordFile::head(sigPath, 64 * 1024 + 1);
+        if (!s) { *err = "the package is not signed (no " + sigPath + "): refusing it"; return false; }
+        sig = *s;
+    } else {
+        const auto s = pkg::Sfx::readSignature(base::Process::executablePath());
+        if (!s.ok()) { *err = s.error().message; return false; }
+        if (s->empty()) { *err = "this installer's package is not signed: refusing it"; return false; }
+        sig = *s;
+    }
+    std::error_code ec;
+    const auto size = std::int64_t(fs::file_size(Fs::path(pkgPath), ec));
+    const std::string why = pkg::PackageSignature::verify(sig, m_packageSha256, ec ? 0 : size, key);
+    if (!why.empty()) { *err = "package signature: " + why + ": refusing it"; return false; }
+    m_packageTrust = "signature";
     return true;
 }
 
-QString SetupSession::bundledPackage()
+bool SetupSession::readRecord(const std::string &dir, std::string *programText, std::string *logText, std::string *err) const
 {
-#ifdef Q_OS_MACOS
-    const QString p = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/setup.upkg"));
-    if (QCoreApplication::applicationDirPath().endsWith(QStringLiteral(".app/Contents/MacOS")) && QFileInfo(p).isFile()) return p;
+    const std::string rec = RecordFile::join(dir, kRecordDir);
+    const auto p = Fs::readFile(rec + "/program.udsc", kMaxRecordFile);
+    const auto l = Fs::readFile(rec + "/install-log.json", kMaxRecordFile);
+    if (!p || !l) { *err = dir + " has no Updraft installation record"; return false; }
+    *programText = *p;
+    *logText = *l;
+    return true;
+}
+
+bool SetupSession::loadInstalled(const std::string &dir, std::string *err)
+{
+    std::string programText, logText, perr;
+    if (!readRecord(dir, &programText, &logText, err)) return false;
+    const auto program = Program::parse(programText, &perr);
+    if (!program) { *err = "installation record is invalid: " + perr; return false; }
+    m_program = *program;
+    m_installedLog = RecordFile::logFromText(logText);
+    m_installedDir = Fs::cleanPath(dir);
+    return true;
+}
+
+std::string SetupSession::bundledPackage()
+{
+#ifdef __APPLE__
+    const std::string dir = base::Process::executableDir();
+    const std::string p = Fs::cleanPath(dir + "/../Resources/setup.upkg");
+    if (dir.ends_with(".app/Contents/MacOS") && RecordFile::isFile(p)) return p;
 #endif
     return {};
 }
 
-bool SetupSession::loadForMaintenance(const QString &dir, Maintenance kind, QString *err)
+bool SetupSession::loadForMaintenance(const std::string &dir, Maintenance kind, std::string *err)
 {
-    const QString clean = QDir::cleanPath(dir);
-    const QString rec = QDir(clean).filePath(QString::fromLatin1(kRecordDir));
-    QFile pf(rec + QStringLiteral("/program.udsc")), lf(rec + QStringLiteral("/install-log.json")), sf(rec + QStringLiteral("/state.json"));
-    if (!pf.open(QIODevice::ReadOnly) || !lf.open(QIODevice::ReadOnly)) {
-        *err = QStringLiteral("%1 has no Updraft installation record").arg(clean);
+    const std::string clean = Fs::cleanPath(dir);
+    const std::string rec = RecordFile::join(clean, kRecordDir);
+    std::string programText, logText, perr;
+    if (!readRecord(clean, &programText, &logText, err)) return false;
+    const auto recorded = Program::parse(programText, &perr);
+    if (!recorded) { *err = "installation record is invalid: " + perr; return false; }
+    if (!RecordFile::isFile(rec + "/state.json")) {
+        *err = clean + " was installed by an older setup that did not record its choices; reinstall it to change or repair it";
         return false;
     }
-    std::string perr;
-    const auto recorded = Program::parse(pf.readAll().toStdString(), &perr);
-    if (!recorded) { *err = QStringLiteral("installation record is invalid: %1").arg(q(perr)); return false; }
-    if (!sf.open(QIODevice::ReadOnly)) {
-        *err = QStringLiteral("%1 was installed by an older setup that did not record its choices; reinstall it to change or repair it").arg(clean);
-        return false;
-    }
-    const QJsonObject state = QJsonDocument::fromJson(sf.readAll()).object();
-    if (m_options.package.isEmpty()) {
-        const QString kept = rec + QStringLiteral("/setup.upkg");
-        if (!QFileInfo(kept).isFile()) {
-            *err = QStringLiteral("this installation keeps no copy of its package; give the package with --package");
-            return false;
-        }
+    const Json state = RecordFile::readJson(rec + "/state.json");
+    if (m_options.package.empty()) {
+        const std::string kept = rec + "/setup.upkg";
+        if (!RecordFile::isFile(kept)) { *err = "this installation keeps no copy of its package; give the package with --package"; return false; }
         m_options.package = kept;
     }
     if (!load(err)) return false;
     if (m_program.product != recorded->product) {
-        *err = QStringLiteral("the package is %1, but %2 holds %3").arg(m_program.product, clean, recorded->product);
+        *err = "the package is " + m_program.product + ", but " + clean + " holds " + recorded->product;
         return false;
     }
-    const InstallLog recordedLog = logFromJson(lf.readAll());
+    const InstallLog recordedLog = RecordFile::logFromText(logText);
     m_installedLog.insert(m_installedLog.end(), recordedLog.begin(), recordedLog.end());
     m_installedDir = clean;
     m_options.instDir = clean;
-    for (const QJsonValue &v : state.value(u"sections").toArray()) m_installedSections << v.toString();
-    const QJsonObject answers = state.value(u"answers").toObject();
-    for (auto it = answers.begin(); it != answers.end(); ++it)
-        if (!m_options.vars.contains(it.key())) m_options.vars.insert(it.key(), it.value().toString());
-    m_activationState = state.value(u"activation").toString();
+    for (const Json &v : state["sections"].array()) m_installedSections.push_back(v.asString());
+    for (const auto &[k, v] : state["answers"].object()) m_options.vars.try_emplace(k, v.asString());
+    m_activationState = state["activation"].asString();
     if (kind == Maintenance::Repair || !m_options.sectionsGiven) {
         m_options.sections = m_installedSections;   // repair: the same choice; modify: where the user starts
         m_options.sectionsGiven = true;
     }
-    m_mode = kind == Maintenance::Repair ? QStringLiteral("repair") : QStringLiteral("modify");
-    m_prev = q(m_program.version);
+    m_mode = kind == Maintenance::Repair ? "repair" : "modify";
+    m_prev = m_program.version;
     return true;
 }
 
-QStringList SetupSession::selectedSections() const
+std::vector<std::string> SetupSession::selectedSections() const
 {
-    RunOptions o;
-    o.selectionGiven = m_options.sectionsGiven;
-    QStringList keys;
+    std::vector<std::string> keys;
     for (const SectionIR &s : m_program.sections) {
-        bool on = s.required || (!o.selectionGiven && !s.optional);
-        for (const QString &k : m_options.sections)
-            if (k.compare(q(s.id), Qt::CaseInsensitive) == 0 || k.compare(q(s.name), Qt::CaseInsensitive) == 0) on = true;
-        if (on) keys << q(s.id.empty() ? s.name : s.id);
+        bool on = s.required || (!m_options.sectionsGiven && !s.optional);
+        for (const std::string &k : m_options.sections)
+            if (Text::equalsIgnoreCase(k, s.id) || Text::equalsIgnoreCase(k, s.name)) on = true;
+        if (on) keys.push_back(s.id.empty() ? s.name : s.id);
     }
     return keys;
 }
 
-QString SetupSession::installDir() const
+std::string SetupSession::installDir() const
 {
-    if (!m_options.instDir.isEmpty()) return m_options.instDir;
-    if (!m_installedDir.isEmpty()) return m_installedDir;
+    if (!m_options.instDir.empty()) return m_options.instDir;
+    if (!m_installedDir.empty()) return m_installedDir;
     std::string err;
-    return q(Interpreter::defaultInstallDir(m_program, runOptions(nullptr), &err));
+    return Interpreter::defaultInstallDir(m_program, runOptions(nullptr), &err);
 }
 
-QString SetupSession::licenseText() const
+std::string SetupSession::licenseText() const
 {
     for (const PageIR &p : m_program.pages) {
         if (p.type != "license" || p.args.empty()) continue;
-        QFile f(QDir(m_payloadDir).filePath(q(p.args.front())));
-        if (f.open(QIODevice::ReadOnly)) return QString::fromUtf8(f.read(1 << 20));
+        if (const auto t = RecordFile::head(RecordFile::join(m_payloadDir, p.args.front()), 1 << 20)) return Text::readUtf8(*t);
     }
     return {};
 }
 
-QString SetupSession::payloadFile(const QString &rel) const
+std::string SetupSession::payloadFile(const std::string &rel) const
 {
-    if (rel.isEmpty() || m_payloadDir.isEmpty()) return {};
-    const QString root = QDir(m_payloadDir).canonicalPath();
-    const QString canon = QFileInfo(QDir(m_payloadDir).filePath(rel)).canonicalFilePath();
-    return !root.isEmpty() && canon.startsWith(root + u'/') && QFileInfo(canon).isFile() ? canon : QString();
+    if (rel.empty() || m_payloadDir.empty()) return {};
+    const std::string root = RecordFile::canonical(m_payloadDir);
+    const std::string canon = RecordFile::canonical(RecordFile::join(m_payloadDir, rel));
+    return !root.empty() && canon.starts_with(root + "/") && RecordFile::isFile(canon) ? canon : std::string();
 }
 
-qint64 SetupSession::freeBytes(const QString &dir) const
+std::int64_t SetupSession::freeBytes(const std::string &dir) const
 {
-    QString p = dir;
-    while (!p.isEmpty() && !QFileInfo::exists(p)) {
-        const QString up = QFileInfo(p).absolutePath();
+    std::string p = dir;
+    while (!p.empty() && !RecordFile::exists(p)) {
+        const std::string up = Fs::utf8(Fs::path(Fs::absolutePath(p)).parent_path());
         if (up == p) break;
         p = up;
     }
-    const QStorageInfo si(p.isEmpty() ? QDir::rootPath() : p);
-    return si.isValid() ? si.bytesAvailable() : -1;
+    std::error_code ec;
+    const fs::space_info si = fs::space(Fs::path(p.empty() ? std::string("/") : p), ec);
+    return ec ? -1 : std::int64_t(si.available);
 }
 
-bool SetupSession::fillPageAnswers(QString *err)
+bool SetupSession::fillPageAnswers(std::string *err)
 {
     // /PAGE.id.VAR=value: the page must exist and own the field, and must not contradict --set.
-    for (const PageAnswer &a : std::as_const(m_options.pageAnswers)) {
+    for (const PageAnswer &a : m_options.pageAnswers) {
         const PageIR *page = nullptr;
         for (const PageIR &p : m_program.pages)
-            if (p.type == "custom" && q(p.id).compare(a.page, Qt::CaseInsensitive) == 0) page = &p;
-        if (!page) { if (err) *err = QStringLiteral("/PAGE.%1.%2: the script has no custom page '%1'").arg(a.page, a.var); return false; }
-        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(), [&](const FieldIR &f) { return q(f.var) == a.var; });
-        if (!owns) { if (err) *err = QStringLiteral("/PAGE.%1.%2: page '%1' has no field %2").arg(q(page->id), a.var); return false; }
-        if (m_options.vars.contains(a.var) && m_options.vars.value(a.var) != a.value && !m_pageAnswersApplied) {
-            if (err) *err = QStringLiteral("%1 is given twice with different values (--set and /PAGE.%2.%1)").arg(a.var, q(page->id));
+            if (p.type == "custom" && Text::equalsIgnoreCase(p.id, a.page)) page = &p;
+        if (!page) { if (err) *err = "/PAGE." + a.page + "." + a.var + ": the script has no custom page '" + a.page + "'"; return false; }
+        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(), [&](const FieldIR &f) { return f.var == a.var; });
+        if (!owns) { if (err) *err = "/PAGE." + page->id + "." + a.var + ": page '" + page->id + "' has no field " + a.var; return false; }
+        const auto given = m_options.vars.find(a.var);
+        if (given != m_options.vars.end() && given->second != a.value && !m_pageAnswersApplied) {
+            if (err) *err = a.var + " is given twice with different values (--set and /PAGE." + page->id + "." + a.var + ")";
             return false;
         }
-        m_options.vars.insert(a.var, a.value);
+        m_options.vars[a.var] = a.value;
     }
     m_pageAnswersApplied = true;   // the wizard calls this again at install time, after the user may have changed answers
     m_options.pageAnswers.clear();
     for (const PageIR &p : m_program.pages) {
         if (p.type != "custom") continue;
-        QSet<QString> hidden;
+        std::set<std::string> hidden;
         for (const FieldIR &f : p.fields) {
-            const QString var = q(f.var), showIf = q(f.showIf), def = q(f.def);
             // a field that does not apply (its /if checkbox is off or itself hidden) keeps the script's default, unchecked
-            if (!showIf.isEmpty() && (hidden.contains(showIf) || m_options.vars.value(showIf) != u"1")) {
-                hidden.insert(var);
-                m_options.vars.insert(var, def);
+            const auto shown = m_options.vars.find(f.showIf);
+            if (!f.showIf.empty() && (hidden.contains(f.showIf) || shown == m_options.vars.end() || shown->second != "1")) {
+                hidden.insert(f.var);
+                m_options.vars[f.var] = f.def;
                 continue;
             }
-            const QString v = m_options.vars.contains(var) ? m_options.vars.value(var) : def;
+            const auto it = m_options.vars.find(f.var);
+            const std::string v = it != m_options.vars.end() ? it->second : f.def;
             std::string norm, why;
             // Defaults may still contain $VARS: validate them by their literal text, which is what a user would see.
-            if (!validateField(f, v.toStdString(), &norm, &why)) {
-                if (err) *err = QStringLiteral("page '%1': \"%2\" %3").arg(q(p.id), q(f.label), q(why));
+            if (!validateField(f, v, &norm, &why)) {
+                if (err) *err = "page '" + p.id + "': \"" + f.label + "\" " + why;
                 return false;
             }
-            m_options.vars.insert(var, q(norm));
+            m_options.vars[f.var] = norm;
         }
     }
     for (const PageIR &p : m_program.pages) {
         if (p.type != "custom" || p.validate.empty()) continue;
-        QString why;
-        if (!checkPage(p, &why)) { if (err) *err = QStringLiteral("page '%1': %2").arg(q(p.id), why); return false; }
+        std::string why;
+        if (!checkPage(p, &why)) { if (err) *err = "page '" + p.id + "': " + why; return false; }
     }
     return true;
 }
 
-QString SetupSession::expand(const QString &scriptText) const
+std::string SetupSession::expand(const std::string &scriptText) const
 {
-    return q(Interpreter::expandText(m_program, runOptions(nullptr), scriptText.toStdString()));
+    return Interpreter::expandText(m_program, runOptions(nullptr), scriptText);
 }
 
-bool SetupSession::checkPage(const PageIR &page, QString *why) const
+bool SetupSession::checkPage(const PageIR &page, std::string *why) const
 {
     if (page.validate.empty()) return true;
-    const QString r = q(Interpreter::checkPage(m_program, runOptions(nullptr), page.validate));
-    if (r.isEmpty()) return true;
+    const std::string r = Interpreter::checkPage(m_program, runOptions(nullptr), page.validate);
+    if (r.empty()) return true;
     if (why) *why = r;
     return false;
 }
@@ -420,18 +506,22 @@ bool SetupSession::offersModify() const
 
 bool SetupSession::needsElevation() const { return m_program.execLevel == "admin" && !Elevation::isElevated(); }
 
-// ---------- license activation ----------
-
 std::vector<RequirementStatus> SetupSession::requirements() const
 {
     return Interpreter::checkRequirements(m_program, runOptions(nullptr));
 }
 
-QString SetupSession::activationKey() const { return m_options.vars.value(QString::fromStdString(activation().keyVar)).trimmed(); }
+// ---------- license activation ----------
+
+std::string SetupSession::activationKey() const
+{
+    const auto it = m_options.vars.find(activation().keyVar);
+    return it == m_options.vars.end() ? std::string() : Text::trimmedUnicode(it->second);
+}
 
 bool SetupSession::activationPending() const
 {
-    return activation().enabled() && m_mode == u"install" && (m_activatedKey.isEmpty() || m_activatedKey != activationKey());
+    return activation().enabled() && m_mode == "install" && (m_activatedKey.empty() || m_activatedKey != activationKey());
 }
 
 ActivationClient::Request SetupSession::activationRequest() const
@@ -441,140 +531,134 @@ ActivationClient::Request SetupSession::activationRequest() const
     r.url = a.url;
     r.product = m_program.product;
     r.version = m_program.version;
-    r.key = activationKey().toStdString();
+    r.key = activationKey();
     r.platform = m_program.target;
-    r.language = language().toStdString();
+    r.language = language();
     r.publicKey = a.publicKey;
     r.outVars = a.outVars;
     r.timeoutSec = a.timeoutSec;
     return r;
 }
 
-bool SetupSession::acceptActivation(const ActivationOutcome &o, QString *why)
+bool SetupSession::acceptActivation(const ActivationOutcome &o, std::string *why)
 {
     const uds::ActivationIR &a = activation();
     // the server's values replace anything given for these variables (--set cannot pose as the server)
     for (const std::string &s : a.outVars) {
         const auto it = o.values.find(s);
-        m_options.vars.insert(QString::fromStdString(s), it == o.values.end() ? QString() : QString::fromStdString(it->second));
+        m_options.vars[s] = it == o.values.end() ? std::string() : it->second;
     }
-    if (o.status == ActivationOutcome::Approved) {
+    const bool offline = o.status == ActivationOutcome::Unreachable && a.offlineAllowed;
+    if (o.status == ActivationOutcome::Approved || offline) {
         m_activatedKey = activationKey();
-        m_activationState = QStringLiteral("online");
-        return true;
-    }
-    if (o.status == ActivationOutcome::Unreachable && a.offlineAllowed) {
-        m_activatedKey = activationKey();
-        m_activationState = QStringLiteral("offline");
+        m_activationState = offline ? "offline" : "online";
         return true;
     }
     m_activatedKey.clear();
     m_activationState.clear();
-    if (why) *why = QString::fromStdString(o.message);
+    if (why) *why = o.message;
     return false;
 }
 
-QString SetupSession::redact(const QString &line) const
+std::string SetupSession::redact(const std::string &line) const
 {
-    const QString key = activation().enabled() ? activationKey() : QString();
-    if (key.size() < 4 || !line.contains(key)) return line;
-    return QString(line).replace(key, QString::fromStdString(ActivationClient::maskKey(key.toStdString())));
+    const std::string key = activation().enabled() ? activationKey() : std::string();
+    if (Text::utf16Length(key) < 4 || !Text::contains(line, key)) return line;
+    return Text::replaceAll(line, key, ActivationClient::maskKey(key));
 }
 
 RunOptions SetupSession::runOptions(Host *host) const
 {
     RunOptions o;
-    o.activation = m_activationState.toStdString();
+    o.activation = m_activationState;
     o.system = m_options.system();
-    o.payloadDir = m_payloadDir.toStdString();
-    o.instDir = (m_options.instDir.isEmpty() ? m_installedDir : m_options.instDir).toStdString();
-    if (m_mode != u"uninstall") {
+    o.payloadDir = m_payloadDir;
+    o.instDir = m_options.instDir.empty() ? m_installedDir : m_options.instDir;
+    if (m_mode != "uninstall") {
         // An answer that is still the script's own default is script text ($INSTDIR/data expands); anything the user
         // typed or passed is data: '$' is escaped so it can never reference, or break on, a script variable.
-        QHash<QString, QString> defaults;
+        std::map<std::string, std::string> defaults;
         for (const PageIR &p : m_program.pages)
-            for (const FieldIR &f : p.fields) defaults.insert(q(f.var), q(f.def));
-        for (auto it = m_options.vars.cbegin(); it != m_options.vars.cend(); ++it) {
-            const auto d = defaults.constFind(it.key());
-            o.presetVars[it.key().toStdString()] = (d != defaults.cend() && *d == it.value() ? it.value() : QString(it.value()).replace(u'$', QStringLiteral("$$"))).toStdString();
+            for (const FieldIR &f : p.fields) defaults[f.var] = f.def;
+        for (const auto &[k, v] : m_options.vars) {
+            const auto d = defaults.find(k);
+            o.presetVars[k] = d != defaults.end() && d->second == v ? v : Text::replaceAll(v, "$", "$$");
         }
     }
-    o.language = language().toStdString();
+    o.language = language();
     o.fault = m_faults;
-    for (const QString &p : m_options.busyPaths) o.fault.busyPaths.push_back(p.toStdString());
+    o.fault.busyPaths.insert(o.fault.busyPaths.end(), m_options.busyPaths.begin(), m_options.busyPaths.end());
     o.commitOnSuccess = m_commitOnSuccess;
-    for (const QString &s : m_options.sections) o.selectedSections.push_back(s.toStdString());
+    o.selectedSections = m_options.sections;
     o.selectionGiven = m_options.sectionsGiven;
     o.dryRun = m_options.dryRun;
     o.silent = m_options.silent;
     o.allowForeignTarget = m_options.allowForeignTarget;
     o.host = host;
-    o.mode = m_mode.toStdString();
-    o.prevVersion = m_prev.toStdString();
+    o.mode = m_mode;
+    o.prevVersion = m_prev;
     o.journalSink = m_sink;
-    o.backupDir = (m_sink ? m_backupDir : (m_work.isValid() ? m_work.filePath(QStringLiteral("backup")) : QString())).toStdString();
+    o.backupDir = m_sink ? m_backupDir : workFile("backup");
     return o;
+}
+
+// Page answers, requirements and the license, before any op: a failure is returned as the run's result.
+RunResult SetupSession::checkBeforeInstall(Host *host, LoggingHost *logging)
+{
+    RunResult bad;
+    if (std::string pageErr; !fillPageAnswers(&pageErr)) { bad.error = pageErr; return bad; }
+    m_activationFailed = false;
+    m_requirementsFailed = false;
+    std::vector<std::string> missing;
+    if (!m_program.requirements.empty())
+        for (const RequirementStatus &st : requirements())
+            if (!st.met && !st.willInstall) missing.push_back(st.message);
+    if (!missing.empty()) {
+        // before the license check: a computer that cannot run the program installs nothing
+        m_requirementsFailed = true;
+        bad.error = "requirements not met: " + Text::join(missing, " ");
+        if (logging) logging->finished(bad, false);
+        return bad;
+    }
+    if (!activationPending() || m_options.dryRun) { bad.ok = true; return bad; }
+    // silent runs (the wizard has done this on the license page): nothing is installed without an approved key
+    const auto url = base::Url::parse(activation().url);
+    if (host) host->detail("Activation: checking license " + ActivationClient::maskKey(activationKey()) + " with " + (url ? url->host() : std::string()));
+    const ActivationOutcome o = ActivationClient::run(activationRequest());
+    if (std::string why; !acceptActivation(o, &why)) {
+        m_activationFailed = true;
+        bad.error = "license activation failed: " + why;
+        if (logging) logging->finished(bad, false);
+        return bad;
+    }
+    if (host) host->detail(m_activationState == "offline" ? "Activation: server unreachable; installing without activation (/offline allow)" : "Activation: approved");
+    bad.ok = true;
+    return bad;
 }
 
 RunResult SetupSession::install(Host *host)
 {
     std::unique_ptr<LoggingHost> logging;
-    if (!m_options.logFile.isEmpty()) {
-        logging = std::make_unique<LoggingHost>(host, m_options.logFile, [this](const QString &l) { return redact(l); });
+    if (!m_options.logFile.empty()) {
+        logging = std::make_unique<LoggingHost>(host, m_options.logFile, [this](const std::string &l) { return redact(l); });
         host = logging.get();
     }
-    {
-        QString pageErr;
-        if (!fillPageAnswers(&pageErr)) { RunResult bad; bad.error = pageErr.toStdString(); return bad; }
-    }
-    m_activationFailed = false;
-    m_requirementsFailed = false;
-    if (!m_program.requirements.empty()) {
-        // before the license check and before any op: a computer that cannot run the program installs nothing
-        QStringList missing;
-        for (const RequirementStatus &st : requirements())
-            if (!st.met && !st.willInstall) missing << q(st.message);
-        if (!missing.isEmpty()) {
-            m_requirementsFailed = true;
-            RunResult bad;
-            bad.error = QStringLiteral("requirements not met: %1").arg(missing.join(u' ')).toStdString();
-            if (logging) logging->finished(bad, false);
-            return bad;
-        }
-    }
-    if (activationPending() && !m_options.dryRun) {
-        // silent runs (the wizard has done this on the license page): nothing is installed without an approved key
-        const QString host_ = QUrl(QString::fromStdString(activation().url)).host();
-        if (host) host->detail((QStringLiteral("Activation: checking license %1 with %2").arg(QString::fromStdString(ActivationClient::maskKey(activationKey().toStdString())), host_)).toStdString());
-        const ActivationOutcome o = ActivationClient::run(activationRequest());
-        QString why;
-        if (!acceptActivation(o, &why)) {
-            m_activationFailed = true;
-            RunResult bad;
-            bad.error = QStringLiteral("license activation failed: %1").arg(why).toStdString();
-            if (logging) logging->finished(bad, false);
-            return bad;
-        }
-        if (host) host->detail((m_activationState == u"offline" ? QStringLiteral("Activation: server unreachable; installing without activation (/offline allow)")
-                                                             : QStringLiteral("Activation: approved")).toStdString());
-    }
+    if (RunResult pre = checkBeforeInstall(host, logging.get()); !pre.ok) return pre;
     RunOptions o = runOptions(host);
     RunResult r;
-    if (m_mode == u"modify") {
-        const QStringList now = selectedSections();
-        QStringList remove, add;
-        for (const QString &k : m_installedSections) if (!now.contains(k, Qt::CaseInsensitive)) remove << k;
-        for (const QString &k : now) if (!m_installedSections.contains(k, Qt::CaseInsensitive)) add << k;
-        if (host) host->detail((remove.isEmpty() && add.isEmpty() ? QStringLiteral("Nothing to change")
-                                                                 : QStringLiteral("Modify: adding %1; removing %2").arg(add.isEmpty() ? QStringLiteral("nothing") : add.join(QStringLiteral(", ")),
-                                                                                                                        remove.isEmpty() ? QStringLiteral("nothing") : remove.join(QStringLiteral(", ")))).toStdString());
-        r = Interpreter::modify(m_program, m_installedLog, QtText::toStd(remove), QtText::toStd(add), o);
+    if (m_mode == "modify") {
+        const std::vector<std::string> now = selectedSections();
+        std::vector<std::string> remove, add;
+        for (const std::string &k : m_installedSections) if (!containsNoCase(now, k)) remove.push_back(k);
+        for (const std::string &k : now) if (!containsNoCase(m_installedSections, k)) add.push_back(k);
+        if (host) host->detail(remove.empty() && add.empty() ? std::string("Nothing to change") : "Modify: adding " + orNothing(add) + "; removing " + orNothing(remove));
+        r = Interpreter::modify(m_program, m_installedLog, remove, add, o);
     } else {
         r = Interpreter::run(m_program, o);
     }
     if (logging) logging->finished(r, false);
     if (!r.ok || m_options.dryRun) return r;
-    if (m_mode == u"repair") {
+    if (m_mode == "repair") {
         // Ops log only what they create, and a repair finds most things in place: keep what the installation had,
         // with this run's entries replacing those for the same target.
         InstallLog merged;
@@ -585,124 +669,126 @@ RunResult SetupSession::install(Host *host)
         merged.insert(merged.end(), r.installLog.begin(), r.installLog.end());
         r.installLog = std::move(merged);
     }
+    writeRecord(o, r);
+    return r;
+}
 
-    // Write the installation record so `--uninstall DIR` works later. A failure here is reported, not fatal:
-    // the product is installed, only automatic uninstall is unavailable.
+// The installation record, so `--uninstall DIR` works later. A failure here is reported, not fatal: the product is
+// installed, only automatic uninstall is unavailable.
+void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
+{
     std::string err;
-    const QString dir = q(Interpreter::defaultInstallDir(m_program, o, &err));
-    const QString rec = QDir(dir).filePath(QString::fromLatin1(kRecordDir));
+    const std::string dir = Interpreter::defaultInstallDir(m_program, o, &err);
+    const std::string rec = RecordFile::join(dir, kRecordDir);
     const Program &uninstallProg = m_uninstallProgram.name.empty() && m_uninstallProgram.sections.empty() && m_uninstallProgram.functions.empty() ? m_program : m_uninstallProgram;
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later must
     // get the previous record back too.
     int recordSeq = 0;
     std::optional<Journal> journal;
     if (m_sink) {
-        journal.emplace(*m_sink, m_backupDir.toStdString());
+        journal.emplace(*m_sink, m_backupDir);
         Undo::List undo;
-        if (!QFileInfo::exists(rec)) undo.push_back(Undo::removeDir(rec.toStdString()));   // applied last (undo runs in reverse)
-        for (const QString name : {QStringLiteral("program.udsc"), QStringLiteral("install-log.json"), QStringLiteral("activation.json"),
-                                   QStringLiteral("state.json"), QStringLiteral("setup.upkg")}) {
-            const QString path = rec + u'/' + name;
-            if (QFileInfo::exists(path)) {
-                const QString backup = QString::fromStdString(journal->newBackupPath(name.toStdString()));
-                std::string e;
-                if (!Files::copyFileDurable(path.toStdString(), backup.toStdString(), &e)) { r.warnings.push_back(e); continue; }
-                undo.push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), Files::modeOf(path.toStdString())));
-            } else {
-                undo.push_back(Undo::removeFile(path.toStdString()));
-            }
+        if (!RecordFile::exists(rec)) undo.push_back(Undo::removeDir(rec));   // applied last (undo runs in reverse)
+        for (const char *name : {"program.udsc", "install-log.json", "activation.json", "state.json", "setup.upkg"}) {
+            const std::string path = rec + "/" + name;
+            if (!RecordFile::exists(path)) { undo.push_back(Undo::removeFile(path)); continue; }
+            const std::string backup = journal->newBackupPath(name);
+            std::string e;
+            if (!Files::copyFileDurable(path, backup, &e)) { r.warnings.push_back(e); continue; }
+            undo.push_back(Undo::restoreFile(path, backup, Files::modeOf(path)));
         }
-        recordSeq = journal->begin("InstallRecord", {rec.toStdString()}, undo);
+        recordSeq = journal->begin("InstallRecord", {rec}, undo);
     }
-    if (!QDir().mkpath(rec) ||
-        !writeAtomic(rec + QStringLiteral("/program.udsc"), QByteArray::fromStdString(uninstallProg.dump())) ||
-        !writeAtomic(rec + QStringLiteral("/install-log.json"), QJsonDocument(logToJson(r.installLog)).toJson(QJsonDocument::Compact)))
-        r.warnings.push_back((QStringLiteral("could not write the installation record in %1; --uninstall will not work").arg(rec)).toStdString());
+    if (!Fs::makeDirs(rec) || !RecordFile::writeAtomic(rec + "/program.udsc", uninstallProg.dump())
+        || !RecordFile::writeAtomic(rec + "/install-log.json", InstallLogEntry::toJson(r.installLog).dump()))
+        r.warnings.push_back("could not write the installation record in " + rec + "; --uninstall will not work");
     // What Modify / Repair need later: the sections and the answers (never the license key).
-    {
-        QJsonObject answers;
-        for (auto it = m_options.vars.cbegin(); it != m_options.vars.cend(); ++it)
-            if (it.key() != QString::fromStdString(activation().keyVar)) answers.insert(it.key(), it.value());
-        const QJsonObject state{{"sections", QJsonArray::fromStringList(selectedSections())}, {"answers", answers},
-                                {"activation", m_activationState}, {"version", q(m_program.version)}};
-        if (!writeAtomic(rec + QStringLiteral("/state.json"), QJsonDocument(state).toJson(QJsonDocument::Compact)))
-            r.warnings.push_back((QStringLiteral("could not record the installation choices; Modify and Repair will not work")).toStdString());
-    }
+    Json answers = Json::Object{};
+    for (const auto &[k, v] : m_options.vars)
+        if (k != activation().keyVar) answers.set(k, v);
+    Json sections = Json::Array{};
+    for (const std::string &s : selectedSections()) sections.push(s);
+    Json state = Json::Object{};
+    state.set("sections", sections).set("answers", answers).set("activation", m_activationState).set("version", m_program.version);
+    if (!RecordFile::writeAtomic(rec + "/state.json", state.dump()))
+        r.warnings.push_back("could not record the installation choices; Modify and Repair will not work");
     // A copy of the package, when the script offers Modify in Add/Remove Programs (the original may be gone by then).
-    const QString keptPkg = rec + QStringLiteral("/setup.upkg");
+    const std::string keptPkg = rec + "/setup.upkg";
     if (offersModify()) {
-        const QString src = m_work.filePath(QStringLiteral("package.upkg"));
-        if (QFileInfo(src).canonicalFilePath() != QFileInfo(keptPkg).canonicalFilePath()) {
-            QFile::remove(keptPkg + QStringLiteral(".tmp"));
-            if (!QFile::copy(src, keptPkg + QStringLiteral(".tmp")) || (QFile::remove(keptPkg), !QFile::rename(keptPkg + QStringLiteral(".tmp"), keptPkg)))
-                r.warnings.push_back((QStringLiteral("could not keep a copy of the package; Modify and Repair will need it given with --package")).toStdString());
+        const std::string src = workFile("package.upkg");
+        if (RecordFile::canonical(src) != RecordFile::canonical(keptPkg)) {
+            RecordFile::remove(keptPkg + ".tmp");
+            std::error_code ec;
+            const bool copied = fs::copy_file(Fs::path(src), Fs::path(keptPkg + ".tmp"), ec) && !ec;
+            if (copied) { RecordFile::remove(keptPkg); fs::rename(Fs::path(keptPkg + ".tmp"), Fs::path(keptPkg), ec); }
+            if (!copied || ec) r.warnings.push_back("could not keep a copy of the package; Modify and Repair will need it given with --package");
         }
     } else {
-        QFile::remove(keptPkg);
+        RecordFile::remove(keptPkg);
     }
     // What uninstall needs to free this computer's seat: the key's hash only, never the key.
-    const QString actFile = rec + QStringLiteral("/activation.json");
-    if (!activation().deactivateUrl.empty() && m_activationState == u"online") {
-        const QJsonObject a{{"url", QString::fromStdString(activation().deactivateUrl)}, {"key_sha256", QString::fromStdString(ActivationClient::keyHash(m_activatedKey.toStdString()))},
-                            {"product", q(m_program.product)}, {"pubkey", QString::fromStdString(activation().publicKey)}, {"timeout", activation().timeoutSec}};
-        if (!writeAtomic(actFile, QJsonDocument(a).toJson(QJsonDocument::Compact)))
-            r.warnings.push_back((QStringLiteral("could not record the activation; uninstall will not free this computer's seat")).toStdString());
+    const std::string actFile = rec + "/activation.json";
+    if (!activation().deactivateUrl.empty() && m_activationState == "online") {
+        Json a = Json::Object{};
+        a.set("url", activation().deactivateUrl).set("key_sha256", ActivationClient::keyHash(m_activatedKey)).set("product", m_program.product)
+            .set("pubkey", activation().publicKey).set("timeout", activation().timeoutSec);
+        if (!RecordFile::writeAtomic(actFile, a.dump()))
+            r.warnings.push_back("could not record the activation; uninstall will not free this computer's seat");
     } else {
-        QFile::remove(actFile);   // a reinstall without activation must not free a seat it does not hold
+        RecordFile::remove(actFile);   // a reinstall without activation must not free a seat it does not hold
     }
     if (journal) {
         journal->markDone(recordSeq);
         if (m_commitOnSuccess) journal->commit();
     }
-    return r;
 }
 
 // After a successful uninstall: tell the activation server this computer no longer uses a seat. Best effort:
 // the product is gone either way, so a failure is a warning.
 void SetupSession::deactivateSeat(Host *host, RunResult *r)
 {
-    QFile f(QDir(m_installedDir).filePath(QString::fromLatin1(kRecordDir)) + QStringLiteral("/activation.json"));
-    if (!f.open(QIODevice::ReadOnly)) return;
-    const QJsonObject a = QJsonDocument::fromJson(f.readAll()).object();
+    const std::string path = RecordFile::join(RecordFile::join(m_installedDir, kRecordDir), "activation.json");
+    if (!RecordFile::isFile(path)) return;
+    const Json a = RecordFile::readJson(path);
     ActivationClient::Request q;
     q.deactivate = true;
-    q.url = a.value(u"url").toString().toStdString();
-    q.keySha256 = a.value(u"key_sha256").toString().toStdString();
-    q.product = a.value(u"product").toString().toStdString();
-    q.publicKey = a.value(u"pubkey").toString().toStdString();
-    q.timeoutSec = std::clamp(a.value(u"timeout").toInt(20), 1, 120);
+    q.url = a["url"].asString();
+    q.keySha256 = a["key_sha256"].asString();
+    q.product = a["product"].asString();
+    q.publicKey = a["pubkey"].asString();
+    const Json &t = a["timeout"];
+    const bool whole = t.isNumber() && t.asNumber() == double(t.asInt());
+    q.timeoutSec = int(std::clamp<std::int64_t>(whole ? t.asInt() : 20, 1, 120));
     if (q.url.empty() || q.keySha256.empty()) return;
-    if (host) host->detail((QStringLiteral("Activation: freeing this computer's seat with %1").arg(QUrl(QString::fromStdString(q.url)).host())).toStdString());
+    const auto url = base::Url::parse(q.url);
+    if (host) host->detail("Activation: freeing this computer's seat with " + (url ? url->host() : std::string()));
     const ActivationOutcome o = ActivationClient::run(q);
     if (o.status == ActivationOutcome::Approved) {
-        if (host) host->detail((QStringLiteral("Activation: seat freed")).toStdString());
+        if (host) host->detail("Activation: seat freed");
     } else {
-        r->warnings.push_back((QStringLiteral("could not free this computer's license seat: %1").arg(QString::fromStdString(o.message))).toStdString());
+        r->warnings.push_back("could not free this computer's license seat: " + o.message);
     }
 }
 
 RunResult SetupSession::uninstall(Host *host)
 {
     std::unique_ptr<LoggingHost> logging;
-    if (!m_options.logFile.isEmpty()) { logging = std::make_unique<LoggingHost>(host, m_options.logFile); host = logging.get(); }
+    if (!m_options.logFile.empty()) { logging = std::make_unique<LoggingHost>(host, m_options.logFile); host = logging.get(); }
     RunOptions o = runOptions(host);
-    o.instDir = m_installedDir.toStdString();
+    o.instDir = m_installedDir;
     RunResult r = Interpreter::uninstall(m_program, m_installedLog, o);
     if (r.ok && !m_options.dryRun) deactivateSeat(host, &r);
     if (logging) logging->finished(r, true);
     if (r.ok && !m_options.dryRun) {
-        QDir(QDir(m_installedDir).filePath(QString::fromLatin1(kRecordDir))).removeRecursively();   // our own record only
-        QDir().rmdir(m_installedDir);                                                                 // only if now empty
+        std::error_code ec;
+        fs::remove_all(Fs::path(RecordFile::join(m_installedDir, kRecordDir)), ec);   // our own record only
+        fs::remove(Fs::path(m_installedDir), ec);                                    // only if now empty
     }
     return r;
 }
 
-} // namespace updraft::setup
+std::string SetupSession::language() const { return m_options.language.empty() ? base::Platform::localeName() : m_options.language; }
 
-namespace updraft::setup {
-QString SetupSession::language() const { return m_options.language.isEmpty() ? QLocale::system().name() : m_options.language; }
-QString SetupSession::text(const QString &scriptText) const
-{
-    return QString::fromStdString(m_program.expandLangText(scriptText.toStdString(), language().toStdString()));
-}
+std::string SetupSession::text(const std::string &scriptText) const { return m_program.expandLangText(scriptText, language()); }
+
 } // namespace updraft::setup

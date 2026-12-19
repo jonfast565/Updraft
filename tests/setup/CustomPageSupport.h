@@ -78,6 +78,15 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
     return true;
 }
 
+inline bool buildScriptPackage(const QByteArray &source, const QString &outPath, std::string *why, const QString &payloadDir = QString(),
+                               const QString &target = QString())
+{
+    QString w;
+    const bool ok = buildScriptPackage(source, outPath, &w, payloadDir, target);
+    *why = w.toStdString();
+    return ok;
+}
+
 // Compile `source` and return all diagnostics as one string ("" when it compiles).
 inline QString compileDiagnostics(const QByteArray &source)
 {

@@ -110,13 +110,13 @@ SectionEnd
         w.inst = QString::fromStdString(w.ctx.home) + "/agent";
         w.swap = root + "/" + name + "/state/swap";
         setup::SetupOptions so;
-        so.package = v1;
-        so.instDir = w.inst;
+        so.package = updraft::test::u8(v1);
+        so.instDir = updraft::test::u8(w.inst);
         so.silent = true;
         so.systemOverride = w.ctx;
         setup::SetupSession s(so);
-        QString err;
-        if (!s.load(&err) || !s.install(nullptr).ok) qFatal("cannot install v1: %s", qPrintable(err));
+        std::string err;
+        if (!s.load(&err) || !s.install(nullptr).ok) qFatal("cannot install v1: %s", err.c_str());
         QDir().mkpath(w.swap);
         SwapPlan p;
         p.product = "agent";
@@ -130,7 +130,7 @@ SectionEnd
         p.waitExitMs = 2000;
         p.restartCommand = healthy ? QStringList{CMAKE_COMMAND_PATH, "-E", "touch", SwapDir(w.swap).confirmed()} : QStringList{CMAKE_COMMAND_PATH, "-E", "true"};
         p.stopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
-        if (!SwapDir(w.swap).writePlan(p, &err)) qFatal("plan: %s", qPrintable(err));
+        if (QString planErr; !SwapDir(w.swap).writePlan(p, &planErr)) qFatal("plan: %s", qPrintable(planErr));
         return w;
     }
 
@@ -164,13 +164,13 @@ private slots:
         const World a = world("ref-old", v1, true);
         m_old = snapshot(a.sys);
         setup::SetupOptions so;
-        so.package = v2;
-        so.instDir = a.inst;
+        so.package = updraft::test::u8(v2);
+        so.instDir = updraft::test::u8(a.inst);
         so.silent = true;
         so.systemOverride = a.ctx;
         setup::SetupSession s(so);
         s.setMode("upgrade", "1.0.0");
-        QString err;
+        std::string err;
         QVERIFY(s.load(&err));
         const auto r2 = s.install(nullptr);
         QVERIFY2(r2.ok, qPrintable(updraft::test::q(r2.error)));

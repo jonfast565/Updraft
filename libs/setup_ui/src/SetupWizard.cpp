@@ -73,6 +73,14 @@ using namespace updraft::uds;
 
 namespace {
 
+// The session speaks UTF-8 std strings; the widgets want QString.
+class Str {
+public:
+    static QString q(const std::string &v) { return QString::fromStdString(v); }
+    static QString text(const SetupSession &s, const std::string &scriptText) { return q(s.text(scriptText)); }
+    static QString text(const SetupSession &s, const QString &scriptText) { return q(s.text(scriptText.toStdString())); }
+};
+
 using ui_style::Glyph;
 
 // Art for the left side of the first and last pages (ModernStyle shows it there).
@@ -84,7 +92,7 @@ QColor accentOf(const SetupSession &s)
 }
 QPixmap payloadImage(const SetupSession &s, const QString &rel)
 {
-    const QString path = s.payloadFile(rel);
+    const QString path = Str::q(s.payloadFile(rel.toStdString()));
     return path.isEmpty() ? QPixmap() : QPixmap(path);
 }
 
@@ -136,9 +144,9 @@ public:
         auto *l = new QVBoxLayout(this);
         setPixmap(QWizard::WatermarkPixmap, watermark(s, 0));
         auto *t = new QLabel(uninstall ? QObject::tr("This removes %1 from your computer.").arg(s.program().name)
-                             : modify  ? QObject::tr("Add or remove components of %1 %2, installed in %3.").arg(s.program().name, s.program().version, QDir::toNativeSeparators(s.installDir()))
+                             : modify  ? QObject::tr("Add or remove components of %1 %2, installed in %3.").arg(s.program().name, s.program().version, QDir::toNativeSeparators(Str::q(s.installDir())))
                              : repair  ? QObject::tr("This installs %1 %2 again in %3, with the components and settings it was installed with, to replace missing or damaged files.")
-                                             .arg(s.program().name, s.program().version, QDir::toNativeSeparators(s.installDir()))
+                                             .arg(s.program().name, s.program().version, QDir::toNativeSeparators(Str::q(s.installDir())))
                                        : QObject::tr("This wizard installs %1 %2.").arg(s.program().name, s.program().version));
         t->setWordWrap(true);
         l->setSpacing(10);
@@ -192,7 +200,7 @@ public:
         setTitle(QObject::tr("License agreement"));
         setSubTitle(QObject::tr("Please review the license terms before installing %1.").arg(s.program().name));
         auto *l = new QVBoxLayout(this);
-        auto *text = new QPlainTextEdit(s.licenseText());
+        auto *text = new QPlainTextEdit(Str::q(s.licenseText()));
         text->setObjectName(QStringLiteral("log"));
         text->setReadOnly(true);
         l->addWidget(text);
@@ -220,7 +228,7 @@ class ScriptPage : public QWizardPage {
 public:
     ScriptPage(SetupSession &s, const PageIR &page) : m_s(s), m_page(page)
     {
-        setTitle(s.text(QString::fromStdString(page.title)));
+        setTitle(Str::text(s, QString::fromStdString(page.title)));
         for (const FieldIR &f : m_page.fields) m_fields.emplace_back(f);
         auto *form = new QFormLayout(this);
         m_form = form;
@@ -229,7 +237,7 @@ public:
             Row r;
             r.f = &f;
             if (f.kind == u"check") {
-                r.check = new QCheckBox(s.text(f.label));
+                r.check = new QCheckBox(Str::text(s, f.label));
                 r.check->setObjectName("field:" + f.var);
                 r.check->setChecked(validateDefault(f) == u"1");
                 form->addRow(r.check);
@@ -238,7 +246,7 @@ public:
                 r.combo->setObjectName("field:" + f.var);
                 r.combo->addItems(f.options);
                 r.combo->setCurrentText(f.def);
-                form->addRow(s.text(f.label), r.combo);
+                form->addRow(Str::text(s, f.label), r.combo);
             } else if (f.kind == u"radio") {
                 auto *box = new QVBoxLayout;
                 r.group = new QButtonGroup(this);
@@ -249,7 +257,7 @@ public:
                     r.group->addButton(b);
                     box->addWidget(b);
                 }
-                form->addRow(s.text(f.label), box);
+                form->addRow(Str::text(s, f.label), box);
             } else {
                 r.edit = new QLineEdit(f.def);   // a default with $VARS is shown expanded in initializePage()
                 r.edit->setObjectName("field:" + f.var);
@@ -264,9 +272,9 @@ public:
                         const QString d = QFileDialog::getExistingDirectory(this, QObject::tr("Choose folder"), e->text());
                         if (!d.isEmpty()) { e->setText(d); m_rows[index].edited = true; }
                     });
-                    form->addRow(s.text(f.label), row);
+                    form->addRow(Str::text(s, f.label), row);
                 } else {
-                    form->addRow(s.text(f.label), r.edit);
+                    form->addRow(Str::text(s, f.label), r.edit);
                 }
             }
             r.formRow = form->rowCount() - 1;
@@ -303,7 +311,7 @@ public:
     void initializePage() override
     {
         for (Row &r : m_rows)
-            if (r.edit && !r.edited && r.f->def.contains(u'$')) r.edit->setText(m_s.expand(r.f->def));
+            if (r.edit && !r.edited && r.f->def.contains(u'$')) r.edit->setText(Str::q(m_s.expand(r.f->def.toStdString())));
     }
 
     bool validatePage() override
@@ -319,14 +327,14 @@ public:
             else raw = r.edit->text().trimmed();
             std::string norm, why;
             if (!validateField(*r.f->ir, raw.toStdString(), &norm, &why)) {
-                m_error->setText(QStringLiteral("%1 %2").arg(m_s.text(r.f->label), QString::fromStdString(why)));
+                m_error->setText(QStringLiteral("%1 %2").arg(Str::text(m_s, r.f->label), QString::fromStdString(why)));
                 return false;
             }
             answers.insert(r.f->var, QString::fromStdString(norm));
         }
-        for (auto it = answers.cbegin(); it != answers.cend(); ++it) m_s.setAnswer(it.key(), it.value());
-        QString why;
-        if (!m_s.checkPage(m_page, &why)) { m_error->setText(why); return false; }
+        for (auto it = answers.cbegin(); it != answers.cend(); ++it) m_s.setAnswer(it.key().toStdString(), it.value().toStdString());
+        std::string why;
+        if (!m_s.checkPage(m_page, &why)) { m_error->setText(Str::q(why)); return false; }
         m_error->clear();
         if (m_client && m_s.activationPending()) { startActivation(); return false; }   // moves on by itself once approved
         return true;
@@ -341,15 +349,16 @@ private:
         m_activationStatus->setText(QObject::tr("Checking your license…"));
         m_activationStatus->show();
         auto *w = qobject_cast<SetupWizard *>(wizard());
-        const QString masked = QString::fromStdString(ActivationClient::maskKey(m_s.activationKey().toStdString()));
+        const QString masked = Str::q(ActivationClient::maskKey(m_s.activationKey()));
         if (w) emit w->detailLine(QStringLiteral("Activation: checking license %1 with %2").arg(masked, QUrl(QString::fromStdString(m_s.activation().url)).host()));
         if (w) w->button(QWizard::BackButton)->setEnabled(false);   // the answer belongs to this page
         m_client->start(m_s.activationRequest(), [this, w](const ActivationOutcome &o) {
             m_checking = false;
             emit completeChanged();
             if (w) w->button(QWizard::BackButton)->setEnabled(true);
-            QString why;
-            const bool go = m_s.acceptActivation(o, &why);
+            std::string stdWhy;
+            const bool go = m_s.acceptActivation(o, &stdWhy);
+            const QString why = Str::q(stdWhy);
             if (w) emit w->detailLine(go ? (o.status == ActivationOutcome::Approved ? QStringLiteral("Activation: approved")
                                                                                     : QStringLiteral("Activation: server unreachable; continuing without activation"))
                                          : QStringLiteral("Activation: %1").arg(why));
@@ -434,13 +443,13 @@ public:
         });
         QObject::connect(m_edit, &QLineEdit::textChanged, this, [this] { refresh(); });
     }
-    void initializePage() override { m_edit->setText(m_s.installDir()); refresh(); }
-    bool validatePage() override { m_s.setInstallDir(m_edit->text().trimmed()); return !m_edit->text().trimmed().isEmpty(); }
+    void initializePage() override { m_edit->setText(Str::q(m_s.installDir())); refresh(); }
+    bool validatePage() override { m_s.setInstallDir(m_edit->text().trimmed().toStdString()); return !m_edit->text().trimmed().isEmpty(); }
 
 private:
     void refresh()
     {
-        const qint64 need = m_s.listing().payloadBytes, free = m_s.freeBytes(m_edit->text());
+        const qint64 need = m_s.listing().payloadBytes, free = m_s.freeBytes(m_edit->text().toStdString());
         m_free->setText(QObject::tr("Required: %1 — free: %2").arg(humanBytes(need), humanBytes(free)));
         // not enough room: say so in the danger colour (the muted style otherwise)
         m_free->setStyleSheet(free >= 0 && free < need ? QStringLiteral("color: %1").arg(ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()))) : QString());
@@ -457,13 +466,13 @@ public:
         setTitle(QObject::tr("Choose components"));
         setSubTitle(modify ? QObject::tr("Check what %1 should have; unchecked components are removed.").arg(s.program().name)
                            : QObject::tr("Choose which parts of %1 to install.").arg(s.program().name));
-        const QStringList installed = s.installedSections();
+        const QStringList installed = updraft::QtText::fromStd(s.installedSections());
         auto *l = new QVBoxLayout(this);
         l->setSpacing(10);
         // real check boxes: they draw in every style and theme (an item view's check marks do not with our style sheet)
         for (const SectionIR &sec : s.program().sections) {
             const QString key = QString::fromStdString(sec.id.empty() ? sec.name : sec.id);
-            auto *box = new QCheckBox(s.text(QString::fromStdString(sec.name)));
+            auto *box = new QCheckBox(Str::text(s, QString::fromStdString(sec.name)));
             box->setObjectName(QStringLiteral("section-") + key);
             box->setProperty("section", key);
             const bool on = modify ? (sec.required || installed.contains(key, Qt::CaseInsensitive)) : (sec.required || !sec.optional);
@@ -484,7 +493,7 @@ public:
         QStringList ids;
         for (QCheckBox *b : std::as_const(m_boxes))
             if (b->isChecked()) ids << b->property("section").toString();
-        m_s.setSections(ids);
+        m_s.setSections(updraft::QtText::toStd(ids));
         return true;
     }
 private:
@@ -690,7 +699,7 @@ public:
         bool offer = false;
         for (const std::string &f : r.followUps) offer |= f.starts_with("default-apps ");
         m_defaultApps->setVisible(r.ok && offer);
-        if (r.ok && offer) t += QStringLiteral("\n\n") + QObject::tr("To open its files with %1 by default, choose it in Settings.").arg(m_s.text(QString::fromStdString(m_s.program().name)));
+        if (r.ok && offer) t += QStringLiteral("\n\n") + QObject::tr("To open its files with %1 by default, choose it in Settings.").arg(Str::text(m_s, QString::fromStdString(m_s.program().name)));
         m_text->setText(t);
     }
 private:
@@ -713,7 +722,7 @@ public:
     {
         const QString d = QString::fromStdString(step);
         emit m_w->progressChanged(i, n, d);
-        if (const QString l = stepLine(i, n, d); !l.isEmpty()) emit m_w->detailLine(l);
+        if (const std::string l = LoggingHost::stepLine(i, n, step); !l.empty()) emit m_w->detailLine(Str::q(l));
     }
     void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { emit m_w->stepProgressChanged(done, total, QString::fromStdString(item)); }
     bool cancelled() override { return m_w->cancelRequested(); }
@@ -735,7 +744,7 @@ public:
     void run()
     {
         const RunResult r = m_mode == Uninstall ? m_s.uninstall(this) : m_s.install(this);
-        for (const QString &line : resultLines(r, m_mode == Uninstall)) emit m_w->detailLine(line);
+        for (const std::string &line : LoggingHost::resultLines(r, m_mode == Uninstall)) emit m_w->detailLine(Str::q(line));
         QMetaObject::invokeMethod(m_w, [this, r] {
             m_w->m_result = r;
             m_w->m_finished = true;
@@ -788,7 +797,7 @@ SetupWizard::SetupWizard(SetupSession &session, Mode mode, QWidget *parent) : QW
     buildPages(mode);
     // the activity log, timestamped as lines arrive (also what Copy / Save hand out)
     connect(this, &SetupWizard::detailLine, this, [this](const QString &line) {
-        const QString stamped = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + m_session.redact(line);
+        const QString stamped = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + Str::q(m_session.redact(line.toStdString()));
         m_logLines << stamped;
         emit logLineAdded(stamped);
     });
@@ -799,7 +808,7 @@ SetupWizard::SetupWizard(SetupSession &session, Mode mode, QWidget *parent) : QW
     };
 }
 
-QString SetupWizard::logFile() const { return m_session.options().logFile; }
+QString SetupWizard::logFile() const { return QString::fromStdString(m_session.options().logFile); }
 
 bool SetupWizard::saveLog(const QString &path) const
 {

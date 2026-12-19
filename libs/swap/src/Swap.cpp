@@ -308,23 +308,23 @@ SwapState SwapRunner::run()
             // fresh journal for this attempt
             FileJournalSink(m_dir.journal()).clear();
             setup::SetupOptions so;
-            so.package = plan->package;
-            so.trustedSha256 = plan->sha256;
-            so.instDir = plan->instDir;
+            so.package = plan->package.toStdString();
+            so.trustedSha256 = plan->sha256.toStdString();
+            so.instDir = plan->instDir.toStdString();
             so.silent = true;
             so.systemOverride = plan->system;
             so.allowForeignTarget = plan->allowForeignTarget;
             setup::SetupSession session(so);
-            if (!session.load(&err)) {
-                s.error = err;
+            if (std::string loadErr; !session.load(&loadErr)) {
+                s.error = QString::fromStdString(loadErr);
                 record(s, Phase::RolledBack);   // nothing was touched yet
                 runCommand(plan->restartCommand, s, "restart");
                 m_dir.writeState(s, nullptr);
                 return s;
             }
             FileJournalSink sink(m_dir.journal());
-            session.setJournal(&sink, m_dir.backup());
-            session.setMode(plan->mode, plan->from);
+            session.setJournal(&sink, m_dir.backup().toStdString());
+            session.setMode(plan->mode.toStdString(), plan->from.toStdString());
             session.setCommitOnSuccess(false);
             uds::FaultInjection f;
             f.crashAtOp = m_faults.installCrashAtOp;

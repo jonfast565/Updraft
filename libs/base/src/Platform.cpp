@@ -4,6 +4,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -208,6 +209,29 @@ std::string Platform::tempDir()
     }
     return withoutTrailingSlash(t);
 #endif
+}
+
+std::string Platform::localeName()
+{
+    std::string id;
+#if defined(__APPLE__)
+    if (CFLocaleRef loc = CFLocaleCopyCurrent()) {
+        char buf[128];
+        if (CFStringGetCString(CFLocaleGetIdentifier(loc), buf, sizeof buf, kCFStringEncodingUTF8)) id = buf;
+        CFRelease(loc);
+    }
+#elif defined(_WIN32)
+    wchar_t buf[LOCALE_NAME_MAX_LENGTH];
+    if (GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX_LENGTH) > 0) id = Fs::utf8(std::filesystem::path(buf));
+#endif
+    for (const char *var : {"LC_ALL", "LC_MESSAGES", "LANG"})
+        if (id.empty()) id = envValue(var);
+    id = id.substr(0, id.find_first_of(".@"));   // "de_DE.UTF-8", "en_US@rg=gbzzzz"
+    std::replace(id.begin(), id.end(), '-', '_');
+    // a script subtag between language and territory ("zh_Hans_CN") is not part of the name
+    const std::vector<std::string> parts = Text::split(id, '_');
+    if (parts.size() == 3 && parts[1].size() == 4) id = parts[0] + "_" + parts[2];
+    return id.empty() || id == "POSIX" ? std::string("C") : id;
 }
 
 bool Platform::envVar(const std::string &name, std::string *value)

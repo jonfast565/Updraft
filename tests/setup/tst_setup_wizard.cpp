@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <functional>
 #include "../support/TestUtil.h"
+#include "updraft/base/Text.h"
 #include "updraft/setup_ui/SetupWizard.h"
 #include "../support/Snap.h"
 #include <QCoreApplication>
@@ -48,12 +49,12 @@ private slots:
     void installsThroughAllPages()
     {
         SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sb1";
+        o.package = updraft::test::u8(upkg);
+        o.sandbox = updraft::test::u8(root + "/sb1");
         o.silent = true;   // message boxes would otherwise block the test
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         QCOMPARE(w.currentPage()->title().contains("Welcome"), true);
@@ -86,14 +87,14 @@ private slots:
         QVERIFY2(buildPackageFrom("Product \"big\"\nName \"Big App\"\nVersion \"1.0.0\"\nInstallDir \"$HOME/big\"\nPage instfiles\n"
                                   "Section \"s\"\nSetOutPath \"$INSTDIR\"\nFile /r \"data\"\nSectionEnd\n", pl, big, &why), qPrintable(why));
         SetupOptions o;
-        o.package = big;
-        o.sandbox = root + "/sbbig";
+        o.package = updraft::test::u8(big);
+        o.sandbox = updraft::test::u8(root + "/sbbig");
         o.silent = true;
         SetupSession s(o);
         QList<double> prep;
-        s.setLoadProgress([&](double f, const QString &) { prep << f; });
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        s.setLoadProgress([&](double f, const std::string &) { prep << f; });
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         QVERIFY2(prep.size() >= 3 && prep.last() == 1.0, "preparing a package reports its progress");
         for (int i = 1; i < prep.size(); ++i) QVERIFY(prep[i] >= prep[i - 1]);
 
@@ -160,11 +161,11 @@ private slots:
         QString why;
         QVERIFY2(buildScriptPackage(validatePageScript(), pkg, &why), qPrintable(why));
         const auto run = [&](const QString &name, const QStringList &args) {
-            SetupOptions o = parseSetupArgs(QStringList{"--package", pkg, "--sandbox", root + "/" + name, "--dir", root + "/" + name + "/inst", "/S"} + args);
-            if (!o.error.isEmpty()) return QStringLiteral("usage: ") + o.error;
+            SetupOptions o = SetupOptions::parse(updraft::test::u8(QStringList(QStringList{"--package", pkg, "--sandbox", root + "/" + name, "--dir", root + "/" + name + "/inst", "/S"} + args)));
+            if (!o.error.empty()) return updraft::test::q("usage: " + o.error);
             SetupSession s(o);
-            QString err;
-            if (!s.load(&err)) return err;
+            std::string err;
+            if (!s.load(&err)) return updraft::test::q(err);
             const auto r = s.install(nullptr);
             return r.ok ? QStringLiteral("ok:") + QString::fromUtf8(updraft::test::readAll(root + "/" + name + "/inst/net.txt")) : updraft::test::q(r.error);
         };
@@ -188,12 +189,13 @@ private slots:
 
         // the wizard keeps the page open and shows the text
         SetupOptions o;
-        o.package = pkg;
-        o.sandbox = root + "/vw";
-        o.instDir = root + "/vw/inst";
+        o.package = updraft::test::u8(pkg);
+        o.sandbox = updraft::test::u8(root + "/vw");
+        o.instDir = updraft::test::u8(root + "/vw/inst");
         o.silent = true;
         SetupSession s(o);
-        QVERIFY(s.load(&why));
+        std::string loadErr;
+        QVERIFY2(s.load(&loadErr), loadErr.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         auto *port = w.currentPage()->findChild<QLineEdit *>("field:PORT");
@@ -220,14 +222,14 @@ private slots:
         QVERIFY2(buildScriptPackage(customPageScript(), pkgPath, &why), qPrintable(why));
         auto run = [&](const QString &name, const QMap<QString, QString> &vars, uds::RunResult *out) {
             SetupOptions o;
-            o.package = pkgPath;
-            o.sandbox = root + "/" + name;
-            o.instDir = root + "/" + name + "/inst";
+            o.package = updraft::test::u8(pkgPath);
+            o.sandbox = updraft::test::u8(root + "/" + name);
+            o.instDir = updraft::test::u8(root + "/" + name + "/inst");
             o.silent = true;
-            o.vars = vars;
+            o.vars = updraft::test::u8(vars);
             SetupSession s(o);
-            QString err;
-            if (!s.load(&err)) return err;
+            std::string err;
+            if (!s.load(&err)) return updraft::test::q(err);
             *out = s.install(nullptr);
             return QString();
         };
@@ -254,13 +256,13 @@ private slots:
         QString why;
         QVERIFY2(buildScriptPackage(customPageScript(), pkgPath, &why), qPrintable(why));
         SetupOptions o;
-        o.package = pkgPath;
-        o.sandbox = root + "/w1";
-        o.instDir = root + "/w1/inst";
+        o.package = updraft::test::u8(pkgPath);
+        o.sandbox = updraft::test::u8(root + "/w1");
+        o.instDir = updraft::test::u8(root + "/w1/inst");
         o.silent = true;
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         w.next();                                                       // welcome -> custom page
@@ -296,13 +298,13 @@ private slots:
         QString why;
         QVERIFY2(buildScriptPackage(customPageScript(), pkgPath, &why), qPrintable(why));
         SetupOptions o;
-        o.package = pkgPath;
-        o.sandbox = root + "/w2";
-        o.instDir = root + "/w2/inst";
+        o.package = updraft::test::u8(pkgPath);
+        o.sandbox = updraft::test::u8(root + "/w2");
+        o.instDir = updraft::test::u8(root + "/w2/inst");
         o.silent = true;
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         w.next();
@@ -340,16 +342,16 @@ private slots:
         QVERIFY2(buildScriptPackage(langStringScript(), pkgPath, &why), qPrintable(why));
         const auto text = [&](const QString &lang, const QString &name) {
             SetupOptions o;
-            o.package = pkgPath;
-            o.sandbox = root + "/" + name;
-            o.instDir = root + "/" + name + "/inst";
+            o.package = updraft::test::u8(pkgPath);
+            o.sandbox = updraft::test::u8(root + "/" + name);
+            o.instDir = updraft::test::u8(root + "/" + name + "/inst");
             o.silent = true;
-            o.language = lang;
+            o.language = updraft::test::u8(lang);
             SetupSession s(o);
-            QString err;
-            if (!s.load(&err)) return err;
+            std::string err;
+            if (!s.load(&err)) return updraft::test::q(err);
             const auto r = s.install(nullptr);
-            return r.ok ? QString::fromUtf8(updraft::test::readAll(o.instDir + "/g.txt")) : updraft::test::q(r.error);
+            return r.ok ? QString::fromUtf8(updraft::test::readAll(updraft::test::q(o.instDir) + "/g.txt")) : updraft::test::q(r.error);
         };
         QCOMPARE(text("de", "ls-de"), QStringLiteral("Hallo"));
         QCOMPARE(text("de_AT", "ls-deat"), QStringLiteral("Hallo"));          // regional variant falls back to the base language
@@ -365,12 +367,12 @@ private slots:
         QVERIFY2(buildScriptPackage(langStringScript(), root + "/ls2.upkg", &why), qPrintable(why));
         const auto directoryTitle = [&](const QString &lang) {
             SetupOptions o;
-            o.package = root + "/ls2.upkg";
-            o.sandbox = root + "/wl-" + lang;
+            o.package = updraft::test::u8(root + "/ls2.upkg");
+            o.sandbox = updraft::test::u8(root + "/wl-" + lang);
             o.silent = true;
             SetupSession s(o);
-            QString err;
-            if (!s.load(&err)) return err;
+            std::string err;
+            if (!s.load(&err)) return updraft::test::q(err);
             installTranslations(lang);
             SetupWizard w(s, SetupWizard::Install);
             w.show();
@@ -393,18 +395,18 @@ private slots:
         QVERIFY2(buildScriptPackage(langPageScript(), root + "/lp.upkg", &why, root + "/lp-payload"), qPrintable(why));
         const auto wizardFor = [&](const QString &lang, const QString &name, bool locked, QString *finishText, QString *pageTitle, QString *label) {
             SetupOptions o;
-            o.package = root + "/lp.upkg";
-            o.sandbox = root + "/" + name;
-            o.instDir = root + "/" + name + "/inst";
+            o.package = updraft::test::u8(root + "/lp.upkg");
+            o.sandbox = updraft::test::u8(root + "/" + name);
+            o.instDir = updraft::test::u8(root + "/" + name + "/inst");
             o.silent = true;
-            o.language = lang;
+            o.language = updraft::test::u8(lang);
             if (locked) {
-                QVERIFY(updraft::test::writeFile(o.instDir + "/app.txt", "old"));
-                o.busyPaths << o.instDir + "/app.txt";
+                QVERIFY(updraft::test::writeFile(updraft::test::q(o.instDir) + "/app.txt", "old"));
+                o.busyPaths.push_back(o.instDir + "/app.txt");
             }
             SetupSession s(o);
-            QString err;
-            QVERIFY2(s.load(&err), qPrintable(err));
+            std::string err;
+            QVERIFY2(s.load(&err), err.c_str());
             installTranslations(lang);
             SetupWizard w(s, SetupWizard::Install);
             w.show();
@@ -437,13 +439,13 @@ private slots:
         // unwritable install directory below a file
         QVERIFY(updraft::test::writeFile(root + "/blocker", "x"));
         SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sb2";
+        o.package = updraft::test::u8(upkg);
+        o.sandbox = updraft::test::u8(root + "/sb2");
         o.silent = true;
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
-        s.setInstallDir(root + "/blocker/inst");
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
+        s.setInstallDir(updraft::test::u8(root + "/blocker/inst"));
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         w.next();   // welcome -> directory (the dir is preset on the session)
@@ -458,14 +460,14 @@ private slots:
     {
         // success: a line per step and the result, the same lines in the --log file
         SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/log1";
-        o.instDir = root + "/log1/inst";
-        o.logFile = root + "/log1.log";
+        o.package = updraft::test::u8(upkg);
+        o.sandbox = updraft::test::u8(root + "/log1");
+        o.instDir = updraft::test::u8(root + "/log1/inst");
+        o.logFile = updraft::test::u8(root + "/log1.log");
         o.silent = true;
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         w.next();
@@ -477,7 +479,7 @@ private slots:
         static const QRegularExpression stamped("^\\d\\d:\\d\\d:\\d\\d \\[1/\\d+\\] ");
         QVERIFY2(stamped.match(lines.first()).hasMatch(), qPrintable(lines.first()));
         QVERIFY(lines.last().contains("Installation completed"));
-        const QString file = QString::fromUtf8(updraft::test::readAll(o.logFile));
+        const QString file = QString::fromUtf8(updraft::test::readAll(updraft::test::q(o.logFile)));
         QVERIFY2(file.contains("[1/") && file.contains("Installation completed"), qPrintable(file));
         const QString saved = root + "/log1-saved.log";
         w.pickSavePath = [&] { return saved; };
@@ -500,15 +502,15 @@ Section "Main"
 SectionEnd
 )";
         const QString pkg = root + "/fails.upkg";
-        QVERIFY2(buildScriptPackage(script, pkg, &err), qPrintable(err));
+        QVERIFY2(buildScriptPackage(script, pkg, &err), err.c_str());
         SetupOptions fo;
-        fo.package = pkg;
-        fo.sandbox = root + "/log2";
-        fo.instDir = root + "/log2/inst";
-        fo.logFile = root + "/log2.log";
+        fo.package = updraft::test::u8(pkg);
+        fo.sandbox = updraft::test::u8(root + "/log2");
+        fo.instDir = updraft::test::u8(root + "/log2/inst");
+        fo.logFile = updraft::test::u8(root + "/log2.log");
         fo.silent = true;
         SetupSession fs(fo);
-        QVERIFY2(fs.load(&err), qPrintable(err));
+        QVERIFY2(fs.load(&err), err.c_str());
         SetupWizard fw(fs, SetupWizard::Install);
         fw.show();
         fw.next();   // welcome -> installing
@@ -524,7 +526,7 @@ SectionEnd
         for (auto *e : fw.currentPage()->findChildren<QPlainTextEdit *>()) if (e->isVisible()) tail = e;
         QVERIFY2(tail, "the Finish page shows the log after a failure");
         QVERIFY(tail->toPlainText().contains("Rolled back"));
-        QVERIFY(QString::fromUtf8(updraft::test::readAll(fo.logFile)).contains("Rolled back"));
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(updraft::test::q(fo.logFile))).contains("Rolled back"));
         updraft::test::snap(&fw, "15-wizard-log-failure");
     }
 
@@ -541,14 +543,14 @@ SectionEnd
         };
         for (const Os &os : oses) {
             const QString pkg = root + "/integrated-" + os.target + ".upkg";
-            QString err;
-            QVERIFY2(buildScriptPackage(script, pkg, &err, payload, os.target), qPrintable(err));
+            std::string err;
+            QVERIFY2(buildScriptPackage(script, pkg, &err, payload, os.target), err.c_str());
             auto install = [&](const QString &name, const QStringList &args) {
                 const QString sb = root + "/int-" + os.target + "-" + name;
-                SetupOptions o = parseSetupArgs(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "--allow-foreign-target", "/S"} + args);
-                if (!o.error.isEmpty()) return QStringLiteral("usage: ") + o.error;
+                SetupOptions o = SetupOptions::parse(updraft::test::u8(QStringList(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "--allow-foreign-target", "/S"} + args)));
+                if (!o.error.empty()) return updraft::test::q("usage: " + o.error);
                 SetupSession s(o);
-                if (!s.load(&err)) return err;
+                if (!s.load(&err)) return updraft::test::q(err);
                 const auto r = s.install(nullptr);
                 return r.ok ? sb : QStringLiteral("failed: ") + updraft::test::q(r.error);
             };
@@ -574,15 +576,15 @@ SectionEnd
 
         // the page in the wizard: ALSONOTE shows only while DEFAULT is ticked, and the answers reach the install
         const QString pkg = root + "/integrated-host.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(script, pkg, &err, payload), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(script, pkg, &err, payload), err.c_str());
         SetupOptions o;
-        o.package = pkg;
-        o.sandbox = root + "/int-wizard";
-        o.instDir = root + "/int-wizard/inst";
+        o.package = updraft::test::u8(pkg);
+        o.sandbox = updraft::test::u8(root + "/int-wizard");
+        o.instDir = updraft::test::u8(root + "/int-wizard/inst");
         o.silent = true;
         SetupSession s(o);
-        QVERIFY2(s.load(&err), qPrintable(err));
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         w.next();   // directory
@@ -646,18 +648,18 @@ FunctionEnd
     void modifyAddsAndRemovesSections()
     {
         const QString pkg = root + "/maint.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(maintenanceScript(), pkg, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(maintenanceScript(), pkg, &err), err.c_str());
         const QString dir = root + "/maint/inst";
         {
             SetupOptions o;
-            o.package = pkg;
-            o.sandbox = root + "/maint";
-            o.instDir = dir;
+            o.package = updraft::test::u8(pkg);
+            o.sandbox = updraft::test::u8(root + "/maint");
+            o.instDir = updraft::test::u8(dir);
             o.silent = true;
-            o.vars.insert("COLOR", "green");
+            o.vars["COLOR"] = "green";
             SetupSession s(o);
-            QVERIFY2(s.load(&err), qPrintable(err));
+            QVERIFY2(s.load(&err), err.c_str());
             s.setSections({"DOCS"});
             updraft::uds::Host quiet;
             const auto r = s.install(&quiet);
@@ -730,26 +732,26 @@ FunctionEnd
     void modifyAndRepairWizards()
     {
         const QString pkg = root + "/mw.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(maintenanceScript(), pkg, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(maintenanceScript(), pkg, &err), err.c_str());
         const QString dir = root + "/mw/inst";
         {
             SetupOptions o;
-            o.package = pkg;
-            o.sandbox = root + "/mw";
-            o.instDir = dir;
+            o.package = updraft::test::u8(pkg);
+            o.sandbox = updraft::test::u8(root + "/mw");
+            o.instDir = updraft::test::u8(dir);
             o.silent = true;
             SetupSession s(o);
-            QVERIFY2(s.load(&err), qPrintable(err));
+            QVERIFY2(s.load(&err), err.c_str());
             updraft::uds::Host quiet;
             QVERIFY(s.install(&quiet).ok);
         }
         {
             SetupOptions o;
-            o.sandbox = root + "/mw";
+            o.sandbox = updraft::test::u8(root + "/mw");
             o.silent = true;
             SetupSession s(o);
-            QVERIFY2(s.loadForMaintenance(dir, SetupSession::Maintenance::Modify, &err), qPrintable(err));
+            QVERIFY2(s.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Modify, &err), err.c_str());
             SetupWizard w(s, SetupWizard::Modify);
             w.show();
             QTRY_VERIFY(w.currentPage());
@@ -775,10 +777,10 @@ FunctionEnd
         {
             QVERIFY(QFile::remove(dir + "/samples/one.txt"));
             SetupOptions o;
-            o.sandbox = root + "/mw";
+            o.sandbox = updraft::test::u8(root + "/mw");
             o.silent = true;
             SetupSession s(o);
-            QVERIFY2(s.loadForMaintenance(dir, SetupSession::Maintenance::Repair, &err), qPrintable(err));
+            QVERIFY2(s.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Repair, &err), err.c_str());
             SetupWizard w(s, SetupWizard::Repair);
             w.show();
             QTRY_VERIFY(w.currentPage());
@@ -793,10 +795,10 @@ FunctionEnd
         // a record from an older setup (no state.json) is refused with a reason
         QVERIFY(QFile::remove(dir + "/.updraft/state.json"));
         SetupOptions o;
-        o.sandbox = root + "/mw";
+        o.sandbox = updraft::test::u8(root + "/mw");
         SetupSession s(o);
-        QVERIFY(!s.loadForMaintenance(dir, SetupSession::Maintenance::Repair, &err));
-        QVERIFY2(err.contains("did not record its choices"), qPrintable(err));
+        QVERIFY(!s.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Repair, &err));
+        QVERIFY2(updraft::base::Text::contains(err, "did not record its choices"), err.c_str());
     }
 
     // `Requires`: the Welcome page lists what this computer lacks and will not go on; a silent run exits with 6.
@@ -818,17 +820,17 @@ SectionEnd
         const QString payload = root + "/req-payload";
         QVERIFY(updraft::test::writeFile(payload + "/vc_redist.x64.exe", "MZ fake"));
         const QString pkg = root + "/req.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(script, pkg, &err, payload), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(script, pkg, &err, payload), err.c_str());
         const QByteArray machine = R"({"free_bytes": 4200000000, "commands": {"dotnet --list-runtimes": "Microsoft.WindowsDesktop.App 6.0.25 [C:\\x]"}})";
         QVERIFY(updraft::test::writeFile(root + "/req/sys/prereqs.json", machine));
         SetupOptions o;
-        o.package = pkg;
-        o.sandbox = root + "/req";
-        o.instDir = root + "/req/inst";
+        o.package = updraft::test::u8(pkg);
+        o.sandbox = updraft::test::u8(root + "/req");
+        o.instDir = updraft::test::u8(root + "/req/inst");
         o.silent = true;
         SetupSession s(o);
-        QVERIFY2(s.load(&err), qPrintable(err));
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         QTRY_VERIFY(w.currentPage());
@@ -875,16 +877,16 @@ Section "Main"
 SectionEnd
 )";
         const QString pkg = root + "/defapps.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(script, pkg, &err, {}, "windows-x64"), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(script, pkg, &err, {}, "windows-x64"), err.c_str());
         SetupOptions o;
-        o.package = pkg;
-        o.sandbox = root + "/defapps";
-        o.instDir = root + "/defapps/inst";
+        o.package = updraft::test::u8(pkg);
+        o.sandbox = updraft::test::u8(root + "/defapps");
+        o.instDir = updraft::test::u8(root + "/defapps/inst");
         o.allowForeignTarget = true;   // a Windows package; the sandbox stands in for its registry
         o.silent = true;
         SetupSession s(o);
-        QVERIFY2(s.load(&err), qPrintable(err));
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         QList<QUrl> opened;
         w.openUrl = [&](const QUrl &u) { opened << u; };
@@ -953,13 +955,13 @@ SectionEnd
         QString why;
         QVERIFY2(buildScriptPackage(script, pkgPath, &why, payload), qPrintable(why));
         SetupOptions o;
-        o.package = pkgPath;
-        o.sandbox = root + "/b1";
-        o.instDir = root + "/b1/inst";
+        o.package = updraft::test::u8(pkgPath);
+        o.sandbox = updraft::test::u8(root + "/b1");
+        o.instDir = updraft::test::u8(root + "/b1/inst");
         o.silent = true;
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         QCOMPARE(s.program().wizardColor, QStringLiteral("#0F766E"));
         SetupWizard w(s, SetupWizard::Install);
         w.show();
@@ -992,11 +994,11 @@ SectionEnd
 
         // a script without branding keeps the neutral art: a package tile, not the publisher's icon
         SetupOptions o2;
-        o2.package = upkg;
-        o2.sandbox = root + "/b2";
-        o2.instDir = root + "/b2/inst";
+        o2.package = updraft::test::u8(upkg);
+        o2.sandbox = updraft::test::u8(root + "/b2");
+        o2.instDir = updraft::test::u8(root + "/b2/inst");
         SetupSession plain(o2);
-        QVERIFY2(plain.load(&err), qPrintable(err));
+        QVERIFY2(plain.load(&err), err.c_str());
         SetupWizard pw(plain, SetupWizard::Install);
         const QImage neutral = pw.pixmap(QWizard::LogoPixmap).toImage();
         QVERIFY(!neutral.isNull());

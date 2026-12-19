@@ -7,6 +7,7 @@
 #include "updraft/core/Crypto.h"
 #include "updraft/setup/Elevation.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 #include "updraft/setup/SetupOptions.h"
 #include "updraft/setup/SetupSession.h"
 #include <QCryptographicHash>
@@ -66,16 +67,16 @@ private slots:
 
     void parsesNsisAndGnuArguments()
     {
-        auto o = parseSetupArgs({"/S", "--package", "a.upkg", "--dry-run", "--sections", "A,B", "--log", "l.txt", "/D=/opt/my app/dir"});
-        QVERIFY(o.error.isEmpty());
+        auto o = SetupOptions::parse({"/S", "--package", "a.upkg", "--dry-run", "--sections", "A,B", "--log", "l.txt", "/D=/opt/my app/dir"});
+        QVERIFY(o.error.empty());
         QVERIFY(o.silent && o.dryRun && o.sectionsGiven);
-        QCOMPARE(o.package, QStringLiteral("a.upkg"));
-        QCOMPARE(o.sections, (QStringList{"A", "B"}));
-        QCOMPARE(o.instDir, QStringLiteral("/opt/my app/dir"));
-        QCOMPARE(parseSetupArgs({"--uninstall", "/x"}).uninstallDir, QStringLiteral("/x"));
-        QVERIFY(!parseSetupArgs({"--nonsense"}).error.isEmpty());
-        QVERIFY(!parseSetupArgs({"--package"}).error.isEmpty());
-        QVERIFY(parseSetupArgs({"--help"}).help);
+        QCOMPARE(o.package, std::string("a.upkg"));
+        QCOMPARE(o.sections, (std::vector<std::string>{"A", "B"}));
+        QCOMPARE(o.instDir, std::string("/opt/my app/dir"));
+        QCOMPARE(SetupOptions::parse({"--uninstall", "/x"}).uninstallDir, std::string("/x"));
+        QVERIFY(!SetupOptions::parse({"--nonsense"}).error.empty());
+        QVERIFY(!SetupOptions::parse({"--package"}).error.empty());
+        QVERIFY(SetupOptions::parse({"--help"}).help);
     }
 
     void sfxRoundTripAndTamper()
@@ -103,45 +104,52 @@ private slots:
     void sessionInstallsRecordsAndUninstalls()
     {
         SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sb1";
-        o.instDir = root + "/sb1/inst";
-        o.logFile = root + "/sb1.log";
+        o.package = updraft::test::u8(upkg);
+        o.sandbox = updraft::test::u8(root + "/sb1");
+        o.instDir = updraft::test::u8(root + "/sb1/inst");
+        o.logFile = updraft::test::u8(root + "/sb1.log");
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
-        QCOMPARE(s.program().product, QStringLiteral("hello-app"));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
+        QCOMPARE(s.program().product, std::string("hello-app"));
         QCOMPARE(s.installDir(), o.instDir);
         QVERIFY(!s.needsElevation());
         const auto r = s.install(nullptr);
         QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
-        QVERIFY(QFileInfo::exists(o.instDir + "/bin"));
-        QVERIFY(QFileInfo::exists(o.instDir + "/.updraft/install-log.json"));
-        QVERIFY(QString::fromUtf8(updraft::test::readAll(o.logFile)).contains("Installing"));
+        const QString inst = updraft::test::q(o.instDir);
+        QVERIFY(QFileInfo::exists(inst + "/bin"));
+        QVERIFY(QFileInfo::exists(inst + "/.updraft/install-log.json"));
+        QVERIFY(QString::fromUtf8(updraft::test::readAll(updraft::test::q(o.logFile))).contains("Installing"));
+        // each line starts with the local time as Qt's ISO date wrote it
+        const QString firstLine = QString::fromUtf8(updraft::test::readAll(updraft::test::q(o.logFile))).section('\n', 0, 0);
+        const QDateTime stamp = QDateTime::fromString(firstLine.section(' ', 0, 0), Qt::ISODate);
+        QVERIFY2(stamp.isValid() && qAbs(stamp.secsTo(QDateTime::currentDateTime())) < 300, qPrintable(firstLine));
+        QCOMPARE(firstLine.section(' ', 0, 0), stamp.toString(Qt::ISODate));
 
         SetupOptions u;
-        u.sandbox = o.sandbox;
+        u.sandbox = updraft::test::u8(o.sandbox);
         u.uninstall = true;
         SetupSession us(u);
-        QVERIFY2(us.loadInstalled(o.instDir, &err), qPrintable(err));
+        QVERIFY2(us.loadInstalled(o.instDir, &err), err.c_str());
         const auto ur = us.uninstall(nullptr);
         QVERIFY2(ur.ok, qPrintable(updraft::test::q(ur.error)));
-        QVERIFY2(!QFileInfo::exists(o.instDir), "the installation directory and its record should be gone");
-        QVERIFY(!QFileInfo::exists(o.sandbox + "/home/Desktop/Hello App") && !QFileInfo::exists(o.sandbox + "/home/Desktop/Hello App.command"));
+        QVERIFY2(!QFileInfo::exists(inst), "the installation directory and its record should be gone");
+        const QString sb = updraft::test::q(o.sandbox);
+        QVERIFY(!QFileInfo::exists(sb + "/home/Desktop/Hello App") && !QFileInfo::exists(sb + "/home/Desktop/Hello App.command"));
     }
 
     void dryRunChangesNothing()
     {
         SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sb2";
-        o.instDir = root + "/sb2/inst";
+        o.package = updraft::test::u8(upkg);
+        o.sandbox = updraft::test::u8(root + "/sb2");
+        o.instDir = updraft::test::u8(root + "/sb2/inst");
         o.dryRun = true;
         SetupSession s(o);
-        QString err;
-        QVERIFY2(s.load(&err), qPrintable(err));
+        std::string err;
+        QVERIFY2(s.load(&err), err.c_str());
         QVERIFY(s.install(nullptr).ok);
-        QVERIFY(!QFileInfo::exists(o.instDir));
+        QVERIFY(!QFileInfo::exists(updraft::test::q(o.instDir)));
     }
 
     // ---------- security ----------
@@ -151,21 +159,21 @@ private slots:
         QVERIFY(in.open(QIODevice::ReadOnly));
         const QString good = QString::fromLatin1(QCryptographicHash::hash(in.readAll(), QCryptographicHash::Sha256).toHex());
         SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sha";
-        o.expectedSha256 = QString(64, u'0');
-        QString err;
+        o.package = updraft::test::u8(upkg);
+        o.sandbox = updraft::test::u8(root + "/sha");
+        o.expectedSha256 = updraft::test::u8(QString(64, u'0'));
+        std::string err;
         {
             SetupSession s(o);
             QVERIFY(!s.load(&err));
-            QVERIFY2(err.contains("refusing"), qPrintable(err));
+            QVERIFY2(updraft::base::Text::contains(err, "refusing"), err.c_str());
         }
-        o.expectedSha256 = good.toUpper();
+        o.expectedSha256 = updraft::test::u8(good.toUpper());
         SetupSession s(o);
-        QVERIFY2(s.load(&err), qPrintable(err));
-        QCOMPARE(s.packageSha256(), good);
-        QVERIFY(parseSetupArgs({"--sha256", "xyz"}).error.contains("64 hex"));
-        QCOMPARE(parseSetupArgs({"--sha256", good}).expectedSha256, good);
+        QVERIFY2(s.load(&err), err.c_str());
+        QCOMPARE(updraft::test::q(s.packageSha256()), good);
+        QVERIFY(updraft::base::Text::contains(SetupOptions::parse({"--sha256", "xyz"}).error, "64 hex"));
+        QCOMPARE(updraft::test::q(SetupOptions::parse({"--sha256", good.toStdString()}).expectedSha256), good);
     }
 
     void elevatedRelaunchKeepsArgumentsIntact()
@@ -173,12 +181,12 @@ private slots:
         // --elevated used to go after /D=, which swallows the rest of the command line
         const QStringList child = updraft::test::q(Elevation::childArguments({"/S", "--set", "K=a b", "/D=C:\\Program Files\\Acme"}, std::string(64, 'a')));
         QCOMPARE(child.first(), QString("--elevated"));
-        const SetupOptions o = parseSetupArgs(child);
-        QVERIFY2(o.error.isEmpty(), qPrintable(updraft::test::q(o.error)));
+        const SetupOptions o = SetupOptions::parse(updraft::test::u8(child));
+        QVERIFY2(o.error.empty(), o.error.c_str());
         QVERIFY(o.elevated && o.silent);
-        QCOMPARE(o.instDir, QString("C:\\Program Files\\Acme"));
-        QCOMPARE(o.expectedSha256, QString(64, u'a'));
-        QCOMPARE(o.vars.value("K"), QString("a b"));
+        QCOMPARE(o.instDir, std::string("C:\\Program Files\\Acme"));
+        QCOMPARE(o.expectedSha256, std::string(64, 'a'));
+        QCOMPARE(o.vars.at("K"), std::string("a b"));
         // an explicit --sha256 is not doubled, a stray --elevated is not repeated
         QCOMPARE(updraft::test::q(Elevation::childArguments({"--sha256", "x", "--elevated"}, "y")), (QStringList{"--elevated", "--sha256", "x"}));
         // Windows: CommandLineToArgvW rules
@@ -205,14 +213,14 @@ private slots:
     void rejectsMissingPackage()
     {
         SetupOptions o;
-        o.package = root + "/missing.upkg";
+        o.package = updraft::test::u8(root + "/missing.upkg");
         SetupSession s(o);
-        QString err;
+        std::string err;
         QVERIFY(!s.load(&err));
-        QVERIFY(!err.isEmpty());
+        QVERIFY(!err.empty());
         SetupSession embedded{SetupOptions{}};   // this test executable carries no package
         QVERIFY(!embedded.load(&err));
-        QVERIFY2(err.contains("embedded"), qPrintable(err));
+        QVERIFY2(updraft::base::Text::contains(err, "embedded"), err.c_str());
     }
 
 #ifdef UPDRAFT_SETUP_EXE

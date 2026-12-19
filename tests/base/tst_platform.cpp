@@ -4,6 +4,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QLocale>
 #include <QSysInfo>
 #include <QtTest>
 
@@ -45,6 +46,11 @@ private slots:
         else qunsetenv("TMPDIR");
         QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
         QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
+    }
+
+    void localeNameIsQLocaleSystemName()
+    {
+        QCOMPARE(QString::fromStdString(updraft::base::Platform::localeName()), QLocale::system().name());
     }
 
     void platformIdMatchesQSysInfo()

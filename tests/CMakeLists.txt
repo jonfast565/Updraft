@@ -15,6 +15,9 @@ add_test(NAME fleet_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_F
 updraft_add_test(tst_license_book SOURCES activation/tst_license_book.cpp ${PROJECT_SOURCE_DIR}/apps/updraft-activation-server/LicenseBook.cpp LIBS Updraft::base)
 target_include_directories(tst_license_book PRIVATE ${PROJECT_SOURCE_DIR}/apps/updraft-activation-server)
 add_test(NAME activation_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-activation-server> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
+if(TARGET updraft-setup-static)
+  add_test(NAME setup_stub_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-setup-static> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
+endif()
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 updraft_add_test(tst_base_regex SOURCES base/tst_base_regex.cpp LIBS Updraft::base Qt6::Core)
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base Qt6::Core)
@@ -89,10 +92,10 @@ target_compile_definitions(updraft_setup_keytest PUBLIC UPDRAFT_SETUP_STATIC_DEF
   PRIVATE UPDRAFT_SETUP_PUBLIC_KEY="Ji+QHnw81A8CDX2XBhlxfBSW1vgU4Tyx8GjaGG+9QMs=")
 target_link_libraries(updraft_setup_keytest PUBLIC $<TARGET_PROPERTY:updraft_setup_static,LINK_LIBRARIES>)
 updraft_add_test(tst_setup_key SOURCES setup/tst_setup_key.cpp
-  LIBS updraft_setup_keytest)
+  LIBS updraft_setup_keytest Updraft::core)
 target_compile_definitions(tst_setup_key PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app")
 
-updraft_add_test(tst_setup SOURCES setup/tst_setup.cpp LIBS Updraft::setup Updraft::package Updraft::uds_lang)
+updraft_add_test(tst_setup SOURCES setup/tst_setup.cpp LIBS Updraft::setup Updraft::package Updraft::uds_lang Updraft::core)
 target_compile_definitions(tst_setup PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app"
   UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_setup updraftctl)
@@ -111,7 +114,7 @@ if(TARGET Qt6::Widgets)
   updraft_add_test(tst_fleet_ui SOURCES fleet_ui/tst_fleet_ui.cpp LIBS Updraft::fleet_ui Updraft::ui updraft_fleetserver Qt6::Widgets)
   target_compile_definitions(tst_fleet_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_fleet_ui updraftctl)
-  updraft_add_test(tst_setup_wizard SOURCES setup/tst_setup_wizard.cpp LIBS Updraft::setup_ui Updraft::package Updraft::uds_lang Qt6::Widgets)
+  updraft_add_test(tst_setup_wizard SOURCES setup/tst_setup_wizard.cpp LIBS Updraft::setup_ui Updraft::package Updraft::uds_lang Updraft::core Qt6::Widgets)
   target_compile_definitions(tst_setup_wizard PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app"
     INTEGRATED_DIR="${PROJECT_SOURCE_DIR}/examples/integrated-app" UPDRAFT_SETUP_EXE="$<TARGET_FILE:updraft-setup>")
   add_dependencies(tst_setup_wizard updraft-setup)

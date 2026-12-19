@@ -125,7 +125,7 @@ class TstActivation : public QObject {
         r.version = "1.0.0";
         r.key = key.toStdString();
         r.platform = "test";
-        r.publicKey = signedAnswers ? srv.publicKey.toStdString() : std::string();
+        r.publicKey = updraft::test::u8(signedAnswers ? srv.publicKey.toStdString() : std::string());
         r.outVars = {"EDITION"};
         r.timeoutSec = 2;
         return r;
@@ -235,7 +235,7 @@ private slots:
         QCOMPARE(ActivationClient::run(request(kGoodKey, "licensed", false)).status, ActivationOutcome::Approved);
         // signed by someone else: refused
         ActivationClient::Request wrongKey = request(kGoodKey);
-        wrongKey.publicKey = crypto::toBase64(crypto::generateKeyPair().publicKey).toStdString();
+        wrongKey.publicKey = updraft::test::u8(crypto::toBase64(crypto::generateKeyPair().publicKey).toStdString());
         QCOMPARE(ActivationClient::run(wrongKey).status, ActivationOutcome::Untrusted);
         // only https, except on this computer
         ActivationClient::Request plain = request(kGoodKey);
@@ -248,14 +248,14 @@ private slots:
     {
         QVERIFY(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}, {"seats", 5}}));
         const QString pkg = root + "/licensed.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), err.c_str());
         auto run = [&](const QString &name, const QStringList &args, bool *activationFailed = nullptr) {
             const QString sb = root + "/" + name;
-            SetupOptions o = parseSetupArgs(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "--log", sb + ".log", "/S"} + args);
+            SetupOptions o = SetupOptions::parse(updraft::test::u8(QStringList(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "--log", sb + ".log", "/S"} + args)));
             SetupSession s(o);
-            QString e;
-            if (!s.load(&e)) return QStringLiteral("load: ") + e;
+            std::string e;
+            if (!s.load(&e)) return updraft::test::q("load: " + e);
             const auto r = s.install(nullptr);
             if (activationFailed) *activationFailed = s.activationFailed();
             return r.ok ? QStringLiteral("ok:") + QString::fromUtf8(updraft::test::readAll(sb + "/inst/edition.txt")) : updraft::test::q(r.error);
@@ -288,9 +288,9 @@ private slots:
         QVERIFY(run("s-down", {"--set", "LICENSE_KEY=" + kGoodKey}).contains("reach"));
         // ... or installed without activation where the script allows it
         const QString pkg2 = root + "/licensed-offline.upkg";
-        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey, "/offline allow"), pkg2, &err), qPrintable(err));
+        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey, "/offline allow"), pkg2, &err), err.c_str());
         const QString sb = root + "/s-offline";
-        SetupSession s(parseSetupArgs({"--package", pkg2, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"}));
+        SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--package", pkg2, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"})));
         QVERIFY(s.load(&err));
         const auto r = s.install(nullptr);
         QVERIFY2(r.ok, qPrintable(updraft::test::q(r.error)));
@@ -303,19 +303,19 @@ private slots:
     {
         QVERIFY(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}, {"seats", 1}}));
         const QString pkg = root + "/licensed-deact.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey, "/deactivate auto"), pkg, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey, "/deactivate auto"), pkg, &err), err.c_str());
         auto install = [&](const QString &sb) {
-            SetupSession s(parseSetupArgs({"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey}));
-            QString e;
-            if (!s.load(&e)) return e;
+            SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey})));
+            std::string e;
+            if (!s.load(&e)) return updraft::test::q(e);
             const auto r = s.install(nullptr);
             return r.ok ? QString() : updraft::test::q(r.error);
         };
         auto uninstall = [&](const QString &sb, QStringList *warnings) {
-            SetupSession s(parseSetupArgs({"--sandbox", sb, "--uninstall", sb + "/inst", "/S"}));
-            QString e;
-            if (!s.loadInstalled(sb + "/inst", &e)) return e;
+            SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--sandbox", sb, "--uninstall", sb + "/inst", "/S"})));
+            std::string e;
+            if (!s.loadInstalled(updraft::test::u8(sb + "/inst"), &e)) return updraft::test::q(e);
             const auto r = s.uninstall(nullptr);
             *warnings = updraft::test::q(r.warnings);
             return r.ok ? QString() : updraft::test::q(r.error);
@@ -351,8 +351,8 @@ private slots:
 #else
         QVERIFY(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}}));
         const QString pkg = root + "/licensed-exe.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), err.c_str());
         QProcess p;
         p.start(UPDRAFT_SETUP_EXE, {"--package", pkg, "--sandbox", root + "/exe", "--dir", root + "/exe/inst", "/S", "--verbose", "--set", "LICENSE_KEY=WRONG-0000-0000-0000"});
         QVERIFY(p.waitForFinished(60000));
@@ -372,15 +372,15 @@ private slots:
     {
         QVERIFY(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}}));
         const QString pkg = root + "/licensed-wiz.upkg";
-        QString err;
-        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), qPrintable(err));
+        std::string err;
+        QVERIFY2(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), err.c_str());
         SetupOptions o;
-        o.package = pkg;
-        o.sandbox = root + "/wiz";
-        o.instDir = root + "/wiz/inst";
+        o.package = updraft::test::u8(pkg);
+        o.sandbox = updraft::test::u8(root + "/wiz");
+        o.instDir = updraft::test::u8(root + "/wiz/inst");
         o.silent = true;   // message boxes would block
         SetupSession s(o);
-        QVERIFY2(s.load(&err), qPrintable(err));
+        QVERIFY2(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
         w.next();

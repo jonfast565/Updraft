@@ -28,6 +28,9 @@ public:
     static std::string tempDir();
     // An environment variable as UTF-8 (Windows: read as UTF-16); false when it is not set.
     static bool envVar(const std::string &name, std::string *value);
+    // The user's locale as QLocale::system().name() gave it, "language_TERRITORY" ("en_US", "de_DE"): the macOS
+    // current locale, the Windows user locale, else LC_ALL / LC_MESSAGES / LANG; "C" when none is set.
+    static std::string localeName();
 };
 
 } // namespace updraft::base

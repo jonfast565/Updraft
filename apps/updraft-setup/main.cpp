@@ -2,14 +2,14 @@
 // With a package appended to this executable (updraftctl sfx) it is a single-file installer.
 #include "updraft/setup/Elevation.h"
 #include "updraft/setup/SetupSession.h"
-#include "updraft/core/Progress.h"
-#include <QCoreApplication>
-#include <QTextStream>
+#include "updraft/base/Progress.h"
 #include <functional>
-// UPDRAFT_SETUP_CLI_ONLY builds the self-contained stub (no Widgets, no wizard): silent installs only.
+#include <iostream>
+// UPDRAFT_SETUP_CLI_ONLY builds the self-contained stub (no Qt, no wizard): silent installs only.
 #ifndef UPDRAFT_SETUP_CLI_ONLY
 #include "updraft/setup_ui/SetupWizard.h"
 #include <QApplication>
+#include <QCoreApplication>
 #include <QMessageBox>
 #include <QProgressDialog>
 #endif
@@ -22,56 +22,52 @@ enum Exit { Ok = 0, Failed = 1, Cancelled = 2, Usage = 3, NoElevation = 4, Activ
 
 // Silent runs: details on stdout as before, plus a progress bar on stderr when it is a terminal.
 struct PrintHost : uds::Host {
-    ConsoleProgress &bar;
+    base::ConsoleProgress &bar;
     uds::OpProgress p;
-    QString verb;
+    std::string verb;
     bool verbose = false;      // --verbose: every step too, as in the --log file
-    std::function<QString(const QString &)> redact;   // masks the license key
-    PrintHost(ConsoleProgress &b, QString v, bool verb_, std::function<QString(const QString &)> r)
+    std::function<std::string(const std::string &)> redact;   // masks the license key
+    PrintHost(base::ConsoleProgress &b, std::string v, bool verb_, std::function<std::string(const std::string &)> r)
         : bar(b), verb(std::move(v)), verbose(verb_), redact(std::move(r)) {}
-    void detail(const std::string &l) override { bar.note(redact(QString::fromStdString(l))); }
+    void detail(const std::string &l) override { bar.note(redact(l)); }
     void progress(int i, int n, const std::string &d) override
     {
-        if (verbose) if (const QString l = updraft::setup::stepLine(i, n, QString::fromStdString(d)); !l.isEmpty()) bar.note(redact(l));
+        if (verbose) if (const std::string l = LoggingHost::stepLine(i, n, d); !l.empty()) bar.note(redact(l));
         p.op(i, n, d);
         show();
     }
     void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { p.step(done, total, item); show(); }
     void show()
     {
-        const QString item = QString::fromStdString(p.item());
-        bar.update(p.fraction(), QStringLiteral("%1: step %2 of %3%4").arg(verb).arg(p.index() + 1).arg(p.count()).arg(item.isEmpty() ? QString() : QStringLiteral(" · ") + item));
+        const std::string item = p.item();
+        bar.update(p.fraction(), verb + ": step " + std::to_string(p.index() + 1) + " of " + std::to_string(p.count()) + (item.empty() ? std::string() : " · " + item));
     }
 };
 }
 
 int main(int argc, char **argv)
 {
-    QStringList args;
-    for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
-    SetupOptions opt = parseSetupArgs(args);
-    QTextStream err(stderr);
-    if (!opt.error.isEmpty()) { err << "updraft-setup: " << opt.error << "\n" << setupUsage(); return Usage; }
-    if (opt.help) { QTextStream(stdout) << setupUsage(); return Ok; }
+    const std::vector<std::string> args(argv + 1, argv + argc);
+    SetupOptions opt = SetupOptions::parse(args);
+    std::ostream &err = std::cerr;
+    if (!opt.error.empty()) { err << "updraft-setup: " << opt.error << "\n" << SetupOptions::usage(); return Usage; }
+    if (opt.help) { std::cout << SetupOptions::usage(); return Ok; }
 
-    // A silent run must not need a display; the wizard needs QApplication.
-    std::unique_ptr<QCoreApplication> app;
 #ifdef UPDRAFT_SETUP_CLI_ONLY
     if (!opt.silent) { err << "updraft-setup: this installer build has no wizard; pass /S (see --help)\n"; return Usage; }
-    app = std::make_unique<QCoreApplication>(argc, argv);
 #else
+    // A silent run must not need a display; the wizard needs QApplication.
+    std::unique_ptr<QCoreApplication> app;
     if (opt.silent) app = std::make_unique<QCoreApplication>(argc, argv);
     else app = std::make_unique<QApplication>(argc, argv);
-#endif
     QCoreApplication::setApplicationName(QStringLiteral("updraft-setup"));
-#ifndef UPDRAFT_SETUP_CLI_ONLY
-    updraft::setup_ui::installTranslations(opt.language);
+    updraft::setup_ui::installTranslations(QString::fromStdString(opt.language));
 #endif
 
-    auto fail = [&](const QString &msg, int code) {
+    auto fail = [&](const std::string &msg, int code) {
         if (opt.silent) err << "updraft-setup: " << msg << '\n';
 #ifndef UPDRAFT_SETUP_CLI_ONLY
-        else QMessageBox::critical(nullptr, QStringLiteral("Setup"), msg);
+        else QMessageBox::critical(nullptr, QStringLiteral("Setup"), QString::fromStdString(msg));
 #else
         else err << "updraft-setup: " << msg << '\n';
 #endif
@@ -79,12 +75,12 @@ int main(int argc, char **argv)
     };
 
     SetupSession session(opt);
-    QString e;
+    std::string e;
     // Preparing a large package (copy, hash, unpack) takes a while before anything else can be shown.
-    std::unique_ptr<ConsoleProgress> prepBar;
+    std::unique_ptr<base::ConsoleProgress> prepBar;
     if (opt.silent && !opt.uninstall) {
-        prepBar = std::make_unique<ConsoleProgress>();
-        session.setLoadProgress([&](double f, const QString &stage) { prepBar->update(f, stage); });
+        prepBar = std::make_unique<base::ConsoleProgress>();
+        session.setLoadProgress([&](double f, const std::string &stage) { prepBar->update(f, stage); });
     }
 #ifndef UPDRAFT_SETUP_CLI_ONLY
     std::unique_ptr<QProgressDialog> prepDialog;
@@ -93,16 +89,16 @@ int main(int argc, char **argv)
         prepDialog->setWindowTitle(QStringLiteral("Setup"));
         prepDialog->setMinimumDuration(400);                  // small packages never show it
         prepDialog->setAutoClose(true);
-        session.setLoadProgress([&](double f, const QString &stage) {
-            prepDialog->setLabelText(QObject::tr("Preparing setup: %1…").arg(stage.toLower()));
+        session.setLoadProgress([&](double f, const std::string &stage) {
+            prepDialog->setLabelText(QObject::tr("Preparing setup: %1…").arg(QString::fromStdString(stage).toLower()));
             prepDialog->setValue(int(f * 1000));
             QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         });
     }
 #endif
-    const bool modify = !opt.modifyDir.isEmpty(), repair = !opt.repairDir.isEmpty();
+    const bool modify = !opt.modifyDir.empty(), repair = !opt.repairDir.empty();
     if (opt.uninstall) {
-        if (opt.uninstallDir.isEmpty()) return fail(QStringLiteral("--uninstall needs the installation directory"), Usage);
+        if (opt.uninstallDir.empty()) return fail("--uninstall needs the installation directory", Usage);
         if (!session.loadInstalled(opt.uninstallDir, &e)) return fail(e, Failed);
     } else if (modify || repair) {
         if (!session.loadForMaintenance(modify ? opt.modifyDir : opt.repairDir,
@@ -124,28 +120,26 @@ int main(int argc, char **argv)
 #endif
 
     // Relaunch with elevation when the script asks for it (never for dry runs, sandboxes or when already elevated).
-    if (session.needsElevation() && !opt.dryRun && opt.sandbox.isEmpty() && !opt.elevated) {
+    if (session.needsElevation() && !opt.dryRun && opt.sandbox.empty() && !opt.elevated) {
         int code = 0;
         std::string why;
-        std::vector<std::string> args;
-        for (const QString &a : app->arguments().mid(1)) args.push_back(a.toStdString());
-        if (!updraft::setup::Elevation::relaunch(updraft::setup::Elevation::childArguments(args, session.packageSha256().toStdString()), &code, &why))
-            return fail(QStringLiteral("administrator rights are required: %1").arg(QString::fromStdString(why)), NoElevation);
+        if (!Elevation::relaunch(Elevation::childArguments(args, session.packageSha256()), &code, &why))
+            return fail("administrator rights are required: " + why, NoElevation);
         return code;
     }
 
-    if (!opt.uninstall && session.packageTrust().isEmpty())
+    if (!opt.uninstall && session.packageTrust().empty())
         err << "updraft-setup: warning: the package was not signature-checked (this installer has no publisher key; see --public-key)\n";
     if (opt.silent) {
-        ConsoleProgress bar;
-        PrintHost host(bar, opt.uninstall ? QStringLiteral("Removing") : modify ? QStringLiteral("Changing") : repair ? QStringLiteral("Repairing") : QStringLiteral("Installing"), opt.verbose,
-                       [&session](const QString &l) { return session.redact(l); });
+        base::ConsoleProgress bar;
+        PrintHost host(bar, opt.uninstall ? "Removing" : modify ? "Changing" : repair ? "Repairing" : "Installing", opt.verbose,
+                       [&session](const std::string &l) { return session.redact(l); });
         const uds::RunResult r = opt.uninstall ? session.uninstall(&host) : session.install(&host);
         if (r.ok) bar.finish();
-        if (opt.verbose) for (const QString &l : updraft::setup::resultLines(r, opt.uninstall)) err << session.redact(l) << '\n';
-        for (const std::string &w : r.warnings) err << "warning: " << session.redact(QString::fromStdString(w)) << '\n';
+        if (opt.verbose) for (const std::string &l : LoggingHost::resultLines(r, opt.uninstall)) err << session.redact(l) << '\n';
+        for (const std::string &w : r.warnings) err << "warning: " << session.redact(w) << '\n';
         if (!r.ok) {
-            err << "updraft-setup: " << (r.cancelled ? "cancelled" : session.redact(QString::fromStdString(r.error))) << (r.rolledBack ? " (rolled back)" : "") << '\n';
+            err << "updraft-setup: " << (r.cancelled ? std::string("cancelled") : session.redact(r.error)) << (r.rolledBack ? " (rolled back)" : "") << '\n';
             return r.cancelled ? Cancelled : session.activationFailed() ? ActivationFailed : session.requirementsFailed() ? RequirementsNotMet : Failed;
         }
         return Ok;
