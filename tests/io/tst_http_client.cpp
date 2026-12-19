@@ -1,6 +1,8 @@
 // io::HttpClient backends: the same cases against Qt's (QNetworkAccessManager) and curl's, served by libs/httpserver.
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/io/QtNetwork.h"
+#include "updraft/io/QtReactor.h"
+#include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <QTemporaryDir>
@@ -39,6 +41,24 @@ public:
 
 private:
     io::QtNetwork m_net;
+};
+
+// curl, but on a Qt event loop: what a Qt application (and the agent tests) use when they ask for the curl client.
+class CurlOnQtBackend final : public Backend {
+public:
+    HttpClient &client() override { return m_client; }
+    void setProxy(const io::Proxy &p) override { m_client.setProxy(p); }
+    void runUntil(const std::function<bool()> &done, int ms) override
+    {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    void later(int ms, std::function<void()> f) override { QTimer::singleShot(ms, std::move(f)); }
+
+private:
+    io::QtReactor m_reactor;
+    io::CurlHttpClient m_client{m_reactor};
 };
 
 class CurlBackend final : public Backend {
@@ -83,6 +103,7 @@ class TstHttpClient : public QObject {
     {
         QFETCH_GLOBAL(QString, name);
         if (name == "qt") return std::make_unique<QtBackend>();
+        if (name == "curl-on-qt") return std::make_unique<CurlOnQtBackend>();
         return std::make_unique<CurlBackend>();
     }
 
@@ -114,6 +135,7 @@ private slots:
         QTest::addColumn<QString>("name");
         QTest::newRow("qt") << QStringLiteral("qt");
         QTest::newRow("curl") << QStringLiteral("curl");
+        QTest::newRow("curl-on-qt") << QStringLiteral("curl-on-qt");
     }
 
     void initTestCase()

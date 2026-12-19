@@ -22,7 +22,7 @@ std::string FileCall::pathOf(const std::string &url)
     return path;
 }
 
-std::shared_ptr<FileCall> FileCall::start(EventLoop &loop, HttpRequest request, HttpClient::Handlers h)
+std::shared_ptr<FileCall> FileCall::start(Scheduler &loop, HttpRequest request, HttpClient::Handlers h)
 {
     std::shared_ptr<FileCall> c(new FileCall(loop, std::move(request), std::move(h)));
     loop.post([c] { c->begin(); });   // handlers never run inside send()

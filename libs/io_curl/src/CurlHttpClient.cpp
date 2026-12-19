@@ -28,12 +28,12 @@ struct ListFree { void operator()(curl_slist *l) const { curl_slist_free_all(l);
 // from its own callbacks: removals asked for there wait until it returns.
 class CurlHttpClient::Engine {
 public:
-    explicit Engine(EventLoop &loop);
+    explicit Engine(Reactor &loop);
     ~Engine();
     std::shared_ptr<HttpCall> send(HttpRequest request, Handlers handlers);
     void drop(CURL *easy);            // abort: off the multi handle, no handler runs again
     void pauseCont(CURL *easy);       // resume a paused transfer (pull mode)
-    EventLoop &loop;
+    Reactor &loop;
     std::optional<Proxy> proxy;
 
 private:
@@ -44,8 +44,8 @@ private:
     void remove(CURL *easy);
 
     CURLM *m_multi;
-    std::map<curl_socket_t, EventLoop::Id> m_sockets;
-    EventLoop::Id m_timer = 0;
+    std::map<curl_socket_t, Reactor::Id> m_sockets;
+    Reactor::Id m_timer = 0;
     std::map<CURL *, std::shared_ptr<CurlCall>> m_calls;
     std::vector<CURL *> m_dead;
     bool m_inCurl = false;
@@ -96,7 +96,7 @@ private:
     std::string m_buf;
     bool m_headSent = false, m_done = false, m_cancelled = false, m_timedOut = false, m_paused = false;
     Clock::time_point m_lastActivity = Clock::now();
-    EventLoop::Id m_idle = 0;
+    Reactor::Id m_idle = 0;
 };
 
 // The proxy options of one transfer. curl copies the strings.
@@ -277,7 +277,7 @@ std::once_flag g_curlInit;
 
 } // namespace
 
-CurlHttpClient::Engine::Engine(EventLoop &l) : loop(l)
+CurlHttpClient::Engine::Engine(Reactor &l) : loop(l)
 {
     std::call_once(g_curlInit, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
     m_multi = curl_multi_init();
@@ -352,13 +352,13 @@ int CurlHttpClient::Engine::onSocket(CURL *, curl_socket_t s, int what, void *se
         if (it != e->m_sockets.end()) e->m_sockets.erase(it);
         return 0;
     }
-    const int events = ((what & CURL_POLL_IN) ? EventLoop::Read : 0) | ((what & CURL_POLL_OUT) ? EventLoop::Write : 0);
+    const int events = ((what & CURL_POLL_IN) ? Reactor::Read : 0) | ((what & CURL_POLL_OUT) ? Reactor::Write : 0);
     if (it != e->m_sockets.end()) {
         e->loop.modify(it->second, events);
         return 0;
     }
     e->m_sockets[s] = e->loop.watch(int(s), events, [e, s](int ready) {
-        e->act(s, ((ready & EventLoop::Read) ? CURL_CSELECT_IN : 0) | ((ready & EventLoop::Write) ? CURL_CSELECT_OUT : 0));
+        e->act(s, ((ready & Reactor::Read) ? CURL_CSELECT_IN : 0) | ((ready & Reactor::Write) ? CURL_CSELECT_OUT : 0));
     });
     return 0;
 }
@@ -402,7 +402,7 @@ void CurlHttpClient::Engine::settle()
     }
 }
 
-CurlHttpClient::CurlHttpClient(EventLoop &loop) : m_engine(std::make_unique<Engine>(loop)) {}
+CurlHttpClient::CurlHttpClient(Reactor &loop) : m_engine(std::make_unique<Engine>(loop)) {}
 CurlHttpClient::~CurlHttpClient() = default;
 
 std::shared_ptr<HttpCall> CurlHttpClient::send(HttpRequest request, Handlers handlers)

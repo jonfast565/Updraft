@@ -193,3 +193,12 @@ elseif(UNIX)
   # Uses a temporary XDG home; needs xdg-mime (xdg-utils), skipped without it.
   updraft_add_test(tst_native_linux SOURCES native/tst_native_linux.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)
 endif()
+
+# The agent suites again on the curl client (UPDRAFT_TEST_HTTP=curl, see tests/agent/AgentFixture.h): the downloads,
+# resumes, rate limits, redirects and errors must behave as they do on Qt's.
+target_link_libraries(tst_ui PRIVATE Updraft::io_curl)   # includes the agent fixture
+foreach(t tst_agent tst_source tst_external tst_fleet)
+  target_link_libraries(${t} PRIVATE Updraft::io_curl)
+  add_test(NAME ${t}_curl COMMAND ${t})
+  set_tests_properties(${t}_curl PROPERTIES ENVIRONMENT "UPDRAFT_TEST_HTTP=curl")
+endforeach()

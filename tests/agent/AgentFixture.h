@@ -9,6 +9,8 @@
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/io/QtNetwork.h"
+#include "updraft/io/QtReactor.h"
+#include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/core/Crypto.h"
@@ -201,12 +203,19 @@ SectionEnd
 };
 
 // The engine's events as a QSignalSpy kept them: each entry is {name, params}.
-// An AgentEngine on a Qt network stack of its own, as AgentService gives it one: the stack is built first and goes last.
-struct TestNetwork { updraft::io::QtNetwork net; };
+// An AgentEngine on a network stack of its own, as AgentService gives it one: the stack is built first and goes last.
+// UPDRAFT_TEST_HTTP=curl runs it on the curl client (on this Qt loop) instead of Qt's, so one suite checks both.
+struct TestNetwork {
+    updraft::io::QtNetwork net;
+    updraft::io::QtReactor reactor;
+    std::unique_ptr<updraft::io::CurlHttpClient> curl =
+        qgetenv("UPDRAFT_TEST_HTTP") == "curl" ? std::make_unique<updraft::io::CurlHttpClient>(reactor) : nullptr;
+    updraft::io::HttpClient &http() { return curl ? *curl : net.http(); }
+};
 class TestEngine : private TestNetwork, public updraft::agent::AgentEngine {
 public:
     explicit TestEngine(updraft::agent::AgentConfig config)
-        : TestNetwork{}, AgentEngine(std::move(config), updraft::agent::AgentIo{net.http(), net.scheduler(), {}}) {}
+        : TestNetwork{}, AgentEngine(std::move(config), updraft::agent::AgentIo{http(), net.scheduler(), {}}) {}
 };
 
 class EventSpy : public QList<QVariantList> {

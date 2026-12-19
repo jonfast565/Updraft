@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/io/Export.h"
-#include "updraft/io/Scheduler.h"
+#include "updraft/io/Reactor.h"
 
 #include <atomic>
 #include <chrono>
@@ -18,12 +18,8 @@ namespace updraft::io {
 // Everything but post() and stop() must be called on the loop's thread (or before run()). poll() is enough for
 // the connection counts Updraft's servers see, and one code path covers macOS and Linux; the Windows branch
 // (WSAPoll, sockets only) is written but not verified.
-class UPDRAFT_IO_EXPORT EventLoop : public Scheduler {
+class UPDRAFT_IO_EXPORT EventLoop : public Reactor {
 public:
-    using Id = TimerId;
-    enum Events : int { Read = 1, Write = 2 };
-    // `ready` is a mask of Events; a hang-up or error is reported as Read, so the reader sees the end of the stream.
-    using FdCallback = std::function<void(int ready)>;
 
     EventLoop();
     ~EventLoop() override;
@@ -37,9 +33,9 @@ public:
 
     Id after(std::chrono::milliseconds delay, Callback cb) override;   // one-shot
     void cancel(Id timer) override;
-    Id watch(int fd, int events, FdCallback cb);
-    void modify(Id watcher, int events);
-    void unwatch(Id watcher);
+    Id watch(int fd, int events, FdCallback cb) override;
+    void modify(Id watcher, int events) override;
+    void unwatch(Id watcher) override;
 
 private:
     struct Watch { int fd; int events; FdCallback cb; };

@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/io/EventLoop.h"
+#include "updraft/io/Scheduler.h"
 #include "updraft/io/Http.h"
 
 #include <fstream>
@@ -11,7 +11,7 @@ namespace updraft::io {
 // be opened. Push and pull mode as for HTTP; abort() ends it silently.
 class FileCall final : public HttpCall, public std::enable_shared_from_this<FileCall> {
 public:
-    static std::shared_ptr<FileCall> start(EventLoop &loop, HttpRequest request, HttpClient::Handlers h);
+    static std::shared_ptr<FileCall> start(Scheduler &loop, HttpRequest request, HttpClient::Handlers h);
     static std::string pathOf(const std::string &url);   // "file:///a%20b" -> "/a b"
 
     void abort() override { m_done = true; }
@@ -20,12 +20,12 @@ public:
     bool timedOut() const override { return false; }
 
 private:
-    FileCall(EventLoop &loop, HttpRequest r, HttpClient::Handlers h) : m_loop(loop), m_req(std::move(r)), m_h(std::move(h)) {}
+    FileCall(Scheduler &loop, HttpRequest r, HttpClient::Handlers h) : m_loop(loop), m_req(std::move(r)), m_h(std::move(h)) {}
     void begin();
     void pump();
     void finish(const base::Error *e);
 
-    EventLoop &m_loop;
+    Scheduler &m_loop;
     HttpRequest m_req;
     HttpClient::Handlers m_h;
     std::ifstream m_in;
