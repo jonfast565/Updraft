@@ -2,4 +2,5 @@
 # optional TLS, bounded request size).
 updraft_add_library(httpserver
   SOURCES include/updraft/httpserver/HttpServer.h src/HttpServer.cpp
-  PUBLIC_LIBS Qt6::Core Qt6::Network)
+  PUBLIC_LIBS Updraft::base
+  PRIVATE_LIBS Qt6::Core Qt6::Network)

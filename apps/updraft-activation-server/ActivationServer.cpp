@@ -14,9 +14,10 @@ namespace {
 
 QJsonObject parseObject(const QByteArray &body, bool *ok)
 {
-    const auto o = updraft::http::parseObject(body);
-    *ok = o.has_value();
-    return o.value_or(QJsonObject{});
+    QJsonParseError e;
+    const QJsonDocument d = QJsonDocument::fromJson(body, &e);
+    *ok = e.error == QJsonParseError::NoError && d.isObject();
+    return *ok ? d.object() : QJsonObject{};
 }
 
 } // namespace
@@ -30,12 +31,15 @@ bool ActivationServer::start(QString *err)
 {
     if (!load(err)) return false;
     updraft::http::HttpServer::Options ho;
-    ho.bindAddress = m_opt.bindAddress;
+    ho.bindAddress = m_opt.bindAddress.toStdString();
     ho.port = m_opt.port;
-    ho.tlsCert = m_opt.tlsCert;
-    ho.tlsKey = m_opt.tlsKey;
+    ho.tlsCert = m_opt.tlsCert.toStdString();
+    ho.tlsKey = m_opt.tlsKey.toStdString();
     m_server = std::make_unique<updraft::http::HttpServer>(ho, [this](const updraft::http::ResponderPtr &s, const HttpRequest &r) { handle(s, r); });
-    return m_server->start(err);
+    std::string why;
+    if (m_server->start(&why)) return true;
+    *err = QString::fromStdString(why);
+    return false;
 }
 
 void ActivationServer::handle(const updraft::http::ResponderPtr &s, const HttpRequest &r)
@@ -51,7 +55,7 @@ void ActivationServer::handle(const updraft::http::ResponderPtr &s, const HttpRe
         return;
     }
     if (r.path == "/health") { reply(s, 200, {{"ok", true}}); return; }
-    if (r.path.startsWith("/admin/")) { admin(s, r); return; }
+    if (r.path.rfind("/admin/", 0) == 0) { admin(s, r); return; }
     reply(s, 404, {{"ok", false}, {"message", "not found"}});
 }
 
@@ -76,7 +80,7 @@ void ActivationServer::activate(const updraft::http::ResponderPtr &s, const Http
     }
 
     bool ok = false;
-    const QJsonObject req = parseObject(r.body, &ok);
+    const QJsonObject req = parseObject(QByteArray::fromStdString(r.body), &ok);
     const QString nonce = req.value(u"nonce").toString();
     auto answer = [&](bool approved, const QString &message, const QJsonObject &values = {}) {
         QJsonObject o{{"ok", approved}, {"message", message}, {"nonce", nonce}};
@@ -125,7 +129,7 @@ void ActivationServer::deactivate(const updraft::http::ResponderPtr &s, const Ht
     if (m_fault == Fault::Drop) { s->abort(); return; }
     if (m_fault == Fault::Http500) { replyRaw(s, 500, "internal error"); return; }
     bool ok = false;
-    const QJsonObject req = parseObject(r.body, &ok);
+    const QJsonObject req = parseObject(QByteArray::fromStdString(r.body), &ok);
     const QString nonce = req.value(u"nonce").toString(), hash = req.value(u"key_sha256").toString().toLower();
     const QString machine = req.value(u"machine_id").toString();
     if (!ok || hash.isEmpty() || machine.isEmpty() || nonce.isEmpty()) { reply(s, 400, {{"ok", false}, {"message", "bad request"}}); return; }
@@ -154,11 +158,11 @@ QJsonObject ActivationServer::keyJson(const LicenseKey &k) const
 
 void ActivationServer::admin(const updraft::http::ResponderPtr &s, const HttpRequest &r)
 {
-    if (!updraft::http::bearerMatches(r, m_opt.adminToken)) {
+    if (!updraft::http::HttpServer::bearerMatches(r, m_opt.adminToken.toStdString())) {
         reply(s, 401, {{"ok", false}, {"message", "admin token required"}});
         return;
     }
-    const QStringList parts = QString::fromUtf8(r.path).split(u'/', Qt::SkipEmptyParts);   // admin, keys, KEY, revoke
+    const QStringList parts = QString::fromStdString(r.path).split(u'/', Qt::SkipEmptyParts);   // admin, keys, KEY, revoke
     const QString what = parts.value(1);
     bool ok = true;
     if (what == u"reset" && r.method == "POST") {
@@ -170,7 +174,7 @@ void ActivationServer::admin(const updraft::http::ResponderPtr &s, const HttpReq
         return;
     }
     if (what == u"fault" && r.method == "POST") {
-        const QJsonObject o = parseObject(r.body, &ok);
+        const QJsonObject o = parseObject(QByteArray::fromStdString(r.body), &ok);
         static const QMap<QString, Fault> modes = {{"none", Fault::None}, {"reject", Fault::Reject}, {"delay", Fault::Delay}, {"drop", Fault::Drop},
                                                    {"http500", Fault::Http500}, {"garbage", Fault::Garbage}, {"badsig", Fault::BadSignature}};
         const QString mode = o.value(u"mode").toString();
@@ -190,7 +194,7 @@ void ActivationServer::admin(const updraft::http::ResponderPtr &s, const HttpReq
             return;
         }
         if (r.method == "POST" && key.isEmpty()) {
-            const QJsonObject o = parseObject(r.body, &ok);
+            const QJsonObject o = parseObject(QByteArray::fromStdString(r.body), &ok);
             LicenseKey k;
             k.key = o.value(u"key").toString().trimmed();
             k.edition = o.value(u"edition").toString(QStringLiteral("standard"));
@@ -255,7 +259,9 @@ void ActivationServer::reply(const updraft::http::ResponderPtr &s, int status, c
 
 void ActivationServer::replyRaw(const updraft::http::ResponderPtr &s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers)
 {
-    s->send(status, body, headers);
+    updraft::http::Headers h;
+    for (const auto &[k, v] : headers) h.emplace_back(k.toStdString(), v.toStdString());
+    s->send(status, std::string_view(body.constData(), std::size_t(body.size())), h);
 }
 
 // ---------- state ----------

@@ -12,6 +12,8 @@ namespace updraft::base {
 class UPDRAFT_BASE_EXPORT Url {
 public:
     static std::optional<Url> parse(std::string_view text);
+    // %XX escapes turned into their bytes; a '%' not followed by two hex digits stays as it is, and '+' stays '+'.
+    static std::string percentDecode(std::string_view text);
 
     const std::string &scheme() const { return m_scheme; }
     const std::string &host() const { return m_host; }      // "[::1]" keeps its brackets

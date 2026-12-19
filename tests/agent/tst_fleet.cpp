@@ -15,6 +15,7 @@
 #include <QHash>
 #include <QMap>
 #include "FleetServer.h"
+#include "../support/FleetServerTest.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
@@ -56,7 +57,7 @@ Http request(const QByteArray &method, const QUrl &url, const QByteArray &token,
     return {rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), QJsonDocument::fromJson(rep->readAll()).object()};
 }
 
-FleetServer::Options serverOptions(quint16 port = 0)
+FleetServer::Options serverOptions(std::uint16_t port = 0)
 {
     FleetServer::Options o;
     o.http.port = port;
@@ -455,7 +456,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err;
-        QVERIFY2(s.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(s, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
         const QByteArray batch = "{\"reports\":[" + kGoodReport + "," + kBadMachine + "," + kBadOutcome + "]}";
         QCOMPARE(request("POST", base.resolved(QUrl("/v1/report")), {}, batch).status, 401);
@@ -477,7 +478,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
         auto rep = [](const char *machine, const char *from, const char *version, const char *outcome, const char *code = "", const char *kind = "update", const char *channel = "stable") {
             return QStringLiteral(R"({"machine":"%1","product":"acme-app","from":"%2","version":"%3","outcome":"%4","error_code":"%5","kind":"%6","channel":"%7","rollback":%8})")
@@ -513,7 +514,7 @@ private slots:
         QVERIFY(f.init());
         FleetServer s(serverOptions());
         QString why, err;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
         f.publish("1.0.0", v1);
@@ -527,7 +528,7 @@ private slots:
             QVERIFY(a.start(&err));
             f.setPolicy(1, "1.0.0");
             QVERIFY(runUntilIdle(a));
-            QTRY_COMPARE_WITH_TIMEOUT(s.receivedBodies.size(), 1, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(FleetServerTest::count(s), 1, 10000);
             QCOMPARE(a.status().value("reportsQueued").toInt(), 0);
         }
         cfg.products[0].healthCheck = {CMAKE_COMMAND_PATH, "-E", "false"};
@@ -537,7 +538,7 @@ private slots:
         QVERIFY(runUntilIdle(b));
         QTRY_VERIFY_WITH_TIMEOUT(!b.busy(), 30000);
         QCOMPARE(f.installed(b.db()), QString("1.0.0"));
-        QTRY_VERIFY_WITH_TIMEOUT(b.db().pendingReportCount() == 0 && !s.receivedBodies.isEmpty(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(b.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
 
         const QJsonObject p = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
         QCOMPARE(p.value("machines").toInt(), 1);
@@ -545,7 +546,7 @@ private slots:
         QCOMPARE(p.value("failures").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}}}));
         QCOMPARE(p.value("rollbacks").toInt(), 1);
 
-        const QByteArray all = s.receivedBodies.join('\n');
+        const QByteArray all = FleetServerTest::bodies(s);
         QVERIFY2(!all.contains(f.root.toUtf8()) && !all.contains(QDir::homePath().toUtf8()), all.constData());
         QVERIFY2(!all.contains(qgetenv("USER")) || qgetenv("USER").isEmpty(), all.constData());
         QVERIFY2(!all.contains("machine-1"), "the machine id itself is never sent, only a hash");
@@ -558,7 +559,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err, why;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         Fixture f;
         QVERIFY(f.init());
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -589,21 +590,21 @@ private slots:
         QCOMPARE(QDateTime::fromString(sched.at(0).toObject().value("install_at").toString(), Qt::ISODate), QDateTime(QDate(2026, 12, 19), QTime(3, 0)));
 
         // nothing changed: asking again sends nothing
-        const int bodies = s.receivedBodies.size();
+        const int bodies = FleetServerTest::count(s);
         QVERIFY(runUntilIdle(e));
         QTest::qWait(300);
-        QCOMPARE(s.receivedBodies.size(), bodies);
+        QCOMPARE(FleetServerTest::count(s), bodies);
         // it installs when its time comes: the snapshot follows and the "ready" row goes away
         now = QDateTime(QDate(2026, 12, 19), QTime(3, 5));
         e.reevaluate();
         QTRY_VERIFY_WITH_TIMEOUT(!e.busy() && f.installed(e.db()) == "2.0.0", 30000);
-        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && !s.receivedBodies.isEmpty(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(!productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body).contains("ready"), 5000);
         const QJsonObject after = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
         QCOMPARE(after.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"machines", 1}}}));
 
         // what the snapshot carries: no paths, names or the machine id itself
-        const QByteArray all = s.receivedBodies.join('\n');
+        const QByteArray all = FleetServerTest::bodies(s);
         QVERIFY(all.contains("\"type\":\"state\"") && all.contains("\"host_groups\":[\"lab\"]"));
         QVERIFY2(!all.contains(f.root.toUtf8()) && !all.contains(QDir::homePath().toUtf8()) && !all.contains("machine-1"), all.constData());
 
@@ -616,7 +617,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         const QUrl url(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
         auto post = [&](const QByteArray &state) { return request("POST", url, "agents", "{\"reports\":[" + state + "]}").body.value("accepted").toInt(); };
         const QByteArray good = R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","ready":"2.0.0","ready_reason":"scheduled","install_at":"2026-12-19T03:00:00Z"}]})";
@@ -640,7 +641,7 @@ private slots:
         quint16 port = 0;
         {
             FleetServer probe(serverOptions());
-            QVERIFY(probe.start(&err));
+            QVERIFY(FleetServerTest::start(probe, &err));
             port = probe.port();
         }   // closed again: nothing listens on `port` now
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
@@ -660,11 +661,11 @@ private slots:
         QCOMPARE(e.status().value("reportsQueued").toInt(), 2);
 
         FleetServer s(serverOptions(port));
-        QVERIFY2(s.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(s, &err), qPrintable(err));
         QVERIFY(runUntilIdle(e));   // the next check sends what waited
         QTRY_COMPARE_WITH_TIMEOUT(e.db().pendingReportCount(), 0, 10000);
-        QCOMPARE(s.receivedBodies.size(), 1);
-        const QJsonArray sent = QJsonDocument::fromJson(s.receivedBodies.first()).object().value("reports").toArray();
+        QCOMPARE(FleetServerTest::count(s), 1);
+        const QJsonArray sent = QJsonDocument::fromJson(QByteArray::fromStdString(s.receivedBodies().front())).object().value("reports").toArray();
         QCOMPARE(sent.size(), 2);
         QVERIFY(sent.at(0).toObject().value("automatic").toBool());    // oldest first: the policy's install ...
         QVERIFY(!sent.at(1).toObject().value("automatic").toBool());   // ... then the manual one
@@ -680,7 +681,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
         auto get = [&](const QString &path, const QByteArray &token = "admin") { return request("GET", base.resolved(QUrl(path)), token); };
         auto send = [&](const QByteArray &method, const QString &path, const QByteArray &body) {
@@ -741,7 +742,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err, why;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         Fixture f;
         QVERIFY(f.init());
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -754,29 +755,29 @@ private slots:
             AgentEngine e(cfg);
             QVERIFY(e.start(&err));
             QVERIFY(runUntilIdle(e));
-            QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && !s.receivedBodies.isEmpty(), 10000);
-            QVERIFY(!s.receivedBodies.join('\n').contains("telemetry"));
+            QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
+            QVERIFY(!FleetServerTest::bodies(s).contains("telemetry"));
         }
-        s.receivedBodies.clear();
+        s.clearReceivedBodies();
         cfg.report.telemetry = true;
         {   // on, anonymous
             AgentEngine e(cfg);
             QVERIFY(e.start(&err));
             QVERIFY(runUntilIdle(e));
-            QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && s.receivedBodies.join('\n').contains("telemetry"), 10000);
-            const QByteArray all = s.receivedBodies.join('\n');
+            QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::bodies(s).contains("telemetry"), 10000);
+            const QByteArray all = FleetServerTest::bodies(s);
             QVERIFY2(all.contains("disk.free_gb") && all.contains("agent.version"), all.constData());
             QVERIFY2(!all.contains("Front desk") && !all.contains("hostname"), all.constData());
         }
-        s.receivedBodies.clear();
+        s.clearReceivedBodies();
         cfg.report.identify = true;
         cfg.stateDir = f.root + "/state2";   // a fresh agent, so the once-per-interval throttle does not hold it back
         QDir().mkpath(cfg.stateDir);
         AgentEngine e(cfg);
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
-        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && s.receivedBodies.join('\n').contains("hostname"), 10000);
-        QVERIFY(s.receivedBodies.join('\n').contains("Front desk"));
+        QTRY_VERIFY_WITH_TIMEOUT(e.db().pendingReportCount() == 0 && FleetServerTest::bodies(s).contains("hostname"), 10000);
+        QVERIFY(FleetServerTest::bodies(s).contains("Front desk"));
     }
 
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
@@ -784,7 +785,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err, why;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         Fixture f;
         QVERIFY(f.init());
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -848,7 +849,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err, why;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         Fixture f;
         QVERIFY(f.init());
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -885,7 +886,7 @@ private slots:
     {
         FleetServer s(serverOptions());
         QString err;
-        QVERIFY(s.start(&err));
+        QVERIFY(FleetServerTest::start(s, &err));
         const QString base = QStringLiteral("http://127.0.0.1:%1").arg(s.port());
         QByteArray batch = "{\"reports\":[";
         for (int i = 0; i < 10; ++i) {

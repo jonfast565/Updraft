@@ -35,24 +35,24 @@ int main(int argc, char **argv)
     p.process(app);
     QTextStream out(stdout), err(stderr);
     FleetServer::Options o;
-    o.http.bindAddress = p.value(bindOpt);
+    o.http.bindAddress = p.value(bindOpt).toStdString();
     bool ok = false;
     const uint port = p.value(portOpt).toUInt(&ok);
     if (!ok || port > 65535) { err << "invalid --port\n"; return 2; }
-    o.http.port = quint16(port);
-    o.http.tlsCert = p.value(tlsOpt);
-    o.http.tlsKey = p.value(tlsKeyOpt);
+    o.http.port = std::uint16_t(port);
+    o.http.tlsCert = p.value(tlsOpt).toStdString();
+    o.http.tlsKey = p.value(tlsKeyOpt).toStdString();
     o.http.maxRequest = 256 * 1024;
-    o.dataFile = p.value(dataOpt);
-    o.dbUrl = p.value(dbOpt);
-    o.reportToken = p.value(reportOpt);
-    o.adminToken = p.value(adminOpt);
+    o.dataFile = p.value(dataOpt).toStdString();
+    o.dbUrl = p.value(dbOpt).toStdString();
+    o.reportToken = p.value(reportOpt).toStdString();
+    o.adminToken = p.value(adminOpt).toStdString();
     FleetServer server(o);
-    QString why;
-    if (!server.start(&why)) { err << "error: " << why << "\n"; return 1; }
-    out << "listening on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << Qt::endl;
-    if (o.reportToken.isEmpty()) err << "note: anyone who can reach this server may send reports (--report-token)\n";
-    if (o.adminToken.isEmpty()) err << "note: /admin/fleet is off (--admin-token)\n";
+    std::string why;
+    if (!server.start(&why)) { err << "error: " << QString::fromStdString(why) << "\n"; return 1; }
+    out << "listening on " << QString::fromStdString(server.scheme()) << "://" << QString::fromStdString(o.http.bindAddress) << ':' << server.port() << Qt::endl;
+    if (o.reportToken.empty()) err << "note: anyone who can reach this server may send reports (--report-token)\n";
+    if (o.adminToken.empty()) err << "note: /admin/fleet is off (--admin-token)\n";
     err.flush();
     return app.exec();
 }

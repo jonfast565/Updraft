@@ -5,11 +5,12 @@
 #include "ReportStore.h"
 #include "updraft/httpserver/HttpServer.h"
 
-#include <QJsonObject>
-#include <QObject>
 #include "updraft/db/Database.h"
 
 #include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
 
 // Collects fleet reports from agents and summarises them for admins.
 //
@@ -30,30 +31,42 @@
 //
 // Storage is a database (--db-url sqlite:///file or postgres://...), or one SQLite file (--data); without either the
 // server keeps everything in memory.
-class FleetServer : public QObject {
-    Q_OBJECT
+class FleetServer {
 public:
     struct Options {
         updraft::http::HttpServer::Options http;
-        QString dataFile;      // "" = in memory (ignored when dbUrl is set)
-        QString dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
-        QString reportToken;   // "" = anyone who can reach the server may report
-        QString adminToken;    // "" = no admin API
-        bool keepBodies = false;   // tests: keep every accepted POST body in receivedBodies
+        std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
+        std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
+        std::string reportToken;   // "" = anyone who can reach the server may report
+        std::string adminToken;    // "" = no admin API
+        bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
     };
-    QList<QByteArray> receivedBodies;
-    explicit FleetServer(Options o, QObject *parent = nullptr);
-    ~FleetServer() override;
-    bool start(QString *err);
-    quint16 port() const { return m_http ? m_http->port() : 0; }
-    QString scheme() const { return m_http ? m_http->scheme() : QStringLiteral("http"); }
+    explicit FleetServer(Options o);
+    ~FleetServer();
+    FleetServer(const FleetServer &) = delete;
+    FleetServer &operator=(const FleetServer &) = delete;
+    bool start(std::string *err);
+    std::uint16_t port() const { return m_http ? m_http->port() : 0; }
+    std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
+    std::vector<std::string> receivedBodies() const;
+    void clearReceivedBodies();
 
 private:
-    void handle(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
-    bool handleAdmin(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
-    bool handleCommands(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
+    using Json = updraft::base::Json;
+    using ResponderPtr = updraft::http::ResponderPtr;
+    using Request = updraft::http::Request;
+    static Json message(bool ok, const std::string &text);
+    void handle(const ResponderPtr &s, const Request &r);
+    void handleReport(const ResponderPtr &s, const Request &r);
+    void handleFleet(const ResponderPtr &s, const Request &r);
+    bool handleAdmin(const ResponderPtr &s, const Request &r);
+    bool handleCommands(const ResponderPtr &s, const Request &r);
+    Json adminView(const Request &r, bool *found) const;
+    static int staleDays(const std::string &text);
 
     Options m_opt;
+    mutable std::mutex m_bodiesLock;
+    std::vector<std::string> m_bodies;
     std::unique_ptr<updraft::db::Database> m_db;
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;

@@ -5,6 +5,7 @@
 #include "updraft/core/QtTime.h"
 #include "updraft/core/QtText.h"
 #include "FleetServer.h"
+#include "../support/FleetServerTest.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
@@ -187,7 +188,7 @@ private slots:
         o.adminToken = "admin";
         FleetServer server(o);
         QString err;
-        QVERIFY2(server.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         QNetworkAccessManager nam;
         QVERIFY(post(nam, base.resolved(QUrl("/admin/rules")), R"({"rules":[{"id":"disk","title":"10 GB free","fact":"disk.free_gb","op":"ge","value":10},
@@ -245,7 +246,7 @@ private slots:
         o.adminToken = "admin";
         FleetServer server(o);
         QString err;
-        QVERIFY2(server.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         fleet_client::FleetClient client;
         ConsoleWindow w(&client);
@@ -371,7 +372,7 @@ private slots:
         o.adminToken = "admin";
         FleetServer server(o);
         QString err;
-        QVERIFY2(server.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         QNetworkAccessManager nam;
         const QString machineId = "0123456789abcdef";
@@ -466,7 +467,7 @@ private slots:
         o.adminToken = "admin";
         FleetServer server(o);
         QString err;
-        QVERIFY2(server.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         QNetworkAccessManager nam;
         QVERIFY(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"0123456789abcdef","platform":"macos-arm64","agent":"1.2.0","label":"Build Mac","host_groups":["lab"],"facts":{"disk.free_gb":40}}]})").toUtf8()));
@@ -694,7 +695,7 @@ private slots:
         o.adminToken = "admin";
         FleetServer server(o);
         QString err;
-        QVERIFY2(server.start(&err), qPrintable(err));
+        QVERIFY2(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         QNetworkAccessManager nam;
         QVERIFY(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"fedcba9876543210","platform":"macos-arm64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":3}}]})").toUtf8()));

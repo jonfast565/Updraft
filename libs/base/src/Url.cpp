@@ -38,6 +38,22 @@ public:
 
 } // namespace
 
+std::string Url::percentDecode(std::string_view text)
+{
+    const auto nibble = [](char c) { return Chars::digit(c) ? c - '0' : (c | 0x20) - 'a' + 10; };
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size() && Chars::hex(text[i + 1]) && Chars::hex(text[i + 2])) {
+            out += char(nibble(text[i + 1]) * 16 + nibble(text[i + 2]));
+            i += 2;
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 std::optional<Url> Url::parse(std::string_view text)
 {
     Url u;

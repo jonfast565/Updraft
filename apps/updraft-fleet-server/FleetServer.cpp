@@ -1,18 +1,14 @@
 #include "FleetServer.h"
 
-#include "updraft/db/QtDb.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
-#include "updraft/core/Version.h"
+#include "FleetFields.h"
 
-#include <QDateTime>
-#include <QJsonArray>
-#include <QRegularExpression>
+#include <cstdlib>
 
-using updraft::http::Request;
-using updraft::QtDb;
+using updraft::base::Json;
+using updraft::base::Time;
+using updraft::http::HttpServer;
 
-FleetServer::FleetServer(Options o, QObject *parent) : QObject(parent), m_opt(std::move(o)) {}
+FleetServer::FleetServer(Options o) : m_opt(std::move(o)) {}
 
 FleetServer::~FleetServer()
 {
@@ -23,112 +19,147 @@ FleetServer::~FleetServer()
     m_db.reset();
 }
 
-bool FleetServer::start(QString *err)
+std::vector<std::string> FleetServer::receivedBodies() const
 {
-    QString url = m_opt.dbUrl;
-    if (url.isEmpty()) url = m_opt.dataFile.isEmpty() ? QStringLiteral("sqlite::memory:") : QStringLiteral("sqlite://") + m_opt.dataFile;
-    std::string why;
-    m_db = updraft::db::Database::open(url.toStdString(), &why);
-    if (!m_db) { *err = QString::fromStdString(why); return false; }
+    std::lock_guard lock(m_bodiesLock);
+    return m_bodies;
+}
+
+void FleetServer::clearReceivedBodies()
+{
+    std::lock_guard lock(m_bodiesLock);
+    m_bodies.clear();
+}
+
+bool FleetServer::start(std::string *err)
+{
+    std::string url = m_opt.dbUrl;
+    if (url.empty()) url = m_opt.dataFile.empty() ? "sqlite::memory:" : "sqlite://" + m_opt.dataFile;
+    m_db = updraft::db::Database::open(url, err);
+    if (!m_db) return false;
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
     m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
-    std::string tableErr;
-    const bool ok = m_reports->createTables(&tableErr) && m_machines->createTables(&tableErr) && m_commands->createTables(&tableErr);
-    if (!ok) { *err = QString::fromStdString(tableErr); return false; }
-    m_http = std::make_unique<updraft::http::HttpServer>(m_opt.http, [this](const updraft::http::ResponderPtr &s, const Request &r) { handle(s, r); });
+    if (!m_reports->createTables(err) || !m_machines->createTables(err) || !m_commands->createTables(err)) return false;
+    m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     return m_http->start(err);
 }
 
-void FleetServer::handle(const updraft::http::ResponderPtr &s, const Request &r)
+Json FleetServer::message(bool ok, const std::string &text)
 {
-    if (r.path == "/health") { s->sendJson(200, {{"ok", true}}); return; }
-    if (r.path == "/v1/report") {
-        if (r.method != "POST") { s->sendJson(405, {{"ok", false}, {"message", "use POST"}}); return; }
-        if (!m_opt.reportToken.isEmpty() && !updraft::http::bearerMatches(r, m_opt.reportToken)) { s->sendJson(401, {{"ok", false}, {"message", "report token required"}}); return; }
-        const auto o = updraft::http::parseObject(r.body);
-        if (!o || !o->value(u"reports").isArray()) { s->sendJson(400, {{"ok", false}, {"message", "expected {\"reports\":[...]}"}}); return; }
-        const QJsonArray reports = o->value(u"reports").toArray();
-        if (reports.size() > 100) { s->sendJson(413, {{"ok", false}, {"message", "at most 100 reports per request"}}); return; }
-        if (m_opt.keepBodies) receivedBodies << r.body;
-        QJsonObject answer{{"ok", true}, {"accepted", m_reports->store(updraft::QtJson::fromQt(reports), updraft::base::Time::now())}};
-        const QString machine = o->value(u"machine").toString();
-        if (!machine.isEmpty()) {
-            std::vector<std::string> groups;
-            for (const QJsonValue &g : o->value(u"host_groups").toArray()) groups.push_back(g.toString().toStdString());
-            answer["commands"] = updraft::QtJson::toQt(m_commands->deliverable(machine.toStdString(), groups, std::int64_t(o->value(u"after").toDouble(0)),
-                                                                                updraft::base::Time::now()));
-        }
-        s->sendJson(200, answer);
+    Json o;
+    o.set("message", text).set("ok", ok);
+    return o;
+}
+
+void FleetServer::handle(const ResponderPtr &s, const Request &r)
+{
+    if (r.path == "/health") {
+        Json o;
+        s->sendJson(200, o.set("ok", true));
         return;
     }
-    if (r.path.startsWith("/admin/") && r.path != "/admin/fleet") { if (handleAdmin(s, r)) return; }
-    if (r.path == "/admin/fleet") {
-        if (!updraft::http::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, {{"ok", false}, {"message", "admin token required"}}); return; }
-        if (r.method != "GET") { s->sendJson(405, {{"ok", false}, {"message", "use GET"}}); return; }
-        bool ok = false;
-        int stale = r.query.queryItemValue(QStringLiteral("stale_days")).toInt(&ok);
-        if (!ok) stale = 7;
-        const FleetSummary::Filter f{r.query.queryItemValue(QStringLiteral("product"), QUrl::FullyDecoded).toStdString(),
-                                     r.query.queryItemValue(QStringLiteral("channel"), QUrl::FullyDecoded).toStdString(), stale};
-        QJsonObject out = updraft::QtJson::toQt(FleetSummary(*m_db).build(f, updraft::base::Time::now())).toObject();
-        out["ok"] = true;
-        s->sendJson(200, out);
-        return;
+    if (r.path == "/v1/report") return handleReport(s, r);
+    if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
+    if (r.path == "/admin/fleet") return handleFleet(s, r);
+    s->sendJson(404, message(false, "not found"));
+}
+
+void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
+{
+    if (r.method != "POST") return s->sendJson(405, message(false, "use POST"));
+    if (!m_opt.reportToken.empty() && !HttpServer::bearerMatches(r, m_opt.reportToken)) return s->sendJson(401, message(false, "report token required"));
+    const auto o = HttpServer::parseObject(r.body);
+    if (!o || !(*o)["reports"].isArray()) return s->sendJson(400, message(false, "expected {\"reports\":[...]}"));
+    const Json &reports = (*o)["reports"];
+    if (reports.size() > 100) return s->sendJson(413, message(false, "at most 100 reports per request"));
+    if (m_opt.keepBodies) {
+        std::lock_guard lock(m_bodiesLock);
+        m_bodies.push_back(r.body);
     }
-    s->sendJson(404, {{"ok", false}, {"message", "not found"}});
+    Json answer;
+    answer.set("accepted", m_reports->store(reports, Time::now()));
+    const std::string &machine = (*o)["machine"].asString();
+    if (!machine.empty()) {
+        std::vector<std::string> groups;
+        for (const Json &g : (*o)["host_groups"].array()) groups.push_back(g.asString());
+        answer.set("commands", m_commands->deliverable(machine, groups, std::int64_t((*o)["after"].asNumber(0)), Time::now()));
+    }
+    s->sendJson(200, answer.set("ok", true));
+}
+
+// stale_days as QString::toInt read it (surrounding spaces allowed, a sign allowed); 7 when it is not a number.
+int FleetServer::staleDays(const std::string &text)
+{
+    const char *begin = text.c_str();
+    char *end = nullptr;
+    const long v = std::strtol(begin, &end, 10);
+    while (end && *end == ' ') ++end;
+    const bool ok = end != begin && end && *end == '\0' && v >= INT32_MIN && v <= INT32_MAX;
+    return ok ? int(v) : 7;
+}
+
+void FleetServer::handleFleet(const ResponderPtr &s, const Request &r)
+{
+    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) return s->sendJson(401, message(false, "admin token required"));
+    if (r.method != "GET") return s->sendJson(405, message(false, "use GET"));
+    const FleetSummary::Filter f{r.query.value("product"), r.query.value("channel"), staleDays(r.query.value("stale_days"))};
+    Json out = FleetSummary(*m_db).build(f, Time::now());
+    s->sendJson(200, out.set("ok", true));
 }
 
 // The console API. Returns false for paths it does not own (the caller then answers 404).
-bool FleetServer::handleAdmin(const updraft::http::ResponderPtr &s, const Request &r)
+bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
 {
-    static const QRegularExpression machinePath(QStringLiteral("^/admin/machines/([0-9a-f]{8,64})$"));
+    static const std::string machinePrefix = "/admin/machines/";
     if (r.path == "/admin/commands") return handleCommands(s, r);
-    const bool known = r.path == "/admin/machines" || r.path == "/admin/rules" || r.path == "/admin/compliance" || machinePath.match(r.path).hasMatch();
+    const bool machinePath = r.path.rfind(machinePrefix, 0) == 0 && FleetFields::machineId(r.path.substr(machinePrefix.size()));
+    const bool known = r.path == "/admin/machines" || r.path == "/admin/rules" || r.path == "/admin/compliance" || machinePath;
     if (!known) return false;
-    if (!updraft::http::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, {{"ok", false}, {"message", "admin token required"}}); return true; }
-    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     const bool put = r.method == "PUT";
-    if (r.method != "GET" && !(put && r.path == "/admin/rules")) { s->sendJson(405, {{"ok", false}, {"message", "method not allowed"}}); return true; }
-    QJsonObject out;
-    const auto qt = [](const updraft::base::Json &j) { return updraft::QtJson::toQt(j).toObject(); };
-    const auto stdNow = updraft::QtTime::toStd(now);
-    if (r.path == "/admin/machines") out = qt(m_machines->machines(stdNow));
-    else if (r.path == "/admin/compliance") out = qt(m_machines->compliance());
-    else if (r.path == "/admin/rules" && !put) out = qt(m_machines->rules());
-    else if (put) {
-        const auto o = updraft::http::parseObject(r.body);
+    if (r.method != "GET" && !(put && r.path == "/admin/rules")) { s->sendJson(405, message(false, "method not allowed")); return true; }
+    if (put) {
+        const auto o = HttpServer::parseObject(r.body);
         std::string why;
-        if (!o || !o->value(u"rules").isArray() || !m_machines->setRules(updraft::QtJson::fromQt(o->value(u"rules")), &why)) {
-            s->sendJson(400, {{"ok", false}, {"message", why.empty() ? QStringLiteral("expected {\"rules\":[...]}") : QString::fromStdString(why)}});
+        if (!o || !(*o)["rules"].isArray() || !m_machines->setRules((*o)["rules"], &why)) {
+            s->sendJson(400, message(false, why.empty() ? "expected {\"rules\":[...]}" : why));
             return true;
         }
-        out = qt(m_machines->rules());
-    } else {
-        const QString id = machinePath.match(r.path).captured(1);
-        const QString metric = r.query.queryItemValue(QStringLiteral("history"), QUrl::FullyDecoded);
-        out = qt(metric.isEmpty() ? m_machines->machine(id.toStdString(), stdNow) : m_machines->history(id.toStdString(), metric.toStdString()));
-        if (out.isEmpty()) { s->sendJson(404, {{"ok", false}, {"message", "unknown machine"}}); return true; }
     }
-    out["ok"] = true;
-    s->sendJson(200, out);
+    bool found = true;
+    Json out = adminView(r, &found);
+    if (!found) { s->sendJson(404, message(false, "unknown machine")); return true; }
+    s->sendJson(200, out.set("ok", true));
     return true;
 }
 
-bool FleetServer::handleCommands(const updraft::http::ResponderPtr &s, const Request &r)
+Json FleetServer::adminView(const Request &r, bool *found) const
 {
-    if (!updraft::http::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, {{"ok", false}, {"message", "admin token required"}}); return true; }
-    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto now = Time::now();
+    if (r.path == "/admin/machines") return m_machines->machines(now);
+    if (r.path == "/admin/compliance") return m_machines->compliance();
+    if (r.path == "/admin/rules") return m_machines->rules();
+    const std::string id = r.path.substr(std::string("/admin/machines/").size()), metric = r.query.value("history");
+    Json out = metric.empty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
+    *found = !out.isNull();
+    return out;
+}
+
+bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
+{
+    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
+    const auto now = Time::now();
     if (r.method == "GET") {
-        QJsonObject out = updraft::QtJson::toQt(m_commands->list(updraft::QtTime::toStd(now))).toObject();
-        out["ok"] = true;
-        s->sendJson(200, out);
+        Json out = m_commands->list(now);
+        s->sendJson(200, out.set("ok", true));
         return true;
     }
-    if (r.method != "POST") { s->sendJson(405, {{"ok", false}, {"message", "use GET or POST"}}); return true; }
+    if (r.method != "POST") { s->sendJson(405, message(false, "use GET or POST")); return true; }
     std::string id;
-    const std::string why = m_commands->enqueue(r.body.toStdString(), updraft::QtTime::toStd(now), &id);
-    if (!why.empty()) { s->sendJson(400, {{"ok", false}, {"message", QString::fromStdString(why)}}); return true; }
-    s->sendJson(200, {{"ok", true}, {"id", QString::fromStdString(id)}});
+    const std::string why = m_commands->enqueue(r.body, now, &id);
+    if (!why.empty()) { s->sendJson(400, message(false, why)); return true; }
+    Json ok;
+    s->sendJson(200, ok.set("id", id).set("ok", true));
     return true;
 }

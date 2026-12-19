@@ -1,0 +1,108 @@
+#include "updraft/base/Url.h"
+#include "updraft/httpserver/HttpServer.h"
+
+#include <QTcpSocket>
+#include <QUrl>
+#include <QUrlQuery>
+#include <QtTest>
+
+using updraft::http::HttpServer;
+using updraft::http::Query;
+using updraft::http::Request;
+using updraft::http::ResponderPtr;
+
+namespace {
+
+// One raw request over a plain socket; the whole answer (the server closes the connection after it).
+QByteArray exchange(std::uint16_t port, const QByteArray &raw)
+{
+    QTcpSocket s;
+    s.connectToHost(QStringLiteral("127.0.0.1"), port);
+    if (!s.waitForConnected(5000)) return {};
+    s.write(raw);
+    QByteArray answer;
+    QElapsedTimer t;
+    t.start();
+    while (s.state() == QAbstractSocket::ConnectedState && t.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        if (s.waitForReadyRead(20)) answer += s.readAll();
+    }
+    return answer + s.readAll();
+}
+
+int statusOf(const QByteArray &answer) { return answer.mid(9, 3).toInt(); }
+QByteArray bodyOf(const QByteArray &answer) { return answer.mid(answer.indexOf("\r\n\r\n") + 4); }
+
+} // namespace
+
+class TstHttpServer : public QObject {
+    Q_OBJECT
+private slots:
+    // The fleet server reads ?product=, ?channel= and ?history= as Qt's QUrlQuery (FullyDecoded) did: '+' is not a space.
+    void queryDecodesLikeQt()
+    {
+        for (const char *raw : {"product=a+b", "product=a%2Bb", "product=caf%C3%A9&channel=beta", "channel=x&product=", "product",
+                                "product=1&product=2", "a=%zz&product=%41%42", "product=%2", "&&product=x&&", "pro%64uct=y"}) {
+            const QUrlQuery qt(QString::fromUtf8(raw));
+            const Query q = Query::parse(raw);
+            for (const char *name : {"product", "channel", "a"})
+                QCOMPARE(QString::fromStdString(q.value(name)), qt.queryItemValue(QString::fromLatin1(name), QUrl::FullyDecoded));
+        }
+    }
+
+    void pathDecodesLikeQt()
+    {
+        for (const char *raw : {"/admin/fleet", "/a%20b", "/%2Fx", "/caf%C3%A9"})
+            QCOMPARE(QString::fromStdString(updraft::base::Url::percentDecode(raw)), QUrl::fromPercentEncoding(raw));
+        // A broken escape stays as written (Qt turned "%zz" into a NUL byte); no route has either, so both answer 404.
+        for (const char *raw : {"/%zz", "/x%", "/x%4", "/%g1"})
+            QCOMPARE(updraft::base::Url::percentDecode(raw), std::string(raw));
+    }
+
+    void answersAndRefuses()
+    {
+        HttpServer::Options o;
+        o.maxRequest = 1024;
+        Request seen;
+        HttpServer server(o, [&](const ResponderPtr &s, const Request &r) {
+            seen = r;
+            updraft::base::Json body;
+            s->sendJson(HttpServer::bearerMatches(r, "tok") ? 200 : 401, body.set("path", r.path));
+        });
+        std::string err;
+        QVERIFY2(server.start(&err), err.c_str());
+        const QByteArray ok = exchange(server.port(), "POST /v1/x%20y?q=1 HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer tok\r\nContent-Length: 4\r\n\r\nbody");
+        QCOMPARE(statusOf(ok), 200);
+        QCOMPARE(bodyOf(ok), QByteArray(R"({"path":"/v1/x y"})"));
+        QCOMPARE(seen.method, std::string("POST"));
+        QCOMPARE(seen.body, std::string("body"));
+        QCOMPARE(seen.query.value("q"), std::string("1"));
+        QCOMPARE(seen.header("host"), std::string("h"));
+        QCOMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nAuthorization: Bearer nope\r\n\r\n")), 401);
+        QCOMPARE(statusOf(exchange(server.port(), "garbage\r\n\r\n")), 400);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: 4096\r\n\r\n")), 413);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\nContent-Length: x\r\n\r\n")), 413);
+        QCOMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\n\r\n" + QByteArray(2000, 'a'))), 413);
+    }
+
+    // A handler may keep the responder and answer later; once the client has gone, answering does nothing.
+    void answersLaterOrNotAtAll()
+    {
+        ResponderPtr kept;
+        HttpServer server({}, [&](const ResponderPtr &s, const Request &) { kept = s; });
+        std::string err;
+        QVERIFY(server.start(&err));
+        QTcpSocket c;
+        c.connectToHost(QStringLiteral("127.0.0.1"), server.port());
+        QVERIFY(c.waitForConnected(5000));
+        c.write("GET / HTTP/1.1\r\n\r\n");
+        QTRY_VERIFY(kept);
+        QVERIFY(kept->connected());
+        c.abort();
+        QTRY_VERIFY(!kept->connected());
+        kept->send(200, "late");   // nothing to send it to: no crash, no effect
+    }
+};
+
+QTEST_MAIN(TstHttpServer)
+#include "tst_httpserver.moc"
