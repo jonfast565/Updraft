@@ -133,29 +133,33 @@ int cmdRelease(const QStringList &args)
     if (pos.isEmpty() && !p.isSet("external")) { err() << "error: give at least one package or --external SPEC.json\n"; return kUsage; }
 
     publish::ManifestInput in;
-    in.packages = pos;
-    in.product = p.value("product");
-    in.version = p.value("version");
+    in.packages = QtText::toStd(pos);
+    in.product = p.value("product").toStdString();
+    in.version = p.value("version").toStdString();
     QString externalWhy;
     const auto externals = loadExternals(p.values("external"), &externalWhy);
     if (!externals) { err() << "error: " << externalWhy << "\n"; return kFail; }
     in.externals = *externals;
     QStringList hostedExternals;   // installer files that travel with the release
-    for (const auto &e : in.externals) if (!e.file.isEmpty()) hostedExternals << e.file;
-    in.notesMarkdown = p.isSet("notes-file") ? QString::fromUtf8(readFile(p.value("notes-file"))) : QString();
-    in.minAgent = p.value("min-agent");
-    in.upgradeFrom = p.value("upgrade-from");
+    for (const auto &e : in.externals) if (!e.file.empty()) hostedExternals << QString::fromStdString(e.file);
+    in.notesMarkdown = p.isSet("notes-file") ? readFile(p.value("notes-file")).toStdString() : std::string();
+    in.minAgent = p.value("min-agent").toStdString();
+    in.upgradeFrom = p.value("upgrade-from").toStdString();
     in.downgradeAllowed = p.isSet("allow-downgrade") && !p.isSet("no-downgrade");
     in.undoAllowed = !p.isSet("no-undo");
     in.requiresReboot = p.isSet("requires-reboot");
-    in.released = p.value("released");
+    in.released = p.value("released").toStdString();
     for (const QString &spec : p.values("delta")) {
         const int eq = spec.indexOf(u'=');
         if (eq <= 0) { err() << "error: --delta expects FROMVERSION=FILE.udelta\n"; return kUsage; }
-        in.deltas.append({spec.left(eq), spec.mid(eq + 1)});
+        in.deltas.push_back({spec.left(eq).toStdString(), spec.mid(eq + 1).toStdString()});
     }
-    const auto built = publish::buildManifest(in, *key);
-    if (!built) { err() << "error: " << built.error().message << "\n"; return kFail; }
+    const auto builtStd = publish::ManifestBuilder::build(in, QtBytes::view(*key));
+    if (!builtStd) { err() << "error: " << QString::fromStdString(builtStd.error().message) << "\n"; return kFail; }
+    const struct { QString product, version; QByteArray json, signature; QStringList assetNames, deltaNames; } builtQt{
+        QString::fromStdString(builtStd->product), QString::fromStdString(builtStd->version), QtBytes::fromStd(builtStd->json),
+        QtBytes::fromStd(builtStd->signature), QtText::fromStd(builtStd->assetNames), QtText::fromStd(builtStd->deltaNames)};
+    const auto *built = &builtQt;
     const QString tag = p.isSet("tag") ? p.value("tag") : "v" + built->version;
 
     if (p.isSet("out-dir")) {
@@ -172,7 +176,7 @@ int cmdRelease(const QStringList &args)
         // Packages and deltas first, the manifest last: an agent never sees a release before its files are there.
         QMap<QString, QString> files;
         for (const QString &path : pos + hostedExternals) files.insert(QFileInfo(path).fileName(), path);
-        for (const auto &d : in.deltas) files.insert(QFileInfo(d.second).fileName(), d.second);
+        for (const auto &d : in.deltas) files.insert(QFileInfo(QString::fromStdString(d.second)).fileName(), QString::fromStdString(d.second));
         QString why;
         if (!static_layout::writeRelease(root, built->product, tag, files, &why)) { err() << "error: " << why << "\n"; return kFail; }
         QTemporaryDir tmp;
@@ -192,11 +196,11 @@ int cmdRelease(const QStringList &args)
     const GitHubConfig cfg = githubConfig(p);
     if (cfg.token.isEmpty()) { err() << "error: a GitHub token with write access is required (set GITHUB_TOKEN)\n"; return kUsage; }
     publish::GitHubPublisher pub(cfg);
-    const auto rel = pub.createReleaseSync(repo, tag, p.value("title"), in.notesMarkdown, p.isSet("prerelease"));
+    const auto rel = pub.createReleaseSync(repo, tag, p.value("title"), QString::fromStdString(in.notesMarkdown), p.isSet("prerelease"));
     if (!rel) { err() << "error: " << rel.error().message << "\n"; return kFail; }
     // Packages first; the manifest goes last, so a release is never "visible" to agents before its artifacts exist.
     QStringList uploads = pos + hostedExternals;
-    for (const auto &d : in.deltas) uploads << d.second;
+    for (const auto &d : in.deltas) uploads << QString::fromStdString(d.second);
     for (const QString &path : uploads) {
         bool ok = false;
         const QByteArray data = readFile(path, &ok);

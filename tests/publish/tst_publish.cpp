@@ -26,10 +26,10 @@
 using namespace updraft;
 
 // Manifest parsing with the Qt error type these tests compare against.
-static std::optional<Manifest> parseM(const QByteArray &json, QString *err = nullptr)
+static std::optional<Manifest> parseM(std::string_view json, QString *err = nullptr)
 {
     std::string why;
-    auto m = Manifest::fromJson(std::string_view(json.constData(), size_t(json.size())), &why);
+    auto m = Manifest::fromJson(json, &why);
     if (err) *err = QString::fromStdString(why);
     return m;
 }
@@ -301,29 +301,29 @@ private slots:
         const auto other = f.makePackage("2.0.0", {{"a", "x"}}, &why, "windows-x64");
         QVERIFY2(!lin.pkg.isEmpty() && !mac.pkg.isEmpty() && !other.pkg.isEmpty(), qPrintable(why));
         ManifestInput in;
-        in.packages = {lin.path, mac.path};
+        in.packages = {lin.path.toStdString(), mac.path.toStdString()};
         in.released = "2026-12-01T10:00:00Z";
         in.upgradeFrom = ">=0.9.0";
-        const auto ok = buildManifest(in, f.keys.secretKey);
-        QVERIFY2(ok, ok ? "" : qPrintable(ok.error().message));
-        QVERIFY(QtBytes::text(SignedDocument::verify(QtBytes::view(ok->json), QtBytes::view(ok->signature), QtBytes::view(crypto::toBase64(f.keys.publicKey).toUtf8()))).isEmpty());
+        const auto ok = ManifestBuilder::build(in, QtBytes::view(f.keys.secretKey));
+        QVERIFY2(ok, ok ? "" : ok.error().message.c_str());
+        QVERIFY(QtBytes::text(SignedDocument::verify(ok->json, ok->signature, QtBytes::view(crypto::toBase64(f.keys.publicKey).toUtf8()))).isEmpty());
         const auto m = parseM(ok->json, &why);
         QVERIFY2(m, qPrintable(why));
         QCOMPARE(m->artifacts.size(), 2);
         QVERIFY(m->artifactFor("macos-arm64"));
         QCOMPARE(QString::fromStdString(m->artifacts[0].sha256), crypto::sha256Hex(lin.pkg));
         // reproducible: same inputs, same bytes
-        QCOMPARE(buildManifest(in, f.keys.secretKey)->json, ok->json);
+        QCOMPARE(ManifestBuilder::build(in, QtBytes::view(f.keys.secretKey))->json, ok->json);
         // mixed versions, duplicates and empty input are refused
-        in.packages = {lin.path, other.path};
-        QVERIFY(!buildManifest(in, f.keys.secretKey));
-        in.packages = {lin.path, lin.path};
-        QVERIFY(!buildManifest(in, f.keys.secretKey));
+        in.packages = {lin.path.toStdString(), other.path.toStdString()};
+        QVERIFY(!ManifestBuilder::build(in, QtBytes::view(f.keys.secretKey)));
+        in.packages = {lin.path.toStdString(), lin.path.toStdString()};
+        QVERIFY(!ManifestBuilder::build(in, QtBytes::view(f.keys.secretKey)));
         in.packages = {};
-        QVERIFY(!buildManifest(in, f.keys.secretKey));
-        in.packages = {lin.path};
+        QVERIFY(!ManifestBuilder::build(in, QtBytes::view(f.keys.secretKey)));
+        in.packages = {lin.path.toStdString()};
         in.upgradeFrom = "not-a-range";
-        QVERIFY2(!buildManifest(in, f.keys.secretKey), "a manifest agents would reject must not be produced");
+        QVERIFY2(!ManifestBuilder::build(in, QtBytes::view(f.keys.secretKey)), "a manifest agents would reject must not be produced");
     }
 
     void cliPublishesAndTheAgentFollowsPolicy()

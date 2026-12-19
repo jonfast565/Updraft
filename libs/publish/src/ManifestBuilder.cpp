@@ -1,117 +1,151 @@
 #include "updraft/publish/ManifestBuilder.h"
-#include "updraft/core/Result.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtText.h"
 
-#include "updraft/core/Crypto.h"
-#include "updraft/model/Manifest.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+#include "updraft/base/Version.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
 
-#include <QCryptographicHash>
-#include <QDateTime>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSet>
-#include "updraft/core/Version.h"
-
 namespace updraft::publish {
 
-Result<BuiltManifest> buildManifest(const ManifestInput &in, const QByteArray &secretKey)
+using base::Json;
+using Kind = base::Error::Kind;
+
+namespace {
+
+// A file's size and lower-case SHA-256, streamed.
+struct Measured {
+    std::int64_t size = 0;
+    std::string sha256;
+    static std::optional<Measured> of(const std::string &path)
+    {
+        Measured m;
+        const auto digest = base::Sha256::file(path, &m.size);
+        if (!digest) return std::nullopt;
+        m.sha256 = base::Crypto::toHex(*digest);
+        return m;
+    }
+};
+
+} // namespace
+
+std::string ManifestBuilder::unreadable(const std::string &path)
 {
-    if (in.packages.isEmpty() && in.externals.isEmpty()) return Error{Error::Kind::Parse, QStringLiteral("no packages given")};
-    BuiltManifest out;
-    out.product = in.product;
-    out.version = in.version;
-    QJsonArray artifacts;
-    QSet<QString> platforms, assets;
-    for (const QString &path : in.packages) {
-        const auto listing = pkg::Package::inspect((path).toStdString());
-        if (!listing) return Error{Error::Kind::Parse, QStringLiteral("%1: %2").arg(path, QString::fromStdString(listing.error().message))};
-        const struct { QString product, version, platform; } info{QString::fromStdString(listing->info.product), QString::fromStdString(listing->info.version),
-                                                                  QString::fromStdString(listing->info.platform)};
-        if (out.product.isEmpty()) { out.product = info.product; out.version = info.version; }
-        if (info.product != out.product || info.version != out.version)
-            return Error{Error::Kind::Parse, QStringLiteral("%1 is %2 %3 but the release is %4 %5: one release must hold one product version")
-                                                 .arg(path, info.product, info.version, out.product, out.version)};
-        if (platforms.contains(info.platform))
-            return Error{Error::Kind::Parse, QStringLiteral("two packages target %1").arg(info.platform)};
-        platforms.insert(info.platform);
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly)) return Error{Error::Kind::Io, QStringLiteral("cannot read %1").arg(path)};
-        const QByteArray bytes = f.readAll();
-        const QString name = QFileInfo(path).fileName();
-        if (assets.contains(name)) return Error{Error::Kind::Parse, QStringLiteral("duplicate file name %1").arg(name)};
-        assets.insert(name);
-        QJsonObject a{{"platform", info.platform}, {"asset", name}, {"size", double(bytes.size())}, {"sha256", crypto::sha256Hex(bytes)}};
-        if (in.requiresReboot) a["requires_reboot"] = true;
-        artifacts.append(a);
-        out.assetNames << name;
+    m_kind = Kind::Io;
+    return "cannot read " + path;
+}
+
+std::string ManifestBuilder::claimName(const std::string &path, std::string *name)
+{
+    *name = base::Fs::utf8(base::Fs::path(path).filename());
+    if (!m_assets.insert(*name).second) return "duplicate file name " + *name;
+    return {};
+}
+
+std::string ManifestBuilder::addPackage(const std::string &path)
+{
+    const auto listing = pkg::Package::inspect(path);
+    if (!listing) return path + ": " + listing.error().message;
+    const auto &info = listing->info;
+    if (m_out.product.empty()) {
+        m_out.product = info.product;
+        m_out.version = info.version;
     }
-    for (const ExternalInput &e : in.externals) {
-        if (out.product.isEmpty() || !Version::parse(out.version)) return Error{Error::Kind::Parse, QStringLiteral("a release of vendor installers needs --product and a valid --version")};
-        if (e.platform.isEmpty() || platforms.contains(e.platform)) return Error{Error::Kind::Parse, QStringLiteral("two artifacts target '%1'").arg(e.platform)};
-        platforms.insert(e.platform);
-        QJsonObject a{{"platform", e.platform}, {"installer", QtJson::toQt(e.installer.toJson())}};
-        if (!e.file.isEmpty() == !e.url.isEmpty()) return Error{Error::Kind::Parse, QStringLiteral("%1: give a file or a url, not both or neither").arg(e.platform)};
-        if (!e.file.isEmpty()) {
-            QFile f(e.file);
-            QCryptographicHash h(QCryptographicHash::Sha256);
-            if (!f.open(QIODevice::ReadOnly) || !h.addData(&f)) return Error{Error::Kind::Io, QStringLiteral("cannot read %1").arg(e.file)};
-            const QString name = QFileInfo(e.file).fileName();
-            if (assets.contains(name)) return Error{Error::Kind::Parse, QStringLiteral("duplicate file name %1").arg(name)};
-            assets.insert(name);
-            a["asset"] = name;
-            a["size"] = double(f.size());
-            a["sha256"] = QString::fromLatin1(h.result().toHex());
-            out.assetNames << name;
-        } else {
-            a["url"] = e.url;
-            a["size"] = double(e.size);
-            a["sha256"] = e.sha256.toLower();
-        }
-        artifacts.append(a);
+    if (info.product != m_out.product || info.version != m_out.version)
+        return path + " is " + info.product + " " + info.version + " but the release is " + m_out.product + " " + m_out.version
+               + ": one release must hold one product version";
+    if (!m_platforms.insert(info.platform).second) return "two packages target " + info.platform;
+    const auto m = Measured::of(path);
+    if (!m) return unreadable(path);
+    std::string name;
+    if (std::string why = claimName(path, &name); !why.empty()) return why;
+    Json a;
+    a.set("platform", info.platform).set("asset", name).set("size", m->size).set("sha256", m->sha256);
+    if (m_in.requiresReboot) a.set("requires_reboot", true);
+    m_artifacts.push_back(std::move(a));
+    m_out.assetNames.push_back(name);
+    return {};
+}
+
+std::string ManifestBuilder::addExternal(const ExternalInput &e)
+{
+    if (m_out.product.empty() || !base::Version::parse(m_out.version)) return "a release of vendor installers needs --product and a valid --version";
+    if (e.platform.empty() || !m_platforms.insert(e.platform).second) return "two artifacts target '" + e.platform + "'";
+    if (e.file.empty() == e.url.empty()) return e.platform + ": give a file or a url, not both or neither";
+    Json a;
+    a.set("platform", e.platform).set("installer", e.installer.toJson());
+    if (!e.url.empty()) {
+        a.set("url", e.url).set("size", e.size).set("sha256", base::Text::lower(e.sha256));
+        m_artifacts.push_back(std::move(a));
+        return {};
     }
-    for (const auto &[fromVersion, deltaPath] : in.deltas) {
-        if (!Version::parse(fromVersion)) return Error{Error::Kind::Parse, QStringLiteral("delta: '%1' is not a version").arg(fromVersion)};
-        const auto di = pkg::Delta::readInfo(QString(deltaPath).toStdString());
-        if (!di) return Error{Error::Kind::Parse, QStringLiteral("%1: %2").arg(deltaPath, di.error().message)};
-        QFile df(deltaPath);
-        if (!df.open(QIODevice::ReadOnly)) return Error{Error::Kind::Io, QStringLiteral("cannot read %1").arg(deltaPath)};
-        const QByteArray bytes = df.readAll();
-        const QString name = QFileInfo(deltaPath).fileName();
-        if (assets.contains(name)) return Error{Error::Kind::Parse, QStringLiteral("duplicate file name %1").arg(name)};
-        bool matched = false;
-        for (int i = 0; i < artifacts.size() && !matched; ++i) {
-            QJsonObject a = artifacts[i].toObject();
-            if (a.value("sha256").toString() != di->targetSha256) continue;
-            QJsonArray d = a.value("delta_from").toArray();
-            d.append(QJsonObject{{"version", fromVersion}, {"asset", name}, {"size", double(bytes.size())}, {"sha256", crypto::sha256Hex(bytes)}});
-            a["delta_from"] = d;
-            artifacts[i] = a;
-            matched = true;
-        }
-        if (!matched) return Error{Error::Kind::Parse, QStringLiteral("%1 does not rebuild any of the packages in this release").arg(deltaPath)};
-        assets.insert(name);
-        out.deltaNames << name;
+    const auto m = Measured::of(e.file);
+    if (!m) return unreadable(e.file);
+    std::string name;
+    if (std::string why = claimName(e.file, &name); !why.empty()) return why;
+    a.set("asset", name).set("size", m->size).set("sha256", m->sha256);
+    m_artifacts.push_back(std::move(a));
+    m_out.assetNames.push_back(name);
+    return {};
+}
+
+// A delta is listed under the package it rebuilds, found by that package's SHA-256.
+std::string ManifestBuilder::addDelta(const std::string &fromVersion, const std::string &path)
+{
+    if (!base::Version::parse(fromVersion)) return "delta: '" + fromVersion + "' is not a version";
+    const auto di = pkg::Delta::readInfo(path);
+    if (!di) return path + ": " + di.error().message;
+    const auto m = Measured::of(path);
+    if (!m) return unreadable(path);
+    std::string name;
+    if (std::string why = claimName(path, &name); !why.empty()) return why;
+    for (Json &a : m_artifacts) {
+        if (a["sha256"].asString() != di->targetSha256) continue;
+        Json entry;
+        entry.set("version", fromVersion).set("asset", name).set("size", m->size).set("sha256", m->sha256);
+        Json list = a["delta_from"].isArray() ? a["delta_from"] : Json(Json::Array());
+        list.push(std::move(entry));
+        a.set("delta_from", std::move(list));
+        m_out.deltaNames.push_back(name);
+        return {};
     }
-    QJsonObject m{{"product", out.product}, {"version", out.version},
-                  {"released", in.released.isEmpty() ? QDateTime::currentDateTimeUtc().toString(Qt::ISODate) : in.released},
-                  {"artifacts", artifacts}, {"downgrade_allowed", in.downgradeAllowed}, {"undo_allowed", in.undoAllowed}};
-    if (!in.notesMarkdown.isEmpty()) m["notes_md"] = in.notesMarkdown;
-    if (!in.minAgent.isEmpty()) m["min_agent"] = in.minAgent;
-    if (!in.upgradeFrom.isEmpty()) m["upgrade_from"] = in.upgradeFrom;
-    out.json = QJsonDocument(m).toJson(QJsonDocument::Indented);
+    return path + " does not rebuild any of the packages in this release";
+}
+
+Json ManifestBuilder::document() const
+{
+    Json m;
+    m.set("product", m_out.product).set("version", m_out.version);
+    m.set("released", m_in.released.empty() ? base::Time::toIso(base::Time::now()) : m_in.released);
+    m.set("artifacts", m_artifacts).set("downgrade_allowed", m_in.downgradeAllowed).set("undo_allowed", m_in.undoAllowed);
+    if (!m_in.notesMarkdown.empty()) m.set("notes_md", m_in.notesMarkdown);
+    if (!m_in.minAgent.empty()) m.set("min_agent", m_in.minAgent);
+    if (!m_in.upgradeFrom.empty()) m.set("upgrade_from", m_in.upgradeFrom);
+    return m;
+}
+
+base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput &in, std::string_view secretKey)
+{
+    if (in.packages.empty() && in.externals.empty()) return base::Error{Kind::Parse, "no packages given"};
+    ManifestBuilder b(in);
+    b.m_out.product = in.product;
+    b.m_out.version = in.version;
+    const auto refuse = [&b](const std::string &why) { return base::Error{b.m_kind, why}; };
+    for (const std::string &path : in.packages)
+        if (std::string why = b.addPackage(path); !why.empty()) return refuse(why);
+    for (const ExternalInput &e : in.externals)
+        if (std::string why = b.addExternal(e); !why.empty()) return refuse(why);
+    for (const auto &[from, path] : in.deltas)
+        if (std::string why = b.addDelta(from, path); !why.empty()) return refuse(why);
+    b.m_out.json = b.document().dump(4) + "\n";
     std::string why;
-    if (!Manifest::fromJson(QtBytes::view(out.json), &why))
-        return Error{Error::Kind::Parse, QStringLiteral("the manifest would be rejected by agents: %1").arg(QString::fromStdString(why))};
-    out.signature = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(out.json), QtBytes::view(secretKey)));
-    if (out.signature.isEmpty()) return Error{Error::Kind::Signature, QStringLiteral("signing failed: is the key a valid 64-byte Ed25519 secret key?")};
-    return out;
+    if (!Manifest::fromJson(b.m_out.json, &why)) return base::Error{Kind::Parse, "the manifest would be rejected by agents: " + why};
+    b.m_out.signature = SignedDocument::sign(b.m_out.json, secretKey);
+    if (b.m_out.signature.empty()) return base::Error{Kind::Signature, "signing failed: is the key a valid 64-byte Ed25519 secret key?"};
+    return std::move(b.m_out);
 }
 
 } // namespace updraft::publish

@@ -10,4 +10,4 @@
 int cmdExternal(const QStringList &args);
 
 // Reads the descriptions into builder inputs. A pinned url without a sha256/size is downloaded once here to measure it.
-std::optional<QList<updraft::publish::ExternalInput>> loadExternals(const QStringList &specFiles, QString *why);
+std::optional<std::vector<updraft::publish::ExternalInput>> loadExternals(const QStringList &specFiles, QString *why);

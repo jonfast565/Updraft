@@ -87,9 +87,9 @@ std::optional<QList<int>> codes(const QStringList &values, QString *why)
 }
 } // namespace
 
-std::optional<QList<publish::ExternalInput>> loadExternals(const QStringList &specFiles, QString *why)
+std::optional<std::vector<publish::ExternalInput>> loadExternals(const QStringList &specFiles, QString *why)
 {
-    QList<publish::ExternalInput> result;
+    std::vector<publish::ExternalInput> result;
     for (const QString &path : specFiles) {
         QFile f(path);
         if (!f.open(QIODevice::ReadOnly)) { *why = QStringLiteral("cannot read %1").arg(path); return std::nullopt; }
@@ -102,21 +102,22 @@ std::optional<QList<publish::ExternalInput>> loadExternals(const QStringList &sp
         const auto installer = InstallerSpec::fromJson(QtJson::fromQt(o.value(u"installer")), &parse_why);
         if (!installer) { *why = QStringLiteral("%1: %2").arg(path, QString::fromStdString(parse_why)); return std::nullopt; }
         publish::ExternalInput e;
-        e.platform = o.value(u"platform").toString();
+        e.platform = o.value(u"platform").toString().toStdString();
         e.installer = *installer;
-        e.url = o.value(u"url").toString();
-        e.sha256 = o.value(u"sha256").toString();
+        const QString url = o.value(u"url").toString();
+        e.url = url.toStdString();
+        e.sha256 = o.value(u"sha256").toString().toStdString();
         e.size = o.value(u"size").toInteger();
         const QString file = o.value(u"file").toString();
-        if (!file.isEmpty()) e.file = QFileInfo(file).isRelative() ? QFileInfo(path).dir().filePath(file) : file;
-        if (!e.url.isEmpty() && (e.sha256.isEmpty() || e.size <= 0)) {
-            err() << "measuring " << e.url << " (once, at publish time)…\n";
-            const auto m = measureUrl(QUrl(e.url), &spec_why);
-            if (!m) { *why = QStringLiteral("%1: %2").arg(e.url, spec_why); return std::nullopt; }
-            e.sha256 = m->sha256;
+        if (!file.isEmpty()) e.file = (QFileInfo(file).isRelative() ? QFileInfo(path).dir().filePath(file) : file).toStdString();
+        if (!url.isEmpty() && (e.sha256.empty() || e.size <= 0)) {
+            err() << "measuring " << url << " (once, at publish time)…\n";
+            const auto m = measureUrl(QUrl(url), &spec_why);
+            if (!m) { *why = QStringLiteral("%1: %2").arg(url, spec_why); return std::nullopt; }
+            e.sha256 = m->sha256.toStdString();
             e.size = m->size;
         }
-        result << e;
+        result.push_back(std::move(e));
     }
     return result;
 }
