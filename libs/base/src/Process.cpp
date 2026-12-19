@@ -57,6 +57,36 @@ int addChdir(posix_spawn_file_actions_t *fa, const std::string &dir)
 }
 
 // One child process: spawned with its output on a pipe, drained while it runs, reaped on every path.
+// The block a child gets: POSIX "NAME=value" pointers ending in null; Windows one UTF-16 string of them, double-null ended.
+class EnvBlock {
+public:
+    explicit EnvBlock(const Environment *env)
+    {
+        if (!env) return;
+        m_entries = env->entries();
+        for (std::string &e : m_entries) m_ptrs.push_back(e.data());
+        m_ptrs.push_back(nullptr);
+    }
+#ifdef _WIN32
+    void *windows()
+    {
+        if (m_ptrs.empty()) return nullptr;
+        for (const std::string &e : m_entries) { m_wide += Fs::path(e).wstring(); m_wide.push_back(L'\0'); }
+        m_wide.push_back(L'\0');
+        if (m_entries.empty()) m_wide.push_back(L'\0');
+        return m_wide.data();
+    }
+#else
+    char **posix() { return m_ptrs.empty() ? environ : m_ptrs.data(); }
+#endif
+private:
+    std::vector<std::string> m_entries;
+    std::vector<char *> m_ptrs;
+#ifdef _WIN32
+    std::wstring m_wide;
+#endif
+};
+
 class PosixChild {
 public:
     explicit PosixChild(const Process::Options &o) : m_options(o) {}
@@ -100,7 +130,8 @@ private:
         }
         if (!m_options.workingDir.empty()) addChdir(&fa, m_options.workingDir);
         std::vector<char *> argv = PosixChild::argv(program, args);
-        const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), environ);
+        EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
+        const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), env.posix());
         posix_spawn_file_actions_destroy(&fa);
         if (fds[1] >= 0) ::close(fds[1]);
         if (rc != 0) { m_out.error = "cannot start " + program + ": " + std::strerror(rc); return false; }
@@ -125,12 +156,15 @@ private:
         char buf[65536];
         while (m_readFd >= 0 && Clock::now() < deadline && !cancelledNow()) {
             pollfd p{m_readFd, POLLIN, 0};
-            const int r = ::poll(&p, 1, std::max(1, msLeft(deadline)));
+            // with a cancel check, wake up often enough to see it even when the child prints nothing
+            const int wait = m_options.cancelled ? std::min(100, msLeft(deadline)) : msLeft(deadline);
+            const int r = ::poll(&p, 1, std::max(1, wait));
             if (r < 0 && errno == EINTR) continue;
             if (r <= 0) continue;
             const ssize_t n = ::read(m_readFd, buf, sizeof buf);
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) return;
+            if (m_options.onOutput) { m_options.onOutput(std::string_view(buf, std::size_t(n))); continue; }
             m_out.output.append(buf, std::size_t(n));
             if (m_options.maxOutput && m_out.output.size() > m_options.maxOutput) {
                 ::kill(m_pid, SIGKILL);
@@ -222,7 +256,8 @@ private:
         const std::string line = Process::windowsCommandLine(argv);
         std::wstring wline = Fs::path(line).wstring();
         const std::wstring wdir = Fs::path(m_options.workingDir).wstring();
-        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+        EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
+        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, env.windows(),
                                        wdir.empty() ? nullptr : wdir.c_str(), &si, &m_pi);
         if (nulErr && nulErr != INVALID_HANDLE_VALUE) CloseHandle(nulErr);
         CloseHandle(write);
@@ -241,6 +276,7 @@ private:
             if (avail == 0) { Sleep(10); continue; }
             DWORD n = 0;
             if (!ReadFile(m_read, buf, std::min<DWORD>(avail, sizeof buf), &n, nullptr) || n == 0) return;
+            if (m_options.onOutput) { m_options.onOutput(std::string_view(buf, n)); continue; }
             m_out.output.append(buf, n);
             if (m_options.maxOutput && m_out.output.size() > m_options.maxOutput) {
                 TerminateProcess(m_pi.hProcess, 1);
@@ -295,10 +331,26 @@ bool isExecutableFile(const std::filesystem::path &p)
 #endif
 }
 
+class Detached {
+public:
+    static bool start(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment *env, std::string *err);
+};
+
 } // namespace
 
 bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, std::string *err)
 {
+    return Detached::start(program, args, workingDir, nullptr, err);
+}
+
+bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment &env, std::string *err)
+{
+    return Detached::start(program, args, workingDir, &env, err);
+}
+
+bool Detached::start(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment *envVars, std::string *err)
+{
+    EnvBlock env(envVars);
 #ifdef _WIN32
     std::vector<std::string> argv{program};
     argv.insert(argv.end(), args.begin(), args.end());
@@ -308,7 +360,7 @@ bool Process::startDetached(const std::string &program, const std::vector<std::s
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, wline.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr,
+    if (!CreateProcessW(nullptr, wline.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT, env.windows(),
                         wdir.empty() ? nullptr : wdir.c_str(), &si, &pi)) {
         if (err) *err = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")";
         return false;
@@ -328,7 +380,7 @@ bool Process::startDetached(const std::string &program, const std::vector<std::s
 #  endif
     std::vector<char *> argv = PosixChild::argv(program, args);
     pid_t pid = -1;
-    const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), environ);
+    const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
     if (rc != 0) {
@@ -490,6 +542,50 @@ std::string Process::executablePath()
     const std::filesystem::path real = std::filesystem::canonical(exe, ec);
     if (ec) return {};
     return Fs::utf8(real);
+}
+
+bool Environment::Less::operator()(const std::string &a, const std::string &b) const
+{
+#ifdef _WIN32
+    return Text::lower(a) < Text::lower(b);
+#else
+    return a < b;
+#endif
+}
+
+Environment Environment::system()
+{
+    Environment env;
+#ifdef _WIN32
+    wchar_t *block = GetEnvironmentStringsW();
+    for (const wchar_t *p = block; p && *p; p += std::wcslen(p) + 1) {
+        const std::string e = Fs::utf8(std::filesystem::path(p));
+        const std::size_t eq = e.find('=', 1);   // "=C:=C:\dir" entries start with '='
+        if (eq != std::string::npos) env.insert(e.substr(0, eq), e.substr(eq + 1));
+    }
+    if (block) FreeEnvironmentStringsW(block);
+#else
+    for (char **p = environ; p && *p; ++p) {
+        const std::string e(*p);
+        const std::size_t eq = e.find('=');
+        if (eq != std::string::npos && eq > 0) env.insert(e.substr(0, eq), e.substr(eq + 1));
+    }
+#endif
+    return env;
+}
+
+bool Environment::contains(const std::string &name) const { return m_vars.count(name) != 0; }
+std::string Environment::value(const std::string &name) const
+{
+    const auto it = m_vars.find(name);
+    return it == m_vars.end() ? std::string() : it->second;
+}
+void Environment::insert(const std::string &name, const std::string &value) { m_vars[name] = value; }
+std::vector<std::string> Environment::entries() const
+{
+    std::vector<std::string> out;
+    for (const auto &[k, v] : m_vars) out.push_back(k + "=" + v);
+    return out;
 }
 
 } // namespace updraft::base

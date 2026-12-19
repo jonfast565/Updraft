@@ -3,12 +3,19 @@
 #include "AgentFixture.h"
 #include "updraft/core/QtText.h"
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/base/Text.h"
+
+#include <QProcessEnvironment>
+#include <algorithm>
 
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QThread>
 #include <thread>
+
+using updraft::base::Text;
+using updraft::test::u8;
 
 namespace {
 
@@ -72,14 +79,14 @@ private slots:
         ExternalInstaller::Host host;
         host.cancel = &noCancel;
         const Script ok = makeScript(d.path(), "ok.sh", "exit 0");
-        QVERIFY(ExternalInstaller::run(customSpec(), ok.path, ok.sha, ok.size, "macos", host).ok);
+        QVERIFY(ExternalInstaller::run(customSpec(), u8(ok.path), u8(ok.sha), ok.size, "macos", host).ok);
         const Script reboot = makeScript(d.path(), "reboot.sh", "exit 7");
-        const auto rr = ExternalInstaller::run(customSpec(), reboot.path, reboot.sha, reboot.size, "macos", host);
+        const auto rr = ExternalInstaller::run(customSpec(), u8(reboot.path), u8(reboot.sha), reboot.size, "macos", host);
         QVERIFY(rr.ok && rr.rebootRequired);
         const Script bad = makeScript(d.path(), "bad.sh", "echo boom; exit 1");
-        const auto br = ExternalInstaller::run(customSpec(), bad.path, bad.sha, bad.size, "macos", host);
+        const auto br = ExternalInstaller::run(customSpec(), u8(bad.path), u8(bad.sha), bad.size, "macos", host);
         QVERIFY(!br.ok);
-        QVERIFY2(br.error.contains("code 1") && br.error.contains("boom"), qPrintable(br.error));
+        QVERIFY2(Text::contains(br.error, "code 1") && Text::contains(br.error, "boom"), br.error.c_str());
     }
 
     void aChangedFileNeverRuns()
@@ -93,9 +100,9 @@ private slots:
         QVERIFY(f.open(QIODevice::Append));
         f.write("# tampered\n");
         f.close();
-        const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", {});
+        const auto r = ExternalInstaller::run(customSpec(), u8(s.path), u8(s.sha), s.size, "macos", {});
         QVERIFY(!r.ok);
-        QVERIFY(r.error.contains("no longer matches"));
+        QVERIFY(Text::contains(r.error, "no longer matches"));
         QVERIFY(!QFile::exists(d.path() + "/ran"));
     }
 
@@ -107,8 +114,8 @@ private slots:
         QTemporaryDir d;
         const QString marker = d.path() + "/pwned";
         const Script s = makeScript(d.path(), "i.sh", "test \"$1\" = '$(touch " + marker + ");`id`;x' || exit 3");
-        const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), s.path, s.sha, s.size, "macos", {});
-        QVERIFY2(r.ok, qPrintable(r.error));
+        const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), u8(s.path), u8(s.sha), s.size, "macos", {});
+        QVERIFY2(r.ok, r.error.c_str());
         QVERIFY(!QFile::exists(marker));
     }
 
@@ -117,16 +124,18 @@ private slots:
         InstallerSpec s;
         s.type = InstallerSpec::Type::Qtifw;
         s.root = "/opt/qt";
-        QString why;
+        std::string why;
         const auto c = ExternalInstaller::command(s, "/c/qt.run", "linux", &why);
-        QVERIFY2(c, qPrintable(why));
-        QCOMPARE(c->program, QString("/c/qt.run"));
-        QVERIFY(c->args.contains("--accept-licenses") && c->args.contains("--accept-obligations"));
-        QCOMPARE(c->args.mid(c->args.size() - 2), QStringList({"--root", "/opt/qt"}));
+        QVERIFY2(c, why.c_str());
+        QCOMPARE(c->program, std::string("/c/qt.run"));
+        const auto has = [&](const char *a) { return std::find(c->args.begin(), c->args.end(), a) != c->args.end(); };
+        QVERIFY(has("--accept-licenses") && has("--accept-obligations"));
+        QVERIFY(c->args.size() >= 2);
+        QCOMPARE(std::vector<std::string>(c->args.end() - 2, c->args.end()), std::vector<std::string>({"--root", "/opt/qt"}));
         InstallerSpec msi;
         msi.type = InstallerSpec::Type::Msi;
         QVERIFY(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
-        QVERIFY(why.contains("windows"));
+        QVERIFY(Text::contains(why, "windows"));
     }
 
     void aSlowInstallerIsStopped()
@@ -140,10 +149,10 @@ private slots:
         ExternalInstaller::Host host;
         host.cancel = &cancel;
         std::thread t([&] { QThread::msleep(400); cancel = true; });
-        const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", host);
+        const auto r = ExternalInstaller::run(customSpec(), u8(s.path), u8(s.sha), s.size, "macos", host);
         t.join();
         QVERIFY(!r.ok);
-        QVERIFY2(r.error.contains("cancelled"), qPrintable(r.error));
+        QVERIFY2(Text::contains(r.error, "cancelled"), r.error.c_str());
     }
 
     void anUncheckableSignerIsARefusal()
@@ -156,22 +165,68 @@ private slots:
         InstallerSpec spec = customSpec();
         spec.signer = InstallerSpec::Signer{"The Vendor", "ABCDE12345"};
         for (const char *os : {"linux", "windows", "macos"}) {   // macOS can check, but this script is not signed
-            const auto r = ExternalInstaller::run(spec, s.path, s.sha, s.size, os, {});
+            const auto r = ExternalInstaller::run(spec, u8(s.path), u8(s.sha), s.size, os, {});
             QVERIFY2(!r.ok, os);
         }
         QVERIFY(!QFile::exists(d.path() + "/ran"));
-        QCOMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), QString("L8SZTZ6M2P"));
-        QCOMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), QString("ABCDE12345"));
-        QVERIFY(ExternalInstaller::teamIdFrom("nothing here").isEmpty());
+        QCOMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
+        QCOMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
+        QVERIFY(ExternalInstaller::teamIdFrom("nothing here").empty());
     }
 
     void environmentIsScrubbed()
     {
         qputenv("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
         qputenv("LD_PRELOAD", "/tmp/evil.so");
-        const QProcessEnvironment env = ExternalInstaller::cleanEnvironment("macos");
+        const base::Environment env = ExternalInstaller::cleanEnvironment("macos");
         QVERIFY(!env.contains("DYLD_INSERT_LIBRARIES") && !env.contains("LD_PRELOAD"));
         QVERIFY(env.contains("PATH"));
+        qunsetenv("DYLD_INSERT_LIBRARIES");
+        qunsetenv("LD_PRELOAD");
+    }
+
+    // The environment for each OS is exactly what the Qt runner built (its rules restated here over Qt's own view of
+    // the environment), with variables of every kind set: kept, dropped, Windows-only and steering ones.
+    void environmentMatchesTheQtRules()
+    {
+        const std::vector<std::pair<const char *, const char *>> vars = {{"SystemRoot", "C:\\Windows"}, {"windir", "W"}, {"ProgramData", "PD"},
+            {"ProgramFiles(x86)", "PF86"}, {"TEMP", "T"}, {"LC_ALL", "de_DE.UTF-8"}, {"TMPDIR", "/tmp/x"}, {"LANG", ""}, {"LD_PRELOAD", "e"},
+            {"DYLD_FOO", "e"}, {"http_proxy", "http://u:p@proxy"}};
+        for (const auto &[k, v] : vars) qputenv(k, v);
+        const QProcessEnvironment sys = QProcessEnvironment::systemEnvironment();
+        for (const char *os : {"macos", "linux", "windows"}) {
+            const bool win = QByteArray(os) == "windows";
+            const QStringList keep = win ? QStringList{"SystemRoot", "windir", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "TEMP", "TMP", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
+                                         : QStringList{"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
+            QProcessEnvironment ref;
+            for (const QString &k : keep) if (sys.contains(k)) ref.insert(k, sys.value(k));
+            ref.insert("PATH", win ? sys.value("SystemRoot") + "\\System32;" + sys.value("SystemRoot") : QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
+            QStringList want = ref.toStringList();
+            want.sort();
+            QStringList got;
+            for (const std::string &e : ExternalInstaller::cleanEnvironment(os).entries()) got << QString::fromStdString(e);
+            got.sort();
+            QCOMPARE(got, want);
+        }
+        for (const auto &[k, v] : vars) qunsetenv(k);
+    }
+
+    // The child really gets that environment and nothing else.
+    void theInstallerSeesOnlyTheCleanEnvironment()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("POSIX env");
+#endif
+        qputenv("LD_PRELOAD", "e");
+        std::vector<std::string> lines;
+        ExternalInstaller::Host host;
+        host.line = [&](const std::string &l) { lines.push_back(l); };
+        InstallerSpec spec = customSpec();
+        const auto r = ExternalInstaller::execute({"/usr/bin/env", {}}, spec, "macos", host);
+        qunsetenv("LD_PRELOAD");
+        QVERIFY2(r.ok, r.error.c_str());
+        std::sort(lines.begin(), lines.end());
+        QCOMPARE(lines, ExternalInstaller::cleanEnvironment("macos").entries());
     }
 
     void anAgentRefusesUntilTheOwnerOptsIn()

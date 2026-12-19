@@ -153,7 +153,7 @@ private:
     void phaseExternal(Job &j);
     QJsonObject vendorRecord(const QString &product) const;
     QString vendorRollbackRefusal(const QString &product) const;
-    static ExternalResult removeVendorInstall(const QJsonObject &old, const QString &os, const ExternalInstaller::Host &host);
+    static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
     QHash<QString, QStringList> m_acceptedLicenses;
     QString externalRefusal(const Artifact &art, const QString &product) const;

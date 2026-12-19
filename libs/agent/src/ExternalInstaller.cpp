@@ -1,33 +1,19 @@
 #include "updraft/agent/ExternalInstaller.h"
 
-#include <algorithm>
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
 
-#include <QCryptographicHash>
-#include <QDeadlineTimer>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QProcess>
-#include <QRegularExpression>
-#include <QTemporaryDir>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <regex>
 
 namespace updraft::agent {
 
-namespace {
-// The manifest's std types, as the QProcess code below wants them.
-class Std {
-public:
-    static QString q(const std::string &s) { return QString::fromStdString(s); }
-    static QStringList q(const std::vector<std::string> &l)
-    {
-        QStringList r;
-        for (const std::string &s : l) r << q(s);
-        return r;
-    }
-    static bool has(const std::vector<int> &codes, int c) { return std::find(codes.begin(), codes.end(), c) != codes.end(); }
-};
-} // namespace
-
+using base::Fs;
+using base::Text;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -35,12 +21,12 @@ struct TypeRule {
     InstallerSpec::Type type;
     const char *onlyOn;                // "" = anywhere
     const char *program;               // "" = the installer file itself
-    QStringList args;                  // defaults; {file} and {root} are filled in
+    std::vector<std::string> args;     // defaults; {file} and {root} are filled in
 };
 
-const QList<TypeRule> &rules()
+const std::vector<TypeRule> &rules()
 {
-    static const QList<TypeRule> table = {
+    static const std::vector<TypeRule> table = {
         {InstallerSpec::Type::Msi, "windows", "msiexec", {"/i", "{file}", "/qn", "/norestart"}},
         {InstallerSpec::Type::Nsis, "", "", {"/S"}},
         {InstallerSpec::Type::Inno, "windows", "", {"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"}},
@@ -52,199 +38,265 @@ const QList<TypeRule> &rules()
     return table;
 }
 
-QString sha256Of(const QString &path, qint64 *size)
+// Text measured in UTF-16 units, as the messages always were.
+class Units {
+public:
+    // The first `n` units of `s` (a character is never split).
+    static std::string left(const std::string &s, std::size_t n)
+    {
+        std::size_t units = 0, i = 0;
+        while (i < s.size()) {
+            const std::size_t len = charLength(s, i);
+            const std::size_t u = len == 4 ? 2 : 1;
+            if (units + u > n) break;
+            units += u;
+            i += len;
+        }
+        return s.substr(0, i);
+    }
+    // The last `n` units of `s`.
+    static std::string right(const std::string &s, std::size_t n)
+    {
+        std::size_t units = 0, i = s.size();
+        while (i > 0) {
+            std::size_t start = i - 1;
+            while (start > 0 && (static_cast<unsigned char>(s[start]) & 0xC0) == 0x80) --start;
+            const std::size_t u = i - start == 4 ? 2 : 1;
+            if (units + u > n) break;
+            units += u;
+            i = start;
+        }
+        return s.substr(i);
+    }
+private:
+    static std::size_t charLength(const std::string &s, std::size_t i)
+    {
+        const auto c = static_cast<unsigned char>(s[i]);
+        const std::size_t len = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+        return std::min(len, s.size() - i);
+    }
+};
+
+bool has(const std::vector<int> &codes, int c) { return std::find(codes.begin(), codes.end(), c) != codes.end(); }
+
+std::string sha256Of(const std::string &path, std::int64_t *size)
 {
-    QFile f(path);
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    if (!f.open(QIODevice::ReadOnly) || !h.addData(&f)) return {};
-    *size = f.size();
-    return QString::fromLatin1(h.result().toHex());
+    std::ifstream f(Fs::path(path), std::ios::binary);
+    if (!f) return {};
+    base::Sha256 h;
+    std::vector<char> buf(1 << 16);
+    std::int64_t total = 0;
+    while (f) {
+        f.read(buf.data(), std::streamsize(buf.size()));
+        const std::streamsize n = f.gcount();
+        if (n <= 0) break;
+        h.add(std::string_view(buf.data(), std::size_t(n)));
+        total += n;
+    }
+    if (f.bad()) return {};
+    *size = total;
+    return base::Crypto::toHex(h.finish());
 }
 
-QString lastLines(const QByteArray &output, int maxChars)
+std::string lastLines(const std::string &output, std::size_t maxUnits)
 {
-    QString s = QString::fromUtf8(output).trimmed();
-    if (s.size() > maxChars) s = QStringLiteral("…") + s.right(maxChars);
+    std::string s = Text::trimmedUnicode(Text::sanitizeUtf8(output));
+    if (Text::utf16Length(s) > maxUnits) s = "…" + Units::right(s, maxUnits);
     return s;
 }
 
+std::string joined(const std::vector<std::string> &v) { return Text::join(v, " "); }
+
+// Splits the installer's output into lines for Host::line and keeps its last kMaxCapture bytes for the error message.
+class OutputLines {
+public:
+    explicit OutputLines(const ExternalInstaller::Host &host) : m_host(host) {}
+    void add(std::string_view b)
+    {
+        m_pending.append(b);
+        m_tail.append(b);
+        if (m_tail.size() > ExternalInstaller::kMaxCapture) m_tail.erase(0, m_tail.size() - ExternalInstaller::kMaxCapture);
+        for (std::size_t nl; (nl = m_pending.find('\n')) != std::string::npos; m_pending.erase(0, nl + 1))
+            if (m_host.line) m_host.line(Units::left(Text::trimmedUnicode(Text::sanitizeUtf8(m_pending.substr(0, nl))), 400));
+        if (m_pending.size() > 4096) m_pending.clear();   // a line with no end: not worth keeping
+    }
+    const std::string &tail() const { return m_tail; }
+private:
+    const ExternalInstaller::Host &m_host;
+    std::string m_pending, m_tail;
+};
+
 } // namespace
 
-// pkgutil and codesign print the signer as "Developer ID ...: Name (TEAMID)" or "TeamIdentifier=TEAMID".
-QString ExternalInstaller::teamIdFrom(const QString &out)
+bool ExternalInstaller::matchesManifest(const std::string &file, const std::string &sha256, std::int64_t size)
 {
-    static const QRegularExpression ident(QStringLiteral("TeamIdentifier=([A-Z0-9]{10})")), cert(QStringLiteral("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)"));
-    for (const QRegularExpression &re : {ident, cert})
-        if (const auto m = re.match(out); m.hasMatch()) return m.captured(1);
+    std::int64_t actualSize = 0;
+    const std::string actual = sha256Of(file, &actualSize);
+    return actual == Text::lower(sha256) && actualSize == size;
+}
+
+// The agent's private copy of the installer.
+void ExternalInstaller::makeExecutable(const std::string &file)
+{
+#ifndef _WIN32
+    std::error_code ec;
+    fs::permissions(Fs::path(file), fs::perms::owner_exec, fs::perm_options::add, ec);
+#else
+    (void)file;
+#endif
+}
+
+// pkgutil and codesign print the signer as "Developer ID ...: Name (TEAMID)" or "TeamIdentifier=TEAMID".
+std::string ExternalInstaller::teamIdFrom(const std::string &out)
+{
+    static const std::regex ident("TeamIdentifier=([A-Z0-9]{10})"), cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
+    for (const std::regex *re : {&ident, &cert})
+        if (std::smatch m; std::regex_search(out, m, *re)) return m[1].str();
     return {};
 }
 
-bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const QString &file, const QString &os, QString *why)
+bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const std::string &file, const std::string &os, std::string *why)
 {
-    if (os != u"macos") { *why = QStringLiteral("the manifest names a vendor signer, which this agent can only check on macOS; refusing to run it unchecked"); return false; }
-    if (signer.teamId.empty()) { *why = QStringLiteral("only a Team ID can be checked on macOS; the manifest names just a subject"); return false; }
-    const bool pkg = file.endsWith(u".pkg", Qt::CaseInsensitive);
-    QProcess p;
-    p.setProcessChannelMode(QProcess::MergedChannels);
-    if (pkg) p.start(QStringLiteral("/usr/sbin/pkgutil"), {QStringLiteral("--check-signature"), file});
-    else p.start(QStringLiteral("/usr/bin/codesign"), {QStringLiteral("-dv"), QStringLiteral("--verbose=2"), file});
-    if (!p.waitForFinished(60000)) { p.kill(); *why = QStringLiteral("the signature check did not finish"); return false; }
-    const QString out = QString::fromUtf8(p.readAll());
-    if (p.exitCode() != 0) { *why = QStringLiteral("the installer is not validly signed"); return false; }
-    if (teamIdFrom(out) != Std::q(signer.teamId)) { *why = QStringLiteral("the installer is signed by team %1, not the %2 the manifest names").arg(teamIdFrom(out).isEmpty() ? QStringLiteral("(unknown)") : teamIdFrom(out), Std::q(signer.teamId)); return false; }
+    if (os != "macos") { *why = "the manifest names a vendor signer, which this agent can only check on macOS; refusing to run it unchecked"; return false; }
+    if (signer.teamId.empty()) { *why = "only a Team ID can be checked on macOS; the manifest names just a subject"; return false; }
+    const bool pkg = file.size() >= 4 && Text::lower(file.substr(file.size() - 4)) == ".pkg";
+    base::Process::Options o;
+    o.timeoutMs = 60000;
+    const auto r = pkg ? base::Process::run("/usr/sbin/pkgutil", {"--check-signature", file}, o)
+                       : base::Process::run("/usr/bin/codesign", {"-dv", "--verbose=2", file}, o);
+    if (!r.started || r.timedOut) { *why = "the signature check did not finish"; return false; }
+    if (r.crashed || r.exitCode != 0) { *why = "the installer is not validly signed"; return false; }
+    const std::string team = teamIdFrom(r.output);
+    if (team != signer.teamId) {
+        *why = "the installer is signed by team " + (team.empty() ? std::string("(unknown)") : team) + ", not the " + signer.teamId + " the manifest names";
+        return false;
+    }
     return true;
 }
 
-QString ExternalInstaller::expand(const QString &arg, const QString &file, const QString &root)
+// {file} first, then {root} over the result.
+std::string ExternalInstaller::expand(const std::string &arg, const std::string &file, const std::string &root)
 {
-    QString out = arg;
-    return out.replace(QStringLiteral("{file}"), file).replace(QStringLiteral("{root}"), root);
+    return Text::replaceAll(Text::replaceAll(arg, "{file}", file), "{root}", root);
 }
 
-std::optional<ExternalInstaller::Command> ExternalInstaller::command(const InstallerSpec &spec, const QString &file, const QString &os, QString *why)
+std::optional<ExternalInstaller::Command> ExternalInstaller::command(const InstallerSpec &spec, const std::string &file, const std::string &os, std::string *why)
 {
     for (const TypeRule &r : rules()) {
         if (r.type != spec.type) continue;
-        const QString only = QString::fromLatin1(r.onlyOn);
-        if (!only.isEmpty() && only != os) { *why = QStringLiteral("%1 installers run on %2 only").arg(Std::q(InstallerSpec::typeName(spec.type)), only); return std::nullopt; }
-        QStringList args = spec.args.empty() ? r.args : Std::q(spec.args);
-        if (spec.args.empty() && spec.type == InstallerSpec::Type::Qtifw && !spec.root.empty()) args << QStringLiteral("--root") << QStringLiteral("{root}");
-        const bool needsRoot = args.join(u' ').contains(u"{root}");
-        if (needsRoot && spec.root.empty()) { *why = QStringLiteral("the arguments use {root} but the manifest names no root"); return std::nullopt; }
+        const std::string only = r.onlyOn;
+        if (!only.empty() && only != os) { *why = InstallerSpec::typeName(spec.type) + " installers run on " + only + " only"; return std::nullopt; }
+        std::vector<std::string> args = spec.args.empty() ? r.args : spec.args;
+        if (spec.args.empty() && spec.type == InstallerSpec::Type::Qtifw && !spec.root.empty()) { args.push_back("--root"); args.push_back("{root}"); }
+        if (Text::contains(joined(args), "{root}") && spec.root.empty()) { *why = "the arguments use {root} but the manifest names no root"; return std::nullopt; }
         Command c;
-        c.program = r.program[0] ? QString::fromLatin1(r.program) : file;
-        for (const QString &a : args) c.args << expand(a, file, Std::q(spec.root));
+        c.program = r.program[0] ? std::string(r.program) : file;
+        for (const std::string &a : args) c.args.push_back(expand(a, file, spec.root));
         return c;
     }
-    *why = QStringLiteral("unknown installer type");
+    *why = "unknown installer type";
     return std::nullopt;
 }
 
 // Enough to run an installer, nothing that steers it: no inherited LD_PRELOAD, DYLD_*, PATH entries or proxy credentials.
-QProcessEnvironment ExternalInstaller::cleanEnvironment(const QString &os)
+base::Environment ExternalInstaller::cleanEnvironment(const std::string &os)
 {
-    const QProcessEnvironment sys = QProcessEnvironment::systemEnvironment();
-    QProcessEnvironment env;
-    const QStringList keep = os == u"windows" ? QStringList{"SystemRoot", "windir", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "TEMP", "TMP", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
-                                              : QStringList{"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
-    for (const QString &k : keep) if (sys.contains(k)) env.insert(k, sys.value(k));
-    if (os == u"windows") env.insert(QStringLiteral("PATH"), sys.value(QStringLiteral("SystemRoot")) + QStringLiteral("\\System32;") + sys.value(QStringLiteral("SystemRoot")));
-    else env.insert(QStringLiteral("PATH"), QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
+    static const std::vector<std::string> windowsKeep = {"SystemRoot", "windir", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "TEMP", "TMP", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"};
+    static const std::vector<std::string> posixKeep = {"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
+    const base::Environment sys = base::Environment::system();
+    base::Environment env;
+    for (const std::string &k : os == "windows" ? windowsKeep : posixKeep) if (sys.contains(k)) env.insert(k, sys.value(k));
+    if (os == "windows") env.insert("PATH", sys.value("SystemRoot") + "\\System32;" + sys.value("SystemRoot"));
+    else env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     return env;
 }
 
-ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os)
+ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const std::string &file, const std::string &sha256, std::int64_t size, const std::string &os)
 {
     ExternalResult res;
-    qint64 actualSize = 0;
-    if (sha256Of(file, &actualSize) != sha256.toLower() || actualSize != size) { res.error = QStringLiteral("the downloaded installer no longer matches the signed manifest; not running it"); return res; }
-    QString why;
+    if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the signed manifest; not running it"; return res; }
+    std::string why;
     if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }
-#ifndef Q_OS_WIN
-    QFile::setPermissions(file, QFile::permissions(file) | QFileDevice::ExeOwner);
-#endif
-    QStringList args;
-    for (const std::string &a : spec.args) args << expand(Std::q(a), file, Std::q(spec.root));
-    QProcess p;
-    p.setProgram(file);
-    p.setArguments(args);
-    QProcessEnvironment env = cleanEnvironment(os);
-    const QProcessEnvironment sys = QProcessEnvironment::systemEnvironment();
-    for (const char *k : {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"}) if (sys.contains(QLatin1String(k))) env.insert(QLatin1String(k), sys.value(QLatin1String(k)));
-    p.setProcessEnvironment(env);
-    p.setWorkingDirectory(QFileInfo(file).absolutePath());
-    if (!p.startDetached()) { res.error = QStringLiteral("cannot start the installer: %1").arg(p.errorString()); return res; }
+    makeExecutable(file);
+    std::vector<std::string> args;
+    for (const std::string &a : spec.args) args.push_back(expand(a, file, spec.root));
+    base::Environment env = cleanEnvironment(os);
+    const base::Environment sys = base::Environment::system();
+    for (const char *k : {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"}) if (sys.contains(k)) env.insert(k, sys.value(k));
+    const std::string dir = Fs::utf8(Fs::path(Fs::absolutePath(file)).parent_path());
+    if (!base::Process::startDetached(file, args, dir, env, &why)) { res.error = "cannot start the installer: " + why; return res; }
     res.ok = true;
     return res;
 }
 
-ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os, const Host &host)
+ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const std::string &file, const std::string &sha256, std::int64_t size, const std::string &os, const Host &host)
 {
     ExternalResult res;
-    qint64 actualSize = 0;
-    if (sha256Of(file, &actualSize) != sha256.toLower() || actualSize != size) { res.error = QStringLiteral("the downloaded installer no longer matches the signed manifest; not running it"); return res; }
-    QString why;
+    if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the signed manifest; not running it"; return res; }
+    std::string why;
     if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }
     const auto cmd = command(spec, file, os, &why);
     if (!cmd) { res.error = why; return res; }
-#ifndef Q_OS_WIN
-    QFile::setPermissions(file, QFile::permissions(file) | QFileDevice::ExeOwner);   // the agent's private copy
-#endif
+    makeExecutable(file);
     return execute(*cmd, spec, os, host);
 }
 
-ExternalResult ExternalInstaller::execute(const Command &cmd, const InstallerSpec &spec, const QString &os, const Host &host)
+ExternalResult ExternalInstaller::execute(const Command &cmd, const InstallerSpec &spec, const std::string &os, const Host &host)
 {
     ExternalResult res;
-    QTemporaryDir work;   // the installer's working directory: not the cache, not the install location
-    QProcess p;
-    p.setProgram(cmd.program);
-    p.setArguments(cmd.args);
-    p.setProcessEnvironment(cleanEnvironment(os));
-    p.setProcessChannelMode(QProcess::MergedChannels);
-    if (work.isValid()) p.setWorkingDirectory(work.path());
-    p.start(QIODevice::ReadOnly);
-    if (!p.waitForStarted(30000)) { res.error = QStringLiteral("cannot start the installer: %1").arg(p.errorString()); return res; }
-    QDeadlineTimer deadline(qint64(spec.timeoutMinutes) * 60 * 1000);
-    QByteArray tail, pending;
-    const auto drain = [&] {
-        const QByteArray b = p.readAllStandardOutput();
-        pending += b;
-        tail += b;
-        if (tail.size() > kMaxCapture) tail = tail.right(kMaxCapture);
-        for (int nl; (nl = pending.indexOf('\n')) >= 0; pending.remove(0, nl + 1))
-            if (host.line) host.line(QString::fromUtf8(pending.left(nl)).trimmed().left(400));
-        if (pending.size() > 4096) pending.clear();   // a line with no end: not worth keeping
-    };
-    while (!p.waitForFinished(100)) {
-        drain();
-        if (host.cancel && host.cancel->load()) { p.kill(); p.waitForFinished(5000); res.error = QStringLiteral("cancelled; the installer was stopped part-way and may have left a partial install"); return res; }
-        if (deadline.hasExpired()) { p.kill(); p.waitForFinished(5000); res.error = QStringLiteral("the installer did not finish in %1 minutes and was stopped").arg(spec.timeoutMinutes); return res; }
-    }
-    drain();
-    if (p.exitStatus() != QProcess::NormalExit) { res.error = QStringLiteral("the installer crashed"); return res; }
-    res.exitCode = p.exitCode();
-    if (Std::has(spec.successCodes, res.exitCode)) { res.ok = true; return res; }
-    if (Std::has(spec.rebootCodes, res.exitCode)) { res.ok = true; res.rebootRequired = true; return res; }
-    const QString out = lastLines(tail, 400);
-    res.error = QStringLiteral("the installer exited with code %1%2").arg(res.exitCode).arg(out.isEmpty() ? QString() : QStringLiteral(": ") + out);
+    const base::ScratchDir work;   // the installer's working directory: not the cache, not the install location
+    OutputLines lines(host);
+    base::Process::Options o;
+    o.timeoutMs = int(std::min<std::int64_t>(std::int64_t(spec.timeoutMinutes) * 60 * 1000, INT32_MAX));
+    o.environment = cleanEnvironment(os);
+    o.workingDir = work.path();
+    o.onOutput = [&lines](std::string_view b) { lines.add(b); };
+    o.cancelled = [&host] { return host.cancel && host.cancel->load(); };
+    const auto r = base::Process::run(cmd.program, cmd.args, o);
+    if (!r.started) { res.error = "cannot start the installer: " + r.error; return res; }
+    if (r.cancelled) { res.error = "cancelled; the installer was stopped part-way and may have left a partial install"; return res; }
+    if (r.timedOut) { res.error = "the installer did not finish in " + std::to_string(spec.timeoutMinutes) + " minutes and was stopped"; return res; }
+    if (r.crashed) { res.error = "the installer crashed"; return res; }
+    res.exitCode = r.exitCode;
+    if (has(spec.successCodes, res.exitCode)) { res.ok = true; return res; }
+    if (has(spec.rebootCodes, res.exitCode)) { res.ok = true; res.rebootRequired = true; return res; }
+    const std::string out = lastLines(lines.tail(), 400);
+    res.error = "the installer exited with code " + std::to_string(res.exitCode) + (out.empty() ? std::string() : ": " + out);
     return res;
 }
 
 bool ExternalInstaller::uninstallUsesFile(const InstallerSpec &spec)
 {
     if (!spec.uninstall) return false;
-    return Std::q(spec.uninstall->program).contains(u"{file}") || Std::q(spec.uninstall->args).join(u' ').contains(u"{file}") || (spec.type == InstallerSpec::Type::Msi && spec.uninstall->args.empty());
+    return Text::contains(spec.uninstall->program, "{file}") || Text::contains(joined(spec.uninstall->args), "{file}")
+        || (spec.type == InstallerSpec::Type::Msi && spec.uninstall->args.empty());
 }
 
-std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(const InstallerSpec &spec, const QString &file, const QString &os, QString *why)
+std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(const InstallerSpec &spec, const std::string &file, const std::string &os, std::string *why)
 {
-    if (!spec.uninstall) { *why = QStringLiteral("the manifest gives no way to uninstall this installer"); return std::nullopt; }
+    if (!spec.uninstall) { *why = "the manifest gives no way to uninstall this installer"; return std::nullopt; }
     Command c;
     if (spec.type == InstallerSpec::Type::Msi) {
-        if (os != u"windows") { *why = QStringLiteral("msi installers run on windows only"); return std::nullopt; }
-        c.program = QStringLiteral("msiexec");
-        c.args = spec.uninstall->args.empty() ? QStringList{"/x", "{file}", "/qn", "/norestart"} : Std::q(spec.uninstall->args);
+        if (os != "windows") { *why = "msi installers run on windows only"; return std::nullopt; }
+        c.program = "msiexec";
+        c.args = spec.uninstall->args.empty() ? std::vector<std::string>{"/x", "{file}", "/qn", "/norestart"} : spec.uninstall->args;
     } else {
-        c.program = Std::q(spec.uninstall->program);
-        c.args = Std::q(spec.uninstall->args);
+        c.program = spec.uninstall->program;
+        c.args = spec.uninstall->args;
     }
-    c.program = expand(c.program, file, Std::q(spec.root));
-    for (QString &a : c.args) a = expand(a, file, Std::q(spec.root));
-    const bool usesRoot = Std::q(spec.uninstall->program).contains(u"{root}") || Std::q(spec.uninstall->args).join(u' ').contains(u"{root}");
-    if (usesRoot && spec.root.empty()) { *why = QStringLiteral("the uninstall uses {root} but the manifest names no root"); return std::nullopt; }
-    if (spec.type != InstallerSpec::Type::Msi && !QDir::isAbsolutePath(c.program)) { *why = QStringLiteral("the uninstaller must be an absolute path, not looked up on PATH"); return std::nullopt; }
+    c.program = expand(c.program, file, spec.root);
+    for (std::string &a : c.args) a = expand(a, file, spec.root);
+    const bool usesRoot = Text::contains(spec.uninstall->program, "{root}") || Text::contains(joined(spec.uninstall->args), "{root}");
+    if (usesRoot && spec.root.empty()) { *why = "the uninstall uses {root} but the manifest names no root"; return std::nullopt; }
+    if (spec.type != InstallerSpec::Type::Msi && !Fs::path(c.program).is_absolute()) { *why = "the uninstaller must be an absolute path, not looked up on PATH"; return std::nullopt; }
     return c;
 }
 
-ExternalResult ExternalInstaller::uninstall(const InstallerSpec &spec, const QString &file, const QString &sha256, qint64 size, const QString &os, const Host &host)
+ExternalResult ExternalInstaller::uninstall(const InstallerSpec &spec, const std::string &file, const std::string &sha256, std::int64_t size, const std::string &os, const Host &host)
 {
     ExternalResult res;
-    QString why;
-    if (uninstallUsesFile(spec)) {
-        qint64 actualSize = 0;
-        if (sha256Of(file, &actualSize) != sha256.toLower() || actualSize != size) { res.error = QStringLiteral("the installer kept for uninstalling is gone or changed; not running it"); return res; }
-    }
+    if (uninstallUsesFile(spec) && !matchesManifest(file, sha256, size)) { res.error = "the installer kept for uninstalling is gone or changed; not running it"; return res; }
+    std::string why;
     const auto cmd = uninstallCommand(spec, file, os, &why);
     if (!cmd) { res.error = why; return res; }
     return execute(*cmd, spec, os, host);

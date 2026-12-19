@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +13,21 @@
 namespace updraft::base {
 
 // Runs a program to completion and collects what it printed. The child reads nothing (stdin is the null device).
+// A set of environment variables for a child process. Names compare case-insensitively on Windows, as the OS does.
+class UPDRAFT_BASE_EXPORT Environment {
+public:
+    static Environment system();   // this process's environment, as it is now
+    bool contains(const std::string &name) const;
+    std::string value(const std::string &name) const;   // "" when absent
+    void insert(const std::string &name, const std::string &value);
+    std::vector<std::string> entries() const;           // "NAME=value", sorted by name
+private:
+    struct Less {
+        bool operator()(const std::string &a, const std::string &b) const;
+    };
+    std::map<std::string, std::string, Less> m_vars;
+};
+
 class UPDRAFT_BASE_EXPORT Process {
 public:
     struct Options {
@@ -22,6 +39,8 @@ public:
         std::size_t maxOutput = 0;        // more output than this kills the child (outputTooLarge); 0 = no limit
         std::string workingDir;           // "" = the parent's
         std::function<bool()> cancelled;  // polled while the child runs; true kills it
+        std::optional<Environment> environment;              // replaces the parent's whole environment
+        std::function<void(std::string_view)> onOutput;      // gets each piece of output as it arrives; `output` stays empty
     };
     struct Outcome {
         bool started = false;
@@ -41,6 +60,8 @@ public:
     // Starts a program that outlives this one (its own session; the parent's stdout and stderr; stdin the null
     // device) and does not wait for it. False with a reason when it cannot start.
     static bool startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, std::string *err);
+    // The same, with `env` as the program's whole environment.
+    static bool startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment &env, std::string *err);
 
     // A command line split into words the way Qt's splitCommand does it: any Unicode space separates, double quotes
     // group, three double quotes in a row are one literal quote. Single quotes are ordinary characters.

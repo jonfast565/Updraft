@@ -1324,15 +1324,15 @@ void AgentEngine::phaseExternal(Job &j)
     progress(j, QStringLiteral("install"), 0, QStringLiteral("Running the %1 installer").arg(q(InstallerSpec::typeName(j.artifact.installer->type))));
     const int id = j.id;
     const InstallerSpec spec = *j.artifact.installer;
-    const QString file = j.pkgPath, sha = q(j.artifact.sha256), os = m_config.platform.section(u'-', 0, 0);
+    const std::string file = j.pkgPath.toStdString(), sha = j.artifact.sha256, os = m_config.platform.section(u'-', 0, 0).toStdString();
     const qint64 size = j.artifact.size;
     std::atomic<bool> *cancelFlag = &j.cancel;
     const QJsonObject old = j.spec.kind == u"rollback" ? vendorRecord(j.spec.product) : QJsonObject();   // what to remove before going back
     j.thread = std::thread([this, id, spec, file, sha, size, os, cancelFlag, old] {
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
-        host.line = [this, id](const QString &l) {
-            QMetaObject::invokeMethod(this, [this, id, l] { if (m_job && m_job->id == id) emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
+        host.line = [this, id](const std::string &line) {
+            QMetaObject::invokeMethod(this, [this, id, l = q(line)] { if (m_job && m_job->id == id) emit event(QStringLiteral("jobLog"), {{"job", id}, {"line", l}}); }, Qt::QueuedConnection);
         };
         ExternalResult er;
         if (!old.isEmpty()) er = removeVendorInstall(old, os, host);
@@ -1341,9 +1341,9 @@ void AgentEngine::phaseExternal(Job &j)
         er.uninstalled = removed;
         uds::RunResult r;
         r.ok = er.ok;
-        r.error = er.error.toStdString();
+        r.error = er.error;
         // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
-        if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) QFile::remove(file);
+        if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) QFile::remove(q(file));
         QMetaObject::invokeMethod(this, [this, id, r, er] {
             if (er.uninstalled) forgetVendorInstall(m_job ? m_job->spec.product : QString());
             if (er.rebootRequired && m_job && m_job->id == id) log(QStringLiteral("warn"), m_job->spec.product, QStringLiteral("the installer asks for a restart (exit code %1)").arg(er.exitCode));
@@ -1353,14 +1353,14 @@ void AgentEngine::phaseExternal(Job &j)
 }
 
 // Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the parser).
-ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const QString &os, const ExternalInstaller::Host &host)
+ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host)
 {
     ExternalResult res;
     std::string why;
     const auto spec = InstallerSpec::fromJson(QtJson::fromQt(old.value(u"installer")), &why);
-    if (!spec) { res.error = QStringLiteral("the recorded installer description is invalid: %1").arg(q(why)); return res; }
-    res = ExternalInstaller::uninstall(*spec, old.value(u"file").toString(), old.value(u"sha256").toString(), qint64(old.value(u"size").toDouble()), os, host);
-    if (!res.ok) res.error = QStringLiteral("could not uninstall %1: %2").arg(old.value(u"version").toString(), res.error);
+    if (!spec) { res.error = "the recorded installer description is invalid: " + why; return res; }
+    res = ExternalInstaller::uninstall(*spec, old.value(u"file").toString().toStdString(), old.value(u"sha256").toString().toStdString(), qint64(old.value(u"size").toDouble()), os, host);
+    if (!res.ok) res.error = "could not uninstall " + old.value(u"version").toString().toStdString() + ": " + res.error;
     else if (const QString f = old.value(u"file").toString(); !f.isEmpty()) QFile::remove(f);
     return res;
 }
@@ -1767,8 +1767,8 @@ bool AgentEngine::launchInstaller(const QString &product, const QString &version
     art.installer = *spec;
     const QString why = externalRefusal(art, product);
     if (!why.isEmpty()) return fail(why);
-    const ExternalResult r = ExternalInstaller::launch(*spec, file, q(art.sha256), art.size, m_config.platform.section(u'-', 0, 0));
-    if (!r.ok) return fail(r.error);
+    const ExternalResult r = ExternalInstaller::launch(*spec, file.toStdString(), art.sha256, art.size, m_config.platform.section(u'-', 0, 0).toStdString());
+    if (!r.ok) return fail(q(r.error));
     QJsonObject np = p;
     np["launchedAt"] = m_now().toString(Qt::ISODate);
     setPending(product, np);

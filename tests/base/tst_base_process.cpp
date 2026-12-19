@@ -1,6 +1,7 @@
 #include "updraft/base/Process.h"
 
 #include <QProcess>
+#include <chrono>
 #include <QRandomGenerator>
 #include <QtTest>
 
@@ -107,6 +108,46 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("marker")), 5000);
         QVERIFY(!Process::startDetached("/no/such/program", {}, "", &err));
         QVERIFY(!err.empty());
+#endif
+    }
+
+    void environmentAndStreamedOutput()
+    {
+#ifdef _WIN32
+        QSKIP("POSIX tools");
+#else
+        updraft::base::Environment env;
+        env.insert("ONLY", "this");
+        env.insert("EMPTY", "");
+        QCOMPARE(env.entries(), std::vector<std::string>({"EMPTY=", "ONLY=this"}));
+        Process::Options o;
+        o.environment = env;
+        std::string streamed;
+        o.onOutput = [&](std::string_view b) { streamed.append(b); };
+        const auto r = Process::run("/usr/bin/env", {}, o);
+        QVERIFY(r.ok());
+        QVERIFY(r.output.empty());
+        QCOMPARE(streamed, std::string("EMPTY=\nONLY=this\n"));
+        qputenv("UPDRAFT_ENV_PROBE", "1");
+        QCOMPARE(updraft::base::Environment::system().value("UPDRAFT_ENV_PROBE"), std::string("1"));
+        qunsetenv("UPDRAFT_ENV_PROBE");
+        QVERIFY(Process::isAlive(Process::currentPid()));
+        QVERIFY(!Process::isAlive(0));
+#endif
+    }
+
+    // A child that prints nothing is still stopped promptly when cancelled.
+    void cancelIsSeenWithoutOutput()
+    {
+#ifdef _WIN32
+        QSKIP("POSIX tools");
+#else
+        Process::Options o;
+        const auto start = std::chrono::steady_clock::now();
+        o.cancelled = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(200); };
+        const auto r = Process::run("/bin/sleep", {"30"}, o);
+        QVERIFY(r.cancelled);
+        QVERIFY(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 #endif
     }
 
