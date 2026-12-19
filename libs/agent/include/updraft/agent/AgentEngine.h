@@ -108,7 +108,7 @@ private:
 
     const ProductConfig *productConfig(const QString &name) const;
     const ProductConfig *productConfig(const std::string &name) const;
-    QString cachePath(const QString &product, const QString &version) const;
+    std::string cachePath(const std::string &product, const std::string &version) const;
     PackageCache packageCache() const;
     QString dbPath() const { return QString::fromStdString(m_config.stateDir + "/updraft.db"); }
 
@@ -131,7 +131,7 @@ private:
     bool enqueue(const Spec &spec, QString *err);
     QString refusedByPolicy(const QString &product, const Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
-    QString undoRefusal(const QString &product, const QString &from, const Version &to) const;
+    std::string undoRefusal(const std::string &product, const std::string &from, const Version &to) const;
     void pump();
 
     // job phases
@@ -156,7 +156,7 @@ private:
         AgentConfig cfg;
         std::atomic<bool> *cancel;
     };
-    static QString installMode(const QString &from, const Version &target);   // install, upgrade, downgrade or repair
+    static std::string installMode(const std::string &from, const Version &target);   // install, upgrade, downgrade or repair
     uds::RunResult runInstall(const InstallWork &w);
     void postToJob(int id, std::function<void(Job &)> f);
     void phaseExternal(Job &j);
@@ -165,7 +165,7 @@ private:
     static ExternalResult removeVendorInstall(const QJsonObject &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const QString &product);
     std::map<std::string, std::set<std::string>> m_acceptedLicenses;   // product -> licences signed commands accepted
-    QString externalRefusal(const Artifact &art, const QString &product) const;
+    std::string externalRefusal(const Artifact &art, const std::string &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
     void onHealthDone(Job &j, bool ok, const QString &why);

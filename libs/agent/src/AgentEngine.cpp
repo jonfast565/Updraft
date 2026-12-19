@@ -342,9 +342,9 @@ const ProductConfig *AgentEngine::productConfig(const std::string &name) const
     return nullptr;
 }
 
-QString AgentEngine::cachePath(const QString &product, const QString &version) const
+std::string AgentEngine::cachePath(const std::string &product, const std::string &version) const
 {
-    return QString::fromStdString(packageCache().path(product.toStdString(), version.toStdString()));
+    return packageCache().path(product, version);
 }
 
 PackageCache AgentEngine::packageCache() const
@@ -843,21 +843,21 @@ QString AgentEngine::refusedByPolicy(const QString &product, const Version &v) c
     return {};
 }
 
-QString AgentEngine::undoRefusal(const QString &product, const QString &from, const Version &to) const
+std::string AgentEngine::undoRefusal(const std::string &product, const std::string &from, const Version &to) const
 {
-    if (m_config.undoWindowHours <= 0) return QStringLiteral("undo without consent is turned off on this machine (undo_window_hours is 0)");
-    const auto rec = qtState().product(product);
-    const auto prev = rec ? Version::parse(rec->previousVersion) : std::nullopt;
+    if (m_config.undoWindowHours <= 0) return "undo without consent is turned off on this machine (undo_window_hours is 0)";
+    const auto rec = m_db.product(product);
+    const auto prev = rec ? Version::parse(q(rec->previousVersion)) : std::nullopt;
     if (!rec || rec->installedVersion != from || !prev || *prev != to)
-        return QStringLiteral("%1 is not the version installed before %2").arg(to.toString(), from);
-    if (qtState().setting(QStringLiteral("undo.allowed.") + product).toString() != u"1")
-        return QStringLiteral("the %1 release does not allow going back (published with --no-undo), or it is unknown whether it does").arg(from);
-    const auto at = m_db.lastInstalled(product.toStdString(), from.toStdString());
-    if (!at) return QStringLiteral("when %1 was installed is not known").arg(from);
+        return to.toString().toStdString() + " is not the version installed before " + from;
+    if (m_db.setting("undo.allowed." + product) != "1")
+        return "the " + from + " release does not allow going back (published with --no-undo), or it is unknown whether it does";
+    const auto at = m_db.lastInstalled(product, from);
+    if (!at) return "when " + from + " was installed is not known";
     const auto ago = std::chrono::duration_cast<std::chrono::seconds>(base::Time::now() - *at);
-    const qint64 hours = ago.count() / 3600;
     if (ago >= std::chrono::hours(m_config.undoWindowHours))
-        return QStringLiteral("%1 was installed %2 hours ago, more than the %3 hours an update can be undone in").arg(from).arg(hours).arg(m_config.undoWindowHours);
+        return from + " was installed " + std::to_string(ago.count() / 3600) + " hours ago, more than the " + std::to_string(m_config.undoWindowHours)
+            + " hours an update can be undone in";
     return {};
 }
 
@@ -970,7 +970,7 @@ void AgentEngine::acceptManifest(Job &j, const QByteArray &bytes, const QByteArr
     if (!art) { failJob(QStringLiteral("verify"), QStringLiteral("no artifact for %1").arg(q(m_config.platform))); return; }
     if (const QString why = versionRefusal(j, *m); !why.isEmpty()) { failJob(QStringLiteral("verify"), why); return; }
     if (art->external()) {
-        if (const QString refusal = externalRefusal(*art, q(j.spec.product)); !refusal.isEmpty()) { failJob(QStringLiteral("verify"), refusal); return; }
+        if (const std::string refusal = externalRefusal(*art, j.spec.product); !refusal.empty()) { failJob(QStringLiteral("verify"), q(refusal)); return; }
     }
     if (art->url.empty() && !j.release.asset(art->asset)) { failJob(QStringLiteral("resolve"), QStringLiteral("release is missing asset %1").arg(q(art->asset))); return; }
     j.manifest = *m;
@@ -990,7 +990,7 @@ QString AgentEngine::versionRefusal(const Job &j, const Manifest &m)
     // pins) and the automatic rollback after a failed health check do not. One exception: undoing a recent update,
     // i.e. going back to the version installed just before (see undoRefusal for the exact conditions).
     if (!(j.target < *cur) || m.downgradeAllowed || j.spec.automatic) return {};
-    const QString notUndo = undoRefusal(q(j.spec.product), q(j.from), j.target);
+    const QString notUndo = q(undoRefusal(j.spec.product, j.from, j.target));
     if (!notUndo.isEmpty())
         return QStringLiteral("%1 does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo of a recent update: %2. To go back to it anyway, pin it in the policy (updraftctl policy pin)").arg(j.spec.version, notUndo);
     log(QStringLiteral("info"), j.spec.product, QStringLiteral("going back from %1 to %2: allowed as an undo of a recent update").arg(j.from, j.spec.version));
@@ -1000,7 +1000,7 @@ QString AgentEngine::versionRefusal(const Job &j, const Manifest &m)
 void AgentEngine::phaseDownload(Job &j)
 {
     j.phase = "download";
-    j.pkgPath = cachePath(q(j.spec.product), q(j.spec.version)).toStdString();
+    j.pkgPath = cachePath(j.spec.product, j.spec.version);
     if (base::Fs::existsAny(j.pkgPath) && CachedFile::matches(j.pkgPath, j.artifact)) {
         progress(j, QStringLiteral("download"), 1, QStringLiteral("Using cached package"));
         phasePreflight(j);
@@ -1013,7 +1013,7 @@ void AgentEngine::phaseDownload(Job &j)
         const auto fromV = Version::parse(q(j.from));
         const DeltaRef *d = fromV ? j.artifact.deltaFrom(fromV->std()) : nullptr;
         const ReleaseAsset *asset = d ? j.release.asset(d->asset) : nullptr;
-        if (d && asset && d->size < j.artifact.size && base::Fs::existsAny(cachePath(q(j.spec.product), q(j.from)).toStdString())) {
+        if (d && asset && d->size < j.artifact.size && base::Fs::existsAny(cachePath(j.spec.product, j.from))) {
             j.deltaPath = j.pkgPath + ".udelta";
             DownloadRequest dr;
             dr.request = m_source->downloadRequest(*asset);
@@ -1034,7 +1034,7 @@ void AgentEngine::phaseDownload(Job &j)
 void AgentEngine::finishDelta(Job &j)
 {
     progress(j, QStringLiteral("download"), 1, QStringLiteral("Rebuilding the package from the delta"));
-    const std::string base = cachePath(q(j.spec.product), q(j.from)).toStdString();
+    const std::string base = cachePath(j.spec.product, j.from);
     const auto r = pkg::Delta::apply(base, j.deltaPath, j.pkgPath);
     base::Fs::remove(j.deltaPath);
     j.deltaPath.clear();
@@ -1093,12 +1093,12 @@ void AgentEngine::phasePreflight(Job &j)
     phaseInstall(j);
 }
 
-QString AgentEngine::installMode(const QString &from, const Version &target)
+std::string AgentEngine::installMode(const std::string &from, const Version &target)
 {
-    if (from.isEmpty()) return QStringLiteral("install");
-    const auto cur = Version::parse(from);
-    if (cur && target < *cur) return QStringLiteral("downgrade");
-    return cur && *cur == target ? QStringLiteral("repair") : QStringLiteral("upgrade");
+    if (from.empty()) return "install";
+    const auto cur = Version::parse(q(from));
+    if (cur && target < *cur) return "downgrade";
+    return cur && *cur == target ? "repair" : "upgrade";
 }
 
 void AgentEngine::phaseInstall(Job &j)
@@ -1106,7 +1106,7 @@ void AgentEngine::phaseInstall(Job &j)
     j.phase = "install";
     progress(j, QStringLiteral("install"), 0, QStringLiteral("Installing %1 %2").arg(j.spec.product, j.spec.version));
     const ProductConfig *pc = productConfig(j.spec.product);
-    const QString mode = installMode(q(j.from), j.target);
+    const QString mode = q(installMode(j.from, j.target));
     if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
     // everything the worker needs is copied: it never touches the engine except through postToJob
@@ -1186,17 +1186,19 @@ QString AgentEngine::vendorRollbackRefusal(const QString &product) const
 
 // Why this machine may not run a vendor installer for `product` ("" = it may). The machine's own config decides: a signed
 // manifest alone never makes the agent run a vendor's code.
-QString AgentEngine::externalRefusal(const Artifact &art, const QString &product) const
+std::string AgentEngine::externalRefusal(const Artifact &art, const std::string &product) const
 {
     const auto &ext = m_config.externalInstallers;
-    if (!ext.enabled) return QStringLiteral("%1 is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)").arg(product);
-    if (!Has::item(ext.products, product.toStdString())) return QStringLiteral("%1 may not use a vendor installer on this machine (add it to external_installers.products)").arg(product);
-    if (productConfig(product)->self) return QStringLiteral("the updater cannot update itself with a vendor installer");
-    if (art.installer->license && !Has::item(ext.licenses, art.installer->license->name) && !Lookup::value(m_acceptedLicenses, product.toStdString()).contains(art.installer->license->name))
-        return QStringLiteral("%1 needs the licence \"%2\" (%3), which is not in external_installers.licenses").arg(product, q(art.installer->license->name), q(art.installer->license->textUrl));
+    if (!ext.enabled) return product + " is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)";
+    if (!Has::item(ext.products, product)) return product + " may not use a vendor installer on this machine (add it to external_installers.products)";
+    if (productConfig(product)->self) return "the updater cannot update itself with a vendor installer";
+    const auto &lic = art.installer->license;
+    if (lic && !Has::item(ext.licenses, lic->name) && !Lookup::value(m_acceptedLicenses, product).contains(lic->name))
+        return product + " needs the licence \"" + lic->name + "\" (" + lic->textUrl + "), which is not in external_installers.licenses";
     if (art.url.empty()) return {};
-    const QString host = QUrl(q(art.url)).host().toLower();
-    if (!Has::item(ext.hosts, host.toStdString())) return QStringLiteral("%1 downloads from %2, which is not in external_installers.hosts").arg(product, host);
+    // as Qt decodes it (international names in Unicode), which is how the hosts list has always been matched
+    const std::string host = QUrl(q(art.url)).host().toLower().toStdString();
+    if (!Has::item(ext.hosts, host)) return product + " downloads from " + host + ", which is not in external_installers.hosts";
     return {};
 }
 
@@ -1630,7 +1632,7 @@ bool AgentEngine::launchInstaller(const QString &product, const QString &version
     const ProductConfig *pc = productConfig(product);
     const auto v = Version::parse(q(p.version()));
     if (!pc || !v) return fail(QStringLiteral("unknown product"));
-    const QString file = cachePath(product, v->toString());
+    const std::string file = cachePath(product.toStdString(), v->toString().toStdString());
     // the signed manifest's description of the file was saved with the hold; it is parsed as strictly as the manifest itself
     const base::Json &ext = p.member("external");
     std::string perr;
@@ -1641,9 +1643,9 @@ bool AgentEngine::launchInstaller(const QString &product, const QString &version
     art.size = std::int64_t(ext["size"].asNumber());
     art.url = ext["url"].asString();
     art.installer = *spec;
-    const QString why = externalRefusal(art, product);
-    if (!why.isEmpty()) return fail(why);
-    const ExternalResult r = ExternalInstaller::launch(*spec, file.toStdString(), art.sha256, art.size, m_config.platform.substr(0, m_config.platform.find('-')));
+    const std::string why = externalRefusal(art, product.toStdString());
+    if (!why.empty()) return fail(q(why));
+    const ExternalResult r = ExternalInstaller::launch(*spec, file, art.sha256, art.size, m_config.platform.substr(0, m_config.platform.find('-')));
     if (!r.ok) return fail(q(r.error));
     PendingRelease np = p;
     np.setTime("launchedAt", m_now());
