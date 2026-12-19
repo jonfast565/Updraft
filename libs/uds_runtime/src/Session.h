@@ -95,7 +95,7 @@ class Session {
 public:
     Session(const Program &program, const RunOptions &opt, const QString &mode)
         : host(opt.host ? *opt.host : m_defaultHost),
-          journal(opt.journalSink ? *opt.journalSink : m_memSink, defaultBackupDir(opt)),
+          journal(opt.journalSink ? *opt.journalSink : m_memSink, defaultBackupDir(opt).toStdString()),
           machine(program, opt, host, journal)
     {
         machine.init(mode);

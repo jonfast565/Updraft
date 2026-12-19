@@ -1,3 +1,4 @@
+#include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/StateJournalSink.h"
@@ -783,8 +784,8 @@ SectionEnd
             o.fault.failAtOp = k;
             const RunResult r = Interpreter::run(p, o);
             QVERIFY2(!r.ok, qPrintable(QString("failAtOp %1 did not fail").arg(k)));
-            QVERIFY2(r.rolledBack, qPrintable(QString("op %1: %2").arg(k).arg(r.rollback.warnings.join("; "))));
-            QVERIFY2(r.rollback.warnings.isEmpty(), qPrintable(r.rollback.warnings.join("; ")));
+            QVERIFY2(r.rolledBack, qPrintable(QString("op %1: %2").arg(k).arg(QtText::fromStd(r.rollback.warnings).join("; "))));
+            QVERIFY2(r.rollback.warnings.empty(), qPrintable(QtText::fromStd(r.rollback.warnings).join("; ")));
             const auto after = snapshot(sb);
             if (before != after) {
                 QStringList diff;
@@ -841,7 +842,7 @@ SectionEnd
                     StateJournalSink sink(&db, job);
                     RunOptions o = options(sb);
                     o.journalSink = &sink;
-                    o.backupDir = Journal::backupDirFor(stateDir, job);
+                    o.backupDir = QtText::fromStd(Journal::backupDirFor(stateDir.toStdString(), job));
                     o.autoRollback = false;
                     if (mode == AtRow) o.fault.crashAtRow = k;
                     else { o.fault.crashAtOp = k; o.fault.crashBeforeExecute = mode == BeforeOp; }
@@ -851,9 +852,9 @@ SectionEnd
                 }
                 StateDb db2;                          // restart
                 QVERIFY(db2.open(dbPath.toStdString()));
-                const RollbackReport rep = recoverJob(&db2, job, Journal::backupDirFor(stateDir, job));
-                QVERIFY2(rep.ok, qPrintable(rep.warnings.join("; ")));
-                QVERIFY(recoverJob(&db2, job, Journal::backupDirFor(stateDir, job)).ok);   // idempotent
+                const RollbackReport rep = recoverJob(&db2, job, Journal::backupDirFor(stateDir.toStdString(), job));
+                QVERIFY2(rep.ok, qPrintable(QtText::fromStd(rep.warnings).join("; ")));
+                QVERIFY(recoverJob(&db2, job, Journal::backupDirFor(stateDir.toStdString(), job)).ok);   // idempotent
 
                 const auto after = snapshot(sb);
                 if (before != after) {
@@ -892,13 +893,13 @@ SectionEnd
         StateJournalSink sink(&db, job);
         RunOptions o = options(sb);
         o.journalSink = &sink;
-        o.backupDir = Journal::backupDirFor(sb + "-state", job);
+        o.backupDir = QtText::fromStd(Journal::backupDirFor((sb + "-state").toStdString(), job));
         o.autoRollback = false;
         QVERIFY(!Interpreter::run(p, o).ok);
         QDir(o.backupDir).removeRecursively();          // e.g. the disk lost them
-        const RollbackReport rep = recoverJob(&db, job, o.backupDir);
+        const RollbackReport rep = recoverJob(&db, job, o.backupDir.toStdString());
         QVERIFY(!rep.ok);
-        QVERIFY2(rep.warnings.join(" ").contains("missing"), qPrintable(rep.warnings.join("; ")));
+        QVERIFY2(QtText::fromStd(rep.warnings).join(" ").contains("missing"), qPrintable(QtText::fromStd(rep.warnings).join("; ")));
     }
 
     void persistentJournalRequiresADurableBackupDir()

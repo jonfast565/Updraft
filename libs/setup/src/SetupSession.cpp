@@ -51,8 +51,8 @@ QStringList resultLines(const uds::RunResult &r, bool uninstall)
     l << (r.cancelled ? QStringLiteral("Cancelled.") : QStringLiteral("Error: %1").arg(r.error));
     if (r.rolledBack || r.rollback.entriesUndone > 0) {
         l << QStringLiteral("Rolled back: %1 change(s) undone.").arg(r.rollback.entriesUndone);
-        for (const QString &w : r.rollback.warnings) l << QStringLiteral("Rollback warning: %1").arg(w);
-        for (const QString &i : r.rollback.irreversible) l << QStringLiteral("Could not be undone: %1").arg(i);
+        for (const std::string &w : r.rollback.warnings) l << QStringLiteral("Rollback warning: %1").arg(QString::fromStdString(w));
+        for (const std::string &i : r.rollback.irreversible) l << QStringLiteral("Could not be undone: %1").arg(QString::fromStdString(i));
     }
     return l;
 }
@@ -589,14 +589,14 @@ RunResult SetupSession::install(Host *host)
     int recordSeq = 0;
     std::optional<Journal> journal;
     if (m_sink) {
-        journal.emplace(*m_sink, m_backupDir);
+        journal.emplace(*m_sink, m_backupDir.toStdString());
         Undo::List undo;
         if (!QFileInfo::exists(rec)) undo.push_back(Undo::removeDir(rec.toStdString()));   // applied last (undo runs in reverse)
         for (const QString name : {QStringLiteral("program.udsc"), QStringLiteral("install-log.json"), QStringLiteral("activation.json"),
                                    QStringLiteral("state.json"), QStringLiteral("setup.upkg")}) {
             const QString path = rec + u'/' + name;
             if (QFileInfo::exists(path)) {
-                const QString backup = journal->newBackupPath(name);
+                const QString backup = QString::fromStdString(journal->newBackupPath(name.toStdString()));
                 QString e;
                 if (!fsu::copyFileDurable(path, backup, &e)) { r.warnings << e; continue; }
                 undo.push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(QFileInfo(path).permissions())));
@@ -604,7 +604,7 @@ RunResult SetupSession::install(Host *host)
                 undo.push_back(Undo::removeFile(path.toStdString()));
             }
         }
-        recordSeq = journal->begin(QStringLiteral("InstallRecord"), {rec}, undo);
+        recordSeq = journal->begin("InstallRecord", {rec.toStdString()}, undo);
     }
     if (!QDir().mkpath(rec) ||
         !writeAtomic(rec + QStringLiteral("/program.udsc"), QJsonDocument(uninstallProg.toJson()).toJson(QJsonDocument::Compact)) ||

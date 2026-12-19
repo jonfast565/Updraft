@@ -699,7 +699,7 @@ private slots:
             o.system.home = (f.root + "/home").toStdString();
             o.payloadDir = co.payloadDir;
             o.journalSink = &sink;
-            o.backupDir = uds::Journal::backupDirFor(f.state, jobId);
+            o.backupDir = QString::fromStdString(uds::Journal::backupDirFor(f.state.toStdString(), jobId));
             o.fault.crashAtOp = 1;
             const auto r = uds::Interpreter::run(*compiled.program, o);
             QVERIFY(r.crashed);

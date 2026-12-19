@@ -179,7 +179,7 @@ OpOutcome opRMDir(OpEnv &env, const OpArgs &a)
         return {};
     }
     if (isDangerousRoot(env, p)) return OpOutcome::fail(QStringLiteral("refusing to recursively remove %1").arg(p));
-    const QString backup = env.journal.newBackupPath(fi.fileName());
+    const QString backup = QtText::fromStd(env.journal.newBackupPath(fi.fileName().toStdString()));
     if (!env.record(QStringLiteral("RMDir"), {p}, Undo::List{Undo::restoreMove(backup.toStdString(), p.toStdString())})) return env.abortOutcome();
     if (!fsu::moveTree(p, backup, &err)) return OpOutcome::fail(err);
     env.done();
@@ -305,7 +305,7 @@ bool removePathJournaled(OpEnv &env, const QString &op, const QString &path, QSt
     if (fi.isSymLink()) {
         undoActions.push_back(Undo::restoreSymlink(path.toStdString(), (fsu::readLink(path)).toStdString()));
     } else if (fi.isFile()) {
-        const QString backup = env.journal.newBackupPath(fi.fileName());
+        const QString backup = QtText::fromStd(env.journal.newBackupPath(fi.fileName().toStdString()));
         if (!fsu::copyFileDurable(path, backup, err)) return false;
         undoActions.push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(fi.permissions())));
     } else {

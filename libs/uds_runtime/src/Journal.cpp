@@ -1,29 +1,30 @@
 #include "updraft/uds/Journal.h"
-#include "updraft/uds/FsUtil.h"
-#include "updraft/uds/Undo.h"
+#include "updraft/uds/Files.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
 
-#include <QDir>
-#include <QFileInfo>
+#include <algorithm>
+#include <cstdio>
 
 namespace updraft::uds {
 
-Journal::Journal(JournalSink &sink, QString backupDir)
+Journal::Journal(JournalSink &sink, std::string backupDir)
     : m_sink(sink), m_backupDir(std::move(backupDir))
 {
     // Continue numbering after any rows already stored (recovery of a partially written job).
     for (const JournalEntry &e : m_sink.load()) m_seq = std::max(m_seq, e.seq);
 }
 
-int Journal::begin(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible)
+int Journal::begin(const std::string &op, const std::vector<std::string> &args, const Undo::List &undo, bool irreversible)
 {
     JournalEntry e;
     e.seq = m_seq + 1;
     e.op = op;
     base::Json a = base::Json::Array();
-    for (const QString &x : args) a.push(x.toStdString());
-    e.argsJson = QString::fromStdString(a.dump());
-    e.undoJson = QString::fromStdString(base::Json(undo).dump());
-    e.status = irreversible ? QStringLiteral("irreversible") : QStringLiteral("pending");
+    for (const std::string &x : args) a.push(x);
+    e.argsJson = a.dump();
+    e.undoJson = base::Json(undo).dump();
+    e.status = irreversible ? "irreversible" : "pending";
     if (!m_sink.append(e)) return 0;
     m_seq = e.seq;
     return e.seq;
@@ -31,69 +32,69 @@ int Journal::begin(const QString &op, const QStringList &args, const Undo::List 
 
 void Journal::markDone(int seq)
 {
-    if (seq > 0) m_sink.setStatus(seq, QStringLiteral("done"));
+    if (seq > 0) m_sink.setStatus(seq, "done");
 }
 
-QString Journal::newBackupPath(const QString &hint)
+std::string Journal::newBackupPath(const std::string &hint)
 {
-    QDir().mkpath(m_backupDir);
-    QString safe = QFileInfo(hint).fileName();
-    safe.replace(QLatin1Char(':'), QLatin1Char('_'));
+    base::Fs::makeDirs(m_backupDir);
+    std::string safe = hint.substr(hint.find_last_of('/') + 1);
+    std::replace(safe.begin(), safe.end(), ':', '_');
     // A journal reopened for recovery starts counting again: never reuse a name an earlier backup still holds.
-    QString p;
-    do p = QStringLiteral("%1/%2_%3").arg(m_backupDir).arg(++m_backupCounter, 6, 10, QLatin1Char('0')).arg(safe);
-    while (QFileInfo::exists(p));
+    std::string p;
+    do {
+        char n[16];
+        std::snprintf(n, sizeof n, "%06d", ++m_backupCounter);
+        p = m_backupDir + "/" + n + "_" + safe;
+    } while (Files::existsAny(p));
     return p;
+}
+
+std::string Journal::describe(const JournalEntry &e)
+{
+    const auto args = base::Json::parse(e.argsJson);
+    return e.op + " " + (args ? args->dump() : e.argsJson);
 }
 
 RollbackReport Journal::rollback()
 {
     RollbackReport rep;
-    QList<JournalEntry> entries = m_sink.load();
-    for (int i = int(entries.size()) - 1; i >= 0; --i) {
-        const JournalEntry &e = entries[i];
-        if (e.status == u"undone") continue;
-        if (e.status == u"irreversible") {
-            const auto args = base::Json::parse(e.argsJson.toStdString());
-            rep.irreversible << QStringLiteral("%1 %2").arg(e.op, args ? QString::fromStdString(args->dump()) : e.argsJson);
+    const std::vector<JournalEntry> entries = m_sink.load();
+    for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
+        const JournalEntry &e = *it;
+        if (e.status == "undone") continue;
+        if (e.status == "irreversible") {
+            rep.irreversible.push_back(describe(e));
             continue;
         }
         bool allOk = true;
-        const auto actions = base::Json::parse(e.undoJson.toStdString());
+        const auto actions = base::Json::parse(e.undoJson);
         if (!actions || !actions->isArray()) {   // a damaged row: say so rather than call it undone
             allOk = false;
-            rep.warnings << QStringLiteral("undo of %1 failed: its journal row cannot be read").arg(e.op);
+            rep.warnings.push_back("undo of " + e.op + " failed: its journal row cannot be read");
         }
         const base::Json::Array none;
         const base::Json::Array &list = actions && actions->isArray() ? actions->array() : none;
         for (auto a = list.rbegin(); a != list.rend(); ++a) {
             const std::string err = Undo::apply(*a);
-            if (!err.empty()) {
-                allOk = false;
-                rep.warnings << QStringLiteral("undo of %1 failed: %2").arg(e.op, QString::fromStdString(err));
-            }
+            if (err.empty()) continue;
+            allOk = false;
+            rep.warnings.push_back("undo of " + e.op + " failed: " + err);
         }
-        if (allOk) {
-            m_sink.setStatus(e.seq, QStringLiteral("undone"));
-            ++rep.entriesUndone;
-        } else {
-            rep.ok = false;
-        }
+        if (!allOk) { rep.ok = false; continue; }
+        m_sink.setStatus(e.seq, "undone");
+        ++rep.entriesUndone;
     }
-    if (rep.ok && !m_backupDir.isEmpty()) {
-        QString ignored;
-        fsu::removeTree(m_backupDir, &ignored);
-    }
+    std::string ignored;
+    if (rep.ok && !m_backupDir.empty()) Files::removeTree(m_backupDir, &ignored);
     return rep;
 }
 
 void Journal::commit()
 {
     m_sink.clear();
-    if (!m_backupDir.isEmpty()) {
-        QString ignored;
-        fsu::removeTree(m_backupDir, &ignored);
-    }
+    std::string ignored;
+    if (!m_backupDir.empty()) Files::removeTree(m_backupDir, &ignored);
 }
 
 } // namespace updraft::uds

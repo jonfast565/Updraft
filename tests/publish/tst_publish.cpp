@@ -10,6 +10,7 @@
 #include <thread>
 #include "updraft/core/QtText.h"
 #include "updraft/core/QtJson.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/ManifestBuilder.h"
@@ -38,18 +39,25 @@ using namespace updraft::publish;
 namespace {
 struct CtlResult { int code = -1; QString out, err; };
 
-// The fake server lives in this process, so the CLI must run without blocking our event loop.
+// The fake server lives in this process, so the CLI runs on a worker while our event loop keeps serving.
+// It starts through posix_spawn (base::Process), not QProcess's fork(): under ASan on macOS a fork() child can
+// inherit the sanitizer's allocation lock held by another thread and abort before it gets to exec.
+// stdout and stderr arrive together, in both fields.
 CtlResult runCtl(const QStringList &args, const QProcessEnvironment &env)
 {
-    QProcess p;
-    p.setProcessEnvironment(env);
-    p.start(UPDRAFTCTL_EXE, args);
-    QEventLoop loop;
-    QObject::connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
-    QObject::connect(&p, &QProcess::errorOccurred, &loop, &QEventLoop::quit);
-    QTimer::singleShot(60000, &loop, &QEventLoop::quit);
-    if (p.state() != QProcess::NotRunning) loop.exec();
-    return {p.exitCode(), QString::fromUtf8(p.readAllStandardOutput()), QString::fromUtf8(p.readAllStandardError())};
+    std::vector<std::string> argv{"-i"};
+    for (const QString &kv : env.toStringList()) argv.push_back(kv.toStdString());
+    argv.push_back(UPDRAFTCTL_EXE);
+    for (const QString &a : args) argv.push_back(a.toStdString());
+    updraft::base::Process::Options o;
+    o.timeoutMs = 60000;
+    updraft::base::Process::Outcome r;
+    std::atomic<bool> done = false;
+    std::thread worker([&] { r = updraft::base::Process::run("/usr/bin/env", argv, o); done = true; });
+    while (!done) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    worker.join();
+    const QString text = QString::fromStdString(r.output + r.error);
+    return {r.crashed || !r.started ? -1 : r.exitCode, text, text};
 }
 
 Policy parsePolicy(std::string_view json)

@@ -2,6 +2,12 @@
 #include "updraft/core/TrustedPath.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/FsUtil.h"
+#include "updraft/uds/Files.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/core/QtText.h"
+
+#include <fstream>
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -185,43 +191,44 @@ bool processAlive(qint64 pid)
 }
 
 // ---------- FileJournalSink ----------
-bool FileJournalSink::writeLine(const QJsonObject &o)
+// One compact JSON object per line, synced after each: {"t":"e",...} adds an entry, {"t":"s",...} changes a status.
+bool FileJournalSink::writeLine(const base::Json &o)
 {
-    QFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) return false;
-    const QByteArray line = QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n';
-    if (f.write(line) != line.size() || !f.flush()) return false;
-    f.close();
-    return uds::fsu::syncFile(m_path, nullptr);
+    const std::string path = m_path.toStdString();
+    {
+        std::ofstream f(base::Fs::path(path), std::ios::binary | std::ios::app);
+        if (!f) return false;
+        f << o.dump() << '\n';
+        f.flush();
+        if (!f) return false;
+    }
+    return uds::Files::syncFile(path, nullptr);
 }
 
-bool FileJournalSink::append(const JournalEntry &e)
+bool FileJournalSink::append(const uds::JournalEntry &e)
 {
-    return writeLine({{"t", "e"}, {"seq", e.seq}, {"op", e.op}, {"args", e.argsJson}, {"undo", e.undoJson}, {"status", e.status}});
+    return writeLine(base::Json().set("t", "e").set("seq", e.seq).set("op", e.op).set("args", e.argsJson).set("undo", e.undoJson).set("status", e.status));
 }
 
-bool FileJournalSink::setStatus(int seq, const QString &status) { return writeLine({{"t", "s"}, {"seq", seq}, {"status", status}}); }
-
-QList<JournalEntry> FileJournalSink::load() const
+bool FileJournalSink::setStatus(int seq, const std::string &status)
 {
-    QList<JournalEntry> out;
-    QFile f(m_path);
-    if (!f.open(QIODevice::ReadOnly)) return out;
-    while (!f.atEnd()) {
-        const QByteArray line = f.readLine().trimmed();
-        if (line.isEmpty()) continue;
-        const QJsonObject o = QJsonDocument::fromJson(line).object();   // a torn last line (crash mid-write) parses as empty
-        const QString t = o.value("t").toString();
-        if (t == u"e") {
-            JournalEntry e;
-            e.seq = o.value("seq").toInt();
-            e.op = o.value("op").toString();
-            e.argsJson = o.value("args").toString();
-            e.undoJson = o.value("undo").toString();
-            e.status = o.value("status").toString();
-            out << e;
-        } else if (t == u"s") {
-            for (JournalEntry &e : out) if (e.seq == o.value("seq").toInt()) e.status = o.value("status").toString();
+    return writeLine(base::Json().set("t", "s").set("seq", seq).set("status", status));
+}
+
+std::vector<uds::JournalEntry> FileJournalSink::load() const
+{
+    std::vector<uds::JournalEntry> out;
+    std::ifstream f(base::Fs::path(m_path.toStdString()), std::ios::binary);
+    std::string line;
+    while (std::getline(f, line)) {
+        const auto o = base::Json::parse(base::Text::trimmed(line));   // a torn last line (crash mid-write) does not parse
+        if (!o || !o->isObject()) continue;
+        const std::string &t = (*o)["t"].asString();
+        const int seq = int((*o)["seq"].asNumber());
+        if (t == "e") {
+            out.push_back({0, seq, (*o)["op"].asString(), (*o)["args"].asString(), (*o)["undo"].asString(), (*o)["status"].asString()});
+        } else if (t == "s") {
+            for (uds::JournalEntry &e : out) if (e.seq == seq) e.status = (*o)["status"].asString();
         }
     }
     return out;
@@ -259,11 +266,12 @@ void SwapRunner::rollBack(SwapState &s, const SwapPlan &plan)
 {
     runCommand(plan.stopCommand, s, "stop");
     FileJournalSink sink(m_dir.journal());
-    uds::Journal journal(sink, m_dir.backup());
+    uds::Journal journal(sink, m_dir.backup().toStdString());
     const uds::RollbackReport rep = journal.rollback();   // idempotent: undone entries are skipped on a second pass
-    s.warnings << rep.warnings;
+    const QStringList warnings = QtText::fromStd(rep.warnings);
+    s.warnings << warnings;
     if (rep.ok) journal.commit();
-    else s.error += (s.error.isEmpty() ? QString() : QStringLiteral("; ")) + QStringLiteral("rollback incomplete: ") + rep.warnings.join(QStringLiteral("; "));
+    else s.error += (s.error.isEmpty() ? QString() : QStringLiteral("; ")) + QStringLiteral("rollback incomplete: ") + warnings.join(QStringLiteral("; "));
 }
 
 SwapState SwapRunner::run()
@@ -361,7 +369,7 @@ SwapState SwapRunner::run()
             while (!QFileInfo::exists(m_dir.confirmed()) && t.elapsed() < plan->confirmTimeoutMs) QThread::msleep(100);
             if (QFileInfo::exists(m_dir.confirmed()) && isTrustedPath(m_dir.confirmed(), nullptr)) {
                 FileJournalSink sink(m_dir.journal());
-                uds::Journal(sink, m_dir.backup()).commit();
+                uds::Journal(sink, m_dir.backup().toStdString()).commit();
                 record(s, Phase::Committed);
                 return s;
             }

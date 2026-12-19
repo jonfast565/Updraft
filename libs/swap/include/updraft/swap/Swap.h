@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/swap/Export.h"
+#include "updraft/base/Json.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/SystemContext.h"
 #include "updraft/core/JournalTypes.h"
@@ -87,13 +88,13 @@ UPDRAFT_SWAP_EXPORT QList<InstallLogEntry> installLogFromJson(const QJsonArray &
 class UPDRAFT_SWAP_EXPORT FileJournalSink : public uds::JournalSink {
 public:
     explicit FileJournalSink(QString path) : m_path(std::move(path)) {}
-    bool append(const JournalEntry &e) override;
-    bool setStatus(int seq, const QString &status) override;
-    QList<JournalEntry> load() const override;
+    bool append(const uds::JournalEntry &e) override;
+    bool setStatus(int seq, const std::string &status) override;
+    std::vector<uds::JournalEntry> load() const override;
     bool clear() override;
     bool durable() const override { return true; }
 private:
-    bool writeLine(const QJsonObject &o);
+    bool writeLine(const base::Json &o);
     QString m_path;
 };
 

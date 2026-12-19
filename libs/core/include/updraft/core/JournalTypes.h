@@ -4,16 +4,7 @@
 
 namespace updraft {
 
-// Plain records shared by the installer runtime (producer) and the state database (storage), so neither depends on the other.
-struct JournalEntry {
-    int jobId = 0;
-    int seq = 0;
-    QString op;
-    QString argsJson;
-    QString undoJson;  // JSON array of undo actions, applied in reverse order
-    QString status;    // pending | done | undone | irreversible
-};
-
+// What an install run installed, shared by the installer runtime, swap, setup and the agent.
 struct InstallLogEntry {
     QString kind;      // file | dir | symlink | envpath | envvar | ...
     QString target;

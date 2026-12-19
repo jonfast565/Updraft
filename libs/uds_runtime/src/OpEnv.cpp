@@ -1,3 +1,4 @@
+#include "updraft/core/QtText.h"
 #include "updraft/uds/FsUtil.h"
 #include "updraft/uds/OpApi.h"
 #include "updraft/uds/Undo.h"
@@ -54,7 +55,7 @@ void OpEnv::done()
 bool OpEnv::record(const QString &op, const QStringList &args, const Undo::List &undo, bool irreversible)
 {
     pendingDirs.clear();
-    lastSeq = journal.begin(op, args, undo, irreversible);
+    lastSeq = journal.begin(op.toStdString(), QtText::toStd(args), undo, irreversible);
     if (lastSeq == 0) {
         journalError = QStringLiteral("cannot write the install journal");
         return false;
@@ -92,7 +93,7 @@ bool OpEnv::protectFile(const QString &path, Undo::List *undo, QString *err)
         return false;
     }
     if (fi.exists()) {
-        const QString backup = journal.newBackupPath(fi.fileName());
+        const QString backup = QtText::fromStd(journal.newBackupPath(fi.fileName().toStdString()));
         if (!fsu::copyFileDurable(path, backup, err)) return false;
         undo->push_back(Undo::restoreFile(path.toStdString(), backup.toStdString(), fsu::toMode(fi.permissions())));
     } else {

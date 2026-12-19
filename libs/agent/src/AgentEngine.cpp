@@ -556,13 +556,14 @@ void AgentEngine::scheduleNext()
 void AgentEngine::recoverInterrupted()
 {
     for (const QtJob &j : qtState().jobsInState(QStringLiteral("running"))) {
-        const QString backup = uds::Journal::backupDirFor(m_config.stateDir, j.id);
-        const uds::RollbackReport rep = uds::recoverJob(&m_db, j.id, backup);
+        const QString backup = QtText::fromStd(uds::Journal::backupDirFor(m_config.stateDir.toStdString(), j.id));
+        const uds::RollbackReport rep = uds::recoverJob(&m_db, j.id, backup.toStdString());
+        const QStringList warnings = QtText::fromStd(rep.warnings);
         qtState().updateJob(j.id, rep.ok ? QStringLiteral("rolledback") : QStringLiteral("failed"), QStringLiteral("recovered"), 0,
-                       rep.ok ? QStringLiteral("interrupted by a restart; changes were rolled back") : rep.warnings.join(QStringLiteral("; ")));
+                       rep.ok ? QStringLiteral("interrupted by a restart; changes were rolled back") : warnings.join(QStringLiteral("; ")));
         if (rep.ok) { m_db.clearJournal(j.id); QDir(backup).removeRecursively(); }
         log(rep.ok ? QStringLiteral("warn") : QStringLiteral("error"), j.product,
-            QStringLiteral("job %1 (%2 -> %3) was interrupted; %4").arg(j.id).arg(j.fromVer, j.toVer, rep.ok ? QStringLiteral("rolled back") : QStringLiteral("rollback incomplete: ") + rep.warnings.join(u';')));
+            QStringLiteral("job %1 (%2 -> %3) was interrupted; %4").arg(j.id).arg(j.fromVer, j.toVer, rep.ok ? QStringLiteral("rolled back") : QStringLiteral("rollback incomplete: ") + warnings.join(u';')));
     }
 }
 
@@ -1243,7 +1244,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     });
     QString err;
     if (!session.load(&err)) { r.error = err; return r; }
-    session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir, w.id));
+    session.setJournal(&sink, QtText::fromStd(uds::Journal::backupDirFor(w.stateDir.toStdString(), w.id)));
     session.setMode(w.mode, w.from);
     WorkerHost host;
     host.cancelFlag = w.cancel;
@@ -1457,7 +1458,7 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
         const auto waiting = Version::parse(p.value(u"version").toString());
         if (!p.isEmpty() && (!waiting || !(j.target < *waiting))) setPending(j.spec.product, {});
         m_db.clearJournal(j.id);
-        QDir(uds::Journal::backupDirFor(m_config.stateDir, j.id)).removeRecursively();
+        QDir(QtText::fromStd(uds::Journal::backupDirFor(m_config.stateDir.toStdString(), j.id))).removeRecursively();
         pruneCache(j.spec.product);
     } else {
         QtProduct rec = qtState().product(j.spec.product).value_or(QtProduct{});

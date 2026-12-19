@@ -118,7 +118,7 @@ SectionEnd
     void checkClean(const World &w)
     {
         QVERIFY2(!QFileInfo::exists(SwapDir(w.swap).backup()) || QDir(SwapDir(w.swap).backup()).isEmpty(), "backups left behind");
-        QVERIFY2(FileJournalSink(SwapDir(w.swap).journal()).load().isEmpty(), "journal left behind");
+        QVERIFY2(FileJournalSink(SwapDir(w.swap).journal()).load().empty(), "journal left behind");
     }
 
 private slots:
@@ -304,11 +304,39 @@ private slots:
         f.write("{\"t\":\"s\",\"seq\":2,\"sta");   // crash mid-write
         f.close();
         const auto e = s.load();
-        QCOMPARE(e.size(), 2);
-        QCOMPARE(e[0].status, QStringLiteral("done"));
-        QCOMPARE(e[1].status, QStringLiteral("pending"));
+        QCOMPARE(e.size(), std::size_t(2));
+        QCOMPARE(e[0].status, std::string("done"));
+        QCOMPARE(e[1].status, std::string("pending"));
         QVERIFY(s.clear());
-        QVERIFY(s.load().isEmpty());
+        QVERIFY(s.load().empty());
+    }
+
+    // A journal written by the earlier Qt sink (keys in sorted order, one object per line) reads back the same.
+    void fileJournalReadsTheQtFormat()
+    {
+        const QString path = root + "/qt.jsonl";
+        QVERIFY(updraft::test::writeFile(path,
+            "{\"args\":\"[\\\"/opt/a b\\\"]\",\"op\":\"File\",\"seq\":1,\"status\":\"pending\",\"t\":\"e\",\"undo\":\"[{\\\"k\\\":\\\"rm\\\"}]\"}\n"
+            "{\"seq\":1,\"status\":\"done\",\"t\":\"s\"}\n"
+            "\n"
+            "{\"args\":\"[]\",\"op\":\"Exec\",\"seq\":2,\"status\":\"irreversible\",\"t\":\"e\",\"undo\":\"[]\"}\n"));
+        const auto e = FileJournalSink(path).load();
+        QCOMPARE(e.size(), std::size_t(2));
+        QCOMPARE(e[0].seq, 1);
+        QCOMPARE(e[0].op, std::string("File"));
+        QCOMPARE(e[0].argsJson, std::string("[\"/opt/a b\"]"));
+        QCOMPARE(e[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
+        QCOMPARE(e[0].status, std::string("done"));
+        QCOMPARE(e[1].status, std::string("irreversible"));
+        // and what it writes now, Qt's JSON reader still takes
+        FileJournalSink s(root + "/new.jsonl");
+        QVERIFY(s.append({0, 3, "Délete", "[\"x\"]", "[]", "pending"}));
+        QFile f(root + "/new.jsonl");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject o = QJsonDocument::fromJson(f.readLine()).object();
+        QCOMPARE(o.value("op").toString(), QStringLiteral("Délete"));
+        QCOMPARE(o.value("seq").toInt(), 3);
+        QCOMPARE(o.value("t").toString(), QStringLiteral("e"));
     }
 };
 

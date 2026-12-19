@@ -1,3 +1,4 @@
+#include "updraft/core/QtText.h"
 #include "../support/TestUtil.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
@@ -301,9 +302,9 @@ private slots:
                 o.journalSink = &sink;
                 const RunResult r = Interpreter::run(p, o);
                 if (!r.crashed) break;
-                Journal j(sink, o.backupDir);
+                Journal j(sink, o.backupDir.toStdString());
                 const RollbackReport rep = j.rollback();
-                QVERIFY2(rep.ok, qPrintable(rep.warnings.join(";")));
+                QVERIFY2(rep.ok, qPrintable(QtText::fromStd(rep.warnings).join(";")));
                 QVERIFY2(registryEmpty(sb), qPrintable(QString("op %1 before=%2").arg(crash).arg(before)));
             }
         }

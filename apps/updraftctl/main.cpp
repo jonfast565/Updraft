@@ -347,8 +347,8 @@ void report(const uds::RunResult &r)
     if (r.errorLine) err() << " (" << r.errorFile << ":" << r.errorLine << ")";
     err() << "\n";
     if (r.rolledBack) err() << "rolled back " << r.rollback.entriesUndone << " operation(s)\n";
-    for (const QString &w : r.rollback.warnings) err() << "rollback warning: " << w << "\n";
-    for (const QString &i : r.rollback.irreversible) err() << "not undone (external command): " << i << "\n";
+    for (const std::string &w : r.rollback.warnings) err() << "rollback warning: " << w << "\n";
+    for (const std::string &i : r.rollback.irreversible) err() << "not undone (external command): " << i << "\n";
 }
 
 uds::RunOptions runOptions(Cli &c)
