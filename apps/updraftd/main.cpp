@@ -66,12 +66,13 @@ int runService(const QString &configPath)
     if (QString why; !updraft::isTrustedPath(configPath, &why)) { err() << "error: unsafe config file: " << why << "\n"; return 1; }
     QFile f(configPath);
     if (!f.open(QIODevice::ReadOnly)) { err() << "error: cannot read " << configPath << "\n"; return 1; }
+    std::string perr;
+    auto cfg = AgentConfig::fromJson(f.readAll().toStdString(), &perr);
+    if (!cfg) { err() << "error: " << configPath << ": " << QString::fromStdString(perr) << "\n"; return 1; }
     QString why;
-    auto cfg = AgentConfig::fromJson(f.readAll(), &why);
-    if (!cfg) { err() << "error: " << configPath << ": " << why << "\n"; return 1; }
     AgentService svc(*cfg);
     if (!svc.start(&why)) { err() << "error: " << why << "\n"; return 1; }
-    err() << "updraftd: listening on " << cfg->ipcName << ", " << cfg->products.size() << " product(s)\n";
+    err() << "updraftd: listening on " << QString::fromStdString(cfg->ipcName) << ", " << cfg->products.size() << " product(s)\n";
     // Self-update: leave with a failure code so launchd (KeepAlive) / systemd (Restart=on-failure) / the SCM start the new binary.
     QObject::connect(&svc.engine(), &AgentEngine::event, qApp, [](const QString &name, const QJsonObject &) {
         if (name == u"restartPending") QTimer::singleShot(1000, [] { QCoreApplication::exit(75); });

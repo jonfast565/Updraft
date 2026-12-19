@@ -89,7 +89,7 @@ std::pair<int, QString> ctl(const QStringList &args)
 // A command for the fixture's one machine (its hashed id, as the agent computes it)
 QString machineHashOf(const AgentConfig &cfg)
 {
-    return QString::fromLatin1(QCryptographicHash::hash(cfg.publicKey + '|' + cfg.machineId.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
+    return QString::fromLatin1(QCryptographicHash::hash(QByteArray::fromStdString(cfg.publicKey + '|' + cfg.machineId), QCryptographicHash::Sha256).toHex().left(32));
 }
 
 updraft::fleet::Command installCommand(qint64 serial, const QString &version, const QString &machine, const QString &id = {})
@@ -520,7 +520,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.publish("2.0.0", v2);
         AgentConfig cfg = f.config({CMAKE_COMMAND_PATH, "-E", "true"});
-        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
         cfg.report.token = "agents";
         cfg.report.state = false;   // these tests are about job reports
         {
@@ -566,7 +566,7 @@ private slots:
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
         cfg.report.token = "agents";
         cfg.hostGroups = {"lab"};
         AgentEngine e(cfg);
@@ -648,7 +648,7 @@ private slots:
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(port));
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(port).toStdString();
         cfg.report.token = "agents";
         cfg.report.state = false;   // these tests are about job reports
         AgentEngine e(cfg);
@@ -748,7 +748,7 @@ private slots:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
         cfg.report.token = "agents";
         cfg.report.label = "Front desk";
         {   // off by default: no telemetry entry
@@ -771,8 +771,8 @@ private slots:
         }
         s.clearReceivedBodies();
         cfg.report.identify = true;
-        cfg.stateDir = f.root + "/state2";   // a fresh agent, so the once-per-interval throttle does not hold it back
-        QDir().mkpath(cfg.stateDir);
+        cfg.stateDir = (f.root + "/state2").toStdString();   // a fresh agent, so the once-per-interval throttle does not hold it back
+        QDir().mkpath(QString::fromStdString(cfg.stateDir));
         AgentEngine e(cfg);
         QVERIFY(e.start(&err));
         QVERIFY(runUntilIdle(e));
@@ -793,7 +793,7 @@ private slots:
         f.publish("3.0.0", f.makePackage("3.0.0", {{"app.txt", "three"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
         cfg.report.token = "agents";
         cfg.report.state = false;
         cfg.report.commands = true;
@@ -856,7 +856,7 @@ private slots:
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
+        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
         cfg.report.token = "agents";
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
         QCOMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);

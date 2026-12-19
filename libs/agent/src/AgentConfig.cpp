@@ -1,158 +1,276 @@
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/github/ReleaseSource.h"
-#include "updraft/core/Platform.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QRegularExpression>
+#include "updraft/base/Json.h"
+#include "updraft/base/Platform.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+#include "updraft/github/ReleaseSource.h"
+
+#include <algorithm>
+#include <limits>
 
 namespace updraft::agent {
 
-std::optional<AgentConfig> AgentConfig::fromJson(const QByteArray &json, QString *error)
-{
-    auto fail = [&](const QString &m) -> std::optional<AgentConfig> { if (error) *error = m; return std::nullopt; };
-    QJsonParseError pe;
-    const QJsonObject o = QJsonDocument::fromJson(json, &pe).object();
-    if (pe.error != QJsonParseError::NoError) return fail(QStringLiteral("config is not valid JSON: %1").arg(pe.errorString()));
-    AgentConfig c;
-    const QString scope = o.value("scope").toString("system");
-    if (scope != u"system" && scope != u"user") return fail(QStringLiteral("scope must be 'system' or 'user'"));
-    c.scope = scope == u"user" ? Scope::User : Scope::System;
-    c.stateDir = o.value("state_dir").toString(paths::stateDir(c.scope));
-    if (o.contains("source")) {
-        const QJsonObject so = o.value("source").toObject();
-        c.source.kind = so.value("kind").toString(c.source.kind);
-        if (c.source.kind != u"github" && c.source.kind != u"https") return fail(QStringLiteral("source.kind must be 'github' or 'https'"));
-        if (c.source.kind == u"https") {
-            c.source.url = QUrl(so.value("url").toString());
-            const QUrl &u = c.source.url;
-            const bool local = u.scheme() == u"http" && (u.host() == u"127.0.0.1" || u.host() == u"localhost");
-            // credentials go in "authorization", never in the URL (which is shown in status and logs)
-            if (!u.userInfo().isEmpty()) return fail(QStringLiteral("source.url must not contain a user name or password; use source.authorization"));
-            if (!u.isValid() || u.isRelative() || !(u.scheme() == u"https" || u.isLocalFile() || local) || u.hasQuery() || u.hasFragment())
-                return fail(QStringLiteral("source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment"));
-            c.source.authorization = so.value("authorization").toString().toUtf8();
-            if (c.source.authorization.contains('\r') || c.source.authorization.contains('\n')) return fail(QStringLiteral("source.authorization must be a single line"));
-        }
+using base::Json;
+using base::Text;
+
+namespace {
+
+// Reads with the defaults the config format always had: a value of another type counts as absent.
+class Value {
+public:
+    static std::string str(const Json &v, const std::string &def = {}) { return v.isString() ? v.asString() : def; }
+    static bool flag(const Json &v, bool def) { return v.isBool() ? v.asBool() : def; }
+    // A whole number in int range, else def (2.5, 1e10 and "3" are def).
+    static int whole(const Json &v, int def)
+    {
+        const auto i = v.integer();
+        return i && *i >= std::numeric_limits<int>::min() && *i <= std::numeric_limits<int>::max() ? int(*i) : def;
     }
-    if (o.contains("report")) {
-        const QJsonObject ro = o.value("report").toObject();
-        c.report.url = QUrl(ro.value("url").toString());
-        const QUrl &u = c.report.url;
-        const bool local = u.scheme() == u"http" && (u.host() == u"127.0.0.1" || u.host() == u"localhost");
-        if (!u.userInfo().isEmpty()) return fail(QStringLiteral("report.url must not contain a user name or password; use report.token"));
-        if (!u.isValid() || u.isRelative() || !(u.scheme() == u"https" || local)) return fail(QStringLiteral("report.url must be an https URL"));
-        c.report.state = ro.value("state").toBool(true);
-        c.report.telemetry = ro.value("telemetry").toBool(false);
-        c.report.identify = ro.value("identify").toBool(false);
-        c.report.commands = ro.value("commands").toBool(false);
-        c.report.label = ro.value("label").toString();
-        if (c.report.label.size() > 60 || c.report.label.contains(u'\n')) return fail(QStringLiteral("report.label must be one line of at most 60 characters"));
-        c.report.token = ro.value("token").toString();
-        if (c.report.token.contains(u'\r') || c.report.token.contains(u'\n')) return fail(QStringLiteral("report.token must be a single line"));
+    // Truncated toward zero, 0 below zero, the largest int64 past it.
+    static std::int64_t bytes(const Json &v)
+    {
+        const double d = v.asNumber(0);
+        if (!(d > 0)) return 0;
+        if (d >= 9.2e18) return std::numeric_limits<std::int64_t>::max();
+        return std::int64_t(d);
     }
-    if (o.contains("external_installers")) {
-        const QJsonObject eo = o.value("external_installers").toObject();
-        c.externalInstallers.enabled = eo.value("enabled").toBool(false);
-        static const QRegularExpression productRe(QStringLiteral("^[A-Za-z0-9._-]{1,80}$")), hostRe(QStringLiteral("^[A-Za-z0-9.-]{1,253}$"));
-        for (const QJsonValue &v : eo.value("products").toArray()) {
-            if (!productRe.match(v.toString()).hasMatch()) return fail(QStringLiteral("external_installers.products must be product names"));
-            c.externalInstallers.products << v.toString();
-        }
-        for (const QJsonValue &v : eo.value("licenses").toArray()) {
-            if (v.toString().isEmpty() || v.toString().size() > 120) return fail(QStringLiteral("external_installers.licenses must be licence names"));
-            c.externalInstallers.licenses << v.toString();
-        }
-        for (const QJsonValue &v : eo.value("hosts").toArray()) {
-            if (!hostRe.match(v.toString()).hasMatch()) return fail(QStringLiteral("external_installers.hosts must be host names (no scheme, port or path)"));
-            c.externalInstallers.hosts << v.toString().toLower();
-        }
+    // Each element as a string ("" for one of another type).
+    static std::vector<std::string> strings(const Json &v)
+    {
+        std::vector<std::string> out;
+        for (const Json &x : v.array()) out.push_back(x.asString());
+        return out;
     }
-    const bool github = c.source.kind == u"github";
-    c.policyRepo = RepoRef::parse(o.value("policy_repo").toString().toStdString());
-    if (github && !c.policyRepo.isValid()) return fail(QStringLiteral("policy_repo must be 'owner/repo'"));
-    c.policyPath = o.value("policy_path").toString(c.policyPath);
-    c.policyRef = o.value("policy_ref").toString(c.policyRef);
-    c.publicKey = o.value("public_key").toString().toUtf8();
-    if (c.publicKey.isEmpty()) return fail(QStringLiteral("public_key (base64 Ed25519) is required: updates are never accepted unsigned"));
-    c.machineId = o.value("machine_id").toString(updraft::machineId());
-    for (const QJsonValue &g : o.value("host_groups").toArray()) c.hostGroups << g.toString();
-    c.platform = o.value("platform").toString(updraft::currentPlatformId());
-    c.keepPackages = std::max(1, o.value("keep_packages").toInt(c.keepPackages));
-    c.undoWindowHours = std::max(0, o.value("undo_window_hours").toInt(c.undoWindowHours));
-    c.checkIntervalMinutes = std::max(1, o.value("check_interval_minutes").toInt(c.checkIntervalMinutes));
-    c.jitterPercent = std::clamp(o.value("jitter_percent").toInt(c.jitterPercent), 0, 50);
-    c.deferOnMetered = o.value("defer_on_metered").toBool(c.deferOnMetered);
-    QString error_;
-    static const QStringList kModes = {"auto", "ask", "download-only"};
-    c.installMode = o.value("install_mode").toString(c.installMode);
-    if (!kModes.contains(c.installMode)) {
-        if (error) *error = QStringLiteral("install_mode must be auto, ask or download-only");
-        return std::nullopt;
+    // 1..max characters from `allowed` (ASCII letters and digits always), nothing else.
+    static bool name(const std::string &s, std::size_t max, std::string_view allowed)
+    {
+        if (s.empty() || s.size() > max) return false;
+        return std::all_of(s.begin(), s.end(), [&](char ch) {
+            const auto c = static_cast<unsigned char>(ch);
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || allowed.find(ch) != std::string_view::npos;
+        });
     }
-    if (o.contains("install_schedule")) {
-        std::string why0;
-        const auto s = InstallSchedule::fromJson(QtJson::fromQt(o.value("install_schedule")), &why0);
-        if (!s) { if (error) *error = QStringLiteral("install_schedule: ") + QString::fromStdString(why0); return std::nullopt; }
-        c.installSchedule = *s;
-    }
-    c.maxBytesPerSec = std::max<qint64>(0, qint64(o.value("max_bytes_per_sec").toDouble(0)));
-    QString why;
-    if (o.contains("maintenance_window")) {
-        std::string whyW;
-        const auto w = MaintenanceWindow::fromJson(QtJson::fromQt(o.value("maintenance_window")), &whyW);
-        if (!w) return fail(QString::fromStdString(whyW));
-        c.maintenanceWindow = *w;
-    }
-    if (o.contains("proxy")) {
-        std::string whyP;
-        const auto px = ProxySpec::parse(o.value("proxy").toString().toStdString(), &whyP);
-        if (!px) return fail(QString::fromStdString(whyP));
-        c.proxy = px;
-    }
-    c.ipcName = o.value("ipc_name").toString(paths::ipcSocketName(c.scope));
-    const QString api = o.value("github_api").toString();
-    if (!api.isEmpty()) {
-        const QUrl u(api);
-        if (!u.isValid() || (u.scheme() != u"https" && u.host() != u"127.0.0.1" && u.host() != u"localhost"))
-            return fail(QStringLiteral("github_api must be an https URL"));
-        c.github.apiBase = u.toEncoded().toStdString();
-    }
-    c.github.token = o.value("github_token").toString().toStdString();
-    c.swapHelper = o.value("swap_helper").toString();
-    for (const QJsonValue &v : o.value("self_restart_command").toArray()) c.selfRestartCommand << v.toString();
-    for (const QJsonValue &v : o.value("self_stop_command").toArray()) c.selfStopCommand << v.toString();
-    for (const QJsonValue &v : o.value("products").toArray()) {
-        const QJsonObject p = v.toObject();
-        ProductConfig pc;
-        pc.name = p.value("name").toString();
-        pc.repo = RepoRef::parse(p.value("repo").toString().toStdString());
-        if (pc.name.isEmpty() || (github && !pc.repo.isValid())) return fail(QStringLiteral("every product needs a name and a repo ('owner/repo')"));
-        if (!github && !StaticLayout::validSegment(pc.name.toStdString())) return fail(QStringLiteral("product name '%1' cannot be used in an update server path").arg(pc.name));
-        pc.channel = p.value("channel").toString(pc.channel);
-        pc.installDir = p.value("install_dir").toString();
-        pc.tagPrefix = p.value("tag_prefix").toString(pc.tagPrefix);
-        for (const QJsonValue &h : p.value("health_check").toArray()) pc.healthCheck << h.toString();
-        pc.healthCheckTimeoutMs = p.value("health_check_timeout_ms").toInt(pc.healthCheckTimeoutMs);
-        pc.installMode = p.value("install_mode").toString();
-        if (!pc.installMode.isEmpty() && !kModes.contains(pc.installMode)) {
-            if (error) *error = QStringLiteral("%1: install_mode must be auto, ask or download-only").arg(pc.name);
+    static bool oneLine(const std::string &s) { return s.find('\r') == std::string::npos && s.find('\n') == std::string::npos; }
+};
+
+class Urls {
+public:
+    static bool loopbackHttp(const base::Url &u) { return u.scheme() == "http" && loopback(u); }
+    static bool loopback(const base::Url &u) { return u.host() == "127.0.0.1" || u.host() == "localhost"; }
+};
+
+// The parser, one section per method. Each returns false with the reason in `m_error`.
+class ConfigReader {
+public:
+    explicit ConfigReader(const Json &o) : m_o(o) {}
+    std::optional<AgentConfig> read(std::string *error)
+    {
+        static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
+            &ConfigReader::external, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::selfUpdate, &ConfigReader::products};
+        for (const auto step : steps) {
+            if ((this->*step)()) continue;
+            if (error) *error = m_error;
             return std::nullopt;
         }
+        return m_c;
+    }
+
+private:
+    bool fail(std::string m) { m_error = std::move(m); return false; }
+    static bool validMode(const std::string &m) { return m == "auto" || m == "ask" || m == "download-only"; }
+
+    bool scope()
+    {
+        const std::string s = Value::str(m_o["scope"], "system");
+        if (s != "system" && s != "user") return fail("scope must be 'system' or 'user'");
+        m_c.scope = s == "user" ? Scope::User : Scope::System;
+        m_c.stateDir = Value::str(m_o["state_dir"], base::AppPaths::stateDir(m_c.scope));
+        return true;
+    }
+
+    bool source()
+    {
+        if (!m_o.contains("source")) return true;
+        const Json &so = m_o["source"];
+        m_c.source.kind = Value::str(so["kind"], m_c.source.kind);
+        if (m_c.source.kind != "github" && m_c.source.kind != "https") return fail("source.kind must be 'github' or 'https'");
+        if (m_c.source.kind != "https") return true;
+        const auto u = base::Url::parse(Value::str(so["url"]));
+        // credentials go in "authorization", never in the URL (which is shown in status and logs)
+        if (u && !u->userInfo().empty()) return fail("source.url must not contain a user name or password; use source.authorization");
+        if (!u || !(u->scheme() == "https" || u->scheme() == "file" || Urls::loopbackHttp(*u)) || u->hasQuery() || u->hasFragment())
+            return fail("source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment");
+        m_c.source.url = u->toString();
+        m_c.source.authorization = Value::str(so["authorization"]);
+        if (!Value::oneLine(m_c.source.authorization)) return fail("source.authorization must be a single line");
+        return true;
+    }
+
+    bool report()
+    {
+        if (!m_o.contains("report")) return true;
+        const Json &ro = m_o["report"];
+        const auto u = base::Url::parse(Value::str(ro["url"]));
+        if (u && !u->userInfo().empty()) return fail("report.url must not contain a user name or password; use report.token");
+        if (!u || !(u->scheme() == "https" || Urls::loopbackHttp(*u))) return fail("report.url must be an https URL");
+        AgentConfig::Report &r = m_c.report;
+        r.url = u->toString();
+        r.state = Value::flag(ro["state"], true);
+        r.telemetry = Value::flag(ro["telemetry"], false);
+        r.identify = Value::flag(ro["identify"], false);
+        r.commands = Value::flag(ro["commands"], false);
+        r.label = Value::str(ro["label"]);
+        if (Text::utf16Length(r.label) > 60 || r.label.find('\n') != std::string::npos) return fail("report.label must be one line of at most 60 characters");
+        r.token = Value::str(ro["token"]);
+        if (!Value::oneLine(r.token)) return fail("report.token must be a single line");
+        return true;
+    }
+
+    bool external()
+    {
+        if (!m_o.contains("external_installers")) return true;
+        const Json &eo = m_o["external_installers"];
+        AgentConfig::ExternalInstallers &e = m_c.externalInstallers;
+        e.enabled = Value::flag(eo["enabled"], false);
+        for (const std::string &p : Value::strings(eo["products"])) {
+            if (!Value::name(p, 80, "._-")) return fail("external_installers.products must be product names");
+            e.products.push_back(p);
+        }
+        for (const std::string &l : Value::strings(eo["licenses"])) {
+            if (l.empty() || Text::utf16Length(l) > 120) return fail("external_installers.licenses must be licence names");
+            e.licenses.push_back(l);
+        }
+        for (const std::string &h : Value::strings(eo["hosts"])) {
+            if (!Value::name(h, 253, ".-")) return fail("external_installers.hosts must be host names (no scheme, port or path)");
+            e.hosts.push_back(Text::lower(h));
+        }
+        return true;
+    }
+
+    bool policy()
+    {
+        m_c.policyRepo = RepoRef::parse(Value::str(m_o["policy_repo"]));
+        if (m_c.source.kind == "github" && !m_c.policyRepo.isValid()) return fail("policy_repo must be 'owner/repo'");
+        m_c.policyPath = Value::str(m_o["policy_path"], m_c.policyPath);
+        m_c.policyRef = Value::str(m_o["policy_ref"], m_c.policyRef);
+        m_c.publicKey = Value::str(m_o["public_key"]);
+        if (m_c.publicKey.empty()) return fail("public_key (base64 Ed25519) is required: updates are never accepted unsigned");
+        m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());
+        m_c.hostGroups = Value::strings(m_o["host_groups"]);
+        m_c.platform = Value::str(m_o["platform"], base::Platform::currentPlatformId());
+        return true;
+    }
+
+    bool tuning()
+    {
+        m_c.keepPackages = std::max(1, Value::whole(m_o["keep_packages"], m_c.keepPackages));
+        m_c.undoWindowHours = std::max(0, Value::whole(m_o["undo_window_hours"], m_c.undoWindowHours));
+        m_c.checkIntervalMinutes = std::max(1, Value::whole(m_o["check_interval_minutes"], m_c.checkIntervalMinutes));
+        m_c.jitterPercent = std::clamp(Value::whole(m_o["jitter_percent"], m_c.jitterPercent), 0, 50);
+        m_c.deferOnMetered = Value::flag(m_o["defer_on_metered"], m_c.deferOnMetered);
+        m_c.installMode = Value::str(m_o["install_mode"], m_c.installMode);
+        if (!validMode(m_c.installMode)) return fail("install_mode must be auto, ask or download-only");
+        m_c.maxBytesPerSec = Value::bytes(m_o["max_bytes_per_sec"]);
+        return true;
+    }
+
+    bool schedules()
+    {
+        std::string why;
+        if (m_o.contains("install_schedule")) {
+            const auto s = InstallSchedule::fromJson(m_o["install_schedule"], &why);
+            if (!s) return fail("install_schedule: " + why);
+            m_c.installSchedule = *s;
+        }
+        if (m_o.contains("maintenance_window")) {
+            const auto w = MaintenanceWindow::fromJson(m_o["maintenance_window"], &why);
+            if (!w) return fail(why);
+            m_c.maintenanceWindow = *w;
+        }
+        return true;
+    }
+
+    bool network()
+    {
+        std::string why;
+        if (m_o.contains("proxy")) {
+            const auto px = ProxySpec::parse(Value::str(m_o["proxy"]), &why);
+            if (!px) return fail(why);
+            m_c.proxy = px;
+        }
+        m_c.ipcName = Value::str(m_o["ipc_name"], base::AppPaths::ipcSocketName(m_c.scope));
+        if (const std::string api = Value::str(m_o["github_api"]); !api.empty()) {
+            const auto u = base::Url::parse(api);
+            if (!u || (u->scheme() != "https" && !Urls::loopback(*u))) return fail("github_api must be an https URL");
+            m_c.github.apiBase = u->toString();
+        }
+        m_c.github.token = Value::str(m_o["github_token"]);
+        return true;
+    }
+
+    bool selfUpdate()
+    {
+        m_c.swapHelper = Value::str(m_o["swap_helper"]);
+        m_c.selfRestartCommand = Value::strings(m_o["self_restart_command"]);
+        m_c.selfStopCommand = Value::strings(m_o["self_stop_command"]);
+        return true;
+    }
+
+    bool products()
+    {
+        for (const Json &p : m_o["products"].array())
+            if (!product(p)) return false;
+        return true;
+    }
+
+    bool product(const Json &p)
+    {
+        const bool github = m_c.source.kind == "github";
+        ProductConfig pc;
+        pc.name = Value::str(p["name"]);
+        pc.repo = RepoRef::parse(Value::str(p["repo"]));
+        if (pc.name.empty() || (github && !pc.repo.isValid())) return fail("every product needs a name and a repo ('owner/repo')");
+        if (!github && !StaticLayout::validSegment(pc.name)) return fail("product name '" + pc.name + "' cannot be used in an update server path");
+        pc.channel = Value::str(p["channel"], pc.channel);
+        pc.installDir = Value::str(p["install_dir"]);
+        pc.tagPrefix = Value::str(p["tag_prefix"], pc.tagPrefix);
+        pc.healthCheck = Value::strings(p["health_check"]);
+        pc.healthCheckTimeoutMs = Value::whole(p["health_check_timeout_ms"], pc.healthCheckTimeoutMs);
+        pc.installMode = Value::str(p["install_mode"]);
+        if (!pc.installMode.empty() && !validMode(pc.installMode)) return fail(pc.name + ": install_mode must be auto, ask or download-only");
         if (p.contains("install_schedule")) {
-            std::string why2;
-            const auto s = InstallSchedule::fromJson(QtJson::fromQt(p.value("install_schedule")), &why2);
-            if (!s) { if (error) *error = QStringLiteral("%1: install_schedule: %2").arg(pc.name, QString::fromStdString(why2)); return std::nullopt; }
+            std::string why;
+            const auto s = InstallSchedule::fromJson(p["install_schedule"], &why);
+            if (!s) return fail(pc.name + ": install_schedule: " + why);
             pc.installSchedule = *s;
         }
-        pc.self = p.value("self").toBool(false);
-        pc.selfConfirmMs = std::max(1, p.value("self_confirm_ms").toInt(pc.selfConfirmMs));
-        pc.selfSwapTimeoutMs = std::max(pc.selfConfirmMs + 1000, p.value("self_swap_timeout_ms").toInt(pc.selfSwapTimeoutMs));
-        c.products << pc;
+        pc.self = Value::flag(p["self"], false);
+        pc.selfConfirmMs = std::max(1, Value::whole(p["self_confirm_ms"], pc.selfConfirmMs));
+        pc.selfSwapTimeoutMs = std::max(pc.selfConfirmMs + 1000, Value::whole(p["self_swap_timeout_ms"], pc.selfSwapTimeoutMs));
+        m_c.products.push_back(std::move(pc));
+        return true;
     }
-    return c;
+
+    const Json &m_o;
+    AgentConfig m_c;
+    std::string m_error;
+};
+
+} // namespace
+
+// Anything but an object reads as an empty one (and then fails for what is missing).
+std::optional<AgentConfig> AgentConfig::fromJson(std::string_view json, std::string *error)
+{
+    std::string why;
+    const auto doc = Json::parse(json, &why);
+    if (!doc) {
+        if (error) *error = "config is not valid JSON: " + why;
+        return std::nullopt;
+    }
+    const Json root = doc->isObject() ? *doc : Json(Json::Object{});
+    return ConfigReader(root).read(error);
 }
 
 } // namespace updraft::agent

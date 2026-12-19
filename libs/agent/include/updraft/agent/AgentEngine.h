@@ -101,7 +101,7 @@ private:
     const ProductConfig *productConfig(const QString &name) const;
     QString cachePath(const QString &product, const QString &version) const;
     PackageCache packageCache() const;
-    QString dbPath() const { return m_config.stateDir + QStringLiteral("/updraft.db"); }
+    QString dbPath() const { return QString::fromStdString(m_config.stateDir + "/updraft.db"); }
 
     void scheduleNext();
     void recoverInterrupted();

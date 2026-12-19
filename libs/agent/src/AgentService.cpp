@@ -28,7 +28,7 @@ bool AgentService::start(QString *err)
     if (!m_engine.start(err)) return false;
     // System daemons: the socket is group-accessible, for the daemon's own primary group (root's: no "updraft" group is
     // created). User daemons: owner only. Either way, changes need a privileged peer (authorize()).
-    return m_server.listen(m_engine.config().ipcName, m_engine.config().scope == Scope::System, err);
+    return m_server.listen(QString::fromStdString(m_engine.config().ipcName), m_engine.config().scope == Scope::System, err);
 }
 
 Reply AgentService::handle(const QString &method, const QJsonObject &p)

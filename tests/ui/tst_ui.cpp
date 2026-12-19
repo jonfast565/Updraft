@@ -66,7 +66,7 @@ private slots:
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();
 
-        client::AgentClient agent({cfg.ipcName});
+        client::AgentClient agent({QString::fromStdString(cfg.ipcName)});
         agent.setRetryMs(50);
         ui::MainWindow win(&agent);
         ui::TrayController tray(&agent);
@@ -206,7 +206,7 @@ private slots:
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
             env.insert("UPDRAFT_PROGRESS", "lines");     // no terminal here: ask for the line form of the bar
             p.setProcessEnvironment(env);
-            p.start(UPDRAFTCTL_EXE, QStringList{"agent"} + args + QStringList{"--socket", cfg.ipcName});
+            p.start(UPDRAFTCTL_EXE, QStringList{"agent"} + args + QStringList{"--socket", QString::fromStdString(cfg.ipcName)});
             if (!p.waitForStarted(5000)) return -1;
             QDeadlineTimer limit(60000);
             while (p.state() != QProcess::NotRunning && !limit.hasExpired()) QTest::qWait(20);
@@ -254,7 +254,7 @@ private slots:
         QVERIFY(agentclientTestService->engine().install("acme-app", "1.0.0", &err));   // the first version, by hand
         QTRY_VERIFY_WITH_TIMEOUT(!agentclientTestService->engine().busy(), 30000);
 
-        client::AgentClient agent({cfg.ipcName});
+        client::AgentClient agent({QString::fromStdString(cfg.ipcName)});
         agent.setRetryMs(50);
         ui::MainWindow win(&agent);
         QList<QUrl> opened;

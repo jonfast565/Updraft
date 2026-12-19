@@ -34,13 +34,18 @@ int main(int argc, char **argv)
         QFile f(p.value("config"));
         QString why;
         std::optional<agent::AgentConfig> cfg;
-        if (f.open(QIODevice::ReadOnly)) cfg = agent::AgentConfig::fromJson(f.readAll(), &why);
-        else why = QStringLiteral("cannot read --config");
+        if (f.open(QIODevice::ReadOnly)) {
+            std::string perr;
+            cfg = agent::AgentConfig::fromJson(f.readAll().toStdString(), &perr);
+            why = QString::fromStdString(perr);
+        } else {
+            why = QStringLiteral("cannot read --config");
+        }
         if (!cfg) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
         cfg->scope = Scope::User;   // an in-process agent never runs machine-wide
         embedded = std::make_unique<agent::AgentService>(*cfg);
         if (!embedded->start(&why)) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
-        candidates = {cfg->ipcName};
+        candidates = {QString::fromStdString(cfg->ipcName)};
     }
 
     client::AgentClient agentClient(candidates);

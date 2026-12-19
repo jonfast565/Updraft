@@ -17,7 +17,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
 
 CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command &c)
 {
-    const QStringList names = [&] { QStringList n; for (const ProductConfig &p : m_engine.config().products) n << p.name; return n; }();
+    const QStringList names = [&] { QStringList n; for (const ProductConfig &p : m_engine.config().products) n << QString::fromStdString(p.name); return n; }();
     const QString product = QString::fromStdString(c.product), version = QString::fromStdString(c.version);
     if (!names.contains(product)) return {QStringLiteral("refused"), QStringLiteral("no-product")};
     // A manual install never waits for the window; unless the operator said to override it, a held machine refuses instead.

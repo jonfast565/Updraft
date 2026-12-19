@@ -1,32 +1,36 @@
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/Schedule.h"
-#include "updraft/core/Paths.h"
+#include "updraft/base/AppPaths.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/uds/SystemContext.h"
 
-#include <QList>
-#include <QUrl>
-#include <QString>
-#include <QStringList>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft {
+using Scope = base::AppPaths::Scope;
+}
 
 namespace updraft::agent {
 
 struct UPDRAFT_AGENT_EXPORT ProductConfig {
-    QString name;
+    std::string name;
     RepoRef repo;                  // GitHub repository holding the releases
-    QString channel = QStringLiteral("stable");
-    QString installDir;            // overrides the script's InstallDir when set
-    QString tagPrefix = QStringLiteral("v");   // release tag = tagPrefix + version
-    QStringList healthCheck;       // program + args run after an install; non-zero exit triggers an automatic rollback
+    std::string channel = "stable";
+    std::string installDir;        // overrides the script's InstallDir when set
+    std::string tagPrefix = "v";   // release tag = tagPrefix + version
+    std::vector<std::string> healthCheck;   // program + args run after an install; non-zero exit triggers an automatic rollback
     int healthCheckTimeoutMs = 60000;
     // The updater's own package. The agent does not install it itself: it hands the verified package to `updraft-swap`
     // and exits. The helper installs it (journaled, not committed), restarts the agent, and commits once the new agent
     // has stayed up for `selfConfirmMs`; with no confirmation within `selfSwapTimeoutMs` it rolls everything back.
     // auto: install as soon as the policy says (default); ask: download and verify, then wait for the user to approve
     // (the tray shows what is new); download-only: the same without notifying anyone. "" = the agent's install_mode.
-    QString installMode;
+    std::string installMode;
     // When this product may be installed (overrides the agent's install_schedule): the admin's own slot.
     InstallSchedule installSchedule;
     bool self = false;
@@ -35,42 +39,42 @@ struct UPDRAFT_AGENT_EXPORT ProductConfig {
 };
 
 struct UPDRAFT_AGENT_EXPORT AgentConfig {
-    QString stateDir;                                   // SQLite db, package cache, journal backups
+    std::string stateDir;                               // SQLite db, package cache, journal backups
     Scope scope = Scope::System;
     RepoRef policyRepo;                                 // repository holding channels.json (+ .sig)
-    QString policyPath = QStringLiteral("channels.json");
-    QString policyRef = QStringLiteral("main");
-    QByteArray publicKey;                               // base64 Ed25519 publisher key (trust anchor)
-    QString machineId;                                  // default: core machineId()
-    QStringList hostGroups;
-    QList<ProductConfig> products;
+    std::string policyPath = "channels.json";
+    std::string policyRef = "main";
+    std::string publicKey;                              // base64 Ed25519 publisher key (trust anchor)
+    std::string machineId;                              // default: core machineId()
+    std::vector<std::string> hostGroups;
+    std::vector<ProductConfig> products;
     GitHubConfig github;
     // Where policy and releases come from: GitHub (default) or any static host / folder (see ReleaseSource.h).
     struct Source {
-        QString kind = QStringLiteral("github");   // github | https
-        QUrl url;                                   // https: the base (https://..., or file:/// for a local mirror)
-        QByteArray authorization;                   // https: optional Authorization header value; a secret, never logged
+        std::string kind = "github";               // github | https
+        std::string url;                            // https: the base (https://..., or file:/// for a local mirror), normalized
+        std::string authorization;                  // https: optional Authorization header value; a secret, never logged
     } source;
     // Fleet reports (off unless url is set): after each job, one small record (machine hash, product, version,
     // channel, outcome, error code) is POSTed to <url>. Queued while offline (at most 100, oldest dropped first).
     struct Report {
-        QUrl url;                 // https (or http://localhost for tests)
-        QString token;            // sent as "Authorization: Bearer <token>"; a secret, never logged
+        std::string url;          // https (or http://localhost for tests), normalized; "" = no reports
+        std::string token;        // sent as "Authorization: Bearer <token>"; a secret, never logged
         bool state = true;        // also send a snapshot of this machine (installed, downloaded and waiting, install time) when it changes
         bool telemetry = false;   // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
         bool identify = false;    // with telemetry: add the label and the host name (otherwise the machine stays a hashed id)
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
-        QString label;            // admin-chosen display name, sent only with identify
+        std::string label;        // admin-chosen display name, sent only with identify
     } report;
     // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM, so they are
     // off until the machine's owner turns them on and says which products may use them and where pinned downloads may come from.
     struct ExternalInstallers {
         bool enabled = false;
-        QStringList products;     // product names allowed to use a vendor installer
-        QStringList hosts;        // host names a pinned download (and every redirect) may use
-        QStringList licenses;     // licence names the owner has accepted; an installer whose manifest names another one is refused
+        std::vector<std::string> products;   // product names allowed to use a vendor installer
+        std::vector<std::string> hosts;      // host names a pinned download (and every redirect) may use (lower case)
+        std::vector<std::string> licenses;   // licence names the owner has accepted; an installer whose manifest names another one is refused
     } externalInstallers;
-    QString platform;                                   // default: current platform id
+    std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was
     // installed less than this long ago (and its release did not say --no-undo). 0 turns that exemption off.
@@ -82,20 +86,20 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     // The admin's install slot ("Sundays at 03:00"): used instead of the maintenance window. The publisher's schedule in the
     // policy is a floor beneath it, and a time the user picks wins over it. See AgentEngine::installGate for the order.
     InstallSchedule installSchedule;
-    QString installMode = QStringLiteral("auto");       // auto | ask | download-only (per product: ProductConfig::installMode)
+    std::string installMode = "auto";                   // auto | ask | download-only (per product: ProductConfig::installMode)
     bool deferOnMetered = true;                         // no automatic downloads on metered connections
-    qint64 maxBytesPerSec = 0;                          // download bandwidth cap, 0 = unlimited
+    std::int64_t maxBytesPerSec = 0;                          // download bandwidth cap, 0 = unlimited
     std::optional<ProxySpec> proxy;                     // explicit proxy; default: the system proxy configuration
-    QString ipcName;                                    // default: paths::ipcSocketName(scope)
+    std::string ipcName;                                // default: paths::ipcSocketName(scope)
     uds::SystemContext system = uds::SystemContext::host();   // sandboxed in tests
     bool allowForeignTarget = false;                    // tests only
     // Self-update hand-off (see updraft/swap/Swap.h). Empty commands = the defaults for this OS and scope.
-    QString swapHelper;                                 // default: updraft-swap next to the running executable
-    QStringList selfRestartCommand;
-    QStringList selfStopCommand;
-    qint64 selfAgentPid = 0;                            // tests: the pid the helper waits for (0 = this process, -1 = none)
+    std::string swapHelper;                             // default: updraft-swap next to the running executable
+    std::vector<std::string> selfRestartCommand;
+    std::vector<std::string> selfStopCommand;
+    std::int64_t selfAgentPid = 0;                            // tests: the pid the helper waits for (0 = this process, -1 = none)
 
-    static std::optional<AgentConfig> fromJson(const QByteArray &json, QString *error = nullptr);
+    static std::optional<AgentConfig> fromJson(std::string_view json, std::string *error = nullptr);
 };
 
 } // namespace updraft::agent

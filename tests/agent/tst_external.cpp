@@ -341,7 +341,7 @@ private slots:
             QFile::remove(f.root + "/ran");
         }
         c.externalInstallers.licenses = {"LGPL-3.0"};
-        c.stateDir = f.root + "/state2";   // a machine that has not installed it yet
+        c.stateDir = (f.root + "/state2").toStdString();   // a machine that has not installed it yet
         AgentEngine e(c);
         { QString err; QVERIFY2(e.start(&err), qPrintable(err)); }
         QVERIFY(runUntilIdle(e));

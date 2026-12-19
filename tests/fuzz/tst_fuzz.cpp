@@ -211,11 +211,11 @@ private slots:
     void agentConfigParserSurvivesMutations()
     {
         QRandomGenerator rng(42);
-        QVERIFY(agent::AgentConfig::fromJson(kConfig));
+        QVERIFY(agent::AgentConfig::fromJson(QByteArray(kConfig).toStdString()));
         int accepted = 0;
         for (int i = 0; i < kTextIters; ++i) {
-            QString why;
-            if (agent::AgentConfig::fromJson(mutate(rng, kConfig), &why)) ++accepted; else QVERIFY(!why.isEmpty());
+            std::string why;
+            if (agent::AgentConfig::fromJson(mutate(rng, kConfig).toStdString(), &why)) ++accepted; else QVERIFY(!why.empty());
         }
         QVERIFY(accepted < kTextIters);
     }

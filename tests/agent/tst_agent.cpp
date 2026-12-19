@@ -50,17 +50,17 @@ QString plistValue(const QString &plist, const std::string &key)
 } // namespace
 
 namespace {
-QByteArray cfgNoKey() { return R"({"policy_repo":"a/b"})"; }
-QByteArray cfgInsecureApi() { return R"({"policy_repo":"a/b","public_key":"k","github_api":"http://evil.example"})"; }
-QByteArray cfgGood() { return R"({"scope":"user","policy_repo":"a/b","public_key":"k","products":[{"name":"p","repo":"o/r","health_check":["x","y"]}]})"; }
-QByteArray cfgBadProduct() { return R"({"policy_repo":"a/b","public_key":"k","products":[{"name":"p"}]})"; }
+std::string cfgNoKey() { return R"({"policy_repo":"a/b"})"; }
+std::string cfgInsecureApi() { return R"({"policy_repo":"a/b","public_key":"k","github_api":"http://evil.example"})"; }
+std::string cfgGood() { return R"({"scope":"user","policy_repo":"a/b","public_key":"k","products":[{"name":"p","repo":"o/r","health_check":["x","y"]}]})"; }
+std::string cfgBadProduct() { return R"({"policy_repo":"a/b","public_key":"k","products":[{"name":"p"}]})"; }
 
 QByteArray kRaw0() { return R"({"start":"02:00","end":"05:00"})"; }
 QByteArray kRaw1() { return R"({"start":"22:00","end":"04:00","days":["sat"]})"; }
 QByteArray kRaw2() { return R"({"start":"25:00","end":"x"})"; }
 QByteArray kRaw3() { return R"({"start":"01:00","end":"02:00","days":["funday"]})"; }
-QByteArray kRaw4() { return R"({"policy_repo":"a/b","public_key":"k","proxy":"http://p:1","max_bytes_per_sec":524288,"defer_on_metered":false,"maintenance_window":{"start":"01:00","end":"02:00"}})"; }
-QByteArray kRaw5() { return R"({"policy_repo":"a/b","public_key":"k","proxy":"gopher://p"})"; }
+std::string kRaw4() { return R"({"policy_repo":"a/b","public_key":"k","proxy":"http://p:1","max_bytes_per_sec":524288,"defer_on_metered":false,"maintenance_window":{"start":"01:00","end":"02:00"}})"; }
+std::string kRaw5() { return R"({"policy_repo":"a/b","public_key":"k","proxy":"gopher://p"})"; }
 
 } // namespace
 
@@ -337,7 +337,7 @@ private:
         w.cfg.selfAgentPid = -1;                                     // this test process never exits: do not wait for it
         w.cfg.selfRestartCommand = {CMAKE_COMMAND_PATH, "-E", "true"};   // "the service manager restarts the agent"
         w.cfg.selfStopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
-        w.swapDir = QString::fromStdString(swap::SwapDir::forStateDir(w.cfg.stateDir.toStdString()));
+        w.swapDir = QString::fromStdString(swap::SwapDir::forStateDir(w.cfg.stateDir));
         return true;
     }
     static QString swapPhase(const QString &dir)
@@ -462,7 +462,7 @@ private slots:
         QString err;
         QVERIFY2(svc.start(&err), qPrintable(err));
         ipc_qt::IpcClient client;
-        client.connectTo(cfg.ipcName);
+        client.connectTo(QString::fromStdString(cfg.ipcName));
         QVERIFY(client.waitConnected());
         QVERIFY(client.callSync("status").error.isEmpty());
         QVERIFY(client.callSync("pause").error.contains("administrator"));
@@ -475,7 +475,7 @@ private slots:
         AgentService svc2(cfg2);
         QVERIFY2(svc2.start(&err), qPrintable(err));
         ipc_qt::IpcClient c2;
-        c2.connectTo(cfg2.ipcName);
+        c2.connectTo(QString::fromStdString(cfg2.ipcName));
         QVERIFY(c2.waitConnected());
         QVERIFY2(c2.callSync("pause").error.isEmpty(), qPrintable(c2.callSync("pause").error));
         QVERIFY(svc2.engine().paused());
@@ -602,7 +602,7 @@ private slots:
         cfg.keepPackages = 1;
         AgentEngine a(cfg);
         QVERIFY(a.start(&err));
-        const QString other = cfg.stateDir + "/cache/acme-app-helper-1.0.0-" + cfg.platform + ".upkg";
+        const QString other = QString::fromStdString(cfg.stateDir + "/cache/acme-app-helper-1.0.0-" + cfg.platform + ".upkg");
         QVERIFY(updraft::test::writeFile(other, "another product's offline-rollback package"));
         f.setPolicy(1, "1.0.0");
         QVERIFY(runUntilIdle(a));
@@ -632,7 +632,7 @@ private slots:
         Fixture f;
         QVERIFY(f.init());
         AgentConfig cfg = f.config();
-        QVERIFY(QFile::link(fine, cfg.stateDir + "-link"));
+        QVERIFY(QFile::link(fine, QString::fromStdString(cfg.stateDir + "-link")));
         cfg.stateDir += "-link";
         AgentEngine a(cfg);
         QString err;
@@ -732,7 +732,7 @@ private slots:
         ipc_qt::IpcClient client;
         QStringList events;
         connect(&client, &ipc_qt::IpcClient::event, &client, [&](const QString &n, const QJsonObject &) { events << n; });
-        client.connectTo(cfg.ipcName);
+        client.connectTo(QString::fromStdString(cfg.ipcName));
         QVERIFY(client.waitConnected());
 
         QCOMPARE(client.callSync("status").result.value("state").toString(), QStringLiteral("idle"));
@@ -751,7 +751,7 @@ private slots:
 
         // a peer that never sends a newline cannot make the daemon buffer without bound
         QLocalSocket rude;
-        rude.connectToServer(cfg.ipcName);
+        rude.connectToServer(QString::fromStdString(cfg.ipcName));
         QVERIFY(rude.waitForConnected());
         for (int i = 0; i < 20 && rude.state() == QLocalSocket::ConnectedState; ++i) {
             rude.write(QByteArray(200 * 1024, 'x'));
@@ -1241,7 +1241,7 @@ private slots:
 
     void windowAndProxyParsing()
     {
-        QString err;
+        std::string err;
         const auto w = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonDocument::fromJson(kRaw1()).object()), nullptr);
         auto at = [](int y, int m, int d, int h, int mi) { return QtTime::toStd(QDateTime(QDate(y, m, d), QTime(h, mi))); };
         QVERIFY(w.contains(at(2026, 12, 19, 23, 0)));    // Saturday 23:00
@@ -1259,30 +1259,30 @@ private slots:
         QVERIFY(ProxySpec::parse("socks5://10.0.0.1", &perr)->port == 1080 && ProxySpec::parse("https://p", &perr)->port == 443);
         QVERIFY(!ProxySpec::parse("ftp://x", &perr) && !ProxySpec::parse("nonsense", &perr));
         const auto cfg = AgentConfig::fromJson(kRaw4(), &err);
-        QVERIFY2(cfg, qPrintable(err));
-        QCOMPARE(cfg->maxBytesPerSec, qint64(524288));
+        QVERIFY2(cfg, err.c_str());
+        QCOMPARE(cfg->maxBytesPerSec, std::int64_t(524288));
         QVERIFY(!cfg->deferOnMetered && cfg->proxy && cfg->maintenanceWindow.enabled);
         QVERIFY(!AgentConfig::fromJson(kRaw5(), &err));
     }
 
     void configParsingIsStrict()
     {
-        QString err;
+        std::string err;
         QVERIFY(!AgentConfig::fromJson("{", &err));
         QVERIFY(!AgentConfig::fromJson(cfgNoKey(), &err));   // no public key: never run unsigned
-        QVERIFY(err.contains("public_key"));
+        QVERIFY(base::Text::contains(err, "public_key"));
         QVERIFY(!AgentConfig::fromJson(cfgInsecureApi(), &err));
         const auto ok = AgentConfig::fromJson(cfgGood(), &err);
-        QVERIFY2(ok, qPrintable(err));
-        QCOMPARE(ok->products.at(0).healthCheck, (QStringList{"x", "y"}));
+        QVERIFY2(ok, err.c_str());
+        QCOMPARE(ok->products.at(0).healthCheck, (std::vector<std::string>{"x", "y"}));
         QVERIFY(!AgentConfig::fromJson(cfgBadProduct(), &err));
-        QCOMPARE(ok->installMode, QString("auto"));
+        QCOMPARE(ok->installMode, std::string("auto"));
         const auto ask = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","install_mode":"ask","products":[{"name":"p","repo":"o/r","install_mode":"download-only"}]})", &err);
-        QVERIFY2(ask, qPrintable(err));
-        QCOMPARE(ask->installMode, QString("ask"));
-        QCOMPARE(ask->products.at(0).installMode, QString("download-only"));
+        QVERIFY2(ask, err.c_str());
+        QCOMPARE(ask->installMode, std::string("ask"));
+        QCOMPARE(ask->products.at(0).installMode, std::string("download-only"));
         QVERIFY(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","install_mode":"sometimes"})", &err));
-        QVERIFY(err.contains("install_mode"));
+        QVERIFY(base::Text::contains(err, "install_mode"));
         QVERIFY(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","products":[{"name":"p","repo":"o/r","install_mode":"later"}]})", &err));
     }
 };

@@ -16,16 +16,16 @@ using namespace agenttest;
 using updraft::test::StaticHost;
 
 namespace {
-const QByteArray kJson0 = R"({"public_key":"k","source":{"kind":"https","url":"https://cdn.example/acme/","authorization":"Bearer t"},"products":[{"name":"acme-app"}]})";
-const QByteArray kJson1 = R"({"public_key":"k","source":{"kind":"https","url":"file:///srv/mirror/"},"products":[{"name":"acme-app"}]})";
-const QByteArray kJson2 = R"({"public_key":"k","source":{"kind":"https","url":"http://cdn.example/"},"products":[]})";
-const QByteArray kJson3 = R"({"public_key":"k","source":{"kind":"https","url":"https://cdn.example/?sig=x"},"products":[]})";
-const QByteArray kJson4 = R"({"public_key":"k","source":{"kind":"ftp","url":"https://x/"}})";
-const QByteArray kJson5 = R"({"public_key":"k","source":{"kind":"https","url":"https://x/"},"products":[{"name":"a/b"}]})";
-const QByteArray kJson6 = R"({"public_key":"k","products":[]})";
-const QByteArray kJson8 = R"({"public_key":"k","source":{"kind":"https","url":"https://user:pw@cdn.example/"},"products":[]})";
-const QByteArray kJson9 = R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://agent:pw@fleet.example/v1/report"}})";
-const QByteArray kJson10 = R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
+const std::string kJson0 = R"({"public_key":"k","source":{"kind":"https","url":"https://cdn.example/acme/","authorization":"Bearer t"},"products":[{"name":"acme-app"}]})";
+const std::string kJson1 = R"({"public_key":"k","source":{"kind":"https","url":"file:///srv/mirror/"},"products":[{"name":"acme-app"}]})";
+const std::string kJson2 = R"({"public_key":"k","source":{"kind":"https","url":"http://cdn.example/"},"products":[]})";
+const std::string kJson3 = R"({"public_key":"k","source":{"kind":"https","url":"https://cdn.example/?sig=x"},"products":[]})";
+const std::string kJson4 = R"({"public_key":"k","source":{"kind":"ftp","url":"https://x/"}})";
+const std::string kJson5 = R"({"public_key":"k","source":{"kind":"https","url":"https://x/"},"products":[{"name":"a/b"}]})";
+const std::string kJson6 = R"({"public_key":"k","products":[]})";
+const std::string kJson8 = R"({"public_key":"k","source":{"kind":"https","url":"https://user:pw@cdn.example/"},"products":[]})";
+const std::string kJson9 = R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://agent:pw@fleet.example/v1/report"}})";
+const std::string kJson10 = R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
 const QByteArray kJson7 = R"({"tag":"v1.0.0","assets":[{"name":"../../../channels.json","size":1},{"name":"manifest.json","size":1}]})";
 } // namespace
 
@@ -36,8 +36,8 @@ class TstSource : public QObject {
     {
         AgentConfig c = f.config();
         c.source.kind = "https";
-        c.source.url = base;
-        c.source.authorization = auth;
+        c.source.url = base.toString().toStdString();
+        c.source.authorization = auth.toStdString();
         c.policyRepo = {};
         c.products[0].repo = {};
         return c;
@@ -105,23 +105,23 @@ private slots:
 
     void configNeedsAnHttpsSource()
     {
-        QString err;
+        std::string err;
         const auto ok = AgentConfig::fromJson(kJson0, &err);
-        QVERIFY2(ok, qPrintable(err));
-        QCOMPARE(ok->source.url, QUrl("https://cdn.example/acme/"));
+        QVERIFY2(ok, err.c_str());
+        QCOMPARE(ok->source.url, std::string("https://cdn.example/acme/"));
         QVERIFY(AgentConfig::fromJson(kJson1, &err));
         QVERIFY(!AgentConfig::fromJson(kJson2, &err));
-        QVERIFY(err.contains("https"));
+        QVERIFY(base::Text::contains(err, "https"));
         QVERIFY(!AgentConfig::fromJson(kJson3, &err));
         QVERIFY(!AgentConfig::fromJson(kJson4, &err));
         QVERIFY(!AgentConfig::fromJson(kJson5, &err));
         QVERIFY(!AgentConfig::fromJson(kJson6, &err));   // GitHub (the default) still needs policy_repo
         // credentials never go in a URL (status shows the source to anyone): only in authorization / token
         QVERIFY(!AgentConfig::fromJson(kJson8, &err));
-        QVERIFY2(err.contains("authorization"), qPrintable(err));
+        QVERIFY2(base::Text::contains(err, "authorization"), err.c_str());
         QVERIFY(!AgentConfig::fromJson(kJson9, &err));
-        QVERIFY2(err.contains("report.token"), qPrintable(err));
-        QVERIFY2(AgentConfig::fromJson(kJson10, &err), qPrintable(err));
+        QVERIFY2(base::Text::contains(err, "report.token"), err.c_str());
+        QVERIFY2(AgentConfig::fromJson(kJson10, &err), err.c_str());
     }
 
     // install -> upgrade by delta -> recall, served by a static host; the policy check uses ETags

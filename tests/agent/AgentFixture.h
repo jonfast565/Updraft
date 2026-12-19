@@ -171,12 +171,12 @@ SectionEnd
     AgentConfig config(const QStringList &health = {}) const
     {
         AgentConfig c;
-        c.stateDir = state;
+        c.stateDir = state.toStdString();
         c.scope = Scope::User;
         c.policyRepo = RepoRef::parse("acme/policy");
-        c.publicKey = keys.publicKey.toBase64();
+        c.publicKey = keys.publicKey.toBase64().toStdString();
         c.machineId = "machine-1";
-        c.platform = host();
+        c.platform = host().toStdString();
         c.github.apiBase = gh.baseUrl().toString().toStdString();
         c.github.token = "tok";
         c.startupDelayMs = 3'600'000;   // tests drive checks explicitly
@@ -186,9 +186,9 @@ SectionEnd
         ProductConfig p;
         p.name = "acme-app";
         p.repo = RepoRef::parse("acme/app");
-        p.healthCheck = health;
-        c.products << p;
-        c.ipcName = QStringLiteral("updraft-test-%1-%2").arg(QCoreApplication::applicationPid()).arg(reinterpret_cast<quintptr>(this) & 0xffff);
+        for (const QString &h : health) p.healthCheck.push_back(h.toStdString());
+        c.products.push_back(p);
+        c.ipcName = QStringLiteral("updraft-test-%1-%2").arg(QCoreApplication::applicationPid()).arg(reinterpret_cast<quintptr>(this) & 0xffff).toStdString();
         return c;
     }
 

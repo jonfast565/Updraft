@@ -1,0 +1,785 @@
+== minimal
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== defaults
+scope=system
+stateDir=<default>
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=<default>
+hostGroups=[] platform=<default>
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=<default> github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== userScope
+scope=user
+stateDir=<default>
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=<default>
+hostGroups=[] platform=<default>
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=<default> github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== badScope
+ERROR: scope must be 'system' or 'user'
+== scopeNotString
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== notJson
+ERROR: config is not valid JSON: unterminated object
+== rootArray
+ERROR: policy_repo must be 'owner/repo'
+== empty
+ERROR: config is not valid JSON: illegal value
+== noKey
+ERROR: public_key (base64 Ed25519) is required: updates are never accepted unsigned
+== keyNotString
+ERROR: public_key (base64 Ed25519) is required: updates are never accepted unsigned
+== badRepo
+ERROR: policy_repo must be 'owner/repo'
+== emptyStateDir
+scope=system
+stateDir=
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== stateDirNumber
+scope=system
+stateDir=<default>
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== numbers
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=1 undo=0 interval=1 jitter=50 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== numbersFraction
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== numbersNegJitter
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=7 undo=72 interval=240 jitter=0 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== maxBps
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=1048576
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== maxBpsNegative
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== maxBpsString
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== metered
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=false maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== meteredNumber
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== hostGroups
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[a|b||] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== hostGroupsNotArray
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== modes
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=ask
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== badMode
+ERROR: install_mode must be auto, ask or download-only
+== modeNumber
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== window
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=120-300/17 schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== badWindow
+ERROR: maintenance_window needs start and end as HH:mm
+== schedule
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,180-240/6 mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== badSchedule
+ERROR: install_schedule: a weekly schedule needs "at" as HH:mm
+== proxy
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=0 proxy.example:3128 u:p@w
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== proxySocks
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=1 10.0.0.1:1080 :
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== badProxy
+ERROR: unsupported proxy scheme 'ftp' (use http, https or socks5)
+== githubApi
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://ghe.example.com/api/v3 token=t0k
+swap= restart=[] stop=[] pid=0
+== githubApiLocal
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=http://127.0.0.1:8080/ token=
+swap= restart=[] stop=[] pid=0
+== githubApiHttp
+ERROR: github_api must be an https URL
+== githubApiBad
+ERROR: github_api must be an https URL
+== swap
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap=/x/updraft-swap restart=[launchctl|kickstart] stop=[a|] pid=0
+== sourceHttps
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=https https://updates.example.com/base/ auth=Bearer x
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== sourceFile
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=https file:///srv/mirror auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== sourceLocal
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=https http://localhost:8080/x auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== sourceHttp
+ERROR: source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment
+== sourceUserinfo
+ERROR: source.url must not contain a user name or password; use source.authorization
+== sourceQuery
+ERROR: source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment
+== sourceFragment
+ERROR: source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment
+== sourceRelative
+ERROR: source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment
+== sourceEmptyUrl
+ERROR: source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment
+== sourceAuthNewline
+ERROR: source.authorization must be a single line
+== sourceBadKind
+ERROR: source.kind must be 'github' or 'https'
+== sourceGithub
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== sourceNotObject
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== sourceHttpsNoRepo
+scope=system
+stateDir=<default>
+policyRepo=/ path=channels.json ref=main
+publicKey=KEY machineId=<default>
+hostGroups=[] platform=<default>
+source=https https://u.example.com auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=<default> github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+product app repo=/ channel=stable dir= tag=v health=[] healthMs=60000 mode= schedule=-,off self=false confirm=30000 swapTimeout=180000
+== report
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report=https://fleet.example.com/r token=tok state=false telemetry=true identify=true commands=true label=Desk 1
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== reportLocal
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report=http://127.0.0.1:9000/r token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== reportHttp
+ERROR: report.url must be an https URL
+== reportUserinfo
+ERROR: report.url must not contain a user name or password; use report.token
+== reportEmpty
+ERROR: report.url must be an https URL
+== reportQuery
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report=https://fleet.example.com/r?x=1 token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== reportLabelLong
+ERROR: report.label must be one line of at most 60 characters
+== reportLabel60
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=012345678901234567890123456789012345678901234567890123456789
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== reportLabelEmoji
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=0123456789012345678901234567890123456789012345678901234567😀
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== reportLabelNewline
+ERROR: report.label must be one line of at most 60 characters
+== reportTokenNewline
+ERROR: report.token must be a single line
+== reportBoolsAsNumbers
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== external
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=true [acme-app|b.c_d] [downloads.example.com] [EULA 2]
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== externalBadProduct
+ERROR: external_installers.products must be product names
+== externalBadHost
+ERROR: external_installers.hosts must be host names (no scheme, port or path)
+== externalEmptyLicence
+ERROR: external_installers.licenses must be licence names
+== externalLongLicence
+ERROR: external_installers.licenses must be licence names
+== externalLicence120
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== externalProductNumber
+ERROR: external_installers.products must be product names
+== products
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+product app repo=acme/app channel=beta dir=/opt/app tag= health=[/bin/true|x] healthMs=5000 mode=download-only schedule=-,240-360/ self=true confirm=100 swapTimeout=1100
+== productDefaults
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+product app repo=acme/app channel=stable dir= tag=v health=[] healthMs=60000 mode= schedule=-,off self=false confirm=30000 swapTimeout=180000
+== productSelfTimeouts
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+product app repo=acme/app channel=stable dir= tag=v health=[] healthMs=60000 mode= schedule=-,off self=false confirm=1 swapTimeout=99999999
+== productNoName
+ERROR: every product needs a name and a repo ('owner/repo')
+== productBadRepo
+ERROR: every product needs a name and a repo ('owner/repo')
+== productNotObject
+ERROR: every product needs a name and a repo ('owner/repo')
+== productBadMode
+ERROR: app: install_mode must be auto, ask or download-only
+== productBadSchedule
+ERROR: app: install_schedule: a weekly schedule needs "at" as HH:mm
+== productStaticBadName
+ERROR: product name 'a/b' cannot be used in an update server path
+== productHealthTimeoutFraction
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+product app repo=acme/app channel=stable dir= tag=v health=[] healthMs=60000 mode= schedule=-,off self=false confirm=30000 swapTimeout=180000
+== externalTrailingNewline
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [acme
+] [x.example.com
+] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== duplicateKey
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=5 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== labelEmoji61
+ERROR: report.label must be one line of at most 60 characters
+== urlSpace
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=https https://u.example.com/a%20b auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== urlPort
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=https https://u.example.com:443/a auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== unknownKeys
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== nullValues
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=channels.json ref=main
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
+== policyPathRef
+scope=system
+stateDir=/s
+policyRepo=acme/policy path=p/c.json ref=release
+publicKey=KEY machineId=m1
+hostGroups=[] platform=linux-x64
+source=github  auth=
+report= token= state=true telemetry=false identify=false commands=false label=
+external=false [] [] []
+keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
+window=off schedule=-,off mode=auto
+proxy=-
+ipc=ipc github=https://api.github.com token=
+swap= restart=[] stop=[] pid=0
