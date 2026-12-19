@@ -210,4 +210,18 @@ std::string Platform::tempDir()
 #endif
 }
 
+bool Platform::envVar(const std::string &name, std::string *value)
+{
+#ifdef _WIN32
+    const wchar_t *v = _wgetenv(Fs::path(name).wstring().c_str());
+    if (!v) return false;
+    *value = Fs::utf8(std::filesystem::path(v));
+#else
+    const char *v = std::getenv(name.c_str());
+    if (!v) return false;
+    *value = v;
+#endif
+    return true;
+}
+
 } // namespace updraft::base

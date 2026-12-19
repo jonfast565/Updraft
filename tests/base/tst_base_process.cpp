@@ -83,6 +83,33 @@ private slots:
 #endif
     }
 
+    void workingDirStderrCapAndDetached()
+    {
+#ifndef _WIN32
+        QTemporaryDir dir;
+        const std::string d = QFileInfo(dir.path()).canonicalFilePath().toStdString();
+        Process::Options o;
+        o.workingDir = d;
+        o.mergeStderr = false;
+        o.discardStderr = true;
+        const auto r = Process::run("/bin/sh", {"-c", "pwd -P; echo hidden >&2"}, o);
+        QVERIFY(r.ok());
+        QCOMPARE(QString::fromStdString(r.output), QString::fromStdString(d + "\n"));
+        Process::Options cap;
+        cap.maxOutput = 1000;
+        const auto big = Process::run("/bin/sh", {"-c", "while :; do echo xxxxxxxxxxxxxxxxxxxxxxxx; done"}, cap);
+        QVERIFY(big.outputTooLarge);
+        QVERIFY(!big.crashed);
+        QVERIFY(!big.ok());
+        // a detached child runs on after the call returns, in the folder it was given
+        std::string err;
+        QVERIFY(Process::startDetached("/bin/sh", {"-c", "sleep 0.2; pwd -P > marker"}, d, &err));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("marker")), 5000);
+        QVERIFY(!Process::startDetached("/no/such/program", {}, "", &err));
+        QVERIFY(!err.empty());
+#endif
+    }
+
     void executableDirIsThisTestsFolder()
     {
         QCOMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());

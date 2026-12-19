@@ -26,6 +26,8 @@ public:
     // /tmp) on Unix; USERPROFILE and GetTempPath on Windows.
     static std::string homeDir();
     static std::string tempDir();
+    // An environment variable as UTF-8 (Windows: read as UTF-16); false when it is not set.
+    static bool envVar(const std::string &name, std::string *value);
 };
 
 } // namespace updraft::base

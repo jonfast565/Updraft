@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <thread>
 
 #ifdef _WIN32
 #  ifndef NOMINMAX
@@ -42,6 +43,16 @@ int msLeft(Clock::time_point deadline)
 }
 
 #ifndef _WIN32
+
+// The child's working folder: the standard call where the SDK has it, the older _np one elsewhere (glibc, macOS < 26).
+int addChdir(posix_spawn_file_actions_t *fa, const std::string &dir)
+{
+#  if defined(__APPLE__) && defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+    return posix_spawn_file_actions_addchdir(fa, dir.c_str());
+#  else
+    return posix_spawn_file_actions_addchdir_np(fa, dir.c_str());
+#  endif
+}
 
 // One child process: spawned with its output on a pipe, drained while it runs, reaped on every path.
 class PosixChild {
@@ -81,17 +92,28 @@ private:
         } else {
             posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
             if (m_options.mergeStderr) posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+            else if (m_options.discardStderr) posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
         }
-        std::vector<char *> argv;
-        argv.push_back(const_cast<char *>(program.c_str()));
-        for (const std::string &a : args) argv.push_back(const_cast<char *>(a.c_str()));
-        argv.push_back(nullptr);
+        if (!m_options.workingDir.empty()) addChdir(&fa, m_options.workingDir);
+        std::vector<char *> argv = PosixChild::argv(program, args);
         const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), environ);
         posix_spawn_file_actions_destroy(&fa);
         if (fds[1] >= 0) ::close(fds[1]);
         if (rc != 0) { m_out.error = "cannot start " + program + ": " + std::strerror(rc); return false; }
         return true;
     }
+
+public:
+    static std::vector<char *> argv(const std::string &program, const std::vector<std::string> &args)
+    {
+        std::vector<char *> v;
+        v.push_back(const_cast<char *>(program.c_str()));
+        for (const std::string &a : args) v.push_back(const_cast<char *>(a.c_str()));
+        v.push_back(nullptr);
+        return v;
+    }
+
+private:
 
     // Reads until the child closes its end (or the time is up): waiting first would block once the pipe fills.
     void drain(Clock::time_point deadline)
@@ -106,6 +128,12 @@ private:
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) return;
             m_out.output.append(buf, std::size_t(n));
+            if (m_options.maxOutput && m_out.output.size() > m_options.maxOutput) {
+                ::kill(m_pid, SIGKILL);
+                m_out.outputTooLarge = true;
+                m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
+                return;
+            }
         }
     }
 
@@ -133,7 +161,7 @@ private:
             ::usleep(10000);
         }
         if (WIFEXITED(status)) m_out.exitCode = WEXITSTATUS(status);
-        else m_out.crashed = true;
+        else if (!m_out.outputTooLarge) m_out.crashed = true;
     }
 
     bool cancelledNow() const { return m_options.cancelled && m_options.cancelled(); }
@@ -167,7 +195,7 @@ public:
         return std::move(m_out);
     }
 
-private:
+public:
     // The quoting CommandLineToArgvW undoes.
     static std::string quote(const std::string &a)
     {
@@ -184,6 +212,7 @@ private:
         return q + "\"";
     }
 
+private:
     bool spawn(const std::string &program, const std::vector<std::string> &args)
     {
         SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
@@ -197,11 +226,16 @@ private:
         si.hStdInput = nul;
         HANDLE nulOut = m_options.discardOutput ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
         si.hStdOutput = nulOut ? nulOut : write;
-        si.hStdError = nulOut ? nulOut : m_options.mergeStderr ? write : GetStdHandle(STD_ERROR_HANDLE);
+        HANDLE nulErr = !nulOut && !m_options.mergeStderr && m_options.discardStderr
+                            ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
+        si.hStdError = nulOut ? nulOut : m_options.mergeStderr ? write : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
         std::string line = quote(program);
         for (const std::string &a : args) line += " " + quote(a);
         std::wstring wline = Fs::path(line).wstring();
-        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &m_pi);
+        const std::wstring wdir = Fs::path(m_options.workingDir).wstring();
+        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+                                       wdir.empty() ? nullptr : wdir.c_str(), &si, &m_pi);
+        if (nulErr && nulErr != INVALID_HANDLE_VALUE) CloseHandle(nulErr);
         CloseHandle(write);
         if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
         if (nulOut && nulOut != INVALID_HANDLE_VALUE) CloseHandle(nulOut);
@@ -219,6 +253,12 @@ private:
             DWORD n = 0;
             if (!ReadFile(m_read, buf, std::min<DWORD>(avail, sizeof buf), &n, nullptr) || n == 0) return;
             m_out.output.append(buf, n);
+            if (m_options.maxOutput && m_out.output.size() > m_options.maxOutput) {
+                TerminateProcess(m_pi.hProcess, 1);
+                m_out.outputTooLarge = true;
+                m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
+                return;
+            }
         }
     }
 
@@ -242,6 +282,7 @@ private:
         }
         DWORD code = 0;
         GetExitCodeProcess(m_pi.hProcess, &code);
+        if (m_out.outputTooLarge) return;
         m_out.crashed = code >= 0xC0000000u;
         m_out.exitCode = int(code);
     }
@@ -266,6 +307,52 @@ bool isExecutableFile(const std::filesystem::path &p)
 }
 
 } // namespace
+
+bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, std::string *err)
+{
+#ifdef _WIN32
+    std::string line = WinChild::quote(program);
+    for (const std::string &a : args) line += " " + WinChild::quote(a);
+    std::wstring wline = Fs::path(line).wstring();
+    const std::wstring wdir = Fs::path(workingDir).wstring();
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, wline.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr,
+                        wdir.empty() ? nullptr : wdir.c_str(), &si, &pi)) {
+        if (err) *err = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#else
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    if (!workingDir.empty()) addChdir(&fa, workingDir);
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+#  ifdef POSIX_SPAWN_SETSID
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+#  endif
+    std::vector<char *> argv = PosixChild::argv(program, args);
+    pid_t pid = -1;
+    const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&attr);
+    if (rc != 0) {
+        if (err) *err = "cannot start " + program + ": " + std::strerror(rc);
+        return false;
+    }
+    // reaped by a thread of its own, so it never lingers as a zombie of this process
+    std::thread([pid] {
+        int status = 0;
+        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    }).detach();
+    return true;
+#endif
+}
 
 Process::Outcome Process::run(const std::string &program, const std::vector<std::string> &args, const Options &options)
 {
