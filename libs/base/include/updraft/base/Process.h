@@ -2,6 +2,7 @@
 #include "updraft/base/Export.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -52,6 +53,9 @@ public:
     // code page there); elsewhere argv as given.
     static std::vector<std::string> arguments(int argc, char **argv);
     static std::string executableDir();
+    static std::int64_t currentPid();
+    // Whether a process with this id exists (POSIX: also one we may not signal); false for pid <= 0.
+    static bool isAlive(std::int64_t pid);
     // One Windows command line from argv, quoted the way CommandLineToArgvW / the MSVC runtime split it back.
     static std::string windowsCommandLine(const std::vector<std::string> &args);
 };

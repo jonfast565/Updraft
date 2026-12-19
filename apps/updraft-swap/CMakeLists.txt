@@ -1,5 +1,5 @@
 # Self-update helper: linked statically against the Updraft libraries so it keeps working while the agent's own
-# libraries are being replaced (Qt Core stays dynamic unless the Qt kit is static).
+# libraries are being replaced. Standard C++ only: it links no Qt (tests/no_qt_links.cmake checks it).
 add_executable(updraft-swap main.cpp)
-target_link_libraries(updraft-swap PRIVATE Updraft::swap_static Qt6::Core)
+target_link_libraries(updraft-swap PRIVATE Updraft::swap_static)
 install(TARGETS updraft-swap RUNTIME DESTINATION bin)

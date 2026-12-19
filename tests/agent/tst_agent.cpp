@@ -24,6 +24,7 @@
 #include "AgentFixture.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/swap/Swap.h"
+#include "updraft/base/Process.h"
 #include "updraft/core/TrustedPath.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
@@ -336,14 +337,14 @@ private:
         w.cfg.selfAgentPid = -1;                                     // this test process never exits: do not wait for it
         w.cfg.selfRestartCommand = {CMAKE_COMMAND_PATH, "-E", "true"};   // "the service manager restarts the agent"
         w.cfg.selfStopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
-        w.swapDir = swap::SwapDir::forStateDir(w.cfg.stateDir);
+        w.swapDir = QString::fromStdString(swap::SwapDir::forStateDir(w.cfg.stateDir.toStdString()));
         return true;
     }
     static QString swapPhase(const QString &dir)
     {
-        const auto st = swap::SwapDir(dir).readState();
-        if (st && st->phase == swap::Phase::Failed) qWarning() << "swap failed:" << st->error;
-        return st ? swap::phaseName(st->phase) : QString();
+        const auto st = swap::SwapDir(dir.toStdString()).readState();
+        if (st && st->phase == swap::Phase::Failed) qWarning() << "swap failed:" << st->error.c_str();
+        return st ? QString::fromStdString(swap::Phases::name(st->phase)) : QString();
     }
     static void handOff(SelfWorld &w, QStringList *restarts)
     {
@@ -356,7 +357,7 @@ private:
         QCOMPARE(*restarts, QStringList{"acme-app"});
         QCOMPARE(f_installed(w, a), QStringLiteral("1.0.0"));        // not recorded until the helper is done
         QCOMPARE(a.db().jobsInState("handedoff").size(), qsizetype(1));
-        QVERIFY(QFileInfo::exists(swap::SwapDir(w.swapDir).helperCopy()));   // the helper runs from the state dir
+        QVERIFY(QFileInfo::exists(QString::fromStdString(swap::SwapDir(w.swapDir.toStdString()).helperCopy())));   // the helper runs from the state dir
     }
     static QString f_installed(SelfWorld &w, AgentEngine &a) { return w.f.installed(a.db()); }
 
@@ -416,10 +417,10 @@ private slots:
         QStringList restarts;
         handOff(w, &restarts);
         QTRY_COMPARE_WITH_TIMEOUT(swapPhase(w.swapDir), QStringLiteral("starting"), 30000);
-        const qint64 pid = swap::SwapDir(w.swapDir).readState()->helperPid;
+        const qint64 pid = swap::SwapDir(w.swapDir.toStdString()).readState()->helperPid;
         QVERIFY(pid > 0);
         ::kill(pid_t(pid), SIGKILL);                                          // the helper dies while it waits
-        QTRY_VERIFY(!swap::processAlive(pid));
+        QTRY_VERIFY(!base::Process::isAlive(pid));
         QString err;
         AgentEngine b(w.cfg);                                                 // the new agent finds it dead, restarts it, confirms
         QVERIFY(b.start(&err));

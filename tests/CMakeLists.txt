@@ -18,6 +18,7 @@ add_test(NAME activation_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TAR
 if(TARGET updraft-setup-static)
   add_test(NAME setup_stub_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-setup-static> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 endif()
+add_test(NAME swap_helper_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-swap> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 add_test(NAME updraftctl_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraftctl> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 updraft_add_test(tst_base_regex SOURCES base/tst_base_regex.cpp LIBS Updraft::base Qt6::Core)
@@ -162,7 +163,7 @@ add_test(NAME smoke_updraftctl
           -DGRAMMAR=${PROJECT_SOURCE_DIR}/tools/vscode-uds/syntaxes/uds.tmLanguage.json
           -DWORK=${CMAKE_CURRENT_BINARY_DIR}/smoke_updraftctl -P ${CMAKE_CURRENT_SOURCE_DIR}/smoke_updraftctl.cmake)
 
-updraft_add_test(tst_swap SOURCES swap/tst_swap.cpp LIBS Updraft::swap Updraft::setup Updraft::package Updraft::uds_lang)
+updraft_add_test(tst_swap SOURCES swap/tst_swap.cpp LIBS Updraft::swap Updraft::setup Updraft::package Updraft::uds_lang Updraft::core)
 target_compile_definitions(tst_swap PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
 add_dependencies(tst_swap updraft-swap)
 

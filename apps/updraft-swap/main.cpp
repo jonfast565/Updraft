@@ -1,20 +1,25 @@
 // updraft-swap: finishes an agent self-update (see updraft/swap/Swap.h). Run by the agent from <stateDir>/swap/ with
 // `--dir <stateDir>/swap`; running it again on the same directory resumes an interrupted swap.
+#include "updraft/base/Process.h"
 #include "updraft/swap/Swap.h"
 
-#include <QCoreApplication>
-#include <QTextStream>
+#include <algorithm>
+#include <iostream>
 
 int main(int argc, char **argv)
 {
-    QCoreApplication app(argc, argv);
-    const QStringList args = app.arguments();
-    const int i = args.indexOf(QStringLiteral("--dir"));
-    if (i < 0 || i + 1 >= args.size()) {
-        QTextStream(stderr) << "usage: updraft-swap --dir <stateDir>/swap\n";
+    using namespace updraft::swap;
+    const std::vector<std::string> args = updraft::base::Process::arguments(argc, argv);
+    if (std::find(args.begin(), args.end(), "--help") != args.end()) {
+        std::cout << "usage: updraft-swap --dir <stateDir>/swap\n";
+        return 0;
+    }
+    const auto it = std::find(args.begin(), args.end(), "--dir");
+    if (it == args.end() || it + 1 == args.end()) {
+        std::cerr << "usage: updraft-swap --dir <stateDir>/swap\n";
         return 2;
     }
-    const updraft::swap::SwapState s = updraft::swap::SwapRunner(args[i + 1]).run();
-    QTextStream(stderr) << "updraft-swap: " << updraft::swap::phaseName(s.phase) << (s.error.isEmpty() ? QString() : QStringLiteral(": ") + s.error) << "\n";
-    return s.phase == updraft::swap::Phase::Committed ? 0 : (s.phase == updraft::swap::Phase::RolledBack ? 1 : 3);
+    const SwapState s = SwapRunner(*(it + 1)).run();
+    std::cerr << "updraft-swap: " << Phases::name(s.phase) << (s.error.empty() ? std::string() : ": " + s.error) << "\n";
+    return s.phase == Phase::Committed ? 0 : (s.phase == Phase::RolledBack ? 1 : 3);
 }

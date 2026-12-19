@@ -1,214 +1,218 @@
 #include "updraft/swap/Swap.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/TrustedPath.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/Files.h"
-#include "updraft/uds/Files.h"
-#include "updraft/base/Fs.h"
-#include "updraft/base/Text.h"
-#include "updraft/core/QtText.h"
 
+#include <chrono>
+#include <filesystem>
 #include <fstream>
-
-#include <QCoreApplication>
-#include <QDateTime>
-#include <QElapsedTimer>
-#include <QDir>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QProcess>
-#include <QSaveFile>
-#include <QThread>
-
-#ifdef Q_OS_WIN
-#include <QtCore/qt_windows.h>
-#else
-#include <cerrno>
-#include <csignal>
-#endif
+#include <thread>
 
 namespace updraft::swap {
+
+using base::Fs;
+using base::Json;
+using base::Text;
+namespace fs = std::filesystem;
 
 namespace {
 const char *const kPhases[] = {"planned", "waiting", "installing", "starting", "committed", "rollingBack", "rolledBack", "failed"};
 
-QStringList strings(const QJsonValue &v)
+// The JSON reads QJsonValue did: a default when the value has another type.
+class Read {
+public:
+    static std::string str(const Json &v, std::string def = {}) { return v.isString() ? v.asString() : def; }
+    static std::vector<std::string> strings(const Json &v)
+    {
+        std::vector<std::string> out;
+        for (const Json &x : v.array()) out.push_back(x.asString());
+        return out;
+    }
+    static Json array(const std::vector<std::string> &v)
+    {
+        Json a = Json::Array{};
+        for (const std::string &s : v) a.push(s);
+        return a;
+    }
+    // toInt(def): a whole number in int range, else def. toInteger(): a whole number, else 0.
+    static int toInt(const Json &v, int def)
+    {
+        const auto i = v.integer();
+        return i && *i >= INT32_MIN && *i <= INT32_MAX ? int(*i) : def;
+    }
+    static std::int64_t toInteger(const Json &v) { return v.integer().value_or(0); }
+};
+
+bool exists(const std::string &p)
 {
-    QStringList out;
-    for (const QJsonValue &x : v.toArray()) out << x.toString();
-    return out;
+    std::error_code ec;
+    return fs::exists(Fs::path(p), ec);
 }
 
-bool writeJsonDurable(const QString &path, const QJsonObject &o, QString *err)
+bool isTrusted(const std::string &p, std::string *why)
 {
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) { if (err) *err = f.errorString(); return false; }
-    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    if (!f.commit()) { if (err) *err = f.errorString(); return false; }
-    std::string why;
-    if (uds::Files::syncFile(path.toStdString(), &why)) return true;
-    if (err) *err = QString::fromStdString(why);
-    return false;
-}
-
-std::optional<QJsonObject> readJson(const QString &path)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
-    QJsonParseError pe;
-    const QJsonDocument d = QJsonDocument::fromJson(f.readAll(), &pe);
-    if (pe.error != QJsonParseError::NoError || !d.isObject()) return std::nullopt;
-    return d.object();
+    std::string w;
+    const bool ok = base::TrustedPath::isTrusted(p, &w);
+    if (!ok && why) *why = w;
+    return ok;
 }
 } // namespace
 
-QString phaseName(Phase p) { return QString::fromLatin1(kPhases[int(p)]); }
-std::optional<Phase> parsePhase(const QString &s)
+std::string Phases::name(Phase p) { return kPhases[int(p)]; }
+std::optional<Phase> Phases::parse(std::string_view s)
 {
-    for (int i = 0; i < int(std::size(kPhases)); ++i) if (s == QLatin1String(kPhases[i])) return Phase(i);
+    for (int i = 0; i < int(std::size(kPhases)); ++i) if (s == kPhases[i]) return Phase(i);
     return std::nullopt;
 }
-bool isTerminal(Phase p) { return p == Phase::Committed || p == Phase::RolledBack || p == Phase::Failed; }
+bool Phases::isTerminal(Phase p) { return p == Phase::Committed || p == Phase::RolledBack || p == Phase::Failed; }
 
-QJsonObject systemToJson(const uds::SystemContext &s)
+Json SwapPlan::systemToJson(const uds::SystemContext &s)
 {
-    QJsonObject o;
-    for (const auto &f : uds::SystemContext::fields()) o.insert(QLatin1String(f.name), QString::fromStdString(s.*f.member));
+    Json o = Json::Object{};
+    for (const auto &f : uds::SystemContext::fields()) o.set(f.name, s.*f.member);
     return o;
 }
 
 // A state file written before appDirAdmin / appDirUser were saved leaves them empty, as the helper used to see them.
-uds::SystemContext systemFromJson(const QJsonObject &o)
+uds::SystemContext SwapPlan::systemFromJson(const Json &o)
 {
     uds::SystemContext s;
-    for (const auto &f : uds::SystemContext::fields()) s.*f.member = o.value(QLatin1String(f.name)).toString().toStdString();
+    for (const auto &f : uds::SystemContext::fields()) s.*f.member = Read::str(o[f.name]);
     return s;
 }
 
-QJsonObject SwapPlan::toJson() const
+Json SwapPlan::toJson() const
 {
-    QJsonObject o{{"product", product}, {"package", package}, {"instDir", instDir}, {"from", from}, {"to", to}, {"mode", mode},
-                  {"agentPid", agentPid}, {"restartCommand", QJsonArray::fromStringList(restartCommand)},
-                  {"stopCommand", QJsonArray::fromStringList(stopCommand)}, {"waitExitMs", waitExitMs},
-                  {"confirmTimeoutMs", confirmTimeoutMs}, {"allowForeignTarget", allowForeignTarget}, {"sha256", sha256}};
-    if (system) o.insert("system", systemToJson(*system));
+    Json o;
+    o.set("product", product).set("package", package).set("instDir", instDir).set("from", from).set("to", to).set("mode", mode)
+        .set("agentPid", agentPid).set("restartCommand", Read::array(restartCommand)).set("stopCommand", Read::array(stopCommand))
+        .set("waitExitMs", waitExitMs).set("confirmTimeoutMs", confirmTimeoutMs).set("allowForeignTarget", allowForeignTarget)
+        .set("sha256", sha256);
+    if (system) o.set("system", systemToJson(*system));
     return o;
 }
 
-std::optional<SwapPlan> SwapPlan::fromJson(const QJsonObject &o, QString *err)
+std::optional<SwapPlan> SwapPlan::fromJson(const Json &o, std::string *err)
 {
     SwapPlan p;
-    p.product = o.value("product").toString();
-    p.package = o.value("package").toString();
-    p.instDir = o.value("instDir").toString();
-    p.from = o.value("from").toString();
-    p.to = o.value("to").toString();
-    p.mode = o.value("mode").toString(QStringLiteral("upgrade"));
-    p.agentPid = o.value("agentPid").toInteger();
-    p.restartCommand = strings(o.value("restartCommand"));
-    p.stopCommand = strings(o.value("stopCommand"));
-    p.waitExitMs = o.value("waitExitMs").toInt(p.waitExitMs);
-    p.confirmTimeoutMs = o.value("confirmTimeoutMs").toInt(p.confirmTimeoutMs);
-    p.allowForeignTarget = o.value("allowForeignTarget").toBool();
-    p.sha256 = o.value("sha256").toString();
-    if (o.contains("system")) p.system = systemFromJson(o.value("system").toObject());
-    if (p.product.isEmpty() || p.package.isEmpty() || p.to.isEmpty()) {   // instDir may be empty: the script's InstallDir
-        if (err) *err = QStringLiteral("swap plan is incomplete (product, package and to are required)");
+    p.product = Read::str(o["product"]);
+    p.package = Read::str(o["package"]);
+    p.instDir = Read::str(o["instDir"]);
+    p.from = Read::str(o["from"]);
+    p.to = Read::str(o["to"]);
+    p.mode = Read::str(o["mode"], "upgrade");
+    p.agentPid = Read::toInteger(o["agentPid"]);
+    p.restartCommand = Read::strings(o["restartCommand"]);
+    p.stopCommand = Read::strings(o["stopCommand"]);
+    p.waitExitMs = Read::toInt(o["waitExitMs"], p.waitExitMs);
+    p.confirmTimeoutMs = Read::toInt(o["confirmTimeoutMs"], p.confirmTimeoutMs);
+    p.allowForeignTarget = o["allowForeignTarget"].asBool();
+    p.sha256 = Read::str(o["sha256"]);
+    if (o.contains("system")) p.system = systemFromJson(o["system"]);
+    if (p.product.empty() || p.package.empty() || p.to.empty()) {   // instDir may be empty: the script's InstallDir
+        if (err) *err = "swap plan is incomplete (product, package and to are required)";
         return std::nullopt;
     }
     return p;
 }
 
-QJsonObject SwapState::toJson() const
+Json SwapState::toJson() const
 {
-    return {{"phase", phaseName(phase)}, {"helperPid", helperPid}, {"error", error},
-            {"installLog", QtJson::toQt(InstallLogEntry::toJson(installLog))}, {"warnings", QJsonArray::fromStringList(warnings)}};
+    Json o;
+    o.set("phase", Phases::name(phase)).set("helperPid", helperPid).set("error", error)
+        .set("installLog", InstallLogEntry::toJson(installLog)).set("warnings", Read::array(warnings));
+    return o;
 }
 
-SwapState SwapState::fromJson(const QJsonObject &o)
+SwapState SwapState::fromJson(const Json &o)
 {
     SwapState s;
-    s.phase = parsePhase(o.value("phase").toString()).value_or(Phase::Failed);
-    s.helperPid = o.value("helperPid").toInteger();
-    s.error = o.value("error").toString();
-    s.installLog = InstallLogEntry::fromJsonArray(QtJson::fromQt(o.value("installLog").toArray()));
-    s.warnings = strings(o.value("warnings"));
+    s.phase = Phases::parse(Read::str(o["phase"])).value_or(Phase::Failed);
+    s.helperPid = Read::toInteger(o["helperPid"]);
+    s.error = Read::str(o["error"]);
+    s.installLog = InstallLogEntry::fromJsonArray(o["installLog"].isArray() ? o["installLog"] : Json(Json::Array{}));
+    s.warnings = Read::strings(o["warnings"]);
     return s;
 }
 
-QString SwapDir::helperCopy() const
+std::string SwapDir::helperCopy() const
 {
-#ifdef Q_OS_WIN
-    return path + QStringLiteral("/updraft-swap.exe");
+#ifdef _WIN32
+    return path + "/updraft-swap.exe";
 #else
-    return path + QStringLiteral("/updraft-swap");
+    return path + "/updraft-swap";
 #endif
 }
 
-bool SwapDir::writePlan(const SwapPlan &p, QString *err) const { return writeJsonDurable(plan(), p.toJson(), err); }
-std::optional<SwapPlan> SwapDir::readPlan(QString *err) const
+// Atomic (temporary + rename) and synced; the same layout as before, so a helper of either build reads it.
+bool SwapDir::writeJsonDurable(const std::string &path, const Json &o, std::string *err)
+{
+    std::string why;
+    if (Fs::writeFileAtomic(path, o.dumpPretty(), Fs::Access::KeepOrShared, &why) && uds::Files::syncFile(path, &why)) return true;
+    if (err) *err = why;
+    return false;
+}
+
+std::optional<Json> SwapDir::readJson(const std::string &path)
+{
+    const auto text = Fs::readFile(path, std::size_t(64) << 20);
+    if (!text) return std::nullopt;
+    auto j = Json::parse(*text);
+    if (!j || !j->isObject()) return std::nullopt;
+    return j;
+}
+
+bool SwapDir::writePlan(const SwapPlan &p, std::string *err) const { return writeJsonDurable(plan(), p.toJson(), err); }
+std::optional<SwapPlan> SwapDir::readPlan(std::string *err) const
 {
     const auto o = readJson(plan());
-    if (!o) { if (err) *err = QStringLiteral("cannot read %1").arg(plan()); return std::nullopt; }
+    if (!o) { if (err) *err = "cannot read " + plan(); return std::nullopt; }
     return SwapPlan::fromJson(*o, err);
 }
-bool SwapDir::writeState(const SwapState &s, QString *err) const { return writeJsonDurable(state(), s.toJson(), err); }
+bool SwapDir::writeState(const SwapState &s, std::string *err) const { return writeJsonDurable(state(), s.toJson(), err); }
 std::optional<SwapState> SwapDir::readState() const
 {
     const auto o = readJson(state());
     if (!o) return std::nullopt;
     return SwapState::fromJson(*o);
 }
-bool SwapDir::exists() const { return QFileInfo::exists(plan()); }
-
-bool processAlive(qint64 pid)
-{
-    if (pid <= 0) return false;
-#ifdef Q_OS_WIN
-    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
-    if (!h) return false;
-    DWORD code = 0;
-    const bool alive = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
-    CloseHandle(h);
-    return alive;
-#else
-    return ::kill(pid_t(pid), 0) == 0 || errno == EPERM;
-#endif
-}
+bool SwapDir::exists() const { return swap::exists(plan()); }
 
 // ---------- FileJournalSink ----------
 // One compact JSON object per line, synced after each: {"t":"e",...} adds an entry, {"t":"s",...} changes a status.
-bool FileJournalSink::writeLine(const base::Json &o)
+bool FileJournalSink::writeLine(const Json &o)
 {
-    const std::string path = m_path.toStdString();
     {
-        std::ofstream f(base::Fs::path(path), std::ios::binary | std::ios::app);
+        std::ofstream f(Fs::path(m_path), std::ios::binary | std::ios::app);
         if (!f) return false;
         f << o.dump() << '\n';
         f.flush();
         if (!f) return false;
     }
-    return uds::Files::syncFile(path, nullptr);
+    return uds::Files::syncFile(m_path, nullptr);
 }
 
 bool FileJournalSink::append(const uds::JournalEntry &e)
 {
-    return writeLine(base::Json().set("t", "e").set("seq", e.seq).set("op", e.op).set("args", e.argsJson).set("undo", e.undoJson).set("status", e.status));
+    return writeLine(Json().set("t", "e").set("seq", e.seq).set("op", e.op).set("args", e.argsJson).set("undo", e.undoJson).set("status", e.status));
 }
 
 bool FileJournalSink::setStatus(int seq, const std::string &status)
 {
-    return writeLine(base::Json().set("t", "s").set("seq", seq).set("status", status));
+    return writeLine(Json().set("t", "s").set("seq", seq).set("status", status));
 }
 
 std::vector<uds::JournalEntry> FileJournalSink::load() const
 {
     std::vector<uds::JournalEntry> out;
-    std::ifstream f(base::Fs::path(m_path.toStdString()), std::ios::binary);
+    std::ifstream f(Fs::path(m_path), std::ios::binary);
     std::string line;
     while (std::getline(f, line)) {
-        const auto o = base::Json::parse(base::Text::trimmed(line));   // a torn last line (crash mid-write) does not parse
+        const auto o = Json::parse(Text::trimmed(line));   // a torn last line (crash mid-write) does not parse
         if (!o || !o->isObject()) continue;
         const std::string &t = (*o)["t"].asString();
         const int seq = int((*o)["seq"].asNumber());
@@ -223,64 +227,149 @@ std::vector<uds::JournalEntry> FileJournalSink::load() const
 
 bool FileJournalSink::clear()
 {
-    return !QFileInfo::exists(m_path) || QFile::remove(m_path);
+    std::error_code ec;
+    return !swap::exists(m_path) || fs::remove(Fs::path(m_path), ec);
 }
 
 // ---------- SwapRunner ----------
 bool SwapRunner::record(SwapState &s, Phase p)
 {
     s.phase = p;
-    QString err;
+    std::string err;
     if (!m_dir.writeState(s, &err)) {
         // Cannot persist progress: stop here rather than act without a record. Running the helper again resumes.
-        s.error = QStringLiteral("cannot write %1: %2").arg(m_dir.state(), err);
+        s.error = "cannot write " + m_dir.state() + ": " + err;
         return false;
     }
     return !(m_faults.dieAfterRecording && *m_faults.dieAfterRecording == p);
 }
 
-void SwapRunner::runCommand(const QStringList &cmd, SwapState &s, const char *what)
+void SwapRunner::runCommand(const std::vector<std::string> &cmd, SwapState &s, const char *what)
 {
-    if (cmd.isEmpty()) return;
-    QProcess p;
-    p.setProcessChannelMode(QProcess::MergedChannels);
-    p.start(cmd.first(), cmd.mid(1));
-    if (!p.waitForFinished(120000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0)
-        s.warnings << QStringLiteral("%1 command failed: %2 %3").arg(QLatin1String(what), cmd.join(u' '), QString::fromLocal8Bit(p.readAll()).trimmed());
+    if (cmd.empty()) return;
+    base::Process::Options o;
+    o.timeoutMs = 120000;
+    const auto r = base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), o);
+    if (!r.ok()) s.warnings.push_back(std::string(what) + " command failed: " + Text::join(cmd, " ") + " " + Text::trimmed(r.started ? r.output : r.error));
 }
 
 void SwapRunner::rollBack(SwapState &s, const SwapPlan &plan)
 {
     runCommand(plan.stopCommand, s, "stop");
     FileJournalSink sink(m_dir.journal());
-    uds::Journal journal(sink, m_dir.backup().toStdString());
+    uds::Journal journal(sink, m_dir.backup());
     const uds::RollbackReport rep = journal.rollback();   // idempotent: undone entries are skipped on a second pass
-    const QStringList warnings = QtText::fromStd(rep.warnings);
-    s.warnings << warnings;
+    s.warnings.insert(s.warnings.end(), rep.warnings.begin(), rep.warnings.end());
     if (rep.ok) journal.commit();
-    else s.error += (s.error.isEmpty() ? QString() : QStringLiteral("; ")) + QStringLiteral("rollback incomplete: ") + warnings.join(QStringLiteral("; "));
+    else s.error += (s.error.empty() ? std::string() : "; ") + "rollback incomplete: " + Text::join(rep.warnings, "; ");
+}
+
+// The plan names commands to run and a package to install, usually as root: only follow one that nobody but this
+// user (or root) could have written. Nothing is written into a directory that fails the check.
+bool SwapRunner::trusted(SwapState *refused) const
+{
+    std::string err;
+    const bool ok = isTrusted(m_dir.path, &err) && isTrusted(m_dir.plan(), &err) && (!exists(m_dir.state()) || isTrusted(m_dir.state(), &err));
+    if (ok) return true;
+    refused->phase = Phase::Failed;
+    refused->error = "refusing an untrusted swap directory: " + err;
+    return false;
+}
+
+bool SwapRunner::waitAndInstall(SwapState &s, const SwapPlan &plan)
+{
+    const auto start = std::chrono::steady_clock::now();
+    const auto waited = [&] { return std::chrono::steady_clock::now() - start < std::chrono::milliseconds(plan.waitExitMs); };
+    while (base::Process::isAlive(plan.agentPid) && waited()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (base::Process::isAlive(plan.agentPid)) {
+        s.error = "the agent (pid " + std::to_string(plan.agentPid) + ") did not exit; nothing was changed";
+        record(s, Phase::Failed);
+        return false;
+    }
+    if (!record(s, Phase::Installing)) return false;
+    FileJournalSink(m_dir.journal()).clear();   // a fresh journal for this attempt
+    setup::SetupOptions so;
+    so.package = plan.package;
+    so.trustedSha256 = plan.sha256;
+    so.instDir = plan.instDir;
+    so.silent = true;
+    so.systemOverride = plan.system;
+    so.allowForeignTarget = plan.allowForeignTarget;
+    setup::SetupSession session(so);
+    if (std::string loadErr; !session.load(&loadErr)) {
+        s.error = loadErr;
+        record(s, Phase::RolledBack);   // nothing was touched yet
+        runCommand(plan.restartCommand, s, "restart");
+        m_dir.writeState(s, nullptr);
+        return false;
+    }
+    FileJournalSink sink(m_dir.journal());
+    session.setJournal(&sink, m_dir.backup());
+    session.setMode(plan.mode, plan.from);
+    session.setCommitOnSuccess(false);
+    uds::FaultInjection f;
+    f.crashAtOp = m_faults.installCrashAtOp;
+    f.failAtOp = m_faults.installFailAtOp;
+    session.setFaults(f);
+    const uds::RunResult r = session.install(nullptr);
+    if (r.crashed) return false;   // test hook: "died" mid-install; the recorded phase is still `installing`
+    s.warnings.insert(s.warnings.end(), r.warnings.begin(), r.warnings.end());
+    if (!r.ok) {
+        s.error = r.error;
+        // the interpreter already replayed the journal; a second pass (in rollBack) is a no-op if it succeeded
+        return record(s, Phase::RollingBack);
+    }
+    s.installLog = r.installLog;
+    std::error_code ec;
+    fs::remove(Fs::path(m_dir.confirmed()), ec);
+    return record(s, Phase::Starting);
+}
+
+bool SwapRunner::startAndConfirm(SwapState &s, const SwapPlan &plan)
+{
+    runCommand(plan.restartCommand, s, "restart");
+    const auto start = std::chrono::steady_clock::now();
+    while (!exists(m_dir.confirmed()) && std::chrono::steady_clock::now() - start < std::chrono::milliseconds(plan.confirmTimeoutMs))
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (exists(m_dir.confirmed()) && isTrusted(m_dir.confirmed(), nullptr)) {
+        FileJournalSink sink(m_dir.journal());
+        uds::Journal(sink, m_dir.backup()).commit();
+        record(s, Phase::Committed);
+        return false;
+    }
+    s.error = plan.product + " " + plan.to + " did not confirm within " + std::to_string(plan.confirmTimeoutMs / 1000) + " s";
+    return record(s, Phase::RollingBack);
+}
+
+bool SwapRunner::step(SwapState &s, const SwapPlan &plan)
+{
+    switch (s.phase) {
+    case Phase::Planned: return record(s, Phase::Waiting);
+    case Phase::Waiting: return waitAndInstall(s, plan);
+    case Phase::Installing:
+        // Resumed after a crash during the install: undo whatever part of it happened.
+        if (s.error.empty()) s.error = "the update was interrupted while installing";
+        return record(s, Phase::RollingBack);
+    case Phase::Starting: return startAndConfirm(s, plan);
+    case Phase::RollingBack:
+        rollBack(s, plan);
+        s.installLog.clear();
+        runCommand(plan.restartCommand, s, "restart");   // the old version
+        // The terminal phase is the last write: the agent forgets the swap directory as soon as it reads it.
+        record(s, Phase::RolledBack);
+        return false;
+    case Phase::Committed:
+    case Phase::RolledBack:
+    case Phase::Failed: return false;
+    }
+    return false;
 }
 
 SwapState SwapRunner::run()
 {
-    QString err;
-    // The plan names commands to run and a package to install, usually as root: only follow one that nobody but this
-    // user (or root) could have written. Nothing is written into a directory that fails the check.
-    for (const QString &p : {m_dir.path, m_dir.plan()}) {
-        if (!isTrustedPath(p, &err)) {
-            SwapState refused;
-            refused.phase = Phase::Failed;
-            refused.error = QStringLiteral("refusing an untrusted swap directory: %1").arg(err);
-            return refused;
-        }
-    }
-    if (QFileInfo::exists(m_dir.state()) && !isTrustedPath(m_dir.state(), &err)) {
-        SwapState refused;
-        refused.phase = Phase::Failed;
-        refused.error = QStringLiteral("refusing an untrusted swap directory: %1").arg(err);
-        return refused;
-    }
+    if (SwapState refused; !trusted(&refused)) return refused;
     SwapState s = m_dir.readState().value_or(SwapState{});
+    std::string err;
     const auto plan = m_dir.readPlan(&err);
     if (!plan) {
         s.error = err;
@@ -288,95 +377,9 @@ SwapState SwapRunner::run()
         m_dir.writeState(s, nullptr);
         return s;
     }
-    s.helperPid = QCoreApplication::applicationPid();
-
-    for (;;) {
-        switch (s.phase) {
-        case Phase::Planned:
-            if (!record(s, Phase::Waiting)) return s;
-            break;
-        case Phase::Waiting: {
-            QElapsedTimer t;
-            t.start();
-            while (processAlive(plan->agentPid) && t.elapsed() < plan->waitExitMs) QThread::msleep(100);
-            if (processAlive(plan->agentPid)) {
-                s.error = QStringLiteral("the agent (pid %1) did not exit; nothing was changed").arg(plan->agentPid);
-                record(s, Phase::Failed);
-                return s;
-            }
-            if (!record(s, Phase::Installing)) return s;
-            // fresh journal for this attempt
-            FileJournalSink(m_dir.journal()).clear();
-            setup::SetupOptions so;
-            so.package = plan->package.toStdString();
-            so.trustedSha256 = plan->sha256.toStdString();
-            so.instDir = plan->instDir.toStdString();
-            so.silent = true;
-            so.systemOverride = plan->system;
-            so.allowForeignTarget = plan->allowForeignTarget;
-            setup::SetupSession session(so);
-            if (std::string loadErr; !session.load(&loadErr)) {
-                s.error = QString::fromStdString(loadErr);
-                record(s, Phase::RolledBack);   // nothing was touched yet
-                runCommand(plan->restartCommand, s, "restart");
-                m_dir.writeState(s, nullptr);
-                return s;
-            }
-            FileJournalSink sink(m_dir.journal());
-            session.setJournal(&sink, m_dir.backup().toStdString());
-            session.setMode(plan->mode.toStdString(), plan->from.toStdString());
-            session.setCommitOnSuccess(false);
-            uds::FaultInjection f;
-            f.crashAtOp = m_faults.installCrashAtOp;
-            f.failAtOp = m_faults.installFailAtOp;
-            session.setFaults(f);
-            const uds::RunResult r = session.install(nullptr);
-            if (r.crashed) return s;   // test hook: "died" mid-install; the recorded phase is still `installing`
-            for (const std::string &w : r.warnings) s.warnings << QString::fromStdString(w);
-            if (!r.ok) {
-                s.error = QString::fromStdString(r.error);
-                // the interpreter already replayed the journal; a second pass (in rollBack) is a no-op if it succeeded
-                if (!record(s, Phase::RollingBack)) return s;
-                break;
-            }
-            s.installLog = r.installLog;
-            QFile::remove(m_dir.confirmed());
-            if (!record(s, Phase::Starting)) return s;
-            break;
-        }
-        case Phase::Installing:
-            // Resumed after a crash during the install: undo whatever part of it happened.
-            if (s.error.isEmpty()) s.error = QStringLiteral("the update was interrupted while installing");
-            if (!record(s, Phase::RollingBack)) return s;
-            break;
-        case Phase::Starting: {
-            runCommand(plan->restartCommand, s, "restart");
-            QElapsedTimer t;
-            t.start();
-            while (!QFileInfo::exists(m_dir.confirmed()) && t.elapsed() < plan->confirmTimeoutMs) QThread::msleep(100);
-            if (QFileInfo::exists(m_dir.confirmed()) && isTrustedPath(m_dir.confirmed(), nullptr)) {
-                FileJournalSink sink(m_dir.journal());
-                uds::Journal(sink, m_dir.backup().toStdString()).commit();
-                record(s, Phase::Committed);
-                return s;
-            }
-            s.error = QStringLiteral("%1 %2 did not confirm within %3 s").arg(plan->product, plan->to).arg(plan->confirmTimeoutMs / 1000);
-            if (!record(s, Phase::RollingBack)) return s;
-            break;
-        }
-        case Phase::RollingBack:
-            rollBack(s, *plan);
-            s.installLog.clear();
-            runCommand(plan->restartCommand, s, "restart");   // the old version
-            // The terminal phase is the last write: the agent forgets the swap directory as soon as it reads it.
-            record(s, Phase::RolledBack);
-            return s;
-        case Phase::Committed:
-        case Phase::RolledBack:
-        case Phase::Failed:
-            return s;
-        }
-    }
+    s.helperPid = base::Process::currentPid();
+    while (step(s, *plan)) {}
+    return s;
 }
 
 } // namespace updraft::swap

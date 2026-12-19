@@ -1,16 +1,14 @@
 #pragma once
 #include "updraft/swap/Export.h"
 #include "updraft/base/Json.h"
+#include "updraft/uds/InstallLog.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/SystemContext.h"
-#include "updraft/uds/InstallLog.h"
 
-#include <QFile>
-#include <QJsonObject>
-#include <QList>
-#include <QString>
-#include <QStringList>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <vector>
 
 // Agent self-update hand-off. The agent cannot safely replace and restart itself, so it writes a plan into
 // <stateDir>/swap/, starts `updraft-swap` (a copy that lives in that directory, never in the directory being replaced),
@@ -29,63 +27,70 @@
 namespace updraft::swap {
 
 enum class Phase { Planned, Waiting, Installing, Starting, Committed, RollingBack, RolledBack, Failed };
-UPDRAFT_SWAP_EXPORT QString phaseName(Phase p);
-UPDRAFT_SWAP_EXPORT std::optional<Phase> parsePhase(const QString &s);
-UPDRAFT_SWAP_EXPORT bool isTerminal(Phase p);
+
+// The phase names written to state.json.
+class UPDRAFT_SWAP_EXPORT Phases {
+public:
+    static std::string name(Phase p);
+    static std::optional<Phase> parse(std::string_view s);
+    static bool isTerminal(Phase p);
+};
 
 struct UPDRAFT_SWAP_EXPORT SwapPlan {
-    QString product, package, instDir, from, to, mode;
-    qint64 agentPid = 0;                 // 0: do not wait (the caller guarantees it is gone)
-    QStringList restartCommand;          // starts the (new or old) agent; empty = rely on the service manager
-    QStringList stopCommand;             // stops the agent before a rollback; empty = none
+    std::string product, package, instDir, from, to, mode;
+    std::int64_t agentPid = 0;                 // 0: do not wait (the caller guarantees it is gone)
+    std::vector<std::string> restartCommand;   // starts the (new or old) agent; empty = rely on the service manager
+    std::vector<std::string> stopCommand;      // stops the agent before a rollback; empty = none
     int waitExitMs = 60000;
     int confirmTimeoutMs = 180000;
     std::optional<uds::SystemContext> system;
     bool allowForeignTarget = false;
-    QString sha256;               // of the package, from the signed manifest; the install refuses any other file
+    std::string sha256;   // of the package, from the signed manifest; the install refuses any other file
 
-    QJsonObject toJson() const;
-    static std::optional<SwapPlan> fromJson(const QJsonObject &o, QString *err);
+    base::Json toJson() const;
+    static std::optional<SwapPlan> fromJson(const base::Json &o, std::string *err);
+    static base::Json systemToJson(const uds::SystemContext &s);
+    static uds::SystemContext systemFromJson(const base::Json &o);
 };
 
 struct UPDRAFT_SWAP_EXPORT SwapState {
     Phase phase = Phase::Planned;
-    qint64 helperPid = 0;
-    QString error;
+    std::int64_t helperPid = 0;
+    std::string error;
     InstallLog installLog;   // what the new version installed (the agent records it on `committed`)
-    QStringList warnings;
+    std::vector<std::string> warnings;
 
-    QJsonObject toJson() const;
-    static SwapState fromJson(const QJsonObject &o);
+    base::Json toJson() const;
+    static SwapState fromJson(const base::Json &o);
 };
 
 // Files of a swap directory.
 struct UPDRAFT_SWAP_EXPORT SwapDir {
-    QString path;
-    explicit SwapDir(QString p) : path(std::move(p)) {}
-    static QString forStateDir(const QString &stateDir) { return stateDir + QStringLiteral("/swap"); }
-    QString plan() const { return path + QStringLiteral("/plan.json"); }
-    QString state() const { return path + QStringLiteral("/state.json"); }
-    QString journal() const { return path + QStringLiteral("/journal.jsonl"); }
-    QString backup() const { return path + QStringLiteral("/backup"); }
-    QString confirmed() const { return path + QStringLiteral("/confirmed"); }   // written by the new agent
-    QString helperCopy() const;                                                  // where the agent copies updraft-swap
+    std::string path;
+    explicit SwapDir(std::string p) : path(std::move(p)) {}
+    static std::string forStateDir(const std::string &stateDir) { return stateDir + "/swap"; }
+    std::string plan() const { return path + "/plan.json"; }
+    std::string state() const { return path + "/state.json"; }
+    std::string journal() const { return path + "/journal.jsonl"; }
+    std::string backup() const { return path + "/backup"; }
+    std::string confirmed() const { return path + "/confirmed"; }   // written by the new agent
+    std::string helperCopy() const;                                  // where the agent copies updraft-swap
 
-    bool writePlan(const SwapPlan &p, QString *err) const;
-    std::optional<SwapPlan> readPlan(QString *err) const;
-    bool writeState(const SwapState &s, QString *err) const;                     // atomic + fsync
+    bool writePlan(const SwapPlan &p, std::string *err) const;
+    std::optional<SwapPlan> readPlan(std::string *err) const;
+    bool writeState(const SwapState &s, std::string *err) const;     // atomic + fsync
     std::optional<SwapState> readState() const;
     bool exists() const;
-};
 
-UPDRAFT_SWAP_EXPORT bool processAlive(qint64 pid);
-UPDRAFT_SWAP_EXPORT QJsonObject systemToJson(const uds::SystemContext &s);
-UPDRAFT_SWAP_EXPORT uds::SystemContext systemFromJson(const QJsonObject &o);
+private:
+    static bool writeJsonDurable(const std::string &path, const base::Json &o, std::string *err);
+    static std::optional<base::Json> readJson(const std::string &path);
+};
 
 // Durable journal for the helper (no database): one JSON object per line, fsync'd after every write.
 class UPDRAFT_SWAP_EXPORT FileJournalSink : public uds::JournalSink {
 public:
-    explicit FileJournalSink(QString path) : m_path(std::move(path)) {}
+    explicit FileJournalSink(std::string path) : m_path(std::move(path)) {}
     bool append(const uds::JournalEntry &e) override;
     bool setStatus(int seq, const std::string &status) override;
     std::vector<uds::JournalEntry> load() const override;
@@ -93,7 +98,7 @@ public:
     bool durable() const override { return true; }
 private:
     bool writeLine(const base::Json &o);
-    QString m_path;
+    std::string m_path;
 };
 
 // Test hooks: stop right after a phase has been recorded (as if the helper died there), or fault the install itself.
@@ -105,14 +110,19 @@ struct UPDRAFT_SWAP_EXPORT SwapFaults {
 
 class UPDRAFT_SWAP_EXPORT SwapRunner {
 public:
-    explicit SwapRunner(QString dir) : m_dir(std::move(dir)) {}
+    explicit SwapRunner(std::string dir) : m_dir(std::move(dir)) {}
     void setFaults(const SwapFaults &f) { m_faults = f; }
     // Drives the swap from the recorded phase to a terminal one (or until a fault hook stops it). Returns the final state.
     SwapState run();
 private:
     bool record(SwapState &s, Phase p);
-    void runCommand(const QStringList &cmd, SwapState &s, const char *what);
+    void runCommand(const std::vector<std::string> &cmd, SwapState &s, const char *what);
     void rollBack(SwapState &s, const SwapPlan &plan);
+    bool trusted(SwapState *refused) const;
+    // One step from the recorded phase; false when the run ends (terminal, a fault hook, or no record could be written).
+    bool step(SwapState &s, const SwapPlan &plan);
+    bool waitAndInstall(SwapState &s, const SwapPlan &plan);
+    bool startAndConfirm(SwapState &s, const SwapPlan &plan);
     SwapDir m_dir;
     SwapFaults m_faults;
 };

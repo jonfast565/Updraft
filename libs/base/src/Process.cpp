@@ -446,6 +446,30 @@ std::vector<std::string> Process::arguments(int argc, char **argv)
 #endif
 }
 
+std::int64_t Process::currentPid()
+{
+#ifdef _WIN32
+    return std::int64_t(GetCurrentProcessId());
+#else
+    return std::int64_t(::getpid());
+#endif
+}
+
+bool Process::isAlive(std::int64_t pid)
+{
+    if (pid <= 0) return false;
+#ifdef _WIN32
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
+    if (!h) return false;
+    DWORD code = 0;
+    const bool alive = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+    CloseHandle(h);
+    return alive;
+#else
+    return ::kill(pid_t(pid), 0) == 0 || errno == EPERM;
+#endif
+}
+
 std::string Process::executablePath()
 {
     std::error_code ec;
