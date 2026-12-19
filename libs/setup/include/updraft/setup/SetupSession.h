@@ -102,7 +102,6 @@ public:
     // Absolute path of a payload file named by the script (WizardIcon / WizardImage), or "" when it is missing or would
     // lead outside the payload.
     std::string payloadFile(const std::string &rel) const;
-    std::int64_t freeBytes(const std::string &dir) const;
     // Hooks for the agent: a durable journal (with a persistent backup dir) and the run mode.
     void setJournal(uds::JournalSink *sink, const std::string &backupDir) { m_sink = sink; m_backupDir = backupDir; }
     void setMode(const std::string &mode, const std::string &prevVersion) { m_mode = mode; m_prev = prevVersion; }

@@ -17,6 +17,8 @@
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/agent/StoredValues.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ServiceUnit.h"
@@ -32,12 +34,9 @@
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/StateJournalSink.h"
 
-#include <QCryptographicHash>
 #include <QJsonDocument>
-#include <QDir>
 #include <set>
 #include <filesystem>
-#include <QFile>
 #include <QMetaObject>
 #include <QNetworkInformation>
 #include <QNetworkReply>
@@ -47,7 +46,6 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Platform.h"
 #include <QRandomGenerator>
-#include <QStorageInfo>
 #include <thread>
 
 namespace updraft::agent {
@@ -180,15 +178,15 @@ struct Has {
 namespace {
 const Version kAgentVersion(0, 1, 0);
 
-QString sha256OfFile(const QString &path, qint64 *size)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    h.addData(&f);
-    if (size) *size = f.size();
-    return QString::fromLatin1(h.result().toHex());
-}
+// The cached package is the one the signed manifest describes: same SHA-256 and size.
+struct CachedFile {
+    static bool matches(const QString &path, const Artifact &a)
+    {
+        std::int64_t size = -1;
+        const auto sha = base::Sha256::file(path.toStdString(), &size);
+        return sha && base::Text::lower(base::Crypto::toHex(*sha)) == base::Text::lower(a.sha256) && size == a.size;
+    }
+};
 
 constexpr double kPrepareShare = 0.3;   // of the install phase: copying, checking and unpacking the package
 
@@ -304,7 +302,7 @@ AgentEngine::AgentEngine(AgentConfig config, QNetworkAccessManager *nam, QObject
         if (!m_job->deltaPath.isEmpty()) {   // a delta is only an optimisation: any problem falls back to the full package
             Job &j = *m_job;
             log(QStringLiteral("warn"), j.spec.product, QStringLiteral("delta download failed (%1); downloading the full package").arg(e.message));
-            QFile::remove(j.deltaPath);
+            base::Fs::remove(j.deltaPath.toStdString());
             j.deltaPath.clear();
             downloadFull(j);
             return;
@@ -353,7 +351,7 @@ bool AgentEngine::start(QString *err)
     // (usually privileged) process later trusts: it must be ours alone.
     QString why;
     if (!makePrivateDir(q(m_config.stateDir), 0700, &why)) { if (err) *err = QStringLiteral("unsafe state directory: %1").arg(why); return false; }
-    if (!QDir().mkpath(q(m_config.stateDir + "/cache"))) { if (err) *err = QStringLiteral("cannot create %1").arg(q(m_config.stateDir)); return false; }
+    if (!base::Fs::makeDirs(m_config.stateDir + "/cache")) { if (err) *err = QStringLiteral("cannot create %1").arg(q(m_config.stateDir)); return false; }
     if (!qtState().open(dbPath())) { if (err) *err = qtState().lastError(); return false; }
     for (const ProductConfig &p : m_config.products) {
         if (qtState().product(q(p.name))) continue;
@@ -449,7 +447,7 @@ void AgentEngine::recoverInterrupted()
         const QStringList warnings = QtText::fromStd(rep.warnings);
         qtState().updateJob(j.id, rep.ok ? QStringLiteral("rolledback") : QStringLiteral("failed"), QStringLiteral("recovered"), 0,
                        rep.ok ? QStringLiteral("interrupted by a restart; changes were rolled back") : warnings.join(QStringLiteral("; ")));
-        if (rep.ok) { m_db.clearJournal(j.id); QDir(backup).removeRecursively(); }
+        if (rep.ok) { m_db.clearJournal(j.id); base::Fs::removeTree(backup.toStdString()); }
         log(rep.ok ? QStringLiteral("warn") : QStringLiteral("error"), j.product,
             QStringLiteral("job %1 (%2 -> %3) was interrupted; %4").arg(j.id).arg(j.fromVer, j.toVer, rep.ok ? QStringLiteral("rolled back") : QStringLiteral("rollback incomplete: ") + warnings.join(u';')));
     }
@@ -987,20 +985,19 @@ void AgentEngine::phaseDownload(Job &j)
 {
     j.phase = QStringLiteral("download");
     j.pkgPath = cachePath(j.spec.product, j.spec.version);
-    qint64 size = 0;
-    if (QFileInfo::exists(j.pkgPath) && sha256OfFile(j.pkgPath, &size) == q(j.artifact.sha256).toLower() && size == j.artifact.size) {
+    if (base::Fs::existsAny(j.pkgPath.toStdString()) && CachedFile::matches(j.pkgPath, j.artifact)) {
         progress(j, QStringLiteral("download"), 1, QStringLiteral("Using cached package"));
         phasePreflight(j);
         return;
     }
-    QFile::remove(j.pkgPath);   // stale or corrupt cache entry
+    base::Fs::remove(j.pkgPath.toStdString());   // stale or corrupt cache entry
     // Delta shortcut: when the manifest lists a delta from the version that is installed, the package for that version
     // is still in the cache, and the delta is smaller than the full package, fetch only the difference.
     if (!j.from.isEmpty() && j.spec.kind != u"rollback") {
         const auto fromV = Version::parse(j.from);
         const DeltaRef *d = fromV ? j.artifact.deltaFrom(fromV->std()) : nullptr;
         const ReleaseAsset *asset = d ? j.release.asset(d->asset) : nullptr;
-        if (d && asset && d->size < j.artifact.size && QFileInfo::exists(cachePath(j.spec.product, j.from))) {
+        if (d && asset && d->size < j.artifact.size && base::Fs::existsAny(cachePath(j.spec.product, j.from).toStdString())) {
             j.deltaPath = j.pkgPath + QStringLiteral(".udelta");
             DownloadRequest dr;
             dr.request = m_source->downloadRequest(*asset);
@@ -1023,16 +1020,15 @@ void AgentEngine::finishDelta(Job &j)
     progress(j, QStringLiteral("download"), 1, QStringLiteral("Rebuilding the package from the delta"));
     const QString base = cachePath(j.spec.product, j.from);
     const auto r = pkg::Delta::apply(QString(base).toStdString(), QString(j.deltaPath).toStdString(), QString(j.pkgPath).toStdString());
-    QFile::remove(j.deltaPath);
+    base::Fs::remove(j.deltaPath.toStdString());
     j.deltaPath.clear();
-    qint64 size = 0;
-    if (r && sha256OfFile(j.pkgPath, &size) == q(j.artifact.sha256).toLower() && size == j.artifact.size) {
+    if (r && CachedFile::matches(j.pkgPath, j.artifact)) {
         log(QStringLiteral("info"), j.spec.product, QStringLiteral("package rebuilt from a delta"));
         phasePreflight(j);
         return;
     }
     log(QStringLiteral("warn"), j.spec.product, QStringLiteral("delta could not be used (%1); downloading the full package").arg(r ? QStringLiteral("hash mismatch") : QString::fromStdString(r.error().message)));
-    QFile::remove(j.pkgPath);
+    base::Fs::remove(j.pkgPath.toStdString());
     downloadFull(j);
 }
 
@@ -1058,10 +1054,10 @@ void AgentEngine::phasePreflight(Job &j)
 {
     j.phase = QStringLiteral("preflight");
     progress(j, QStringLiteral("preflight"), 0, QStringLiteral("Checking disk space"));
-    const QStorageInfo si(q(m_config.stateDir));
-    const qint64 needed = j.artifact.size * (j.artifact.external() ? 2 : 3);   // a vendor installer is run in place, not unpacked
-    if (si.isValid() && si.bytesAvailable() < needed) {
-        failJob(QStringLiteral("preflight"), QStringLiteral("not enough disk space (%1 MiB free, %2 MiB needed)").arg(si.bytesAvailable() >> 20).arg(needed >> 20));
+    const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);
+    const std::int64_t needed = j.artifact.size * (j.artifact.external() ? 2 : 3);   // a vendor installer is run in place, not unpacked
+    if (free >= 0 && free < needed) {
+        failJob(QStringLiteral("preflight"), QStringLiteral("not enough disk space (%1 MiB free, %2 MiB needed)").arg(free >> 20).arg(needed >> 20));
         return;
     }
     if (j.spec.automatic && !j.spec.approved && j.spec.kind != u"rollback" && !productConfig(j.spec.product)->self) {
@@ -1216,7 +1212,7 @@ void AgentEngine::phaseExternal(Job &j)
         r.ok = er.ok;
         r.error = er.error;
         // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
-        if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) QFile::remove(q(file));
+        if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) base::Fs::remove(file);
         QMetaObject::invokeMethod(this, [this, id, r, er] {
             if (er.uninstalled) forgetVendorInstall(m_job ? m_job->spec.product : QString());
             if (er.rebootRequired && m_job && m_job->id == id) log(QStringLiteral("warn"), m_job->spec.product, QStringLiteral("the installer asks for a restart (exit code %1)").arg(er.exitCode));
@@ -1234,7 +1230,7 @@ ExternalResult AgentEngine::removeVendorInstall(const QJsonObject &old, const st
     if (!spec) { res.error = "the recorded installer description is invalid: " + why; return res; }
     res = ExternalInstaller::uninstall(*spec, old.value(u"file").toString().toStdString(), old.value(u"sha256").toString().toStdString(), qint64(old.value(u"size").toDouble()), os, host);
     if (!res.ok) res.error = "could not uninstall " + old.value(u"version").toString().toStdString() + ": " + res.error;
-    else if (const QString f = old.value(u"file").toString(); !f.isEmpty()) QFile::remove(f);
+    else if (const QString f = old.value(u"file").toString(); !f.isEmpty()) base::Fs::remove(f.toStdString());
     return res;
 }
 
@@ -1337,7 +1333,7 @@ void AgentEngine::finishJob(bool ok, const QString &state, const QString &error)
         const auto waiting = Version::parse(q(p.version()));
         if (!p.empty() && (!waiting || !(j.target < *waiting))) setPending(j.spec.product, {});
         m_db.clearJournal(j.id);
-        QDir(QtText::fromStd(uds::Journal::backupDirFor(m_config.stateDir, j.id))).removeRecursively();
+        base::Fs::removeTree(uds::Journal::backupDirFor(m_config.stateDir, j.id));
         pruneCache(j.spec.product);
     } else {
         QtProduct rec = qtState().product(j.spec.product).value_or(QtProduct{});
@@ -1439,7 +1435,7 @@ void AgentEngine::maybeQueueState()
     for (const std::string &g : m_config.hostGroups) groups.append(q(g));
     QJsonObject r{{"type", "state"}, {"machine", machineHash()}, {"platform", q(m_config.platform)}, {"agent", kAgentVersion.toString()}, {"products", products}};
     if (!groups.isEmpty()) r["host_groups"] = groups;
-    const QByteArray sig = QCryptographicHash::hash(QJsonDocument(r).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex();
+    const QByteArray sig = QByteArray::fromStdString(base::Crypto::sha256Hex(QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString()));
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("state.report.ts"));
     if (sig.toStdString() == m_db.setting("state.report.sig") && last && now - *last < std::chrono::hours(24)) return;

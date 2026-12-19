@@ -102,7 +102,7 @@ std::int64_t freeBytes(Machine &m, const std::string &dir)
         const Json &v = f["free_bytes"];
         if (v.isNumber()) return std::int64_t(v.asNumber());
     }
-    return P::freeBytes(dir);
+    return base::Fs::freeBytes(dir);
 }
 
 // `os` alternatives: "windows>=10.0.19041", "macos", ...

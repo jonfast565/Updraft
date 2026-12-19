@@ -1,5 +1,6 @@
 #include "updraft/setup_ui/SetupWizard.h"
 #include "updraft/core/QtText.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
 #include <QCoreApplication>
@@ -449,7 +450,7 @@ public:
 private:
     void refresh()
     {
-        const qint64 need = m_s.listing().payloadBytes, free = m_s.freeBytes(m_edit->text().toStdString());
+        const qint64 need = m_s.listing().payloadBytes, free = base::Fs::freeBytes(m_edit->text().toStdString());
         m_free->setText(QObject::tr("Required: %1 — free: %2").arg(humanBytes(need), humanBytes(free)));
         // not enough room: say so in the danger colour (the muted style otherwise)
         m_free->setStyleSheet(free >= 0 && free < need ? QStringLiteral("color: %1").arg(ui_style::css(ui_style::toneColor(ui_style::Tone::Danger, palette()))) : QString());

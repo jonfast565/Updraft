@@ -3,7 +3,6 @@
 #include "updraft/base/Time.h"
 
 #include <cstdint>
-#include <ctime>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,7 +14,7 @@ namespace updraft::agent {
 class UPDRAFT_AGENT_EXPORT StoredValues {
 public:
     // What earlier agents wrote with Qt::ISODate: "YYYY-MM-DDTHH:MM[:SS[.fff]]" followed by Z, +HH:MM, +HHMM, +HH,
-    // or nothing for a local time (converted with the machine's time zone). Also ',' for the fraction and a space
+    // or nothing for a local time (base::LocalTime: the machine's zone, DST edges as Qt resolved them). Also ',' for the fraction and a space
     // for the T. Anything else (date only, 24:00, surrounding spaces) is nullopt.
     static std::optional<base::TimePoint> time(std::string_view text);
     static std::string timeText(base::TimePoint t) { return base::Time::toIso(t); }   // UTC with Z: every version reads it
@@ -29,9 +28,7 @@ public:
     static std::optional<std::int64_t> serial(std::string_view text);
 
 private:
-    static std::tm localParts(base::TimePoint t);
     static std::optional<std::chrono::minutes> offset(std::string_view zone, bool *local);
-    static std::optional<base::TimePoint> fromLocal(int y, int mo, int d, int h, int mi, int s);
 };
 
 } // namespace updraft::agent

@@ -1,3 +1,4 @@
+#include "updraft/base/Fs.h"
 // SystemProbe against the Qt calls it replaces in Prerequisites (QVersionNumber, QRegularExpression,
 // QOperatingSystemVersion, QStorageInfo).
 #include "updraft/uds/SystemProbe.h"
@@ -106,9 +107,9 @@ private slots:
         QTemporaryDir dir;
         const QString missing = dir.filePath("not/yet/there");
         const qint64 qt = QStorageInfo(dir.path()).bytesAvailable();
-        const qint64 mine = SystemProbe::freeBytes(missing.toStdString());
+        const qint64 mine = updraft::base::Fs::freeBytes(missing.toStdString());
         QVERIFY2(mine > 0 && std::llabs(mine - qt) < qt / 100 + (64 << 20), qPrintable(QString("%1 vs %2").arg(mine).arg(qt)));
-        QVERIFY(SystemProbe::freeBytes("") > 0);
+        QVERIFY(updraft::base::Fs::freeBytes("") > 0);
 #ifndef _WIN32
         QVERIFY(QString::fromStdString(SystemProbe::commandOutput("/bin/sh -c \"echo Python 3.11.2 >&2\"")).contains("3.11.2"));
 #endif

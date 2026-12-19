@@ -1,9 +1,10 @@
 #include "updraft/agent/StoredValues.h"
 
+#include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 
 #include <charconv>
-#include <ctime>
+#include <cstdio>
 
 namespace updraft::agent {
 
@@ -24,21 +25,6 @@ std::optional<minutes> StoredValues::offset(std::string_view z, bool *local)
     if (h > 23 || m > 59) return std::nullopt;
     const minutes off = hours(h) + minutes(m);
     return z[0] == '-' ? -off : off;
-}
-
-std::optional<base::TimePoint> StoredValues::fromLocal(int y, int mo, int d, int h, int mi, int s)
-{
-    std::tm tm{};
-    tm.tm_year = y - 1900;
-    tm.tm_mon = mo - 1;
-    tm.tm_mday = d;
-    tm.tm_hour = h;
-    tm.tm_min = mi;
-    tm.tm_sec = s;
-    tm.tm_isdst = -1;   // the zone's rule for that date
-    const std::time_t t = std::mktime(&tm);
-    if (t == std::time_t(-1) && !(y == 1969 && mo == 12 && d == 31)) return std::nullopt;
-    return base::TimePoint(seconds(t));
 }
 
 std::optional<base::TimePoint> StoredValues::time(std::string_view s)
@@ -66,50 +52,33 @@ std::optional<base::TimePoint> StoredValues::time(std::string_view s)
     bool local = false;
     const auto off = offset(s.substr(i), &local);
     if (!off) return std::nullopt;
-    if (local) {
-        const auto t = fromLocal(y, mo, d, h, mi, sec);
-        return t ? std::optional<base::TimePoint>(*t + milliseconds(ms)) : std::nullopt;
-    }
+    if (local) return base::LocalTime::toUtc({y, mo, d, h, mi, sec}) + milliseconds(ms);
     return base::TimePoint(sys_days(ymd)) + hours(h) + minutes(mi) + seconds(sec) + milliseconds(ms) - *off;
-}
-
-std::tm StoredValues::localParts(base::TimePoint t)
-{
-    const std::time_t s = std::chrono::system_clock::to_time_t(std::chrono::floor<seconds>(t));
-    std::tm tm{};
-#ifdef _WIN32
-    localtime_s(&tm, &s);
-#else
-    localtime_r(&s, &tm);
-#endif
-    return tm;
 }
 
 std::string StoredValues::localTimeText(base::TimePoint t)
 {
-    const std::tm tm = localParts(t);
+    const base::LocalDateTime l = base::LocalTime::fromUtc(t);
     char buf[32];
-    std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%S", &tm);
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d", l.year, l.month, l.day, l.hour, l.minute, l.second);
     return buf;
 }
 
 std::string StoredValues::localMinuteText(base::TimePoint t)
 {
-    const std::tm tm = localParts(t);
+    const base::LocalDateTime l = base::LocalTime::fromUtc(t);
     char buf[32];
-    std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
     return buf;
 }
 
 base::TimePoint StoredValues::addLocalYears(base::TimePoint t, int years)
 {
-    std::tm tm = localParts(t);
-    tm.tm_year += years;
+    base::LocalDateTime l = base::LocalTime::fromUtc(t);
+    l.year += years;
     // 29 February into a year without one: the last day of February, as Qt does
-    if (tm.tm_mon == 1 && tm.tm_mday == 29 && !year(tm.tm_year + 1900).is_leap()) tm.tm_mday = 28;
-    tm.tm_isdst = -1;
-    const auto rest = t - std::chrono::floor<seconds>(t);
-    return base::TimePoint(seconds(std::mktime(&tm))) + rest;
+    if (l.month == 2 && l.day == 29 && !year(l.year).is_leap()) l.day = 28;
+    return base::LocalTime::toUtc(l) + (t - floor<seconds>(t));
 }
 
 std::optional<std::int64_t> StoredValues::serial(std::string_view s)

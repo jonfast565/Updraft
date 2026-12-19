@@ -396,19 +396,6 @@ std::string SetupSession::payloadFile(const std::string &rel) const
     return !root.empty() && canon.starts_with(root + "/") && RecordFile::isFile(canon) ? canon : std::string();
 }
 
-std::int64_t SetupSession::freeBytes(const std::string &dir) const
-{
-    std::string p = dir;
-    while (!p.empty() && !RecordFile::exists(p)) {
-        const std::string up = Fs::utf8(Fs::path(Fs::absolutePath(p)).parent_path());
-        if (up == p) break;
-        p = up;
-    }
-    std::error_code ec;
-    const fs::space_info si = fs::space(Fs::path(p.empty() ? std::string("/") : p), ec);
-    return ec ? -1 : std::int64_t(si.available);
-}
-
 bool SetupSession::fillPageAnswers(std::string *err)
 {
     // /PAGE.id.VAR=value: the page must exist and own the field, and must not contradict --set.

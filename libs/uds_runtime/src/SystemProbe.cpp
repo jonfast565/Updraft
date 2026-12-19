@@ -153,21 +153,6 @@ std::string SystemProbe::productVersion()
     return v.empty() ? "unknown" : v;
 }
 
-std::int64_t SystemProbe::freeBytes(const std::string &dir)
-{
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    fs::path d = base::Fs::path(dir);
-    while (!d.empty() && !fs::exists(d, ec)) {   // the install folder usually does not exist yet
-        const fs::path up = d.parent_path();
-        if (up == d) break;
-        d = up;
-    }
-    if (d.empty()) d = fs::current_path(ec).root_path();
-    const fs::space_info s = fs::space(d, ec);
-    return ec ? -1 : std::int64_t(s.available);
-}
-
 std::string SystemProbe::commandOutput(const std::string &command)
 {
     std::vector<std::string> parts = base::Process::splitCommand(command);

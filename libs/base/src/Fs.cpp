@@ -157,6 +157,36 @@ ScratchDir::~ScratchDir()
     fs::remove_all(Fs::path(m_path), ec);
 }
 
+bool Fs::remove(const std::string &path)
+{
+    std::error_code ec;
+    const fs::path p = Fs::path(path);
+    if (fs::is_directory(fs::symlink_status(p, ec))) return false;
+    fs::remove(p, ec);
+    return !existsAny(path);
+}
+
+bool Fs::removeTree(const std::string &path)
+{
+    std::error_code ec;
+    fs::remove_all(Fs::path(path), ec);
+    return !existsAny(path);
+}
+
+std::int64_t Fs::freeBytes(const std::string &dir)
+{
+    std::error_code ec;
+    fs::path d = Fs::path(dir);
+    while (!d.empty() && !fs::exists(d, ec)) {
+        const fs::path up = d.parent_path();
+        if (up == d) break;
+        d = up;
+    }
+    if (d.empty()) d = fs::current_path(ec).root_path();
+    const fs::space_info s = fs::space(d, ec);
+    return ec ? -1 : std::int64_t(s.available);
+}
+
 std::string Fs::cleanPath(std::string_view in)
 {
     if (in.empty()) return {};

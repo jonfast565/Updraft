@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -28,6 +29,13 @@ public:
     };
     static bool writeFileAtomic(const std::string &path, std::string_view data, Access access, std::string *err = nullptr);
     static bool makeDirs(const std::string &dir, std::string *err = nullptr);
+    // A file or symbolic link (never a folder); true when nothing is left at `path`.
+    static bool remove(const std::string &path);
+    // `path` and everything under it; true when nothing is left.
+    static bool removeTree(const std::string &path);
+    // Bytes free to this user where `dir` is, or at its nearest existing ancestor (an install folder usually does not
+    // exist yet); "" is the current drive's root. -1 when it cannot be told.
+    static std::int64_t freeBytes(const std::string &dir);
     // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on Windows).
     static std::filesystem::path path(const std::string &utf8);
     static std::string utf8(const std::filesystem::path &p);

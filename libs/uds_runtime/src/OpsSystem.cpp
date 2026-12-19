@@ -25,12 +25,9 @@ OpOutcome opRebootRequired(OpEnv &env, const OpArgs &)
 // Free MiB where the path is, or at its nearest existing ancestor.
 OpOutcome opCheckDiskSpace(OpEnv &env, const OpArgs &a)
 {
-    std::string p = env.path(a.a[1]);
-    while (!Files::exists(p) && p.find('/') != std::string::npos) p = p.substr(0, p.rfind('/'));
-    std::error_code ec;
-    const auto space = std::filesystem::space(base::Fs::path(p.empty() ? "/" : p), ec);
-    if (ec) return OpOutcome::fail("cannot determine free space for " + a.a[1]);
-    env.setVar(a.a[0], std::to_string(space.available / (1024 * 1024)));
+    const std::int64_t free = base::Fs::freeBytes(env.path(a.a[1]));
+    if (free < 0) return OpOutcome::fail("cannot determine free space for " + a.a[1]);
+    env.setVar(a.a[0], std::to_string(free / (1024 * 1024)));
     return {};
 }
 

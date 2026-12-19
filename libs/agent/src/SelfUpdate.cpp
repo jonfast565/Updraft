@@ -21,8 +21,7 @@ SelfUpdate::SelfUpdate(const AgentConfig &config, StateDb &db, io::Scheduler &sc
 
 void SelfUpdate::remove(const SwapDir &dir)
 {
-    std::error_code ec;
-    std::filesystem::remove_all(base::Fs::path(dir.path), ec);
+    base::Fs::removeTree(dir.path);
 }
 
 bool SelfUpdate::handOff(const SwapPlan &plan, int jobId, std::string *err)

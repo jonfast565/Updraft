@@ -44,7 +44,8 @@ private slots:
         const QStorageInfo si(QDir::tempPath());
         const double qt = std::round(double(si.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0) * 10.0) / 10.0;
         QVERIFY(std::abs(TelemetryCollector::freeGigabytes(QDir::tempPath().toStdString()) - qt) <= 0.2);
-        QCOMPARE(TelemetryCollector::freeGigabytes("/no/such/dir/here"), -1.0);
+        // a folder that does not exist yet reads as the drive it would be on
+        QVERIFY(std::abs(TelemetryCollector::freeGigabytes((QDir::tempPath() + "/not/yet/there").toStdString()) - qt) <= 0.2);
     }
 
     void macNamesFollowQtsTable()

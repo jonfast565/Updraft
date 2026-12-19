@@ -15,10 +15,9 @@ using base::Text;
 
 double TelemetryCollector::freeGigabytes(const std::string &dir)
 {
-    std::error_code ec;
-    const auto info = std::filesystem::space(base::Fs::path(dir.empty() ? std::string("/") : dir), ec);
-    if (ec) return -1;
-    return std::round(double(info.available) / (1024.0 * 1024.0 * 1024.0) * 10.0) / 10.0;
+    const std::int64_t free = base::Fs::freeBytes(dir);
+    if (free < 0) return -1;
+    return std::round(double(free) / (1024.0 * 1024.0 * 1024.0) * 10.0) / 10.0;
 }
 
 Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)

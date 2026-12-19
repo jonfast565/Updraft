@@ -14,6 +14,24 @@ using namespace updraft::base;
 class TstBaseFsTime : public QObject {
     Q_OBJECT
 private slots:
+    // remove() takes files and links (a link's target stays) but never a folder; removeTree() takes everything
+    void removeAndRemoveTree()
+    {
+        using updraft::base::Fs;
+        const updraft::base::ScratchDir d;
+        const std::string root = d.path(), file = root + "/f", sub = root + "/a/b", link = root + "/l";
+        QVERIFY(Fs::makeDirs(sub) && Fs::writeFileAtomic(file, "x") && Fs::writeFileAtomic(sub + "/g", "y"));
+        std::error_code ec;
+        std::filesystem::create_symlink(Fs::path(file), Fs::path(link), ec);
+        QVERIFY(!ec);
+        QVERIFY(Fs::remove(link) && Fs::existsAny(file));
+        QVERIFY(Fs::remove(file) && !Fs::existsAny(file));
+        QVERIFY(Fs::remove(root + "/never-there"));
+        QVERIFY(!Fs::remove(root + "/a") && Fs::existsAny(sub + "/g"));
+        QVERIFY(Fs::removeTree(root + "/a") && !Fs::existsAny(root + "/a"));
+        QVERIFY(Fs::freeBytes(root + "/not/yet") > 0);
+    }
+
     void cleanAndAbsolutePathsMatchQt()
     {
         QRandomGenerator r(17);
