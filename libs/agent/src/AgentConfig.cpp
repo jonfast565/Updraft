@@ -71,7 +71,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -192,6 +192,14 @@ private:
         if (gib < 1 || gib > 64) return fail("downloads.max_gib must be 1 to 64");
         d.maxGib = gib;
         return true;
+    }
+
+    bool netboot()
+    {
+        m_c.netboot.workDir = m_c.stateDir + "-netboot";
+        if (!m_o.contains("netboot")) return true;
+        std::string why;
+        return NetbootConfig::read(m_o["netboot"], m_c.stateDir, &m_c.netboot, &why) || fail(why);
     }
 
     bool policy()

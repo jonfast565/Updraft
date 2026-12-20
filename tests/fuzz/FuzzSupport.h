@@ -42,6 +42,8 @@ const std::string kPolicy = R"({"serial":3,"format":2,"products":{"acme":{"chann
  "recalled":["1.1.0"],"pins":{"machine:m1":"1.0.0"},"platform_overrides":{"linux-x64":{"stable":"1.2.2"}},
  "schedules":{"host-group:lab":{"days":["sat"],"at":"03:00","duration_minutes":90}}}}})";
 const std::string kConfig = R"({"scope":"user","policy_repo":"a/b","public_key":"AAAA","github_api":"https://api.github.com","products":[{"name":"p","repo":"o/r","health_check":["x"]}],
- "maintenance_window":{"start":"01:00","end":"02:00","days":["mon"]},"install_schedule":{"days":["sun"],"at":"04:00"},"proxy":"http://p:1","max_bytes_per_sec":1000})";
+ "maintenance_window":{"start":"01:00","end":"02:00","days":["mon"]},"install_schedule":{"days":["sun"],"at":"04:00"},"proxy":"http://p:1","max_bytes_per_sec":1000,
+ "netboot":{"enabled":true,"interface":"virbr1","address":"10.20.0.1","dhcp_range":["10.20.0.100","10.20.0.199"],"dns":["1.1.1.1"],
+            "ipxe":{"bios":{"name":"undionly.kpxe","sha256":"0000000000000000000000000000000000000000000000000000000000000000"}}}})";
 } // namespace
 

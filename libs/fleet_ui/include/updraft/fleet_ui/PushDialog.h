@@ -53,6 +53,8 @@ public:
     QLineEdit *fetchShaEdit() const { return m_fetchSha; }
     QLineEdit *fetchSizeEdit() const { return m_fetchSize; }
     QLabel *fetchNote() const { return m_fetchNote; }
+    QLineEdit *profilesFileEdit() const { return m_profilesFile; }
+    QLabel *profilesNote() const { return m_profilesNote; }
     void hashLocalCopy(const QString &path);   // fills SHA-256 and size from a local copy, off the GUI thread
 
 private:
@@ -65,6 +67,8 @@ private:
     QWidget *fetchForm();
     std::optional<fleet::Fetch> fetch() const;
     QString fetchName() const;   // the name field, or the URL's last part
+    QWidget *netbootForm();
+    std::optional<fleet::Netboot> profiles(QString *why) const;   // the chosen profiles file, read and checked
 
     QJsonArray m_machines;
     qint64 m_lastSerial;
@@ -85,6 +89,9 @@ private:
     QWidget *m_fetchBox = nullptr;
     QLineEdit *m_fetchUrl = nullptr, *m_fetchName = nullptr, *m_fetchSha = nullptr, *m_fetchSize = nullptr;
     QLabel *m_fetchNote = nullptr;
+    QWidget *m_netbootBox = nullptr;
+    QLineEdit *m_profilesFile = nullptr;
+    QLabel *m_profilesNote = nullptr;
     std::thread m_hasher;   // hashing a local copy; joined before the next one and in the destructor
     std::optional<fleet::Command> m_command;
 };

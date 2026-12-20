@@ -76,6 +76,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Resume updates"), int(CommandAction::Resume));
     m_action->addItem(QStringLiteral("Run a script"), int(CommandAction::RunScript));
     m_action->addItem(QStringLiteral("Download a file"), int(CommandAction::Fetch));
+    m_action->addItem(QStringLiteral("Network boot (install machines over PXE)"), int(CommandAction::Netboot));
     m_product->addItems(PushPlanner::products(machines));
     m_version->setPlaceholderText(QStringLiteral("2.1.0"));
     auto *form = new QFormLayout(what);
@@ -84,10 +85,12 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     form->addRow(m_versionLabel, m_version);
     form->addRow(scriptForm());
     form->addRow(fetchForm());
+    form->addRow(netbootForm());
     what->complete = [this] {
         const auto a = action();
         if (a == CommandAction::RunScript) return !m_scriptFile->text().trimmed().isEmpty();
         if (a == CommandAction::Fetch) return fetch().has_value();
+        if (a == CommandAction::Netboot) return profiles(nullptr).has_value();
         return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || QtVersion::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
@@ -149,6 +152,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_product, &QComboBox::currentIndexChanged, this, changed);
     connect(m_version, &QLineEdit::textChanged, this, changed);
     connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
+    connect(m_profilesFile, &QLineEdit::textChanged, this, changed);
     for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
     connect(m_groups, &QListWidget::itemChanged, this, changed);
@@ -201,6 +205,45 @@ QWidget *PushDialog::scriptForm()
 PushDialog::~PushDialog()
 {
     if (m_hasher.joinable()) m_hasher.join();
+}
+
+// The netboot fields: a profiles file (written by hand, or started with "updraftctl fleet netboot example"); the
+// boot server it goes to serves those profiles in place of whatever it served before.
+QWidget *PushDialog::netbootForm()
+{
+    m_netbootBox = new QWidget;
+    m_profilesFile = new QLineEdit;
+    m_profilesFile->setPlaceholderText(QStringLiteral("profiles.json"));
+    m_profilesFile->setAccessibleName(QStringLiteral("Boot profiles file"));
+    auto *browse = new QPushButton(QStringLiteral("Choose…"));
+    browse->setAccessibleName(QStringLiteral("Choose a boot profiles file"));
+    connect(browse, &QPushButton::clicked, this, [this] {
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Boot profiles"), {}, QStringLiteral("Boot profiles (*.json)"));
+        if (!f.isEmpty()) m_profilesFile->setText(f);
+    });
+    m_profilesNote = new QLabel(QStringLiteral("Send it to the boot server (a machine whose owner turned netboot on). Each listed machine installs once; "
+                                               "an empty list clears them."));
+    m_profilesNote->setProperty("muted", true);
+    m_profilesNote->setWordWrap(true);
+    m_profilesNote->setAccessibleName(QStringLiteral("Boot profiles note"));
+    auto *row = new QHBoxLayout;
+    row->addWidget(m_profilesFile, 1);
+    row->addWidget(browse);
+    auto *f = new QFormLayout(m_netbootBox);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->addRow(QStringLiteral("Profiles"), row);
+    f->addRow(m_profilesNote);
+    return m_netbootBox;
+}
+
+std::optional<fleet::Netboot> PushDialog::profiles(QString *why) const
+{
+    const QString path = m_profilesFile->text().trimmed();
+    fleet::Netboot n;
+    std::string err;
+    if (!path.isEmpty() && fleet::ProfilesFile::read(path.toStdString(), &n, &err)) return n;
+    if (why) *why = path.isEmpty() ? QStringLiteral("Choose a boot profiles file.") : QString::fromStdString(err);
+    return std::nullopt;
 }
 
 // The fetch fields: where the file is and its identity (SHA-256 and size), typed in or taken from a local copy.
@@ -338,6 +381,7 @@ void PushDialog::refresh()
     m_licenseLabel->setVisible(a == CommandAction::Install);
     m_scriptBox->setVisible(a == CommandAction::RunScript);
     m_fetchBox->setVisible(a == CommandAction::Fetch);
+    m_netbootBox->setVisible(a == CommandAction::Netboot);
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
@@ -360,6 +404,18 @@ void PushDialog::refresh()
                    .arg(fetchName(), QLocale().formattedDataSize(m_fetchSize->text().toLongLong(), 1, QLocale::DataSizeTraditionalFormat),
                         QString::fromStdString(u ? u->host() : std::string()));
     }
+    else if (a == CommandAction::Netboot) {
+        QString why;
+        const auto n = profiles(&why);
+        QStringList hosts;
+        for (const auto &p : n ? n->profiles : std::vector<fleet::BootProfile>{}) hosts << QString::fromStdString(p.hostname);
+        what = !n ? why
+             : hosts.isEmpty() ? QStringLiteral("Clear the boot server's profiles: every machine on its network boots its local disk.")
+             : QStringLiteral("Network boot %1 machine(s): %2. Each installs once, then boots its local disk; the command is applied when every "
+                              "installer has called back. Only a boot server whose owner turned netboot on takes it.")
+                   .arg(hosts.size()).arg(hosts.join(QStringLiteral(", ")));
+        if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : QStringLiteral("%1 profile(s): %2").arg(hosts.size()).arg(hosts.join(QStringLiteral(", "))));
+    }
     m_review->setText(QStringLiteral("<b>%1</b><br>%2<br><br>The command is signed here with your key. The server only relays it; machines verify the signature "
                                      "before doing anything, and a health check failure still rolls an install back.")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()));
@@ -373,6 +429,14 @@ bool PushDialog::finish()
     QString why;
     std::optional<fleet::Script> s;
     if (action() == CommandAction::RunScript && !(s = script(&why))) { m_problem->setText(why); return false; }
+    if (action() == CommandAction::Netboot) {
+        const auto n = profiles(&why);
+        if (!n) { m_problem->setText(why); return false; }
+        const auto built = PushPlanner::buildNetboot(*n, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt());
+        if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }
+        m_command = built.command;
+        return true;
+    }
     if (action() == CommandAction::Fetch) {
         const auto f = fetch();
         if (!f) { m_problem->setText(QStringLiteral("Give the address, the SHA-256 and the size of the file.")); return false; }

@@ -9,7 +9,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 
 
 namespace updraft::http {
@@ -64,6 +67,64 @@ void Responder::send(int status, std::string_view body, const Headers &headers)
     out += "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n";
     out += body;
     m_c->write(std::move(out));
+}
+
+ByteRange::Kind ByteRange::parse(std::string_view header, std::uint64_t size, ByteRange *out)
+{
+    *out = {0, size};
+    constexpr std::string_view unit = "bytes=";
+    if (!header.starts_with(unit)) return Kind::Whole;
+    header.remove_prefix(unit.size());
+    const std::size_t dash = header.find('-');
+    if (dash == 0 || dash == std::string_view::npos || header.find(',') != std::string_view::npos) return Kind::Whole;
+    std::uint64_t first = 0, last = 0;
+    const auto a = header.substr(0, dash), b = header.substr(dash + 1);
+    if (std::from_chars(a.data(), a.data() + a.size(), first).ptr != a.data() + a.size()) return Kind::Whole;
+    const bool open = b.empty();
+    if (!open && (std::from_chars(b.data(), b.data() + b.size(), last).ptr != b.data() + b.size() || last < first)) return Kind::Whole;
+    if (first >= size) return Kind::Unsatisfiable;
+    *out = {first, (open ? size - 1 : std::min(last, size - 1)) - first + 1};
+    return Kind::Part;
+}
+
+void Responder::Connection::writeStreamed(std::string head, Body body)
+{
+    std::string all = std::move(head);
+    char buf[256 * 1024];
+    for (std::uint64_t left = body.length; left > 0;) {
+        const long n = body.read(buf, std::size_t(std::min<std::uint64_t>(left, sizeof buf)));
+        if (n <= 0) return abort();
+        all.append(buf, std::size_t(n));
+        left -= std::uint64_t(n);
+    }
+    write(std::move(all));
+}
+
+void Responder::sendFile(const std::string &path, const Request &request, Headers headers)
+{
+    std::error_code ec;
+    const bool regular = std::filesystem::is_regular_file(path, ec);
+    const std::uint64_t size = regular ? std::filesystem::file_size(path, ec) : 0;
+    auto file = std::make_shared<std::ifstream>(path, std::ios::binary);
+    if (!regular || ec || !*file) return send(404, "not found\n");
+    ByteRange range;
+    const auto kind = ByteRange::parse(request.header("range"), size, &range);
+    if (kind == ByteRange::Kind::Unsatisfiable) return send(416, "", {{"Content-Range", "bytes */" + std::to_string(size)}});
+    if (!m_c->open() || m_answered.exchange(true)) return;
+    const int status = kind == ByteRange::Kind::Part ? 206 : 200;
+    std::string head = "HTTP/1.1 " + std::to_string(status) + ' ' + HttpServer::reasonPhrase(status) + "\r\n";
+    headers.insert(headers.begin(), {"Accept-Ranges", "bytes"});
+    if (kind == ByteRange::Kind::Part)
+        headers.emplace_back("Content-Range", "bytes " + std::to_string(range.first) + '-' + std::to_string(range.first + range.length - 1) + '/' + std::to_string(size));
+    for (const auto &[k, v] : headers) head += k + ": " + v + "\r\n";
+    head += "Content-Length: " + std::to_string(range.length) + "\r\nConnection: close\r\n\r\n";
+    if (request.method == "HEAD") return m_c->write(std::move(head));
+    file->seekg(std::streamoff(range.first));
+    const auto read = [file](char *buf, std::size_t n) -> long {
+        file->read(buf, std::streamsize(n));
+        return long(file->gcount());
+    };
+    m_c->writeStreamed(std::move(head), {read, range.length});
 }
 
 void Responder::sendJson(int status, const base::Json &body, Headers headers)

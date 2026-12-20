@@ -33,7 +33,11 @@ public:
     StdConnection(EventLoop &loop, std::shared_ptr<Gate> gate, int fd, std::unique_ptr<tls::Session> tls)
         : m_loop(loop), m_gate(std::move(gate)), m_fd(fd), m_tls(std::move(tls)) {}
 
-    void write(std::string bytes) override { m_gate->post([self = shared_from_this(), b = std::move(bytes)]() mutable { self->answer(std::move(b)); }); }
+    void write(std::string bytes) override { writeStreamed(std::move(bytes), {}); }
+    void writeStreamed(std::string head, Body body) override
+    {
+        m_gate->post([self = shared_from_this(), h = std::move(head), b = std::move(body)]() mutable { self->answer(std::move(h), std::move(b)); });
+    }
     void abort() override { m_gate->post([self = shared_from_this()] { self->close(); }); }
     bool open() const override { return m_open; }
 
@@ -100,19 +104,40 @@ private:
         return m_fd >= 0;
     }
 
-    void answer(std::string bytes)
+    void answer(std::string head, Body body)
     {
         if (m_fd < 0) return;
         m_open = false;
         m_answered = true;
-        if (m_tls) {
-            std::string why;
-            if (!m_tls->send(bytes, &why)) return close();
-            m_tls->close();
-            bytes = m_tls->takeOutgoing();
-        }
-        queue(std::move(bytes));
+        m_body = std::move(body);
+        m_left = m_body.length;
+        if (!queuePlain(std::move(head))) return close();
         flush();
+    }
+
+    // Plain answer bytes, through the TLS session when there is one; it is closed with the last of them.
+    bool queuePlain(std::string bytes)
+    {
+        if (!m_tls) {
+            queue(std::move(bytes));
+            return true;
+        }
+        std::string why;
+        if (!m_tls->send(bytes, &why)) return false;
+        if (m_left == 0) m_tls->close();
+        queue(m_tls->takeOutgoing());
+        return true;
+    }
+
+    // The next piece of a streamed body, once everything before it has gone out.
+    bool refill()
+    {
+        std::string chunk(std::size_t(std::min<std::uint64_t>(m_left, kChunk)), '\0');
+        const long n = m_body.read(chunk.data(), chunk.size());
+        if (n <= 0) return false;
+        chunk.resize(std::size_t(n));
+        m_left -= std::uint64_t(n);
+        return queuePlain(std::move(chunk));
     }
 
     void queue(std::string bytes)
@@ -126,7 +151,11 @@ private:
 
     void flush()
     {
-        while (m_fd >= 0 && m_sent < m_out.size()) {
+        while (m_fd >= 0 && (m_sent < m_out.size() || m_left > 0)) {
+            if (m_sent == m_out.size()) {
+                if (!refill()) return close();
+                continue;
+            }
             const long n = Socket::send(m_fd, m_out.data() + m_sent, m_out.size() - m_sent);
             if (n == -1) return m_loop.modify(m_watch, EventLoop::Read | EventLoop::Write);
             if (n < 0) return close();
@@ -150,8 +179,11 @@ private:
     std::unique_ptr<Intake> m_intake;
     std::map<int, std::shared_ptr<StdConnection>> *m_all = nullptr;
     EventLoop::Id m_watch = 0, m_timer = 0;
+    static constexpr std::uint64_t kChunk = 256 * 1024;
     std::string m_out;
     std::size_t m_sent = 0;
+    Body m_body;             // a streamed answer's body, read as the socket drains
+    std::uint64_t m_left = 0;
     bool m_answered = false;
     bool m_draining = false;
 };

@@ -1,14 +1,17 @@
+#include "updraft/base/Fs.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/fleet/RuleEngine.h"
 
+#include "Files.h"
 #include "Test.h"
 #include "Dates.h"
 #include "JsonOps.h"
 #include "TextOps.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include <functional>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -423,6 +426,173 @@ public:
         REQUIRE(dec(enc(c), &why));
     }
 
+    static BootProfile profile(const std::string &mac, const std::string &host)
+    {
+        BootProfile b;
+        b.mac = mac;
+        b.hostname = host;
+        b.kind = BootProfile::Kind::Debian;
+        b.kernel = {"debian-12-linux", std::string(64, 'a')};
+        b.initrd = {"debian-12-initrd.gz", std::string(64, 'b')};
+        b.cmdline = "console=ttyS0,115200n8 net.ifnames=0";
+        b.config = "d-i debian-installer/locale string en_US\nd-i preseed/late_command string wget -q -O- {{done_url}}\n";
+        return b;
+    }
+
+    static Command netboot()
+    {
+        Command c = install();
+        c.action = CommandAction::Netboot;
+        c.product.clear();
+        c.version.clear();
+        BootProfile u = profile("52:54:00:aa:bb:02", "web02");
+        u.kind = BootProfile::Kind::Ubuntu;
+        u.iso = {"ubuntu-24.04.1-live-server-amd64.iso", std::string(64, 'c')};
+        c.netboot.profiles = {profile("52:54:00:aa:bb:01", "web01"), u};
+        return c;
+    }
+
+    void netbootRoundTripsAndIsSigned()
+    {
+        const Command c = netboot();
+        std::string why;
+        const auto back = dec(enc(c), &why);
+        REQUIRE_MESSAGE(back, why);
+        UPDRAFT_COMPARE(back->action, CommandAction::Netboot);
+        REQUIRE(back->netboot.profiles.size() == 2);
+        const BootProfile &u = back->netboot.profiles[1];
+        UPDRAFT_COMPARE(u.kind, BootProfile::Kind::Ubuntu);
+        UPDRAFT_COMPARE(u.iso.name, c.netboot.profiles[1].iso.name);
+        UPDRAFT_COMPARE(u.config, c.netboot.profiles[1].config);
+        UPDRAFT_COMPARE(back->netboot.profiles[0].cmdline, c.netboot.profiles[0].cmdline);
+        UPDRAFT_COMPARE(enc(*back), enc(c));
+        Command clear = netboot();   // an empty set clears the boot server
+        clear.netboot.profiles.clear();
+        REQUIRE(dec(enc(clear), &why));
+        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
+        const auto v = verifyQ(signQ(c, kp.secretKey), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        REQUIRE(v.command);
+        UPDRAFT_COMPARE(v.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
+    }
+
+    // What lands in an iPXE script or a file path is checked: MACs, names, files, the kernel command line.
+    void netbootRejectsBadProfiles()
+    {
+        const auto refused = [](Command c, const std::string &expect) {
+            std::string why;
+            const bool rejected = !dec(enc(c), &why);
+            REQUIRE(rejected);
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
+        };
+        using Edit = std::function<void(BootProfile &)>;
+        const std::vector<std::pair<Edit, const char *>> cases = {
+            {[](BootProfile &b) { b.mac = "52:54:00:AA:BB:01"; }, "mac"},
+            {[](BootProfile &b) { b.mac = "52-54-00-aa-bb-01"; }, "mac"},
+            {[](BootProfile &b) { b.mac = "52:54:00:aa:bb"; }, "mac"},
+            {[](BootProfile &b) { b.hostname = "Web01"; }, "hostname"},
+            {[](BootProfile &b) { b.hostname = "web01.lab"; }, "hostname"},
+            {[](BootProfile &b) { b.hostname = "-web"; }, "hostname"},
+            {[](BootProfile &b) { b.kernel.name = "../vmlinuz"; }, "kernel"},
+            {[](BootProfile &b) { b.initrd.sha256 = std::string(63, 'a'); }, "initrd"},
+            {[](BootProfile &b) { b.iso = {"x.iso", std::string(64, 'a')}; }, "iso is for ubuntu"},
+            {[](BootProfile &b) { b.kind = BootProfile::Kind::Ubuntu; }, "ubuntu needs the iso"},
+            {[](BootProfile &b) { b.cmdline = "quiet; reboot"; }, "cmdline"},
+            {[](BootProfile &b) { b.cmdline = "x=${net0/mac}"; }, "cmdline"},
+            {[](BootProfile &b) { b.cmdline = "a\nchain http://evil/"; }, "cmdline"},
+            {[](BootProfile &b) { b.cmdline = "a || shell"; }, "cmdline"},
+            {[](BootProfile &b) { b.cmdline = std::string(513, 'a'); }, "cmdline"},
+            {[](BootProfile &b) { b.config.clear(); }, "config"},
+            {[](BootProfile &b) { b.config = std::string("a\0b", 3); }, "config"},
+        };
+        for (const auto &[edit, expect] : cases) {
+            Command c = netboot();
+            edit(c.netboot.profiles[0]);
+            refused(c, expect);
+        }
+        Command c = netboot();
+        c.netboot.profiles[1].mac = c.netboot.profiles[0].mac;
+        refused(c, "twice");
+        c = netboot();
+        c.netboot.profiles[1].hostname = c.netboot.profiles[0].hostname;
+        refused(c, "twice");
+        c = netboot();
+        c.netboot.profiles[0].config = std::string(20 * 1024, 'x');
+        c.netboot.profiles[1].config = std::string(13 * 1024, 'x');
+        refused(c, "32 KiB");
+        c = netboot();
+        c.netboot.profiles.clear();
+        for (int i = 0; i < 65; ++i) {
+            char mac[18];
+            std::snprintf(mac, sizeof mac, "52:54:00:00:00:%02x", i);
+            BootProfile b = profile(mac, "h" + std::to_string(i));
+            b.config = "x";
+            c.netboot.profiles.push_back(b);
+        }
+        refused(c, "64 profiles");
+        std::string why;
+        std::string other = enc(netboot());   // profiles on another action
+        other = base::Text::replaceAll(other, "\"action\":\"netboot\"", "\"action\":\"check-now\"");
+        REQUIRE(!dec(other, &why));
+        REQUIRE_MESSAGE(why.find("netboot belongs") != std::string::npos, why);
+        std::string none = enc(netboot());
+        none = none.substr(0, none.find(",\"netboot\":")) + none.substr(none.find("],", none.find(",\"netboot\":")) + 1);
+        REQUIRE(!dec(none, &why));
+        REQUIRE_MESSAGE(why.find("needs its list") != std::string::npos, why);
+    }
+
+    void builderMakesNetbootCommands()
+    {
+        CommandTarget all;
+        all.all = true;
+        Netboot n;
+        BootProfile b = profile("52-54-00-AA-BB-01", "Web01");   // typed by a person: tidied
+        b.kernel.sha256 = std::string(64, 'A');
+        n.profiles = {b};
+        const auto built = CommandBuilder::buildNetboot(n, all, at(kNow), 0);
+        REQUIRE_MESSAGE(built.command, built.error);
+        UPDRAFT_COMPARE(built.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
+        UPDRAFT_COMPARE(built.command->netboot.profiles[0].hostname, std::string("web01"));
+        UPDRAFT_COMPARE(built.command->netboot.profiles[0].kernel.sha256, std::string(64, 'a'));
+        n.profiles[0].cmdline = "a;b";
+        const auto bad = CommandBuilder::buildNetboot(n, all, at(kNow), 0);
+        REQUIRE(!bad.command);
+        REQUIRE_MESSAGE(bad.error.find("cmdline") != std::string::npos, bad.error);
+        REQUIRE(!CommandBuilder::build(CommandAction::Netboot, {}, {}, all, false, at(kNow), 0).command);
+    }
+
+    // The file a person writes: answer files next to it as "@name", typed MACs tidied; the starters read back as valid.
+    void profilesFilesReadAnswerFilesNextToThem()
+    {
+        for (const char *kind : {"debian", "ubuntu", "rhel"}) {
+            ::updraft::test::TempDir dir;
+            const auto e = ProfilesFile::example(kind);
+            REQUIRE(!e.profiles.empty());
+            REQUIRE(base::Fs::writeFileAtomic(dir.filePath(std::string("profiles.json")), e.profiles));
+            REQUIRE(base::Fs::writeFileAtomic(dir.filePath(e.configName), e.config));
+            Netboot n;
+            std::string why;
+            REQUIRE_MESSAGE(ProfilesFile::read(dir.filePath(std::string("profiles.json")), &n, &why), why);
+            REQUIRE(n.profiles.size() == 1);
+            UPDRAFT_COMPARE(Netboot::kindName(n.profiles[0].kind), std::string(kind));
+            REQUIRE(n.profiles[0].config.find("{{done_url}}") != std::string::npos);
+        }
+        REQUIRE(ProfilesFile::example("windows").profiles.empty());
+        Netboot n;
+        std::string why;
+        const std::string sha(64, 'A');
+        const std::string typed = R"([{"mac":"52-54-00-AB-CD-EF","hostname":"Lab02","kind":"debian","kernel":{"name":"k","sha256":")" + sha +
+                                  R"("},"initrd":{"name":"i","sha256":")" + sha + R"("},"config":"x"}])";
+        REQUIRE_MESSAGE(ProfilesFile::parse(typed, ".", &n, &why), why);
+        UPDRAFT_COMPARE(n.profiles[0].mac, std::string("52:54:00:ab:cd:ef"));
+        REQUIRE(!ProfilesFile::parse(base::Text::replaceAll(typed, "\"config\":\"x\"", "\"config\":\"@../secret\""), ".", &n, &why));
+        REQUIRE_MESSAGE(why.find("next to the profiles file") != std::string::npos, why);
+        REQUIRE(!ProfilesFile::parse(base::Text::replaceAll(typed, "\"config\":\"x\"", "\"config\":\"@absent.cfg\""), "/nonexistent", &n, &why));
+        REQUIRE(!ProfilesFile::parse("{", ".", &n, &why));
+        REQUIRE(ProfilesFile::parse(R"({"profiles":[]})", ".", &n, &why));
+        REQUIRE(n.profiles.empty());
+    }
+
     void builderMakesFetchCommands()
     {
         CommandTarget all;
@@ -463,3 +633,7 @@ UPDRAFT_CASE(TstFleetLib, builderMakesScriptCommands)
 UPDRAFT_CASE(TstFleetLib, fetchRoundTripsAndIsSigned)
 UPDRAFT_CASE(TstFleetLib, fetchRejectsBadFiles)
 UPDRAFT_CASE(TstFleetLib, builderMakesFetchCommands)
+UPDRAFT_CASE(TstFleetLib, netbootRoundTripsAndIsSigned)
+UPDRAFT_CASE(TstFleetLib, netbootRejectsBadProfiles)
+UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)
+UPDRAFT_CASE(TstFleetLib, profilesFilesReadAnswerFilesNextToThem)

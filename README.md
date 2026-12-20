@@ -185,7 +185,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`, `install_logs`),
-`scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`).
+`scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -316,6 +316,17 @@ as the command's output, so `fleet output --command ID --follow` and the console
 like a manual install it does not wait for the maintenance window or a metered connection. Scripts get the folder as
 `UPDRAFT_DOWNLOADS`, so a run-script can attach or unpack what a fetch brought.
 
+**Network boot (`netboot`).** An agent on a lab host can be the lab network's boot server. It runs dnsmasq for DHCP
+and TFTP and serves iPXE scripts, kernels, initrds, ISOs and installer answer files (Ubuntu autoinstall, Debian preseed,
+RHEL-family kickstart) to UEFI and BIOS machines. Everything about the network is the owner's, in `"netboot"` (off by
+default; the system agent only, unless `"dhcp": "none"`). A signed `netboot` command carries the profiles: MAC, host name,
+kind, the kernel and initrd (and Ubuntu's ISO) as files in the downloads folder pinned by SHA-256, extra kernel arguments
+and the answer file. Each listed machine installs once. When its installer calls `{{done_url}}`, it and every unlisted
+machine boot their local disks. The command is applied when every machine called back, and fails with `timeout` when it
+expires first (`file` when a file does not match, `replaced` when a newer netboot command arrives). Refusals are
+`netboot-off`, `needs-system`, `interface`, `dnsmasq`, `port` and `file`. The command's output names host names only
+unless `report_clients` is on. See [docs/netboot.md](docs/netboot.md).
+
 **Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
 rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the
 agent's lines about that job, warnings and errors apart, capped by `scripts.max_output_kib`. Each job sends an `install_log`
@@ -335,6 +346,8 @@ updraftctl fleet push --server URL --token ADMIN --key KEY --action install --pr
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter bash] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
+updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
+updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR    # a profiles file and answer file to start from
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
 updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```

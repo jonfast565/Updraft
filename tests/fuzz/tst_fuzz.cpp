@@ -203,6 +203,50 @@ public:
         }
     }
 
+    void netbootCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xB007);
+        fleet::Command c;
+        c.id = "c4"; c.serial = 6; c.action = fleet::CommandAction::Netboot; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        fleet::BootProfile b;
+        b.mac = "52:54:00:12:34:56"; b.hostname = "lab01"; b.kind = fleet::BootProfile::Kind::Ubuntu;
+        b.kernel = {"vmlinuz", std::string(64, '1')}; b.initrd = {"initrd", std::string(64, '2')}; b.iso = {"live.iso", std::string(64, '3')};
+        b.cmdline = "console=ttyS0"; b.config = "#cloud-config\nautoinstall:\n  version: 1\n";
+        c.netboot.profiles = {b};
+        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (!d || d->action != fleet::CommandAction::Netboot) continue;
+            for (const fleet::BootProfile &p : d->netboot.profiles) {   // whatever survives is still safe to put in a boot script
+                REQUIRE(fleet::Netboot::validMac(p.mac));
+                REQUIRE(fleet::Netboot::validHostname(p.hostname));
+                REQUIRE(fleet::Netboot::validCmdline(p.cmdline));
+                REQUIRE(fleet::Fetch::validName(p.kernel.name));
+                REQUIRE(fleet::Fetch::validName(p.initrd.name));
+            }
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
+    // Range headers come from anyone who can reach a boot server: whatever is accepted stays inside the file.
+    void byteRangesStayInsideTheFile()
+    {
+        ::updraft::test::Random rng(0x5A7E);
+        const std::uint64_t size = 1000;
+        for (const std::string seed : {"bytes=0-499", "bytes=500-", "bytes=999-999"}) {
+            for (int i = 0; i < kTextIters; ++i) {
+                http::ByteRange r;
+                const auto kind = http::ByteRange::parse(mutate(rng, seed), size, &r);
+                if (kind == http::ByteRange::Kind::Unsatisfiable) continue;
+                REQUIRE(r.length >= 1);
+                REQUIRE(r.first + r.length <= size);
+                if (kind == http::ByteRange::Kind::Whole) REQUIRE((r.first == 0 && r.length == size));
+            }
+        }
+    }
+
     void signedDocumentsParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xC0FFEE);
@@ -420,6 +464,8 @@ UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, byteRangesStayInsideTheFile)
 UPDRAFT_CASE(TstFuzz, signedDocumentsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, anyChangeToASignedDocumentBreaksTheSignature)
 UPDRAFT_CASE(TstFuzz, agentConfigParserSurvivesMutations)

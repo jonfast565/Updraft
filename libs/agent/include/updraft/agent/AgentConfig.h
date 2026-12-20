@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/agent/NetbootConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/Schedule.h"
 #include "updraft/base/AppPaths.h"
@@ -90,6 +91,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::vector<std::string> hosts;          // host names a fetch (and every redirect) may use (lower case, ASCII)
         int maxGib = 64;                         // a larger file is refused
     } downloads;
+    NetbootConfig netboot;                              // the boot server role (NetbootConfig.h): off by default
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

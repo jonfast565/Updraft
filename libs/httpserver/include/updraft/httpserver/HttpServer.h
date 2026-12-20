@@ -48,6 +48,15 @@ public:
     static State parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why = nullptr);
 };
 
+// A single byte range from a Range header ("bytes=a-" or "bytes=a-b") over a body of `size` bytes. Anything else
+// (several ranges, suffix ranges, junk) is ignored and the whole body is sent; a start at or past the end is unsatisfiable.
+struct UPDRAFT_HTTPSERVER_EXPORT ByteRange {
+    std::uint64_t first = 0;
+    std::uint64_t length = 0;
+    enum class Kind { Whole, Part, Unsatisfiable };
+    static Kind parse(std::string_view header, std::uint64_t size, ByteRange *out);
+};
+
 // The answer side of one request. A handler answers now or keeps the responder and answers later, from any thread;
 // once the client has gone, answering does nothing. Handlers never see the connection itself.
 class UPDRAFT_HTTPSERVER_EXPORT Responder {
@@ -55,8 +64,15 @@ public:
     // What a transport provides for one connection.
     class Connection {
     public:
+        // A body read piece by piece: read() fills up to `size` bytes and returns how many, 0 or less on an error.
+        struct Body {
+            std::function<long(char *, std::size_t)> read;
+            std::uint64_t length = 0;
+        };
         virtual ~Connection() = default;
         virtual void write(std::string bytes) = 0;   // the whole answer; the transport closes after sending it
+        // The head now, the body as the client takes it. The default reads it whole, for transports that cannot stream.
+        virtual void writeStreamed(std::string head, Body body);
         virtual void abort() = 0;
         virtual bool open() const = 0;
     };
@@ -68,6 +84,9 @@ public:
 
     void send(int status, std::string_view body, const Headers &headers = {});   // then closes the connection
     void sendJson(int status, const base::Json &body, Headers headers = {});
+    // A file from disk, streamed (never held in memory): 200, 206 for a single Range, 416 past its end, 404 if it is
+    // not a regular file that can be read. HEAD gets the head only.
+    void sendFile(const std::string &path, const Request &request, Headers headers = {});
     void abort();                       // drop the connection without an answer
     bool connected() const;             // the client is still there and nothing was sent yet
 

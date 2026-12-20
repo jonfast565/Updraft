@@ -118,11 +118,13 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script or fetch\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch or netboot\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
         Fetch fetch;
         if (*action == CommandAction::Fetch && !readFetch(&fetch)) return kUsage;
+        Netboot netboot;
+        if (*action == CommandAction::Netboot && !readProfiles(&netboot)) return kUsage;
         CommandTarget target;
         target.all = m_p.isSet("all");
         target.groups = m_p.values("group");
@@ -141,6 +143,7 @@ public:
         const std::int64_t last = CommandBuilder::highestSerial((*existing)["commands"]);
         const auto built = *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
             : *action == CommandAction::Fetch                  ? CommandBuilder::buildFetch(fetch, target, now, last, minutes)
+            : *action == CommandAction::Netboot                ? CommandBuilder::buildNetboot(netboot, target, now, last, minutes)
             : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                     m_p.value("accept-license"));
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
@@ -150,7 +153,7 @@ public:
         const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
         if (!sent) return fail(why);
         std::cout << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
-        if (*action == CommandAction::RunScript || *action == CommandAction::Fetch) std::cout << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        if (*action == CommandAction::RunScript || *action == CommandAction::Fetch || *action == CommandAction::Netboot) std::cout << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
         return kOk;
     }
 
@@ -225,6 +228,16 @@ private:
         f->size = std::atoll(m_p.value("size").c_str());
         if (f->sha256.empty() || f->size <= 0) { std::cerr << "error: fetch needs --sha256 HEX and --size BYTES, or --from-file LOCAL_COPY\n"; return false; }
         return true;
+    }
+
+    // --profiles FILE: the boot server's whole set of profiles ({"profiles": []} clears it).
+    bool readProfiles(updraft::fleet::Netboot *n) const
+    {
+        std::string why;
+        if (!m_p.isSet("profiles")) { std::cerr << "error: netboot needs --profiles FILE (updraftctl fleet netboot example --kind debian --dir D)\n"; return false; }
+        if (updraft::fleet::ProfilesFile::read(m_p.value("profiles"), n, &why)) return true;
+        std::cerr << "error: --profiles: " << why << "\n";
+        return false;
     }
 
     static bool hashLocal(const std::string &path, updraft::fleet::Fetch *f)
@@ -352,6 +365,34 @@ int rules(const std::vector<std::string> &args)
     return kOk;
 }
 
+// updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR: a profiles file and its answer file to start from.
+int netboot(const std::vector<std::string> &args)
+{
+    using updraft::fleet::ProfilesFile;
+    CommandLine p("updraftctl fleet netboot", "Boot profiles for the boot server role");
+    p.add({"kind", "kind", "debian, ubuntu or rhel", ""}).add({"dir", "folder", "where to write profiles.json and the answer file", ""})
+        .positionals(1, 1, "example");
+    std::string why;
+    const bool parsed = p.parse(args, &why) && !p.helpRequested();
+    const ProfilesFile::Example e = ProfilesFile::example(p.value("kind"));
+    if (!parsed || p.positional()[0] != "example" || e.profiles.empty() || !p.isSet("dir")) {
+        std::cerr << "usage: updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR\n";
+        return kUsage;
+    }
+    const std::string dir = p.value("dir");
+    if (!updraft::base::Fs::makeDirs(dir, &why)) return fail("cannot create " + dir + ": " + why);
+    for (const auto &[name, text] : {std::pair{std::string("profiles.json"), e.profiles}, std::pair{e.configName, e.config}}) {
+        if (updraft::base::Fs::existsAny(dir + "/" + name)) return fail(dir + "/" + name + " already exists; nothing was written");
+    }
+    if (!updraft::base::Fs::writeFileAtomic(dir + "/profiles.json", e.profiles, &why) || !updraft::base::Fs::writeFileAtomic(dir + "/" + e.configName, e.config, &why))
+        return fail(why);
+    std::cout << "wrote " << dir << "/profiles.json and " << dir << "/" << e.configName << "\n"
+              << "next: set the MAC and host name, fetch the kernel and initrd" << (p.value("kind") == "ubuntu" ? " and the ISO" : "")
+              << " to the boot server (push --action fetch), put their SHA-256s in, then\n"
+              << "      updraftctl fleet push ... --action netboot --profiles " << dir << "/profiles.json --machine BOOT_SERVER_ID\n";
+    return kOk;
+}
+
 const char *const kUsageText =
     "usage: updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
@@ -360,6 +401,8 @@ const char *const kUsageText =
     "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter sh] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "       updraftctl fleet push ... --action fetch --url URL [--name FILE] (--sha256 HEX --size BYTES | --from-file LOCAL_COPY)\n"
+    "       updraftctl fleet push ... --action netboot --profiles FILE      (the boot server's profiles; {\"profiles\": []} clears them)\n"
+    "       updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow]\n"
     "       updraftctl fleet installs --server URL --token T --machine ID [--json]\n";
 
@@ -374,7 +417,7 @@ CommandLine options()
         .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
         .add({"json", "", "Print the server's JSON", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script or fetch", ""})
+        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch or netboot", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
@@ -394,6 +437,7 @@ CommandLine options()
         .add({"sha256", "hex", "push fetch: the file's SHA-256", ""})
         .add({"size", "bytes", "push fetch: the file's size", ""})
         .add({"from-file", "path", "push fetch: a local copy of the file, for its SHA-256 and size", ""})
+        .add({"profiles", "file", "push netboot: the boot profiles (JSON; \"config\": \"@file\" reads an answer file next to it)", ""})
         .add({"command", "id", "output: the command id push printed", ""})
         .add({"follow", "", "output: keep printing until the script or install ends", ""})
         .add({"log", "id", "output: an install log id from fleet installs", ""})
@@ -434,6 +478,7 @@ std::string FleetCommand::newestVersionLine(const Json &product, double maxRate,
 int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && args[0] == "rules") return rules(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
     CommandLine p = options();
     std::string why;
     if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kUsageText; return kUsage; }

@@ -24,6 +24,7 @@
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
 //   a run-script's final result adds final, exit_code, timed_out, bytes, truncated and checks.
 //   a fetch command keeps its file name in the product column; the list shows it as "file".
+//   a netboot command keeps its host names there ("web01, web02"); the list shows them as "hosts".
 //   a {"type":"command_output", machine, command, seq, stream: out|err, data} entry is one chunk of a script's output, or of
 //   an install log (command is then the log id).
 //   a {"type":"install_log", machine, log, product, version, kind, state: running|succeeded|failed|rolledback|held|handed-off} entry
@@ -60,6 +61,7 @@ public:
 
 private:
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);
+    static std::string subject(const updraft::fleet::Command &c);   // the product column: product, fetch file or netboot host names
     static bool validResult(const std::string &machine, const std::string &command, const std::string &outcome, const std::string &code);
     static bool allOf(const std::string &s, std::size_t min, std::size_t max, bool (*ok)(char));
     updraft::base::Json countsOf(const std::string &id) const;

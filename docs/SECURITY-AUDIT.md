@@ -103,6 +103,34 @@ Behaviour changes that may affect existing setups:
 - **Open points.** Downloaded files are not aged out; the owner manages the folder. A script that uses one should check it is the
   file it expects (the agent checked it when it arrived).
 
+## Network boot (design review, not an audit of the code)
+- **A new boundary.** An agent with `netboot` on is the DHCP server of a network: a mistake there takes addresses from
+  every machine on it. Everything about the network belongs to the owner's config: the interface, the address, the range,
+  the router, DNS and the iPXE binaries. None of it comes from a command. The agent refuses to start when the interface
+  does not carry the address, when the range leaves the subnet or includes the address, and, for dnsmasq, in user scope.
+  dnsmasq is bound to that interface only (`bind-interfaces`), serves no DNS (`port=0`), reads only the agent's config
+  (`--conf-file`) and must pass `dnsmasq --test` first.
+- **What a key can do.** A signed netboot names MACs, host names, files already in the downloads folder (pinned by
+  SHA-256) and the answer files. A leaked publisher key can reinstall the listed MACs on the owner's lab network with
+  answer files of its choosing, which is root on those machines, until the command expires. It cannot pick files outside
+  the downloads folder or ones that do not match their hash, change the network, or reach machines on other networks.
+  The kernel command line is restricted to plain text without `" ' $ ; | & #` or backslashes, so it cannot add iPXE
+  commands.
+- **One shot, fail closed.** Unlisted MACs, machines whose installer called back, and every machine after the command
+  expires get a local-disk boot script. Until the files are checked, the profile's machines boot locally too. Only the
+  installer's call to the profile's done address counts as done, so a machine that never calls back makes the command
+  fail with `timeout`, never pass.
+- **In the clear on the lab network.** Answer files (password hashes, SSH keys), the done addresses (128 random bits per
+  profile and command) and the boot files are served over plain HTTP to anyone on the lab network, as PXE requires. Put
+  secrets that matter in a later run-script, not in the answer file. The HTTP server is bound to the lab address, serves
+  only the files the profiles and iPXE pins name, and answers 404 to everything else.
+- **Privacy.** The command's output names host names. MACs and leased addresses are added only with `report_clients`.
+- **dnsmasq's files.** dnsmasq drops root to `nobody` and then reads its hosts file and TFTP files, so they live in a
+  world-readable `work_dir` beside the private state folder, not in it. They hold only MACs, host names, the iPXE
+  binaries and dnsmasq's config. Answer files are never written there.
+- **Open points.** dnsmasq's DHCP log is read only for leases, and its other lines are not reported. The QEMU check
+  covered BIOS. UEFI network boot and a real bridge with dnsmasq as root were not run.
+
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.

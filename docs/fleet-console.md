@@ -60,6 +60,13 @@ signed hash before it takes its name. Its progress shows on the Rollouts page li
 
 ![Download a file](screenshots/fleet-10-push-fetch.png)
 
+**Network boot** takes a profiles file (start one with `updraftctl fleet netboot example`) and sends it to a boot server,
+a machine whose owner turned `netboot` on. The wizard shows the host names it lists. On the Rollouts page the command
+reads "Network boot web01, web02", and its output follows each machine from network boot to the installer's call back.
+See [netboot.md](netboot.md).
+
+![Network boot](screenshots/fleet-11-push-netboot.png)
+
 **Run a script** in the Push wizard picks a script file, its interpreter, arguments, a time limit and checks, one per line
 as `NAME KIND VALUE` (`exit-code`, `output-contains`, `file-exists`, `program`), for example `nginx program /usr/bin/pgrep nginx`.
 The script is signed with the command. Machines run it only if their owner turned on `scripts` for that interpreter.
@@ -85,6 +92,7 @@ updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-nonco
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
 updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
+updraftctl fleet push ... --action netboot --profiles profiles.json --machine BOOT_SERVER
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
 updraftctl fleet installs --server URL --token ADMIN --machine M
 ```

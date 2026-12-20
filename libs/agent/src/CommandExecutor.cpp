@@ -16,6 +16,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Rollback: return runRollback(c);
     case CommandAction::RunScript: return runScript(c);
     case CommandAction::Fetch: return runFetch(c);
+    case CommandAction::Netboot: return runNetboot(c);
     }
     return {"refused", "unknown"};
 }
@@ -43,6 +44,14 @@ CommandExecutor::Result CommandExecutor::runFetch(const fleet::Command &c)
 {
     if (const std::string why = m_target.fetchRefusal(c.fetch); !why.empty()) return {"refused", why};
     if (!m_target.startFetch(c)) return {"failed", "start"};
+    return {"applied", "started"};
+}
+
+// The boot server serves the profiles from now on; its final result comes when every machine has called back.
+CommandExecutor::Result CommandExecutor::runNetboot(const fleet::Command &c)
+{
+    if (const std::string why = m_target.netbootRefusal(c.netboot); !why.empty()) return {"refused", why};
+    if (!m_target.startNetboot(c)) return {"failed", "start"};
     return {"applied", "started"};
 }
 

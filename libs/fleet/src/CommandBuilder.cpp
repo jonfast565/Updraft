@@ -36,6 +36,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
 {
     if (action == CommandAction::RunScript) return refuse("Choose a script to run.");
     if (action == CommandAction::Fetch) return refuse("Choose a file to download.");
+    if (action == CommandAction::Netboot) return refuse("Choose a file of boot profiles.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -64,6 +65,17 @@ BuiltCommand CommandBuilder::buildFetch(const Fetch &fetch, const CommandTarget 
     c.action = CommandAction::Fetch;
     c.fetch = fetch;
     c.fetch.sha256 = base::Text::lower(fetch.sha256);
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildNetboot(const Netboot &netboot, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                          int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Netboot;
+    c.netboot = netboot;
+    std::string why;
+    if (!Netboot::read(Netboot::toJson(netboot), &c.netboot, &why, true)) return refuse("The boot profiles are not valid: " + why + '.');
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 

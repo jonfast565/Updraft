@@ -1,6 +1,7 @@
 // The fleet console (offscreen): models and pure helpers, then the real window against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> also saves the pages in light and dark mode.
 #include "../support/Snap.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/qt_convert/QtText.h"
@@ -653,6 +654,50 @@ public:
         UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "fetch"}, {"file", "os.iso"}}), QString("Download os.iso"));
     }
 
+    // Network boot: a profiles file (its answer file read from next to it), checked before the command is signed.
+    void wizardBuildsANetbootCommand()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "Boot server", "Online", 1, 0, 0)};
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        QTemporaryDir dir;
+        const auto e = fleet::ProfilesFile::example("debian");
+        const QString profiles = dir.filePath(QStringLiteral("profiles.json"));
+        REQUIRE(base::Fs::writeFileAtomic(profiles.toStdString(), e.profiles));
+        REQUIRE(base::Fs::writeFileAtomic(dir.filePath(QString::fromStdString(e.configName)).toStdString(), e.config));
+        PushDialog dlg(ms, 3);
+        dlg.preset(fleet::CommandAction::Netboot, {});
+        dlg.show();
+        REQUIRE(dlg.profilesFileEdit()->isVisible());
+        REQUIRE(!dlg.fetchUrlEdit()->isVisible());
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.profilesFileEdit()->setText(dir.filePath(QStringLiteral("missing.json")));
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.profilesFileEdit()->setText(profiles);
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        REQUIRE(dlg.profilesNote()->text().contains("lab01"));
+        updraft::test::snap(&dlg, "fleet-11-push-netboot");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&dlg, "fleet-11-push-netboot-dark");
+        qApp->setPalette(lightPalette);
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Network boot 1 machine(s): lab01"));
+        dlg.keyEdit()->setText(keyFile.fileName());
+        dlg.button(QWizard::FinishButton)->click();
+        REQUIRE_MESSAGE(dlg.command(), qPrintable(dlg.problem()->text()));
+        const fleet::Command cmd = *dlg.command();
+        UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Netboot);
+        REQUIRE(cmd.netboot.profiles.size() == 1);
+        REQUIRE(cmd.netboot.profiles[0].config.find("{{done_url}}") != std::string::npos);   // read from the file next to it
+        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "netboot"}, {"hosts", "web01, web02"}}), QString("Network boot web01, web02"));
+        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "netboot"}, {"hosts", ""}}), QString("Clear network boot"));
+    }
+
     void ruleEditorBuildsOnlyValidRules()
     {
         const auto n = RuleEditorDialog::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "");
@@ -1082,6 +1127,7 @@ UPDRAFT_CASE(TstFleetUi, aPushIsSignedRelayedAndShownAsARollout)
 UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAFetchCommand)
+UPDRAFT_CASE(TstFleetUi, wizardBuildsANetbootCommand)
 UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)
 UPDRAFT_CASE(TstFleetUi, complianceRulesRoundTripThroughTheConsoleAndTheCli)

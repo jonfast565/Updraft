@@ -18,7 +18,7 @@ struct ActionName { CommandAction a; const char *name; };
 const ActionName kActions[] = {
     {CommandAction::CheckNow, "check-now"}, {CommandAction::Pause, "pause"}, {CommandAction::Resume, "resume"},
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
-    {CommandAction::Fetch, "fetch"},
+    {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"},
 };
 
 struct KindName { ScriptCheck::Kind k; const char *name; };
@@ -220,6 +220,15 @@ public:
     }
 };
 
+// The "netboot" list of a netboot command: required there (an empty list clears the profiles), refused elsewhere.
+bool readNetboot(const Json &o, Command *c, std::string *why)
+{
+    const bool netboot = c->action == CommandAction::Netboot;
+    if (!o.contains("netboot")) return !netboot || reject(why, "netboot needs its list of profiles");
+    if (!netboot) return reject(why, "netboot belongs to the netboot action");
+    return Netboot::read(o["netboot"], &c->netboot, why);
+}
+
 Json fetchJson(const Fetch &f)
 {
     Json o;
@@ -250,7 +259,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->product = o["product"].asString();
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
-    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why)) return false;
+    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
@@ -334,6 +343,7 @@ std::string CommandCodec::encode(const Command &c)
     if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
     if (c.action == CommandAction::RunScript) o.set("script", scriptJson(c.script));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
+    if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));

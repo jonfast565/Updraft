@@ -1,0 +1,178 @@
+#include "updraft/agent/NetbootConfig.h"
+#include "updraft/fleet/Command.h"
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <filesystem>
+
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#endif
+
+namespace updraft::agent {
+
+using base::Json;
+namespace fs = std::filesystem;
+
+namespace {
+
+bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+
+std::string str(const Json &v, const std::string &def = {}) { return v.isString() ? v.asString() : def; }
+
+// The reader of the "netboot" object, one part per step.
+class NetbootReader {
+public:
+    NetbootReader(const Json &o, NetbootConfig *c, std::string *why) : m_o(o), m_c(c), m_why(why) {}
+
+    bool read()
+    {
+        using Step = bool (NetbootReader::*)();
+        static const Step steps[] = {&NetbootReader::network, &NetbootReader::range, &NetbootReader::services,
+                                                          &NetbootReader::ipxe};
+        return std::all_of(std::begin(steps), std::end(steps), [this](auto step) { return (this->*step)(); });
+    }
+
+private:
+    bool network()
+    {
+        m_c->interfaceName = str(m_o["interface"]);
+        const auto ok = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-'; };
+        const std::string &i = m_c->interfaceName;
+        if (i.empty() || i.size() > 15 || !std::all_of(i.begin(), i.end(), ok)) return reject(m_why, "netboot.interface must name the lab network's interface");
+        m_c->address = str(m_o["address"]);
+        m_c->netmask = str(m_o["netmask"], m_c->netmask);
+        const auto mask = Ipv4::parse(m_c->netmask);
+        if (!mask || !Ipv4::isNetmask(*mask) || *mask == 0) return reject(m_why, "netboot.netmask must be a netmask such as 255.255.255.0");
+        if (!Ipv4::parse(m_c->address)) return reject(m_why, "netboot.address must be this host's IPv4 address on the lab network");
+        m_c->serveAs = str(m_o["serve_as"], m_c->address);
+        if (!Ipv4::parse(m_c->serveAs)) return reject(m_why, "netboot.serve_as must be an IPv4 address");
+        const std::string dhcp = str(m_o["dhcp"], "dnsmasq");
+        if (dhcp != "dnsmasq" && dhcp != "none") return reject(m_why, "netboot.dhcp must be dnsmasq or none");
+        m_c->dhcp = dhcp == "none" ? NetbootConfig::Dhcp::None : NetbootConfig::Dhcp::Dnsmasq;
+        return true;
+    }
+
+    bool range()
+    {
+        if (m_c->dhcp == NetbootConfig::Dhcp::None) return true;
+        const Json &r = m_o["dhcp_range"];
+        if (!r.isArray() || r.size() != 2) return reject(m_why, "netboot.dhcp_range must be [first, last]");
+        m_c->rangeFirst = str(r.array()[0]);
+        m_c->rangeLast = str(r.array()[1]);
+        m_c->router = str(m_o["router"], m_c->address);
+        for (const Json &d : m_o["dns"].isArray() ? m_o["dns"].array() : Json::Array{}) m_c->dns.push_back(str(d));
+        if (m_c->dns.empty()) m_c->dns.push_back(m_c->router);
+        const std::uint32_t mask = *Ipv4::parse(m_c->netmask), self = *Ipv4::parse(m_c->address);
+        const auto first = Ipv4::parse(m_c->rangeFirst), last = Ipv4::parse(m_c->rangeLast), router = Ipv4::parse(m_c->router);
+        const auto inSubnet = [&](std::optional<std::uint32_t> a) { return a && (*a & mask) == (self & mask); };
+        if (!inSubnet(first) || !inSubnet(last) || *first > *last) return reject(m_why, "netboot.dhcp_range must be two addresses in netboot.address's subnet, in order");
+        if (self >= *first && self <= *last) return reject(m_why, "netboot.dhcp_range must not include netboot.address");
+        if (!inSubnet(router)) return reject(m_why, "netboot.router must be in netboot.address's subnet");
+        if (!std::all_of(m_c->dns.begin(), m_c->dns.end(), [](const std::string &d) { return Ipv4::parse(d).has_value(); }))
+            return reject(m_why, "netboot.dns must list IPv4 addresses");
+        return true;
+    }
+
+    bool services()
+    {
+        m_c->leaseMinutes = m_o["lease_minutes"].isNumber() ? int(m_o["lease_minutes"].integer().value_or(0)) : m_c->leaseMinutes;
+        m_c->httpPort = m_o["http_port"].isNumber() ? int(m_o["http_port"].integer().value_or(0)) : m_c->httpPort;
+        m_c->dnsmasq = str(m_o["dnsmasq"]);
+        m_c->reportClients = m_o["report_clients"].isBool() && m_o["report_clients"].asBool();
+        if (m_c->leaseMinutes < 2 || m_c->leaseMinutes > 24 * 60) return reject(m_why, "netboot.lease_minutes must be 2 to 1440");
+        if (m_c->httpPort < 1 || m_c->httpPort > 65535) return reject(m_why, "netboot.http_port must be a port number");
+        if (!m_c->dnsmasq.empty() && !std::filesystem::path(m_c->dnsmasq).is_absolute()) return reject(m_why, "netboot.dnsmasq must be an absolute path");
+        return true;
+    }
+
+    bool ipxe()
+    {
+        const Json &x = m_o["ipxe"];
+        if (!file(x["bios"], &m_c->ipxeBios) || !file(x["efi"], &m_c->ipxeEfi))
+            return reject(m_why, "netboot.ipxe.bios and .efi must be {name, sha256} of files in the downloads folder");
+        const bool pinned = !m_c->ipxeBios.empty() || !m_c->ipxeEfi.empty();
+        if (m_c->dhcp == NetbootConfig::Dhcp::Dnsmasq && !pinned)
+            return reject(m_why, "netboot.ipxe must pin bios (undionly.kpxe) and/or efi (ipxe.efi) for dnsmasq to hand out");
+        return true;
+    }
+
+    static bool file(const Json &f, fleet::FileRef *out)
+    {
+        if (f.isNull()) return true;
+        if (!f.isObject()) return false;
+        *out = {str(f["name"]), str(f["sha256"])};
+        const auto hex = [](char ch) { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'); };
+        return fleet::Fetch::validName(out->name) && out->sha256.size() == 64 && std::all_of(out->sha256.begin(), out->sha256.end(), hex);
+    }
+
+    const Json &m_o;
+    NetbootConfig *m_c;
+    std::string *m_why;
+};
+
+} // namespace
+
+std::optional<std::uint32_t> Ipv4::parse(std::string_view dotted)
+{
+    std::uint32_t out = 0;
+    for (int part = 0; part < 4; ++part) {
+        const std::size_t end = part < 3 ? dotted.find('.') : dotted.size();
+        if (end == std::string_view::npos || end == 0 || end > 3) return std::nullopt;
+        const std::string_view digits = dotted.substr(0, end);
+        unsigned value = 0;
+        const auto r = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        if (r.ptr != digits.data() + digits.size() || value > 255 || (digits.size() > 1 && digits[0] == '0')) return std::nullopt;
+        out = (out << 8) | value;
+        dotted.remove_prefix(part < 3 ? end + 1 : end);
+    }
+    return out;
+}
+
+std::string Ipv4::text(std::uint32_t a)
+{
+    return std::to_string(a >> 24) + '.' + std::to_string((a >> 16) & 255) + '.' + std::to_string((a >> 8) & 255) + '.' + std::to_string(a & 255);
+}
+
+bool Ipv4::isNetmask(std::uint32_t mask) { return (~mask & (~mask + 1)) == 0; }
+
+bool Ipv4::onInterface(const std::string &interfaceName, const std::string &address)
+{
+#ifdef _WIN32
+    (void)interfaceName;
+    (void)address;
+    return false;
+#else
+    const auto want = parse(address);
+    ifaddrs *list = nullptr;
+    if (!want || getifaddrs(&list) != 0) return false;
+    bool found = false;
+    for (const ifaddrs *i = list; i && !found; i = i->ifa_next) {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || interfaceName != i->ifa_name) continue;
+        found = ntohl(reinterpret_cast<const sockaddr_in *>(i->ifa_addr)->sin_addr.s_addr) == *want;
+    }
+    freeifaddrs(list);
+    return found;
+#endif
+}
+
+bool NetbootConfig::read(const Json &o, const std::string &stateDir, NetbootConfig *out, std::string *why)
+{
+    NetbootConfig c;
+    c.workDir = str(o["work_dir"], stateDir + "-netboot");
+    c.enabled = o["enabled"].isBool() && o["enabled"].asBool();
+    if (!o.isObject()) return reject(why, "netboot must be an object");
+    if (!c.enabled) {   // nothing else matters while it is off, but nothing else is taken either
+        *out = c;
+        return true;
+    }
+    if (!fs::path(c.workDir).is_absolute() || c.workDir == stateDir) return reject(why, "netboot.work_dir must be an absolute path outside state_dir");
+    if (!NetbootReader(o, &c, why).read()) return false;
+    *out = c;
+    return true;
+}
+
+} // namespace updraft::agent

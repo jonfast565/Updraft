@@ -24,6 +24,9 @@ public:
     // fetch: the same pair for a file download.
     virtual std::string fetchRefusal(const fleet::Fetch &) const { return "downloads-off"; }
     virtual bool startFetch(const fleet::Command &) { return false; }
+    // netboot: the same pair for the boot server's profiles.
+    virtual std::string netbootRefusal(const fleet::Netboot &) const { return "netboot-off"; }
+    virtual bool startNetboot(const fleet::Command &) { return false; }
     virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
@@ -44,6 +47,7 @@ private:
     Result runRollback(const fleet::Command &c);
     Result runScript(const fleet::Command &c);
     Result runFetch(const fleet::Command &c);
+    Result runNetboot(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

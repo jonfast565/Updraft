@@ -69,6 +69,8 @@ public:
     bool startScript(const fleet::Command &c) override { return m_e.startScript(c); }
     std::string fetchRefusal(const fleet::Fetch &f) const override { return m_e.fetchRefusal(f); }
     bool startFetch(const fleet::Command &c) override { return m_e.startFetch(c); }
+    std::string netbootRefusal(const fleet::Netboot &n) const override { return m_e.netbootRefusal(n); }
+    bool startNetboot(const fleet::Command &c) override { return m_e.startNetboot(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -232,6 +234,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 
 AgentEngine::~AgentEngine()
 {
+    m_bootServer.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
@@ -292,6 +295,7 @@ bool AgentEngine::start(std::string *err)
     }
     m_selfUpdate->resume();
     resumeFetch();
+    startBootServer();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -1545,6 +1549,65 @@ void AgentEngine::onFetchDone(const std::string &commandId, const FileFetcher::R
     queueRecord(r);
     // called from inside the fetcher's own events: it goes away once they have returned
     m_scheduler->post([this, done = m_fetcher.get()] { if (m_fetcher.get() == done) m_fetcher.reset(); });
+}
+
+std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const
+{
+    if (!m_config.netboot.enabled) return "netboot-off";
+    if (!m_bootServer) return "start";
+    return m_bootServer->refusal(netboot);
+}
+
+bool AgentEngine::startNetboot(const fleet::Command &command)
+{
+    if (!netbootRefusal(command.netboot).empty()) return false;
+    log("info", {}, "command " + command.id + ": " + std::to_string(command.netboot.profiles.size()) + " boot profile(s)");
+    m_bootServer->setPlan(command.id, command.expires, command.netboot);
+    return true;
+}
+
+// The boot server runs while the owner has it on, with or without a command; a plan it was serving when the agent
+// stopped is picked up again (its files are checked again first).
+void AgentEngine::startBootServer()
+{
+    const auto saved = base::Json::parse(m_db.setting("netboot.plan"));
+    const bool hasPlan = saved && saved->isObject();
+    if (!m_config.netboot.enabled) {   // the owner has since turned it off: the command it was serving ends here
+        if (hasPlan) finishSavedNetboot(*saved, "refused", "netboot-off");
+        return;
+    }
+    BootServer::Options o;
+    o.scope = m_config.scope;
+    o.downloadsDir = m_config.downloads.dir;
+    o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
+    BootServer::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
+        base::Json r;
+        r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
+        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (netboot): " + outcome + (code.empty() ? "" : " (" + code + ")") +
+            (detail.empty() ? "" : ": " + detail));
+        queueRecord(r);
+    };
+    host.save = [this](const std::string &plan) { m_db.setSetting("netboot.plan", plan); };
+    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    m_bootServer = std::make_unique<BootServer>(*m_scheduler, m_config.netboot, o, std::move(host));
+    m_bootServer->start();   // a problem is logged; most are tried again every minute, and a saved plan waits for that
+    if (!hasPlan) return;
+    if (auto plan = NetbootPlan::fromJson(*saved)) return m_bootServer->resume(std::move(*plan));
+    finishSavedNetboot(*saved, "failed", "state");
+}
+
+// A saved plan that will not be served: its command gets a final result (never left at "started"), and it is dropped.
+void AgentEngine::finishSavedNetboot(const base::Json &saved, const std::string &outcome, const std::string &code)
+{
+    m_db.setSetting("netboot.plan", {});
+    const std::string id = saved["command"].asString();
+    if (id.empty()) return;
+    base::Json r;
+    r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
+    log("warn", {}, "command " + id + " (netboot): " + outcome + " (" + code + ")");
+    queueRecord(r);
 }
 
 void AgentEngine::resumeFetch()

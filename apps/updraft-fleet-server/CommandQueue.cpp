@@ -24,6 +24,15 @@ std::optional<Command> CommandQueue::open(std::string_view envelope, std::string
     return CommandCodec::decode(*payload, why);
 }
 
+std::string CommandQueue::subject(const Command &c)
+{
+    if (c.action == CommandAction::Fetch) return c.fetch.name;
+    if (c.action != CommandAction::Netboot) return c.product;
+    std::string hosts;
+    for (const auto &p : c.netboot.profiles) hosts += (hosts.empty() ? "" : ", ") + p.hostname;
+    return hosts.size() > 200 ? hosts.substr(0, hosts.rfind(", ", 200)) + ", ..." : hosts;
+}
+
 bool CommandQueue::createTables(std::string *err) const
 {
     const bool ok =
@@ -61,7 +70,7 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
     const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets) VALUES (?,?,?,?,?,?,?,?,?)",
                                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
-                                      CommandCodec::actionName(c->action), c->action == CommandAction::Fetch ? c->fetch.name : c->product, c->version,
+                                      CommandCodec::actionName(c->action), subject(*c), c->version,
                                       std::string(envelope), targets.dump()});
     if (!stored) return "a command with this id or serial already exists";
     *id = c->id;
@@ -282,6 +291,7 @@ Json CommandQueue::list(TimePoint now) const
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
+        if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
         out.push(std::move(o));
     }
     Json result;

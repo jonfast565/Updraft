@@ -23,6 +23,7 @@
 #include "updraft/agent/InstallGate.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/InstallLogStream.h"
+#include "updraft/agent/BootServer.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
 #include <atomic>
@@ -76,6 +77,10 @@ public:
     // A signed fetch: downloads-off, host, size or busy ("" = it may start); startFetch runs it in the background.
     std::string fetchRefusal(const fleet::Fetch &fetch) const;
     bool startFetch(const fleet::Command &command);
+    // A signed netboot: netboot-off, the boot server's problem (needs-system, interface, dnsmasq...) or file.
+    std::string netbootRefusal(const fleet::Netboot &netboot) const;
+    bool startNetboot(const fleet::Command &command);
+    const BootServer *bootServer() const { return m_bootServer.get(); }
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
     void setCommandLogId(const std::string &id) { m_commandLogId = id; }
     bool launchInstaller(const std::string &product, const std::string &version, std::string *err);
@@ -233,6 +238,8 @@ private:
     void runFetch(const std::string &commandId, const fleet::Fetch &fetch, std::int64_t lastSeq);
     void onFetchDone(const std::string &commandId, const FileFetcher::Result &result);
     void resumeFetch();   // a fetch the agent was in the middle of when it stopped
+    void startBootServer();
+    void finishSavedNetboot(const base::Json &saved, const std::string &outcome, const std::string &code);
     base::TimePoint m_startedAt = base::Time::now();
     void requestRestart(const std::string &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
@@ -265,6 +272,7 @@ private:
     std::atomic<bool> m_scriptCancel{false};
     bool m_scriptRunning = false;            // engine thread only
     std::unique_ptr<FileFetcher> m_fetcher;  // the running fetch command; engine thread only
+    std::unique_ptr<BootServer> m_bootServer;  // the boot server role, while the owner has it on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;

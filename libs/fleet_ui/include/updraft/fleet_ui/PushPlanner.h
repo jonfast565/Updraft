@@ -38,6 +38,10 @@ public:
         return fleet::CommandBuilder::buildScript(s, t, QtTime::toStd(now), lastSerial, validForMinutes);
     }
     // One check per line: NAME KIND VALUE [ARGS...], words split like a command line ("quotes" group). nullopt and *why on a bad line.
+    static BuiltCommand buildNetboot(const fleet::Netboot &n, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
+    {
+        return fleet::CommandBuilder::buildNetboot(n, t, QtTime::toStd(now), lastSerial, validForMinutes);
+    }
     static BuiltCommand buildFetch(const fleet::Fetch &f, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
     {
         return fleet::CommandBuilder::buildFetch(f, t, QtTime::toStd(now), lastSerial, validForMinutes);

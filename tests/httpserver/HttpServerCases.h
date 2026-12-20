@@ -1,6 +1,7 @@
 #pragma once
 // libs/httpserver cases, run on every transport a suite names: the std one (sockets and OpenSSL) in tst_httpserver,
 // the Qt one (httpserver_qt) in tests/gui/httpserver/tst_qt_transport.
+#include "updraft/base/Fs.h"
 #include "updraft/base/Url.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/tls_openssl/OpenSsl.h"
@@ -192,6 +193,76 @@ public:
         REQUIRE(server.start(&err));
         const std::string answer = exchange(server.port(), "GET / HTTP/1.1\r\n\r\n");
         UPDRAFT_COMPARE(bodyOf(answer).size(), std::ptrdiff_t(big.size()));
+    }
+
+    // Files from disk: whole, a single range, past the end, HEAD, missing; plain and over TLS; a client that leaves
+    // halfway through a large one does not stop the server.
+    void servesFilesInRanges()
+    {
+        UPDRAFT_FETCH(bool, qt);
+        ::updraft::test::TempDir dir;
+        std::string data(8 * 1024 * 1024 + 7, '\0');
+        for (std::size_t i = 0; i < data.size(); ++i) data[i] = char('a' + (i * 7 + i / 4093) % 26);
+        const std::string path = dir.filePath(std::string("disk.img"));
+        REQUIRE(updraft::base::Fs::writeFileAtomic(path, data));
+        std::string err;
+        const std::string cert = dir.filePath(std::string("cert.pem")), key = dir.filePath(std::string("key.pem"));
+        REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, updraft::tls::OpenSsl::KeyType::Rsa));
+        const auto handler = [&](const ResponderPtr &s, const Request &r) { s->sendFile(r.path == "/img" ? path : dir.filePath(std::string("none")), r); };
+        HttpServer server(options(), handler);
+        REQUIRE(server.start(&err));
+        const auto port = server.port();
+        const std::string whole = exchange(port, "GET /img HTTP/1.1\r\n\r\n");
+        UPDRAFT_COMPARE(statusOf(whole), 200);
+        REQUIRE(bodyOf(whole) == data);
+        REQUIRE(whole.find("Accept-Ranges: bytes") != std::string::npos);
+        const std::string part = exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=5000000-5000099\r\n\r\n");
+        UPDRAFT_COMPARE(statusOf(part), 206);
+        REQUIRE(bodyOf(part) == data.substr(5000000, 100));
+        REQUIRE(part.find("Content-Range: bytes 5000000-5000099/" + std::to_string(data.size())) != std::string::npos);
+        const std::string tail = exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=8388600-\r\n\r\n");
+        REQUIRE(bodyOf(tail) == data.substr(8388600));
+        UPDRAFT_COMPARE(statusOf(exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=99999999-\r\n\r\n")), 416);
+        const std::string head = exchange(port, "HEAD /img HTTP/1.1\r\n\r\n");
+        UPDRAFT_COMPARE(statusOf(head), 200);
+        REQUIRE(bodyOf(head).empty());
+        UPDRAFT_COMPARE(statusOf(exchange(port, "GET /missing HTTP/1.1\r\n\r\n")), 404);
+        for (int i = 0; i < 5; ++i) {   // leave after the first bytes
+            ::updraft::test::TcpSocket c;
+            c.connectToHost(std::string("127.0.0.1"), port);
+            REQUIRE(c.waitForConnected(5000));
+            c.write(std::string("GET /img HTTP/1.1\r\n\r\n"));
+            c.waitForReadyRead(2000);
+            c.abort();
+        }
+        ::updraft::test::Wait::wait(100);
+        UPDRAFT_COMPARE(statusOf(exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=0-9\r\n\r\n")), 206);
+        HttpServer::Options o = options();
+        o.tlsCert = cert;
+        o.tlsKey = key;
+        HttpServer secure(o, handler);
+        REQUIRE(secure.start(&err));
+        const std::string overTls = exchangeTls(secure.port(), "GET /img HTTP/1.1\r\nRange: bytes=1-\r\n\r\n");
+        UPDRAFT_COMPARE(statusOf(overTls), 206);
+        REQUIRE(bodyOf(overTls) == data.substr(1));
+    }
+
+    void readsByteRanges()
+    {
+        using updraft::http::ByteRange;
+        ByteRange r;
+        UPDRAFT_COMPARE(ByteRange::parse("", 100, &r), ByteRange::Kind::Whole);
+        UPDRAFT_COMPARE(r.length, std::uint64_t(100));
+        UPDRAFT_COMPARE(ByteRange::parse("bytes=10-", 100, &r), ByteRange::Kind::Part);
+        UPDRAFT_COMPARE(r.first, std::uint64_t(10));
+        UPDRAFT_COMPARE(r.length, std::uint64_t(90));
+        UPDRAFT_COMPARE(ByteRange::parse("bytes=10-500", 100, &r), ByteRange::Kind::Part);
+        UPDRAFT_COMPARE(r.length, std::uint64_t(90));
+        UPDRAFT_COMPARE(ByteRange::parse("bytes=100-", 100, &r), ByteRange::Kind::Unsatisfiable);
+        for (const char *junk : {"bytes=-5", "bytes=1-2,4-5", "bytes=5-1", "items=1-", "bytes=x-", "bytes=1-y", "bytes=1"}) {
+            UPDRAFT_COMPARE(ByteRange::parse(junk, 100, &r), ByteRange::Kind::Whole);
+            UPDRAFT_COMPARE(r.length, std::uint64_t(100));
+        }
     }
 
     // HTTPS: OpenSSL in the std transport, QSslServer in Qt's, from the same PEM files.

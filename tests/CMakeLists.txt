@@ -153,6 +153,7 @@ updraft_add_test(tst_external SOURCES agent/tst_external.cpp LIBS Updraft::io_cu
 updraft_add_test(tst_telemetry SOURCES agent/tst_telemetry.cpp LIBS Updraft::agent)
 updraft_add_test(tst_script_runner SOURCES agent/tst_script_runner.cpp LIBS Updraft::agent)
 updraft_add_test(tst_file_fetcher SOURCES agent/tst_file_fetcher.cpp LIBS Updraft::agent Updraft::io_curl updraft_testsupport)
+updraft_add_test(tst_netboot SOURCES agent/tst_netboot.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
