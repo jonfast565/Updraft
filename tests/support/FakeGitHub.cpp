@@ -56,10 +56,16 @@ QStringList FakeGitHub::assetNames(const QString &owner, const QString &repo, co
     return out;
 }
 
+QList<FakeGitHub::Recorded> FakeGitHub::requests() const
+{
+    std::lock_guard lock(m_mutex);
+    return m_requests;
+}
+
 QList<FakeGitHub::Recorded> FakeGitHub::requestsMatching(const QByteArray &prefix) const
 {
     QList<Recorded> out;
-    for (const auto &r : requests)
+    for (const auto &r : requests())
         if (r.target.startsWith(prefix))
             out.append(r);
     return out;
@@ -94,7 +100,10 @@ void FakeGitHub::onConnection()
                     req.headers.insert(lines[i].left(c).trimmed().toLower(), lines[i].mid(c + 1).trimmed());
             }
             req.body = body;
-            requests.append(req);
+            {
+                std::lock_guard lock(m_mutex);
+                m_requests.append(req);
+            }
             handle(s, req);
         });
     }
@@ -104,7 +113,7 @@ QList<QPair<QByteArray, QByteArray>> FakeGitHub::rateHeaders()
 {
     const QByteArray reset = QByteArray::number(QDateTime::currentSecsSinceEpoch() + 3600);
     return {{"X-RateLimit-Limit", "5000"},
-            {"X-RateLimit-Remaining", QByteArray::number(std::max(0, rateLimitRemaining))},
+            {"X-RateLimit-Remaining", QByteArray::number(std::max(0, rateLimitRemaining.load()))},
             {"X-RateLimit-Reset", reset}};
 }
 
@@ -250,7 +259,7 @@ void FakeGitHub::handle(QTcpSocket *s, const Recorded &req)
             if (r.owner == owner && r.repo == repo)
                 rels.append(&r);
         const int per = std::min(query.queryItemValue("per_page").isEmpty() ? 30 : query.queryItemValue("per_page").toInt(),
-                                 pageSize);
+                                 pageSize.load());
         const int page = std::max(1, query.queryItemValue("page").toInt());
         QByteArray arr = "[";
         for (int i = (page - 1) * per; i < std::min<int>(rels.size(), page * per); ++i) {

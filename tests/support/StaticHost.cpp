@@ -4,29 +4,53 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <memory>
+#include <mutex>
 
 namespace updraft::test {
 
+struct StaticHost::Impl : QObject {
+    Impl(StaticHost &host, QString root) : q(host), root(std::move(root)) {}
+    void onConnection();
+    void handle(QTcpSocket *s, const Recorded &req);
+    static void reply(QTcpSocket *s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers = {}, bool head = false);
+
+    StaticHost &q;
+    QString root;
+    QTcpServer server;
+    mutable std::mutex mutex;
+    QList<Recorded> requests;
+};
+
+StaticHost::StaticHost(QString root) : d(std::make_unique<Impl>(*this, std::move(root))) {}
+StaticHost::~StaticHost() = default;
+
 bool StaticHost::start()
 {
-    connect(&m_server, &QTcpServer::newConnection, this, &StaticHost::onConnection);
-    return m_server.listen(QHostAddress::LocalHost);
+    QObject::connect(&d->server, &QTcpServer::newConnection, d.get(), [this] { d->onConnection(); });
+    return d->server.listen(QHostAddress::LocalHost);
 }
 
-QUrl StaticHost::baseUrl() const { return QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(m_server.serverPort())); }
+QUrl StaticHost::baseUrl() const { return QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(d->server.serverPort())); }
+
+QList<StaticHost::Recorded> StaticHost::requests() const
+{
+    std::lock_guard lock(d->mutex);
+    return d->requests;
+}
 
 QList<StaticHost::Recorded> StaticHost::requestsMatching(const QByteArray &part) const
 {
     QList<Recorded> r;
-    for (const Recorded &x : requests) if (x.target.contains(part)) r << x;
+    for (const Recorded &x : requests()) if (x.target.contains(part)) r << x;
     return r;
 }
 
-void StaticHost::onConnection()
+void StaticHost::Impl::onConnection()
 {
-    while (QTcpSocket *s = m_server.nextPendingConnection()) {
+    while (QTcpSocket *s = server.nextPendingConnection()) {
         auto buf = std::make_shared<QByteArray>();
         connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
         connect(s, &QTcpSocket::readyRead, this, [this, s, buf] {
@@ -43,13 +67,16 @@ void StaticHost::onConnection()
                 const qsizetype c = lines[i].indexOf(':');
                 if (c > 0) req.headers.insert(lines[i].left(c).trimmed().toLower(), lines[i].mid(c + 1).trimmed());
             }
-            requests.append(req);
+            {
+                std::lock_guard lock(mutex);
+                requests.append(req);
+            }
             handle(s, req);
         });
     }
 }
 
-void StaticHost::reply(QTcpSocket *s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers, bool head)
+void StaticHost::Impl::reply(QTcpSocket *s, int status, const QByteArray &body, const QList<QPair<QByteArray, QByteArray>> &headers, bool head)
 {
     static const QHash<int, QByteArray> reasons = {{200, "OK"}, {206, "Partial Content"}, {302, "Found"}, {304, "Not Modified"}, {400, "Bad Request"},
                                                    {404, "Not Found"}, {405, "Method Not Allowed"}, {416, "Range Not Satisfiable"}, {503, "Service Unavailable"}};
@@ -61,17 +88,17 @@ void StaticHost::reply(QTcpSocket *s, int status, const QByteArray &body, const 
     s->disconnectFromHost();
 }
 
-void StaticHost::handle(QTcpSocket *s, const Recorded &req)
+void StaticHost::Impl::handle(QTcpSocket *s, const Recorded &req)
 {
-    if (failNext > 0) { --failNext; reply(s, 503, "try later"); return; }
+    if (q.failNext > 0) { --q.failNext; reply(s, 503, "try later"); return; }
     if (req.method != "GET" && req.method != "HEAD") { reply(s, 405, {}); return; }
     const QString path = QUrl::fromPercentEncoding(req.target.split('?').value(0));
-    if (!redirectSuffix.isEmpty() && redirectTo.isValid() && req.target.endsWith(redirectSuffix)) {
-        reply(s, 302, {}, {{"Location", redirectTo.resolved(QUrl(QString::fromUtf8(req.target.mid(1)))).toEncoded()}});
+    if (!q.redirectSuffix.isEmpty() && q.redirectTo.isValid() && req.target.endsWith(q.redirectSuffix)) {
+        reply(s, 302, {}, {{"Location", q.redirectTo.resolved(QUrl(QString::fromUtf8(req.target.mid(1)))).toEncoded()}});
         return;
     }
     if (path.contains(QStringLiteral("..")) || !path.startsWith(u'/')) { reply(s, 400, {}); return; }
-    QFile f(m_root + path);
+    QFile f(root + path);
     if (!QFileInfo(f).isFile() || !f.open(QIODevice::ReadOnly)) { reply(s, 404, "not found"); return; }
     const QByteArray data = f.readAll();
     const QByteArray etag = '"' + QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex().left(20) + '"';

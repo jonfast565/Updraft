@@ -7,6 +7,9 @@
 #include <QTcpServer>
 #include <QUrl>
 
+#include <atomic>
+#include <mutex>
+
 class QTcpSocket;
 
 namespace updraft::test {
@@ -43,22 +46,22 @@ public:
     QByteArray assetData(qint64 id) const { return m_assets.value(id).data; }
 
     // --- fault injection ---
-    int failNext = 0;               // next N requests (any path) answer 500
-    qint64 dropDlAfter = -1;        // next /dl response closes the connection after N body bytes (one-shot)
-    int dropDlTimes = 1;            // how many /dl responses the drop applies to
-    qint64 stallDlAfter = -1;       // next /dl response sends N body bytes then goes silent, socket open (one-shot)
-    qint64 throttleBytesPerSec = 0; // /dl body pacing
-    bool honorRange = true;
+    std::atomic<int> failNext{0};                // next N requests (any path) answer 500
+    std::atomic<qint64> dropDlAfter{-1};         // next /dl response closes the connection after N body bytes (one-shot)
+    std::atomic<int> dropDlTimes{1};             // how many /dl responses the drop applies to
+    std::atomic<qint64> stallDlAfter{-1};        // next /dl response sends N body bytes then goes silent, socket open (one-shot)
+    std::atomic<qint64> throttleBytesPerSec{0};  // /dl body pacing
+    std::atomic<bool> honorRange{true};
     QByteArray corruptDlAt;         // non-empty: flip a byte in /dl bodies (one-shot)
-    int pageSize = 30;
+    std::atomic<int> pageSize{30};
     // Raw answers by path, written to the socket as given (status line, headers, body), for redirect and framing tests.
     QHash<QString, QByteArray> rawResponses;
-    int rateLimitRemaining = 5000;
+    std::atomic<int> rateLimitRemaining{5000};
     QByteArray requiredToken;       // non-empty: write endpoints demand "Authorization: Bearer <token>" (else 401)
     QByteArray fileData(const QString &owner, const QString &repo, const QString &path) const { return m_files.value(owner + u'/' + repo + u'/' + path); }
     QStringList assetNames(const QString &owner, const QString &repo, const QString &tag) const;
 
-    QList<Recorded> requests;
+    QList<Recorded> requests() const;   // a copy: the server may be recording more
     QList<Recorded> requestsMatching(const QByteArray &prefix) const;
 
 private:
@@ -76,6 +79,8 @@ private:
     QList<QPair<QByteArray, QByteArray>> rateHeaders();
 
     QTcpServer m_server;
+    mutable std::mutex m_mutex;
+    QList<Recorded> m_requests;
     QList<Rel> m_releases; // newest first
     QMap<qint64, Asset> m_assets;
     QHash<QString, QByteArray> m_files;

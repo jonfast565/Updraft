@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -80,6 +82,27 @@ public:
         const bool absolute = !text.empty() && (text.back() == 'Z' || text.find('+', 10) != std::string_view::npos ||
                                                 text.find('-', 10) != std::string_view::npos);
         return DateTime(*t, absolute ? UTC : LocalTime);
+    }
+
+    // What QtTime converted between: the instant, and a local-time moment at it.
+    static base::TimePoint toStd(const DateTime &t) { return t.m_t; }
+    static std::optional<base::TimePoint> toStd(const std::optional<DateTime> &t)
+    {
+        return t ? std::optional<base::TimePoint>(t->m_t) : std::nullopt;
+    }
+    static DateTime fromStd(base::TimePoint t) { return DateTime(t, LocalTime); }
+    static std::optional<DateTime> fromStd(const std::optional<base::TimePoint> &t)
+    {
+        return t ? std::optional<DateTime>(DateTime(*t, LocalTime)) : std::nullopt;
+    }
+    // The IANA name of the machine's zone: $TZ, else the target of /etc/localtime.
+    static std::string systemTimeZoneId()
+    {
+        if (const char *tz = std::getenv("TZ"); tz && *tz) return tz[0] == ':' ? std::string(tz + 1) : std::string(tz);
+        std::error_code ec;
+        const std::string link = std::filesystem::read_symlink("/etc/localtime", ec).string();
+        const auto at = link.find("zoneinfo/");
+        return at == std::string::npos ? std::string() : link.substr(at + 9);
     }
 
     bool isValid() const { return m_valid; }

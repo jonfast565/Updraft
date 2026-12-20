@@ -158,8 +158,8 @@ public:
         REQUIRE(diag("Page custom \"p\" /bogus X\nField text A \"a\"\nPageEnd").contains("unknown or incomplete Page flag"));
 
         const QString pkg = root + "/vp.upkg";
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(validatePageScript(), pkg, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(validatePageScript(), pkg, &why), why.c_str());
         const auto run = [&](const QString &name, const QStringList &args) {
             SetupOptions o = SetupOptions::parse(updraft::test::u8(QStringList(QStringList{"--package", pkg, "--sandbox", root + "/" + name, "--dir", root + "/" + name + "/inst", "/S"} + args)));
             if (!o.error.empty()) return updraft::test::q("usage: " + o.error);
@@ -218,8 +218,8 @@ public:
     void customPageAnswersHeadless()
     {
         const QString pkgPath = root + "/cp.upkg";
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), why.c_str());
         auto run = [&](const QString &name, const QMap<QString, QString> &vars, uds::RunResult *out) {
             SetupOptions o;
             o.package = updraft::test::u8(pkgPath);
@@ -253,8 +253,8 @@ public:
     void customPageInTheWizard()
     {
         const QString pkgPath = root + "/cp.upkg";
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), why.c_str());
         SetupOptions o;
         o.package = updraft::test::u8(pkgPath);
         o.sandbox = updraft::test::u8(root + "/w1");
@@ -295,8 +295,8 @@ public:
     void typedFolderIsKeptAsTyped()
     {
         const QString pkgPath = root + "/cp2.upkg";
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), why.c_str());
         SetupOptions o;
         o.package = updraft::test::u8(pkgPath);
         o.sandbox = updraft::test::u8(root + "/w2");
@@ -338,8 +338,8 @@ public:
         REQUIRE(d("LangString INSTDIR en \"a\"").contains("built-in"));
 
         const QString pkgPath = root + "/ls.upkg";
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(langStringScript(), pkgPath, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(langStringScript(), pkgPath, &why), why.c_str());
         const auto text = [&](const QString &lang, const QString &name) {
             SetupOptions o;
             o.package = updraft::test::u8(pkgPath);
@@ -363,8 +363,8 @@ public:
 
     void wizardUsesTheTranslation()
     {
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(langStringScript(), root + "/ls2.upkg", &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(langStringScript(), root + "/ls2.upkg", &why), why.c_str());
         const auto directoryTitle = [&](const QString &lang) {
             SetupOptions o;
             o.package = updraft::test::u8(root + "/ls2.upkg");
@@ -391,8 +391,8 @@ public:
     {
         QDir().mkpath(root + "/lp-payload");
         REQUIRE(updraft::test::writeFile(root + "/lp-payload/app.txt", "brand new content"));
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(langPageScript(), root + "/lp.upkg", &why, root + "/lp-payload"), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(langPageScript(), root + "/lp.upkg", &why, root + "/lp-payload"), why.c_str());
         const auto wizardFor = [&](const QString &lang, const QString &name, bool locked, QString *finishText, QString *pageTitle, QString *label) {
             SetupOptions o;
             o.package = updraft::test::u8(root + "/lp.upkg");
@@ -951,8 +951,8 @@ Section "Main"
 SectionEnd
 )";
         const QString pkgPath = root + "/brand.upkg";
-        QString why;
-        REQUIRE_MESSAGE(buildScriptPackage(script, pkgPath, &why, payload), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(buildScriptPackage(script, pkgPath, &why, payload), why.c_str());
         SetupOptions o;
         o.package = updraft::test::u8(pkgPath);
         o.sandbox = updraft::test::u8(root + "/b1");

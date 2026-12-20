@@ -1,8 +1,8 @@
 #pragma once
 // A child process for the suites, on base::Process: started on a worker thread, so a suite can wait for it with a
 // timeout or keep serving while it runs, and read what it has printed so far. stdout is captured; stderr joins it
-// with MergedChannels and otherwise goes to the console (readAllStandardError() is then empty). There is no pid:
-// a suite that signals its child is ported by hand.
+// with MergedChannels and otherwise goes to the console (readAllStandardError() is then empty). processId() is the
+// child's pid once it runs, for a suite that hands it on; kill() ends the child through base::Process.
 #include "updraft/base/Process.h"
 
 #include <atomic>
@@ -56,6 +56,11 @@ public:
             m_output.append(piece);
             m_done.notify_all();
         };
+        m_options.onStarted = [this](std::int64_t pid) {
+            std::lock_guard lock(m_mutex);
+            m_pid = pid;
+            m_done.notify_all();
+        };
         m_state = Running;
         m_thread = std::thread([this] {
             base::Process::Outcome o = base::Process::run(m_program, m_args, m_options);
@@ -65,7 +70,19 @@ public:
             m_done.notify_all();
         });
     }
-    bool waitForStarted(int = 30000) const { return m_state != NotRunning || (m_outcome && m_outcome->started); }
+    // Until the child runs (true) or could not be started (false).
+    bool waitForStarted(int ms = 30000)
+    {
+        std::unique_lock lock(m_mutex);
+        if (!m_thread.joinable()) return false;
+        m_done.wait_for(lock, std::chrono::milliseconds(ms), [this] { return m_pid > 0 || m_outcome.has_value(); });
+        return m_pid > 0;
+    }
+    std::int64_t processId() const
+    {
+        std::lock_guard lock(m_mutex);
+        return m_outcome ? 0 : m_pid;
+    }
     bool atEnd() const { return m_state == NotRunning; }
     bool waitForFinished(int ms = 30000)
     {
@@ -116,7 +133,8 @@ private:
     std::atomic<ProcessState> m_state{NotRunning};
     std::atomic<bool> m_kill{false};
     std::thread m_thread;
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
+    std::int64_t m_pid = 0;
     std::condition_variable m_done;
     std::optional<base::Process::Outcome> m_outcome;
     std::string m_output;   // printed and not read yet

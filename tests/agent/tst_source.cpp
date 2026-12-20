@@ -132,13 +132,13 @@ public:
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
-        UPDRAFT_COMPARE(f.gh.requests.size(), 0);   // GitHub never asked
+        UPDRAFT_COMPARE(f.gh.requests().size(), 0);   // GitHub never asked
 
         // nothing changed: the policy comes back as 304
-        const int before = host.requests.size();
+        const int before = host.requests().size();
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(host.requests.size(), before + 1);
-        REQUIRE(!host.requests.last().headers.value("if-none-match").isEmpty());
+        UPDRAFT_COMPARE(host.requests().size(), before + 1);
+        REQUIRE(!host.requests().last().headers.value("if-none-match").isEmpty());
 
         f.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(e));
@@ -225,10 +225,10 @@ public:
         REQUIRE(e.start(&err));
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
-        REQUIRE(!host.requests.isEmpty());
-        for (const auto &r : host.requests) UPDRAFT_COMPARE(r.headers.value("authorization"), QByteArray("Bearer s3cret"));
+        REQUIRE(!host.requests().isEmpty());
+        for (const auto &r : host.requests()) UPDRAFT_COMPARE(r.headers.value("authorization"), QByteArray("Bearer s3cret"));
         REQUIRE(!cdn.requestsMatching(".upkg").isEmpty());
-        for (const auto &r : cdn.requests) REQUIRE_MESSAGE(!r.headers.contains("authorization"), r.target.constData());
+        for (const auto &r : cdn.requests()) REQUIRE_MESSAGE(!r.headers.contains("authorization"), r.target.constData());
         REQUIRE(!QJsonDocument(updraft::QtJson::toQt(e.status()).toObject()).toJson().contains("s3cret"));
     }
 

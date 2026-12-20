@@ -35,6 +35,30 @@ public:
         REQUIRE(Process::findExecutable("/etc/hosts").empty());   // a file, but not executable
     }
 
+    void reportsThePidOnceStarted()
+    {
+        std::int64_t pid = 0;
+        Process::Options o;
+        o.onStarted = [&](std::int64_t p) { pid = p; };
+        REQUIRE(Process::run("sh", {"-c", "exit 0"}, o).ok());
+        REQUIRE(pid > 0);
+        pid = 0;
+        REQUIRE(!Process::run("updraft-no-such-tool-here", {}, o).started);
+        UPDRAFT_COMPARE(pid, std::int64_t(0));   // not called for a child that never ran
+    }
+
+    void environmentRemovesAVariable()
+    {
+        updraft::base::Environment env;
+        env.insert("UPDRAFT_A", "1");
+        env.insert("UPDRAFT_B", "2");
+        env.remove("UPDRAFT_A");
+        env.remove("UPDRAFT_NOT_THERE");
+        REQUIRE(!env.contains("UPDRAFT_A"));
+        UPDRAFT_COMPARE(env.value("UPDRAFT_B"), std::string("2"));
+        UPDRAFT_COMPARE(env.entries(), std::vector<std::string>{"UPDRAFT_B=2"});
+    }
+
     // waiting before reading would deadlock once the pipe buffer is full
     void largeOutputDoesNotDeadlock()
     {
@@ -165,8 +189,8 @@ public:
 
     void executableDirIsThisTestsFolder()
     {
-        UPDRAFT_COMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());
-        UPDRAFT_COMPARE(QString::fromStdString(Process::executablePath()), QCoreApplication::applicationFilePath());
+        REQUIRE(Process::executablePath().starts_with(Process::executableDir() + "/"));
+        REQUIRE(Process::executablePath().find("tst_base_process") != std::string::npos);
 #ifndef _WIN32   // Windows reads its own UTF-16 command line instead
         char a0[] = "prog", a1[] = "--dir", a2[] = "/opt/My App";
         char *argv[] = {a0, a1, a2, nullptr};
@@ -187,6 +211,8 @@ public:
 
 UPDRAFT_CASE(TstBaseProcess, runsAndCollectsOutput)
 UPDRAFT_CASE(TstBaseProcess, findsProgramsInPath)
+UPDRAFT_CASE(TstBaseProcess, reportsThePidOnceStarted)
+UPDRAFT_CASE(TstBaseProcess, environmentRemovesAVariable)
 UPDRAFT_CASE(TstBaseProcess, largeOutputDoesNotDeadlock)
 UPDRAFT_CASE(TstBaseProcess, stdinIsEmpty)
 UPDRAFT_CASE(TstBaseProcess, timeoutKillsAndSignalsAreCrashes)

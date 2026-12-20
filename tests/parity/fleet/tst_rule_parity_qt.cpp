@@ -174,6 +174,16 @@ public:
         REQUIRE_MESSAGE(mismatches.isEmpty(), qPrintable(QStringLiteral("%1 of %2 differ").arg(mismatches.size()).arg(checked)));
     }
 
+    void anUnreportedFactIsUnknownInBoth()
+    {
+        for (const fleet::RuleOp op : kOps) {
+            const auto [ov, oe] = old::evaluate({"f", op, QVariant("1")}, {});
+            const fleet::Finding nf = fleet::RuleEngine::evaluateCondition({"f", op, base::Json("1")}, base::Json(base::Json::Object{}));
+            UPDRAFT_COMPARE(int(nf.verdict), int(ov));
+            UPDRAFT_COMPARE(QString::fromStdString(nf.evidence), oe);
+        }
+    }
 };
 
 UPDRAFT_CASE(TstRuleParity, everyOperatorAgreesWithTheQtEngine)
+UPDRAFT_CASE(TstRuleParity, anUnreportedFactIsUnknownInBoth)

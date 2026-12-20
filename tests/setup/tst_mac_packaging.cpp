@@ -7,7 +7,6 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
-#include <QImage>
 #include <QProcess>
 #include <QTemporaryDir>
 #include "Test.h"
@@ -44,10 +43,8 @@ public:
         REQUIRE(m_tmp.isValid());
         root = m_tmp.path();
         const QString payload = root + "/payload";
-        QImage icon(256, 256, QImage::Format_ARGB32);
-        icon.fill(QColor("#0F766E"));
         REQUIRE(QDir().mkpath(payload + "/art"));
-        REQUIRE(icon.save(payload + "/art/icon.png"));
+        REQUIRE(QFile::copy(QStringLiteral(SETUP_TEST_DATA "/icon.png"), payload + "/art/icon.png"));   // 256 px, one colour
         REQUIRE(updraft::test::writeFile(payload + "/readme.txt", "hello"));
         const QByteArray script = R"(Product "acme"
 Name "Acme Studio"
@@ -69,8 +66,8 @@ Section "Main" MAIN
 SectionEnd
 )";
         pkg = root + "/acme.upkg";
-        QString err;
-        REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err, payload), qPrintable(err));
+        std::string err;
+        REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err, payload), err.c_str());
         app = root + "/Acme Studio Setup.app";
     }
 
@@ -110,7 +107,7 @@ SectionEnd
 
     void macappNeedsABundleId()
     {
-        QString err;
+        std::string err;
         REQUIRE(buildScriptPackage("Product \"x\"\nName \"X\"\nVersion 1.0.0\nSection \"s\"\nSectionEnd\n", root + "/x.upkg", &err));
         const Ran r = run(UPDRAFTCTL_EXE, {"macapp", root + "/x.upkg", "-o", root + "/X.app", "--stub", UPDRAFT_SETUP_EXE, "--no-deploy"});
         UPDRAFT_COMPARE(r.code, 2);

@@ -135,6 +135,7 @@ private:
         posix_spawn_file_actions_destroy(&fa);
         if (fds[1] >= 0) ::close(fds[1]);
         if (rc != 0) { m_out.error = "cannot start " + program + ": " + std::strerror(rc); return false; }
+        if (m_options.onStarted) m_options.onStarted(std::int64_t(m_pid));
         return true;
     }
 
@@ -264,6 +265,7 @@ private:
         if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
         if (nulOut && nulOut != INVALID_HANDLE_VALUE) CloseHandle(nulOut);
         if (!ok) { m_out.error = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")"; return false; }
+        if (m_options.onStarted) m_options.onStarted(std::int64_t(m_pi.dwProcessId));
         return true;
     }
 
@@ -582,6 +584,7 @@ std::string Environment::value(const std::string &name) const
     return it == m_vars.end() ? std::string() : it->second;
 }
 void Environment::insert(const std::string &name, const std::string &value) { m_vars[name] = value; }
+void Environment::remove(const std::string &name) { m_vars.erase(name); }
 std::vector<std::string> Environment::entries() const
 {
     std::vector<std::string> out;

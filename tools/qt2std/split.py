@@ -18,6 +18,10 @@ ORACLES = {
     "tests/base/tst_platform.cpp": {"machineIdIsUnchanged"},
     "tests/agent/tst_telemetry.cpp": {"telemetryEntryShape"},
     "tests/agent/tst_stored_values.cpp": {"pendingRecordsRoundTrip"},
+    "tests/base/tst_base_xml.cpp": {"writtenTreesReadBackTheSame", "plistsAreWhatLaunchdReads"},   # QXmlStreamReader
+    "tests/base/tst_base_crypto.cpp": {"legacyDigestsMatchQtAtEveryLength"},   # QCryptographicHash
+    "tests/base/tst_apppaths.cpp": {"*"},       # against the QStandardPaths code it replaced
+    "tests/fleet/tst_rule_parity.cpp": {"*"},   # against the Qt rule engine it replaced
     "tests/uds/tst_uds_strings_parity.cpp": {"compareValuesAgrees", "compareVersionsAgrees", "interpolationAgrees", "normalizePathAgrees"},
 }
 REG = re.compile(r"^[ \t]*UPDRAFT_(?:DATA_)?CASE\((\w+),\s*(\w+)\)[ \t]*\n", re.M)
@@ -35,7 +39,7 @@ class Splitter:
 
     def parity_cases(self, rel, text):
         extra = ORACLES.get(rel, set())
-        return [(c, f) for c, f in REG.findall(text) if PARITY.search(f) or f in extra]
+        return [(c, f) for c, f in REG.findall(text) if PARITY.search(f) or f in extra or "*" in extra]
 
     def parity_path(self, path):
         p = os.path.join(self.root, "tests/parity", os.path.relpath(path, os.path.join(self.root, "tests")))

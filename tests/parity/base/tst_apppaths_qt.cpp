@@ -91,6 +91,14 @@ public:
         check();
     }
 
+    // macOS search paths ignore $HOME (a daemon started with another HOME still finds its files).
+    void matchesWithAnotherHome()
+    {
+        const QByteArray saved = qgetenv("HOME");
+        qputenv("HOME", "/nonexistent-home");
+        check();
+        qputenv("HOME", saved);
+    }
 
 private:
     void check()
@@ -106,3 +114,4 @@ private:
 };
 
 UPDRAFT_CASE(TstAppPaths, matchesTheQtPathsOnThisPlatform)
+UPDRAFT_CASE(TstAppPaths, matchesWithAnotherHome)

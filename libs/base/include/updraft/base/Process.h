@@ -20,6 +20,7 @@ public:
     bool contains(const std::string &name) const;
     std::string value(const std::string &name) const;   // "" when absent
     void insert(const std::string &name, const std::string &value);
+    void remove(const std::string &name);
     std::vector<std::string> entries() const;           // "NAME=value", sorted by name
 private:
     struct Less {
@@ -41,6 +42,7 @@ public:
         std::function<bool()> cancelled;  // polled while the child runs; true kills it
         std::optional<Environment> environment;              // replaces the parent's whole environment
         std::function<void(std::string_view)> onOutput;      // gets each piece of output as it arrives; `output` stays empty
+        std::function<void(std::int64_t)> onStarted;         // the child's process id, once it is running
     };
     struct Outcome {
         bool started = false;

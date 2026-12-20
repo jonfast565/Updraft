@@ -5,11 +5,17 @@
 #include "updraft/base/Fs.h"
 
 #include <algorithm>
+#include <type_traits>
+#include <cstring>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
+#include <random>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -50,6 +56,9 @@ public:
         ReadOther = 0x0004, WriteOther = 0x0002, ExeOther = 0x0001,
     };
     using Permissions = int;
+    static constexpr std::pair<int, int> kBits[] = {
+        {0400, ReadOwner}, {0200, WriteOwner}, {0100, ExeOwner}, {0040, ReadGroup}, {0020, WriteGroup},
+        {0010, ExeGroup}, {0004, ReadOther}, {0002, WriteOther}, {0001, ExeOther}};
 
     static std::filesystem::perms toStd(Permissions p)
     {
@@ -66,6 +75,21 @@ public:
         if (p & ExeOther) out |= P::others_exec;
         return out;
     }
+    // core's FileModes: POSIX mode bits and Qt permission bits.
+    static Permissions permissionsFromMode(int mode)
+    {
+        Permissions p = 0;
+        for (const auto &[bit, perm] : kBits) if (mode & bit) p |= perm;
+        return p;
+    }
+    static int modeFromPermissions(Permissions p)
+    {
+        int m = 0;
+        for (const auto &[bit, perm] : kBits) if (p & perm) m |= bit;
+        return m;
+    }
+    static int normalizedMode(int mode, bool isDir) { return (isDir || (mode & 0111)) ? 0755 : 0644; }
+
     static Permissions fromStd(std::filesystem::perms s)
     {
         using P = std::filesystem::perms;
@@ -120,8 +144,13 @@ public:
         const char *how = modeString(mode);
         if (!how) return false;
         m_f = std::fopen(m_path.c_str(), how);
+        m_error = m_f ? std::string() : std::string(std::strerror(errno));
         return m_f != nullptr;
     }
+    std::string errorString() const { return m_error.empty() ? std::string("Unknown error") : m_error; }
+    // Paths are UTF-8 here, so encoding a name for the OS changes nothing.
+    static std::string encodeName(std::string_view name) { return std::string(name); }
+    static std::string decodeName(std::string_view name) { return std::string(name); }
     bool isOpen() const { return m_f != nullptr; }
     void close()
     {
@@ -135,6 +164,7 @@ public:
         if (!m_f) return -1;
         return std::int64_t(std::fwrite(data.data(), 1, data.size(), m_f));
     }
+    std::int64_t write(const char *data, std::int64_t n) { return write(std::string_view(data, std::size_t(n))); }
     std::string readAll()
     {
         std::string out;
@@ -238,7 +268,7 @@ private:
         if (r) return "rb";
         return nullptr;
     }
-    std::string m_path;
+    std::string m_path, m_error;
     std::FILE *m_f = nullptr;
 };
 
@@ -294,6 +324,8 @@ public:
         return at == std::string::npos ? n : n.substr(0, at);
     }
     std::string symLinkTarget() const { return File::symLinkTarget(m_path); }
+    bool isAbsolute() const { return Path::of(m_path).is_absolute(); }
+    bool isRelative() const { return !isAbsolute(); }
     std::chrono::system_clock::time_point lastModified() const
     {
         std::error_code ec;
@@ -319,7 +351,7 @@ private:
 
 class Dir {
 public:
-    enum Filter { Dirs = 0x1, Files = 0x2, NoDotAndDotDot = 0x1000, Hidden = 0x100, AllEntries = Dirs | Files, NoFilter = -1 };
+    enum Filter { Dirs = 0x1, Files = 0x2, NoDotAndDotDot = 0x1000, Hidden = 0x100, System = 0x200, AllEntries = Dirs | Files, NoFilter = -1 };
     using Filters = int;
     enum SortFlag { Name = 0x0, NoSort = -1 };
 
@@ -375,13 +407,35 @@ public:
         std::sort(out.begin(), out.end());
         return out;
     }
-    std::vector<std::string> entryList(const std::string &name, Filters filters = AllEntries | NoDotAndDotDot) const
+    // One name filter. A template so that a braced list ({"*.uds"}) picks the list overload.
+    template <class S, class = std::enable_if_t<std::is_convertible_v<const S &, std::string_view>>>
+    std::vector<std::string> entryList(const S &name, Filters filters = AllEntries | NoDotAndDotDot) const
     {
-        return entryList(std::vector<std::string>{name}, filters);
+        return entryList(std::vector<std::string>{std::string(std::string_view(name))}, filters);
     }
     bool isEmpty() const { return entryList().empty(); }
 
-    static std::string tempPath() { return Path::text(std::filesystem::temp_directory_path(ec())); }
+    // Without a trailing separator, as QDir gives it.
+    static std::string tempPath()
+    {
+        std::string t = Path::text(std::filesystem::temp_directory_path(ec()));
+        while (t.size() > 1 && (t.back() == '/' || t.back() == '\\')) t.pop_back();
+        return t;
+    }
+    static std::string fromNativeSeparators(std::string p)
+    {
+#ifdef _WIN32
+        for (char &c : p) if (c == '\\') c = '/';
+#endif
+        return p;
+    }
+    static std::string toNativeSeparators(std::string p)
+    {
+#ifdef _WIN32
+        for (char &c : p) if (c == '/') c = '\\';
+#endif
+        return p;
+    }
     static std::string currentPath() { return Path::text(std::filesystem::current_path(ec())); }
     static std::string homePath()
     {
@@ -439,15 +493,16 @@ class DirIterator {
 public:
     enum IteratorFlag { NoIteratorFlags = 0, Subdirectories = 0x2, FollowSymlinks = 0x1 };
 
-    DirIterator(std::string dir, int /*filters: every entry*/, int flags) : DirIterator(std::move(dir), flags) {}
-    explicit DirIterator(std::string dir, int flags = NoIteratorFlags) : m_dir(std::move(dir))
+    // As QDirIterator: filters pick files, folders, hidden and other entries (NoFilter: all of them), a name filter is
+    // a glob on the entry's name, and Subdirectories walks into every folder that is not hidden (or is, with Hidden).
+    DirIterator(std::string dir, std::vector<std::string> names, int filters = Dir::NoFilter, int flags = NoIteratorFlags)
+        : m_dir(std::move(dir))
     {
-        std::error_code e;
-        if (flags & Subdirectories)
-            for (const auto &d : std::filesystem::recursive_directory_iterator(Path::of(m_dir), e)) m_all.push_back(Path::text(d.path()));
-        else
-            for (const auto &d : std::filesystem::directory_iterator(Path::of(m_dir), e)) m_all.push_back(Path::text(d.path()));
+        walk(Path::of(m_dir), names, filters, flags);
     }
+    DirIterator(std::string dir, int filters, int flags) : DirIterator(std::move(dir), {}, filters, flags) {}
+    explicit DirIterator(std::string dir, int flags = NoIteratorFlags) : DirIterator(std::move(dir), {}, Dir::NoFilter, flags) {}
+
     bool hasNext() const { return m_at < m_all.size(); }
     std::string next()
     {
@@ -459,6 +514,33 @@ public:
     FileInfo fileInfo() const { return FileInfo(m_current); }
 
 private:
+    void walk(const std::filesystem::path &dir, const std::vector<std::string> &names, int filters, int flags)
+    {
+        std::error_code e;
+        for (const auto &d : std::filesystem::directory_iterator(dir, e)) {
+            const std::string name = Path::text(d.path().filename());
+            const bool hidden = !name.empty() && name[0] == '.';
+            const bool isDir = d.is_directory(e);
+            if (wanted(d, name, hidden, isDir, names, filters)) m_all.push_back(Path::text(d.path()));
+            const bool follow = !d.is_symlink(e) || (flags & FollowSymlinks);
+            if (isDir && follow && (flags & Subdirectories) && (!hidden || (filters & Dir::Hidden))) walk(d.path(), names, filters, flags);
+        }
+    }
+    static bool wanted(const std::filesystem::directory_entry &d, const std::string &name, bool hidden, bool isDir,
+                       const std::vector<std::string> &names, int filters)
+    {
+        if (filters == Dir::NoFilter) return matches(name, names);
+        std::error_code e;
+        if (hidden && !(filters & Dir::Hidden)) return false;
+        const bool isFile = d.is_regular_file(e);
+        if (isDir ? !(filters & Dir::Dirs) : isFile ? !(filters & Dir::Files) : !(filters & Dir::System)) return false;
+        return matches(name, names);
+    }
+    static bool matches(const std::string &name, const std::vector<std::string> &names)
+    {
+        return names.empty() || std::any_of(names.begin(), names.end(), [&](const std::string &g) { return Dir::glob(g, name); });
+    }
+
     std::string m_dir, m_current;
     std::vector<std::string> m_all;
     std::size_t m_at = 0;
@@ -467,15 +549,35 @@ private:
 // A new, empty folder under the system temp folder, removed with everything in it when this goes away.
 class TempDir {
 public:
-    TempDir() = default;
+    TempDir() : m_dir(std::make_unique<base::ScratchDir>()) {}
+    // QTemporaryDir(templatePath): a new folder named after the template, its trailing XXXXXX made unique.
+    explicit TempDir(std::string templatePath) : m_named(make(std::move(templatePath))) {}
+    ~TempDir()
+    {
+        if (!m_named.empty()) base::Fs::removeTree(m_named);
+    }
     TempDir(const TempDir &) = delete;
     TempDir &operator=(const TempDir &) = delete;
-    bool isValid() const { return m_dir.isValid(); }
-    std::string path() const { return m_dir.path(); }
-    std::string filePath(std::string_view name) const { return Path::join(m_dir.path(), name); }
+    bool isValid() const { return !path().empty(); }
+    std::string path() const { return m_dir ? m_dir->path() : m_named; }
+    std::string filePath(std::string_view name) const { return Path::join(path(), name); }
 
 private:
-    base::ScratchDir m_dir;
+    static std::string make(std::string t)
+    {
+        if (!t.ends_with("XXXXXX")) t += "-XXXXXX";
+        std::error_code e;
+        std::filesystem::create_directories(Path::of(Path::dirOf(t)), e);
+        static const char digits[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+        std::random_device rd;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            for (std::size_t i = t.size() - 6; i < t.size(); ++i) t[i] = digits[rd() % 36];
+            if (std::filesystem::create_directory(Path::of(t), e)) return t;   // false when it already exists
+        }
+        return {};
+    }
+    std::unique_ptr<base::ScratchDir> m_dir;
+    std::string m_named;
 };
 
 } // namespace updraft::test

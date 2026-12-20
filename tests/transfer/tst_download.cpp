@@ -62,7 +62,7 @@ class TstDownload : public QObject {
 public:
     void init()
     {
-        gh = new FakeGitHub(this);
+        gh = new FakeGitHub();
         REQUIRE(gh->start());
         dir = new QTemporaryDir;
         data = randomBytes(1024 * 1024 + 123);
@@ -186,7 +186,7 @@ public:
         dm.enqueue(req);
         REQUIRE(failed.wait(10000));
         UPDRAFT_COMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::NotFound);
-        UPDRAFT_COMPARE(gh->requests.size(), 1);
+        UPDRAFT_COMPARE(gh->requests().size(), 1);
     }
 
     void serverErrorsAreRetried()
@@ -197,7 +197,7 @@ public:
         QSignalSpy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
         REQUIRE(done.wait(10000));
-        UPDRAFT_COMPARE(gh->requests.size(), 3);
+        UPDRAFT_COMPARE(gh->requests().size(), 3);
     }
 
     void givesUpAfterMaxAttempts()
@@ -210,7 +210,7 @@ public:
         QSignalSpy failed(&dm, &TestDownloads::failed);
         dm.enqueue(request());
         REQUIRE(failed.wait(10000));
-        UPDRAFT_COMPARE(gh->requests.size(), 3);
+        UPDRAFT_COMPARE(gh->requests().size(), 3);
     }
 
     void resumesAcrossRestartFromStateDb()
@@ -329,9 +329,9 @@ public:
             const int id = dm->enqueue(request("gone-waiting"));
             UPDRAFT_TRY_COMPARE(dm->state(id), DownloadManager::State::Waiting, 5000);
         }
-        const auto before = gh->requests.size();
+        const auto before = gh->requests().size();
         ::updraft::test::Wait::wait(400);
-        UPDRAFT_COMPARE(gh->requests.size(), before);
+        UPDRAFT_COMPARE(gh->requests().size(), before);
         REQUIRE(!QFile::exists(dir->filePath("gone-early")));
     }
 

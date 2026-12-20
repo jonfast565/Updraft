@@ -58,7 +58,7 @@ inline QString hostTargetId()
 #endif
 }
 
-inline bool buildScriptPackage(const QByteArray &source, const QString &outPath, QString *why, const QString &payloadDir = QString(),
+inline bool buildScriptPackage(const QByteArray &source, const QString &outPath, std::string *why, const QString &payloadDir = QString(),
                                const QString &target = QString())
 {
     using namespace updraft;
@@ -67,24 +67,15 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
     co.payloadDir = updraft::test::u8(payloadDir);
     const auto r = uds::compileSource("cp.uds", source, co);
     if (!r.ok()) {
-        QStringList l;
-        for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
-        *why = l.join('\n');
+        std::string l;
+        for (const auto &d : r.diagnostics) l += (l.empty() ? "" : "\n") + d.toString();
+        *why = l;
         return false;
     }
     pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
     const auto b = pkg::Package::build((outPath).toStdString(), info, r.program->dump(), {}, (payloadDir).toStdString());
-    if (!b) { *why = QString::fromStdString(b.error().message); return false; }
+    if (!b) { *why = b.error().message; return false; }
     return true;
-}
-
-inline bool buildScriptPackage(const QByteArray &source, const QString &outPath, std::string *why, const QString &payloadDir = QString(),
-                               const QString &target = QString())
-{
-    QString w;
-    const bool ok = buildScriptPackage(source, outPath, &w, payloadDir, target);
-    *why = w.toStdString();
-    return ok;
 }
 
 // Compile `source` and return all diagnostics as one string ("" when it compiles).

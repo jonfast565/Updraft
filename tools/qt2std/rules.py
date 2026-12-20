@@ -1,6 +1,7 @@
 """The type pass's table: what each Qt type, member and macro becomes. A rule takes (ctx, cursor) and returns the
 replacement text for the node's whole extent, or None when it does not apply there (the site stays and the file
 is reported if it then fails to compile)."""
+import re
 from clangtu import ci
 
 TEXT = '"updraft/base/Text.h"'
@@ -51,16 +52,27 @@ class Rules:
         "QDeadlineTimer": ("::updraft::test::DeadlineTimer", UTIL),
         "QRegularExpression": ("::updraft::test::Regex", UTIL),
         "QRegularExpressionMatch": ("::updraft::test::RegexMatch", UTIL),
-        "QJsonObject": ("::updraft::base::Json", BJSON),
-        "QJsonArray": ("::updraft::base::Json", BJSON),
-        "QJsonValue": ("::updraft::base::Json", BJSON),
+        "QRegularExpressionMatchIterator": ("::updraft::test::RegexMatchIterator", UTIL),
+        "QJsonObject": ("::updraft::base::Json", JSON),
+        "QJsonArray": ("::updraft::base::Json", JSON),
+        "QJsonValue": ("::updraft::base::Json", JSON),
         "QJsonValueRef": ("::updraft::base::Json", BJSON),
         "QJsonValueConstRef": ("::updraft::base::Json", BJSON),
-        "QJsonDocument": ("::updraft::base::Json", BJSON),
+        "QJsonDocument": ("::updraft::base::Json", JSON),
         "QJsonParseError": ("::updraft::test::JsonParseError", JSON),
         "QProcessEnvironment": ("::updraft::base::Environment", '"updraft/base/Process.h"'),
-        "QVariantMap": ("std::map<std::string, std::string>", "<map>"),
+        "QVariantMap": ("::updraft::test::JsonMap", '"JsonOps.h"'),
         "QProcess": ("::updraft::test::Process", '"ChildProcess.h"'),
+        "QSignalSpy": ("::updraft::test::Spy", '"Signals.h"'),
+        "QUuid": ("::updraft::test::Uuid", UTIL),
+        # libs/core's types and their base twins
+        "Error": ("::updraft::base::Error", '"updraft/base/Result.h"'),
+        "KeyPair": ("::updraft::base::Crypto::KeyPair", '"updraft/base/Crypto.h"'),
+        "Version": ("::updraft::base::Version", '"updraft/base/Version.h"'),
+        "VersionRange": ("::updraft::base::VersionRange", '"updraft/base/Version.h"'),
+        "ProgressClock": ("::updraft::base::ProgressClock", '"updraft/base/Progress.h"'),
+        "ConsoleProgress": ("::updraft::base::ConsoleProgress", '"updraft/base/Progress.h"'),
+        "QUrl": ("::updraft::test::Url", '"Urls.h"'),
         "QDateTime": ("::updraft::test::DateTime", '"Dates.h"'),
         "QDate": ("::updraft::test::Date", '"Dates.h"'),
         "QTime": ("::updraft::test::Time", '"Dates.h"'),
@@ -79,11 +91,12 @@ class Rules:
         "QHash": ("std::unordered_map", "<unordered_map>"),
         "QSet": ("std::set", "<set>"),
         "QPair": ("std::pair", "<utility>"),
+        "Result": ("::updraft::base::Result", '"updraft/base/Result.h"'),
     }
     STRINGS = ("QString", "QByteArray")
     JSONS = ("QJsonObject", "QJsonArray", "QJsonValue", "QJsonValueRef", "QJsonValueConstRef", "QJsonDocument")
     MAPS = ("QMap", "QHash", "QMultiMap")
-    CORE_DIRS = ("/libs/core/include/", "/tests/support/TestUtil.h")
+    CORE_DIRS = ("/libs/core/include/", "/tests/support/TestUtil.h", "/tests/gui/support/QtTestUtil.h")
     LISTS = ("QList", "QListSpecialMethods", "QListSpecialMethodsBase", "QStringList")
 
     @classmethod
@@ -112,6 +125,8 @@ class Rules:
 
     @classmethod
     def find(cls, ctx, cur):
+        if cur.kind in (ci.CursorKind.CHARACTER_LITERAL, ci.CursorKind.STRING_LITERAL):
+            return cls.utf16_literal(ctx, cur)
         ref = cur.referenced
         if ref is None or not cls.is_qt(ref):
             return None
@@ -125,17 +140,33 @@ class Rules:
             if ref.spelling in cls.TEMPLATES:
                 return cls.type_rule(*cls.TEMPLATES[ref.spelling])
             return None
+        if k == ci.CursorKind.DECL_REF_EXPR and ref.kind == ci.CursorKind.VAR_DECL and ref.spelling == "Uninitialized":
+            return lambda ctx, cur: "'\\0'"   # QByteArray(n, Qt::Uninitialized): zeroed, as std::string(n, c) needs a byte
         if k == ci.CursorKind.DECL_REF_EXPR and ref.kind == ci.CursorKind.ENUM_CONSTANT_DECL:
             if ref.spelling in cls.DATE_ENUMS and cls.in_qt_namespace(ref):
                 return cls.type_rule(f"::updraft::test::DateTime::{ref.spelling}", '"Dates.h"')
+            if ref.spelling in ("Undefined", "Null") and cls.owner(ref) in ("QJsonValue", "Type"):
+                return lambda ctx, cur: "nullptr"   # QJsonValue(QJsonValue::Undefined): base::Json has one null
             return None
+        if k == ci.CursorKind.CALL_EXPR and ref.kind == ci.CursorKind.FUNCTION_DECL:
+            core = Core.FUNCS.get(f"{cls.owner(ref)}::{ref.spelling}")
+            if core is not None:
+                return Members.static(*core)
         if k == ci.CursorKind.CALL_EXPR:
             if ref.kind == ci.CursorKind.CONSTRUCTOR:
                 return Members.CTORS.get(cls.owner(ref))
-            if ref.kind == ci.CursorKind.FUNCTION_DECL or cls.owner(ref) in ("test", "updraft", ""):
-                return Members.FREE.get(ref.spelling) if cls.owner(ref) in ("test", "updraft", "") else None
-            return Members.TABLE.get((cls.family(cls.owner(ref)), ref.spelling))
+            if cls.owner(ref) in ("test", "updraft", ""):
+                return Members.FREE.get(ref.spelling)
+            return Members.TABLE.get((cls.family(cls.owner(ref)), ref.spelling))   # members, and friends (operator+)
         return None
+
+    @staticmethod
+    def utf16_literal(ctx, cur):
+        """u'x' and u"text" (QChar and QString literals) as plain ones, when they are ASCII."""
+        t = ctx.conv.data[slice(*ctx.conv.range(cur))].decode()
+        if len(t) < 3 or t[0] != "u" or t[1] not in "'\"" or not t.isascii():
+            return None
+        return lambda ctx, cur: t[1:]
 
     DATE_ENUMS = ("ISODate", "ISODateWithMs", "TextDate", "UTC", "LocalTime", "OffsetFromUTC")
 
@@ -218,7 +249,7 @@ class Members:
     def call(name):
         """r.name(args...) with the same arguments."""
         def rule(ctx, cur):
-            r = ctx.recv(cur)
+            r = ctx.recv_raw(cur)
             return None if r is None else f"{r}{ctx.arrow(cur)}{name}({', '.join(ctx.arg_texts(cur))})"
         return rule
 
@@ -245,6 +276,8 @@ class Members:
         if t in ("double", "float"):
             ctx.need(OPS)
             return f"::updraft::test::TextOps::number({text})"
+        if t == "bool":
+            return f"std::string(({text}) ? \"1\" : \"0\")"   # as Qt's arg(bool): an integer
         return text
 
     @classmethod
@@ -254,7 +287,9 @@ class Members:
         if r is None or not args:
             return None
         if len(args) > 1 and cls.is_number(ctx, args[0]):
-            return None                       # field width / format: no rule
+            ctx.need(TEXT)                    # arg(n, fieldWidth, base, fill)
+            ctx.need(OPS)
+            return f"::updraft::base::Text::qtArg({r}, ::updraft::test::TextOps::formatNumber({', '.join(ctx.text(a) for a in args)}))"
         ctx.need(TEXT)
         out = r
         for a in args:
@@ -323,11 +358,11 @@ class Members:
     def mutate(fn):
         """A Qt member that changes the string and returns it: r = fn(r, ...) as a statement, fn(r, ...) otherwise."""
         def rule(ctx, cur):
-            r = ctx.recv(cur)
-            if r is None:
-                return None
+            r, args = ctx.recv(cur), ctx.args(cur)
+            if r is None or (args and Members.is_number(ctx, args[0])):
+                return None   # the (position, length, ...) forms have no rule
             ctx.need(TEXT)
-            call = f"{fn}({', '.join([r] + ctx.arg_texts(cur))})"
+            call = f"{fn}({', '.join([r] + [Members.as_text(ctx, a) for a in args])})"
             return f"{r} = {call}" if ctx.is_statement(cur) else call
         return rule
 
@@ -379,8 +414,137 @@ class Members:
 
     @staticmethod
     def char_ctor(ctx, cur):
+        """QChar(c): the char; a code point past ASCII (QChar(0x661)) is its UTF-8 bytes as a string literal."""
         a = ctx.arg_texts(cur)
-        return a[0] if len(a) == 1 else None
+        if len(a) != 1:
+            return None
+        t = a[0]
+        if t.startswith("u'") and t.isascii():
+            return t[1:]
+        m = re.fullmatch(r"(0[xX][0-9a-fA-F]+|[0-9]+)[uU]?", t.strip())
+        if m and int(m.group(1), 0) > 0x7F:
+            return '"' + "".join(f"\\x{b:02X}" for b in chr(int(m.group(1), 0)).encode()) + '"'
+        return t
+
+    @staticmethod
+    def map_index(ctx, cur):
+        """m[k] on a const QMap reads (a default value when absent); std::map has no const []."""
+        if not cur.referenced.is_const_method():
+            return None
+        a = ctx.arg_texts(cur)
+        if len(a) != 2:
+            return None
+        ctx.need(CONT)
+        return f"::updraft::test::MapOps::value({a[0]}, {a[1]})"
+
+    @staticmethod
+    def text_remove(ctx, cur):
+        """remove(pos, n) erases; remove(text) takes out every occurrence."""
+        r, args = ctx.recv(cur), ctx.args(cur)
+        if r is None:
+            return None
+        if len(args) == 2 and Members.is_number(ctx, args[0]):
+            return f"{r}.erase({ctx.text(args[0])}, {ctx.text(args[1])})"
+        if len(args) == 1 and not Members.is_number(ctx, args[0]):
+            ctx.need(TEXT)
+            call = f"::updraft::base::Text::replaceAll({r}, {Members.as_text(ctx, args[0])}, \"\")"
+            return f"{r} = {call}" if ctx.is_statement(cur) else call
+        return None
+
+    @staticmethod
+    def text_insert(ctx, cur):
+        r, args = ctx.recv(cur), ctx.args(cur)
+        if r is None or len(args) != 2:
+            return None
+        if ctx.type_of(args[1]) in ("char", "QChar", "char16_t"):
+            return f"{r}.insert({ctx.text(args[0])}, 1, {ctx.text(args[1])})"
+        return f"{r}.insert({ctx.text(args[0])}, {ctx.text(args[1])})"
+
+    @staticmethod
+    def list_init_var(ctx, cur, text):
+        """(name, {...}) when cur is the direct-list-initialisation of a variable: its range starts at the name."""
+        m = re.fullmatch(r"(\w+)\s*(\{.*\})", text, re.S)
+        if m is None:
+            return None
+        node = cur
+        for _ in range(3):
+            node = ctx.conv.parent(node)
+            if node is None:
+                return None
+            if node.kind == ci.CursorKind.VAR_DECL:
+                return (m.group(1), m.group(2)) if node.spelling == m.group(1) else None
+        return None
+
+    @staticmethod
+    def list_concat(ctx, cur):
+        a = ctx.arg_texts(cur)
+        if len(a) != 2:
+            return None
+        ctx.need(CONT)
+        return f"::updraft::test::ListOps::concat({a[0]}, {a[1]})"
+
+    @staticmethod
+    def json_iter(ctx, cur, end):
+        """QJsonObject / QJsonArray iterators: over the object's (key, value) entries or the array's values."""
+        r = ctx.recv(cur)
+        if r is None:
+            return None
+        part = "array" if Rules.owner(cur.referenced) == "QJsonArray" else "object"
+        return f"{r}.{part}().{end}()"
+
+    @staticmethod
+    def text_compare(ctx, cur):
+        r, a = ctx.recv(cur), ctx.arg_texts(cur)
+        if r is None or not a or len(a) > 2:
+            return None
+        if len(a) == 2:
+            if not a[1].endswith("CaseInsensitive"):
+                return f"{r}.compare({a[0]})" if a[1].endswith("CaseSensitive") else None
+            ctx.need(OPS)
+            return f"::updraft::test::TextOps::compareCi({r}, {a[0]})"
+        return f"{r}.compare({a[0]})"
+
+    @staticmethod
+    def normalized(ctx, cur):
+        """normalized(NormalizationForm_C / _D): base::Text's NFC / NFD (the K forms have no twin)."""
+        r, a = ctx.recv(cur), ctx.arg_texts(cur)
+        if r is None or len(a) != 1 or not a[0].endswith(("Form_C", "Form_D")):
+            return None
+        ctx.need(TEXT)
+        return f"::updraft::base::Text::{'nfc' if a[0].endswith('Form_C') else 'nfd'}({r})"
+
+    @staticmethod
+    def list_sort(ctx, cur):
+        r = ctx.recv(cur)
+        if r is None or ctx.args(cur):
+            return None
+        ctx.need("<algorithm>")
+        return f"std::sort({r}.begin(), {r}.end())"
+
+    @staticmethod
+    def list_at(ctx, cur, op):
+        """insert(i, x) / removeAt(i): by index, as std::vector takes an iterator."""
+        r, a = ctx.recv(cur), ctx.arg_texts(cur)
+        want = 2 if op == "insert" else 1
+        if r is None or len(a) != want:
+            return None
+        rest = f", {a[1]}" if op == "insert" else ""
+        return f"{r}.{op}({r}.begin() + {a[0]}{rest})"
+
+    DIGESTS = {"Sha256": ("::updraft::base::Crypto::sha256", '"updraft/base/Crypto.h"'),
+               "Md5": ("::updraft::base::LegacyDigest::md5", '"updraft/base/LegacyDigest.h"'),
+               "Sha1": ("::updraft::base::LegacyDigest::sha1", '"updraft/base/LegacyDigest.h"')}
+
+    @staticmethod
+    def digest(ctx, cur):
+        a = ctx.arg_texts(cur)
+        if len(a) != 2:
+            return None
+        fn = Members.DIGESTS.get(a[1].rsplit("::", 1)[-1])
+        if fn is None:
+            return None
+        ctx.need(fn[1])
+        return f"{fn[0]}({a[0]})"
 
     TABLE = {}
     CTORS = {}
@@ -423,6 +587,9 @@ class Members:
         ref = inner.referenced
         if inner.kind == ci.CursorKind.CALL_EXPR and ref is not None and ref.spelling == "operator[]":
             parts = ctx.args(inner)
+            if len(parts) == 2 and Members.is_number(ctx, parts[1]):
+                ctx.need(JSON)                     # a[i] = v on an array
+                return f"::updraft::test::JsonOps::setAt({ctx.text(parts[0])}, {ctx.text(parts[1])}, {ctx.text(a[1])})"
             if len(parts) == 2:
                 return f"{ctx.text(parts[0])}.set({ctx.text(parts[1])}, {ctx.text(a[1])})"
         return f"{ctx.text(lhs)} = {ctx.text(a[1])}"
@@ -435,6 +602,10 @@ class Members:
             kids = [c for c in cur.get_children() if c.kind in (ci.CursorKind.TYPE_REF, ci.CursorKind.TEMPLATE_REF)]
             after = ctx.conv.range(kids[0])[1] if kids else s
             rest = ctx.text((after, e)).strip()
+            named = Members.list_init_var(ctx, cur, rest) if not kids else None
+            if named is not None and kind in ("object", "array"):
+                ctx.need(JSON)                     # T name{...}: base::Json has no list constructor
+                return f"{named[0]} = ::updraft::test::JsonOps::{kind}({named[1]})"
             if not kids and not rest.startswith("{"):
                 return None                        # an implicit conversion: base::Json converts the same way
             ctx.need(JSON)
@@ -467,28 +638,37 @@ class Members:
 
     @staticmethod
     def list_shift(ctx, cur):
-        """l << a << b: appends; a statement changes l, an expression gives the longer list."""
+        """l << a << b: appends items and whole lists; a statement changes l, an expression gives the longer list."""
+        lists = ("QList", "QStringList", "QVector", "QByteArrayList")
         items, base = [], cur
         while True:
             a = ctx.args(base)
             ref = base.referenced
             if base.kind != ci.CursorKind.CALL_EXPR or ref is None or ref.spelling != "operator<<" or len(a) != 2:
                 break
-            if ctx.type_of(a[0]).split("<")[0] not in ("QList", "QStringList", "QVector", "QByteArrayList"):
+            if ctx.type_of(a[0]).split("<")[0] not in lists:
                 break
-            if ctx.type_of(a[1]).split("<")[0] in ("QList", "QStringList", "QVector"):
-                return None
-            items.insert(0, ctx.text(a[1]))
+            items.insert(0, (ctx.type_of(a[1]).split("<")[0] in lists, ctx.text(a[1])))
             base = a[0]
             while base.kind == ci.CursorKind.UNEXPOSED_EXPR and len(list(base.get_children())) == 1:
                 base = next(base.get_children())
         if not items:
             return None
         ctx.need(CONT)
-        b = ctx.text(base)
-        if ctx.is_statement(cur):
-            return f"::updraft::test::ListOps::append({b}, {{{', '.join(items)}}})"
-        return f"::updraft::test::ListOps::with({b}, {{{', '.join(items)}}})"
+        statement = ctx.is_statement(cur)
+        out, run = ctx.text(base), []
+        for is_list, text in items + [(True, None)]:
+            if not is_list:
+                run.append(text)
+                continue
+            if run:
+                op = "append" if statement else "with"
+                out = f"::updraft::test::ListOps::{op}({out}, {{{', '.join(run)}}})"
+                run = []
+            if text is not None:
+                op = "appendAll" if statement else "concat"
+                out = f"::updraft::test::ListOps::{op}({out}, {text})"
+        return out
 
     @staticmethod
     def ops(fn, header=CONT):
@@ -660,15 +840,37 @@ Members.TABLE.update({
     ("QtText", "shellQuote"): Members.static("::updraft::base::Text::shellQuote", TEXT),
     ("QtText", "bytesIec"): Members.static("::updraft::base::Text::bytesIec", TEXT),
     ("QtText", "bytesSi"): Members.static("::updraft::base::Text::bytesSi", TEXT),
-    ("QtTime", "toStd"): Members.identity,
-    ("QtTime", "fromStd"): Members.identity,
+    ("QtTime", "toStd"): Members.static("::updraft::test::DateTime::toStd", '"Dates.h"'),
+    ("QtTime", "fromStd"): Members.static("::updraft::test::DateTime::fromStd", '"Dates.h"'),
+    ("QtBytes", "view"): lambda ctx, cur: f"std::string_view({ctx.arg_texts(cur)[0]})",
+    ("QtBytes", "fromStd"): lambda ctx, cur: f"std::string({ctx.arg_texts(cur)[0]})",
+    ("QtBytes", "toStd"): Members.identity,
+    ("QtBytes", "text"): lambda ctx, cur: f"std::string({ctx.arg_texts(cur)[0]})",
     ("QProcessEnvironment", "systemEnvironment"): lambda ctx, cur: "::updraft::base::Environment::system()",
     ("QStandardPaths", "findExecutable"): Members.static("::updraft::base::Process::findExecutable", '"updraft/base/Process.h"'),
-    ("QCoreApplication", "applicationPid"): lambda ctx, cur: "::updraft::base::Process::currentPid()",
+    ("QCoreApplication", "applicationPid"): Members.static("::updraft::test::Sys::pid", UTIL),
     ("QSysInfo", "machineHostName"): lambda ctx, cur: "::updraft::base::Platform::hostName()",
     ("text", "toHex"): Members.static("::updraft::base::Crypto::toHex", '"updraft/base/Crypto.h"'),
-    ("QCryptographicHash", "hash"): lambda ctx, cur: (f"::updraft::base::Crypto::sha256({ctx.arg_texts(cur)[0]})"
-                                                      if ctx.arg_texts(cur)[-1].endswith("Sha256") else None),
+    ("text", "fromHex"): Members.static("::updraft::test::TextOps::fromHex", OPS),
+    ("text", "section"): Members.static("::updraft::test::TextOps::section", OPS),
+    ("text", "count"): lambda ctx, cur: (Members.static("::updraft::test::TextOps::count", OPS)(ctx, cur)
+                                         if len(ctx.args(cur)) == 1 else Members.call("size")(ctx, cur)),
+    ("text", "toNSString"): lambda ctx, cur: f"[NSString stringWithUTF8String:{ctx.recv(cur)}.c_str()]",
+    ("text", "fromNSString"): lambda ctx, cur: (lambda a: f"std::string([{a} UTF8String] ? [{a} UTF8String] : \"\")")(ctx.arg_texts(cur)[0]),
+    ("list", "operator+"): lambda ctx, cur: Members.list_concat(ctx, cur),
+    ("json", "begin"): lambda ctx, cur: Members.json_iter(ctx, cur, "begin"),
+    ("json", "end"): lambda ctx, cur: Members.json_iter(ctx, cur, "end"),
+    ("json", "constBegin"): lambda ctx, cur: Members.json_iter(ctx, cur, "begin"),
+    ("json", "constEnd"): lambda ctx, cur: Members.json_iter(ctx, cur, "end"),
+    ("QCryptographicHash", "hash"): lambda ctx, cur: Members.digest(ctx, cur),
+})
+Members.TABLE.update({
+    ("json", "fromVariantMap"): lambda ctx, cur: f"::updraft::base::Json({ctx.arg_texts(cur)[0]})",
+    ("map", "operator[]"): lambda ctx, cur: Members.map_index(ctx, cur),
+    ("text", "remove"): lambda ctx, cur: Members.text_remove(ctx, cur),
+    ("text", "insert"): lambda ctx, cur: Members.text_insert(ctx, cur),
+    ("text", "toBase64"): Members.static("::updraft::test::TextOps::toBase64", OPS),
+    ("text", "fromBase64"): Members.static("::updraft::test::TextOps::fromBase64", OPS),
 })
 Members.TABLE = {k: v for k, v in Members.TABLE.items() if v is not None}
 Members.CTORS.update({
@@ -707,8 +909,46 @@ Members.TABLE.update({
     ("text", "front"): Members.call("front"),
     ("text", "simplified"): Members.static("::updraft::test::TextOps::simplified", OPS),
     ("text", "lastIndexOf"): lambda ctx, cur: f"static_cast<std::int64_t>({ctx.recv(cur)}.rfind({', '.join(ctx.arg_texts(cur))}))",
-    ("text", "compare"): lambda ctx, cur: f"{ctx.recv(cur)}.compare({ctx.arg_texts(cur)[0]})" if len(ctx.args(cur)) == 1 else None,
+    ("text", "compare"): lambda ctx, cur: Members.text_compare(ctx, cur),
+    ("text", "normalized"): lambda ctx, cur: Members.normalized(ctx, cur),
+    ("list", "insert"): lambda ctx, cur: Members.list_at(ctx, cur, "insert"),
+    ("list", "sort"): lambda ctx, cur: Members.list_sort(ctx, cur),
+    ("list", "removeAt"): lambda ctx, cur: Members.list_at(ctx, cur, "erase"),
+    ("set", "operator<<"): lambda ctx, cur: (lambda r, a: f"{r}.insert({a[0]})" if r is not None and len(a) == 1 and ctx.is_statement(cur) else None)(ctx.recv(cur), ctx.arg_texts(cur)),
+    ("QProcessEnvironment", "remove"): Members.call("remove"),
     ("text", "toDouble"): Members.static("::updraft::test::TextOps::toDouble", OPS),
     ("text", "isUpper"): None,
 })
+Members.TABLE.update({
+    ("json", "fromVariantMap"): lambda ctx, cur: f"::updraft::base::Json({ctx.arg_texts(cur)[0]})",
+    ("map", "operator[]"): lambda ctx, cur: Members.map_index(ctx, cur),
+    ("text", "remove"): lambda ctx, cur: Members.text_remove(ctx, cur),
+    ("text", "insert"): lambda ctx, cur: Members.text_insert(ctx, cur),
+    ("text", "toBase64"): Members.static("::updraft::test::TextOps::toBase64", OPS),
+    ("text", "fromBase64"): Members.static("::updraft::test::TextOps::fromBase64", OPS),
+})
 Members.TABLE = {k: v for k, v in Members.TABLE.items() if v is not None}
+
+
+class Core:
+    """libs/core's free functions: each has a twin among base's (or the test helpers') static members."""
+    CRYPTO = '"updraft/base/Crypto.h"'
+    PLATFORM = '"updraft/base/Platform.h"'
+    PATHS = '"updraft/base/AppPaths.h"'
+    PROGRESS = '"updraft/base/Progress.h"'
+    TRUSTED = '"updraft/base/TrustedPath.h"'
+    FUNCS = {}
+    for _f in ("init", "generateKeyPair", "sign", "verify", "toBase64", "fromBase64", "sha256", "sha256Hex"):
+        FUNCS[f"crypto::{_f}"] = (f"::updraft::base::Crypto::{_f}", CRYPTO)
+    for _f in ("currentOs", "currentArch", "osName", "archName", "currentPlatformId", "machineId"):
+        FUNCS[f"updraft::{_f}"] = (f"::updraft::base::Platform::{_f}", PLATFORM)
+    for _f in ("stateDir", "cacheDir", "logDir", "databaseFile", "ipcSocketName"):
+        FUNCS[f"paths::{_f}"] = (f"::updraft::base::AppPaths::{_f}", PATHS)
+    FUNCS["updraft::formatDuration"] = ("::updraft::base::ProgressText::duration", PROGRESS)
+    FUNCS["updraft::textProgressBar"] = ("::updraft::base::ProgressText::bar", PROGRESS)
+    FUNCS["updraft::isTrustedPath"] = ("::updraft::base::TrustedPath::isTrusted", TRUSTED)
+    FUNCS["updraft::isOwnedByUs"] = ("::updraft::base::TrustedPath::isOwnedByUs", TRUSTED)
+    FUNCS["updraft::makePrivateDir"] = ("::updraft::base::TrustedPath::makePrivateDir", TRUSTED)
+    for _f in ("permissionsFromMode", "modeFromPermissions", "normalizedMode"):
+        FUNCS[f"updraft::{_f}"] = (f"::updraft::test::Perm::{_f}", '"Files.h"')
+    del _f

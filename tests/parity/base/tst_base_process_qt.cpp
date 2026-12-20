@@ -41,6 +41,13 @@ public:
             REQUIRE_MESSAGE(Process::splitCommand(cmd) == qt, cmd.c_str());
         }
     }
+
+    void executablePathMatchesQt()
+    {
+        UPDRAFT_COMPARE(QString::fromStdString(Process::executableDir()), QCoreApplication::applicationDirPath());
+        UPDRAFT_COMPARE(QString::fromStdString(Process::executablePath()), QCoreApplication::applicationFilePath());
+    }
 };
 
 UPDRAFT_CASE(TstBaseProcess, splitCommandAgreesWithQt)
+UPDRAFT_CASE(TstBaseProcess, executablePathMatchesQt)

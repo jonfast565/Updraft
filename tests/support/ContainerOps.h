@@ -24,6 +24,12 @@ public:
         return list;
     }
     template <typename T>
+    static std::vector<T> concat(std::vector<T> a, const std::vector<T> &b)   // QList operator+
+    {
+        a.insert(a.end(), b.begin(), b.end());
+        return a;
+    }
+    template <class T>
     static std::vector<T> &appendAll(std::vector<T> &list, const std::vector<T> &more)
     {
         list.insert(list.end(), more.begin(), more.end());

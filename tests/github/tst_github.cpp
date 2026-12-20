@@ -46,7 +46,7 @@ class TstGitHub : public QObject {
 public:
     void init()
     {
-        gh = new FakeGitHub(this);
+        gh = new FakeGitHub();
         REQUIRE(gh->start());
         client = std::make_unique<GitHubClient>(cfg(), http);
     }
@@ -68,8 +68,8 @@ public:
         REQUIRE((one && one->ok()));
         UPDRAFT_COMPARE((*one)->assets.size(), std::size_t(1));
         REQUIRE((*one)->asset("manifest.json"));
-        UPDRAFT_COMPARE(gh->requests.first().headers.value("authorization"), QByteArray("Bearer secret-token"));
-        UPDRAFT_COMPARE(gh->requests.first().headers.value("x-github-api-version"), QByteArray("2022-11-28"));
+        UPDRAFT_COMPARE(gh->requests().first().headers.value("authorization"), QByteArray("Bearer secret-token"));
+        UPDRAFT_COMPARE(gh->requests().first().headers.value("x-github-api-version"), QByteArray("2022-11-28"));
         auto missing = byTag("v404");
         REQUIRE((missing && !missing->ok()));
         UPDRAFT_COMPARE(missing->error().kind, Kind::NotFound);
@@ -79,7 +79,7 @@ public:
     {
         auto r = byTag("a/../b c");
         REQUIRE((r && !r->ok()));
-        REQUIRE_MESSAGE(gh->requests.last().target.contains("/releases/tags/a%2F..%2Fb%20c"), gh->requests.last().target.constData());
+        REQUIRE_MESSAGE(gh->requests().last().target.contains("/releases/tags/a%2F..%2Fb%20c"), gh->requests().last().target.constData());
     }
 
     void etagRevalidation()
@@ -90,7 +90,7 @@ public:
         auto again = byTag("v1.0.0");
         REQUIRE((again && again->ok()));
         UPDRAFT_COMPARE((*again)->tag, std::string("v1.0.0"));
-        REQUIRE(!gh->requests.last().headers.value("if-none-match").isEmpty());
+        REQUIRE(!gh->requests().last().headers.value("if-none-match").isEmpty());
         UPDRAFT_COMPARE(gh->rateLimitRemaining, remaining); // 304 is free
     }
 
@@ -156,7 +156,7 @@ public:
         a.apiUrl = "https://evil.example/asset";
         auto body = asset(a);
         REQUIRE((body && !body->ok()));
-        UPDRAFT_COMPARE(gh->requests.size(), 0);
+        UPDRAFT_COMPARE(gh->requests().size(), 0);
     }
 
     void assetRequestNeverCarriesTokenToForeignHost()
@@ -181,8 +181,8 @@ public:
         REQUIRE((f && f->ok()));
         UPDRAFT_COMPARE((*f)->bytes, std::string(R"({"serial":1})"));
         REQUIRE(!(*f)->etag.empty());
-        UPDRAFT_COMPARE(gh->requests.last().headers.value("accept"), QByteArray("application/vnd.github.raw"));
-        REQUIRE(gh->requests.last().target.endsWith("?ref=main"));
+        UPDRAFT_COMPARE(gh->requests().last().headers.value("accept"), QByteArray("application/vnd.github.raw"));
+        REQUIRE(gh->requests().last().target.endsWith("?ref=main"));
 
         const std::string etag = (*f)->etag;
         auto again = get(etag);
@@ -205,11 +205,11 @@ public:
         REQUIRE((r->error().retryAfter && *r->error().retryAfter > base::Time::now()));
         UPDRAFT_COMPARE(client->rateLimit().remaining, 0);
 
-        const auto before = gh->requests.size();
+        const auto before = gh->requests().size();
         auto again = byTag("v1.0.0");
         REQUIRE((again && !again->ok()));
         UPDRAFT_COMPARE(again->error().kind, Kind::RateLimited);
-        UPDRAFT_COMPARE(gh->requests.size(), before); // short-circuited locally
+        UPDRAFT_COMPARE(gh->requests().size(), before); // short-circuited locally
     }
 
     void serverError()

@@ -13,6 +13,12 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <array>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace updraft::test {
 
@@ -54,6 +60,48 @@ public:
     }
 };
 
+// QUuid: a random (version 4) UUID.
+class Uuid {
+public:
+    enum StringFormat { WithBraces = 0, WithoutBraces = 1, Id128 = 3 };
+    static Uuid createUuid()
+    {
+        std::random_device rd;
+        Uuid u;
+        for (auto &b : u.m_bytes) b = std::uint8_t(rd());
+        u.m_bytes[6] = std::uint8_t((u.m_bytes[6] & 0x0F) | 0x40);
+        u.m_bytes[8] = std::uint8_t((u.m_bytes[8] & 0x3F) | 0x80);
+        return u;
+    }
+    std::string toString(int format = WithBraces) const
+    {
+        static const char hex[] = "0123456789abcdef";
+        std::string out;
+        for (std::size_t i = 0; i < m_bytes.size(); ++i) {
+            if (format != Id128 && (i == 4 || i == 6 || i == 8 || i == 10)) out += '-';
+            out += hex[m_bytes[i] >> 4];
+            out += hex[m_bytes[i] & 0xF];
+        }
+        return format == WithBraces ? "{" + out + "}" : out;
+    }
+
+private:
+    std::array<std::uint8_t, 16> m_bytes{};
+};
+
+// This process (QCoreApplication::applicationPid).
+class Sys {
+public:
+    static std::int64_t pid()
+    {
+#ifdef _WIN32
+        return std::int64_t(_getpid());
+#else
+        return std::int64_t(::getpid());
+#endif
+    }
+};
+
 class Random {
 public:
     explicit Random(std::uint32_t seed = 1)
@@ -83,6 +131,7 @@ public:
     std::int64_t bounded(std::int64_t lowest, std::int64_t highest) { return bounded(highest - lowest) + lowest; }
     std::uint32_t bounded(std::uint32_t lowest, std::uint32_t highest) { return bounded(highest - lowest) + lowest; }
     double bounded(double highest) { return generateDouble() * highest; }
+    std::int64_t bounded(std::size_t highest) { return bounded(std::int64_t(highest)); }   // a std container size
 
 private:
     std::mt19937 m_mt;
@@ -214,6 +263,17 @@ private:
     bool m_found = false;
 };
 
+class RegexMatchIterator {
+public:
+    explicit RegexMatchIterator(std::vector<RegexMatch> all) : m_all(std::move(all)) {}
+    bool hasNext() const { return m_at < m_all.size(); }
+    RegexMatch next() { return m_all[m_at++]; }
+
+private:
+    std::vector<RegexMatch> m_all;
+    std::size_t m_at = 0;
+};
+
 // An ECMAScript regular expression; match() finds the first match anywhere, as QRegularExpression::match did.
 class Regex {
 public:
@@ -236,6 +296,14 @@ public:
         std::smatch m;
         if (!m_valid || !std::regex_search(subject, m, m_re)) return {};
         return RegexMatch(m, subject);
+    }
+    // Every match, left to right (QRegularExpression::globalMatch).
+    RegexMatchIterator globalMatch(const std::string &subject) const
+    {
+        std::vector<RegexMatch> all;
+        if (m_valid)
+            for (std::sregex_iterator it(subject.begin(), subject.end(), m_re), end; it != end; ++it) all.emplace_back(*it, subject);
+        return RegexMatchIterator(std::move(all));
     }
 
 private:

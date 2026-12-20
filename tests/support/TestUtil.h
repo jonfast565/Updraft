@@ -67,6 +67,7 @@ inline std::map<std::string, std::string> snapshot(const std::string &root)
 
 } // namespace updraft::test
 
-#ifdef QT_CORE_LIB
+// Suites still on Qt types (QT in updraft_add_test, and tests/gui) get the Qt overloads.
+#ifdef UPDRAFT_QT_TEST
 #include "QtTestUtil.h"
 #endif

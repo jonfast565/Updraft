@@ -71,10 +71,14 @@ class Driver:
                 cm.remove(rel)
         print(f"split: {changed} file(s) {'would split' if diff else 'split'}")
 
-    HELPERS = ["tests/support/TestUtil.h", "tests/support/FleetServerTest.h", "tests/support/FakeGitHub.h",
-               "tests/support/StaticHost.h", "tests/support/TestDownloads.h", "tests/agent/AgentFixture.h",
-               "tests/setup/SetupFixture.h", "tests/setup/CustomPageSupport.h"]
-    SKIP = ("tests/gui/", "tests/parity/", "tests/core/", "tests/client/")
+    # Helpers whose std version is written by hand (tools/qt2std/replace/<same path>): the header is checked and
+    # written as that file, with its companion sources, when its includers convert.
+    REPLACE = {
+        "tests/support/FakeGitHub.h": ["tests/support/FakeGitHub.cpp"],
+        "tests/support/StaticHost.h": ["tests/support/StaticHost.cpp"],
+    }
+    SKIP = ("tests/gui/", "tests/parity/", "tests/core/", "tests/client/", "tests/uds/reference/",
+            "tests/support/FakeGitHub.cpp", "tests/support/StaticHost.cpp", "tests/support/TestDownloads.cpp")
 
     def types(self, paths, diff=False, force=False):
         """The type pass (types_pass.py) over the given backend sources and the helper headers they include."""
@@ -83,7 +87,17 @@ class Driver:
         sources = [str(f) for f in self.files(paths) if f.suffix in (".cpp", ".mm") and not any(d in str(f) for d in self.SKIP)]
         helpers = {str(f) for f in self.files(["tests"]) if f.suffix == ".h" and not any(d in str(f) for d in self.SKIP)}
         watchers = [str(f) for f in self.files(["tests/gui", "tests/parity"]) if f.suffix == ".cpp"]
-        out = tp.run(sources, helpers, watchers)
+        replace = {}
+        for h, companions in self.REPLACE.items():
+            src = ROOT / "tools/qt2std/replace" / h
+            if src.exists() and TypePass.QT_LEFT.search((ROOT / h).read_text()):
+                replace[str(ROOT / h)] = src.read_text()
+        tp.dump = os.environ.get("QT2STD_DUMP")
+        out = tp.run(sources, helpers, watchers, replace)
+        for h, companions in self.REPLACE.items():
+            if str(ROOT / h) in out:
+                for c in companions:
+                    out[str(ROOT / c)] = (ROOT / "tools/qt2std/replace" / c).read_text()
         for path, text in sorted(out.items()):
             f = pathlib.Path(path)
             if diff:

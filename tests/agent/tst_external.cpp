@@ -264,15 +264,15 @@ public:
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
-            REQUIRE(vendor.requests.isEmpty());
+            REQUIRE(vendor.requests().isEmpty());
         }
         c.externalInstallers.hosts = {"127.0.0.1"};
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 5000);
-        REQUIRE(!vendor.requests.isEmpty());
-        for (const auto &r : vendor.requests) REQUIRE_MESSAGE(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
+        REQUIRE(!vendor.requests().isEmpty());
+        for (const auto &r : vendor.requests()) REQUIRE_MESSAGE(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
     }
 
     void aLicenceMustBeAcceptedByTheOwner()

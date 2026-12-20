@@ -50,22 +50,37 @@ class Context:
             p = self.conv.parent(p)
         return p
 
+    # Where a node is a whole statement: the parent's kind, and which of its children (None: any).
+    BODIES = {ci.CursorKind.COMPOUND_STMT: None, ci.CursorKind.IF_STMT: (1, 2), ci.CursorKind.FOR_STMT: (-1,),
+              ci.CursorKind.WHILE_STMT: (-1,), ci.CursorKind.CXX_FOR_RANGE_STMT: (-1,), ci.CursorKind.DO_STMT: (0,)}
+
     def is_statement(self, cur):
         p = self.parent(cur)
-        return p is not None and p.kind == ci.CursorKind.COMPOUND_STMT
+        if p is None or p.kind not in self.BODIES:
+            return False
+        slots = self.BODIES[p.kind]
+        if slots is None:
+            return True
+        kids = [self.conv.range(k) for k in p.get_children()]   # by range: a wrapper (ExprWithCleanups) may stand for cur
+        me = self.conv.range(cur)
+        return any(0 <= (i if i >= 0 else len(kids) + i) < len(kids) and kids[i] == me for i in slots)
 
     def need(self, header):
         self.includes.add(header)
 
     @staticmethod
     def member_ref(call):
-        for c in call.get_children():
-            if c.kind == ci.CursorKind.MEMBER_REF_EXPR:
-                return c
-            if c.kind == ci.CursorKind.UNEXPOSED_EXPR:
-                for g in c.get_children():
-                    if g.kind == ci.CursorKind.MEMBER_REF_EXPR:
-                        return g
+        """The callee of a member call (obj.f / obj->f): the call's first child, not one of its arguments."""
+        kids = list(call.get_children())
+        if not kids:
+            return None
+        c = kids[0]
+        if c.kind == ci.CursorKind.MEMBER_REF_EXPR:
+            return c
+        if c.kind == ci.CursorKind.UNEXPOSED_EXPR:
+            for g in c.get_children():
+                if g.kind == ci.CursorKind.MEMBER_REF_EXPR:
+                    return g
         return None
 
     def receiver(self, call):
@@ -73,10 +88,28 @@ class Context:
         m = call if call.kind == ci.CursorKind.MEMBER_REF_EXPR else self.member_ref(call)
         if m is None:
             return None
-        kids = [c for c in m.get_children() if self.conv.written(c)]
-        return kids[0] if kids else None
+        kids = list(m.get_children())
+        written = [c for c in kids if self.conv.written(c)]
+        if written:
+            w = written[0]
+            if w.kind == ci.CursorKind.CALL_EXPR and w.spelling == "operator->":
+                inner = [c for c in w.get_children() if self.conv.written(c)]
+                return inner[0] if inner else w   # it->f(): the object is `it`, reached through ->
+            return w
+        return self.conv.receiver_macro(m) if kids else None
 
     def recv(self, call):
+        """The receiver as a value: `*p` for p->f(), and the mapped value for a Qt map iterator (it->f())."""
+        r = self.recv_raw(call)
+        if r is None or self.arrow(call) != "->":
+            return r
+        node = self.receiver(call)
+        t = self.type_of(node) if not isinstance(node, tuple) else ""
+        if "iterator" in t and any(t.startswith(m) for m in ("QMap<", "QHash<", "QMultiMap<", "QMultiHash<")):
+            return f"{r}->second"
+        return f"(*{r})"
+
+    def recv_raw(self, call):
         r = self.receiver(call)
         return self.text(r) if r is not None else None
 
@@ -84,12 +117,13 @@ class Context:
         r = self.receiver(call)
         if r is None:
             return "."
-        _, e = self.conv.range(r)
+        _, e = r if isinstance(r, tuple) else self.conv.range(r)
         rest = self.conv.data[e:e + 8].decode(errors="replace").lstrip()
         return "->" if rest.startswith("->") else "."
 
     def args(self, call):
-        return [a for a in call.get_arguments() if self.conv.written(a)]
+        """The arguments as written; one that is a whole macro (CMAKE_COMMAND_PATH, QStringLiteral(...)) counts."""
+        return [a for a in call.get_arguments() if self.conv.written(a) or self.conv.whole_macro(a)]
 
     def arg_texts(self, call):
         return [self.text(a) for a in self.args(call)]
@@ -109,24 +143,116 @@ class Context:
 
 class Converter:
     def __init__(self, path, tu, report):
+        self._ranges = {}
         self.path = path
         self.tu = tu
         self.report = report
         self.data = open(path, "rb").read()
         self.src = Source(self.data.decode())
+        self.parents = {}
         self.macros = self.find_macros()
         self.hits = []
         self.missing = collections.Counter()
         self.ctx = Context(self)
         self.stack = []
-        self.parents = {}
+
+    # Where a node's tokens were written. For an argument that a macro hands on to another macro (doctest's REQUIRE
+    # does), the expansion location of both ends is the outer macro's name; the spelling location is the argument.
+    @staticmethod
+    def spelled(loc):
+        f, l, c, o = ci.c_object_p(), ci.c_uint(), ci.c_uint(), ci.c_uint()
+        ci.conf.lib.clang_getSpellingLocation(loc, ci.byref(f), ci.byref(l), ci.byref(c), ci.byref(o))
+        return (ci.File(f).name if f else None), int(o.value)
+
+    @staticmethod
+    def key(cur):
+        """A node's identity across walks. The cursor hash alone is shared by every reference to one declaration."""
+        (_, s), (_, e) = Converter.spelled(cur.extent.start), Converter.spelled(cur.extent.end)
+        return cur.hash, cur.kind.value, cur.extent.start.offset, cur.extent.end.offset, s, e
 
     def range(self, cur):
-        return cur.extent.start.offset, cur.extent.end.offset
+        key = Converter.key(cur)
+        r = self._ranges.get(key)
+        if r is None:
+            (fs, s), (fe, e) = Converter.spelled(cur.extent.start), Converter.spelled(cur.extent.end)
+            if fs != self.path:
+                on = self.receiver_macro(self.member_of(cur)) if cur.kind == ci.CursorKind.CALL_EXPR else None
+                fs, s = (self.path, on[0]) if on else self.macro_edge(cur.extent.start, fs, s, start=True)
+            if fe != self.path:
+                fe, e = self.macro_edge(cur.extent.end, fe, e, start=False)
+            r = self._ranges[key] = self.within_parent(cur, (fs, s, fe, e))
+        return r[1], r[3]
+
+    def expanded_here(self, cur):
+        f = cur.extent.start.file
+        return f is not None and f.name == self.path
+
+    def macro_edge(self, loc, f, off, start):
+        """An end spelled inside a macro body (QStringLiteral(...).arg(x) starts in one) or on the command line (a -D
+        value): the instantiation's own edge in the file."""
+        if loc.file is None or loc.file.name != self.path:
+            return f, off
+        for m in self.macros:
+            if m.start == loc.offset:
+                return self.path, (m.start if start else m.end)
+        return f, off
+
+    @staticmethod
+    def member_of(call):
+        kids = list(call.get_children())
+        if not kids:
+            return None
+        if kids[0].kind == ci.CursorKind.MEMBER_REF_EXPR:
+            return kids[0]
+        for g in kids[0].get_children() if kids[0].kind == ci.CursorKind.UNEXPOSED_EXPR else []:
+            if g.kind == ci.CursorKind.MEMBER_REF_EXPR:
+                return g
+        return None
+
+    def receiver_macro(self, member):
+        """(start, end) of the macro instantiation a member call is made on (QStringLiteral("..").arg(x)): the one
+        that ends just before the '.' or '->' in front of the member's name. Found from the name's spelled place, as
+        a macro nested in another one's argument has the outer one's expansion place."""
+        if member is None:
+            return None
+        f, at = Converter.spelled(member.location)
+        if f != self.path:
+            return None
+        for m in self.macros:
+            if m.end <= at and re.fullmatch(rb"\s*(\.|->)\s*", self.data[m.end:at]):
+                return (m.start, m.end)
+        return None
+
+    def whole_macro(self, cur):
+        """Whether a node is exactly one macro instantiation in this file (its text is the macro as written)."""
+        if not self.in_file(cur):
+            return False
+        r = self.range(cur)
+        return any(m.start == r[0] and m.end == r[1] for m in self.macros)
+
+    def within_parent(self, cur, r):
+        """A reference inside a macro argument can be given the spelling of the first identical token in that
+        argument list (libclang does so for type references): one that falls outside its parent is found again
+        by name inside the parent."""
+        exp = cur.extent.start
+        if r[0] != self.path or (exp.file is not None and exp.file.name == self.path and exp.offset == r[1]):
+            return r   # not from a macro argument: the spelling is the node's own
+        parent = self.parents.get(Converter.key(cur))
+        if parent is None or parent.kind == ci.CursorKind.TRANSLATION_UNIT:
+            return r
+        ps, pe = self.range(parent)
+        if ps <= r[1] and r[3] <= pe:
+            return r
+        name = cur.spelling.split()[-1].split("::")[-1].encode() if cur.spelling else b""
+        m = re.search(rb"\b" + re.escape(name) + rb"\b", self.data[ps:pe]) if name else None
+        if m is None:
+            return (None, r[1], None, r[3])   # not placed: never rewritten
+        return (self.path, ps + m.start(), self.path, ps + m.end())
 
     def in_file(self, cur):
-        f = cur.extent.start.file
-        return f is not None and f.name == self.path and cur.extent.end.file is not None and cur.extent.end.file.name == self.path
+        self.range(cur)
+        fs, _, fe, _ = self._ranges[Converter.key(cur)]
+        return fs == self.path and fe == self.path
 
     def written(self, cur):
         """A node whose text is in the file as written: not from a macro body or a default argument."""
@@ -181,7 +307,7 @@ class Converter:
         return self._b2c[b]
 
     def parent(self, cur):
-        return self.parents.get(cur.hash)
+        return self.parents.get(Converter.key(cur))
 
     def collect(self):
         seen = {}
@@ -189,13 +315,16 @@ class Converter:
         while todo:
             c = todo.pop()
             for k in c.get_children():
-                self.parents.setdefault(k.hash, c)
+                if c.kind == ci.CursorKind.TRANSLATION_UNIT and not self.expanded_here(k):
+                    continue   # a declaration from a header: nothing in it is rewritten here
+                self.parents.setdefault(Converter.key(k), c)
                 todo.append(k)
         for m in self.macros:
             rule = Rules.macro(m.name)
             if rule is not None:
-                seen[(m.start, m.end)] = Hit(m, m.start, m.end, rule)
-        for cur in self.tu.cursor.walk_preorder():
+                seen.setdefault((m.start, m.end), []).append(Hit(m, m.start, m.end, rule))
+        nodes = (c for top in self.tu.cursor.get_children() if self.expanded_here(top) for c in top.walk_preorder())
+        for cur in nodes:
             if not self.written(cur):
                 continue
             rule = Rules.find(self.ctx, cur)
@@ -205,31 +334,126 @@ class Converter:
                     self.missing[k] += 1
                 continue
             key = self.range(cur)
-            if key not in seen:
-                seen[key] = Hit(cur, key[0], key[1], rule)
-        self.hits = sorted(seen.values(), key=lambda h: (h.start, -h.end))
+            seen.setdefault(key, []).append(Hit(cur, key[0], key[1], rule))
+        # Nodes with one range (an implicit conversion and the call it wraps) chain: the outer rule applies first,
+        # and the next one applies when the outer one renders its operand.
+        self.hits = sorted(seen.values(), key=lambda g: (g[0].start, -g[0].end))
 
     def render(self, s, e):
         out, pos, last_end = [], s, s
-        for h in self.hits:
+        for group in self.hits:
+            h = group[0]
             if h.start < s or h.end > e or h.start < last_end:
                 continue
-            if (h.start, h.end) == (s, e) and h in self.stack:
-                continue
+            free = [g for g in group if g not in self.stack]
+            if not free:
+                continue   # every rule for this range is being applied: what is inside it renders
             out.append(self.data[pos:h.start].decode())
-            self.stack.append(h)
-            try:
-                text = h.rule(self.ctx, h.cursor)
-            finally:
-                self.stack.pop()
-            out.append(text if text is not None else self.data[h.start:h.end].decode())
+            out.append(self.apply(free, h.start, h.end))
             pos = last_end = h.end
         out.append(self.data[pos:e].decode())
         return "".join(out)
 
+    def apply(self, free, s, e):
+        """The first rule for one range that gives a text. When none does, the range as written with what is inside
+        it converted."""
+        pushed = 0
+        try:
+            for h in free:
+                self.stack.append(h)
+                pushed += 1
+                text = h.rule(self.ctx, h.cursor)
+                if text is not None:
+                    return text
+            return self.render(s, e)
+        finally:
+            del self.stack[len(self.stack) - pushed:]
+
     def run(self):
         self.collect()
+        self.add_text_hits()
         return self.render(0, len(self.data))
+
+    def add_text_hits(self):
+        """Code the preprocessor skips (another OS's branch) has no AST: it gets Inactive's textual rewrite, and every
+        directive that names a Qt OS macro gets the compiler's own name for it."""
+        skipped = Inactive.ranges(self.tu, self.path)
+        for s, e in skipped:
+            self.hits.append([Hit(None, s, e, lambda ctx, cur, s=s, e=e: Inactive.rewrite(self.data[s:e].decode()))])
+        for m in re.finditer(rb"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b[^\n]*\bQ_(OS|PROCESSOR)_\w+[^\n]*", self.data, re.M):
+            if not any(s <= m.start() < e for s, e in skipped):
+                self.hits.append([Hit(None, m.start(), m.end(), lambda ctx, cur, t=m.group(0).decode(): Inactive.directive(t))])
+        self.hits.sort(key=lambda g: (g[0].start, -g[0].end))
+
+
+class Inactive:
+    """The textual fallback for preprocessor-skipped code, where libclang has no types to go by: type names from the
+    rule table, QStringLiteral / qPrintable / toStdString, and the OS macros. Enough for the few lines of other OSes'
+    branches; what it leaves fails that OS's build, not this one's."""
+    OS = [(r"!\s*defined\s*\(\s*Q_OS_UNIX\s*\)", "defined(_WIN32)"),
+          (r"defined\s*\(\s*Q_OS_UNIX\s*\)", "!defined(_WIN32)"),
+          (r"#(\s*)ifdef\s+Q_OS_UNIX\b", r"#\1ifndef _WIN32"),
+          (r"#(\s*)ifndef\s+Q_OS_UNIX\b", r"#\1ifdef _WIN32"),
+          (r"\bQ_OS_WIN\b", "_WIN32"), (r"\bQ_OS_MACOS\b", "__APPLE__"), (r"\bQ_OS_LINUX\b", "__linux__")]
+
+    @classmethod
+    def directive(cls, line):
+        for pat, rep in cls.OS:
+            line = re.sub(pat, rep, line)
+        return line
+
+    @classmethod
+    def rewrite(cls, text):
+        out = []
+        for line in text.split("\n"):
+            out.append(cls.directive(line) if line.lstrip().startswith("#") else cls.code(line))
+        return "\n".join(out)
+
+    @classmethod
+    def code(cls, line):
+        line = re.sub(r"\.toStdString\(\)|\.fromStdString\(", lambda m: "" if m.group(0).startswith(".to") else "(", line)
+        line = cls.call(line, "QStringLiteral", lambda a: f"std::string({a})")
+        line = cls.call(line, "qPrintable", lambda a: f"({a}).c_str()")
+        for name, (target, _) in Rules.TYPES.items():
+            if name.startswith("Q"):   # not core's plain names (Version, Error): they also appear in UDS text
+                line = re.sub(rf"\b{name}\b", target, line)
+        return line
+
+    @staticmethod
+    def call(line, name, fn):
+        """name(args) -> fn(args), with the parentheses matched."""
+        at = 0
+        while (m := re.compile(rf"\b{name}\s*\(").search(line, at)) is not None:
+            depth, i = 1, m.end()
+            while i < len(line) and depth:
+                depth += {"(": 1, ")": -1}.get(line[i], 0)
+                i += 1
+            if depth:
+                return line
+            rep = fn(line[m.end():i - 1])
+            line, at = line[:m.start()] + rep + line[i:], m.start() + len(rep)
+        return line
+
+    @staticmethod
+    def ranges(tu, path):
+        lib = ci.conf.lib
+        if not hasattr(lib.clang_getAllSkippedRanges, "_typed"):
+            lib.clang_getAllSkippedRanges.restype = ci.POINTER(SkippedRanges)
+            lib.clang_getAllSkippedRanges.argtypes = [ci.TranslationUnit]
+            lib.clang_disposeSourceRangeList.argtypes = [ci.POINTER(SkippedRanges)]
+            lib.clang_getAllSkippedRanges._typed = True
+        sr = lib.clang_getAllSkippedRanges(tu)
+        out = []
+        for i in range(sr.contents.count):
+            r = sr.contents.ranges[i]
+            if r.start.file is not None and r.start.file.name == path:
+                out.append((r.start.offset, r.end.offset))
+        lib.clang_disposeSourceRangeList(sr)
+        return out
+
+
+class SkippedRanges(ci.Structure):
+    _fields_ = [("count", ci.c_uint), ("ranges", ci.POINTER(ci.SourceRange))]
 
 
 class Report:
@@ -277,7 +501,7 @@ class TypePass:
     def headers_of(self, tu, helpers):
         return {i.include.name for i in tu.get_includes() if i.include is not None and i.include.name in helpers}
 
-    def run(self, sources, helpers, watchers):
+    def run(self, sources, helpers, watchers, replace=None):
         """sources: .cpp files to convert; helpers: header paths that convert with them; watchers: other sources
         (the GUI suites) that include helpers and must keep compiling. Returns {path: new text} to write. The files
         are parsed in a pool of processes (libclang parses are independent)."""
@@ -294,6 +518,15 @@ class TypePass:
                 new.setdefault(path, text)
             for path, m in outcome["missing"].items():
                 missing.setdefault(path, m)
+        if getattr(self, "dump", None):
+            for path, text in new.items():   # every rewrite before settling, to read the errors against
+                out = os.path.join(self.dump, self.rel(path))
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                open(out, "w").write(text)
+        seen = set().union(*includes.values()) if includes else set()
+        for h, text in (replace or {}).items():
+            if h in seen:
+                new[h] = text   # a hand-written std version stands in for what the rules made of it
         return self.settle(new, includes, missing)
 
     @staticmethod
@@ -316,10 +549,15 @@ class TypePass:
         return src, {"includes": sorted(hs), "texts": texts, "missing": missing}
 
     @staticmethod
+    def qt_free(text):
+        """Whether a converted source builds without the QT flag (the test CMakeFlags uses)."""
+        return text is not None and not re.search(r"#include\s*<Q|\bQ[A-Z][a-z]\w*", text)
+
+    @staticmethod
     def check_job(job):
-        root, src, texts = job
+        root, src, texts, std = job
         ClangTU.setup(root)
-        return src, ClangTU.parse_many(src, texts)[1]
+        return src, ClangTU.parse_many(src, texts, std)[1]
 
     def settle(self, new, includes, missing):
         """Drops rewrites until every source that sees one compiles. Each round parses (in the pool) only the sources
@@ -333,7 +571,8 @@ class TypePass:
                     round_.append((src, seen))
             if not round_:
                 return new
-            results = dict(Pool.map(TypePass.check_job, [(self.root, src, {p: new[p] for p in seen}) for src, seen in round_]))
+            results = dict(Pool.map(TypePass.check_job, [(self.root, src, {p: new[p] for p in seen}, TypePass.qt_free(new.get(src)))
+                                                            for src, seen in round_]))
             for src, seen in round_:
                 errors = results[src]
                 if not errors:

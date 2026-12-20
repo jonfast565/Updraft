@@ -195,7 +195,7 @@ public:
         REQUIRE(p.waitForFinished(120000));
         const QString out = QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError());
 #ifdef Q_OS_WIN
-        REQUIRE_MESSAGE(out.contains("UPDRAFT_WINDOWS_SUPPORT=ON"), qPrintable(out));   // flag set without the backends
+        REQUIRE_MESSAGE(out.toStdString().find("UPDRAFT_WINDOWS_SUPPORT=ON") != std::string::npos, qPrintable(out));   // flag set without the backends
 #else
         REQUIRE_MESSAGE((p.exitCode() != 0 && out.contains("UPDRAFT_WINDOWS_INSTALLER") && out.contains("Windows")), qPrintable(out));   // (CMake re-wraps long messages: match words, not phrases)
 #endif

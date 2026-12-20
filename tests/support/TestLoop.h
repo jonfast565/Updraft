@@ -1,0 +1,38 @@
+#pragma once
+// The suite's event loop: one io::EventLoop for the std helpers (downloads, the agent engine, curl) on the test
+// thread. install() makes the harness's waits (Wait::wait / until, Spy::wait, UPDRAFT_TRY*) run it, as QTest's
+// waits ran Qt's loop.
+#include "Test.h"
+
+#include "updraft/io/EventLoop.h"
+
+#include <chrono>
+
+namespace updraft::test {
+
+class TestLoop {
+public:
+    static io::EventLoop &loop()
+    {
+        static io::EventLoop instance;
+        return instance;
+    }
+    static void install()
+    {
+        static const bool once = [] {
+            Wait::setPump([](std::chrono::milliseconds maxTime) { runFor(maxTime); });
+            return true;
+        }();
+        (void)once;
+    }
+    // Runs the loop for up to `maxTime` (0: what is ready now).
+    static void runFor(std::chrono::milliseconds maxTime)
+    {
+        io::EventLoop &l = loop();
+        const auto timer = l.after(maxTime, [&l] { l.stop(); });
+        l.run();
+        l.cancel(timer);
+    }
+};
+
+} // namespace updraft::test

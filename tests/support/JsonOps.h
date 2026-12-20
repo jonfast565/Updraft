@@ -52,6 +52,14 @@ public:
         return j ? std::move(*j) : Json();
     }
     static Json::Array items(const Json &j) { return j.array(); }
+    // a[i] = v on an array (QJsonArray::operator[]): nothing when i is past the end.
+    static void setAt(Json &a, std::size_t i, Json v)
+    {
+        Json::Array arr = a.array();
+        if (i >= arr.size()) return;
+        arr[i] = std::move(v);
+        a = Json(std::move(arr));
+    }
     static std::vector<std::string> keys(const Json &j)
     {
         std::vector<std::string> out;
@@ -66,4 +74,18 @@ public:
     }
 };
 
+// A QVariantMap: a JSON object built from {name, value} pairs.
+class JsonMap : public base::Json {
+public:
+    JsonMap() : base::Json(base::Json::Object{}) {}
+    JsonMap(std::initializer_list<std::pair<std::string, base::Json>> members) : base::Json(JsonOps::object(members)) {}
+    JsonMap(const base::Json &j) : base::Json(j) {}
+};
+
 } // namespace updraft::test
+
+namespace updraft::base {
+// Range-for over a JSON array, as over a QJsonArray (found by argument-dependent lookup: Json has no begin()).
+inline Json::Array::const_iterator begin(const Json &j) { return j.array().begin(); }
+inline Json::Array::const_iterator end(const Json &j) { return j.array().end(); }
+} // namespace updraft::base

@@ -35,7 +35,7 @@ public:
         REQUIRE(!Crypto::verify("doc", sig.substr(1), kp.publicKey));
     }
 
-    // RFC 1321 and RFC 3174 vectors, then every length around the 56/64-byte padding boundaries against Qt.
+    // RFC 1321 and RFC 3174 vectors.
     void legacyDigests()
     {
         using updraft::base::Crypto;
@@ -45,14 +45,8 @@ public:
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5("12345678901234567890123456789012345678901234567890123456789012345678901234567890")), std::string("57edf4a22be3c955ac49da2e2107b67a"));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abc")), std::string("a9993e364706816aba3e25717850c26c9cd0d89d"));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")), std::string("84983e441c3bd26ebaae4aa1f95129e5e54670f1"));
-        for (int n = 0; n < 300; ++n) {
-            std::string data;
-            for (int i = 0; i < n; ++i) data += char((i * 131 + n) & 0xff);
-            const QByteArray q = QByteArray::fromStdString(data);
-            UPDRAFT_COMPARE(LegacyDigest::md5(data), QCryptographicHash::hash(q, QCryptographicHash::Md5).toStdString());
-            UPDRAFT_COMPARE(LegacyDigest::sha1(data), QCryptographicHash::hash(q, QCryptographicHash::Sha1).toStdString());
-        }
     }
+
 };
 
 UPDRAFT_CASE(TstBaseCrypto, sha256KnownVectors)

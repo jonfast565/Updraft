@@ -65,11 +65,14 @@ class ClangTU:
         return tu, errors
 
     @classmethod
-    def parse_many(cls, path, texts):
-        """parse() with several files replaced by new text (a source and the headers it includes)."""
+    def parse_many(cls, path, texts, std=False):
+        """parse() with several files replaced by new text (a source and the headers it includes). std: as the suite
+        builds once converted, without the Qt test overloads (CMakeFlags drops its QT flag)."""
         args = cls.args_for(path)
         if args is None:
             return None, [f"{path}: no compile command"]
+        if std:
+            args = [a for a in args if a != "-DUPDRAFT_QT_TEST"] + ["-UUPDRAFT_QT_TEST"]
         tu = cls._index.parse(path, args=args, unsaved_files=list(texts.items()),
                               options=ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
         return tu, [str(d) for d in tu.diagnostics if d.severity >= ci.Diagnostic.Error]
