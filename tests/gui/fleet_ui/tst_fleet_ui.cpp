@@ -727,7 +727,7 @@ public:
     {
         QTemporaryDir dir;
         QSettings settings(dir.filePath("prefs.ini"), QSettings::IniFormat);
-        client::AgentClient agent(QStringList{"updraft-test-no-such-socket"});
+        ui::QtAgentClient agent(QStringList{"updraft-test-no-such-socket"});
         ui::TrayController tray(&agent, &settings);
         QStringList ids;
         for (const auto &c : tray.notifier()->categories()) ids << c.id;

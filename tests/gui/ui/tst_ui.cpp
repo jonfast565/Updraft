@@ -66,7 +66,7 @@ public:
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();
 
-        client::AgentClient agent({QString::fromStdString(cfg.ipcName)});
+        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
         agent.setRetryMs(50);
         ui::MainWindow win(&agent);
         ui::TrayController tray(&agent);
@@ -92,13 +92,13 @@ public:
         // 3. Check now -> installs 1.0.0, showing live progress
         QStringList labels;
         double maxBar = 0;
-        connect(&agent, &client::AgentClient::progressChanged, this, [&] {
+        connect(&agent, &ui::QtAgentClient::progressChanged, this, [&] {
             if (win.progressBar()->isVisible()) { labels << win.progressLabel()->text(); maxBar = std::max<double>(maxBar, win.progressBar()->value()); }
         });
         auto *check = win.findChildren<QPushButton *>().at(3);
         UPDRAFT_COMPARE(check->text(), QStringLiteral("Check now"));
         UPDRAFT_TRY(check->isEnabled(), 2000);
-        QSignalSpy done(&agent, &client::AgentClient::jobFinished);
+        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
         QTest::mouseClick(check, Qt::LeftButton);
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
         REQUIRE(done.first().first().toJsonObject().value("ok").toBool());
@@ -114,7 +114,7 @@ public:
         //    the product's row has a bar, the phase bar says what it is doing, the time line runs, the tray has a ring.
         bool sawInstall = false, rowBar = false, phaseBar = false, timeLine = false, trayTime = false, snapped = false;
         bool sawPrepare = false, sawOps = false, prepareFirst = false;
-        connect(&agent, &client::AgentClient::progressChanged, this, [&] {
+        connect(&agent, &ui::QtAgentClient::progressChanged, this, [&] {
             const QJsonObject p = agent.progress();
             if (p.value("phase").toString() != u"install" || p.value("version").toString() != u"2.0.0") return;
             sawInstall = true;
@@ -254,13 +254,13 @@ public:
         REQUIRE(agentclientTestService->engine().install("acme-app", "1.0.0", &err));   // the first version, by hand
         UPDRAFT_TRY(!agentclientTestService->engine().busy(), 30000);
 
-        client::AgentClient agent({QString::fromStdString(cfg.ipcName)});
+        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
         agent.setRetryMs(50);
         ui::MainWindow win(&agent);
         QList<QUrl> opened;
         win.openLink = [&](const QUrl &u) { opened << u; };
         ui::TrayController tray(&agent);
-        QSignalSpy approval(&agent, &client::AgentClient::approvalNeeded);
+        QSignalSpy approval(&agent, &ui::QtAgentClient::approvalNeeded);
         win.resize(900, 640);
         win.show();
         agent.start();
@@ -294,7 +294,7 @@ public:
         REQUIRE((win.installNowButton()->isEnabled() && win.installAtButton()->isEnabled()));   // it can still be sped up or moved
         updraft::test::snap(&win, "7-install-at");
 
-        QSignalSpy done(&agent, &client::AgentClient::jobFinished);
+        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
         QTest::mouseClick(win.installNowButton(), Qt::LeftButton);
         UPDRAFT_TRY(!done.isEmpty() && done.last().first().toJsonObject().value("state").toString() == "succeeded", 30000);
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));

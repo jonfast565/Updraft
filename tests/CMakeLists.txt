@@ -110,9 +110,8 @@ updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet
 target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md")
 updraft_add_test(tst_state SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_ipc SOURCES ipc/tst_ipc.cpp LIBS Updraft::ipc)
-updraft_add_test(tst_ipc_qt QT QT_APP SOURCES parity/ipc/tst_ipc_qt.cpp LIBS Updraft::ipc Updraft::ipc_qt)
 updraft_add_test(tst_ipc_server SOURCES ipc/tst_ipc_server.cpp LIBS Updraft::ipc)
-updraft_add_qt_test(tst_qt_ipc SOURCES gui/ipc/tst_qt_ipc.cpp LIBS Updraft::ipc Updraft::ipc_qt Updraft::io_qt)
+updraft_add_qt_test(tst_qt_ipc SOURCES gui/ipc/tst_qt_ipc.cpp LIBS Updraft::ipc Updraft::io_qt)
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
 updraft_add_test(tst_io_task SOURCES io/tst_io_task.cpp LIBS Updraft::io)
 updraft_add_test(tst_http_client SOURCES io/tst_http_client.cpp LIBS Updraft::io_curl Updraft::httpserver)
@@ -248,7 +247,7 @@ updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft:
 target_compile_definitions(tst_installer PRIVATE INSTALLER_TEMPLATE="${PROJECT_SOURCE_DIR}/installer/updraft.uds.in"
   SOURCE_ROOT="${PROJECT_SOURCE_DIR}" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFTD_EXE="$<TARGET_FILE:updraftd>")
 add_dependencies(tst_installer updraftd)
-updraft_add_test(tst_client QT QT_APP SOURCES client/tst_client.cpp LIBS Updraft::client)
+updraft_add_test(tst_client SOURCES client/tst_client.cpp LIBS Updraft::client)
 
 add_test(NAME smoke_updraftctl
   COMMAND ${CMAKE_COMMAND} -DUPDRAFTCTL=$<TARGET_FILE:updraftctl> -DEXAMPLE=${PROJECT_SOURCE_DIR}/examples/hello-app

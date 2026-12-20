@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/client/AgentClient.h"
+#include "updraft/ui/QtAgentClient.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui_style/TraySink.h"
@@ -21,7 +21,7 @@ class UPDRAFT_UI_EXPORT TrayController : public QObject {
     Q_OBJECT
 public:
     // `settings` keeps the notification preferences (default: the application's QSettings).
-    explicit TrayController(client::AgentClient *agent, QSettings *settings = nullptr, QObject *parent = nullptr);
+    explicit TrayController(QtAgentClient *agent, QSettings *settings = nullptr, QObject *parent = nullptr);
     static QList<notify::NotificationCategory> notificationCategories();
     notify::Notifier *notifier() { return &m_notifier; }
     void showNotificationSettings();
@@ -41,7 +41,7 @@ private:
     void connectNotifications();
     void announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev);
 
-    client::AgentClient *m_agent;
+    QtAgentClient *m_agent;
     QSettings m_ownSettings;
     QSystemTrayIcon m_tray;
     ui_style::TraySink m_sink;

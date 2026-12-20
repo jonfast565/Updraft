@@ -27,7 +27,6 @@
 namespace updraft::ui {
 
 using updraft::QtText;
-using client::humanEta;
 using ui_style::Glyph;
 using ui_style::Tone;
 
@@ -143,7 +142,7 @@ private:
 };
 } // namespace
 
-MainWindow::MainWindow(client::AgentClient *agent, QWidget *parent) : QMainWindow(parent), m_agent(agent)
+MainWindow::MainWindow(QtAgentClient *agent, QWidget *parent) : QMainWindow(parent), m_agent(agent)
 {
     setWindowTitle(tr("Updraft"));
     setWindowIcon(ui_style::brandIcon());
@@ -384,8 +383,8 @@ MainWindow::MainWindow(client::AgentClient *agent, QWidget *parent) : QMainWindo
     connect(m_update, &QPushButton::clicked, this, &MainWindow::onUpdate);
     connect(m_rollback, &QPushButton::clicked, this, &MainWindow::onRollback);
     connect(m_channel, &QPushButton::clicked, this, &MainWindow::onChannel);
-    connect(m_check, &QPushButton::clicked, m_agent, &client::AgentClient::checkNow);
-    connect(m_pause, &QPushButton::clicked, m_agent, &client::AgentClient::setPaused);
+    connect(m_check, &QPushButton::clicked, m_agent, &QtAgentClient::checkNow);
+    connect(m_pause, &QPushButton::clicked, m_agent, &QtAgentClient::setPaused);
     connect(m_cancel, &QPushButton::clicked, this, [this] { m_agent->cancel(m_agent->progress().value("job").toInt(-1)); });
     connect(m_detailsToggle, &QToolButton::toggled, this, &MainWindow::refreshDetails);
     auto approve = [this](const QString &when) {
@@ -420,14 +419,14 @@ MainWindow::MainWindow(client::AgentClient *agent, QWidget *parent) : QMainWindo
         if (kSafe.contains(u.scheme().toLower()) && openLink) openLink(u);
     });
     connect(m_products, &QTableWidget::itemSelectionChanged, this, &MainWindow::refreshWhatsNew);
-    connect(m_agent, &client::AgentClient::statusChanged, this, &MainWindow::refreshWhatsNew);
-    connect(m_agent, &client::AgentClient::requestFailed, this, [this](const QString &m, const QString &e) { showBanner(tr("%1 failed: %2").arg(m, e), int(Tone::Danger)); });
-    connect(m_agent, &client::AgentClient::connectionChanged, this, &MainWindow::refreshConnection);
-    connect(m_agent, &client::AgentClient::statusChanged, this, &MainWindow::refreshConnection);
-    connect(m_agent, &client::AgentClient::productsChanged, this, &MainWindow::refreshProducts);
-    connect(m_agent, &client::AgentClient::progressChanged, this, &MainWindow::refreshProgress);
-    connect(m_agent, &client::AgentClient::historyChanged, this, &MainWindow::refreshHistory);
-    connect(m_agent, &client::AgentClient::jobsChanged, this, &MainWindow::refreshJobs);
+    connect(m_agent, &QtAgentClient::statusChanged, this, &MainWindow::refreshWhatsNew);
+    connect(m_agent, &QtAgentClient::requestFailed, this, [this](const QString &m, const QString &e) { showBanner(tr("%1 failed: %2").arg(m, e), int(Tone::Danger)); });
+    connect(m_agent, &QtAgentClient::connectionChanged, this, &MainWindow::refreshConnection);
+    connect(m_agent, &QtAgentClient::statusChanged, this, &MainWindow::refreshConnection);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &MainWindow::refreshProducts);
+    connect(m_agent, &QtAgentClient::progressChanged, this, &MainWindow::refreshProgress);
+    connect(m_agent, &QtAgentClient::historyChanged, this, &MainWindow::refreshHistory);
+    connect(m_agent, &QtAgentClient::jobsChanged, this, &MainWindow::refreshJobs);
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &MainWindow::tick);
     connect(m_products, &QTableWidget::itemSelectionChanged, this, &MainWindow::refreshConnection);
@@ -621,7 +620,7 @@ void MainWindow::tick()
                              .arg(int(p.value("progress").toDouble() * 100))
                              .arg(phaseName(p.value("phase").toString()))
                              .arg(int(p.value("phaseProgress").toDouble() * 100))
-                             .arg(client::progressTimeText(p)));
+                             .arg(QtAgentClient::progressTimeText(p)));
 }
 
 void MainWindow::refreshJobs()
@@ -678,7 +677,7 @@ void MainWindow::refreshProgress()
     QString text = tr("%1 %2 %3 — %4").arg(p.value("kind").toString(), p.value("product").toString(), p.value("version").toString(), p.value("detail").toString());
     if (phase == u"download" && p.contains("total"))
         text += tr("  (%1 of %2 · %3/s · ETA %4)").arg(QtText::bytesIec(p.value("bytes").toDouble()), QtText::bytesIec(p.value("total").toDouble()),
-                                                        QtText::bytesIec(p.value("rate").toDouble()), humanEta(p.value("eta").toDouble(-1)));
+                                                        QtText::bytesIec(p.value("rate").toDouble()), QtAgentClient::humanEta(p.value("eta").toDouble(-1)));
     else if (phase == u"install" && p.contains("opCount"))
         text += tr("  (step %1 of %2%3)").arg(p.value("opIndex").toInt() + 1).arg(p.value("opCount").toInt())
                     .arg(p.value("item").toString().isEmpty() ? QString() : QStringLiteral(" · ") + p.value("item").toString());

@@ -1,68 +1,152 @@
 #include "updraft/client/AgentClient.h"
-#include "updraft/core/QtText.h"
+#include "updraft/base/Text.h"
 
-#include <QJsonArray>
-#include <QSignalSpy>
 #include "Test.h"
-#include <QtCore>
+#include "../support/TestLoop.h"
+#include "updraft/ipc/Server.h"
 
+#include <string>
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
+
+using namespace updraft;
 using namespace updraft::client;
+using base::Json;
 
-class TstClient : public QObject {
+class TstClient {
 public:
+    static Json parse(const char *text) { return *Json::parse(text); }
+
     void trayStateTable()
     {
-        const QJsonArray none;
-        UPDRAFT_COMPARE(trayStateFor(false, {}, none), TrayState::Offline);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "idle"}}, none), TrayState::Idle);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "working"}}, none), TrayState::Working);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "checking"}, {"checking", true}}, none), TrayState::Checking);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "idle"}, {"paused", true}}, none), TrayState::Paused);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "idle"}, {"lastCheckError", "boom"}}, none), TrayState::Error);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "idle"}}, QJsonArray{QJsonObject{{"action", "upgrade"}}}), TrayState::UpdateAvailable);
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "idle"}}, QJsonArray{QJsonObject{{"action", "none"}}}), TrayState::Idle);
+        const Json none = Json::Array();
+        UPDRAFT_COMPARE(TrayText::stateFor(false, Json::Object(), none), TrayState::Offline);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle"})"), none), TrayState::Idle);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"working"})"), none), TrayState::Working);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"checking","checking":true})"), none), TrayState::Checking);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle","paused":true})"), none), TrayState::Paused);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle","lastCheckError":"boom"})"), none), TrayState::Error);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle"})"), parse(R"([{"action":"upgrade"}])")), TrayState::UpdateAvailable);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle"})"), parse(R"([{"action":"none"}])")), TrayState::Idle);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle"})"), parse(R"([{"action":"none","pending":{}}])")), TrayState::UpdateAvailable);
         // an active job outranks "update available"
-        UPDRAFT_COMPARE(trayStateFor(true, {{"state", "working"}}, QJsonArray{QJsonObject{{"action", "upgrade"}}}), TrayState::Working);
+        UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"working"})"), parse(R"([{"action":"upgrade"}])")), TrayState::Working);
     }
 
     void formatting()
     {
-        UPDRAFT_COMPARE(updraft::QtText::bytesIec(0), QStringLiteral("0 B"));
-        UPDRAFT_COMPARE(updraft::QtText::bytesIec(1536), QStringLiteral("1.50 KiB"));
-        UPDRAFT_COMPARE(updraft::QtText::bytesIec(5.0 * 1024 * 1024), QStringLiteral("5.00 MiB"));
-        UPDRAFT_COMPARE(updraft::QtText::bytesIec(250.0 * 1024 * 1024 * 1024), QStringLiteral("250.0 GiB"));
-        UPDRAFT_COMPARE(humanEta(-1), QStringLiteral("--"));
-        UPDRAFT_COMPARE(humanEta(42.2), QStringLiteral("43 s"));
-        UPDRAFT_COMPARE(humanEta(125), QStringLiteral("2 min 5 s"));
-        UPDRAFT_COMPARE(humanEta(7260), QStringLiteral("2 h 1 min"));
+        UPDRAFT_COMPARE(base::Text::bytesIec(0), std::string("0 B"));
+        UPDRAFT_COMPARE(base::Text::bytesIec(1536), std::string("1.50 KiB"));
+        UPDRAFT_COMPARE(base::Text::bytesIec(5.0 * 1024 * 1024), std::string("5.00 MiB"));
+        UPDRAFT_COMPARE(base::Text::bytesIec(250.0 * 1024 * 1024 * 1024), std::string("250.0 GiB"));
+        UPDRAFT_COMPARE(TrayText::humanEta(-1), std::string("--"));
+        UPDRAFT_COMPARE(TrayText::humanEta(42.2), std::string("43 s"));
+        UPDRAFT_COMPARE(TrayText::humanEta(125), std::string("2 min 5 s"));
+        UPDRAFT_COMPARE(TrayText::humanEta(7260), std::string("2 h 1 min"));
     }
 
     void tooltipShowsRateAndEta()
     {
-        const QString t = trayTooltip(TrayState::Working, {}, {{"kind", "update"}, {"product", "acme"}, {"version", "2.0.0"}, {"progress", 0.25}, {"phase", "download"}, {"rate", 1048576.0}, {"eta", 30.0}});
-        UPDRAFT_COMPARE(t, QStringLiteral("Updraft — update acme 2.0.0 (25%) · 1.00 MiB/s · download ETA 30 s"));   // no whole-job estimate yet
-        const QJsonObject withTime{{"kind", "update"}, {"product", "acme"}, {"version", "2.0.0"}, {"progress", 0.5}, {"phase", "install"}, {"elapsed", 14.0}, {"remaining", 75.0}};
-        UPDRAFT_COMPARE(trayTooltip(TrayState::Working, {}, withTime), QStringLiteral("Updraft — update acme 2.0.0 (50%) · about 1:15 left"));
-        UPDRAFT_COMPARE(progressTimeText(withTime), QStringLiteral("0:14 elapsed · about 1:15 left"));
-        UPDRAFT_COMPARE(progressTimeText({{"elapsed", 3.0}, {"remaining", -1.0}}), QStringLiteral("0:03 elapsed"));
-        UPDRAFT_COMPARE(progressTimeText({}), QString());
-        UPDRAFT_COMPARE(progressTimeText({{"elapsed", 3.0}, {"remaining", 0.4}, {"progress", 0.6}}), QStringLiteral("0:03 elapsed"));
-        UPDRAFT_COMPARE(progressTimeText({{"elapsed", 3.0}, {"remaining", 0.4}, {"progress", 0.95}}), QStringLiteral("0:03 elapsed · almost done"));
-        REQUIRE(trayTooltip(TrayState::Offline, {}, {}).contains("not running"));
+        const Json dl = parse(R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.25,"phase":"download","rate":1048576.0,"eta":30.0})");
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), dl),
+                        std::string("Updraft — update acme 2.0.0 (25%) · 1.00 MiB/s · download ETA 30 s"));   // no whole-job estimate yet
+        const Json withTime = parse(R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.5,"phase":"install","elapsed":14.0,"remaining":75.0})");
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), withTime), std::string("Updraft — update acme 2.0.0 (50%) · about 1:15 left"));
+        UPDRAFT_COMPARE(TrayText::progressTimeText(withTime), std::string("0:14 elapsed · about 1:15 left"));
+        UPDRAFT_COMPARE(TrayText::progressTimeText(parse(R"({"elapsed":3.0,"remaining":-1.0})")), std::string("0:03 elapsed"));
+        UPDRAFT_COMPARE(TrayText::progressTimeText(Json::Object()), std::string());
+        UPDRAFT_COMPARE(TrayText::progressTimeText(parse(R"({"elapsed":3.0,"remaining":0.4,"progress":0.6})")), std::string("0:03 elapsed"));
+        UPDRAFT_COMPARE(TrayText::progressTimeText(parse(R"({"elapsed":3.0,"remaining":0.4,"progress":0.95})")), std::string("0:03 elapsed · almost done"));
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Error, parse(R"({"lastCheckError":"no network"})"), Json::Object()), std::string("Updraft — no network"));
+        REQUIRE(base::Text::contains(TrayText::tooltip(TrayState::Offline, Json::Object(), Json::Object()), "not running"));
     }
 
     void offlineClientReportsFailuresInsteadOfCrashing()
     {
-        AgentClient c({"updraft-no-such-socket"});
-        c.setRetryMs(50);
-        QSignalSpy failed(&c, &AgentClient::requestFailed);
+        AgentClient c(test::TestLoop::loop(), {"updraft-no-such-socket"});
+        c.setRetry(std::chrono::milliseconds(50));
+        int failed = 0;
+        AgentClient::Listener l;
+        l.requestFailed = [&](const std::string &, const std::string &) { ++failed; };
+        c.setListener(l);
         c.start();
         c.checkNow();
-        UPDRAFT_COMPARE(failed.size(), 1);
+        UPDRAFT_COMPARE(failed, 1);
         REQUIRE(!c.connected());
         UPDRAFT_COMPARE(c.trayState(), TrayState::Offline);
-        ::updraft::test::Wait::wait(200);   // retries must not crash or connect
+        test::Wait::wait(200);   // retries must not crash or connect
         REQUIRE(!c.connected());
+    }
+
+    // Against a server on the same loop: the client connects, fills its caches, follows events, and reconnects after
+    // the server comes back.
+    void followsTheAgentAndReconnects()
+    {
+        const std::string name = "updraft-tst-client-" + std::to_string(::getpid());
+        std::unique_ptr<ipc::Server> server;
+        int lastJob = 0;
+        const auto listen = [&] {
+            server = std::make_unique<ipc::Server>(test::TestLoop::loop(), [&](const std::string &m, const Json &p) {
+                if (m == "status") return ipc::Reply::ok(parse(R"({"state":"idle"})"));
+                if (m == "listProducts") return ipc::Reply::ok(parse(R"({"products":[{"name":"acme","action":"upgrade"}]})"));
+                if (m == "history") return ipc::Reply::ok(parse(R"({"events":[{"msg":"hi"}]})"));
+                if (m == "jobs") return ipc::Reply::ok(parse(R"({"jobs":[{"job":1}]})"));
+                if (m == "cancel") { lastJob = int(p["job"].asInt()); return ipc::Reply::ok(); }
+                return ipc::Reply::fail("unknown method");
+            });
+            std::string err;
+            REQUIRE_MESSAGE(server->listen(name, false, &err), err.c_str());
+        };
+        listen();
+        AgentClient c(test::TestLoop::loop(), {name});
+        c.setRetry(std::chrono::milliseconds(50));
+        int connections = 0, finished = 0, products = 0;
+        std::vector<std::string> failures;
+        AgentClient::Listener l;
+        l.connectionChanged = [&](bool on) { connections += on ? 1 : -1; };
+        l.productsChanged = [&] { ++products; };
+        l.jobFinished = [&](const Json &r) { finished += r["ok"].asBool(); };
+        l.requestFailed = [&](const std::string &m, const std::string &e) { failures.push_back(m + ": " + e); };
+        c.setListener(l);
+        c.start();
+        UPDRAFT_TRY(c.connected() && c.jobs().size() == 1 && c.history().size() == 1 && products == 1, 5000);
+        UPDRAFT_COMPARE(c.trayState(), TrayState::UpdateAvailable);
+        c.cancel(7);
+        c.checkNow();   // not handled by this server: reported
+        UPDRAFT_TRY(lastJob == 7 && failures.size() == 1, 5000);
+        UPDRAFT_COMPARE(failures[0], std::string("checkNow: unknown method"));
+
+        server->broadcast("jobProgress", parse(R"({"job":2,"progress":0.5,"elapsed":1.0})"));
+        UPDRAFT_TRY(c.progress()["job"].asInt() == 2, 5000);
+        test::Wait::wait(30);
+        REQUIRE(c.progressNow()["elapsed"].asNumber() > 1.0);   // moved on by the time since it came
+        server->broadcast("jobFinished", parse(R"({"job":2,"ok":true})"));
+        UPDRAFT_TRY(finished == 1 && c.progress().size() == 0, 5000);
+
+        server.reset();
+        UPDRAFT_TRY(!c.connected() && connections == 0, 5000);
+        UPDRAFT_COMPARE(c.trayState(), TrayState::Offline);
+        listen();
+        UPDRAFT_TRY(c.connected() && connections == 1, 5000);
+    }
+
+    // A listener may destroy the client from inside a callback.
+    void listenerMayDestroyTheClient()
+    {
+        const std::string name = "updraft-tst-client-d-" + std::to_string(::getpid());
+        ipc::Server server(test::TestLoop::loop(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
+        REQUIRE(server.listen(name, false, nullptr));
+        auto c = std::make_unique<AgentClient>(test::TestLoop::loop(), std::vector<std::string>{name});
+        AgentClient::Listener l;
+        l.connectionChanged = [&](bool) { c.reset(); };
+        c->setListener(l);
+        c->start();
+        REQUIRE(!c);
+        test::Wait::wait(50);   // nothing it had set up runs afterwards
     }
 };
 
@@ -70,3 +154,5 @@ UPDRAFT_CASE(TstClient, trayStateTable)
 UPDRAFT_CASE(TstClient, formatting)
 UPDRAFT_CASE(TstClient, tooltipShowsRateAndEta)
 UPDRAFT_CASE(TstClient, offlineClientReportsFailuresInsteadOfCrashing)
+UPDRAFT_CASE(TstClient, followsTheAgentAndReconnects)
+UPDRAFT_CASE(TstClient, listenerMayDestroyTheClient)

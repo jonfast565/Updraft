@@ -1,6 +1,5 @@
 # Standard C++20 only: the JSON-lines protocol, the server on an io::Reactor, the blocking client for command-line
-# tools and the non-blocking AsyncClient for programs with an event loop. The Qt client and server (until their users
-# move) live in libs/ipc_qt.
+# tools and the non-blocking AsyncClient for programs with an event loop (the agent window, on io::QtReactor).
 updraft_add_library(ipc
   SOURCES include/updraft/ipc/Protocol.h src/Protocol.cpp include/updraft/ipc/Client.h src/Client.cpp
           include/updraft/ipc/AsyncClient.h src/AsyncClient.cpp

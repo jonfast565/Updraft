@@ -58,10 +58,9 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `libs/uds_persist` | adapter that stores the journal in `StateDb` and recovers crashed jobs (`runtime` + `state`) |
 | `libs/package` | `.upkg` = zstd-compressed ustar; deterministic writer, hardened streaming reader |
 | `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
-| `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) and the blocking client `updraftctl agent` uses (std C++) |
-| `libs/ipc_qt` | the agent window's client on `QLocalSocket` (and a Qt server that only the IPC tests still use) |
+| `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) the blocking client `updraftctl agent` uses and `AsyncClient`, the non-blocking client the agent window uses (std C++) |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
-| `libs/client` / `libs/ui` | reconnecting GUI-free agent client + view-model helpers / Widgets main window and tray controller |
+| `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / Widgets main window, tray controller and `QtAgentClient`, the client's signals and QJson for them |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on `io::EventLoop` (size limits, requests parsed by Boost.Beast with stricter rules on top, constant-time bearer check) shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |

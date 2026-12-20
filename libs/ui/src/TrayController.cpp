@@ -59,7 +59,7 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
     return icon;
 }
 
-TrayController::TrayController(client::AgentClient *agent, QSettings *settings, QObject *parent)
+TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObject *parent)
     : QObject(parent), m_agent(agent), m_sink(&m_tray), m_notifier(&m_sink, settings ? settings : &m_ownSettings)
 {
     for (const auto &c : notificationCategories()) m_notifier.addCategory(c);
@@ -81,18 +81,18 @@ TrayController::TrayController(client::AgentClient *agent, QSettings *settings, 
     m_menu.addSeparator();
     auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit"));
     connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
-    connect(check, &QAction::triggered, m_agent, &client::AgentClient::checkNow);
-    connect(m_pause, &QAction::triggered, m_agent, &client::AgentClient::setPaused);
+    connect(check, &QAction::triggered, m_agent, &QtAgentClient::checkNow);
+    connect(m_pause, &QAction::triggered, m_agent, &QtAgentClient::setPaused);
     connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
     connect(&m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
         if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick) emit openWindowRequested();
     });
     m_tray.setContextMenu(&m_menu);
 
-    connect(m_agent, &client::AgentClient::connectionChanged, this, &TrayController::update);
-    connect(m_agent, &client::AgentClient::statusChanged, this, &TrayController::update);
-    connect(m_agent, &client::AgentClient::productsChanged, this, &TrayController::update);
-    connect(m_agent, &client::AgentClient::progressChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::connectionChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::statusChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
     connectNotifications();
     connect(&m_notifier, &notify::Notifier::clicked, this, [this](const QString &) { emit openWindowRequested(); });
     update();
@@ -102,7 +102,7 @@ void TrayController::update()
 {
     const TrayState s = m_agent->trayState();
     const QJsonObject p = m_agent->progressNow();
-    const QString tip = client::trayTooltip(s, m_agent->status(), p);
+    const QString tip = QtAgentClient::trayTooltip(s, m_agent->status(), p);
 #ifdef Q_OS_MACOS
     constexpr bool mono = true;
 #else
@@ -112,7 +112,7 @@ void TrayController::update()
     m_tray.setIcon(iconFor(s, mono, working ? p.value("progress").toDouble() : -1));
     m_tray.setToolTip(tip);
     m_status->setText(tip);
-    m_time->setText(client::progressTimeText(p));
+    m_time->setText(QtAgentClient::progressTimeText(p));
     m_time->setVisible(working && !m_time->text().isEmpty());
     if (working && !m_tick.isActive()) m_tick.start();
     else if (!working) m_tick.stop();
@@ -140,16 +140,16 @@ void TrayController::connectNotifications()
 {
     using notify::Severity;
     const auto name = [](const QJsonObject &r) { return QStringLiteral("%1 %2").arg(r.value("product").toString(), r.value("version").toString()); };
-    connect(m_agent, &client::AgentClient::approvalNeeded, this, [this, name](const QJsonObject &r) {
+    connect(m_agent, &QtAgentClient::approvalNeeded, this, [this, name](const QJsonObject &r) {
         if (!r.value("notify").toBool()) return;   // download-only: nobody is told
         announce("updates", "ready:" + name(r), tr("Update ready"), tr("%1 is ready to install. Open Updraft to see what's new.").arg(name(r)), Severity::Info);
     });
-    connect(m_agent, &client::AgentClient::updateReady, this, [this, name](const QJsonObject &r) {
+    connect(m_agent, &QtAgentClient::updateReady, this, [this, name](const QJsonObject &r) {
         const QDateTime at = QDateTime::fromString(r.value("installAt").toString(), Qt::ISODate);
         if (!at.isValid()) return;
         announce("updates", "scheduled:" + name(r), tr("Update scheduled"), tr("%1 is downloaded and installs %2.").arg(name(r), MainWindow::friendlyAt(at)), Severity::Info);
     });
-    connect(m_agent, &client::AgentClient::jobFinished, this, [this, name](const QJsonObject &r) {
+    connect(m_agent, &QtAgentClient::jobFinished, this, [this, name](const QJsonObject &r) {
         const QString state = r.value("state").toString();
         if (state == u"awaiting-approval" || state == u"ready") return;   // approvalNeeded / updateReady say it
         if (r.value("ok").toBool()) { announce("updates", "done:" + name(r), tr("Update complete"), tr("%1 is installed.").arg(name(r)), Severity::Info); return; }
@@ -158,7 +158,7 @@ void TrayController::connectNotifications()
                  back ? tr("%1 did not work and was undone. %2").arg(name(r), r.value("error").toString()) : tr("%1: %2").arg(name(r), r.value("error").toString()),
                  back ? Severity::Warning : Severity::Critical);
     });
-    connect(m_agent, &client::AgentClient::connectionChanged, this, [this](bool ok) {
+    connect(m_agent, &QtAgentClient::connectionChanged, this, [this](bool ok) {
         const int was = m_wasConnected;
         m_wasConnected = ok ? 1 : 0;
         if (was == 1 && !ok) announce("agent", "lost", tr("Lost the update agent"), tr("Updraft can't reach its background agent. Updates may not run."), notify::Severity::Warning);

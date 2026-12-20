@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/client/AgentClient.h"
+#include "updraft/ui/QtAgentClient.h"
 #include "updraft/ui/Export.h"
 
 #include <QFrame>
@@ -23,7 +23,7 @@ namespace updraft::ui {
 class UPDRAFT_UI_EXPORT MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    explicit MainWindow(client::AgentClient *agent, QWidget *parent = nullptr);
+    explicit MainWindow(QtAgentClient *agent, QWidget *parent = nullptr);
 
     // Test hooks (the widgets are otherwise private).
     QTableWidget *productsTable() const { return m_products; }
@@ -76,7 +76,7 @@ private:
     void refreshWhatsNew();
     QJsonObject pendingRelease(QString *product) const;
 
-    client::AgentClient *m_agent;
+    QtAgentClient *m_agent;
     QLabel *m_banner, *m_bannerIcon, *m_progressLabel, *m_info, *m_timeLabel, *m_subtitle, *m_chip;
     QLabel *m_machine, *m_platform, *m_serial, *m_lastCheck, *m_updates;
     QFrame *m_bannerFrame, *m_progressCard, *m_chipFrame;

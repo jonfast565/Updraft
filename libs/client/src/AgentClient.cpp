@@ -1,167 +1,233 @@
 #include "updraft/client/AgentClient.h"
-#include "updraft/core/QtText.h"
-#include "updraft/core/Progress.h"
+#include "updraft/base/Progress.h"
+#include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace updraft::client {
 
-TrayState trayStateFor(bool connected, const QJsonObject &st, const QJsonArray &products)
+using base::Json;
+
+TrayState TrayText::stateFor(bool connected, const Json &st, const Json &products)
 {
     if (!connected) return TrayState::Offline;
-    if (!st.value("lastCheckError").toString().isEmpty() && st.value("state").toString() == u"idle") return TrayState::Error;
-    if (st.value("paused").toBool()) return TrayState::Paused;
-    if (st.value("state").toString() == u"working") return TrayState::Working;
-    if (st.value("checking").toBool()) return TrayState::Checking;
-    for (const QJsonValue &v : products) {
-        const QJsonObject o = v.toObject();
-        const QString act = o.value("action").toString();
-        if (act == u"upgrade" || act == u"install" || act == u"downgrade") return TrayState::UpdateAvailable;
-        if (o.contains(u"pending")) return TrayState::UpdateAvailable;   // downloaded, waiting for approval
+    if (!st["lastCheckError"].asString().empty() && st["state"].asString() == "idle") return TrayState::Error;
+    if (st["paused"].asBool()) return TrayState::Paused;
+    if (st["state"].asString() == "working") return TrayState::Working;
+    if (st["checking"].asBool()) return TrayState::Checking;
+    for (const Json &o : products.array()) {
+        const std::string &act = o["action"].asString();
+        if (act == "upgrade" || act == "install" || act == "downgrade") return TrayState::UpdateAvailable;
+        if (o.contains("pending")) return TrayState::UpdateAvailable;   // downloaded, waiting for approval
     }
     return TrayState::Idle;
 }
 
-QString humanEta(double s)
+std::string TrayText::humanEta(double s)
 {
-    if (!(s >= 0) || std::isinf(s)) return QStringLiteral("--");
-    const qint64 t = qint64(std::ceil(s));
-    if (t < 60) return QStringLiteral("%1 s").arg(t);
-    if (t < 3600) return QStringLiteral("%1 min %2 s").arg(t / 60).arg(t % 60);
-    return QStringLiteral("%1 h %2 min").arg(t / 3600).arg((t % 3600) / 60);
+    if (!(s >= 0) || std::isinf(s)) return "--";
+    const auto t = std::int64_t(std::ceil(s));
+    if (t < 60) return std::to_string(t) + " s";
+    if (t < 3600) return std::to_string(t / 60) + " min " + std::to_string(t % 60) + " s";
+    return std::to_string(t / 3600) + " h " + std::to_string((t % 3600) / 60) + " min";
 }
 
-QString progressTimeText(const QJsonObject &p)
+std::string TrayText::progressTimeText(const Json &p)
 {
     if (!p.contains("elapsed")) return {};
-    QString t = QStringLiteral("%1 elapsed").arg(formatDuration(p.value("elapsed").toDouble()));
-    const double left = p.value("remaining").toDouble(-1);
-    if (left >= 1) t += QStringLiteral(" · about %1 left").arg(formatDuration(left));
-    else if (left >= 0 && p.value("progress").toDouble() >= 0.9) t += QStringLiteral(" · almost done");
+    std::string t = base::ProgressText::duration(p["elapsed"].asNumber()) + " elapsed";
+    const double left = p["remaining"].asNumber(-1);
+    if (left >= 1) t += " · about " + base::ProgressText::duration(left) + " left";
+    else if (left >= 0 && p["progress"].asNumber() >= 0.9) t += " · almost done";
     return t;
 }
 
-QString trayTooltip(TrayState s, const QJsonObject &st, const QJsonObject &p)
+std::string TrayText::working(const Json &p)
+{
+    std::string t = "Updraft — " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() + " ("
+                    + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
+    const bool download = p["phase"].asString() == "download";
+    if (download && p.contains("rate")) t += " · " + base::Text::bytesIec(p["rate"].asNumber()) + "/s";
+    const double left = p["remaining"].asNumber(-1);
+    if (left >= 1) t += " · about " + base::ProgressText::duration(left) + " left";
+    else if (download && p.contains("eta")) t += " · download ETA " + humanEta(p["eta"].asNumber(-1));
+    return t;
+}
+
+std::string TrayText::tooltip(TrayState s, const Json &st, const Json &p)
 {
     switch (s) {
-    case TrayState::Offline: return QStringLiteral("Updraft — update agent not running");
-    case TrayState::Idle: return QStringLiteral("Updraft — up to date");
-    case TrayState::Checking: return QStringLiteral("Updraft — checking for updates…");
-    case TrayState::Paused: return QStringLiteral("Updraft — updates paused");
-    case TrayState::UpdateAvailable: return QStringLiteral("Updraft — updates available");
-    case TrayState::Error: return QStringLiteral("Updraft — %1").arg(st.value("lastCheckError").toString());
-    case TrayState::Working: {
-        QString t = QStringLiteral("Updraft — %1 %2 %3 (%4%)")
-                        .arg(p.value("kind").toString(), p.value("product").toString(), p.value("version").toString())
-                        .arg(int(p.value("progress").toDouble() * 100));
-        if (p.value("phase").toString() == u"download" && p.contains("rate")) t += QStringLiteral(" · %1/s").arg(QtText::bytesIec(p.value("rate").toDouble()));
-        const double left = p.value("remaining").toDouble(-1);
-        if (left >= 1) t += QStringLiteral(" · about %1 left").arg(formatDuration(left));
-        else if (p.value("phase").toString() == u"download" && p.contains("eta")) t += QStringLiteral(" · download ETA %1").arg(humanEta(p.value("eta").toDouble(-1)));
-        return t;
-    }
+    case TrayState::Offline: return "Updraft — update agent not running";
+    case TrayState::Idle: return "Updraft — up to date";
+    case TrayState::Checking: return "Updraft — checking for updates…";
+    case TrayState::Paused: return "Updraft — updates paused";
+    case TrayState::UpdateAvailable: return "Updraft — updates available";
+    case TrayState::Error: return "Updraft — " + st["lastCheckError"].asString();
+    case TrayState::Working: return working(p);
     }
     return {};
 }
 
-// Destroying a connected IpcClient emits disconnected(); our handlers must not see it (from the destructor they would run
-// on a half-destroyed object, and from tryConnect they would schedule a second reconnect).
-void AgentClient::dropIpc()
+AgentClient::AgentClient(io::Reactor &reactor, std::vector<std::string> candidates)
+    : m_reactor(reactor), m_candidates(std::move(candidates)), m_retry(reactor)
 {
-    if (!m_ipc) return;
-    disconnect(m_ipc.get(), nullptr, this, nullptr);
-    m_ipc.reset();
+    m_retry.setRepeating(true);
+    m_retry.setCallback([this] { tryConnect(); });
 }
 
-AgentClient::~AgentClient()
+AgentClient::~AgentClient() = default;
+
+void AgentClient::start()
 {
-    dropIpc();
+    m_retry.start(m_retryEvery);
+    tryConnect();
 }
 
-AgentClient::AgentClient(QStringList candidates, QObject *parent) : QObject(parent), m_candidates(std::move(candidates))
+Json AgentClient::pv(const std::string &product, const std::string &version)
 {
-    m_retry.setInterval(3000);
-    connect(&m_retry, &QTimer::timeout, this, &AgentClient::tryConnect);
+    Json p = Json::Object();
+    p.set("product", product);
+    p.set("version", version);
+    return p;
 }
 
-void AgentClient::start() { tryConnect(); m_retry.start(); }
+void AgentClient::cancel(std::int64_t job)
+{
+    Json p = Json::Object();
+    send("cancel", p.set("job", Json(job)));
+}
+
+void AgentClient::setChannel(const std::string &product, const std::string &channel)
+{
+    Json p = Json::Object();
+    p.set("product", product);
+    send("setChannel", p.set("channel", channel));
+}
+
+void AgentClient::approve(const std::string &product, const std::string &version, const std::string &when)
+{
+    send("approve", pv(product, version).set("when", when));
+}
 
 void AgentClient::tryConnect()
 {
-    if (m_connected || m_candidates.isEmpty()) return;
-    dropIpc();
-    m_ipc = std::make_unique<ipc_qt::IpcClient>();
-    connect(m_ipc.get(), &ipc_qt::IpcClient::connected, this, [this] {
-        m_connected = true;
-        emit connectionChanged(true);
-        refresh();
-        loadHistory();
-        loadJobs();
-    });
-    connect(m_ipc.get(), &ipc_qt::IpcClient::disconnected, this, [this] {
-        if (!m_connected) return;
-        m_connected = false;
-        m_status = {};
-        m_progress = {};
-        emit connectionChanged(false);
-        emit statusChanged();
-        emit progressChanged();
-    });
-    connect(m_ipc.get(), &ipc_qt::IpcClient::event, this, &AgentClient::onEvent);
-    m_ipc->connectTo(m_candidates[m_candidate % m_candidates.size()]);
-    ++m_candidate;   // next retry tries the other scope's socket
+    if (m_connected || m_candidates.empty()) return;
+    auto ipc = std::make_unique<ipc::AsyncClient>(m_reactor);
+    const std::string &name = m_candidates[m_candidate++ % m_candidates.size()];   // the next try takes the other scope's
+    if (!ipc->connect(name, nullptr)) return;
+    ipc->onEvent([this](const std::string &n, const Json &p) { onEvent(n, p); });
+    ipc->onClosed([this] { m_reactor.post([this, alive = std::weak_ptr<bool>(m_alive)] { if (!alive.expired()) lost(); }); });
+    m_ipc = std::move(ipc);
+    connectedNow();
 }
 
-void AgentClient::send(const QString &method, const QJsonObject &params)
+void AgentClient::connectedNow()
 {
-    if (!m_connected) { emit requestFailed(method, QStringLiteral("not connected to the update agent")); return; }
-    m_ipc->call(method, params, [this, method](ipc_qt::Reply r) { if (!r.error.isEmpty()) emit requestFailed(method, r.error); });
+    m_connected = true;
+    m_retry.stop();
+    const std::weak_ptr<bool> alive = m_alive;
+    if (m_listener.connectionChanged) m_listener.connectionChanged(true);
+    if (alive.expired()) return;
+    refresh();
+    loadHistory();
+    loadJobs();
+}
+
+// The connection went (posted from AsyncClient's onClosed, so the channel is no longer in use).
+void AgentClient::lost()
+{
+    m_ipc.reset();
+    if (!m_connected) return;
+    m_connected = false;
+    m_status = Json::Object();
+    m_progress = Json::Object();
+    m_retry.start(m_retryEvery);
+    const std::weak_ptr<bool> alive = m_alive;
+    if (m_listener.connectionChanged) m_listener.connectionChanged(false);
+    if (!alive.expired()) fire(m_listener.statusChanged);
+    if (!alive.expired()) fire(m_listener.progressChanged);
+}
+
+void AgentClient::send(const std::string &method, const Json &params)
+{
+    if (!m_connected || !m_ipc) {
+        if (m_listener.requestFailed) m_listener.requestFailed(method, "not connected to the update agent");
+        return;
+    }
+    m_ipc->call(method, params, [this, method, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r) {
+        if (!alive.expired() && !r.error.empty() && m_listener.requestFailed) m_listener.requestFailed(method, r.error);
+    });
+}
+
+void AgentClient::fetch(const std::string &method, const Json &params, const char *key, Json AgentClient::*into,
+                        std::function<void()> Listener::*changed)
+{
+    if (!m_connected || !m_ipc) return;
+    m_ipc->call(method, params, [=, this, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r) {
+        if (alive.expired() || !r.error.empty()) return;
+        this->*into = key ? r.result[key] : r.result;
+        fire(m_listener.*changed);
+    });
 }
 
 void AgentClient::refresh()
 {
-    if (!m_connected) return;
-    m_ipc->call("status", {}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_status = r.result; emit statusChanged(); } });
-    m_ipc->call("listProducts", {}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_products = r.result.value("products").toArray(); emit productsChanged(); } });
+    fetch("status", Json::Object(), nullptr, &AgentClient::m_status, &Listener::statusChanged);
+    fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged);
 }
 
 void AgentClient::loadHistory(int limit)
 {
-    if (!m_connected) return;
-    m_ipc->call("history", {{"limit", limit}}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_history = r.result.value("events").toArray(); emit historyChanged(); } });
+    Json p = Json::Object();
+    fetch("history", p.set("limit", limit), "events", &AgentClient::m_history, &Listener::historyChanged);
 }
 
 void AgentClient::loadJobs(int limit)
 {
-    if (!m_connected) return;
-    m_ipc->call("jobs", {{"limit", limit}}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_jobs = r.result.value("jobs").toArray(); emit jobsChanged(); } });
+    Json p = Json::Object();
+    fetch("jobs", p.set("limit", limit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
 }
 
-QJsonObject AgentClient::progressNow() const
+Json AgentClient::progressNow() const
 {
-    QJsonObject p = m_progress;
-    if (p.isEmpty() || !m_progressAge.isValid()) return p;
-    const double age = m_progressAge.elapsed() / 1000.0;
-    if (p.contains("elapsed")) p["elapsed"] = p.value("elapsed").toDouble() + age;
-    if (p.value("remaining").toDouble(-1) >= 0) p["remaining"] = std::max(0.0, p.value("remaining").toDouble() - age);
+    Json p = m_progress;
+    if (p.size() == 0 || !m_progressAt) return p;
+    const double age = std::chrono::duration<double>(Clock::now() - *m_progressAt).count();
+    if (p.contains("elapsed")) p.set("elapsed", p["elapsed"].asNumber() + age);
+    if (p["remaining"].asNumber(-1) >= 0) p.set("remaining", std::max(0.0, p["remaining"].asNumber() - age));
     return p;
 }
 
-void AgentClient::onEvent(const QString &name, const QJsonObject &p)
+void AgentClient::onEvent(const std::string &name, const Json &p)
 {
-    if (name == u"jobProgress") {
-        const bool newJob = m_progress.value("job").toInt(-1) != p.value("job").toInt(-2);
+    // Each handler may end in a listener that destroys the client: the follow-up calls check first.
+    const std::weak_ptr<bool> alive = m_alive;
+    const auto then = [&](auto &&f) { if (!alive.expired()) f(); };
+    if (name == "jobProgress") {
+        const bool newJob = m_progress["job"].integer().value_or(-1) != p["job"].integer().value_or(-2);
         m_progress = p;
-        m_progressAge.start();
-        emit progressChanged();
-        if (newJob) loadJobs();   // the running job appears in the list
+        m_progressAt = Clock::now();
+        fire(m_listener.progressChanged);
+        if (newJob) then([&] { loadJobs(); });   // the running job appears in the list
+    } else if (name == "jobFinished") {
+        m_progress = Json::Object();
+        fire(m_listener.progressChanged);
+        then([&] { if (m_listener.jobFinished) m_listener.jobFinished(p); });
+        then([&] { refresh(); loadHistory(); loadJobs(); });
+    } else if (name == "stateChanged") {
+        m_status = p;
+        fire(m_listener.statusChanged);
+        then([&] { fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged); });
+    } else if (name == "updateReady" || name == "approvalNeeded") {
+        const auto &f = name == "updateReady" ? m_listener.updateReady : m_listener.approvalNeeded;
+        if (f) f(p);
+        then([&] { refresh(); });
+    } else if (name == "log") {
+        loadHistory();
+    } else if (name == "policyUpdated" || name == "checkStarted") {
+        refresh();
     }
-    else if (name == u"jobFinished") { m_progress = {}; emit progressChanged(); emit jobFinished(p); refresh(); loadHistory(); loadJobs(); }
-    else if (name == u"stateChanged") { m_status = p; emit statusChanged(); m_ipc->call("listProducts", {}, [this](ipc_qt::Reply r) { if (r.error.isEmpty()) { m_products = r.result.value("products").toArray(); emit productsChanged(); } }); }
-    else if (name == u"updateReady") { emit updateReady(p); refresh(); }
-    else if (name == u"approvalNeeded") { emit approvalNeeded(p); refresh(); }
-    else if (name == u"log") loadHistory();
-    else if (name == u"policyUpdated" || name == u"checkStarted") refresh();
 }
 
 } // namespace updraft::client

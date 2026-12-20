@@ -57,7 +57,7 @@ int main(int argc, char **argv)
         candidates = {QString::fromStdString(cfg->ipcName)};
     }
 
-    client::AgentClient agentClient(candidates);
+    ui::QtAgentClient agentClient(candidates);
     ui::MainWindow window(&agentClient);
     ui::TrayController tray(&agentClient);
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
