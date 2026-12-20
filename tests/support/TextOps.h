@@ -4,6 +4,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 
+#include <initializer_list>
+#include <charconv>
 #include <cstdint>
 #include <vector>
 #include <algorithm>
@@ -31,9 +33,11 @@ public:
         return base::Text::fromUtf16(std::u16string_view(u).substr(std::size_t(pos), n < 0 ? std::u16string_view::npos : std::size_t(n)));
     }
 
-    // The integer s spells (surrounding ASCII spaces allowed), or 0; *ok says which.
+    // The integer s spells (surrounding ASCII spaces allowed), or 0; *ok says which. Like QByteArray::toInt, the text
+    // ends at a NUL (tar header fields are NUL-terminated).
     static std::int64_t toInt(std::string_view s, bool *ok = nullptr, int base = 10)
     {
+        s = s.substr(0, s.find('\0'));
         std::int64_t v = 0;
         const bool good = base::Text::toInt64(base::Text::trimmed(s), &v, base);
         if (ok) *ok = good;
@@ -62,11 +66,13 @@ public:
         return out;
     }
 
-    // An unsigned integer, or 0.
+    // An unsigned integer in `base`, or 0; like toInt, the text ends at a NUL (cpio and tar fields).
     static std::uint64_t toUInt(std::string_view s, bool *ok = nullptr, int base = 10)
     {
+        const std::string t = base::Text::trimmed(s.substr(0, s.find('\0')));
         std::uint64_t v = 0;
-        const bool good = base == 10 && base::Text::toUInt64(base::Text::trimmed(s), &v);
+        const auto [end, ec] = std::from_chars(t.data(), t.data() + t.size(), v, base);
+        const bool good = !t.empty() && t[0] != '-' && ec == std::errc() && end == t.data() + t.size();
         if (ok) *ok = good;
         return good ? v : 0;
     }
@@ -154,6 +160,37 @@ public:
         std::int64_t n = 0;
         for (auto at = s.find(part); at != std::string_view::npos; at = s.find(part, at + 1)) ++n;
         return n;
+    }
+
+    // QString::arg(a1, a2, ...): in one pass the lowest-numbered marker (%1, %L2, ... %99) gets a1, the next lowest a2,
+    // and so on; unlike chained arg() calls, text put in is never searched for markers again.
+    static std::string args(std::string_view s, std::initializer_list<std::string_view> values)
+    {
+        struct Marker { std::size_t at, len; int n; };
+        std::vector<Marker> found;
+        for (std::size_t i = 0; i < s.size(); ++i) {
+            std::size_t j = i + 1;
+            if (s[i] != '%') continue;
+            if (j < s.size() && s[j] == 'L') ++j;
+            if (j >= s.size() || s[j] < '0' || s[j] > '9') continue;
+            int n = s[j++] - '0';
+            if (j < s.size() && s[j] >= '0' && s[j] <= '9') n = n * 10 + (s[j++] - '0');
+            found.push_back({i, j - i, n});
+            i = j - 1;
+        }
+        std::vector<int> order;
+        for (const Marker &m : found) order.push_back(m.n);
+        std::sort(order.begin(), order.end());
+        order.erase(std::unique(order.begin(), order.end()), order.end());
+        std::string out;
+        std::size_t from = 0;
+        for (const Marker &m : found) {
+            const auto rank = std::size_t(std::lower_bound(order.begin(), order.end(), m.n) - order.begin());
+            if (rank >= values.size()) continue;
+            out.append(s.substr(from, m.at - from)).append(*(values.begin() + rank));
+            from = m.at + m.len;
+        }
+        return out.append(s.substr(from));
     }
 
     // QString::arg(number, fieldWidth, base, fill): right-aligned in |fieldWidth| (left-aligned when negative).

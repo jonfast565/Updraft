@@ -36,12 +36,14 @@ public:
         bool mergeStderr = true;          // stderr joins stdout in `output`; otherwise it is the parent's stderr
         bool discardOutput = false;       // stdout and stderr go to the null device (`output` stays empty)
         bool discardStderr = false;       // with mergeStderr off: stderr goes to the null device, not the parent's
+        bool captureStderr = false;       // with mergeStderr off: stderr is kept apart, in `errorOutput`
         bool forwardOutput = false;       // stdout and stderr are the parent's (`output` stays empty)
         std::size_t maxOutput = 0;        // more output than this kills the child (outputTooLarge); 0 = no limit
         std::string workingDir;           // "" = the parent's
         std::function<bool()> cancelled;  // polled while the child runs; true kills it
         std::optional<Environment> environment;              // replaces the parent's whole environment
         std::function<void(std::string_view)> onOutput;      // gets each piece of output as it arrives; `output` stays empty
+        std::function<void(std::string_view)> onErrorOutput; // the same for captured stderr; `errorOutput` stays empty
         std::function<void(std::int64_t)> onStarted;         // the child's process id, once it is running
     };
     struct Outcome {
@@ -52,6 +54,7 @@ public:
         bool outputTooLarge = false;      // killed for printing more than Options::maxOutput
         int exitCode = -1;
         std::string output;
+        std::string errorOutput;          // stderr, with Options::captureStderr
         std::string error;                // why it did not start or finish
         bool ok() const { return started && !timedOut && !cancelled && !outputTooLarge && !crashed && exitCode == 0; }
     };

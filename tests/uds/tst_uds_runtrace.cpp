@@ -6,14 +6,22 @@
 #include "CorpusSupport.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/core/QtText.h"
 #include "updraft/uds/Interpreter.h"
 
 #include "Test.h"
-#include <QtCore>
 
 #include <filesystem>
 #include <set>
+#include "ContainerOps.h"
+#include "Files.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include <algorithm>
+#include <cstddef>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
 
 using namespace updraft;
 using namespace updraft::test::corpus;
@@ -21,32 +29,29 @@ using base::Json;
 
 namespace {
 
-const QString kTraces = QStringLiteral(UDS_RUNTRACE_FILE);
+const std::string kTraces = std::string(UDS_RUNTRACE_FILE);
 
 // Writes everything a run tells its host as text lines.
 class RecordingHost : public uds::Host {
 public:
-    QStringList lines;
+    std::vector<std::string> lines;
     bool wantsTrace() const override { return true; }
     void trace(const uds::TraceEvent &e) override
     {
-        const auto q = [](const std::string &s) { return QString::fromStdString(s); };
-        QStringList changed;
-        for (const auto &[k, v] : e.changed) changed << q(k) + u'=' + q(v);
-        QStringList vars;
-        for (const auto &[k, v] : e.vars) vars << q(k) + u'=' + q(v);
-        QStringList args;
-        for (const std::string &a : e.args) args << q(a);
-        lines << QStringLiteral("T %1:%2 %3 %4 [%5] ok=%6 dry=%7 rows=%8..%9 err=%10 changed=[%11] vars=[%12]")
-                     .arg(q(e.file), QString::number(e.line), q(e.kind), q(e.op), args.join(u'|'), QString::number(e.ok), QString::number(e.dryRun),
-                          QString::number(e.journalRowsBefore), QString::number(e.journalRowsAfter))
-                     .arg(q(e.error), changed.join(u'|'), vars.join(u'|'));
+        const auto q = [](const std::string &s) { return s; };
+        std::vector<std::string> changed;
+        for (const auto &[k, v] : e.changed) ::updraft::test::ListOps::append(changed, {q(k) + '=' + q(v)});
+        std::vector<std::string> vars;
+        for (const auto &[k, v] : e.vars) ::updraft::test::ListOps::append(vars, {q(k) + '=' + q(v)});
+        std::vector<std::string> args;
+        for (const std::string &a : e.args) ::updraft::test::ListOps::append(args, {q(a)});
+        ::updraft::test::ListOps::append(lines, {::updraft::test::TextOps::args(::updraft::test::TextOps::args(std::string("T %1:%2 %3 %4 [%5] ok=%6 dry=%7 rows=%8..%9 err=%10 changed=[%11] vars=[%12]"), {q(e.file), std::to_string(e.line), q(e.kind), q(e.op), ::updraft::base::Text::join(args, std::string(1, '|')), std::to_string(e.ok), std::to_string(e.dryRun), std::to_string(e.journalRowsBefore), std::to_string(e.journalRowsAfter)}), {q(e.error), ::updraft::base::Text::join(changed, std::string(1, '|')), ::updraft::base::Text::join(vars, std::string(1, '|'))})});
     }
-    void detail(const std::string &line) override { lines << "D " + QString::fromStdString(line); }
-    void progress(int i, int n, const std::string &d) override { lines << QStringLiteral("P %1/%2 %3").arg(i).arg(n).arg(QString::fromStdString(d)); }
+    void detail(const std::string &line) override { ::updraft::test::ListOps::append(lines, {"D " + line}); }
+    void progress(int i, int n, const std::string &d) override { ::updraft::test::ListOps::append(lines, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("P %1/%2 %3"), std::to_string(i)), std::to_string(n)), d)}); }
     std::string messageBox(const std::string &type, const std::string &text, const std::string &sd) override
     {
-        lines << QString::fromStdString("M " + type + ' ' + text + ' ' + sd);
+        ::updraft::test::ListOps::append(lines, {"M " + type + ' ' + text + ' ' + sd});
         return sd;
     }
 };
@@ -96,99 +101,99 @@ private:
 // Folders replaced by tokens, longest first.
 class Tokens {
 public:
-    void add(const QString &from, const QString &to)
+    void add(const std::string &from, const std::string &to)
     {
-        if (from.isEmpty()) return;
+        if (from.empty()) return;
         // as written, canonical, and in Windows form (also escaped inside JSON)
-        for (const QString &p : {from, QFileInfo(from).canonicalFilePath()}) {
-            if (p.isEmpty()) continue;
+        for (const std::string &p : {from, ::updraft::test::FileInfo(from).canonicalFilePath()}) {
+            if (p.empty()) continue;
             m_map.emplace_back(p, to);
-            m_map.emplace_back(QString(p).replace(u'/', u'\\'), to);
-            m_map.emplace_back(QString(p).replace(QStringLiteral("/"), QStringLiteral("\\\\")), to);
+            m_map.emplace_back(::updraft::base::Text::replaceAll(std::string(p), std::string(1, '/'), std::string(1, '\\')), to);
+            m_map.emplace_back(::updraft::base::Text::replaceAll(std::string(p), std::string("/"), std::string("\\\\")), to);
         }
         std::sort(m_map.begin(), m_map.end(), [](const auto &a, const auto &b) { return a.first.size() > b.first.size(); });
     }
-    QString apply(QString s) const
+    std::string apply(std::string s) const
     {
-        for (const auto &[from, to] : m_map) s.replace(from, to);
+        for (const auto &[from, to] : m_map) s = ::updraft::base::Text::replaceAll(s, from, to);
         return s;
     }
 
 private:
-    std::vector<std::pair<QString, QString>> m_map;
+    std::vector<std::pair<std::string, std::string>> m_map;
 };
 
 // What a folder holds: type, permission bits, link target and a hash of each file (folder names tokenised inside).
 // Snapshot lines name files in NFC: Qt created names in NFD on macOS and std::filesystem keeps the script's form, and
 // the file system, not the installer, decides which one a lookup matches.
-bool isSnapshotLine(const QString &l) { return l.startsWith(u"d ") || l.startsWith(u"f ") || l.startsWith(u"L "); }
-QString snapshotForm(const QString &l) { return isSnapshotLine(l) ? l.normalized(QString::NormalizationForm_C) : l; }
+bool isSnapshotLine(const std::string &l) { return l.starts_with("d ") || l.starts_with("f ") || l.starts_with("L "); }
+std::string snapshotForm(const std::string &l) { return isSnapshotLine(l) ? ::updraft::base::Text::nfc(l) : l; }
 
-QStringList snapshot(const QString &root, const Tokens &t)
+std::vector<std::string> snapshot(const std::string &root, const Tokens &t)
 {
     namespace fs = std::filesystem;
-    QStringList out;
+    std::vector<std::string> out;
     std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(root.toStdString(), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path p = it->path();
-        const QString rel = QString::fromStdString(p.lexically_relative(root.toStdString()).generic_string()).normalized(QString::NormalizationForm_C);
+        const std::string rel = ::updraft::base::Text::nfc(p.lexically_relative(root).generic_string());
         const fs::file_status st = fs::symlink_status(p, ec);
         const int mode = int(st.permissions()) & 07777;
-        if (fs::is_symlink(st)) out << "L " + rel + " -> " + t.apply(QString::fromStdString(fs::read_symlink(p, ec).generic_string()));
-        else if (fs::is_directory(st)) out << QStringLiteral("d %1 %2").arg(rel).arg(mode, 0, 8);
+        if (fs::is_symlink(st)) ::updraft::test::ListOps::append(out, {"L " + rel + " -> " + t.apply(fs::read_symlink(p, ec).generic_string())});
+        else if (fs::is_directory(st)) ::updraft::test::ListOps::append(out, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("d %1 %2"), rel), ::updraft::test::TextOps::formatNumber(mode, 0, 8))});
         else {
             const auto data = base::Fs::readFile(p.string(), 64 << 20);
-            const QString text = t.apply(QString::fromStdString(data.value_or("<unreadable>")));
-            out << QStringLiteral("f %1 %2 %3").arg(rel).arg(mode, 0, 8).arg(QString::fromStdString(base::Crypto::sha256Hex(text.toStdString())));
+            // through UTF-16 and back, as the recording did (via QString): invalid UTF-8 in binary files becomes U+FFFD
+            const std::string text = t.apply(::updraft::base::Text::fromUtf16(::updraft::base::Text::toUtf16(data.value_or("<unreadable>"))));
+            ::updraft::test::ListOps::append(out, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("f %1 %2 %3"), rel), ::updraft::test::TextOps::formatNumber(mode, 0, 8)), base::Crypto::sha256Hex(text))});
         }
     }
-    out.sort();
+    std::sort(out.begin(), out.end());
     return out;
 }
 
-QStringList resultLines(const uds::RunResult &r)
+std::vector<std::string> resultLines(const uds::RunResult &r)
 {
-    QStringList l;
-    l << QStringLiteral("R ok=%1 cancelled=%2 crashed=%3 quit=%4 reboot=%5 rolledBack=%6 ops=%7 rows=%8")
-             .arg(r.ok).arg(r.cancelled).arg(r.crashed).arg(r.quit).arg(r.rebootRequired).arg(r.rolledBack).arg(r.opsExecuted).arg(r.journalRows);
-    l << "E " + QString::fromStdString(r.error) + " @ " + QString::fromStdString(r.errorFile) + u':' + QString::number(r.errorLine);
+    std::vector<std::string> l;
+    ::updraft::test::ListOps::append(l, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("R ok=%1 cancelled=%2 crashed=%3 quit=%4 reboot=%5 rolledBack=%6 ops=%7 rows=%8"), std::string((r.ok) ? "1" : "0")), std::string((r.cancelled) ? "1" : "0")), std::string((r.crashed) ? "1" : "0")), std::string((r.quit) ? "1" : "0")), std::string((r.rebootRequired) ? "1" : "0")), std::string((r.rolledBack) ? "1" : "0")), std::to_string(r.opsExecuted)), std::to_string(r.journalRows))});
+    ::updraft::test::ListOps::append(l, {"E " + r.error + " @ " + r.errorFile + ':' + std::to_string(r.errorLine)});
     Json rb = Json().set("ok", r.rollback.ok).set("undone", r.rollback.entriesUndone);
     Json w = Json::Array(), irr = Json::Array();
     for (const std::string &s : r.rollback.warnings) w.push(Json(s));
     for (const std::string &s : r.rollback.irreversible) irr.push(Json(s));
     rb.set("warnings", w).set("irreversible", irr);
-    l << "B " + QString::fromStdString(rb.dump());
-    l << "I " + QString::fromStdString(updraft::InstallLogEntry::toJson(r.installLog).dump());
-    l << "W " + QtText::fromStd(r.warnings).join(u'|') << "U " + QtText::fromStd(r.followUps).join(u'|');
+    ::updraft::test::ListOps::append(l, {"B " + rb.dump()});
+    ::updraft::test::ListOps::append(l, {"I " + updraft::InstallLogEntry::toJson(r.installLog).dump()});
+    ::updraft::test::ListOps::append(l, {"W " + ::updraft::base::Text::join(r.warnings, std::string(1, '|')), "U " + ::updraft::base::Text::join(r.followUps, std::string(1, '|'))});
     return l;
 }
 
 // One program's install and uninstall in a fresh sandbox, as tokenised lines.
-QStringList runOnce(const uds::Program &prog, const QString &payload, const QString &includeRoot)
+std::vector<std::string> runOnce(const uds::Program &prog, const std::string &payload, const std::string &includeRoot)
 {
-    QTemporaryDir dir;
-    const QString root = QFileInfo(dir.path()).canonicalFilePath();
+    ::updraft::test::TempDir dir;
+    const std::string root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
     Tokens t;
-    t.add(root, QStringLiteral("@ROOT@"));
-    t.add(payload, QStringLiteral("@PAY@"));
-    t.add(includeRoot, QStringLiteral("@INC@"));
+    t.add(root, std::string("@ROOT@"));
+    t.add(payload, std::string("@PAY@"));
+    t.add(includeRoot, std::string("@INC@"));
     uds::RunOptions o;
-    o.system = uds::SystemContext::sandbox(root.toStdString());
-    o.payloadDir = QString(payload).toStdString();
-    o.instDir = QString(root + "/app").toStdString();
-    o.backupDir = QString(root + "/backup").toStdString();
+    o.system = uds::SystemContext::sandbox(root);
+    o.payloadDir = std::string(payload);
+    o.instDir = std::string(root + "/app");
+    o.backupDir = std::string(root + "/backup");
     o.allowForeignTarget = true;
     o.maxSteps = 200000;
     RecordingHost host;
     o.host = &host;
-    QStringList out{"== install"};
+    std::vector<std::string> out{"== install"};
     const uds::RunResult r = uds::Interpreter::run(prog, o);
-    out << host.lines << resultLines(r) << snapshot(root, t);
+    ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines), resultLines(r)), snapshot(root, t));
     host.lines.clear();
-    out << "== uninstall";
+    ::updraft::test::ListOps::append(out, {"== uninstall"});
     const uds::RunResult u = uds::Interpreter::uninstall(prog, r.installLog, o);
-    out << host.lines << resultLines(u) << snapshot(root, t);
-    for (QString &s : out) s = t.apply(s);
+    ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines), resultLines(u)), snapshot(root, t));
+    for (std::string &s : out) s = t.apply(s);
     return out;
 }
 
@@ -196,59 +201,55 @@ QStringList runOnce(const uds::Program &prog, const QString &payload, const QStr
 // characters beyond ASCII. They run on every target the compiler knows.
 class TrapScripts {
 public:
-    static QStringList all()
+    static std::vector<std::string> all()
     {
-        QStringList out;
-        for (const QString &body : bodies())
-            out << QStringLiteral("Product \"p\"\nName \"N\u00e9\"\nVersion \"1.2.3\"\nVar A\nVar B\nVar C\n"
-                                  "Section \"s\" S1\n%1\nSectionEnd\n").arg(body);
+        std::vector<std::string> out;
+        for (const std::string &body : bodies())
+            ::updraft::test::ListOps::append(out, {::updraft::base::Text::qtArg(std::string("Product \"p\"\nName \"N\u00e9\"\nVersion \"1.2.3\"\nVar A\nVar B\nVar C\n"
+                                  "Section \"s\" S1\n%1\nSectionEnd\n"), body)});
         return out;
     }
 
 private:
-    static QStringList values()
+    static std::vector<std::string> values()
     {
         return {"", "0", "1", "-1", "+5", " 7", "7 ", "0x10", "010", "1e3", "9223372036854775807", "9223372036854775808",
-                "-9223372036854775808", QString(QChar(0x661)), QString(QChar(0xFF11)), "abc", QString::fromUtf8("\xC3\xA9"),
-                QString::fromUtf8("\xF0\x9F\x98\x80"), "a b", "$$", "x$\\ty", "1.2.3", "1.10.0", "A", "a", QString::fromUtf8("\xC3\x9F"), "SS"};
+                "-9223372036854775808", std::string("\xD9\xA1"), std::string("\xEF\xBC\x91"), "abc", std::string("\xC3\xA9"),
+                std::string("\xF0\x9F\x98\x80"), "a b", "$$", "x$\\ty", "1.2.3", "1.10.0", "A", "a", std::string("\xC3\x9F"), "SS"};
     }
-    static QString quoted(const QString &v) { return u'"' + v + u'"'; }
-    static QStringList bodies()
+    static std::string quoted(const std::string &v) { return '"' + v + '"'; }
+    static std::vector<std::string> bodies()
     {
-        QStringList b;
-        const QStringList v = values();
-        for (const QString &x : v)
-            for (const QString &y : {QString("2"), QString("0"), QString("-1"), QString("x"), QString("9223372036854775807")})
+        std::vector<std::string> b;
+        const std::vector<std::string> v = values();
+        for (const std::string &x : v)
+            for (const std::string &y : {std::string("2"), std::string("0"), std::string("-1"), std::string("x"), std::string("9223372036854775807")})
                 for (const char *op : {"+", "-", "*", "/", "%"})
-                    b << QStringLiteral("IntOp $A %1 %2 %3\nDetailPrint \"[$A]\"").arg(quoted(x), op, quoted(y));
-        for (const QString &x : v)
-            for (const QString &y : v) {
-                b << QStringLiteral("StrCmp %1 %2 eq ne\neq:\nDetailPrint \"eq\"\nGoto end\nne:\nDetailPrint \"ne\"\nend:").arg(quoted(x), quoted(y));
-                QString ifs;
+                    ::updraft::test::ListOps::append(b, {::updraft::test::TextOps::args(std::string("IntOp $A %1 %2 %3\nDetailPrint \"[$A]\""), {quoted(x), op, quoted(y)})});
+        for (const std::string &x : v)
+            for (const std::string &y : v) {
+                ::updraft::test::ListOps::append(b, {::updraft::test::TextOps::args(std::string("StrCmp %1 %2 eq ne\neq:\nDetailPrint \"eq\"\nGoto end\nne:\nDetailPrint \"ne\"\nend:"), {quoted(x), quoted(y)})});
+                std::string ifs;
                 for (const char *op : {"==", "!=", "<", "<=", ">", ">=", "V==", "V<", "V>="})
-                    ifs += QStringLiteral("StrCpy $A %1\nStrCpy $B %2\n${If} $A %3 $B\nDetailPrint \"%3 yes\"\n${Else}\nDetailPrint \"%3 no\"\n${EndIf}\n")
-                               .arg(quoted(x), quoted(y), QLatin1String(op));
-                b << ifs;
+                    ifs += ::updraft::test::TextOps::args(std::string("StrCpy $A %1\nStrCpy $B %2\n${If} $A %3 $B\nDetailPrint \"%3 yes\"\n${Else}\nDetailPrint \"%3 no\"\n${EndIf}\n"), {quoted(x), quoted(y), std::string_view(op)});
+                ::updraft::test::ListOps::append(b, {ifs});
             }
-        for (const QString &x : {QString("1"), QString("3"), QString("-2"), QString(" 2"), QString("x"), QString("0x2")})
-            for (const QString &y : {QString("3"), QString("1"), QString("0"), QString("y"), QString("2 ")})
-                b << QStringLiteral("StrCpy $C 0\n${ForEach} $A %1 %2\nIntOp $C $C + 1\n${If} $C > 5\nGoto out\n${EndIf}\nDetailPrint \"$A\"\n${EndForEach}\nout:\nDetailPrint \"done $C\"")
-                         .arg(quoted(x), quoted(y));
-        b << "StrCpy $A \"v\u00e9\"\nDetailPrint \"$a ${A} $Ab $$INSTDIR $INSTALL_MODE ${NAME} $VERSION $PRODUCT\""
-          << "StrCpy $A \"$INSTDIR\"\nStrCpy $B \"$A/$A\"\nDetailPrint \"$B\"\nDetailPrint \"$\\r$\\n$\\t$\\\"$\\'$\\`\"";
-        for (const QString &x : v) {
-            b << QStringLiteral("FileWrite \"$INSTDIR/t.txt\" %1\nFileWrite \"$INSTDIR/t.txt\" %1 /append\nFileReplace \"$INSTDIR/t.txt\" %1 \"<$\\r$\\n>\"").arg(quoted(x));
-            b << QStringLiteral("WriteINIStr \"$INSTDIR/a.ini\" %1 %1 %1\nWriteINIStr \"$INSTDIR/a.ini\" \"S\" \"k\" %1\nReadINIStr $A \"$INSTDIR/a.ini\" \"s\" \"K\"\n"
-                                "ReadINIStr $B \"$INSTDIR/a.ini\" %1 %1\nDetailPrint \"[$A][$B][$LASTERROR]\"\nDeleteINIStr \"$INSTDIR/a.ini\" %1 %1").arg(quoted(x));
-            b << QStringLiteral("JsonSet \"$INSTDIR/a.json\" \"a.b[0]\" %1\nJsonSet \"$INSTDIR/a.json\" \"n\" \"json:%2\"\nJsonGet $A \"$INSTDIR/a.json\" \"a.b[0]\"\n"
-                                "JsonGet $B \"$INSTDIR/a.json\" \"n\"\nDetailPrint \"[$A][$B][$LASTERROR]\"").arg(quoted(x), x);
-            b << QStringLiteral("SetOutPath \"$INSTDIR/%1\"\nFileWrite \"x.txt\" \"1\"\nCreateDirectory \"$OUTDIR/d%1\"\nRename \"$OUTDIR/x.txt\" \"$OUTDIR/X%1.txt\"\n"
-                                "CopyFiles \"$OUTDIR/X%1.txt\" \"$INSTDIR/copy\"\nIfFileExists \"$INSTDIR/copy/X%1.txt\" yes no\nyes:\nDetailPrint \"yes\"\nno:\nDelete \"$OUTDIR/X%1.txt\"").arg(x);
+        for (const std::string &x : {std::string("1"), std::string("3"), std::string("-2"), std::string(" 2"), std::string("x"), std::string("0x2")})
+            for (const std::string &y : {std::string("3"), std::string("1"), std::string("0"), std::string("y"), std::string("2 ")})
+                ::updraft::test::ListOps::append(b, {::updraft::test::TextOps::args(std::string("StrCpy $C 0\n${ForEach} $A %1 %2\nIntOp $C $C + 1\n${If} $C > 5\nGoto out\n${EndIf}\nDetailPrint \"$A\"\n${EndForEach}\nout:\nDetailPrint \"done $C\""), {quoted(x), quoted(y)})});
+        ::updraft::test::ListOps::append(b, {"StrCpy $A \"v\u00e9\"\nDetailPrint \"$a ${A} $Ab $$INSTDIR $INSTALL_MODE ${NAME} $VERSION $PRODUCT\"", "StrCpy $A \"$INSTDIR\"\nStrCpy $B \"$A/$A\"\nDetailPrint \"$B\"\nDetailPrint \"$\\r$\\n$\\t$\\\"$\\'$\\`\""});
+        for (const std::string &x : v) {
+            ::updraft::test::ListOps::append(b, {::updraft::base::Text::qtArg(std::string("FileWrite \"$INSTDIR/t.txt\" %1\nFileWrite \"$INSTDIR/t.txt\" %1 /append\nFileReplace \"$INSTDIR/t.txt\" %1 \"<$\\r$\\n>\""), quoted(x))});
+            ::updraft::test::ListOps::append(b, {::updraft::base::Text::qtArg(std::string("WriteINIStr \"$INSTDIR/a.ini\" %1 %1 %1\nWriteINIStr \"$INSTDIR/a.ini\" \"S\" \"k\" %1\nReadINIStr $A \"$INSTDIR/a.ini\" \"s\" \"K\"\n"
+                                "ReadINIStr $B \"$INSTDIR/a.ini\" %1 %1\nDetailPrint \"[$A][$B][$LASTERROR]\"\nDeleteINIStr \"$INSTDIR/a.ini\" %1 %1"), quoted(x))});
+            ::updraft::test::ListOps::append(b, {::updraft::test::TextOps::args(std::string("JsonSet \"$INSTDIR/a.json\" \"a.b[0]\" %1\nJsonSet \"$INSTDIR/a.json\" \"n\" \"json:%2\"\nJsonGet $A \"$INSTDIR/a.json\" \"a.b[0]\"\n"
+                                "JsonGet $B \"$INSTDIR/a.json\" \"n\"\nDetailPrint \"[$A][$B][$LASTERROR]\""), {quoted(x), x})});
+            ::updraft::test::ListOps::append(b, {::updraft::base::Text::qtArg(std::string("SetOutPath \"$INSTDIR/%1\"\nFileWrite \"x.txt\" \"1\"\nCreateDirectory \"$OUTDIR/d%1\"\nRename \"$OUTDIR/x.txt\" \"$OUTDIR/X%1.txt\"\n"
+                                "CopyFiles \"$OUTDIR/X%1.txt\" \"$INSTDIR/copy\"\nIfFileExists \"$INSTDIR/copy/X%1.txt\" yes no\nyes:\nDetailPrint \"yes\"\nno:\nDelete \"$OUTDIR/X%1.txt\""), x)});
         }
-        for (const QString &m : {QString("755"), QString("0644"), QString("4755"), QString("u+x"), QString("999"), QString(""), QString("7777")})
-            b << QStringLiteral("FileWrite \"$INSTDIR/m\" \"x\"\nChmod \"$INSTDIR/m\" \"%1\"\nSymlink \"m\" \"$INSTDIR/l\"\nRMDir /r \"$INSTDIR/nope\"").arg(m);
-        b << "MessageBox MB_YESNO \"q\" /SD IDNO IDYES y IDNO n\ny:\nDetailPrint \"y\"\nn:\nDetailPrint \"n\""
-          << "EnvSet user \"A_B\" \"$INSTDIR\"\nEnvPathAppend user \"$INSTDIR/bin\"\nEnvPathPrepend user \"$INSTDIR/sbin\"\nEnvPathRemove user \"$INSTDIR/bin\"";
+        for (const std::string &m : {std::string("755"), std::string("0644"), std::string("4755"), std::string("u+x"), std::string("999"), std::string(""), std::string("7777")})
+            ::updraft::test::ListOps::append(b, {::updraft::base::Text::qtArg(std::string("FileWrite \"$INSTDIR/m\" \"x\"\nChmod \"$INSTDIR/m\" \"%1\"\nSymlink \"m\" \"$INSTDIR/l\"\nRMDir /r \"$INSTDIR/nope\""), m)});
+        ::updraft::test::ListOps::append(b, {"MessageBox MB_YESNO \"q\" /SD IDNO IDYES y IDNO n\ny:\nDetailPrint \"y\"\nn:\nDetailPrint \"n\"", "EnvSet user \"A_B\" \"$INSTDIR\"\nEnvPathAppend user \"$INSTDIR/bin\"\nEnvPathPrepend user \"$INSTDIR/sbin\"\nEnvPathRemove user \"$INSTDIR/bin\""});
         return b;
     }
 };
@@ -257,7 +258,7 @@ private:
 struct Candidate {
     std::string key;
     std::optional<uds::Program> program;
-    QString payload, includeRoot;
+    std::string payload, includeRoot;
 
     static Candidate of(const Json &r, Trees &trees, const Corpus &c)
     {
@@ -266,10 +267,10 @@ struct Candidate {
         const Replay p = Replay::prepare(r, trees, c);
         std::string text = r["program"].asString();
         k.key = base::Crypto::sha256Hex(r["target"].asString() + "\n" + text + "\n" + r["payloadTree"].dump());
-        k.payload = QString::fromStdString(p.options.payloadDir);
-        k.includeRoot = QString::fromStdString(p.options.includeRoot);
-        QString filled = QString::fromStdString(text).replace("@PAY@", k.payload).replace("@INC@", k.includeRoot);
-        k.program = uds::Program::parse(filled.toStdString());
+        k.payload = p.options.payloadDir;
+        k.includeRoot = p.options.includeRoot;
+        std::string filled = ::updraft::base::Text::replaceAll(::updraft::base::Text::replaceAll(text, "@PAY@", k.payload), "@INC@", k.includeRoot);
+        k.program = uds::Program::parse(filled);
         if (k.program && !Eligible::program(*k.program)) k.program.reset();
         return k;
     }
@@ -287,86 +288,86 @@ struct Candidate {
 };
 
 // Everything the oracle runs: the corpus programs, then the trap scripts on each target.
-std::vector<std::pair<QString, Candidate>> candidates(const Corpus &c, Trees &trees)
+std::vector<std::pair<std::string, Candidate>> candidates(const Corpus &c, Trees &trees)
 {
-    std::vector<std::pair<QString, Candidate>> out;
+    std::vector<std::pair<std::string, Candidate>> out;
     for (const Json &r : c.records) out.emplace_back(q(r, "name"), Candidate::of(r, trees, c));
-    for (const QString &s : TrapScripts::all())
-        for (const char *t : {"linux-x64", "windows-x64", "macos-arm64"}) out.emplace_back(s.left(300), Candidate::ofScript(s.toStdString(), t));
+    for (const std::string &s : TrapScripts::all())
+        for (const char *t : {"linux-x64", "windows-x64", "macos-arm64"}) out.emplace_back(s.substr(0, 300), Candidate::ofScript(s, t));
     return out;
 }
 
-bool isPrivate(QString s)
+bool isPrivate(std::string s)
 {
-    s.remove(QStringLiteral("@ROOT@/home/"));
+    s = ::updraft::base::Text::replaceAll(s, std::string("@ROOT@/home/"), "");
     for (const char *p : {"/Users/", "/home/", "/var/folders/", "/private/", "C:\\Users"})
-        if (s.contains(QLatin1String(p))) return true;
+        if (::updraft::base::Text::contains(s, std::string_view(p))) return true;
     return false;
 }
 
 } // namespace
 
-class TstUdsRunTrace : public QObject {
+class TstUdsRunTrace {
 public:
     void record()
     {
-        if (qEnvironmentVariable("UPDRAFT_UDS_RUNTRACE_RECORD").isEmpty()) UPDRAFT_SKIP("set UPDRAFT_UDS_RUNTRACE_RECORD=1 to record the runtime traces again");
+        if (::updraft::test::Env::get("UPDRAFT_UDS_RUNTRACE_RECORD").empty()) UPDRAFT_SKIP("set UPDRAFT_UDS_RUNTRACE_RECORD=1 to record the runtime traces again");
         Corpus c;
-        QString why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(readCorpus(&c, &why), (why).c_str());
         Trees trees(c);
-        std::map<std::string, QStringList> runs;
+        std::map<std::string, std::vector<std::string>> runs;
         int unstable = 0, leaky = 0;
         for (const auto &[name, k] : candidates(c, trees)) {
             if (!k.program || runs.count(k.key)) continue;
-            const QStringList a = runOnce(*k.program, k.payload, k.includeRoot), b = runOnce(*k.program, k.payload, k.includeRoot);
+            const std::vector<std::string> a = runOnce(*k.program, k.payload, k.includeRoot), b = runOnce(*k.program, k.payload, k.includeRoot);
             if (a != b) { ++unstable; continue; }
-            if (isPrivate(a.join(u'\n'))) { ++leaky; continue; }
+            if (isPrivate(::updraft::base::Text::join(a, std::string(1, '\n')))) { ++leaky; continue; }
             runs[k.key] = a;
         }
         std::string text;
         for (const auto &[key, lines] : runs) {
             Json l = Json::Array();
-            for (const QString &s : lines) l.push(Json(s.toStdString()));
+            for (const std::string &s : lines) l.push(Json(s));
             text += Json().set("key", key).set("lines", l).dump() + "\n";
         }
-        REQUIRE(base::Fs::writeFileAtomic(kTraces.toStdString(), pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
-        qInfo("recorded %zu runs; left out %d that differ between two runs and %d that name a home or temp folder", runs.size(), unstable, leaky);
+        REQUIRE(base::Fs::writeFileAtomic(kTraces, pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
+        ::updraft::test::Log::info("recorded %zu runs; left out %d that differ between two runs and %d that name a home or temp folder", runs.size(), unstable, leaky);
     }
 
     void replaysEveryRecordedRun()
     {
-        QFile f(kTraces);
-        REQUIRE_MESSAGE(f.open(QIODevice::ReadOnly), qPrintable(kTraces));
-        const QByteArray packed = f.readAll();
+        ::updraft::test::File f(kTraces);
+        REQUIRE_MESSAGE(f.open(::updraft::test::File::ReadOnly), (kTraces).c_str());
+        const std::string packed = f.readAll();
         std::string text;
         pkg::ZstdDecompressor z;
-        REQUIRE((!z.feed(std::string_view(packed.constData(), std::size_t(packed.size())), [&](std::string_view d) { text.append(d); return true; }) && z.finished()));
-        std::map<std::string, QStringList> want;
+        REQUIRE((!z.feed(std::string_view(packed.c_str(), std::size_t(packed.size())), [&](std::string_view d) { text.append(d); return true; }) && z.finished()));
+        std::map<std::string, std::vector<std::string>> want;
         for (const std::string &line : base::Text::split(text, '\n')) {
             if (line.empty()) continue;
             const auto j = Json::parse(line);
             REQUIRE(j);
-            QStringList l;
-            for (const Json &s : (*j)["lines"].array()) l << snapshotForm(QString::fromStdString(s.asString()));
+            std::vector<std::string> l;
+            for (const Json &s : (*j)["lines"].array()) ::updraft::test::ListOps::append(l, {snapshotForm(s.asString())});
             want[(*j)["key"].asString()] = l;
         }
         REQUIRE(want.size() > 300);
         Corpus c;
-        QString why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(readCorpus(&c, &why), (why).c_str());
         Trees trees(c);
         std::set<std::string> seen;
         int failures = 0;
         for (const auto &[name, k] : candidates(c, trees)) {
             const auto w = want.find(k.key);
             if (!k.program || w == want.end() || !seen.insert(k.key).second) continue;
-            const QStringList have = runOnce(*k.program, k.payload, k.includeRoot);
+            const std::vector<std::string> have = runOnce(*k.program, k.payload, k.includeRoot);
             if (have == w->second) continue;
             if (++failures > 5) continue;
-            qsizetype i = 0;
-            while (i < have.size() && i < w->second.size() && have[i] == w->second[i]) ++i;
-            qWarning().noquote() << "RUN DIFFERS" << name << "at line" << i << "\n want:" << w->second.value(i) << "\n have:" << have.value(i);
+            std::ptrdiff_t i = 0;
+            while (i < std::ssize(have) && i < std::ssize(w->second) && have[i] == w->second[i]) ++i;
+            ::updraft::test::Log::warning().noquote() << "RUN DIFFERS" << name << "at line" << i << "\n want:" << ::updraft::test::ListOps::value(w->second, i) << "\n have:" << ::updraft::test::ListOps::value(have, i);
         }
         UPDRAFT_COMPARE(seen.size(), want.size());
         UPDRAFT_COMPARE(failures, 0);

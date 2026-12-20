@@ -5,7 +5,7 @@
 #include "updraft/core/QtTime.h"
 #include "updraft/core/QtText.h"
 #include "FleetServer.h"
-#include "../../support/FleetServerTest.h"
+#include "../support/FleetServerTest.h"
 #include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"

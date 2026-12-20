@@ -93,6 +93,7 @@ public:
     ~PosixChild()
     {
         if (m_readFd >= 0) ::close(m_readFd);
+        if (m_errFd >= 0) ::close(m_errFd);
     }
 
     Process::Outcome run(const std::string &program, const std::vector<std::string> &args)
@@ -108,13 +109,16 @@ public:
 private:
     bool spawn(const std::string &program, const std::vector<std::string> &args)
     {
-        int fds[2] = {-1, -1};
-        if (!m_options.discardOutput && !m_options.forwardOutput) {
-            if (::pipe(fds) != 0) { m_out.error = std::string("pipe: ") + std::strerror(errno); return false; }
-            ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
-            ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
-            m_readFd = fds[0];
+        int fds[2] = {-1, -1}, errFds[2] = {-1, -1};
+        const bool capturing = !m_options.discardOutput && !m_options.forwardOutput;
+        if (capturing && !PosixChild::openPipe(fds, &m_out.error)) return false;
+        if (capturing && separateStderr() && !PosixChild::openPipe(errFds, &m_out.error)) {
+            ::close(fds[0]);
+            ::close(fds[1]);
+            return false;
         }
+        m_readFd = fds[0];
+        m_errFd = errFds[0];
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
         posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
@@ -126,6 +130,7 @@ private:
         } else {
             posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
             if (m_options.mergeStderr) posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+            else if (errFds[1] >= 0) posix_spawn_file_actions_adddup2(&fa, errFds[1], 2);
             else if (m_options.discardStderr) posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
         }
         if (!m_options.workingDir.empty()) addChdir(&fa, m_options.workingDir);
@@ -134,8 +139,19 @@ private:
         const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), env.posix());
         posix_spawn_file_actions_destroy(&fa);
         if (fds[1] >= 0) ::close(fds[1]);
+        if (errFds[1] >= 0) ::close(errFds[1]);
         if (rc != 0) { m_out.error = "cannot start " + program + ": " + std::strerror(rc); return false; }
         if (m_options.onStarted) m_options.onStarted(std::int64_t(m_pid));
+        return true;
+    }
+
+    bool separateStderr() const { return !m_options.mergeStderr && m_options.captureStderr; }
+
+    static bool openPipe(int fds[2], std::string *err)
+    {
+        if (::pipe(fds) != 0) { *err = std::string("pipe: ") + std::strerror(errno); return false; }
+        ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+        ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
         return true;
     }
 
@@ -151,28 +167,37 @@ public:
 
 private:
 
-    // Reads until the child closes its end (or the time is up): waiting first would block once the pipe fills.
+    // Reads until the child closes its ends (or the time is up): waiting first would block once a pipe fills.
     void drain(Clock::time_point deadline)
     {
-        char buf[65536];
-        while (m_readFd >= 0 && Clock::now() < deadline && !cancelledNow()) {
-            pollfd p{m_readFd, POLLIN, 0};
+        while ((m_readFd >= 0 || m_errFd >= 0) && Clock::now() < deadline && !cancelledNow() && !m_out.outputTooLarge) {
+            pollfd p[2] = {{m_readFd, POLLIN, 0}, {m_errFd, POLLIN, 0}};   // a negative fd is skipped
             // with a cancel check, wake up often enough to see it even when the child prints nothing
             const int wait = m_options.cancelled ? std::min(100, msLeft(deadline)) : msLeft(deadline);
-            const int r = ::poll(&p, 1, std::max(1, wait));
-            if (r < 0 && errno == EINTR) continue;
+            const int r = ::poll(p, 2, std::max(1, wait));
             if (r <= 0) continue;
-            const ssize_t n = ::read(m_readFd, buf, sizeof buf);
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) return;
-            if (m_options.onOutput) { m_options.onOutput(std::string_view(buf, std::size_t(n))); continue; }
-            m_out.output.append(buf, std::size_t(n));
-            if (m_options.maxOutput && m_out.output.size() > m_options.maxOutput) {
-                ::kill(m_pid, SIGKILL);
-                m_out.outputTooLarge = true;
-                m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
-                return;
-            }
+            if (p[0].revents) readFrom(&m_readFd, m_options.onOutput, &m_out.output);
+            if (p[1].revents) readFrom(&m_errFd, m_options.onErrorOutput, &m_out.errorOutput);
+        }
+    }
+
+    // One read from a pipe that poll says is ready; the end of the pipe closes it.
+    void readFrom(int *fd, const std::function<void(std::string_view)> &sink, std::string *into)
+    {
+        char buf[65536];
+        const ssize_t n = ::read(*fd, buf, sizeof buf);
+        if (n < 0 && errno == EINTR) return;
+        if (n <= 0) {
+            ::close(*fd);
+            *fd = -1;
+            return;
+        }
+        if (sink) { sink(std::string_view(buf, std::size_t(n))); return; }
+        into->append(buf, std::size_t(n));
+        if (m_options.maxOutput && m_out.output.size() + m_out.errorOutput.size() > m_options.maxOutput) {
+            ::kill(m_pid, SIGKILL);
+            m_out.outputTooLarge = true;
+            m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
         }
     }
 
@@ -209,6 +234,7 @@ private:
     Process::Outcome m_out;
     pid_t m_pid = -1;
     int m_readFd = -1;
+    int m_errFd = -1;
 };
 
 #else
@@ -220,6 +246,7 @@ public:
     ~WinChild()
     {
         if (m_read) CloseHandle(m_read);
+        if (m_readErr) CloseHandle(m_readErr);
         if (m_pi.hProcess) CloseHandle(m_pi.hProcess);
         if (m_pi.hThread) CloseHandle(m_pi.hThread);
     }
@@ -241,6 +268,10 @@ private:
         HANDLE write = nullptr;
         if (!CreatePipe(&m_read, &write, &sa, 0)) { m_out.error = "CreatePipe failed"; return false; }
         SetHandleInformation(m_read, HANDLE_FLAG_INHERIT, 0);
+        HANDLE writeErr = nullptr;
+        const bool separate = !m_options.mergeStderr && m_options.captureStderr && !m_options.discardOutput && !m_options.forwardOutput;
+        if (separate && !CreatePipe(&m_readErr, &writeErr, &sa, 0)) { CloseHandle(write); m_out.error = "CreatePipe failed"; return false; }
+        if (m_readErr) SetHandleInformation(m_readErr, HANDLE_FLAG_INHERIT, 0);
         HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
         STARTUPINFOW si{};
         si.cb = sizeof si;
@@ -251,7 +282,7 @@ private:
         HANDLE nulErr = !nulOut && !m_options.mergeStderr && m_options.discardStderr
                             ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
         si.hStdError = m_options.forwardOutput ? GetStdHandle(STD_ERROR_HANDLE)
-                     : nulOut ? nulOut : m_options.mergeStderr ? write : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
+                     : nulOut ? nulOut : m_options.mergeStderr ? write : writeErr ? writeErr : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
         std::vector<std::string> argv{program};
         argv.insert(argv.end(), args.begin(), args.end());
         const std::string line = Process::windowsCommandLine(argv);
@@ -262,6 +293,7 @@ private:
                                        wdir.empty() ? nullptr : wdir.c_str(), &si, &m_pi);
         if (nulErr && nulErr != INVALID_HANDLE_VALUE) CloseHandle(nulErr);
         CloseHandle(write);
+        if (writeErr) CloseHandle(writeErr);
         if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
         if (nulOut && nulOut != INVALID_HANDLE_VALUE) CloseHandle(nulOut);
         if (!ok) { m_out.error = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")"; return false; }
@@ -271,22 +303,32 @@ private:
 
     void drain(Clock::time_point deadline)
     {
-        char buf[65536];
-        while (!m_options.discardOutput && !m_options.forwardOutput && Clock::now() < deadline && !(m_options.cancelled && m_options.cancelled())) {
-            DWORD avail = 0;
-            if (!PeekNamedPipe(m_read, nullptr, 0, nullptr, &avail, nullptr)) return;   // the child closed its end
-            if (avail == 0) { Sleep(10); continue; }
-            DWORD n = 0;
-            if (!ReadFile(m_read, buf, std::min<DWORD>(avail, sizeof buf), &n, nullptr) || n == 0) return;
-            if (m_options.onOutput) { m_options.onOutput(std::string_view(buf, n)); continue; }
-            m_out.output.append(buf, n);
-            if (m_options.maxOutput && m_out.output.size() > m_options.maxOutput) {
-                TerminateProcess(m_pi.hProcess, 1);
-                m_out.outputTooLarge = true;
-                m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
-                return;
-            }
+        if (m_options.discardOutput || m_options.forwardOutput) return;
+        while ((m_read || m_readErr) && Clock::now() < deadline && !(m_options.cancelled && m_options.cancelled()) && !m_out.outputTooLarge) {
+            const bool got = readFrom(&m_read, m_options.onOutput, &m_out.output);
+            const bool gotErr = readFrom(&m_readErr, m_options.onErrorOutput, &m_out.errorOutput);
+            if (!got && !gotErr) Sleep(10);
         }
+    }
+
+    // Whatever a pipe holds now (false: nothing); a pipe whose writer is gone is closed.
+    bool readFrom(HANDLE *pipe, const std::function<void(std::string_view)> &sink, std::string *into)
+    {
+        char buf[65536];
+        DWORD avail = 0;
+        if (!*pipe) return false;
+        if (!PeekNamedPipe(*pipe, nullptr, 0, nullptr, &avail, nullptr)) { CloseHandle(*pipe); *pipe = nullptr; return false; }
+        DWORD n = 0;
+        if (avail == 0) return false;
+        if (!ReadFile(*pipe, buf, std::min<DWORD>(avail, sizeof buf), &n, nullptr) || n == 0) { CloseHandle(*pipe); *pipe = nullptr; return false; }
+        if (sink) { sink(std::string_view(buf, n)); return true; }
+        into->append(buf, n);
+        if (m_options.maxOutput && m_out.output.size() + m_out.errorOutput.size() > m_options.maxOutput) {
+            TerminateProcess(m_pi.hProcess, 1);
+            m_out.outputTooLarge = true;
+            m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
+        }
+        return true;
     }
 
     void finish(Clock::time_point deadline)
@@ -317,6 +359,7 @@ private:
     Process::Options m_options;
     Process::Outcome m_out;
     HANDLE m_read = nullptr;
+    HANDLE m_readErr = nullptr;
     PROCESS_INFORMATION m_pi{};
 };
 

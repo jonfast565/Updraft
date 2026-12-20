@@ -1,16 +1,8 @@
 #include "updraft/uds/Registry.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QMap>
-#include <QRandomGenerator>
-#include <QSaveFile>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
+#include "Files.h"
+#include <string>
 
 // The Qt file registry the std one replaced, kept to compare against on random operation sequences.
 namespace reference {
@@ -26,23 +18,23 @@ namespace {
 
 } // namespace
 
-class TstUdsRegistry : public QObject {
+class TstUdsRegistry {
 public:
 
 
     void refusesADamagedFile()
     {
-        QTemporaryDir dir;
-        for (const QByteArray &bad : {QByteArray("{not json"), QByteArray("[1,2]"), QByteArray(R"({"hkcu\\x": {"n": {"t": 1, "v": "a"}}})")}) {
-            QFile f(dir.filePath("registry.json"));
-            REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        ::updraft::test::TempDir dir;
+        for (const std::string &bad : {std::string("{not json"), std::string("[1,2]"), std::string(R"({"hkcu\\x": {"n": {"t": 1, "v": "a"}}})")}) {
+            ::updraft::test::File f(dir.filePath("registry.json"));
+            REQUIRE(f.open(::updraft::test::File::WriteOnly | ::updraft::test::File::Truncate));
             f.write(bad);
             f.close();
             std::string err;
-            REQUIRE(!Registry::open(dir.path().toStdString(), &err));
+            REQUIRE(!Registry::open(dir.path(), &err));
             REQUIRE(!err.empty());
-            QFile check(dir.filePath("registry.json"));
-            REQUIRE(check.open(QIODevice::ReadOnly));
+            ::updraft::test::File check(dir.filePath("registry.json"));
+            REQUIRE(check.open(::updraft::test::File::ReadOnly));
             UPDRAFT_COMPARE(check.readAll(), bad);   // left as it was
         }
     }

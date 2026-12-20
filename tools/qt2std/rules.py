@@ -230,6 +230,7 @@ class Macros:
         "qCritical": lambda ctx, m: Macros.log(ctx, "critical"),
         "qFatal": lambda ctx, m: Macros.log(ctx, "fatal"),
         "Q_ASSERT": lambda ctx, m: Macros.assertion(ctx, m),
+        "Q_UNUSED": lambda ctx, m: f"(void)({ctx.text(m.args[0])});",   # Qt's carries its own semicolon
         "Q_DECLARE_METATYPE": lambda ctx, m: "",   # QVariant registration: nothing to register without Qt
     }
 
@@ -259,6 +260,41 @@ class Members:
             r = ctx.recv_raw(cur)
             return None if r is None else f"{r}{ctx.arrow(cur)}{name}({', '.join(ctx.arg_texts(cur))})"
         return rule
+
+    @staticmethod
+    def std_call(ctx, cur, fn, header):
+        ctx.need(header)
+        return f"{fn}({', '.join(ctx.arg_texts(cur))})"
+
+    @staticmethod
+    def std_hash(ctx, cur):
+        """qHash(x) where tests only need a stable distinct number: std::hash of x's (converted) type."""
+        a = ctx.args(cur)
+        if len(a) != 1:
+            return None
+        ctx.need("<functional>")
+        return f"std::hash<std::string>{{}}({ctx.text(a[0])})" if ctx.is_text(a[0]) else None
+
+    ENDIAN_TYPES = {"quint16": "std::uint16_t", "quint32": "std::uint32_t", "quint64": "std::uint64_t",
+                    "qint16": "std::int16_t", "qint32": "std::int32_t", "qint64": "std::int64_t"}
+
+    @staticmethod
+    def endian(ctx, cur, fn):
+        """qToLittleEndian<quint32>(v, p): the template argument says how many bytes are written."""
+        m = re.match(r"\s*\w+\s*<\s*(\w+)\s*>", ctx.raw(cur))
+        if m is None or m.group(1) not in Members.ENDIAN_TYPES:
+            return None
+        ctx.need(UTIL)
+        return f"::updraft::test::Bytes::{fn}<{Members.ENDIAN_TYPES[m.group(1)]}>({', '.join(ctx.arg_texts(cur))})"
+
+    @staticmethod
+    def set_shift(ctx, cur):
+        """set << x as a statement: set.insert(x). An operator call's arguments are the set and x."""
+        a = ctx.arg_texts(cur)
+        r = ctx.recv(cur) or (a[0] if len(a) == 2 else None)
+        if r is None or not ctx.is_statement(cur):
+            return None
+        return f"{r}.insert({a[-1]})"
 
     SIGNED = {"int", "long", "long long", "short", "signed char"}
     COMPARE = {"<", ">", "<=", ">=", "==", "!="}
@@ -333,11 +369,11 @@ class Members:
             ctx.need(TEXT)                    # arg(n, fieldWidth, base, fill)
             ctx.need(OPS)
             return f"::updraft::base::Text::qtArg({r}, ::updraft::test::TextOps::formatNumber({', '.join(ctx.text(a) for a in args)}))"
+        if len(args) > 1:
+            ctx.need(OPS)                     # arg(a1, a2, ...): one pass, nothing put in is searched again
+            return f"::updraft::test::TextOps::args({r}, {{{', '.join(cls.as_text(ctx, a) for a in args)}}})"
         ctx.need(TEXT)
-        out = r
-        for a in args:
-            out = f"::updraft::base::Text::qtArg({out}, {cls.as_text(ctx, a)})"
-        return out
+        return f"::updraft::base::Text::qtArg({r}, {cls.as_text(ctx, args[0])})"
 
     @staticmethod
     def is_number(ctx, cur):
@@ -519,6 +555,12 @@ class Members:
         return None
 
     @staticmethod
+    def default_var(ctx, cur, text):
+        """Whether cur is the default construction of a variable (`QJsonArray a;`): its range is the name alone."""
+        p = ctx.conv.parent(cur)
+        return p is not None and p.kind == ci.CursorKind.VAR_DECL and p.spelling == text and re.fullmatch(r"\w+", text) is not None
+
+    @staticmethod
     def list_concat(ctx, cur):
         a = ctx.arg_texts(cur)
         if len(a) != 2:
@@ -649,6 +691,9 @@ class Members:
             if named is not None and kind in ("object", "array"):
                 ctx.need(JSON)                     # T name{...}: base::Json has no list constructor
                 return f"{named[0]} = ::updraft::test::JsonOps::{kind}({named[1]})"
+            if not kids and kind in ("object", "array") and Members.default_var(ctx, cur, rest):
+                ctx.need(JSON)                     # T name; is an empty T, but a default base::Json is null
+                return f"{rest} = ::updraft::test::JsonOps::{kind}()"
             if not kids and not rest.startswith("{"):
                 return None                        # an implicit conversion: base::Json converts the same way
             ctx.need(JSON)
@@ -819,8 +864,9 @@ Members.TABLE.update({
     ("json", "isDouble"): Members.call("isNumber"),
     ("json", "isUndefined"): Members.call("isNull"),
     ("json", "isEmpty"): Members.empty_size,
-    ("json", "count"): Members.call("size"),
-    ("json", "length"): Members.call("size"),
+    ("json", "size"): Members.size(),
+    ("json", "count"): Members.size(),
+    ("json", "length"): Members.size(),
     ("json", "insert"): lambda ctx, cur: (f"{ctx.recv(cur)}.set({', '.join(ctx.arg_texts(cur))})"
                                           if len(ctx.args(cur)) == 2 else None),
     ("json", "remove"): Members.call("erase"),
@@ -924,6 +970,11 @@ Members.CTORS.update({
     "QJsonDocument": Members.json_ctor("document"),
 })
 Members.FREE.update({
+    "qAbs": lambda ctx, cur: Members.std_call(ctx, cur, "std::abs", "<cstdlib>"),
+    "qMakePair": lambda ctx, cur: Members.std_call(ctx, cur, "std::make_pair", "<utility>"),
+    "qHash": lambda ctx, cur: Members.std_hash(ctx, cur),
+    "qToLittleEndian": lambda ctx, cur: Members.endian(ctx, cur, "toLittleEndian"),
+    "qFromLittleEndian": lambda ctx, cur: Members.endian(ctx, cur, "fromLittleEndian"),
     "q": Members.identity,
     "u8": Members.identity,
     "qputenv": Members.static("::updraft::test::Env::set", UTIL),
@@ -958,7 +1009,8 @@ Members.TABLE.update({
     ("list", "insert"): lambda ctx, cur: Members.list_at(ctx, cur, "insert"),
     ("list", "sort"): lambda ctx, cur: Members.list_sort(ctx, cur),
     ("list", "removeAt"): lambda ctx, cur: Members.list_at(ctx, cur, "erase"),
-    ("set", "operator<<"): lambda ctx, cur: (lambda r, a: f"{r}.insert({a[0]})" if r is not None and len(a) == 1 and ctx.is_statement(cur) else None)(ctx.recv(cur), ctx.arg_texts(cur)),
+    # set << x: an operator call's arguments are the set and x
+    ("set", "operator<<"): lambda ctx, cur: Members.set_shift(ctx, cur),
     ("QProcessEnvironment", "remove"): Members.call("remove"),
     ("text", "toDouble"): Members.static("::updraft::test::TextOps::toDouble", OPS),
     ("text", "isUpper"): None,

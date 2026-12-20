@@ -143,6 +143,11 @@ public:
         if ((mode & ExistingOnly) && !exists()) return false;
         const char *how = modeString(mode);
         if (!how) return false;
+        std::error_code ec;
+        if (std::filesystem::is_directory(m_path, ec)) {   // fopen opens one for reading; QFile does not
+            m_error = "file to open is a directory";
+            return false;
+        }
         m_f = std::fopen(m_path.c_str(), how);
         m_error = m_f ? std::string() : std::string(std::strerror(errno));
         return m_f != nullptr;
@@ -255,7 +260,10 @@ public:
     {
         std::error_code ec;
         const auto t = std::filesystem::read_symlink(Path::of(path), ec);
-        return ec ? std::string() : Path::text(t);
+        if (ec) return {};
+        // as QFileInfo gives it: absolute (a relative target is taken from the link's folder) and cleaned
+        const auto abs = t.is_absolute() ? t : std::filesystem::absolute(Path::of(path), ec).parent_path() / t;
+        return Path::text(abs.lexically_normal());
     }
 
 private:

@@ -1,11 +1,13 @@
 #pragma once
 #include "../support/TestUtil.h"
 #include "updraft/package/Package.h"
-#include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
+#include "ContainerOps.h"
+#include "Utility.h"
+#include "updraft/base/Text.h"
+#include <string>
+#include <vector>
 
-#include <QJsonDocument>
-#include <QString>
 
 // A tiny installer with one custom page, built from source text. Kept in a header: moc dislikes raw strings next to Q_OBJECT.
 inline const char *customPageScript()
@@ -47,24 +49,24 @@ SectionEnd
 )UDS";
 }
 
-inline QString hostTargetId()
+inline std::string hostTargetId()
 {
-#if defined(Q_OS_MACOS)
-    return QSysInfo::currentCpuArchitecture() == u"arm64" ? QStringLiteral("macos-arm64") : QStringLiteral("macos-x64");
-#elif defined(Q_OS_WIN)
-    return QStringLiteral("windows-x64");
+#if defined(__APPLE__)
+    return ::updraft::test::Sys::cpuArchitecture() == "arm64" ? std::string("macos-arm64") : std::string("macos-x64");
+#elif defined(_WIN32)
+    return std::string("windows-x64");
 #else
-    return QStringLiteral("linux-x64");
+    return std::string("linux-x64");
 #endif
 }
 
-inline bool buildScriptPackage(const QByteArray &source, const QString &outPath, std::string *why, const QString &payloadDir = QString(),
-                               const QString &target = QString())
+inline bool buildScriptPackage(const std::string &source, const std::string &outPath, std::string *why, const std::string &payloadDir = std::string(),
+                               const std::string &target = std::string())
 {
     using namespace updraft;
     uds::CompileOptions co;
-    co.target = *uds::Target::parse(updraft::test::u8(target.isEmpty() ? hostTargetId() : target));
-    co.payloadDir = updraft::test::u8(payloadDir);
+    co.target = *uds::Target::parse(target.empty() ? hostTargetId() : target);
+    co.payloadDir = payloadDir;
     const auto r = uds::compileSource("cp.uds", source, co);
     if (!r.ok()) {
         std::string l;
@@ -73,21 +75,21 @@ inline bool buildScriptPackage(const QByteArray &source, const QString &outPath,
         return false;
     }
     pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
-    const auto b = pkg::Package::build((outPath).toStdString(), info, r.program->dump(), {}, (payloadDir).toStdString());
+    const auto b = pkg::Package::build((outPath), info, r.program->dump(), {}, (payloadDir));
     if (!b) { *why = b.error().message; return false; }
     return true;
 }
 
 // Compile `source` and return all diagnostics as one string ("" when it compiles).
-inline QString compileDiagnostics(const QByteArray &source)
+inline std::string compileDiagnostics(const std::string &source)
 {
     using namespace updraft;
     uds::CompileOptions co;
-    co.target = *uds::Target::parse(updraft::test::u8(hostTargetId()));
+    co.target = *uds::Target::parse(hostTargetId());
     const auto r = uds::compileSource("t.uds", source, co);
-    QStringList l;
-    for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
-    return l.join('\n');
+    std::vector<std::string> l;
+    for (const auto &d : r.diagnostics) ::updraft::test::ListOps::append(l, {d.toString()});
+    return ::updraft::base::Text::join(l, std::string(1, '\n'));
 }
 
 // LangStrings used as UI text, and a file the test can lock: the run replaces it, which needs a restart to clean up.
@@ -145,3 +147,7 @@ Section "Main"
 SectionEnd
 )UDS";
 }
+
+#ifdef UPDRAFT_QT_TEST
+#include "../gui/support/QtCustomPageSupport.h"   // the Qt overloads the GUI suites call
+#endif

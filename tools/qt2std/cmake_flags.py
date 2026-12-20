@@ -34,7 +34,8 @@ class CMakeFlags:
         if rel.startswith("tests/gui/"):
             return f"updraft_add_qt_test({name} SOURCES {first}{rest})"
         wanted = set(self.flags.get(rel, []))
-        if self.uses_qt(src) or self.local_qt(src):
+        extra = [self.root / "tests" / x for x in rest.split("LIBS")[0].split() if x.endswith((".cpp", ".mm")) and "$" not in x]
+        if self.uses_qt(src) or self.local_qt(src) or any(x.exists() and self.uses_qt(x) for x in extra):
             wanted |= {"qt"} | {k for k, v in FLAG_FOR.items() if v in m.group(3).split()}   # a Qt suite keeps what it has
         else:
             wanted -= {"qt", "app"}   # a std suite needs no QCoreApplication either

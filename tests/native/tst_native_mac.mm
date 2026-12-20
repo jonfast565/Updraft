@@ -7,31 +7,32 @@
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-#include <QDir>
-#include <QFile>
-#include <QProcess>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
-#include <QUuid>
+#include "ChildProcess.h"
+#include "ContainerOps.h"
+#include "Files.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include <string>
+#include <vector>
 
 using namespace updraft::uds;
 
 namespace {
 
 const char *kLsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
-const QString kExt = QStringLiteral("updrafttest");
+const std::string kExt = std::string("updrafttest");
 
 // A minimal app bundle that declares it opens .updrafttest files.
-bool makeApp(const QString &path, const QString &bundleId)
+bool makeApp(const std::string &path, const std::string &bundleId)
 {
-    if (!QDir().mkpath(path + "/Contents/MacOS")) return false;
-    QFile exe(path + "/Contents/MacOS/app");
-    if (!exe.open(QIODevice::WriteOnly)) return false;
+    if (!::updraft::test::Dir().mkpath(path + "/Contents/MacOS")) return false;
+    ::updraft::test::File exe(path + "/Contents/MacOS/app");
+    if (!exe.open(::updraft::test::File::WriteOnly)) return false;
     exe.write("#!/bin/sh\nexit 0\n");
     exe.close();
-    exe.setPermissions(exe.permissions() | QFileDevice::ExeOwner);
-    const QString plist = QStringLiteral(R"(<?xml version="1.0" encoding="UTF-8"?>
+    exe.setPermissions(exe.permissions() | ::updraft::test::File::ExeOwner);
+    const std::string plist = ::updraft::test::TextOps::args(std::string(R"(<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>%1</string>
@@ -45,41 +46,40 @@ bool makeApp(const QString &path, const QString &bundleId)
     <key>CFBundleTypeExtensions</key><array><string>%2</string></array>
   </dict></array>
 </dict></plist>
-)").arg(bundleId, kExt);
-    QFile f(path + "/Contents/Info.plist");
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(plist.toUtf8());
+)"), {bundleId, kExt});
+    ::updraft::test::File f(path + "/Contents/Info.plist");
+    if (!f.open(::updraft::test::File::WriteOnly)) return false;
+    f.write(plist);
     return true;
 }
 
-QString currentHandler()
+std::string currentHandler()
 {
     @autoreleasepool {
-        UTType *type = [UTType typeWithFilenameExtension:kExt.toNSString()];
+        UTType *type = [UTType typeWithFilenameExtension:[NSString stringWithUTF8String:kExt.c_str()]];
         NSURL *app = type ? [[NSWorkspace sharedWorkspace] URLForApplicationToOpenContentType:type] : nil;
         NSString *bid = app ? [NSBundle bundleWithURL:app].bundleIdentifier : nil;
-        return bid ? QString::fromNSString(bid) : QString();
+        return bid ? std::string([bid UTF8String] ? [bid UTF8String] : "") : std::string();
     }
 }
 
-Program compileFor(const QString &bundleId, const QString &product)
+Program compileFor(const std::string &bundleId, const std::string &product)
 {
-    const QByteArray src = QStringLiteral("Product \"%1\"\nName \"%1\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
-                                          "  RegisterFileAssoc \".%2\" \"$INSTDIR/Test.app\" /bundleid %3 /default\nSectionEnd\n")
-                               .arg(product, kExt, bundleId).toUtf8();
+    const std::string src = ::updraft::test::TextOps::args(std::string("Product \"%1\"\nName \"%1\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
+                                          "  RegisterFileAssoc \".%2\" \"$INSTDIR/Test.app\" /bundleid %3 /default\nSectionEnd\n"), {product, kExt, bundleId});
     CompileOptions o;
     o.target = *Target::parse("macos-arm64");
-    const auto r = compileSource("native.uds", src.toStdString(), o);
-    if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
+    const auto r = compileSource("native.uds", src, o);
+    if (!r.ok()) { ::updraft::test::Log::warning() << (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString()); return {}; }
     return *r.program;
 }
 
-RunOptions hostOptions(const QString &instDir, const QString &work)
+RunOptions hostOptions(const std::string &instDir, const std::string &work)
 {
     RunOptions o;
     o.system = SystemContext::host();   // the real system: no sandbox
-    o.instDir = QString(instDir).toStdString();
-    o.backupDir = QString(work + "/backup").toStdString();
+    o.instDir = std::string(instDir);
+    o.backupDir = std::string(work + "/backup");
     o.allowForeignTarget = true;        // an x64 Mac runs the arm64-targeted script just as well here
     return o;
 }
@@ -89,29 +89,29 @@ RunOptions hostOptions(const QString &instDir, const QString &work)
 // macOS may ask the person at the Mac to confirm each change of default app: give them time to click.
 constexpr int kConfirmMs = 120000;
 
-class TstNativeMac : public QObject {
+class TstNativeMac {
     // not under $TMPDIR: LaunchServices ignores apps in temporary folders ("in-temp-dir", launch-disabled)
-    QTemporaryDir m_dir{QDir::homePath() + "/Library/Caches/updraft-native-test-XXXXXX"};
-    QStringList m_apps;
+    ::updraft::test::TempDir m_dir{::updraft::test::Dir::homePath() + "/Library/Caches/updraft-native-test-XXXXXX"};
+    std::vector<std::string> m_apps;
 
 public:
     void initTestCase()
     {
-        if (qEnvironmentVariable("UPDRAFT_NATIVE_TESTS") != u"1")
+        if (::updraft::test::Env::get("UPDRAFT_NATIVE_TESTS") != "1")
             UPDRAFT_SKIP("changes this Mac's default app for .updrafttest files; run with UPDRAFT_NATIVE_TESTS=1");
         REQUIRE(m_dir.isValid());
-        qWarning("macOS may ask up to three times to confirm the default app for .%s: confirm each to let the test pass",
-                 qPrintable(kExt));
+        ::updraft::test::Log::warning("macOS may ask up to three times to confirm the default app for .%s: confirm each to let the test pass",
+                 (kExt).c_str());
     }
 
     void defaultAppIsSetAndRestored()
     {
-        const QString tag = QUuid::createUuid().toString(QUuid::Id128).left(8);
-        const QString idA = "com.updraft.nativetest.a" + tag, idB = "com.updraft.nativetest.b" + tag;
-        const QString dirA = m_dir.filePath("a"), dirB = m_dir.filePath("b");
+        const std::string tag = ::updraft::test::Uuid::createUuid().toString(::updraft::test::Uuid::Id128).substr(0, 8);
+        const std::string idA = "com.updraft.nativetest.a" + tag, idB = "com.updraft.nativetest.b" + tag;
+        const std::string dirA = m_dir.filePath("a"), dirB = m_dir.filePath("b");
         REQUIRE(makeApp(dirA + "/Test.app", idA));
         REQUIRE(makeApp(dirB + "/Test.app", idB));
-        m_apps << dirA + "/Test.app" << dirB + "/Test.app";
+        ::updraft::test::ListOps::append(m_apps, {dirA + "/Test.app", dirB + "/Test.app"});
 
         const Program a = compileFor(idA, "nativea"), b = compileFor(idB, "nativeb");
         const RunResult ra = Interpreter::run(a, hostOptions(dirA, m_dir.filePath("wa")));
@@ -133,7 +133,7 @@ public:
 
     void cleanupTestCase()
     {
-        for (const QString &app : m_apps) QProcess::execute(QString::fromLatin1(kLsregister), {"-u", app});
+        for (const std::string &app : m_apps) ::updraft::test::Process::execute(std::string(kLsregister), {"-u", app});
     }
 };
 

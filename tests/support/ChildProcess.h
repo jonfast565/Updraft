@@ -1,7 +1,7 @@
 #pragma once
 // A child process for the suites, on base::Process: started on a worker thread, so a suite can wait for it with a
-// timeout or keep serving while it runs, and read what it has printed so far. stdout is captured; stderr joins it
-// with MergedChannels and otherwise goes to the console (readAllStandardError() is then empty). processId() is the
+// timeout or keep serving while it runs, and read what it has printed so far. As with QProcess, stdout and stderr are
+// captured apart (SeparateChannels), together (MergedChannels) or left on the console (ForwardedChannels). processId() is the
 // child's pid once it runs, for a suite that hands it on; kill() ends the child through base::Process.
 #include "updraft/base/Process.h"
 
@@ -49,6 +49,12 @@ public:
         if (m_thread.joinable()) return;
         m_options.mergeStderr = m_mode == MergedChannels;
         m_options.forwardOutput = m_mode == ForwardedChannels;
+        m_options.captureStderr = m_mode == SeparateChannels;
+        m_options.onErrorOutput = [this](std::string_view piece) {
+            std::lock_guard lock(m_mutex);
+            m_errorOutput.append(piece);
+            m_done.notify_all();
+        };
         m_options.timeoutMs = 24 * 60 * 60 * 1000;
         m_options.cancelled = [this] { return m_kill.load(); };
         m_options.onOutput = [this](std::string_view piece) {
@@ -107,7 +113,11 @@ public:
     int exitCode() const { return m_outcome ? m_outcome->exitCode : -1; }
     ExitStatus exitStatus() const { return m_outcome && (m_outcome->crashed || m_outcome->cancelled) ? CrashExit : NormalExit; }
     std::string readAllStandardOutput() { return take(); }
-    std::string readAllStandardError() { return {}; }
+    std::string readAllStandardError()
+    {
+        std::lock_guard lock(m_mutex);
+        return std::exchange(m_errorOutput, {});
+    }
     std::string readAll() { return take(); }
     std::string errorString() const { return m_outcome ? m_outcome->error : std::string(); }
 
@@ -137,7 +147,8 @@ private:
     std::int64_t m_pid = 0;
     std::condition_variable m_done;
     std::optional<base::Process::Outcome> m_outcome;
-    std::string m_output;   // printed and not read yet
+    std::string m_output;        // printed and not read yet
+    std::string m_errorOutput;   // the same for stderr, with SeparateChannels
 };
 
 } // namespace updraft::test

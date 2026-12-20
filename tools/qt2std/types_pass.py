@@ -175,13 +175,31 @@ class Converter:
         r = self._ranges.get(key)
         if r is None:
             (fs, s), (fe, e) = Converter.spelled(cur.extent.start), Converter.spelled(cur.extent.end)
+            outside = fs != self.path
             if fs != self.path:
                 on = self.receiver_macro(self.member_of(cur)) if cur.kind == ci.CursorKind.CALL_EXPR else None
                 fs, s = (self.path, on[0]) if on else self.macro_edge(cur.extent.start, fs, s, start=True)
             if fe != self.path:
                 fe, e = self.macro_edge(cur.extent.end, fe, e, start=False)
+            if outside and cur.kind != ci.CursorKind.CALL_EXPR:
+                self._ranges[key] = (fs, s, fe, e)   # provisional: the siblings' and parent's ranges may ask for it
+                fs, s, fe, e = self.nested_macro(cur, (fs, s, fe, e))
             r = self._ranges[key] = self.within_parent(cur, (fs, s, fe, e))
         return r[1], r[3]
+
+    def nested_macro(self, cur, r):
+        """An object-like macro (CMAKE_COMMAND_PATH) in another macro's argument has the outer macro's location, so its
+        edges come out as the outer macro's: it is the one macro inside its parent that no sibling covers."""
+        parent = self.parents.get(Converter.key(cur))
+        if r[0] != self.path or parent is None or parent.kind == ci.CursorKind.TRANSLATION_UNIT:
+            return r
+        ps, pe = self.range(parent)
+        if ps <= r[1] and r[3] <= pe:
+            return r   # already inside its parent
+        others = [self.range(k) for k in parent.get_children() if Converter.key(k) != Converter.key(cur)]
+        free = [m for m in self.macros if ps <= m.start and m.end <= pe
+                and not any(o[0] <= m.start and m.end <= o[1] for o in others if (o[0], o[1]) != (ps, pe))]
+        return (self.path, free[0].start, self.path, free[0].end) if len(free) == 1 else r
 
     def expanded_here(self, cur):
         f = cur.extent.start.file
@@ -499,7 +517,13 @@ class TypePass:
         return Includes.fix(text, conv.ctx.includes), conv
 
     def headers_of(self, tu, helpers):
-        return {i.include.name for i in tu.get_includes() if i.include is not None and i.include.name in helpers}
+        """{normalized path: the path as libclang spells it} for the helpers a TU includes. libclang keeps the path
+        as reached ("tests/gui/setup/../../setup/SetupFixture.h"): helpers are keyed normalized, nodes by the spelling."""
+        out = {}
+        for i in tu.get_includes():
+            if i.include is not None and os.path.normpath(i.include.name) in helpers:
+                out.setdefault(os.path.normpath(i.include.name), i.include.name)
+        return out
 
     @staticmethod
     def with_companion(header, text, companion):
@@ -552,7 +576,7 @@ class TypePass:
         hs = tp.headers_of(tu, set(helpers))
         texts, missing = {}, {}
         for path in ([src] if convert else []) + sorted(hs if convert else []):
-            text, conv = tp.convert_file(path, tu)
+            text, conv = tp.convert_file(hs.get(path, path), tu)
             missing[path] = conv.missing
             if text is not None:
                 texts[path] = text
@@ -639,5 +663,6 @@ class Includes:
             return text
         block = "".join(f"#include {h}\n" for h in missing)
         m = list(re.finditer(r"^#include [<\"].*$\n", text, re.M))
-        at = m[-1].end() if m else 0
+        once = re.search(r"^#pragma once[ \t]*\n", text, re.M)
+        at = m[-1].end() if m else (once.end() if once else 0)   # never above #pragma once
         return text[:at] + block + text[at:]

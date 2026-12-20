@@ -3,14 +3,18 @@
 #include "updraft/uds/EnvSnippet.h"
 #include "updraft/uds/TextEdit.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QRandomGenerator>
-#include <QRegularExpression>
-#include <QStringList>
 #include "Test.h"
-#include <QtCore>
+#include "ContainerOps.h"
+#include "JsonOps.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+#include <cstdint>
+#include <iterator>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace updraft::uds;
 using updraft::base::Json;
@@ -18,131 +22,131 @@ using updraft::base::Json;
 namespace reference {
 
 struct Ini {
-    QStringList lines;
-    QString eol = QStringLiteral("\n");
+    std::vector<std::string> lines;
+    std::string eol = std::string("\n");
 
-    static Ini parse(const QByteArray &raw)
+    static Ini parse(const std::string &raw)
     {
         Ini ini;
-        QString text = QString::fromUtf8(raw);
-        if (text.contains(QStringLiteral("\r\n"))) ini.eol = QStringLiteral("\r\n");
-        text.remove(u'\r');
-        ini.lines = text.split(u'\n');
-        if (!ini.lines.isEmpty() && ini.lines.last().isEmpty()) ini.lines.removeLast();
+        std::string text = std::string(raw);
+        if (::updraft::base::Text::contains(text, std::string("\r\n"))) ini.eol = std::string("\r\n");
+        text = ::updraft::base::Text::replaceAll(text, std::string(1, '\r'), "");
+        ini.lines = ::updraft::base::Text::split(text, '\n');
+        if (!ini.lines.empty() && ini.lines.back().empty()) ini.lines.pop_back();
         return ini;
     }
 
-    static bool header(const QString &line, QString *name)
+    static bool header(const std::string &line, std::string *name)
     {
-        const QString t = line.trimmed();
-        if (t.size() < 2 || t.front() != u'[' || t.back() != u']') return false;
-        *name = t.mid(1, t.size() - 2).trimmed();
+        const std::string t = ::updraft::base::Text::trimmed(line);
+        if (t.size() < 2 || t.front() != '[' || t.back() != ']') return false;
+        *name = ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(t, 1, std::ssize(t) - 2));
         return true;
     }
-    QPair<int, int> section(const QString &sec) const
+    std::pair<int, int> section(const std::string &sec) const
     {
-        for (int i = 0; i < lines.size(); ++i) {
-            QString n;
-            if (header(lines[i], &n) && n.compare(sec, Qt::CaseInsensitive) == 0) {
+        for (int i = 0; i < std::ssize(lines); ++i) {
+            std::string n;
+            if (header(lines[i], &n) && ::updraft::test::TextOps::compareCi(n, sec) == 0) {
                 int j = i + 1;
-                while (j < lines.size() && !header(lines[j], &n)) ++j;
+                while (j < std::ssize(lines) && !header(lines[j], &n)) ++j;
                 return {i + 1, j};
             }
         }
         return {-1, -1};
     }
-    int findKey(int b, int e, const QString &key) const
+    int findKey(int b, int e, const std::string &key) const
     {
         for (int i = b; i < e; ++i) {
-            const QString t = lines[i].trimmed();
-            if (t.isEmpty() || t.startsWith(u';') || t.startsWith(u'#')) continue;
-            const int eq = t.indexOf(u'=');
-            if (eq > 0 && t.left(eq).trimmed().compare(key, Qt::CaseInsensitive) == 0) return i;
+            const std::string t = ::updraft::base::Text::trimmed(lines[i]);
+            if (t.empty() || t.starts_with(';') || t.starts_with('#')) continue;
+            const int eq = static_cast<std::int64_t>(t.find('='));
+            if (eq > 0 && ::updraft::test::TextOps::compareCi(::updraft::base::Text::trimmed(t.substr(0, eq)), key) == 0) return i;
         }
         return -1;
     }
-    void set(const QString &sec, const QString &key, const QString &val)
+    void set(const std::string &sec, const std::string &key, const std::string &val)
     {
         const auto [b, e] = section(sec);
-        const QString line = key + u'=' + val;
+        const std::string line = key + '=' + val;
         if (b < 0) {
-            if (!lines.isEmpty() && !lines.last().trimmed().isEmpty()) lines << QString();
-            lines << u'[' + sec + u']' << line;
+            if (!lines.empty() && !::updraft::base::Text::trimmed(lines.back()).empty()) ::updraft::test::ListOps::append(lines, {std::string()});
+            ::updraft::test::ListOps::append(lines, {'[' + sec + ']', line});
             return;
         }
         const int k = findKey(b, e, key);
         if (k >= 0) { lines[k] = line; return; }
         int at = e;
-        while (at > b && lines[at - 1].trimmed().isEmpty()) --at;
-        lines.insert(at, line);
+        while (at > b && ::updraft::base::Text::trimmed(lines[at - 1]).empty()) --at;
+        lines.insert(lines.begin() + at, line);
     }
-    bool remove(const QString &sec, const QString &key)
+    bool remove(const std::string &sec, const std::string &key)
     {
         const auto [b, e] = section(sec);
         if (b < 0) return false;
         const int k = findKey(b, e, key);
         if (k < 0) return false;
-        lines.removeAt(k);
+        lines.erase(lines.begin() + k);
         return true;
     }
-    std::optional<QString> get(const QString &sec, const QString &key) const
+    std::optional<std::string> get(const std::string &sec, const std::string &key) const
     {
         const auto [b, e] = section(sec);
         if (b < 0) return std::nullopt;
         const int k = findKey(b, e, key);
         if (k < 0) return std::nullopt;
-        const QString t = lines[k].trimmed();
-        return t.mid(t.indexOf(u'=') + 1).trimmed();
+        const std::string t = ::updraft::base::Text::trimmed(lines[k]);
+        return ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(t, static_cast<std::int64_t>(t.find('=')) + 1));
     }
 };
 
 struct Seg {
-    QString key;
+    std::string key;
     int index = -1;
     bool isIndex() const { return index >= 0; }
 };
 
-bool parsePath(const QString &path, QList<Seg> *out, QString *err)
+bool parsePath(const std::string &path, std::vector<Seg> *out, std::string *err)
 {
-    static const QRegularExpression part(QStringLiteral("^([^\\[\\]]*)((?:\\[[0-9]+\\])*)$"));
-    static const QRegularExpression idx(QStringLiteral("\\[([0-9]+)\\]"));
-    if (path.isEmpty()) { *err = QStringLiteral("empty JSON path"); return false; }
-    for (const QString &p : path.split(u'.')) {
+    static const ::updraft::test::Regex part(std::string("^([^\\[\\]]*)((?:\\[[0-9]+\\])*)$"));
+    static const ::updraft::test::Regex idx(std::string("\\[([0-9]+)\\]"));
+    if (path.empty()) { *err = std::string("empty JSON path"); return false; }
+    for (const std::string &p : ::updraft::base::Text::split(path, '.')) {
         const auto m = part.match(p);
-        if (!m.hasMatch() || (m.captured(1).isEmpty() && m.captured(2).isEmpty())) {
-            *err = QStringLiteral("invalid JSON path '%1'").arg(path);
+        if (!m.hasMatch() || (m.captured(1).empty() && m.captured(2).empty())) {
+            *err = ::updraft::base::Text::qtArg(std::string("invalid JSON path '%1'"), path);
             return false;
         }
-        if (!m.captured(1).isEmpty()) out->append({m.captured(1), -1});
+        if (!m.captured(1).empty()) (*out).push_back({m.captured(1), -1});
         auto it = idx.globalMatch(m.captured(2));
         while (it.hasNext()) {
             bool ok = false;
-            const int n = it.next().captured(1).toInt(&ok);
-            if (!ok || n > 100000) { *err = QStringLiteral("array index out of range in '%1'").arg(path); return false; }
-            out->append({QString(), n});
+            const int n = ::updraft::test::TextOps::toInt(it.next().captured(1), &ok);
+            if (!ok || n > 100000) { *err = ::updraft::base::Text::qtArg(std::string("array index out of range in '%1'"), path); return false; }
+            (*out).push_back({std::string(), n});
         }
     }
     return true;
 }
 
-QJsonValue setPath(const QJsonValue &cur, const QList<Seg> &segs, int i, const QJsonValue &val, QString *err)
+::updraft::base::Json setPath(const ::updraft::base::Json &cur, const std::vector<Seg> &segs, int i, const ::updraft::base::Json &val, std::string *err)
 {
-    if (i == segs.size()) return val;
+    if (i == std::ssize(segs)) return val;
     const Seg &s = segs[i];
     if (s.isIndex()) {
-        if (!cur.isArray() && !cur.isUndefined() && !cur.isNull()) { *err = QStringLiteral("value is not an array at [%1]").arg(s.index); return {}; }
-        QJsonArray arr = cur.toArray();
-        if (s.index > arr.size()) { *err = QStringLiteral("array index %1 is past the end").arg(s.index); return {}; }
-        const QJsonValue child = setPath(s.index < arr.size() ? arr[s.index] : QJsonValue(QJsonValue::Undefined), segs, i + 1, val, err);
-        if (!err->isEmpty()) return {};
-        if (s.index == arr.size()) arr.append(child); else arr[s.index] = child;
+        if (!cur.isArray() && !cur.isNull() && !cur.isNull()) { *err = ::updraft::base::Text::qtArg(std::string("value is not an array at [%1]"), std::to_string(s.index)); return ::updraft::base::Json(); }
+        ::updraft::base::Json arr = cur;
+        if (s.index > std::ssize(arr)) { *err = ::updraft::base::Text::qtArg(std::string("array index %1 is past the end"), std::to_string(s.index)); return ::updraft::base::Json(); }
+        const ::updraft::base::Json child = setPath(s.index < std::ssize(arr) ? arr[s.index] : ::updraft::base::Json(nullptr), segs, i + 1, val, err);
+        if (!err->empty()) return ::updraft::base::Json();
+        if (s.index == std::ssize(arr)) arr.push(child); else ::updraft::test::JsonOps::setAt(arr, s.index, child);
         return arr;
     }
-    if (!cur.isObject() && !cur.isUndefined() && !cur.isNull()) { *err = QStringLiteral("value is not an object at '%1'").arg(s.key); return {}; }
-    QJsonObject obj = cur.toObject();
-    const QJsonValue child = setPath(obj.value(s.key), segs, i + 1, val, err);
-    if (!err->isEmpty()) return {};
-    obj[s.key] = child;
+    if (!cur.isObject() && !cur.isNull() && !cur.isNull()) { *err = ::updraft::base::Text::qtArg(std::string("value is not an object at '%1'"), s.key); return ::updraft::base::Json(); }
+    ::updraft::base::Json obj = cur;
+    const ::updraft::base::Json child = setPath(obj[s.key], segs, i + 1, val, err);
+    if (!err->empty()) return ::updraft::base::Json();
+    obj.set(s.key, child);
     return obj;
 }
 
@@ -164,35 +168,35 @@ namespace {
 
 } // namespace
 
-class TstUdsTextEdit : public QObject {
+class TstUdsTextEdit {
 public:
 
 
     // Mutation fuzz: paths and INI bytes with random edits; the path parser accepts exactly what Qt's did.
     void mutatedInputs()
     {
-        QRandomGenerator r(7);
-        const QByteArray alphabet = "ab.[]0123456789x]\xc3\xa9 [\x00";
-        const QByteArray seeds[] = {"a.b[2].c", "[0][1]", "x[100000]", "a.b", "é[3].k"};
+        ::updraft::test::Random r(7);
+        const std::string alphabet = "ab.[]0123456789x]\xc3\xa9 [\x00";
+        const std::string seeds[] = {"a.b[2].c", "[0][1]", "x[100000]", "a.b", "é[3].k"};
         for (int i = 0; i < 20000; ++i) {
-            QByteArray s = seeds[r.bounded(int(std::size(seeds)))];
+            std::string s = seeds[r.bounded(int(std::size(seeds)))];
             for (int m = r.bounded(4); m >= 0; --m) {
-                const int at = s.isEmpty() ? 0 : r.bounded(int(s.size()) + 1);
+                const int at = s.empty() ? 0 : r.bounded(int(s.size()) + 1);
                 switch (r.bounded(3)) {
-                case 0: s.insert(at, alphabet[r.bounded(int(alphabet.size()))]); break;
-                case 1: if (at < s.size()) s.remove(at, 1); break;
-                default: if (at < s.size()) s[at] = alphabet[r.bounded(int(alphabet.size()))];
+                case 0: s.insert(at, 1, alphabet[r.bounded(int(alphabet.size()))]); break;
+                case 1: if (at < std::ssize(s)) s.erase(at, 1); break;
+                default: if (at < std::ssize(s)) s[at] = alphabet[r.bounded(int(alphabet.size()))];
                 }
             }
-            const QString path = QString::fromUtf8(s);
-            QList<reference::Seg> segs;
-            QString qe;
+            const std::string path = std::string(s);
+            std::vector<reference::Seg> segs;
+            std::string qe;
             std::string e;
             const bool qtOk = reference::parsePath(path, &segs, &qe);
-            const auto mine = JsonPath::parse(path.toStdString(), &e);
-            REQUIRE_MESSAGE(qtOk == bool(mine), s.toHex().constData());
-            if (!qtOk) UPDRAFT_COMPARE(QString::fromStdString(e), qe);
-            IniText ini = IniText::parse(std::string(s.constData(), std::size_t(s.size())));
+            const auto mine = JsonPath::parse(path, &e);
+            REQUIRE_MESSAGE(qtOk == bool(mine), ::updraft::base::Crypto::toHex(s).c_str());
+            if (!qtOk) UPDRAFT_COMPARE(e, qe);
+            IniText ini = IniText::parse(std::string(s.c_str(), std::size_t(s.size())));
             ini.set("a", "b", "c");
             REQUIRE(ini.get("a", "b").value_or("") == "c");
         }

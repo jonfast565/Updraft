@@ -1,5 +1,5 @@
 #include "updraft/base/Json.h"
-#include "../../fuzz/FuzzSupport.h"
+#include "../support/QtFuzzSupport.h"
 
 #include <QJsonDocument>
 #include "Test.h"

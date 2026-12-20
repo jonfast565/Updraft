@@ -1,0 +1,23 @@
+#pragma once
+// Qt overloads of tests/setup/SetupFixture.h for the GUI suites, which hold paths and reasons as QString.
+// SetupFixture.h includes this at its end for Qt suites only.
+#include <QByteArray>
+#include <QString>
+
+#include <string>
+
+inline bool buildHelloPackage(const QString &outPath, QString *why)
+{
+    std::string w;
+    const bool ok = buildHelloPackage(outPath.toStdString(), &w);
+    *why = QString::fromStdString(w);
+    return ok;
+}
+
+inline bool buildPackageFrom(const QByteArray &script, const QString &payloadDir, const QString &outPath, QString *why)
+{
+    std::string w;
+    const bool ok = buildPackageFrom(script.toStdString(), payloadDir.toStdString(), outPath.toStdString(), &w);
+    *why = QString::fromStdString(w);
+    return ok;
+}

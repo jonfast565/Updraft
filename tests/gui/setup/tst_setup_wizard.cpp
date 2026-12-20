@@ -327,7 +327,7 @@ public:
     // ---------- languages ----------
     void langStringsPickTheRunsLanguage()
     {
-        REQUIRE(compileDiagnostics(langStringScript()).isEmpty());
+        REQUIRE(compileDiagnostics(QByteArray(langStringScript())).isEmpty());
         const QByteArray head = "Product \"x\"\nName \"x\"\nVersion 1.0.0\nInstallDir \"$TEMP/x\"\n";
         const auto d = [&](const QByteArray &body) { return compileDiagnostics(head + body + "\nSection \"S\"\nSectionEnd\n"); };
         REQUIRE(d("LangString A en \"a\"\nLangString A de \"b\"").contains("defined twice"));

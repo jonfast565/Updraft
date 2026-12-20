@@ -15,7 +15,7 @@
 #include <QHash>
 #include <QMap>
 #include "FleetServer.h"
-#include "../../support/FleetServerTest.h"
+#include "../../gui/support/FleetServerTest.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"

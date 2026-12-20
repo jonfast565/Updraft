@@ -50,6 +50,23 @@ public:
         UPDRAFT_COMPARE(pid, std::int64_t(0));   // not called for a child that never ran
     }
 
+    void stderrCanBeCapturedApart()
+    {
+        Process::Options o;
+        o.mergeStderr = false;
+        o.captureStderr = true;
+        const auto r = Process::run("sh", {"-c", "printf out; printf err >&2; exit 2"}, o);
+        UPDRAFT_COMPARE(r.exitCode, 2);
+        UPDRAFT_COMPARE(r.output, std::string("out"));
+        UPDRAFT_COMPARE(r.errorOutput, std::string("err"));
+        std::string seen;
+        o.onErrorOutput = [&](std::string_view piece) { seen.append(piece); };
+        const auto streamed = Process::run("sh", {"-c", "printf a >&2; printf b >&2"}, o);
+        REQUIRE(streamed.started);
+        UPDRAFT_COMPARE(seen, std::string("ab"));
+        REQUIRE(streamed.errorOutput.empty());   // a sink takes it instead
+    }
+
     void environmentRemovesAVariable()
     {
         updraft::base::Environment env;
@@ -216,6 +233,7 @@ UPDRAFT_CASE(TstBaseProcess, runsAndCollectsOutput)
 UPDRAFT_CASE(TstBaseProcess, findsProgramsInPath)
 UPDRAFT_CASE(TstBaseProcess, reportsThePidOnceStarted)
 UPDRAFT_CASE(TstBaseProcess, environmentRemovesAVariable)
+UPDRAFT_CASE(TstBaseProcess, stderrCanBeCapturedApart)
 UPDRAFT_CASE(TstBaseProcess, largeOutputDoesNotDeadlock)
 UPDRAFT_CASE(TstBaseProcess, stdinIsEmpty)
 UPDRAFT_CASE(TstBaseProcess, timeoutKillsAndSignalsAreCrashes)

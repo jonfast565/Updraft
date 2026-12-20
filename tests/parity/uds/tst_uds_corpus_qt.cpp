@@ -7,9 +7,9 @@
 #include "updraft/base/Json.h"
 #include "updraft/package/Zstd.h"
 #include "updraft/uds/Compiler.h"
-#include "../../uds/CorpusSupport.h"
+#include "../support/QtCorpusSupport.h"
 #include "../../uds/reference/QtCompiler.h"
-#include "../../fuzz/FuzzSupport.h"
+#include "../support/QtFuzzSupport.h"
 
 #include <QDir>
 #include <QFile>

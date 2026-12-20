@@ -1,15 +1,19 @@
-#include "updraft/core/QtText.h"
 #include "../support/TestUtil.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/SystemRules.h"
 
-#include <QDirIterator>
 
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
+#include "ContainerOps.h"
+#include "Files.h"
+#include "Utility.h"
+#include "updraft/base/Text.h"
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
 
 using namespace updraft;
 using namespace updraft::uds;
@@ -17,14 +21,14 @@ using namespace updraft::uds;
 namespace {
 
 // The sandbox registry, opened the way the tests name it.
-std::unique_ptr<RegistryStore> openRegistry(const QString &root, QString *err)
+std::unique_ptr<RegistryStore> openRegistry(const std::string &root, std::string *err)
 {
     std::string why;
-    auto r = Registry::open(root.toStdString(), &why);
-    if (err) *err = QString::fromStdString(why);
+    auto r = Registry::open(root, &why);
+    if (err) *err = why;
     return r;
 }
-QString data(const RegValue &v) { return QString::fromStdString(v.data); }
+std::string data(const RegValue &v) { return v.data; }
 
 const char *kWindows = R"(
 Product "acme"
@@ -102,60 +106,60 @@ Section "Core" CORE /required
 SectionEnd
 )";
 
-QStringList findByName(const QString &root, const QString &pattern)
+std::vector<std::string> findByName(const std::string &root, const std::string &pattern)
 {
-    QStringList out;
-    QDirIterator it(root, {pattern}, QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) out << it.next();
+    std::vector<std::string> out;
+    ::updraft::test::DirIterator it(root, {pattern}, ::updraft::test::Dir::Files, ::updraft::test::DirIterator::Subdirectories);
+    while (it.hasNext()) ::updraft::test::ListOps::append(out, {it.next()});
     return out;
 }
 
 } // namespace
 
-class TstUdsPlatform : public QObject {
-    QTemporaryDir m_dir;
-    QString root;
+class TstUdsPlatform {
+    ::updraft::test::TempDir m_dir;
+    std::string root;
 
-    Program compile(const char *src, const QString &platform)
+    Program compile(const char *src, const std::string &platform)
     {
         CompileOptions o;
-        o.target = *Target::parse(platform.toStdString());
+        o.target = *Target::parse(platform);
         const auto r = compileSource("t.uds", src, o);
         if (!r.ok()) {
-            QStringList l;
-            for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
-            FAIL(qPrintable("script did not compile:\n" + l.join('\n')));
+            std::vector<std::string> l;
+            for (const auto &d : r.diagnostics) ::updraft::test::ListOps::append(l, {d.toString()});
+            FAIL(("script did not compile:\n" + ::updraft::base::Text::join(l, std::string(1, '\n'))).c_str());
             return Program{};
         }
         return *r.program;
     }
 
-    RunOptions options(const QString &sb)
+    RunOptions options(const std::string &sb)
     {
         RunOptions o;
-        o.system = SystemContext::sandbox(sb.toStdString());
-        o.instDir = updraft::test::u8(sb + "/app");
-        o.backupDir = updraft::test::u8(sb + "/backup");
+        o.system = SystemContext::sandbox(sb);
+        o.instDir = sb + "/app";
+        o.backupDir = sb + "/backup";
         o.allowForeignTarget = true;   // scripts target other OSes than the host; the sandbox stands in for them
         return o;
     }
 
     // Everything the run could have touched except the backup area and the registry file (compared logically).
-    static QMap<QString, QString> files(const QString &sb)
+    static std::map<std::string, std::string> files(const std::string &sb)
     {
         auto s = updraft::test::snapshot(sb);
         for (auto it = s.begin(); it != s.end();) {
-            if (it.key().startsWith("/backup") || it.key() == "/sys/registry.json") it = s.erase(it); else ++it;
+            if (it->first.starts_with("/backup") || it->first == "/sys/registry.json") it = s.erase(it); else ++it;
         }
         bool sysHasContent = false;
-        for (auto it = s.cbegin(); it != s.cend(); ++it) sysHasContent |= it.key().startsWith("/sys/");
-        if (!sysHasContent) s.remove("/sys");   // only held the registry file
+        for (auto it = s.cbegin(); it != s.cend(); ++it) sysHasContent |= it->first.starts_with("/sys/");
+        if (!sysHasContent) s.erase("/sys");   // only held the registry file
         return s;
     }
 
-    static bool registryEmpty(const QString &sb)
+    static bool registryEmpty(const std::string &sb)
     {
-        QString err;
+        std::string err;
         const auto reg = openRegistry(sb + "/sys", &err);
         RegValue v;
         return reg && !reg->keyExists("HKCU\\Software\\Acme") && !reg->keyExists("HKCU\\Software\\Classes\\.acme") &&
@@ -164,57 +168,57 @@ class TstUdsPlatform : public QObject {
                !reg->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\AcmeSvc");
     }
 
-    Program compileText(const QByteArray &src, const QString &platform) { return compile(src.constData(), platform); }
+    Program compileText(const std::string &src, const std::string &platform) { return compile(src.c_str(), platform); }
 
-    static QByteArray header(const char *level = "user")
+    static std::string header(const char *level = "user")
     {
-        return QByteArray("Product \"acme\"\nName \"Acme Studio\"\nVersion \"1.0.0\"\nRequestExecutionLevel ") + level + "\n";
+        return std::string("Product \"acme\"\nName \"Acme Studio\"\nVersion \"1.0.0\"\nRequestExecutionLevel ") + level + "\n";
     }
 
 public:
     void initTestCase()
     {
         REQUIRE(m_dir.isValid());
-        root = QFileInfo(m_dir.path()).canonicalFilePath();
+        root = ::updraft::test::FileInfo(m_dir.path()).canonicalFilePath();
         REQUIRE(Interpreter::missingImplementations().empty());
     }
 
     void windowsInstallWritesRegistryAndFiles()
     {
-        const QString sb = root + "/w1";
+        const std::string sb = root + "/w1";
         const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QString err;
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        std::string err;
         const auto reg = openRegistry(sb + "/sys", &err);
         REQUIRE(reg);
         RegValue v;
         REQUIRE(reg->get("HKCU\\Software\\Acme", "InstallDir", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("C:\\Acme"));
+        UPDRAFT_COMPARE(v.data, std::string("C:\\Acme"));
         REQUIRE(reg->get("HKCU\\Software\\Acme", "Level", &v));
-        UPDRAFT_COMPARE(v.type, QStringLiteral("dword"));
+        UPDRAFT_COMPARE(v.type, std::string("dword"));
         REQUIRE(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "DisplayName", &v));
         // /modify: a Modify button runs the command (expanded); Repair stays off (no Repair for non-MSI programs)
         REQUIRE(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "ModifyPath", &v));
-        REQUIRE_MESSAGE((data(v).contains("/setup.exe --modify /") && !data(v).contains('$')), v.data.c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(data(v), "/setup.exe --modify /") && !(data(v).find('$') != std::string::npos)), v.data.c_str());
         REQUIRE(!reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoModify", &v));
         REQUIRE(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoRepair", &v));
         // file association: "<product>.<ext>" ProgId, Open with, Default Apps registration
         REQUIRE(reg->get("HKCU\\Software\\Classes\\.acme", "", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("acme.acme"));
+        UPDRAFT_COMPARE(v.data, std::string("acme.acme"));
         REQUIRE(reg->get("HKCU\\Software\\Classes\\.acme\\OpenWithProgids", "acme.acme", &v));
         REQUIRE(reg->get("HKCU\\Software\\Classes\\acme.acme", "", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("Acme document"));
+        UPDRAFT_COMPARE(v.data, std::string("Acme document"));
         REQUIRE(reg->get("HKCU\\Software\\Classes\\acme.acme\\shell\\open\\command", "", &v));
         REQUIRE(reg->get("HKCU\\Software\\Classes\\acme.acme\\DefaultIcon", "", &v));
-        REQUIRE_MESSAGE(data(v).endsWith("acme.exe,0"), v.data.c_str());
+        REQUIRE_MESSAGE(data(v).ends_with("acme.exe,0"), v.data.c_str());
         REQUIRE(reg->get("HKCU\\Software\\acme\\Capabilities\\FileAssociations", ".acme", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("acme.acme"));
+        UPDRAFT_COMPARE(v.data, std::string("acme.acme"));
         REQUIRE(reg->get("HKCU\\Software\\RegisteredApplications", "Acme", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("Software\\acme\\Capabilities"));
+        UPDRAFT_COMPARE(v.data, std::string("Software\\acme\\Capabilities"));
         REQUIRE(r.followUps.empty());   // no /default: nothing for the user to finish
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\AcmeSvc", "Start", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("2"));
-        REQUIRE(QFileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
+        UPDRAFT_COMPARE(v.data, std::string("2"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
     }
 
     void windowsEnvironmentGoesThroughTheRegistry()
@@ -228,35 +232,35 @@ public:
             "  EnvPathAppend system \"C:\\Sys\\Bin\"\n"
             "SectionEnd\n";
         const Program p = compile(script, "windows-x64");
-        const QString sb = root + "/w-env";
+        const std::string sb = root + "/w-env";
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QString err;
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        std::string err;
         const auto reg = openRegistry(sb + "/sys", &err);
         RegValue v;
         REQUIRE(reg->get("HKCU\\Environment", "Path", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("C:\\Tools\\Two;C:\\Tools\\One"));
-        UPDRAFT_COMPARE(v.type, QStringLiteral("expand"));
+        UPDRAFT_COMPARE(v.data, std::string("C:\\Tools\\Two;C:\\Tools\\One"));
+        UPDRAFT_COMPARE(v.type, std::string("expand"));
         REQUIRE(reg->get("HKCU\\Environment", "EXAMPLE_HOME", &v));
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &v));
 
         // uninstall takes exactly its own entries out again
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        REQUIRE_MESSAGE(un.ok, qPrintable(updraft::test::q(un.error)));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
         const auto reg2 = openRegistry(sb + "/sys", &err);
         REQUIRE(!reg2->get("HKCU\\Environment", "EXAMPLE_HOME", &v));
-        REQUIRE((!reg2->get("HKCU\\Environment", "Path", &v) || data(v).isEmpty()));
+        REQUIRE((!reg2->get("HKCU\\Environment", "Path", &v) || data(v).empty()));
 
         // a failure at any op restores the environment keys
         for (int fail = 0; fail < 8; ++fail) {
-            const QString sb2 = root + QString("/w-env-fail%1").arg(fail);
+            const std::string sb2 = root + ::updraft::base::Text::qtArg(std::string("/w-env-fail%1"), std::to_string(fail));
             RunOptions o = options(sb2);
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            REQUIRE_MESSAGE(f.rolledBack, qPrintable(updraft::test::q(f.error)));
+            REQUIRE_MESSAGE(f.rolledBack, (f.error).c_str());
             const auto r3 = openRegistry(sb2 + "/sys", &err);
-            REQUIRE_MESSAGE((!r3->get("HKCU\\Environment", "Path", &v) && !r3->get("HKCU\\Environment", "EXAMPLE_HOME", &v)), qPrintable(QString("fail=%1").arg(fail)));
+            REQUIRE_MESSAGE((!r3->get("HKCU\\Environment", "Path", &v) && !r3->get("HKCU\\Environment", "EXAMPLE_HOME", &v)), (::updraft::base::Text::qtArg(std::string("fail=%1"), std::to_string(fail))).c_str());
         }
     }
 
@@ -264,29 +268,29 @@ public:
     {
         const Program p = compile(kWindows, "windows-x64");
         for (int fail = 0; fail < 12; ++fail) {
-            const QString sb = root + QString("/w-fail%1").arg(fail);
+            const std::string sb = root + ::updraft::base::Text::qtArg(std::string("/w-fail%1"), std::to_string(fail));
             const auto before = files(sb);
             RunOptions o = options(sb);
             o.fault.failAtOp = fail;
             const RunResult r = Interpreter::run(p, o);
             if (r.ok) break;   // past the last op
-            REQUIRE_MESSAGE(r.rolledBack, qPrintable(QString("fail=%1 %2").arg(fail).arg(r.error)));
-            REQUIRE_MESSAGE(registryEmpty(sb), qPrintable(QString("registry not restored after failure at op %1").arg(fail)));
+            REQUIRE_MESSAGE(r.rolledBack, (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("fail=%1 %2"), std::to_string(fail)), r.error)).c_str());
+            REQUIRE_MESSAGE(registryEmpty(sb), (::updraft::base::Text::qtArg(std::string("registry not restored after failure at op %1"), std::to_string(fail))).c_str());
             UPDRAFT_COMPARE(files(sb), before);
         }
     }
 
     void windowsUninstallRemovesEverything()
     {
-        const QString sb = root + "/w-un";
+        const std::string sb = root + "/w-un";
         const Program p = compile(kWindows, "windows-x64");
         const RunResult inst = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(inst.ok, qPrintable(updraft::test::q(inst.error)));
+        REQUIRE_MESSAGE(inst.ok, (inst.error).c_str());
         const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
-        REQUIRE_MESSAGE(un.ok, qPrintable(updraft::test::q(un.error)));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
         REQUIRE(un.warnings.empty());
-        REQUIRE_MESSAGE(registryEmpty(sb), qPrintable(QString::fromUtf8(updraft::test::readAll(sb + "/sys/registry.json"))));
-        REQUIRE(!QFileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
+        REQUIRE_MESSAGE(registryEmpty(sb), (std::string(updraft::test::readAll(sb + "/sys/registry.json"))).c_str());
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
     }
 
     void windowsCrashSweepRecovers()
@@ -294,7 +298,7 @@ public:
         const Program p = compile(kWindows, "windows-x64");
         for (int crash = 0; crash < 12; ++crash) {
             for (const bool before : {true, false}) {
-                const QString sb = root + QString("/w-crash%1%2").arg(crash).arg(before);
+                const std::string sb = root + ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("/w-crash%1%2"), std::to_string(crash)), std::string((before) ? "1" : "0"));
                 RunOptions o = options(sb);
                 o.fault.crashAtOp = crash;
                 o.fault.crashBeforeExecute = before;
@@ -304,8 +308,8 @@ public:
                 if (!r.crashed) break;
                 Journal j(sink, o.backupDir);
                 const RollbackReport rep = j.rollback();
-                REQUIRE_MESSAGE(rep.ok, qPrintable(updraft::test::q(rep.warnings).join(";")));
-                REQUIRE_MESSAGE(registryEmpty(sb), qPrintable(QString("op %1 before=%2").arg(crash).arg(before)));
+                REQUIRE_MESSAGE(rep.ok, (::updraft::base::Text::join(rep.warnings, ";")).c_str());
+                REQUIRE_MESSAGE(registryEmpty(sb), (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("op %1 before=%2"), std::to_string(crash)), std::string((before) ? "1" : "0"))).c_str());
             }
         }
     }
@@ -315,7 +319,7 @@ public:
         const char *bad = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  WriteRegStr HKXX \"a\" \"b\" \"c\"\nSectionEnd\n";
         const RunResult r = Interpreter::run(compile(bad, "windows-x64"), options(root + "/w-bad"));
         REQUIRE(!r.ok);
-        REQUIRE(updraft::test::q(r.error).contains("invalid registry key"));
+        REQUIRE(::updraft::base::Text::contains(r.error, "invalid registry key"));
         const char *dword = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  WriteRegDWORD HKCU \"a\" \"b\" \"notanumber\"\nSectionEnd\n";
         REQUIRE(!Interpreter::run(compile(dword, "windows-x64"), options(root + "/w-bad2")).ok);
         const char *root_ = "Product \"a\"\nName \"a\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n  DeleteRegKey HKCU \"\"\nSectionEnd\n";
@@ -325,33 +329,33 @@ public:
     void linuxArtifactsAndSweep()
     {
         const Program p = compile(kLinux, "linux-x64");
-        const QString sb = root + "/l1";
+        const std::string sb = root + "/l1";
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(QFileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
-        REQUIRE(QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
-        REQUIRE(QFileInfo::exists(sb + "/home/.config/systemd/user/acme-user.service"));
-        REQUIRE(QFileInfo::exists(sb + "/home/.local/share/updraft/installed/acme.json"));
-        REQUIRE(QFileInfo::exists(sb + "/home/.local/share/applications/acme.acme.desktop"));
-        REQUIRE(QFileInfo::exists(sb + "/home/.local/share/mime/packages/acme.acme.xml"));
-        REQUIRE_MESSAGE(!QFileInfo::exists(sb + "/home/.config/mimeapps.list"), "no /default: the user's default apps are left alone");
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-svc.service")).contains("ExecStart="));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/.config/systemd/user/acme-user.service"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/.local/share/updraft/installed/acme.json"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/.local/share/applications/acme.acme.desktop"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/.local/share/mime/packages/acme.acme.xml"));
+        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/home/.config/mimeapps.list"), "no /default: the user's default apps are left alone");
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-svc.service")), "ExecStart="));
         UPDRAFT_COMPARE(r.installLog.size() > 6, true);
-        REQUIRE(!QString::fromUtf8(updraft::test::readAll(sb + "/home/Desktop/Acme.desktop")).isEmpty());
+        REQUIRE(!std::string(updraft::test::readAll(sb + "/home/Desktop/Acme.desktop")).empty());
 
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        REQUIRE_MESSAGE(un.ok, qPrintable(updraft::test::q(un.error)));
-        REQUIRE(!QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
-        REQUIRE(!QFileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/sys/etc/systemd/system/acme-svc.service"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/home/Desktop/Acme.desktop"));
 
         for (int fail = 0; fail < 10; ++fail) {
-            const QString s2 = root + QString("/l-fail%1").arg(fail);
+            const std::string s2 = root + ::updraft::base::Text::qtArg(std::string("/l-fail%1"), std::to_string(fail));
             const auto before = files(s2);
             RunOptions o = options(s2);
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            REQUIRE_MESSAGE(f.rolledBack, qPrintable(updraft::test::q(f.error)));
+            REQUIRE_MESSAGE(f.rolledBack, (f.error).c_str());
             UPDRAFT_COMPARE(files(s2), before);
         }
     }
@@ -360,157 +364,157 @@ public:
 
     void windowsStartMenuFolderPerUserAndAllUsers()
     {
-        const QByteArray body = "Section \"s\" S /required\n"
+        const std::string body = "Section \"s\" S /required\n"
                                 "  CreateShortcut \"$SMPROGRAMS\\Acme\\Acme Studio.lnk\" \"$INSTDIR\\acme.exe\" /desc \"Acme\"\n"
                                 "SectionEnd\n";
         // a per-user install: this user's Start Menu, in a folder of its own that uninstall removes again
-        const QString sb = root + "/sm-user";
+        const std::string sb = root + "/sm-user";
         const Program p = compileText(header() + body, "windows-x64");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        const QString lnk = sb + "/home/startmenu/Acme/Acme Studio.lnk";
-        REQUIRE(QFileInfo::exists(lnk));
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(lnk)).contains("target=" + sb + "/app/acme.exe"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const std::string lnk = sb + "/home/startmenu/Acme/Acme Studio.lnk";
+        REQUIRE(::updraft::test::FileInfo::exists(lnk));
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(lnk)), "target=" + sb + "/app/acme.exe"));
         REQUIRE_MESSAGE(Interpreter::uninstall(p, r.installLog, options(sb)).ok, "uninstall");
-        REQUIRE(!QFileInfo::exists(lnk));
-        REQUIRE_MESSAGE(!QFileInfo::exists(sb + "/home/startmenu/Acme"), "the program's Start Menu folder goes with it");
+        REQUIRE(!::updraft::test::FileInfo::exists(lnk));
+        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/home/startmenu/Acme"), "the program's Start Menu folder goes with it");
 
         // an admin install: every user's Start Menu
-        const QString sb2 = root + "/sm-admin";
+        const std::string sb2 = root + "/sm-admin";
         const RunResult r2 = Interpreter::run(compileText(header("admin") + body, "windows-x64"), options(sb2));
-        REQUIRE_MESSAGE(r2.ok, qPrintable(updraft::test::q(r2.error)));
-        REQUIRE(QFileInfo::exists(sb2 + "/programdata/startmenu/Acme/Acme Studio.lnk"));
-        REQUIRE(!QFileInfo::exists(sb2 + "/home/startmenu/Acme"));
+        REQUIRE_MESSAGE(r2.ok, (r2.error).c_str());
+        REQUIRE(::updraft::test::FileInfo::exists(sb2 + "/programdata/startmenu/Acme/Acme Studio.lnk"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb2 + "/home/startmenu/Acme"));
     }
 
     void windowsProgIdIsSafeAndOverridable()
     {
         // product ids may start with a digit or hold dots and dashes; a ProgId may not
-        const QByteArray odd = "Product \"9-lives.app\"\nName \"Nine\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
+        const std::string odd = "Product \"9-lives.app\"\nName \"Nine\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
                                "  RegisterFileAssoc \".cat\" \"$INSTDIR\\nine.exe \\\"%1\\\"\"\nSectionEnd\n";
-        const QString sb = root + "/progid1";
+        const std::string sb = root + "/progid1";
         REQUIRE_MESSAGE(Interpreter::run(compileText(odd, "windows-x64"), options(sb)).ok, "odd product id");
-        QString err;
+        std::string err;
         RegValue v;
         REQUIRE(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.cat", "", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("App9livesapp.cat"));
+        UPDRAFT_COMPARE(v.data, std::string("App9livesapp.cat"));
 
-        const QByteArray given = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"Acme.Document.2\"\nSectionEnd\n";
-        const QString sb2 = root + "/progid2";
+        const std::string given = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"Acme.Document.2\"\nSectionEnd\n";
+        const std::string sb2 = root + "/progid2";
         REQUIRE(Interpreter::run(compileText(given, "windows-x64"), options(sb2)).ok);
         REQUIRE(openRegistry(sb2 + "/sys", &err)->get("HKCU\\Software\\Classes\\Acme.Document.2\\shell\\open\\command", "", &v));
 
-        const QByteArray bad = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"has space\"\nSectionEnd\n";
+        const std::string bad = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /progid \"has space\"\nSectionEnd\n";
         const RunResult r = Interpreter::run(compileText(bad, "windows-x64"), options(root + "/progid3"));
         REQUIRE(!r.ok);
-        REQUIRE_MESSAGE(updraft::test::q(r.error).contains("invalid ProgId"), qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "invalid ProgId"), (r.error).c_str());
     }
 
     void windowsDefaultOffersTheSettingsPage()
     {
-        const QByteArray src = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default\nSectionEnd\n";
+        const std::string src = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default\nSectionEnd\n";
         const RunResult r = Interpreter::run(compileText(src, "windows-x64"), options(root + "/def-user"));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        UPDRAFT_COMPARE(updraft::test::q(r.followUps), QStringList{"default-apps ms-settings:defaultapps?registeredAppUser=Acme%20Studio"});
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        UPDRAFT_COMPARE(r.followUps, std::vector<std::string>{"default-apps ms-settings:defaultapps?registeredAppUser=Acme%20Studio"});
         // the name in the link is the RegisteredApplications value name Windows looks up
-        QString err;
+        std::string err;
         RegValue v;
         REQUIRE(openRegistry(root + "/def-user/sys", &err)->get("HKCU\\Software\\RegisteredApplications", "Acme Studio", &v));
 
-        const QByteArray machine = header("admin") + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default /machine\nSectionEnd\n";
+        const std::string machine = header("admin") + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /default /machine\nSectionEnd\n";
         const RunResult m = Interpreter::run(compileText(machine, "windows-x64"), options(root + "/def-machine"));
-        REQUIRE_MESSAGE(m.ok, qPrintable(updraft::test::q(m.error)));
-        UPDRAFT_COMPARE(updraft::test::q(m.followUps), QStringList{"default-apps ms-settings:defaultapps?registeredAppMachine=Acme%20Studio"});
+        REQUIRE_MESSAGE(m.ok, (m.error).c_str());
+        UPDRAFT_COMPARE(m.followUps, std::vector<std::string>{"default-apps ms-settings:defaultapps?registeredAppMachine=Acme%20Studio"});
     }
 
     void windowsLeavesAnotherProgramsDefaultAlone()
     {
-        const QString sb = root + "/other-default";
-        QString err;
+        const std::string sb = root + "/other-default";
+        std::string err;
         {
             const auto reg = openRegistry(sb + "/sys", &err);
             REQUIRE(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Other.Editor"}, nullptr));
         }
         const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\"\nSectionEnd\n", "windows-x64");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         RegValue v;
         REQUIRE(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme", "", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("Other.Editor"));
+        UPDRAFT_COMPARE(v.data, std::string("Other.Editor"));
         REQUIRE(openRegistry(sb + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme\\OpenWithProgids", "acme.acme", &v));   // but offered
         REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
         const auto after = openRegistry(sb + "/sys", &err);
         REQUIRE(after->get("HKCU\\Software\\Classes\\.acme", "", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("Other.Editor"));
+        UPDRAFT_COMPARE(v.data, std::string("Other.Editor"));
         REQUIRE(!after->get("HKCU\\Software\\Classes\\.acme\\OpenWithProgids", "acme.acme", &v));
 
         // ours, then taken over by another program after install: uninstall leaves the new owner's value
-        const QString sb2 = root + "/taken-over";
+        const std::string sb2 = root + "/taken-over";
         const RunResult r2 = Interpreter::run(p, options(sb2));
         REQUIRE(r2.ok);
         REQUIRE(openRegistry(sb2 + "/sys", &err)->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "Later.App"}, nullptr));
         REQUIRE(Interpreter::uninstall(p, r2.installLog, options(sb2)).ok);
         REQUIRE(openRegistry(sb2 + "/sys", &err)->get("HKCU\\Software\\Classes\\.acme", "", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("Later.App"));
+        UPDRAFT_COMPARE(v.data, std::string("Later.App"));
     }
 
     void windowsPolicyModeWritesAndRemovesTheAssociationsFile()
     {
-        const QByteArray body = "Section \"s\" S /required\n"
+        const std::string body = "Section \"s\" S /required\n"
                                 "  RegisterFileAssoc \".acme\" \"$INSTDIR\\acme.exe\" /policy\n"
                                 "  RegisterFileAssoc \".acm2\" \"$INSTDIR\\acme.exe\" /policy\n"
                                 "SectionEnd\n";
         // a per-user installer may not set machine policy
         const RunResult user = Interpreter::run(compileText(header() + body, "windows-x64"), options(root + "/pol-user"));
         REQUIRE(!user.ok);
-        REQUIRE_MESSAGE(updraft::test::q(user.error).contains("RequestExecutionLevel admin"), qPrintable(updraft::test::q(user.error)));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(user.error, "RequestExecutionLevel admin"), (user.error).c_str());
 
         const Program p = compileText(header("admin") + body, "windows-x64");
-        const QString sb = root + "/pol";
+        const std::string sb = root + "/pol";
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        const QString xmlFile = sb + "/programdata/acme/DefaultAssociations.xml";
-        const QString xml = QString::fromUtf8(updraft::test::readAll(xmlFile));
-        REQUIRE_MESSAGE(xml.contains("Identifier=\".acme\" ProgId=\"acme.acme\" ApplicationName=\"Acme Studio\""), qPrintable(xml));
-        REQUIRE_MESSAGE(xml.contains("Identifier=\".acm2\" ProgId=\"acme.acm2\""), "both extensions are in the one file");
-        QString err;
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const std::string xmlFile = sb + "/programdata/acme/DefaultAssociations.xml";
+        const std::string xml = std::string(updraft::test::readAll(xmlFile));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(xml, "Identifier=\".acme\" ProgId=\"acme.acme\" ApplicationName=\"Acme Studio\""), (xml).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(xml, "Identifier=\".acm2\" ProgId=\"acme.acm2\""), "both extensions are in the one file");
+        std::string err;
         RegValue v;
         REQUIRE(openRegistry(sb + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
-        UPDRAFT_COMPARE(v.data, QString(xmlFile).replace('/', '\\'));
+        UPDRAFT_COMPARE(v.data, ::updraft::base::Text::replaceAll(std::string(xmlFile), std::string(1, '/'), std::string(1, '\\')));
         REQUIRE(openRegistry(sb + "/sys", &err)->get("HKLM\\Software\\Classes\\acme.acme\\shell\\open\\command", "", &v));   // machine-wide ProgId
         REQUIRE(r.followUps.empty());
 
         REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
-        REQUIRE(!QFileInfo::exists(xmlFile));
+        REQUIRE(!::updraft::test::FileInfo::exists(xmlFile));
         REQUIRE(!openRegistry(sb + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
 
         // a failure anywhere leaves no policy behind
         for (int fail = 0; fail < 40; ++fail) {
-            const QString s2 = root + QString("/pol-fail%1").arg(fail);
+            const std::string s2 = root + ::updraft::base::Text::qtArg(std::string("/pol-fail%1"), std::to_string(fail));
             RunOptions o = options(s2);
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            REQUIRE_MESSAGE(f.rolledBack, qPrintable(updraft::test::q(f.error)));
-            REQUIRE(!QFileInfo::exists(s2 + "/programdata/acme/DefaultAssociations.xml"));
+            REQUIRE_MESSAGE(f.rolledBack, (f.error).c_str());
+            REQUIRE(!::updraft::test::FileInfo::exists(s2 + "/programdata/acme/DefaultAssociations.xml"));
             REQUIRE(!openRegistry(s2 + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
         }
 
         // an IT department's own policy is never replaced
-        const QString sb3 = root + "/pol-foreign";
+        const std::string sb3 = root + "/pol-foreign";
         REQUIRE(openRegistry(sb3 + "/sys", &err)->set("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", {"sz", "\\\\corp\\gpo\\assoc.xml"}, nullptr));
         const RunResult foreign = Interpreter::run(p, options(sb3));
         REQUIRE(!foreign.ok);
-        REQUIRE_MESSAGE(updraft::test::q(foreign.error).contains("already configured"), qPrintable(updraft::test::q(foreign.error)));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(foreign.error, "already configured"), (foreign.error).c_str());
         REQUIRE(openRegistry(sb3 + "/sys", &err)->get("HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "DefaultAssociationsConfiguration", &v));
-        UPDRAFT_COMPARE(v.data, QStringLiteral("\\\\corp\\gpo\\assoc.xml"));
+        UPDRAFT_COMPARE(v.data, std::string("\\\\corp\\gpo\\assoc.xml"));
     }
 
     void oldProgIdsAreStillRemovedOnUninstall()
     {
         // packages built before the ProgId change logged "UpdraftACMEFile" keys; uninstall replays the log it was given
-        const QString sb = root + "/old-progid";
-        QString err;
+        const std::string sb = root + "/old-progid";
+        std::string err;
         {
             const auto reg = openRegistry(sb + "/sys", &err);
             REQUIRE(reg->set("HKCU\\Software\\Classes\\.acme", "", {"sz", "UpdraftACMEFile"}, nullptr));
@@ -529,84 +533,84 @@ public:
 
     void linuxDefaultGoesInMimeappsAndIsRestored()
     {
-        const QString sb = root + "/mimeapps";
-        const QString list = sb + "/home/.config/mimeapps.list";
+        const std::string sb = root + "/mimeapps";
+        const std::string list = sb + "/home/.config/mimeapps.list";
         REQUIRE(updraft::test::writeFile(list, "[Added Associations]\ntext/plain=gedit.desktop;\n\n[Default Applications]\napplication/x-acme=old-editor.desktop;\ntext/plain=gedit.desktop;\n"));
         const Program p = compileText(header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/acme\" /desc \"Acme document\" /default\nSectionEnd\n", "linux-x64");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QString text = QString::fromUtf8(updraft::test::readAll(list));
-        REQUIRE_MESSAGE(text.contains("application/x-acme=acme.acme.desktop;"), qPrintable(text));
-        REQUIRE_MESSAGE((text.contains("text/plain=gedit.desktop;") && text.contains("[Added Associations]")), "other entries are kept");
-        REQUIRE_MESSAGE(!text.contains("old-editor"), qPrintable(text));
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(sb + "/home/.local/share/applications/acme.acme.desktop")).contains("MimeType=application/x-acme;"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        std::string text = std::string(updraft::test::readAll(list));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(text, "application/x-acme=acme.acme.desktop;"), (text).c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(text, "text/plain=gedit.desktop;") && ::updraft::base::Text::contains(text, "[Added Associations]")), "other entries are kept");
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(text, "old-editor"), (text).c_str());
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(sb + "/home/.local/share/applications/acme.acme.desktop")), "MimeType=application/x-acme;"));
 
         REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
-        text = QString::fromUtf8(updraft::test::readAll(list));
-        REQUIRE_MESSAGE(text.contains("application/x-acme=old-editor.desktop;"), qPrintable(text));
-        REQUIRE_MESSAGE(QFileInfo::exists(list), "the user's list is edited, never deleted");
+        text = std::string(updraft::test::readAll(list));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(text, "application/x-acme=old-editor.desktop;"), (text).c_str());
+        REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(list), "the user's list is edited, never deleted");
 
         // the user picked another app after installing: uninstall leaves their choice
-        const QString sb2 = root + "/mimeapps2";
+        const std::string sb2 = root + "/mimeapps2";
         const RunResult r2 = Interpreter::run(p, options(sb2));
         REQUIRE(r2.ok);
-        const QString list2 = sb2 + "/home/.config/mimeapps.list";
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(list2)).contains("application/x-acme=acme.acme.desktop;"));
+        const std::string list2 = sb2 + "/home/.config/mimeapps.list";
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(list2)), "application/x-acme=acme.acme.desktop;"));
         REQUIRE(updraft::test::writeFile(list2, "[Default Applications]\napplication/x-acme=chosen.desktop;\n"));
         REQUIRE(Interpreter::uninstall(p, r2.installLog, options(sb2)).ok);
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(list2)).contains("application/x-acme=chosen.desktop;"));
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(list2)), "application/x-acme=chosen.desktop;"));
 
         // a failure at any op puts the list back exactly as it was
         for (int fail = 0; fail < 10; ++fail) {
-            const QString s3 = root + QString("/mimeapps-fail%1").arg(fail);
+            const std::string s3 = root + ::updraft::base::Text::qtArg(std::string("/mimeapps-fail%1"), std::to_string(fail));
             REQUIRE(updraft::test::writeFile(s3 + "/home/.config/mimeapps.list", "[Default Applications]\napplication/x-acme=old-editor.desktop;\n"));
             const auto before = files(s3);
             RunOptions o = options(s3);
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            REQUIRE_MESSAGE(f.rolledBack, qPrintable(updraft::test::q(f.error)));
+            REQUIRE_MESSAGE(f.rolledBack, (f.error).c_str());
             UPDRAFT_COMPARE(files(s3), before);
         }
     }
 
     void macAssociationNeedsBundleAndSetsAndRestoresTheDefault()
     {
-        const QByteArray noId = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/Acme.app\"\nSectionEnd\n";
+        const std::string noId = header() + "Section \"s\" S /required\n  RegisterFileAssoc \".acme\" \"$INSTDIR/Acme.app\"\nSectionEnd\n";
         const RunResult bad = Interpreter::run(compileText(noId, "macos-arm64"), options(root + "/mac-noid"));
         REQUIRE(!bad.ok);
-        REQUIRE_MESSAGE(updraft::test::q(bad.error).contains("/bundleid"), qPrintable(updraft::test::q(bad.error)));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(bad.error, "/bundleid"), (bad.error).c_str());
 
-        const QString sb = root + "/mac-assoc";
+        const std::string sb = root + "/mac-assoc";
         REQUIRE(updraft::test::writeFile(sb + "/sys/launchservices.json", R"({"defaults":{".acme":"com.example.viewer"}})"));
         const Program p = compileText(header() + "Section \"s\" S /required\n"
                                                  "  RegisterFileAssoc \".acme\" \"$INSTDIR/Acme.app\" /bundleid com.acme.studio /default\n"
                                                  "  CreateShortcut \"$SMPROGRAMS/Acme Studio.app\" \"$INSTDIR/Acme.app\"\n"
                                                  "SectionEnd\n", "macos-arm64");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QString ls = QString::fromUtf8(updraft::test::readAll(sb + "/sys/launchservices.json"));
-        REQUIRE_MESSAGE((ls.contains("\"com.acme.studio\"") && ls.contains(sb + "/app/Acme.app")), qPrintable(ls));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        std::string ls = std::string(updraft::test::readAll(sb + "/sys/launchservices.json"));
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(ls, "\"com.acme.studio\"") && ::updraft::base::Text::contains(ls, sb + "/app/Acme.app")), (ls).c_str());
         // an app in the Applications menu is a link to the bundle, not a shell script
-        const QFileInfo link(sb + "/home/startmenu/Acme Studio.app");
+        const ::updraft::test::FileInfo link(sb + "/home/startmenu/Acme Studio.app");
         REQUIRE(link.isSymLink());
         UPDRAFT_COMPARE(link.symLinkTarget(), sb + "/app/Acme.app");
 
         REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
-        ls = QString::fromUtf8(updraft::test::readAll(sb + "/sys/launchservices.json"));
-        REQUIRE_MESSAGE((ls.contains("\"com.example.viewer\"") && !ls.contains("\"com.acme.studio\"")), qPrintable(ls));
-        REQUIRE(!QFileInfo(sb + "/home/startmenu/Acme Studio.app").isSymLink());
+        ls = std::string(updraft::test::readAll(sb + "/sys/launchservices.json"));
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(ls, "\"com.example.viewer\"") && !::updraft::base::Text::contains(ls, "\"com.acme.studio\"")), (ls).c_str());
+        REQUIRE(!::updraft::test::FileInfo(sb + "/home/startmenu/Acme Studio.app").isSymLink());
 
         // rollback restores the previous handler
         for (int fail = 0; fail < 4; ++fail) {
-            const QString s2 = root + QString("/mac-fail%1").arg(fail);
+            const std::string s2 = root + ::updraft::base::Text::qtArg(std::string("/mac-fail%1"), std::to_string(fail));
             REQUIRE(updraft::test::writeFile(s2 + "/sys/launchservices.json", R"({"defaults":{".acme":"com.example.viewer"}})"));
             RunOptions o = options(s2);
             o.fault.failAtOp = fail;
             const RunResult f = Interpreter::run(p, o);
             if (f.ok) break;
-            REQUIRE_MESSAGE(f.rolledBack, qPrintable(updraft::test::q(f.error)));
-            REQUIRE(QString::fromUtf8(updraft::test::readAll(s2 + "/sys/launchservices.json")).contains("\"com.example.viewer\""));
+            REQUIRE_MESSAGE(f.rolledBack, (f.error).c_str());
+            REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(s2 + "/sys/launchservices.json")), "\"com.example.viewer\""));
         }
     }
 
@@ -614,25 +618,25 @@ public:
     void rulesAndTasksOnLinuxAreRecordedAndUnitsWritten()
     {
         const Program p = compile(kRulesLinux, "linux-x64");
-        const QString sb = root + "/fw-l1";
+        const std::string sb = root + "/fw-l1";
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         UPDRAFT_COMPARE(findByName(sb, "firewall-acme-web.json").size(), 1);
-        const QString svc = sb + "/home/.config/systemd/user/acme-update.service";
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(svc)).contains("ExecStart=\"" + sb + "/app/acme\" \"--update\" \"--quiet\""));
-        const QString timer = QString::fromUtf8(updraft::test::readAll(sb + "/home/.config/systemd/user/acme-update.timer"));
-        REQUIRE_MESSAGE(timer.contains("OnCalendar=*-*-* 04:30:00"), qPrintable(timer));
-        REQUIRE(QString::fromUtf8(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-boot.timer")).contains("OnBootSec=1min"));
-        QStringList kinds;
-        for (const auto &e : r.installLog) kinds << QString::fromStdString(e.kind);
-        REQUIRE((kinds.contains("firewall") && kinds.contains("task")));
+        const std::string svc = sb + "/home/.config/systemd/user/acme-update.service";
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(svc)), "ExecStart=\"" + sb + "/app/acme\" \"--update\" \"--quiet\""));
+        const std::string timer = std::string(updraft::test::readAll(sb + "/home/.config/systemd/user/acme-update.timer"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(timer, "OnCalendar=*-*-* 04:30:00"), (timer).c_str());
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(sb + "/sys/etc/systemd/system/acme-boot.timer")), "OnBootSec=1min"));
+        std::vector<std::string> kinds;
+        for (const auto &e : r.installLog) ::updraft::test::ListOps::append(kinds, {e.kind});
+        REQUIRE(((std::find(kinds.begin(), kinds.end(), "firewall") != kinds.end()) && (std::find(kinds.begin(), kinds.end(), "task") != kinds.end())));
 
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
-        REQUIRE_MESSAGE(un.ok, qPrintable(updraft::test::q(un.error)));
-        REQUIRE(findByName(sb, "firewall-*.json").isEmpty());
-        REQUIRE(findByName(sb, "task-*.json").isEmpty());
-        REQUIRE(!QFileInfo::exists(svc));
-        REQUIRE(!QFileInfo::exists(sb + "/sys/etc/systemd/system/acme-boot.timer"));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
+        REQUIRE(findByName(sb, "firewall-*.json").empty());
+        REQUIRE(findByName(sb, "task-*.json").empty());
+        REQUIRE(!::updraft::test::FileInfo::exists(svc));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/sys/etc/systemd/system/acme-boot.timer"));
     }
 
     void rulesAndTasksRollBackAtEveryOp()
@@ -641,13 +645,13 @@ public:
             const Program p = compile(c.first, c.second);
             int fail = 0;
             for (;; ++fail) {
-                const QString sb = root + QString("/fw-sweep-%1-%2").arg(c.second).arg(fail);
+                const std::string sb = root + ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("/fw-sweep-%1-%2"), c.second), std::to_string(fail));
                 const auto before = files(sb);
                 RunOptions o = options(sb);
                 o.fault.failAtOp = fail;
                 const RunResult f = Interpreter::run(p, o);
                 if (f.ok) break;
-                REQUIRE_MESSAGE(f.rolledBack, qPrintable(updraft::test::q(f.error)));
+                REQUIRE_MESSAGE(f.rolledBack, (f.error).c_str());
                 UPDRAFT_COMPARE(files(sb), before);
                 REQUIRE(fail < 20);
             }
@@ -658,32 +662,32 @@ public:
     void rulesAndTasksOnMacAndWindows()
     {
         {
-            const QString sb = root + "/fw-m1";
+            const std::string sb = root + "/fw-m1";
             const Program p = compile(kRulesMac, "macos-arm64");
             const RunResult r = Interpreter::run(p, options(sb));
-            REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-            const QString plist = QString::fromUtf8(updraft::test::readAll(sb + "/home/Library/LaunchAgents/com.acme.update.plist"));
-            REQUIRE_MESSAGE((plist.contains("<key>StartCalendarInterval</key>") && plist.contains("<integer>15</integer>")), qPrintable(plist));
+            REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+            const std::string plist = std::string(updraft::test::readAll(sb + "/home/Library/LaunchAgents/com.acme.update.plist"));
+            REQUIRE_MESSAGE((::updraft::base::Text::contains(plist, "<key>StartCalendarInterval</key>") && ::updraft::base::Text::contains(plist, "<integer>15</integer>")), (plist).c_str());
             UPDRAFT_COMPARE(findByName(sb, "firewall-acme-fw.json").size(), 1);
             REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
-            REQUIRE(findByName(sb, "firewall-*.json").isEmpty());
+            REQUIRE(findByName(sb, "firewall-*.json").empty());
         }
         {
-            const QString sb = root + "/fw-w1";
+            const std::string sb = root + "/fw-w1";
             const Program p = compile(kRulesWindows, "windows-x64");
             const RunResult r = Interpreter::run(p, options(sb));
-            REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+            REQUIRE_MESSAGE(r.ok, (r.error).c_str());
             UPDRAFT_COMPARE(findByName(sb, "firewall-AcmeWeb.json").size(), 1);
             UPDRAFT_COMPARE(findByName(sb, "task-AcmeUpdate.json").size(), 1);
             REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
-            REQUIRE(findByName(sb, "task-*.json").isEmpty());
+            REQUIRE(findByName(sb, "task-*.json").empty());
         }
     }
 
     void rulesRejectBadArguments()
     {
         const auto fails = [&](const char *op) {
-            const QByteArray src = QByteArray("Product \"a\"\nName \"a\"\nVersion 1.0.0\nSection \"S\"\n") + op + "\nSectionEnd\n";
+            const std::string src = std::string("Product \"a\"\nName \"a\"\nVersion 1.0.0\nSection \"S\"\n") + op + "\nSectionEnd\n";
             CompileOptions co;
             co.target = *Target::parse("linux-x64");
             const auto cr = compileSource("t.uds", src, co);
@@ -720,34 +724,34 @@ public:
     // ---------- security: values from the user must not change the structure of generated files ----------
     void userValuesCannotInjectIntoGeneratedFiles()
     {
-        const auto run = [&](const char *os, const char *target, const QByteArray &body, const QString &evil, const QString &sb) {
-            const QByteArray src = QByteArray("Product \"a\"\nName \"a\"\nVersion 1.0.0\nVar EVIL\nSection \"S\"\n") + body + "\nSectionEnd\n";
+        const auto run = [&](const char *os, const char *target, const std::string &body, const std::string &evil, const std::string &sb) {
+            const std::string src = std::string("Product \"a\"\nName \"a\"\nVersion 1.0.0\nVar EVIL\nSection \"S\"\n") + body + "\nSectionEnd\n";
             CompileOptions co;
             co.target = *Target::parse(target);
-            const auto cr = compileSource("t.uds", src.toStdString(), co);
-            if (!cr.ok()) { qWarning() << os << (cr.diagnostics.empty() ? QString() : QString::fromStdString(cr.diagnostics.front().toString())); return RunResult{}; }
+            const auto cr = compileSource("t.uds", src, co);
+            if (!cr.ok()) { ::updraft::test::Log::warning() << os << (cr.diagnostics.empty() ? std::string() : cr.diagnostics.front().toString()); return RunResult{}; }
             RunOptions o = options(sb);
-            o.presetVars["EVIL"] = QString(evil).replace("$", "$$").toStdString();   // as SetupSession passes a user's answer
+            o.presetVars["EVIL"] = ::updraft::base::Text::replaceAll(std::string(evil), "$", "$$");   // as SetupSession passes a user's answer
             return Interpreter::run(*cr.program, o);
         };
-        const QString nl = "x\nExecStartPre=/tmp/evil";
+        const std::string nl = "x\nExecStartPre=/tmp/evil";
         // a line break in anything that lands in a unit, .desktop or shell file is refused (and rolled back)
         REQUIRE(!run("linux", "linux-x64", "ServiceInstall \"svc\" \"$INSTDIR/$EVIL\"", nl, root + "/inj1").ok);
         REQUIRE(!run("linux", "linux-x64", "ScheduledTask \"t\" \"$INSTDIR/$EVIL\" /trigger boot", nl, root + "/inj2").ok);
         REQUIRE(!run("linux", "linux-x64", "CreateShortcut \"$DESKTOP/A\" \"$INSTDIR/a\" \"$EVIL\"", nl, root + "/inj3").ok);
         REQUIRE(!run("linux", "linux-x64", "RegisterFileAssoc \".acm\" \"$INSTDIR/$EVIL\"", nl, root + "/inj4").ok);
-        REQUIRE(!QFileInfo::exists(root + "/inj1/sys/etc/systemd/system/svc.service"));
+        REQUIRE(!::updraft::test::FileInfo::exists(root + "/inj1/sys/etc/systemd/system/svc.service"));
         // without a line break, shell and systemd metacharacters stay inert data
-        const QString meta = "a b\"$(touch /tmp/pwned)`id`%h";
+        const std::string meta = "a b\"$(touch /tmp/pwned)`id`%h";
         RunResult r = run("macos", "macos-arm64", "CreateShortcut \"$DESKTOP/A\" \"$INSTDIR/$EVIL\" \"--x $EVIL\"", meta, root + "/inj5");
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        const QString sh = QString::fromUtf8(updraft::test::readAll(root + "/inj5/home/Desktop/A.command"));
-        REQUIRE_MESSAGE(sh.contains("exec '" + root + "/inj5/app/a b\"$(touch /tmp/pwned)`id`%h'"), qPrintable(sh));
-        REQUIRE_MESSAGE(!sh.contains("exec \""), qPrintable(sh));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const std::string sh = std::string(updraft::test::readAll(root + "/inj5/home/Desktop/A.command"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(sh, "exec '" + root + "/inj5/app/a b\"$(touch /tmp/pwned)`id`%h'"), (sh).c_str());
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(sh, "exec \""), (sh).c_str());
         r = run("linux", "linux-x64", "ServiceInstall \"svc\" \"$INSTDIR/$EVIL --flag\"", "a%h$HOME", root + "/inj6");
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        const QString unit = QString::fromUtf8(updraft::test::readAll(root + "/inj6/sys/etc/systemd/system/svc.service"));
-        REQUIRE_MESSAGE(unit.contains("ExecStart=\"" + root + "/inj6/app/a%%h$$HOME\" \"--flag\"\n"), qPrintable(unit));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const std::string unit = std::string(updraft::test::readAll(root + "/inj6/sys/etc/systemd/system/svc.service"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(unit, "ExecStart=\"" + root + "/inj6/app/a%%h$$HOME\" \"--flag\"\n"), (unit).c_str());
         // a trailing line break used to pass the name checks (PCRE's $ matches before a final \n)
         REQUIRE(!SystemRules::validTime("04:30\n"));
         REQUIRE(!run("linux", "linux-x64", "ScheduledTask \"$EVIL\" \"/bin/true\" /trigger boot", "t\n", root + "/inj7").ok);
@@ -758,14 +762,14 @@ public:
 
     void macOsServiceIsAPlist()
     {
-        const QString sb = root + "/m1";
+        const std::string sb = root + "/m1";
         const RunResult r = Interpreter::run(compile(kMac, "macos-arm64"), options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        const QString plist = QString::fromUtf8(updraft::test::readAll(sb + "/sys/Library/LaunchDaemons/com.acme.svc.plist"));
-        REQUIRE(plist.contains("<key>Label</key>"));
-        REQUIRE(plist.contains("<string>--daemon</string>"));
-        REQUIRE(QFileInfo::exists(sb + "/home/Desktop/Acme.command"));
-        REQUIRE(QFileInfo(sb + "/home/Desktop/Acme.command").isExecutable());
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const std::string plist = std::string(updraft::test::readAll(sb + "/sys/Library/LaunchDaemons/com.acme.svc.plist"));
+        REQUIRE(::updraft::base::Text::contains(plist, "<key>Label</key>"));
+        REQUIRE(::updraft::base::Text::contains(plist, "<string>--daemon</string>"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/Desktop/Acme.command"));
+        REQUIRE(::updraft::test::FileInfo(sb + "/home/Desktop/Acme.command").isExecutable());
     }
 
     void windowsOpsNeedNativeSupportOutsideSandbox()
@@ -775,25 +779,25 @@ public:
         o.system.sysRoot.clear();   // pretend to be the real system
         const RunResult r = Interpreter::run(compile(kWindows, "windows-x64"), o);
         REQUIRE(!r.ok);
-        REQUIRE_MESSAGE((updraft::test::q(r.error).contains("UPDRAFT_WINDOWS_SUPPORT") || updraft::test::q(r.error).contains("registry is not available")), qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.error, "UPDRAFT_WINDOWS_SUPPORT") || ::updraft::base::Text::contains(r.error, "registry is not available")), (r.error).c_str());
     }
 
     // $APPDIR: the standard place for applications, by who installs; per-OS InstallDir lines still win
     void appDirFollowsTheExecutionLevel()
     {
-        for (const QString &platform : {"windows-x64", "macos-arm64", "linux-x64"}) {
+        for (const std::string &platform : {"windows-x64", "macos-arm64", "linux-x64"}) {
             const Program user = compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$APPDIR/Acme\"\nSection \"s\"\nSectionEnd\n", platform);
             const Program admin = compile("Product \"p\"\nVersion 1.0.0\nRequestExecutionLevel admin\nInstallDir \"$APPDIR/Acme\"\nSection \"s\"\nSectionEnd\n", platform);
             UPDRAFT_COMPARE(user.requiredFormat(), 3);
-            QTemporaryDir sb;
+            ::updraft::test::TempDir sb;
             RunOptions o = options(sb.path());
             o.instDir.clear();
             std::string err;
-            UPDRAFT_COMPARE(updraft::test::q(Interpreter::defaultInstallDir(user, o, &err)), sb.path() + "/appdir-user/Acme");
-            UPDRAFT_COMPARE(updraft::test::q(Interpreter::defaultInstallDir(admin, o, &err)), sb.path() + "/appdir-admin/Acme");
+            UPDRAFT_COMPARE(Interpreter::defaultInstallDir(user, o, &err), sb.path() + "/appdir-user/Acme");
+            UPDRAFT_COMPARE(Interpreter::defaultInstallDir(admin, o, &err), sb.path() + "/appdir-admin/Acme");
         }
         const Program over = compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"$APPDIR/Acme\"\nInstallDir.macos \"/Applications/Special\"\nSection \"s\"\nSectionEnd\n", "macos-arm64");
-        QTemporaryDir sb;
+        ::updraft::test::TempDir sb;
         RunOptions o = options(sb.path());
         o.instDir.clear();
         std::string err;

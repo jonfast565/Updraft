@@ -1,6 +1,7 @@
 #pragma once
 // Small tools the suites use: seeded random numbers (the same sequence QRandomGenerator gave for a seed, so fuzz
 // inputs stay as they were), timers, a log line to stderr, and regular expressions with captures.
+#include "updraft/base/Platform.h"
 #include <chrono>
 #include <cstdarg>
 #include <cstdint>
@@ -99,6 +100,35 @@ public:
 #else
         return std::int64_t(::getpid());
 #endif
+    }
+    // QSysInfo::currentCpuArchitecture's names for the CPU this runs on: "arm64", "x86_64", "i386".
+    static std::string cpuArchitecture()
+    {
+        switch (base::Platform::currentArch()) {
+        case base::Arch::Arm64: return "arm64";
+        case base::Arch::X64: return "x86_64";
+        case base::Arch::X86: return "i386";
+        default: return "unknown";
+        }
+    }
+};
+
+// qToLittleEndian / qFromLittleEndian: T's bytes, least significant first, at p.
+class Bytes {
+public:
+    template <typename T>
+    static void toLittleEndian(T v, void *p)
+    {
+        auto *out = static_cast<unsigned char *>(p);
+        for (std::size_t i = 0; i < sizeof(T); ++i) out[i] = static_cast<unsigned char>(std::uint64_t(v) >> (8 * i));
+    }
+    template <typename T>
+    static T fromLittleEndian(const void *p)
+    {
+        const auto *in = static_cast<const unsigned char *>(p);
+        std::uint64_t v = 0;
+        for (std::size_t i = 0; i < sizeof(T); ++i) v |= std::uint64_t(in[i]) << (8 * i);
+        return static_cast<T>(v);
     }
 };
 

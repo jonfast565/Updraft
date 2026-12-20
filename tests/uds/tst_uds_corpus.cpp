@@ -8,22 +8,19 @@
 #include "updraft/package/Zstd.h"
 #include "updraft/uds/Compiler.h"
 #include "CorpusSupport.h"
-#include "reference/QtCompiler.h"
 #include "../fuzz/FuzzSupport.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QRandomGenerator>
-#include <QRegularExpression>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
 
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include "ContainerOps.h"
+#include "Files.h"
+#include "Utility.h"
+#include "updraft/base/Text.h"
+#include <string>
+#include <vector>
 
 using namespace updraft;
 using base::Json;
@@ -93,54 +90,54 @@ private:
 
 
 
-class TstUdsCorpus : public QObject {
+class TstUdsCorpus {
 public:
     void pack()
     {
-        const QString raw = qEnvironmentVariable("UPDRAFT_UDS_CORPUS_PACK");
-        if (raw.isEmpty()) UPDRAFT_SKIP("set UPDRAFT_UDS_CORPUS_PACK=DIR to rebuild the corpus from a recording");
+        const std::string raw = ::updraft::test::Env::get("UPDRAFT_UDS_CORPUS_PACK");
+        if (raw.empty()) UPDRAFT_SKIP("set UPDRAFT_UDS_CORPUS_PACK=DIR to rebuild the corpus from a recording");
         std::vector<Json> records;
         std::map<std::string, std::string> blobs;
         base::Json::ParseOptions po;
         po.maxDepth = 1000;
         int dropped = 0;
-        for (const QString &n : QDir(raw).entryList({"*.json"}, QDir::Files, QDir::Name)) {
-            const auto r = base::Fs::readFile((raw + u'/' + n).toStdString(), 64 << 20);
+        for (const std::string &n : ::updraft::test::Dir(raw).entryList({"*.json"}, ::updraft::test::Dir::Files, ::updraft::test::Dir::Name)) {
+            const auto r = base::Fs::readFile((raw + '/' + n), 64 << 20);
             const auto j = r ? base::Json::parse(*r, nullptr, po) : std::nullopt;
-            REQUIRE_MESSAGE(j, qPrintable(n));
+            REQUIRE_MESSAGE(j, (n).c_str());
             const Json rec = Packer::tokenize(*j);
             std::map<std::string, std::string> mine;
-            if (!Packer::blobsOf(rec, raw.toStdString(), &mine) || Packer::isPrivate(rec.dump())) { ++dropped; continue; }
+            if (!Packer::blobsOf(rec, raw, &mine) || Packer::isPrivate(rec.dump())) { ++dropped; continue; }
             blobs.insert(mine.begin(), mine.end());
             records.push_back(rec);
         }
         std::string text;
         for (const auto &[h, data] : blobs) text += Json().set("blob", h).set("data", base::Crypto::toBase64(data)).dump() + "\n";
         for (const Json &r : records) text += Json().set("record", r).dump() + "\n";
-        REQUIRE(base::Fs::writeFileAtomic(kCorpus.toStdString(), pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
-        qInfo("packed %zu records, %zu blobs; dropped %d that name a home or temp folder", records.size(), blobs.size(), dropped);
+        REQUIRE(base::Fs::writeFileAtomic(kCorpus, pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
+        ::updraft::test::Log::info("packed %zu records, %zu blobs; dropped %d that name a home or temp folder", records.size(), blobs.size(), dropped);
     }
 
     void replaysEveryRecordedCompile()
     {
         Corpus c;
-        QString why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
+        std::string why;
+        REQUIRE_MESSAGE(readCorpus(&c, &why), (why).c_str());
         REQUIRE(c.records.size() > 1000);
         Trees trees(c);
         int failures = 0;
         for (const Json &r : c.records) {
             const Replay p = Replay::prepare(r, trees, c);
             const uds::CompileResult got = uds::compileSource(p.name, p.source, p.options);
-            QStringList want, have;
-            for (const Json &d : r["diagnostics"].array()) want << QString::fromStdString(d.asString());
-            for (const auto &d : got.diagnostics) have << p.newToToken.apply(QString::fromStdString(d.toString()));
-            const QString wantProg = r["program"].isString() ? q(r, "program") : QString();
-            const QString haveProg = got.program ? p.newToToken.apply(QString::fromStdString(got.program->dump())) : QString();
+            std::vector<std::string> want, have;
+            for (const Json &d : r["diagnostics"].array()) ::updraft::test::ListOps::append(want, {d.asString()});
+            for (const auto &d : got.diagnostics) ::updraft::test::ListOps::append(have, {p.newToToken.apply(d.toString())});
+            const std::string wantProg = r["program"].isString() ? q(r, "program") : std::string();
+            const std::string haveProg = got.program ? p.newToToken.apply(got.program->dump()) : std::string();
             if (want == have && wantProg == haveProg) continue;
             if (++failures <= 5)
-                qWarning().noquote() << "MISMATCH" << q(r, "name") << "\n want:" << want.join(" | ") << "\n have:" << have.join(" | ")
-                                     << (wantProg == haveProg ? QString() : "\n program differs at:\n " + firstDifference(wantProg, haveProg));
+                ::updraft::test::Log::warning().noquote() << "MISMATCH" << q(r, "name") << "\n want:" << ::updraft::base::Text::join(want, " | ") << "\n have:" << ::updraft::base::Text::join(have, " | ")
+                                     << (wantProg == haveProg ? std::string() : "\n program differs at:\n " + firstDifference(wantProg, haveProg));
         }
         UPDRAFT_COMPARE(failures, 0);
     }

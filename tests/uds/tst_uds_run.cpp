@@ -1,85 +1,88 @@
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtText.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/StateJournalSink.h"
-#include "updraft/core/Crypto.h"
 
 #include "../support/TestUtil.h"
-#include <QCryptographicHash>
-#include <QDir>
-#include <QDirIterator>
-#include <QFile>
-#include <QJsonDocument>
-#include <QProcess>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
+#include "ChildProcess.h"
+#include "ContainerOps.h"
+#include "Files.h"
+#include "JsonOps.h"
+#include "TextOps.h"
+#include "updraft/base/Text.h"
+#include <algorithm>
+#include <cstdint>
+#include <iterator>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace updraft;
 using namespace updraft::uds;
 
 namespace {
 
-QString hostTarget()
+std::string hostTarget()
 {
-#if defined(Q_OS_MACOS)
-    return QStringLiteral("macos-arm64");
-#elif defined(Q_OS_LINUX)
-    return QStringLiteral("linux-x64");
+#if defined(__APPLE__)
+    return std::string("macos-arm64");
+#elif defined(__linux__)
+    return std::string("linux-x64");
 #else
-    return QStringLiteral("windows-x64");
+    return std::string("windows-x64");
 #endif
 }
 
 using updraft::test::snapshot;
 
 struct RecordingHost : Host {
-    QStringList lines;
-    QList<QPair<int, int>> progressCalls;
-    QString boxAnswer;
+    std::vector<std::string> lines;
+    std::vector<std::pair<int, int>> progressCalls;
+    std::string boxAnswer;
     int cancelAfter = -1;
     int calls = 0;
-    void detail(const std::string &l) override { lines << QString::fromStdString(l); }
-    void progress(int i, int n, const std::string &) override { progressCalls << qMakePair(i, n); }
-    struct Step { qint64 done, total; QString item; };
-    QList<Step> steps;
-    void stepProgress(std::int64_t d, std::int64_t t, const std::string &item) override { steps << Step{d, t, QString::fromStdString(item)}; }
-    std::string messageBox(const std::string &, const std::string &, const std::string &sd) override { return boxAnswer.isEmpty() ? sd : boxAnswer.toStdString(); }
+    void detail(const std::string &l) override { ::updraft::test::ListOps::append(lines, {l}); }
+    void progress(int i, int n, const std::string &) override { ::updraft::test::ListOps::append(progressCalls, {std::make_pair(i, n)}); }
+    struct Step { std::int64_t done, total; std::string item; };
+    std::vector<Step> steps;
+    void stepProgress(std::int64_t d, std::int64_t t, const std::string &item) override { ::updraft::test::ListOps::append(steps, {Step{d, t, item}}); }
+    std::string messageBox(const std::string &, const std::string &, const std::string &sd) override { return boxAnswer.empty() ? sd : boxAnswer; }
     bool cancelled() override { return cancelAfter >= 0 && calls++ >= cancelAfter; }
 };
 
 } // namespace
 
-class TstUdsRun : public QObject {
-    QTemporaryDir m_dir;
-    QString root, payload;
+class TstUdsRun {
+    ::updraft::test::TempDir m_dir;
+    std::string root, payload;
 
-    Program compile(const QString &src, QStringList *msgs = nullptr)
+    Program compile(const std::string &src, std::vector<std::string> *msgs = nullptr)
     {
         CompileOptions o;
-        o.target = *Target::parse(hostTarget().toStdString());
-        o.payloadDir = updraft::test::u8(updraft::test::u8(payload));
-        const auto r = compileSource("t.uds", updraft::test::u8(src.toUtf8()), o);
-        if (msgs) for (const auto &d : r.diagnostics) *msgs << QString::fromStdString(d.toString());
+        o.target = *Target::parse(hostTarget());
+        o.payloadDir = payload;
+        const auto r = compileSource("t.uds", src, o);
+        if (msgs) for (const auto &d : r.diagnostics) ::updraft::test::ListOps::append(*msgs, {d.toString()});
         if (!r.ok()) {
-            QStringList l;
-            for (const auto &d : r.diagnostics) l << QString::fromStdString(d.toString());
-            FAIL(qPrintable("script did not compile:\n" + l.join('\n')));
+            std::vector<std::string> l;
+            for (const auto &d : r.diagnostics) ::updraft::test::ListOps::append(l, {d.toString()});
+            FAIL(("script did not compile:\n" + ::updraft::base::Text::join(l, std::string(1, '\n'))).c_str());
             return Program{};
         }
         return *r.program;
     }
 
     // Sandboxed options; INSTDIR lives in the sandbox as well.
-    RunOptions options(const QString &sandbox)
+    RunOptions options(const std::string &sandbox)
     {
         RunOptions o;
-        o.system = SystemContext::sandbox(sandbox.toStdString());
-        o.payloadDir = updraft::test::u8(payload);
-        o.instDir = updraft::test::u8(sandbox + "/app");
-        o.backupDir = updraft::test::u8(sandbox + "/backup");
+        o.system = SystemContext::sandbox(sandbox);
+        o.payloadDir = payload;
+        o.instDir = sandbox + "/app";
+        o.backupDir = sandbox + "/backup";
         return o;
     }
 
@@ -89,13 +92,13 @@ public:
     void initTestCase()
     {
         REQUIRE(m_dir.isValid());
-        root = QFileInfo(m_dir.path()).canonicalFilePath();
+        root = ::updraft::test::FileInfo(m_dir.path()).canonicalFilePath();
         payload = root + "/payload";
-        REQUIRE(updraft::test::writeFile(payload + "/bin/app", "#!/bin/sh\necho hi\n", QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
-        REQUIRE(updraft::test::writeFile(payload + "/bin/lib/data.bin", QByteArray(5000, 'd')));
+        REQUIRE(updraft::test::writeFile(payload + "/bin/app", "#!/bin/sh\necho hi\n", ::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner | ::updraft::test::File::ExeOwner));
+        REQUIRE(updraft::test::writeFile(payload + "/bin/lib/data.bin", std::string(5000, 'd')));
         REQUIRE(updraft::test::writeFile(payload + "/config.ini", "[core]\nname=x\n"));
         REQUIRE(updraft::test::writeFile(payload + "/README.txt", "readme\n"));
-        QDir().mkpath(payload + "/empty/sub");
+        ::updraft::test::Dir().mkpath(payload + "/empty/sub");
         REQUIRE(Interpreter::missingImplementations().empty());
     }
 
@@ -103,62 +106,62 @@ public:
     void requirementsAreCheckedBeforeAnything()
     {
         REQUIRE(updraft::test::writeFile(payload + "/prereq/vc_redist.exe", "MZ fake"));
-        auto script = [](const QString &reqs) {
-            return QStringLiteral("Name \"R\"\nVersion 1.0.0\nInstallDir \"$TEMP/r\"\n%1\nSection \"s\"\n  CreateDirectory \"$INSTDIR/d\"\nSectionEnd\n"
+        auto script = [](const std::string &reqs) {
+            return ::updraft::base::Text::qtArg(std::string("Name \"R\"\nVersion 1.0.0\nInstallDir \"$TEMP/r\"\n%1\nSection \"s\"\n  CreateDirectory \"$INSTDIR/d\"\nSectionEnd\n"
                                   "Function Ok\n  Return\nFunctionEnd\n"
-                                  "Function No\n  Abort \"Close the other app first.\"\nFunctionEnd\n").arg(reqs);
+                                  "Function No\n  Abort \"Close the other app first.\"\nFunctionEnd\n"), reqs);
         };
-        const QString os = hostTarget().section('-', 0, 0);
-        auto run = [&](const QString &name, const QString &reqs, const QByteArray &machine, RecordingHost *h = nullptr) {
-            const QString sb = root + "/req-" + name;
-            if (!machine.isEmpty()) updraft::test::writeFile(sb + "/sys/prereqs.json", machine);
+        const std::string os = ::updraft::test::TextOps::section(hostTarget(), '-', 0, 0);
+        auto run = [&](const std::string &name, const std::string &reqs, const std::string &machine, RecordingHost *h = nullptr) {
+            const std::string sb = root + "/req-" + name;
+            if (!machine.empty()) updraft::test::writeFile(sb + "/sys/prereqs.json", machine);
             RunOptions o = options(sb);
             RecordingHost local;
             o.host = h ? h : &local;
             return Interpreter::run(compile(script(reqs)), o);
         };
         // met: os, disk, runtime (registry-free names come from prereqs.json in a sandbox), command, check
-        RunResult r = run("met", QStringLiteral("Requires os \"%1>=10\" \"amiga\"\nRequires diskspace 1MB\nRequires runtime dotnet \"8.0\"\n"
-                                                "Requires command \"python3>=3.10\"\nRequires check Ok").arg(os == "macos" ? "macos" : os).replace("\"amiga\"", "\"linux\""),
+        RunResult r = run("met", ::updraft::base::Text::replaceAll(::updraft::base::Text::qtArg(std::string("Requires os \"%1>=10\" \"amiga\"\nRequires diskspace 1MB\nRequires runtime dotnet \"8.0\"\n"
+                                                "Requires command \"python3>=3.10\"\nRequires check Ok"), os == "macos" ? "macos" : os), "\"amiga\"", "\"linux\""),
                           R"({"os":{"version":"14.2"},"free_bytes":5000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 8.0.4 [/x]\nMicrosoft.NETCore.App 9.0.1 [/x]"}})");
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(QFileInfo(root + "/req-met/app/d").isDir());
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(::updraft::test::FileInfo(root + "/req-met/app/d").isDir());
 
         // unmet: every message at once, and nothing ran
-        r = run("unmet", QStringLiteral("Requires os \"%1>=99\"\nRequires diskspace 10GB\nRequires runtime dotnet \"10.0\"\nRequires command \"python3>=3.12\"\nRequires check No").arg(os),
+        r = run("unmet", ::updraft::base::Text::qtArg(std::string("Requires os \"%1>=99\"\nRequires diskspace 10GB\nRequires runtime dotnet \"10.0\"\nRequires command \"python3>=3.12\"\nRequires check No"), os),
                 R"({"os":{"version":"14.2"},"free_bytes":5000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 9.0.1 [/x]"}})");
         REQUIRE(!r.ok);
         for (const char *needle : {"99 or later", "Not enough disk space", "dotnet 10.0 is required but not installed", "python3 3.12 or later is required; 3.11.2 was found",
                                    "Close the other app first."})
-            REQUIRE_MESSAGE(updraft::test::q(r.error).contains(QLatin1String(needle)), qPrintable(updraft::test::q(r.error)));
-        REQUIRE(!QFileInfo::exists(root + "/req-unmet/app/d"));
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, std::string_view(needle)), (r.error).c_str());
+        REQUIRE(!::updraft::test::FileInfo::exists(root + "/req-unmet/app/d"));
         UPDRAFT_COMPARE(r.journalRows, 0);
 
         // a bundled installer runs only when needed; it is journaled as irreversible
-        const QString vc = "Requires runtime vcredist-x64 \"14.38\" /installer \"prereq/vc_redist.exe\" /args \"/install /quiet /norestart\"";
+        const std::string vc = "Requires runtime vcredist-x64 \"14.38\" /installer \"prereq/vc_redist.exe\" /args \"/install /quiet /norestart\"";
         RecordingHost h1;
         r = run("inst", vc, "{}", &h1);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(h1.lines.join('\n').contains("would run prereq/vc_redist.exe /install /quiet /norestart"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(::updraft::base::Text::contains(::updraft::base::Text::join(h1.lines, std::string(1, '\n')), "would run prereq/vc_redist.exe /install /quiet /norestart"));
         RecordingHost h2;
         r = run("inst", vc, {}, &h2);   // same machine again: already there
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(!h2.lines.join('\n').contains("would run"));
-        REQUIRE(h2.lines.join('\n').contains("Requirement: vcredist-x64 14.38 (14.38)"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(!::updraft::base::Text::contains(::updraft::base::Text::join(h2.lines, std::string(1, '\n')), "would run"));
+        REQUIRE(::updraft::base::Text::contains(::updraft::base::Text::join(h2.lines, std::string(1, '\n')), "Requirement: vcredist-x64 14.38 (14.38)"));
 
         // the fake Windows registry is where vcredist is found (as on a real Windows)
         REQUIRE(updraft::test::writeFile(root + "/req-reg/sys/registry.json",
                 R"({"hklm\\software\\microsoft\\visualstudio\\14.0\\vc\\runtimes\\x64":{"installed":{"t":"dword","v":"1"},"version":{"t":"sz","v":"v14.40.33810.00"}}})"));
         r = run("reg", "Requires runtime vcredist-x64 \"14.38\"", {});
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
 
         // a failing installer stops the run before any op; 3010 means "done, restart needed"
         r = run("fail", vc, R"({"installer_exit":{"vcredist-x64":1603}})");
         REQUIRE(!r.ok);
-        REQUIRE_MESSAGE(updraft::test::q(r.error).contains("failed (exit code 1603)"), qPrintable(updraft::test::q(r.error)));
-        REQUIRE(!QFileInfo::exists(root + "/req-fail/app/d"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "failed (exit code 1603)"), (r.error).c_str());
+        REQUIRE(!::updraft::test::FileInfo::exists(root + "/req-fail/app/d"));
         r = run("reboot", vc, R"({"installer_exit":{"vcredist-x64":3010}})");
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         REQUIRE(r.rebootRequired);
 
         // checkRequirements: the same answers without running anything
@@ -174,9 +177,9 @@ public:
     {
         struct TraceHost : Host {
             bool on = true;
-            QList<TraceEvent> events;
+            std::vector<TraceEvent> events;
             bool wantsTrace() const override { return on; }
-            void trace(const TraceEvent &e) override { events << e; }
+            void trace(const TraceEvent &e) override { ::updraft::test::ListOps::append(events, {e}); }
         } host;
         const Program p = compile(R"(Name "T"
 Version 1.0.0
@@ -195,9 +198,9 @@ SectionEnd
         o.host = &host;
         const RunResult r = Interpreter::run(p, o);
         REQUIRE((!r.ok && r.rolledBack));
-        QStringList seen;
-        for (const TraceEvent &e : host.events) seen << QStringLiteral("%1:%2:%3:%4").arg(e.line).arg(QString::fromStdString(e.op)).arg(e.ok).arg(e.journalRowsAfter - e.journalRowsBefore);
-        UPDRAFT_COMPARE(seen, QStringList({"6:StrCpy:1:0", "7:If:0:0", "10:CreateDirectory:1:1", "11:Rename:0:0"}));
+        std::vector<std::string> seen;
+        for (const TraceEvent &e : host.events) ::updraft::test::ListOps::append(seen, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1:%2:%3:%4"), std::to_string(e.line)), e.op), std::string((e.ok) ? "1" : "0")), std::to_string(e.journalRowsAfter - e.journalRowsBefore))});
+        UPDRAFT_COMPARE(seen, std::vector<std::string>({"6:StrCpy:1:0", "7:If:0:0", "10:CreateDirectory:1:1", "11:Rename:0:0"}));
         REQUIRE((host.events[0].changed == std::vector<std::pair<std::string, std::string>>{{"A", "one"}}));
         UPDRAFT_COMPARE(host.events[0].file, std::string("t.uds"));
         REQUIRE(host.events[0].vars.empty());
@@ -210,59 +213,59 @@ SectionEnd
         RunOptions o2 = options(root + "/trace2");
         o2.host = &host;
         Interpreter::run(p, o2);
-        REQUIRE(host.events.isEmpty());
+        REQUIRE(host.events.empty());
     }
 
     // ---------- locked files ----------
     void lockedFileIsMovedAsideAndRemovedAfterRestart()
     {
-        const QString sb = root + "/locked1";
+        const std::string sb = root + "/locked1";
         const Program p = compile(kScript);
-        const QString target = sb + "/app/README.txt";
+        const std::string target = sb + "/app/README.txt";
         REQUIRE(updraft::test::writeFile(target, "old running binary"));
         RunOptions o = options(sb);
-        o.fault.busyPaths.push_back(target.toStdString());
+        o.fault.busyPaths.push_back(target);
         const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         REQUIRE(r.rebootRequired);
-        REQUIRE(QFileInfo(target + ".updraft-old-1").exists());          // old copy parked, still "locked"
-        UPDRAFT_COMPARE(QFile(target + ".updraft-old-1").size(), qint64(18));
-        UPDRAFT_COMPARE(QFile(target).size(), qint64(7));   // "readme\n"                              // the new content is in place
-        QStringList kinds;
-        for (const auto &e : r.installLog) if (e.kind == "pending_delete") kinds << QString::fromStdString(e.target);
-        UPDRAFT_COMPARE(kinds, QStringList{target + ".updraft-old-1"});
+        REQUIRE(::updraft::test::FileInfo(target + ".updraft-old-1").exists());          // old copy parked, still "locked"
+        UPDRAFT_COMPARE(::updraft::test::File(target + ".updraft-old-1").size(), std::int64_t(18));
+        UPDRAFT_COMPARE(::updraft::test::File(target).size(), std::int64_t(7));   // "readme\n"                              // the new content is in place
+        std::vector<std::string> kinds;
+        for (const auto &e : r.installLog) if (e.kind == "pending_delete") ::updraft::test::ListOps::append(kinds, {e.target});
+        UPDRAFT_COMPARE(kinds, std::vector<std::string>{target + ".updraft-old-1"});
 
         // uninstall while still locked: the leftover stays (needs a restart) and the run reports it
         RunOptions u = options(sb);
-        u.fault.busyPaths = {target.toStdString(), (target + ".updraft-old-1").toStdString()};
+        u.fault.busyPaths = {target, (target + ".updraft-old-1")};
         const RunResult un = Interpreter::uninstall(p, r.installLog, u);
-        REQUIRE_MESSAGE(un.ok, qPrintable(updraft::test::q(un.error)));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
         REQUIRE(un.rebootRequired);
-        REQUIRE(QFileInfo(target + ".updraft-old-1").exists());
-        REQUIRE(!QFileInfo(target).exists());
+        REQUIRE(::updraft::test::FileInfo(target + ".updraft-old-1").exists());
+        REQUIRE(!::updraft::test::FileInfo(target).exists());
 
         // once nothing holds it, the pending delete is swept
         const RunResult un2 = Interpreter::uninstall(p, r.installLog, options(sb));
-        REQUIRE_MESSAGE(un2.ok, qPrintable(updraft::test::q(un2.error)));
-        REQUIRE(!QFileInfo(target + ".updraft-old-1").exists());
+        REQUIRE_MESSAGE(un2.ok, (un2.error).c_str());
+        REQUIRE(!::updraft::test::FileInfo(target + ".updraft-old-1").exists());
     }
 
     void failureAfterALockedSwapRestoresTheOriginalAndLeavesNoLeftovers()
     {
-        const QString sb = root + "/locked2";
+        const std::string sb = root + "/locked2";
         const Program p = compile(kScript);
-        const QString target = sb + "/app/README.txt";
+        const std::string target = sb + "/app/README.txt";
         REQUIRE(updraft::test::writeFile(target, "old running binary"));
         const auto before = snapshot(sb);
         const RunResult dry = Interpreter::run(p, [&] { auto o = options(root + "/locked2-dry"); return o; }());
         REQUIRE(dry.ok);
         for (int k = 0; k < dry.opsExecuted; ++k) {
             RunOptions o = options(sb);
-            o.fault.busyPaths.push_back(target.toStdString());
+            o.fault.busyPaths.push_back(target);
             o.fault.failAtOp = k;
             const RunResult r = Interpreter::run(p, o);
-            REQUIRE_MESSAGE(!r.ok, qPrintable(QString::number(k)));
-            REQUIRE_MESSAGE(r.rolledBack, qPrintable(QString::number(k)));
+            REQUIRE_MESSAGE(!r.ok, (std::to_string(k)).c_str());
+            REQUIRE_MESSAGE(r.rolledBack, (std::to_string(k)).c_str());
             UPDRAFT_COMPARE(snapshot(sb), before);                               // original content back, no *.updraft-old-* left
         }
     }
@@ -270,56 +273,56 @@ SectionEnd
     // ---------- basics ----------
     void installsFilesWithModesAndLog()
     {
-        const QString sb = root + "/s1";
+        const std::string sb = root + "/s1";
         const Program p = compile(kScript);
         RecordingHost host;
         RunOptions o = options(sb);
         o.host = &host;
         const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-#ifndef Q_OS_WIN
-        REQUIRE(QFileInfo(sb + "/app/bin/app").isExecutable());
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+#ifndef _WIN32
+        REQUIRE(::updraft::test::FileInfo(sb + "/app/bin/app").isExecutable());
 #endif
-        UPDRAFT_COMPARE(QFile(sb + "/app/bin/lib/data.bin").size(), 5000);
-        REQUIRE(QFileInfo(sb + "/app/empty/sub").isDir());
-        REQUIRE(!QDir(sb + "/backup").exists()); // pruned after commit
-        REQUIRE(host.lines.contains("Section: Core"));
+        UPDRAFT_COMPARE(::updraft::test::File(sb + "/app/bin/lib/data.bin").size(), 5000);
+        REQUIRE(::updraft::test::FileInfo(sb + "/app/empty/sub").isDir());
+        REQUIRE(!::updraft::test::Dir(sb + "/backup").exists()); // pruned after commit
+        REQUIRE((std::find(host.lines.begin(), host.lines.end(), "Section: Core") != host.lines.end()));
         REQUIRE(!r.installLog.empty());
-        QSet<QString> files;
-        for (const auto &e : r.installLog) if (e.kind == "file") files << QString::fromStdString(e.target);
+        std::set<std::string> files;
+        for (const auto &e : r.installLog) if (e.kind == "file") files.insert(e.target);
         REQUIRE(files.contains(sb + "/app/bin/app"));
         REQUIRE(files.contains(sb + "/app/settings.json"));
         REQUIRE(files.contains(sb + "/app/hello.txt"));
         // progress was reported and stays within bounds
-        REQUIRE(!host.progressCalls.isEmpty());
+        REQUIRE(!host.progressCalls.empty());
         for (const auto &pc : host.progressCalls) REQUIRE(pc.first < pc.second);
     }
 
     void textOps()
     {
-        const QString sb = root + "/s2";
+        const std::string sb = root + "/s2";
         const Program p = compile(kScript);
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QFile f(sb + "/app/config.ini");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        const QString ini = QString::fromUtf8(f.readAll());
-        REQUIRE_MESSAGE(ini.contains("[core]\nname=x\nlevel=5\n"), qPrintable(ini));
-        REQUIRE(ini.contains("[extra]\nflag=on\n"));
-        QFile j(sb + "/app/settings.json");
-        REQUIRE(j.open(QIODevice::ReadOnly));
-        const auto o = QJsonDocument::fromJson(j.readAll()).object();
-        UPDRAFT_COMPARE(o["server"].toObject()["port"].toInt(), 8080);
-        UPDRAFT_COMPARE(o["server"].toObject()["hosts"].toArray()[1].toString(), QString("b"));
-        UPDRAFT_COMPARE(o["name"].toString(), QString("Test App"));
-        QFile h(sb + "/app/hello.txt");
-        REQUIRE(h.open(QIODevice::ReadOnly));
-        UPDRAFT_COMPARE(QString::fromUtf8(h.readAll()), QString("hello line1\nline2 sum=7 got=1.2.3"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        ::updraft::test::File f(sb + "/app/config.ini");
+        REQUIRE(f.open(::updraft::test::File::ReadOnly));
+        const std::string ini = std::string(f.readAll());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(ini, "[core]\nname=x\nlevel=5\n"), (ini).c_str());
+        REQUIRE(::updraft::base::Text::contains(ini, "[extra]\nflag=on\n"));
+        ::updraft::test::File j(sb + "/app/settings.json");
+        REQUIRE(j.open(::updraft::test::File::ReadOnly));
+        const auto o = ::updraft::test::JsonOps::parse(j.readAll());
+        UPDRAFT_COMPARE(int(o["server"]["port"].asInt()), 8080);
+        UPDRAFT_COMPARE(o["server"]["hosts"][1].asString(), std::string("b"));
+        UPDRAFT_COMPARE(o["name"].asString(), std::string("Test App"));
+        ::updraft::test::File h(sb + "/app/hello.txt");
+        REQUIRE(h.open(::updraft::test::File::ReadOnly));
+        UPDRAFT_COMPARE(std::string(h.readAll()), std::string("hello line1\nline2 sum=7 got=1.2.3"));
     }
 
     void iniEditingPreservesOtherContent()
     {
-        const QString sb = root + "/s3";
+        const std::string sb = root + "/s3";
         REQUIRE(updraft::test::writeFile(sb + "/app/c.ini", "; comment\r\n[a]\r\nk1=1\r\n\r\n[b]\r\nk2=2\r\n"));
         const Program p = compile(R"(
 Product "t"
@@ -336,18 +339,18 @@ Section "s"
 SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QFile f(sb + "/app/c.ini");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        UPDRAFT_COMPARE(QString::fromUtf8(f.readAll()), QString("; comment\r\n[a]\r\nk1=one\r\nk3=3\r\n\r\n[b]\r\n"));
-        QFile o(sb + "/app/out.txt");
-        REQUIRE(o.open(QIODevice::ReadOnly));
-        UPDRAFT_COMPARE(QString::fromUtf8(o.readAll()), QString("one"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        ::updraft::test::File f(sb + "/app/c.ini");
+        REQUIRE(f.open(::updraft::test::File::ReadOnly));
+        UPDRAFT_COMPARE(std::string(f.readAll()), std::string("; comment\r\n[a]\r\nk1=one\r\nk3=3\r\n\r\n[b]\r\n"));
+        ::updraft::test::File o(sb + "/app/out.txt");
+        REQUIRE(o.open(::updraft::test::File::ReadOnly));
+        UPDRAFT_COMPARE(std::string(o.readAll()), std::string("one"));
     }
 
     void controlFlowAndCallbacks()
     {
-        const QString sb = root + "/s4";
+        const std::string sb = root + "/s4";
         const Program p = compile(R"(
 Product "t"
 Name "t"
@@ -396,13 +399,13 @@ Section "s"
 SectionEnd
 )");
         RunOptions o = options(sb);
-        o.mode = updraft::test::u8("upgrade");
-        o.prevVersion = updraft::test::u8("1.0.0");
+        o.mode = "upgrade";
+        o.prevVersion = "1.0.0";
         const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        QFile f(sb + "/app/order.txt");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        UPDRAFT_COMPARE(QString::fromUtf8(f.readAll()), QString("init,upgrade,sum12,w10,newer,silent,absent,success mode=upgrade prev=1.0.0"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        ::updraft::test::File f(sb + "/app/order.txt");
+        REQUIRE(f.open(::updraft::test::File::ReadOnly));
+        UPDRAFT_COMPARE(std::string(f.readAll()), std::string("init,upgrade,sum12,w10,newer,silent,absent,success mode=upgrade prev=1.0.0"));
     }
 
     void sectionSelection()
@@ -422,18 +425,18 @@ Section /o "Extra" EXTRA
   CreateDirectory "$INSTDIR/extra"
 SectionEnd
 )");
-        auto dirs = [&](const QString &sb, const std::function<void(RunOptions &)> &cfg) -> QStringList {
+        auto dirs = [&](const std::string &sb, const std::function<void(RunOptions &)> &cfg) -> std::vector<std::string> {
             RunOptions o = options(sb);
             cfg(o);
             const RunResult r = Interpreter::run(p, o);
-            if (!r.ok) return QStringList{"ERR " + updraft::test::q(r.error)};
-            QStringList l;
-            for (const char *d : {"core", "default", "extra"}) if (QDir(sb + "/app/" + d).exists()) l << d;
+            if (!r.ok) return std::vector<std::string>{"ERR " + r.error};
+            std::vector<std::string> l;
+            for (const char *d : {"core", "default", "extra"}) if (::updraft::test::Dir(sb + "/app/" + d).exists()) ::updraft::test::ListOps::append(l, {d});
             return l;
         };
-        UPDRAFT_COMPARE(dirs(root + "/sel1", [](RunOptions &) {}), QStringList({"core", "default"}));
-        UPDRAFT_COMPARE(dirs(root + "/sel2", [](RunOptions &o) { o.selectionGiven = true; o.selectedSections = {"extra"}; }), QStringList({"core", "extra"}));
-        UPDRAFT_COMPARE(dirs(root + "/sel3", [](RunOptions &o) { o.selectionGiven = true; o.selectedSections = {"Default", "EXTRA"}; }), QStringList({"core", "default", "extra"}));
+        UPDRAFT_COMPARE(dirs(root + "/sel1", [](RunOptions &) {}), std::vector<std::string>({"core", "default"}));
+        UPDRAFT_COMPARE(dirs(root + "/sel2", [](RunOptions &o) { o.selectionGiven = true; o.selectedSections = {"extra"}; }), std::vector<std::string>({"core", "extra"}));
+        UPDRAFT_COMPARE(dirs(root + "/sel3", [](RunOptions &o) { o.selectionGiven = true; o.selectedSections = {"Default", "EXTRA"}; }), std::vector<std::string>({"core", "default", "extra"}));
     }
 
     void messageBoxHeadlessUsesDefaultAndHostCanAnswer()
@@ -453,24 +456,24 @@ Section "s"
   end:
 SectionEnd
 )");
-        auto result = [&](const QString &sb, const QString &answer) {
+        auto result = [&](const std::string &sb, const std::string &answer) {
             RecordingHost h;
             h.boxAnswer = answer;
             RunOptions o = options(sb);
             o.host = &h;
             const RunResult r = Interpreter::run(p, o);
-            if (!r.ok) return "ERR " + updraft::test::q(r.error);
-            QFile f(sb + "/app/r.txt");
-            if (!f.open(QIODevice::ReadOnly)) return QString("NOFILE");
-            return QString::fromUtf8(f.readAll());
+            if (!r.ok) return "ERR " + r.error;
+            ::updraft::test::File f(sb + "/app/r.txt");
+            if (!f.open(::updraft::test::File::ReadOnly)) return std::string("NOFILE");
+            return std::string(f.readAll());
         };
-        UPDRAFT_COMPARE(result(root + "/mb1", ""), QString("no"));      // headless: /SD
-        UPDRAFT_COMPARE(result(root + "/mb2", "IDYES"), QString("yes")); // interactive host answers
+        UPDRAFT_COMPARE(result(root + "/mb1", ""), std::string("no"));      // headless: /SD
+        UPDRAFT_COMPARE(result(root + "/mb2", "IDYES"), std::string("yes")); // interactive host answers
     }
 
     void abortRollsBackAndRunsFailedCallback()
     {
-        const QString sb = root + "/s5";
+        const std::string sb = root + "/s5";
         const Program p = compile(R"(
 Product "t"
 Name "t"
@@ -490,16 +493,16 @@ SectionEnd
         const RunResult r = Interpreter::run(p, o);
         REQUIRE(!r.ok);
         REQUIRE(r.rolledBack);
-        REQUIRE(updraft::test::q(r.error).contains("nope"));
+        REQUIRE(::updraft::base::Text::contains(r.error, "nope"));
         UPDRAFT_COMPARE(r.errorLine, 11);
-        REQUIRE(!QFileInfo::exists(sb + "/app")); // directories created by the run are gone too
-        REQUIRE(h.lines.contains("FAILED-CALLBACK"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app")); // directories created by the run are gone too
+        REQUIRE((std::find(h.lines.begin(), h.lines.end(), "FAILED-CALLBACK") != h.lines.end()));
         REQUIRE(r.installLog.empty());
     }
 
     void nofailContinuesAndSetsLastError()
     {
-        const QString sb = root + "/s6";
+        const std::string sb = root + "/s6";
         const Program p = compile(R"(
 Product "t"
 Name "t"
@@ -513,17 +516,17 @@ Section "s"
 SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         UPDRAFT_COMPARE(r.warnings.size(), 1);
-        REQUIRE(updraft::test::q(r.warnings[0]).contains("is a directory"));
-        QFile f(sb + "/app/e.txt");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        UPDRAFT_COMPARE(QString::fromUtf8(f.readAll()), QString("[1]"));
+        REQUIRE(::updraft::base::Text::contains(r.warnings[0], "is a directory"));
+        ::updraft::test::File f(sb + "/app/e.txt");
+        REQUIRE(f.open(::updraft::test::File::ReadOnly));
+        UPDRAFT_COMPARE(std::string(f.readAll()), std::string("[1]"));
     }
 
     void quitKeepsWhatWasInstalled()
     {
-        const QString sb = root + "/s7";
+        const std::string sb = root + "/s7";
         const Program p = compile(R"(
 Product "t"
 Name "t"
@@ -540,14 +543,14 @@ SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
         REQUIRE((r.ok && r.quit));
-        REQUIRE(QFileInfo::exists(sb + "/app/a.txt"));
-        REQUIRE(!QFileInfo::exists(sb + "/app/b.txt"));
-        REQUIRE(!QFileInfo::exists(sb + "/app/success.txt"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/app/a.txt"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/b.txt"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/success.txt"));
     }
 
     void cancelRollsBack()
     {
-        const QString sb = root + "/s8";
+        const std::string sb = root + "/s8";
         const Program p = compile(kScript);
         RecordingHost h;
         h.cancelAfter = 6;
@@ -555,24 +558,24 @@ SectionEnd
         o.host = &h;
         const RunResult r = Interpreter::run(p, o);
         REQUIRE((!r.ok && r.cancelled && r.rolledBack));
-        REQUIRE(!QFileInfo::exists(sb + "/app"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app"));
     }
 
     void dryRunTouchesNothing()
     {
-        const QString sb = root + "/s9";
+        const std::string sb = root + "/s9";
         const Program p = compile(kScript);
-        REQUIRE_MESSAGE(!QFileInfo::exists(sb + "/app"), "exists before the run");
+        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/app"), "exists before the run");
         RecordingHost h;
         RunOptions o = options(sb);
         o.dryRun = true;
         o.host = &h;
         const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE_MESSAGE(!QFileInfo::exists(sb + "/app"), qPrintable(snapshot(sb).keys().join(",") + "\n" + h.lines.join("\n")));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/app"), (::updraft::base::Text::join(::updraft::test::MapOps::keys(snapshot(sb)), ",") + "\n" + ::updraft::base::Text::join(h.lines, "\n")).c_str());
         REQUIRE(r.installLog.empty());
         bool saw = false;
-        for (const QString &l : h.lines) saw |= l.startsWith("[dry-run] File");
+        for (const std::string &l : h.lines) saw |= l.starts_with("[dry-run] File");
         REQUIRE(saw);
     }
 
@@ -592,18 +595,18 @@ SectionEnd
         o.maxSteps = 10000;
         const RunResult r = Interpreter::run(p, o);
         REQUIRE(!r.ok);
-        REQUIRE(updraft::test::q(r.error).contains("step limit"));
+        REQUIRE(::updraft::base::Text::contains(r.error, "step limit"));
     }
 
     void rejectsScriptForAnotherOs()
     {
         CompileOptions c;
-        c.target = *Target::parse(hostTarget().startsWith("linux") ? "windows-x64" : "linux-x64");
+        c.target = *Target::parse(hostTarget().starts_with("linux") ? "windows-x64" : "linux-x64");
         const auto r = compileSource("t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSectionEnd\n", c);
         RunOptions o = options(root + "/foreign");
         const RunResult run = Interpreter::run(*r.program, o);
         REQUIRE(!run.ok);
-        REQUIRE(updraft::test::q(run.error).contains("cannot run on"));
+        REQUIRE(::updraft::base::Text::contains(run.error, "cannot run on"));
         o.allowForeignTarget = true;
         REQUIRE(Interpreter::run(*r.program, o).ok);
     }
@@ -611,52 +614,52 @@ SectionEnd
     // ---------- payload safety ----------
     void fileOpRefusesTamperedPayload()
     {
-        const QString sb = root + "/s10";
+        const std::string sb = root + "/s10";
         const Program p = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
         // the payload file changes after compilation
-        const QString copy = root + "/payload2";
-        QDir().mkpath(copy);
+        const std::string copy = root + "/payload2";
+        ::updraft::test::Dir().mkpath(copy);
         REQUIRE(updraft::test::writeFile(copy + "/README.txt", "TAMPERED\n"));
         RunOptions o = options(sb);
-        o.payloadDir = updraft::test::u8(copy);
+        o.payloadDir = copy;
         const RunResult r = Interpreter::run(p, o);
         REQUIRE(!r.ok);
-        REQUIRE_MESSAGE(updraft::test::q(r.error).contains("checksum"), qPrintable(updraft::test::q(r.error)));
-        REQUIRE(!QFileInfo::exists(sb + "/app/README.txt"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "checksum"), (r.error).c_str());
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/README.txt"));
     }
 
     void fileOpRefusesSourceOutsidePayload()
     {
         Program p = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
-        auto entries = updraft::QtJson::toQt(p.sections[0].code[0].data).toArray();
-        auto e = entries[0].toObject();
-        e["src"] = "../outside.txt";
-        entries[0] = e;
-        p.sections[0].code[0].data = updraft::QtJson::fromQt(entries);
+        auto entries = p.sections[0].code[0].data;
+        auto e = entries[0];
+        e.set("src", "../outside.txt");
+        ::updraft::test::JsonOps::setAt(entries, 0, e);
+        p.sections[0].code[0].data = entries;
         const RunResult r = Interpreter::run(p, options(root + "/s11"));
         REQUIRE(!r.ok);
-        REQUIRE(updraft::test::q(r.error).contains("not a relative payload path"));
-#ifndef Q_OS_WIN
+        REQUIRE(::updraft::base::Text::contains(r.error, "not a relative payload path"));
+#ifndef _WIN32
         // a symlink inside the payload pointing outside is refused as well
-        const QString evil = root + "/payload3";
-        QDir().mkpath(evil);
+        const std::string evil = root + "/payload3";
+        ::updraft::test::Dir().mkpath(evil);
         REQUIRE(updraft::test::writeFile(root + "/secret.txt", "secret"));
-        REQUIRE(QFile::link(root + "/secret.txt", evil + "/README.txt"));
+        REQUIRE(::updraft::test::File::link(root + "/secret.txt", evil + "/README.txt"));
         RunOptions o = options(root + "/s12");
-        o.payloadDir = updraft::test::u8(evil);
+        o.payloadDir = evil;
         const Program q = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
         const RunResult r2 = Interpreter::run(q, o);
         REQUIRE(!r2.ok);
-        REQUIRE(!QFileInfo::exists(root + "/s12/app/README.txt"));
+        REQUIRE(!::updraft::test::FileInfo::exists(root + "/s12/app/README.txt"));
 #endif
     }
 
     // ---------- process ops ----------
     void execOps()
     {
-        const QString sb = root + "/s13";
-        const QString cm = QStringLiteral(CMAKE_COMMAND_PATH);
-        const Program p = compile(QString(R"(
+        const std::string sb = root + "/s13";
+        const std::string cm = std::string(CMAKE_COMMAND_PATH);
+        const Program p = compile(::updraft::base::Text::qtArg(std::string(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -669,21 +672,21 @@ Section "s"
   FileWrite "$INSTDIR/x.txt" "$0|$1|$2"
   ExecWait '"%1" -E false'
 SectionEnd
-)").arg(cm));
+)"), cm));
         const RunResult r = Interpreter::run(p, options(sb));
         REQUIRE(!r.ok);                                   // last ExecWait has no result var and fails
-        REQUIRE_MESSAGE(updraft::test::q(r.error).contains("exited with code"), qPrintable(updraft::test::q(r.error)));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "exited with code"), (r.error).c_str());
         REQUIRE(r.rollback.irreversible.size() >= 1);     // Exec ops are reported, not pretended-undone
-        REQUIRE(!QFileInfo::exists(sb + "/app/x.txt"));   // but the file write was undone
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/x.txt"));   // but the file write was undone
     }
 
     // ---------- environment backends ----------
     void envBackendsUser()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("POSIX env backends");
 #endif
-        const QString sb = root + "/s14";
+        const std::string sb = root + "/s14";
         const Program p = compile(R"(
 Product "acme"
 Name "t"
@@ -697,32 +700,32 @@ Section "s"
 SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        const QString f = sb + "/home/.config/updraft/profile.d/acme.sh";
-        QFile fh(f);
-        REQUIRE(fh.open(QIODevice::ReadOnly));
-        const QString text = QString::fromUtf8(fh.readAll());
-        REQUIRE_MESSAGE(text.contains("export ACME_HOME='" + sb + "/app'"), qPrintable(text));
-        UPDRAFT_COMPARE(text.count(sb + "/app/bin'"), 1);   // generated once, no duplicates
-        UPDRAFT_COMPARE(text.count(sb + "/app/bin\""), 1);  // and once in the model line
-        REQUIRE(text.contains("PATH=\"$PATH:$__updraft_d\""));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const std::string f = sb + "/home/.config/updraft/profile.d/acme.sh";
+        ::updraft::test::File fh(f);
+        REQUIRE(fh.open(::updraft::test::File::ReadOnly));
+        const std::string text = std::string(fh.readAll());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(text, "export ACME_HOME='" + sb + "/app'"), (text).c_str());
+        UPDRAFT_COMPARE(::updraft::test::TextOps::count(text, sb + "/app/bin'"), 1);   // generated once, no duplicates
+        UPDRAFT_COMPARE(::updraft::test::TextOps::count(text, sb + "/app/bin\""), 1);  // and once in the model line
+        REQUIRE(::updraft::base::Text::contains(text, "PATH=\"$PATH:$__updraft_d\""));
         // the generated file is valid shell and produces the right PATH
-#ifndef Q_OS_WIN
-        QProcess sh;
+#ifndef _WIN32
+        ::updraft::test::Process sh;
         sh.start("/bin/sh", {"-c", ". '" + f + "'; echo \"$ACME_HOME|$PATH\""});
         REQUIRE(sh.waitForFinished(5000));
-        const QString out = QString::fromUtf8(sh.readAllStandardOutput()).trimmed();
-        REQUIRE_MESSAGE(out.startsWith(sb + "/app|" + sb + "/app/first:"), qPrintable(out));
-        REQUIRE(out.endsWith(":" + sb + "/app/bin"));
+        const std::string out = ::updraft::base::Text::trimmed(std::string(sh.readAllStandardOutput()));
+        REQUIRE_MESSAGE(out.starts_with(sb + "/app|" + sb + "/app/first:"), (out).c_str());
+        REQUIRE(out.ends_with(":" + sb + "/app/bin"));
 #endif
     }
 
     void envBackendsSystem()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("POSIX env backends");
 #endif
-        const QString sb = root + "/s15";
+        const std::string sb = root + "/s15";
         const Program p = compile(R"(
 Product "acme"
 Name "t"
@@ -736,18 +739,18 @@ Section "s"
 SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        if (hostTarget().startsWith("macos")) {
-            QFile f(sb + "/sys/etc/paths.d/updraft-acme");
-            REQUIRE(f.open(QIODevice::ReadOnly));
-            UPDRAFT_COMPARE(QString::fromUtf8(f.readAll()), sb + "/app/bin\n");
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        if (hostTarget().starts_with("macos")) {
+            ::updraft::test::File f(sb + "/sys/etc/paths.d/updraft-acme");
+            REQUIRE(f.open(::updraft::test::File::ReadOnly));
+            UPDRAFT_COMPARE(std::string(f.readAll()), sb + "/app/bin\n");
         } else {
-            REQUIRE(QFileInfo::exists(sb + "/sys/etc/profile.d/updraft-acme.sh"));
+            REQUIRE(::updraft::test::FileInfo::exists(sb + "/sys/etc/profile.d/updraft-acme.sh"));
         }
         // macOS: system EnvSet is unsupported and fails cleanly
         const Program q = compile("Product \"acme\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nEnvSet system FOO bar\nEnvSet bogus FOO bar\nSectionEnd\n");
         const RunResult r2 = Interpreter::run(q, options(root + "/s15b"));
-        if (hostTarget().startsWith("macos")) REQUIRE(updraft::test::q(r2.error).contains("not supported on macOS"));
+        if (hostTarget().starts_with("macos")) REQUIRE(::updraft::base::Text::contains(r2.error, "not supported on macOS"));
         REQUIRE(!r2.ok);
     }
 
@@ -755,49 +758,49 @@ SectionEnd
     void failAtEveryOpRestoresTheSandbox()
     {
         const Program p = compile(kScript);
-        const QString base = root + "/rb";
-        auto seed = [&](const QString &sb) {
-            QDir(sb).removeRecursively();
+        const std::string base = root + "/rb";
+        auto seed = [&](const std::string &sb) {
+            ::updraft::test::Dir(sb).removeRecursively();
             // pre-existing content that the script overwrites, edits, deletes or renames
-            REQUIRE(updraft::test::writeFile(sb + "/app/bin/app", "OLD-APP\n", QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+            REQUIRE(updraft::test::writeFile(sb + "/app/bin/app", "OLD-APP\n", ::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner));
             REQUIRE(updraft::test::writeFile(sb + "/app/config.ini", "[core]\nname=old\n[keep]\nx=1\n"));
             REQUIRE(updraft::test::writeFile(sb + "/app/settings.json", "{\"name\":\"old\",\"keep\":[1,2]}"));
             REQUIRE(updraft::test::writeFile(sb + "/app/old.cfg", "legacy"));
             REQUIRE(updraft::test::writeFile(sb + "/app/user.txt", "mine"));
             REQUIRE(updraft::test::writeFile(sb + "/home/.config/updraft/profile.d/acme.sh", "# pre-existing\n"));
-            QDir().mkpath(sb + "/app/olddir/deep");
+            ::updraft::test::Dir().mkpath(sb + "/app/olddir/deep");
             REQUIRE(updraft::test::writeFile(sb + "/app/olddir/deep/f.txt", "f"));
         };
         // clean run to learn the op count
-        const QString ref = base + "/ref";
+        const std::string ref = base + "/ref";
         seed(ref);
         RunOptions o0 = options(ref);
         const RunResult clean = Interpreter::run(p, o0);
-        REQUIRE_MESSAGE(clean.ok, qPrintable(updraft::test::q(clean.error)));
+        REQUIRE_MESSAGE(clean.ok, (clean.error).c_str());
         const int ops = clean.opsExecuted;
         REQUIRE(ops > 15);
 
         int checked = 0;
         for (int k = 0; k < ops; ++k) {
-            const QString sb = base + QString("/k%1").arg(k);
+            const std::string sb = base + ::updraft::base::Text::qtArg(std::string("/k%1"), std::to_string(k));
             seed(sb);
             const auto before = snapshot(sb);
             RunOptions o = options(sb);
             o.fault.failAtOp = k;
             const RunResult r = Interpreter::run(p, o);
-            REQUIRE_MESSAGE(!r.ok, qPrintable(QString("failAtOp %1 did not fail").arg(k)));
-            REQUIRE_MESSAGE(r.rolledBack, qPrintable(QString("op %1: %2").arg(k).arg(QtText::fromStd(r.rollback.warnings).join("; "))));
-            REQUIRE_MESSAGE(r.rollback.warnings.empty(), qPrintable(QtText::fromStd(r.rollback.warnings).join("; ")));
+            REQUIRE_MESSAGE(!r.ok, (::updraft::base::Text::qtArg(std::string("failAtOp %1 did not fail"), std::to_string(k))).c_str());
+            REQUIRE_MESSAGE(r.rolledBack, (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("op %1: %2"), std::to_string(k)), ::updraft::base::Text::join(r.rollback.warnings, "; "))).c_str());
+            REQUIRE_MESSAGE(r.rollback.warnings.empty(), (::updraft::base::Text::join(r.rollback.warnings, "; ")).c_str());
             const auto after = snapshot(sb);
             if (before != after) {
-                QStringList diff;
-                for (auto it = before.begin(); it != before.end(); ++it) if (after.value(it.key()) != it.value()) diff << "changed/missing: " + it.key();
-                for (auto it = after.begin(); it != after.end(); ++it) if (!before.contains(it.key())) diff << "extra: " + it.key();
-                FAIL(qPrintable(QString("sandbox differs after failure at op %1:\n%2").arg(k).arg(diff.join('\n'))));
+                std::vector<std::string> diff;
+                for (auto it = before.begin(); it != before.end(); ++it) if (::updraft::test::MapOps::value(after, it->first) != it->second) ::updraft::test::ListOps::append(diff, {"changed/missing: " + it->first});
+                for (auto it = after.begin(); it != after.end(); ++it) if (!before.contains(it->first)) ::updraft::test::ListOps::append(diff, {"extra: " + it->first});
+                FAIL((::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("sandbox differs after failure at op %1:\n%2"), std::to_string(k)), ::updraft::base::Text::join(diff, std::string(1, '\n')))).c_str());
             }
             REQUIRE(r.installLog.empty());
             ++checked;
-            QDir(sb).removeRecursively();
+            ::updraft::test::Dir(sb).removeRecursively();
         }
         UPDRAFT_COMPARE(checked, ops);
     }
@@ -808,18 +811,18 @@ SectionEnd
     void crashThenRecoverFromTheDatabase()
     {
         const Program p = compile(kScript);
-        const QString base = root + "/cr";
-        auto seed = [&](const QString &sb) {
-            QDir(sb).removeRecursively();
-            REQUIRE(updraft::test::writeFile(sb + "/app/bin/app", "OLD-APP\n", QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        const std::string base = root + "/cr";
+        auto seed = [&](const std::string &sb) {
+            ::updraft::test::Dir(sb).removeRecursively();
+            REQUIRE(updraft::test::writeFile(sb + "/app/bin/app", "OLD-APP\n", ::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner));
             REQUIRE(updraft::test::writeFile(sb + "/app/config.ini", "[core]\nname=old\n"));
             REQUIRE(updraft::test::writeFile(sb + "/app/old.cfg", "legacy"));
             REQUIRE(updraft::test::writeFile(sb + "/app/user.txt", "mine"));
-            QDir().mkpath(sb + "/app/olddir/deep");
+            ::updraft::test::Dir().mkpath(sb + "/app/olddir/deep");
             REQUIRE(updraft::test::writeFile(sb + "/app/olddir/deep/f.txt", "f"));
-            QDir().mkpath(sb + "/home");
+            ::updraft::test::Dir().mkpath(sb + "/home");
         };
-        const QString ref = base + "/ref";
+        const std::string ref = base + "/ref";
         seed(ref);
         const RunResult clean = Interpreter::run(p, options(ref));
         REQUIRE(clean.ok);
@@ -830,45 +833,45 @@ SectionEnd
         for (const Mode mode : {AfterOp, BeforeOp, AtRow}) {
             const int n = mode == AtRow ? clean.journalRows : clean.opsExecuted;
             for (int k = 0; k < n; ++k) {
-                const QString sb = base + QString("/%1_%2").arg(int(mode)).arg(k);
+                const std::string sb = base + ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("/%1_%2"), std::to_string(int(mode))), std::to_string(k));
                 seed(sb);
                 const auto before = snapshot(sb);
-                const QString dbPath = sb + "-state.db";
-                const QString stateDir = sb + "-state";
+                const std::string dbPath = sb + "-state.db";
+                const std::string stateDir = sb + "-state";
                 int job = 0;
                 {
                     StateDb db;
-                    REQUIRE(db.open(dbPath.toStdString()));
+                    REQUIRE(db.open(dbPath));
                     job = db.createJob("t", "install", "", "1.0.0");
                     REQUIRE(job > 0);
                     StateJournalSink sink(&db, job);
                     RunOptions o = options(sb);
                     o.journalSink = &sink;
-                    o.backupDir = updraft::test::u8(QtText::fromStd(Journal::backupDirFor(stateDir.toStdString(), job)));
+                    o.backupDir = Journal::backupDirFor(stateDir, job);
                     o.autoRollback = false;
                     if (mode == AtRow) o.fault.crashAtRow = k;
                     else { o.fault.crashAtOp = k; o.fault.crashBeforeExecute = mode == BeforeOp; }
                     const RunResult r = Interpreter::run(p, o);
-                    REQUIRE_MESSAGE(r.crashed, qPrintable(QString("mode %1 point %2 did not crash: %3").arg(int(mode)).arg(k).arg(r.error)));
+                    REQUIRE_MESSAGE(r.crashed, (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("mode %1 point %2 did not crash: %3"), std::to_string(int(mode))), std::to_string(k)), r.error)).c_str());
                     db.close();                       // the process "dies": nothing but files remain
                 }
                 StateDb db2;                          // restart
-                REQUIRE(db2.open(dbPath.toStdString()));
-                const RollbackReport rep = recoverJob(&db2, job, Journal::backupDirFor(stateDir.toStdString(), job));
-                REQUIRE_MESSAGE(rep.ok, qPrintable(updraft::test::q(rep.warnings).join("; ")));
-                REQUIRE(recoverJob(&db2, job, Journal::backupDirFor(stateDir.toStdString(), job)).ok);   // idempotent
+                REQUIRE(db2.open(dbPath));
+                const RollbackReport rep = recoverJob(&db2, job, Journal::backupDirFor(stateDir, job));
+                REQUIRE_MESSAGE(rep.ok, (::updraft::base::Text::join(rep.warnings, "; ")).c_str());
+                REQUIRE(recoverJob(&db2, job, Journal::backupDirFor(stateDir, job)).ok);   // idempotent
 
                 const auto after = snapshot(sb);
                 if (before != after) {
-                    QStringList diff;
-                    for (auto it = before.begin(); it != before.end(); ++it) if (after.value(it.key()) != it.value()) diff << "changed/missing: " + it.key();
-                    for (auto it = after.begin(); it != after.end(); ++it) if (!before.contains(it.key())) diff << "extra: " + it.key();
-                    FAIL(qPrintable(QString("not restored after crash (mode %1, point %2):\n%3").arg(int(mode)).arg(k).arg(diff.join('\n'))));
+                    std::vector<std::string> diff;
+                    for (auto it = before.begin(); it != before.end(); ++it) if (::updraft::test::MapOps::value(after, it->first) != it->second) ::updraft::test::ListOps::append(diff, {"changed/missing: " + it->first});
+                    for (auto it = after.begin(); it != after.end(); ++it) if (!before.contains(it->first)) ::updraft::test::ListOps::append(diff, {"extra: " + it->first});
+                    FAIL((::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("not restored after crash (mode %1, point %2):\n%3"), std::to_string(int(mode))), std::to_string(k)), ::updraft::base::Text::join(diff, std::string(1, '\n')))).c_str());
                 }
                 db2.close();
-                QDir(sb).removeRecursively();
-                QDir(stateDir).removeRecursively();
-                QFile::remove(dbPath);
+                ::updraft::test::Dir(sb).removeRecursively();
+                ::updraft::test::Dir(stateDir).removeRecursively();
+                ::updraft::test::File::remove(dbPath);
                 ++sweeps;
             }
         }
@@ -877,7 +880,7 @@ SectionEnd
 
     void lostBackupIsReportedNotHidden()
     {
-        const QString sb = root + "/lost";
+        const std::string sb = root + "/lost";
         REQUIRE(updraft::test::writeFile(sb + "/app/data.txt", "ORIGINAL"));
         const Program p = compile(R"(
 Product "t"
@@ -890,87 +893,87 @@ Section "s"
 SectionEnd
 )");
         StateDb db;
-        REQUIRE(db.open((sb + "-state.db").toStdString()));
+        REQUIRE(db.open((sb + "-state.db")));
         const int job = db.createJob("t", "install", "", "1.0.0");
         StateJournalSink sink(&db, job);
         RunOptions o = options(sb);
         o.journalSink = &sink;
-        o.backupDir = updraft::test::u8(QtText::fromStd(Journal::backupDirFor((sb + "-state").toStdString(), job)));
+        o.backupDir = Journal::backupDirFor((sb + "-state"), job);
         o.autoRollback = false;
         REQUIRE(!Interpreter::run(p, o).ok);
-        QDir(updraft::test::q(o.backupDir)).removeRecursively();          // e.g. the disk lost them
+        ::updraft::test::Dir(o.backupDir).removeRecursively();          // e.g. the disk lost them
         const RollbackReport rep = recoverJob(&db, job, o.backupDir);
         REQUIRE(!rep.ok);
-        REQUIRE_MESSAGE(updraft::test::q(rep.warnings).join(" ").contains("missing"), qPrintable(updraft::test::q(rep.warnings).join("; ")));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(::updraft::base::Text::join(rep.warnings, " "), "missing"), (::updraft::base::Text::join(rep.warnings, "; ")).c_str());
     }
 
     void persistentJournalRequiresADurableBackupDir()
     {
         const Program p = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSectionEnd\n");
         StateDb db;
-        REQUIRE(db.open((root + "/dur-state.db").toStdString()));
+        REQUIRE(db.open((root + "/dur-state.db")));
         StateJournalSink sink(&db, db.createJob("t", "install", "", "1.0.0"));
         RunOptions o = options(root + "/dur");
         o.journalSink = &sink;
         o.backupDir.clear();
         const RunResult r = Interpreter::run(p, o);
         REQUIRE(!r.ok);
-        REQUIRE(updraft::test::q(r.error).contains("backupDir"));
+        REQUIRE(::updraft::base::Text::contains(r.error, "backupDir"));
     }
 
     void fileNamesContainingDoubleDotsAreFine()
     {
-        const QString pl = root + "/payload-dots";
+        const std::string pl = root + "/payload-dots";
         REQUIRE(updraft::test::writeFile(pl + "/v1..2.txt", "dots"));
         CompileOptions c;
-        c.target = *Target::parse(updraft::test::u8(hostTarget()));
-        c.payloadDir = updraft::test::u8(pl);
+        c.target = *Target::parse(hostTarget());
+        c.payloadDir = pl;
         const auto cr = compileSource("t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"v1..2.txt\"\nSectionEnd\n", c);
         REQUIRE(cr.ok());
         RunOptions o = options(root + "/dots");
-        o.payloadDir = updraft::test::u8(pl);
+        o.payloadDir = pl;
         const RunResult r = Interpreter::run(*cr.program, o);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(QFileInfo::exists(root + "/dots/app/v1..2.txt"));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(::updraft::test::FileInfo::exists(root + "/dots/app/v1..2.txt"));
     }
 
     void bigFolderInOneStepReportsBytes()
     {
         // `File /r` of a folder is one op: without byte progress the bar would freeze for the whole copy
-        const QString pl = root + "/payload-big";
-        QByteArray mib(1 << 20, 'x');
-        REQUIRE(updraft::test::writeFile(pl + "/data/a.bin", mib.repeated(6)));
-        REQUIRE(updraft::test::writeFile(pl + "/data/b.bin", mib.repeated(2)));
+        const std::string pl = root + "/payload-big";
+        std::string mib(1 << 20, 'x');
+        REQUIRE(updraft::test::writeFile(pl + "/data/a.bin", ::updraft::test::TextOps::repeated(mib, 6)));
+        REQUIRE(updraft::test::writeFile(pl + "/data/b.bin", ::updraft::test::TextOps::repeated(mib, 2)));
         CompileOptions c;
-        c.target = *Target::parse(updraft::test::u8(hostTarget()));
-        c.payloadDir = updraft::test::u8(pl);
+        c.target = *Target::parse(hostTarget());
+        c.payloadDir = pl;
         const auto cr = compileSource("t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSetOutPath \"$INSTDIR\"\nFile /r \"data\"\nSectionEnd\n", c);
         REQUIRE(cr.ok());
         RunOptions o = options(root + "/big");
-        o.payloadDir = updraft::test::u8(pl);
+        o.payloadDir = pl;
         RecordingHost h;
         o.host = &h;
         const RunResult r = Interpreter::run(*cr.program, o);
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(!h.steps.isEmpty());
-        const qint64 total = 8 << 20;
-        for (int i = 0; i < h.steps.size(); ++i) {
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(!h.steps.empty());
+        const std::int64_t total = 8 << 20;
+        for (int i = 0; i < std::ssize(h.steps); ++i) {
             UPDRAFT_COMPARE(h.steps[i].total, total);
             if (i) REQUIRE(h.steps[i].done >= h.steps[i - 1].done);
         }
-        UPDRAFT_COMPARE(h.steps.last().done, total);                    // always ends at 100%
-        REQUIRE(!h.steps.last().item.isEmpty());
+        UPDRAFT_COMPARE(h.steps.back().done, total);                    // always ends at 100%
+        REQUIRE(!h.steps.back().item.empty());
     }
 
     // ---------- uninstall ----------
     void uninstallRestoresTheSandboxAndKeepsUserFiles()
     {
-        const QString sb = root + "/un1";
-        QDir().mkpath(sb + "/home");
+        const std::string sb = root + "/un1";
+        ::updraft::test::Dir().mkpath(sb + "/home");
         const Program p = compile(kScript);
         const auto pristine = snapshot(sb);
         const RunResult inst = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(inst.ok, qPrintable(updraft::test::q(inst.error)));
+        REQUIRE_MESSAGE(inst.ok, (inst.error).c_str());
         REQUIRE(snapshot(sb) != pristine);
 
         // a file the user added to a directory we created must survive
@@ -978,25 +981,25 @@ SectionEnd
 
         const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
         REQUIRE_MESSAGE(un.installLog.empty(), "an uninstall result must not carry an install log");
-        REQUIRE_MESSAGE(un.ok, qPrintable(updraft::test::q(un.error)));
-        REQUIRE(QFileInfo::exists(sb + "/app/bin/lib/user-notes.txt"));
-        REQUIRE(!QFileInfo::exists(sb + "/app/bin/app"));
-        REQUIRE(!QFileInfo::exists(sb + "/app/settings.json"));
-        REQUIRE(!QFileInfo::exists(sb + "/home/.config/updraft/profile.d/acme.sh"));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/app/bin/lib/user-notes.txt"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/bin/app"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/settings.json"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/home/.config/updraft/profile.d/acme.sh"));
         bool warned = false;
-        for (const QString &w : updraft::test::q(un.warnings)) warned |= w.contains("left") && w.contains("lib");
-        REQUIRE_MESSAGE(warned, qPrintable(updraft::test::q(un.warnings).join("\n")));
+        for (const std::string &w : un.warnings) warned |= ::updraft::base::Text::contains(w, "left") && ::updraft::base::Text::contains(w, "lib");
+        REQUIRE_MESSAGE(warned, (::updraft::base::Text::join(un.warnings, "\n")).c_str());
 
         // without the stray file everything is gone again
-        QFile::remove(sb + "/app/bin/lib/user-notes.txt");
+        ::updraft::test::File::remove(sb + "/app/bin/lib/user-notes.txt");
         const RunResult un2 = Interpreter::uninstall(p, inst.installLog, options(sb));
-        REQUIRE_MESSAGE(un2.ok, qPrintable(updraft::test::q(un2.error)));
+        REQUIRE_MESSAGE(un2.ok, (un2.error).c_str());
         UPDRAFT_COMPARE(snapshot(sb), pristine);
     }
 
     void uninstallRunsCallbacksAndUnwindsOnFailure()
     {
-        const QString sb = root + "/un2";
+        const std::string sb = root + "/un2";
         const Program p = compile(R"(
 Product "t"
 Name "t"
@@ -1021,36 +1024,36 @@ SectionEnd
 
     void uninstallFailureAtEveryStepRestoresState()
     {
-        const QString base = root + "/un3";
+        const std::string base = root + "/un3";
         const Program p = compile(kScript);
-        const QString ref = base + "/ref";
-        QDir().mkpath(ref + "/home");
+        const std::string ref = base + "/ref";
+        ::updraft::test::Dir().mkpath(ref + "/home");
         const RunResult inst = Interpreter::run(p, options(ref));
         REQUIRE(inst.ok);
         const int n = int(inst.installLog.size());
         REQUIRE(n > 5);
         for (int k = 0; k < n; ++k) {
-            const QString sb = base + QString("/k%1").arg(k);
-            QDir().mkpath(sb + "/home");
+            const std::string sb = base + ::updraft::base::Text::qtArg(std::string("/k%1"), std::to_string(k));
+            ::updraft::test::Dir().mkpath(sb + "/home");
             const RunResult i2 = Interpreter::run(p, options(sb));
             REQUIRE(i2.ok);
             const auto before = snapshot(sb);
             RunOptions o = options(sb);
             o.fault.failAtOp = k;
             const RunResult un = Interpreter::uninstall(p, i2.installLog, o);
-            REQUIRE_MESSAGE(!un.ok, qPrintable(QString("k=%1").arg(k)));
+            REQUIRE_MESSAGE(!un.ok, (::updraft::base::Text::qtArg(std::string("k=%1"), std::to_string(k))).c_str());
             UPDRAFT_COMPARE(snapshot(sb), before);
-            QDir(sb).removeRecursively();
+            ::updraft::test::Dir(sb).removeRecursively();
         }
     }
 
     // ---------- individual op behaviours ----------
     void chmodSymlinkRenameCopyDelete()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("POSIX ops");
 #endif
-        const QString sb = root + "/ops1";
+        const std::string sb = root + "/ops1";
         const Program p = compile(R"(
 Product "t"
 Name "t"
@@ -1070,30 +1073,30 @@ Section "s"
 SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
-        REQUIRE(!QFileInfo::exists(sb + "/app/a.txt"));
-        UPDRAFT_COMPARE(int(QFileInfo(sb + "/app/sub/b.txt").permissions() & 0x7077), int(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
-        REQUIRE(!QFileInfo::exists(sb + "/app/copy.txt"));
-        REQUIRE(!QFileInfo::exists(sb + "/app/tree"));
-        REQUIRE(QFileInfo::exists(sb + "/app/tree2/x/f.txt"));
-        REQUIRE(QFileInfo(sb + "/app/link").isSymLink());
-        UPDRAFT_COMPARE(QFile::symLinkTarget(sb + "/app/link"), sb + "/app/sub/b.txt");
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/a.txt"));
+        UPDRAFT_COMPARE(int(::updraft::test::FileInfo(sb + "/app/sub/b.txt").permissions() & 0x7077), int(::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/copy.txt"));
+        REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/tree"));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/app/tree2/x/f.txt"));
+        REQUIRE(::updraft::test::FileInfo(sb + "/app/link").isSymLink());
+        UPDRAFT_COMPARE(::updraft::test::File::symLinkTarget(sb + "/app/link"), sb + "/app/sub/b.txt");
         // the install log forgot things that no longer exist
         for (const auto &e : r.installLog) REQUIRE_MESSAGE(updraft::uds::Files::existsAny(e.target), (e.kind + " " + e.target).c_str());
     }
 
     void dangerousRmdirRefused()
     {
-        const QString sb = root + "/ops2";
+        const std::string sb = root + "/ops2";
         const Program p = compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/unused\"\nSection \"s\"\nRMDir /r \"/\"\nSectionEnd\n");
         const RunResult r = Interpreter::run(p, options(sb));
         REQUIRE(!r.ok);
-        REQUIRE(updraft::test::q(r.error).contains("refusing"));
+        REQUIRE(::updraft::base::Text::contains(r.error, "refusing"));
     }
 
     void fileReplaceAndJsonErrors()
     {
-        const QString sb = root + "/ops3";
+        const std::string sb = root + "/ops3";
         REQUIRE(updraft::test::writeFile(sb + "/app/t.txt", "a-b-a"));
         REQUIRE(updraft::test::writeFile(sb + "/app/bad.json", "{oops"));
         const Program p = compile(R"(
@@ -1110,10 +1113,10 @@ SectionEnd
 )");
         const RunResult r = Interpreter::run(p, options(sb));
         REQUIRE(!r.ok);
-        REQUIRE(updraft::test::q(r.error).contains("not valid JSON"));
-        QFile f(sb + "/app/t.txt");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        UPDRAFT_COMPARE(QString::fromUtf8(f.readAll()), QString("a-b-a")); // rolled back
+        REQUIRE(::updraft::base::Text::contains(r.error, "not valid JSON"));
+        ::updraft::test::File f(sb + "/app/t.txt");
+        REQUIRE(f.open(::updraft::test::File::ReadOnly));
+        UPDRAFT_COMPARE(std::string(f.readAll()), std::string("a-b-a")); // rolled back
     }
 };
 
