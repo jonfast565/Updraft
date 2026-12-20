@@ -61,10 +61,14 @@ class Driver:
                 continue
             os.makedirs(os.path.dirname(ppath), exist_ok=True)
             pathlib.Path(ppath).write_text(parity)
-            f.write_text(backend)
             problem = cm.add(rel, prel)
             if problem:
                 self.report.items.append(problem)
+            if backend:
+                f.write_text(backend)
+            else:
+                f.unlink()
+                cm.remove(rel)
         print(f"split: {changed} file(s) {'would split' if diff else 'split'}")
 
     HELPERS = ["tests/support/TestUtil.h", "tests/support/FleetServerTest.h", "tests/support/FakeGitHub.h",

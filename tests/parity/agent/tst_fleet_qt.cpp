@@ -1,6 +1,6 @@
 // Fleet reports: agents report each job to updraft-fleet-server (queued while it is unreachable), admins read the
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
-#include "../../agent/AgentFixture.h"
+#include "../../support/TestUtil.h"
 #include "updraft/base/Time.h"
 #include "updraft/core/QtText.h"
 #include "CommandQueue.h"
@@ -30,7 +30,6 @@
 
 using namespace updraft;
 using namespace updraft::agent;
-using namespace agenttest;
 static std::string engineErr;   // what the engine said last (its calls take std strings)
 
 namespace {

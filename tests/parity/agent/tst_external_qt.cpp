@@ -1,9 +1,10 @@
 // Vendor installers: the runner (exit codes, timeout, cancel, no shell, hash re-check) and the agent's gates
 // (off by default, product and host allow-lists, no credentials to the vendor, failure is reported as a failure).
-#include "../../agent/AgentFixture.h"
+#include "../../support/TestUtil.h"
 #include "updraft/core/QtText.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/base/Text.h"
+using updraft::agent::ExternalInstaller;
 
 #include <QProcessEnvironment>
 #include <algorithm>

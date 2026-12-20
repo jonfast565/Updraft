@@ -232,6 +232,25 @@ class Converter:
         return self.render(0, len(self.data))
 
 
+class Report:
+    def __init__(self):
+        self.items = []
+
+
+class Pool:
+    """A process pool for libclang work, made once and kept for the run."""
+    _pool = None
+
+    @classmethod
+    def map(cls, fn, jobs):
+        if len(jobs) <= 1:
+            return [fn(j) for j in jobs]
+        if cls._pool is None:
+            import multiprocessing
+            cls._pool = multiprocessing.get_context("spawn").Pool(max(1, (os.cpu_count() or 2) - 1))
+        return cls._pool.map(fn, jobs, chunksize=1)
+
+
 class TypePass:
     """Converts a set of sources and the helper headers they include as one change: every rewrite is computed from
     the same starting state, then a file is written only if each source that sees it (GUI suites included) still
@@ -260,61 +279,77 @@ class TypePass:
 
     def run(self, sources, helpers, watchers):
         """sources: .cpp files to convert; helpers: header paths that convert with them; watchers: other sources
-        (the GUI suites) that include helpers and must keep compiling. Returns {path: new text} to write."""
-        new, includes, convs = {}, {}, {}
-        for src in sources:
-            tu, errors = ClangTU.parse(src)
-            if errors:
-                self.report.items.append(f"{self.rel(src)}: not parsed: {errors[0]}")
+        (the GUI suites) that include helpers and must keep compiling. Returns {path: new text} to write. The files
+        are parsed in a pool of processes (libclang parses are independent)."""
+        new, includes, missing = {}, {}, {}
+        jobs = [(self.root, src, sorted(helpers), True) for src in sources]
+        jobs += [(self.root, w, sorted(helpers), False) for w in watchers]
+        for src, outcome in Pool.map(TypePass.convert_job, jobs):
+            if "error" in outcome:
+                if src in sources:
+                    self.report.items.append(f"{self.rel(src)}: not parsed: {outcome['error']}")
                 continue
-            includes[src] = self.headers_of(tu, helpers)
-            text, conv = self.convert_file(src, tu)
-            convs[src] = conv
+            includes[src] = set(outcome["includes"])
+            for path, text in outcome["texts"].items():
+                new.setdefault(path, text)
+            for path, m in outcome["missing"].items():
+                missing.setdefault(path, m)
+        return self.settle(new, includes, missing)
+
+    @staticmethod
+    def convert_job(job):
+        """In a worker: parses one file and converts it (sources only) and the helpers it includes."""
+        root, src, helpers, convert = job
+        ClangTU.setup(root)
+        tu, errors = ClangTU.parse(src)
+        if errors:
+            return src, {"error": errors[0]}
+        tp = TypePass.__new__(TypePass)
+        tp.root, tp.report, tp.force = root, Report(), False
+        hs = tp.headers_of(tu, set(helpers))
+        texts, missing = {}, {}
+        for path in ([src] if convert else []) + sorted(hs if convert else []):
+            text, conv = tp.convert_file(path, tu)
+            missing[path] = conv.missing
             if text is not None:
-                new[src] = text
-            for h in includes[src]:
-                if h in new or h in convs:
-                    continue
-                htext, hconv = self.convert_file(h, tu)
-                convs[h] = hconv
-                if htext is not None:
-                    new[h] = htext
-        for w in watchers:
-            tu, errors = ClangTU.parse(w)
-            if not errors:
-                includes[w] = self.headers_of(tu, helpers)
-        return self.settle(new, includes, convs, set(sources))
+                texts[path] = text
+        return src, {"includes": sorted(hs), "texts": texts, "missing": missing}
 
-    def settle(self, new, includes, convs, sources):
-        """Drops rewrites until every source that sees one compiles."""
-        held = set()
+    @staticmethod
+    def check_job(job):
+        root, src, texts = job
+        ClangTU.setup(root)
+        return src, ClangTU.parse_many(src, texts)[1]
+
+    def settle(self, new, includes, missing):
+        """Drops rewrites until every source that sees one compiles. Each round parses (in the pool) only the sources
+        whose set of rewrites changed since they last compiled."""
+        held, passed = set(), {}
         while True:
-            failed = None
+            round_ = []
             for src, hs in includes.items():
-                if src in held:
-                    continue
-                touched = (src in new) or any(h in new for h in hs)
-                if not touched:
-                    continue
-                unsaved = {p: t for p, t in new.items() if p == src or p in hs}
-                tu, errors = ClangTU.parse_many(src, unsaved)
-                if errors:
-                    failed = (src, errors)
-                    break
-            if failed is None:
+                seen = frozenset(p for p in new if p == src or p in hs)
+                if src not in held and seen and passed.get(src) != seen:
+                    round_.append((src, seen))
+            if not round_:
                 return new
-            src, errors = failed
-            held.add(src)
-            self.explain(src, errors, convs.get(src))
-            new.pop(src, None)
-            for h in includes[src]:
-                new.pop(h, None)
+            results = dict(Pool.map(TypePass.check_job, [(self.root, src, {p: new[p] for p in seen}) for src, seen in round_]))
+            for src, seen in round_:
+                errors = results[src]
+                if not errors:
+                    passed[src] = seen
+                    continue
+                held.add(src)
+                self.explain(src, errors, missing.get(src))
+                new.pop(src, None)
+                for h in includes[src]:
+                    new.pop(h, None)
 
-    def explain(self, src, errors, conv):
+    def explain(self, src, errors, missing):
         rel = self.rel(src)
         self.report.items.append(f"{rel}: held back: {len(errors)} error(s); first: {self.short(errors[0])}")
-        if conv is not None:
-            for k, n in conv.missing.most_common(12):
+        if missing is not None:
+            for k, n in missing.most_common(12):
                 self.report.items.append(f"{rel}:   no rule for {k[0]} {k[1]}::{k[2]} ({n})")
         for e in errors[1:6]:
             self.report.items.append(f"{rel}:   error: {self.short(e)}")

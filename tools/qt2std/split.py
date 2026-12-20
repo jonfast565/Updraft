@@ -9,7 +9,7 @@ import subprocess
 
 from clangtu import ClangTU, ci
 
-PARITY = re.compile(r"(Qt|QUrl|QString|QSysInfo|QLocale|OldCode|Agree|Parity)")
+PARITY = re.compile(r"(Qt|QUrl|QString|QSysInfo|QLocale|OldCode)")
 # Cases that check against Qt without saying so in their name (reviewed by hand: their assertions compare with what
 # a Qt API computes).
 ORACLES = {
@@ -18,6 +18,7 @@ ORACLES = {
     "tests/base/tst_platform.cpp": {"machineIdIsUnchanged"},
     "tests/agent/tst_telemetry.cpp": {"telemetryEntryShape"},
     "tests/agent/tst_stored_values.cpp": {"pendingRecordsRoundTrip"},
+    "tests/uds/tst_uds_strings_parity.cpp": {"compareValuesAgrees", "compareVersionsAgrees", "interpolationAgrees", "normalizePathAgrees"},
 }
 REG = re.compile(r"^[ \t]*UPDRAFT_(?:DATA_)?CASE\((\w+),\s*(\w+)\)[ \t]*\n", re.M)
 SPECIAL = {"init", "cleanup", "initTestCase", "initTestCase_data", "cleanupTestCase", "main"}
@@ -50,24 +51,47 @@ class Splitter:
         old = subprocess.run(["git", "show", f"{added[-1]}^:{rel}"], cwd=self.root, capture_output=True, text=True)
         return old.stdout if old.returncode == 0 else None
 
+    def only_split_since(self, path, rel, before, ppath):
+        """Whether both halves are still exactly what splitting `before` by the existing parity file's cases gives: a
+        later edit to either (the type pass, a hand fix) would be lost by splitting again from `before`."""
+        moved = {f for _, f in REG.findall(open(ppath).read())}
+        regs = REG.findall(before)
+        if not regs:
+            return False
+        suite = regs[0][0]
+        rest = {f for c, f in regs if c == suite} - moved
+        backend = Pruner(path, before, self.report).without(suite, moved) if rest else ""
+        current = open(path).read() if os.path.exists(path) else ""
+        parity = Pruner(path, before, self.report, as_path=ppath).without(suite, rest)
+        parity = Includes.relocate(parity, path, ppath) if parity is not None else None
+        if backend == current and parity == open(ppath).read():
+            return True
+        self.report.items.append(f"{rel}: a half changed since its split; move any further parity cases by hand")
+        return False
+
     def split(self, path):
         """(backend_text, parity_path, parity_text) or None."""
         rel = os.path.relpath(path, self.root)
         text = open(path).read()
         ppath = self.parity_path(path)
-        if not self.parity_cases(rel, text):
-            return None
         if os.path.exists(ppath):
             text = self.before_split(rel, ppath)
             if text is None:
                 self.report.items.append(f"{rel}: has a parity file but no version from before the split")
                 return None
+            if not self.only_split_since(path, rel, text, ppath):
+                return None
         cases = self.parity_cases(rel, text)
+        if not cases:
+            return None
         suite = cases[0][0]
         parity_names = {f for _, f in cases}
         all_names = {f for c, f in REG.findall(text) if c == suite}
-        backend = Pruner(path, text, self.report).without(suite, parity_names)
-        if backend == open(path).read():
+        if not all_names - parity_names:
+            backend = ""   # every case checks against Qt: the whole suite moves
+        else:
+            backend = Pruner(path, text, self.report).without(suite, parity_names)
+        if backend == open(path).read() and os.path.exists(ppath):
             return None
         if backend is None:
             return None
@@ -113,6 +137,21 @@ class ParityCMake:
         at = end + sum(len(x) for x in extra)
         open(self.path, "w").write(text[:at] + line + copies + text[at:])
         return None
+
+    def remove(self, backend_rel):
+        """Drops tst_x (a suite that moved whole): its add-test line and the target_* / add_dependencies lines after it."""
+        text = open(self.path).read()
+        src = re.escape(os.path.relpath(backend_rel, "tests"))
+        m = re.search(rf"^[ \t]*updraft_add_test\((tst_\w+)\b[^\n]*?\b{src}\b[^\n]*\)\n", text, re.M)
+        if m is None:
+            return
+        name, end = m.group(1), m.end()
+        while True:
+            f = re.match(rf"[ \t]*(target_\w+|add_dependencies)\({name}\b[^\n]*\n", text[end:])
+            if f is None:
+                break
+            end += f.end()
+        open(self.path, "w").write(text[:m.start()] + text[end:])
 
 
 class Includes:

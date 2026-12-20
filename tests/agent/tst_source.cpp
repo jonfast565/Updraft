@@ -232,6 +232,33 @@ public:
         REQUIRE(!QJsonDocument(updraft::QtJson::toQt(e.status()).toObject()).toJson().contains("s3cret"));
     }
 
+    // What the publisher writes is what the agent reads: updraftctl release create --to dir: + policy promote --file,
+    // then an agent pointed at that folder installs it.
+    void publisherAndAgentAgreeOnTheLayout()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        QString why; std::string err;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "published"}}, &why);
+        REQUIRE_MESSAGE(!v1.pkg.isEmpty(), qPrintable(why));
+        REQUIRE(writeFile(f.root + "/pub.key", crypto::toBase64(f.keys.secretKey).toUtf8()));
+        const QString www = f.root + "/www";
+        const auto ctl = [](const QStringList &args) {
+            QProcess p;
+            p.start(UPDRAFTCTL_EXE, args);
+            p.waitForFinished(60000);
+            return std::pair{p.exitCode(), QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError())};
+        };
+        auto r = ctl({"release", "create", "--to", "dir:" + www, "--key", f.root + "/pub.key", v1.path});
+        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
+        r = ctl({"policy", "promote", "acme-app", "1.0.0", "--file", www + "/channels.json", "--channel", "stable", "--key", f.root + "/pub.key"});
+        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
+        TestEngine e(staticConfig(f, QUrl::fromLocalFile(www)));
+        REQUIRE(e.start(&err));
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("published"));
+    }
 
     // An air-gapped mirror: a folder (a USB stick, a network share) given as file:///
     void agentUpdatesFromAFileMirror()
@@ -266,4 +293,5 @@ UPDRAFT_CASE(TstSource, configNeedsAnHttpsSource)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAStaticHost)
 UPDRAFT_CASE(TstSource, tamperedFilesOnTheHostAreRejected)
 UPDRAFT_CASE(TstSource, credentialsStayOnTheUpdateServer)
+UPDRAFT_CASE(TstSource, publisherAndAgentAgreeOnTheLayout)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAFileMirror)

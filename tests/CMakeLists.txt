@@ -44,8 +44,8 @@ function(updraft_add_qt_test name)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-add_library(updraft_testsupport STATIC support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h)
-target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Qt6::Core Qt6::Network Qt6::Test Updraft::transfer Updraft::io_qt Updraft::core)
+add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHttpServer.h support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h)
+target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::io Updraft::httpserver Qt6::Core Qt6::Network Qt6::Test Updraft::transfer Updraft::io_qt Updraft::core)
 
 updraft_add_test(tst_fleet_server_bin QT QT_APP SOURCES fleet_server/tst_fleet_server_bin.cpp LIBS Qt6::Network)
 target_compile_definitions(tst_fleet_server_bin PRIVATE FLEET_SERVER_BIN="$<TARGET_FILE:updraft-fleet-server>")
@@ -124,7 +124,6 @@ updraft_add_test(tst_m1_flow QT QT_APP SOURCES integration/tst_m1_flow.cpp
 
 updraft_add_test(tst_uds_compile QT QT_APP SOURCES uds/tst_uds_compile.cpp LIBS Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_compile_qt QT QT_APP SOURCES parity/uds/tst_uds_compile_qt.cpp LIBS Updraft::uds_lang Updraft::core)
-updraft_add_test(tst_uds_strings_parity QT SOURCES uds/tst_uds_strings_parity.cpp LIBS Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_strings_parity_qt QT QT_APP SOURCES parity/uds/tst_uds_strings_parity_qt.cpp LIBS Updraft::uds_lang Updraft::core)
 updraft_add_test(tst_uds_golden QT QT_APP SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds_lang Updraft::core)
 target_compile_definitions(tst_uds_golden PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
