@@ -6,7 +6,6 @@
 #include "FleetSummary.h"
 #include "MachineStore.h"
 #include "ReportStore.h"
-#include "updraft/db/QtDb.h"
 
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
@@ -108,7 +107,6 @@ std::string signQ(const updraft::fleet::Command &c, const std::string &key)
     return std::string(updraft::fleet::CommandSigner::sign(c, std::string_view(key)));
 }
 
-using updraft::QtDb;
 
 
 } // namespace

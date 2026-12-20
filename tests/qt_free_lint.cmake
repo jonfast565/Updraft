@@ -1,6 +1,6 @@
 # Lint: the backend libraries are standard C++20. Libraries in QT_FREE must not mention Qt at all; Qt lives only in the
 # GUI libraries (ui_style, ui, fleet_ui, setup_ui), the Qt adapters (io_qt, qt_convert) and the desktop apps.
-set(QT_FREE base client db db_postgres fleet fleet_client github httpserver io io_curl ipc model notify package publish setup state swap tls tls_openssl transfer uds_lang uds_persist uds_runtime)
+set(QT_FREE agent base client db db_postgres fleet fleet_client github httpserver io io_curl ipc model notify package publish setup state swap tls tls_openssl transfer uds_lang uds_persist uds_runtime)
 
 set(pattern "#include <Q|Q_OBJECT|QString|Qt6::")
 set(failed FALSE)
@@ -25,7 +25,7 @@ foreach(lib IN LISTS QT_FREE)
 endforeach()
 # The std test suites and helpers: everything under tests/ but tests/gui (widgets, Qt adapters) and tests/parity (std code
 # checked against its former Qt twin). Comments may still describe the Qt behaviour a helper keeps.
-set(test_pattern "#include <Q|#include \"Q|#include \"Gui|Q_OBJECT|UPDRAFT_QT_TEST|Updraft::qt_convert|Updraft::io_qt")
+set(test_pattern "#include <Q|#include \"Q|#include \"Gui|#include \"updraft/[a-z_]+/Qt[A-Z]|#include \"updraft/qt_convert/|Q_OBJECT|UPDRAFT_QT_TEST")
 file(GLOB_RECURSE test_files "${SRC}/tests/*.h" "${SRC}/tests/*.cpp" "${SRC}/tests/*.mm")
 foreach(f IN LISTS test_files)
   if(f MATCHES "^${SRC}/tests/(gui|parity)/")
@@ -37,10 +37,10 @@ foreach(f IN LISTS test_files)
     set(failed TRUE)
   endif()
 endforeach()
-# In tests/CMakeLists.txt a std suite (updraft_add_test without QT) must not link Qt or a Qt adapter.
-file(STRINGS "${SRC}/tests/CMakeLists.txt" registrations REGEX "^[ ]*updraft_add_test\\(")
+# A std suite (tests/CMakeLists.txt; the Qt ones are in tests/QtSuites.cmake) must not use QT or link Qt or a Qt adapter.
+file(STRINGS "${SRC}/tests/CMakeLists.txt" registrations REGEX "^[ ]*updraft_add_(qt_)?test\\(")
 foreach(line IN LISTS registrations)
-  if(NOT line MATCHES " QT " AND line MATCHES "Qt6::|Updraft::qt_convert|Updraft::io_qt|Updraft::ui|Updraft::fleet_ui|Updraft::setup_ui")
+  if(line MATCHES " QT | QT_APP |updraft_add_qt_test" OR line MATCHES "Qt6::|Updraft::[a-z_]+_qt|Updraft::qt_convert|Updraft::ui|Updraft::fleet_ui|Updraft::setup_ui")
     message(SEND_ERROR "a std suite links Qt: ${line}")
     set(failed TRUE)
   endif()

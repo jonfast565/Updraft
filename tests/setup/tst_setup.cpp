@@ -388,9 +388,13 @@ UPDRAFT_CASE(TstSetup, packageHashIsCheckedOnAPrivateCopy)
 UPDRAFT_CASE(TstSetup, elevatedRelaunchKeepsArgumentsIntact)
 UPDRAFT_CASE(TstSetup, installerTrailerWithAHugeSizeIsRejected)
 UPDRAFT_CASE(TstSetup, rejectsMissingPackage)
+#ifdef UPDRAFT_SETUP_EXE   // the wizard app (built only with Qt Widgets)
 UPDRAFT_CASE(TstSetup, silentCliInstallsAndUninstalls)
+#ifdef UPDRAFT_SETUP_STATIC_EXE
 UPDRAFT_CASE(TstSetup, staticStubIsSelfContained)
+#endif
 UPDRAFT_CASE(TstSetup, signedWindowsInstallerStillFindsItsPackage)
 UPDRAFT_CASE(TstSetup, signCommandRunsAfterTheAppendAndMustNotDamageIt)
 UPDRAFT_CASE(TstSetup, singleFileInstaller)
 UPDRAFT_CASE(TstSetup, signedPackagesWithAPublicKey)
+#endif

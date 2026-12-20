@@ -111,15 +111,18 @@ publish ← model, package, github
 | **O**pen/closed | `OpRegistry` (inject via `RunOptions::ops`), `undo::registerKind`, `registerEnvBackend`, `registerLogReplayer`: M3 adds ops by registering a module plus an `OpSpec` row in `uds_lang`'s op table (the compiler needs the metadata); the engine loop is untouched. Global registries (undo kinds, env backends, log replayers) must be populated at startup, before runs begin: they are not locked. |
 | **L**iskov | every `JournalSink` honours the same contract (`MemoryJournalSink`, `StateJournalSink`), checked by the same crash-sweep tests |
 | **I**nterface segregation | `Host` (UI callbacks), `JournalSink` (storage), `EnvBackend` (OS env) are small and independent |
-| **D**ependency inversion | runtime depends on `JournalSink` and on record types in `core`, not on SQLite; `uds_persist` is the adapter |
+| **D**ependency inversion | runtime depends on `JournalSink` and on its own record types (`uds/InstallLog.h`, `uds/Journal.h`), not on SQLite; `uds_persist` is the adapter |
 | GoF | Registry/Strategy (ops, env backends, log replayers), Command + Memento (undo actions, backups), Template Method (`runSession`), Observer (`Host`), Facade (`Interpreter`), Factory (`SystemContext::host/sandbox`, `makeEnvBackend`), Adapter (`StateJournalSink`) |
-| DRY | one file-mode mapping (`core/FileModes.h`), one run skeleton for install/uninstall, shared record types (`core/JournalTypes.h`), shared test helpers (`tests/support/TestUtil.h`) |
+| DRY | one run skeleton for install/uninstall, shared record types (`uds/InstallLog.h`, `uds/Journal.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.5+ (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest` (libcurl comes with the macOS SDK).
+Requires Qt 6.5+ for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest` (libcurl comes with the macOS SDK).
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```
+Without Qt (or with `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`) the configure builds the backend only: the daemon, `updraftctl`,
+the servers, the swap helper, the static setup stub and the std test suites. The GUI, the Qt adapters (`io_qt`,
+`qt_convert`, `db_qt`, `httpserver_qt`) and the suites in `tests/gui` and `tests/parity` are left out.
 CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
 
 ## Key rules
@@ -344,7 +347,7 @@ The agent uses a delta only when the installed version's package is still cached
 checks the full package's sha256/size from the manifest, and falls back to the full download on any mismatch. Packages over 1 GiB get no delta.
 
 **Progress and timing.** Every place an installation runs shows how far it is and how long it has taken. All of them
-use one tracker (`updraft/core/Progress.h`), so they show the same numbers. It never goes backwards. It only estimates
+use one tracker (`updraft/base/Progress.h`), so they show the same numbers. It never goes backwards. It only estimates
 the time left once there is some progress and some time to go on, using the average rate over the whole run. Until then
 it uses the median of the product's last five successful jobs, and it drops that guess once a run is slower.
 - **Installer wizard:** an overall bar, a bar for the current step naming the file being copied, and the elapsed time
