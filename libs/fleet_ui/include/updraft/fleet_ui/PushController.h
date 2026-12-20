@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_client/FleetClient.h"
+#include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet_ui/Export.h"
 
@@ -12,7 +12,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT PushController {
 public:
     using Done = std::function<void(bool ok, const QString &message)>;
-    static void send(fleet_client::FleetClient *client, const fleet::Command &command, const QString &keyFile, Done done);
+    static void send(QtFleetClient *client, const fleet::Command &command, const QString &keyFile, Done done);
 };
 
 } // namespace updraft::fleet_ui

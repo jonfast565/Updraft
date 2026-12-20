@@ -5,7 +5,7 @@
 
 namespace updraft::fleet_ui {
 
-void PushController::send(fleet_client::FleetClient *client, const fleet::Command &command, const QString &keyFile, Done done)
+void PushController::send(QtFleetClient *client, const fleet::Command &command, const QString &keyFile, Done done)
 {
     const auto key = publish::SigningKey::load(keyFile.toStdString());
     if (!key.ok()) { done(false, QString::fromStdString(key.error)); return; }

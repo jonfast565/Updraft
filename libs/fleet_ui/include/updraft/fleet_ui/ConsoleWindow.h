@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_client/FleetClient.h"
+#include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/EmptyState.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/ui_style/Notifier.h"
@@ -26,7 +26,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleWindow : public QMainWindow {
 public:
     enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ComplianceIdx, ActivityIdx, SettingsIdx, PageCount };
 
-    explicit ConsoleWindow(fleet_client::FleetClient *client, QWidget *parent = nullptr);
+    explicit ConsoleWindow(QtFleetClient *client, QWidget *parent = nullptr);
     void showPage(Page page);
     Page currentPage() const { return Page(m_sidebar->currentRow()); }
 
@@ -75,7 +75,7 @@ private:
     void editRule(const QString &id);   // empty id = a new rule
     QWidget *placeholder(ui_style::Glyph glyph, const QString &title, const QString &text);
 
-    fleet_client::FleetClient *m_client;
+    QtFleetClient *m_client;
     QListWidget *m_sidebar;
     QStackedWidget *m_pages, *m_overviewHost;
     OverviewPage *m_overview;

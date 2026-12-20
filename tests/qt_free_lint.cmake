@@ -1,8 +1,6 @@
-# Lint: the core/backend libraries are migrating to standard C++20 (no Qt). Libraries in QT_FREE must not mention Qt at
-# all; for the others, the number of source files that still do may only go down (lower the budget when a slice lands).
-set(QT_FREE base client db db_postgres fleet github httpserver io io_curl ipc model notify package publish setup state swap tls tls_openssl transfer uds_lang uds_persist uds_runtime)
-set(BUDGET
-  fleet_client 3)
+# Lint: the backend libraries are standard C++20. Libraries in QT_FREE must not mention Qt at all; Qt lives only in the
+# GUI libraries (ui_style, ui, fleet_ui, setup_ui), the Qt adapters (io_qt, qt_convert) and the desktop apps.
+set(QT_FREE base client db db_postgres fleet fleet_client github httpserver io io_curl ipc model notify package publish setup state swap tls tls_openssl transfer uds_lang uds_persist uds_runtime)
 
 set(pattern "#include <Q|Q_OBJECT|QString|Qt6::")
 set(failed FALSE)
@@ -23,21 +21,6 @@ foreach(lib IN LISTS QT_FREE)
   if(hits)
     message(SEND_ERROR "libs/${lib} must not use Qt: ${hits}")
     set(failed TRUE)
-  endif()
-endforeach()
-list(LENGTH BUDGET n)
-math(EXPR last "${n} - 1")
-foreach(i RANGE 0 ${last} 2)
-  math(EXPR j "${i} + 1")
-  list(GET BUDGET ${i} lib)
-  list(GET BUDGET ${j} max)
-  qt_files(${lib} hits)
-  list(LENGTH hits count)
-  if(count GREATER max)
-    message(SEND_ERROR "libs/${lib}: ${count} files use Qt, budget is ${max}: move new code to std C++")
-    set(failed TRUE)
-  elseif(count LESS max)
-    message(STATUS "libs/${lib}: ${count} files use Qt; lower its budget to ${count}")
   endif()
 endforeach()
 if(failed)

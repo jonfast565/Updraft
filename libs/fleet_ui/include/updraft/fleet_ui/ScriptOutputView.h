@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_client/FleetClient.h"
+#include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
 
@@ -45,7 +45,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptOutputWatcher : public QObject {
     Q_OBJECT
 public:
     static constexpr int kPollMs = 3000;
-    ScriptOutputWatcher(fleet_client::FleetClient *client, ScriptOutputView *view, QObject *parent = nullptr);
+    ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView *view, QObject *parent = nullptr);
     void watch(const QString &commandId);   // "" stops
     QString command() const { return m_command; }
 
@@ -55,7 +55,7 @@ private:
     void fetchOutput();
     void chooseMachine(const QString &machine);
 
-    fleet_client::FleetClient *m_client;
+    QtFleetClient *m_client;
     ScriptOutputView *m_view;
     QTimer m_timer;
     QString m_command, m_machine;

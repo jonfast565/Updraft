@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_client/FleetClient.h"
+#include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
 
@@ -42,7 +42,7 @@ class UPDRAFT_FLEET_UI_EXPORT InstallLogWatcher : public QObject {
     Q_OBJECT
 public:
     static constexpr int kPollMs = 3000;
-    InstallLogWatcher(fleet_client::FleetClient *client, InstallLogView *view, QObject *parent = nullptr);
+    InstallLogWatcher(QtFleetClient *client, InstallLogView *view, QObject *parent = nullptr);
     void watch(const QString &machine);   // "" stops
 
 private:
@@ -51,7 +51,7 @@ private:
     void fetchLog();
     void chooseLog(const QString &log);
 
-    fleet_client::FleetClient *m_client;
+    QtFleetClient *m_client;
     InstallLogView *m_view;
     QTimer m_timer;
     QString m_machine, m_log;

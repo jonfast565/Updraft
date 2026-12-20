@@ -36,7 +36,7 @@ void pathSpans(const Token &t, QList<RuleSpan> *out)
     const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(), [&](const fleet::ObjectDef &o) { return o.name == parts.front(); });
     if (object == RuleSchema::objects().cend()) { out->append({t.offset, t.length, RuleToken::Plain}); return; }
     int at = t.offset;
-    for (int i = 0; i < parts.size(); ++i) {
+    for (std::size_t i = 0; i < parts.size(); ++i) {
         const bool last = i == parts.size() - 1;
         const RuleToken kind = i == 0 ? RuleToken::Object : (object->keyed && i == 1 && !last) ? RuleToken::Name : RuleToken::Field;
         if (!parts[i].empty()) out->append({at, int(parts[i].size()), kind});

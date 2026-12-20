@@ -166,7 +166,7 @@ public:
 
     void notConnectedShowsAnEmptyStateAndTheSettings()
     {
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::SettingsIdx);
         UPDRAFT_COMPARE(w.pill()->text(), QString("Not connected"));
@@ -203,7 +203,7 @@ public:
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), R"({"reports":[{"type":"state","machine":"0123456789abcdef","products":[{"product":"acme-app","installed":"2.1.0","channel":"stable","install_mode":"auto"}]},
             {"type":"state","machine":"fedcba9876543210","products":[{"product":"acme-app","installed":"2.0.1","channel":"stable","install_mode":"auto"}]}]})"));
 
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.show();
         REQUIRE(client.setServer(base, "admin").isEmpty());
@@ -249,7 +249,7 @@ public:
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.show();
         REQUIRE(client.setServer(base, "wrong").isEmpty());
@@ -385,7 +385,7 @@ public:
         keyFile.write(keys.secretKey.toBase64());
         keyFile.flush();
 
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.show();
         REQUIRE(client.setServer(base, "admin").isEmpty());
@@ -447,7 +447,7 @@ public:
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
         keyFile.flush();
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.resize(1100, 760);
         w.show();
@@ -534,7 +534,7 @@ public:
         REQUIRE(chunk("job-00000000000000b2", 1, "out", "update 2.0.0 -> 2.1.0 (manual)\n[info] downloading acme-app-2.1.0.upkg\n"));
         REQUIRE(chunk("job-00000000000000b2", 2, "err", "[warn] the installer asks for a restart\n"));
 
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.resize(1180, 760);
         w.show();
@@ -660,7 +660,7 @@ public:
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"0123456789abcdef","platform":"macos-arm64","agent":"1.2.0","label":"Build Mac","host_groups":["lab"],"facts":{"disk.free_gb":40}}]})").toUtf8()));
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"fedcba9876543210","platform":"macos-arm64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":3}}]})").toUtf8()));
 
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.show();
         REQUIRE(client.setServer(base, "admin").isEmpty());
@@ -726,7 +726,7 @@ public:
     }
     void keyboardJumpsBetweenSectionsAndTheActivityLogRecords()
     {
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.show();
         UPDRAFT_COMPARE(w.activity()->count(), 0);
@@ -752,7 +752,7 @@ public:
 
     void everyControlHasAnAccessibleNameAndTonesHaveContrast()
     {
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         w.show();
         for (int i = 0; i < ConsoleWindow::PageCount; ++i) {
@@ -887,7 +887,7 @@ public:
         QNetworkAccessManager nam;
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"fedcba9876543210","platform":"macos-arm64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":3}}]})").toUtf8()));
 
-        fleet_client::FleetClient client;
+        fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
         QSignalSpy raised(&w, &ConsoleWindow::notificationRaised);
         QSignalSpy status(&w, &ConsoleWindow::statusChanged);

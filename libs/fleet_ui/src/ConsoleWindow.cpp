@@ -19,7 +19,7 @@ namespace updraft::fleet_ui {
 using ui_style::Glyph;
 using ui_style::Tone;
 
-ConsoleWindow::ConsoleWindow(fleet_client::FleetClient *client, QWidget *parent)
+ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
       m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_compliance(new CompliancePage), m_activity(new ActivityPage),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
@@ -93,7 +93,7 @@ ConsoleWindow::ConsoleWindow(fleet_client::FleetClient *client, QWidget *parent)
     }
     auto *refresh = new QAction(QStringLiteral("Refresh"), this);
     refresh->setShortcut(QKeySequence::Refresh);
-    connect(refresh, &QAction::triggered, m_client, &fleet_client::FleetClient::refresh);
+    connect(refresh, &QAction::triggered, m_client, &QtFleetClient::refresh);
     addAction(refresh);
     auto *find = new QAction(QStringLiteral("Search machines"), this);
     find->setShortcut(QKeySequence::Find);
@@ -129,7 +129,7 @@ void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
 
 void ConsoleWindow::connectClient()
 {
-    using C = fleet_client::FleetClient;
+    using C = QtFleetClient;
     connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); refreshOverview(); checkEvents(); });
     connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
     connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; refreshOverview(); checkEvents(); });

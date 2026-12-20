@@ -110,7 +110,7 @@ QString ScriptOutputView::selectedMachine() const
     return sel.isEmpty() ? QString() : m_results->item(sel.first()->row(), Machine)->data(Qt::UserRole).toString();
 }
 
-ScriptOutputWatcher::ScriptOutputWatcher(fleet_client::FleetClient *client, ScriptOutputView *view, QObject *parent)
+ScriptOutputWatcher::ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView *view, QObject *parent)
     : QObject(parent), m_client(client), m_view(view)
 {
     m_timer.setInterval(kPollMs);

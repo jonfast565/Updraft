@@ -46,14 +46,14 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 ## Layout
 | Path | What |
 |---|---|
-| `libs/core` | semver + ranges, platform id, machine id, paths, Ed25519/SHA-256 (libsodium), rollout buckets |
+| `libs/qt_convert` | the GUI's Qt adapters: `QtJson`, `QtText`, `QtTime` (std ↔ QJson / QString / QDateTime) and `QtVersion` |
 | `libs/model` | `manifest.json` and `channels.json` parsing/validation, policy resolution, detached signatures |
 | `libs/base` | std-only foundation shared by every layer: text helpers, semver `Version`, a strict `Json` value/parser |
 | `libs/db` | std-only database layer: one `Database` interface, SQLite and PostgreSQL (libpq, optional) drivers, `Migrator`, `Transaction` |
 | `libs/state` | state DB on `libs/db` with transactional migrations, WAL; download resume records |
 | `libs/github` | async GitHub REST client: releases (paginated, ETag-cached), small assets, repo files, rate limits |
 | `libs/transfer` | `DownloadManager`: resumable (Range), retrying, SHA-256-verifying, throttled, persisted downloads |
-| `libs/uds_lang` | UDS front-end: lexer, preprocessor, compiler, IR, op metadata (needs only `core`) |
+| `libs/uds_lang` | UDS front-end: lexer, preprocessor, compiler, IR, op metadata (needs only `base`) |
 | `libs/uds_runtime` | UDS back-end: interpreter, journal + undo, op registry, env backends, `SystemContext` sandbox (no database dependency) |
 | `libs/uds_persist` | adapter that stores the journal in `StateDb` and recovers crashed jobs (`runtime` + `state`) |
 | `libs/package` | `.upkg` = zstd-compressed ustar; deterministic writer, hardened streaming reader |
@@ -77,8 +77,8 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
 | `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, signed agent commands (Ed25519) |
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
-| `libs/fleet_client` | async client for the fleet server's admin API (https, or http on localhost only; polls, caches, reports connection problems) |
-| `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings |
+| `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
+| `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL --token T` or saved from the Settings page) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
 | `installer/` | `updraft.uds.in`: the installer for Updraft itself |
@@ -86,8 +86,8 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `examples/hello-app` | sample app + `hello.uds`; exercised end to end by the `smoke_updraftctl` test |
 | `examples/integrated-app` | a "Desktop integration" page (menu entry, desktop shortcut, default app, settings) whose answers drive the install on all three OSes |
 | `tests/native` | opt-in tests against the real OS: shortcuts and associations on Windows, `xdg-mime` on Linux, LaunchServices on macOS (`UPDRAFT_NATIVE_TESTS=1`) |
-| `tests/support` | `FakeGitHub`: plain-HTTP server on `QTcpServer` with fault injection (5xx, dropped/stalled bodies, throttling, rate limit); `StaticHost`: a folder served like a CDN (ETag/304, Range, 503, redirects) |
-| `tests/` | QtTest suites, one per area (`ctest`) |
+| `tests/support` | std helpers: `FakeGitHub`, a plain-HTTP server on `TestHttpServer` (`io::EventLoop`) with fault injection (5xx, dropped/stalled bodies, throttling, rate limit); `StaticHost`: a folder served like a CDN (ETag/304, Range, 503, redirects) |
+| `tests/` | doctest suites, one per area (`ctest`), linking no Qt; `tests/gui` (widgets, Qt adapters; `updraft_add_qt_test`) and `tests/parity` (std code checked against its former Qt twin) run under a Qt application |
 | `examples/policy` | sample `channels.json` |
 
 ## Architecture rules
@@ -116,7 +116,7 @@ publish ← model, package, github
 | DRY | one file-mode mapping (`core/FileModes.h`), one run skeleton for install/uninstall, shared record types (`core/JournalTypes.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.5+ (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost` (libcurl comes with the macOS SDK).
+Requires Qt 6.5+ (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest` (libcurl comes with the macOS SDK).
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```

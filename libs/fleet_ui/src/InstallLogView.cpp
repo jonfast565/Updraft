@@ -93,7 +93,7 @@ QString InstallLogView::selectedLog() const
     return sel.isEmpty() ? QString() : m_installs->item(sel.first()->row(), Started)->data(Qt::UserRole).toString();
 }
 
-InstallLogWatcher::InstallLogWatcher(fleet_client::FleetClient *client, InstallLogView *view, QObject *parent)
+InstallLogWatcher::InstallLogWatcher(QtFleetClient *client, InstallLogView *view, QObject *parent)
     : QObject(parent), m_client(client), m_view(view)
 {
     m_timer.setInterval(kPollMs);

@@ -1,82 +1,116 @@
 #include "updraft/fleet_client/FleetClient.h"
-
-#include <QJsonDocument>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include "updraft/base/Url.h"
 
 namespace updraft::fleet_client {
 
-FleetClient::FleetClient(QNetworkAccessManager *nam, QObject *parent)
-    : QObject(parent), m_ownNam(nam ? nullptr : std::make_unique<QNetworkAccessManager>()), m_nam(nam ? nam : m_ownNam.get())
+using base::Json;
+
+FleetClient::FleetClient(io::Scheduler &scheduler, io::HttpClient &http) : m_http(http), m_timer(scheduler)
 {
-    connect(&m_timer, &QTimer::timeout, this, &FleetClient::refresh);
+    m_timer.setRepeating(true);
+    m_timer.setCallback([this] { refresh(); });
 }
 
-QString FleetClient::setServer(const QUrl &base, const QByteArray &adminToken)
+FleetClient::~FleetClient()
 {
-    const bool local = base.scheme() == u"http" && (base.host() == u"127.0.0.1" || base.host() == u"localhost");
-    if (!base.isValid() || base.isRelative() || !(base.scheme() == u"https" || local))
-        return QStringLiteral("The server address must be an https URL.");
-    if (!base.userInfo().isEmpty()) return QStringLiteral("The server address must not contain a user name or password.");
-    if (adminToken.contains('\r') || adminToken.contains('\n')) return QStringLiteral("The admin token must be a single line.");
+    for (const auto &c : m_calls) c->abort();
+}
+
+std::string FleetClient::setServer(const std::string &base, const std::string &adminToken)
+{
+    const auto u = base::Url::parse(base);
+    const bool local = u && u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
+    if (!u || !u->hasAuthority() || u->host().empty() || !(u->scheme() == "https" || local))
+        return "The server address must be an https URL.";
+    if (!u->userInfo().empty()) return "The server address must not contain a user name or password.";
+    if (adminToken.find_first_of("\r\n") != std::string::npos) return "The admin token must be a single line.";
     m_base = base;
     m_token = adminToken;
     return {};
 }
 
-void FleetClient::startPolling(int intervalMs)
+void FleetClient::startPolling(std::chrono::milliseconds every)
 {
-    m_timer.start(intervalMs);
+    m_timer.start(every);
     refresh();
 }
 
 void FleetClient::refresh()
 {
     if (!configured()) return;
-    fetch(QStringLiteral("/admin/machines"), [this](const QJsonObject &o) { m_machines = o.value(u"machines").toArray(); emit machinesChanged(); });
-    fetch(QStringLiteral("/admin/compliance"), [this](const QJsonObject &o) { m_compliance = o; emit complianceChanged(); });
-    fetch(QStringLiteral("/admin/fleet"), [this](const QJsonObject &o) { m_fleet = o; emit fleetChanged(); });
-    fetch(QStringLiteral("/admin/commands"), [this](const QJsonObject &o) { m_commands = o.value(u"commands").toArray(); emit commandsChanged(); });
+    fetch("/admin/machines", "machines", &FleetClient::m_machines, &Listener::machinesChanged);
+    fetch("/admin/compliance", nullptr, &FleetClient::m_compliance, &Listener::complianceChanged);
+    fetch("/admin/fleet", nullptr, &FleetClient::m_fleet, &Listener::fleetChanged);
+    fetch("/admin/commands", "commands", &FleetClient::m_commands, &Listener::commandsChanged);
 }
 
-void FleetClient::request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done)
+Json FleetClient::objectOf(const std::string &body)
 {
-    if (!configured()) { if (done) done(0, {}); return; }
-    QNetworkRequest r(m_base.resolved(QUrl(path)));
-    r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
-    r.setRawHeader("Authorization", "Bearer " + m_token);
-    r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);   // the token goes to this server only
-    r.setTransferTimeout(15000);
-    QNetworkReply *reply = m_nam->sendCustomRequest(r, method, body);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, done = std::move(done)] {
-        reply->deleteLater();
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        noteStatus(status, reply->error() != QNetworkReply::NoError && status == 0);
-        if (done) done(status, QJsonDocument::fromJson(reply->readAll()).object());
-    });
+    auto j = Json::parse(body);
+    return j && j->isObject() ? std::move(*j) : Json::Object();
 }
 
-void FleetClient::fetch(const QString &path, std::function<void(const QJsonObject &)> store)
+void FleetClient::request(const std::string &method, const std::string &path, const std::string &body, Callback done)
 {
-    request("GET", path, {}, [store = std::move(store)](int status, const QJsonObject &body) {
-        if (status == 200) store(body);
+    const auto base = base::Url::parse(m_base);
+    const auto url = base ? base::Url::resolve(*base, path) : std::nullopt;
+    if (!configured() || !url) {
+        if (done) done(0, Json::Object());
+        return;
+    }
+    io::HttpRequest r;
+    r.method = method;
+    r.url = url->toString();
+    r.body = body;
+    r.timeoutMs = 15000;
+    r.setHeader("Content-Type", "application/json");
+    r.setHeader("Authorization", "Bearer " + m_token);   // backends never follow a redirect: the token goes here only
+    struct State {
+        int status = 0;
+        std::string body;
+        std::shared_ptr<io::HttpCall> call;
+    };
+    auto st = std::make_shared<State>();
+    io::HttpClient::Handlers h;
+    h.onResponse = [st](const io::HttpResponse &resp) { st->status = resp.status; return true; };
+    h.onData = [st](std::string_view chunk) { st->body.append(chunk); return true; };
+    h.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error *error) {
+        if (alive.expired()) return;
+        m_calls.erase(st->call);
+        st->call.reset();
+        noteStatus(st->status, error != nullptr && st->status == 0);
+        if (!alive.expired() && done) done(st->status, objectOf(st->body));
+    };
+    st->call = m_http.send(std::move(r), std::move(h));
+    if (st->call) m_calls.insert(st->call);
+}
+
+void FleetClient::fetch(const std::string &path, const char *key, Json FleetClient::*into, std::function<void()> Listener::*changed)
+{
+    request("GET", path, {}, [this, key, into, changed](int status, const Json &body) {
+        if (status != 200) return;
+        this->*into = !key ? body : body[key].isArray() ? body[key] : Json::Array();   // a list, as Qt's toArray() read it
+        if (m_listener.*changed) (m_listener.*changed)();
     });
 }
 
 void FleetClient::noteStatus(int status, bool networkError)
 {
-    if (networkError) return setConnected(false, QStringLiteral("Can't reach the fleet server."));
-    if (status == 401) return setConnected(false, QStringLiteral("The server refused the admin token."));
-    if (status >= 200 && status < 300) { m_updated = QDateTime::currentDateTime(); return setConnected(true, {}); }
-    if (status >= 500) return setConnected(false, QStringLiteral("The fleet server had a problem (HTTP %1).").arg(status));
+    if (networkError) return setConnected(false, "Can't reach the fleet server.");
+    if (status == 401) return setConnected(false, "The server refused the admin token.");
+    if (status >= 200 && status < 300) {
+        m_updated = base::Time::now();
+        return setConnected(true, {});
+    }
+    if (status >= 500) return setConnected(false, "The fleet server had a problem (HTTP " + std::to_string(status) + ").");
 }
 
-void FleetClient::setConnected(bool ok, const QString &problem)
+void FleetClient::setConnected(bool ok, const std::string &problem)
 {
     if (ok == m_connected && problem == m_problem) return;
     m_connected = ok;
     m_problem = problem;
-    emit connectionChanged(ok, problem);
+    if (m_listener.connectionChanged) m_listener.connectionChanged(ok, problem);
 }
 
 } // namespace updraft::fleet_client

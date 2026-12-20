@@ -1,66 +1,73 @@
 #pragma once
 #include "updraft/fleet_client/Export.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/io/Http.h"
+#include "updraft/io/Scheduler.h"
+#include "updraft/io/Timer.h"
 
-#include <QDateTime>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QObject>
-#include <QTimer>
-#include <QUrl>
+#include <chrono>
 #include <functional>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
 
 namespace updraft::fleet_client {
 
-// GUI-free client of updraft-fleet-server's admin API. It polls the four lists the console shows, keeps the latest of
-// each, and says whether the server could be reached. Writes (rules, commands) go through request().
-class UPDRAFT_FLEET_CLIENT_EXPORT FleetClient : public QObject {
-    Q_OBJECT
+// A client of updraft-fleet-server's admin API. It polls the four lists the console shows, keeps the latest of each,
+// and says whether the server could be reached. Writes (rules, commands) go through request(). Every callback runs on
+// the scheduler's thread.
+class UPDRAFT_FLEET_CLIENT_EXPORT FleetClient {
 public:
-    using Callback = std::function<void(int status, const QJsonObject &body)>;
+    using Callback = std::function<void(int status, const base::Json &body)>;   // status 0: no answer
+    struct Listener {
+        std::function<void()> machinesChanged, complianceChanged, fleetChanged, commandsChanged;
+        std::function<void(bool connected, const std::string &problem)> connectionChanged;
+    };
 
-    explicit FleetClient(QNetworkAccessManager *nam = nullptr, QObject *parent = nullptr);
+    FleetClient(io::Scheduler &scheduler, io::HttpClient &http);
+    ~FleetClient();
+    FleetClient(const FleetClient &) = delete;
+    FleetClient &operator=(const FleetClient &) = delete;
 
+    void setListener(Listener l) { m_listener = std::move(l); }
     // https, or http to localhost (tests, local servers). Returns an empty string when accepted, else why not.
-    QString setServer(const QUrl &base, const QByteArray &adminToken);
-    bool configured() const { return m_base.isValid() && !m_token.isEmpty(); }
-    QUrl server() const { return m_base; }
+    std::string setServer(const std::string &base, const std::string &adminToken);
+    bool configured() const { return !m_base.empty() && !m_token.empty(); }
+    const std::string &server() const { return m_base; }
 
-    void startPolling(int intervalMs = 15000);
+    void startPolling(std::chrono::milliseconds every = std::chrono::milliseconds(15000));
     void stopPolling() { m_timer.stop(); }
     void refresh();
-    void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
+    // `path` is absolute ("/admin/rules"); the answer's body is {} unless it is a JSON object.
+    void request(const std::string &method, const std::string &path, const std::string &body, Callback done);
 
-    QJsonArray machines() const { return m_machines; }          // GET /admin/machines
-    QJsonObject compliance() const { return m_compliance; }     // GET /admin/compliance
-    QJsonObject fleet() const { return m_fleet; }               // GET /admin/fleet (per product versions, failures, rollouts)
-    QJsonArray commands() const { return m_commands; }          // GET /admin/commands
+    const base::Json &machines() const { return m_machines; }       // GET /admin/machines
+    const base::Json &compliance() const { return m_compliance; }   // GET /admin/compliance
+    const base::Json &fleet() const { return m_fleet; }             // GET /admin/fleet (versions, failures, rollouts)
+    const base::Json &commands() const { return m_commands; }       // GET /admin/commands
     bool connected() const { return m_connected; }
-    QString problem() const { return m_problem; }                // why not connected ("" when connected or never tried)
-    QDateTime updated() const { return m_updated; }
-
-signals:
-    void machinesChanged();
-    void complianceChanged();
-    void fleetChanged();
-    void commandsChanged();
-    void connectionChanged(bool connected, const QString &problem);
+    const std::string &problem() const { return m_problem; }        // why not connected ("" when connected or never tried)
+    std::optional<base::TimePoint> updated() const { return m_updated; }
 
 private:
-    void fetch(const QString &path, std::function<void(const QJsonObject &)> store);
+    void fetch(const std::string &path, const char *key, base::Json FleetClient::*into, std::function<void()> Listener::*changed);
     void noteStatus(int status, bool networkError);
-    void setConnected(bool ok, const QString &problem);
+    void setConnected(bool ok, const std::string &problem);
+    static base::Json objectOf(const std::string &body);
 
-    std::unique_ptr<QNetworkAccessManager> m_ownNam;
-    QNetworkAccessManager *m_nam;
-    QUrl m_base;
-    QByteArray m_token;
-    QTimer m_timer;
-    QJsonArray m_machines, m_commands;
-    QJsonObject m_compliance, m_fleet;
-    QDateTime m_updated;
+    io::HttpClient &m_http;
+    io::Timer m_timer;
+    std::string m_base, m_token;
+    base::Json m_machines = base::Json::Array(), m_commands = base::Json::Array();
+    base::Json m_compliance = base::Json::Object(), m_fleet = base::Json::Object();
+    std::optional<base::TimePoint> m_updated;
     bool m_connected = false;
-    QString m_problem;
+    std::string m_problem;
+    Listener m_listener;
+    std::set<std::shared_ptr<io::HttpCall>> m_calls;   // in flight; aborted with the client
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 
 } // namespace updraft::fleet_client

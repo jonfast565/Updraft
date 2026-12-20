@@ -1,5 +1,5 @@
 // updraft-fleet: the fleet console. Talks to updraft-fleet-server's admin API.
-#include "updraft/fleet_client/FleetClient.h"
+#include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/ui_style/Notifier.h"
@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
     QString token = p.isSet("token") ? p.value("token") : settings.value("token").toString();   // TODO: Keychain-backed storage
 
-    fleet_client::FleetClient client;
+    fleet_ui::QtFleetClient client;
     fleet_ui::ConsoleWindow window(&client);
     QObject::connect(&window, &fleet_ui::ConsoleWindow::serverChosen, [&settings](const QUrl &u, const QString &t) {
         settings.setValue("server", u.toString());
@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     QObject::connect(&window, &fleet_ui::ConsoleWindow::statusChanged, &fleetTray, &fleet_ui::FleetTray::setStatus);
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::openRequested, [&] { window.handleAction("page:overview"); });
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::attentionRequested, [&] { window.handleAction("page:overview"); });
-    QObject::connect(&fleetTray, &fleet_ui::FleetTray::refreshRequested, &client, &fleet_client::FleetClient::refresh);
+    QObject::connect(&fleetTray, &fleet_ui::FleetTray::refreshRequested, &client, &fleet_ui::QtFleetClient::refresh);
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::quitRequested, &app, &QApplication::quit);
     if (tray) fleetTray.show();
 
