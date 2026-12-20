@@ -77,7 +77,7 @@ class Driver:
         from types_pass import TypePass
         tp = TypePass(str(ROOT), self.report, force=force)
         sources = [str(f) for f in self.files(paths) if f.suffix in (".cpp", ".mm") and not any(d in str(f) for d in self.SKIP)]
-        helpers = {str(ROOT / h) for h in self.HELPERS}
+        helpers = {str(f) for f in self.files(["tests"]) if f.suffix == ".h" and not any(d in str(f) for d in self.SKIP)}
         watchers = [str(f) for f in self.files(["tests/gui", "tests/parity"]) if f.suffix == ".cpp"]
         out = tp.run(sources, helpers, watchers)
         for path, text in sorted(out.items()):

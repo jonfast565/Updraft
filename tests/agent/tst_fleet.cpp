@@ -115,111 +115,6 @@ QByteArray signQ(const updraft::fleet::Command &c, const QByteArray &key)
 
 using updraft::QtDb;
 
-// The Qt server's summary, kept as the reference for FleetSummary. Per product: what each machine runs now (its last successful install), how the newest version is doing, which
-// errors happen where, and which machines have gone quiet.
-QJsonObject qtSummary(updraft::db::Database &db, const QString &productFilter, const QString &channelFilter, int staleDays, const QDateTime &now)
-{
-    struct Machine { QString version, channel, lastSeen; };
-    struct Product {
-        QMap<QString, Machine> machines;
-        QMap<QString, int> outcomes;
-        QMap<QPair<QString, QString>, int> failures;   // (version, error_code) -> count
-        int rollbacks = 0;
-        QHash<QString, QPair<int, int>> attempts;       // version -> (attempts, failed)
-    };
-    QMap<QString, Product> products;
-    const updraft::db::Params filter = productFilter.isEmpty() ? updraft::db::Params{} : updraft::db::Params{QtDb::text(productFilter)};
-    const auto reportRows = db.query(productFilter.isEmpty()
-                  ? "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports ORDER BY id"
-                  : "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports WHERE product = ? ORDER BY id", filter);
-    for (const updraft::db::Row &q : reportRows.value_or(updraft::db::Rows{})) {
-        Product &p = products[QtDb::str(q, 0)];
-        Machine &m = p.machines[QtDb::str(q, 1)];
-        const QString version = QtDb::str(q, 2), outcome = QtDb::str(q, 5), kind = QtDb::str(q, 8);
-        if (m.version.isEmpty()) m.version = QtDb::str(q, 3);   // what it had before its first report
-        if (outcome == u"succeeded") m.version = version;
-        if (!QtDb::str(q, 4).isEmpty()) m.channel = QtDb::str(q, 4);
-        m.lastSeen = QtDb::str(q, 9);
-        p.outcomes[outcome]++;
-        const bool failed = outcome == u"failed" || outcome == u"rolledback";
-        if (failed) p.failures[{version, QtDb::str(q, 6)}]++;
-        if (q.integer(7)) p.rollbacks++;
-        if (kind != u"rollback" && outcome != u"awaiting-approval") {
-            auto &a = p.attempts[version];
-            a.first++;
-            if (failed) a.second++;
-        }
-    }
-    // The snapshots: what a machine has right now is more current than the last install it reported
-    struct Ready { QString version, reason, at; QString machine; };
-    QMap<QString, QList<Ready>> readyByProduct;
-    {
-        const auto stateRows = db.query(productFilter.isEmpty() ? "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state"
-                                                                   : "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state WHERE product = ?", filter);
-        for (const updraft::db::Row &sq : stateRows.value_or(updraft::db::Rows{})) {
-            Product &p = products[QtDb::str(sq, 0)];
-            Machine &m = p.machines[QtDb::str(sq, 1)];
-            if (!QtDb::str(sq, 2).isEmpty()) m.version = QtDb::str(sq, 2);
-            if (!QtDb::str(sq, 3).isEmpty()) m.channel = QtDb::str(sq, 3);
-            if (m.lastSeen.isEmpty() || QtDb::str(sq, 7) > m.lastSeen) m.lastSeen = QtDb::str(sq, 7);
-            if (!QtDb::str(sq, 4).isEmpty())
-                readyByProduct[QtDb::str(sq, 0)] << Ready{QtDb::str(sq, 4), QtDb::str(sq, 5), QtDb::str(sq, 6), QtDb::str(sq, 1)};
-        }
-    }
-    const QDateTime staleBefore = now.addDays(-staleDays);
-    QJsonArray out;
-    for (auto it = products.cbegin(); it != products.cend(); ++it) {
-        const Product &p = it.value();
-        QMap<QString, int> versions;
-        QJsonArray stale;
-        int count = 0;
-        for (auto m = p.machines.cbegin(); m != p.machines.cend(); ++m) {
-            if (!channelFilter.isEmpty() && m->channel != channelFilter) continue;
-            ++count;
-            versions[m->version.isEmpty() ? QStringLiteral("(none)") : m->version]++;
-            if (QDateTime::fromString(m->lastSeen, Qt::ISODate) < staleBefore)
-                stale.append(QJsonObject{{"machine", m.key()}, {"version", m->version}, {"last_seen", m->lastSeen}});
-        }
-        if (count == 0) continue;
-        QJsonArray va;
-        for (auto v = versions.cbegin(); v != versions.cend(); ++v) va.append(QJsonObject{{"version", v.key()}, {"machines", v.value()}});
-        QJsonArray fa;
-        for (auto f = p.failures.cbegin(); f != p.failures.cend(); ++f)
-            fa.append(QJsonObject{{"version", f.key().first}, {"error_code", f.key().second.isEmpty() ? QStringLiteral("unknown") : f.key().second}, {"count", f.value()}});
-        QJsonObject outcomes;
-        for (auto o = p.outcomes.cbegin(); o != p.outcomes.cend(); ++o) outcomes[o.key()] = o.value();
-        QJsonObject product{{"product", it.key()}, {"machines", count}, {"versions", va}, {"outcomes", outcomes}, {"failures", fa},
-                            {"rollbacks", p.rollbacks}, {"stale", stale}};
-        // downloaded and waiting, by version and why; and when they will install
-        QMap<QPair<QString, QString>, int> ready;
-        QMap<QString, int> scheduled;
-        for (const Ready &r : readyByProduct.value(it.key())) {
-            if (!channelFilter.isEmpty() && p.machines.value(r.machine).channel != channelFilter) continue;
-            ready[{r.version, r.reason}]++;
-            if (!r.at.isEmpty() && (r.reason == u"scheduled" || r.reason == u"window")) scheduled[r.at]++;
-        }
-        if (!ready.isEmpty()) {
-            QJsonArray ra;
-            for (auto r = ready.cbegin(); r != ready.cend(); ++r) ra.append(QJsonObject{{"version", r.key().first}, {"reason", r.key().second}, {"machines", r.value()}});
-            product["ready"] = ra;
-        }
-        if (!scheduled.isEmpty()) {
-            QJsonArray sa;
-            for (auto s = scheduled.cbegin(); s != scheduled.cend(); ++s) sa.append(QJsonObject{{"install_at", s.key()}, {"machines", s.value()}});
-            product["scheduled"] = sa;
-        }
-        std::optional<updraft::Version> newest;
-        for (auto a = p.attempts.cbegin(); a != p.attempts.cend(); ++a)
-            if (const auto v = updraft::Version::parse(a.key()); v && (!newest || *newest < *v)) newest = v;
-        if (newest) {
-            const auto a = p.attempts.value(newest->toString());
-            product["newest"] = QJsonObject{{"version", newest->toString()}, {"attempts", a.first}, {"failed", a.second},
-                                            {"failure_rate", a.first ? double(a.second) / a.first : 0.0}};
-        }
-        out.append(product);
-    }
-    return {{"products", out}};
-}
 
 } // namespace
 
@@ -353,55 +248,6 @@ public:
         UPDRAFT_COMPARE(st->text(4), std::string("2026-03-29T03:00:00"));   // a local time without a zone, as Qt accepted it
     }
 
-    // FleetSummary gives what the Qt server's summary gave, for every filter, over reports and snapshots that reach
-    // each branch (failures with and without a code, rollbacks, approvals, ready/scheduled, stale, channels).
-    void fleetSummaryMatchesTheOldCode()
-    {
-        std::string err;
-        const auto db = updraft::db::Database::open("sqlite://:memory:", &err);
-        REQUIRE_MESSAGE(db, err.c_str());
-        MachineStore machines(*db);
-        CommandQueue commands(*db);
-        ReportStore reports(*db, machines, commands);
-        REQUIRE((reports.createTables(&err) && machines.createTables(&err) && commands.createTables(&err)));
-        const auto report = [](const char *m, const char *product, const char *version, const char *outcome, QJsonObject extra = {}) {
-            extra.insert("machine", m);
-            extra.insert("product", product);
-            extra.insert("version", version);
-            extra.insert("outcome", outcome);
-            return extra;
-        };
-        const auto at = [](const char *iso) { return updraft::base::Time::parseIso(iso).value(); };
-        REQUIRE(reports.store(updraft::QtJson::fromQt(QJsonArray{
-                    report("aaaaaaaa01", "acme", "1.0.0", "succeeded", {{"channel", "stable"}}),
-                    report("aaaaaaaa02", "acme", "1.0.0", "succeeded", {{"channel", "beta"}}),
-                    report("aaaaaaaa03", "acme", "2.0.0", "failed", {{"from", "1.0.0"}, {"error_code", "verify"}, {"channel", "stable"}}),
-                    report("aaaaaaaa04", "tool", "0.9.0", "succeeded")}), at("2026-01-01T10:00:00Z")) == 4);
-        REQUIRE(reports.store(updraft::QtJson::fromQt(QJsonArray{
-                    report("aaaaaaaa01", "acme", "2.0.0", "rolledback", {{"rollback", true}}),
-                    report("aaaaaaaa02", "acme", "2.0.0", "succeeded"),
-                    report("aaaaaaaa03", "acme", "2.0.0", "failed"),
-                    report("aaaaaaaa03", "acme", "1.0.0", "succeeded", {{"kind", "rollback"}}),
-                    report("aaaaaaaa05", "acme", "2.0.0", "awaiting-approval", {{"from", "1.0.0"}}),
-                    QJsonObject{{"type", "state"}, {"machine", "aaaaaaaa06"},
-                                {"products", QJsonArray{QJsonObject{{"product", "acme"}, {"installed", "1.0.0"}, {"channel", "stable"}, {"ready", "2.0.0"},
-                                                                    {"ready_reason", "scheduled"}, {"install_at", "2026-03-29T03:00:00Z"}}}}},
-                    QJsonObject{{"type", "state"}, {"machine", "aaaaaaaa07"},
-                                {"products", QJsonArray{QJsonObject{{"product", "acme"}, {"channel", "beta"}, {"ready", "2.0.0"}, {"ready_reason", "approval"}}}}}}),
-                              at("2026-03-28T10:00:00Z")) == 7);
-        const QDateTime now(QDate(2026, 3, 29), QTime(12, 0), QTimeZone::UTC);
-        struct Case { const char *product, *channel; int stale; };
-        for (const Case &c : {Case{"", "", 7}, Case{"acme", "", 7}, Case{"acme", "stable", 7}, Case{"acme", "beta", 0}, Case{"tool", "", 400},
-                              Case{"none", "", 7}, Case{"", "nightly", 7}}) {
-            const QJsonObject expected = qtSummary(*db, c.product, c.channel, c.stale, now);
-            const QJsonObject actual = updraft::QtJson::toQt(FleetSummary(*db).build({c.product, c.channel, c.stale}, updraft::QtTime::toStd(now))).toObject();
-            UPDRAFT_COMPARE(QJsonDocument(actual).toJson(), QJsonDocument(expected).toJson());
-        }
-        const QJsonObject acme = qtSummary(*db, "acme", "", 0, now).value("products").toArray().at(0).toObject();   // the data reaches every branch
-        UPDRAFT_COMPARE(acme.value("machines").toInt(), 6);
-        REQUIRE((acme.contains("ready") && acme.contains("scheduled") && acme.contains("newest")));
-        REQUIRE((!acme.value("stale").toArray().isEmpty() && !acme.value("failures").toArray().isEmpty()));
-    }
 
     void policyTargetFloor()
     {
@@ -439,18 +285,6 @@ public:
             const QByteArray what = QByteArray(c.oldV) + '/' + c.oldR + " -> " + c.newV + '/' + c.newR;
             REQUIRE_MESSAGE((m.keepOld == c.keepOld && m.keepSince == c.keepSince && m.keepApproval == c.keepApproval), what.constData());
         }
-    }
-    void reportFactsMatchTheOldCode()
-    {
-        using updraft::agent::ReportFacts;
-        const QByteArray key = "c29tZSBwdWJsaXNoZXIga2V5", id = "MACHINE-ID-1";
-        const QByteArray old = QCryptographicHash::hash(key + '|' + id, QCryptographicHash::Sha256).toHex().left(32);
-        UPDRAFT_COMPARE(QByteArray::fromStdString(ReportFacts::machineHash(key.toStdString(), id.toStdString())), old);
-        const QList<QPair<const char *, const char *>> cases = {
-            {"", ""}, {"resolve: no release", "resolve"}, {"verify: bad signature", "verify"}, {"download: HTTP 404", "download"},
-            {"preflight: disk", "preflight"}, {"health check failed", "health"}, {"cancelled", "cancelled"},
-            {"cancelled by user", "install"}, {"/Users/x/app: denied", "install"}, {"verifying", "install"}};
-        for (const auto &[error, code] : cases) UPDRAFT_COMPARE(QString::fromStdString(ReportFacts::errorCode(error)), QString::fromLatin1(code));
     }
     void serverChecksTokensAndInput()
     {
@@ -956,10 +790,8 @@ UPDRAFT_CASE(TstFleet, installGateOrder)
 UPDRAFT_CASE(TstFleet, commandQueueRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, machineStoreRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, reportStoreRowsKeepTheirFormat)
-UPDRAFT_CASE(TstFleet, fleetSummaryMatchesTheOldCode)
 UPDRAFT_CASE(TstFleet, policyTargetFloor)
 UPDRAFT_CASE(TstFleet, holdRuleMerges)
-UPDRAFT_CASE(TstFleet, reportFactsMatchTheOldCode)
 UPDRAFT_CASE(TstFleet, serverChecksTokensAndInput)
 UPDRAFT_CASE(TstFleet, summaryCountsVersionsFailuresAndQuietMachines)
 UPDRAFT_CASE(TstFleet, agentReportsEveryJob)

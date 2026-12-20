@@ -21,6 +21,16 @@ namespace {
 
 class TstSource : public QObject {
 
+    static AgentConfig staticConfig(const Fixture &f, const QUrl &base, const QByteArray &auth = {})
+    {
+        AgentConfig c = f.config();
+        c.source.kind = "https";
+        c.source.url = base.toString().toStdString();
+        c.source.authorization = auth.toStdString();
+        c.policyRepo = {};
+        c.products[0].repo = {};
+        return c;
+    }
 
 public:
 
@@ -47,7 +57,35 @@ public:
 
 
 
+    // What the publisher writes is what the agent reads: updraftctl release create --to dir: + policy promote --file,
+    // then an agent pointed at that folder installs it.
+    void publisherAndAgentAgreeOnTheLayout()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        QString why; std::string err;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "published"}}, &why);
+        REQUIRE_MESSAGE(!v1.pkg.isEmpty(), qPrintable(why));
+        REQUIRE(writeFile(f.root + "/pub.key", crypto::toBase64(f.keys.secretKey).toUtf8()));
+        const QString www = f.root + "/www";
+        const auto ctl = [](const QStringList &args) {
+            QProcess p;
+            p.start(UPDRAFTCTL_EXE, args);
+            p.waitForFinished(60000);
+            return std::pair{p.exitCode(), QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError())};
+        };
+        auto r = ctl({"release", "create", "--to", "dir:" + www, "--key", f.root + "/pub.key", v1.path});
+        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
+        r = ctl({"policy", "promote", "acme-app", "1.0.0", "--file", www + "/channels.json", "--channel", "stable", "--key", f.root + "/pub.key"});
+        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
+        TestEngine e(staticConfig(f, QUrl::fromLocalFile(www)));
+        REQUIRE(e.start(&err));
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("published"));
+    }
 
 };
 
 UPDRAFT_CASE(TstSource, assetUrlsEncodeLikeQUrl)
+UPDRAFT_CASE(TstSource, publisherAndAgentAgreeOnTheLayout)

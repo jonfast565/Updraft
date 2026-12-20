@@ -35,8 +35,39 @@ public:
         UPDRAFT_COMPARE(QString::fromStdString(u->host()), host);
     }
 
+    // RFC 3986 section 5.4: normal and abnormal examples against http://a/b/c/d;p?q
+    void resolvesReferences_data()
+    {
+        ::updraft::test::Rows::column("ref");
+        ::updraft::test::Rows::column("expected");
+        const char *cases[][2] = {
+            {"g:h", "g:h"}, {"g", "http://a/b/c/g"}, {"./g", "http://a/b/c/g"}, {"g/", "http://a/b/c/g/"},
+            {"/g", "http://a/g"}, {"//g", "http://g"}, {"?y", "http://a/b/c/d;p?y"}, {"g?y", "http://a/b/c/g?y"},
+            {"#s", "http://a/b/c/d;p?q#s"}, {"g#s", "http://a/b/c/g#s"}, {"g?y#s", "http://a/b/c/g?y#s"},
+            {";x", "http://a/b/c/;x"}, {"g;x", "http://a/b/c/g;x"}, {"", "http://a/b/c/d;p?q"}, {".", "http://a/b/c/"},
+            {"./", "http://a/b/c/"}, {"..", "http://a/b/"}, {"../", "http://a/b/"}, {"../g", "http://a/b/g"},
+            {"../..", "http://a/"}, {"../../", "http://a/"}, {"../../g", "http://a/g"}, {"../../../g", "http://a/g"},
+            {"../../../../g", "http://a/g"}, {"/./g", "http://a/g"}, {"/../g", "http://a/g"}, {"g.", "http://a/b/c/g."},
+            {".g", "http://a/b/c/.g"}, {"g..", "http://a/b/c/g.."}, {"..g", "http://a/b/c/..g"},
+            {"./../g", "http://a/b/g"}, {"./g/.", "http://a/b/c/g/"}, {"g/./h", "http://a/b/c/g/h"},
+            {"g/../h", "http://a/b/c/h"}, {"g;x=1/./y", "http://a/b/c/g;x=1/y"}, {"g;x=1/../y", "http://a/b/c/y"},
+            {"g?y/./x", "http://a/b/c/g?y/./x"}, {"g#s/../x", "http://a/b/c/g#s/../x"},
+        };
+        for (const auto &c : cases) ::updraft::test::Rows::newRow(c[0]) << static_cast<QString>(QString(c[0])) << static_cast<QString>(QString(c[1]));
+    }
+    void resolvesReferences()
+    {
+        UPDRAFT_FETCH(QString, ref);
+        UPDRAFT_FETCH(QString, expected);
+        const auto base = Url::parse("http://a/b/c/d;p?q");
+        const auto r = Url::resolve(*base, ref.toStdString());
+        REQUIRE(r);
+        UPDRAFT_COMPARE(QString::fromStdString(r->toString()), expected);
+        UPDRAFT_COMPARE(QString::fromStdString(r->toString()), QUrl("http://a/b/c/d;p?q").resolved(QUrl(ref)).toString(QUrl::FullyEncoded));
+    }
 
 
 };
 
 UPDRAFT_DATA_CASE(TstBaseUrl, agreesWithQUrl)
+UPDRAFT_DATA_CASE(TstBaseUrl, resolvesReferences)

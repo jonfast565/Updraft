@@ -60,6 +60,16 @@ class Rules:
         "QJsonParseError": ("::updraft::test::JsonParseError", JSON),
         "QProcessEnvironment": ("::updraft::base::Environment", '"updraft/base/Process.h"'),
         "QVariantMap": ("std::map<std::string, std::string>", "<map>"),
+        "QProcess": ("::updraft::test::Process", '"ChildProcess.h"'),
+        "QDateTime": ("::updraft::test::DateTime", '"Dates.h"'),
+        "QDate": ("::updraft::test::Date", '"Dates.h"'),
+        "QTime": ("::updraft::test::Time", '"Dates.h"'),
+        "QTimeZone": ("::updraft::test::DateTime", '"Dates.h"'),
+        "qlonglong": ("std::int64_t", "<cstdint>"),
+        "qulonglong": ("std::uint64_t", "<cstdint>"),
+        "qreal": ("double", None),
+        "ushort": ("unsigned short", None),
+        "ulong": ("unsigned long", None),
         "uint": ("unsigned", None),
     }
     TEMPLATES = {
@@ -115,6 +125,10 @@ class Rules:
             if ref.spelling in cls.TEMPLATES:
                 return cls.type_rule(*cls.TEMPLATES[ref.spelling])
             return None
+        if k == ci.CursorKind.DECL_REF_EXPR and ref.kind == ci.CursorKind.ENUM_CONSTANT_DECL:
+            if ref.spelling in cls.DATE_ENUMS and cls.in_qt_namespace(ref):
+                return cls.type_rule(f"::updraft::test::DateTime::{ref.spelling}", '"Dates.h"')
+            return None
         if k == ci.CursorKind.CALL_EXPR:
             if ref.kind == ci.CursorKind.CONSTRUCTOR:
                 return Members.CTORS.get(cls.owner(ref))
@@ -122,6 +136,17 @@ class Rules:
                 return Members.FREE.get(ref.spelling) if cls.owner(ref) in ("test", "updraft", "") else None
             return Members.TABLE.get((cls.family(cls.owner(ref)), ref.spelling))
         return None
+
+    DATE_ENUMS = ("ISODate", "ISODateWithMs", "TextDate", "UTC", "LocalTime", "OffsetFromUTC")
+
+    @staticmethod
+    def in_qt_namespace(decl):
+        p = decl.semantic_parent
+        while p is not None and p.kind != ci.CursorKind.TRANSLATION_UNIT:
+            if p.kind == ci.CursorKind.NAMESPACE and p.spelling == "Qt":
+                return True
+            p = p.semantic_parent
+        return False
 
     @classmethod
     def family(cls, owner):
@@ -655,4 +680,35 @@ Members.CTORS.update({
 Members.FREE.update({
     "q": Members.identity,
     "u8": Members.identity,
+    "qputenv": Members.static("::updraft::test::Env::set", UTIL),
+    "qunsetenv": Members.static("::updraft::test::Env::unset", UTIL),
+    "qgetenv": Members.static("::updraft::test::Env::get", UTIL),
+    "qEnvironmentVariable": Members.static("::updraft::test::Env::get", UTIL),
+    "qEnvironmentVariableIsSet": Members.static("::updraft::test::Env::isSet", UTIL),
+    "qEnvironmentVariableIsEmpty": Members.static("::updraft::test::Env::isEmpty", UTIL),
+    "qEnvironmentVariableIntValue": Members.static("::updraft::test::Env::intValue", UTIL),
 })
+Members.TABLE.update({
+    ("text", "fromUcs4"): Members.static("::updraft::test::TextOps::fromUcs4", OPS),
+    ("text", "toUInt"): Members.static("::updraft::test::TextOps::toUInt", OPS),
+    ("text", "toULongLong"): Members.static("::updraft::test::TextOps::toUInt", OPS),
+    ("text", "toUShort"): Members.static("::updraft::test::TextOps::toUInt", OPS),
+    ("QStringView", "toString"): lambda ctx, cur: f"std::string({ctx.recv(cur)})",
+    ("text", "chopped"): lambda ctx, cur: f"{ctx.recv(cur)}.substr(0, {ctx.recv(cur)}.size() - {ctx.arg_texts(cur)[0]})",
+    ("text", "right"): Members.static("::updraft::test::TextOps::right", OPS),
+    ("text", "repeated"): Members.static("::updraft::test::TextOps::repeated", OPS),
+    ("text", "chop"): lambda ctx, cur: f"{ctx.recv(cur)}.resize({ctx.recv(cur)}.size() - {ctx.arg_texts(cur)[0]})",
+    ("text", "truncate"): Members.call("resize"),
+    ("text", "clear"): Members.call("clear"),
+    ("text", "reserve"): Members.call("reserve"),
+    ("text", "resize"): Members.call("resize"),
+    ("text", "prepend"): lambda ctx, cur: f"{ctx.recv(cur)}.insert(0, {ctx.arg_texts(cur)[0]})",
+    ("text", "back"): Members.call("back"),
+    ("text", "front"): Members.call("front"),
+    ("text", "simplified"): Members.static("::updraft::test::TextOps::simplified", OPS),
+    ("text", "lastIndexOf"): lambda ctx, cur: f"static_cast<std::int64_t>({ctx.recv(cur)}.rfind({', '.join(ctx.arg_texts(cur))}))",
+    ("text", "compare"): lambda ctx, cur: f"{ctx.recv(cur)}.compare({ctx.arg_texts(cur)[0]})" if len(ctx.args(cur)) == 1 else None,
+    ("text", "toDouble"): Members.static("::updraft::test::TextOps::toDouble", OPS),
+    ("text", "isUpper"): None,
+})
+Members.TABLE = {k: v for k, v in Members.TABLE.items() if v is not None}

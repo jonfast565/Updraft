@@ -5,10 +5,20 @@ functions and whatever only they used; the parity file is the original with only
 nothing is written. A file with no parity case left is not touched, so the pass can be rerun."""
 import os
 import re
+import subprocess
 
 from clangtu import ClangTU, ci
 
-PARITY = re.compile(r"(Qt|QUrl)")
+PARITY = re.compile(r"(Qt|QUrl|QString|QSysInfo|QLocale|OldCode|Agree|Parity)")
+# Cases that check against Qt without saying so in their name (reviewed by hand: their assertions compare with what
+# a Qt API computes).
+ORACLES = {
+    "tests/base/tst_base_url.cpp": {"resolvesReferences"},
+    "tests/base/tst_base_json.cpp": {"mutatedDocumentsNeverCrashAndRoundTrip"},
+    "tests/base/tst_platform.cpp": {"machineIdIsUnchanged"},
+    "tests/agent/tst_telemetry.cpp": {"telemetryEntryShape"},
+    "tests/agent/tst_stored_values.cpp": {"pendingRecordsRoundTrip"},
+}
 REG = re.compile(r"^[ \t]*UPDRAFT_(?:DATA_)?CASE\((\w+),\s*(\w+)\)[ \t]*\n", re.M)
 SPECIAL = {"init", "cleanup", "initTestCase", "initTestCase_data", "cleanupTestCase", "main"}
 PRUNABLE = (ci.CursorKind.CXX_METHOD, ci.CursorKind.FUNCTION_DECL, ci.CursorKind.FUNCTION_TEMPLATE,
@@ -22,24 +32,45 @@ class Splitter:
         self.report = report
         ClangTU.setup(root)
 
-    def parity_cases(self, text):
-        return [(c, f) for c, f in REG.findall(text) if PARITY.search(f)]
+    def parity_cases(self, rel, text):
+        extra = ORACLES.get(rel, set())
+        return [(c, f) for c, f in REG.findall(text) if PARITY.search(f) or f in extra]
+
+    def parity_path(self, path):
+        p = os.path.join(self.root, "tests/parity", os.path.relpath(path, os.path.join(self.root, "tests")))
+        return p[:-4] + "_qt.cpp"
+
+    def before_split(self, rel, ppath):
+        """The file as it was before its parity file was first made (so a second split starts from all its cases)."""
+        prel = os.path.relpath(ppath, self.root)
+        added = subprocess.run(["git", "log", "--diff-filter=A", "--format=%H", "--", prel], cwd=self.root,
+                               capture_output=True, text=True).stdout.split()
+        if not added:
+            return None
+        old = subprocess.run(["git", "show", f"{added[-1]}^:{rel}"], cwd=self.root, capture_output=True, text=True)
+        return old.stdout if old.returncode == 0 else None
 
     def split(self, path):
         """(backend_text, parity_path, parity_text) or None."""
-        text = open(path).read()
-        cases = self.parity_cases(text)
         rel = os.path.relpath(path, self.root)
-        if not cases:
+        text = open(path).read()
+        ppath = self.parity_path(path)
+        if not self.parity_cases(rel, text):
             return None
+        if os.path.exists(ppath):
+            text = self.before_split(rel, ppath)
+            if text is None:
+                self.report.items.append(f"{rel}: has a parity file but no version from before the split")
+                return None
+        cases = self.parity_cases(rel, text)
         suite = cases[0][0]
         parity_names = {f for _, f in cases}
         all_names = {f for c, f in REG.findall(text) if c == suite}
         backend = Pruner(path, text, self.report).without(suite, parity_names)
+        if backend == open(path).read():
+            return None
         if backend is None:
             return None
-        ppath = os.path.join(self.root, "tests/parity", os.path.relpath(path, os.path.join(self.root, "tests")))
-        ppath = ppath[:-4] + "_qt.cpp"
         parity = Pruner(path, text, self.report, as_path=ppath).without(suite, all_names - parity_names)
         if parity is None:
             return None

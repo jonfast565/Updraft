@@ -327,8 +327,12 @@ class Includes:
     """Adds the standard and base headers the rewritten code uses, and drops Qt includes nothing needs any more."""
     QT_INCLUDE = re.compile(r"^#include <Q\w*(/\w+)?>[ \t]*\n", re.M)
 
+    SUITE_BASE = re.compile(r"^(class \w+)\s*:\s*public QObject\s*\{", re.M)
+
     @classmethod
     def fix(cls, text, needed):
+        if not TypePass.QT_LEFT.search(cls.SUITE_BASE.sub("", cls.QT_INCLUDE.sub("", text))):
+            text = cls.SUITE_BASE.sub(r"\1 {", text)
         if not TypePass.QT_LEFT.search(cls.QT_INCLUDE.sub("", text)):
             text = cls.QT_INCLUDE.sub("", text)
         missing = [h for h in sorted(needed) if f"#include {h}" not in text]

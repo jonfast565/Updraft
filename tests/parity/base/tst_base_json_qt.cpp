@@ -51,7 +51,27 @@ public:
             UPDRAFT_COMPARE(QByteArray::fromStdString(j->dump()), qt);
         }
     }
+    void mutatedDocumentsNeverCrashAndRoundTrip()
+    {
+        QRandomGenerator rng(20261218);
+        const QByteArray seeds[] = {kManifest, kExternalManifest, kPolicy, kConfig};
+        int accepted = 0;
+        for (int i = 0; i < kTextIters * 2; ++i) {
+            const QByteArray in = mutate(rng, seeds[i % 4]);
+            const auto j = Json::parse(std::string_view(in.constData(), size_t(in.size())));
+            if (!j) continue;
+            ++accepted;
+            // anything we accept, Qt accepts too (we are strictly stricter) ...
+            REQUIRE_MESSAGE((QJsonDocument::fromJson(in).isObject() || !j->isObject()), in.constData());
+            // ... and our own output parses back to the same value
+            const auto again = Json::parse(j->dump());
+            REQUIRE_MESSAGE((again && *again == *j), in.constData());
+            UPDRAFT_COMPARE(again->dump(), j->dump());
+        }
+        REQUIRE(accepted > 100);   // the mutations keep a healthy share valid, so the checks above ran
+    }
 };
 
 UPDRAFT_CASE(TstBaseJson, indentedDumpMatchesQt)
 UPDRAFT_CASE(TstBaseJson, compactDumpMatchesQt)
+UPDRAFT_CASE(TstBaseJson, mutatedDocumentsNeverCrashAndRoundTrip)
