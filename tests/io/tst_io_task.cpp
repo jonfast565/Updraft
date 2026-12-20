@@ -3,11 +3,9 @@
 #include "updraft/io/Timer.h"
 
 #include <algorithm>
-#include "updraft/io/QtScheduler.h"
 #include "updraft/io/Task.h"
 
 #include "Test.h"
-#include <QtCore>
 
 #include <stdexcept>
 #include <string>
@@ -90,7 +88,7 @@ Task<std::string> get(FakeHttp &http, Scheduler &s, std::string url, bool *after
 
 } // namespace
 
-class TstIoTask : public QObject {
+class TstIoTask {
 public:
     void tasksChainAndReturnValues()
     {
@@ -199,7 +197,7 @@ public:
         t.start([&] { loop.stop(); });
         http.complete("too long");
         loop.run();
-        REQUIRE(QString::fromStdString(t.result()).startsWith("error:the response is larger than 4"));
+        REQUIRE(t.result().starts_with("error:the response is larger than 4"));
     }
 
     void destroyingAFetchingTaskAbortsTheCall()
@@ -230,36 +228,6 @@ public:
         REQUIRE(!after);
         REQUIRE(!http.last->aborted);   // it had finished: nothing to abort
     }
-
-    void qtSchedulerRunsTimersAndPostsAndCancels()
-    {
-        QtScheduler s;
-        std::string order;
-        s.after(20ms, [&] { order += 'b'; });
-        const auto dropped = s.after(10ms, [&] { order += 'x'; });
-        s.post([&] { order += 'a'; });
-        s.cancel(dropped);
-        s.cancel(dropped);   // twice is harmless
-        UPDRAFT_TRY_COMPARE(order, std::string("ab"), 2000);
-        std::string trace;
-        Task<int> t = sum(s, &trace);
-        bool ended = false;
-        t.start([&] { ended = true; });
-        UPDRAFT_TRY(ended, 2000);
-        UPDRAFT_COMPARE(t.result(), 3);
-    }
-
-    void qtSchedulerDropsTimersWhenDestroyed()
-    {
-        bool ran = false;
-        {
-            QtScheduler s;
-            s.after(5ms, [&] { ran = true; });
-            s.post([&] { ran = true; });
-        }
-        ::updraft::test::Wait::wait(30);
-        REQUIRE(!ran);
-    }
 };
 
 UPDRAFT_CASE(TstIoTask, tasksChainAndReturnValues)
@@ -271,5 +239,3 @@ UPDRAFT_CASE(TstIoTask, fetchResumesFromTheSchedulerWithTheBody)
 UPDRAFT_CASE(TstIoTask, fetchCapsTheBody)
 UPDRAFT_CASE(TstIoTask, destroyingAFetchingTaskAbortsTheCall)
 UPDRAFT_CASE(TstIoTask, aResumePostedBeforeTheTaskWasDestroyedIsDropped)
-UPDRAFT_CASE(TstIoTask, qtSchedulerRunsTimersAndPostsAndCancels)
-UPDRAFT_CASE(TstIoTask, qtSchedulerDropsTimersWhenDestroyed)

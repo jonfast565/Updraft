@@ -1,12 +1,7 @@
 #include "updraft/base/Plist.h"
 #include "updraft/base/Xml.h"
 
-#include <QProcess>
-#include <QRandomGenerator>
-#include <QTemporaryDir>
-#include <QXmlStreamReader>
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::Plist;
 using updraft::base::Xml;
@@ -26,7 +21,7 @@ bool same(const XmlElement &a, const XmlElement &b)
 
 } // namespace
 
-class TstBaseXml : public QObject {
+class TstBaseXml {
 public:
 
     void refusesWhatXmlCannotCarry()

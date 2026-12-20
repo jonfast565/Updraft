@@ -1,13 +1,10 @@
 #include "updraft/base/CommandLine.h"
 
-#include <QCommandLineParser>
-#include <QRandomGenerator>
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::CommandLine;
 
-class TstBaseCmdline : public QObject {
+class TstBaseCmdline {
     static CommandLine make()
     {
         CommandLine c("tool", "A tool");

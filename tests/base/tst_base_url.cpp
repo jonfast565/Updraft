@@ -1,13 +1,11 @@
 // base::Url against QUrl(StrictMode) on the properties a pinned download is judged by.
 #include "updraft/base/Url.h"
 
-#include <QUrl>
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::Url;
 
-class TstBaseUrl : public QObject {
+class TstBaseUrl {
 public:
 
 

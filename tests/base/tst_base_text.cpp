@@ -1,17 +1,13 @@
 #include "updraft/base/Checked.h"
 #include "updraft/base/Text.h"
 
-#include <QRandomGenerator>
-#include <QRegularExpression>
-#include <QtNumeric>
 #include <limits>
 
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::Text;
 
-class TstBaseText : public QObject {
+class TstBaseText {
 public:
 
 

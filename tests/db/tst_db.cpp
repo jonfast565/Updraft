@@ -5,20 +5,20 @@
 #endif
 
 #include "Test.h"
-#include <QtCore>
 
 #include <cstdlib>
+#include "Utility.h"
 
 using namespace updraft::db;
 
 // The same checks run on every engine; PostgreSQL only when UPDRAFT_TEST_PG_URL names a scratch database.
-class TstDb : public QObject {
+class TstDb {
 
     static std::unique_ptr<Database> sqlite()
     {
         std::string err;
         auto db = Database::open("sqlite::memory:", &err);
-        if (!db) qWarning("%s", err.c_str());
+        if (!db) ::updraft::test::Log::warning("%s", err.c_str());
         return db;
     }
 

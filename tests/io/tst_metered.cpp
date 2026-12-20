@@ -2,12 +2,12 @@
 #include "updraft/io/Metered.h"
 
 #include "Test.h"
-#include <QtCore>
+#include "Utility.h"
 
 using updraft::io::Metered;
 using State = Metered::State;
 
-class TstMetered : public QObject {
+class TstMetered {
 public:
     void applePaths()
     {
@@ -37,14 +37,14 @@ public:
 
     void thisMachineAnswers()
     {
-        QElapsedTimer t;
+        ::updraft::test::ElapsedTimer t;
         t.start();
         const State first = Metered::state();
 #ifdef __APPLE__
         REQUIRE(first != State::Unknown);   // the path monitor always reports a path, satisfied or not
 #endif
         UPDRAFT_COMPARE(Metered::now(), first == State::Metered);
-        REQUIRE_MESSAGE(t.elapsed() < 3000, qPrintable(QString::number(t.elapsed())));
+        REQUIRE_MESSAGE(t.elapsed() < 3000, (std::to_string(t.elapsed())).c_str());
         t.restart();
         Metered::state();
         REQUIRE(t.elapsed() < 100);   // later reads are the monitor's cached answer

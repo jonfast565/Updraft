@@ -1,14 +1,12 @@
 #include "updraft/base/Json.h"
 #include "../fuzz/FuzzSupport.h"
 
-#include <QJsonDocument>
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::Json;
 
 
-class TstBaseJson : public QObject {
+class TstBaseJson {
 
     static std::optional<Json> parse(const char *s, std::string *err = nullptr) { return Json::parse(s, err); }
 

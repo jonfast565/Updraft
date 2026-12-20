@@ -1,13 +1,9 @@
 // The activation server's licenses.json: what the Qt version wrote still loads, and saving it gives the same document.
 #include "LicenseBook.h"
 
-#include <QFile>
-#include <QJsonDocument>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
 
-class TstLicenseBook : public QObject {
+class TstLicenseBook {
 
 public:
 

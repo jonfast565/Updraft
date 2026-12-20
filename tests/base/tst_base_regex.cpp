@@ -3,10 +3,7 @@
 // case-insensitive letters and invalid patterns.
 #include "updraft/base/Regex.h"
 
-#include <QRandomGenerator>
-#include <QRegularExpression>
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::Regex;
 
@@ -14,7 +11,7 @@ namespace {
 
 } // namespace
 
-class TstBaseRegex : public QObject {
+class TstBaseRegex {
 public:
 
     void anchoredWhole()

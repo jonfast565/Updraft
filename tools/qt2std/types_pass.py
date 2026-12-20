@@ -498,7 +498,7 @@ class TypePass:
     the same starting state, then a file is written only if each source that sees it (GUI suites included) still
     compiles with the new texts. A source that does not compile keeps its old text, and so do the headers it
     needs; the rest goes ahead."""
-    QT_LEFT = re.compile(r"\bQ[A-Z]\w+|\bq(Printable|Utf8Printable|int\d+|uint\d+|putenv|getenv|EnvironmentVariable\w*)\b")
+    QT_LEFT = re.compile(r"\bQt(Reactor|Scheduler|Network|HttpClient)\b|\bQ[A-Z]\w+|\bq(Printable|Utf8Printable|int\d+|uint\d+|putenv|getenv|EnvironmentVariable\w*)\b")
 
     def __init__(self, root, report, force=False):
         self.root = root
@@ -511,10 +511,8 @@ class TypePass:
 
     def convert_file(self, path, tu):
         conv = Converter(path, tu, self.report)
-        text = conv.run()
-        if text == conv.data.decode():
-            return None, conv
-        return Includes.fix(text, conv.ctx.includes), conv
+        text = Includes.fix(conv.run(), conv.ctx.includes)   # also tidies a file whose last Qt use went earlier
+        return (None if text == conv.data.decode() else text), conv
 
     def headers_of(self, tu, helpers):
         """{normalized path: the path as libclang spells it} for the helpers a TU includes. libclang keeps the path

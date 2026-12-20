@@ -4,13 +4,13 @@
 #include "updraft/io/SystemProxy.h"
 
 #include "Test.h"
-#include <QtCore>
 
 #include <mutex>
 
 #ifdef __APPLE__
 #include <CFNetwork/CFNetwork.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include "Utility.h"
 #endif
 
 using namespace updraft;
@@ -24,7 +24,7 @@ Proxy httpProxy(std::string host, int port) { return Proxy{false, std::move(host
 Proxy socks(std::string host, int port) { return Proxy{true, std::move(host), port, {}, {}}; }
 } // namespace
 
-class TstSystemProxy : public QObject {
+class TstSystemProxy {
     std::unique_ptr<http::HttpServer> m_server;
     std::mutex m_lock;
     std::vector<http::ResponderPtr> m_held;   // /slow.pac never answers
@@ -179,10 +179,10 @@ public:
 
     void aPacThatNeverAnswersTimesOut()
     {
-        QElapsedTimer t;
+        ::updraft::test::ElapsedTimer t;
         t.start();
         UPDRAFT_COMPARE(io::SystemProxy::runPac(url("/slow.pac"), "http://via.example/", std::chrono::milliseconds(300)), ProxyChoice::direct());
-        REQUIRE_MESSAGE(t.elapsed() < 3000, qPrintable(QString::number(t.elapsed())));
+        REQUIRE_MESSAGE(t.elapsed() < 3000, (std::to_string(t.elapsed())).c_str());
     }
 #endif
 };

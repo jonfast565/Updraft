@@ -2,13 +2,11 @@
 
 #include "updraft/base/LegacyDigest.h"
 
-#include <QCryptographicHash>
 #include "Test.h"
-#include <QtCore>
 
 using updraft::base::Crypto;
 
-class TstBaseCrypto : public QObject {
+class TstBaseCrypto {
 public:
     void sha256KnownVectors()
     {

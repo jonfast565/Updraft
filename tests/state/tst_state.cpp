@@ -1,13 +1,16 @@
 #include "updraft/state/StateDb.h"
 
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
+#include "Files.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include <cstdint>
+#include <string>
 
 using namespace updraft;
 
 namespace {
-std::string path(const QTemporaryDir &dir) { return dir.filePath("s.db").toStdString(); }
+std::string path(const ::updraft::test::TempDir &dir) { return dir.filePath("s.db"); }
 base::TimePoint utc(int y, unsigned mo, unsigned d, int h, int mi, int s, int ms = 0)
 {
     using namespace std::chrono;
@@ -15,11 +18,11 @@ base::TimePoint utc(int y, unsigned mo, unsigned d, int h, int mi, int s, int ms
 }
 } // namespace
 
-class TstState : public QObject {
+class TstState {
 public:
     void migrateFromEmpty()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE_MESSAGE(db.open(path(dir)), db.lastError().c_str());
         UPDRAFT_COMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
@@ -31,19 +34,19 @@ public:
     // Agents in the field hold databases with these timestamps: UTC ISO 8601 with milliseconds and a Z.
     void storedTimeFormatIsStable()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         REQUIRE(db.addEvent("info", "p", "m"));
-        const QString ts = QString::fromStdString(db.connection().queryRow("SELECT ts FROM events")->text(0));
-        REQUIRE_MESSAGE(QRegularExpression(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(ts).hasMatch(), qPrintable(ts));
+        const std::string ts = db.connection().queryRow("SELECT ts FROM events")->text(0);
+        REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(ts).hasMatch(), (ts).c_str());
         db.connection().execute("UPDATE events SET ts = '2026-03-29T01:30:00.250Z'");
         UPDRAFT_COMPARE(*db.recentEvents(1).at(0).ts, utc(2026, 3, 29, 1, 30, 0, 250));
     }
 
     void reopenIsNoop()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         {
             StateDb db;
             REQUIRE(db.open(path(dir)));
@@ -57,7 +60,7 @@ public:
 
     void upgradeFromOlderSchema()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         {
             StateDb db;
             REQUIRE(db.open(path(dir), 1));
@@ -73,7 +76,7 @@ public:
 
     void rejectsNewerSchema()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         {
             StateDb db;
             REQUIRE(db.open(path(dir)));
@@ -86,7 +89,7 @@ public:
 
     void jobTimesAndTypicalDuration()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         UPDRAFT_COMPARE(db.typicalJobSeconds("acme"), -1.0);
@@ -97,7 +100,7 @@ public:
         for (int i = 0; i < 4; ++i) {
             const int id = db.createJob("acme", "update", "1.0.0", "2.0.0");
             REQUIRE(db.updateJob(id, i == 3 ? "failed" : "succeeded"));
-            setTimes(id, "2026-12-17T10:00:00.000Z", base::Time::toIso(utc(2026, 12, 17, 10, 0, 0) + std::chrono::milliseconds(qint64(secs[i] * 1000)), true));
+            setTimes(id, "2026-12-17T10:00:00.000Z", base::Time::toIso(utc(2026, 12, 17, 10, 0, 0) + std::chrono::milliseconds(std::int64_t(secs[i] * 1000)), true));
         }
         const int running = db.createJob("acme", "update", "2.0.0", "3.0.0");
         const auto jobs = db.recentJobs(10);
@@ -112,7 +115,7 @@ public:
 
     void policySerialIsMonotonic()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         REQUIRE(!db.currentPolicySerial());
@@ -127,7 +130,7 @@ public:
 
     void productsAndEvents()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         ProductRecord p;
@@ -156,7 +159,7 @@ public:
     // Rows written by the earlier Qt StateDb read back the same: Qt's ISO reader took these forms too.
     void readsTimesInEveryStoredForm()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         const int id = db.createJob("acme", "update", "1.0.0", "2.0.0");
@@ -176,13 +179,13 @@ public:
         // the stored form is the one the Qt code wrote: milliseconds and a Z
         REQUIRE(db.updateJob(id, "failed"));
         const std::string stored = db.connection().queryRow("SELECT finished FROM jobs WHERE id = ?", {std::int64_t(id)})->text(0);
-        REQUIRE_MESSAGE(QRegularExpression(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(QString::fromStdString(stored)).hasMatch(), stored.c_str());
+        REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(stored).hasMatch(), stored.c_str());
     }
 
     // Settings the Qt code stored (numbers, JSON, cleared to an empty string) read back as their text; numbers read as Qt did.
     void settingsReadAsStoredText()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         REQUIRE(db.connection().execute("INSERT INTO settings(key, value) VALUES ('command.serial', '42'), ('pending.a', '{\"x\":1}'), "
@@ -198,7 +201,7 @@ public:
         };
         for (const auto &n : numbers) {
             UPDRAFT_COMPARE(db.settingNumber(n.key), n.want);
-            UPDRAFT_COMPARE(db.settingNumber(n.key), QString::fromStdString(db.setting(n.key)).toLongLong());   // as the agent read it
+            UPDRAFT_COMPARE(db.settingNumber(n.key), ::updraft::test::TextOps::toInt(db.setting(n.key)));   // as the agent read it
         }
         REQUIRE(db.setSetting("self.bad.a", "2.0.0"));
         REQUIRE(db.setSetting("self.bad.a", ""));
@@ -208,7 +211,7 @@ public:
     // The policy document is kept byte for byte (its signature covers the bytes), even when it is not UTF-8.
     void policyBytesRoundTrip()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         const std::string body("{\"serial\":1}\r\n\xff\x00tail", 20);
@@ -219,7 +222,7 @@ public:
 
     void journalAndInstallLogKeepOrder()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         const int job = db.createJob("acme", "install", "", "1.0.0");
@@ -251,7 +254,7 @@ public:
 
     void twoInstancesUseSeparateConnections()
     {
-        QTemporaryDir dir;
+        ::updraft::test::TempDir dir;
         StateDb a, b;
         REQUIRE(a.open(path(dir)));
         REQUIRE(b.open(path(dir)));
