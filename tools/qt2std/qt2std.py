@@ -10,6 +10,7 @@ and a second run over its own output changes nothing (checked on every run). Wha
 was and listed in the report (stderr and qt2std-report.txt)."""
 
 import argparse
+import os
 import json
 import pathlib
 import sys
@@ -35,6 +36,79 @@ class Driver:
                 yield from sorted(f for f in p.rglob("*") if f.suffix in SOURCES)
             elif p.suffix in SOURCES:
                 yield p
+
+    def split(self, paths, diff=False):
+        """Moves the cases that check against Qt to tests/parity (split.py)."""
+        from split import Splitter, ParityCMake
+        sp, cm, changed = Splitter(str(ROOT), self.report), ParityCMake(str(ROOT)), 0
+        for f in self.files(paths):
+            if "tests/gui/" in str(f) or "tests/parity/" in str(f) or f.suffix != ".cpp":
+                continue
+            try:
+                r = sp.split(str(f))
+            except Exception as e:
+                self.report.items.append(f"{f.relative_to(ROOT)}: split failed: {e!r}")
+                continue
+            if r is None:
+                continue
+            backend, ppath, parity = r
+            changed += 1
+            rel, prel = str(f.relative_to(ROOT)), os.path.relpath(ppath, ROOT)
+            if diff:
+                import difflib
+                sys.stdout.writelines(difflib.unified_diff(f.read_text().splitlines(True), backend.splitlines(True), rel, rel + " (backend)", n=0))
+                print(f"--- {prel}: {len(parity.splitlines())} lines")
+                continue
+            os.makedirs(os.path.dirname(ppath), exist_ok=True)
+            pathlib.Path(ppath).write_text(parity)
+            f.write_text(backend)
+            problem = cm.add(rel, prel)
+            if problem:
+                self.report.items.append(problem)
+        print(f"split: {changed} file(s) {'would split' if diff else 'split'}")
+
+    HELPERS = ["tests/support/TestUtil.h", "tests/support/FleetServerTest.h", "tests/support/FakeGitHub.h",
+               "tests/support/StaticHost.h", "tests/support/TestDownloads.h", "tests/agent/AgentFixture.h",
+               "tests/setup/SetupFixture.h", "tests/setup/CustomPageSupport.h"]
+    SKIP = ("tests/gui/", "tests/parity/", "tests/core/", "tests/client/")
+
+    def types(self, paths, diff=False, force=False):
+        """The type pass (types_pass.py) over the given backend sources and the helper headers they include."""
+        from types_pass import TypePass
+        tp = TypePass(str(ROOT), self.report, force=force)
+        sources = [str(f) for f in self.files(paths) if f.suffix in (".cpp", ".mm") and not any(d in str(f) for d in self.SKIP)]
+        helpers = {str(ROOT / h) for h in self.HELPERS}
+        watchers = [str(f) for f in self.files(["tests/gui", "tests/parity"]) if f.suffix == ".cpp"]
+        out = tp.run(sources, helpers, watchers)
+        for path, text in sorted(out.items()):
+            f = pathlib.Path(path)
+            if diff:
+                import difflib
+                sys.stdout.writelines(difflib.unified_diff(f.read_text().splitlines(True), text.splitlines(True),
+                                                           str(f.relative_to(ROOT)), "converted", n=0))
+            else:
+                f.write_text(text)
+        print(f"types: {len(out)} file(s) {'would change' if diff else 'changed'}")
+
+    def census(self, paths):
+        """Counts Qt uses in the given sources and the tests/support headers they include (tests/gui excluded)."""
+        from census import Census
+        from clangtu import ClangTU
+        ClangTU.setup(str(ROOT))
+        backend = [f for f in self.files(paths) if "tests/gui/" not in str(f)]
+        owned = {str(f) for f in backend} | {str(f) for f in self.files(["tests/support"])}
+        c = Census(str(ROOT), owned)
+        for f in backend:
+            if f.suffix == ".h":
+                continue
+            tu, errors = ClangTU.parse(str(f))
+            if errors:
+                self.report.items.append(f"{f.relative_to(ROOT)}: not parsed: {errors[0]}")
+                continue
+            c.visit(tu)
+        with open(ROOT / "tools/qt2std/census.txt", "w") as out:
+            c.report(out)
+        print(f"census: {sum(c.counts.values())} Qt sites in {len(backend)} files -> tools/qt2std/census.txt")
 
     def harness(self, paths):
         changed = 0
@@ -93,12 +167,20 @@ class Driver:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("pass_", metavar="pass", choices=["harness", "cmake"])
+    ap.add_argument("pass_", metavar="pass", choices=["harness", "cmake", "census", "types", "split"])
     ap.add_argument("paths", nargs="*")
+    ap.add_argument("--diff", action="store_true", help="types: print the rewrite as a diff and write nothing")
+    ap.add_argument("--force", action="store_true", help="types: print the diff even when the result does not compile")
     a = ap.parse_args()
     d = Driver()
     if a.pass_ == "harness":
         d.harness(a.paths)
+    elif a.pass_ == "split":
+        d.split(a.paths, a.diff)
+    elif a.pass_ == "types":
+        d.types(a.paths, a.diff, a.force)
+    elif a.pass_ == "census":
+        d.census(a.paths)
     elif a.pass_ == "cmake":
         from cmake_flags import CMakeFlags
         CMakeFlags(ROOT, d.flags, d.report).apply()

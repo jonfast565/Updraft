@@ -53,18 +53,6 @@ QMap<QString, QByteArray> snapshot(const QString &dir)
 
 // The install-log JSON as the Qt code wrote and read it (core/JournalTypes.h before the std port).
 namespace reference {
-struct Entry { QString kind, target, meta, section; };
-QJsonObject toJson(const Entry &e)
-{
-    QJsonObject o{{"kind", e.kind}, {"target", e.target}, {"meta", e.meta}};
-    if (!e.section.isEmpty()) o.insert(QStringLiteral("section"), e.section);
-    return o;
-}
-Entry fromJson(const QJsonObject &o)
-{
-    return {o.value(QStringLiteral("kind")).toString(), o.value(QStringLiteral("target")).toString(), o.value(QStringLiteral("meta")).toString(),
-            o.value(QStringLiteral("section")).toString()};
-}
 } // namespace reference
 
 class TstSwap : public QObject {
@@ -332,64 +320,7 @@ public:
         REQUIRE(s.load().empty());
     }
 
-    // A journal written by the earlier Qt sink (keys in sorted order, one object per line) reads back the same.
-    void installLogJsonMatchesQt()
-    {
-        QRandomGenerator r(8);
-        static const char *texts[] = {"", "file", "dir", "/opt/a b/é", "C:\\Prog\\x", "{\"mime\":\"text/x\"}", "\xf0\x9f\x98\x80", "\xee\x80\x80",
-                                      "core", "line\nbreak", "tab\t\"q\"", "\x7f"};
-        const auto pick = [&] { return QString::fromUtf8(texts[r.bounded(int(std::size(texts)))]); };
-        for (int round = 0; round < 3000; ++round) {
-            QJsonArray qt;
-            InstallLog mine;
-            for (int n = r.bounded(5); n > 0; --n) {
-                const reference::Entry e{pick(), pick(), pick(), r.bounded(2) ? pick() : QString()};
-                qt.append(reference::toJson(e));
-                mine.push_back({e.kind.toStdString(), e.target.toStdString(), e.meta.toStdString(), e.section.toStdString()});
-            }
-            // what is written: the same bytes as Qt wrote
-            UPDRAFT_COMPARE(QJsonDocument(QtJson::toQt(InstallLogEntry::toJson(mine)).toArray()).toJson(QJsonDocument::Compact), QJsonDocument(qt).toJson(QJsonDocument::Compact));
-            UPDRAFT_COMPARE(QByteArray::fromStdString(InstallLogEntry::toJson(mine).dump()), QJsonDocument(qt).toJson(QJsonDocument::Compact));
-            // what is read: a record Qt wrote, also with odd entries (not objects, fields of other types)
-            if (r.bounded(3) == 0) qt.append(r.bounded(2) ? QJsonValue(7) : QJsonValue(QJsonObject{{"kind", 3}, {"target", QJsonArray{}}}));
-            const InstallLog back = InstallLogEntry::fromJsonArray(QtJson::fromQt(qt));
-            UPDRAFT_COMPARE(qsizetype(back.size()), qt.size());
-            for (qsizetype i = 0; i < qt.size(); ++i) {
-                const reference::Entry q = reference::fromJson(qt[i].toObject());
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].kind), q.kind);
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].target), q.target);
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].meta), q.meta);
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].section), q.section);
-            }
-        }
-    }
 
-    void fileJournalReadsTheQtFormat()
-    {
-        const QString path = root + "/qt.jsonl";
-        REQUIRE(updraft::test::writeFile(path,
-            "{\"args\":\"[\\\"/opt/a b\\\"]\",\"op\":\"File\",\"seq\":1,\"status\":\"pending\",\"t\":\"e\",\"undo\":\"[{\\\"k\\\":\\\"rm\\\"}]\"}\n"
-            "{\"seq\":1,\"status\":\"done\",\"t\":\"s\"}\n"
-            "\n"
-            "{\"args\":\"[]\",\"op\":\"Exec\",\"seq\":2,\"status\":\"irreversible\",\"t\":\"e\",\"undo\":\"[]\"}\n"));
-        const auto e = FileJournalSink(updraft::test::u8(path)).load();
-        UPDRAFT_COMPARE(e.size(), std::size_t(2));
-        UPDRAFT_COMPARE(e[0].seq, 1);
-        UPDRAFT_COMPARE(e[0].op, std::string("File"));
-        UPDRAFT_COMPARE(e[0].argsJson, std::string("[\"/opt/a b\"]"));
-        UPDRAFT_COMPARE(e[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
-        UPDRAFT_COMPARE(e[0].status, std::string("done"));
-        UPDRAFT_COMPARE(e[1].status, std::string("irreversible"));
-        // and what it writes now, Qt's JSON reader still takes
-        FileJournalSink s(updraft::test::u8(root + "/new.jsonl"));
-        REQUIRE(s.append({0, 3, "Délete", "[\"x\"]", "[]", "pending"}));
-        QFile f(root + "/new.jsonl");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        const QJsonObject o = QJsonDocument::fromJson(f.readLine()).object();
-        UPDRAFT_COMPARE(o.value("op").toString(), QStringLiteral("Délete"));
-        UPDRAFT_COMPARE(o.value("seq").toInt(), 3);
-        UPDRAFT_COMPARE(o.value("t").toString(), QStringLiteral("e"));
-    }
 };
 
 UPDRAFT_CASE(TstSwap, systemContextRoundTripsEveryField)
@@ -402,5 +333,3 @@ UPDRAFT_CASE(TstSwap, agentThatDoesNotExitChangesNothing)
 UPDRAFT_CASE(TstSwap, crashAtEveryPhaseResumesToOldOrNew)
 UPDRAFT_CASE(TstSwap, helperBinaryResumesFromTheDirectory)
 UPDRAFT_CASE(TstSwap, fileJournalSurvivesATornLine)
-UPDRAFT_CASE(TstSwap, installLogJsonMatchesQt)
-UPDRAFT_CASE(TstSwap, fileJournalReadsTheQtFormat)

@@ -1,0 +1,79 @@
+tests/base/tst_apppaths.cpp: held back: 3 error(s); first: tests/base/tst_apppaths.cpp:30:89: error: invalid operands to binary expression ('QString' and 'std::string' (aka 'basic_string<char>'))
+tests/base/tst_apppaths.cpp:   no rule for type QStandardPaths:: (4)
+tests/base/tst_apppaths.cpp:   no rule for member QStandardPaths::writableLocation (2)
+tests/base/tst_apppaths.cpp:   no rule for member ::qputenv (2)
+tests/base/tst_apppaths.cpp:   no rule for type QObject:: (1)
+tests/base/tst_apppaths.cpp:   no rule for member ::qgetenv (1)
+tests/base/tst_apppaths.cpp:   error: tests/base/tst_apppaths.cpp:46:94: error: invalid operands to binary expression ('QString' and 'std::string' (aka 'basic_string<char>'))
+tests/base/tst_apppaths.cpp:   error: tests/base/tst_apppaths.cpp:94:27: error: no viable conversion from 'QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_base_json.cpp: held back: 9 error(s); first: tests/base/tst_base_json.cpp:110:38: error: no viable conversion from 'const QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_base_json.cpp:   no rule for type QObject:: (1)
+tests/base/tst_base_json.cpp:   error: tests/base/tst_base_json.cpp:110:49: error: no viable conversion from 'const QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_base_json.cpp:   error: tests/base/tst_base_json.cpp:110:68: error: no viable conversion from 'const QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_base_json.cpp:   error: tests/base/tst_base_json.cpp:110:77: error: no viable conversion from 'const QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_base_json.cpp:   error: tests/base/tst_base_json.cpp:113:36: error: no matching function for call to 'mutate'
+tests/base/tst_base_json.cpp:   error: tests/base/tst_base_json.cpp:113:31: error: no viable conversion from 'QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_base_process.cpp: held back: 6 error(s); first: tests/base/tst_base_process.cpp:116:28: error: no matching member function for call to 'exists'
+tests/base/tst_base_process.cpp:   no rule for type QObject:: (1)
+tests/base/tst_base_process.cpp:   no rule for member QElapsedTimer::start (1)
+tests/base/tst_base_process.cpp:   no rule for member QFileInfo::canonicalFilePath (1)
+tests/base/tst_base_process.cpp:   no rule for member QTemporaryDir::path (1)
+tests/base/tst_base_process.cpp:   no rule for member QTemporaryDir::filePath (1)
+tests/base/tst_base_process.cpp:   no rule for member QFile::open (1)
+tests/base/tst_base_process.cpp:   no rule for member QIODevice::readAll (1)
+tests/base/tst_base_process.cpp:   no rule for member ::qputenv (1)
+tests/base/tst_base_process.cpp:   no rule for member ::qunsetenv (1)
+tests/base/tst_base_process.cpp:   error: tests/support/Test.h:257:86: error: no viable conversion from '(lambda at tests/base/tst_base_process.cpp:116:9)' to 'const std::function<bool ()>'
+tests/base/tst_base_process.cpp:   error: tests/base/tst_base_process.cpp:122:21: error: no matching conversion for functional-style cast from 'std::string' (aka 'basic_string<char>') to 'QFile'
+tests/base/tst_base_process.cpp:   error: tests/support/Test.h:257:86: error: no viable conversion from '(lambda at tests/base/tst_base_process.cpp:122:9)' to 'const std::function<bool ()>'
+tests/base/tst_base_process.cpp:   error: tests/base/tst_base_process.cpp:123:21: error: no matching conversion for functional-style cast from 'std::string' (aka 'basic_string<char>') to 'QFile'
+tests/base/tst_base_process.cpp:   error: tests/support/Test.h:257:86: error: no viable conversion from '(lambda at tests/base/tst_base_process.cpp:123:9)' to 'const std::function<bool ()>'
+tests/base/tst_base_text.cpp: held back: 9 error(s); first: tests/base/tst_base_text.cpp:29:48: error: no member named 'fromUcs4' in 'std::string'
+tests/base/tst_base_text.cpp:   no rule for member QRandomGenerator::bounded (14)
+tests/base/tst_base_text.cpp:   no rule for member QString::fromUcs4 (2)
+tests/base/tst_base_text.cpp:   no rule for member QMessageLogger::warning (2)
+tests/base/tst_base_text.cpp:   no rule for type QObject:: (1)
+tests/base/tst_base_text.cpp:   no rule for type qlonglong:: (1)
+tests/base/tst_base_text.cpp:   no rule for type qulonglong:: (1)
+tests/base/tst_base_text.cpp:   no rule for member QString::toULongLong (1)
+tests/base/tst_base_text.cpp:   no rule for member QString::toUInt (1)
+tests/base/tst_base_text.cpp:   error: tests/base/tst_base_text.cpp:46:48: error: no member named 'fromUcs4' in 'std::string'
+tests/base/tst_base_text.cpp:   error: tests/base/tst_base_text.cpp:82:36: error: no member named 'toULongLong' in 'std::string'
+tests/base/tst_base_text.cpp:   error: tests/base/tst_base_text.cpp:83:34: error: no member named 'toUInt' in 'std::string'
+tests/base/tst_base_text.cpp:   error: tests/base/tst_base_text.cpp:103:71: error: no viable conversion from '::updraft::test::Regex' to 'std::string_view' (aka 'basic_string_view<char>')
+tests/base/tst_base_text.cpp:   error: tests/base/tst_base_text.cpp:105:65: error: no member named 'arg' in 'std::string'
+tests/base/tst_base_url.cpp: held back: 1 error(s); first: tests/base/tst_base_url.cpp:39:44: error: no viable conversion from 'QString' to 'std::string_view' (aka 'basic_string_view<char>')
+tests/base/tst_base_url.cpp:   no rule for type QObject:: (1)
+tests/base/tst_base_xml.cpp: held back: 9 error(s); first: tests/base/tst_base_xml.cpp:29:26: error: no viable conversion from 'QString' to 'std::string' (aka 'basic_string<char>')
+tests/base/tst_base_xml.cpp:   no rule for member QStringView::toString (7)
+tests/base/tst_base_xml.cpp:   no rule for member QRandomGenerator::bounded (6)
+tests/base/tst_base_xml.cpp:   no rule for member QProcess::start (3)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamNamespaceDeclaration::prefix (2)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamReader::isCharacters (2)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamReader::isWhitespace (2)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamReader::text (2)
+tests/base/tst_base_xml.cpp:   no rule for type QProcess:: (2)
+tests/base/tst_base_xml.cpp:   no rule for type QXmlStreamReader:: (1)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamReader::atEnd (1)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamReader::readNext (1)
+tests/base/tst_base_xml.cpp:   no rule for member QXmlStreamReader::isStartElement (1)
+tests/base/tst_base_xml.cpp:   error: /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/c++/v1/__memory/allocator_traits.h:302:5: error: no matching function for call to '__construct_at'
+tests/base/tst_base_xml.cpp:   error: tests/base/tst_base_xml.cpp:35:31: error: no viable overloaded '+='
+tests/base/tst_base_xml.cpp:   error: tests/base/tst_base_xml.cpp:37:31: error: no viable overloaded '+='
+tests/base/tst_base_xml.cpp:   error: tests/base/tst_base_xml.cpp:46:10: error: no viable overloaded '='
+tests/base/tst_base_xml.cpp:   error: tests/base/tst_base_xml.cpp:109:72: error: invalid operands to binary expression ('basic_string<char, std::char_traits<char>, std::allocator<char>>' and 'QString')
+tests/base/tst_platform.cpp: held back: 8 error(s); first: tests/base/tst_platform.cpp:20:21: error: no viable conversion from 'QByteArray' to 'std::string' (aka 'basic_string<char>')
+tests/base/tst_platform.cpp:   no rule for member ::qputenv (4)
+tests/base/tst_platform.cpp:   no rule for type QSysInfo:: (3)
+tests/base/tst_platform.cpp:   no rule for member ::qunsetenv (3)
+tests/base/tst_platform.cpp:   no rule for type QCryptographicHash:: (2)
+tests/base/tst_platform.cpp:   no rule for member ::qgetenv (2)
+tests/base/tst_platform.cpp:   no rule for type QObject:: (1)
+tests/base/tst_platform.cpp:   no rule for member QSysInfo::machineUniqueId (1)
+tests/base/tst_platform.cpp:   no rule for member ::qEnvironmentVariableIsSet (1)
+tests/base/tst_platform.cpp:   no rule for member QSysInfo::currentCpuArchitecture (1)
+tests/base/tst_platform.cpp:   error: tests/base/tst_platform.cpp:30:27: error: no viable conversion from 'QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_platform.cpp:   error: tests/base/tst_platform.cpp:30:51: error: no viable conversion from 'QByteArray' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_platform.cpp:   error: tests/base/tst_platform.cpp:60:27: error: no viable conversion from 'QString' to 'const std::string' (aka 'const basic_string<char>')
+tests/base/tst_platform.cpp:   error: tests/base/tst_platform.cpp:61:36: error: invalid operands to binary expression ('const std::string' (aka 'const basic_string<char>') and 'const char16_t[7]')
+tests/base/tst_platform.cpp:   error: tests/base/tst_platform.cpp:61:62: error: invalid operands to binary expression ('const std::string' (aka 'const basic_string<char>') and 'const char16_t[6]')

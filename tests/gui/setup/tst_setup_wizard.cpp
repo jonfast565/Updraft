@@ -533,7 +533,7 @@ SectionEnd
     // examples/integrated-app: a "Desktop integration" page whose answers decide what is set up, on each OS
     void integrationPageDrivesTheInstall()
     {
-        const QByteArray script = updraft::test::readAll(INTEGRATED_DIR "/integrated.uds");
+        const QByteArray script = updraft::test::readAll(QStringLiteral(INTEGRATED_DIR "/integrated.uds"));
         const QString payload = INTEGRATED_DIR "/payload";
         struct Os { QString target, menu, desk, assocProof, assocEntry; };
         const QList<Os> oses = {

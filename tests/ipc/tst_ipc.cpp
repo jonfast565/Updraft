@@ -81,23 +81,6 @@ public:
         REQUIRE(!t.feed(std::string(ipc::kMaxLine + 1, 'x') + "\n", &lines));
     }
 
-    void stdClientCallsTheQtServer()
-    {
-        const auto [ok, failed, events] = served([this] {
-            ipc::Client c;
-            std::string err;
-            if (!c.connect(m_name.toStdString(), 2000, &err)) qFatal("connect: %s", err.c_str());
-            std::vector<std::string> seen;
-            c.onEvent([&](const std::string &name, const Json &) { seen.push_back(name); });
-            const ipc::Reply echo = c.call("echo", Json::parse(R"({"x":"y"})").value());
-            const ipc::Reply bad = c.call("nope");
-            c.call("notify");   // the event comes before the reply on the same connection
-            return std::tuple{echo.failed() ? std::string() : echo.result["x"].asString(), bad.error, seen};
-        });
-        UPDRAFT_COMPARE(ok, std::string("y"));
-        UPDRAFT_COMPARE(failed, std::string("unknown method"));
-        UPDRAFT_COMPARE(events, (std::vector<std::string>{"ping"}));
-    }
 
     void stdClientWaitsForEvents()
     {
@@ -143,18 +126,10 @@ public:
         UPDRAFT_TRY_COMPARE(rude.state(), QLocalSocket::UnconnectedState, 5000);
     }
 
-    void socketPathsResolveLikeQt()
-    {
-        UPDRAFT_COMPARE(ipc::Client::socketPath("/var/run/x.sock"), std::string("/var/run/x.sock"));
-        UPDRAFT_COMPARE(QString::fromStdString(ipc::Client::socketPath("bare")), QDir::cleanPath(QDir::tempPath() + "/bare"));
-        UPDRAFT_COMPARE(QString::fromStdString(ipc::Client::socketPath(m_name.toStdString())), m_server->name());
-    }
 };
 
 UPDRAFT_CASE(TstIpc, protocolRoundTrips)
 UPDRAFT_CASE(TstIpc, splitterRefusesOverlongLines)
-UPDRAFT_CASE(TstIpc, stdClientCallsTheQtServer)
 UPDRAFT_CASE(TstIpc, stdClientWaitsForEvents)
 UPDRAFT_CASE(TstIpc, stdClientSeesTheServerGo)
 UPDRAFT_CASE(TstIpc, qtServerDropsOverlongLinesAndAnswersMalformedOnes)
-UPDRAFT_CASE(TstIpc, socketPathsResolveLikeQt)

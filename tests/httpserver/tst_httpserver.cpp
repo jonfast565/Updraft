@@ -87,26 +87,7 @@ class TstHttpServer : public QObject {
 public:
     void initTestCase_data() { transports(); }
 
-    // The fleet server reads ?product=, ?channel= and ?history= as Qt's QUrlQuery (FullyDecoded) did: '+' is not a space.
-    void queryDecodesLikeQt()
-    {
-        for (const char *raw : {"product=a+b", "product=a%2Bb", "product=caf%C3%A9&channel=beta", "channel=x&product=", "product",
-                                "product=1&product=2", "a=%zz&product=%41%42", "product=%2", "&&product=x&&", "pro%64uct=y"}) {
-            const QUrlQuery qt(QString::fromUtf8(raw));
-            const Query q = Query::parse(raw);
-            for (const char *name : {"product", "channel", "a"})
-                UPDRAFT_COMPARE(QString::fromStdString(q.value(name)), qt.queryItemValue(QString::fromLatin1(name), QUrl::FullyDecoded));
-        }
-    }
 
-    void pathDecodesLikeQt()
-    {
-        for (const char *raw : {"/admin/fleet", "/a%20b", "/%2Fx", "/caf%C3%A9"})
-            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Url::percentDecode(raw)), QUrl::fromPercentEncoding(raw));
-        // A broken escape stays as written (Qt turned "%zz" into a NUL byte); no route has either, so both answer 404.
-        for (const char *raw : {"/%zz", "/x%", "/x%4", "/%g1"})
-            UPDRAFT_COMPARE(updraft::base::Url::percentDecode(raw), std::string(raw));
-    }
 
     void answersAndRefuses()
     {
@@ -299,8 +280,6 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstHttpServer, queryDecodesLikeQt)
-UPDRAFT_CASE(TstHttpServer, pathDecodesLikeQt)
 UPDRAFT_CASE(TstHttpServer, answersAndRefuses)
 UPDRAFT_CASE(TstHttpServer, answersLaterOrNotAtAll)
 UPDRAFT_CASE(TstHttpServer, answersFromAnotherThread)

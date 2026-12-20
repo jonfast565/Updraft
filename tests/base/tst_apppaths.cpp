@@ -86,10 +86,6 @@ using updraft::base::AppPaths;
 
 class TstAppPaths : public QObject {
 public:
-    void matchesTheQtPathsOnThisPlatform()
-    {
-        check();
-    }
 
     // macOS search paths ignore $HOME (a daemon started with another HOME still finds its files).
     void matchesWithAnotherHome()
@@ -113,5 +109,4 @@ private:
     }
 };
 
-UPDRAFT_CASE(TstAppPaths, matchesTheQtPathsOnThisPlatform)
 UPDRAFT_CASE(TstAppPaths, matchesWithAnotherHome)

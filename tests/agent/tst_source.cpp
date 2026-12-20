@@ -63,23 +63,6 @@ public:
         UPDRAFT_COMPARE(StaticLayout::assetUrl("file:///srv/mirror", "a", "t", "n"), std::string("file:///srv/mirror/releases/a/t/n"));
     }
 
-    // The URLs agents request must not change with the port: compared with what QUrl built before.
-    void assetUrlsEncodeLikeQUrl()
-    {
-        const auto qt = [](const QUrl &base, const QString &product, const QString &tag, const QString &name) {
-            QUrl b = base;
-            if (!b.path().endsWith(u'/')) b.setPath(b.path() + u'/');
-            QUrl rel;
-            rel.setPath(QStringLiteral("releases/%1/%2/%3").arg(product, tag, name));
-            return b.resolved(rel).toEncoded().toStdString();
-        };
-        for (const char *name : {"Acme 1.0.upkg", "Café ☕.upkg", "a+b=c;d,e!f$g&h'i(j)k*l.zip", "x@y:z~_-.bin", "q\"<>{}|^`[].pkg"}) {
-            for (const char *base : {"https://cdn.example/acme", "https://cdn.example/a%20b/", "file:///srv/mirror"}) {
-                const std::string ours = StaticLayout::assetUrl(base, "acme-app", "v1.0 beta", name);
-                UPDRAFT_COMPARE(QString::fromStdString(ours), QString::fromStdString(qt(QUrl::fromEncoded(base), "acme-app", "v1.0 beta", QString::fromUtf8(name))));
-            }
-        }
-    }
 
     // The static host's credentials go to its own origin (scheme, host and port) only, and it fetches assets under its
     // own folder only, comparing encoded paths.
@@ -305,7 +288,6 @@ public:
 };
 
 UPDRAFT_CASE(TstSource, layoutNamesAreChecked)
-UPDRAFT_CASE(TstSource, assetUrlsEncodeLikeQUrl)
 UPDRAFT_CASE(TstSource, staticHostScopesCredentialsAndAssets)
 UPDRAFT_CASE(TstSource, configNeedsAnHttpsSource)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAStaticHost)

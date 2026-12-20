@@ -184,31 +184,6 @@ public:
         qunsetenv("LD_PRELOAD");
     }
 
-    // The environment for each OS is exactly what the Qt runner built (its rules restated here over Qt's own view of
-    // the environment), with variables of every kind set: kept, dropped, Windows-only and steering ones.
-    void environmentMatchesTheQtRules()
-    {
-        const std::vector<std::pair<const char *, const char *>> vars = {{"SystemRoot", "C:\\Windows"}, {"windir", "W"}, {"ProgramData", "PD"},
-            {"ProgramFiles(x86)", "PF86"}, {"TEMP", "T"}, {"LC_ALL", "de_DE.UTF-8"}, {"TMPDIR", "/tmp/x"}, {"LANG", ""}, {"LD_PRELOAD", "e"},
-            {"DYLD_FOO", "e"}, {"http_proxy", "http://u:p@proxy"}};
-        for (const auto &[k, v] : vars) qputenv(k, v);
-        const QProcessEnvironment sys = QProcessEnvironment::systemEnvironment();
-        for (const char *os : {"macos", "linux", "windows"}) {
-            const bool win = QByteArray(os) == "windows";
-            const QStringList keep = win ? QStringList{"SystemRoot", "windir", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "TEMP", "TMP", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
-                                         : QStringList{"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
-            QProcessEnvironment ref;
-            for (const QString &k : keep) if (sys.contains(k)) ref.insert(k, sys.value(k));
-            ref.insert("PATH", win ? sys.value("SystemRoot") + "\\System32;" + sys.value("SystemRoot") : QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
-            QStringList want = ref.toStringList();
-            want.sort();
-            QStringList got;
-            for (const std::string &e : ExternalInstaller::cleanEnvironment(os).entries()) got << QString::fromStdString(e);
-            got.sort();
-            UPDRAFT_COMPARE(got, want);
-        }
-        for (const auto &[k, v] : vars) qunsetenv(k);
-    }
 
     // The child really gets that environment and nothing else.
     void theInstallerSeesOnlyTheCleanEnvironment()
@@ -528,7 +503,6 @@ UPDRAFT_CASE(TstExternal, fileAndRootPlaceholdersAreExpanded)
 UPDRAFT_CASE(TstExternal, aSlowInstallerIsStopped)
 UPDRAFT_CASE(TstExternal, anUncheckableSignerIsARefusal)
 UPDRAFT_CASE(TstExternal, environmentIsScrubbed)
-UPDRAFT_CASE(TstExternal, environmentMatchesTheQtRules)
 UPDRAFT_CASE(TstExternal, theInstallerSeesOnlyTheCleanEnvironment)
 UPDRAFT_CASE(TstExternal, anAgentRefusesUntilTheOwnerOptsIn)
 UPDRAFT_CASE(TstExternal, aPinnedDownloadStaysOnItsHostAndSendsNoCredentials)

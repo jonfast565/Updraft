@@ -48,14 +48,6 @@ public:
         REQUIRE(std::abs(TelemetryCollector::freeGigabytes((QDir::tempPath() + "/not/yet/there").toStdString()) - qt) <= 0.2);
     }
 
-    void macNamesFollowQtsTable()
-    {
-        UPDRAFT_COMPARE(OsVersion::macPrettyName(15, 2, 0), std::string("macOS Sequoia (15.2)"));
-        UPDRAFT_COMPARE(OsVersion::macPrettyName(26, 1, 3), std::string("macOS Tahoe (26.1.3)"));
-        UPDRAFT_COMPARE(OsVersion::macPrettyName(10, 15, 7), std::string("macOS Catalina (10.15.7)"));
-        UPDRAFT_COMPARE(OsVersion::macPrettyName(27, 2, 1), std::string("macOS 27.2.1"));
-        UPDRAFT_COMPARE(OsVersion::macPrettyName(28, 0, 0), std::string("macOS 28.0"));
-    }
 
     // Qt's /etc readers, quirks included: only double quotes are taken off, and a last line with no newline loses
     // its final character.
@@ -130,7 +122,6 @@ public:
 };
 
 UPDRAFT_CASE(TstTelemetry, osStringsMatchQSysInfo)
-UPDRAFT_CASE(TstTelemetry, macNamesFollowQtsTable)
 UPDRAFT_CASE(TstTelemetry, linuxReleaseFiles)
 UPDRAFT_CASE(TstTelemetry, utf16Slices)
 UPDRAFT_CASE(TstTelemetry, telemetryEntryShape)

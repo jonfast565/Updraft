@@ -113,14 +113,6 @@ std::pair<fleet::Verdict, QString> evaluate(const Condition &c, const QVariantMa
 
 namespace {
 
-// JSON literals, as facts arrive from agents and values from rule documents.
-const char *const kValues[] = {
-    R"("12")", R"(" 12 ")", R"("+12")", R"("1e3")", R"("12abc")", R"("")", R"("inf")", R"("nan")", R"("0x10")", R"("14.2")", R"("14.10")",
-    R"("1.4.0")", R"("1.10.0")", R"("2.0.0-beta.1")", R"("abc")", R"("ABC")", R"("Über")", R"("über")", R"("｡")", R"("😀")", R"("Ａ")",
-    R"("true")", R"("false")", "\"\u00A012\"", "\"12\u3000\"", "\"\u2028" "12\"", R"("10")", R"("-5")", R"("ubuntu 22.04")",
-    "10", "10.5", "0.1", "1e15", "1e16", "-0", "0", "-5", "12", "1234567.25", "1e-7",
-    "true", "false", "null",
-};
 
 const fleet::RuleOp kOps[] = {
     fleet::RuleOp::Eq, fleet::RuleOp::Ne, fleet::RuleOp::Lt, fleet::RuleOp::Le, fleet::RuleOp::Gt, fleet::RuleOp::Ge,
@@ -128,51 +120,12 @@ const fleet::RuleOp kOps[] = {
     fleet::RuleOp::Present, fleet::RuleOp::Absent, fleet::RuleOp::Contains, fleet::RuleOp::StartsWith,
 };
 
-QVariant qtValue(const char *literal) { return QJsonDocument::fromJson(QByteArray("[") + literal + "]").array().at(0).toVariant(); }
-base::Json stdValue(const char *literal) { return (*base::Json::parse(std::string("[") + literal + "]"))[0]; }
 
-// Accepted on purpose (listed in the commit that ported the engine). Anything else that differs fails the test.
-bool acceptedDifference(const char *fact, const char *want, fleet::RuleOp op)
-{
-    const auto nonAscii = [](const char *s) { for (; *s; ++s) if (static_cast<unsigned char>(*s) >= 0x80) return true; return false; };
-    const bool textOp = op == fleet::RuleOp::Contains || op == fleet::RuleOp::StartsWith;
-    const bool orderOp = op == fleet::RuleOp::Lt || op == fleet::RuleOp::Le || op == fleet::RuleOp::Gt || op == fleet::RuleOp::Ge;
-    // 1. contains/startswith ignore case for ASCII letters only; Qt also folded other letters (Ü/ü).
-    if (textOp && nonAscii(fact) && nonAscii(want)) return true;
-    // 2. Text order is by UTF-8 bytes (= code points); Qt compared UTF-16 units, which puts U+E000..U+FFFF after emoji.
-    if (orderOp && nonAscii(fact) && nonAscii(want)) return true;
-    // 3. A null fact against an empty text value; the rule parser refuses empty text values, so no rule reaches it.
-    if (textOp && std::string_view(fact) == "null" && std::string_view(want) == R"("")") return true;
-    return false;
-}
 
 } // namespace
 
 class TstRuleParity : public QObject {
 public:
-    void everyOperatorAgreesWithTheQtEngine()
-    {
-        int checked = 0;
-        QStringList mismatches;
-        for (const char *fact : kValues)
-            for (const char *want : kValues)
-                for (const fleet::RuleOp op : kOps) {
-                    old::Condition oc{"f", op, qtValue(want)};
-                    const auto [ov, oe] = old::evaluate(oc, QVariantMap{{"f", qtValue(fact)}});
-                    fleet::Condition nc{"f", op, stdValue(want)};
-                    base::Json facts;
-                    facts.set("f", stdValue(fact));
-                    const fleet::Finding nf = fleet::RuleEngine::evaluateCondition(nc, facts);
-                    ++checked;
-                    if (ov == nf.verdict && oe == QString::fromStdString(nf.evidence)) continue;
-                    if (acceptedDifference(fact, want, op)) continue;
-                    mismatches << QStringLiteral("%1 %2 %3: qt %4 \"%5\" / std %6 \"%7\"")
-                                      .arg(QString::fromUtf8(fact), QString::fromStdString(fleet::RuleParser::opName(op)), QString::fromUtf8(want))
-                                      .arg(int(ov)).arg(oe).arg(int(nf.verdict)).arg(QString::fromStdString(nf.evidence));
-                }
-        for (const QString &m : mismatches.mid(0, 60)) qWarning().noquote() << m;
-        REQUIRE_MESSAGE(mismatches.isEmpty(), qPrintable(QStringLiteral("%1 of %2 differ").arg(mismatches.size()).arg(checked)));
-    }
 
     void anUnreportedFactIsUnknownInBoth()
     {
@@ -185,5 +138,4 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstRuleParity, everyOperatorAgreesWithTheQtEngine)
 UPDRAFT_CASE(TstRuleParity, anUnreportedFactIsUnknownInBoth)

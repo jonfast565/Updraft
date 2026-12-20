@@ -80,18 +80,6 @@ public:
         REQUIRE(!ProxyRules::inSubnet("host.example", "10.0.0.0/8"));
     }
 
-    void exclusionsFollowQt()
-    {
-        ProxySettings s;
-        s.exceptions = {"*.local", "169.254/16"};
-        REQUIRE(ProxyRules::excluded(s, "printer.local"));
-        REQUIRE(ProxyRules::excluded(s, "169.254.10.20"));
-        REQUIRE(!ProxyRules::excluded(s, "example.com"));
-        REQUIRE(!ProxyRules::excluded(s, "intranet"));   // simple names only with the option
-        s.excludeSimpleHosts = true;
-        REQUIRE(ProxyRules::excluded(s, "intranet"));
-        REQUIRE(ProxyRules::excluded(s, ""));   // no host: nothing to proxy
-    }
 
     void eachSchemeGetsItsProxy()
     {
@@ -201,7 +189,6 @@ public:
 
 UPDRAFT_CASE(TstSystemProxy, localHostsNeverUseAProxy)
 UPDRAFT_CASE(TstSystemProxy, wildcardsAndSubnets)
-UPDRAFT_CASE(TstSystemProxy, exclusionsFollowQt)
 UPDRAFT_CASE(TstSystemProxy, eachSchemeGetsItsProxy)
 UPDRAFT_CASE(TstSystemProxy, windowsStrings)
 UPDRAFT_CASE(TstSystemProxy, macDictionaries)
