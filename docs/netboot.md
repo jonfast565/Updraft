@@ -55,7 +55,8 @@ as its preseed address, so handing that URL to every client stops it.
 
 ## A machine to install
 
-1. Fetch the boot files to the boot server with signed `fetch` commands. For Debian these are the netboot `linux` and
+1. Fetch the boot files to the boot server with signed `fetch` commands. You can push them all at once, because they
+   download one after another. For Debian these are the netboot `linux` and
    `initrd.gz` from `deb.debian.org/debian/dists/bookworm/main/installer-amd64/current/images/netboot/debian-installer/amd64/`.
    For Ubuntu they are `vmlinuz` and `initrd` from the live-server ISO's `casper/` folder, plus the ISO itself. The
    installer loads the whole ISO into memory, so give Ubuntu machines at least 4 GiB more than the install needs. For Rocky
@@ -104,3 +105,17 @@ scope with `"dhcp": "none", "interface": "lo0", "address": "127.0.0.1", "serve_a
 qemu-system-x86_64 -m 1536 -nographic -netdev user,id=n0,tftp=FOLDER,bootfile=boot.ipxe \
   -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56 -boot n
 ```
+
+That boots BIOS. Homebrew's UEFI firmware (`edk2-x86_64-code.fd`) has no network boot of its own, and QEMU's NIC ROMs
+only add a UEFI network driver. To try UEFI, boot iPXE's UEFI program from a FAT folder instead. Put
+`https://boot.ipxe.org/x86_64-efi/ipxe.efi` at `ESP/EFI/BOOT/BOOTX64.EFI` and run:
+
+```
+cp /opt/homebrew/share/qemu/edk2-i386-vars.fd vars.fd
+qemu-system-x86_64 -machine q35 -m 1536 -nographic \
+  -drive if=pflash,format=raw,readonly=on,file=/opt/homebrew/share/qemu/edk2-x86_64-code.fd \
+  -drive if=pflash,format=raw,file=vars.fd -drive file=fat:rw:ESP,format=raw,if=virtio \
+  -netdev user,id=n0,tftp=FOLDER,bootfile=boot.ipxe -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56,romfile=
+```
+
+Once the machine has installed, the UEFI script `exit`s, and the firmware moves on to its next boot entry.

@@ -47,6 +47,7 @@ QString ScriptOutputView::outcomeText(const QJsonObject &m)
     const QString outcome = m.value(u"outcome").toString(), code = m.value(u"code").toString(), install = m.value(u"install").toString();
     if (!install.isEmpty()) return InstallLogView::stateText(install);
     if (!m.value(u"final").toBool() && code == u"started") return QStringLiteral("Running");
+    if (!m.value(u"final").toBool() && code == u"queued") return QStringLiteral("Queued");
     if (outcome == u"applied") return m.value(u"exit_code").isDouble() ? QStringLiteral("Passed") : QStringLiteral("Applied");   // a script's checks passed
     if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(code);
     return code.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed (%1)").arg(code);

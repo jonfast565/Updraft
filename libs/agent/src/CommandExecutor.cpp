@@ -39,12 +39,13 @@ CommandExecutor::Result CommandExecutor::runRollback(const fleet::Command &c)
 }
 
 // The first result says the script started; the final one, with exit code and checks, replaces it when the script ends.
-// The download goes on in the background; "started" now, its final result (and progress as output) later.
+// The download goes on in the background; "started" now ("queued" while another fetch runs), its final result (and
+// progress as output) later.
 CommandExecutor::Result CommandExecutor::runFetch(const fleet::Command &c)
 {
     if (const std::string why = m_target.fetchRefusal(c.fetch); !why.empty()) return {"refused", why};
     if (!m_target.startFetch(c)) return {"failed", "start"};
-    return {"applied", "started"};
+    return {"applied", m_target.fetchWaits(c.id) ? "queued" : "started"};
 }
 
 // The boot server serves the profiles from now on; its final result comes when every machine has called back.

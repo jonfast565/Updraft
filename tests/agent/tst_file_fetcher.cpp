@@ -1,6 +1,7 @@
 // FileFetcher: a signed fetch into the owner's downloads folder, against a local static host.
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CommandExecutor.h"
+#include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -91,7 +92,21 @@ public:
     bool rollback(const std::string &, const std::string &) override { return false; }
     std::string fetchRefusal(const fleet::Fetch &) const override { return refusal; }
     bool startFetch(const fleet::Command &) override { return started = true; }
+    bool fetchWaits(const std::string &) const override { return waits; }
+    bool waits = false;
 };
+
+QueuedFetch queued(const std::string &id, const std::string &name)
+{
+    QueuedFetch q;
+    q.command = id;
+    q.fetch.name = name;
+    q.fetch.url = "https://mirror.example.com/" + name;
+    q.fetch.sha256 = std::string(64, 'a');
+    q.fetch.size = 1000;
+    q.seq = 1;
+    return q;
+}
 
 } // namespace
 
@@ -212,6 +227,47 @@ public:
         const auto res = CommandExecutor(t).run(c);
         UPDRAFT_COMPARE(res.code, std::string("started"));
         REQUIRE(t.started);
+        t.waits = true;   // behind another fetch: applied, and not final until its turn comes and it ends
+        const auto waiting = CommandExecutor(t).run(c);
+        UPDRAFT_COMPARE(waiting.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(waiting.code, std::string("queued"));
+    }
+
+    // Fetches that arrive while one downloads wait in order, up to a limit, and survive a restart.
+    void fetchesWaitTheirTurnInOrder()
+    {
+        FetchQueue q;
+        REQUIRE(q.push(queued("cmd-1", "a.iso")));
+        REQUIRE(q.push(queued("cmd-2", "b.iso")));
+        REQUIRE(!q.push(queued("cmd-1", "a.iso")));   // the same command twice
+        REQUIRE(q.holds("cmd-2"));
+        const FetchQueue back = FetchQueue::fromJson(q.toJson());
+        UPDRAFT_COMPARE(back.size(), std::size_t(2));
+        UPDRAFT_COMPARE(q.next()->command, std::string("cmd-1"));
+        UPDRAFT_COMPARE(q.next()->fetch.name, std::string("b.iso"));
+        REQUIRE(!q.next());
+        UPDRAFT_COMPARE(q.toJson(), std::string("[]"));
+        for (std::size_t i = 0; i < FetchQueue::kMaxWaiting; ++i) REQUIRE(q.push(queued("cmd-" + std::to_string(i), "f.iso")));
+        REQUIRE(q.full());
+        REQUIRE(!q.push(queued("cmd-more", "g.iso")));
+    }
+
+    // A saved entry that is not a valid fetch is dropped and named (it gets a final result), never run.
+    void aDamagedSavedQueueDropsOnlyTheBadEntries()
+    {
+        FetchQueue q;
+        q.push(queued("cmd-1", "a.iso"));
+        q.push(queued("cmd-2", "../etc.iso"));
+        q.push(queued("cmd-3", "c.iso"));
+        std::string json = q.toJson();
+        std::vector<std::string> dropped;
+        FetchQueue back = FetchQueue::fromJson(json, &dropped);
+        UPDRAFT_COMPARE(back.size(), std::size_t(2));
+        UPDRAFT_COMPARE(dropped, std::vector<std::string>{"cmd-2"});
+        UPDRAFT_COMPARE(back.next()->command, std::string("cmd-1"));
+        UPDRAFT_COMPARE(back.next()->command, std::string("cmd-3"));
+        REQUIRE(FetchQueue::fromJson("not json").empty());
+        REQUIRE(FetchQueue::fromJson("").empty());
     }
 
     void theDownloadsSettingsAreChecked()
@@ -247,3 +303,5 @@ UPDRAFT_CASE(TstFileFetcher, aResumedFetchGoesOnNumberingItsOutput)
 UPDRAFT_CASE(TstFileFetcher, theOwnersSettingsDecideWhatIsRefused)
 UPDRAFT_CASE(TstFileFetcher, theExecutorRefusesUnlessTheOwnerAllows)
 UPDRAFT_CASE(TstFileFetcher, theDownloadsSettingsAreChecked)
+UPDRAFT_CASE(TstFileFetcher, fetchesWaitTheirTurnInOrder)
+UPDRAFT_CASE(TstFileFetcher, aDamagedSavedQueueDropsOnlyTheBadEntries)

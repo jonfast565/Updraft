@@ -3,6 +3,7 @@
 // servers' HTTP request parser.
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
+#include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -200,6 +201,24 @@ public:
             REQUIRE(fleet::Fetch::validName(d->fetch.name));   // whatever survives is still a bare name on an allowed address
             REQUIRE(fleet::Fetch::validUrl(d->fetch.url));
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
+    // The saved fetch queue is read back at start: whatever survives a mutation is still a valid fetch.
+    void savedFetchQueuesReadBackCleanly()
+    {
+        ::updraft::test::Random rng(0xF37C);
+        const std::string seed = R"([{"command":"cmd-1","name":"a.iso","url":"https://m.example.com/a.iso","sha256":")" + std::string(64, 'a') +
+                                 R"(","size":1000,"seq":1},{"command":"cmd-2","name":"b.img","url":"http://127.0.0.1/b","sha256":")" +
+                                 std::string(64, 'b') + R"(","size":5,"seq":0}])";
+        REQUIRE(agent::FetchQueue::fromJson(seed).size() == 2);
+        for (int i = 0; i < kTextIters; ++i) {
+            agent::FetchQueue q = agent::FetchQueue::fromJson(mutate(rng, seed));
+            while (auto f = q.next()) {
+                REQUIRE(fleet::Fetch::validName(f->fetch.name));
+                REQUIRE(fleet::Fetch::validUrl(f->fetch.url));
+                REQUIRE((f->fetch.size > 0 && f->fetch.sha256.size() == 64 && !f->command.empty()));
+            }
         }
     }
 
@@ -465,6 +484,7 @@ UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, savedFetchQueuesReadBackCleanly)
 UPDRAFT_CASE(TstFuzz, byteRangesStayInsideTheFile)
 UPDRAFT_CASE(TstFuzz, signedDocumentsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, anyChangeToASignedDocumentBreaksTheSignature)

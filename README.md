@@ -307,7 +307,8 @@ pages the output.
 https address (or plain http to the machine itself), its SHA-256 and its size, up to 64 GiB. An agent takes one only with
 `"downloads": {"enabled": true, "hosts": ["mirror.example.com"], "dir": "/srv/isos", "max_gib": 64}` (off by default; `dir`
 defaults to `<state_dir>/downloads`); otherwise it refuses with `downloads-off`, `host` (the address, or any redirect, is
-not on `hosts`) or `size`, and `busy` while another fetch runs. The command names only the file, never a folder. The file
+not on `hosts`) or `size`. A fetch that arrives while another downloads waits its turn: its result is `queued` (counted
+as running) until it starts, up to 32 waiting, then `busy`. The queue survives a restart. The command names only the file, never a folder. The file
 is downloaded with a download manager of its own (no update-source credentials, never in the way of an update), resumed
 after a restart, throttled by `max_bytes_per_sec`, and checked against the signed hash before it takes its name. A file of
 that name already there is kept: `present` when it is the same file, `exists` (failed) when it is another. Other failures

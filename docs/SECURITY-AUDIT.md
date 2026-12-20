@@ -128,8 +128,8 @@ Behaviour changes that may affect existing setups:
 - **dnsmasq's files.** dnsmasq drops root to `nobody` and then reads its hosts file and TFTP files, so they live in a
   world-readable `work_dir` beside the private state folder, not in it. They hold only MACs, host names, the iPXE
   binaries and dnsmasq's config. Answer files are never written there.
-- **Open points.** dnsmasq's DHCP log is read only for leases, and its other lines are not reported. The QEMU check
-  covered BIOS. UEFI network boot and a real bridge with dnsmasq as root were not run.
+- **Open points.** dnsmasq's DHCP log is read only for leases, and its other lines are not reported. The QEMU checks
+  covered BIOS (SeaBIOS's iPXE) and UEFI (OVMF with iPXE's `ipxe.efi`). A real bridge with dnsmasq as root was not run.
 
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile

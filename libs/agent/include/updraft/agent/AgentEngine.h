@@ -24,6 +24,7 @@
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/BootServer.h"
+#include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
 #include <atomic>
@@ -74,9 +75,11 @@ public:
     // thread. Its output is reported as it arrives and its result when it ends.
     std::string scriptRefusal(const fleet::Script &script) const;
     bool startScript(const fleet::Command &command);
-    // A signed fetch: downloads-off, host, size or busy ("" = it may start); startFetch runs it in the background.
+    // A signed fetch: downloads-off, host, size or busy (the queue is full; "" = it may start). startFetch runs it in the
+    // background, or queues it behind the fetch already running.
     std::string fetchRefusal(const fleet::Fetch &fetch) const;
     bool startFetch(const fleet::Command &command);
+    bool fetchWaits(const std::string &commandId) const { return m_fetchQueue.holds(commandId); }
     // A signed netboot: netboot-off, the boot server's problem (needs-system, interface, dnsmasq...) or file.
     std::string netbootRefusal(const fleet::Netboot &netboot) const;
     bool startNetboot(const fleet::Command &command);
@@ -237,7 +240,11 @@ private:
     void onScriptDone(const std::string &commandId, const ScriptResult &result);
     void runFetch(const std::string &commandId, const fleet::Fetch &fetch, std::int64_t lastSeq);
     void onFetchDone(const std::string &commandId, const FileFetcher::Result &result);
-    void resumeFetch();   // a fetch the agent was in the middle of when it stopped
+    void reportFetch(const std::string &commandId, const FileFetcher::Result &result);   // its final result
+    void resumeFetch();   // a fetch the agent was in the middle of when it stopped, and the ones waiting behind it
+    void queueFetch(const fleet::Command &command);
+    void startNextFetch();
+    void saveFetchQueue();
     void startBootServer();
     void finishSavedNetboot(const base::Json &saved, const std::string &outcome, const std::string &code);
     base::TimePoint m_startedAt = base::Time::now();
@@ -272,6 +279,7 @@ private:
     std::atomic<bool> m_scriptCancel{false};
     bool m_scriptRunning = false;            // engine thread only
     std::unique_ptr<FileFetcher> m_fetcher;  // the running fetch command; engine thread only
+    FetchQueue m_fetchQueue;                 // fetches waiting behind it, saved in the setting fetch.queue
     std::unique_ptr<BootServer> m_bootServer;  // the boot server role, while the owner has it on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines

@@ -273,8 +273,8 @@ Json CommandQueue::countsOf(const std::string &id) const
 {
     Json o;
     for (const char *k : {"applied", "refused", "failed", "running"}) o.set(k, 0);
-    // a script that has started but not ended counts as running, not applied
-    if (const auto counts = m_db.query("SELECT CASE WHEN code = 'started' AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
+    // a script that has started but not ended, or a fetch waiting its turn, counts as running, not applied
+    if (const auto counts = m_db.query("SELECT CASE WHEN code IN ('started', 'queued') AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
                                        "FROM command_results WHERE command = ? GROUP BY o", {id}))
         for (const updraft::db::Row &r : *counts) o.set(r.text(0), r.integer(1));
     return o;

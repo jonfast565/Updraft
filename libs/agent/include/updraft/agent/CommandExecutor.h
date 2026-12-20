@@ -24,6 +24,8 @@ public:
     // fetch: the same pair for a file download.
     virtual std::string fetchRefusal(const fleet::Fetch &) const { return "downloads-off"; }
     virtual bool startFetch(const fleet::Command &) { return false; }
+    // True when a started fetch waits behind another one (its result is "queued" until it starts).
+    virtual bool fetchWaits(const std::string &) const { return false; }
     // netboot: the same pair for the boot server's profiles.
     virtual std::string netbootRefusal(const fleet::Netboot &) const { return "netboot-off"; }
     virtual bool startNetboot(const fleet::Command &) { return false; }
