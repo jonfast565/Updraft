@@ -90,6 +90,19 @@ Behaviour changes that may affect existing setups:
 - **Open points.** The server stores output unencrypted and does not age it out yet. A script runs as the agent's user (root for a
   system agent): scripts that need fewer rights must drop them themselves.
 
+## Downloads (design review, not an audit of the code)
+- **What a key can do.** A signed fetch names a file, an address, a SHA-256 and a size. A leaked publisher key can fill the downloads
+  folder of machines that turned downloads on, from the hosts their owners listed, up to `max_gib` per file and leaving 1 GiB free.
+  It cannot choose a folder (the name is a bare file name: no separators, no leading dot), skip the hash, or replace a different file
+  that is already there.
+- **Gates (fail closed).** `downloads.enabled` is false by default. The first host and every redirect hop must be on `downloads.hosts`;
+  an empty list allows nothing (the download manager alone would read it as any host). https only, or plain http to the machine itself.
+- **Transfer.** A download manager of its own, with no request factory: the update source's `Authorization` never reaches a fetch host,
+  also when a fetch resumes after a restart. A wrong hash or size fails at once (no five retries of a large image) and removes the
+  partial file; the file takes its name only after it matches.
+- **Open points.** Downloaded files are not aged out; the owner manages the folder. A script that uses one should check it is the
+  file it expects (the agent checked it when it arrived).
+
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.

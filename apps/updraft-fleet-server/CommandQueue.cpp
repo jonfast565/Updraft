@@ -9,6 +9,7 @@ using updraft::base::Json;
 using updraft::base::Time;
 using updraft::base::TimePoint;
 using updraft::fleet::Command;
+using updraft::fleet::CommandAction;
 using updraft::fleet::CommandCodec;
 
 // The server cannot verify signatures (it holds no publisher key): it only checks the shape, so it can index and route.
@@ -60,7 +61,8 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
     const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets) VALUES (?,?,?,?,?,?,?,?,?)",
                                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
-                                      CommandCodec::actionName(c->action), c->product, c->version, std::string(envelope), targets.dump()});
+                                      CommandCodec::actionName(c->action), c->action == CommandAction::Fetch ? c->fetch.name : c->product, c->version,
+                                      std::string(envelope), targets.dump()});
     if (!stored) return "a command with this id or serial already exists";
     *id = c->id;
     return {};
@@ -279,6 +281,7 @@ Json CommandQueue::list(TimePoint now) const
         o.set("id", q.text(0)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
+        if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         out.push(std::move(o));
     }
     Json result;

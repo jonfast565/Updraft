@@ -2,6 +2,7 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ struct ActionName { CommandAction a; const char *name; };
 const ActionName kActions[] = {
     {CommandAction::CheckNow, "check-now"}, {CommandAction::Pause, "pause"}, {CommandAction::Resume, "resume"},
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
+    {CommandAction::Fetch, "fetch"},
 };
 
 struct KindName { ScriptCheck::Kind k; const char *name; };
@@ -194,6 +196,36 @@ private:
     }
 };
 
+// The "fetch" object of a fetch command: name, url, sha256 and size, all required and all checked.
+class FetchReader {
+public:
+    static bool read(const Json &o, Command *c, std::string *why)
+    {
+        const bool fetch = c->action == CommandAction::Fetch;
+        if (!o.contains("fetch")) return !fetch || reject(why, "fetch needs a file");
+        if (!fetch) return reject(why, "fetch belongs to the fetch action");
+        const Json &f = o["fetch"];
+        if (!f.isObject()) return reject(why, "fetch must be an object");
+        Fetch &out = c->fetch;
+        out.name = f["name"].asString();
+        out.url = f["url"].asString();
+        out.sha256 = f["sha256"].asString();
+        const auto size = f["size"].integer();
+        if (!f["name"].isString() || !Fetch::validName(out.name)) return reject(why, "fetch.name must be a plain file name");
+        if (!f["url"].isString() || !Fetch::validUrl(out.url)) return reject(why, "fetch.url must be https (or http to this machine), without credentials");
+        if (!f["sha256"].isString() || out.sha256.size() != 64 || !Field::hex(out.sha256)) return reject(why, "fetch.sha256 must be 64 lower-case hex digits");
+        if (!size || *size < 1 || *size > Fetch::kMaxSize) return reject(why, "fetch.size must be 1 byte to 64 GiB");
+        out.size = *size;
+        return true;
+    }
+};
+
+Json fetchJson(const Fetch &f)
+{
+    Json o;
+    return o.set("name", f.name).set("url", f.url).set("sha256", f.sha256).set("size", f.size);
+}
+
 Json scriptJson(const Script &s)
 {
     Json checks = Json::Array{};
@@ -218,7 +250,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->product = o["product"].asString();
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
-    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why)) return false;
+    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
@@ -243,6 +275,22 @@ bool Command::targets(const std::string &machineId, const std::vector<std::strin
     const auto has = [](const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); };
     if (allMachines || has(machines, machineId)) return true;
     return std::any_of(hostGroups.begin(), hostGroups.end(), [&](const std::string &g) { return has(groups, g); });
+}
+
+bool Fetch::validName(std::string_view name)
+{
+    const auto ok = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '+' || c == '-'; };
+    return !name.empty() && name.size() <= 255 && name.front() != '.' && std::all_of(name.begin(), name.end(), ok);
+}
+
+// The manifest's rule for pinned downloads: https, or plain http to a mirror on this machine; a host, no credentials.
+bool Fetch::validUrl(std::string_view url)
+{
+    if (url.size() > 2048 || !Field::line(url, 2048)) return false;
+    const auto u = base::Url::parse(url);
+    if (!u || u->host().empty() || !u->userInfo().empty() || u->hasFragment()) return false;
+    const bool loopback = u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost" || u->host() == "[::1]");
+    return u->scheme() == "https" || loopback;
 }
 
 const std::vector<std::string> &Script::interpreters()
@@ -285,6 +333,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.overrideWindow) o.set("override_window", true);
     if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
     if (c.action == CommandAction::RunScript) o.set("script", scriptJson(c.script));
+    if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));

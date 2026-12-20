@@ -351,6 +351,94 @@ public:
         bad.interpreter = "perl";
         REQUIRE(CommandBuilder::buildScript(bad, all, at(kNow), 0).error.find("interpreter") != std::string::npos);
     }
+
+    static Command fetch()
+    {
+        Command c = install();
+        c.action = CommandAction::Fetch;
+        c.product.clear();
+        c.version.clear();
+        c.fetch = {"ubuntu-24.04.1-live-server-amd64.iso", "https://mirror.example.com/releases/24.04/ubuntu-24.04.1-live-server-amd64.iso",
+                   std::string(64, 'e'), 2'773'874'688};
+        return c;
+    }
+
+    void fetchRoundTripsAndIsSigned()
+    {
+        const Command c = fetch();
+        std::string why;
+        const auto back = dec(enc(c), &why);
+        REQUIRE_MESSAGE(back, why);
+        UPDRAFT_COMPARE(back->action, CommandAction::Fetch);
+        UPDRAFT_COMPARE(back->fetch.name, c.fetch.name);
+        UPDRAFT_COMPARE(back->fetch.url, c.fetch.url);
+        UPDRAFT_COMPARE(back->fetch.sha256, c.fetch.sha256);
+        UPDRAFT_COMPARE(back->fetch.size, c.fetch.size);
+        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
+        const auto v = verifyQ(signQ(c, kp.secretKey), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        REQUIRE(v.command);
+        UPDRAFT_COMPARE(v.command->fetch.sha256, c.fetch.sha256);
+    }
+
+    // The command names a file, never a path; the address carries no credentials; the hash and size are the file's identity.
+    void fetchRejectsBadFiles()
+    {
+        const auto refused = [](Command c, const std::string &expect) {
+            std::string why;
+            const bool rejected = !dec(enc(c), &why);
+            REQUIRE(rejected);
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
+        };
+        for (const char *name : {"../etc/passwd", "a/b.iso", "a\\b.iso", ".hidden", "", "space name.iso", "nul\x01.iso"}) {
+            Command c = fetch();
+            c.fetch.name = name;
+            refused(c, "fetch.name");
+        }
+        for (const char *url : {"http://mirror.example.com/x.iso", "ftp://mirror.example.com/x.iso", "https://user:pw@mirror.example.com/x.iso",
+                                "https://mirror.example.com/x.iso#frag", "https:///x.iso", "file:///etc/passwd", "mirror.example.com/x.iso"}) {
+            Command c = fetch();
+            c.fetch.url = url;
+            refused(c, "fetch.url");
+        }
+        Command c = fetch();
+        c.fetch.sha256 = std::string(63, 'e'); refused(c, "sha256");
+        c = fetch(); c.fetch.sha256 = std::string(64, 'E'); refused(c, "sha256");
+        c = fetch(); c.fetch.size = 0; refused(c, "size");
+        c = fetch(); c.fetch.size = Fetch::kMaxSize + 1; refused(c, "size");
+        std::string why;
+        std::string other = enc(fetch());   // a file on another action
+        other = base::Text::replaceAll(other, "\"action\":\"fetch\"", "\"action\":\"check-now\"");
+        REQUIRE(!dec(other, &why));
+        REQUIRE_MESSAGE(why.find("fetch belongs") != std::string::npos, why);
+        // a fetch with no file at all
+        std::string json = enc(fetch());
+        const auto at = json.find(",\"fetch\":{");
+        REQUIRE(at != std::string::npos);
+        json.erase(at, json.find('}', at) - at + 1);
+        REQUIRE(!dec(json, &why));
+        REQUIRE_MESSAGE(why.find("needs a file") != std::string::npos, why);
+        // plain http to this machine is a local mirror, as for pinned vendor downloads
+        c = fetch(); c.fetch.url = "http://127.0.0.1:8080/x.iso";
+        REQUIRE(dec(enc(c), &why));
+    }
+
+    void builderMakesFetchCommands()
+    {
+        CommandTarget all;
+        all.all = true;
+        Fetch f = fetch().fetch;
+        f.sha256 = std::string(64, 'E');   // pasted in capitals: the builder lowers it
+        const auto built = CommandBuilder::buildFetch(f, all, at(kNow), 0);
+        REQUIRE_MESSAGE(built.command, built.error);
+        UPDRAFT_COMPARE(built.command->fetch.sha256, std::string(64, 'e'));
+        REQUIRE(!CommandBuilder::build(CommandAction::Fetch, {}, {}, all, false, at(kNow), 0).command);
+        f.url = "http://mirror.example.com/x.iso";
+        REQUIRE(CommandBuilder::buildFetch(f, all, at(kNow), 0).error.find("https") != std::string::npos);
+        f = fetch().fetch;
+        f.size = 0;
+        REQUIRE(!CommandBuilder::buildFetch(f, all, at(kNow), 0).command);
+    }
 };
 
 UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
@@ -372,3 +460,6 @@ UPDRAFT_CASE(TstFleetLib, malformedEnvelopesAreRefusedWithoutCrashing)
 UPDRAFT_CASE(TstFleetLib, runScriptRoundTrips)
 UPDRAFT_CASE(TstFleetLib, runScriptRejectsBadScripts)
 UPDRAFT_CASE(TstFleetLib, builderMakesScriptCommands)
+UPDRAFT_CASE(TstFleetLib, fetchRoundTripsAndIsSigned)
+UPDRAFT_CASE(TstFleetLib, fetchRejectsBadFiles)
+UPDRAFT_CASE(TstFleetLib, builderMakesFetchCommands)

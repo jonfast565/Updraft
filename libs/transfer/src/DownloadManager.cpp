@@ -475,7 +475,8 @@ void DownloadManager::completeOrFail(Task &t)
     if (t.req.expectedSize >= 0 && t.received != t.req.expectedSize) {
         t.part.close();
         fs::remove(Fs::path(t.partPath()), ec);
-        retryOrFail(t, Error{Error::Kind::SizeMismatch, "got " + std::to_string(t.received) + " bytes, expected " + std::to_string(t.req.expectedSize)});
+        const Error e{Error::Kind::SizeMismatch, "got " + std::to_string(t.received) + " bytes, expected " + std::to_string(t.req.expectedSize)};
+        if (m_options.retryMismatch) retryOrFail(t, e); else fail(t, e);
         return;
     }
     const std::string digest = base::Crypto::toHex(t.hash->finish());
@@ -483,7 +484,8 @@ void DownloadManager::completeOrFail(Task &t)
     if (!t.req.expectedSha256.empty() && digest != t.req.expectedSha256) {
         t.part.close();
         fs::remove(Fs::path(t.partPath()), ec);
-        retryOrFail(t, Error{Error::Kind::HashMismatch, "sha256 mismatch: got " + digest});
+        const Error e{Error::Kind::HashMismatch, "sha256 mismatch: got " + digest};
+        if (m_options.retryMismatch) retryOrFail(t, e); else fail(t, e);
         return;
     }
     t.part.close();

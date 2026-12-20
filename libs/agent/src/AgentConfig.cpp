@@ -8,6 +8,7 @@
 #include "updraft/fleet/Command.h"
 #include "updraft/github/ReleaseSource.h"
 
+#include <filesystem>
 #include <algorithm>
 #include <limits>
 
@@ -70,7 +71,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -169,6 +170,27 @@ private:
         const int kib = Value::whole(so["max_output_kib"], sc.maxOutputKib);
         if (kib < 1 || kib > 4096) return fail("scripts.max_output_kib must be 1 to 4096");
         sc.maxOutputKib = kib;
+        return true;
+    }
+
+    bool downloads()
+    {
+        AgentConfig::Downloads &d = m_c.downloads;
+        d.dir = m_c.stateDir + "/downloads";
+        if (!m_o.contains("downloads")) return true;
+        const Json &dl = m_o["downloads"];
+        d.enabled = Value::flag(dl["enabled"], false);
+        const std::string dir = Value::str(dl["dir"], {});
+        if (!dir.empty() && !std::filesystem::path(dir).is_absolute()) return fail("downloads.dir must be an absolute path");
+        if (!dir.empty()) d.dir = dir;
+        for (const std::string &h : Value::strings(dl["hosts"])) {
+            const auto ascii = Idn::toAscii(h);
+            if (!ascii || !Value::name(*ascii, 253, ".-")) return fail("downloads.hosts must be host names (no scheme, port or path)");
+            d.hosts.push_back(*ascii);
+        }
+        const int gib = Value::whole(dl["max_gib"], d.maxGib);
+        if (gib < 1 || gib > 64) return fail("downloads.max_gib must be 1 to 64");
+        d.maxGib = gib;
         return true;
     }
 

@@ -4,9 +4,15 @@
 #include "updraft/publish/SigningKey.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Url.h"
 
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QLocale>
+#include <QPointer>
+#include <QApplication>
+#include <QRegularExpressionValidator>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -69,6 +75,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Pause updates"), int(CommandAction::Pause));
     m_action->addItem(QStringLiteral("Resume updates"), int(CommandAction::Resume));
     m_action->addItem(QStringLiteral("Run a script"), int(CommandAction::RunScript));
+    m_action->addItem(QStringLiteral("Download a file"), int(CommandAction::Fetch));
     m_product->addItems(PushPlanner::products(machines));
     m_version->setPlaceholderText(QStringLiteral("2.1.0"));
     auto *form = new QFormLayout(what);
@@ -76,9 +83,11 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     form->addRow(m_productLabel, m_product);
     form->addRow(m_versionLabel, m_version);
     form->addRow(scriptForm());
+    form->addRow(fetchForm());
     what->complete = [this] {
         const auto a = action();
         if (a == CommandAction::RunScript) return !m_scriptFile->text().trimmed().isEmpty();
+        if (a == CommandAction::Fetch) return fetch().has_value();
         return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || QtVersion::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
@@ -140,6 +149,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_product, &QComboBox::currentIndexChanged, this, changed);
     connect(m_version, &QLineEdit::textChanged, this, changed);
     connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
+    for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
     connect(m_groups, &QListWidget::itemChanged, this, changed);
     connect(m_machineList, &QListWidget::itemChanged, this, changed);
@@ -186,6 +196,90 @@ QWidget *PushDialog::scriptForm()
     f->addRow(QStringLiteral("Time limit"), m_timeout);
     f->addRow(QStringLiteral("Checks"), m_checks);
     return m_scriptBox;
+}
+
+PushDialog::~PushDialog()
+{
+    if (m_hasher.joinable()) m_hasher.join();
+}
+
+// The fetch fields: where the file is and its identity (SHA-256 and size), typed in or taken from a local copy.
+QWidget *PushDialog::fetchForm()
+{
+    m_fetchBox = new QWidget;
+    m_fetchUrl = new QLineEdit;
+    m_fetchUrl->setPlaceholderText(QStringLiteral("https://mirror.example.com/ubuntu-24.04-server-amd64.iso"));
+    m_fetchUrl->setAccessibleName(QStringLiteral("Download address"));
+    m_fetchName = new QLineEdit;
+    m_fetchName->setPlaceholderText(QStringLiteral("From the address"));
+    m_fetchName->setAccessibleName(QStringLiteral("File name"));
+    m_fetchSha = new QLineEdit;
+    m_fetchSha->setPlaceholderText(QStringLiteral("64 hexadecimal digits"));
+    m_fetchSha->setAccessibleName(QStringLiteral("SHA-256"));
+    m_fetchSha->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9a-fA-F]{0,64}")), m_fetchSha));
+    m_fetchSize = new QLineEdit;
+    m_fetchSize->setPlaceholderText(QStringLiteral("Bytes"));
+    m_fetchSize->setAccessibleName(QStringLiteral("Size in bytes"));
+    m_fetchSize->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9]{0,12}")), m_fetchSize));
+    auto *local = new QPushButton(QStringLiteral("From a local copy…"));
+    local->setAccessibleName(QStringLiteral("Take SHA-256 and size from a local copy"));
+    connect(local, &QPushButton::clicked, this, [this] {
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Local copy of the file"));
+        if (!f.isEmpty()) hashLocalCopy(f);
+    });
+    m_fetchNote = new QLabel;
+    m_fetchNote->setProperty("muted", true);
+    m_fetchNote->setWordWrap(true);
+    m_fetchNote->setAccessibleName(QStringLiteral("Download note"));
+    auto *shaRow = new QHBoxLayout;
+    shaRow->addWidget(m_fetchSha, 1);
+    shaRow->addWidget(local);
+    auto *f = new QFormLayout(m_fetchBox);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->addRow(QStringLiteral("Address"), m_fetchUrl);
+    f->addRow(QStringLiteral("File name"), m_fetchName);
+    f->addRow(QStringLiteral("SHA-256"), shaRow);
+    f->addRow(QStringLiteral("Size"), m_fetchSize);
+    f->addRow(m_fetchNote);
+    return m_fetchBox;
+}
+
+void PushDialog::hashLocalCopy(const QString &path)
+{
+    if (m_hasher.joinable()) m_hasher.join();
+    m_fetchNote->setText(QStringLiteral("Reading %1…").arg(QFileInfo(path).fileName()));
+    QPointer<PushDialog> self(this);
+    m_hasher = std::thread([self, path = path.toStdString()] {
+        std::int64_t size = 0;
+        const auto digest = base::Sha256::file(path, &size);
+        const QString hex = digest ? QString::fromStdString(base::Crypto::toHex(*digest)) : QString();
+        QMetaObject::invokeMethod(qApp, [self, hex, size] {
+            if (!self) return;
+            if (hex.isEmpty()) { self->m_fetchNote->setText(QStringLiteral("That file could not be read.")); return; }
+            self->m_fetchSha->setText(hex);
+            self->m_fetchSize->setText(QString::number(size));
+            self->m_fetchNote->setText(QStringLiteral("SHA-256 and size taken from the local copy."));
+        }, Qt::QueuedConnection);
+    });
+}
+
+QString PushDialog::fetchName() const
+{
+    if (!m_fetchName->text().trimmed().isEmpty()) return m_fetchName->text().trimmed();
+    const auto u = base::Url::parse(m_fetchUrl->text().trimmed().toStdString());
+    const std::string path = u ? u->path() : std::string();
+    return QString::fromStdString(base::Url::percentDecode(path.substr(path.find_last_of('/') + 1)));
+}
+
+std::optional<fleet::Fetch> PushDialog::fetch() const
+{
+    fleet::Fetch f;
+    f.url = m_fetchUrl->text().trimmed().toStdString();
+    f.name = fetchName().toStdString();
+    f.sha256 = m_fetchSha->text().trimmed().toLower().toStdString();
+    f.size = m_fetchSize->text().toLongLong();
+    const bool ok = fleet::Fetch::validUrl(f.url) && fleet::Fetch::validName(f.name) && f.sha256.size() == 64 && f.size > 0 && f.size <= fleet::Fetch::kMaxSize;
+    return ok ? std::optional(f) : std::nullopt;
 }
 
 std::optional<fleet::Script> PushDialog::script(QString *why) const
@@ -243,6 +337,7 @@ void PushDialog::refresh()
     m_license->setVisible(a == CommandAction::Install);
     m_licenseLabel->setVisible(a == CommandAction::Install);
     m_scriptBox->setVisible(a == CommandAction::RunScript);
+    m_fetchBox->setVisible(a == CommandAction::Fetch);
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
@@ -258,6 +353,13 @@ void PushDialog::refresh()
     else if (a == CommandAction::RunScript)
         what = QStringLiteral("Run %1 with %2 (at most %3 min). It runs only on machines whose owner turned scripts on, and its output comes back here.")
                    .arg(QFileInfo(m_scriptFile->text().trimmed()).fileName(), m_interpreter->currentText()).arg(m_timeout->value());
+    else if (a == CommandAction::Fetch) {
+        const auto u = base::Url::parse(m_fetchUrl->text().trimmed().toStdString());
+        what = QStringLiteral("Download %1 (%2) from %3 into each machine's downloads folder, checked against its SHA-256. Only machines whose owner "
+                              "turned downloads on and listed that host take it; progress comes back here.")
+                   .arg(fetchName(), QLocale().formattedDataSize(m_fetchSize->text().toLongLong(), 1, QLocale::DataSizeTraditionalFormat),
+                        QString::fromStdString(u ? u->host() : std::string()));
+    }
     m_review->setText(QStringLiteral("<b>%1</b><br>%2<br><br>The command is signed here with your key. The server only relays it; machines verify the signature "
                                      "before doing anything, and a health check failure still rolls an install back.")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()));
@@ -271,6 +373,14 @@ bool PushDialog::finish()
     QString why;
     std::optional<fleet::Script> s;
     if (action() == CommandAction::RunScript && !(s = script(&why))) { m_problem->setText(why); return false; }
+    if (action() == CommandAction::Fetch) {
+        const auto f = fetch();
+        if (!f) { m_problem->setText(QStringLiteral("Give the address, the SHA-256 and the size of the file.")); return false; }
+        const auto built = PushPlanner::buildFetch(*f, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt());
+        if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }
+        m_command = built.command;
+        return true;
+    }
     const auto built = s ? PushPlanner::buildScript(*s, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt())
                          : PushPlanner::build(action(), m_product->currentText(), m_version->text(), target(), m_override->isChecked(), QDateTime::currentDateTimeUtc(),
                                               m_lastSerial, m_validFor->currentData().toInt(), m_license->text());

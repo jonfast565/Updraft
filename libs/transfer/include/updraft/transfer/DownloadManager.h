@@ -52,6 +52,7 @@ public:
         std::int64_t maxBytesPerSec = 0;   // 0 = unlimited
         int progressIntervalMs = 200;
         int transferTimeoutMs = 30000;     // inactivity timeout applied when the request sets none
+        bool retryMismatch = true;         // false: a wrong size or hash fails at once (a large file is not fetched again and again)
     };
     enum class State { Queued, Active, Waiting, Done, Failed, Cancelled };
 

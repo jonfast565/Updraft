@@ -27,6 +27,9 @@ public:
     static BuiltCommand build(CommandAction action, std::string_view product, std::string_view version, const CommandTarget &target,
                               bool overrideWindow, base::TimePoint now, std::int64_t lastSerial, int validForMinutes = 24 * 60,
                               std::string_view acceptLicense = {});
+    // A fetch command: the file's name, address, SHA-256 and size; checked again by the codec before it is returned.
+    static BuiltCommand buildFetch(const Fetch &fetch, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                   int validForMinutes = 24 * 60);
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                     int validForMinutes = 24 * 60);

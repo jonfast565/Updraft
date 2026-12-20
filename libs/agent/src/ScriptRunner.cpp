@@ -157,6 +157,7 @@ ScriptResult ScriptRunner::run(const fleet::Script &script, const Options &optio
     base::Process::Options o;
     o.timeoutMs = int(std::min<std::int64_t>(std::int64_t(script.timeoutSec) * 1000, INT32_MAX));
     o.environment = ExternalInstaller::cleanEnvironment(options.os);
+    for (const auto &[name, value] : options.extraEnv) o.environment->insert(name, value);
     o.workingDir = work.path();
     o.mergeStderr = false;
     o.captureStderr = true;

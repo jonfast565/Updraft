@@ -51,7 +51,14 @@ it expires (1 hour, 24 hours or 7 days, your choice).
 answers). Refusals (window, hold, signature) are counted separately because they are not the update failing. The flag is a
 warning: it does not stop a command already sent, so use **Roll back…** (a new signed command) to undo.
 
-## Scripts and install logs
+## Scripts, downloads and install logs
+
+**Download a file** in the Push wizard takes the file's address and its identity: the SHA-256 and the size, typed in
+(many mirrors publish a `SHA256SUMS`) or taken from a local copy with **From a local copy…**. Machines download it into
+their owner's downloads folder only if the owner turned `downloads` on and listed the host; the file must match the
+signed hash before it takes its name. Its progress shows on the Rollouts page like a script's output.
+
+![Download a file](screenshots/fleet-10-push-fetch.png)
 
 **Run a script** in the Push wizard picks a script file, its interpreter, arguments, a time limit and checks, one per line
 as `NAME KIND VALUE` (`exit-code`, `output-contains`, `file-exists`, `program`), for example `nginx program /usr/bin/pgrep nginx`.
@@ -77,6 +84,7 @@ updraftctl fleet machines   --server URL --token ADMIN [--json]
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
 updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
+updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
 updraftctl fleet installs --server URL --token ADMIN --machine M
 ```

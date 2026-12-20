@@ -77,6 +77,7 @@ QString RolloutsPage::describe(const QJsonObject &c)
     if (action == u"rollback") return QStringLiteral("Roll back %1").arg(product);
     if (action == u"check-now") return QStringLiteral("Check now");
     if (action == u"run-script") return QStringLiteral("Run a script");
+    if (action == u"fetch") return QStringLiteral("Download %1").arg(c.value(u"file").toString());
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
 }
 
@@ -127,7 +128,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         auto *when = set(When, QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime().toString(QStringLiteral("MMM d, HH:mm")));
         when->setData(Qt::UserRole, c.value(u"id").toString());
         // a script's output, or the install log of an install or rollback, shows under the table
-        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"install" || action == u"rollback");
+        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"fetch" || action == u"install" || action == u"rollback");
         if (c.value(u"id").toString() == keep) m_table->selectRow(row);
         set(Action, what)->setData(Qt::UserRole, action == u"install" ? product : QString());
         set(Target, who);

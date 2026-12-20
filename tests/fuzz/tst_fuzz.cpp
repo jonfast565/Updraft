@@ -184,6 +184,25 @@ public:
         }
     }
 
+    void fetchCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xF37C);
+        fleet::Command c;
+        c.id = "c3"; c.serial = 5; c.action = fleet::CommandAction::Fetch; c.hostGroups = {"lab"};
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.fetch = {"debian-12.7.0-amd64-netinst.iso", "https://cdimage.example.org/debian-cd/12.7.0/amd64/iso-cd/debian-12.7.0-amd64-netinst.iso",
+                   std::string(64, '0'), 661'651'456};
+        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (!d || d->action != fleet::CommandAction::Fetch) continue;
+            REQUIRE(fleet::Fetch::validName(d->fetch.name));   // whatever survives is still a bare name on an allowed address
+            REQUIRE(fleet::Fetch::validUrl(d->fetch.url));
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
     void signedDocumentsParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xC0FFEE);
@@ -400,6 +419,7 @@ UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, signedDocumentsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, anyChangeToASignedDocumentBreaksTheSignature)
 UPDRAFT_CASE(TstFuzz, agentConfigParserSurvivesMutations)

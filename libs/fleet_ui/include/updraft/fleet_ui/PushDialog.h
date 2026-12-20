@@ -13,6 +13,8 @@
 #include <QSpinBox>
 #include <QWizard>
 
+#include <thread>
+
 namespace updraft::fleet_ui {
 
 // What -> Who (with a live count of who would receive it) -> Review and sign. The dialog only gathers and checks; the
@@ -21,6 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT PushDialog : public QWizard {
     Q_OBJECT
 public:
     PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *parent = nullptr);
+    ~PushDialog() override;
     void preset(fleet::CommandAction action, const QString &product, const QString &version = {});
 
     void presetMachines(const QStringList &ids);   // chosen machines, ticked
@@ -45,6 +48,12 @@ public:
     QLineEdit *scriptArgsEdit() const { return m_scriptArgs; }
     QSpinBox *timeoutBox() const { return m_timeout; }
     QPlainTextEdit *checksEdit() const { return m_checks; }
+    QLineEdit *fetchUrlEdit() const { return m_fetchUrl; }
+    QLineEdit *fetchNameEdit() const { return m_fetchName; }
+    QLineEdit *fetchShaEdit() const { return m_fetchSha; }
+    QLineEdit *fetchSizeEdit() const { return m_fetchSize; }
+    QLabel *fetchNote() const { return m_fetchNote; }
+    void hashLocalCopy(const QString &path);   // fills SHA-256 and size from a local copy, off the GUI thread
 
 private:
     PushTarget target() const;
@@ -53,6 +62,9 @@ private:
     bool finish();
     std::optional<fleet::Script> script(QString *why) const;
     QWidget *scriptForm();
+    QWidget *fetchForm();
+    std::optional<fleet::Fetch> fetch() const;
+    QString fetchName() const;   // the name field, or the URL's last part
 
     QJsonArray m_machines;
     qint64 m_lastSerial;
@@ -70,6 +82,10 @@ private:
     QComboBox *m_interpreter = nullptr;
     QSpinBox *m_timeout = nullptr;
     QPlainTextEdit *m_checks = nullptr;
+    QWidget *m_fetchBox = nullptr;
+    QLineEdit *m_fetchUrl = nullptr, *m_fetchName = nullptr, *m_fetchSha = nullptr, *m_fetchSize = nullptr;
+    QLabel *m_fetchNote = nullptr;
+    std::thread m_hasher;   // hashing a local copy; joined before the next one and in the destructor
     std::optional<fleet::Command> m_command;
 };
 

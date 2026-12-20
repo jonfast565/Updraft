@@ -15,6 +15,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Install: return runInstall(c);
     case CommandAction::Rollback: return runRollback(c);
     case CommandAction::RunScript: return runScript(c);
+    case CommandAction::Fetch: return runFetch(c);
     }
     return {"refused", "unknown"};
 }
@@ -37,6 +38,14 @@ CommandExecutor::Result CommandExecutor::runRollback(const fleet::Command &c)
 }
 
 // The first result says the script started; the final one, with exit code and checks, replaces it when the script ends.
+// The download goes on in the background; "started" now, its final result (and progress as output) later.
+CommandExecutor::Result CommandExecutor::runFetch(const fleet::Command &c)
+{
+    if (const std::string why = m_target.fetchRefusal(c.fetch); !why.empty()) return {"refused", why};
+    if (!m_target.startFetch(c)) return {"failed", "start"};
+    return {"applied", "started"};
+}
+
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)
 {
     if (const std::string why = m_target.scriptRefusal(c.script); !why.empty()) return {"refused", why};

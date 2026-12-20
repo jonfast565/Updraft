@@ -185,7 +185,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`, `install_logs`),
-`scripts` (`enabled`, `interpreters`, `max_output_kib`).
+`scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -303,6 +303,19 @@ Output can contain anything the script prints, so only enable scripts on machine
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
 pages the output.
 
+**Downloads (`fetch`).** A signed command can name a file to download (an ISO, a disk image): its file name, an
+https address (or plain http to the machine itself), its SHA-256 and its size, up to 64 GiB. An agent takes one only with
+`"downloads": {"enabled": true, "hosts": ["mirror.example.com"], "dir": "/srv/isos", "max_gib": 64}` (off by default; `dir`
+defaults to `<state_dir>/downloads`); otherwise it refuses with `downloads-off`, `host` (the address, or any redirect, is
+not on `hosts`) or `size`, and `busy` while another fetch runs. The command names only the file, never a folder. The file
+is downloaded with a download manager of its own (no update-source credentials, never in the way of an update), resumed
+after a restart, throttled by `max_bytes_per_sec`, and checked against the signed hash before it takes its name. A file of
+that name already there is kept: `present` when it is the same file, `exists` (failed) when it is another. Other failures
+are `hash`, `size`, `host`, `network`, `io` and `disk` (it needs the file's size plus 1 GiB free). Progress lines come back
+as the command's output, so `fleet output --command ID --follow` and the console follow it. A fetch is an explicit request:
+like a manual install it does not wait for the maintenance window or a metered connection. Scripts get the folder as
+`UPDRAFT_DOWNLOADS`, so a run-script can attach or unpack what a fetch brought.
+
 **Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
 rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the
 agent's lines about that job, warnings and errors apart, capped by `scripts.max_output_kib`. Each job sends an `install_log`
@@ -321,6 +334,7 @@ updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-nonco
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter bash] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
+updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
 updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```

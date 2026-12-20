@@ -10,7 +10,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -36,6 +36,19 @@ struct UPDRAFT_FLEET_EXPORT Script {
     static std::optional<ScriptCheck::Kind> kindFromName(std::string_view name);
 };
 
+// A file to download into the agent's downloads folder (an ISO, a disk image). The signed hash and size are the file's
+// identity: the host only serves the bytes. The agent chooses the folder; the command names only the file.
+struct UPDRAFT_FLEET_EXPORT Fetch {
+    static constexpr std::int64_t kMaxSize = std::int64_t(64) << 30;   // 64 GiB
+    std::string name;                  // a bare file name: letters, digits, . _ + -, not starting with a dot
+    std::string url;                   // https, or http to this machine (a local mirror); no credentials or fragment
+    std::string sha256;                // lower-case hex
+    std::int64_t size = 0;
+
+    static bool validName(std::string_view name);
+    static bool validUrl(std::string_view url);
+};
+
 // What a publisher asks a set of agents to do. It reaches agents through the (untrusted) fleet server, so it is always
 // carried inside a SignedCommand and verified before anything in it is believed.
 struct UPDRAFT_FLEET_EXPORT Command {
@@ -49,6 +62,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     std::string acceptLicense;             // Install: the licence name the publisher accepts on these machines' behalf (vendor installers)
     bool overrideWindow = false;           // Install: ignore the maintenance window (never the health check)
     Script script;                         // RunScript
+    Fetch fetch;                           // Fetch
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups

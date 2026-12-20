@@ -52,6 +52,8 @@ public:
         int flushMs = 2000;
         const std::atomic<bool> *cancel = nullptr;
         std::function<void(ScriptChunk)> onChunk;   // called on the running thread
+        std::int64_t lastSeq = 0;               // chunks are numbered from lastSeq + 1 (a resumed fetch goes on numbering)
+        std::vector<std::pair<std::string, std::string>> extraEnv;   // added to the scrubbed environment (UPDRAFT_DOWNLOADS)
     };
 
     static ScriptResult run(const fleet::Script &script, const Options &options);
@@ -69,11 +71,12 @@ private:
 class UPDRAFT_AGENT_EXPORT OutputChunker {
 public:
     using Clock = std::chrono::steady_clock;
-    OutputChunker(const ScriptRunner::Options &o) : m_o(o), m_started(Clock::now()) {}
+    OutputChunker(const ScriptRunner::Options &o) : m_o(o), m_seq(o.lastSeq), m_started(Clock::now()) {}
     void add(std::string_view stream, std::string_view data);
     void tick();        // flushes a chunk that has waited long enough
     void finish();      // flushes whatever is left
     std::int64_t bytes() const { return m_bytes; }
+    std::int64_t seq() const { return m_seq; }
     bool truncated() const { return m_bytes > std::int64_t(m_o.maxOutput); }
     const std::string &captured() const { return m_captured; }   // what was handed over, for output-contains checks
 
@@ -81,7 +84,7 @@ private:
     void flush();
     const ScriptRunner::Options &m_o;
     std::string m_stream, m_pending, m_captured;
-    std::int64_t m_bytes = 0, m_seq = 0;
+    std::int64_t m_bytes = 0, m_seq;
     Clock::time_point m_started;
 };
 

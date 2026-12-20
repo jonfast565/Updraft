@@ -38,6 +38,10 @@ public:
         return fleet::CommandBuilder::buildScript(s, t, QtTime::toStd(now), lastSerial, validForMinutes);
     }
     // One check per line: NAME KIND VALUE [ARGS...], words split like a command line ("quotes" group). nullopt and *why on a bad line.
+    static BuiltCommand buildFetch(const fleet::Fetch &f, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
+    {
+        return fleet::CommandBuilder::buildFetch(f, t, QtTime::toStd(now), lastSerial, validForMinutes);
+    }
     static std::optional<std::vector<fleet::ScriptCheck>> parseChecks(const QString &text, QString *why);
     static qint64 highestSerial(const QJsonArray &commands) { return fleet::CommandBuilder::highestSerial(QtJson::fromQt(commands)); }
     static QString summary(const PushPlan &p);                    // "38 machines will receive it · 2 offline · 4 skipped"

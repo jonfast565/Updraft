@@ -82,6 +82,14 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::vector<std::string> interpreters;   // fleet::Script::interpreters() names; a command using another one is refused
         int maxOutputKib = 1024;                 // output past this is not sent (the result says truncated)
     } scripts;
+    // Files sent for in signed fetch commands (ISOs, disk images). Off until the owner turns it on and names the hosts; a
+    // command only names the file, its hash and size, never where it goes.
+    struct Downloads {
+        bool enabled = false;
+        std::string dir;                         // absolute; "" = <state_dir>/downloads
+        std::vector<std::string> hosts;          // host names a fetch (and every redirect) may use (lower case, ASCII)
+        int maxGib = 64;                         // a larger file is refused
+    } downloads;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

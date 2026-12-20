@@ -27,6 +27,7 @@
 #include <QToolButton>
 #include <QProcess>
 #include <QThread>
+#include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QPushButton>
 #include <QTemporaryFile>
@@ -612,6 +613,46 @@ public:
         UPDRAFT_COMPARE(s.checks[1].value, std::string("provisioned"));
         UPDRAFT_COMPARE(s.checks[2].args, (std::vector<std::string>{"-d", "/"}));
     }
+    // Download a file: the address, then its identity, typed or taken from a local copy (hashed off the GUI thread).
+    void wizardBuildsAFetchCommand()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "Build VM", "Online", 1, 0, 0)};
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile, image;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        REQUIRE(image.open());
+        const QByteArray bytes(256 * 1024, 'i');
+        image.write(bytes);
+        image.flush();
+        PushDialog dlg(ms, 3);
+        dlg.preset(fleet::CommandAction::Fetch, {});
+        dlg.show();
+        REQUIRE(dlg.fetchUrlEdit()->isVisible());
+        REQUIRE(!dlg.scriptFileEdit()->isVisible());
+        dlg.fetchUrlEdit()->setText("https://mirror.example.com/releases/24.04/ubuntu-24.04.1-live-server-amd64.iso");
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());   // no hash and size yet
+        dlg.hashLocalCopy(image.fileName());
+        UPDRAFT_TRY(dlg.fetchSizeEdit()->text() == QString::number(bytes.size()), 10000);
+        UPDRAFT_COMPARE(dlg.fetchShaEdit()->text(), QString(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+        REQUIRE(dlg.fetchNote()->text().contains("local copy"));
+        updraft::test::snap(&dlg, "fleet-10-push-fetch");
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Download ubuntu-24.04.1-live-server-amd64.iso"));
+        REQUIRE(dlg.review()->text().contains("mirror.example.com"));
+        dlg.keyEdit()->setText(keyFile.fileName());
+        dlg.button(QWizard::FinishButton)->click();
+        REQUIRE_MESSAGE(dlg.command(), qPrintable(dlg.problem()->text()));
+        const fleet::Command cmd = *dlg.command();
+        UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Fetch);
+        UPDRAFT_COMPARE(cmd.fetch.name, std::string("ubuntu-24.04.1-live-server-amd64.iso"));
+        UPDRAFT_COMPARE(cmd.fetch.size, std::int64_t(bytes.size()));
+        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "fetch"}, {"file", "os.iso"}}), QString("Download os.iso"));
+    }
+
     void ruleEditorBuildsOnlyValidRules()
     {
         const auto n = RuleEditorDialog::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "");
@@ -1040,6 +1081,7 @@ UPDRAFT_CASE(TstFleetUi, wizardGathersAChecksAndSigns)
 UPDRAFT_CASE(TstFleetUi, aPushIsSignedRelayedAndShownAsARollout)
 UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)
+UPDRAFT_CASE(TstFleetUi, wizardBuildsAFetchCommand)
 UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)
 UPDRAFT_CASE(TstFleetUi, complianceRulesRoundTripThroughTheConsoleAndTheCli)

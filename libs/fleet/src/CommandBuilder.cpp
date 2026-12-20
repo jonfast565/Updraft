@@ -35,6 +35,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
                                    std::string_view acceptLicense)
 {
     if (action == CommandAction::RunScript) return refuse("Choose a script to run.");
+    if (action == CommandAction::Fetch) return refuse("Choose a file to download.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -49,6 +50,20 @@ BuiltCommand CommandBuilder::buildScript(const Script &script, const CommandTarg
     Command c;
     c.action = CommandAction::RunScript;
     c.script = script;
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildFetch(const Fetch &fetch, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                        int validForMinutes)
+{
+    if (!Fetch::validName(fetch.name)) return refuse("Name the file: letters, digits, dots, dashes and underscores, not starting with a dot.");
+    if (!Fetch::validUrl(fetch.url)) return refuse("The address must be https (or http to this machine) and carry no user name or password.");
+    if (fetch.sha256.size() != 64) return refuse("Give the file's SHA-256: 64 hexadecimal digits.");
+    if (fetch.size < 1 || fetch.size > Fetch::kMaxSize) return refuse("Give the file's size in bytes (at most 64 GiB).");
+    Command c;
+    c.action = CommandAction::Fetch;
+    c.fetch = fetch;
+    c.fetch.sha256 = base::Text::lower(fetch.sha256);
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 

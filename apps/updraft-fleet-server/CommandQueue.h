@@ -23,6 +23,7 @@
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
 //   a run-script's final result adds final, exit_code, timed_out, bytes, truncated and checks.
+//   a fetch command keeps its file name in the product column; the list shows it as "file".
 //   a {"type":"command_output", machine, command, seq, stream: out|err, data} entry is one chunk of a script's output, or of
 //   an install log (command is then the log id).
 //   a {"type":"install_log", machine, log, product, version, kind, state: running|succeeded|failed|rolledback|held|handed-off} entry

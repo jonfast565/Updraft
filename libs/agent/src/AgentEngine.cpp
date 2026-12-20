@@ -67,6 +67,8 @@ public:
     void beginCommand(const std::string &id) override { m_id = id; }
     std::string scriptRefusal(const fleet::Script &s) const override { return m_e.scriptRefusal(s); }
     bool startScript(const fleet::Command &c) override { return m_e.startScript(c); }
+    std::string fetchRefusal(const fleet::Fetch &f) const override { return m_e.fetchRefusal(f); }
+    bool startFetch(const fleet::Command &c) override { return m_e.startFetch(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -289,6 +291,7 @@ bool AgentEngine::start(std::string *err)
         if (p.self && !bad.empty()) m_failedTarget[p.name] = bad;   // an automatic self-rollback is not retried on its own
     }
     m_selfUpdate->resume();
+    resumeFetch();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -1487,12 +1490,79 @@ bool AgentEngine::startScript(const fleet::Command &command)
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     o.cancel = &m_scriptCancel;
     o.onChunk = [this, id = command.id](ScriptChunk c) { m_scheduler->post([this, id, c = std::move(c)] { onScriptChunk(id, c); }); };
+    if (m_config.downloads.enabled) o.extraEnv = {{"UPDRAFT_DOWNLOADS", m_config.downloads.dir}};   // where fetched files are
     m_scriptThread = std::thread([this, o = std::move(o), script = command.script, id = command.id] {
         const ScriptResult r = ScriptRunner::run(script, o);
         m_scheduler->post([this, id, r] { onScriptDone(id, r); });
     });
     log("info", {}, "command " + command.id + ": running a " + command.script.interpreter + " script");
     return true;
+}
+
+std::string AgentEngine::fetchRefusal(const fleet::Fetch &fetch) const
+{
+    if (const std::string why = FileFetcher::refusal(m_config.downloads, fetch); !why.empty()) return why;
+    return m_fetcher ? "busy" : "";
+}
+
+bool AgentEngine::startFetch(const fleet::Command &command)
+{
+    if (!fetchRefusal(command.fetch).empty()) return false;
+    log("info", {}, "command " + command.id + ": fetching " + command.fetch.name);
+    runFetch(command.id, command.fetch, 0);
+    return true;
+}
+
+// The fetch in progress is kept in a setting (with the last output number), so a restart resumes its .part file and the
+// result still reaches the server under the command's id.
+void AgentEngine::runFetch(const std::string &commandId, const fleet::Fetch &fetch, std::int64_t lastSeq)
+{
+    const auto remember = [this, commandId, fetch](std::int64_t seq) {
+        base::Json o;
+        o.set("command", commandId).set("name", fetch.name).set("url", fetch.url).set("sha256", fetch.sha256).set("size", fetch.size).set("seq", seq);
+        m_db.setSetting("fetch.active", o.dump());
+    };
+    remember(lastSeq);
+    FileFetcher::Options opt;
+    opt.maxBytesPerSec = m_config.maxBytesPerSec;
+    opt.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
+    opt.lastSeq = lastSeq;
+    FileFetcher::Host host;
+    host.chunk = [this, commandId, remember](const ScriptChunk &c) { onScriptChunk(commandId, c); remember(c.seq); };
+    host.done = [this, commandId](const FileFetcher::Result &r) { onFetchDone(commandId, r); };
+    m_fetcher = std::make_unique<FileFetcher>(*m_http, *m_scheduler, m_config.downloads, opt, std::move(host));
+    m_fetcher->start(fetch);
+}
+
+void AgentEngine::onFetchDone(const std::string &commandId, const FileFetcher::Result &result)
+{
+    m_db.setSetting("fetch.active", {});
+    base::Json r;
+    r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", result.outcome)
+        .set("code", result.code).set("final", true);
+    log(result.outcome == "applied" ? "info" : "warn", {}, "command " + commandId + " (fetch): " + result.outcome +
+        (result.code.empty() ? "" : " (" + result.code + ")") + (result.detail.empty() ? "" : ": " + result.detail));
+    queueRecord(r);
+    // called from inside the fetcher's own events: it goes away once they have returned
+    m_scheduler->post([this, done = m_fetcher.get()] { if (m_fetcher.get() == done) m_fetcher.reset(); });
+}
+
+void AgentEngine::resumeFetch()
+{
+    const auto o = base::Json::parse(m_db.setting("fetch.active"));
+    if (!o || !o->isObject()) return;
+    fleet::Fetch f;
+    f.name = (*o)["name"].asString();
+    f.url = (*o)["url"].asString();
+    f.sha256 = (*o)["sha256"].asString();
+    f.size = (*o)["size"].integer().value_or(0);
+    const std::string id = (*o)["command"].asString();
+    if (!FileFetcher::refusal(m_config.downloads, f).empty() || !fleet::Fetch::validName(f.name)) {   // the owner has since turned it off
+        onFetchDone(id, {"refused", FileFetcher::refusal(m_config.downloads, f), "the machine's download settings changed", 0});
+        return;
+    }
+    log("info", {}, "command " + id + ": resuming the fetch of " + f.name);
+    runFetch(id, f, (*o)["seq"].integer().value_or(0));
 }
 
 // Each chunk is its own record and goes out at once, so the console sees the output while the script runs.
