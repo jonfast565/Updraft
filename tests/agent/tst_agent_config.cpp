@@ -8,7 +8,8 @@
 #include <QFile>
 #include <QStringList>
 #include <QUrl>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <fstream>
 #include <sstream>
@@ -228,25 +229,24 @@ std::map<std::string, std::string> sections(const std::string &text)
 } // namespace
 
 class TstAgentConfig : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void matchesTheGolden()
     {
         if (const QByteArray out = qgetenv("UPDRAFT_WRITE_GOLDEN"); !out.isEmpty()) {
             std::ofstream(out.toStdString(), std::ios::binary) << all();
-            QSKIP("golden written");
+            UPDRAFT_SKIP("golden written");
         }
         QFile f(QStringLiteral(UPDRAFT_SOURCE_DIR "/tests/agent/data/agent_config.golden"));
-        QVERIFY(f.open(QIODevice::ReadOnly));
+        REQUIRE(f.open(QIODevice::ReadOnly));
         const auto want = sections(f.readAll().toStdString());
         const auto got = sections(all());
-        QCOMPARE(got.size(), want.size());
+        UPDRAFT_COMPARE(got.size(), want.size());
         std::string diff;
         for (const auto &[name, text] : want) {
             const std::string expected = stricter().count(name) ? stricter().at(name) : text;
             if (!got.count(name) || got.at(name) != expected) diff += "== " + name + "\nwant:\n" + expected + "got:\n" + (got.count(name) ? got.at(name) : "(missing)\n");
         }
-        QVERIFY2(diff.empty(), diff.c_str());
+        REQUIRE_MESSAGE(diff.empty(), diff.c_str());
     }
     // A host written in Unicode is kept in the ASCII form a URL carries; look-alikes and broken names are refused.
     void externalHostsInternational()
@@ -257,13 +257,12 @@ private slots:
                                                  R"("state_dir":"/s","ipc_name":"ipc","external_installers":{"hosts":)" + list + "}}", &err);
             return c ? L(c->externalInstallers.hosts) : "ERROR: " + err;
         };
-        QCOMPARE(hosts("[\"B\u00dccher.de\",\"xn--bcher-kva.example\",\"Download.Qt.io\"]"),
-                 std::string("[xn--bcher-kva.de|xn--bcher-kva.example|download.qt.io]"));
+        UPDRAFT_COMPARE(hosts("[\"B\u00dccher.de\",\"xn--bcher-kva.example\",\"Download.Qt.io\"]"), std::string("[xn--bcher-kva.de|xn--bcher-kva.example|download.qt.io]"));
         const std::string refused = "ERROR: external_installers.hosts must be host names (no scheme, port or path)";
-        QCOMPARE(hosts("[\"a\u200bb.example\"]"), refused);   // zero-width space: a look-alike of ab.example
-        QCOMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
+        UPDRAFT_COMPARE(hosts("[\"a\u200bb.example\"]"), refused);   // zero-width space: a look-alike of ab.example
+        UPDRAFT_COMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
     }
 };
 
-QTEST_GUILESS_MAIN(TstAgentConfig)
-#include "tst_agent_config.moc"
+UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
+UPDRAFT_CASE(TstAgentConfig, externalHostsInternational)

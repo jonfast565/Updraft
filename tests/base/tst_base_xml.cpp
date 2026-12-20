@@ -5,7 +5,8 @@
 #include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QXmlStreamReader>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using updraft::base::Plist;
 using updraft::base::Xml;
@@ -89,8 +90,7 @@ private:
 } // namespace
 
 class TstBaseXml : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void writtenTreesReadBackTheSame()
     {
         Gen g(2026);
@@ -98,14 +98,14 @@ private slots:
             const XmlElement root = g.tree(3);
             std::string error;
             const std::string doc = Xml::write(root, &error);
-            QVERIFY2(!doc.empty(), error.c_str());
-            QVERIFY(doc.rfind("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", 0) == 0);
+            REQUIRE_MESSAGE(!doc.empty(), error.c_str());
+            REQUIRE(doc.rfind("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", 0) == 0);
             XmlElement viaQt, viaPugi;
             QString why;
-            QVERIFY2(readWithQt(doc, &viaQt, &why), qPrintable(why + "\n" + QString::fromStdString(doc)));
-            QVERIFY2(same(root, viaQt), doc.c_str());
-            QVERIFY2(Xml::read(doc, &viaPugi, &error), error.c_str());
-            if (!root.children.empty() || !root.text.empty()) QVERIFY2(same(root, viaPugi), doc.c_str());
+            REQUIRE_MESSAGE(readWithQt(doc, &viaQt, &why), qPrintable(why + "\n" + QString::fromStdString(doc)));
+            REQUIRE_MESSAGE(same(root, viaQt), doc.c_str());
+            REQUIRE_MESSAGE(Xml::read(doc, &viaPugi, &error), error.c_str());
+            if (!root.children.empty() || !root.text.empty()) REQUIRE_MESSAGE(same(root, viaPugi), doc.c_str());
         }
     }
 
@@ -115,20 +115,20 @@ private slots:
         for (const std::string &t : bad) {
             const char *b = t.c_str();
             std::string error;
-            QVERIFY2(Xml::write({"a", {}, t, {}}, &error).empty() && !error.empty(), b);
+            REQUIRE_MESSAGE((Xml::write({"a", {}, t, {}}, &error).empty() && !error.empty()), b);
             error.clear();
-            QVERIFY2(Xml::write({"a", {{"v", t}}, {}, {}}, &error).empty() && !error.empty(), b);
+            REQUIRE_MESSAGE((Xml::write({"a", {{"v", t}}, {}, {}}, &error).empty() && !error.empty()), b);
         }
         std::string error;
-        QVERIFY(Xml::write({"a", {}, "line\r\nbreak", {}}, &error).empty());
-        QVERIFY(Xml::write({"1a", {}, {}, {}}, &error).empty());
-        QVERIFY(Xml::write({"a b", {}, {}, {}}, &error).empty());
-        QVERIFY(Xml::write({"a", {{"x y", "1"}}, {}, {}}, &error).empty());
-        QVERIFY(Xml::write({"a", {}, "t", {{"b", {}, {}, {}}}}, &error).empty());
-        QVERIFY(Xml::write({"a", {{"x", "1"}, {"x", "2"}}, {}, {}}, &error).empty());
-        QVERIFY(Xml::write({"a", {}, {}, {}}, &error, "x>y").empty());
+        REQUIRE(Xml::write({"a", {}, "line\r\nbreak", {}}, &error).empty());
+        REQUIRE(Xml::write({"1a", {}, {}, {}}, &error).empty());
+        REQUIRE(Xml::write({"a b", {}, {}, {}}, &error).empty());
+        REQUIRE(Xml::write({"a", {{"x y", "1"}}, {}, {}}, &error).empty());
+        REQUIRE(Xml::write({"a", {}, "t", {{"b", {}, {}, {}}}}, &error).empty());
+        REQUIRE(Xml::write({"a", {{"x", "1"}, {"x", "2"}}, {}, {}}, &error).empty());
+        REQUIRE(Xml::write({"a", {}, {}, {}}, &error, "x>y").empty());
         // allowed: tabs and line feeds, everything printable, non-BMP text
-        QVERIFY(!Xml::write({"a", {{"v", "\t\n\r"}}, "\t\n\u00e9\U0010FFFF", {}}, &error).empty());
+        REQUIRE(!Xml::write({"a", {{"v", "\t\n\r"}}, "\t\n\u00e9\U0010FFFF", {}}, &error).empty());
     }
 
     void readRejectsBrokenDocuments()
@@ -136,13 +136,13 @@ private slots:
         XmlElement e;
         std::string error;
         for (const char *doc : {"", "<a>", "<a></b>", "<a x='1' x='2'/>", "text only", "<a>&bogus;</a>", "<a x='&nope;'/>", "<a>& b</a>", "<a>&#xZZ;</a>"})
-            QVERIFY2(!Xml::read(doc, &e, &error) && !error.empty(), doc);
-        QVERIFY(Xml::read("<a>&amp;&lt;&#65;&#x42;<!-- & --><![CDATA[&]]></a>", &e, &error));
-        QCOMPARE(e.text, std::string("&<AB&"));
-        QVERIFY(Xml::read("<r><Association Identifier=\".acm\" ProgId=\"A\"/></r>", &e, &error));
-        QCOMPARE(e.children.size(), std::size_t(1));
-        QCOMPARE(*e.children[0].attribute("ProgId"), std::string("A"));
-        QVERIFY(e.children[0].attribute("Nope") == nullptr);
+            REQUIRE_MESSAGE((!Xml::read(doc, &e, &error) && !error.empty()), doc);
+        REQUIRE(Xml::read("<a>&amp;&lt;&#65;&#x42;<!-- & --><![CDATA[&]]></a>", &e, &error));
+        UPDRAFT_COMPARE(e.text, std::string("&<AB&"));
+        REQUIRE(Xml::read("<r><Association Identifier=\".acm\" ProgId=\"A\"/></r>", &e, &error));
+        UPDRAFT_COMPARE(e.children.size(), std::size_t(1));
+        UPDRAFT_COMPARE(*e.children[0].attribute("ProgId"), std::string("A"));
+        REQUIRE(e.children[0].attribute("Nope") == nullptr);
     }
 
     void plistsAreWhatLaunchdReads()
@@ -155,37 +155,39 @@ private slots:
                                   {"Nested", Plist::Dict{{"Hour", Plist::integer(-3)}, {"Empty", Plist::Array{}}}}});
         std::string error;
         const std::string xml = p.toXml(&error);
-        QVERIFY2(!xml.empty(), error.c_str());
-        QVERIFY(xml.find("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">") != std::string::npos);
+        REQUIRE_MESSAGE(!xml.empty(), error.c_str());
+        REQUIRE(xml.find("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">") != std::string::npos);
         XmlElement root;
         QString why;
-        QVERIFY2(readWithQt(xml, &root, &why), qPrintable(why));
-        QCOMPARE(root.name, std::string("plist"));
-        QCOMPARE(root.children.at(0).children.at(1).text, std::string("com.acme.a & b <x>"));
-        QCOMPARE(root.children.at(0).children.at(5).name, std::string("true"));
-        QVERIFY(Plist(Plist::Dict{{"Label", "bad\x01"}}).toXml(&error).empty() && !error.empty());
+        REQUIRE_MESSAGE(readWithQt(xml, &root, &why), qPrintable(why));
+        UPDRAFT_COMPARE(root.name, std::string("plist"));
+        UPDRAFT_COMPARE(root.children.at(0).children.at(1).text, std::string("com.acme.a & b <x>"));
+        UPDRAFT_COMPARE(root.children.at(0).children.at(5).name, std::string("true"));
+        REQUIRE((Plist(Plist::Dict{{"Label", "bad\x01"}}).toXml(&error).empty() && !error.empty()));
 #ifdef __APPLE__
         // the program that reads them agrees, and sees the values we put in
         QTemporaryDir dir;
         const QString file = dir.filePath("t.plist");
         QFile f(file);
-        QVERIFY(f.open(QIODevice::WriteOnly));
+        REQUIRE(f.open(QIODevice::WriteOnly));
         f.write(QByteArray::fromStdString(xml));
         f.close();
         QProcess lint;
         lint.start("/usr/bin/plutil", {"-lint", file});
-        QVERIFY(lint.waitForFinished());
-        QVERIFY2(lint.exitCode() == 0, lint.readAllStandardOutput().constData());
+        REQUIRE(lint.waitForFinished());
+        REQUIRE_MESSAGE(lint.exitCode() == 0, lint.readAllStandardOutput().constData());
         QProcess get;
         get.start("/usr/bin/plutil", {"-extract", "ProgramArguments.2", "raw", "-o", "-", file});
-        QVERIFY(get.waitForFinished());
-        QCOMPARE(QString::fromUtf8(get.readAllStandardOutput()).trimmed(), QString::fromUtf8("\u00e9\U0001F600"));
+        REQUIRE(get.waitForFinished());
+        UPDRAFT_COMPARE(QString::fromUtf8(get.readAllStandardOutput()).trimmed(), QString::fromUtf8("\u00e9\U0001F600"));
         get.start("/usr/bin/plutil", {"-extract", "Label", "raw", "-o", "-", file});
-        QVERIFY(get.waitForFinished());
-        QCOMPARE(QString::fromUtf8(get.readAllStandardOutput()).trimmed(), QString("com.acme.a & b <x>"));
+        REQUIRE(get.waitForFinished());
+        UPDRAFT_COMPARE(QString::fromUtf8(get.readAllStandardOutput()).trimmed(), QString("com.acme.a & b <x>"));
 #endif
     }
 };
 
-QTEST_GUILESS_MAIN(TstBaseXml)
-#include "tst_base_xml.moc"
+UPDRAFT_CASE(TstBaseXml, writtenTreesReadBackTheSame)
+UPDRAFT_CASE(TstBaseXml, refusesWhatXmlCannotCarry)
+UPDRAFT_CASE(TstBaseXml, readRejectsBrokenDocuments)
+UPDRAFT_CASE(TstBaseXml, plistsAreWhatLaunchdReads)

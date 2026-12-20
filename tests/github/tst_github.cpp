@@ -7,7 +7,8 @@
 #include "updraft/io/QtHttpClient.h"
 
 #include <QNetworkAccessManager>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::test;
@@ -16,7 +17,6 @@ using RelResult = base::Result<Release>;
 using Bytes = base::Result<std::string>;
 
 class TstGitHub : public QObject {
-    Q_OBJECT
 
     FakeGitHub *gh = nullptr;
     QNetworkAccessManager nam;
@@ -43,11 +43,11 @@ class TstGitHub : public QObject {
         return await<Bytes>([&](auto cb) { client->fetchAsset(a, cb, cap); });
     }
 
-private slots:
+public:
     void init()
     {
         gh = new FakeGitHub(this);
-        QVERIFY(gh->start());
+        REQUIRE(gh->start());
         client = std::make_unique<GitHubClient>(cfg(), http);
     }
     void cleanup()
@@ -61,37 +61,37 @@ private slots:
         gh->addAsset("acme", "app", "v1.0.0", "manifest.json", "{}");
         gh->addRelease("acme", "app", "v2.0.0-rc.1", true);
         auto t = byTag("v2.0.0-rc.1");
-        QVERIFY(t && t->ok());
-        QCOMPARE((*t)->tag, std::string("v2.0.0-rc.1"));
-        QVERIFY((*t)->prerelease);
+        REQUIRE((t && t->ok()));
+        UPDRAFT_COMPARE((*t)->tag, std::string("v2.0.0-rc.1"));
+        REQUIRE((*t)->prerelease);
         auto one = byTag("v1.0.0");
-        QVERIFY(one && one->ok());
-        QCOMPARE((*one)->assets.size(), std::size_t(1));
-        QVERIFY((*one)->asset("manifest.json"));
-        QCOMPARE(gh->requests.first().headers.value("authorization"), QByteArray("Bearer secret-token"));
-        QCOMPARE(gh->requests.first().headers.value("x-github-api-version"), QByteArray("2022-11-28"));
+        REQUIRE((one && one->ok()));
+        UPDRAFT_COMPARE((*one)->assets.size(), std::size_t(1));
+        REQUIRE((*one)->asset("manifest.json"));
+        UPDRAFT_COMPARE(gh->requests.first().headers.value("authorization"), QByteArray("Bearer secret-token"));
+        UPDRAFT_COMPARE(gh->requests.first().headers.value("x-github-api-version"), QByteArray("2022-11-28"));
         auto missing = byTag("v404");
-        QVERIFY(missing && !missing->ok());
-        QCOMPARE(missing->error().kind, Kind::NotFound);
+        REQUIRE((missing && !missing->ok()));
+        UPDRAFT_COMPARE(missing->error().kind, Kind::NotFound);
     }
 
     void tagsAreEncodedIntoOnePathSegment()
     {
         auto r = byTag("a/../b c");
-        QVERIFY(r && !r->ok());
-        QVERIFY2(gh->requests.last().target.contains("/releases/tags/a%2F..%2Fb%20c"), gh->requests.last().target.constData());
+        REQUIRE((r && !r->ok()));
+        REQUIRE_MESSAGE(gh->requests.last().target.contains("/releases/tags/a%2F..%2Fb%20c"), gh->requests.last().target.constData());
     }
 
     void etagRevalidation()
     {
         gh->addRelease("acme", "app", "v1.0.0");
-        QVERIFY(byTag("v1.0.0")->ok());
+        REQUIRE(byTag("v1.0.0")->ok());
         const int remaining = gh->rateLimitRemaining;
         auto again = byTag("v1.0.0");
-        QVERIFY(again && again->ok());
-        QCOMPARE((*again)->tag, std::string("v1.0.0"));
-        QVERIFY(!gh->requests.last().headers.value("if-none-match").isEmpty());
-        QCOMPARE(gh->rateLimitRemaining, remaining); // 304 is free
+        REQUIRE((again && again->ok()));
+        UPDRAFT_COMPARE((*again)->tag, std::string("v1.0.0"));
+        REQUIRE(!gh->requests.last().headers.value("if-none-match").isEmpty());
+        UPDRAFT_COMPARE(gh->rateLimitRemaining, remaining); // 304 is free
     }
 
     void fetchAssetStripsAuthOnCrossOriginRedirect()
@@ -99,15 +99,15 @@ private slots:
         gh->addAsset("acme", "app", "v1.0.0", "manifest.json", "{\"hello\":1}");
         const ReleaseAsset a = (*byTag("v1.0.0"))->assets[0];
         auto body = asset(a);
-        QVERIFY(body && body->ok());
-        QCOMPARE(**body, std::string("{\"hello\":1}"));
+        REQUIRE((body && body->ok()));
+        UPDRAFT_COMPARE(**body, std::string("{\"hello\":1}"));
 
         const auto api = gh->requestsMatching("/repos/acme/app/releases/assets/");
         const auto dl = gh->requestsMatching("/dl/");
-        QCOMPARE(api.size(), 1);
-        QCOMPARE(dl.size(), 1);
-        QCOMPARE(api[0].headers.value("authorization"), QByteArray("Bearer secret-token"));
-        QVERIFY2(!dl[0].headers.contains("authorization"), "token leaked to storage host");
+        UPDRAFT_COMPARE(api.size(), 1);
+        UPDRAFT_COMPARE(dl.size(), 1);
+        UPDRAFT_COMPARE(api[0].headers.value("authorization"), QByteArray("Bearer secret-token"));
+        REQUIRE_MESSAGE(!dl[0].headers.contains("authorization"), "token leaked to storage host");
     }
 
     // The redirect policy: a non-http(s) target is refused, a loop stops after 5 hops, and the size cap also holds
@@ -124,30 +124,30 @@ private slots:
         gh->rawResponses["/unframed"] = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + QByteArray(100000, 'x');
 
         auto loop = fetch("/loop");
-        QVERIFY(loop && !loop->ok());
-        QVERIFY2(loop->error().message.find("too many redirects") != std::string::npos, loop->error().message.c_str());
-        QCOMPARE(gh->requestsMatching("/loop").size(), 6);   // the first request and 5 hops
+        REQUIRE((loop && !loop->ok()));
+        REQUIRE_MESSAGE(loop->error().message.find("too many redirects") != std::string::npos, loop->error().message.c_str());
+        UPDRAFT_COMPARE(gh->requestsMatching("/loop").size(), 6);   // the first request and 5 hops
 
         auto ftp = fetch("/ftp");
-        QVERIFY(ftp && !ftp->ok());
-        QVERIFY2(ftp->error().message.find("refusing redirect") != std::string::npos, ftp->error().message.c_str());
+        REQUIRE((ftp && !ftp->ok()));
+        REQUIRE_MESSAGE(ftp->error().message.find("refusing redirect") != std::string::npos, ftp->error().message.c_str());
 
         auto big = fetch("/unframed", 1000);
-        QVERIFY(big && !big->ok());
-        QCOMPARE(big->error().kind, Kind::TooLarge);
+        REQUIRE((big && !big->ok()));
+        UPDRAFT_COMPARE(big->error().kind, Kind::TooLarge);
 
         // the fake is http, so the downgrade case is checked on the policy itself
         const auto d = base::Redirect::check("https://api.example", "https://api.example/a", "http://api.example/b");
-        QVERIFY(!d.allowed);
-        QVERIFY(d.reason.find("downgrade") != std::string::npos);
+        REQUIRE(!d.allowed);
+        REQUIRE(d.reason.find("downgrade") != std::string::npos);
     }
 
     void fetchAssetSizeCap()
     {
         gh->addAsset("acme", "app", "v1.0.0", "big.bin", QByteArray(100000, 'x'));
         auto body = asset((*byTag("v1.0.0"))->assets[0], 1000);
-        QVERIFY(body && !body->ok());
-        QCOMPARE(body->error().kind, Kind::TooLarge);
+        REQUIRE((body && !body->ok()));
+        UPDRAFT_COMPARE(body->error().kind, Kind::TooLarge);
     }
 
     void fetchAssetRejectsForeignHost()
@@ -155,19 +155,19 @@ private slots:
         ReleaseAsset a;
         a.apiUrl = "https://evil.example/asset";
         auto body = asset(a);
-        QVERIFY(body && !body->ok());
-        QCOMPARE(gh->requests.size(), 0);
+        REQUIRE((body && !body->ok()));
+        UPDRAFT_COMPARE(gh->requests.size(), 0);
     }
 
     void assetRequestNeverCarriesTokenToForeignHost()
     {
         const auto foreign = client->assetDownloadRequest("https://evil.example/repos/o/r/releases/assets/1");
-        QCOMPARE(foreign.header("Authorization"), std::string());
+        UPDRAFT_COMPARE(foreign.header("Authorization"), std::string());
         const std::string base = gh->baseUrl().toString().toStdString();
-        QCOMPARE(client->assetDownloadRequest(base + "/repos/o/r/releases/assets/1").header("Authorization"), std::string("Bearer secret-token"));
+        UPDRAFT_COMPARE(client->assetDownloadRequest(base + "/repos/o/r/releases/assets/1").header("Authorization"), std::string("Bearer secret-token"));
         // another port of the same host is another origin
         const auto port = base::Url::parse(base)->port();
-        QCOMPARE(client->assetDownloadRequest("http://127.0.0.1:" + std::to_string(port + 1) + "/x").header("Authorization"), std::string());
+        UPDRAFT_COMPARE(client->assetDownloadRequest("http://127.0.0.1:" + std::to_string(port + 1) + "/x").header("Authorization"), std::string());
     }
 
     void fetchFileWithEtag()
@@ -178,21 +178,21 @@ private slots:
             return await<base::Result<FetchedFile>>([&](auto cb) { client->fetchFile(policy, "channels.json", "main", etag, cb); });
         };
         auto f = get({});
-        QVERIFY(f && f->ok());
-        QCOMPARE((*f)->bytes, std::string(R"({"serial":1})"));
-        QVERIFY(!(*f)->etag.empty());
-        QCOMPARE(gh->requests.last().headers.value("accept"), QByteArray("application/vnd.github.raw"));
-        QVERIFY(gh->requests.last().target.endsWith("?ref=main"));
+        REQUIRE((f && f->ok()));
+        UPDRAFT_COMPARE((*f)->bytes, std::string(R"({"serial":1})"));
+        REQUIRE(!(*f)->etag.empty());
+        UPDRAFT_COMPARE(gh->requests.last().headers.value("accept"), QByteArray("application/vnd.github.raw"));
+        REQUIRE(gh->requests.last().target.endsWith("?ref=main"));
 
         const std::string etag = (*f)->etag;
         auto again = get(etag);
-        QVERIFY(again && again->ok());
-        QVERIFY((*again)->notModified);
+        REQUIRE((again && again->ok()));
+        REQUIRE((*again)->notModified);
 
         gh->setFile("acme", "policy", "channels.json", R"({"serial":2})");
         auto changed = get(etag);
-        QVERIFY(!(*changed)->notModified);
-        QCOMPARE((*changed)->bytes, std::string(R"({"serial":2})"));
+        REQUIRE(!(*changed)->notModified);
+        UPDRAFT_COMPARE((*changed)->bytes, std::string(R"({"serial":2})"));
     }
 
     void rateLimited()
@@ -200,16 +200,16 @@ private slots:
         gh->addRelease("acme", "app", "v1.0.0");
         gh->rateLimitRemaining = 0;
         auto r = byTag("v1.0.0");
-        QVERIFY(r && !r->ok());
-        QCOMPARE(r->error().kind, Kind::RateLimited);
-        QVERIFY(r->error().retryAfter && *r->error().retryAfter > base::Time::now());
-        QCOMPARE(client->rateLimit().remaining, 0);
+        REQUIRE((r && !r->ok()));
+        UPDRAFT_COMPARE(r->error().kind, Kind::RateLimited);
+        REQUIRE((r->error().retryAfter && *r->error().retryAfter > base::Time::now()));
+        UPDRAFT_COMPARE(client->rateLimit().remaining, 0);
 
         const auto before = gh->requests.size();
         auto again = byTag("v1.0.0");
-        QVERIFY(again && !again->ok());
-        QCOMPARE(again->error().kind, Kind::RateLimited);
-        QCOMPARE(gh->requests.size(), before); // short-circuited locally
+        REQUIRE((again && !again->ok()));
+        UPDRAFT_COMPARE(again->error().kind, Kind::RateLimited);
+        UPDRAFT_COMPARE(gh->requests.size(), before); // short-circuited locally
     }
 
     void serverError()
@@ -217,9 +217,9 @@ private slots:
         gh->addRelease("acme", "app", "v1.0.0");
         gh->failNext = 1;
         auto r = byTag("v1.0.0");
-        QVERIFY(r && !r->ok());
-        QCOMPARE(r->error().kind, Kind::Http);
-        QCOMPARE(r->error().httpStatus, 500);
+        REQUIRE((r && !r->ok()));
+        UPDRAFT_COMPARE(r->error().kind, Kind::Http);
+        UPDRAFT_COMPARE(r->error().httpStatus, 500);
     }
 
     void unreachable()
@@ -228,10 +228,20 @@ private slots:
         c.apiBase = "http://127.0.0.1:1";
         GitHubClient dead(c, http);
         auto r = byTag("v1.0.0", &dead);
-        QVERIFY(r && !r->ok());
-        QCOMPARE(r->error().kind, Kind::Network);
+        REQUIRE((r && !r->ok()));
+        UPDRAFT_COMPARE(r->error().kind, Kind::Network);
     }
 };
 
-QTEST_GUILESS_MAIN(TstGitHub)
-#include "tst_github.moc"
+UPDRAFT_CASE(TstGitHub, releaseByTag)
+UPDRAFT_CASE(TstGitHub, tagsAreEncodedIntoOnePathSegment)
+UPDRAFT_CASE(TstGitHub, etagRevalidation)
+UPDRAFT_CASE(TstGitHub, fetchAssetStripsAuthOnCrossOriginRedirect)
+UPDRAFT_CASE(TstGitHub, redirectPolicyAndUnframedSizeCap)
+UPDRAFT_CASE(TstGitHub, fetchAssetSizeCap)
+UPDRAFT_CASE(TstGitHub, fetchAssetRejectsForeignHost)
+UPDRAFT_CASE(TstGitHub, assetRequestNeverCarriesTokenToForeignHost)
+UPDRAFT_CASE(TstGitHub, fetchFileWithEtag)
+UPDRAFT_CASE(TstGitHub, rateLimited)
+UPDRAFT_CASE(TstGitHub, serverError)
+UPDRAFT_CASE(TstGitHub, unreachable)

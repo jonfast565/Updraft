@@ -1,7 +1,8 @@
 #include "updraft/uds/Lexer.h"
 
 #include <QRandomGenerator>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 // The Qt lexer the std one replaced, kept to compare against on random lines.
 namespace reference {
@@ -127,8 +128,7 @@ bool endsWithContinuation(const QString &line)
 using updraft::uds::Lexer;
 
 class TstUdsLexer : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void matchesTheQtLexerOnRandomLines()
     {
         // Mostly the characters the lexer cares about, plus Unicode spaces, non-BMP text and invalid UTF-8.
@@ -145,28 +145,28 @@ private slots:
             std::string sErr;
             const auto want = reference::tokenize(line, &qErr);
             const auto have = Lexer::tokenize(u8, &sErr);
-            QCOMPARE(QString::fromStdString(sErr), qErr);
-            QCOMPARE(qsizetype(have.size()), want.size());
+            UPDRAFT_COMPARE(QString::fromStdString(sErr), qErr);
+            UPDRAFT_COMPARE(qsizetype(have.size()), want.size());
             for (std::size_t i = 0; i < have.size(); ++i) {
-                QCOMPARE(QString::fromStdString(have[i].text), want[qsizetype(i)].text);
-                QCOMPARE(have[i].startsQuoted, want[qsizetype(i)].startsQuoted);
-                QCOMPARE(have[i].col, want[qsizetype(i)].col);
+                UPDRAFT_COMPARE(QString::fromStdString(have[i].text), want[qsizetype(i)].text);
+                UPDRAFT_COMPARE(have[i].startsQuoted, want[qsizetype(i)].startsQuoted);
+                UPDRAFT_COMPARE(have[i].col, want[qsizetype(i)].col);
             }
             for (bool start : {false, true}) {
                 bool qBlock = start, sBlock = start;
-                QCOMPARE(QString::fromStdString(Lexer::stripComments(u8, &sBlock)), reference::stripComments(line, &qBlock));
-                QCOMPARE(sBlock, qBlock);
+                UPDRAFT_COMPARE(QString::fromStdString(Lexer::stripComments(u8, &sBlock)), reference::stripComments(line, &qBlock));
+                UPDRAFT_COMPARE(sBlock, qBlock);
             }
-            QCOMPARE(Lexer::endsWithContinuation(u8), reference::endsWithContinuation(line));
+            UPDRAFT_COMPARE(Lexer::endsWithContinuation(u8), reference::endsWithContinuation(line));
         }
     }
 
     void spacesAreQtSpaces()
     {
         for (char32_t c = 0; c < 0x10000; ++c)
-            if (c < 0xD800 || c > 0xDFFF) QCOMPARE(Lexer::isSpace(char16_t(c)), QChar(char16_t(c)).isSpace());
+            if (c < 0xD800 || c > 0xDFFF) UPDRAFT_COMPARE(Lexer::isSpace(char16_t(c)), QChar(char16_t(c)).isSpace());
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsLexer)
-#include "tst_uds_lexer.moc"
+UPDRAFT_CASE(TstUdsLexer, matchesTheQtLexerOnRandomLines)
+UPDRAFT_CASE(TstUdsLexer, spacesAreQtSpaces)

@@ -9,7 +9,8 @@
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 // The Qt file registry the std one replaced, kept to compare against on random operation sequences.
 namespace reference {
@@ -156,8 +157,7 @@ RegTree fromQt(const reference::RegTree &t)
 } // namespace
 
 class TstUdsRegistry : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void matchesTheQtStore()
     {
         const QStringList parts = {"HKCU\\Software", "HKLM\\SOFTWARE", "Acme", "ACME", "acme", "Ünïcode", "ÜNÏCODE", "İ", "Σ", "a b", "x\\y"};
@@ -173,21 +173,21 @@ private slots:
             reference::FileRegistry q(qdir.path());
             std::string err;
             auto s = Registry::open(sdir.path().toStdString(), &err);
-            QVERIFY2(s, err.c_str());
+            REQUIRE_MESSAGE(s, err.c_str());
             for (int step = 0; step < 200; ++step) {
                 const QString k = key(), n = names[rng.bounded(names.size())];
                 const QString data = QString::number(rng.bounded(1000)) + (rng.bounded(2) ? "é\n" : "");
                 QString qerr;
                 switch (rng.bounded(8)) {
                 case 0: case 1: case 2:
-                    QVERIFY(q.set(k, n, {"sz", data}, &qerr) == s->set(k.toStdString(), n.toStdString(), {"sz", data.toStdString()}, &err));
+                    REQUIRE(q.set(k, n, {"sz", data}, &qerr) == s->set(k.toStdString(), n.toStdString(), {"sz", data.toStdString()}, &err));
                     break;
-                case 3: QVERIFY(q.removeValue(k, n, &qerr) == s->removeValue(k.toStdString(), n.toStdString(), &err)); break;
-                case 4: QVERIFY(q.removeTree(k, &qerr) == s->removeTree(k.toStdString(), &err)); break;
-                case 5: QCOMPARE(q.removeKeyIfEmpty(k), s->removeKeyIfEmpty(k.toStdString())); break;
+                case 3: REQUIRE(q.removeValue(k, n, &qerr) == s->removeValue(k.toStdString(), n.toStdString(), &err)); break;
+                case 4: REQUIRE(q.removeTree(k, &qerr) == s->removeTree(k.toStdString(), &err)); break;
+                case 5: UPDRAFT_COMPARE(q.removeKeyIfEmpty(k), s->removeKeyIfEmpty(k.toStdString())); break;
                 case 6: {
                     const reference::RegTree snap = q.snapshot(k);
-                    QVERIFY(fromQt(snap) == s->snapshot(k.toStdString()));
+                    REQUIRE(fromQt(snap) == s->snapshot(k.toStdString()));
                     q.restoreTree(snap, &qerr);
                     s->restoreTree(fromQt(snap), &err);
                     break;
@@ -197,15 +197,15 @@ private slots:
                 reference::RegValue qv;
                 RegValue sv;
                 const bool qh = q.get(k, n, &qv), sh = s->get(k.toStdString(), n.toStdString(), &sv);
-                QCOMPARE(sh, qh);
-                if (qh) QCOMPARE(QString::fromStdString(sv.data), qv.data);
-                QCOMPARE(s->keyExists(k.toStdString()), q.keyExists(k));
+                UPDRAFT_COMPARE(sh, qh);
+                if (qh) UPDRAFT_COMPARE(QString::fromStdString(sv.data), qv.data);
+                UPDRAFT_COMPARE(s->keyExists(k.toStdString()), q.keyExists(k));
             }
             // what was saved reads back the same
             auto again = Registry::open(sdir.path().toStdString(), &err);
-            QVERIFY2(again, err.c_str());
-            QVERIFY(again->snapshot("HKCU") == fromQt(reference::FileRegistry(qdir.path()).snapshot("HKCU")));
-            QVERIFY(again->snapshot("HKLM") == fromQt(reference::FileRegistry(qdir.path()).snapshot("HKLM")));
+            REQUIRE_MESSAGE(again, err.c_str());
+            REQUIRE(again->snapshot("HKCU") == fromQt(reference::FileRegistry(qdir.path()).snapshot("HKCU")));
+            REQUIRE(again->snapshot("HKLM") == fromQt(reference::FileRegistry(qdir.path()).snapshot("HKLM")));
         }
     }
 
@@ -221,11 +221,11 @@ private slots:
         }
         std::string err;
         auto s = Registry::open(dir.path().toStdString(), &err);
-        QVERIFY2(s, err.c_str());
+        REQUIRE_MESSAGE(s, err.c_str());
         RegValue v;
-        QVERIFY(s->get("HKCU\\SOFTWARE\\ÜNÏ", "NÄME", &v));
-        QCOMPARE(v, (RegValue{"expand", "%HOME%\\x"}));
-        QVERIFY(s->keyExists("hklm\\software\\empty"));
+        REQUIRE(s->get("HKCU\\SOFTWARE\\ÜNÏ", "NÄME", &v));
+        UPDRAFT_COMPARE(v, (RegValue{"expand", "%HOME%\\x"}));
+        REQUIRE(s->keyExists("hklm\\software\\empty"));
     }
 
     void refusesADamagedFile()
@@ -233,15 +233,15 @@ private slots:
         QTemporaryDir dir;
         for (const QByteArray &bad : {QByteArray("{not json"), QByteArray("[1,2]"), QByteArray(R"({"hkcu\\x": {"n": {"t": 1, "v": "a"}}})")}) {
             QFile f(dir.filePath("registry.json"));
-            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
             f.write(bad);
             f.close();
             std::string err;
-            QVERIFY(!Registry::open(dir.path().toStdString(), &err));
-            QVERIFY(!err.empty());
+            REQUIRE(!Registry::open(dir.path().toStdString(), &err));
+            REQUIRE(!err.empty());
             QFile check(dir.filePath("registry.json"));
-            QVERIFY(check.open(QIODevice::ReadOnly));
-            QCOMPARE(check.readAll(), bad);   // left as it was
+            REQUIRE(check.open(QIODevice::ReadOnly));
+            UPDRAFT_COMPARE(check.readAll(), bad);   // left as it was
         }
     }
 
@@ -251,18 +251,21 @@ private slots:
         const QStringList subs = {"", "Software", "/Software/Acme/", "\\\\Software", "a\\\\b", "a/b\\c", "x\ny", QString("a") + QChar(0) + "b", "Ünï"};
         for (const QString &h : hives)
             for (const QString &s : subs)
-                QCOMPARE(QString::fromStdString(Registry::key(h.toStdString(), s.toStdString())), reference::makeRegKey(h, s));
+                UPDRAFT_COMPARE(QString::fromStdString(Registry::key(h.toStdString(), s.toStdString())), reference::makeRegKey(h, s));
     }
 
     void undoRecordsRoundTrip()
     {
         RegTree t{{"hkcu\\software\\a", {{"n", {"sz", "1"}}, {"", {"multi", "a\nb"}}}}, {"hkcu\\software\\a\\b", {}}};
         RegTree back;
-        QVERIFY(Registry::treeFromJson(Registry::treeUndo("/r", t)["tree"], &back));
-        QVERIFY(back == t);
-        QVERIFY(!Registry::treeFromJson(updraft::base::Json("x"), &back));
+        REQUIRE(Registry::treeFromJson(Registry::treeUndo("/r", t)["tree"], &back));
+        REQUIRE(back == t);
+        REQUIRE(!Registry::treeFromJson(updraft::base::Json("x"), &back));
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsRegistry)
-#include "tst_uds_registry.moc"
+UPDRAFT_CASE(TstUdsRegistry, matchesTheQtStore)
+UPDRAFT_CASE(TstUdsRegistry, readsTheFilesTheQtStoreWrote)
+UPDRAFT_CASE(TstUdsRegistry, refusesADamagedFile)
+UPDRAFT_CASE(TstUdsRegistry, keysMatchTheQtCanonicalForm)
+UPDRAFT_CASE(TstUdsRegistry, undoRecordsRoundTrip)

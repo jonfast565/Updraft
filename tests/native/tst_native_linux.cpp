@@ -10,12 +10,12 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft::uds;
 
 class TstNativeLinux : public QObject {
-    Q_OBJECT
     QTemporaryDir m_dir;
     QString home;
 
@@ -59,11 +59,11 @@ class TstNativeLinux : public QObject {
         return *r.program;
     }
 
-private slots:
+public:
     void initTestCase()
     {
-        if (QStandardPaths::findExecutable("xdg-mime").isEmpty()) QSKIP("xdg-mime (xdg-utils) is not installed");
-        QVERIFY(m_dir.isValid());
+        if (QStandardPaths::findExecutable("xdg-mime").isEmpty()) UPDRAFT_SKIP("xdg-mime (xdg-utils) is not installed");
+        REQUIRE(m_dir.isValid());
         home = m_dir.path();
         // the tools below run as child processes of the ops: they must see the temporary home too
         qputenv("XDG_CONFIG_HOME", (home + "/.config").toUtf8());
@@ -73,17 +73,17 @@ private slots:
     void menuEntryAndDefaultAppAreRealAndRestored()
     {
         // an app the user had chosen before
-        QVERIFY(QDir().mkpath(home + "/.local/share/applications"));
+        REQUIRE(QDir().mkpath(home + "/.local/share/applications"));
         QFile other(home + "/.local/share/applications/other-viewer.desktop");
-        QVERIFY(other.open(QIODevice::WriteOnly));
+        REQUIRE(other.open(QIODevice::WriteOnly));
         other.write("[Desktop Entry]\nType=Application\nName=Other\nExec=true %f\nMimeType=application/x-updrafttest;\n");
         other.close();
-        QVERIFY(QDir().mkpath(home + "/.config"));
+        REQUIRE(QDir().mkpath(home + "/.config"));
         QFile list(home + "/.config/mimeapps.list");
-        QVERIFY(list.open(QIODevice::WriteOnly));
+        REQUIRE(list.open(QIODevice::WriteOnly));
         list.write("[Default Applications]\napplication/x-updrafttest=other-viewer.desktop;\n");
         list.close();
-        QCOMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
+        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
 
         const Program p = compile("Product \"updrafttest\"\nName \"Updraft Test\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
                                   "  CreateShortcut \"$SMPROGRAMS/Updraft Test\" \"$INSTDIR/tool\" /desc \"Test\"\n"
@@ -94,24 +94,23 @@ private slots:
         o.instDir = QString(home + "/app").toStdString();
         o.backupDir = QString(home + "/backup").toStdString();
         const RunResult r = Interpreter::run(p, o);
-        QVERIFY2(r.ok, r.error.c_str());
-        QVERIFY(QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
-        QCOMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("updrafttest.updrafttest.desktop"));
+        REQUIRE_MESSAGE(r.ok, r.error.c_str());
+        REQUIRE(QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
+        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("updrafttest.updrafttest.desktop"));
         // update-mime-database ran: a file with the extension is recognised as the new type
         QFile sample(home + "/sample.updrafttest");
-        QVERIFY(sample.open(QIODevice::WriteOnly));
+        REQUIRE(sample.open(QIODevice::WriteOnly));
         sample.write("x");
         sample.close();
-        QCOMPARE(xdgMime({"query", "filetype", home + "/sample.updrafttest"}), QStringLiteral("application/x-updrafttest"));
+        UPDRAFT_COMPARE(xdgMime({"query", "filetype", home + "/sample.updrafttest"}), QStringLiteral("application/x-updrafttest"));
 
         o.backupDir = QString(home + "/backup2").toStdString();
         const RunResult u = Interpreter::uninstall(p, r.installLog, o);
-        QVERIFY2(u.ok, u.error.c_str());
-        QCOMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
-        QVERIFY(!QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
-        QVERIFY(!QFileInfo::exists(home + "/.local/share/applications/updrafttest.updrafttest.desktop"));
+        REQUIRE_MESSAGE(u.ok, u.error.c_str());
+        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
+        REQUIRE(!QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
+        REQUIRE(!QFileInfo::exists(home + "/.local/share/applications/updrafttest.updrafttest.desktop"));
     }
 };
 
-QTEST_GUILESS_MAIN(TstNativeLinux)
-#include "tst_native_linux.moc"
+UPDRAFT_CASE(TstNativeLinux, menuEntryAndDefaultAppAreRealAndRestored)

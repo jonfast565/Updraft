@@ -6,7 +6,8 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <mutex>
 
@@ -96,7 +97,6 @@ struct Outcome {
 } // namespace
 
 class TstHttpClient : public QObject {
-    Q_OBJECT
     std::unique_ptr<http::HttpServer> m_server;
     std::mutex m_lock;
     std::vector<http::ResponderPtr> m_held;   // /slow never answers
@@ -104,7 +104,7 @@ class TstHttpClient : public QObject {
 
     static std::unique_ptr<Backend> backend()
     {
-        QFETCH_GLOBAL(QString, name);
+        UPDRAFT_FETCH(QString, name);
         if (name == "qt") return std::make_unique<QtBackend>();
         if (name == "curl-on-qt") return std::make_unique<CurlOnQtBackend>();
         return std::make_unique<CurlBackend>();
@@ -132,13 +132,13 @@ class TstHttpClient : public QObject {
         return o;
     }
 
-private slots:
+public:
     void initTestCase_data()
     {
-        QTest::addColumn<QString>("name");
-        QTest::newRow("qt") << QStringLiteral("qt");
-        QTest::newRow("curl") << QStringLiteral("curl");
-        QTest::newRow("curl-on-qt") << QStringLiteral("curl-on-qt");
+        ::updraft::test::Rows::column("name");
+        ::updraft::test::Rows::newRow("qt") << static_cast<QString>(QStringLiteral("qt"));
+        ::updraft::test::Rows::newRow("curl") << static_cast<QString>(QStringLiteral("curl"));
+        ::updraft::test::Rows::newRow("curl-on-qt") << static_cast<QString>(QStringLiteral("curl-on-qt"));
     }
 
     void initTestCase()
@@ -160,7 +160,7 @@ private slots:
             s->send(404, "nope");
         });
         std::string err;
-        QVERIFY2(m_server->start(&err), err.c_str());
+        REQUIRE_MESSAGE(m_server->start(&err), err.c_str());
     }
 
     void cleanupTestCase() { m_server.reset(); }
@@ -171,27 +171,27 @@ private slots:
         auto b = backend();
         b->setProxy({false, "127.0.0.1", m_server->port(), "u", "p@ss"});
         const Outcome o = run(*b, HttpRequest{.url = "http://upstream.invalid/hello"});
-        QVERIFY(o.done && !o.failed);
-        QCOMPARE(o.status, 200);
-        QCOMPARE(o.body, std::string("via proxy upstream.invalid"));
+        REQUIRE((o.done && !o.failed));
+        UPDRAFT_COMPARE(o.status, 200);
+        UPDRAFT_COMPARE(o.body, std::string("via proxy upstream.invalid"));
     }
 
     // curl: each request asks the resolver (io::SystemProxy in updraftd); Direct also overrides *_proxy variables.
     void checksTlsAgainstTheSystemStore()
     {
-        if (!backend()->curl()) QSKIP("curl only");
+        if (!backend()->curl()) UPDRAFT_SKIP("curl only");
 #ifndef __APPLE__
-        QSKIP("macOS: the system TLS library");
+        UPDRAFT_SKIP("macOS: the system TLS library");
 #else
         // the macOS presets link the SDK's libcurl, which has Secure Transport next to LibreSSL
-        QCOMPARE(io::CurlHttpClient::tlsBackend(), std::string("SecureTransport"));
+        UPDRAFT_COMPARE(io::CurlHttpClient::tlsBackend(), std::string("SecureTransport"));
 #endif
     }
 
     void followsTheProxyResolver()
     {
         auto b = backend();
-        if (!b->curl()) QSKIP("Qt's client reads the system proxy itself");
+        if (!b->curl()) UPDRAFT_SKIP("Qt's client reads the system proxy itself");
         std::vector<std::string> asked;
         b->curl()->setProxyResolver([&](const std::string &u) {
             asked.push_back(u);
@@ -199,26 +199,26 @@ private slots:
             return io::ProxyChoice::direct();
         });
         const Outcome via = run(*b, HttpRequest{.url = "http://upstream.invalid/hello"});
-        QCOMPARE(via.body, std::string("via proxy upstream.invalid"));
+        UPDRAFT_COMPARE(via.body, std::string("via proxy upstream.invalid"));
         qputenv("http_proxy", "http://127.0.0.1:1");   // dead: only a request that reads it fails
         const Outcome direct = run(*b, HttpRequest{.url = url("/hello")});
         b->curl()->setProxyResolver([](const std::string &) { return io::ProxyChoice::environment(); });
         const Outcome fromEnv = run(*b, HttpRequest{.url = url("/hello")});
         qunsetenv("http_proxy");
-        QCOMPARE(direct.body, std::string("hello"));
-        QVERIFY(fromEnv.failed);
-        QCOMPARE(asked, (std::vector<std::string>{"http://upstream.invalid/hello", url("/hello")}));
+        UPDRAFT_COMPARE(direct.body, std::string("hello"));
+        REQUIRE(fromEnv.failed);
+        UPDRAFT_COMPARE(asked, (std::vector<std::string>{"http://upstream.invalid/hello", url("/hello")}));
     }
 
     void getsAResponse()
     {
         auto b = backend();
         const Outcome o = run(*b, HttpRequest{.url = url("/hello")});
-        QVERIFY(o.done && !o.failed);
-        QCOMPARE(o.status, 200);
-        QCOMPARE(o.body, std::string("hello"));
-        QCOMPARE(o.xtest, std::string("1"));
-        QCOMPARE(o.url, url("/hello"));
+        REQUIRE((o.done && !o.failed));
+        UPDRAFT_COMPARE(o.status, 200);
+        UPDRAFT_COMPARE(o.body, std::string("hello"));
+        UPDRAFT_COMPARE(o.xtest, std::string("1"));
+        UPDRAFT_COMPARE(o.url, url("/hello"));
     }
 
     void sendsMethodBodyAndHeaders()
@@ -226,22 +226,22 @@ private slots:
         auto b = backend();
         HttpRequest r{.method = "POST", .url = url("/echo"), .headers = {{"X-Sent", "yes"}, {"X-Empty", ""}}, .body = "data"};
         const Outcome o = run(*b, r);
-        QCOMPARE(o.body, std::string("POST data yes"));   // an empty header is not sent
+        UPDRAFT_COMPARE(o.body, std::string("POST data yes"));   // an empty header is not sent
         r.method = "PUT";
-        QCOMPARE(run(*b, r).body, std::string("PUT data yes"));
+        UPDRAFT_COMPARE(run(*b, r).body, std::string("PUT data yes"));
     }
 
     void redirectsAndErrorStatusesAreResponses()
     {
         auto b = backend();
         const Outcome r = run(*b, HttpRequest{.url = url("/redirect")});
-        QVERIFY(r.done && !r.failed);
-        QCOMPARE(r.status, 302);
-        QCOMPARE(r.location, std::string("/hello"));
+        REQUIRE((r.done && !r.failed));
+        UPDRAFT_COMPARE(r.status, 302);
+        UPDRAFT_COMPARE(r.location, std::string("/hello"));
         const Outcome n = run(*b, HttpRequest{.url = url("/missing")});
-        QVERIFY(n.done && !n.failed);
-        QCOMPARE(n.status, 404);
-        QCOMPARE(n.body, std::string("nope"));
+        REQUIRE((n.done && !n.failed));
+        UPDRAFT_COMPARE(n.status, 404);
+        UPDRAFT_COMPARE(n.body, std::string("nope"));
     }
 
     void transportFailuresAreNetworkErrors()
@@ -251,12 +251,12 @@ private slots:
         {
             http::HttpServer probe({}, [](const http::ResponderPtr &, const http::Request &) {});
             std::string err;
-            QVERIFY(probe.start(&err));
+            REQUIRE(probe.start(&err));
             closed = probe.port();
         }
         const Outcome o = run(*b, HttpRequest{.url = "http://127.0.0.1:" + std::to_string(closed) + "/"});
-        QVERIFY(o.done && o.failed);
-        QCOMPARE(o.kind, base::Error::Kind::Network);
+        REQUIRE((o.done && o.failed));
+        UPDRAFT_COMPARE(o.kind, base::Error::Kind::Network);
     }
 
     void timesOutWhenTheServerGoesQuiet()
@@ -267,17 +267,17 @@ private slots:
         h.onDone = [&](const base::Error *e) { o.done = true; o.failed = e; if (e) o.kind = e->kind; };
         auto call = b->client().send(HttpRequest{.url = url("/slow"), .timeoutMs = 300}, std::move(h));
         b->runUntil([&] { return o.done; }, 10000);
-        QVERIFY(o.done && o.failed);
-        QCOMPARE(o.kind, base::Error::Kind::Network);
-        QVERIFY(call->timedOut());
+        REQUIRE((o.done && o.failed));
+        UPDRAFT_COMPARE(o.kind, base::Error::Kind::Network);
+        REQUIRE(call->timedOut());
     }
 
     void cancelsAndAborts()
     {
         auto b = backend();
         const Outcome c = run(*b, HttpRequest{.url = url("/big")}, [](const io::HttpResponse &) { return false; });
-        QVERIFY(c.done && c.failed);
-        QCOMPARE(c.kind, base::Error::Kind::Cancelled);
+        REQUIRE((c.done && c.failed));
+        UPDRAFT_COMPARE(c.kind, base::Error::Kind::Cancelled);
         // abort() from inside a handler: nothing runs afterwards
         bool doneRan = false;
         int chunks = 0;
@@ -288,8 +288,8 @@ private slots:
         call = b->client().send(HttpRequest{.url = url("/big")}, std::move(h));
         b->runUntil([&] { return chunks > 0; }, 10000);
         b->runUntil([] { return false; }, 200);
-        QCOMPARE(chunks, 1);
-        QVERIFY(!doneRan);
+        UPDRAFT_COMPARE(chunks, 1);
+        REQUIRE(!doneRan);
     }
 
     // Pull mode with a small buffer: the reader drains it at its own pace and still gets every byte.
@@ -316,8 +316,8 @@ private slots:
         };
         st->call = b->client().send(HttpRequest{.url = url("/big"), .readBufferBytes = 16 * 1024}, std::move(h));
         b->runUntil([&] { return st->done && !st->draining; }, 20000);
-        QVERIFY(st->done && !st->failed);
-        QCOMPARE(st->got, std::size_t(1 << 20));
+        REQUIRE((st->done && !st->failed));
+        UPDRAFT_COMPARE(st->got, std::size_t(1 << 20));
         st->call.reset();
     }
 
@@ -326,18 +326,27 @@ private slots:
         auto b = backend();
         QTemporaryDir dir;
         QFile f(dir.filePath(QStringLiteral("a b.txt")));
-        QVERIFY(f.open(QIODevice::WriteOnly));
+        REQUIRE(f.open(QIODevice::WriteOnly));
         f.write("local bytes");
         f.close();
         const std::string base = QUrl::fromLocalFile(dir.path()).toEncoded().toStdString();
         const Outcome ok = run(*b, HttpRequest{.url = base + "/a%20b.txt"});
-        QVERIFY(ok.done && !ok.failed);
-        QCOMPARE(ok.status, 200);
-        QCOMPARE(ok.body, std::string("local bytes"));
-        QCOMPARE(run(*b, HttpRequest{.url = base + "/missing.txt"}).status, 404);
-        QCOMPARE(run(*b, HttpRequest{.url = base}).status, 404);   // a directory
+        REQUIRE((ok.done && !ok.failed));
+        UPDRAFT_COMPARE(ok.status, 200);
+        UPDRAFT_COMPARE(ok.body, std::string("local bytes"));
+        UPDRAFT_COMPARE(run(*b, HttpRequest{.url = base + "/missing.txt"}).status, 404);
+        UPDRAFT_COMPARE(run(*b, HttpRequest{.url = base}).status, 404);   // a directory
     }
 };
 
-QTEST_GUILESS_MAIN(TstHttpClient)
-#include "tst_http_client.moc"
+UPDRAFT_CASE(TstHttpClient, goesThroughAProxy)
+UPDRAFT_CASE(TstHttpClient, checksTlsAgainstTheSystemStore)
+UPDRAFT_CASE(TstHttpClient, followsTheProxyResolver)
+UPDRAFT_CASE(TstHttpClient, getsAResponse)
+UPDRAFT_CASE(TstHttpClient, sendsMethodBodyAndHeaders)
+UPDRAFT_CASE(TstHttpClient, redirectsAndErrorStatusesAreResponses)
+UPDRAFT_CASE(TstHttpClient, transportFailuresAreNetworkErrors)
+UPDRAFT_CASE(TstHttpClient, timesOutWhenTheServerGoesQuiet)
+UPDRAFT_CASE(TstHttpClient, cancelsAndAborts)
+UPDRAFT_CASE(TstHttpClient, pullModeReadsAtTheCallersPace)
+UPDRAFT_CASE(TstHttpClient, readsFileUrls)

@@ -8,7 +8,8 @@
 #include <QStandardPaths>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 // The Qt generators SystemRules replaced, kept to compare against on random input.
 namespace reference {
@@ -271,8 +272,7 @@ QList<QStringList> qt(const SystemRules::Commands &c)
 } // namespace
 
 class TstUdsSysRules : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void matchesTheQtGenerators()
     {
         const QStringList pieces = {"a", "B", " ", "\"", "'", "\\", "$", "%", "`", "/", "C:/x y/z.exe", "\t", "\n", "\x7f", "\u00a0", "\u00e9",
@@ -286,12 +286,12 @@ private slots:
         for (int round = 0; round < 20000; ++round) {
             const QString a = text();
             const std::string s = a.toStdString();
-            QCOMPARE(SystemRules::validTime(s), reference::validTime(a));
-            QCOMPARE(SystemRules::hasControlChars(s), reference::hasControlChars(a));
-            QCOMPARE(QString::fromStdString(SystemRules::systemdArg(s)), reference::systemdArg(a));
-            QCOMPARE(QString::fromStdString(SystemRules::systemdText(s)), reference::systemdText(a));
-            QCOMPARE(QString::fromStdString(SystemRules::desktopExecArg(s)), reference::desktopExecArg(a));
-            QCOMPARE(QString::fromStdString(SystemRules::shellArg(s)), reference::shellArg(a));
+            UPDRAFT_COMPARE(SystemRules::validTime(s), reference::validTime(a));
+            UPDRAFT_COMPARE(SystemRules::hasControlChars(s), reference::hasControlChars(a));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdArg(s)), reference::systemdArg(a));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdText(s)), reference::systemdText(a));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::desktopExecArg(s)), reference::desktopExecArg(a));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::shellArg(s)), reference::shellArg(a));
 
             const char *oses[] = {"windows", "macos", "linux"};
             const QString os = oses[rng.bounded(3)];
@@ -302,9 +302,9 @@ private slots:
             const FirewallRule sr{name.toStdString(), program.toStdString(), port, proto.toStdString()};
             QString qnote;
             std::string snote;
-            QCOMPARE(qt(SystemRules::firewallAdd(os.toStdString(), sr, &snote)), reference::firewallAdd(os, qr, &qnote));
-            QCOMPARE(QString::fromStdString(snote), qnote);
-            QCOMPARE(qt(SystemRules::firewallRemove(os.toStdString(), sr)), reference::firewallRemove(os, qr));
+            UPDRAFT_COMPARE(qt(SystemRules::firewallAdd(os.toStdString(), sr, &snote)), reference::firewallAdd(os, qr, &qnote));
+            UPDRAFT_COMPARE(QString::fromStdString(snote), qnote);
+            UPDRAFT_COMPARE(qt(SystemRules::firewallRemove(os.toStdString(), sr)), reference::firewallRemove(os, qr));
 
             reference::TaskDef qt_;
             qt_.name = text(); qt_.command = text(); qt_.args = text();
@@ -313,17 +313,16 @@ private slots:
             qt_.at = rng.bounded(2) ? "04:30" : "23:05";
             qt_.user = rng.bounded(2);
             const TaskDef st{qt_.name.toStdString(), qt_.command.toStdString(), qt_.args.toStdString(), qt_.trigger.toStdString(), qt_.at.toStdString(), qt_.user};
-            QCOMPARE(qt(SystemRules::windowsTaskCreate(st)), reference::windowsTaskCreate(qt_));
-            QCOMPARE(qt(SystemRules::windowsTaskDelete(st.name)), reference::windowsTaskDelete(qt_.name));
+            UPDRAFT_COMPARE(qt(SystemRules::windowsTaskCreate(st)), reference::windowsTaskCreate(qt_));
+            UPDRAFT_COMPARE(qt(SystemRules::windowsTaskDelete(st.name)), reference::windowsTaskDelete(qt_.name));
             std::string error;
             const std::string plist = SystemRules::launchdTaskPlist(st, &error);
-            QVERIFY2(!plist.empty(), error.c_str());
-            QCOMPARE(tokens(QByteArray::fromStdString(plist)), tokens(reference::launchdTaskPlist(qt_)));
-            QCOMPARE(QByteArray::fromStdString(SystemRules::systemdTaskService(st)), reference::systemdTaskService(qt_));
-            QCOMPARE(QByteArray::fromStdString(SystemRules::systemdTaskTimer(st)), reference::systemdTaskTimer(qt_));
+            REQUIRE_MESSAGE(!plist.empty(), error.c_str());
+            UPDRAFT_COMPARE(tokens(QByteArray::fromStdString(plist)), tokens(reference::launchdTaskPlist(qt_)));
+            UPDRAFT_COMPARE(QByteArray::fromStdString(SystemRules::systemdTaskService(st)), reference::systemdTaskService(qt_));
+            UPDRAFT_COMPARE(QByteArray::fromStdString(SystemRules::systemdTaskTimer(st)), reference::systemdTaskTimer(qt_));
         }
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsSysRules)
-#include "tst_uds_sysrules.moc"
+UPDRAFT_CASE(TstUdsSysRules, matchesTheQtGenerators)

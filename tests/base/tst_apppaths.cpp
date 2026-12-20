@@ -3,7 +3,8 @@
 
 #include <QDir>
 #include <QStandardPaths>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 namespace old {
 using Scope = updraft::base::AppPaths::Scope;
@@ -84,8 +85,7 @@ QString ipcSocketName(Scope scope)
 using updraft::base::AppPaths;
 
 class TstAppPaths : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void matchesTheQtPathsOnThisPlatform()
     {
         check();
@@ -104,14 +104,14 @@ private:
     void check()
     {
         for (const auto s : {AppPaths::Scope::System, AppPaths::Scope::User}) {
-            QCOMPARE(QString::fromStdString(AppPaths::stateDir(s)), old::stateDir(s));
-            QCOMPARE(QString::fromStdString(AppPaths::cacheDir(s)), old::cacheDir(s));
-            QCOMPARE(QString::fromStdString(AppPaths::logDir(s)), old::logDir(s));
-            QCOMPARE(QString::fromStdString(AppPaths::databaseFile(s)), old::databaseFile(s));
-            QCOMPARE(QString::fromStdString(AppPaths::ipcSocketName(s)), old::ipcSocketName(s));
+            UPDRAFT_COMPARE(QString::fromStdString(AppPaths::stateDir(s)), old::stateDir(s));
+            UPDRAFT_COMPARE(QString::fromStdString(AppPaths::cacheDir(s)), old::cacheDir(s));
+            UPDRAFT_COMPARE(QString::fromStdString(AppPaths::logDir(s)), old::logDir(s));
+            UPDRAFT_COMPARE(QString::fromStdString(AppPaths::databaseFile(s)), old::databaseFile(s));
+            UPDRAFT_COMPARE(QString::fromStdString(AppPaths::ipcSocketName(s)), old::ipcSocketName(s));
         }
     }
 };
 
-QTEST_APPLESS_MAIN(TstAppPaths)
-#include "tst_apppaths.moc"
+UPDRAFT_CASE(TstAppPaths, matchesTheQtPathsOnThisPlatform)
+UPDRAFT_CASE(TstAppPaths, matchesWithAnotherHome)

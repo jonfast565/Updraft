@@ -6,7 +6,8 @@
 #include "updraft/ipc/Server.h"
 #include "updraft/ipc_qt/QtIpc.h"
 
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <atomic>
 #include <thread>
@@ -90,14 +91,13 @@ private:
 } // namespace
 
 class TstIpcServer : public QObject {
-    Q_OBJECT
     std::unique_ptr<Loop> m_loop;
     std::unique_ptr<ipc::Server> m_server;
     std::string m_name;
 
     static std::unique_ptr<Loop> makeLoop()
     {
-        QFETCH_GLOBAL(QString, reactor);
+        UPDRAFT_FETCH(QString, reactor);
         if (reactor == "qt") return std::make_unique<QtLoop>();
         return std::make_unique<StdLoop>();
     }
@@ -128,12 +128,12 @@ class TstIpcServer : public QObject {
         return ipc::Reply::fail("unknown method");
     }
 
-private slots:
+public:
     void initTestCase_data()
     {
-        QTest::addColumn<QString>("reactor");
-        QTest::newRow("eventloop") << QStringLiteral("eventloop");
-        QTest::newRow("qt") << QStringLiteral("qt");
+        ::updraft::test::Rows::column("reactor");
+        ::updraft::test::Rows::newRow("eventloop") << static_cast<QString>(QStringLiteral("eventloop"));
+        ::updraft::test::Rows::newRow("qt") << static_cast<QString>(QStringLiteral("qt"));
     }
 
     void init()
@@ -142,7 +142,7 @@ private slots:
         m_name = "updraft-tst-ipcs-" + std::to_string(QCoreApplication::applicationPid());
         m_server = std::make_unique<ipc::Server>(m_loop->reactor(), [this](const std::string &m, const Json &p) { return handle(m, p); });
         std::string err;
-        QVERIFY2(m_server->listen(m_name, false, &err), err.c_str());
+        REQUIRE_MESSAGE(m_server->listen(m_name, false, &err), err.c_str());
     }
 
     void cleanup()
@@ -163,9 +163,9 @@ private slots:
             c.call("notify");   // the event comes before the reply on the same connection
             return std::tuple{echo.failed() ? echo.error : echo.result["x"].asString(), bad.error, seen};
         });
-        QCOMPARE(ok, std::string("y"));
-        QCOMPARE(failed, std::string("unknown method"));
-        QCOMPARE(events, (std::vector<std::string>{"ping"}));
+        UPDRAFT_COMPARE(ok, std::string("y"));
+        UPDRAFT_COMPARE(failed, std::string("unknown method"));
+        UPDRAFT_COMPARE(events, (std::vector<std::string>{"ping"}));
     }
 
     void stdClientWaitsForEvents()
@@ -178,24 +178,24 @@ private slots:
             c.call("later");
             return c.wait([&] { return finished; }, 5000);
         });
-        QCOMPARE(outcome, ipc::Client::Wait::Done);
+        UPDRAFT_COMPARE(outcome, ipc::Client::Wait::Done);
     }
 
     // What the agent window does against updraftd.
     void qtClientCallsAndHearsEvents()
     {
-        QFETCH_GLOBAL(QString, reactor);
-        if (reactor != "qt") QSKIP("the Qt client runs on a Qt loop");
+        UPDRAFT_FETCH(QString, reactor);
+        if (reactor != "qt") UPDRAFT_SKIP("the Qt client runs on a Qt loop");
         ipc_qt::IpcClient c;
         QStringList seen;
         connect(&c, &ipc_qt::IpcClient::event, this, [&](const QString &name, const QJsonObject &) { seen << name; });
         c.connectTo(QString::fromStdString(m_name));
-        QVERIFY(c.waitConnected(2000));
+        REQUIRE(c.waitConnected(2000));
         std::optional<ipc_qt::Reply> echo;
         c.call("echo", {{"x", "y"}}, [&](ipc_qt::Reply r) { echo = std::move(r); });
         c.call("notify", {}, [](ipc_qt::Reply) {});
-        QTRY_VERIFY(echo && seen.contains("ping"));
-        QCOMPARE(echo->result.value("x").toString(), QStringLiteral("y"));
+        UPDRAFT_TRY(echo && seen.contains("ping"), 5000);
+        UPDRAFT_COMPARE(echo->result.value("x").toString(), QStringLiteral("y"));
     }
 
     void authorizerSeesTheRealPeer()
@@ -210,25 +210,25 @@ private slots:
             c.connect(m_name, 2000, nullptr);
             return std::pair{c.call("echo").failed(), c.call("notify").error};
         });
-        QVERIFY(!allowed);
-        QCOMPARE(refused, std::string("'notify' needs administrator rights"));
-        QVERIFY(seen && seen->known && seen->sameUser);
-        QCOMPARE(seen->uid, std::int64_t(::geteuid()));
+        REQUIRE(!allowed);
+        UPDRAFT_COMPARE(refused, std::string("'notify' needs administrator rights"));
+        REQUIRE((seen && seen->known && seen->sameUser));
+        UPDRAFT_COMPARE(seen->uid, std::int64_t(::geteuid()));
     }
 
     void socketHasItsModeFromTheStart()
     {
         struct stat st{};
-        QCOMPARE(::lstat(m_server->path().c_str(), &st), 0);
-        QVERIFY(S_ISSOCK(st.st_mode));
-        QCOMPARE(int(st.st_mode & 0777), 0700);
+        UPDRAFT_COMPARE(::lstat(m_server->path().c_str(), &st), 0);
+        REQUIRE(S_ISSOCK(st.st_mode));
+        UPDRAFT_COMPARE(int(st.st_mode & 0777), 0700);
         ipc::Server group(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
-        QVERIFY(group.listen(m_name + "-group", true, nullptr));
-        QCOMPARE(::lstat(group.path().c_str(), &st), 0);
-        QCOMPARE(int(st.st_mode & 0777), 0770);
+        REQUIRE(group.listen(m_name + "-group", true, nullptr));
+        UPDRAFT_COMPARE(::lstat(group.path().c_str(), &st), 0);
+        UPDRAFT_COMPARE(int(st.st_mode & 0777), 0770);
         // nothing of the private directory it was bound in is left behind
         const QDir dir(QString::fromStdString(m_server->path()).section('/', 0, -2));
-        QVERIFY(dir.entryList({".updraft-*"}, QDir::AllEntries | QDir::Hidden).isEmpty());
+        REQUIRE(dir.entryList({".updraft-*"}, QDir::AllEntries | QDir::Hidden).isEmpty());
     }
 
     void staleSocketsAreReplacedOtherFilesAreNot()
@@ -236,36 +236,36 @@ private slots:
         const std::string path = m_server->path();
         m_server.reset();
         RawSocket probe(path);
-        QVERIFY(!probe.ok());   // closing removed the socket
+        REQUIRE(!probe.ok());   // closing removed the socket
         // a socket file left behind by a daemon that died
         {
             const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
             sockaddr_un a{};
             a.sun_family = AF_UNIX;
             std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
-            QCOMPARE(::bind(fd, reinterpret_cast<sockaddr *>(&a), sizeof a), 0);
+            UPDRAFT_COMPARE(::bind(fd, reinterpret_cast<sockaddr *>(&a), sizeof a), 0);
             ::close(fd);
         }
         ipc::Server again(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
         std::string err;
-        QVERIFY2(again.listen(m_name, false, &err), err.c_str());
+        REQUIRE_MESSAGE(again.listen(m_name, false, &err), err.c_str());
         // a regular file is not the server's to delete
         const std::string other = path + "-file";
         QFile f(QString::fromStdString(other));
-        QVERIFY(f.open(QIODevice::WriteOnly));
+        REQUIRE(f.open(QIODevice::WriteOnly));
         f.close();
         ipc::Server refused(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
-        QVERIFY(!refused.listen(other, false, &err));
-        QVERIFY2(err.find("not a socket") != std::string::npos, err.c_str());
-        QVERIFY(f.exists());
+        REQUIRE(!refused.listen(other, false, &err));
+        REQUIRE_MESSAGE(err.find("not a socket") != std::string::npos, err.c_str());
+        REQUIRE(f.exists());
         f.remove();
     }
 
     void malformedIsAnsweredOverlongIsDropped()
     {
         RawSocket rude(m_server->path());
-        QVERIFY(rude.ok());
-        QVERIFY(rude.write("{\"id\":1}\n"));
+        REQUIRE(rude.ok());
+        REQUIRE(rude.write("{\"id\":1}\n"));
         std::string got;
         m_loop->runUntil([&] {
             char buf[256];
@@ -273,27 +273,27 @@ private slots:
             if (n > 0) got.append(buf, std::size_t(n));
             return got.find('\n') != std::string::npos;
         }, 5000);
-        QCOMPARE(got, std::string(R"({"error":"malformed request"})") + "\n");
+        UPDRAFT_COMPARE(got, std::string(R"({"error":"malformed request"})") + "\n");
         m_loop->runUntil([&] { return m_server->clientCount() == 1; }, 2000);
         std::thread writer([&] { rude.write(std::string(ipc::kMaxLine + 2, 'x')); });
         m_loop->runUntil([&] { return m_server->clientCount() == 0; }, 5000);
         writer.join();
-        QCOMPARE(m_server->clientCount(), std::size_t(0));
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(0));
     }
 
     // A peer that connects and never reads must not make the daemon hold every event for it.
     void aPeerThatStopsReadingIsDropped()
     {
         RawSocket idle(m_server->path());
-        QVERIFY(idle.ok());
+        REQUIRE(idle.ok());
         m_loop->runUntil([&] { return m_server->clientCount() == 1; }, 2000);
-        QCOMPARE(m_server->clientCount(), std::size_t(1));
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(1));
         const Json big = Json::parse("{\"pad\":\"" + std::string(ipc::kMaxLine / 2, 'p') + "\"}").value();
         for (int i = 0; i < 64 && m_server->clientCount() == 1; ++i) {
             m_server->broadcast("noise", big);
             m_loop->runUntil([] { return false; }, 5);
         }
-        QCOMPARE(m_server->clientCount(), std::size_t(0));
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(0));
     }
 
     void stdClientSeesTheServerGo()
@@ -306,12 +306,19 @@ private slots:
             outcome = c.wait([] { return false; }, 5000);
         });
         m_loop->runUntil([&] { return connected.load(); }, 5000);
-        QVERIFY(connected);
+        REQUIRE(connected);
         m_server.reset();
         worker.join();
-        QCOMPARE(*outcome, ipc::Client::Wait::Closed);
+        UPDRAFT_COMPARE(*outcome, ipc::Client::Wait::Closed);
     }
 };
 
-QTEST_GUILESS_MAIN(TstIpcServer)
-#include "tst_ipc_server.moc"
+UPDRAFT_CASE(TstIpcServer, stdClientCalls)
+UPDRAFT_CASE(TstIpcServer, stdClientWaitsForEvents)
+UPDRAFT_CASE(TstIpcServer, qtClientCallsAndHearsEvents)
+UPDRAFT_CASE(TstIpcServer, authorizerSeesTheRealPeer)
+UPDRAFT_CASE(TstIpcServer, socketHasItsModeFromTheStart)
+UPDRAFT_CASE(TstIpcServer, staleSocketsAreReplacedOtherFilesAreNot)
+UPDRAFT_CASE(TstIpcServer, malformedIsAnsweredOverlongIsDropped)
+UPDRAFT_CASE(TstIpcServer, aPeerThatStopsReadingIsDropped)
+UPDRAFT_CASE(TstIpcServer, stdClientSeesTheServerGo)

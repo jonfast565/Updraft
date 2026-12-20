@@ -28,7 +28,8 @@
 #include <QTimer>
 #include <QEventLoop>
 #include <QTemporaryDir>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::agent;

@@ -4,10 +4,10 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 class TstLicenseBook : public QObject {
-    Q_OBJECT
     // As the Qt server saved it: QJsonDocument::toJson (4-space indent, sorted keys) of {"keys": [keyJson...]}.
     static QByteArray qtFile()
     {
@@ -15,44 +15,44 @@ class TstLicenseBook : public QObject {
         return QJsonDocument::fromJson(compact).toJson();
     }
 
-private slots:
+public:
     void readsAndWritesTheQtFormat()
     {
         QTemporaryDir dir;
         const QString path = dir.filePath(QStringLiteral("licenses.json"));
         QFile f(path);
-        QVERIFY(f.open(QIODevice::WriteOnly));
+        REQUIRE(f.open(QIODevice::WriteOnly));
         f.write(qtFile());
         f.close();
         LicenseBook book;
         std::string err;
-        QVERIFY2(book.load(path.toStdString(), &err), err.c_str());
-        QCOMPARE(book.keys.size(), std::size_t(2));
+        REQUIRE_MESSAGE(book.load(path.toStdString(), &err), err.c_str());
+        UPDRAFT_COMPARE(book.keys.size(), std::size_t(2));
         const LicenseKey &a = book.keys.at("AAAA-1111");
-        QCOMPARE(a.seats, 2);
-        QCOMPARE(a.expires, std::string("2027-01-31"));
-        QCOMPARE(a.values["TIER"].asString(), std::string("gold"));
-        QCOMPARE(a.activations.size(), std::size_t(1));
-        QVERIFY(a.activations[0].when.has_value());
-        QVERIFY(book.keys.at("BBBB-2222").revoked);
+        UPDRAFT_COMPARE(a.seats, 2);
+        UPDRAFT_COMPARE(a.expires, std::string("2027-01-31"));
+        UPDRAFT_COMPARE(a.values["TIER"].asString(), std::string("gold"));
+        UPDRAFT_COMPARE(a.activations.size(), std::size_t(1));
+        REQUIRE(a.activations[0].when.has_value());
+        REQUIRE(book.keys.at("BBBB-2222").revoked);
         const QString again = dir.filePath(QStringLiteral("again.json"));
-        QVERIFY(book.save(again.toStdString()));
+        REQUIRE(book.save(again.toStdString()));
         QFile g(again);
-        QVERIFY(g.open(QIODevice::ReadOnly));
+        REQUIRE(g.open(QIODevice::ReadOnly));
         // the same document; only whitespace may differ (empty [] and {} stay on one line, Qt split them)
         const QByteArray mine = g.readAll();
-        QCOMPARE(QJsonDocument::fromJson(mine), QJsonDocument::fromJson(qtFile()));
-        QCOMPARE(QByteArray(mine).replace("[]", "[\n            ]").replace("{}", "{\n            }"), qtFile());
+        UPDRAFT_COMPARE(QJsonDocument::fromJson(mine), QJsonDocument::fromJson(qtFile()));
+        UPDRAFT_COMPARE(QByteArray(mine).replace("[]", "[\n            ]").replace("{}", "{\n            }"), qtFile());
     }
 
     void datesAreReal()
     {
-        QVERIFY(LicenseBook::isDate("2028-02-29"));
+        REQUIRE(LicenseBook::isDate("2028-02-29"));
         for (const char *bad : {"2027-02-29", "2027-13-01", "2027-1-01", "27-01-01", "2027-01-01T00:00", "", "abcd-ef-gh"})
-            QVERIFY2(!LicenseBook::isDate(bad), bad);
-        QVERIFY(LicenseBook::isDate(LicenseBook::today()));
+            REQUIRE_MESSAGE(!LicenseBook::isDate(bad), bad);
+        REQUIRE(LicenseBook::isDate(LicenseBook::today()));
     }
 };
 
-QTEST_GUILESS_MAIN(TstLicenseBook)
-#include "tst_license_book.moc"
+UPDRAFT_CASE(TstLicenseBook, readsAndWritesTheQtFormat)
+UPDRAFT_CASE(TstLicenseBook, datesAreReal)

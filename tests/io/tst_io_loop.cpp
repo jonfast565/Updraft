@@ -1,7 +1,7 @@
 #include "updraft/io/EventLoop.h"
 #include "updraft/io/Scoped.h"
 
-#include <QtTest>
+#include "Test.h"
 
 #include <atomic>
 #include <string>
@@ -11,9 +11,8 @@
 using updraft::io::EventLoop;
 using namespace std::chrono_literals;
 
-class TstIoLoop : public QObject {
-    Q_OBJECT
-private slots:
+class TstIoLoop {
+public:
     // What a ScopedScheduler scheduled never runs once it is gone; the inner loop carries on.
     void scopedSchedulerDropsItsWork()
     {
@@ -29,7 +28,7 @@ private slots:
         loop.post([&] { order += 'a'; });
         loop.after(20ms, [&] { order += 'b'; loop.stop(); });
         loop.run();
-        QCOMPARE(order, std::string("ab"));
+        UPDRAFT_COMPARE(order, std::string("ab"));
     }
     void scopedSchedulerRunsWhileAlive()
     {
@@ -39,7 +38,7 @@ private slots:
         std::thread([&] { scoped.post([&] { order += 'p'; }); }).join();   // post from another thread
         scoped.after(5ms, [&] { order += 't'; loop.stop(); });
         loop.run();
-        QCOMPARE(order, std::string("pt"));
+        UPDRAFT_COMPARE(order, std::string("pt"));
     }
     // Calls still in flight when the ScopedHttpClient goes are aborted; finished ones are left alone.
     void scopedHttpClientAbortsInFlight()
@@ -66,8 +65,8 @@ private slots:
             scoped.send({}, {});
             fake.calls[1].reset();   // finished and released by the backend
         }
-        QVERIFY(fake.calls[0]->aborted);
-        QVERIFY(held);
+        REQUIRE(fake.calls[0]->aborted);
+        REQUIRE(held);
     }
     void timersRunInOrderAndCancel()
     {
@@ -80,8 +79,8 @@ private slots:
         loop.cancel(dropped);
         const auto start = std::chrono::steady_clock::now();
         loop.run();
-        QCOMPARE(order, std::string("abc"));
-        QVERIFY(std::chrono::steady_clock::now() - start >= 30ms);
+        UPDRAFT_COMPARE(order, std::string("abc"));
+        REQUIRE(std::chrono::steady_clock::now() - start >= 30ms);
     }
 
     void postFromAnotherThreadRunsOnTheLoop()
@@ -96,8 +95,8 @@ private slots:
         loop.after(10s, [&] { loop.stop(); });   // a safety net, never reached
         loop.run();
         t.join();
-        QCOMPARE(sum.load(), 5050);
-        QCOMPARE(ranOn, std::this_thread::get_id());
+        UPDRAFT_COMPARE(sum.load(), 5050);
+        UPDRAFT_COMPARE(ranOn, std::this_thread::get_id());
     }
 
     void stopFromAnotherThread()
@@ -116,21 +115,21 @@ private slots:
         loop.post([&] { ran += 'p'; });
         loop.stop();
         loop.run();
-        QCOMPARE(ran, std::string("p"));   // what was posted first still runs
+        UPDRAFT_COMPARE(ran, std::string("p"));   // what was posted first still runs
         loop.after(5ms, [&] { ran += 'a'; loop.stop(); });
         loop.run();   // the stop was consumed: this run lasts until the timer stops it
-        QCOMPARE(ran, std::string("pa"));
+        UPDRAFT_COMPARE(ran, std::string("pa"));
     }
 
     void watchesAndUnwatchesInsideItsCallback()
     {
         EventLoop loop;
         int fds[2];
-        QCOMPARE(::pipe(fds), 0);
+        UPDRAFT_COMPARE(::pipe(fds), 0);
         std::string got;
         EventLoop::Id w = 0;
         w = loop.watch(fds[0], EventLoop::Read, [&](int ready) {
-            QVERIFY(ready & EventLoop::Read);
+            REQUIRE((ready & EventLoop::Read));
             char buf[16];
             const auto n = ::read(fds[0], buf, sizeof buf);
             if (n <= 0) {   // the writer closed: the end of the stream is reported as readable
@@ -145,27 +144,34 @@ private slots:
         loop.after(10s, [&] { loop.stop(); });
         loop.run();
         ::close(fds[0]);
-        QCOMPARE(got, std::string("hi"));
+        UPDRAFT_COMPARE(got, std::string("hi"));
     }
 
     void writableAndModify()
     {
         EventLoop loop;
         int fds[2];
-        QCOMPARE(::pipe(fds), 0);
+        UPDRAFT_COMPARE(::pipe(fds), 0);
         int writable = 0;
         EventLoop::Id w = 0;
         w = loop.watch(fds[1], EventLoop::Write, [&](int ready) {
-            QVERIFY(ready & EventLoop::Write);
+            REQUIRE((ready & EventLoop::Write));
             if (++writable == 3) loop.modify(w, 0);   // no more interest: no more calls
         });
         loop.after(50ms, [&] { loop.stop(); });
         loop.run();
         ::close(fds[0]);
         ::close(fds[1]);
-        QCOMPARE(writable, 3);
+        UPDRAFT_COMPARE(writable, 3);
     }
 };
 
-QTEST_GUILESS_MAIN(TstIoLoop)
-#include "tst_io_loop.moc"
+UPDRAFT_CASE(TstIoLoop, scopedSchedulerDropsItsWork)
+UPDRAFT_CASE(TstIoLoop, scopedSchedulerRunsWhileAlive)
+UPDRAFT_CASE(TstIoLoop, scopedHttpClientAbortsInFlight)
+UPDRAFT_CASE(TstIoLoop, timersRunInOrderAndCancel)
+UPDRAFT_CASE(TstIoLoop, postFromAnotherThreadRunsOnTheLoop)
+UPDRAFT_CASE(TstIoLoop, stopFromAnotherThread)
+UPDRAFT_CASE(TstIoLoop, stopBeforeRunStillStops)
+UPDRAFT_CASE(TstIoLoop, watchesAndUnwatchesInsideItsCallback)
+UPDRAFT_CASE(TstIoLoop, writableAndModify)

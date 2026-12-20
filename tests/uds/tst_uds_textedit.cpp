@@ -9,7 +9,8 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStringList>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft::uds;
 using updraft::base::Json;
@@ -364,8 +365,7 @@ private:
 } // namespace
 
 class TstUdsTextEdit : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void iniMatchesQt()
     {
         Gen g(20261219);
@@ -373,7 +373,7 @@ private slots:
             const QByteArray raw = g.ini();
             reference::Ini ref = reference::Ini::parse(raw);
             IniText ini = IniText::parse(raw.toStdString());
-            QCOMPARE(QByteArray::fromStdString(ini.serialize()), ref.serialize());
+            UPDRAFT_COMPARE(QByteArray::fromStdString(ini.serialize()), ref.serialize());
             for (int step = 0; step < 6; ++step) {
                 const QString sec = g.name(), key = g.name(), val = g.name();
                 switch (g.below(3)) {
@@ -382,16 +382,16 @@ private slots:
                     ini.set(sec.toStdString(), key.toStdString(), val.toStdString());
                     break;
                 case 1:
-                    QCOMPARE(ini.remove(sec.toStdString(), key.toStdString()), ref.remove(sec, key));
+                    UPDRAFT_COMPARE(ini.remove(sec.toStdString(), key.toStdString()), ref.remove(sec, key));
                     break;
                 default: {
                     const auto a = ref.get(sec, key);
                     const auto b = ini.get(sec.toStdString(), key.toStdString());
-                    QCOMPARE(bool(b), bool(a));
-                    if (a) QCOMPARE(q(*b), *a);
+                    UPDRAFT_COMPARE(bool(b), bool(a));
+                    if (a) UPDRAFT_COMPARE(q(*b), *a);
                 }
                 }
-                QVERIFY2(QByteArray::fromStdString(ini.serialize()) == ref.serialize(), raw.constData());
+                REQUIRE_MESSAGE(QByteArray::fromStdString(ini.serialize()) == ref.serialize(), raw.constData());
             }
         }
     }
@@ -411,15 +411,15 @@ private slots:
             QByteArray a, b;
             const QString ea = reference::jsonSet(maybe, path, value, &a);
             const QString eb = jsonSet(maybe, path, value, &b);
-            QVERIFY2(ea == eb, qPrintable(path + " " + value + ": " + ea + " | " + eb));
-            QVERIFY2(a == b, qPrintable(path + " " + value + "\n" + a + "\n" + b));
+            REQUIRE_MESSAGE(ea == eb, qPrintable(path + " " + value + ": " + ea + " | " + eb));
+            REQUIRE_MESSAGE(a == b, qPrintable(path + " " + value + "\n" + a + "\n" + b));
             (ea.isEmpty() ? written : refused)++;
             const auto ga = reference::jsonGet(file, path);
             const auto gb = jsonGet(file, path);
-            QVERIFY2(bool(ga) == bool(gb), qPrintable(path + " in " + file));
-            if (ga) QVERIFY2(*ga == *gb, qPrintable(path + ": " + *ga + " | " + *gb));
+            REQUIRE_MESSAGE(bool(ga) == bool(gb), qPrintable(path + " in " + file));
+            if (ga) REQUIRE_MESSAGE(*ga == *gb, qPrintable(path + ": " + *ga + " | " + *gb));
         }
-        QVERIFY2(written > 600 && refused > 500, qPrintable(QString("%1 written, %2 refused").arg(written).arg(refused)));
+        REQUIRE_MESSAGE((written > 600 && refused > 500), qPrintable(QString("%1 written, %2 refused").arg(written).arg(refused)));
     }
 
     // Mutation fuzz: paths and INI bytes with random edits; the path parser accepts exactly what Qt's did.
@@ -444,11 +444,11 @@ private slots:
             std::string e;
             const bool qtOk = reference::parsePath(path, &segs, &qe);
             const auto mine = JsonPath::parse(path.toStdString(), &e);
-            QVERIFY2(qtOk == bool(mine), s.toHex().constData());
-            if (!qtOk) QCOMPARE(QString::fromStdString(e), qe);
+            REQUIRE_MESSAGE(qtOk == bool(mine), s.toHex().constData());
+            if (!qtOk) UPDRAFT_COMPARE(QString::fromStdString(e), qe);
             IniText ini = IniText::parse(std::string(s.constData(), std::size_t(s.size())));
             ini.set("a", "b", "c");
-            QVERIFY(ini.get("a", "b").value_or("") == "c");
+            REQUIRE(ini.get("a", "b").value_or("") == "c");
         }
     }
 
@@ -473,10 +473,10 @@ private slots:
             for (const QString &d : ref.append) mine.append.push_back(d.toStdString());
             for (const QString &d : ref.prepend) mine.prepend.push_back(d.toStdString());
             const QByteArray shell = reference::renderShell(ref, "acme.app");
-            QCOMPARE(QByteArray::fromStdString(mine.toShell("acme.app")), shell);
+            UPDRAFT_COMPARE(QByteArray::fromStdString(mine.toShell("acme.app")), shell);
             // read back what Qt wrote: the same model
             const EnvSnippet back = EnvSnippet::fromShell(shell.toStdString());
-            QCOMPARE(back.toShell("acme.app"), mine.toShell("acme.app"));
+            UPDRAFT_COMPARE(back.toShell("acme.app"), mine.toShell("acme.app"));
             // a mangled model line reads as Qt read it (no raw control characters: Qt took those inside strings, which
             // JSON forbids; Updraft never writes them, it escapes them)
             QByteArray bad = shell;
@@ -489,14 +489,14 @@ private slots:
             const QByteArray line = at < 0 ? QByteArray() : bad.mid(at + 17, bad.indexOf('\n', at) - at - 17);
             updraft::base::Json::ParseOptions lax;
             lax.rejectDuplicateKeys = false;
-            if (at >= 0 && !Json::parse(line.toStdString(), nullptr, lax)) QCOMPARE(mine2, none);
-            else QCOMPARE(mine2, qt2);
+            if (at >= 0 && !Json::parse(line.toStdString(), nullptr, lax)) UPDRAFT_COMPARE(mine2, none);
+            else UPDRAFT_COMPARE(mine2, qt2);
             // paths.d
             QByteArray list;
             for (const QString &d : ref.prepend + ref.append) list += d.toUtf8() + (r.bounded(5) ? "\n" : "\n\n");
             QStringList got;
             for (const std::string &d : EnvSnippet::fromPathsD(list.toStdString()).append) got << QString::fromStdString(d);
-            QCOMPARE(got, reference::pathsD(list));
+            UPDRAFT_COMPARE(got, reference::pathsD(list));
         }
     }
 
@@ -504,17 +504,20 @@ private slots:
     void refusesWhatQtMisread()
     {
         std::string err;
-        QVERIFY(!JsonPath::document("5", &err));                 // Qt took a bare value for an empty object and overwrote it
-        QVERIFY(!JsonPath::document("{\"a\":1} x", &err));
+        REQUIRE(!JsonPath::document("5", &err));                 // Qt took a bare value for an empty object and overwrote it
+        REQUIRE(!JsonPath::document("{\"a\":1} x", &err));
         const auto dup = JsonPath::document("{\"a\":1,\"a\":2}", &err);
-        QVERIFY(dup);
-        QCOMPARE((*dup)["a"].asNumber(), 2.0);                   // the last one wins, as in Qt
+        REQUIRE(dup);
+        UPDRAFT_COMPARE((*dup)["a"].asNumber(), 2.0);                   // the last one wins, as in Qt
         // INI text that is not UTF-8 keeps its bytes (Qt replaced them with U+FFFD on every write)
         IniText ini = IniText::parse("[S]\nraw=\xff\xfe\n");
         ini.set("S", "k", "v");
-        QCOMPARE(ini.serialize(), std::string("[S]\nraw=\xff\xfe\nk=v\n"));
+        UPDRAFT_COMPARE(ini.serialize(), std::string("[S]\nraw=\xff\xfe\nk=v\n"));
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsTextEdit)
-#include "tst_uds_textedit.moc"
+UPDRAFT_CASE(TstUdsTextEdit, iniMatchesQt)
+UPDRAFT_CASE(TstUdsTextEdit, jsonSetAndGetMatchQt)
+UPDRAFT_CASE(TstUdsTextEdit, mutatedInputs)
+UPDRAFT_CASE(TstUdsTextEdit, envSnippetMatchesQt)
+UPDRAFT_CASE(TstUdsTextEdit, refusesWhatQtMisread)

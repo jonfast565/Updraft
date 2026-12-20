@@ -5,7 +5,8 @@
 
 #include <QRandomGenerator>
 #include <QRegularExpression>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using updraft::base::Regex;
 
@@ -26,8 +27,7 @@ std::string build(QRandomGenerator &r, const char *const *bits, int n, int maxPa
 } // namespace
 
 class TstBaseRegex : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void matchesAsQtDid()
     {
         QRandomGenerator r(31);
@@ -39,36 +39,36 @@ private slots:
             // valid as the compiler checked it (the bare pattern) and as the runtime used it (anchored); \C refused
             const bool qtValid = QRegularExpression(QString::fromStdString(pattern)).isValid() && qt.isValid();
             // \C (one code unit) is refused on purpose; a pattern with that text may compile here only if Qt took it too
-            if (pattern.find("\\C") != std::string::npos) QVERIFY2(!mine || qtValid, pattern.c_str());
-            else QVERIFY2(mine.has_value() == qtValid, pattern.c_str());
+            if (pattern.find("\\C") != std::string::npos) REQUIRE_MESSAGE((!mine || qtValid), pattern.c_str());
+            else REQUIRE_MESSAGE(mine.has_value() == qtValid, pattern.c_str());
             if (!mine) continue;
             ++valid;
             for (int k = 0; k < 8; ++k) {
                 const std::string value = build(r, kValueBits, int(std::size(kValueBits)), 3);
                 const bool q = qt.match(QString::fromStdString(value)).hasMatch();
-                QVERIFY2(mine->matchesWhole(value) == q, (pattern + "  ~  " + value).c_str());
+                REQUIRE_MESSAGE(mine->matchesWhole(value) == q, (pattern + "  ~  " + value).c_str());
                 matched += q;
             }
         }
-        QVERIFY2(valid > 8000 && matched > 2000, qPrintable(QString("%1 valid, %2 matches").arg(valid).arg(matched)));
+        REQUIRE_MESSAGE((valid > 8000 && matched > 2000), qPrintable(QString("%1 valid, %2 matches").arg(valid).arg(matched)));
     }
 
     void anchoredWhole()
     {
         const auto re = Regex::compile("[0-9]+");
-        QVERIFY(re);
-        QVERIFY(re->matchesWhole("8080"));
-        QVERIFY(!re->matchesWhole("80\n"));       // \z, not $
-        QVERIFY(!re->matchesWhole("x80"));
+        REQUIRE(re);
+        REQUIRE(re->matchesWhole("8080"));
+        REQUIRE(!re->matchesWhole("80\n"));       // \z, not $
+        REQUIRE(!re->matchesWhole("x80"));
         const auto alt = Regex::compile("a|b");   // alternatives stay inside the anchors
-        QVERIFY(alt->matchesWhole("b"));
-        QVERIFY(!alt->matchesWhole("ab"));
-        QVERIFY(!re->matchesWhole("8\xff"));      // invalid UTF-8 never matches
+        REQUIRE(alt->matchesWhole("b"));
+        REQUIRE(!alt->matchesWhole("ab"));
+        REQUIRE(!re->matchesWhole("8\xff"));      // invalid UTF-8 never matches
         std::string err;
-        QVERIFY(!Regex::compile("(a", &err));
-        QVERIFY(!Regex::compile("a)(b"));        // cannot escape the anchoring group
-        QVERIFY(!Regex::compile("a\\Cb"));      // a single code unit
-        QVERIFY2(err.find("offset") != std::string::npos, err.c_str());
+        REQUIRE(!Regex::compile("(a", &err));
+        REQUIRE(!Regex::compile("a)(b"));        // cannot escape the anchoring group
+        REQUIRE(!Regex::compile("a\\Cb"));      // a single code unit
+        REQUIRE_MESSAGE(err.find("offset") != std::string::npos, err.c_str());
     }
 
     // Wildcards as QRegularExpression::fromWildcard reads them, both cases, on random patterns and names.
@@ -88,13 +88,14 @@ private slots:
             const bool want = q.isValid() && q.match(QString::fromStdString(v)).hasMatch();
             const auto mine = Regex::fromWildcard(p, ci);
             const bool have = mine && mine->matchesWhole(v);
-            QVERIFY2(want == have, qPrintable(QString::fromStdString(p + "  ~  " + v) + (ci ? " (ci)" : "")));
-            QCOMPARE(bool(mine), q.isValid());
+            REQUIRE_MESSAGE(want == have, qPrintable(QString::fromStdString(p + "  ~  " + v) + (ci ? " (ci)" : "")));
+            UPDRAFT_COMPARE(bool(mine), q.isValid());
             matched += want;
         }
-        QVERIFY2(matched > 500, qPrintable(QString::number(matched)));
+        REQUIRE_MESSAGE(matched > 500, qPrintable(QString::number(matched)));
     }
 };
 
-QTEST_GUILESS_MAIN(TstBaseRegex)
-#include "tst_base_regex.moc"
+UPDRAFT_CASE(TstBaseRegex, matchesAsQtDid)
+UPDRAFT_CASE(TstBaseRegex, anchoredWhole)
+UPDRAFT_CASE(TstBaseRegex, wildcardMatchesQt)

@@ -11,13 +11,13 @@
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::test;
 
 class TstDownload : public QObject {
-    Q_OBJECT
 
     FakeGitHub *gh = nullptr;
     QTemporaryDir *dir = nullptr;
@@ -59,11 +59,11 @@ class TstDownload : public QObject {
         return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
     }
 
-private slots:
+public:
     void init()
     {
         gh = new FakeGitHub(this);
-        QVERIFY(gh->start());
+        REQUIRE(gh->start());
         dir = new QTemporaryDir;
         data = randomBytes(1024 * 1024 + 123);
         assetId = gh->addAsset("acme", "app", "v1.0.0", "acme.upkg", data);
@@ -81,15 +81,15 @@ private slots:
         QSignalSpy done(&dm, &TestDownloads::finished);
         QSignalSpy prog(&dm, &TestDownloads::progress);
         const int id = dm.enqueue(request());
-        QVERIFY(done.wait(10000));
-        QCOMPARE(done.first().at(0).toInt(), id);
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
-        QVERIFY(!QFile::exists(dir->filePath("pkg.upkg.part")));
-        QVERIFY(!prog.isEmpty());
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(done.first().at(0).toInt(), id);
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        REQUIRE(!QFile::exists(dir->filePath("pkg.upkg.part")));
+        REQUIRE(!prog.isEmpty());
         const auto last = prog.last().at(0).value<DownloadProgress>();
-        QCOMPARE(last.received, qint64(data.size()));
-        QCOMPARE(last.total, qint64(data.size()));
-        QCOMPARE(dm.state(id), DownloadManager::State::Done);
+        UPDRAFT_COMPARE(last.received, qint64(data.size()));
+        UPDRAFT_COMPARE(last.total, qint64(data.size()));
+        UPDRAFT_COMPARE(dm.state(id), DownloadManager::State::Done);
     }
 
     void resumesAfterDropWithRange()
@@ -99,12 +99,12 @@ private slots:
         dm.setOptions(fast());
         QSignalSpy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
-        QVERIFY(done.wait(10000));
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
         const auto dls = gh->requestsMatching("/dl/");
-        QCOMPARE(dls.size(), 2);
-        QVERIFY(!dls[0].headers.contains("range"));
-        QCOMPARE(dls[1].headers.value("range"), QByteArray("bytes=300000-"));
+        UPDRAFT_COMPARE(dls.size(), 2);
+        REQUIRE(!dls[0].headers.contains("range"));
+        UPDRAFT_COMPARE(dls[1].headers.value("range"), QByteArray("bytes=300000-"));
     }
 
     void stalledConnectionTimesOutAndResumes()
@@ -116,11 +116,11 @@ private slots:
         dm.setOptions(o);
         QSignalSpy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
-        QVERIFY(done.wait(10000));
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
         const auto dls = gh->requestsMatching("/dl/");
-        QCOMPARE(dls.size(), 2);
-        QCOMPARE(dls[1].headers.value("range"), QByteArray("bytes=250000-"));
+        UPDRAFT_COMPARE(dls.size(), 2);
+        UPDRAFT_COMPARE(dls[1].headers.value("range"), QByteArray("bytes=250000-"));
     }
 
     void restartsWhenRangeIgnored()
@@ -131,8 +131,8 @@ private slots:
         dm.setOptions(fast());
         QSignalSpy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
-        QVERIFY(done.wait(10000));
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
     }
 
     void corruptedOnceThenRetried()
@@ -142,9 +142,9 @@ private slots:
         dm.setOptions(fast());
         QSignalSpy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
-        QVERIFY(done.wait(10000));
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
-        QCOMPARE(gh->requestsMatching("/dl/").size(), 2);
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        UPDRAFT_COMPARE(gh->requestsMatching("/dl/").size(), 2);
     }
 
     void wrongHashFailsAndLeavesNothing()
@@ -157,11 +157,11 @@ private slots:
         auto req = request();
         req.expectedSha256 = std::string(64, '0');
         dm.enqueue(req);
-        QVERIFY(failed.wait(10000));
-        QCOMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::HashMismatch);
-        QVERIFY(!QFile::exists(QString::fromStdString(req.destPath)));
-        QVERIFY(!QFile::exists(QString::fromStdString(req.destPath + ".part")));
-        QCOMPARE(gh->requestsMatching("/dl/").size(), 2);
+        REQUIRE(failed.wait(10000));
+        UPDRAFT_COMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::HashMismatch);
+        REQUIRE(!QFile::exists(QString::fromStdString(req.destPath)));
+        REQUIRE(!QFile::exists(QString::fromStdString(req.destPath + ".part")));
+        UPDRAFT_COMPARE(gh->requestsMatching("/dl/").size(), 2);
     }
 
     void sizeMismatch()
@@ -172,8 +172,8 @@ private slots:
         auto req = request();
         req.expectedSize = 10;
         dm.enqueue(req);
-        QVERIFY(failed.wait(10000));
-        QCOMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::SizeMismatch);
+        REQUIRE(failed.wait(10000));
+        UPDRAFT_COMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::SizeMismatch);
     }
 
     void notFoundIsNotRetried()
@@ -184,9 +184,9 @@ private slots:
         auto req = request();
         req.request.url = (gh->baseUrl().toString() + "/dl/999999").toStdString();
         dm.enqueue(req);
-        QVERIFY(failed.wait(10000));
-        QCOMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::NotFound);
-        QCOMPARE(gh->requests.size(), 1);
+        REQUIRE(failed.wait(10000));
+        UPDRAFT_COMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::NotFound);
+        UPDRAFT_COMPARE(gh->requests.size(), 1);
     }
 
     void serverErrorsAreRetried()
@@ -196,8 +196,8 @@ private slots:
         dm.setOptions(fast());
         QSignalSpy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
-        QVERIFY(done.wait(10000));
-        QCOMPARE(gh->requests.size(), 3);
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(gh->requests.size(), 3);
     }
 
     void givesUpAfterMaxAttempts()
@@ -209,14 +209,14 @@ private slots:
         dm.setOptions(o);
         QSignalSpy failed(&dm, &TestDownloads::failed);
         dm.enqueue(request());
-        QVERIFY(failed.wait(10000));
-        QCOMPARE(gh->requests.size(), 3);
+        REQUIRE(failed.wait(10000));
+        UPDRAFT_COMPARE(gh->requests.size(), 3);
     }
 
     void resumesAcrossRestartFromStateDb()
     {
         StateDb db;
-        QVERIFY(db.open(dir->filePath("state.db").toStdString()));
+        REQUIRE(db.open(dir->filePath("state.db").toStdString()));
         gh->dropDlAfter = 400000;
         int id = 0;
         {
@@ -226,13 +226,13 @@ private slots:
             first.setOptions(o);
             QSignalSpy failed(&first, &TestDownloads::failed);
             id = first.enqueue(request());
-            QVERIFY(failed.wait(10000));
+            REQUIRE(failed.wait(10000));
         }
         const auto rec = db.download(id);
-        QVERIFY(rec);
-        QCOMPARE(rec->state, std::string("failed"));
-        QCOMPARE(rec->received, std::int64_t(400000));
-        QCOMPARE(db.unfinishedDownloads().size(), std::size_t(1));
+        REQUIRE(rec);
+        UPDRAFT_COMPARE(rec->state, std::string("failed"));
+        UPDRAFT_COMPARE(rec->received, std::int64_t(400000));
+        UPDRAFT_COMPARE(db.unfinishedDownloads().size(), std::size_t(1));
 
         // "Daemon restarted": new manager, same db, factory re-attaches headers.
         TestDownloads second(&db);
@@ -244,14 +244,14 @@ private slots:
             return r;
         });
         QSignalSpy done(&second, &TestDownloads::finished);
-        QVERIFY(second.resume(id));
-        QVERIFY(done.wait(10000));
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        REQUIRE(second.resume(id));
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
         const auto last = gh->requestsMatching("/dl/").last();
-        QCOMPARE(last.headers.value("range"), QByteArray("bytes=400000-"));
-        QCOMPARE(last.headers.value("x-test"), QByteArray("rebuilt"));
-        QCOMPARE(db.download(id)->state, std::string("done"));
-        QVERIFY(db.unfinishedDownloads().empty());
+        UPDRAFT_COMPARE(last.headers.value("range"), QByteArray("bytes=400000-"));
+        UPDRAFT_COMPARE(last.headers.value("x-test"), QByteArray("rebuilt"));
+        UPDRAFT_COMPARE(db.download(id)->state, std::string("done"));
+        REQUIRE(db.unfinishedDownloads().empty());
     }
 
     void cancelKeepsPartForResume()
@@ -262,20 +262,20 @@ private slots:
         QSignalSpy prog(&dm, &TestDownloads::progress);
         QSignalSpy failed(&dm, &TestDownloads::failed);
         const int id = dm.enqueue(request());
-        QTRY_VERIFY_WITH_TIMEOUT(!prog.isEmpty() && prog.last().at(0).value<DownloadProgress>().received > 100000, 10000);
+        UPDRAFT_TRY(!prog.isEmpty() && prog.last().at(0).value<DownloadProgress>().received > 100000, 10000);
         dm.cancel(id);
-        QCOMPARE(failed.size(), 1);
-        QCOMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::Cancelled);
-        QCOMPARE(dm.state(id), DownloadManager::State::Cancelled);
+        UPDRAFT_COMPARE(failed.size(), 1);
+        UPDRAFT_COMPARE(failed.first().at(1).value<Error>().kind, Error::Kind::Cancelled);
+        UPDRAFT_COMPARE(dm.state(id), DownloadManager::State::Cancelled);
         const qint64 partSize = QFileInfo(dir->filePath("pkg.upkg.part")).size();
-        QVERIFY(partSize > 100000);
+        REQUIRE(partSize > 100000);
 
         gh->throttleBytesPerSec = 0;
         QSignalSpy done(&dm, &TestDownloads::finished);
-        QVERIFY(dm.resume(id));
-        QVERIFY(done.wait(10000));
-        QCOMPARE(readFile(dir->filePath("pkg.upkg")), data);
-        QVERIFY(gh->requestsMatching("/dl/").last().headers.value("range").startsWith("bytes="));
+        REQUIRE(dm.resume(id));
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
+        REQUIRE(gh->requestsMatching("/dl/").last().headers.value("range").startsWith("bytes="));
     }
 
     void clientSideThrottle()
@@ -290,9 +290,9 @@ private slots:
         QElapsedTimer t;
         t.start();
         dm.enqueue(request("small.upkg"));
-        QVERIFY(done.wait(10000));
-        QVERIFY2(t.elapsed() >= 900, qPrintable(QString("took only %1 ms").arg(t.elapsed())));
-        QCOMPARE(readFile(dir->filePath("small.upkg")), data);
+        REQUIRE(done.wait(10000));
+        REQUIRE_MESSAGE(t.elapsed() >= 900, qPrintable(QString("took only %1 ms").arg(t.elapsed())));
+        UPDRAFT_COMPARE(readFile(dir->filePath("small.upkg")), data);
     }
 
     void concurrencyLimit()
@@ -306,10 +306,10 @@ private slots:
         const int a = dm.enqueue(request("a"));
         const int b = dm.enqueue(request("b"));
         const int c = dm.enqueue(request("c"));
-        QTRY_COMPARE_WITH_TIMEOUT(dm.state(a), DownloadManager::State::Active, 5000);
-        QCOMPARE(dm.state(b), DownloadManager::State::Active);
-        QCOMPARE(dm.state(c), DownloadManager::State::Queued);
-        QTRY_COMPARE_WITH_TIMEOUT(done.size(), 3, 15000);
+        UPDRAFT_TRY_COMPARE(dm.state(a), DownloadManager::State::Active, 5000);
+        UPDRAFT_COMPARE(dm.state(b), DownloadManager::State::Active);
+        UPDRAFT_COMPARE(dm.state(c), DownloadManager::State::Queued);
+        UPDRAFT_TRY_COMPARE(done.size(), 3, 15000);
     }
 
     // The manager goes away with a pump posted and, later, with a retry timer armed: nothing runs afterwards.
@@ -327,12 +327,12 @@ private slots:
             o.maxRetryDelayMs = 200;
             dm->setOptions(o);
             const int id = dm->enqueue(request("gone-waiting"));
-            QTRY_COMPARE_WITH_TIMEOUT(dm->state(id), DownloadManager::State::Waiting, 5000);
+            UPDRAFT_TRY_COMPARE(dm->state(id), DownloadManager::State::Waiting, 5000);
         }
         const auto before = gh->requests.size();
-        QTest::qWait(400);
-        QCOMPARE(gh->requests.size(), before);
-        QVERIFY(!QFile::exists(dir->filePath("gone-early")));
+        ::updraft::test::Wait::wait(400);
+        UPDRAFT_COMPARE(gh->requests.size(), before);
+        REQUIRE(!QFile::exists(dir->filePath("gone-early")));
     }
 
     void authDroppedOnRedirectToStorage()
@@ -350,12 +350,26 @@ private slots:
         req.request = client.assetDownloadRequest(
             (gh->baseUrl().toString() + "/repos/acme/app/releases/assets/" + QString::number(assetId)).toStdString());
         dm.enqueue(req);
-        QVERIFY(done.wait(10000));
-        QCOMPARE(gh->requestsMatching("/repos/").first().headers.value("authorization"), QByteArray("Bearer tok"));
-        QVERIFY(!gh->requestsMatching("/dl/").first().headers.contains("authorization"));
-        QCOMPARE(readFile(QString::fromStdString(req.destPath)), data);
+        REQUIRE(done.wait(10000));
+        UPDRAFT_COMPARE(gh->requestsMatching("/repos/").first().headers.value("authorization"), QByteArray("Bearer tok"));
+        REQUIRE(!gh->requestsMatching("/dl/").first().headers.contains("authorization"));
+        UPDRAFT_COMPARE(readFile(QString::fromStdString(req.destPath)), data);
     }
 };
 
-QTEST_GUILESS_MAIN(TstDownload)
-#include "tst_download.moc"
+UPDRAFT_CASE(TstDownload, simpleDownload)
+UPDRAFT_CASE(TstDownload, resumesAfterDropWithRange)
+UPDRAFT_CASE(TstDownload, stalledConnectionTimesOutAndResumes)
+UPDRAFT_CASE(TstDownload, restartsWhenRangeIgnored)
+UPDRAFT_CASE(TstDownload, corruptedOnceThenRetried)
+UPDRAFT_CASE(TstDownload, wrongHashFailsAndLeavesNothing)
+UPDRAFT_CASE(TstDownload, sizeMismatch)
+UPDRAFT_CASE(TstDownload, notFoundIsNotRetried)
+UPDRAFT_CASE(TstDownload, serverErrorsAreRetried)
+UPDRAFT_CASE(TstDownload, givesUpAfterMaxAttempts)
+UPDRAFT_CASE(TstDownload, resumesAcrossRestartFromStateDb)
+UPDRAFT_CASE(TstDownload, cancelKeepsPartForResume)
+UPDRAFT_CASE(TstDownload, clientSideThrottle)
+UPDRAFT_CASE(TstDownload, concurrencyLimit)
+UPDRAFT_CASE(TstDownload, destroyedWithWorkPendingRunsNothingLater)
+UPDRAFT_CASE(TstDownload, authDroppedOnRedirectToStorage)

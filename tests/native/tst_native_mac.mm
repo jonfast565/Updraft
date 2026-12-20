@@ -11,7 +11,8 @@
 #include <QFile>
 #include <QProcess>
 #include <QTemporaryDir>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 #include <QUuid>
 
 using namespace updraft::uds;
@@ -89,17 +90,16 @@ RunOptions hostOptions(const QString &instDir, const QString &work)
 constexpr int kConfirmMs = 120000;
 
 class TstNativeMac : public QObject {
-    Q_OBJECT
     // not under $TMPDIR: LaunchServices ignores apps in temporary folders ("in-temp-dir", launch-disabled)
     QTemporaryDir m_dir{QDir::homePath() + "/Library/Caches/updraft-native-test-XXXXXX"};
     QStringList m_apps;
 
-private slots:
+public:
     void initTestCase()
     {
         if (qEnvironmentVariable("UPDRAFT_NATIVE_TESTS") != u"1")
-            QSKIP("changes this Mac's default app for .updrafttest files; run with UPDRAFT_NATIVE_TESTS=1");
-        QVERIFY(m_dir.isValid());
+            UPDRAFT_SKIP("changes this Mac's default app for .updrafttest files; run with UPDRAFT_NATIVE_TESTS=1");
+        REQUIRE(m_dir.isValid());
         qWarning("macOS may ask up to three times to confirm the default app for .%s: confirm each to let the test pass",
                  qPrintable(kExt));
     }
@@ -109,26 +109,26 @@ private slots:
         const QString tag = QUuid::createUuid().toString(QUuid::Id128).left(8);
         const QString idA = "com.updraft.nativetest.a" + tag, idB = "com.updraft.nativetest.b" + tag;
         const QString dirA = m_dir.filePath("a"), dirB = m_dir.filePath("b");
-        QVERIFY(makeApp(dirA + "/Test.app", idA));
-        QVERIFY(makeApp(dirB + "/Test.app", idB));
+        REQUIRE(makeApp(dirA + "/Test.app", idA));
+        REQUIRE(makeApp(dirB + "/Test.app", idB));
         m_apps << dirA + "/Test.app" << dirB + "/Test.app";
 
         const Program a = compileFor(idA, "nativea"), b = compileFor(idB, "nativeb");
         const RunResult ra = Interpreter::run(a, hostOptions(dirA, m_dir.filePath("wa")));
-        QVERIFY2(ra.ok, ra.error.c_str());
-        QTRY_COMPARE_WITH_TIMEOUT(currentHandler(), idA, kConfirmMs);
+        REQUIRE_MESSAGE(ra.ok, ra.error.c_str());
+        UPDRAFT_TRY_COMPARE(currentHandler(), idA, kConfirmMs);
 
         const RunResult rb = Interpreter::run(b, hostOptions(dirB, m_dir.filePath("wb")));
-        QVERIFY2(rb.ok, rb.error.c_str());
-        QTRY_COMPARE_WITH_TIMEOUT(currentHandler(), idB, kConfirmMs);
+        REQUIRE_MESSAGE(rb.ok, rb.error.c_str());
+        UPDRAFT_TRY_COMPARE(currentHandler(), idB, kConfirmMs);
 
         // removing B gives the type back to A, the handler before it
         const RunResult ub = Interpreter::uninstall(b, rb.installLog, hostOptions(dirB, m_dir.filePath("wb2")));
-        QVERIFY2(ub.ok, ub.error.c_str());
-        for (const std::string &w : ub.warnings) QVERIFY2(w.find("confirm") != std::string::npos, w.c_str());   // only "waiting for you"
-        QTRY_COMPARE_WITH_TIMEOUT(currentHandler(), idA, kConfirmMs);
+        REQUIRE_MESSAGE(ub.ok, ub.error.c_str());
+        for (const std::string &w : ub.warnings) REQUIRE_MESSAGE(w.find("confirm") != std::string::npos, w.c_str());   // only "waiting for you"
+        UPDRAFT_TRY_COMPARE(currentHandler(), idA, kConfirmMs);
         const RunResult ua = Interpreter::uninstall(a, ra.installLog, hostOptions(dirA, m_dir.filePath("wa2")));
-        QVERIFY2(ua.ok, ua.error.c_str());
+        REQUIRE_MESSAGE(ua.ok, ua.error.c_str());
     }
 
     void cleanupTestCase()
@@ -137,5 +137,4 @@ private slots:
     }
 };
 
-QTEST_MAIN(TstNativeMac)
-#include "tst_native_mac.moc"
+UPDRAFT_CASE(TstNativeMac, defaultAppIsSetAndRestored)

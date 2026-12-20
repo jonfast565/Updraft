@@ -1,28 +1,27 @@
 #include "updraft/base/Version.h"
 
-#include <QtTest>
+#include "Test.h"
 
 using updraft::base::Version;
 using updraft::base::VersionRange;
 
-class TstBaseVersion : public QObject {
-    Q_OBJECT
-private slots:
+class TstBaseVersion {
+public:
     void parseValid()
     {
         for (const char *s : {"1.2.3", "1.0.0-alpha.1", "1.0.0+20130313144700", "1.0.0-beta+exp.sha.5114f85", "0.0.0", "1.0.0-0.3.7", "1.0.0-x-y-z.--"}) {
             const auto v = Version::parse(s);
-            QVERIFY2(v, s);
-            QCOMPARE(v->toString(), std::string(s));
+            REQUIRE_MESSAGE(v, s);
+            UPDRAFT_COMPARE(v->toString(), std::string(s));
         }
-        QCOMPARE(Version::parse("v1.2.3")->toString(), std::string("1.2.3"));
-        QCOMPARE(Version::parse("  1.2.3 \n")->toString(), std::string("1.2.3"));
+        UPDRAFT_COMPARE(Version::parse("v1.2.3")->toString(), std::string("1.2.3"));
+        UPDRAFT_COMPARE(Version::parse("  1.2.3 \n")->toString(), std::string("1.2.3"));
     }
     void parseInvalid()
     {
         for (const char *s : {"", "1", "1.2", "01.2.3", "1.2.3-", "1.2.3-01", "1.2.3-a..b", "1.2.3+", "1.2.3+a..b", "a.b.c", "1.2.3.4",
                               "99999999999.0.0", "vv1.2.3", "1.2.3-a_b", "-1.2.3", "1..3"})
-            QVERIFY2(!Version::parse(s), s);
+            REQUIRE_MESSAGE(!Version::parse(s), s);
     }
     void precedence()
     {
@@ -30,11 +29,11 @@ private slots:
                                  "1.0.0-rc.1", "1.0.0", "1.0.1", "1.1.0", "2.0.0", "10.0.0"};
         for (std::size_t i = 0; i + 1 < std::size(ordered); ++i) {
             const auto a = *Version::parse(ordered[i]), b = *Version::parse(ordered[i + 1]);
-            QVERIFY2(a < b, ordered[i]);
-            QVERIFY(b > a && a != b && a <= b && b >= a);
+            REQUIRE_MESSAGE(a < b, ordered[i]);
+            REQUIRE((b > a && a != b && a <= b && b >= a));
         }
-        QCOMPARE(*Version::parse("1.0.0+a"), *Version::parse("1.0.0+b"));
-        QVERIFY(*Version::parse("1.0.0-9") < *Version::parse("1.0.0-10"));   // numeric identifiers compare as numbers
+        UPDRAFT_COMPARE(*Version::parse("1.0.0+a"), *Version::parse("1.0.0+b"));
+        REQUIRE(*Version::parse("1.0.0-9") < *Version::parse("1.0.0-10"));   // numeric identifiers compare as numbers
     }
     void range()
     {
@@ -44,12 +43,14 @@ private slots:
             {"=1.4.2", "1.4.2", true}, {"1.4.2", "1.4.3", false}, {"<=1.0.0", "1.0.0", true}, {">1.0.0", "1.0.0", false}};
         for (const auto &r : rows) {
             const auto range = VersionRange::parse(r.range);
-            QVERIFY2(range, r.range);
-            QVERIFY2(range->contains(*Version::parse(r.version)) == r.inside, r.range);
+            REQUIRE_MESSAGE(range, r.range);
+            REQUIRE_MESSAGE(range->contains(*Version::parse(r.version)) == r.inside, r.range);
         }
-        QVERIFY(!VersionRange::parse(">=1.x"));
+        REQUIRE(!VersionRange::parse(">=1.x"));
     }
 };
 
-QTEST_APPLESS_MAIN(TstBaseVersion)
-#include "tst_base_version.moc"
+UPDRAFT_CASE(TstBaseVersion, parseValid)
+UPDRAFT_CASE(TstBaseVersion, parseInvalid)
+UPDRAFT_CASE(TstBaseVersion, precedence)
+UPDRAFT_CASE(TstBaseVersion, range)

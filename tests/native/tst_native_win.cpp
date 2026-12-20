@@ -8,7 +8,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 #include <QUuid>
 
 #include <QtCore/qt_windows.h>
@@ -72,15 +73,14 @@ QString assocString(ASSOCSTR what, const QString &ext)
 } // namespace
 
 class TstNativeWin : public QObject {
-    Q_OBJECT
     QTemporaryDir m_dir;
     QString tag, ext, product;
 
-private slots:
+public:
     void initTestCase()
     {
-        QVERIFY(m_dir.isValid());
-        QVERIFY(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
+        REQUIRE(m_dir.isValid());
+        REQUIRE(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
         tag = QUuid::createUuid().toString(QUuid::Id128).left(8);
         ext = ".updrafttest" + tag.left(4);       // made up, so no real program's association is touched
         product = "UpdraftNative" + tag;
@@ -99,51 +99,50 @@ private slots:
         CompileOptions co;
         co.target = *Target::parse("windows-x64");
         const auto c = compileSource("native.uds", src.toStdString(), co);
-        QVERIFY2(c.ok(), qPrintable((c.diagnostics.empty() ? QString() : QString::fromStdString(c.diagnostics.front().toString()))));
+        REQUIRE_MESSAGE(c.ok(), qPrintable((c.diagnostics.empty() ? QString() : QString::fromStdString(c.diagnostics.front().toString()))));
         RunOptions o;
         o.system = SystemContext::host();
         o.instDir = QString(inst).toStdString();
         o.backupDir = QString(m_dir.filePath("backup")).toStdString();
         o.allowForeignTarget = true;   // an arm64 runner runs the x64-targeted script the same way
         const RunResult r = Interpreter::run(*c.program, o);
-        QVERIFY2(r.ok, r.error.c_str());
+        REQUIRE_MESSAGE(r.ok, r.error.c_str());
 
         // the shortcut is a real .lnk in this user's Start Menu, in its own folder
         const QString folder = QString::fromStdString(o.system.startMenuPrograms) + "/" + product;
         const QString lnk = folder + "/Updraft Native Test.lnk";
-        QVERIFY(QFileInfo::exists(lnk));
+        REQUIRE(QFileInfo::exists(lnk));
         Link l;
-        QVERIFY(readShortcut(lnk, &l));
-        QCOMPARE(QDir::fromNativeSeparators(l.target).toLower(), QDir::fromNativeSeparators(inst + "\\tool.exe").toLower());
-        QCOMPARE(l.args, QStringLiteral("--open"));
-        QVERIFY(QDir::fromNativeSeparators(l.icon).endsWith("tool.exe", Qt::CaseInsensitive));
+        REQUIRE(readShortcut(lnk, &l));
+        UPDRAFT_COMPARE(QDir::fromNativeSeparators(l.target).toLower(), QDir::fromNativeSeparators(inst + "\\tool.exe").toLower());
+        UPDRAFT_COMPARE(l.args, QStringLiteral("--open"));
+        REQUIRE(QDir::fromNativeSeparators(l.icon).endsWith("tool.exe", Qt::CaseInsensitive));
 
         // Windows resolves the extension to our ProgId and command; "Open with" and Default Apps list it
         const QString progId = product + "." + ext.mid(1);
-        QCOMPARE(assocString(ASSOCSTR_PROGID, ext), progId);
-        QVERIFY2(assocString(ASSOCSTR_COMMAND, ext).contains("tool.exe", Qt::CaseInsensitive), qPrintable(assocString(ASSOCSTR_COMMAND, ext)));
+        UPDRAFT_COMPARE(assocString(ASSOCSTR_PROGID, ext), progId);
+        REQUIRE_MESSAGE(assocString(ASSOCSTR_COMMAND, ext).contains("tool.exe", Qt::CaseInsensitive), qPrintable(assocString(ASSOCSTR_COMMAND, ext)));
         bool found = false;
         regString(HKEY_CURRENT_USER, "Software\\Classes\\" + ext + "\\OpenWithProgids", progId, &found);
-        QVERIFY(found);
-        QCOMPARE(regString(HKEY_CURRENT_USER, "Software\\RegisteredApplications", "Updraft Native Test"), "Software\\" + product + "\\Capabilities");
-        QCOMPARE(regString(HKEY_CURRENT_USER, "Software\\" + product + "\\Capabilities\\FileAssociations", ext), progId);
-        QVERIFY((r.followUps == std::vector<std::string>{"default-apps ms-settings:defaultapps?registeredAppUser=Updraft%20Native%20Test"}));
+        REQUIRE(found);
+        UPDRAFT_COMPARE(regString(HKEY_CURRENT_USER, "Software\\RegisteredApplications", "Updraft Native Test"), "Software\\" + product + "\\Capabilities");
+        UPDRAFT_COMPARE(regString(HKEY_CURRENT_USER, "Software\\" + product + "\\Capabilities\\FileAssociations", ext), progId);
+        REQUIRE((r.followUps == std::vector<std::string>{"default-apps ms-settings:defaultapps?registeredAppUser=Updraft%20Native%20Test"}));
 
         // uninstall leaves nothing behind
         o.backupDir = QString(m_dir.filePath("backup2")).toStdString();
         const RunResult u = Interpreter::uninstall(*c.program, r.installLog, o);
-        QVERIFY2(u.ok, u.error.c_str());
-        QVERIFY(!QFileInfo::exists(lnk));
-        QVERIFY(!QFileInfo::exists(folder));
-        QVERIFY(!regKeyExists(HKEY_CURRENT_USER, "Software\\Classes\\" + ext));
-        QVERIFY(!regKeyExists(HKEY_CURRENT_USER, "Software\\Classes\\" + progId));
-        QVERIFY(!regKeyExists(HKEY_CURRENT_USER, "Software\\" + product));
+        REQUIRE_MESSAGE(u.ok, u.error.c_str());
+        REQUIRE(!QFileInfo::exists(lnk));
+        REQUIRE(!QFileInfo::exists(folder));
+        REQUIRE(!regKeyExists(HKEY_CURRENT_USER, "Software\\Classes\\" + ext));
+        REQUIRE(!regKeyExists(HKEY_CURRENT_USER, "Software\\Classes\\" + progId));
+        REQUIRE(!regKeyExists(HKEY_CURRENT_USER, "Software\\" + product));
         regString(HKEY_CURRENT_USER, "Software\\RegisteredApplications", "Updraft Native Test", &found);
-        QVERIFY(!found);
+        REQUIRE(!found);
     }
 
     void cleanupTestCase() { CoUninitialize(); }
 };
 
-QTEST_GUILESS_MAIN(TstNativeWin)
-#include "tst_native_win.moc"
+UPDRAFT_CASE(TstNativeWin, shortcutAndAssociationRoundTrip)

@@ -6,7 +6,8 @@
 #include "updraft/io/QtScheduler.h"
 #include "updraft/io/Task.h"
 
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <stdexcept>
 #include <string>
@@ -90,20 +91,19 @@ Task<std::string> get(FakeHttp &http, Scheduler &s, std::string url, bool *after
 } // namespace
 
 class TstIoTask : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void tasksChainAndReturnValues()
     {
         EventLoop loop;
         std::string trace;
         Task<int> t = sum(loop, &trace);
-        QVERIFY(!t.done());   // lazy: nothing runs before start()
+        REQUIRE(!t.done());   // lazy: nothing runs before start()
         t.start([&] { loop.stop(); });
         loop.after(5s, [&] { loop.stop(); });
         loop.run();
-        QVERIFY(t.done());
-        QCOMPARE(t.result(), 3);
-        QCOMPARE(trace, std::string("12"));
+        REQUIRE(t.done());
+        UPDRAFT_COMPARE(t.result(), 3);
+        UPDRAFT_COMPARE(trace, std::string("12"));
     }
 
     void exceptionsReachTheAwaiter()
@@ -112,11 +112,11 @@ private slots:
         Task<std::string> t = catches(loop);
         t.start([&] { loop.stop(); });
         loop.run();
-        QCOMPARE(t.result(), std::string("caught boom"));
+        UPDRAFT_COMPARE(t.result(), std::string("caught boom"));
         Task<void> bare = throwsAfter(loop);
         bare.start([&] { loop.stop(); });
         loop.run();
-        QVERIFY_THROWS_EXCEPTION(std::runtime_error, bare.result());
+        REQUIRE_THROWS_AS(bare.result(), std::runtime_error);
     }
 
     // A restartable timer: restart moves it, stop and destruction disarm it, a repeating one keeps going until stopped
@@ -137,7 +137,7 @@ private slots:
         stopped.setCallback([&] { trace += "s"; });
         stopped.start(5ms);
         stopped.stop();
-        QVERIFY(!stopped.isActive());
+        REQUIRE(!stopped.isActive());
         Timer repeat(loop);
         int n = 0;
         repeat.setRepeating(true);
@@ -146,8 +146,8 @@ private slots:
         loop.after(200ms, [&] { loop.stop(); });
         loop.run();
         std::sort(trace.begin(), trace.end());
-        QCOMPARE(trace, std::string("orrr"));
-        QVERIFY(!repeat.isActive() && !once.isActive());
+        UPDRAFT_COMPARE(trace, std::string("orrr"));
+        REQUIRE((!repeat.isActive() && !once.isActive()));
     }
 
     // Destroying a suspended task (here two levels deep) cancels its timer: nothing runs later, nothing dangles.
@@ -160,7 +160,7 @@ private slots:
         loop.after(2ms, [&] { t.reset(); });
         loop.after(60ms, [&] { loop.stop(); });
         loop.run();
-        QCOMPARE(trace, std::string());
+        UPDRAFT_COMPARE(trace, std::string());
     }
 
     // The start() callback may destroy the task that just ended.
@@ -172,8 +172,8 @@ private slots:
         int value = 0;
         t->start([&] { value = t->result(); t.reset(); loop.stop(); });
         loop.run();
-        QCOMPARE(value, 7);
-        QVERIFY(!t);
+        UPDRAFT_COMPARE(value, 7);
+        REQUIRE(!t);
     }
 
     void fetchResumesFromTheSchedulerWithTheBody()
@@ -183,11 +183,11 @@ private slots:
         bool after = false;
         Task<std::string> t = get(http, loop, "https://example.com/a", &after);
         t.start([&] { loop.stop(); });
-        QCOMPARE(http.urls.size(), std::size_t(1));
+        UPDRAFT_COMPARE(http.urls.size(), std::size_t(1));
         http.complete("hello");
-        QVERIFY(!after);   // not resumed inside the backend's callback
+        REQUIRE(!after);   // not resumed inside the backend's callback
         loop.run();
-        QCOMPARE(t.result(), std::string("200:hello"));
+        UPDRAFT_COMPARE(t.result(), std::string("200:hello"));
     }
 
     void fetchCapsTheBody()
@@ -199,7 +199,7 @@ private slots:
         t.start([&] { loop.stop(); });
         http.complete("too long");
         loop.run();
-        QVERIFY(QString::fromStdString(t.result()).startsWith("error:the response is larger than 4"));
+        REQUIRE(QString::fromStdString(t.result()).startsWith("error:the response is larger than 4"));
     }
 
     void destroyingAFetchingTaskAbortsTheCall()
@@ -211,8 +211,8 @@ private slots:
         t->start();
         const auto call = http.last;
         t.reset();
-        QVERIFY(call->aborted);
-        QVERIFY(!after);
+        REQUIRE(call->aborted);
+        REQUIRE(!after);
     }
 
     // The call ended and its resume was posted, then the task went away before the loop ran it.
@@ -227,8 +227,8 @@ private slots:
         t.reset();
         loop.after(10ms, [&] { loop.stop(); });
         loop.run();
-        QVERIFY(!after);
-        QVERIFY(!http.last->aborted);   // it had finished: nothing to abort
+        REQUIRE(!after);
+        REQUIRE(!http.last->aborted);   // it had finished: nothing to abort
     }
 
     void qtSchedulerRunsTimersAndPostsAndCancels()
@@ -240,13 +240,13 @@ private slots:
         s.post([&] { order += 'a'; });
         s.cancel(dropped);
         s.cancel(dropped);   // twice is harmless
-        QTRY_COMPARE_WITH_TIMEOUT(order, std::string("ab"), 2000);
+        UPDRAFT_TRY_COMPARE(order, std::string("ab"), 2000);
         std::string trace;
         Task<int> t = sum(s, &trace);
         bool ended = false;
         t.start([&] { ended = true; });
-        QTRY_VERIFY_WITH_TIMEOUT(ended, 2000);
-        QCOMPARE(t.result(), 3);
+        UPDRAFT_TRY(ended, 2000);
+        UPDRAFT_COMPARE(t.result(), 3);
     }
 
     void qtSchedulerDropsTimersWhenDestroyed()
@@ -257,10 +257,19 @@ private slots:
             s.after(5ms, [&] { ran = true; });
             s.post([&] { ran = true; });
         }
-        QTest::qWait(30);
-        QVERIFY(!ran);
+        ::updraft::test::Wait::wait(30);
+        REQUIRE(!ran);
     }
 };
 
-QTEST_GUILESS_MAIN(TstIoTask)
-#include "tst_io_task.moc"
+UPDRAFT_CASE(TstIoTask, tasksChainAndReturnValues)
+UPDRAFT_CASE(TstIoTask, exceptionsReachTheAwaiter)
+UPDRAFT_CASE(TstIoTask, timersRestartStopAndRepeat)
+UPDRAFT_CASE(TstIoTask, destroyingASleepingTaskCancelsItsTimer)
+UPDRAFT_CASE(TstIoTask, whenDoneMayDestroyTheTask)
+UPDRAFT_CASE(TstIoTask, fetchResumesFromTheSchedulerWithTheBody)
+UPDRAFT_CASE(TstIoTask, fetchCapsTheBody)
+UPDRAFT_CASE(TstIoTask, destroyingAFetchingTaskAbortsTheCall)
+UPDRAFT_CASE(TstIoTask, aResumePostedBeforeTheTaskWasDestroyedIsDropped)
+UPDRAFT_CASE(TstIoTask, qtSchedulerRunsTimersAndPostsAndCancels)
+UPDRAFT_CASE(TstIoTask, qtSchedulerDropsTimersWhenDestroyed)

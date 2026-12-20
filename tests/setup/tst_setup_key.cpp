@@ -10,7 +10,8 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QTemporaryDir>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::setup;
@@ -35,7 +36,6 @@ bool put(const QString &path, const QByteArray &data)
 }
 
 class TstSetupKey : public QObject {
-    Q_OBJECT
     QTemporaryDir m_dir;
     QString root, upkg, hash;
     qint64 size = 0;
@@ -48,15 +48,15 @@ class TstSetupKey : public QObject {
         return updraft::test::q(s.load(&err) ? "ok:" + s.packageTrust() : err);
     }
 
-private slots:
+public:
     void initTestCase()
     {
         root = m_dir.path();
         upkg = root + "/hello.upkg";
         QString why;
-        QVERIFY2(buildHelloPackage(upkg, &why), qPrintable(why));
+        REQUIRE_MESSAGE(buildHelloPackage(upkg, &why), qPrintable(why));
         hash = sha(upkg, &size);
-        QCOMPARE(QByteArray::fromStdString(SetupOptions::builtInPublicKey()), kPub);
+        UPDRAFT_COMPARE(QByteArray::fromStdString(SetupOptions::builtInPublicKey()), kPub);
     }
 
     void builtInKeyIsRequired()
@@ -64,31 +64,31 @@ private slots:
         SetupOptions o;
         o.package = updraft::test::u8(upkg);
         QFile::remove(upkg + ".sig");
-        QVERIFY(load(o).contains("not signed"));
+        REQUIRE(load(o).contains("not signed"));
         // a --sha256 from the command line is no substitute for a signature
         o.expectedSha256 = updraft::test::u8(hash);
-        QVERIFY(load(o).contains("not signed"));
+        REQUIRE(load(o).contains("not signed"));
         o.expectedSha256.clear();
 
-        QVERIFY(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), size, QtBytes::view(*crypto::fromBase64(kSecret, 64))))));
-        QCOMPARE(load(o), QStringLiteral("ok:signature"));
+        REQUIRE(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), size, QtBytes::view(*crypto::fromBase64(kSecret, 64))))));
+        UPDRAFT_COMPARE(load(o), QStringLiteral("ok:signature"));
 
         // another key may not take over, not even when the package is signed by it
         const auto other = crypto::generateKeyPair();
         o.publicKey = updraft::test::u8(crypto::toBase64(other.publicKey));
-        QVERIFY(load(o).contains("only trusts its built-in"));
+        REQUIRE(load(o).contains("only trusts its built-in"));
         o.publicKey = updraft::test::u8(QString::fromUtf8(kPub));                       // naming the built-in key itself is fine
-        QCOMPARE(load(o), QStringLiteral("ok:signature"));
+        UPDRAFT_COMPARE(load(o), QStringLiteral("ok:signature"));
         o.publicKey.clear();
 
-        QVERIFY(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), size, QtBytes::view(other.secretKey)))));
-        QVERIFY(load(o).contains("not valid for the publisher key"));
-        QVERIFY(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((QString(64, u'0')).toStdString(), size, QtBytes::view(*crypto::fromBase64(kSecret, 64))))));
-        QVERIFY(load(o).contains("different package"));
+        REQUIRE(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((hash).toStdString(), size, QtBytes::view(other.secretKey)))));
+        REQUIRE(load(o).contains("not valid for the publisher key"));
+        REQUIRE(put(upkg + ".sig", QtBytes::fromStd(pkg::PackageSignature::sign((QString(64, u'0')).toStdString(), size, QtBytes::view(*crypto::fromBase64(kSecret, 64))))));
+        REQUIRE(load(o).contains("different package"));
         // a manifest/policy signature by the same key is not a package signature
         const QByteArray manifest = "{\"product\":\"x\"}";            // a .sig as release/policy write them
-        QVERIFY(put(upkg + ".sig", crypto::toBase64(crypto::sign(manifest, *crypto::fromBase64(kSecret, 64))).toUtf8() + "\n"));
-        QVERIFY(load(o).contains("not a package signature"));
+        REQUIRE(put(upkg + ".sig", crypto::toBase64(crypto::sign(manifest, *crypto::fromBase64(kSecret, 64))).toUtf8() + "\n"));
+        REQUIRE(load(o).contains("not a package signature"));
     }
 
     void embeddersVouchWithTheManifestHash()
@@ -97,11 +97,11 @@ private slots:
         o.package = updraft::test::u8(upkg);
         QFile::remove(upkg + ".sig");
         o.trustedSha256 = updraft::test::u8(hash);                                       // the agent: hash from a signed manifest
-        QCOMPARE(load(o), QStringLiteral("ok:manifest"));
+        UPDRAFT_COMPARE(load(o), QStringLiteral("ok:manifest"));
         o.trustedSha256 = updraft::test::u8(QString(64, u'1'));
-        QVERIFY(load(o).contains("signed manifest says"));
+        REQUIRE(load(o).contains("signed manifest says"));
     }
 };
 
-QTEST_MAIN(TstSetupKey)
-#include "tst_setup_key.moc"
+UPDRAFT_CASE(TstSetupKey, builtInKeyIsRequired)
+UPDRAFT_CASE(TstSetupKey, embeddersVouchWithTheManifestHash)

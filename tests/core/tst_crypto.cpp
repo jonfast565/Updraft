@@ -2,22 +2,22 @@
 #include "updraft/core/QtText.h"
 #include "updraft/model/SignedDocument.h"
 
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 
 class TstCrypto : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void signVerifyRoundTrip()
     {
         const auto kp = crypto::generateKeyPair();
-        QCOMPARE(kp.publicKey.size(), 32);
-        QCOMPARE(kp.secretKey.size(), 64);
+        UPDRAFT_COMPARE(kp.publicKey.size(), 32);
+        UPDRAFT_COMPARE(kp.secretKey.size(), 64);
         const QByteArray msg = "hello updraft";
         const QByteArray sig = crypto::sign(msg, kp.secretKey);
-        QCOMPARE(sig.size(), 64);
-        QVERIFY(crypto::verify(msg, sig, kp.publicKey));
+        UPDRAFT_COMPARE(sig.size(), 64);
+        REQUIRE(crypto::verify(msg, sig, kp.publicKey));
     }
 
     void signedDocumentGood()
@@ -25,7 +25,7 @@ private slots:
         const auto kp = crypto::generateKeyPair();
         const QByteArray doc = R"({ "serial": 1,  "products": {} })";
         const QByteArray sigFile = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)));
-        QCOMPARE(QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))), QString());
+        UPDRAFT_COMPARE(QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))), QString());
     }
 
     void signedDocumentTamperedByte()
@@ -34,7 +34,7 @@ private slots:
         QByteArray doc = R"({"serial": 1, "products": {}})";
         const QByteArray sigFile = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)));
         doc[12] = '2';
-        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
+        REQUIRE(!QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
     }
 
     void signedDocumentWhitespaceChangeFails()
@@ -43,7 +43,7 @@ private slots:
         const auto kp = crypto::generateKeyPair();
         const QByteArray doc = R"({"serial": 1})";
         const QByteArray sigFile = QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)));
-        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(R"({"serial":1})"), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
+        REQUIRE(!QtBytes::text(SignedDocument::verify(QtBytes::view(R"({"serial":1})"), QtBytes::view(sigFile), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
     }
 
     void signedDocumentWrongKey()
@@ -51,23 +51,27 @@ private slots:
         const auto kp = crypto::generateKeyPair();
         const auto other = crypto::generateKeyPair();
         const QByteArray doc = "{}";
-        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)))), QtBytes::view(other.publicKey.toBase64()))).isEmpty());
+        REQUIRE(!QtBytes::text(SignedDocument::verify(QtBytes::view(doc), QtBytes::view(QtBytes::fromStd(SignedDocument::sign(QtBytes::view(doc), QtBytes::view(kp.secretKey)))), QtBytes::view(other.publicKey.toBase64()))).isEmpty());
     }
 
     void malformedInputs()
     {
         const auto kp = crypto::generateKeyPair();
-        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view("{}"), QtBytes::view("not base64!!"), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
-        QVERIFY(!QtBytes::text(SignedDocument::verify(QtBytes::view("{}"), QtBytes::view(QByteArray(64, 'A').toBase64()), QtBytes::view("short"))).isEmpty());
-        QVERIFY(crypto::sign("x", "too short").isEmpty());
+        REQUIRE(!QtBytes::text(SignedDocument::verify(QtBytes::view("{}"), QtBytes::view("not base64!!"), QtBytes::view(kp.publicKey.toBase64()))).isEmpty());
+        REQUIRE(!QtBytes::text(SignedDocument::verify(QtBytes::view("{}"), QtBytes::view(QByteArray(64, 'A').toBase64()), QtBytes::view("short"))).isEmpty());
+        REQUIRE(crypto::sign("x", "too short").isEmpty());
     }
 
     void sha256Known()
     {
-        QCOMPARE(crypto::sha256Hex("abc"),
-                 QStringLiteral("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        UPDRAFT_COMPARE(crypto::sha256Hex("abc"), QStringLiteral("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
     }
 };
 
-QTEST_GUILESS_MAIN(TstCrypto)
-#include "tst_crypto.moc"
+UPDRAFT_CASE(TstCrypto, signVerifyRoundTrip)
+UPDRAFT_CASE(TstCrypto, signedDocumentGood)
+UPDRAFT_CASE(TstCrypto, signedDocumentTamperedByte)
+UPDRAFT_CASE(TstCrypto, signedDocumentWhitespaceChangeFails)
+UPDRAFT_CASE(TstCrypto, signedDocumentWrongKey)
+UPDRAFT_CASE(TstCrypto, malformedInputs)
+UPDRAFT_CASE(TstCrypto, sha256Known)

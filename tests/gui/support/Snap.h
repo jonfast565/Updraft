@@ -2,6 +2,7 @@
 // Opt-in screenshots of the windows tests drive: UPDRAFT_SCREENSHOTS=<dir> saves <dir>/<name>.png. No-op otherwise.
 #include <QCoreApplication>
 #include <QDir>
+#include "Test.h"
 #include <QTest>
 #include <QWidget>
 
@@ -12,7 +13,7 @@ inline void snap(QWidget *w, const QString &name, bool settle = true)
     const QString dir = qEnvironmentVariable("UPDRAFT_SCREENSHOTS");
     if (dir.isEmpty() || !w) return;
     QDir().mkpath(dir);
-    if (settle) for (int i = 0; i < 5; ++i) { QCoreApplication::processEvents(); QTest::qWait(40); }   // let layouts settle
+    if (settle) for (int i = 0; i < 5; ++i) { QCoreApplication::processEvents(); ::updraft::test::Wait::wait(40); }   // let layouts settle
     w->grab().save(dir + u'/' + name + QStringLiteral(".png"));
 }
 }

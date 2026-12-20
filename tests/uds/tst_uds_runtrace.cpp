@@ -9,7 +9,8 @@
 #include "updraft/core/QtText.h"
 #include "updraft/uds/Interpreter.h"
 
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <filesystem>
 #include <set>
@@ -306,14 +307,13 @@ bool isPrivate(QString s)
 } // namespace
 
 class TstUdsRunTrace : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void record()
     {
-        if (qEnvironmentVariable("UPDRAFT_UDS_RUNTRACE_RECORD").isEmpty()) QSKIP("set UPDRAFT_UDS_RUNTRACE_RECORD=1 to record the runtime traces again");
+        if (qEnvironmentVariable("UPDRAFT_UDS_RUNTRACE_RECORD").isEmpty()) UPDRAFT_SKIP("set UPDRAFT_UDS_RUNTRACE_RECORD=1 to record the runtime traces again");
         Corpus c;
         QString why;
-        QVERIFY2(readCorpus(&c, &why), qPrintable(why));
+        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
         Trees trees(c);
         std::map<std::string, QStringList> runs;
         int unstable = 0, leaky = 0;
@@ -330,31 +330,31 @@ private slots:
             for (const QString &s : lines) l.push(Json(s.toStdString()));
             text += Json().set("key", key).set("lines", l).dump() + "\n";
         }
-        QVERIFY(base::Fs::writeFileAtomic(kTraces.toStdString(), pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
+        REQUIRE(base::Fs::writeFileAtomic(kTraces.toStdString(), pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
         qInfo("recorded %zu runs; left out %d that differ between two runs and %d that name a home or temp folder", runs.size(), unstable, leaky);
     }
 
     void replaysEveryRecordedRun()
     {
         QFile f(kTraces);
-        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(kTraces));
+        REQUIRE_MESSAGE(f.open(QIODevice::ReadOnly), qPrintable(kTraces));
         const QByteArray packed = f.readAll();
         std::string text;
         pkg::ZstdDecompressor z;
-        QVERIFY(!z.feed(std::string_view(packed.constData(), std::size_t(packed.size())), [&](std::string_view d) { text.append(d); return true; }) && z.finished());
+        REQUIRE((!z.feed(std::string_view(packed.constData(), std::size_t(packed.size())), [&](std::string_view d) { text.append(d); return true; }) && z.finished()));
         std::map<std::string, QStringList> want;
         for (const std::string &line : base::Text::split(text, '\n')) {
             if (line.empty()) continue;
             const auto j = Json::parse(line);
-            QVERIFY(j);
+            REQUIRE(j);
             QStringList l;
             for (const Json &s : (*j)["lines"].array()) l << snapshotForm(QString::fromStdString(s.asString()));
             want[(*j)["key"].asString()] = l;
         }
-        QVERIFY(want.size() > 300);
+        REQUIRE(want.size() > 300);
         Corpus c;
         QString why;
-        QVERIFY2(readCorpus(&c, &why), qPrintable(why));
+        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
         Trees trees(c);
         std::set<std::string> seen;
         int failures = 0;
@@ -368,10 +368,10 @@ private slots:
             while (i < have.size() && i < w->second.size() && have[i] == w->second[i]) ++i;
             qWarning().noquote() << "RUN DIFFERS" << name << "at line" << i << "\n want:" << w->second.value(i) << "\n have:" << have.value(i);
         }
-        QCOMPARE(seen.size(), want.size());
-        QCOMPARE(failures, 0);
+        UPDRAFT_COMPARE(seen.size(), want.size());
+        UPDRAFT_COMPARE(failures, 0);
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsRunTrace)
-#include "tst_uds_runtrace.moc"
+UPDRAFT_CASE(TstUdsRunTrace, record)
+UPDRAFT_CASE(TstUdsRunTrace, replaysEveryRecordedRun)

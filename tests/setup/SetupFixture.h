@@ -7,7 +7,8 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QString>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 
 // Builds the example package for the host platform into `outPath`.
 inline bool buildHelloPackage(const QString &outPath, QString *why)

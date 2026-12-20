@@ -17,18 +17,18 @@
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::test;
 
 class TstM1Flow : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void signedManifestToVerifiedPackage()
     {
         FakeGitHub gh;
-        QVERIFY(gh.start());
+        REQUIRE(gh.start());
         QTemporaryDir dir;
 
         // --- publisher side ---
@@ -55,31 +55,31 @@ private slots:
         const RepoRef repo{"acme", "app"};
 
         auto rel = await<base::Result<Release>>([&](auto cb) { client.releaseByTag(repo, "v1.4.2", cb); });
-        QVERIFY(rel && rel->ok());
+        REQUIRE((rel && rel->ok()));
         const ReleaseAsset *mAsset = (*rel)->asset("manifest.json");
         const ReleaseAsset *sAsset = (*rel)->asset("manifest.json.sig");
-        QVERIFY(mAsset && sAsset);
+        REQUIRE((mAsset && sAsset));
         auto mBytes = await<base::Result<std::string>>([&](auto cb) { client.fetchAsset(*mAsset, cb); });
         auto sBytes = await<base::Result<std::string>>([&](auto cb) { client.fetchAsset(*sAsset, cb); });
-        QVERIFY(mBytes && mBytes->ok() && sBytes && sBytes->ok());
+        REQUIRE((mBytes && mBytes->ok() && sBytes && sBytes->ok()));
 
         // Wrong key must be rejected before parsing.
         const auto otherKey = crypto::generateKeyPair().publicKey.toBase64();
-        QVERIFY(!QtBytes::text(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), QtBytes::view(otherKey))).isEmpty());
-        QCOMPARE(QtBytes::text(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), QtBytes::view(keys.publicKey.toBase64()))), QString());
+        REQUIRE(!QtBytes::text(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), QtBytes::view(otherKey))).isEmpty());
+        UPDRAFT_COMPARE(QtBytes::text(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), QtBytes::view(keys.publicKey.toBase64()))), QString());
 
         std::string err;
         const auto m = Manifest::fromJson(std::string_view(**mBytes), &err);
-        QVERIFY2(m, err.c_str());
+        REQUIRE_MESSAGE(m, err.c_str());
         const Artifact *art = m->artifactFor(platform.toStdString());
-        QVERIFY(art);
+        REQUIRE(art);
         const ReleaseAsset *pkgAsset = (*rel)->asset(art->asset);
-        QVERIFY(pkgAsset);
-        QCOMPARE(pkgAsset->size, art->size);
+        REQUIRE(pkgAsset);
+        UPDRAFT_COMPARE(pkgAsset->size, art->size);
 
         // Download: dropped once, then the "daemon" restarts mid-download.
         StateDb db;
-        QVERIFY(db.open(dir.filePath("state.db").toStdString()));
+        REQUIRE(db.open(dir.filePath("state.db").toStdString()));
         gh.dropDlAfter = 512 * 1024;
         gh.dropDlTimes = 2;
         DownloadRequest dr;
@@ -97,9 +97,9 @@ private slots:
             first.setOptions(o);
             QSignalSpy failed(&first, &TestDownloads::failed);
             id = first.enqueue(dr);
-            QVERIFY(failed.wait(15000));
+            REQUIRE(failed.wait(15000));
         }
-        QCOMPARE(db.download(id)->received, 1024 * 1024);
+        UPDRAFT_COMPARE(db.download(id)->received, 1024 * 1024);
 
         TestDownloads second(&db, &nam);
         DownloadManager::Options o;
@@ -107,24 +107,22 @@ private slots:
         second.setOptions(o);
         second.setRequestFactory([&client](const std::string &u) { return client.assetDownloadRequest(u); });
         QSignalSpy done(&second, &TestDownloads::finished);
-        QVERIFY(second.resume(id));
-        QVERIFY(done.wait(15000));
+        REQUIRE(second.resume(id));
+        REQUIRE(done.wait(15000));
 
         QFile f(QString::fromStdString(dr.destPath));
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(crypto::sha256Hex(f.readAll()), art->sha256);
+        REQUIRE(f.open(QIODevice::ReadOnly));
+        UPDRAFT_COMPARE(crypto::sha256Hex(f.readAll()), art->sha256);
 
         const auto dls = gh.requestsMatching("/dl/" + QByteArray::number(pkgAsset->id));
-        QCOMPARE(dls.size(), 3);
-        QCOMPARE(dls[1].headers.value("range"), QByteArray("bytes=524288-"));
-        QCOMPARE(dls[2].headers.value("range"), QByteArray("bytes=1048576-"));
+        UPDRAFT_COMPARE(dls.size(), 3);
+        UPDRAFT_COMPARE(dls[1].headers.value("range"), QByteArray("bytes=524288-"));
+        UPDRAFT_COMPARE(dls[2].headers.value("range"), QByteArray("bytes=1048576-"));
         for (const auto &r : dls)
-            QVERIFY(!r.headers.contains("authorization"));
+            REQUIRE(!r.headers.contains("authorization"));
         // Resumed request went back through the API (fresh redirect), with auth.
-        QCOMPARE(gh.requestsMatching("/repos/acme/app/releases/assets/").last().headers.value("authorization"),
-                 QByteArray("Bearer tok"));
+        UPDRAFT_COMPARE(gh.requestsMatching("/repos/acme/app/releases/assets/").last().headers.value("authorization"), QByteArray("Bearer tok"));
     }
 };
 
-QTEST_GUILESS_MAIN(TstM1Flow)
-#include "tst_m1_flow.moc"
+UPDRAFT_CASE(TstM1Flow, signedManifestToVerifiedPackage)

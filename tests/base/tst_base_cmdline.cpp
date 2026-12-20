@@ -2,12 +2,12 @@
 
 #include <QCommandLineParser>
 #include <QRandomGenerator>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using updraft::base::CommandLine;
 
 class TstBaseCmdline : public QObject {
-    Q_OBJECT
     static CommandLine make()
     {
         CommandLine c("tool", "A tool");
@@ -20,22 +20,22 @@ class TstBaseCmdline : public QObject {
         return c.parse(int(args.size()), args.data(), err);
     }
 
-private slots:
+public:
     void parsesValuesFlagsAndDefaults()
     {
         CommandLine c = make();
         std::string err;
-        QVERIFY(run(c, {"--port", "0", "--verbose", "--name=a=b"}, &err));
-        QCOMPARE(c.value("port"), std::string("0"));
-        QVERIFY(c.isSet("verbose"));
-        QCOMPARE(c.value("name"), std::string("a=b"));
+        REQUIRE(run(c, {"--port", "0", "--verbose", "--name=a=b"}, &err));
+        UPDRAFT_COMPARE(c.value("port"), std::string("0"));
+        REQUIRE(c.isSet("verbose"));
+        UPDRAFT_COMPARE(c.value("name"), std::string("a=b"));
         CommandLine d = make();
-        QVERIFY(run(d, {}, &err));
-        QCOMPARE(d.value("port"), std::string("8444"));
-        QVERIFY(!d.isSet("port") && !d.isSet("verbose"));
-        QCOMPARE(d.value("name"), std::string());
-        QVERIFY(run(d, {"--name", "--port"}, &err));   // a value may look like an option
-        QCOMPARE(d.value("name"), std::string("--port"));
+        REQUIRE(run(d, {}, &err));
+        UPDRAFT_COMPARE(d.value("port"), std::string("8444"));
+        REQUIRE((!d.isSet("port") && !d.isSet("verbose")));
+        UPDRAFT_COMPARE(d.value("name"), std::string());
+        REQUIRE(run(d, {"--name", "--port"}, &err));   // a value may look like an option
+        UPDRAFT_COMPARE(d.value("name"), std::string("--port"));
     }
 
     void refusesWhole()
@@ -45,8 +45,8 @@ private slots:
         for (const auto &args : bad) {
             CommandLine c = make();
             std::string err;
-            QVERIFY(!run(c, args, &err));
-            QVERIFY(!err.empty());
+            REQUIRE(!run(c, args, &err));
+            REQUIRE(!err.empty());
         }
     }
 
@@ -54,12 +54,12 @@ private slots:
     {
         CommandLine c = make();
         std::string err;
-        QVERIFY(run(c, {"-h"}, &err));
-        QVERIFY(c.helpRequested());
+        REQUIRE(run(c, {"-h"}, &err));
+        REQUIRE(c.helpRequested());
         const std::string text = c.helpText();
-        QVERIFY(text.find("Usage: tool [options]") == 0);
-        QVERIFY(text.find("--port <port>") != std::string::npos);
-        QVERIFY(text.find("--verbose") != std::string::npos);
+        REQUIRE(text.find("Usage: tool [options]") == 0);
+        REQUIRE(text.find("--port <port>") != std::string::npos);
+        REQUIRE(text.find("--verbose") != std::string::npos);
     }
 
     void aliasesRepeatsAndPositionals()
@@ -70,22 +70,22 @@ private slots:
             .add({"dry-run", "", "Dry run.", ""})
             .positionals(1, 2, "SCRIPT [OUT]");
         std::string err;
-        QVERIFY2(c.parse(std::vector<std::string>{"a.uds", "-p", "linux-x64", "-DX=1", "-D", "Y", "--define=Z=2", "out", "--dry-run"}, &err), err.c_str());
-        QCOMPARE(c.value("platform"), std::string("linux-x64"));
-        QCOMPARE(c.values("define"), (std::vector<std::string>{"X=1", "Y", "Z=2"}));
-        QCOMPARE(c.positional(), (std::vector<std::string>{"a.uds", "out"}));
-        QVERIFY(c.isSet("dry-run"));
-        QVERIFY(c.parse(std::vector<std::string>{"--", "-weird.uds"}, &err));
-        QCOMPARE(c.positional(), std::vector<std::string>{"-weird.uds"});
-        QVERIFY(c.parse(std::vector<std::string>{"-"}, &err));   // "-" (stdin) is an argument
+        REQUIRE_MESSAGE(c.parse(std::vector<std::string>{"a.uds", "-p", "linux-x64", "-DX=1", "-D", "Y", "--define=Z=2", "out", "--dry-run"}, &err), err.c_str());
+        UPDRAFT_COMPARE(c.value("platform"), std::string("linux-x64"));
+        UPDRAFT_COMPARE(c.values("define"), (std::vector<std::string>{"X=1", "Y", "Z=2"}));
+        UPDRAFT_COMPARE(c.positional(), (std::vector<std::string>{"a.uds", "out"}));
+        REQUIRE(c.isSet("dry-run"));
+        REQUIRE(c.parse(std::vector<std::string>{"--", "-weird.uds"}, &err));
+        UPDRAFT_COMPARE(c.positional(), std::vector<std::string>{"-weird.uds"});
+        REQUIRE(c.parse(std::vector<std::string>{"-"}, &err));   // "-" (stdin) is an argument
         for (const std::vector<std::string> &bad : std::vector<std::vector<std::string>>{
                  {}, {"a", "b", "c"}, {"a", "-p", "x", "-p", "y"}, {"a", "-q"}, {"a", "-p"}, {"a", "--dry-run=1"}}) {
-            QVERIFY(!c.parse(bad, &err));
-            QVERIFY(!err.empty());
+            REQUIRE(!c.parse(bad, &err));
+            REQUIRE(!err.empty());
         }
         const std::string text = c.helpText();
-        QVERIFY(text.find("Usage: updraftctl compile [options] SCRIPT [OUT]") == 0);
-        QVERIFY(text.find("-p, --platform <os-arch>") != std::string::npos);
+        REQUIRE(text.find("Usage: updraftctl compile [options] SCRIPT [OUT]") == 0);
+        REQUIRE(text.find("-p, --platform <os-arch>") != std::string::npos);
     }
 
     // Against QCommandLineParser, which updraftctl used: wherever both accept a command line they read it the same, and
@@ -115,20 +115,23 @@ private slots:
             std::string err;
             const bool o = ours.parse(args, &err), q = qt.parse(qargs);
             if (!o) continue;   // stricter is allowed (e.g. a non-repeatable option given twice)
-            QVERIFY2(q, qPrintable(qargs.join(' ')));
+            REQUIRE_MESSAGE(q, qPrintable(qargs.join(' ')));
             ++bothAccepted;
-            QCOMPARE(QString::fromStdString(ours.value("platform")), qt.value("platform"));
+            UPDRAFT_COMPARE(QString::fromStdString(ours.value("platform")), qt.value("platform"));
             QStringList defs;
             for (const auto &d : ours.values("define")) defs << QString::fromStdString(d);
-            QCOMPARE(defs, qt.values("define"));
-            QCOMPARE(ours.isSet("dry-run"), qt.isSet("dry-run"));
+            UPDRAFT_COMPARE(defs, qt.values("define"));
+            UPDRAFT_COMPARE(ours.isSet("dry-run"), qt.isSet("dry-run"));
             QStringList pos;
             for (const auto &p : ours.positional()) pos << QString::fromStdString(p);
-            QCOMPARE(pos, qt.positionalArguments());
+            UPDRAFT_COMPARE(pos, qt.positionalArguments());
         }
-        QVERIFY(bothAccepted > 500);
+        REQUIRE(bothAccepted > 500);
     }
 };
 
-QTEST_GUILESS_MAIN(TstBaseCmdline)
-#include "tst_base_cmdline.moc"
+UPDRAFT_CASE(TstBaseCmdline, parsesValuesFlagsAndDefaults)
+UPDRAFT_CASE(TstBaseCmdline, refusesWhole)
+UPDRAFT_CASE(TstBaseCmdline, help)
+UPDRAFT_CASE(TstBaseCmdline, aliasesRepeatsAndPositionals)
+UPDRAFT_CASE(TstBaseCmdline, agreesWithQt)

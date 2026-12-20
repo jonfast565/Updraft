@@ -4,7 +4,8 @@
 #include "updraft/uds/Strings.h"
 
 #include <QString>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 #include <functional>
 #include <optional>
 
@@ -206,8 +207,7 @@ bool acceptedCompare(const char *a, const char *b) { return nonAscii(a) && nonAs
 } // namespace
 
 class TstUdsStringsParity : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void compareValuesAgrees()
     {
         QStringList diff;
@@ -219,7 +219,7 @@ private slots:
                     if (o != n && !acceptedCompare(a, b)) diff << QStringLiteral("'%1' %2 '%3': qt %4 std %5").arg(QString::fromUtf8(a), op, QString::fromUtf8(b)).arg(o).arg(n);
                 }
         for (const QString &d : diff.mid(0, 40)) qWarning().noquote() << d;
-        QVERIFY2(diff.isEmpty(), qPrintable(QString::number(diff.size())));
+        REQUIRE_MESSAGE(diff.isEmpty(), qPrintable(QString::number(diff.size())));
     }
 
     void compareVersionsAgrees()
@@ -233,7 +233,7 @@ private slots:
                     if (o != n) diff << QStringLiteral("'%1' %2 '%3'").arg(QString::fromUtf8(a), op, QString::fromUtf8(b));
                 }
         for (const QString &d : diff.mid(0, 40)) qWarning().noquote() << d;
-        QVERIFY2(diff.isEmpty(), qPrintable(QString::number(diff.size())));
+        REQUIRE_MESSAGE(diff.isEmpty(), qPrintable(QString::number(diff.size())));
     }
 
     void interpolationAgrees()
@@ -244,38 +244,40 @@ private slots:
             // ASCII, and such a name is now rejected as invalid.
             if (std::string_view(t) == "$(stra\xC3\x9F)") {
                 std::string e;
-                QVERIFY(!Strings::interpolate(t, newLookup, &e));
-                QCOMPARE(e, std::string("invalid variable name 'STRA\xC3\x9F'"));
+                REQUIRE(!Strings::interpolate(t, newLookup, &e));
+                UPDRAFT_COMPARE(e, std::string("invalid variable name 'STRA\xC3\x9F'"));
                 continue;
             }
             QString oe;
             std::string ne;
             const auto o = old::interpolate(q, oldLookup, &oe);
             const auto n = Strings::interpolate(t, newLookup, &ne);
-            QCOMPARE(n.has_value(), o.has_value());
-            if (o) QCOMPARE(QString::fromStdString(*n), *o);
-            else QCOMPARE(QString::fromStdString(ne), oe);
-            QCOMPARE(Strings::hasVariables(t), old::hasVariables(q));
+            UPDRAFT_COMPARE(n.has_value(), o.has_value());
+            if (o) UPDRAFT_COMPARE(QString::fromStdString(*n), *o);
+            else UPDRAFT_COMPARE(QString::fromStdString(ne), oe);
+            UPDRAFT_COMPARE(Strings::hasVariables(t), old::hasVariables(q));
             const auto ou = old::unescapeLiteral(q);
             const auto nu = Strings::unescapeLiteral(t);
-            QCOMPARE(nu.has_value(), ou.has_value());
-            if (ou) QCOMPARE(QString::fromStdString(*nu), *ou);
+            UPDRAFT_COMPARE(nu.has_value(), ou.has_value());
+            if (ou) UPDRAFT_COMPARE(QString::fromStdString(*nu), *ou);
             QStringList ov, nv;
             QString ove;
             std::string nve;
             const bool ook = old::validateInterpolation(q, [&](const QString &x) { ov << x; return x != "UNKNOWN"; }, &ove);
             const bool nok = Strings::validateInterpolation(t, [&](const std::string &x) { nv << QString::fromStdString(x); return x != "UNKNOWN"; }, &nve);
-            QCOMPARE(nok, ook);
-            QCOMPARE(nv, ov);
-            QCOMPARE(QString::fromStdString(nve), ove);
+            UPDRAFT_COMPARE(nok, ook);
+            UPDRAFT_COMPARE(nv, ov);
+            UPDRAFT_COMPARE(QString::fromStdString(nve), ove);
         }
     }
 
     void normalizePathAgrees()
     {
-        for (const char *p : {"a\\b/c", "\\\\server\\share", "", "\xC3\xA9\\x"}) QCOMPARE(QString::fromStdString(Strings::normalizePath(p)), old::normalizePath(QString::fromUtf8(p)));
+        for (const char *p : {"a\\b/c", "\\\\server\\share", "", "\xC3\xA9\\x"}) UPDRAFT_COMPARE(QString::fromStdString(Strings::normalizePath(p)), old::normalizePath(QString::fromUtf8(p)));
     }
 };
 
-QTEST_APPLESS_MAIN(TstUdsStringsParity)
-#include "tst_uds_strings_parity.moc"
+UPDRAFT_CASE(TstUdsStringsParity, compareValuesAgrees)
+UPDRAFT_CASE(TstUdsStringsParity, compareVersionsAgrees)
+UPDRAFT_CASE(TstUdsStringsParity, interpolationAgrees)
+UPDRAFT_CASE(TstUdsStringsParity, normalizePathAgrees)

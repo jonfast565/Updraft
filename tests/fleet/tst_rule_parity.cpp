@@ -9,7 +9,8 @@
 #include <QJsonObject>
 #include <QMetaType>
 #include <QVariant>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 #include <functional>
 #include <map>
 
@@ -148,8 +149,7 @@ bool acceptedDifference(const char *fact, const char *want, fleet::RuleOp op)
 } // namespace
 
 class TstRuleParity : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void everyOperatorAgreesWithTheQtEngine()
     {
         int checked = 0;
@@ -171,7 +171,7 @@ private slots:
                                       .arg(int(ov)).arg(oe).arg(int(nf.verdict)).arg(QString::fromStdString(nf.evidence));
                 }
         for (const QString &m : mismatches.mid(0, 60)) qWarning().noquote() << m;
-        QVERIFY2(mismatches.isEmpty(), qPrintable(QStringLiteral("%1 of %2 differ").arg(mismatches.size()).arg(checked)));
+        REQUIRE_MESSAGE(mismatches.isEmpty(), qPrintable(QStringLiteral("%1 of %2 differ").arg(mismatches.size()).arg(checked)));
     }
 
     void anUnreportedFactIsUnknownInBoth()
@@ -179,11 +179,11 @@ private slots:
         for (const fleet::RuleOp op : kOps) {
             const auto [ov, oe] = old::evaluate({"f", op, QVariant("1")}, {});
             const fleet::Finding nf = fleet::RuleEngine::evaluateCondition({"f", op, base::Json("1")}, base::Json(base::Json::Object{}));
-            QCOMPARE(int(nf.verdict), int(ov));
-            QCOMPARE(QString::fromStdString(nf.evidence), oe);
+            UPDRAFT_COMPARE(int(nf.verdict), int(ov));
+            UPDRAFT_COMPARE(QString::fromStdString(nf.evidence), oe);
         }
     }
 };
 
-QTEST_GUILESS_MAIN(TstRuleParity)
-#include "tst_rule_parity.moc"
+UPDRAFT_CASE(TstRuleParity, everyOperatorAgreesWithTheQtEngine)
+UPDRAFT_CASE(TstRuleParity, anUnreportedFactIsUnknownInBoth)

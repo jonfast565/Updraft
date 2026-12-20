@@ -6,21 +6,21 @@
 #include <QDir>
 #include <QLocale>
 #include <QSysInfo>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using updraft::base::Platform;
 
 class TstPlatform : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void machineIdIsUnchanged()
     {
         QByteArray id = QSysInfo::machineUniqueId();
         if (id.isEmpty()) id = QSysInfo::machineHostName().toUtf8();
         const QString old = QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha256).toHex().left(32));
-        QCOMPARE(QString::fromStdString(Platform::rawMachineId()), QString::fromUtf8(QSysInfo::machineUniqueId()));
-        QCOMPARE(QString::fromStdString(Platform::machineId()), old);
-        QCOMPARE(Platform::machineId().size(), size_t(32));
+        UPDRAFT_COMPARE(QString::fromStdString(Platform::rawMachineId()), QString::fromUtf8(QSysInfo::machineUniqueId()));
+        UPDRAFT_COMPARE(QString::fromStdString(Platform::machineId()), old);
+        UPDRAFT_COMPARE(Platform::machineId().size(), size_t(32));
     }
 
     void homeAndTempFollowQDir()
@@ -30,40 +30,42 @@ private slots:
 #ifndef _WIN32
         for (const char *h : {"/Users/a", "/home/b/", "/x//y/./z/../w", "/"}) {
             qputenv("HOME", h);
-            QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
         }
         qunsetenv("HOME");
-        QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
         for (const char *t : {"/var/folders/xy/T/", "/tmp", "/a//b/../c/", "/"}) {
             qputenv("TMPDIR", t);
-            QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
         }
         qunsetenv("TMPDIR");
-        QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
 #endif
         qputenv("HOME", home);
         if (hadTmp) qputenv("TMPDIR", tmp);
         else qunsetenv("TMPDIR");
-        QCOMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
-        QCOMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
     }
 
     void localeNameIsQLocaleSystemName()
     {
-        QCOMPARE(QString::fromStdString(updraft::base::Platform::localeName()), QLocale::system().name());
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::localeName()), QLocale::system().name());
     }
 
     void platformIdMatchesQSysInfo()
     {
         const QString a = QSysInfo::currentCpuArchitecture();
         const QString arch = a == u"x86_64" ? "x64" : (a == u"arm64" || a == u"aarch64") ? "arm64" : a == u"i386" ? "x86" : "unknown";
-        QCOMPARE(QString::fromStdString(Platform::archName(Platform::currentArch())), arch);
-        QCOMPARE(QString::fromStdString(Platform::hostName()), QSysInfo::machineHostName());
+        UPDRAFT_COMPARE(QString::fromStdString(Platform::archName(Platform::currentArch())), arch);
+        UPDRAFT_COMPARE(QString::fromStdString(Platform::hostName()), QSysInfo::machineHostName());
 #if defined(Q_OS_MACOS)
-        QCOMPARE(QString::fromStdString(Platform::currentPlatformId()), "macos-" + arch);
+        UPDRAFT_COMPARE(QString::fromStdString(Platform::currentPlatformId()), "macos-" + arch);
 #endif
     }
 };
 
-QTEST_APPLESS_MAIN(TstPlatform)
-#include "tst_platform.moc"
+UPDRAFT_CASE(TstPlatform, machineIdIsUnchanged)
+UPDRAFT_CASE(TstPlatform, homeAndTempFollowQDir)
+UPDRAFT_CASE(TstPlatform, localeNameIsQLocaleSystemName)
+UPDRAFT_CASE(TstPlatform, platformIdMatchesQSysInfo)

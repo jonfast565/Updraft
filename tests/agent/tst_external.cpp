@@ -67,56 +67,55 @@ QByteArray externalManifest(const QString &version, const Script &s, const QStri
 } // namespace
 
 class TstExternal : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void exitCodesDecideTheOutcome()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         QTemporaryDir d;
         const std::atomic<bool> noCancel{false};
         ExternalInstaller::Host host;
         host.cancel = &noCancel;
         const Script ok = makeScript(d.path(), "ok.sh", "exit 0");
-        QVERIFY(ExternalInstaller::run(customSpec(), u8(ok.path), u8(ok.sha), ok.size, "macos", host).ok);
+        REQUIRE(ExternalInstaller::run(customSpec(), u8(ok.path), u8(ok.sha), ok.size, "macos", host).ok);
         const Script reboot = makeScript(d.path(), "reboot.sh", "exit 7");
         const auto rr = ExternalInstaller::run(customSpec(), u8(reboot.path), u8(reboot.sha), reboot.size, "macos", host);
-        QVERIFY(rr.ok && rr.rebootRequired);
+        REQUIRE((rr.ok && rr.rebootRequired));
         const Script bad = makeScript(d.path(), "bad.sh", "echo boom; exit 1");
         const auto br = ExternalInstaller::run(customSpec(), u8(bad.path), u8(bad.sha), bad.size, "macos", host);
-        QVERIFY(!br.ok);
-        QVERIFY2(Text::contains(br.error, "code 1") && Text::contains(br.error, "boom"), br.error.c_str());
+        REQUIRE(!br.ok);
+        REQUIRE_MESSAGE((Text::contains(br.error, "code 1") && Text::contains(br.error, "boom")), br.error.c_str());
     }
 
     void aChangedFileNeverRuns()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         QTemporaryDir d;
         const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
         QFile f(s.path);
-        QVERIFY(f.open(QIODevice::Append));
+        REQUIRE(f.open(QIODevice::Append));
         f.write("# tampered\n");
         f.close();
         const auto r = ExternalInstaller::run(customSpec(), u8(s.path), u8(s.sha), s.size, "macos", {});
-        QVERIFY(!r.ok);
-        QVERIFY(Text::contains(r.error, "no longer matches"));
-        QVERIFY(!QFile::exists(d.path() + "/ran"));
+        REQUIRE(!r.ok);
+        REQUIRE(Text::contains(r.error, "no longer matches"));
+        REQUIRE(!QFile::exists(d.path() + "/ran"));
     }
 
     void argumentsAreNotParsedByAShell()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         QTemporaryDir d;
         const QString marker = d.path() + "/pwned";
         const Script s = makeScript(d.path(), "i.sh", "test \"$1\" = '$(touch " + marker + ");`id`;x' || exit 3");
         const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), u8(s.path), u8(s.sha), s.size, "macos", {});
-        QVERIFY2(r.ok, r.error.c_str());
-        QVERIFY(!QFile::exists(marker));
+        REQUIRE_MESSAGE(r.ok, r.error.c_str());
+        REQUIRE(!QFile::exists(marker));
     }
 
     void fileAndRootPlaceholdersAreExpanded()
@@ -126,22 +125,22 @@ private slots:
         s.root = "/opt/qt";
         std::string why;
         const auto c = ExternalInstaller::command(s, "/c/qt.run", "linux", &why);
-        QVERIFY2(c, why.c_str());
-        QCOMPARE(c->program, std::string("/c/qt.run"));
+        REQUIRE_MESSAGE(c, why.c_str());
+        UPDRAFT_COMPARE(c->program, std::string("/c/qt.run"));
         const auto has = [&](const char *a) { return std::find(c->args.begin(), c->args.end(), a) != c->args.end(); };
-        QVERIFY(has("--accept-licenses") && has("--accept-obligations"));
-        QVERIFY(c->args.size() >= 2);
-        QCOMPARE(std::vector<std::string>(c->args.end() - 2, c->args.end()), std::vector<std::string>({"--root", "/opt/qt"}));
+        REQUIRE((has("--accept-licenses") && has("--accept-obligations")));
+        REQUIRE(c->args.size() >= 2);
+        UPDRAFT_COMPARE(std::vector<std::string>(c->args.end() - 2, c->args.end()), std::vector<std::string>({"--root", "/opt/qt"}));
         InstallerSpec msi;
         msi.type = InstallerSpec::Type::Msi;
-        QVERIFY(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
-        QVERIFY(Text::contains(why, "windows"));
+        REQUIRE(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
+        REQUIRE(Text::contains(why, "windows"));
     }
 
     void aSlowInstallerIsStopped()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         QTemporaryDir d;
         const Script s = makeScript(d.path(), "slow.sh", "sleep 30");
@@ -151,14 +150,14 @@ private slots:
         std::thread t([&] { QThread::msleep(400); cancel = true; });
         const auto r = ExternalInstaller::run(customSpec(), u8(s.path), u8(s.sha), s.size, "macos", host);
         t.join();
-        QVERIFY(!r.ok);
-        QVERIFY2(Text::contains(r.error, "cancelled"), r.error.c_str());
+        REQUIRE(!r.ok);
+        REQUIRE_MESSAGE(Text::contains(r.error, "cancelled"), r.error.c_str());
     }
 
     void anUncheckableSignerIsARefusal()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         QTemporaryDir d;
         const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
@@ -166,12 +165,12 @@ private slots:
         spec.signer = InstallerSpec::Signer{"The Vendor", "ABCDE12345"};
         for (const char *os : {"linux", "windows", "macos"}) {   // macOS can check, but this script is not signed
             const auto r = ExternalInstaller::run(spec, u8(s.path), u8(s.sha), s.size, os, {});
-            QVERIFY2(!r.ok, os);
+            REQUIRE_MESSAGE(!r.ok, os);
         }
-        QVERIFY(!QFile::exists(d.path() + "/ran"));
-        QCOMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
-        QCOMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
-        QVERIFY(ExternalInstaller::teamIdFrom("nothing here").empty());
+        REQUIRE(!QFile::exists(d.path() + "/ran"));
+        UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
+        UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
+        REQUIRE(ExternalInstaller::teamIdFrom("nothing here").empty());
     }
 
     void environmentIsScrubbed()
@@ -179,8 +178,8 @@ private slots:
         qputenv("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
         qputenv("LD_PRELOAD", "/tmp/evil.so");
         const base::Environment env = ExternalInstaller::cleanEnvironment("macos");
-        QVERIFY(!env.contains("DYLD_INSERT_LIBRARIES") && !env.contains("LD_PRELOAD"));
-        QVERIFY(env.contains("PATH"));
+        REQUIRE((!env.contains("DYLD_INSERT_LIBRARIES") && !env.contains("LD_PRELOAD")));
+        REQUIRE(env.contains("PATH"));
         qunsetenv("DYLD_INSERT_LIBRARIES");
         qunsetenv("LD_PRELOAD");
     }
@@ -206,7 +205,7 @@ private slots:
             QStringList got;
             for (const std::string &e : ExternalInstaller::cleanEnvironment(os).entries()) got << QString::fromStdString(e);
             got.sort();
-            QCOMPARE(got, want);
+            UPDRAFT_COMPARE(got, want);
         }
         for (const auto &[k, v] : vars) qunsetenv(k);
     }
@@ -215,7 +214,7 @@ private slots:
     void theInstallerSeesOnlyTheCleanEnvironment()
     {
 #ifdef Q_OS_WIN
-        QSKIP("POSIX env");
+        UPDRAFT_SKIP("POSIX env");
 #endif
         qputenv("LD_PRELOAD", "e");
         std::vector<std::string> lines;
@@ -224,18 +223,18 @@ private slots:
         InstallerSpec spec = customSpec();
         const auto r = ExternalInstaller::execute({"/usr/bin/env", {}}, spec, "macos", host);
         qunsetenv("LD_PRELOAD");
-        QVERIFY2(r.ok, r.error.c_str());
+        REQUIRE_MESSAGE(r.ok, r.error.c_str());
         std::sort(lines.begin(), lines.end());
-        QCOMPARE(lines, ExternalInstaller::cleanEnvironment("macos").entries());
+        UPDRAFT_COMPARE(lines, ExternalInstaller::cleanEnvironment("macos").entries());
     }
 
     void anAgentRefusesUntilTheOwnerOptsIn()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran; exit 0");
         const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
@@ -246,38 +245,38 @@ private slots:
         AgentConfig c = f.config();
         {   // default: off
             TestEngine e(c);
-            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-            QVERIFY(runUntilIdle(e));
-            QVERIFY(f.installed(e.db()).isEmpty());
-            QVERIFY(!QFile::exists(f.root + "/ran"));
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(f.installed(e.db()).isEmpty());
+            REQUIRE(!QFile::exists(f.root + "/ran"));
         }
         {   // enabled but the product is not named
             c.externalInstallers.enabled = true;
             TestEngine e(c);
-            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-            QVERIFY(runUntilIdle(e));
-            QVERIFY(!QFile::exists(f.root + "/ran"));
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(!QFile::exists(f.root + "/ran"));
         }
         c.externalInstallers.products = {"acme-app"};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-        QVERIFY(runUntilIdle(e));
-        QTRY_VERIFY(QFile::exists(f.root + "/ran"));
-        QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 5000);
     }
 
     void aPinnedDownloadStaysOnItsHostAndSendsNoCredentials()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const Script s = makeScript(f.root + "/", "vendor.sh", "exit 0");
         QDir().mkpath(f.root + "/vendor");
-        QVERIFY(QFile::copy(s.path, f.root + "/vendor/vendor.sh"));
+        REQUIRE(QFile::copy(s.path, f.root + "/vendor/vendor.sh"));
         test::StaticHost vendor(f.root + "/vendor");
-        QVERIFY(vendor.start());
+        REQUIRE(vendor.start());
         const QString url = vendor.baseUrl().toString() + "vendor.sh";
         const QByteArray m = externalManifest("1.0.0", s, url, {});
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
@@ -288,26 +287,26 @@ private slots:
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         {   // the host is not allowed
             TestEngine e(c);
-            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-            QVERIFY(runUntilIdle(e));
-            QVERIFY(vendor.requests.isEmpty());
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(vendor.requests.isEmpty());
         }
         c.externalInstallers.hosts = {"127.0.0.1"};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-        QVERIFY(runUntilIdle(e));
-        QTRY_COMPARE(f.installed(e.db()), QString("1.0.0"));
-        QVERIFY(!vendor.requests.isEmpty());
-        for (const auto &r : vendor.requests) QVERIFY2(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 5000);
+        REQUIRE(!vendor.requests.isEmpty());
+        for (const auto &r : vendor.requests) REQUIRE_MESSAGE(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
     }
 
     void aLicenceMustBeAcceptedByTheOwner()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
         QJsonObject o = QJsonDocument::fromJson(externalManifest("1.0.0", s, {}, "setup.sh")).object();
         QJsonArray arts = o["artifacts"].toArray();
@@ -324,37 +323,37 @@ private slots:
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         {
             TestEngine e(c);
-            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-            QVERIFY(runUntilIdle(e));
-            QVERIFY(!QFile::exists(f.root + "/ran"));
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(!QFile::exists(f.root + "/ran"));
         }
         {   // a signed command that accepts the licence is enough, and only for that licence
             TestEngine e(c);
-            { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             e.acceptLicense("acme-app", "GPL-2.0");
-            QVERIFY(runUntilIdle(e));
-            QVERIFY(!QFile::exists(f.root + "/ran"));
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(!QFile::exists(f.root + "/ran"));
             e.acceptLicense("acme-app", "LGPL-3.0");
             std::string ierr;
-            QVERIFY2(e.install("acme-app", "1.0.0", &ierr), ierr.c_str());   // what a signed install command does
-            QTRY_VERIFY(QFile::exists(f.root + "/ran"));
+            REQUIRE_MESSAGE(e.install("acme-app", "1.0.0", &ierr), ierr.c_str());   // what a signed install command does
+            UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
             QFile::remove(f.root + "/ran");
         }
         c.externalInstallers.licenses = {"LGPL-3.0"};
         c.stateDir = (f.root + "/state2").toStdString();   // a machine that has not installed it yet
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-        QVERIFY(runUntilIdle(e));
-        QTRY_VERIFY(QFile::exists(f.root + "/ran"));
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
     }
 
     void anAttendedInstallerIsHeldUntilTheUserStartsIt()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
         QJsonObject o = QJsonDocument::fromJson(externalManifest("1.0.0", s, {}, "setup.sh")).object();
         QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
@@ -369,44 +368,44 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         EventSpy ev(e);
-        QVERIFY(runUntilIdle(e));
-        QVERIFY(!QFile::exists(f.root + "/ran"));
-        QVERIFY(f.installed(e.db()).isEmpty());
-        QVERIFY(runUntilIdle(e));   // a later check neither re-downloads nor announces it again
+        REQUIRE(runUntilIdle(e));
+        REQUIRE(!QFile::exists(f.root + "/ran"));
+        REQUIRE(f.installed(e.db()).isEmpty());
+        REQUIRE(runUntilIdle(e));   // a later check neither re-downloads nor announces it again
         int ready = 0;
         for (const auto &a : ev) ready += a.at(0).toString() == "updateReady";
-        QCOMPARE(ready, 1);
+        UPDRAFT_COMPARE(ready, 1);
         std::string err;
-        QVERIFY(!e.launchInstaller("acme-app", "9.9.9", &err));
-        QVERIFY2(e.launchInstaller("acme-app", "1.0.0", &err), err.c_str());
-        QTRY_VERIFY(QFile::exists(f.root + "/ran"));
-        QVERIFY2(f.installed(e.db()).isEmpty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
+        REQUIRE(!e.launchInstaller("acme-app", "9.9.9", &err));
+        REQUIRE_MESSAGE(e.launchInstaller("acme-app", "1.0.0", &err), err.c_str());
+        UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
+        REQUIRE_MESSAGE(f.installed(e.db()).isEmpty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
     }
 
     void aSystemAgentNeverStartsAWindow()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         AgentConfig c = f.config();
         c.scope = Scope::System;
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         std::string err;
-        QVERIFY(!e.launchInstaller("acme-app", {}, &err));
+        REQUIRE(!e.launchInstaller("acme-app", {}, &err));
     }
 
     void aVendorInstallRollsBackByUninstallingThenReinstalling()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const QString log = f.root + "/log";
         const Script un = makeScript(f.root, "uninstall.sh", "echo uninstall >> " + log);
         for (const QString v : {"1.0.0", "2.0.0"}) {
@@ -424,25 +423,25 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
-        QVERIFY(runUntilIdle(e));
+        REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
-        QVERIFY(runUntilIdle(e));
-        QCOMPARE(f.installed(e.db()), QString("2.0.0"));
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), QString("2.0.0"));
         std::string err;
-        QVERIFY2(e.rollback("acme-app", {}, &err), err.c_str());
-        QTRY_COMPARE_WITH_TIMEOUT(f.installed(e.db()), QString("1.0.0"), 20000);
-        QCOMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
+        REQUIRE_MESSAGE(e.rollback("acme-app", {}, &err), err.c_str());
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 20000);
+        UPDRAFT_COMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
     }
 
     void aVendorInstallWithoutAnUninstallCannotBeRolledBack()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         for (const QString v : {"1.0.0", "2.0.0"}) {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "exit 0");
             const QByteArray m = externalManifest(v, s, {}, "setup-" + v + ".sh");
@@ -453,24 +452,24 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
-        QVERIFY(runUntilIdle(e));
+        REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
-        QVERIFY(runUntilIdle(e));
+        REQUIRE(runUntilIdle(e));
         std::string err;
-        QVERIFY(!e.rollback("acme-app", {}, &err));
-        QVERIFY2(updraft::base::Text::contains(err, "no way to uninstall"), err.c_str());
-        QCOMPARE(f.installed(e.db()), QString("2.0.0"));
+        REQUIRE(!e.rollback("acme-app", {}, &err));
+        REQUIRE_MESSAGE(updraft::base::Text::contains(err, "no way to uninstall"), err.c_str());
+        UPDRAFT_COMPARE(f.installed(e.db()), QString("2.0.0"));
     }
 
     void aFailedUninstallLeavesTheInstalledVersionAlone()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const QString log = f.root + "/log";
         const Script un = makeScript(f.root, "uninstall.sh", "exit 9");
         for (const QString v : {"1.0.0", "2.0.0"}) {
@@ -488,25 +487,25 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
-        QVERIFY(runUntilIdle(e));
+        REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
-        QVERIFY(runUntilIdle(e));
+        REQUIRE(runUntilIdle(e));
         std::string err;
-        QVERIFY2(e.rollback("acme-app", {}, &err), err.c_str());
-        QVERIFY(runUntilIdle(e));
-        QCOMPARE(f.installed(e.db()), QString("2.0.0"));
-        QCOMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
+        REQUIRE_MESSAGE(e.rollback("acme-app", {}, &err), err.c_str());
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), QString("2.0.0"));
+        UPDRAFT_COMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
     }
 
     void aFailingInstallerIsReportedAsFailed()
     {
 #ifdef Q_OS_WIN
-        QSKIP("shell-script installers");
+        UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
-        QVERIFY(f.init());
+        REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "exit 5");
         const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
@@ -516,11 +515,27 @@ private slots:
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         TestEngine e(c);
-        { std::string err; QVERIFY2(e.start(&err), err.c_str()); }
-        QVERIFY(runUntilIdle(e));
-        QVERIFY(f.installed(e.db()).isEmpty());
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+        REQUIRE(runUntilIdle(e));
+        REQUIRE(f.installed(e.db()).isEmpty());
     }
 };
 
-QTEST_GUILESS_MAIN(TstExternal)
-#include "tst_external.moc"
+UPDRAFT_CASE(TstExternal, exitCodesDecideTheOutcome)
+UPDRAFT_CASE(TstExternal, aChangedFileNeverRuns)
+UPDRAFT_CASE(TstExternal, argumentsAreNotParsedByAShell)
+UPDRAFT_CASE(TstExternal, fileAndRootPlaceholdersAreExpanded)
+UPDRAFT_CASE(TstExternal, aSlowInstallerIsStopped)
+UPDRAFT_CASE(TstExternal, anUncheckableSignerIsARefusal)
+UPDRAFT_CASE(TstExternal, environmentIsScrubbed)
+UPDRAFT_CASE(TstExternal, environmentMatchesTheQtRules)
+UPDRAFT_CASE(TstExternal, theInstallerSeesOnlyTheCleanEnvironment)
+UPDRAFT_CASE(TstExternal, anAgentRefusesUntilTheOwnerOptsIn)
+UPDRAFT_CASE(TstExternal, aPinnedDownloadStaysOnItsHostAndSendsNoCredentials)
+UPDRAFT_CASE(TstExternal, aLicenceMustBeAcceptedByTheOwner)
+UPDRAFT_CASE(TstExternal, anAttendedInstallerIsHeldUntilTheUserStartsIt)
+UPDRAFT_CASE(TstExternal, aSystemAgentNeverStartsAWindow)
+UPDRAFT_CASE(TstExternal, aVendorInstallRollsBackByUninstallingThenReinstalling)
+UPDRAFT_CASE(TstExternal, aVendorInstallWithoutAnUninstallCannotBeRolledBack)
+UPDRAFT_CASE(TstExternal, aFailedUninstallLeavesTheInstalledVersionAlone)
+UPDRAFT_CASE(TstExternal, aFailingInstallerIsReportedAsFailed)

@@ -1,42 +1,42 @@
 #include "updraft/core/Platform.h"
 #include "updraft/core/Version.h"
 
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 
 class TstVersion : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void parseValid_data()
     {
-        QTest::addColumn<QString>("in");
-        QTest::addColumn<QString>("out");
-        QTest::newRow("plain") << "1.2.3" << "1.2.3";
-        QTest::newRow("v-prefix") << "v1.2.3" << "1.2.3";
-        QTest::newRow("pre") << "1.0.0-alpha.1" << "1.0.0-alpha.1";
-        QTest::newRow("build") << "1.0.0+20130313144700" << "1.0.0+20130313144700";
-        QTest::newRow("pre+build") << "1.0.0-beta+exp.sha.5114f85" << "1.0.0-beta+exp.sha.5114f85";
+        ::updraft::test::Rows::column("in");
+        ::updraft::test::Rows::column("out");
+        ::updraft::test::Rows::newRow("plain") << static_cast<QString>("1.2.3") << static_cast<QString>("1.2.3");
+        ::updraft::test::Rows::newRow("v-prefix") << static_cast<QString>("v1.2.3") << static_cast<QString>("1.2.3");
+        ::updraft::test::Rows::newRow("pre") << static_cast<QString>("1.0.0-alpha.1") << static_cast<QString>("1.0.0-alpha.1");
+        ::updraft::test::Rows::newRow("build") << static_cast<QString>("1.0.0+20130313144700") << static_cast<QString>("1.0.0+20130313144700");
+        ::updraft::test::Rows::newRow("pre+build") << static_cast<QString>("1.0.0-beta+exp.sha.5114f85") << static_cast<QString>("1.0.0-beta+exp.sha.5114f85");
     }
     void parseValid()
     {
-        QFETCH(QString, in);
-        QFETCH(QString, out);
+        UPDRAFT_FETCH(QString, in);
+        UPDRAFT_FETCH(QString, out);
         const auto v = Version::parse(in);
-        QVERIFY(v);
-        QCOMPARE(v->toString(), out);
+        REQUIRE(v);
+        UPDRAFT_COMPARE(v->toString(), out);
     }
 
     void parseInvalid_data()
     {
-        QTest::addColumn<QString>("in");
+        ::updraft::test::Rows::column("in");
         for (const char *s : {"", "1", "1.2", "01.2.3", "1.2.3-", "1.2.3-01", "a.b.c", "1.2.3.4", "99999999999.0.0"})
-            QTest::newRow(s) << QString::fromLatin1(s);
+            ::updraft::test::Rows::newRow(s) << static_cast<QString>(QString::fromLatin1(s));
     }
     void parseInvalid()
     {
-        QFETCH(QString, in);
-        QVERIFY(!Version::parse(in));
+        UPDRAFT_FETCH(QString, in);
+        REQUIRE(!Version::parse(in));
     }
 
     void precedence()
@@ -48,53 +48,58 @@ private slots:
         for (int i = 0; i + 1 < ordered.size(); ++i) {
             const auto a = *Version::parse(ordered[i]);
             const auto b = *Version::parse(ordered[i + 1]);
-            QVERIFY2(a < b, qPrintable(ordered[i] + " < " + ordered[i + 1]));
-            QVERIFY(b > a);
+            REQUIRE_MESSAGE(a < b, qPrintable(ordered[i] + " < " + ordered[i + 1]));
+            REQUIRE(b > a);
         }
     }
 
     void buildMetadataIgnored()
     {
-        QCOMPARE(*Version::parse("1.0.0+a"), *Version::parse("1.0.0+b"));
+        UPDRAFT_COMPARE(*Version::parse("1.0.0+a"), *Version::parse("1.0.0+b"));
     }
 
     void range_data()
     {
-        QTest::addColumn<QString>("range");
-        QTest::addColumn<QString>("version");
-        QTest::addColumn<bool>("inside");
-        QTest::newRow("empty") << "" << "0.0.1" << true;
-        QTest::newRow("star") << "*" << "9.9.9" << true;
-        QTest::newRow("ge in") << ">=1.0.0" << "1.0.0" << true;
-        QTest::newRow("ge out") << ">=1.0.0" << "0.9.9" << false;
-        QTest::newRow("ge pre out") << ">=1.0.0" << "1.0.0-rc.1" << false;
-        QTest::newRow("and in") << ">=1.0.0 <2.0.0" << "1.9.9" << true;
-        QTest::newRow("and out") << ">=1.0.0, <2.0.0" << "2.0.0" << false;
-        QTest::newRow("eq") << "=1.4.2" << "1.4.2" << true;
-        QTest::newRow("bare eq") << "1.4.2" << "1.4.3" << false;
+        ::updraft::test::Rows::column("range");
+        ::updraft::test::Rows::column("version");
+        ::updraft::test::Rows::column("inside");
+        ::updraft::test::Rows::newRow("empty") << static_cast<QString>("") << static_cast<QString>("0.0.1") << static_cast<bool>(true);
+        ::updraft::test::Rows::newRow("star") << static_cast<QString>("*") << static_cast<QString>("9.9.9") << static_cast<bool>(true);
+        ::updraft::test::Rows::newRow("ge in") << static_cast<QString>(">=1.0.0") << static_cast<QString>("1.0.0") << static_cast<bool>(true);
+        ::updraft::test::Rows::newRow("ge out") << static_cast<QString>(">=1.0.0") << static_cast<QString>("0.9.9") << static_cast<bool>(false);
+        ::updraft::test::Rows::newRow("ge pre out") << static_cast<QString>(">=1.0.0") << static_cast<QString>("1.0.0-rc.1") << static_cast<bool>(false);
+        ::updraft::test::Rows::newRow("and in") << static_cast<QString>(">=1.0.0 <2.0.0") << static_cast<QString>("1.9.9") << static_cast<bool>(true);
+        ::updraft::test::Rows::newRow("and out") << static_cast<QString>(">=1.0.0, <2.0.0") << static_cast<QString>("2.0.0") << static_cast<bool>(false);
+        ::updraft::test::Rows::newRow("eq") << static_cast<QString>("=1.4.2") << static_cast<QString>("1.4.2") << static_cast<bool>(true);
+        ::updraft::test::Rows::newRow("bare eq") << static_cast<QString>("1.4.2") << static_cast<QString>("1.4.3") << static_cast<bool>(false);
     }
     void range()
     {
-        QFETCH(QString, range);
-        QFETCH(QString, version);
-        QFETCH(bool, inside);
+        UPDRAFT_FETCH(QString, range);
+        UPDRAFT_FETCH(QString, version);
+        UPDRAFT_FETCH(bool, inside);
         const auto r = VersionRange::parse(range);
-        QVERIFY(r);
-        QCOMPARE(r->contains(*Version::parse(version)), inside);
+        REQUIRE(r);
+        UPDRAFT_COMPARE(r->contains(*Version::parse(version)), inside);
     }
 
-    void rangeInvalid() { QVERIFY(!VersionRange::parse(QStringLiteral(">=1.x"))); }
+    void rangeInvalid() { REQUIRE(!VersionRange::parse(QStringLiteral(">=1.x"))); }
 
     void platformId()
     {
         const QString id = currentPlatformId();
-        QVERIFY(id.contains(u'-'));
-        QVERIFY(!id.contains(u"unknown"));
-        QCOMPARE(machineId(), machineId());
-        QCOMPARE(machineId().size(), 32);
+        REQUIRE(id.contains(u'-'));
+        REQUIRE(!id.contains(u"unknown"));
+        UPDRAFT_COMPARE(machineId(), machineId());
+        UPDRAFT_COMPARE(machineId().size(), 32);
     }
 
 };
 
-QTEST_GUILESS_MAIN(TstVersion)
-#include "tst_version.moc"
+UPDRAFT_DATA_CASE(TstVersion, parseValid)
+UPDRAFT_DATA_CASE(TstVersion, parseInvalid)
+UPDRAFT_CASE(TstVersion, precedence)
+UPDRAFT_CASE(TstVersion, buildMetadataIgnored)
+UPDRAFT_DATA_CASE(TstVersion, range)
+UPDRAFT_CASE(TstVersion, rangeInvalid)
+UPDRAFT_CASE(TstVersion, platformId)

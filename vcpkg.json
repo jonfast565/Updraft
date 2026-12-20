@@ -4,6 +4,7 @@
   "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
   "dependencies": [
     "curl",
+    "doctest",
     "libidn2",
     "libsodium",
     "openssl",

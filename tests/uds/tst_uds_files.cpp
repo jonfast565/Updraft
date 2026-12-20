@@ -9,7 +9,8 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -344,13 +345,12 @@ private:
 } // namespace
 
 class TstUdsFiles : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void sameTreesAndResultsAsTheQtHelpers_data()
     {
-        QTest::addColumn<QString>("op");
-        QTest::addColumn<QString>("from");
-        QTest::addColumn<QString>("to");
+        ::updraft::test::Rows::column("op");
+        ::updraft::test::Rows::column("from");
+        ::updraft::test::Rows::column("to");
         const QStringList paths = {"f.txt", "x.sh", "ro.txt", "d", "d/sub", "link-file", "link-dir", "dangling", "missing", "dest",
                                    "existing.txt", "new/deep/file", "d/link-in"};
         for (const char *op : {"copyFile", "copyTree", "moveTree", "removeTree", "removeFileOrLink", "writeFile", "writeFileKeep",
@@ -358,14 +358,14 @@ private slots:
             for (const QString &from : paths)
                 for (const QString &to : {QStringLiteral("dest"), QStringLiteral("out.txt"), QStringLiteral("existing.txt"), QStringLiteral("new/deep/file"),
                                           QStringLiteral("link-file"), QStringLiteral("dangling")})
-                    QTest::newRow(qPrintable(QString("%1 %2 %3").arg(op, from, to))) << QString(op) << from << to;
+                    ::updraft::test::Rows::newRow(qPrintable(QString("%1 %2 %3").arg(op, from, to))) << static_cast<QString>(QString(op)) << static_cast<QString>(from) << static_cast<QString>(to);
     }
 
     void sameTreesAndResultsAsTheQtHelpers()
     {
-        QFETCH(QString, op);
-        QFETCH(QString, from);
-        QFETCH(QString, to);
+        UPDRAFT_FETCH(QString, op);
+        UPDRAFT_FETCH(QString, from);
+        UPDRAFT_FETCH(QString, to);
         Twins t;
         QString qerr;
         std::string serr;
@@ -374,19 +374,19 @@ private slots:
         const bool fromMissing = !QFileInfo(t.a(from)).isSymLink() && !QFileInfo::exists(t.a(from));
         if ((op == "copyTree" || op == "moveTree") && fromMissing) {
             const QStringList before = t.stdTree();
-            QVERIFY(op == "copyTree" ? !Files::copyTree(t.b(from), t.b(to), &serr) : !Files::moveTree(t.b(from), t.b(to), &serr));
-            QCOMPARE(t.stdTree(), before);   // the Qt helpers left an empty mode-0000 folder (or zeroed an existing one)
+            REQUIRE((op == "copyTree" ? !Files::copyTree(t.b(from), t.b(to), &serr) : !Files::moveTree(t.b(from), t.b(to), &serr)));
+            UPDRAFT_COMPARE(t.stdTree(), before);   // the Qt helpers left an empty mode-0000 folder (or zeroed an existing one)
             return;
         }
         if (op == "moveTree" && to == "dangling" && QFileInfo(t.a(from)).isFile()) {
             QByteArray want;
-            QVERIFY(reference::readFileLimited(t.a(from), 1 << 20, &want, &qerr));
-            QVERIFY(Files::moveTree(t.b(from), t.b(to), &serr));
+            REQUIRE(reference::readFileLimited(t.a(from), 1 << 20, &want, &qerr));
+            REQUIRE(Files::moveTree(t.b(from), t.b(to), &serr));
             std::string got;
-            QVERIFY(Files::readLink(t.b(to)).empty());    // the link is replaced, as copyFile does; Qt wrote through it
-            QVERIFY(Files::readFileLimited(t.b(to), 1 << 20, &got, &serr));
-            QCOMPARE(QByteArray::fromStdString(got), want);
-            QVERIFY(!Files::existsAny(t.b("nowhere")));
+            REQUIRE(Files::readLink(t.b(to)).empty());    // the link is replaced, as copyFile does; Qt wrote through it
+            REQUIRE(Files::readFileLimited(t.b(to), 1 << 20, &got, &serr));
+            UPDRAFT_COMPARE(QByteArray::fromStdString(got), want);
+            REQUIRE(!Files::existsAny(t.b("nowhere")));
             return;
         }
         const QByteArray data = "new contents\n";
@@ -403,35 +403,35 @@ private slots:
         else if (op == "installFileBadSum") { q = reference::installFile(t.a(from), t.a(to), "00", -1, &qerr, {}); s = Files::installFile(t.b(from), t.b(to), "00", -1, &serr); }
         else if (op == "ensureParent") { q = reference::ensureParent(t.a(from) + "/x", &qerr); s = Files::ensureParent(t.b(from) + "/x", &serr); }
         else if (op == "makeSymlink") { q = reference::makeSymlink(from, t.a(to), &qerr); s = Files::makeSymlink(from.toStdString(), t.b(to), &serr); }
-        QVERIFY2(q == s, qPrintable(QString("qt %1 (%2), std %3 (%4)").arg(q).arg(qerr).arg(s).arg(QString::fromStdString(serr))));
+        REQUIRE_MESSAGE(q == s, qPrintable(QString("qt %1 (%2), std %3 (%4)").arg(q).arg(qerr).arg(s).arg(QString::fromStdString(serr))));
         const QString d = t.differences();
-        QVERIFY2(d.isEmpty(), qPrintable(d));
+        REQUIRE_MESSAGE(d.isEmpty(), qPrintable(d));
     }
 
     void queriesMatch()
     {
         Twins t;
         for (const QString &p : {"f.txt", "x.sh", "d", "link-file", "link-dir", "dangling", "missing", "d/sub/two", "missing/a/b", "d/sub/x/y"}) {
-            QCOMPARE(Files::modeOf(t.b(p)), reference::modeOf(t.a(p)));
-            QCOMPARE(Files::existsAny(t.b(p)), reference::existsAny(t.a(p)));
-            QCOMPARE(QString::fromStdString(Files::readLink(t.b(p))), reference::readLink(t.a(p)));
+            UPDRAFT_COMPARE(Files::modeOf(t.b(p)), reference::modeOf(t.a(p)));
+            UPDRAFT_COMPARE(Files::existsAny(t.b(p)), reference::existsAny(t.a(p)));
+            UPDRAFT_COMPARE(QString::fromStdString(Files::readLink(t.b(p))), reference::readLink(t.a(p)));
             QStringList rel;
             for (const std::string &m : Files::missingDirs(t.b(p))) rel << QString::fromStdString(m).mid(int(t.b("").size()));
             QStringList want;
             for (const QString &m : reference::missingDirs(t.a(p))) want << m.mid(t.a("").size());
-            QCOMPARE(rel, want);
-            QCOMPARE(Files::isInside(t.b(p), t.b("d")), reference::isInside(t.a(p), t.a("d")));
+            UPDRAFT_COMPARE(rel, want);
+            UPDRAFT_COMPARE(Files::isInside(t.b(p), t.b("d")), reference::isInside(t.a(p), t.a("d")));
             QByteArray qd;
             std::string sd, se;
             QString qe;
             for (qint64 cap : {qint64(1), qint64(1000)}) {
                 const bool qr = reference::readFileLimited(t.a(p), cap, &qd, &qe);
-                QCOMPARE(Files::readFileLimited(t.b(p), cap, &sd, &se), qr);
-                if (qr) QCOMPARE(QByteArray::fromStdString(sd), qd);
+                UPDRAFT_COMPARE(Files::readFileLimited(t.b(p), cap, &sd, &se), qr);
+                if (qr) UPDRAFT_COMPARE(QByteArray::fromStdString(sd), qd);
             }
         }
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsFiles)
-#include "tst_uds_files.moc"
+UPDRAFT_DATA_CASE(TstUdsFiles, sameTreesAndResultsAsTheQtHelpers)
+UPDRAFT_CASE(TstUdsFiles, queriesMatch)

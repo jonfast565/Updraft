@@ -10,7 +10,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRandomGenerator>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft::fleet;
 
@@ -90,39 +91,37 @@ Diag firstError(const QString &text)
 }
 
 class TstRuleLang : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void parsesEachFieldTypeIntoTheSameJsonTheFormUses()
     {
-        QCOMPARE(json("rule disk \"10 GB free\": disk.free >= 10 GB"),
-                 (QJsonObject{{"id", "disk"}, {"title", "10 GB free"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10.0}}));
-        QCOMPARE(json("rule d: disk.free < 512 MB").value("value").toDouble(), 0.5);
-        QCOMPARE(json("rule d: disk.free > 1 TB").value("value").toDouble(), 1024.0);
-        QCOMPARE(json("rule d: disk.free > 10GB").value("value").toDouble(), 10.0);                  // unit may touch the number
-        QCOMPARE(json("rule u: agent.uptime > 1 d").value("value").toDouble(), 86400.0);              // reported in seconds
-        QCOMPARE(json("rule c: agent.check_interval <= 2 h").value("value").toDouble(), 120.0);       // reported in minutes
-        QCOMPARE(json("rule v: agent.version >= 1.2.0").value("op").toString(), QString("version_ge"));
-        QCOMPARE(json("rule v: agent.version > 1.2.0-beta.1").value("op").toString(), QString("version_gt"));
-        QCOMPARE(json("rule v: agent.version <= 1.2.0").value("op").toString(), QString("version_le"));
-        QCOMPARE(json("rule v: product.acme-app.installed < 2.0.0").value("fact").toString(), QString("product.acme-app.installed"));
-        QCOMPARE(json("rule t: os.version contains \"macOS\"").value("op").toString(), QString("contains"));
-        QCOMPARE(json("rule t: machine.platform == \"macos-arm64\"").value("fact").toString(), QString("platform"));
-        QCOMPARE(json("rule n: reports.queued < 50").value("value").toDouble(), 50.0);
-        QCOMPARE(json("rule e: product.acme.ready exists").value("op").toString(), QString("present"));
-        QCOMPARE(json("rule e: os.kernel missing").value("op").toString(), QString("absent"));
-        QCOMPARE(json("rule g \"Lab\" for group \"lab\": disk.free > 1 GB").value("host_group").toString(), QString("lab"));
-        QCOMPARE(json("# comment\nrule c: disk.free > 1 GB  # trailing\n").value("id").toString(), QString("c"));
+        UPDRAFT_COMPARE(json("rule disk \"10 GB free\": disk.free >= 10 GB"), (QJsonObject{{"id", "disk"}, {"title", "10 GB free"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10.0}}));
+        UPDRAFT_COMPARE(json("rule d: disk.free < 512 MB").value("value").toDouble(), 0.5);
+        UPDRAFT_COMPARE(json("rule d: disk.free > 1 TB").value("value").toDouble(), 1024.0);
+        UPDRAFT_COMPARE(json("rule d: disk.free > 10GB").value("value").toDouble(), 10.0);                  // unit may touch the number
+        UPDRAFT_COMPARE(json("rule u: agent.uptime > 1 d").value("value").toDouble(), 86400.0);              // reported in seconds
+        UPDRAFT_COMPARE(json("rule c: agent.check_interval <= 2 h").value("value").toDouble(), 120.0);       // reported in minutes
+        UPDRAFT_COMPARE(json("rule v: agent.version >= 1.2.0").value("op").toString(), QString("version_ge"));
+        UPDRAFT_COMPARE(json("rule v: agent.version > 1.2.0-beta.1").value("op").toString(), QString("version_gt"));
+        UPDRAFT_COMPARE(json("rule v: agent.version <= 1.2.0").value("op").toString(), QString("version_le"));
+        UPDRAFT_COMPARE(json("rule v: product.acme-app.installed < 2.0.0").value("fact").toString(), QString("product.acme-app.installed"));
+        UPDRAFT_COMPARE(json("rule t: os.version contains \"macOS\"").value("op").toString(), QString("contains"));
+        UPDRAFT_COMPARE(json("rule t: machine.platform == \"macos-arm64\"").value("fact").toString(), QString("platform"));
+        UPDRAFT_COMPARE(json("rule n: reports.queued < 50").value("value").toDouble(), 50.0);
+        UPDRAFT_COMPARE(json("rule e: product.acme.ready exists").value("op").toString(), QString("present"));
+        UPDRAFT_COMPARE(json("rule e: os.kernel missing").value("op").toString(), QString("absent"));
+        UPDRAFT_COMPARE(json("rule g \"Lab\" for group \"lab\": disk.free > 1 GB").value("host_group").toString(), QString("lab"));
+        UPDRAFT_COMPARE(json("# comment\nrule c: disk.free > 1 GB  # trailing\n").value("id").toString(), QString("c"));
     }
 
     void combinatorsBuildOneTreeWithUsualPrecedence()
     {
         const QJsonObject o = json("rule r: disk.free > 1 GB and agent.version >= 1.0.0 or not os.kernel exists");
         const QJsonArray any = o.value("expr").toObject().value("any").toArray();
-        QCOMPARE(any.size(), 2);
-        QCOMPARE(any[0].toObject().value("all").toArray().size(), 2);              // and binds tighter than or
-        QVERIFY(any[1].toObject().contains("not"));
+        UPDRAFT_COMPARE(any.size(), 2);
+        UPDRAFT_COMPARE(any[0].toObject().value("all").toArray().size(), 2);              // and binds tighter than or
+        REQUIRE(any[1].toObject().contains("not"));
         const QJsonObject p = json("rule r: disk.free > 1 GB and (agent.version >= 1.0.0 or os.kernel exists)");
-        QVERIFY(p.value("expr").toObject().value("all").toArray()[1].toObject().contains("any"));
+        REQUIRE(p.value("expr").toObject().value("all").toArray()[1].toObject().contains("any"));
     }
 
     void everyFieldAcceptsExactlyItsOperators()
@@ -135,14 +134,14 @@ private slots:
                 const QString path = o.keyed ? QString("%1.x.%2").arg(o.name, f.name) : QString("%1.%2").arg(o.name, f.name);
                 for (const QString &op : all) {
                     const auto r = Lang::parse(QString("rule r: %1 %2 %3").arg(path, op, sample[f.type]));
-                    QCOMPARE(r.ok(), Lang::allows(f.type, op));
-                    if (!r.ok()) QVERIFY2(r.errors.first().message.contains("does not apply"), qPrintable(path + " " + op + ": " + r.errors.first().message));
+                    UPDRAFT_COMPARE(r.ok(), Lang::allows(f.type, op));
+                    if (!r.ok()) REQUIRE_MESSAGE(r.errors.first().message.contains("does not apply"), qPrintable(path + " " + op + ": " + r.errors.first().message));
                     ++checked;
                 }
-                QVERIFY(Lang::parse(QString("rule r: %1 exists").arg(path)).ok());
-                QVERIFY(Lang::parse(QString("rule r: %1 missing").arg(path)).ok());
+                REQUIRE(Lang::parse(QString("rule r: %1 exists").arg(path)).ok());
+                REQUIRE(Lang::parse(QString("rule r: %1 missing").arg(path)).ok());
             }
-        QVERIFY(checked > 60);
+        REQUIRE(checked > 60);
     }
 
     void errorsNameTheProblemAndWhereItIs()
@@ -180,36 +179,36 @@ private slots:
         };
         for (const Case &c : cases) {
             const Diag d = firstError(c.text);
-            QVERIFY2(d.offset >= 0, qPrintable("no error for: " + c.text));
-            QVERIFY2(d.message.contains(c.needle), qPrintable(c.text + " -> " + d.message));
-            QCOMPARE(d.line, c.line);
-            QVERIFY2(d.column == c.column, qPrintable(QString("%1 -> column %2, wanted %3 (%4)").arg(c.text).arg(d.column).arg(c.column).arg(d.message)));
+            REQUIRE_MESSAGE(d.offset >= 0, qPrintable("no error for: " + c.text));
+            REQUIRE_MESSAGE(d.message.contains(c.needle), qPrintable(c.text + " -> " + d.message));
+            UPDRAFT_COMPARE(d.line, c.line);
+            REQUIRE_MESSAGE(d.column == c.column, qPrintable(QString("%1 -> column %2, wanted %3 (%4)").arg(c.text).arg(d.column).arg(c.column).arg(d.message)));
         }
     }
 
     void allOrNothingAndEveryBadRuleIsReported()
     {
         const auto r = Lang::parse("rule a: disk.free > 1 GB\nrule b: disk.fre > 1 GB\nrule c: nope.x == 1\nrule d: disk.free > 2 GB");
-        QVERIFY(!r.ok());
-        QVERIFY(r.rules.isEmpty());          // one bad rule withholds the file
-        QCOMPARE(r.errors.size(), 2);        // but the parser carries on to report the next one
-        QCOMPARE(r.errors[0].line, 2);
-        QCOMPARE(r.errors[1].line, 3);
-        QVERIFY(Lang::parse("").ok());
-        QVERIFY(Lang::parse("# nothing here\n").rules.isEmpty());
+        REQUIRE(!r.ok());
+        REQUIRE(r.rules.isEmpty());          // one bad rule withholds the file
+        UPDRAFT_COMPARE(r.errors.size(), 2);        // but the parser carries on to report the next one
+        UPDRAFT_COMPARE(r.errors[0].line, 2);
+        UPDRAFT_COMPARE(r.errors[1].line, 3);
+        REQUIRE(Lang::parse("").ok());
+        REQUIRE(Lang::parse("# nothing here\n").rules.isEmpty());
     }
 
     void limitsHold()
     {
-        QVERIFY(!Lang::parse(QString("rule r: ") + QString(100, '(') + "disk.free > 1 GB" + QString(100, ')')).ok());
+        REQUIRE(!Lang::parse(QString("rule r: ") + QString(100, '(') + "disk.free > 1 GB" + QString(100, ')')).ok());
         QString many = "rule r: disk.free > 1 GB";
         for (int i = 0; i < 40; ++i) many += " and disk.free > 1 GB";
-        QCOMPARE(firstError(many).message, QString("rule has too many conditions"));
+        UPDRAFT_COMPARE(firstError(many).message, QString("rule has too many conditions"));
         QString rules;
         for (int i = 0; i < 201; ++i) rules += QString("rule r%1: disk.free > 1 GB\n").arg(i);
-        QVERIFY(firstError(rules).message.contains("more than 200 rules"));
-        QVERIFY(!Lang::parse(QString(70000, ' ')).ok());
-        QVERIFY(!Lang::parse(QString("rule r: os.version == \"%1\"").arg(QString(201, 'a'))).ok());
+        REQUIRE(firstError(rules).message.contains("more than 200 rules"));
+        REQUIRE(!Lang::parse(QString(70000, ' ')).ok());
+        REQUIRE(!Lang::parse(QString("rule r: os.version == \"%1\"").arg(QString(201, 'a'))).ok());
     }
 
     void printingRoundTripsThroughTheParser()
@@ -228,27 +227,27 @@ private slots:
         };
         for (const QString &t : texts) {
             const auto first = Lang::parse(t);
-            QVERIFY2(first.ok(), qPrintable(t + ": " + (first.errors.isEmpty() ? QString() : first.errors.first().message)));
+            REQUIRE_MESSAGE(first.ok(), qPrintable(t + ": " + (first.errors.isEmpty() ? QString() : first.errors.first().message)));
             const QString printed = Lang::print(first.rules);
-            QCOMPARE(printed.trimmed(), t);                                        // canonical text prints as itself
+            UPDRAFT_COMPARE(printed.trimmed(), t);                                        // canonical text prints as itself
             const auto again = Lang::parse(printed);
-            QVERIFY(again.ok());
-            QCOMPARE(toQ(again.rules.first()), toQ(first.rules.first()));
+            REQUIRE(again.ok());
+            UPDRAFT_COMPARE(toQ(again.rules.first()), toQ(first.rules.first()));
         }
         // JSON -> text -> JSON for a rule the form made
         QString why;
         const auto form = fromQ({{"id", "f"}, {"title", "F"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}, &why);
-        QVERIFY2(form, qPrintable(why));
+        REQUIRE_MESSAGE(form, qPrintable(why));
         const auto back = Lang::parse(*Lang::printRule(*form));
-        QVERIFY(back.ok());
-        QCOMPARE(toQ(back.rules.first()).value("value").toDouble(), 10.0);
+        REQUIRE(back.ok());
+        UPDRAFT_COMPARE(toQ(back.rules.first()).value("value").toDouble(), 10.0);
         // a rule about a fact the language has no name for stays JSON-only
         const auto odd = fromQ({{"id", "o"}, {"title", "O"}, {"fact", "custom.thing"}, {"op", "eq"}, {"value", "x"}});
-        QVERIFY(odd);
-        QVERIFY(!Lang::printRule(*odd));
+        REQUIRE(odd);
+        REQUIRE(!Lang::printRule(*odd));
         QStringList skipped;
         Lang::print({*odd}, &skipped);
-        QCOMPARE(skipped, QStringList{"o"});
+        UPDRAFT_COMPARE(skipped, QStringList{"o"});
     }
 
     void mutatedTextNeverCrashesAndAcceptedTextAlwaysRoundTrips()
@@ -268,15 +267,15 @@ private slots:
                 }
             }
             const auto r = Lang::parse(t);
-            for (const Diag &d : r.errors) { QVERIFY(d.offset >= 0 && d.offset <= t.size()); QVERIFY(d.line >= 1 && d.column >= 1); }
-            if (!r.ok()) { QVERIFY(r.rules.isEmpty()); continue; }
+            for (const Diag &d : r.errors) { REQUIRE((d.offset >= 0 && d.offset <= t.size())); REQUIRE((d.line >= 1 && d.column >= 1)); }
+            if (!r.ok()) { REQUIRE(r.rules.isEmpty()); continue; }
             ++accepted;
             const auto again = Lang::parse(Lang::print(r.rules));
-            QVERIFY2(again.ok(), qPrintable(t));
-            QCOMPARE(again.rules.size(), r.rules.size());
-            for (int j = 0; j < r.rules.size(); ++j) QCOMPARE(toQ(again.rules[j]), toQ(r.rules[j]));
+            REQUIRE_MESSAGE(again.ok(), qPrintable(t));
+            UPDRAFT_COMPARE(again.rules.size(), r.rules.size());
+            for (int j = 0; j < r.rules.size(); ++j) UPDRAFT_COMPARE(toQ(again.rules[j]), toQ(r.rules[j]));
         }
-        QVERIFY(accepted > 20);   // the mutations do reach valid text, so the round-trip check ran
+        REQUIRE(accepted > 20);   // the mutations do reach valid text, so the round-trip check ran
     }
 
     void evaluationUsesThreeValuedLogic()
@@ -284,37 +283,37 @@ private slots:
         const auto rule = [](const QString &text) { const auto r = Lang::parse(text); Q_ASSERT(r.ok()); return r.rules.first(); };
         const QVariantMap facts{{"disk.free_gb", 3.0}, {"agent.version", "1.4.0"}, {"os.version", "macOS 27.2"}};
         const auto verdict = [&](const QString &text) { return RuleEngine::evaluate(rule(text), F(facts), {}).verdict; };
-        QCOMPARE(verdict("rule r: disk.free >= 10 GB"), Verdict::Fail);
-        QCOMPARE(verdict("rule r: disk.free >= 1 GB and agent.version >= 1.4.0"), Verdict::Pass);
-        QCOMPARE(verdict("rule r: disk.free >= 10 GB or agent.version >= 1.4.0"), Verdict::Pass);
-        QCOMPARE(verdict("rule r: not disk.free >= 10 GB"), Verdict::Pass);
-        QCOMPARE(verdict("rule r: agent.version > 1.4.0"), Verdict::Fail);
-        QCOMPARE(verdict("rule r: agent.version <= 1.4.0"), Verdict::Pass);
-        QCOMPARE(verdict("rule r: os.version contains \"macos\""), Verdict::Pass);       // text search ignores case
-        QCOMPARE(verdict("rule r: os.version startswith \"Windows\""), Verdict::Fail);
-        QCOMPARE(verdict("rule r: os.kernel == \"x\""), Verdict::Unknown);                // never reported
-        QCOMPARE(verdict("rule r: os.kernel == \"x\" and disk.free >= 10 GB"), Verdict::Fail);      // a Fail decides "and"
-        QCOMPARE(verdict("rule r: os.kernel == \"x\" and disk.free >= 1 GB"), Verdict::Unknown);
-        QCOMPARE(verdict("rule r: os.kernel == \"x\" or disk.free >= 1 GB"), Verdict::Pass);        // a Pass decides "or"
-        QCOMPARE(verdict("rule r: os.kernel == \"x\" or disk.free >= 10 GB"), Verdict::Unknown);
-        QCOMPARE(verdict("rule r: not os.kernel == \"x\""), Verdict::Unknown);
-        QCOMPARE(verdict("rule r: os.kernel missing"), Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(rule("rule r for group \"lab\": disk.free >= 1 GB"), F(facts), {"office"}).verdict, Verdict::NotApplicable);
+        UPDRAFT_COMPARE(verdict("rule r: disk.free >= 10 GB"), Verdict::Fail);
+        UPDRAFT_COMPARE(verdict("rule r: disk.free >= 1 GB and agent.version >= 1.4.0"), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("rule r: disk.free >= 10 GB or agent.version >= 1.4.0"), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("rule r: not disk.free >= 10 GB"), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("rule r: agent.version > 1.4.0"), Verdict::Fail);
+        UPDRAFT_COMPARE(verdict("rule r: agent.version <= 1.4.0"), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("rule r: os.version contains \"macos\""), Verdict::Pass);       // text search ignores case
+        UPDRAFT_COMPARE(verdict("rule r: os.version startswith \"Windows\""), Verdict::Fail);
+        UPDRAFT_COMPARE(verdict("rule r: os.kernel == \"x\""), Verdict::Unknown);                // never reported
+        UPDRAFT_COMPARE(verdict("rule r: os.kernel == \"x\" and disk.free >= 10 GB"), Verdict::Fail);      // a Fail decides "and"
+        UPDRAFT_COMPARE(verdict("rule r: os.kernel == \"x\" and disk.free >= 1 GB"), Verdict::Unknown);
+        UPDRAFT_COMPARE(verdict("rule r: os.kernel == \"x\" or disk.free >= 1 GB"), Verdict::Pass);        // a Pass decides "or"
+        UPDRAFT_COMPARE(verdict("rule r: os.kernel == \"x\" or disk.free >= 10 GB"), Verdict::Unknown);
+        UPDRAFT_COMPARE(verdict("rule r: not os.kernel == \"x\""), Verdict::Unknown);
+        UPDRAFT_COMPARE(verdict("rule r: os.kernel missing"), Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(rule("rule r for group \"lab\": disk.free >= 1 GB"), F(facts), {"office"}).verdict, Verdict::NotApplicable);
         const Finding f = RuleEngine::evaluate(rule("rule r: disk.free >= 10 GB and agent.version >= 9.0.0"), F(facts), {});
-        QVERIFY(QString::fromStdString(f.evidence).contains("disk.free_gb = 3") && QString::fromStdString(f.evidence).contains("agent.version = 1.4.0"));
+        REQUIRE((QString::fromStdString(f.evidence).contains("disk.free_gb = 3") && QString::fromStdString(f.evidence).contains("agent.version = 1.4.0")));
     }
 
     void jsonFormValidatesTrees()
     {
         const QJsonObject leaf{{"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}};
-        QVERIFY(fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}}}}));
-        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf}}}}}));                     // one-armed
-        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}, {"any", QJsonArray{leaf, leaf}}}}}));
-        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"fact", "x y"}, {"op", "eq"}, {"value", 1}}}}));      // leaf checked too
-        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"fact", "os.version"}, {"op", "contains"}, {"value", ""}}));
+        REQUIRE(fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}}}}));
+        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf}}}}}));                     // one-armed
+        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}, {"any", QJsonArray{leaf, leaf}}}}}));
+        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"fact", "x y"}, {"op", "eq"}, {"value", 1}}}}));      // leaf checked too
+        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"fact", "os.version"}, {"op", "contains"}, {"value", ""}}));
         QJsonObject deep = leaf;
         for (int i = 0; i < 12; ++i) deep = QJsonObject{{"not", deep}};
-        QVERIFY(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", deep}}));
+        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", deep}}));
     }
 
     // Positions after non-ASCII text: the editor highlights and replaces by these, so they must land on the right characters.
@@ -322,21 +321,21 @@ private slots:
     {
         const QString text = QString::fromUtf8("rule a \"Über 😀 café\": dsk.free >= 1 GB");
         const Diag d = firstError(text);
-        QCOMPARE(text.mid(d.offset, d.length), QString("dsk.free"));
-        QCOMPARE(d.line, 1);
-        QCOMPARE(d.column, 24);                  // UTF-16 units, as the editor counts them: the emoji is two
+        UPDRAFT_COMPARE(text.mid(d.offset, d.length), QString("dsk.free"));
+        UPDRAFT_COMPARE(d.line, 1);
+        UPDRAFT_COMPARE(d.column, 24);                  // UTF-16 units, as the editor counts them: the emoji is two
         const auto tokens = Lang::tokenize(text);
-        QVERIFY(tokens.size() > 3);
-        QCOMPARE(text.mid(tokens[2].offset, tokens[2].length), QString::fromUtf8("\"Über 😀 café\""));
-        QCOMPARE(tokens[2].text, QString::fromUtf8("Über 😀 café"));
+        REQUIRE(tokens.size() > 3);
+        UPDRAFT_COMPARE(text.mid(tokens[2].offset, tokens[2].length), QString::fromUtf8("\"Über 😀 café\""));
+        UPDRAFT_COMPARE(tokens[2].text, QString::fromUtf8("Über 😀 café"));
         const QString partial = QString::fromUtf8("rule a \"Ü😀\": disk.fr");
         const Compl c = Lang::complete(partial);
-        QCOMPARE(c.prefixLength, 7);
-        QCOMPARE(partial.right(c.prefixLength), QString("disk.fr"));
-        QVERIFY(c.items.contains("disk.free"));
+        UPDRAFT_COMPARE(c.prefixLength, 7);
+        UPDRAFT_COMPARE(partial.right(c.prefixLength), QString("disk.fr"));
+        REQUIRE(c.items.contains("disk.free"));
         const QString second = QString::fromUtf8("rule a \"é\": disk.free >= 1 GB\nrule b \"😀\": x");
-        QCOMPARE(firstError(second).line, 2);
-        QCOMPARE(firstError(second).column, 14);
+        UPDRAFT_COMPARE(firstError(second).line, 2);
+        UPDRAFT_COMPARE(firstError(second).column, 14);
     }
 
     // Digits outside ASCII used to stop the lexer from advancing (an endless loop); they are now an ordinary error.
@@ -345,50 +344,62 @@ private slots:
     {
         const QString digit = QString::fromUtf8("rule a: reports.queued >= \u0663");
         const auto r = Lang::parse(digit);
-        QCOMPARE(r.errors.size(), 1);
-        QCOMPARE(digit.mid(r.errors.first().offset, r.errors.first().length), QString::fromUtf8("\u0663"));
+        UPDRAFT_COMPARE(r.errors.size(), 1);
+        UPDRAFT_COMPARE(digit.mid(r.errors.first().offset, r.errors.first().length), QString::fromUtf8("\u0663"));
         const QString emoji = QString::fromUtf8("rule a: 😀");
         const auto e = Lang::parse(emoji);
-        QCOMPARE(e.errors.size(), 1);
-        QCOMPARE(emoji.mid(e.errors.first().offset, e.errors.first().length), QString::fromUtf8("😀"));
-        QCOMPARE(e.errors.first().message, QString::fromUtf8("unexpected character '😀'"));
+        UPDRAFT_COMPARE(e.errors.size(), 1);
+        UPDRAFT_COMPARE(emoji.mid(e.errors.first().offset, e.errors.first().length), QString::fromUtf8("😀"));
+        UPDRAFT_COMPARE(e.errors.first().message, QString::fromUtf8("unexpected character '😀'"));
     }
 
     void completionFollowsTheGrammarAndTheFieldType()
     {
         const auto at = [](const QString &t) { return Lang::complete(t).items; };
-        QCOMPARE(at(""), QStringList{"rule"});
-        QVERIFY(at("rule r: ").contains("disk."));
-        QVERIFY(at("rule r: ").contains("not"));
-        QCOMPARE(at("rule r: di"), QStringList{"disk."});
-        QCOMPARE(at("rule r: disk."), QStringList{"disk.free"});
-        QCOMPARE(at("rule r: product."), QStringList{});                                  // the product name is free text
-        QCOMPARE(at("rule r: product.acme."), (QStringList{"product.acme.installed", "product.acme.channel", "product.acme.ready"}));
-        QCOMPARE(at("rule r: os.version "), (QStringList{"==", "!=", "contains", "startswith", "exists", "missing"}));
-        QCOMPARE(at("rule r: disk.free "), (QStringList{"==", "!=", "<", "<=", ">", ">=", "exists", "missing"}));
-        QCOMPARE(at("rule r: disk.free >= "), QStringList{});                              // a number goes here
-        QCOMPARE(at("rule r: disk.free >= 10 "), (QStringList{"B", "KB", "MB", "GB", "TB"}));
-        QCOMPARE(at("rule r: agent.uptime > 1 "), (QStringList{"s", "m", "h", "d"}));
-        QCOMPARE(at("rule r: disk.free >= 10 G"), (QStringList{"GB"}));
-        QCOMPARE(at("rule r: disk.free >= 10 GB "), (QStringList{"and", "or", "rule"}));
-        QCOMPARE(at("rule r: os.kernel exists a"), (QStringList{"and"}));
-        QCOMPARE(at("rule r: disk.free >= 10 GB and "), at("rule r: "));
-        QCOMPARE(at("rule r: os.version == \"x"), QStringList{});                          // inside a string
-        QCOMPARE(at("rule r "), QStringList{"for"});
-        QCOMPARE(at("rule r \"t\" for "), QStringList{"group"});
-        QCOMPARE(at("rule a: os.kernel exists\nrule b: d"), QStringList{"disk."});          // a second rule starts fresh
-        QCOMPARE(Lang::complete("rule r: di").prefixLength, 2);
+        UPDRAFT_COMPARE(at(""), QStringList{"rule"});
+        REQUIRE(at("rule r: ").contains("disk."));
+        REQUIRE(at("rule r: ").contains("not"));
+        UPDRAFT_COMPARE(at("rule r: di"), QStringList{"disk."});
+        UPDRAFT_COMPARE(at("rule r: disk."), QStringList{"disk.free"});
+        UPDRAFT_COMPARE(at("rule r: product."), QStringList{});                                  // the product name is free text
+        UPDRAFT_COMPARE(at("rule r: product.acme."), (QStringList{"product.acme.installed", "product.acme.channel", "product.acme.ready"}));
+        UPDRAFT_COMPARE(at("rule r: os.version "), (QStringList{"==", "!=", "contains", "startswith", "exists", "missing"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free "), (QStringList{"==", "!=", "<", "<=", ">", ">=", "exists", "missing"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= "), QStringList{});                              // a number goes here
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 "), (QStringList{"B", "KB", "MB", "GB", "TB"}));
+        UPDRAFT_COMPARE(at("rule r: agent.uptime > 1 "), (QStringList{"s", "m", "h", "d"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 G"), (QStringList{"GB"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB "), (QStringList{"and", "or", "rule"}));
+        UPDRAFT_COMPARE(at("rule r: os.kernel exists a"), (QStringList{"and"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB and "), at("rule r: "));
+        UPDRAFT_COMPARE(at("rule r: os.version == \"x"), QStringList{});                          // inside a string
+        UPDRAFT_COMPARE(at("rule r "), QStringList{"for"});
+        UPDRAFT_COMPARE(at("rule r \"t\" for "), QStringList{"group"});
+        UPDRAFT_COMPARE(at("rule a: os.kernel exists\nrule b: d"), QStringList{"disk."});          // a second rule starts fresh
+        UPDRAFT_COMPARE(Lang::complete("rule r: di").prefixLength, 2);
     }
 
     void referenceDocIsGeneratedFromTheSchema()
     {
         QFile f(QStringLiteral(RULE_DOC_PATH));
-        QVERIFY2(f.open(QIODevice::ReadOnly), "docs/rule-language.md is missing");
+        REQUIRE_MESSAGE(f.open(QIODevice::ReadOnly), "docs/rule-language.md is missing");
         const QString doc = QString::fromUtf8(f.readAll());
-        QVERIFY2(doc.contains(Lang::markdown()), "docs/rule-language.md is out of date: regenerate its reference table from Lang::markdown()");
-        for (const QString &kw : Lang::keywords()) QVERIFY2(doc.contains('`' + kw + '`'), qPrintable("keyword not documented: " + kw));
+        REQUIRE_MESSAGE(doc.contains(Lang::markdown()), "docs/rule-language.md is out of date: regenerate its reference table from Lang::markdown()");
+        for (const QString &kw : Lang::keywords()) REQUIRE_MESSAGE(doc.contains('`' + kw + '`'), qPrintable("keyword not documented: " + kw));
     }
 };
 
-QTEST_APPLESS_MAIN(TstRuleLang)
-#include "tst_rulelang.moc"
+UPDRAFT_CASE(TstRuleLang, parsesEachFieldTypeIntoTheSameJsonTheFormUses)
+UPDRAFT_CASE(TstRuleLang, combinatorsBuildOneTreeWithUsualPrecedence)
+UPDRAFT_CASE(TstRuleLang, everyFieldAcceptsExactlyItsOperators)
+UPDRAFT_CASE(TstRuleLang, errorsNameTheProblemAndWhereItIs)
+UPDRAFT_CASE(TstRuleLang, allOrNothingAndEveryBadRuleIsReported)
+UPDRAFT_CASE(TstRuleLang, limitsHold)
+UPDRAFT_CASE(TstRuleLang, printingRoundTripsThroughTheParser)
+UPDRAFT_CASE(TstRuleLang, mutatedTextNeverCrashesAndAcceptedTextAlwaysRoundTrips)
+UPDRAFT_CASE(TstRuleLang, evaluationUsesThreeValuedLogic)
+UPDRAFT_CASE(TstRuleLang, jsonFormValidatesTrees)
+UPDRAFT_CASE(TstRuleLang, positionsSurviveNonAsciiText)
+UPDRAFT_CASE(TstRuleLang, nonAsciiDigitsAndEmojiAreSingleErrors)
+UPDRAFT_CASE(TstRuleLang, completionFollowsTheGrammarAndTheFieldType)
+UPDRAFT_CASE(TstRuleLang, referenceDocIsGeneratedFromTheSchema)

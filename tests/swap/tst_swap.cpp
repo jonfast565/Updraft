@@ -16,7 +16,8 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QCryptographicHash>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::swap;
@@ -67,7 +68,6 @@ Entry fromJson(const QJsonObject &o)
 } // namespace reference
 
 class TstSwap : public QObject {
-    Q_OBJECT
     QTemporaryDir m_dir;
     QString root, v1, v2, broken;
 
@@ -138,28 +138,28 @@ SectionEnd
 
     void checkClean(const World &w)
     {
-        QVERIFY2(!QFileInfo::exists(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).backup())) || QDir(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).backup())).isEmpty(), "backups left behind");
-        QVERIFY2(FileJournalSink(SwapDir(updraft::test::u8(w.swap)).journal()).load().empty(), "journal left behind");
+        REQUIRE_MESSAGE((!QFileInfo::exists(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).backup())) || QDir(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).backup())).isEmpty()), "backups left behind");
+        REQUIRE_MESSAGE(FileJournalSink(SwapDir(updraft::test::u8(w.swap)).journal()).load().empty(), "journal left behind");
     }
 
-private slots:
+public:
     void systemContextRoundTripsEveryField()
     {
         uds::SystemContext c;
         int n = 0;
         for (const auto &f : uds::SystemContext::fields()) c.*f.member = "/f" + std::to_string(++n) + "/\u00e9";
-        QCOMPARE(n, 13);   // fields() lists every member (SystemContext.cpp asserts it)
-        QVERIFY(SwapPlan::systemFromJson(SwapPlan::systemToJson(c)) == c);
+        UPDRAFT_COMPARE(n, 13);   // fields() lists every member (SystemContext.cpp asserts it)
+        REQUIRE(SwapPlan::systemFromJson(SwapPlan::systemToJson(c)) == c);
     }
 
     void initTestCase()
     {
-        QVERIFY(m_dir.isValid());
+        REQUIRE(m_dir.isValid());
         root = QFileInfo(m_dir.path()).canonicalFilePath();
         v1 = build("1.0.0", {{"app.txt", "one"}, {"old-only.txt", "gone in 2"}, {"lib/core.bin", QByteArray(3000, 'a')}}, {});
         v2 = build("2.0.0", {{"app.txt", "two"}, {"new-only.txt", "new in 2"}, {"lib/core.bin", QByteArray(4000, 'b')}}, {});
         broken = build("2.0.0", {{"app.txt", "two"}}, "  Abort \"broken build\"", "-broken");
-        QVERIFY(!v1.isEmpty() && !v2.isEmpty() && !broken.isEmpty());
+        REQUIRE((!v1.isEmpty() && !v2.isEmpty() && !broken.isEmpty()));
         // reference trees
         const World a = world("ref-old", v1, true);
         m_old = snapshot(a.sys);
@@ -171,22 +171,22 @@ private slots:
         setup::SetupSession s(so);
         s.setMode("upgrade", "1.0.0");
         std::string err;
-        QVERIFY(s.load(&err));
+        REQUIRE(s.load(&err));
         const auto r2 = s.install(nullptr);
-        QVERIFY2(r2.ok, qPrintable(updraft::test::q(r2.error)));
+        REQUIRE_MESSAGE(r2.ok, qPrintable(updraft::test::q(r2.error)));
         m_new = snapshot(a.sys);
-        QVERIFY(m_old != m_new);
-        QVERIFY(m_new.value("/home/agent/bin/app.txt") == "two");
+        REQUIRE(m_old != m_new);
+        REQUIRE(m_new.value("/home/agent/bin/app.txt") == "two");
     }
 
     void healthyUpdateIsCommitted()
     {
         const World w = world("healthy", v2, true);
         const SwapState s = SwapRunner(updraft::test::u8(w.swap)).run();
-        QCOMPARE(Phases::name(s.phase), std::string("committed"));
-        QCOMPARE(snapshot(w.sys), m_new);
-        QVERIFY(!s.installLog.empty());
-        QCOMPARE(SwapDir(updraft::test::u8(w.swap)).readState()->phase, Phase::Committed);
+        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("committed"));
+        UPDRAFT_COMPARE(snapshot(w.sys), m_new);
+        REQUIRE(!s.installLog.empty());
+        UPDRAFT_COMPARE(SwapDir(updraft::test::u8(w.swap)).readState()->phase, Phase::Committed);
         checkClean(w);
     }
 
@@ -194,10 +194,10 @@ private slots:
     {
         const World w = world("unhealthy", v2, false);
         const SwapState s = SwapRunner(updraft::test::u8(w.swap)).run();
-        QCOMPARE(Phases::name(s.phase), std::string("rolledBack"));
-        QVERIFY2(updraft::test::q(s.error).contains("did not confirm"), qPrintable(updraft::test::q(s.error)));
-        QCOMPARE(snapshot(w.sys), m_old);
-        QVERIFY(s.installLog.empty());
+        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(updraft::test::q(s.error).contains("did not confirm"), qPrintable(updraft::test::q(s.error)));
+        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
+        REQUIRE(s.installLog.empty());
         checkClean(w);
     }
 
@@ -205,9 +205,9 @@ private slots:
     {
         const World w = world("broken", broken, true);
         const SwapState s = SwapRunner(updraft::test::u8(w.swap)).run();
-        QCOMPARE(Phases::name(s.phase), std::string("rolledBack"));
-        QVERIFY2(updraft::test::q(s.error).contains("broken build"), qPrintable(updraft::test::q(s.error)));
-        QCOMPARE(snapshot(w.sys), m_old);
+        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(updraft::test::q(s.error).contains("broken build"), qPrintable(updraft::test::q(s.error)));
+        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
         checkClean(w);
     }
 
@@ -216,19 +216,19 @@ private slots:
     {
         const QString pkg = root + "/swapped.upkg";
         QFile::remove(pkg);
-        QVERIFY(QFile::copy(v2, pkg));
+        REQUIRE(QFile::copy(v2, pkg));
         const World w = world("swapped", pkg, true);
         SwapPlan p = *SwapDir(updraft::test::u8(w.swap)).readPlan(nullptr);
         QFile f(v2);
-        QVERIFY(f.open(QIODevice::ReadOnly));
+        REQUIRE(f.open(QIODevice::ReadOnly));
         p.sha256 = QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256).toHex().toStdString();   // what the manifest signed
-        QVERIFY(SwapDir(updraft::test::u8(w.swap)).writePlan(p, nullptr));
+        REQUIRE(SwapDir(updraft::test::u8(w.swap)).writePlan(p, nullptr));
         QFile::remove(pkg);
-        QVERIFY(QFile::copy(broken, pkg));                                    // replaced after the agent checked it
+        REQUIRE(QFile::copy(broken, pkg));                                    // replaced after the agent checked it
         const SwapState s = SwapRunner(updraft::test::u8(w.swap)).run();
-        QCOMPARE(Phases::name(s.phase), std::string("rolledBack"));
-        QVERIFY2(updraft::test::q(s.error).contains("SHA-256"), qPrintable(updraft::test::q(s.error)));
-        QCOMPARE(snapshot(w.sys), m_old);
+        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(updraft::test::q(s.error).contains("SHA-256"), qPrintable(updraft::test::q(s.error)));
+        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
     }
 
 #ifndef Q_OS_WIN
@@ -237,11 +237,11 @@ private slots:
         const World w = world("open", v2, true);
         QFile::setPermissions(w.swap, QFile::Permissions(0x7777));            // anyone could have written the plan
         const SwapState s = SwapRunner(updraft::test::u8(w.swap)).run();
-        QCOMPARE(Phases::name(s.phase), std::string("failed"));
-        QVERIFY2(updraft::test::q(s.error).contains("untrusted"), qPrintable(updraft::test::q(s.error)));
-        QCOMPARE(snapshot(w.sys), m_old);
-        QVERIFY2(!QFileInfo::exists(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).state())), "nothing may be written into an untrusted directory");
-        QVERIFY(!QFileInfo::exists(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).confirmed())));          // and no command from the plan was run
+        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("failed"));
+        REQUIRE_MESSAGE(updraft::test::q(s.error).contains("untrusted"), qPrintable(updraft::test::q(s.error)));
+        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
+        REQUIRE_MESSAGE(!QFileInfo::exists(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).state())), "nothing may be written into an untrusted directory");
+        REQUIRE(!QFileInfo::exists(updraft::test::q(SwapDir(updraft::test::u8(w.swap)).confirmed())));          // and no command from the plan was run
     }
 #endif
 
@@ -250,16 +250,16 @@ private slots:
         const World w = world("stuck", v2, true);
         QProcess sleeper;
         sleeper.start(CMAKE_COMMAND_PATH, {"-E", "sleep", "10"});
-        QVERIFY(sleeper.waitForStarted());
+        REQUIRE(sleeper.waitForStarted());
         SwapPlan p = *SwapDir(updraft::test::u8(w.swap)).readPlan(nullptr);
         p.agentPid = std::int64_t(sleeper.processId());
         p.waitExitMs = 300;
-        QVERIFY(SwapDir(updraft::test::u8(w.swap)).writePlan(p, nullptr));
+        REQUIRE(SwapDir(updraft::test::u8(w.swap)).writePlan(p, nullptr));
         const SwapState s = SwapRunner(updraft::test::u8(w.swap)).run();
         sleeper.kill();
         sleeper.waitForFinished();
-        QCOMPARE(Phases::name(s.phase), std::string("failed"));
-        QCOMPARE(snapshot(w.sys), m_old);
+        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("failed"));
+        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
     }
 
     void crashAtEveryPhaseResumesToOldOrNew()
@@ -285,21 +285,21 @@ private slots:
                 if (s1.phase != Phase::Installing) continue;   // the install has fewer ops than that: nothing crashed
                 ++crashedInside;
             } else {
-                QCOMPARE(s1.phase, *c.die);
+                UPDRAFT_COMPARE(s1.phase, *c.die);
             }
             const SwapState s2 = SwapRunner(updraft::test::u8(w.swap)).run();   // the helper started again (by the agent, or by hand)
-            QVERIFY2(Phases::isTerminal(s2.phase), qPrintable(c.name));
+            REQUIRE_MESSAGE(Phases::isTerminal(s2.phase), qPrintable(c.name));
             const auto tree = snapshot(w.sys);
             if (c.expectNew) {
-                QVERIFY2(tree == m_new, qPrintable(c.name + ": expected the new version"));
-                QCOMPARE(s2.phase, Phase::Committed);
+                REQUIRE_MESSAGE(tree == m_new, qPrintable(c.name + ": expected the new version"));
+                UPDRAFT_COMPARE(s2.phase, Phase::Committed);
             } else {
-                QVERIFY2(tree == m_old, qPrintable(c.name + ": expected the old version, got " + updraft::test::q(Phases::name(s2.phase)) + " " + updraft::test::q(s2.error)));
-                QCOMPARE(s2.phase, Phase::RolledBack);
+                REQUIRE_MESSAGE(tree == m_old, qPrintable(c.name + ": expected the old version, got " + updraft::test::q(Phases::name(s2.phase)) + " " + updraft::test::q(s2.error)));
+                UPDRAFT_COMPARE(s2.phase, Phase::RolledBack);
             }
             checkClean(w);
         }
-        QVERIFY2(crashedInside >= 4, "the install crash sweep did not hit enough ops");
+        REQUIRE_MESSAGE(crashedInside >= 4, "the install crash sweep did not hit enough ops");
     }
 
     void helperBinaryResumesFromTheDirectory()
@@ -307,29 +307,29 @@ private slots:
         const World w = world("binary", v2, true);
         QProcess p;
         p.start(UPDRAFT_SWAP_EXE, {"--dir", w.swap});
-        QVERIFY(p.waitForFinished(60000));
-        QVERIFY2(p.exitCode() == 0, p.readAllStandardError().constData());
-        QCOMPARE(snapshot(w.sys), m_new);
-        QCOMPARE(QProcess::execute(UPDRAFT_SWAP_EXE, {}), 2);   // usage
+        REQUIRE(p.waitForFinished(60000));
+        REQUIRE_MESSAGE(p.exitCode() == 0, p.readAllStandardError().constData());
+        UPDRAFT_COMPARE(snapshot(w.sys), m_new);
+        UPDRAFT_COMPARE(QProcess::execute(UPDRAFT_SWAP_EXE, {}), 2);   // usage
     }
 
     void fileJournalSurvivesATornLine()
     {
         const QString path = root + "/torn.jsonl";
         FileJournalSink s(updraft::test::u8(path));
-        QVERIFY(s.append({0, 1, "File", "[]", "[]", "pending"}));
-        QVERIFY(s.setStatus(1, "done"));
-        QVERIFY(s.append({0, 2, "File", "[]", "[]", "pending"}));
+        REQUIRE(s.append({0, 1, "File", "[]", "[]", "pending"}));
+        REQUIRE(s.setStatus(1, "done"));
+        REQUIRE(s.append({0, 2, "File", "[]", "[]", "pending"}));
         QFile f(path);
-        QVERIFY(f.open(QIODevice::Append));
+        REQUIRE(f.open(QIODevice::Append));
         f.write("{\"t\":\"s\",\"seq\":2,\"sta");   // crash mid-write
         f.close();
         const auto e = s.load();
-        QCOMPARE(e.size(), std::size_t(2));
-        QCOMPARE(e[0].status, std::string("done"));
-        QCOMPARE(e[1].status, std::string("pending"));
-        QVERIFY(s.clear());
-        QVERIFY(s.load().empty());
+        UPDRAFT_COMPARE(e.size(), std::size_t(2));
+        UPDRAFT_COMPARE(e[0].status, std::string("done"));
+        UPDRAFT_COMPARE(e[1].status, std::string("pending"));
+        REQUIRE(s.clear());
+        REQUIRE(s.load().empty());
     }
 
     // A journal written by the earlier Qt sink (keys in sorted order, one object per line) reads back the same.
@@ -348,19 +348,18 @@ private slots:
                 mine.push_back({e.kind.toStdString(), e.target.toStdString(), e.meta.toStdString(), e.section.toStdString()});
             }
             // what is written: the same bytes as Qt wrote
-            QCOMPARE(QJsonDocument(QtJson::toQt(InstallLogEntry::toJson(mine)).toArray()).toJson(QJsonDocument::Compact),
-                     QJsonDocument(qt).toJson(QJsonDocument::Compact));
-            QCOMPARE(QByteArray::fromStdString(InstallLogEntry::toJson(mine).dump()), QJsonDocument(qt).toJson(QJsonDocument::Compact));
+            UPDRAFT_COMPARE(QJsonDocument(QtJson::toQt(InstallLogEntry::toJson(mine)).toArray()).toJson(QJsonDocument::Compact), QJsonDocument(qt).toJson(QJsonDocument::Compact));
+            UPDRAFT_COMPARE(QByteArray::fromStdString(InstallLogEntry::toJson(mine).dump()), QJsonDocument(qt).toJson(QJsonDocument::Compact));
             // what is read: a record Qt wrote, also with odd entries (not objects, fields of other types)
             if (r.bounded(3) == 0) qt.append(r.bounded(2) ? QJsonValue(7) : QJsonValue(QJsonObject{{"kind", 3}, {"target", QJsonArray{}}}));
             const InstallLog back = InstallLogEntry::fromJsonArray(QtJson::fromQt(qt));
-            QCOMPARE(qsizetype(back.size()), qt.size());
+            UPDRAFT_COMPARE(qsizetype(back.size()), qt.size());
             for (qsizetype i = 0; i < qt.size(); ++i) {
                 const reference::Entry q = reference::fromJson(qt[i].toObject());
-                QCOMPARE(QString::fromStdString(back[size_t(i)].kind), q.kind);
-                QCOMPARE(QString::fromStdString(back[size_t(i)].target), q.target);
-                QCOMPARE(QString::fromStdString(back[size_t(i)].meta), q.meta);
-                QCOMPARE(QString::fromStdString(back[size_t(i)].section), q.section);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].kind), q.kind);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].target), q.target);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].meta), q.meta);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].section), q.section);
             }
         }
     }
@@ -368,30 +367,40 @@ private slots:
     void fileJournalReadsTheQtFormat()
     {
         const QString path = root + "/qt.jsonl";
-        QVERIFY(updraft::test::writeFile(path,
+        REQUIRE(updraft::test::writeFile(path,
             "{\"args\":\"[\\\"/opt/a b\\\"]\",\"op\":\"File\",\"seq\":1,\"status\":\"pending\",\"t\":\"e\",\"undo\":\"[{\\\"k\\\":\\\"rm\\\"}]\"}\n"
             "{\"seq\":1,\"status\":\"done\",\"t\":\"s\"}\n"
             "\n"
             "{\"args\":\"[]\",\"op\":\"Exec\",\"seq\":2,\"status\":\"irreversible\",\"t\":\"e\",\"undo\":\"[]\"}\n"));
         const auto e = FileJournalSink(updraft::test::u8(path)).load();
-        QCOMPARE(e.size(), std::size_t(2));
-        QCOMPARE(e[0].seq, 1);
-        QCOMPARE(e[0].op, std::string("File"));
-        QCOMPARE(e[0].argsJson, std::string("[\"/opt/a b\"]"));
-        QCOMPARE(e[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
-        QCOMPARE(e[0].status, std::string("done"));
-        QCOMPARE(e[1].status, std::string("irreversible"));
+        UPDRAFT_COMPARE(e.size(), std::size_t(2));
+        UPDRAFT_COMPARE(e[0].seq, 1);
+        UPDRAFT_COMPARE(e[0].op, std::string("File"));
+        UPDRAFT_COMPARE(e[0].argsJson, std::string("[\"/opt/a b\"]"));
+        UPDRAFT_COMPARE(e[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
+        UPDRAFT_COMPARE(e[0].status, std::string("done"));
+        UPDRAFT_COMPARE(e[1].status, std::string("irreversible"));
         // and what it writes now, Qt's JSON reader still takes
         FileJournalSink s(updraft::test::u8(root + "/new.jsonl"));
-        QVERIFY(s.append({0, 3, "Délete", "[\"x\"]", "[]", "pending"}));
+        REQUIRE(s.append({0, 3, "Délete", "[\"x\"]", "[]", "pending"}));
         QFile f(root + "/new.jsonl");
-        QVERIFY(f.open(QIODevice::ReadOnly));
+        REQUIRE(f.open(QIODevice::ReadOnly));
         const QJsonObject o = QJsonDocument::fromJson(f.readLine()).object();
-        QCOMPARE(o.value("op").toString(), QStringLiteral("Délete"));
-        QCOMPARE(o.value("seq").toInt(), 3);
-        QCOMPARE(o.value("t").toString(), QStringLiteral("e"));
+        UPDRAFT_COMPARE(o.value("op").toString(), QStringLiteral("Délete"));
+        UPDRAFT_COMPARE(o.value("seq").toInt(), 3);
+        UPDRAFT_COMPARE(o.value("t").toString(), QStringLiteral("e"));
     }
 };
 
-QTEST_MAIN(TstSwap)
-#include "tst_swap.moc"
+UPDRAFT_CASE(TstSwap, systemContextRoundTripsEveryField)
+UPDRAFT_CASE(TstSwap, healthyUpdateIsCommitted)
+UPDRAFT_CASE(TstSwap, unconfirmedUpdateIsRolledBack)
+UPDRAFT_CASE(TstSwap, failingInstallIsRolledBack)
+UPDRAFT_CASE(TstSwap, packageReplacedAfterPlanningIsRefused)
+UPDRAFT_CASE(TstSwap, untrustedSwapDirectoryIsNotFollowed)
+UPDRAFT_CASE(TstSwap, agentThatDoesNotExitChangesNothing)
+UPDRAFT_CASE(TstSwap, crashAtEveryPhaseResumesToOldOrNew)
+UPDRAFT_CASE(TstSwap, helperBinaryResumesFromTheDirectory)
+UPDRAFT_CASE(TstSwap, fileJournalSurvivesATornLine)
+UPDRAFT_CASE(TstSwap, installLogJsonMatchesQt)
+UPDRAFT_CASE(TstSwap, fileJournalReadsTheQtFormat)

@@ -10,7 +10,8 @@
 #include <QStorageInfo>
 #include <QSysInfo>
 #include <QTemporaryDir>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 #include <QVersionNumber>
 
 using updraft::uds::SystemProbe;
@@ -69,18 +70,17 @@ QString randomVersionText(QRandomGenerator &r)
 } // namespace
 
 class TstUdsProbe : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void versionsCompareAsQt()
     {
         QRandomGenerator r(5);
         for (int i = 0; i < 50000; ++i) {
             const QString a = randomVersionText(r), b = randomVersionText(r);
-            QVERIFY2(SystemProbe::atLeast(a.toStdString(), b.toStdString()) == reference::atLeast(a, b), qPrintable(a + " >= " + b));
+            REQUIRE_MESSAGE(SystemProbe::atLeast(a.toStdString(), b.toStdString()) == reference::atLeast(a, b), qPrintable(a + " >= " + b));
             const auto sa = SystemProbe::segments(a.toStdString());
-            QCOMPARE(QString::fromStdString(SystemProbe::format(sa)), QVersionNumber::fromString(a).toString());
+            UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::format(sa)), QVersionNumber::fromString(a).toString());
             const QString text = randomVersionText(r) + u' ' + randomVersionText(r);
-            QCOMPARE(QString::fromStdString(SystemProbe::firstVersion(text.toStdString())), reference::firstVersion(text));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::firstVersion(text.toStdString())), reference::firstVersion(text));
         }
     }
 
@@ -96,27 +96,27 @@ private slots:
             const QString family = QString::fromLatin1(fam[r.bounded(4)]);
             const auto needSeg = SystemProbe::segments(need.toStdString());
             const int major = need.isEmpty() ? -1 : needSeg.empty() ? 0 : int(needSeg[0]);
-            QCOMPARE(QString::fromStdString(SystemProbe::newestRuntime(listing.toStdString(), family.toStdString(), major)),
-                     reference::newest(listing, family, need));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::newestRuntime(listing.toStdString(), family.toStdString(), major)), reference::newest(listing, family, need));
         }
     }
 
     void thisMachineAsQtSeesIt()
     {
-        QCOMPARE(QString::fromStdString(SystemProbe::osVersion()), reference::osVersion());
+        UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::osVersion()), reference::osVersion());
         QTemporaryDir dir;
         const QString missing = dir.filePath("not/yet/there");
         const qint64 qt = QStorageInfo(dir.path()).bytesAvailable();
         const qint64 mine = updraft::base::Fs::freeBytes(missing.toStdString());
-        QVERIFY2(mine > 0 && std::llabs(mine - qt) < qt / 100 + (64 << 20), qPrintable(QString("%1 vs %2").arg(mine).arg(qt)));
-        QVERIFY(updraft::base::Fs::freeBytes("") > 0);
+        REQUIRE_MESSAGE((mine > 0 && std::llabs(mine - qt) < qt / 100 + (64 << 20)), qPrintable(QString("%1 vs %2").arg(mine).arg(qt)));
+        REQUIRE(updraft::base::Fs::freeBytes("") > 0);
 #ifndef _WIN32
-        QVERIFY(QString::fromStdString(SystemProbe::commandOutput("/bin/sh -c \"echo Python 3.11.2 >&2\"")).contains("3.11.2"));
+        REQUIRE(QString::fromStdString(SystemProbe::commandOutput("/bin/sh -c \"echo Python 3.11.2 >&2\"")).contains("3.11.2"));
 #endif
-        QVERIFY(SystemProbe::commandOutput("no-such-program-updraft --version").empty());
-        QVERIFY(SystemProbe::commandOutput("").empty());
+        REQUIRE(SystemProbe::commandOutput("no-such-program-updraft --version").empty());
+        REQUIRE(SystemProbe::commandOutput("").empty());
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsProbe)
-#include "tst_uds_probe.moc"
+UPDRAFT_CASE(TstUdsProbe, versionsCompareAsQt)
+UPDRAFT_CASE(TstUdsProbe, newestRuntimeAsQt)
+UPDRAFT_CASE(TstUdsProbe, thisMachineAsQtSeesIt)

@@ -14,7 +14,8 @@
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.11.0/macos;/opt/homebrew"
+        "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.11.0/macos;/opt/homebrew",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
     },
     {

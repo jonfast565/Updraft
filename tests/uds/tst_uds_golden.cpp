@@ -9,7 +9,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft::uds;
 
@@ -47,34 +48,33 @@ void checkGolden(const QString &name, const QByteArray &actual)
     const QString path = kData + "/golden/" + name;
     if (qEnvironmentVariableIsSet("UPDATE_GOLDENS")) {
         QFile f(path);
-        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
         f.write(actual);
         return;
     }
     const QByteArray expected = readAll(path);
-    QVERIFY2(!expected.isEmpty(), qPrintable("missing golden " + path + " (run with UPDATE_GOLDENS=1)"));
-    QCOMPARE(QString::fromUtf8(actual), QString::fromUtf8(expected));
+    REQUIRE_MESSAGE(!expected.isEmpty(), qPrintable("missing golden " + path + " (run with UPDATE_GOLDENS=1)"));
+    UPDRAFT_COMPARE(QString::fromUtf8(actual), QString::fromUtf8(expected));
 }
 } // namespace
 
 class TstUdsGolden : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void basicScriptCompilesForEveryTarget_data()
     {
-        QTest::addColumn<QString>("target");
-        for (const char *t : {"windows-x64", "macos-arm64", "linux-x64"}) QTest::newRow(t) << QString::fromLatin1(t);
+        ::updraft::test::Rows::column("target");
+        for (const char *t : {"windows-x64", "macos-arm64", "linux-x64"}) ::updraft::test::Rows::newRow(t) << static_cast<QString>(QString::fromLatin1(t));
     }
     void basicScriptCompilesForEveryTarget()
     {
-        QFETCH(QString, target);
+        UPDRAFT_FETCH(QString, target);
         CompileOptions o;
         o.target = *Target::parse(target.toStdString());
         o.payloadDir = updraft::test::u8(kData + "/golden/payload");
         const auto r = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
         QString msgs;
         for (const auto &d : r.diagnostics) msgs += QString::fromStdString(d.toString()) + '\n';
-        QVERIFY2(r.ok(), qPrintable(msgs));
+        REQUIRE_MESSAGE(r.ok(), qPrintable(msgs));
         QJsonObject j = updraft::QtJson::toQt(r.program->toJson()).toObject();
         QJsonArray src;
         for (const auto &s : j["sources"].toArray()) src.append(baseName(s.toString()));
@@ -88,7 +88,7 @@ private slots:
         CompileOptions o;
         o.target = *Target::parse("linux-x64");
         const auto r = compileFile(updraft::test::u8(kData + "/golden/errors.uds"), o);
-        QVERIFY(!r.ok());
+        REQUIRE(!r.ok());
         QString text;
         for (const auto &d : r.diagnostics) text += baseName(QString::fromStdString(d.toString())) + '\n';
         checkGolden("errors.linux-x64.err", text.toUtf8());
@@ -101,7 +101,7 @@ private slots:
         o.payloadDir = updraft::test::u8(kData + "/golden/payload");
         const auto a = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
         const auto b = compileFile(updraft::test::u8(kData + "/golden/basic.uds"), o);
-        QCOMPARE(a.program->dump(), b.program->dump());
+        UPDRAFT_COMPARE(a.program->dump(), b.program->dump());
     }
 
     // Truncated and corrupted input must yield diagnostics, never a crash or a hang.
@@ -111,7 +111,7 @@ private slots:
         CompileOptions o;
         for (int cut = 0; cut <= src.size(); ++cut) {
             const auto r = compileSource("fuzz.uds", src.left(cut), o);
-            QVERIFY2(r.ok() || !r.diagnostics.empty(), qPrintable(QString("cut %1").arg(cut)));
+            REQUIRE_MESSAGE((r.ok() || !r.diagnostics.empty()), qPrintable(QString("cut %1").arg(cut)));
         }
     }
 
@@ -133,7 +133,7 @@ private slots:
                 }
             }
             const auto r = compileSource("fuzz.uds", s, o);
-            QVERIFY2(r.ok() || !r.diagnostics.empty(), qPrintable(QString("iteration %1").arg(iter)));
+            REQUIRE_MESSAGE((r.ok() || !r.diagnostics.empty()), qPrintable(QString("iteration %1").arg(iter)));
         }
     }
 
@@ -152,20 +152,25 @@ private slots:
     {
         CompileOptions o;
         // very long line
-        QVERIFY(!compileSource("x.uds", "Name \"" + QByteArray(100000, 'a') + "\"\n", o).ok());
+        REQUIRE(!compileSource("x.uds", "Name \"" + QByteArray(100000, 'a') + "\"\n", o).ok());
         // deep nesting of blocks
         QByteArray deep = "Function f\n";
         for (int i = 0; i < 200; ++i) deep += "${If} $0 == 1\n";
-        QVERIFY(!compileSource("x.uds", deep, o).ok());
+        REQUIRE(!compileSource("x.uds", deep, o).ok());
         // macro bomb: each level doubles
         QByteArray bomb = "!macro M0\nDetailPrint \"x\"\n!macroend\n";
         for (int i = 1; i < 30; ++i)
             bomb += "!macro M" + QByteArray::number(i) + "\n!insertmacro M" + QByteArray::number(i - 1) + "\n!insertmacro M" + QByteArray::number(i - 1) + "\n!macroend\n";
         bomb += "Function f\n!insertmacro M29\nFunctionEnd\n";
         const auto r = compileSource("x.uds", bomb, o);
-        QVERIFY(!r.ok()); // capped, not exponential time/memory
+        REQUIRE(!r.ok()); // capped, not exponential time/memory
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsGolden)
-#include "tst_uds_golden.moc"
+UPDRAFT_DATA_CASE(TstUdsGolden, basicScriptCompilesForEveryTarget)
+UPDRAFT_CASE(TstUdsGolden, errorScript)
+UPDRAFT_CASE(TstUdsGolden, compilingIsDeterministic)
+UPDRAFT_CASE(TstUdsGolden, truncatedInputNeverCrashes)
+UPDRAFT_CASE(TstUdsGolden, mutatedInputNeverCrashes)
+UPDRAFT_CASE(TstUdsGolden, randomBinaryNeverCrashes)
+UPDRAFT_CASE(TstUdsGolden, hostileSizes)

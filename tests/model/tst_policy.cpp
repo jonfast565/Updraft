@@ -6,7 +6,8 @@
 
 #include <QJsonArray>
 #include <QTimeZone>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using Action = Resolution::Action;
@@ -66,39 +67,38 @@ static ResolveContext ctx(const QString &installed = {}, const QString &channel 
 }
 
 class TstPolicy : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void parse()
     {
         const Policy p = policy();
-        QCOMPARE(p.serial, std::int64_t(42));
+        UPDRAFT_COMPARE(p.serial, std::int64_t(42));
         const auto &pp = p.products.at("acme-app");
-        QCOMPARE(pp.channels.size(), size_t(5));
-        QVERIFY(pp.isRecalled(V("1.4.0")));
-        QCOMPARE(pp.channels.begin()->second.forceAfterHours, -1);   // not set: never forced
+        UPDRAFT_COMPARE(pp.channels.size(), size_t(5));
+        REQUIRE(pp.isRecalled(V("1.4.0")));
+        UPDRAFT_COMPARE(pp.channels.begin()->second.forceAfterHours, -1);   // not set: never forced
         const auto forced = P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":48}}}}})");
-        QVERIFY(forced);
-        QCOMPARE(forced->products.at("a").channels.at("s").forceAfterHours, 48);
+        REQUIRE(forced);
+        UPDRAFT_COMPARE(forced->products.at("a").channels.at("s").forceAfterHours, 48);
     }
 
     void scheduleKeysParseAndTheFormatGateRefusesNewerPolicies()
     {
         const auto p = P(R"({"serial":1,"format":2,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"2.1.0"}},"schedules":{"host-group:lab":{"days":["sat"],"at":"03:00"}}}}})");
-        QVERIFY(p);
+        REQUIRE(p);
         const ChannelTarget &t = p->products.at("a").channels.at("s");
-        QCOMPARE(*t.installAt, *base::Time::parseIso("2026-12-20T02:00:00Z"));
-        QVERIFY(t.predownload);
-        QCOMPARE(t.next->toString(), std::string("2.1.0"));
-        QVERIFY(p->products.at("a").schedules.at("host-group:lab").slot.enabled);
+        UPDRAFT_COMPARE(*t.installAt, *base::Time::parseIso("2026-12-20T02:00:00Z"));
+        REQUIRE(t.predownload);
+        UPDRAFT_COMPARE(t.next->toString(), std::string("2.1.0"));
+        REQUIRE(p->products.at("a").schedules.at("host-group:lab").slot.enabled);
         // a policy written for a newer agent is refused, not half-understood
         QString why;
-        QVERIFY(!P(R"({"serial":1,"format":3,"products":{}})", &why));
-        QVERIFY2(why.contains("newer version"), qPrintable(why));
-        QVERIFY(P(R"({"serial":1,"products":{}})")->format == 1);   // no key = format 1
-        QVERIFY(!P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"tomorrow"}}}}})"));
-        QVERIFY(!P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","next":"x"}}}}})"));
-        QVERIFY(!P(R"({"serial":1,"products":{"a":{"schedules":{"lab":{"at":"03:00"}}}}})"));   // must be host-group:<name>
-        QVERIFY(!P(R"({"serial":1,"products":{"a":{"schedules":{"host-group:lab":{"at":"3am"}}}}})"));
+        REQUIRE(!P(R"({"serial":1,"format":3,"products":{}})", &why));
+        REQUIRE_MESSAGE(why.contains("newer version"), qPrintable(why));
+        REQUIRE(P(R"({"serial":1,"products":{}})")->format == 1);   // no key = format 1
+        REQUIRE(!P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"tomorrow"}}}}})"));
+        REQUIRE(!P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"2.0.0","next":"x"}}}}})"));
+        REQUIRE(!P(R"({"serial":1,"products":{"a":{"schedules":{"lab":{"at":"03:00"}}}}})"));   // must be host-group:<name>
+        REQUIRE(!P(R"({"serial":1,"products":{"a":{"schedules":{"host-group:lab":{"at":"3am"}}}}})"));
     }
 
     // one schedule type for the publisher and the admin
@@ -112,100 +112,94 @@ private slots:
         std::string why;
         // absolute: not before; local time without an offset, a real instant with one
         const auto abs = InstallSchedule::fromJson(J(QJsonObject{{"install_at", "2026-12-20T02:00:00Z"}}), &why);
-        QVERIFY2(abs, why.c_str());
-        QVERIFY(!abs->allows(at(19, 23, 59)));
-        QVERIFY(abs->allows(at(20, 2, 0)));
-        QCOMPARE(abs->nextAllowed(at(19, 12, 0)), at(20, 2, 0));
-        QCOMPARE(abs->nextAllowed(at(21, 12, 0)), at(21, 12, 0));
-        QCOMPARE(*InstallSchedule::parseTime("2026-12-20T02:00"), local(20, 2, 0));   // no seconds, no offset: local time
-        QCOMPARE(*InstallSchedule::parseTime("2026-12-20 02:00:30+01:00"), at(20, 1, 0) + std::chrono::seconds(30));
-        QVERIFY(!InstallSchedule::parseTime("20 December"));
+        REQUIRE_MESSAGE(abs, why.c_str());
+        REQUIRE(!abs->allows(at(19, 23, 59)));
+        REQUIRE(abs->allows(at(20, 2, 0)));
+        UPDRAFT_COMPARE(abs->nextAllowed(at(19, 12, 0)), at(20, 2, 0));
+        UPDRAFT_COMPARE(abs->nextAllowed(at(21, 12, 0)), at(21, 12, 0));
+        UPDRAFT_COMPARE(*InstallSchedule::parseTime("2026-12-20T02:00"), local(20, 2, 0));   // no seconds, no offset: local time
+        UPDRAFT_COMPARE(*InstallSchedule::parseTime("2026-12-20 02:00:30+01:00"), at(20, 1, 0) + std::chrono::seconds(30));
+        REQUIRE(!InstallSchedule::parseTime("20 December"));
         // weekly slot: Saturday 03:00 for 90 minutes (2026-12-19 is a Saturday)
         const auto slot = InstallSchedule::fromJson(J(QJsonObject{{"days", QJsonArray{"sat"}}, {"at", "03:00"}, {"duration_minutes", 90}}), &why);
-        QVERIFY2(slot, why.c_str());
-        QVERIFY(slot->slot.enabled);
-        QVERIFY(slot->allows(local(19, 3, 30)));
-        QVERIFY(!slot->allows(local(19, 4, 30)));
-        QCOMPARE(slot->nextAllowed(local(19, 4, 30)), local(26, 3, 0));
-        QCOMPARE(slot->nextAllowed(local(14, 9, 0)), local(19, 3, 0));
+        REQUIRE_MESSAGE(slot, why.c_str());
+        REQUIRE(slot->slot.enabled);
+        REQUIRE(slot->allows(local(19, 3, 30)));
+        REQUIRE(!slot->allows(local(19, 4, 30)));
+        UPDRAFT_COMPARE(slot->nextAllowed(local(19, 4, 30)), local(26, 3, 0));
+        UPDRAFT_COMPARE(slot->nextAllowed(local(14, 9, 0)), local(19, 3, 0));
         // both given: both must hold
         const auto both = InstallSchedule::fromJson(J(QJsonObject{{"install_at", "2026-12-26T00:00"}, {"days", QJsonArray{"sat"}}, {"at", "03:00"}}), &why);
-        QCOMPARE(both->nextAllowed(local(14, 9, 0)), local(26, 3, 0));
-        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{}), &why));
-        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{{"at", "03:00"}, {"duration_minutes", 0}}), &why));
-        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{{"install_at", "soon"}}), &why));
-        QVERIFY(!InstallSchedule::fromJson(J(QJsonObject{{"days", QJsonArray{"someday"}}, {"at", "03:00"}}), &why));
-        QVERIFY2(why.find("schedule") != std::string::npos && why.find("maintenance_window") == std::string::npos, why.c_str());
+        UPDRAFT_COMPARE(both->nextAllowed(local(14, 9, 0)), local(26, 3, 0));
+        REQUIRE(!InstallSchedule::fromJson(J(QJsonObject{}), &why));
+        REQUIRE(!InstallSchedule::fromJson(J(QJsonObject{{"at", "03:00"}, {"duration_minutes", 0}}), &why));
+        REQUIRE(!InstallSchedule::fromJson(J(QJsonObject{{"install_at", "soon"}}), &why));
+        REQUIRE(!InstallSchedule::fromJson(J(QJsonObject{{"days", QJsonArray{"someday"}}, {"at", "03:00"}}), &why));
+        REQUIRE_MESSAGE((why.find("schedule") != std::string::npos && why.find("maintenance_window") == std::string::npos), why.c_str());
     }
 
     void parseRejects_data()
     {
-        QTest::addColumn<QByteArray>("json");
-        QTest::newRow("no serial") << QByteArray(R"({"products":{}})");
-        QTest::newRow("bad version") << QByteArray(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"x"}}}}})");
-        QTest::newRow("bad force_after_hours") << QByteArray(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":-5}}}}})");
-        QTest::newRow("bad pct") << QByteArray(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","rollout_pct":101}}}}})");
+        ::updraft::test::Rows::column("json");
+        ::updraft::test::Rows::newRow("no serial") << static_cast<QByteArray>(QByteArray(R"({"products":{}})"));
+        ::updraft::test::Rows::newRow("bad version") << static_cast<QByteArray>(QByteArray(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"x"}}}}})"));
+        ::updraft::test::Rows::newRow("bad force_after_hours") << static_cast<QByteArray>(QByteArray(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":-5}}}}})"));
+        ::updraft::test::Rows::newRow("bad pct") << static_cast<QByteArray>(QByteArray(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","rollout_pct":101}}}}})"));
     }
     void parseRejects()
     {
-        QFETCH(QByteArray, json);
-        QVERIFY(!P(json));
+        UPDRAFT_FETCH(QByteArray, json);
+        REQUIRE(!P(json));
     }
 
     void resolveTable_data()
     {
-        QTest::addColumn<ResolveContext>("c");
-        QTest::addColumn<int>("action");
-        QTest::addColumn<QString>("target");
+        ::updraft::test::Rows::column("c");
+        ::updraft::test::Rows::column("action");
+        ::updraft::test::Rows::column("target");
 
-        QTest::newRow("fresh install") << ctx() << int(Action::Install) << "1.4.2";
-        QTest::newRow("upgrade") << ctx("1.3.0") << int(Action::Upgrade) << "1.4.2";
-        QTest::newRow("up to date") << ctx("1.4.2") << int(Action::None) << "1.4.2";
-        QTest::newRow("central recall to older") << ctx("1.5.0") << int(Action::Downgrade) << "1.4.2";
-        QTest::newRow("beta channel") << ctx("1.4.2", "beta") << int(Action::Upgrade) << "1.5.0-beta.3";
-        QTest::newRow("platform override") << ctx("1.4.2", "stable", "macos-arm64") << int(Action::Downgrade) << "1.4.1";
-        QTest::newRow("group pin beats channel") << ctx("1.4.2", "stable", "linux-x64", "m1", {"lab"})
-                                                 << int(Action::Downgrade) << "1.3.9";
-        QTest::newRow("machine pin beats group") << ctx("1.4.2", "stable", "linux-x64", "m-pinned", {"lab"})
-                                                 << int(Action::Downgrade) << "1.2.0";
-        QTest::newRow("outside rollout stays") << ctx("1.4.1", "staged") << int(Action::None) << "";
-        QTest::newRow("outside rollout fresh -> previous") << ctx({}, "staged") << int(Action::Install) << "1.4.1";
-        QTest::newRow("running recalled, outside rollout -> previous") << ctx("1.4.0", "staged")
-                                                                       << int(Action::Upgrade) << "1.4.1";
-        QTest::newRow("recalled, outside rollout, no previous -> channel") << ctx("1.4.0", "staged-noprev")
-                                                                           << int(Action::Upgrade) << "1.4.2";
-        QTest::newRow("behind previous, outside rollout -> previous") << ctx("1.0.0", "staged")
-                                                                      << int(Action::Upgrade) << "1.4.1";
-        QTest::newRow("recall matches despite build metadata") << ctx("1.4.0+ci.7", "staged")
-                                                               << int(Action::Upgrade) << "1.4.1";
-        QTest::newRow("channel targets recalled, no previous") << ctx("1.3.0", "bad") << int(Action::Blocked) << "";
-        QTest::newRow("unknown channel") << ctx("1.3.0", "nope") << int(Action::None) << "";
+        ::updraft::test::Rows::newRow("fresh install") << static_cast<ResolveContext>(ctx()) << static_cast<int>(int(Action::Install)) << static_cast<QString>("1.4.2");
+        ::updraft::test::Rows::newRow("upgrade") << static_cast<ResolveContext>(ctx("1.3.0")) << static_cast<int>(int(Action::Upgrade)) << static_cast<QString>("1.4.2");
+        ::updraft::test::Rows::newRow("up to date") << static_cast<ResolveContext>(ctx("1.4.2")) << static_cast<int>(int(Action::None)) << static_cast<QString>("1.4.2");
+        ::updraft::test::Rows::newRow("central recall to older") << static_cast<ResolveContext>(ctx("1.5.0")) << static_cast<int>(int(Action::Downgrade)) << static_cast<QString>("1.4.2");
+        ::updraft::test::Rows::newRow("beta channel") << static_cast<ResolveContext>(ctx("1.4.2", "beta")) << static_cast<int>(int(Action::Upgrade)) << static_cast<QString>("1.5.0-beta.3");
+        ::updraft::test::Rows::newRow("platform override") << static_cast<ResolveContext>(ctx("1.4.2", "stable", "macos-arm64")) << static_cast<int>(int(Action::Downgrade)) << static_cast<QString>("1.4.1");
+        ::updraft::test::Rows::newRow("group pin beats channel") << static_cast<ResolveContext>(ctx("1.4.2", "stable", "linux-x64", "m1", {"lab"})) << static_cast<int>(int(Action::Downgrade)) << static_cast<QString>("1.3.9");
+        ::updraft::test::Rows::newRow("machine pin beats group") << static_cast<ResolveContext>(ctx("1.4.2", "stable", "linux-x64", "m-pinned", {"lab"})) << static_cast<int>(int(Action::Downgrade)) << static_cast<QString>("1.2.0");
+        ::updraft::test::Rows::newRow("outside rollout stays") << static_cast<ResolveContext>(ctx("1.4.1", "staged")) << static_cast<int>(int(Action::None)) << static_cast<QString>("");
+        ::updraft::test::Rows::newRow("outside rollout fresh -> previous") << static_cast<ResolveContext>(ctx({}, "staged")) << static_cast<int>(int(Action::Install)) << static_cast<QString>("1.4.1");
+        ::updraft::test::Rows::newRow("running recalled, outside rollout -> previous") << static_cast<ResolveContext>(ctx("1.4.0", "staged")) << static_cast<int>(int(Action::Upgrade)) << static_cast<QString>("1.4.1");
+        ::updraft::test::Rows::newRow("recalled, outside rollout, no previous -> channel") << static_cast<ResolveContext>(ctx("1.4.0", "staged-noprev")) << static_cast<int>(int(Action::Upgrade)) << static_cast<QString>("1.4.2");
+        ::updraft::test::Rows::newRow("behind previous, outside rollout -> previous") << static_cast<ResolveContext>(ctx("1.0.0", "staged")) << static_cast<int>(int(Action::Upgrade)) << static_cast<QString>("1.4.1");
+        ::updraft::test::Rows::newRow("recall matches despite build metadata") << static_cast<ResolveContext>(ctx("1.4.0+ci.7", "staged")) << static_cast<int>(int(Action::Upgrade)) << static_cast<QString>("1.4.1");
+        ::updraft::test::Rows::newRow("channel targets recalled, no previous") << static_cast<ResolveContext>(ctx("1.3.0", "bad")) << static_cast<int>(int(Action::Blocked)) << static_cast<QString>("");
+        ::updraft::test::Rows::newRow("unknown channel") << static_cast<ResolveContext>(ctx("1.3.0", "nope")) << static_cast<int>(int(Action::None)) << static_cast<QString>("");
     }
     void resolveTable()
     {
-        QFETCH(ResolveContext, c);
-        QFETCH(int, action);
-        QFETCH(QString, target);
+        UPDRAFT_FETCH(ResolveContext, c);
+        UPDRAFT_FETCH(int, action);
+        UPDRAFT_FETCH(QString, target);
         const Resolution r = policy().resolve(c);
-        QVERIFY2(int(r.action) == action, qPrintable(QString("action %1, reason: %2").arg(int(r.action)).arg(QString::fromStdString(r.reason))));
-        QCOMPARE(QString::fromStdString(r.target ? r.target->toString() : std::string()), target);
+        REQUIRE_MESSAGE(int(r.action) == action, qPrintable(QString("action %1, reason: %2").arg(int(r.action)).arg(QString::fromStdString(r.reason))));
+        UPDRAFT_COMPARE(QString::fromStdString(r.target ? r.target->toString() : std::string()), target);
     }
 
     void rolloutBucketIsStableAndSpread()
     {
-        QCOMPARE(Rollout::bucket("m1", "app", "1.0.0"), Rollout::bucket("m1", "app", "1.0.0"));
+        UPDRAFT_COMPARE(Rollout::bucket("m1", "app", "1.0.0"), Rollout::bucket("m1", "app", "1.0.0"));
         // Fixed value (SHA-256 of "machine-a:acme-app:1.4.2", first 4 bytes BE, mod 100) guards
         // against algorithm changes that would reshuffle every fleet, and proves cross-OS determinism.
-        QCOMPARE(Rollout::bucket("machine-a", "acme-app", "1.4.2"), 83);
+        UPDRAFT_COMPARE(Rollout::bucket("machine-a", "acme-app", "1.4.2"), 83);
 
         int counts[10] = {};
         for (int i = 0; i < 5000; ++i) {
             const int b = Rollout::bucket(std::to_string(i), "app", "1.0.0");
-            QVERIFY(b >= 0 && b < 100);
+            REQUIRE((b >= 0 && b < 100));
             ++counts[b / 10];
         }
         for (int c : counts)
-            QVERIFY2(c > 400 && c < 600, "bucket distribution is badly skewed");
+            REQUIRE_MESSAGE((c > 400 && c < 600), "bucket distribution is badly skewed");
     }
 
     void stagedRolloutRespectsBucket()
@@ -222,10 +216,10 @@ private slots:
             c.installed = V("1.0.0");
             const auto r = p.resolve(c);
             const bool inBucket = Rollout::bucket(c.machineId, "p", "2.0.0") < 30;
-            QCOMPARE(r.action == Action::Upgrade, inBucket);
+            UPDRAFT_COMPARE(r.action == Action::Upgrade, inBucket);
             upgraded += inBucket;
         }
-        QVERIFY(upgraded > 230 && upgraded < 370);
+        REQUIRE((upgraded > 230 && upgraded < 370));
     }
 
     void loweredChannelRecallsWholeFleet()
@@ -241,11 +235,17 @@ private slots:
             c.machineId = std::to_string(i);
             c.installed = V("1.5.0");
             const auto r = p.resolve(c);
-            QCOMPARE(int(r.action), int(Action::Downgrade));
-            QCOMPARE(r.target->toString(), std::string("1.4.2"));
+            UPDRAFT_COMPARE(int(r.action), int(Action::Downgrade));
+            UPDRAFT_COMPARE(r.target->toString(), std::string("1.4.2"));
         }
     }
 };
 
-QTEST_GUILESS_MAIN(TstPolicy)
-#include "tst_policy.moc"
+UPDRAFT_CASE(TstPolicy, parse)
+UPDRAFT_CASE(TstPolicy, scheduleKeysParseAndTheFormatGateRefusesNewerPolicies)
+UPDRAFT_CASE(TstPolicy, installScheduleAllowsAndFindsTheNextMoment)
+UPDRAFT_DATA_CASE(TstPolicy, parseRejects)
+UPDRAFT_DATA_CASE(TstPolicy, resolveTable)
+UPDRAFT_CASE(TstPolicy, rolloutBucketIsStableAndSpread)
+UPDRAFT_CASE(TstPolicy, stagedRolloutRespectsBucket)
+UPDRAFT_CASE(TstPolicy, loweredChannelRecallsWholeFleet)

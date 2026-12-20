@@ -6,7 +6,8 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QStringList>
-#include <QTest>
+#include "Test.h"
+#include <QtCore>
 #include <functional>
 #include <map>
 #include <string>
@@ -50,7 +51,7 @@ std::optional<T> await(const std::function<void(std::function<void(T)>)> &start,
 {
     std::optional<T> out;
     start([&out](T r) { out.emplace(std::move(r)); });
-    (void)QTest::qWaitFor([&] { return out.has_value(); }, timeoutMs);
+    (void)::updraft::test::Wait::waitFor([&] { return out.has_value(); }, timeoutMs);
     return out;
 }
 

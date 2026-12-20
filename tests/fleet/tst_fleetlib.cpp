@@ -8,7 +8,8 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using namespace updraft;
 using namespace updraft::fleet;
@@ -63,21 +64,20 @@ static Command install(qint64 serial = 5)
 }
 
 class TstFleetLib : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void presenceUsesIntervalMultiples()
     {
         using P = Presence;
-        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-60)), QtTime::toStd(kNow), 15), P::Online);
-        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-45 * 60)), QtTime::toStd(kNow), 15), P::Stale);
-        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-150 * 60)), QtTime::toStd(kNow), 15), P::Offline);
-        QCOMPARE(PresenceClassifier::classify(std::nullopt, QtTime::toStd(kNow), 15), P::NeverSeen);
-        QCOMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-60)), QtTime::toStd(kNow), 0), P::Online);   // a bad interval is treated as 1 minute
+        UPDRAFT_COMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-60)), QtTime::toStd(kNow), 15), P::Online);
+        UPDRAFT_COMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-45 * 60)), QtTime::toStd(kNow), 15), P::Stale);
+        UPDRAFT_COMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-150 * 60)), QtTime::toStd(kNow), 15), P::Offline);
+        UPDRAFT_COMPARE(PresenceClassifier::classify(std::nullopt, QtTime::toStd(kNow), 15), P::NeverSeen);
+        UPDRAFT_COMPARE(PresenceClassifier::classify(QtTime::toStd(kNow.addSecs(-60)), QtTime::toStd(kNow), 0), P::Online);   // a bad interval is treated as 1 minute
     }
 
     void ruleParserRejectsBadRules()
     {
-        QVERIFY(fromQ(QJsonDocument::fromJson(R"({"id":"a","title":"t","fact":"x","op":"present"})").object()));
+        REQUIRE(fromQ(QJsonDocument::fromJson(R"({"id":"a","title":"t","fact":"x","op":"present"})").object()));
         const QStringList bad = {
             R"({"id":"A","title":"t","fact":"x","op":"present"})",
             R"({"id":"a","title":"","fact":"x","op":"present"})",
@@ -90,8 +90,8 @@ private slots:
         };
         for (const QString &b : bad) {
             QString why;
-            QVERIFY2(!fromQ(QJsonDocument::fromJson(b.toUtf8()).object(), &why), qPrintable(b));
-            QVERIFY(!why.isEmpty());
+            REQUIRE_MESSAGE(!fromQ(QJsonDocument::fromJson(b.toUtf8()).object(), &why), qPrintable(b));
+            REQUIRE(!why.isEmpty());
         }
     }
 
@@ -99,47 +99,47 @@ private slots:
     {
         const ComplianceRule r = rule(R"({"id":"agent-new","title":"Agent is current","fact":"agent.version","op":"version_ge","value":"1.4.0","host_group":"lab"})");
         const auto again = fromQ(toQ(r));
-        QVERIFY(again);
-        QCOMPARE(again->id, r.id);
-        QCOMPARE(again->hostGroup, std::string("lab"));
-        QCOMPARE(again->op, RuleOp::VersionGe);
+        REQUIRE(again);
+        UPDRAFT_COMPARE(again->id, r.id);
+        UPDRAFT_COMPARE(again->hostGroup, std::string("lab"));
+        UPDRAFT_COMPARE(again->op, RuleOp::VersionGe);
     }
 
     void versionRuleComparesSemver()
     {
         const ComplianceRule r = rule(R"({"id":"v","title":"t","fact":"agent.version","op":"version_ge","value":"1.10.0"})");
-        QCOMPARE(RuleEngine::evaluate(r, F({{"agent.version", "1.9.0"}}), {}).verdict, Verdict::Fail);   // not a string compare
-        QCOMPARE(RuleEngine::evaluate(r, F({{"agent.version", "1.10.0"}}), {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(r, F({{"agent.version", "garbage"}}), {}).verdict, Verdict::Fail);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(r, F({{"agent.version", "1.9.0"}}), {}).verdict, Verdict::Fail);   // not a string compare
+        UPDRAFT_COMPARE(RuleEngine::evaluate(r, F({{"agent.version", "1.10.0"}}), {}).verdict, Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(r, F({{"agent.version", "garbage"}}), {}).verdict, Verdict::Fail);
     }
 
     void missingFactIsUnknownNotPass()
     {
         const ComplianceRule r = rule(R"({"id":"d","title":"t","fact":"disk.free_gb","op":"ge","value":5})");
         const Finding f = RuleEngine::evaluate(r, F({}), {});
-        QCOMPARE(f.verdict, Verdict::Unknown);
-        QVERIFY(q(f.evidence).contains("not reported"));
+        UPDRAFT_COMPARE(f.verdict, Verdict::Unknown);
+        REQUIRE(q(f.evidence).contains("not reported"));
     }
 
     void numericAndBoolComparisons()
     {
         const ComplianceRule num = rule(R"({"id":"d","title":"t","fact":"disk.free_gb","op":"ge","value":5})");
-        QCOMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 12}}), {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 4.5}}), {}).verdict, Verdict::Fail);
-        QCOMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 10}}), {}).verdict, Verdict::Pass);   // 10 >= 5 numerically, not as text
+        UPDRAFT_COMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 12}}), {}).verdict, Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 4.5}}), {}).verdict, Verdict::Fail);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(num, F({{"disk.free_gb", 10}}), {}).verdict, Verdict::Pass);   // 10 >= 5 numerically, not as text
         const ComplianceRule flag = rule(R"({"id":"h","title":"t","fact":"health.ok","op":"eq","value":true})");
-        QCOMPARE(RuleEngine::evaluate(flag, F({{"health.ok", true}}), {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(flag, F({{"health.ok", false}}), {}).verdict, Verdict::Fail);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(flag, F({{"health.ok", true}}), {}).verdict, Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(flag, F({{"health.ok", false}}), {}).verdict, Verdict::Fail);
     }
 
     void presentAndAbsent()
     {
         const ComplianceRule present = rule(R"({"id":"p","title":"t","fact":"x","op":"present"})");
         const ComplianceRule absent = rule(R"({"id":"a","title":"t","fact":"x","op":"absent"})");
-        QCOMPARE(RuleEngine::evaluate(present, F({}), {}).verdict, Verdict::Fail);
-        QCOMPARE(RuleEngine::evaluate(present, F({{"x", 1}}), {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(absent, F({}), {}).verdict, Verdict::Pass);
-        QCOMPARE(RuleEngine::evaluate(absent, F({{"x", 1}}), {}).verdict, Verdict::Fail);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(present, F({}), {}).verdict, Verdict::Fail);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(present, F({{"x", 1}}), {}).verdict, Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(absent, F({}), {}).verdict, Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(absent, F({{"x", 1}}), {}).verdict, Verdict::Fail);
     }
 
     void hostGroupScopeAndPassRate()
@@ -149,23 +149,23 @@ private slots:
             rule(R"({"id":"lab","title":"t","fact":"y","op":"present","host_group":"lab"})"),
         };
         const std::vector<Finding> f = RuleEngine::evaluateAll(rules, F({{"x", 1}}), {"office"});
-        QCOMPARE(f[1].verdict, Verdict::NotApplicable);
-        QCOMPARE(RuleEngine::passRate(f), 1.0);
-        QCOMPARE(RuleEngine::passRate(RuleEngine::evaluateAll(rules, F({}), {"lab"})), 0.0);   // unknown does not pass
-        QCOMPARE(RuleEngine::passRate({}), -1.0);
+        UPDRAFT_COMPARE(f[1].verdict, Verdict::NotApplicable);
+        UPDRAFT_COMPARE(RuleEngine::passRate(f), 1.0);
+        UPDRAFT_COMPARE(RuleEngine::passRate(RuleEngine::evaluateAll(rules, F({}), {"lab"})), 0.0);   // unknown does not pass
+        UPDRAFT_COMPARE(RuleEngine::passRate({}), -1.0);
     }
 
     void commandCodecRoundTrips()
     {
         const Command c = install();
         const auto back = dec(enc(c));
-        QVERIFY(back);
-        QCOMPARE(back->id, c.id);
-        QCOMPARE(back->serial, c.serial);
-        QCOMPARE(back->action, CommandAction::Install);
-        QCOMPARE(q(back->version), QString("2.0.0"));
-        QCOMPARE(back->machines, c.machines);
-        QCOMPARE(back->expires, c.expires);
+        REQUIRE(back);
+        UPDRAFT_COMPARE(back->id, c.id);
+        UPDRAFT_COMPARE(back->serial, c.serial);
+        UPDRAFT_COMPARE(back->action, CommandAction::Install);
+        UPDRAFT_COMPARE(q(back->version), QString("2.0.0"));
+        UPDRAFT_COMPARE(back->machines, c.machines);
+        UPDRAFT_COMPARE(back->expires, c.expires);
     }
 
     void aSignedCommandCarriesTheAcceptedLicence()
@@ -173,17 +173,17 @@ private slots:
         Command c = install();
         c.acceptLicense = "LGPL-3.0";
         const auto back = dec(enc(c));
-        QVERIFY(back);
-        QCOMPARE(q(back->acceptLicense), QString("LGPL-3.0"));
+        REQUIRE(back);
+        UPDRAFT_COMPARE(q(back->acceptLicense), QString("LGPL-3.0"));
         const auto with = [&](const QJsonValue &v) { QJsonObject o = QJsonDocument::fromJson(enc(install())).object(); o["accept_license"] = v; return QJsonDocument(o).toJson(); };
-        QVERIFY(!dec(with(QString(121, 'x'))));
-        QVERIFY(!dec(with("two\nlines")));
-        QVERIFY(!dec(with(5)));
+        REQUIRE(!dec(with(QString(121, 'x'))));
+        REQUIRE(!dec(with("two\nlines")));
+        REQUIRE(!dec(with(5)));
         Command rb = install();
         rb.action = CommandAction::Rollback;
         QJsonObject o = QJsonDocument::fromJson(enc(rb)).object();
         o["accept_license"] = "x";
-        QVERIFY(!dec(QJsonDocument(o).toJson()));
+        REQUIRE(!dec(QJsonDocument(o).toJson()));
     }
 
     void commandCodecRejectsBadCommands()
@@ -195,33 +195,33 @@ private slots:
                                     with("version", "x"), with("v", 2), with("machines", QJsonArray{"NOT-HEX"}), with("expires", "2000-01-01T00:00:00Z"),
                                     QByteArray(CommandCodec::kMaxPayloadBytes + 1, ' ')}) {
             QString why;
-            QVERIFY2(!dec(b, &why), b.left(60).constData());
-            QVERIFY(!why.isEmpty());
+            REQUIRE_MESSAGE(!dec(b, &why), b.left(60).constData());
+            REQUIRE(!why.isEmpty());
         }
     }
 
     void targetingByMachineGroupAndAll()
     {
         Command c = install();
-        QVERIFY(c.targets("abcdef0123456789", {}));
-        QVERIFY(!c.targets("0000000011111111", {"lab"}));
+        REQUIRE(c.targets("abcdef0123456789", {}));
+        REQUIRE(!c.targets("0000000011111111", {"lab"}));
         c.hostGroups = {"lab"};
-        QVERIFY(c.targets("0000000011111111", {"lab"}));
+        REQUIRE(c.targets("0000000011111111", {"lab"}));
         c.machines.clear();
         c.hostGroups.clear();
         c.allMachines = true;
-        QVERIFY(c.targets("anyone", {}));
+        REQUIRE(c.targets("anyone", {}));
     }
 
     void signedCommandVerifies()
     {
         const auto kp = crypto::generateKeyPair();
         const QByteArray env = signQ(install(), kp.secretKey);
-        QVERIFY(!env.isEmpty());
+        REQUIRE(!env.isEmpty());
         const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 4};
         const auto v = verifyQ(env, crypto::toBase64(kp.publicKey).toLatin1(), ctx);
-        QVERIFY2(v.command.has_value(), v.error.c_str());
-        QCOMPARE(v.command->product, QString("acme"));
+        REQUIRE_MESSAGE(v.command.has_value(), v.error.c_str());
+        UPDRAFT_COMPARE(v.command->product, QString("acme"));
     }
 
     void wrongKeyOrTamperedPayloadIsRefused()
@@ -230,15 +230,15 @@ private slots:
         const auto other = crypto::generateKeyPair();
         const QByteArray env = signQ(install(), kp.secretKey);
         const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
-        QVERIFY(!verifyQ(env, crypto::toBase64(other.publicKey).toLatin1(), ctx).command);
+        REQUIRE(!verifyQ(env, crypto::toBase64(other.publicKey).toLatin1(), ctx).command);
 
         QJsonObject o = QJsonDocument::fromJson(env).object();
         QByteArray payload = QByteArray::fromBase64(o["payload"].toString().toLatin1());
         payload.replace("2.0.0", "9.9.9");
         o["payload"] = QString::fromLatin1(payload.toBase64());
         const auto bad = verifyQ(QJsonDocument(o).toJson(), crypto::toBase64(kp.publicKey).toLatin1(), ctx);
-        QVERIFY(!bad.command);
-        QCOMPARE(q(bad.error), QString("signature verification failed"));
+        REQUIRE(!bad.command);
+        UPDRAFT_COMPARE(q(bad.error), QString("signature verification failed"));
     }
 
     void expiredReplayedFutureAndForeignCommandsAreRefused()
@@ -246,12 +246,12 @@ private slots:
         const auto kp = crypto::generateKeyPair();
         const QByteArray pub = crypto::toBase64(kp.publicKey).toLatin1();
         const QByteArray env = signQ(install(5), kp.secretKey);
-        QCOMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(1)), 0}).error, QString("command expired"));
-        QCOMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow), 5}).error, QString("command serial already seen"));
-        QCOMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(-1)), 0}).error, QString("command issued in the future"));
+        UPDRAFT_COMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(1)), 0}).error, QString("command expired"));
+        UPDRAFT_COMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow), 5}).error, QString("command serial already seen"));
+        UPDRAFT_COMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(-1)), 0}).error, QString("command issued in the future"));
         const auto foreign = verifyQ(env, pub, {"0000000011111111", {}, at(kNow), 0});
-        QVERIFY(!foreign.command);
-        QVERIFY(foreign.notForThisMachine);
+        REQUIRE(!foreign.command);
+        REQUIRE(foreign.notForThisMachine);
     }
 
     void malformedEnvelopesAreRefusedWithoutCrashing()
@@ -261,10 +261,24 @@ private slots:
         const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
         for (const QByteArray &b : {QByteArray(), QByteArray("null"), QByteArray("{}"), QByteArray(R"({"payload":"!!","signature":"!!"})"),
                                     QByteArray(40000, '{')})
-            QVERIFY(!verifyQ(b, pub, ctx).command);
-        QVERIFY(!verifyQ(signQ(install(), kp.secretKey), "not a key", ctx).command);
+            REQUIRE(!verifyQ(b, pub, ctx).command);
+        REQUIRE(!verifyQ(signQ(install(), kp.secretKey), "not a key", ctx).command);
     }
 };
 
-QTEST_APPLESS_MAIN(TstFleetLib)
-#include "tst_fleetlib.moc"
+UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
+UPDRAFT_CASE(TstFleetLib, ruleParserRejectsBadRules)
+UPDRAFT_CASE(TstFleetLib, ruleRoundTripsThroughJson)
+UPDRAFT_CASE(TstFleetLib, versionRuleComparesSemver)
+UPDRAFT_CASE(TstFleetLib, missingFactIsUnknownNotPass)
+UPDRAFT_CASE(TstFleetLib, numericAndBoolComparisons)
+UPDRAFT_CASE(TstFleetLib, presentAndAbsent)
+UPDRAFT_CASE(TstFleetLib, hostGroupScopeAndPassRate)
+UPDRAFT_CASE(TstFleetLib, commandCodecRoundTrips)
+UPDRAFT_CASE(TstFleetLib, aSignedCommandCarriesTheAcceptedLicence)
+UPDRAFT_CASE(TstFleetLib, commandCodecRejectsBadCommands)
+UPDRAFT_CASE(TstFleetLib, targetingByMachineGroupAndAll)
+UPDRAFT_CASE(TstFleetLib, signedCommandVerifies)
+UPDRAFT_CASE(TstFleetLib, wrongKeyOrTamperedPayloadIsRefused)
+UPDRAFT_CASE(TstFleetLib, expiredReplayedFutureAndForeignCommandsAreRefused)
+UPDRAFT_CASE(TstFleetLib, malformedEnvelopesAreRefusedWithoutCrashing)

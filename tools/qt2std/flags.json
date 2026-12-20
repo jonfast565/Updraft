@@ -1,0 +1,318 @@
+{
+ "tests/activation/tst_license_book.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_agent.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_agent_config.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_external.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_fleet.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_source.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_stored_values.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/agent/tst_telemetry.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/base/tst_apppaths.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/base/tst_base_cmdline.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/base/tst_base_crypto.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/base/tst_base_fstime.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/base/tst_base_idn.cpp": [
+  "app"
+ ],
+ "tests/base/tst_base_json.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/base/tst_base_localtime.cpp": [
+  "own_main"
+ ],
+ "tests/base/tst_base_process.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/base/tst_base_regex.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/base/tst_base_text.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/base/tst_base_url.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/base/tst_base_version.cpp": [
+  "appless"
+ ],
+ "tests/base/tst_base_xml.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/base/tst_platform.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/client/tst_client.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/core/tst_crypto.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/core/tst_progress.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/core/tst_qtjson.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/core/tst_redirect.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/core/tst_version.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/db/tst_db.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/fleet/tst_fleetlib.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/fleet/tst_rule_parity.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/fleet/tst_rulelang.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/fleet_server/tst_fleet_server_bin.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/fuzz/tst_fuzz.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/github/tst_github.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/gui/fleet_ui/tst_fleet_ui.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/gui/notify/tst_notify.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/gui/setup/tst_activation.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/gui/setup/tst_setup_wizard.cpp": [
+  "own_main",
+  "qt"
+ ],
+ "tests/gui/ui/tst_ui.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/httpserver/tst_httpserver.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/installer/tst_installer.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/integration/tst_m1_flow.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/io/tst_http_client.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/io/tst_io_loop.cpp": [
+  "app"
+ ],
+ "tests/io/tst_io_task.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/io/tst_metered.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/io/tst_system_proxy.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/ipc/tst_ipc.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/ipc/tst_ipc_server.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/model/tst_install_schedule_dst.cpp": [
+  "own_main",
+  "qt"
+ ],
+ "tests/model/tst_manifest.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/model/tst_policy.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/native/tst_native_linux.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/native/tst_native_mac.mm": [
+  "app",
+  "qt"
+ ],
+ "tests/native/tst_native_win.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/notify/tst_notify_gate.cpp": [
+  "appless"
+ ],
+ "tests/publish/tst_publish.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/setup/tst_linux_packaging.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/setup/tst_mac_packaging.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/setup/tst_setup.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/setup/tst_setup_key.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/state/tst_state.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/swap/tst_swap.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/transfer/tst_download.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/tst_package.cpp": [
+  "app",
+  "qt",
+  "thread"
+ ],
+ "tests/uds/tst_uds_compile.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_corpus.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_extend.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/uds/tst_uds_files.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_golden.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_lexer.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_platform.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/uds/tst_uds_probe.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_registry.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_run.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_runtrace.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_strings_parity.cpp": [
+  "appless",
+  "qt"
+ ],
+ "tests/uds/tst_uds_sysrules.cpp": [
+  "app",
+  "qt"
+ ],
+ "tests/uds/tst_uds_textedit.cpp": [
+  "app",
+  "qt"
+ ]
+}

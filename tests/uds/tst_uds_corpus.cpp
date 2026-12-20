@@ -18,7 +18,8 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTemporaryDir>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 #include <algorithm>
 #include <filesystem>
@@ -141,12 +142,11 @@ private:
 };
 
 class TstUdsCorpus : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void pack()
     {
         const QString raw = qEnvironmentVariable("UPDRAFT_UDS_CORPUS_PACK");
-        if (raw.isEmpty()) QSKIP("set UPDRAFT_UDS_CORPUS_PACK=DIR to rebuild the corpus from a recording");
+        if (raw.isEmpty()) UPDRAFT_SKIP("set UPDRAFT_UDS_CORPUS_PACK=DIR to rebuild the corpus from a recording");
         std::vector<Json> records;
         std::map<std::string, std::string> blobs;
         base::Json::ParseOptions po;
@@ -155,7 +155,7 @@ private slots:
         for (const QString &n : QDir(raw).entryList({"*.json"}, QDir::Files, QDir::Name)) {
             const auto r = base::Fs::readFile((raw + u'/' + n).toStdString(), 64 << 20);
             const auto j = r ? base::Json::parse(*r, nullptr, po) : std::nullopt;
-            QVERIFY2(j, qPrintable(n));
+            REQUIRE_MESSAGE(j, qPrintable(n));
             const Json rec = Packer::tokenize(*j);
             std::map<std::string, std::string> mine;
             if (!Packer::blobsOf(rec, raw.toStdString(), &mine) || Packer::isPrivate(rec.dump())) { ++dropped; continue; }
@@ -165,7 +165,7 @@ private slots:
         std::string text;
         for (const auto &[h, data] : blobs) text += Json().set("blob", h).set("data", base::Crypto::toBase64(data)).dump() + "\n";
         for (const Json &r : records) text += Json().set("record", r).dump() + "\n";
-        QVERIFY(base::Fs::writeFileAtomic(kCorpus.toStdString(), pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
+        REQUIRE(base::Fs::writeFileAtomic(kCorpus.toStdString(), pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
         qInfo("packed %zu records, %zu blobs; dropped %d that name a home or temp folder", records.size(), blobs.size(), dropped);
     }
 
@@ -173,8 +173,8 @@ private slots:
     {
         Corpus c;
         QString why;
-        QVERIFY2(readCorpus(&c, &why), qPrintable(why));
-        QVERIFY(c.records.size() > 1000);
+        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
+        REQUIRE(c.records.size() > 1000);
         Trees trees(c);
         int failures = 0;
         for (const Json &r : c.records) {
@@ -190,7 +190,7 @@ private slots:
                 qWarning().noquote() << "MISMATCH" << q(r, "name") << "\n want:" << want.join(" | ") << "\n have:" << have.join(" | ")
                                      << (wantProg == haveProg ? QString() : "\n program differs at:\n " + firstDifference(wantProg, haveProg));
         }
-        QCOMPARE(failures, 0);
+        UPDRAFT_COMPARE(failures, 0);
     }
 
     // Every recorded script, mutated the ways script authors and attackers get things wrong, compiles to the same
@@ -199,7 +199,7 @@ private slots:
     {
         Corpus c;
         QString why;
-        QVERIFY2(readCorpus(&c, &why), qPrintable(why));
+        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
         Trees trees(c);
         Mutator mutator(c);
         QRandomGenerator rng(20261219);
@@ -224,8 +224,8 @@ private slots:
             }
         }
         qInfo("differential: %d compiled, %d rejected", compiled, rejected);
-        QVERIFY2(compiled > 500 && rejected > 500, "the mutations should leave many scripts valid and break many");
-        QCOMPARE(failures, 0);
+        REQUIRE_MESSAGE((compiled > 500 && rejected > 500), "the mutations should leave many scripts valid and break many");
+        UPDRAFT_COMPARE(failures, 0);
     }
 
     // Short scripts aimed at the places where Qt text, path and wildcard rules differ from naive byte handling. The
@@ -234,23 +234,23 @@ private slots:
     void compilerMatchesTheQtReferenceOnTrapScripts()
     {
         QTemporaryDir dir;
-        QVERIFY(dir.isValid());
+        REQUIRE(dir.isValid());
         const QString pay = QFileInfo(dir.path()).canonicalFilePath() + "/payload";
-        for (const char *d : {"", "/sub", "/sub/deep", "/bin", "/art"}) QVERIFY(QDir().mkpath(pay + d));
+        for (const char *d : {"", "/sub", "/sub/deep", "/bin", "/art"}) REQUIRE(QDir().mkpath(pay + d));
         const QStringList files = {"a.txt", "B.TXT", QString::fromUtf8("\xF0\x9F\x98\x80.txt"), QString(QChar(0xF900)) + ".txt",
                                    QString("e") + QChar(0x301) + ".txt", ".x", ".png", "sub/c.txt", "sub/deep/d.txt", "sub/.h",
                                    "bin/app", "art/logo.png", "art/side.JPG", "README.txt", "a%1.txt", "sp ace.txt", "[x].txt"};
         for (const QString &n : files) {
             QFile f(pay + "/" + n);
-            QVERIFY2(f.open(QIODevice::WriteOnly), qPrintable(n));
+            REQUIRE_MESSAGE(f.open(QIODevice::WriteOnly), qPrintable(n));
             f.write(n.toUtf8());
         }
         QFile::setPermissions(pay + "/bin/app", QFile::permissions(pay + "/bin/app") | QFileDevice::ExeOwner);
-        QVERIFY(QDir().mkpath(pay + "/links"));
-        QVERIFY(QFile::link(pay + "/a.txt", pay + "/links/to-a"));
-        QVERIFY(QFile::link(pay + "/missing", pay + "/links/broken"));
-        QVERIFY(QFile::link(pay + "/a.txt", pay + "/top-link.txt"));
-        QVERIFY(QFile::link(pay + "/nowhere", pay + "/top-broken.txt"));
+        REQUIRE(QDir().mkpath(pay + "/links"));
+        REQUIRE(QFile::link(pay + "/a.txt", pay + "/links/to-a"));
+        REQUIRE(QFile::link(pay + "/missing", pay + "/links/broken"));
+        REQUIRE(QFile::link(pay + "/a.txt", pay + "/top-link.txt"));
+        REQUIRE(QFile::link(pay + "/nowhere", pay + "/top-broken.txt"));
 
         const QString hdr = "Product \"p\"\nVersion \"1.0.0\"\n";
         const auto inSection = [&](const QString &body) { return hdr + "Var A\nSection \"s\" S1\n" + body + "\nSectionEnd\n"; };
@@ -358,9 +358,11 @@ private slots:
             }
         }
         qInfo("trap scripts: %lld, %d compiled", qint64(scripts.size()) * 6, compiled);
-        QCOMPARE(failures, 0);
+        UPDRAFT_COMPARE(failures, 0);
     }
 };
 
-QTEST_GUILESS_MAIN(TstUdsCorpus)
-#include "tst_uds_corpus.moc"
+UPDRAFT_CASE(TstUdsCorpus, pack)
+UPDRAFT_CASE(TstUdsCorpus, replaysEveryRecordedCompile)
+UPDRAFT_CASE(TstUdsCorpus, compilerMatchesTheQtReferenceOnMutatedScripts)
+UPDRAFT_CASE(TstUdsCorpus, compilerMatchesTheQtReferenceOnTrapScripts)

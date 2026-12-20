@@ -4,21 +4,21 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QRegularExpression>
-#include <QtTest>
+#include "Test.h"
+#include <QtCore>
 
 using updraft::QtJson;
 
 class TstQtJson : public QObject {
-    Q_OBJECT
-private slots:
+public:
     void roundTripsBetweenQtAndStd()
     {
         const QByteArray text = R"({"a":[1,2.5,"x",null,true,{"k":"v"}],"b":{"c":false},"s":"café"})";
         const auto j = QtJson::parse(text);
-        QVERIFY(j);
+        REQUIRE(j);
         const QJsonValue q = QtJson::toQt(*j);
-        QCOMPARE(q, QJsonValue(QJsonDocument::fromJson(text).object()));
-        QCOMPARE(QtJson::fromQt(q), *j);
+        UPDRAFT_COMPARE(q, QJsonValue(QJsonDocument::fromJson(text).object()));
+        UPDRAFT_COMPARE(QtJson::fromQt(q), *j);
     }
     // Switching parsers must not change what any document we ship or test means: every JSON file in the repository
     // and every JSON object written as a raw string in a test parses to the same value with Qt and with base::Json.
@@ -42,7 +42,7 @@ private slots:
             QDirIterator it(root + '/' + dir, {"*.json", "*.cpp", "*.h"}, QDir::Files, QDirIterator::Subdirectories);
             while (it.hasNext()) {
                 QFile f(it.next());
-                QVERIFY(f.open(QIODevice::ReadOnly));
+                REQUIRE(f.open(QIODevice::ReadOnly));
                 const QByteArray body = f.readAll();
                 const QString rel = f.fileName().mid(root.size() + 1);
                 if (rel == u"tests/base/tst_base_json.cpp") continue;   // the parser's own tests reject on purpose
@@ -51,16 +51,17 @@ private slots:
             }
         }
         qInfo("%d fixtures checked", checked);
-        QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
-        QVERIFY2(checked > 50, qPrintable(QString::number(checked)));
+        REQUIRE_MESSAGE(differ.isEmpty(), qPrintable(differ.join('\n')));
+        REQUIRE_MESSAGE(checked > 50, qPrintable(QString::number(checked)));
     }
     void parseReportsWhy()
     {
         QString why;
-        QVERIFY(!QtJson::parse("{\"a\":", &why));
-        QVERIFY(!why.isEmpty());
+        REQUIRE(!QtJson::parse("{\"a\":", &why));
+        REQUIRE(!why.isEmpty());
     }
 };
 
-QTEST_APPLESS_MAIN(TstQtJson)
-#include "tst_qtjson.moc"
+UPDRAFT_CASE(TstQtJson, roundTripsBetweenQtAndStd)
+UPDRAFT_CASE(TstQtJson, everyFixtureParsesTheSameAsWithQt)
+UPDRAFT_CASE(TstQtJson, parseReportsWhy)
