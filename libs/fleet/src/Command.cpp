@@ -5,6 +5,7 @@
 #include "updraft/base/Version.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace updraft::fleet {
 
@@ -15,7 +16,13 @@ namespace {
 struct ActionName { CommandAction a; const char *name; };
 const ActionName kActions[] = {
     {CommandAction::CheckNow, "check-now"}, {CommandAction::Pause, "pause"}, {CommandAction::Resume, "resume"},
-    {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"},
+    {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
+};
+
+struct KindName { ScriptCheck::Kind k; const char *name; };
+const KindName kKinds[] = {
+    {ScriptCheck::Kind::ExitCode, "exit-code"}, {ScriptCheck::Kind::OutputContains, "output-contains"},
+    {ScriptCheck::Kind::FileExists, "file-exists"}, {ScriptCheck::Kind::Program, "program"},
 };
 
 // Field rules. Each accepts the whole string or nothing (no trailing newline slips through).
@@ -84,6 +91,125 @@ bool readLicense(const Json &o, Command *c, std::string *why)
     return true;
 }
 
+Json stringArray(const std::vector<std::string> &items)
+{
+    Json a = Json::Array{};
+    for (const std::string &s : items) a.push(s);
+    return a;
+}
+
+// The "script" object of a run-script command. Every part is checked; one bad part rejects the whole command.
+class ScriptReader {
+public:
+    static bool read(const Json &o, Command *c, std::string *why)
+    {
+        const bool run = c->action == CommandAction::RunScript;
+        if (!o.contains("script")) return !run || reject(why, "run-script needs a script");
+        if (!run) return reject(why, "script belongs to run-script");
+        const Json &s = o["script"];
+        if (!s.isObject()) return reject(why, "script must be an object");
+        Script &out = c->script;
+        return interpreter(s, &out, why) && body(s, &out, why) && args(s["args"], &out.args, "script.args", why) && timeout(s, &out, why) &&
+               checks(s, &out, why);
+    }
+    static bool absolutePath(std::string_view p)
+    {
+        if (!Field::line(p, 500)) return false;
+        const bool posix = p.front() == '/';
+        const bool windows = p.size() >= 3 && std::isalpha(static_cast<unsigned char>(p[0])) && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
+        return (posix || windows) && !base::Text::contains(p, "/../") && !base::Text::contains(p, "\\..\\");
+    }
+
+private:
+    static bool interpreter(const Json &s, Script *out, std::string *why)
+    {
+        out->interpreter = s["interpreter"].asString();
+        const auto &known = Script::interpreters();
+        if (std::find(known.begin(), known.end(), out->interpreter) == known.end()) return reject(why, "unknown script interpreter");
+        return true;
+    }
+    static bool body(const Json &s, Script *out, std::string *why)
+    {
+        out->body = s["body"].asString();
+        if (out->body.empty() || out->body.size() > Script::kMaxBody) return reject(why, "script body must be 1 to 48 KiB");
+        if (out->body.find('\0') != std::string::npos || base::Text::sanitizeUtf8(out->body) != out->body)
+            return reject(why, "script body must be UTF-8 text");
+        return true;
+    }
+    static bool args(const Json &v, std::vector<std::string> *out, const char *what, std::string *why)
+    {
+        if (v.isNull()) return true;
+        if (!v.isArray() || v.size() > Script::kMaxArgs) return reject(why, std::string(what) + " must be a list of at most 32");
+        for (const Json &e : v.array()) {
+            if (!e.isString() || !Field::line(e.asString(), 1000)) return reject(why, std::string("invalid entry in ") + what);
+            out->push_back(e.asString());
+        }
+        return true;
+    }
+    static bool timeout(const Json &s, Script *out, std::string *why)
+    {
+        if (!s.contains("timeout_sec")) return true;
+        const auto t = s["timeout_sec"].integer();
+        if (!t || *t < 1 || *t > Script::kMaxTimeoutSec) return reject(why, "script.timeout_sec must be 1 to 14400");
+        out->timeoutSec = int(*t);
+        return true;
+    }
+    static bool checks(const Json &s, Script *out, std::string *why)
+    {
+        const Json &v = s["checks"];
+        if (v.isNull()) return true;
+        if (!v.isArray() || v.size() > Script::kMaxChecks) return reject(why, "script.checks must be a list of at most 16");
+        for (const Json &e : v.array()) {
+            ScriptCheck k;
+            if (!check(e, &k, why)) return false;
+            const bool dup = std::any_of(out->checks.begin(), out->checks.end(), [&](const ScriptCheck &x) { return x.name == k.name; });
+            if (dup) return reject(why, "duplicate check name");
+            out->checks.push_back(std::move(k));
+        }
+        return true;
+    }
+    static bool check(const Json &e, ScriptCheck *k, std::string *why)
+    {
+        if (!e.isObject()) return reject(why, "a check must be an object");
+        k->name = e["name"].asString();
+        if (!Field::name(k->name, 40)) return reject(why, "invalid check name");
+        const auto kind = Script::kindFromName(e["kind"].asString());
+        if (!kind) return reject(why, "unknown check kind");
+        k->kind = *kind;
+        k->value = e["value"].asString();
+        if (!e["value"].isString() || !checkValue(*k)) return reject(why, "invalid value for check " + k->name);
+        if (e.contains("args") && k->kind != ScriptCheck::Kind::Program) return reject(why, "only a program check takes args");
+        return args(e["args"], &k->args, "check args", why);
+    }
+    static bool checkValue(const ScriptCheck &k)
+    {
+        std::int64_t n = 0;
+        switch (k.kind) {
+        case ScriptCheck::Kind::ExitCode: return base::Text::toInt64(k.value, &n) && n >= -2147483648LL && n <= 2147483647LL;
+        case ScriptCheck::Kind::OutputContains: return Field::line(k.value, 200);
+        case ScriptCheck::Kind::FileExists:
+        case ScriptCheck::Kind::Program: return absolutePath(k.value);
+        }
+        return false;
+    }
+};
+
+Json scriptJson(const Script &s)
+{
+    Json checks = Json::Array{};
+    for (const ScriptCheck &k : s.checks) {
+        Json o;
+        o.set("name", k.name).set("kind", Script::kindName(k.kind)).set("value", k.value);
+        if (!k.args.empty()) o.set("args", stringArray(k.args));
+        checks.push(std::move(o));
+    }
+    Json o;
+    o.set("interpreter", s.interpreter).set("body", s.body).set("timeout_sec", s.timeoutSec);
+    if (!s.args.empty()) o.set("args", stringArray(s.args));
+    if (!s.checks.empty()) o.set("checks", std::move(checks));
+    return o;
+}
+
 bool readAction(const Json &o, Command *c, std::string *why)
 {
     const auto a = CommandCodec::actionFromName(o["action"].asString());
@@ -92,7 +218,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->product = o["product"].asString();
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
-    if (!readLicense(o, c, why)) return false;
+    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
@@ -110,13 +236,6 @@ bool readHeader(const Json &o, Command *c, std::string *why)
     return true;
 }
 
-Json stringArray(const std::vector<std::string> &items)
-{
-    Json a = Json::Array{};
-    for (const std::string &s : items) a.push(s);
-    return a;
-}
-
 } // namespace
 
 bool Command::targets(const std::string &machineId, const std::vector<std::string> &groups) const
@@ -124,6 +243,24 @@ bool Command::targets(const std::string &machineId, const std::vector<std::strin
     const auto has = [](const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); };
     if (allMachines || has(machines, machineId)) return true;
     return std::any_of(hostGroups.begin(), hostGroups.end(), [&](const std::string &g) { return has(groups, g); });
+}
+
+const std::vector<std::string> &Script::interpreters()
+{
+    static const std::vector<std::string> names = {"sh", "bash", "zsh", "powershell", "pwsh", "cmd", "python3"};
+    return names;
+}
+
+std::string Script::kindName(ScriptCheck::Kind k)
+{
+    for (const KindName &x : kKinds) if (x.k == k) return x.name;
+    return {};
+}
+
+std::optional<ScriptCheck::Kind> Script::kindFromName(std::string_view name)
+{
+    for (const KindName &x : kKinds) if (name == x.name) return x.k;
+    return std::nullopt;
 }
 
 std::string CommandCodec::actionName(CommandAction a)
@@ -147,6 +284,7 @@ std::string CommandCodec::encode(const Command &c)
     if (!c.version.empty()) o.set("version", c.version);
     if (c.overrideWindow) o.set("override_window", true);
     if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
+    if (c.action == CommandAction::RunScript) o.set("script", scriptJson(c.script));
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));
@@ -160,6 +298,7 @@ std::optional<Command> CommandCodec::decode(std::string_view json, std::string *
     if (!o || !o->isObject()) { reject(why, "command is not a JSON object"); return std::nullopt; }
     Command c;
     if (!readHeader(*o, &c, why) || !readTimes(*o, &c, why) || !readAction(*o, &c, why) || !readTargets(*o, &c, why)) return std::nullopt;
+    if (json.size() > limitFor(c.action)) { reject(why, "command too large"); return std::nullopt; }
     return c;
 }
 

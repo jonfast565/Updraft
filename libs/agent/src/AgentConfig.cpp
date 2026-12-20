@@ -5,6 +5,7 @@
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/fleet/Command.h"
 #include "updraft/github/ReleaseSource.h"
 
 #include <algorithm>
@@ -69,7 +70,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -123,6 +124,7 @@ private:
         r.telemetry = Value::flag(ro["telemetry"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.commands = Value::flag(ro["commands"], false);
+        r.installLogs = Value::flag(ro["install_logs"], false);
         r.label = Value::str(ro["label"]);
         if (Text::utf16Length(r.label) > 60 || r.label.find('\n') != std::string::npos) return fail("report.label must be one line of at most 60 characters");
         r.token = Value::str(ro["token"]);
@@ -150,6 +152,23 @@ private:
             if (!ascii || !Value::name(*ascii, 253, ".-")) return fail("external_installers.hosts must be host names (no scheme, port or path)");
             e.hosts.push_back(*ascii);
         }
+        return true;
+    }
+
+    bool scripts()
+    {
+        if (!m_o.contains("scripts")) return true;
+        const Json &so = m_o["scripts"];
+        AgentConfig::Scripts &sc = m_c.scripts;
+        sc.enabled = Value::flag(so["enabled"], false);
+        const auto &known = fleet::Script::interpreters();
+        for (const std::string &i : Value::strings(so["interpreters"])) {
+            if (std::find(known.begin(), known.end(), i) == known.end()) return fail("scripts.interpreters: unknown interpreter '" + i + "'");
+            sc.interpreters.push_back(i);
+        }
+        const int kib = Value::whole(so["max_output_kib"], sc.maxOutputKib);
+        if (kib < 1 || kib > 4096) return fail("scripts.max_output_kib must be 1 to 4096");
+        sc.maxOutputKib = kib;
         return true;
     }
 

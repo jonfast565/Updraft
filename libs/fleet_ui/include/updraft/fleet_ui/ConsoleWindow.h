@@ -83,6 +83,8 @@ private:
     SettingsPage *m_settings;
     SoftwarePage *m_software;
     RolloutsPage *m_rollouts;
+    ScriptOutputWatcher *m_scriptWatcher = nullptr;
+    InstallLogWatcher *m_installWatcher = nullptr;
     CompliancePage *m_compliance;
     ActivityPage *m_activity;
     int m_lastConnected = -1;   // -1 unknown, 0 down, 1 up: the activity log notes changes only

@@ -64,6 +64,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool telemetry = false;   // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
         bool identify = false;    // with telemetry: add the label and the host name (otherwise the machine stays a hashed id)
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
+        bool installLogs = false; // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
         std::string label;        // admin-chosen display name, sent only with identify
     } report;
     // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM, so they are
@@ -74,6 +75,13 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::vector<std::string> hosts;      // host names a pinned download (and every redirect) may use (lower case)
         std::vector<std::string> licenses;   // licence names the owner has accepted; an installer whose manifest names another one is refused
     } externalInstallers;
+    // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until the
+    // machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may hold host data.
+    struct Scripts {
+        bool enabled = false;
+        std::vector<std::string> interpreters;   // fleet::Script::interpreters() names; a command using another one is refused
+        int maxOutputKib = 1024;                 // output past this is not sent (the result says truncated)
+    } scripts;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

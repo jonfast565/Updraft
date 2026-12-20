@@ -7,12 +7,14 @@ namespace updraft::agent {
 CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
 {
     using fleet::CommandAction;
+    m_target.beginCommand(c.id);
     switch (c.action) {
     case CommandAction::CheckNow: m_target.checkNow(); return applied();
     case CommandAction::Pause: m_target.setPaused(true); return applied();
     case CommandAction::Resume: m_target.setPaused(false); return applied();
     case CommandAction::Install: return runInstall(c);
     case CommandAction::Rollback: return runRollback(c);
+    case CommandAction::RunScript: return runScript(c);
     }
     return {"refused", "unknown"};
 }
@@ -32,6 +34,14 @@ CommandExecutor::Result CommandExecutor::runRollback(const fleet::Command &c)
 {
     if (!m_target.rollback(c.product, c.version)) return {"failed", "rollback"};
     return applied();
+}
+
+// The first result says the script started; the final one, with exit code and checks, replaces it when the script ends.
+CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)
+{
+    if (const std::string why = m_target.scriptRefusal(c.script); !why.empty()) return {"refused", why};
+    if (!m_target.startScript(c)) return {"failed", "start"};
+    return {"applied", "started"};
 }
 
 } // namespace updraft::agent

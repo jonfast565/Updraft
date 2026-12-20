@@ -1,3 +1,4 @@
+#include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/fleet/RuleEngine.h"
@@ -266,6 +267,90 @@ public:
             REQUIRE(!verifyQ(b, pub, ctx).command);
         REQUIRE(!verifyQ(signQ(install(), kp.secretKey), "not a key", ctx).command);
     }
+
+    static Command script()
+    {
+        Command c = install();
+        c.action = CommandAction::RunScript;
+        c.product.clear();
+        c.version.clear();
+        c.script.interpreter = "sh";
+        c.script.body = "#!/bin/sh\necho \"héllo\"\n";
+        c.script.args = {"--fast", "two words"};
+        c.script.timeoutSec = 90;
+        c.script.checks = {{"ok", ScriptCheck::Kind::ExitCode, "0", {}}, {"said", ScriptCheck::Kind::OutputContains, "héllo", {}},
+                           {"bin", ScriptCheck::Kind::FileExists, "/usr/bin/true", {}},
+                           {"probe", ScriptCheck::Kind::Program, "/usr/bin/test", {"-d", "/tmp"}}};
+        return c;
+    }
+
+    void runScriptRoundTrips()
+    {
+        const Command c = script();
+        std::string why;
+        const auto back = dec(enc(c), &why);
+        REQUIRE(back);
+        UPDRAFT_COMPARE(back->action, CommandAction::RunScript);
+        UPDRAFT_COMPARE(back->script.body, c.script.body);
+        UPDRAFT_COMPARE(back->script.args, c.script.args);
+        UPDRAFT_COMPARE(back->script.timeoutSec, 90);
+        UPDRAFT_COMPARE(back->script.checks.size(), std::size_t(4));
+        UPDRAFT_COMPARE(back->script.checks[3].args, (std::vector<std::string>{"-d", "/tmp"}));
+        UPDRAFT_COMPARE(back->script.checks[1].kind, ScriptCheck::Kind::OutputContains);
+        // signed and verified like any command
+        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
+        const auto v = verifyQ(signQ(c, kp.secretKey), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        REQUIRE(v.command);
+        UPDRAFT_COMPARE(v.command->script.body, c.script.body);
+    }
+
+    void runScriptRejectsBadScripts()
+    {
+        const auto refused = [](Command c, const std::string &expect) {
+            std::string why;
+            const bool rejected = !dec(enc(c), &why);
+            REQUIRE(rejected);
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
+        };
+        Command c = script();
+        c.script.interpreter = "perl"; refused(c, "interpreter");
+        c = script(); c.script.body.clear(); refused(c, "body");
+        c = script(); c.script.body = std::string(Script::kMaxBody + 1, 'x'); refused(c, "body");
+        c = script(); c.script.body = std::string("a\0b", 3); refused(c, "UTF-8");
+        c = script(); c.script.body = "\xff\xfe"; refused(c, "");   // the JSON layer already refuses it
+        c = script(); c.script.args = {"a\nb"}; refused(c, "script.args");
+        c = script(); c.script.args.assign(33, "x"); refused(c, "script.args");
+        c = script(); c.script.timeoutSec = Script::kMaxTimeoutSec + 1; refused(c, "timeout");
+        c = script(); c.script.checks.assign(17, {"x", ScriptCheck::Kind::ExitCode, "0", {}}); refused(c, "checks");
+        c = script(); c.script.checks = {{"a", ScriptCheck::Kind::ExitCode, "0", {}}, {"a", ScriptCheck::Kind::ExitCode, "1", {}}}; refused(c, "duplicate");
+        c = script(); c.script.checks = {{"rel", ScriptCheck::Kind::FileExists, "etc/passwd", {}}}; refused(c, "rel");
+        c = script(); c.script.checks = {{"up", ScriptCheck::Kind::FileExists, "/a/../etc/passwd", {}}}; refused(c, "up");
+        c = script(); c.script.checks = {{"n", ScriptCheck::Kind::ExitCode, "zero", {}}}; refused(c, "n");
+        c = script(); c.script.checks = {{"bad name!", ScriptCheck::Kind::ExitCode, "0", {}}}; refused(c, "check name");
+        c = script(); c.script.checks = {{"a", ScriptCheck::Kind::FileExists, "/x", {"arg"}}}; refused(c, "args");
+        // a script on another action, and run-script without one
+        c = install(); c.script = script().script;
+        const std::string wire = enc(script());
+        std::string why;
+        REQUIRE(!dec(base::Text::replaceAll(wire, "\"run-script\"", "\"install\""), &why));
+        REQUIRE(!dec(base::Text::replaceAll(wire, "\"script\":", "\"other\":"), &why));
+        REQUIRE(why.find("needs a script") != std::string::npos);
+    }
+
+    void builderMakesScriptCommands()
+    {
+        CommandTarget all;
+        all.all = true;
+        const auto built = CommandBuilder::buildScript(script().script, all, at(kNow), 0);
+        REQUIRE(built.command);
+        UPDRAFT_COMPARE(built.command->action, CommandAction::RunScript);
+        REQUIRE(!CommandBuilder::buildScript(Script{}, all, at(kNow), 0).command);
+        REQUIRE(!CommandBuilder::build(CommandAction::RunScript, {}, {}, all, false, at(kNow), 0).command);
+        Script bad = script().script;
+        bad.interpreter = "perl";
+        REQUIRE(CommandBuilder::buildScript(bad, all, at(kNow), 0).error.find("interpreter") != std::string::npos);
+    }
 };
 
 UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
@@ -284,3 +369,6 @@ UPDRAFT_CASE(TstFleetLib, signedCommandVerifies)
 UPDRAFT_CASE(TstFleetLib, wrongKeyOrTamperedPayloadIsRefused)
 UPDRAFT_CASE(TstFleetLib, expiredReplayedFutureAndForeignCommandsAreRefused)
 UPDRAFT_CASE(TstFleetLib, malformedEnvelopesAreRefusedWithoutCrashing)
+UPDRAFT_CASE(TstFleetLib, runScriptRoundTrips)
+UPDRAFT_CASE(TstFleetLib, runScriptRejectsBadScripts)
+UPDRAFT_CASE(TstFleetLib, builderMakesScriptCommands)

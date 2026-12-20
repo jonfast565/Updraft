@@ -32,7 +32,16 @@ bool CommandQueue::createTables(std::string *err) const
         m_db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_serial ON commands(serial)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_results (
             command TEXT NOT NULL, machine TEXT NOT NULL, received TEXT NOT NULL, outcome TEXT NOT NULL, code TEXT,
-            PRIMARY KEY (command, machine)))");
+            PRIMARY KEY (command, machine)))") &&
+        m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_output (
+            command TEXT NOT NULL, machine TEXT NOT NULL, seq INTEGER NOT NULL, stream TEXT NOT NULL, data TEXT NOT NULL,
+            size INTEGER NOT NULL, received TEXT NOT NULL, PRIMARY KEY (command, machine, seq)))") &&
+        m_db.execute(R"(CREATE TABLE IF NOT EXISTS install_logs (
+            machine TEXT NOT NULL, log TEXT NOT NULL, product TEXT NOT NULL, version TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
+            bytes INTEGER, truncated INTEGER, started TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (machine, log)))");
+    // run-script results, on databases from before them; each fails harmlessly when the column exists
+    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT"})
+        m_db.execute(std::string("ALTER TABLE command_results ADD COLUMN ") + col);
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -86,21 +95,176 @@ bool CommandQueue::validResult(const std::string &machine, const std::string &co
     return allOf(machine, 8, 64, +hex) && allOf(command, 1, 64, +idChar) && knownOutcome && allOf(code, 0, 24, +codeChar);
 }
 
+// The run-script fields of a final result, checked and cut to size; null when there are none (or they are malformed).
+// A final result without them (an install that streams no log, a refusal) only says nothing more will follow.
+Json CommandQueue::resultExtras(const Json &o)
+{
+    if (!o["final"].asBool(false)) return Json();
+    const auto exit = o["exit_code"].integer(), bytes = o["bytes"].integer();
+    if (!exit || !bytes || *bytes < 0 || !o["checks"].isArray() || o["checks"].size() > updraft::fleet::Script::kMaxChecks) return Json();
+    Json checks = Json::Array{};
+    for (const Json &c : o["checks"].array()) {
+        const std::string &name = c["name"].asString();
+        if (!allOf(name, 1, 40, +[](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-'; }))
+            return Json();
+        checks.push(Json().set("name", name).set("pass", c["pass"].asBool(false)));
+    }
+    Json e;
+    return e.set("exit_code", *exit).set("timed_out", o["timed_out"].asBool(false)).set("bytes", *bytes)
+        .set("truncated", o["truncated"].asBool(false)).set("checks", std::move(checks));
+}
+
+// A final result is never replaced by an earlier one arriving late (the agent's "started" retried after a timeout).
 bool CommandQueue::storeResult(const Json &o, const std::string &now) const
 {
     const std::string &machine = o["machine"].asString(), &command = o["command"].asString(), &outcome = o["outcome"].asString(),
                       &code = o["code"].asString();
     if (!validResult(machine, command, outcome, code)) return false;
-    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code) VALUES (?,?,?,?,?) "
-                        "ON CONFLICT(command, machine) DO UPDATE SET received = excluded.received, outcome = excluded.outcome, code = excluded.code",
-                        {command, machine, now, outcome, code});
+    const Json extras = resultExtras(o);
+    const bool final = o["final"].asBool(false), script = !extras.isNull();
+    using updraft::db::Value;
+    const Value none;
+    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                        "ON CONFLICT(command, machine) DO UPDATE SET received = excluded.received, outcome = excluded.outcome, code = excluded.code, "
+                        "final = excluded.final, exit_code = excluded.exit_code, timed_out = excluded.timed_out, bytes = excluded.bytes, "
+                        "truncated = excluded.truncated, checks = excluded.checks "
+                        "WHERE command_results.final IS NULL OR command_results.final = 0 OR excluded.final = 1",
+                        {command, machine, now, outcome, code, std::int64_t(final),
+                         script ? Value(extras["exit_code"].asInt()) : none, script ? Value(std::int64_t(extras["timed_out"].asBool())) : none,
+                         script ? Value(extras["bytes"].asInt()) : none, script ? Value(std::int64_t(extras["truncated"].asBool())) : none,
+                         script ? Value(extras["checks"].dump()) : none});
+}
+
+// One chunk of a script's output. A chunk sent twice (the outbox retries) is kept once; past kMaxOutput nothing more is kept.
+bool CommandQueue::storeOutput(const Json &o, const std::string &now) const
+{
+    const std::string &machine = o["machine"].asString(), &command = o["command"].asString(), &stream = o["stream"].asString(),
+                      &data = o["data"].asString();
+    const auto seq = o["seq"].integer();
+    if (!validResult(machine, command, "applied", {}) || !seq || *seq < 1 || *seq > 10'000'000) return false;
+    if ((stream != "out" && stream != "err") || !o["data"].isString() || data.size() > kMaxChunk) return false;
+    const auto used = m_db.scalar("SELECT COALESCE(SUM(size), 0) FROM command_output WHERE command = ? AND machine = ?", {command, machine});
+    const std::int64_t sum = used && std::holds_alternative<std::int64_t>(*used) ? std::get<std::int64_t>(*used) : 0;
+    if (sum + std::int64_t(data.size()) > kMaxOutput) return true;   // taken, not kept: the console shows it as cut short
+    return m_db.execute("INSERT INTO command_output(command, machine, seq, stream, data, size, received) VALUES (?,?,?,?,?,?,?) "
+                        "ON CONFLICT(command, machine, seq) DO NOTHING",
+                        {command, machine, *seq, stream, data, std::int64_t(data.size()), now});
+}
+
+Json CommandQueue::resultJson(const updraft::db::Row &q)
+{
+    Json o;
+    o.set("machine", q.text(0)).set("received", q.text(1)).set("outcome", q.text(2)).set("code", q.text(3)).set("final", q.integer(4) != 0)
+        .set("output_bytes", q.integer(10));
+    if (!q.isNull(11)) o.set("install", q.text(11));   // an install or rollback the command started: how it went
+    if (q.isNull(5)) return o;   // no script fields
+    o.set("exit_code", q.integer(5)).set("timed_out", q.integer(6) != 0).set("bytes", q.integer(7)).set("truncated", q.integer(8) != 0)
+        .set("checks", Json::parse(q.text(9)).value_or(Json(Json::Array{})));
+    return o;
+}
+
+std::optional<Json> CommandQueue::machines(const std::string &id) const
+{
+    if (!m_db.queryRow("SELECT id FROM commands WHERE id = ?", {id})) return std::nullopt;
+    const auto rows = m_db.query(
+        "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
+        "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
+        "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command) "
+        "FROM command_results r WHERE r.command = ? ORDER BY r.machine", {id});
+    Json list = Json::Array{};
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) list.push(resultJson(q));
+    Json out;
+    return out.set("command", id).set("machines", std::move(list));
+}
+
+Json CommandQueue::page(const std::string &log, const std::string &machine, std::int64_t after) const
+{
+    const auto rows = m_db.query("SELECT seq, stream, data FROM command_output WHERE command = ? AND machine = ? AND seq > ? ORDER BY seq LIMIT ?",
+                                 {log, machine, after, std::int64_t(kMaxChunksPerPage)});
+    Json chunks = Json::Array{};
+    std::int64_t next = after;
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
+        next = q.integer(0);
+        chunks.push(Json().set("seq", next).set("stream", q.text(1)).set("data", q.text(2)));
+    }
+    Json out;
+    return out.set("chunks", std::move(chunks)).set("next", next).set("more", rows && rows->size() == std::size_t(kMaxChunksPerPage));
+}
+
+bool CommandQueue::installEnded(const std::string &machine, const std::string &log, bool *truncated) const
+{
+    const auto row = m_db.queryRow("SELECT state, truncated FROM install_logs WHERE machine = ? AND log = ?", {machine, log});
+    if (!row || row->text(0) == "running") return false;
+    *truncated = row->integer(1) != 0;
+    return true;
+}
+
+// A command's output ends with its final result, or (an install the command started) when the install log ends.
+std::optional<Json> CommandQueue::output(const std::string &id, const std::string &machine, std::int64_t after) const
+{
+    if (!m_db.queryRow("SELECT id FROM commands WHERE id = ?", {id})) return std::nullopt;
+    Json out = page(id, machine, after);
+    const auto fin = m_db.queryRow("SELECT COALESCE(final, 0), truncated, outcome FROM command_results WHERE command = ? AND machine = ?", {id, machine});
+    bool truncated = fin && fin->integer(1) != 0;
+    const bool final = (fin && (fin->integer(0) != 0 || fin->text(2) != "applied")) || installEnded(machine, id, &truncated);
+    return out.set("final", final).set("truncated", truncated);
+}
+
+bool CommandQueue::storeInstallLog(const Json &o, const std::string &now) const
+{
+    static const std::vector<std::string> states = {"running", "succeeded", "failed", "rolledback", "held", "handed-off"}, kinds = {"install", "update", "rollback"};
+    const std::string &machine = o["machine"].asString(), &log = o["log"].asString(), &product = o["product"].asString(),
+                      &version = o["version"].asString(), &kind = o["kind"].asString(), &state = o["state"].asString();
+    const auto nameChar = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-' || ch == '+'; };
+    if (!validResult(machine, log, "applied", {}) || !allOf(product, 1, 100, +nameChar) || !allOf(version, 1, 64, +nameChar)) return false;
+    if (std::find(states.begin(), states.end(), state) == states.end() || std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) return false;
+    using updraft::db::Value;
+    const bool ended = state != "running";
+    const auto bytes = o["bytes"].integer();
+    return m_db.execute("INSERT INTO install_logs(machine, log, product, version, kind, state, bytes, truncated, started, updated) VALUES (?,?,?,?,?,?,?,?,?,?) "
+                        "ON CONFLICT(machine, log) DO UPDATE SET state = excluded.state, bytes = excluded.bytes, truncated = excluded.truncated, updated = excluded.updated "
+                        "WHERE install_logs.state = 'running'",   // an end is final: a late "running" does not reopen it
+                        {machine, log, product, version, kind, state, ended && bytes ? Value(*bytes) : Value(),
+                         ended ? Value(std::int64_t(o["truncated"].asBool())) : Value(), now, now});
+}
+
+Json CommandQueue::installs(const std::string &machine) const
+{
+    const auto rows = m_db.query(
+        "SELECT l.log, l.product, l.version, l.kind, l.state, l.started, l.updated, l.bytes, COALESCE(l.truncated, 0), "
+        "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = l.log AND o.machine = l.machine), "
+        "(SELECT COUNT(*) FROM commands c WHERE c.id = l.log) "
+        "FROM install_logs l WHERE l.machine = ? ORDER BY l.started DESC, l.log LIMIT ?", {machine, std::int64_t(kMaxInstallLogs)});
+    Json list = Json::Array{};
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
+        Json o;
+        o.set("log", q.text(0)).set("product", q.text(1)).set("version", q.text(2)).set("kind", q.text(3)).set("state", q.text(4))
+            .set("started", q.text(5)).set("updated", q.text(6)).set("truncated", q.integer(8) != 0).set("output_bytes", q.integer(9))
+            .set("command", q.integer(10) > 0);
+        if (!q.isNull(7)) o.set("bytes", q.integer(7));
+        list.push(std::move(o));
+    }
+    Json out;
+    return out.set("machine", machine).set("installs", std::move(list));
+}
+
+std::optional<Json> CommandQueue::installOutput(const std::string &machine, const std::string &log, std::int64_t after) const
+{
+    if (!m_db.queryRow("SELECT log FROM install_logs WHERE machine = ? AND log = ?", {machine, log})) return std::nullopt;
+    Json out = page(log, machine, after);
+    bool truncated = false;
+    const bool final = installEnded(machine, log, &truncated);
+    return out.set("final", final).set("truncated", truncated);
 }
 
 Json CommandQueue::countsOf(const std::string &id) const
 {
     Json o;
-    for (const char *k : {"applied", "refused", "failed"}) o.set(k, 0);
-    if (const auto counts = m_db.query("SELECT outcome, COUNT(*) FROM command_results WHERE command = ? GROUP BY outcome", {id}))
+    for (const char *k : {"applied", "refused", "failed", "running"}) o.set(k, 0);
+    // a script that has started but not ended counts as running, not applied
+    if (const auto counts = m_db.query("SELECT CASE WHEN code = 'started' AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
+                                       "FROM command_results WHERE command = ? GROUP BY o", {id}))
         for (const updraft::db::Row &r : *counts) o.set(r.text(0), r.integer(1));
     return o;
 }

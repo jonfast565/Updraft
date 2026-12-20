@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/MachineFilterModel.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
@@ -32,6 +33,7 @@ public:
     QLabel *selectionLabel() const { return m_selection; }
     QLineEdit *search() const { return m_search; }
     QComboBox *statusFilter() const { return m_status; }
+    InstallLogView *installLogs() const { return m_installLogs; }
 
 signals:
     void detailRequested(const QString &id);
@@ -50,6 +52,7 @@ private:
     QStackedLayout *m_stack;
     QLabel *m_title, *m_meta, *m_selection;
     QTableWidget *m_findings;
+    InstallLogView *m_installLogs;
     QString m_current;
 };
 

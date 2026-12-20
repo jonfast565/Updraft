@@ -1,6 +1,7 @@
 #include "FleetServer.h"
 
 #include "FleetFields.h"
+#include "updraft/base/Text.h"
 
 #include <cstdlib>
 
@@ -113,6 +114,8 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
 {
     static const std::string machinePrefix = "/admin/machines/";
     if (r.path == "/admin/commands") return handleCommands(s, r);
+    if (r.path.rfind("/admin/commands/", 0) == 0) return handleCommandDetail(s, r);
+    if (r.path.rfind(machinePrefix, 0) == 0 && r.path.find("/installs") != std::string::npos) return handleInstallLogs(s, r);
     const bool machinePath = r.path.rfind(machinePrefix, 0) == 0 && FleetFields::machineId(r.path.substr(machinePrefix.size()));
     const bool known = r.path == "/admin/machines" || r.path == "/admin/rules" || r.path == "/admin/compliance" || machinePath;
     if (!known) return false;
@@ -144,6 +147,39 @@ Json FleetServer::adminView(const Request &r, bool *found) const
     Json out = metric.empty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
     *found = !out.isNull();
     return out;
+}
+
+// /admin/commands/<id>/machines and /admin/commands/<id>/output?machine=&after=
+bool FleetServer::handleCommandDetail(const ResponderPtr &s, const Request &r)
+{
+    const std::vector<std::string> parts = updraft::base::Text::split(r.path.substr(std::string("/admin/commands/").size()), '/');
+    if (parts.size() != 2 || (parts[1] != "machines" && parts[1] != "output")) return false;
+    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
+    if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
+    const std::string machine = r.query.value("machine");
+    if (parts[1] == "output" && !FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
+    std::int64_t after = 0;
+    if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after)) { s->sendJson(400, message(false, "after must be a number")); return true; }
+    auto out = parts[1] == "machines" ? m_commands->machines(parts[0]) : m_commands->output(parts[0], machine, after);
+    if (!out) { s->sendJson(404, message(false, "unknown command")); return true; }
+    s->sendJson(200, out->set("ok", true));
+    return true;
+}
+
+// /admin/machines/<id>/installs and /admin/machines/<id>/installs/<log>/output?after=
+bool FleetServer::handleInstallLogs(const ResponderPtr &s, const Request &r)
+{
+    const std::vector<std::string> parts = updraft::base::Text::split(r.path.substr(std::string("/admin/machines/").size()), '/');
+    const bool list = parts.size() == 2 && parts[1] == "installs", output = parts.size() == 4 && parts[1] == "installs" && parts[3] == "output";
+    if ((!list && !output) || !FleetFields::machineId(parts[0])) return false;
+    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
+    if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
+    std::int64_t after = 0;
+    if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after)) { s->sendJson(400, message(false, "after must be a number")); return true; }
+    auto out = list ? std::optional<Json>(m_commands->installs(parts[0])) : m_commands->installOutput(parts[0], parts[2], after);
+    if (!out) { s->sendJson(404, message(false, "unknown install log")); return true; }
+    s->sendJson(200, out->set("ok", true));
+    return true;
 }
 
 bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)

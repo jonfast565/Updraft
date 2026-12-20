@@ -21,9 +21,9 @@ Plain `http` is accepted only for `localhost`. The server address and admin toke
 | Section | What it is for |
 |---|---|
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table; select one for its compliance findings and evidence |
+| Machines | Searchable (⌘F) and filterable table; select one for its compliance findings and evidence, and its recent installs with their logs |
 | Software | Per product: version spread and how many machines are behind; **Push update…** |
-| Rollouts | Every command sent, with applied / refused / failed counts; flags a high failure rate; **Roll back…** |
+| Rollouts | Every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Roll back…**; a script's output and an install's log per machine |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | What happened in this session (connections, pushes, rule changes) |
 | Settings | Server address and token |
@@ -51,6 +51,19 @@ it expires (1 hour, 24 hours or 7 days, your choice).
 answers). Refusals (window, hold, signature) are counted separately because they are not the update failing. The flag is a
 warning: it does not stop a command already sent, so use **Roll back…** (a new signed command) to undo.
 
+## Scripts and install logs
+
+**Run a script** in the Push wizard picks a script file, its interpreter, arguments, a time limit and checks, one per line
+as `NAME KIND VALUE` (`exit-code`, `output-contains`, `file-exists`, `program`), for example `nginx program /usr/bin/pgrep nginx`.
+The script is signed with the command. Machines run it only if their owner turned on `scripts` for that interpreter.
+
+Select a run-script, install or rollback command on the Rollouts page for each machine's result, exit code and checks, and
+the chosen machine's whole output, streamed while it runs (stderr in the warning colour). Install logs need
+`report.install_logs` on the agent. The Machines inspector lists the selected machine's last installs; the newest install's log
+shows at once and follows while it is running.
+
+![Script output](screenshots/fleet-7-script-output-light.png) ![Install log](screenshots/fleet-9-install-log-light.png)
+
 ## Compliance
 
 A rule is `<fact> <operator> <value>`, optionally for one host group. Agents report facts, never verdicts; a fact a machine
@@ -63,6 +76,9 @@ exports the rules; `PUT /admin/rules` imports them.
 updraftctl fleet machines   --server URL --token ADMIN [--json]
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
+updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
+updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
+updraftctl fleet installs --server URL --token ADMIN --machine M
 ```
 
 Compliance rules can be written in a small typed language with highlighting, completion and strict error messages; see [rule-language.md](rule-language.md).

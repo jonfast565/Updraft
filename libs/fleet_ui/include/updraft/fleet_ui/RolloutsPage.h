@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/ScriptOutputView.h"
 
 #include <QJsonArray>
 #include <QLabel>
@@ -30,16 +31,21 @@ public:
     QPushButton *pushButton() const { return m_push; }
     QPushButton *rollbackButton() const { return m_rollback; }
     QLabel *guard() const { return m_guard; }
+    ScriptOutputView *scriptView() const { return m_script; }
+    QString selectedCommand() const;   // the id of the selected row, "" when none
 
 signals:
     void pushRequested();
     void rollbackRequested(const QString &product);
+    void scriptSelected(const QString &commandId);   // a run-script row was chosen ("" when the selection is something else)
 
 private:
     void selectionChanged();
     QTableWidget *m_table;
     QPushButton *m_push, *m_rollback;
     QLabel *m_guard, *m_none;
+    ScriptOutputView *m_script;
+    QString m_shownScript;
 };
 
 } // namespace updraft::fleet_ui

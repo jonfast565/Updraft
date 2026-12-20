@@ -34,10 +34,28 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
                                    bool overrideWindow, base::TimePoint now, std::int64_t lastSerial, int validForMinutes,
                                    std::string_view acceptLicense)
 {
-    using namespace std::chrono;
+    if (action == CommandAction::RunScript) return refuse("Choose a script to run.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                         int validForMinutes)
+{
+    if (script.body.empty()) return refuse("The script is empty.");
+    if (script.body.size() > Script::kMaxBody) return refuse("A script can be at most 48 KiB.");
+    Command c;
+    c.action = CommandAction::RunScript;
+    c.script = script;
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+// Targets, id, serial and times, then a round trip through the codec so a command it would refuse is never signed.
+BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    using namespace std::chrono;
     if (target.isEmpty()) return refuse("Choose who should receive it.");
     if (validForMinutes < 1 || validForMinutes > 30 * 24 * 60) return refuse("A command must be valid for between a minute and 30 days.");
     c.allMachines = target.all;
@@ -51,7 +69,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     c.issued = nowSecs - seconds(30);   // a little in the past: agents refuse commands dated in the future
     c.expires = nowSecs + minutes(validForMinutes);
     const std::string wire = CommandCodec::encode(c);
-    if (wire.size() > CommandCodec::kMaxPayloadBytes) return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
+    if (wire.size() > CommandCodec::limitFor(c.action)) return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
     std::string why;
     if (!CommandCodec::decode(wire, &why)) return refuse(why);
     return {c, {}};

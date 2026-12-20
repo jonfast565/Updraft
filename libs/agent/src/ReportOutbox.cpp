@@ -2,7 +2,7 @@
 
 namespace updraft::agent {
 
-namespace { constexpr int kCap = 100, kBatch = 20, kTimeoutMs = 30000; }
+namespace { constexpr int kCap = 500, kBatch = 20, kTimeoutMs = 30000; }   // the cap leaves room for a script's streamed output
 
 ReportOutbox::ReportOutbox(std::unique_ptr<Store> store, std::unique_ptr<io::HttpClient> http, Settings s, Hooks h)
     : m_store(std::move(store)), m_http(std::move(http)), m_settings(std::move(s)), m_hooks(std::move(h)) {}

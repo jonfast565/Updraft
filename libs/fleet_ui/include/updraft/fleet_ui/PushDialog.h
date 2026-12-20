@@ -8,7 +8,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QRadioButton>
+#include <QSpinBox>
 #include <QWizard>
 
 namespace updraft::fleet_ui {
@@ -38,12 +40,19 @@ public:
     QCheckBox *overrideBox() const { return m_override; }
     QLineEdit *licenseEdit() const { return m_license; }
     QLabel *problem() const { return m_problem; }
+    QLineEdit *scriptFileEdit() const { return m_scriptFile; }
+    QComboBox *interpreterBox() const { return m_interpreter; }
+    QLineEdit *scriptArgsEdit() const { return m_scriptArgs; }
+    QSpinBox *timeoutBox() const { return m_timeout; }
+    QPlainTextEdit *checksEdit() const { return m_checks; }
 
 private:
     PushTarget target() const;
     fleet::CommandAction action() const;
     void refresh();
     bool finish();
+    std::optional<fleet::Script> script(QString *why) const;
+    QWidget *scriptForm();
 
     QJsonArray m_machines;
     qint64 m_lastSerial;
@@ -56,6 +65,11 @@ private:
     QLineEdit *m_license;
     QLabel *m_licenseLabel = nullptr;
     QWizardPage *m_whoPage = nullptr;
+    QWidget *m_scriptBox = nullptr;
+    QLineEdit *m_scriptFile = nullptr, *m_scriptArgs = nullptr;
+    QComboBox *m_interpreter = nullptr;
+    QSpinBox *m_timeout = nullptr;
+    QPlainTextEdit *m_checks = nullptr;
     std::optional<fleet::Command> m_command;
 };
 

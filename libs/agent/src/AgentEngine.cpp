@@ -62,10 +62,23 @@ public:
         return n;
     }
     void acceptLicense(const std::string &product, const std::string &licence) override { m_e.acceptLicense(product, licence); }
-    bool install(const std::string &product, const std::string &version) override { std::string err; return m_e.install(product, version, &err); }
-    bool rollback(const std::string &product, const std::string &version) override { std::string err; return m_e.rollback(product, version, &err); }
+    bool install(const std::string &product, const std::string &version) override { return asCommand([&](std::string *e) { return m_e.install(product, version, e); }); }
+    bool rollback(const std::string &product, const std::string &version) override { return asCommand([&](std::string *e) { return m_e.rollback(product, version, e); }); }
+    void beginCommand(const std::string &id) override { m_id = id; }
+    std::string scriptRefusal(const fleet::Script &s) const override { return m_e.scriptRefusal(s); }
+    bool startScript(const fleet::Command &c) override { return m_e.startScript(c); }
 private:
+    // The job it queues streams its install log under the command's id.
+    template <class F> bool asCommand(F f)
+    {
+        m_e.setCommandLogId(m_id);
+        std::string err;
+        const bool ok = f(&err);
+        m_e.setCommandLogId({});
+        return ok;
+    }
     AgentEngine &m_e;
+    std::string m_id;
 };
 
 // A map entry, or a default-made value when the key is absent (QHash::value).
@@ -129,6 +142,7 @@ struct AgentEngine::Job {
     std::string lastPhase, lastStage;
     uds::OpProgress ops;
     std::atomic<bool> cancel{false};
+    std::unique_ptr<InstallLogStream> logStream;   // report.install_logs
     std::thread thread;           // the install worker, then the health check; joined before the job goes away
     std::atomic<bool> stopHealth{false};   // set when the engine goes away mid-check
 
@@ -166,6 +180,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host &>(*this))),
       m_dueTimer(*m_scheduler),
+      m_logTimer(*m_scheduler),
       m_metered(std::move(io.metered))
 {
     m_outbox = makeOutbox();
@@ -181,6 +196,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     m_downloads.setRequestFactory([this](const std::string &u) { return m_source->downloadRequest(u); });
     m_timer.setCallback([this] { if (!m_paused) checkNow(); scheduleNext(); });
     m_dueTimer.setCallback([this] { reevaluate(); armDueTimer(); });
+    m_logTimer.setRepeating(true);
+    m_logTimer.setCallback([this] { if (m_job && m_job->logStream) m_job->logStream->tick(); });
 
     DownloadManager::Events events;
     events.progress = [this](const DownloadProgress &p) {
@@ -213,6 +230,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 
 AgentEngine::~AgentEngine()
 {
+    m_scriptCancel = true;
+    if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
         m_job->cancel = true;
         m_job->stopHealth = true;
@@ -241,6 +260,8 @@ void AgentEngine::log(const std::string &level, const std::string &product, cons
 {
     m_db.addEvent(level, product, message);
     emitEvent("log", base::Json().set("level", level).set("product", product).set("message", message));
+    // the agent's own lines about the running job belong in its install log too
+    if (m_job && m_job->logStream && product == m_job->spec.product) m_job->logStream->line("[" + level + "] " + message, level == "error" || level == "warn");
 }
 
 bool AgentEngine::start(std::string *err)
@@ -286,6 +307,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const std::string &mode)
     std::string err;
     if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob("install", err); return; }
     log("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
+    endInstallLog(j, "handed-off");   // updraft-swap finishes it; the restarted agent reports the new version
     const std::string product = j.spec.product;
     m_job.reset();
     emitEvent("stateChanged", status());
@@ -724,6 +746,7 @@ bool AgentEngine::enqueue(const Spec &spec, std::string *err)
     if (m_job && m_job->spec.product == spec.product && m_job->spec.version == spec.version) return true;   // already running
     for (const Spec &q : std::as_const(m_queue)) if (q.product == spec.product && q.version == spec.version) return true;
     m_queue.push_back(spec);
+    if (m_queue.back().logId.empty()) m_queue.back().logId = m_commandLogId;
     pump();
     return true;
 }
@@ -825,8 +848,35 @@ void AgentEngine::pump()
     r.name = m_job->spec.product;
     r.state = "updating";
     m_db.upsertProduct(r);
+    beginInstallLog(*m_job);
     emitEvent("stateChanged", status());
     phaseResolve(*m_job);
+}
+
+// report.install_logs: the job's log goes to the fleet server as it is written. Off by default: it can name paths.
+void AgentEngine::beginInstallLog(Job &j)
+{
+    if (!m_config.report.installLogs || m_config.report.url.empty()) return;
+    InstallLogStream::Job info{machineHash(), j.spec.logId.empty() ? InstallLogStream::newLogId() : j.spec.logId, j.spec.product, j.spec.version, j.spec.kind};
+    j.logStream = std::make_unique<InstallLogStream>(std::move(info), std::size_t(m_config.scripts.maxOutputKib) * 1024,
+                                                     [this](const base::Json &r) { queueRecord(r); });
+    j.logStream->begin();
+    j.logStream->line(j.spec.kind + " " + (j.from.empty() ? std::string("(none)") : j.from) + " -> " + j.spec.version + (j.spec.automatic ? " (policy)" : " (manual)"));
+    m_logTimer.start(std::chrono::milliseconds(1000));
+}
+
+void AgentEngine::endInstallLog(Job &j, const std::string &state)
+{
+    if (!j.logStream) return;
+    j.logStream->end(state);
+    j.logStream.reset();
+    m_logTimer.stop();
+}
+
+void AgentEngine::jobLine(Job &j, const std::string &line, bool error)
+{
+    emitEvent("jobLog", base::Json().set("job", j.id).set("line", line));
+    if (j.logStream) j.logStream->line(line, error);
 }
 
 // ---------------------------------------------------------------- phases
@@ -1090,7 +1140,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
         });
     };
     host.onDetail = [this, id = w.id](const std::string &l) {
-        postToJob(id, [this, id, l](Job &) { emitEvent("jobLog", base::Json().set("job", id).set("line", l)); });
+        postToJob(id, [this, l](Job &j) { jobLine(j, l); });
     };
     return session.install(&host);
 }
@@ -1154,7 +1204,7 @@ void AgentEngine::phaseExternal(Job &j)
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
         host.line = [this, id](const std::string &line) {
-            m_scheduler->post([this, id, line] { if (m_job && m_job->id == id) emitEvent("jobLog", base::Json().set("job", id).set("line", line)); });
+            m_scheduler->post([this, id, line] { if (m_job && m_job->id == id) jobLine(*m_job, line); });
         };
         ExternalResult er;
         if (old.size() > 0) er = removeVendorInstall(old, os, host);
@@ -1296,6 +1346,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         ok ? j.spec.kind + " to " + j.spec.version + " succeeded in " + took
            : j.spec.kind + " to " + j.spec.version + " " + stdState + " after " + took + ": " + stdError);
     emitEvent("jobFinished", jobFinishedEvent(j, ok, stdState, stdError, seconds));
+    endInstallLog(j, ok ? "succeeded" : stdState);
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
     m_job.reset();
@@ -1405,7 +1456,66 @@ void AgentEngine::queueCommandResult(const std::string &commandId, const std::st
 {
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", outcome).set("code", code);
+    // nothing more will follow (a script's final result and an install's log end the command's output themselves)
+    if (code != "started" && !streamsInstallLog(commandId)) r.set("final", true);
     m_outbox->queue(r.dump());
+}
+
+bool AgentEngine::streamsInstallLog(const std::string &commandId) const
+{
+    if (m_job && m_job->spec.logId == commandId) return m_job->logStream != nullptr;
+    if (!m_config.report.installLogs || m_config.report.url.empty()) return false;
+    return std::any_of(m_queue.begin(), m_queue.end(), [&](const Spec &s) { return s.logId == commandId; });
+}
+
+std::string AgentEngine::scriptRefusal(const fleet::Script &script) const
+{
+    const AgentConfig::Scripts &sc = m_config.scripts;
+    if (!sc.enabled) return "scripts-off";
+    if (std::find(sc.interpreters.begin(), sc.interpreters.end(), script.interpreter) == sc.interpreters.end()) return "interpreter";
+    return m_scriptRunning ? "busy" : "";
+}
+
+bool AgentEngine::startScript(const fleet::Command &command)
+{
+    if (!scriptRefusal(command.script).empty()) return false;
+    if (m_scriptThread.joinable()) m_scriptThread.join();   // the last one has already posted its result
+    m_scriptRunning = true;
+    m_scriptCancel = false;
+    ScriptRunner::Options o;
+    o.os = m_config.platform.substr(0, m_config.platform.find('-'));
+    o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
+    o.cancel = &m_scriptCancel;
+    o.onChunk = [this, id = command.id](ScriptChunk c) { m_scheduler->post([this, id, c = std::move(c)] { onScriptChunk(id, c); }); };
+    m_scriptThread = std::thread([this, o = std::move(o), script = command.script, id = command.id] {
+        const ScriptResult r = ScriptRunner::run(script, o);
+        m_scheduler->post([this, id, r] { onScriptDone(id, r); });
+    });
+    log("info", {}, "command " + command.id + ": running a " + command.script.interpreter + " script");
+    return true;
+}
+
+// Each chunk is its own record and goes out at once, so the console sees the output while the script runs.
+void AgentEngine::onScriptChunk(const std::string &commandId, const ScriptChunk &chunk)
+{
+    base::Json r;
+    r.set("type", "command_output").set("machine", machineHash()).set("command", commandId).set("seq", chunk.seq)
+        .set("stream", chunk.stream).set("data", chunk.data);
+    queueRecord(r);
+}
+
+void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult &result)
+{
+    m_scriptRunning = false;
+    base::Json checks = base::Json::Array{};
+    for (const ScriptResult::Check &c : result.checks) checks.push(base::Json().set("name", c.name).set("pass", c.pass));
+    base::Json r;
+    r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", result.outcome())
+        .set("code", result.code()).set("final", true).set("exit_code", result.exitCode).set("timed_out", result.timedOut)
+        .set("bytes", result.bytes).set("truncated", result.truncated).set("checks", std::move(checks));
+    if (!result.error.empty()) log("warn", {}, "command " + commandId + ": " + result.error);
+    log("info", {}, "command " + commandId + " (run-script): " + result.outcome() + (result.code().empty() ? "" : " (" + result.code() + ")"));
+    queueRecord(r);
 }
 
 void AgentEngine::handleCommands(const base::Json &envelopes)
@@ -1506,6 +1616,7 @@ void AgentEngine::holdReady(Job &j, const std::string &reason, const std::option
         emitEvent("updateReady", ev);
     }
     emitEvent("jobFinished", jobFinishedEvent(j, true, state, {}, j.clock.elapsedMs() / 1000.0));
+    endInstallLog(j, "held");   // downloaded and verified; installing it later is a job (and a log) of its own
     m_job.reset();
     armDueTimer();
     maybeQueueState();

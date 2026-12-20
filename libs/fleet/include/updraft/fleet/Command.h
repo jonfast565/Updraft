@@ -10,7 +10,31 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript };
+
+// A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
+struct UPDRAFT_FLEET_EXPORT ScriptCheck {
+    enum class Kind { ExitCode, OutputContains, FileExists, Program };
+    std::string name;
+    Kind kind = Kind::ExitCode;
+    std::string value;                 // ExitCode: the number; OutputContains: the text; FileExists / Program: an absolute path
+    std::vector<std::string> args;     // Program only
+};
+
+// A script carried inside the signed command: the signature covers the body, so nothing is fetched or trusted separately.
+struct UPDRAFT_FLEET_EXPORT Script {
+    static constexpr std::size_t kMaxBody = 48 * 1024, kMaxArgs = 32, kMaxChecks = 16;
+    static constexpr int kDefaultTimeoutSec = 30 * 60, kMaxTimeoutSec = 240 * 60;
+    std::string interpreter;           // one of Script::interpreters()
+    std::string body;
+    std::vector<std::string> args;
+    int timeoutSec = kDefaultTimeoutSec;
+    std::vector<ScriptCheck> checks;
+
+    static const std::vector<std::string> &interpreters();
+    static std::string kindName(ScriptCheck::Kind k);
+    static std::optional<ScriptCheck::Kind> kindFromName(std::string_view name);
+};
 
 // What a publisher asks a set of agents to do. It reaches agents through the (untrusted) fleet server, so it is always
 // carried inside a SignedCommand and verified before anything in it is believed.
@@ -24,6 +48,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     std::string version;                   // Install: semantic version
     std::string acceptLicense;             // Install: the licence name the publisher accepts on these machines' behalf (vendor installers)
     bool overrideWindow = false;           // Install: ignore the maintenance window (never the health check)
+    Script script;                         // RunScript
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups
@@ -33,7 +58,9 @@ struct UPDRAFT_FLEET_EXPORT Command {
 
 class UPDRAFT_FLEET_EXPORT CommandCodec {
 public:
-    static constexpr std::size_t kMaxPayloadBytes = 8192;
+    static constexpr std::size_t kMaxPayloadBytes = 65536;   // a run-script command, body included
+    static constexpr std::size_t kMaxPlainBytes = 8192;      // every other command (and so its list of named machines)
+    static std::size_t limitFor(CommandAction a) { return a == CommandAction::RunScript ? kMaxPayloadBytes : kMaxPlainBytes; }
     static std::string encode(const Command &c);   // compact JSON, sorted keys
     static std::optional<Command> decode(std::string_view json, std::string *why = nullptr);
     static std::string actionName(CommandAction a);

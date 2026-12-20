@@ -27,6 +27,7 @@
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QProcess>
+#include <QThread>
 #include <QJsonDocument>
 #include <QPushButton>
 #include <QTemporaryFile>
@@ -424,6 +425,192 @@ public:
         updraft::test::snap(&w, "fleet-5-software");
         w.showPage(ConsoleWindow::RolloutsIdx);
         updraft::test::snap(&w, "fleet-6-rollouts");
+    }
+
+    // A run-script push: the agent's chunks show in the Rollouts page while it runs (stderr apart), then its result and checks.
+    void aScriptsOutputStreamsIntoTheRolloutsPage()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const QString machineId = "0123456789abcdef";
+        const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
+        REQUIRE(report(QStringLiteral(R"({"type":"state","machine":"%1","host_groups":["vm"],"products":[]})").arg(machineId)));
+
+        const auto keys = crypto::generateKeyPair();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        fleet_client::FleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1100, 760);
+        w.show();
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY(client.connected(), 10000);
+
+        fleet::Script script;
+        script.interpreter = "sh";
+        script.body = "apt-get install -y nginx\n";
+        script.checks = {{"ok", fleet::ScriptCheck::Kind::ExitCode, "0", {}}, {"nginx", fleet::ScriptCheck::Kind::FileExists, "/usr/sbin/nginx", {}}};
+        PushTarget vm; vm.groups = {"vm"};
+        const auto built = PushPlanner::buildScript(script, vm, QDateTime::currentDateTimeUtc(), 0);
+        REQUIRE(built.command);
+        w.sendCommand(*built.command, keyFile.fileName());
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        UPDRAFT_TRY_COMPARE(w.rollouts()->table()->rowCount(), 1, 10000);
+        UPDRAFT_COMPARE(w.rollouts()->table()->item(0, 1)->text(), QString("Run a script"));
+        const QString id = QString::fromStdString(built.command->id);
+
+        // the agent starts it and streams two chunks
+        const QString head = QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id);
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head)));
+        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"out","data":"Reading package lists...\nSetting up nginx (1.24.0)\n"})").arg(head)));
+        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":2,"stream":"err","data":"debconf: unable to initialize frontend\n"})").arg(head)));
+        client.refresh();
+        UPDRAFT_TRY(w.rollouts()->statusText(client.commands().first().toObject()).startsWith("Running"), 10000);
+        w.showPage(ConsoleWindow::RolloutsIdx);
+        w.rollouts()->table()->selectRow(0);
+        ScriptOutputView *view = w.rollouts()->scriptView();
+        REQUIRE(view->isVisible());
+        UPDRAFT_TRY_COMPARE(view->results()->rowCount(), 1, 10000);
+        UPDRAFT_TRY(view->output()->toPlainText().contains("debconf"), 10000);
+        REQUIRE(view->output()->toPlainText().startsWith("Reading package lists"));
+        UPDRAFT_COMPARE(view->results()->item(0, 1)->text(), QString("Running"));
+        REQUIRE(view->note()->text().startsWith("Running"));
+
+        // more output arrives at the next poll, then the final result with its checks
+        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":3,"stream":"out","data":"done\n"})").arg(head)));
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"failed","code":"check","final":true,"exit_code":0,"timed_out":false,"bytes":95,"truncated":false,"checks":[{"name":"ok","pass":true},{"name":"nginx","pass":false}]})").arg(head)));
+        UPDRAFT_TRY(view->output()->toPlainText().endsWith("done\n"), 10000);
+        UPDRAFT_TRY_COMPARE(view->results()->item(0, 1)->text(), QString("Failed (check)"), 10000);
+        UPDRAFT_COMPARE(view->results()->item(0, 2)->text(), QString("0"));
+        UPDRAFT_COMPARE(view->results()->item(0, 3)->text(), QString("1 of 2 passed: nginx failed"));
+        UPDRAFT_TRY(view->note()->text().isEmpty(), 10000);
+        UPDRAFT_COMPARE(view->output()->toPlainText().count("Reading package lists"), 1);   // each chunk once
+        updraft::test::snap(&w, "fleet-7-script-output-light");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-7-script-output-dark");
+        qApp->setPalette(lightPalette);
+        UPDRAFT_COMPARE(view->output()->toPlainText().count("Reading package lists"), 1);   // a redraw keeps each chunk once
+
+        // another row hides the view again
+        w.rollouts()->table()->clearSelection();
+        REQUIRE(!view->isVisible());
+    }
+
+    // report.install_logs: a machine's installs list in the inspector, and the newest one's log streams in while it runs.
+    void installLogsStreamIntoTheMachineInspector()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const QString id = "0123456789abcdef";
+        const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
+        REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"linux-x64","agent":"1.2.0","label":"Build VM","host_groups":["vm"],"facts":{}})").arg(id)));
+        const auto install = [&](const QString &log, const QString &version, const QString &state) {
+            return report(QStringLiteral(R"({"type":"install_log","machine":"%1","log":"%2","product":"acme-app","version":"%3","kind":"update","state":"%4"})").arg(id, log, version, state));
+        };
+        const auto chunk = [&](const QString &log, int seq, const QString &stream, const QString &data) {
+            return report(QStringLiteral(R"({"type":"command_output","machine":"%1","command":"%2","seq":%3,"stream":"%4","data":"%5"})").arg(id, log).arg(seq).arg(stream, QString(data).replace("\n", "\\n")));
+        };
+        REQUIRE(install("job-00000000000000a1", "2.0.0", "running"));
+        REQUIRE(chunk("job-00000000000000a1", 1, "out", "update 1.9.0 -> 2.0.0 (policy)\n"));
+        REQUIRE(install("job-00000000000000a1", "2.0.0", "succeeded"));
+        QThread::msleep(1100);   // a later start time, so it lists first
+        REQUIRE(install("job-00000000000000b2", "2.1.0", "running"));
+        REQUIRE(chunk("job-00000000000000b2", 1, "out", "update 2.0.0 -> 2.1.0 (manual)\n[info] downloading acme-app-2.1.0.upkg\n"));
+        REQUIRE(chunk("job-00000000000000b2", 2, "err", "[warn] the installer asks for a restart\n"));
+
+        fleet_client::FleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1180, 760);
+        w.show();
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 1, 10000);
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->selectMachine(id);
+        InstallLogView *view = w.machines()->installLogs();
+        UPDRAFT_TRY_COMPARE(view->installs()->rowCount(), 2, 10000);
+        UPDRAFT_COMPARE(view->installs()->item(0, 3)->text(), QString("2.1.0"));
+        UPDRAFT_COMPARE(view->installs()->item(0, 1)->text(), QString("Installing"));
+        UPDRAFT_COMPARE(view->installs()->item(1, 1)->text(), QString("Installed"));
+        UPDRAFT_TRY(view->log()->toPlainText().contains("asks for a restart"), 10000);
+        REQUIRE(view->note()->text().startsWith("Installing"));
+
+        REQUIRE(chunk("job-00000000000000b2", 3, "out", "[info] update to 2.1.0 succeeded in 12 s\n"));
+        REQUIRE(install("job-00000000000000b2", "2.1.0", "succeeded"));
+        UPDRAFT_TRY(view->log()->toPlainText().endsWith("succeeded in 12 s\n"), 10000);
+        UPDRAFT_TRY_COMPARE(view->installs()->item(0, 1)->text(), QString("Installed"), 10000);
+        UPDRAFT_TRY(view->note()->text().isEmpty(), 10000);
+        updraft::test::snap(&w, "fleet-9-install-log-light");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-9-install-log-dark");
+        qApp->setPalette(lightPalette);
+
+        // choosing the older install shows its log instead
+        view->installs()->selectRow(1);
+        UPDRAFT_TRY(view->log()->toPlainText() == "update 1.9.0 -> 2.0.0 (policy)\n", 10000);
+    }
+
+    void wizardBuildsARunScriptCommand()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "Build VM", "Online", 1, 0, 0)};
+        const auto keys = crypto::generateKeyPair();
+        QTemporaryFile keyFile, scriptFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        REQUIRE(scriptFile.open());
+        scriptFile.write("#!/bin/sh\necho provisioned\n");
+        scriptFile.flush();
+        PushDialog dlg(ms, 3);
+        dlg.preset(fleet::CommandAction::RunScript, {});
+        dlg.show();
+        REQUIRE(dlg.scriptFileEdit()->isVisible());
+        REQUIRE(!dlg.versionEdit()->isVisible());
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());   // no script yet
+        dlg.scriptFileEdit()->setText(scriptFile.fileName());
+        dlg.interpreterBox()->setCurrentText("bash");
+        dlg.scriptArgsEdit()->setText(R"(--role web "two words")");
+        dlg.timeoutBox()->setValue(15);
+        dlg.checksEdit()->setPlainText("ok exit-code 0\nsaid output-contains \"provisioned\"\nup program /bin/test -d /\n");
+        updraft::test::snap(&dlg, "fleet-8-push-script");
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("with bash"));
+        dlg.keyEdit()->setText(keyFile.fileName());
+        dlg.checksEdit()->setPlainText("broken");
+        dlg.button(QWizard::FinishButton)->click();
+        REQUIRE(dlg.problem()->text().contains("Check line 1"));
+        dlg.checksEdit()->setPlainText("ok exit-code 0\nsaid output-contains \"provisioned\"\nup program /bin/test -d /\n");
+        dlg.button(QWizard::FinishButton)->click();
+        REQUIRE_MESSAGE(dlg.command(), qPrintable(dlg.problem()->text()));
+        const fleet::Command cmd = *dlg.command();   // command() returns a copy
+        const fleet::Script &s = cmd.script;
+        UPDRAFT_COMPARE(dlg.command()->action, fleet::CommandAction::RunScript);
+        UPDRAFT_COMPARE(s.interpreter, std::string("bash"));
+        UPDRAFT_COMPARE(s.body, std::string("#!/bin/sh\necho provisioned\n"));
+        UPDRAFT_COMPARE(s.args, (std::vector<std::string>{"--role", "web", "two words"}));
+        UPDRAFT_COMPARE(s.timeoutSec, 15 * 60);
+        UPDRAFT_COMPARE(s.checks.size(), std::size_t(3));
+        UPDRAFT_COMPARE(s.checks[1].value, std::string("provisioned"));
+        UPDRAFT_COMPARE(s.checks[2].args, (std::vector<std::string>{"-d", "/"}));
     }
     void ruleEditorBuildsOnlyValidRules()
     {
@@ -851,6 +1038,9 @@ UPDRAFT_CASE(TstFleetUi, builtCommandsAreSerialisedAndChecked)
 UPDRAFT_CASE(TstFleetUi, softwareAndRolloutHelpers)
 UPDRAFT_CASE(TstFleetUi, wizardGathersAChecksAndSigns)
 UPDRAFT_CASE(TstFleetUi, aPushIsSignedRelayedAndShownAsARollout)
+UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
+UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)
+UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)
 UPDRAFT_CASE(TstFleetUi, complianceRulesRoundTripThroughTheConsoleAndTheCli)
 UPDRAFT_CASE(TstFleetUi, keyboardJumpsBetweenSectionsAndTheActivityLogRecords)

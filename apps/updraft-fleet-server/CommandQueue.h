@@ -18,7 +18,17 @@
 //                                                         applied, refused, failed}]}
 //   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":N}
 //                                                     -> {"commands":[envelope, ...]}  (serial > after, not expired, addressed to it)
-//   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts.
+//   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, ...}]}
+//   GET  /admin/commands/<id>/output?machine=hex&after=N
+//                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
+//   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
+//   a run-script's final result adds final, exit_code, timed_out, bytes, truncated and checks.
+//   a {"type":"command_output", machine, command, seq, stream: out|err, data} entry is one chunk of a script's output, or of
+//   an install log (command is then the log id).
+//   a {"type":"install_log", machine, log, product, version, kind, state: running|succeeded|failed|rolledback|held|handed-off} entry
+//   starts or ends an install log (report.install_logs). A job a fleet command started uses the command's id as its log.
+//   GET  /admin/machines/<id>/installs                -> {"installs":[{log, product, version, kind, state, started, updated, ...}]}
+//   GET  /admin/machines/<id>/installs/<log>/output?after=N   -> as the command output above
 class CommandQueue {
 public:
     static constexpr int kMaxPerDelivery = 20;
@@ -32,7 +42,19 @@ public:
     // A JSON array of the envelopes addressed to this machine.
     updraft::base::Json deliverable(const std::string &machine, const std::vector<std::string> &groups, std::int64_t after,
                                     updraft::base::TimePoint now) const;
+    static constexpr std::size_t kMaxChunk = 20 * 1024;               // a chunk's text (the agent sends at most 16 KiB)
+    static constexpr std::int64_t kMaxOutput = 4 * 1024 * 1024;        // per command and machine; later chunks are dropped
+    static constexpr int kMaxChunksPerPage = 200;
+
     bool storeResult(const updraft::base::Json &entry, const std::string &now) const;
+    bool storeOutput(const updraft::base::Json &entry, const std::string &now) const;
+    // nullopt when there is no such command.
+    std::optional<updraft::base::Json> machines(const std::string &id) const;
+    std::optional<updraft::base::Json> output(const std::string &id, const std::string &machine, std::int64_t after) const;
+    static constexpr int kMaxInstallLogs = 50;   // listed per machine, newest first
+    bool storeInstallLog(const updraft::base::Json &entry, const std::string &now) const;
+    updraft::base::Json installs(const std::string &machine) const;
+    std::optional<updraft::base::Json> installOutput(const std::string &machine, const std::string &log, std::int64_t after) const;
     updraft::base::Json list(updraft::base::TimePoint now) const;   // {"commands":[...]}
 
 private:
@@ -40,6 +62,10 @@ private:
     static bool validResult(const std::string &machine, const std::string &command, const std::string &outcome, const std::string &code);
     static bool allOf(const std::string &s, std::size_t min, std::size_t max, bool (*ok)(char));
     updraft::base::Json countsOf(const std::string &id) const;
+    static updraft::base::Json resultJson(const updraft::db::Row &q);
+    static updraft::base::Json resultExtras(const updraft::base::Json &o);
+    updraft::base::Json page(const std::string &log, const std::string &machine, std::int64_t after) const;   // chunks, next, more
+    bool installEnded(const std::string &machine, const std::string &log, bool *truncated) const;
 
     updraft::db::Database &m_db;
 };

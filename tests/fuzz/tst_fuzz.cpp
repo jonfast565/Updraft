@@ -164,6 +164,26 @@ public:
         REQUIRE(accepted < kTextIters);
     }
 
+    // A run-script payload, mutated: the codec takes it whole or refuses it, and what it takes encodes back to itself.
+    void runScriptCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x5C21);
+        fleet::Command c;
+        c.id = "c2"; c.serial = 4; c.action = fleet::CommandAction::RunScript; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.script.interpreter = "bash";
+        c.script.body = "#!/bin/bash\nset -e\necho \"€ $1\"\n";
+        c.script.args = {"one", "two words"};
+        c.script.checks = {{"ok", fleet::ScriptCheck::Kind::ExitCode, "0", {}}, {"f", fleet::ScriptCheck::Kind::FileExists, "/etc/hosts", {}},
+                           {"p", fleet::ScriptCheck::Kind::Program, "/bin/test", {"-d", "/"}}};
+        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (d) REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
     void signedDocumentsParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xC0FFEE);
@@ -379,6 +399,7 @@ UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, signedDocumentsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, anyChangeToASignedDocumentBreaksTheSignature)
 UPDRAFT_CASE(TstFuzz, agentConfigParserSurvivesMutations)

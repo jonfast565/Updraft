@@ -21,6 +21,9 @@
 #include "updraft/agent/SelfUpdate.h"
 #include "updraft/agent/PendingRelease.h"
 #include "updraft/agent/InstallGate.h"
+#include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/InstallLogStream.h"
+#include <thread>
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -65,6 +68,12 @@ public:
     // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
     // A signed command accepted this licence for `product` (until the agent restarts); it adds to external_installers.licenses.
     void acceptLicense(const std::string &product, const std::string &licence);
+    // run-script commands: why one may not start now ("" = it may: scripts-off | interpreter | busy), then start it on its own
+    // thread. Its output is reported as it arrives and its result when it ends.
+    std::string scriptRefusal(const fleet::Script &script) const;
+    bool startScript(const fleet::Command &command);
+    // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
+    void setCommandLogId(const std::string &id) { m_commandLogId = id; }
     bool launchInstaller(const std::string &product, const std::string &version, std::string *err);
     bool skip(const std::string &product, const std::string &version, std::string *err);
     std::string installModeFor(const std::string &product) const;
@@ -106,6 +115,7 @@ private:
         bool approved = false;      // ask mode: the user approved it (or the policy's grace period ran out)
         int forceAfterHours = -1;   // from the policy's channel: how long it may wait for approval
         std::string prestage;       // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
+        std::string logId;          // report.install_logs: the fleet command that asked for it ("" = a log id of its own)
     };
 
     const ProductConfig *productConfig(const std::string &name) const;
@@ -210,6 +220,12 @@ private:
     // report.commands: envelopes from the server's reply; each is verified (publisher key, expiry, serial, target) before it runs
     void handleCommands(const base::Json &envelopes);
     void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code);
+    void onScriptChunk(const std::string &commandId, const ScriptChunk &chunk);
+    void jobLine(Job &j, const std::string &line, bool error = false);   // the UI's jobLog event, and the streamed install log
+    void beginInstallLog(Job &j);
+    void endInstallLog(Job &j, const std::string &state);
+    bool streamsInstallLog(const std::string &commandId) const;
+    void onScriptDone(const std::string &commandId, const ScriptResult &result);
     base::TimePoint m_startedAt = base::Time::now();
     void requestRestart(const std::string &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
@@ -238,6 +254,11 @@ private:
     std::map<std::string, std::string> m_failedTarget;   // product -> version that failed automatically (not retried until a manual action)
     std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
+    std::thread m_scriptThread;              // the running run-script command, joined before the next and with the engine
+    std::atomic<bool> m_scriptCancel{false};
+    bool m_scriptRunning = false;            // engine thread only
+    std::string m_commandLogId;              // set while a fleet command calls install or rollback
+    io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;

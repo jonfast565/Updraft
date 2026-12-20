@@ -27,7 +27,13 @@ public:
     static BuiltCommand build(CommandAction action, std::string_view product, std::string_view version, const CommandTarget &target,
                               bool overrideWindow, base::TimePoint now, std::int64_t lastSerial, int validForMinutes = 24 * 60,
                               std::string_view acceptLicense = {});
+    // A run-script command; the script is checked again by the codec before it is returned.
+    static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                    int validForMinutes = 24 * 60);
     static std::int64_t highestSerial(const base::Json &commands);   // the array from GET /admin/commands
+
+private:
+    static BuiltCommand finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes);
 };
 
 } // namespace updraft::fleet

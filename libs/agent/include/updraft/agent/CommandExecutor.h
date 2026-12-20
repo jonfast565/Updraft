@@ -18,6 +18,10 @@ public:
     virtual void acceptLicense(const std::string &product, const std::string &licence) = 0;
     virtual bool install(const std::string &product, const std::string &version) = 0;
     virtual bool rollback(const std::string &product, const std::string &version) = 0;
+    // run-script: "" when it may start now, else the refusal code; startScript runs it in the background.
+    virtual std::string scriptRefusal(const fleet::Script &) const { return "scripts-off"; }
+    virtual bool startScript(const fleet::Command &) { return false; }
+    virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
 // Runs a command that has already been verified (signature, expiry, replay, target). Commands use the target's normal
@@ -35,6 +39,7 @@ public:
 private:
     Result runInstall(const fleet::Command &c);
     Result runRollback(const fleet::Command &c);
+    Result runScript(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

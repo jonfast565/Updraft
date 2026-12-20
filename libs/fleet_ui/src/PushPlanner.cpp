@@ -2,6 +2,8 @@
 #include "updraft/core/Version.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
+#include "updraft/base/Process.h"
+
 #include <QJsonObject>
 #include <QSet>
 #include <algorithm>
@@ -67,6 +69,24 @@ QStringList PushPlanner::products(const QJsonArray &machines)
     QStringList l(s.begin(), s.end());
     l.sort();
     return l;
+}
+
+std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QString &text, QString *why)
+{
+    std::vector<fleet::ScriptCheck> out;
+    int n = 0;
+    for (const QString &line : text.split(QLatin1Char('\n'))) {
+        ++n;
+        if (line.trimmed().isEmpty()) continue;
+        std::vector<std::string> w = base::Process::splitCommand(line.toStdString());
+        const auto kind = w.size() >= 3 ? fleet::Script::kindFromName(w[1]) : std::nullopt;
+        if (!kind) {
+            *why = QStringLiteral("Check line %1: write NAME KIND VALUE, where KIND is exit-code, output-contains, file-exists or program.").arg(n);
+            return std::nullopt;
+        }
+        out.push_back({w[0], *kind, w[2], std::vector<std::string>(w.begin() + 3, w.end())});
+    }
+    return out;
 }
 
 QString PushPlanner::summary(const PushPlan &p)

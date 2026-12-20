@@ -181,7 +181,8 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`).
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`, `install_logs`),
+`scripts` (`enabled`, `interpreters`, `max_output_kib`).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -287,6 +288,26 @@ a strictly increasing serial and the target (all machines, machine ids or host g
 outlive the policy: the next check returns the machine to the policy's target, so make it durable with `policy promote/rollout`.
 `GET /admin/commands` lists commands with applied/refused/failed counts.
 
+**Scripts (`run-script`).** A signed command can carry a script (sh, bash, zsh, powershell, pwsh, cmd or python3; at most
+48 KiB) with arguments, a time limit (up to 4 hours) and named checks: `exit-code N`, `output-contains TEXT`,
+`file-exists /abs/path` and `program /abs/path [args]` (passes on exit 0). The body travels inside the signed payload, so the
+relay cannot change it. An agent runs one only with `"scripts": {"enabled": true, "interpreters": ["sh"], "max_output_kib": 1024}`
+(off by default, refused with `scripts-off` or `interpreter`). It runs one script at a time, without a shell, in a scrubbed
+environment and a private folder. **The whole output streams to the server** in chunks of up to 16 KiB at least every 2 s, up
+to `max_output_kib` (beyond that it is counted, not sent, and the result says `truncated`). The result is `applied` when the
+exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
+Output can contain anything the script prints, so only enable scripts on machines whose output you may collect.
+`GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
+pages the output.
+
+**Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
+rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the
+agent's lines about that job, warnings and errors apart, capped by `scripts.max_output_kib`. Each job sends an `install_log`
+record when it starts and when it ends (`succeeded`, `failed`, `rolledback`; `held` when it was downloaded to wait for
+approval, a window or a schedule; `handed-off` when the agent restarts to update itself); a job a fleet command started uses the command's
+id, so its log also shows under that command. `GET /admin/machines/<id>/installs` lists a machine's last 50;
+`GET /admin/machines/<id>/installs/<log>/output?after=` pages one.
+
 **Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
 compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and sign with
 your key file). The same operations exist for scripts:
@@ -295,6 +316,10 @@ your key file). The same operations exist for scripts:
 updraftctl fleet machines   --server URL --token ADMIN [--json]
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]   # exit 1 for CI
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
+updraftctl fleet push ... --action run-script --script provision.sh [--interpreter bash] [--arg A] [--timeout-min 30] \
+                          [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
+updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
+updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```
 
 `push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed

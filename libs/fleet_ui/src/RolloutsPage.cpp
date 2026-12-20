@@ -15,7 +15,7 @@ namespace { enum Col { When, Action, Target, Applied, Refused, Failed, Status, C
 
 RolloutsPage::RolloutsPage(QWidget *parent)
     : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_push(new QPushButton(QStringLiteral("New push…"))),
-      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_guard(new QLabel), m_none(nullptr)
+      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_guard(new QLabel), m_none(nullptr), m_script(new ScriptOutputView)
 {
     m_push->setProperty("primary", true);
     m_rollback->setEnabled(false);
@@ -41,6 +41,8 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     l->addLayout(bar);
     l->addWidget(m_guard);
     l->addWidget(m_table, 1);
+    m_script->hide();
+    l->addWidget(m_script, 2);
     m_none = new QLabel(QStringLiteral("No commands sent yet. Use “New push…” to install a version, check for updates, pause or roll back."));
     m_none->setProperty("muted", true);
     m_none->setWordWrap(true);
@@ -74,12 +76,14 @@ QString RolloutsPage::describe(const QJsonObject &c)
     if (action == u"install") return QStringLiteral("Install %1 %2").arg(product, c.value(u"version").toString());
     if (action == u"rollback") return QStringLiteral("Roll back %1").arg(product);
     if (action == u"check-now") return QStringLiteral("Check now");
+    if (action == u"run-script") return QStringLiteral("Run a script");
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
 }
 
 QString RolloutsPage::statusText(const QJsonObject &c)
 {
     if (tripped(c)) return QStringLiteral("High failure rate");
+    if (c.value(u"running").toInt() > 0) return QStringLiteral("Running on %1").arg(c.value(u"running").toInt());
     if (c.value(u"expired").toBool()) return QStringLiteral("Expired");
     return QStringLiteral("In progress");
 }
@@ -88,10 +92,24 @@ void RolloutsPage::selectionChanged()
 {
     const auto sel = m_table->selectedItems();
     m_rollback->setEnabled(!sel.isEmpty() && !m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString().isEmpty());
+    const bool script = !sel.isEmpty() && m_table->item(sel.first()->row(), When)->data(Qt::UserRole + 1).toBool();
+    const QString id = script ? selectedCommand() : QString();
+    m_script->setVisible(script);
+    if (id == m_shownScript) return;
+    m_shownScript = id;
+    emit scriptSelected(id);
+}
+
+QString RolloutsPage::selectedCommand() const
+{
+    const auto sel = m_table->selectedItems();
+    return sel.isEmpty() ? QString() : m_table->item(sel.first()->row(), When)->data(Qt::UserRole).toString();
 }
 
 void RolloutsPage::setCommands(const QJsonArray &commands)
 {
+    const QString keep = selectedCommand();   // a poll must not drop the row being watched
+    const QSignalBlocker block(m_table);
     m_table->setRowCount(0);
     QStringList trips;
     for (const QJsonValue &v : commands) {
@@ -106,7 +124,11 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
                       : !t.value(u"host_groups").toArray().isEmpty() ? QStringLiteral("Groups: %1").arg([&] { QStringList g; for (const auto &x : t.value(u"host_groups").toArray()) g << x.toString(); return g.join(", "); }())
                       : QStringLiteral("%1 machine(s)").arg(t.value(u"machines").toArray().size());
         const auto set = [&](int col, const QString &text) { auto *it = new QTableWidgetItem(text); m_table->setItem(row, col, it); return it; };
-        set(When, QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime().toString(QStringLiteral("MMM d, HH:mm")));
+        auto *when = set(When, QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime().toString(QStringLiteral("MMM d, HH:mm")));
+        when->setData(Qt::UserRole, c.value(u"id").toString());
+        // a script's output, or the install log of an install or rollback, shows under the table
+        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"install" || action == u"rollback");
+        if (c.value(u"id").toString() == keep) m_table->selectRow(row);
         set(Action, what)->setData(Qt::UserRole, action == u"install" ? product : QString());
         set(Target, who);
         set(Applied, QString::number(c.value(u"applied").toInt()));

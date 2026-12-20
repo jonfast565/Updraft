@@ -45,7 +45,7 @@ public:
         o->http.port = std::uint16_t(n);
         o->http.tlsCert = c.value("tls");
         o->http.tlsKey = c.value("tls-key");
-        o->http.maxRequest = 256 * 1024;
+        o->http.maxRequest = 4 * 1024 * 1024;   // a report batch may carry 20 chunks of script output
         o->dataFile = c.value("data");
         o->dbUrl = c.value("db-url");
         o->reportToken = c.value("report-token");

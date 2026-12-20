@@ -14,7 +14,7 @@ MachinesPage::MachinesPage(QWidget *parent)
       m_model(new MachinesModel(this)), m_proxy(new MachineFilterModel(this)),
       m_empty(new EmptyState(ui_style::Glyph::Computer, QStringLiteral("No machines yet"),
                              QStringLiteral("Machines show here once an agent with telemetry turned on reports to this server."))),
-      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3))
+      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3)), m_installLogs(new InstallLogView)
 {
     m_search->setPlaceholderText(QStringLiteral("Search machines"));
     m_search->setClearButtonEnabled(true);
@@ -84,6 +84,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     il->addWidget(m_title);
     il->addWidget(m_meta);
     il->addWidget(m_findings, 1);
+    auto *logsTitle = new QLabel(QStringLiteral("Install logs"));
+    logsTitle->setFont(f);
+    il->addWidget(logsTitle);
+    il->addWidget(m_installLogs, 2);
     inspector->setMinimumWidth(300);
 
     auto *split = new QSplitter;

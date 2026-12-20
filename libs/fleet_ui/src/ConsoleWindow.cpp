@@ -140,6 +140,8 @@ void ConsoleWindow::connectClient()
     connect(m_software, &SoftwarePage::pushRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Install, p); });
     connect(m_rollouts, &RolloutsPage::pushRequested, this, [this] { openPush(fleet::CommandAction::Install, {}); });
     connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
+    m_scriptWatcher = new ScriptOutputWatcher(m_client, m_rollouts->scriptView(), this);
+    connect(m_rollouts, &RolloutsPage::scriptSelected, m_scriptWatcher, &ScriptOutputWatcher::watch);
     connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
@@ -153,6 +155,9 @@ void ConsoleWindow::connectClient()
     });
     connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
+    m_installWatcher = new InstallLogWatcher(m_client, m_machines->installLogs(), this);
+    connect(m_machines, &MachinesPage::detailRequested, m_installWatcher, &InstallLogWatcher::watch);
+    connect(m_machines, &MachinesPage::selectionChanged, this, [this](const QStringList &ids) { if (ids.size() != 1) m_installWatcher->watch({}); });
     connect(m_overview, &OverviewPage::machineRequested, this, [this](const QString &id) { showPage(MachinesIdx); m_machines->selectMachine(id); });
 }
 

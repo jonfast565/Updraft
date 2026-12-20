@@ -86,6 +86,8 @@ bool ReportStore::storeOne(const Json &o, const std::string &now) const
     const std::string &type = o["type"].asString();
     if (type == "state") return storeState(o, now);
     if (type == "command_result") return m_commands.storeResult(o, now);
+    if (type == "command_output") return m_commands.storeOutput(o, now);
+    if (type == "install_log") return m_commands.storeInstallLog(o, now);
     if (type == "telemetry") return m_machines.storeTelemetry(o, now);
     return storeReport(o, now);
 }

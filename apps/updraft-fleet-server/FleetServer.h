@@ -60,6 +60,8 @@ private:
     void handleReport(const ResponderPtr &s, const Request &r);
     void handleFleet(const ResponderPtr &s, const Request &r);
     bool handleAdmin(const ResponderPtr &s, const Request &r);
+    bool handleCommandDetail(const ResponderPtr &s, const Request &r);
+    bool handleInstallLogs(const ResponderPtr &s, const Request &r);
     bool handleCommands(const ResponderPtr &s, const Request &r);
     Json adminView(const Request &r, bool *found) const;
     static int staleDays(const std::string &text);

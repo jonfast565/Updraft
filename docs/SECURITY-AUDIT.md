@@ -77,6 +77,19 @@ Behaviour changes that may affect existing setups:
 - **Off by default.** `report.commands`, `report.telemetry` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
 - **Open points.** The signing key is a file today; a Keychain-backed key is planned. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and rotate by shipping a new `public_key`. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
 
+## Scripts and install logs (design review, not an audit of the code)
+- **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
+  the relay cannot alter it, but a leaked publisher key becomes remote code execution on every machine that enabled scripts.
+- **Gates (fail closed).** `scripts.enabled` is false by default and each interpreter must be listed; signature, expiry, serial and target
+  are checked as for any command. Payloads are 64 KiB at most for run-script and stay at 8 KiB for the other actions.
+- **Execution.** No shell around the interpreter (`bash --noprofile --norc`, `zsh -f`, `python3 -I`, PowerShell `-NoProfile`), the
+  interpreter is found on a fixed PATH, scrubbed environment, a private 0700 folder removed afterwards, a time limit, one script at a time.
+- **Data leaving the machine.** Script output and (with `report.install_logs`, off by default) install logs go to the server as plain
+  text and may contain paths, host names or anything a script prints. Both are capped (`scripts.max_output_kib`, default 1 MiB; the
+  server keeps 4 MiB per command and machine). The console shows output as plain text, never as markup.
+- **Open points.** The server stores output unencrypted and does not age it out yet. A script runs as the agent's user (root for a
+  system agent): scripts that need fewer rights must drop them themselves.
+
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.

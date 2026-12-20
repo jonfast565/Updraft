@@ -3,8 +3,11 @@
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/core/Version.h"
 #include "updraft/publish/SigningKey.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -65,14 +68,17 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Check for updates now"), int(CommandAction::CheckNow));
     m_action->addItem(QStringLiteral("Pause updates"), int(CommandAction::Pause));
     m_action->addItem(QStringLiteral("Resume updates"), int(CommandAction::Resume));
+    m_action->addItem(QStringLiteral("Run a script"), int(CommandAction::RunScript));
     m_product->addItems(PushPlanner::products(machines));
     m_version->setPlaceholderText(QStringLiteral("2.1.0"));
     auto *form = new QFormLayout(what);
     form->addRow(QStringLiteral("Action"), m_action);
     form->addRow(m_productLabel, m_product);
     form->addRow(m_versionLabel, m_version);
+    form->addRow(scriptForm());
     what->complete = [this] {
         const auto a = action();
+        if (a == CommandAction::RunScript) return !m_scriptFile->text().trimmed().isEmpty();
         return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || Version::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
@@ -133,11 +139,69 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_action, &QComboBox::currentIndexChanged, this, changed);
     connect(m_product, &QComboBox::currentIndexChanged, this, changed);
     connect(m_version, &QLineEdit::textChanged, this, changed);
+    connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
     connect(m_groups, &QListWidget::itemChanged, this, changed);
     connect(m_machineList, &QListWidget::itemChanged, this, changed);
     connect(this, &QWizard::currentIdChanged, this, [this](int) { refresh(); });
     refresh();
+}
+
+// The run-script fields: the script file, how to run it, and what must hold afterwards.
+QWidget *PushDialog::scriptForm()
+{
+    m_scriptBox = new QWidget;
+    m_scriptFile = new QLineEdit;
+    m_scriptFile->setPlaceholderText(QStringLiteral("The script to run (at most 48 KiB)"));
+    m_scriptFile->setAccessibleName(QStringLiteral("Script file"));
+    auto *browse = new QPushButton(QStringLiteral("Choose…"));
+    browse->setAccessibleName(QStringLiteral("Choose script file"));
+    connect(browse, &QPushButton::clicked, this, [this] {
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Script"));
+        if (!f.isEmpty()) m_scriptFile->setText(f);
+    });
+    m_interpreter = new QComboBox;
+    for (const std::string &i : fleet::Script::interpreters()) m_interpreter->addItem(QString::fromStdString(i));
+    m_interpreter->setAccessibleName(QStringLiteral("Interpreter"));
+    m_scriptArgs = new QLineEdit;
+    m_scriptArgs->setPlaceholderText(QStringLiteral("Arguments, e.g. --role web \"two words\""));
+    m_scriptArgs->setAccessibleName(QStringLiteral("Script arguments"));
+    m_timeout = new QSpinBox;
+    m_timeout->setRange(1, fleet::Script::kMaxTimeoutSec / 60);
+    m_timeout->setValue(fleet::Script::kDefaultTimeoutSec / 60);
+    m_timeout->setSuffix(QStringLiteral(" min"));
+    m_timeout->setAccessibleName(QStringLiteral("Time limit"));
+    m_checks = new QPlainTextEdit;
+    m_checks->setPlaceholderText(QStringLiteral("One check per line, for example:\nok exit-code 0\nnginx file-exists /usr/sbin/nginx\nup program /bin/systemctl is-active nginx"));
+    m_checks->setAccessibleName(QStringLiteral("Checks"));
+    m_checks->setMaximumHeight(90);
+    auto *fileRow = new QHBoxLayout;
+    fileRow->addWidget(m_scriptFile, 1);
+    fileRow->addWidget(browse);
+    auto *f = new QFormLayout(m_scriptBox);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->addRow(QStringLiteral("Script"), fileRow);
+    f->addRow(QStringLiteral("Interpreter"), m_interpreter);
+    f->addRow(QStringLiteral("Arguments"), m_scriptArgs);
+    f->addRow(QStringLiteral("Time limit"), m_timeout);
+    f->addRow(QStringLiteral("Checks"), m_checks);
+    return m_scriptBox;
+}
+
+std::optional<fleet::Script> PushDialog::script(QString *why) const
+{
+    std::string err;
+    const auto body = base::Fs::readFile(m_scriptFile->text().trimmed().toStdString(), fleet::Script::kMaxBody + 1, &err);
+    if (!body) { *why = QStringLiteral("Cannot read the script: %1").arg(QString::fromStdString(err)); return std::nullopt; }
+    const auto checks = PushPlanner::parseChecks(m_checks->toPlainText(), why);
+    if (!checks) return std::nullopt;
+    fleet::Script s;
+    s.body = *body;
+    s.interpreter = m_interpreter->currentText().toStdString();
+    s.args = base::Process::splitCommand(m_scriptArgs->text().toStdString());
+    s.timeoutSec = m_timeout->value() * 60;
+    s.checks = *checks;
+    return s;
 }
 
 CommandAction PushDialog::action() const { return CommandAction(m_action->currentData().toInt()); }
@@ -178,6 +242,7 @@ void PushDialog::refresh()
     m_override->setVisible(a == CommandAction::Install);
     m_license->setVisible(a == CommandAction::Install);
     m_licenseLabel->setVisible(a == CommandAction::Install);
+    m_scriptBox->setVisible(a == CommandAction::RunScript);
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
@@ -190,6 +255,9 @@ void PushDialog::refresh()
     QString what = m_action->currentText();
     if (a == CommandAction::Install) what = QStringLiteral("Install %1 %2").arg(m_product->currentText(), m_version->text().trimmed());
     else if (a == CommandAction::Rollback) what = QStringLiteral("Roll %1 back to its previous version").arg(m_product->currentText());
+    else if (a == CommandAction::RunScript)
+        what = QStringLiteral("Run %1 with %2 (at most %3 min). It runs only on machines whose owner turned scripts on, and its output comes back here.")
+                   .arg(QFileInfo(m_scriptFile->text().trimmed()).fileName(), m_interpreter->currentText()).arg(m_timeout->value());
     m_review->setText(QStringLiteral("<b>%1</b><br>%2<br><br>The command is signed here with your key. The server only relays it; machines verify the signature "
                                      "before doing anything, and a health check failure still rolls an install back.")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()));
@@ -200,8 +268,12 @@ bool PushDialog::finish()
     m_problem->clear();
     const auto key = publish::SigningKey::load(keyFile().toStdString());
     if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
-    const auto built = PushPlanner::build(action(), m_product->currentText(), m_version->text(), target(), m_override->isChecked(), QDateTime::currentDateTimeUtc(),
-                                          m_lastSerial, m_validFor->currentData().toInt(), m_license->text());
+    QString why;
+    std::optional<fleet::Script> s;
+    if (action() == CommandAction::RunScript && !(s = script(&why))) { m_problem->setText(why); return false; }
+    const auto built = s ? PushPlanner::buildScript(*s, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt())
+                         : PushPlanner::build(action(), m_product->currentText(), m_version->text(), target(), m_override->isChecked(), QDateTime::currentDateTimeUtc(),
+                                              m_lastSerial, m_validFor->currentData().toInt(), m_license->text());
     if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }
     m_command = built.command;
     return true;
