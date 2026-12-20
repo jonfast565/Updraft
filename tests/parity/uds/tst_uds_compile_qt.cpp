@@ -1,6 +1,6 @@
 #include "../../support/TestUtil.h"
 #include "updraft/base/Regex.h"
-#include "updraft/core/QtJson.h"
+#include "updraft/qt_convert/QtJson.h"
 #include "updraft/uds/Compiler.h"
 
 #include <QDir>

@@ -1,7 +1,7 @@
 updraft_add_library(setup_ui
   SOURCES include/updraft/setup_ui/SetupWizard.h src/SetupWizard.cpp
   PUBLIC_LIBS Updraft::setup Updraft::ui_style Qt6::Widgets
-  PRIVATE_LIBS Updraft::io_qt Qt6::Network)
+  PRIVATE_LIBS Updraft::io_qt Updraft::qt_convert Qt6::Network)
 
 # Wizard translations (de, fr, es: machine-seeded, flagged for review). Optional: without Qt's LinguistTools the
 # wizard simply stays English.

@@ -1,7 +1,7 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
 #include "updraft/agent/AgentService.h"
-#include "updraft/core/Paths.h"
+#include "updraft/base/AppPaths.h"
 #include "updraft/io/Metered.h"
 #include "updraft/io/QtNetwork.h"
 #include "updraft/io/QtReactor.h"
@@ -34,7 +34,8 @@ int main(int argc, char **argv)
     io::QtNetwork network;
     std::unique_ptr<agent::AgentService> embedded;
     QStringList candidates = p.isSet("socket") ? QStringList{p.value("socket")}
-                                               : QStringList{paths::ipcSocketName(Scope::System), paths::ipcSocketName(Scope::User)};
+                                               : QStringList{QString::fromStdString(base::AppPaths::ipcSocketName(base::AppPaths::Scope::System)),
+                                                           QString::fromStdString(base::AppPaths::ipcSocketName(base::AppPaths::Scope::User))};
     if (p.isSet("embedded-agent")) {
         QFile f(p.value("config"));
         QString why;
@@ -47,7 +48,7 @@ int main(int argc, char **argv)
             why = QStringLiteral("cannot read --config");
         }
         if (!cfg) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
-        cfg->scope = Scope::User;   // an in-process agent never runs machine-wide
+        cfg->scope = base::AppPaths::Scope::User;   // an in-process agent never runs machine-wide
         if (const auto px = agent::AgentService::proxyFor(*cfg)) network.setProxy(*px);
         embedded = std::make_unique<agent::AgentService>(*cfg, agent::ServiceIo{reactor, network.http(), &io::Metered::now});
         if (std::string startErr; !embedded->start(&startErr)) {

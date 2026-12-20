@@ -2,7 +2,6 @@
 // of fact and rule values must give the same verdict and the same evidence text, or the difference is listed below as
 // accepted on purpose.
 #include "updraft/base/Json.h"
-#include "updraft/core/Version.h"
 #include "updraft/fleet/RuleEngine.h"
 
 #include <QJsonDocument>
@@ -13,6 +12,7 @@
 #include <QtCore>
 #include <functional>
 #include <map>
+#include "updraft/qt_convert/QtVersion.h"
 
 using namespace updraft;
 
@@ -38,17 +38,17 @@ QVariant normalized(const QVariant &v) { return v.typeId() == QMetaType::Bool ? 
 
 bool versionCheck(const QVariant &fact, const QVariant &want, bool wantAtLeast)
 {
-    const auto f = Version::parse(fact.toString());
-    const auto w = Version::parse(want.toString());
+    const auto f = QtVersion::parse(fact.toString());
+    const auto w = QtVersion::parse(want.toString());
     if (!f || !w) return false;
     return wantAtLeast ? *f >= *w : *f < *w;
 }
 
 template <class Pred> bool versionCompare(const QVariant &fact, const QVariant &want, Pred pred)
 {
-    const auto f = Version::parse(fact.toString());
-    const auto w = Version::parse(want.toString());
-    return f && w && pred(Version::compare(*f, *w));
+    const auto f = QtVersion::parse(fact.toString());
+    const auto w = QtVersion::parse(want.toString());
+    return f && w && pred(QtVersion::compare(*f, *w));
 }
 
 const std::map<RuleOp, Check> &checks()

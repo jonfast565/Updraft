@@ -2,14 +2,13 @@
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
 #include "../../support/TestUtil.h"
 #include "updraft/base/Time.h"
-#include "updraft/core/QtText.h"
+#include "updraft/qt_convert/QtText.h"
 #include "CommandQueue.h"
 #include "FleetSummary.h"
 #include "MachineStore.h"
 #include "ReportStore.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
-#include "updraft/core/Version.h"
+#include "updraft/qt_convert/QtJson.h"
+#include "updraft/qt_convert/QtTime.h"
 #include "updraft/db/QtDb.h"
 
 #include <QHash>
@@ -27,6 +26,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
+#include "updraft/qt_convert/QtVersion.h"
 
 using namespace updraft;
 using namespace updraft::agent;
@@ -138,9 +138,9 @@ QJsonObject qtSummary(updraft::db::Database &db, const QString &productFilter, c
             for (auto s = scheduled.cbegin(); s != scheduled.cend(); ++s) sa.append(QJsonObject{{"install_at", s.key()}, {"machines", s.value()}});
             product["scheduled"] = sa;
         }
-        std::optional<updraft::Version> newest;
+        std::optional<updraft::QtVersion> newest;
         for (auto a = p.attempts.cbegin(); a != p.attempts.cend(); ++a)
-            if (const auto v = updraft::Version::parse(a.key()); v && (!newest || *newest < *v)) newest = v;
+            if (const auto v = updraft::QtVersion::parse(a.key()); v && (!newest || *newest < *v)) newest = v;
         if (newest) {
             const auto a = p.attempts.value(newest->toString());
             product["newest"] = QJsonObject{{"version", newest->toString()}, {"attempts", a.first}, {"failed", a.second},

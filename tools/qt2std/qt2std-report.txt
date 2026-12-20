@@ -1,6 +1,6 @@
-libs/setup_ui/src/SetupWizard.cpp: still includes a core header
+libs/io_qt/src/QtHttpClient.cpp: still includes a core header
 libs/ui/src/MainWindow.cpp: still includes a core header
+libs/setup_ui/src/SetupWizard.cpp: still includes a core header
+tests/parity/agent/tst_source_qt.cpp: still includes a core header
 tests/parity/uds/tst_uds_files_qt.cpp: still includes a core header
 apps/updraft/main.cpp: still includes a core header
-libs/io_qt/src/QtHttpClient.cpp: still includes a core header
-tests/parity/agent/tst_source_qt.cpp: still includes a core header

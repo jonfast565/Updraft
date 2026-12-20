@@ -1,8 +1,8 @@
 #include "updraft/io/QtHttpClient.h"
 
-#include "updraft/core/Redirect.h"
 
 #include <QNetworkAccessManager>
+#include <QFileInfo>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
@@ -26,10 +26,22 @@ QNetworkRequest toQt(const HttpRequest &r)
     return q;
 }
 
+// A local file answers with Qt's content codes, not an HTTP status: they become the status a server would give.
+int effectiveStatus(const QUrl &url, int httpStatus, int networkError)
+{
+    if (!url.isLocalFile()) return httpStatus;
+    constexpr int kContentNotFound = 203, kContentAccessDenied = 201;
+    if (networkError == kContentNotFound) return 404;
+    if (networkError == kContentAccessDenied) return 403;
+    const QFileInfo fi(url.toLocalFile());
+    if (networkError != 0) return fi.isDir() ? 404 : 0;   // a directory is not a document
+    return fi.isFile() ? 200 : 404;
+}
+
 HttpResponse responseOf(QNetworkReply *reply)
 {
     HttpResponse r;
-    r.status = net::effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), int(reply->error()));
+    r.status = effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), int(reply->error()));
     r.url = reply->url().toEncoded().toStdString();
     for (const auto &[n, v] : reply->rawHeaderPairs()) r.headers.push_back({n.toStdString(), v.toStdString()});
     return r;

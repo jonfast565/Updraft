@@ -34,3 +34,6 @@ compile_commands.json
 .venv/
 __pycache__/
 *.pyc
+
+# the converter's working count (tools/qt2std)
+tools/qt2std/census.txt

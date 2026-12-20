@@ -1,12 +1,11 @@
 #include "updraft/ui/MainWindow.h"
-#include "updraft/core/QtText.h"
+#include "updraft/base/Progress.h"
+#include "updraft/qt_convert/QtText.h"
 #include "updraft/ui/DockPolicy.h"
-#include "updraft/core/QtText.h"
 #include <QLocale>
 #include <QDesktopServices>
 #include <QTextBrowser>
 #include <QRegularExpression>
-#include "updraft/core/Progress.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -637,7 +636,7 @@ void MainWindow::refreshJobs()
         const QString result = state == u"succeeded" ? tr("Succeeded") : state == u"failed" ? tr("Failed") : state == u"rolledback" ? tr("Rolled back") : running ? tr("Running") : state;
         setRow(m_jobs, i, {started.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")), j.value("product").toString(), j.value("kind").toString(),
                            (j.value("from").toString().isEmpty() ? QString() : j.value("from").toString() + QStringLiteral(" → ")) + j.value("version").toString(),
-                           result, secs >= 0 ? formatDuration(secs) : (running ? tr("running") : QStringLiteral("—"))});
+                           result, secs >= 0 ? QString::fromStdString(base::ProgressText::duration(secs)) : (running ? tr("running") : QStringLiteral("—"))});
         if (!j.value("error").toString().isEmpty()) m_jobs->item(i, 4)->setToolTip(j.value("error").toString());
         QProgressBar *b = cellBar(m_jobs, i, 6);
         const bool isLive = running && live.value("job").toInt(-1) == j.value("job").toInt(-2);

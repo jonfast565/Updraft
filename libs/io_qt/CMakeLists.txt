@@ -3,4 +3,4 @@
 updraft_add_library(io_qt STATIC_TWIN
   SOURCES src/QtHttpClient.cpp include/updraft/io/QtHttpClient.h src/QtScheduler.cpp include/updraft/io/QtScheduler.h
           src/QtNetwork.cpp include/updraft/io/QtNetwork.h src/QtReactor.cpp include/updraft/io/QtReactor.h
-  PUBLIC_LIBS Updraft::io Updraft::core Qt6::Core Qt6::Network)
+  PUBLIC_LIBS Updraft::io Qt6::Core Qt6::Network)

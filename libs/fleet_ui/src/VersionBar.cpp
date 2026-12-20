@@ -1,10 +1,10 @@
 #include "updraft/fleet_ui/VersionBar.h"
-#include "updraft/core/Version.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include "updraft/qt_convert/QtVersion.h"
 
 namespace updraft::fleet_ui {
 
@@ -17,7 +17,7 @@ void VersionBar::setSegments(QList<Segment> segments)
 {
     segments.removeIf([](const Segment &s) { return s.machines <= 0; });
     std::sort(segments.begin(), segments.end(), [](const Segment &a, const Segment &b) {
-        const auto va = Version::parse(a.version), vb = Version::parse(b.version);
+        const auto va = QtVersion::parse(a.version), vb = QtVersion::parse(b.version);
         if (va && vb) return *va > *vb;
         return va.has_value() > vb.has_value();   // unparseable ("(none)") last
     });

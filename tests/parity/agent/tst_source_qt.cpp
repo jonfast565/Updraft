@@ -1,9 +1,8 @@
 // The agent against a static host (an HTTPS folder or bucket) and a file: mirror instead of GitHub: the same signed
 // policy and manifests, the same verification, a different place for the bytes.
-#include "updraft/core/QtJson.h"
+#include "updraft/qt_convert/QtJson.h"
 #include "../../support/TestUtil.h"
 #include "updraft/github/StaticLayout.h"
-#include "updraft/core/Result.h"
 
 #include "updraft/io/QtHttpClient.h"
 

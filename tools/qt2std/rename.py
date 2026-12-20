@@ -24,7 +24,8 @@ class RenamePass:
         "updraft/core/Version.h": None,
         "updraft/core/Crypto.h": None,
     }
-    KINDS = (ci.CursorKind.TYPE_REF, ci.CursorKind.DECL_REF_EXPR, ci.CursorKind.MEMBER_REF_EXPR)
+    KINDS = (ci.CursorKind.TYPE_REF, ci.CursorKind.DECL_REF_EXPR, ci.CursorKind.MEMBER_REF_EXPR,
+             ci.CursorKind.USING_DECLARATION)
 
     def __init__(self, root, report):
         self.root, self.report = root, report
@@ -64,20 +65,26 @@ class RenamePass:
         if e.start.file is None or e.start.file.name != c.location.file.name:
             return None   # from a macro body: left for the report
         name = self.qualified(ref)
+        if c.kind == ci.CursorKind.USING_DECLARATION and name in self.CLASSES:   # using updraft::Version;
+            new, header = self.CLASSES[name]
+            at = e.end.offset - len(ref.spelling)
+            return at, e.end.offset, ref.spelling, new, header
         if c.kind == ci.CursorKind.TYPE_REF and ref.kind in (ci.CursorKind.CLASS_DECL, ci.CursorKind.STRUCT_DECL) \
                 and name in self.CLASSES:
             new, header = self.CLASSES[name]
             return e.end.offset - len(ref.spelling), e.end.offset, ref.spelling, new, header
         if ref.kind == ci.CursorKind.FUNCTION_DECL and name in self.FUNCTIONS:
             new, header = self.FUNCTIONS[name]
-            return e.start.offset, e.end.offset, None, new, header
+            return e.start.offset, e.end.offset, ref.spelling, new, header
         return None
 
     def apply(self, path, text, edits, needs):
         data = text.encode()
         for (start, end, old), new in sorted(edits.items(), reverse=True):
             piece = data[start:end].decode()
-            if old is not None and piece != old:
+            # A reference inside a macro's arguments can carry the macro's extent: only text that ends in the name
+            # is rewritten (a qualifier before it goes with it).
+            if old is not None and not (piece == old or (piece.endswith("::" + old) and re.fullmatch(r"[\w:]+", piece))):
                 self.report.items.append(f"{self.rel(path)}: at {start}: expected {old}, found {piece}: left")
                 continue
             data = data[:start] + new.encode() + data[end:]

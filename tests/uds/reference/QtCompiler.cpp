@@ -2,7 +2,6 @@
 // and the corpus recorder are left out). tst_uds_corpus compiles mutated scripts with both and requires the same result.
 // Do not change it to follow the compiler: it is the reference.
 #include "updraft/uds/Compiler.h"
-#include "updraft/core/Version.h"
 #include "updraft/uds/Lexer.h"
 #include "updraft/uds/OpTable.h"
 #include "updraft/uds/Preprocessor.h"
@@ -19,7 +18,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include "updraft/base/Fs.h"
-#include "updraft/core/QtJson.h"
+#include "updraft/qt_convert/QtJson.h"
 #include "updraft/base/Regex.h"
 
 #include <QRegularExpression>
@@ -28,10 +27,11 @@
 #include <algorithm>
 #include <limits>
 #include <set>
+#include "updraft/qt_convert/QtVersion.h"
 
 namespace updraft::uds {
 
-using updraft::Version;
+using updraft::QtVersion;
 
 namespace {
 constexpr int kMaxInstructions = 1000000;
@@ -719,7 +719,7 @@ private:
             prog.name = t[1].text.toStdString();
         } else if (lc == u"version") {
             if (!need(1)) return;
-            if (!Version::parse(t[1].text)) { err(l, t[1], QStringLiteral("'%1' is not a valid semantic version").arg(t[1].text)); return; }
+            if (!QtVersion::parse(t[1].text)) { err(l, t[1], QStringLiteral("'%1' is not a valid semantic version").arg(t[1].text)); return; }
             prog.version = t[1].text.toStdString();
         } else if (lc == u"installdir") {
             if (!need(1)) return;

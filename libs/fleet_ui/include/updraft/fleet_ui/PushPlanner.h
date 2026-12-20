@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
+#include "updraft/qt_convert/QtJson.h"
+#include "updraft/qt_convert/QtTime.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QJsonArray>

@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/RuleEditorDialog.h"
-#include "updraft/core/QtJson.h"
+#include "updraft/qt_convert/QtJson.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/ui_style/Theme.h"

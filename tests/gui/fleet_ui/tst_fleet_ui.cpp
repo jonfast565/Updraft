@@ -2,11 +2,10 @@
 // UPDRAFT_SCREENSHOTS=<dir> also saves the pages in light and dark mode.
 #include "../support/Snap.h"
 #include "updraft/base/Time.h"
-#include "updraft/core/QtTime.h"
-#include "updraft/core/QtText.h"
+#include "updraft/qt_convert/QtTime.h"
+#include "updraft/qt_convert/QtText.h"
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
-#include "updraft/core/Crypto.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
@@ -35,6 +34,7 @@
 #include <QNetworkReply>
 #include "Test.h"
 #include <QTest>
+#include "QtTestUtil.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -335,7 +335,7 @@ public:
         QJsonObject other = machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0);
         other["host_groups"] = QJsonArray{"office"};
         const QJsonArray ms{machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other};
-        const auto keys = crypto::generateKeyPair();
+        const auto keys = ::updraft::test::QtKeys::generate();
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -379,7 +379,7 @@ public:
         const QString machineId = "0123456789abcdef";
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"state","machine":"%1","host_groups":["lab"],"products":[{"product":"acme-app","installed":"2.0.0","channel":"stable","install_mode":"auto"}]}]})").arg(machineId).toUtf8()));
 
-        const auto keys = crypto::generateKeyPair();
+        const auto keys = ::updraft::test::QtKeys::generate();
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -419,7 +419,7 @@ public:
         const QByteArray envelope = QJsonDocument(delivered[0].toObject()).toJson(QJsonDocument::Compact);
         const auto ctx = fleet::CommandContext{machineId.toStdString(), {"lab"}, base::Time::now(), 0};
         REQUIRE(fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(keys.publicKey.toBase64()), ctx).command.has_value());
-        REQUIRE(!fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(crypto::generateKeyPair().publicKey.toBase64()), ctx).command.has_value());
+        REQUIRE(!fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(::updraft::test::QtKeys::generate().publicKey.toBase64()), ctx).command.has_value());
 
         w.showPage(ConsoleWindow::SoftwareIdx);
         updraft::test::snap(&w, "fleet-5-software");
@@ -442,7 +442,7 @@ public:
         const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
         REQUIRE(report(QStringLiteral(R"({"type":"state","machine":"%1","host_groups":["vm"],"products":[]})").arg(machineId)));
 
-        const auto keys = crypto::generateKeyPair();
+        const auto keys = ::updraft::test::QtKeys::generate();
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -570,7 +570,7 @@ public:
     void wizardBuildsARunScriptCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "Build VM", "Online", 1, 0, 0)};
-        const auto keys = crypto::generateKeyPair();
+        const auto keys = ::updraft::test::QtKeys::generate();
         QTemporaryFile keyFile, scriptFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -704,7 +704,7 @@ public:
         REQUIRE(text.contains("disk: pass 1, fail 1"));
         UPDRAFT_COMPARE(ctl({"compliance", "--fail-on-noncompliant"}), 1);
 
-        const auto keys = crypto::generateKeyPair();
+        const auto keys = ::updraft::test::QtKeys::generate();
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());

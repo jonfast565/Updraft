@@ -1,8 +1,8 @@
 // GUI end-to-end (offscreen): a real AgentService + fake GitHub drive the actual MainWindow through the actual
 // AgentClient: offline banner -> connect -> products -> update with live progress -> rollback via the picker.
 #include "../../agent/AgentFixture.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
+#include "updraft/qt_convert/QtJson.h"
+#include "updraft/qt_convert/QtTime.h"
 #include "../support/Snap.h"
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui/TrayController.h"

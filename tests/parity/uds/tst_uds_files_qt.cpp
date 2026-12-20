@@ -1,6 +1,5 @@
 #include "updraft/uds/Files.h"
 
-#include "updraft/core/FileModes.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -20,7 +19,18 @@
 namespace reference {
 using namespace updraft;
 
-QFileDevice::Permissions fromMode(int m) { return permissionsFromMode(m); }
+QFileDevice::Permissions fromMode(int m)
+{
+    struct Bit { int mode; QFileDevice::Permission perm; };
+    static constexpr Bit kBits[] = {
+        {0400, QFileDevice::ReadOwner}, {0200, QFileDevice::WriteOwner}, {0100, QFileDevice::ExeOwner},
+        {0040, QFileDevice::ReadGroup}, {0020, QFileDevice::WriteGroup}, {0010, QFileDevice::ExeGroup},
+        {0004, QFileDevice::ReadOther}, {0002, QFileDevice::WriteOther}, {0001, QFileDevice::ExeOther},
+    };
+    QFileDevice::Permissions p;
+    for (const Bit &b : kBits) if (m & b.mode) p |= b.perm;
+    return p;
+}
 
 
 

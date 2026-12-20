@@ -8,4 +8,4 @@ updraft_add_library(fleet_ui
           src/MachinesModel.cpp src/MachineFilterModel.cpp src/EmptyState.cpp src/StatTile.cpp src/VersionBar.cpp
           src/OverviewPage.cpp src/MachinesPage.cpp src/SettingsPage.cpp src/ConsoleWindow.cpp
           src/PushPlanner.cpp src/PushController.cpp src/PushDialog.cpp src/SoftwarePage.cpp src/RolloutsPage.cpp src/CompliancePage.cpp src/RuleEditorDialog.cpp src/ActivityPage.cpp src/FleetEvents.cpp src/RuleTextEdit.cpp src/FleetTray.cpp src/ScriptOutputView.cpp src/OutputPane.cpp src/InstallLogView.cpp
-  PUBLIC_LIBS Updraft::fleet_client Updraft::fleet Updraft::publish Updraft::core Updraft::ui_style Updraft::notify Qt6::Widgets)
+  PUBLIC_LIBS Updraft::fleet_client Updraft::fleet Updraft::publish Updraft::qt_convert Updraft::ui_style Updraft::notify Qt6::Widgets)

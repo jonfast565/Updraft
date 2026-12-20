@@ -1,4 +1,0 @@
-updraft_add_library(core STATIC_TWIN
-  SOURCES src/Version.cpp src/Crypto.cpp src/Redirect.cpp src/FileModes.cpp include/updraft/core/TrustedPath.h include/updraft/core/Progress.h
-  PUBLIC_LIBS Updraft::base Qt6::Core
-  PRIVATE_LIBS Updraft::sodium $<$<PLATFORM_ID:Windows>:advapi32>)

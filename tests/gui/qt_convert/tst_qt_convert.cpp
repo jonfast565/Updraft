@@ -1,4 +1,4 @@
-#include "updraft/core/QtJson.h"
+#include "updraft/qt_convert/QtJson.h"
 
 #include <QDirIterator>
 #include <QFile>

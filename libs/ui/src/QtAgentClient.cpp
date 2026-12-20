@@ -1,5 +1,5 @@
 #include "updraft/ui/QtAgentClient.h"
-#include "updraft/core/QtJson.h"
+#include "updraft/qt_convert/QtJson.h"
 
 namespace updraft::ui {
 

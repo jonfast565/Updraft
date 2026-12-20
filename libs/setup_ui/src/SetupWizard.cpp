@@ -1,5 +1,6 @@
 #include "updraft/setup_ui/SetupWizard.h"
-#include "updraft/core/QtText.h"
+#include "updraft/base/Progress.h"
+#include "updraft/qt_convert/QtText.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
@@ -24,7 +25,6 @@
 #include <QPushButton>
 #include <QThread>
 #include <QTimer>
-#include "updraft/core/Progress.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/Theme.h"
@@ -633,13 +633,13 @@ private:
         m_time->setText(timeLine());
     }
     // the percentage is spelled out because some styles (macOS) draw no text on bars
-    QString timeLine() const { return QStringLiteral("%1% · %2").arg(int(m_clock.fraction() * 100)).arg(m_clock.timeText()); }
+    QString timeLine() const { return QStringLiteral("%1% · %2").arg(int(m_clock.fraction() * 100)).arg(QString::fromStdString(m_clock.timeText())); }
     SetupWizard *m_w;
     QProgressBar *m_bar, *m_stepBar;
     QLabel *m_status, *m_time, *m_step;
     QPlainTextEdit *m_log;
     QTimer m_tick;
-    ProgressClock m_clock;
+    base::ProgressClock m_clock;
     uds::OpProgress m_p;
     bool m_done = false;
 };

@@ -1,7 +1,6 @@
 #include "updraft/fleet_ui/PushDialog.h"
-#include "updraft/core/QtText.h"
+#include "updraft/qt_convert/QtText.h"
 #include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/core/Version.h"
 #include "updraft/publish/SigningKey.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -12,6 +11,7 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include "updraft/qt_convert/QtVersion.h"
 
 namespace updraft::fleet_ui {
 
@@ -79,7 +79,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     what->complete = [this] {
         const auto a = action();
         if (a == CommandAction::RunScript) return !m_scriptFile->text().trimmed().isEmpty();
-        return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || Version::parse(m_version->text().trimmed()).has_value());
+        return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || QtVersion::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
 

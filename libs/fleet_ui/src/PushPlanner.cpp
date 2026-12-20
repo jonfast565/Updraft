@@ -1,5 +1,4 @@
 #include "updraft/fleet_ui/PushPlanner.h"
-#include "updraft/core/Version.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
 #include "updraft/base/Process.h"
@@ -7,6 +6,7 @@
 #include <QJsonObject>
 #include <QSet>
 #include <algorithm>
+#include "updraft/qt_convert/QtVersion.h"
 
 namespace updraft::fleet_ui {
 
@@ -34,7 +34,7 @@ QString installedOf(const QJsonObject &m, const QString &product, bool *runs)
 PushPlan PushPlanner::plan(const QJsonArray &machines, CommandAction action, const QString &product, const QString &version, const PushTarget &target)
 {
     PushPlan out;
-    const auto want = Version::parse(version);
+    const auto want = QtVersion::parse(version);
     for (const QJsonValue &v : machines) {
         const QJsonObject m = v.toObject();
         if (!inTarget(m, target)) continue;
@@ -44,7 +44,7 @@ PushPlan PushPlanner::plan(const QJsonArray &machines, CommandAction action, con
             bool runs = false;
             const QString have = installedOf(m, product, &runs);
             if (!runs) { out.skipped.append({id, name, QStringLiteral("Doesn't run %1").arg(product)}); continue; }
-            const auto cur = Version::parse(have);
+            const auto cur = QtVersion::parse(have);
             if (action == CommandAction::Install && want && cur && *want == *cur) { out.skipped.append({id, name, QStringLiteral("Already on %1").arg(version)}); continue; }
         }
         const QString presence = m.value(u"presence").toString();

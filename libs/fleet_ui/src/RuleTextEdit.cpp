@@ -2,7 +2,7 @@
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleSchema.h"
 #include "updraft/base/Text.h"
-#include "updraft/core/QtText.h"
+#include "updraft/qt_convert/QtText.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QAbstractItemView>

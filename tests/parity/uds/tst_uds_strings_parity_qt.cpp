@@ -1,6 +1,5 @@
 // uds::Strings against the Qt implementation it replaced (kept below verbatim as the reference). Every difference fails
 // unless it is listed in acceptedDifference with the reason.
-#include "updraft/core/Version.h"
 #include "updraft/uds/Strings.h"
 
 #include <QString>
@@ -8,9 +7,10 @@
 #include <QtCore>
 #include <functional>
 #include <optional>
+#include "updraft/qt_convert/QtVersion.h"
 
 namespace old {
-using updraft::Version;
+using updraft::QtVersion;
 
 namespace {
 bool isNameChar(QChar c) { return c.isLetterOrNumber() && c.unicode() < 128 ? true : c == u'_'; }
@@ -158,10 +158,10 @@ bool compareValues(const QString &op, const QString &a, const QString &b)
 
 std::optional<bool> compareVersions(const QString &op, const QString &a, const QString &b)
 {
-    const auto va = Version::parse(a);
-    const auto vb = Version::parse(b);
+    const auto va = QtVersion::parse(a);
+    const auto vb = QtVersion::parse(b);
     if (!va || !vb) return std::nullopt;
-    const int c = Version::compare(*va, *vb);
+    const int c = QtVersion::compare(*va, *vb);
     if (op == u"V==") return c == 0;
     if (op == u"V!=") return c != 0;
     if (op == u"V<") return c < 0;

@@ -1,6 +1,5 @@
 #include "updraft/fleet_ui/SoftwarePage.h"
 #include "updraft/ui_style/Layouts.h"
-#include "updraft/core/Version.h"
 #include "updraft/fleet_ui/EmptyState.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -9,6 +8,7 @@
 #include <QMap>
 #include <QPushButton>
 #include <QScrollArea>
+#include "updraft/qt_convert/QtVersion.h"
 
 namespace updraft::fleet_ui {
 
@@ -42,14 +42,14 @@ QList<SoftwarePage::Product> SoftwarePage::summarize(const QJsonArray &machines)
         Product p;
         p.name = it.key();
         p.vendorMachines = vendor.value(it.key());
-        std::optional<Version> best;
+        std::optional<QtVersion> best;
         for (auto v = it->cbegin(); v != it->cend(); ++v) {
             p.versions.append({v.key(), v.value()});
             p.machines += v.value();
-            if (const auto ver = Version::parse(v.key()); ver && (!best || *ver > *best)) { best = ver; p.newest = v.key(); }
+            if (const auto ver = QtVersion::parse(v.key()); ver && (!best || *ver > *best)) { best = ver; p.newest = v.key(); }
         }
         std::stable_sort(p.versions.begin(), p.versions.end(), [](const VersionBar::Segment &a, const VersionBar::Segment &b) {
-            const auto va = Version::parse(a.version), vb = Version::parse(b.version);
+            const auto va = QtVersion::parse(a.version), vb = QtVersion::parse(b.version);
             if (va && vb) return *va > *vb;
             return bool(va) > bool(vb);
         });

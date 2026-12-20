@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/PushController.h"
-#include "updraft/core/QtText.h"
+#include "updraft/qt_convert/QtText.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/publish/SigningKey.h"
 
