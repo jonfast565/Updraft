@@ -1,6 +1,7 @@
 // Self-update hand-off (updraft-swap): healthy, unhealthy and failed updates, and a crash at every phase. After any of
 // them, resuming must leave the machine wholly on the old version or wholly on the new one - never a mix.
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/package/Package.h"
 #include "updraft/setup/SetupSession.h"

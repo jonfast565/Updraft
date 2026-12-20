@@ -1,6 +1,7 @@
 #pragma once
 // Qt overloads of tests/setup/CustomPageSupport.h for the GUI suites, which hold scripts as QByteArray and paths as
-// QString. CustomPageSupport.h includes this at its end for Qt suites only.
+// QString. The GUI suites include this in place of CustomPageSupport.h.
+#include "../../setup/CustomPageSupport.h"
 #include <QByteArray>
 #include <QString>
 

@@ -25,9 +25,3 @@ every case, and `cleanup()` runs after a failure too.
 | `QTest::qWait` / `qWaitFor` | `Wait::wait(ms)` / `Wait::waitFor(pred, ms)`, with QtTest's timing |
 
 Run one case with `-tc="Suite::case"`, a row with `-sc="tag"`; `--help` lists doctest's options.
-
-## Moving suites off Qt: `tools/qt2std`
-`tools/qt2std/qt2std.py harness PATH…` turned the QtTest suites into these, and `qt2std.py cmake` sets each suite's
-flags. Both are idempotent: they only rewrite what is still in the old form, so they can be run again on any subset,
-and each run checks that a second pass over its own output changes nothing. What they cannot convert is left alone
-and listed in `tools/qt2std/qt2std-report.txt`.

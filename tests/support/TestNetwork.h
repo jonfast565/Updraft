@@ -1,6 +1,6 @@
 #pragma once
 // The network stack an agent under test gets, as the apps give it one: curl on the suite's loop (TestLoop), with the
-// config's proxy. A Qt suite (UPDRAFT_QT_TEST) gets tests/gui/support/GuiTestNetwork.h instead, on the Qt loop.
+// config's proxy. A GUI suite includes tests/gui/support/GuiTestNetwork.h first instead, on the Qt loop.
 #include "TestLoop.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/io_curl/CurlHttpClient.h"

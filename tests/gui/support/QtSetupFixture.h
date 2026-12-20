@@ -1,6 +1,7 @@
 #pragma once
 // Qt overloads of tests/setup/SetupFixture.h for the GUI suites, which hold paths and reasons as QString.
-// SetupFixture.h includes this at its end for Qt suites only.
+// The GUI suites include this in place of SetupFixture.h.
+#include "../../setup/SetupFixture.h"
 #include <QByteArray>
 #include <QString>
 

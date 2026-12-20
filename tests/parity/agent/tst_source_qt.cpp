@@ -2,6 +2,7 @@
 // policy and manifests, the same verification, a different place for the bytes.
 #include "updraft/qt_convert/QtJson.h"
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/github/StaticLayout.h"
 
 #include "updraft/io/QtHttpClient.h"

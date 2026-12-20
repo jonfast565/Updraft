@@ -1,4 +1,5 @@
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/base/Regex.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/uds/Compiler.h"

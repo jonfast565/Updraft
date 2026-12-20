@@ -1,27 +1,30 @@
 // Native Linux: shortcuts and RegisterFileAssoc /default against the real XDG tools (xdg-mime, update-mime-database),
 // in a temporary home (HOME / XDG_CONFIG_HOME / XDG_DATA_HOME point into it), so the user's own settings are untouched.
 // Not yet run: written for the CI Ubuntu runner. Skipped when xdg-mime is not installed.
+#include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QProcess>
-#include <QStandardPaths>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
+#include "Files.h"
+#include "Utility.h"
 
+#include <cstdio>
+#include <string>
+#include <vector>
+
+using namespace updraft;
 using namespace updraft::uds;
 
-class TstNativeLinux : public QObject {
-    QTemporaryDir m_dir;
-    QString home;
+class TstNativeLinux {
+    test::TempDir m_dir;
+    std::string home;
 
-    QProcessEnvironment xdgEnv() const
+    base::Environment xdgEnv() const
     {
-        QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
+        base::Environment e = base::Environment::system();
         e.insert("HOME", home);
         e.insert("XDG_CONFIG_HOME", home + "/.config");
         e.insert("XDG_DATA_HOME", home + "/.local/share");
@@ -29,61 +32,59 @@ class TstNativeLinux : public QObject {
         return e;
     }
 
-    QString xdgMime(const QStringList &args) const
+    std::string xdgMime(const std::vector<std::string> &args) const
     {
-        QProcess p;
-        p.setProcessEnvironment(xdgEnv());
-        p.start("xdg-mime", args);
-        p.waitForFinished(30000);
-        return QString::fromUtf8(p.readAllStandardOutput()).trimmed();
+        base::Process::Options o;
+        o.environment = xdgEnv();
+        o.timeoutMs = 30000;
+        return base::Text::trimmed(base::Process::run("xdg-mime", args, o).output);
     }
 
     SystemContext system() const
     {
         SystemContext c = SystemContext::host();
-        const std::string h = home.toStdString();
-        c.home = h;
-        c.appData = h + "/.config";
-        c.localAppData = h + "/.local/share";
-        c.desktop = h + "/Desktop";
-        c.startMenuPrograms = h + "/.local/share/applications";
+        c.home = home;
+        c.appData = home + "/.config";
+        c.localAppData = home + "/.local/share";
+        c.desktop = home + "/Desktop";
+        c.startMenuPrograms = home + "/.local/share/applications";
         return c;
     }
 
-    static Program compile(const QByteArray &src)
+    static Program compile(const std::string &src)
     {
         CompileOptions o;
         o.target = *Target::parse("linux-x64");
-        const auto r = compileSource("native.uds", src.toStdString(), o);
-        if (!r.ok()) { qWarning() << (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
+        const auto r = compileSource("native.uds", src, o);
+        if (!r.ok()) {
+            std::fprintf(stderr, "%s\n", r.diagnostics.empty() ? "" : r.diagnostics.front().toString().c_str());
+            return {};
+        }
         return *r.program;
     }
 
+    static bool write(const std::string &path, std::string_view text) { return base::Fs::writeFileAtomic(path, text); }
+
 public:
-    void initTestCase()
+    TstNativeLinux()
     {
-        if (QStandardPaths::findExecutable("xdg-mime").isEmpty()) UPDRAFT_SKIP("xdg-mime (xdg-utils) is not installed");
+        if (base::Process::findExecutable("xdg-mime").empty()) UPDRAFT_SKIP("xdg-mime (xdg-utils) is not installed");
         REQUIRE(m_dir.isValid());
         home = m_dir.path();
         // the tools below run as child processes of the ops: they must see the temporary home too
-        qputenv("XDG_CONFIG_HOME", (home + "/.config").toUtf8());
-        qputenv("XDG_DATA_HOME", (home + "/.local/share").toUtf8());
+        test::Env::set("XDG_CONFIG_HOME", home + "/.config");
+        test::Env::set("XDG_DATA_HOME", home + "/.local/share");
     }
 
     void menuEntryAndDefaultAppAreRealAndRestored()
     {
         // an app the user had chosen before
-        REQUIRE(QDir().mkpath(home + "/.local/share/applications"));
-        QFile other(home + "/.local/share/applications/other-viewer.desktop");
-        REQUIRE(other.open(QIODevice::WriteOnly));
-        other.write("[Desktop Entry]\nType=Application\nName=Other\nExec=true %f\nMimeType=application/x-updrafttest;\n");
-        other.close();
-        REQUIRE(QDir().mkpath(home + "/.config"));
-        QFile list(home + "/.config/mimeapps.list");
-        REQUIRE(list.open(QIODevice::WriteOnly));
-        list.write("[Default Applications]\napplication/x-updrafttest=other-viewer.desktop;\n");
-        list.close();
-        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
+        REQUIRE(base::Fs::makeDirs(home + "/.local/share/applications"));
+        REQUIRE(write(home + "/.local/share/applications/other-viewer.desktop",
+                      "[Desktop Entry]\nType=Application\nName=Other\nExec=true %f\nMimeType=application/x-updrafttest;\n"));
+        REQUIRE(base::Fs::makeDirs(home + "/.config"));
+        REQUIRE(write(home + "/.config/mimeapps.list", "[Default Applications]\napplication/x-updrafttest=other-viewer.desktop;\n"));
+        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), std::string("other-viewer.desktop"));
 
         const Program p = compile("Product \"updrafttest\"\nName \"Updraft Test\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
                                   "  CreateShortcut \"$SMPROGRAMS/Updraft Test\" \"$INSTDIR/tool\" /desc \"Test\"\n"
@@ -91,25 +92,22 @@ public:
                                   "SectionEnd\n");
         RunOptions o;
         o.system = system();
-        o.instDir = QString(home + "/app").toStdString();
-        o.backupDir = QString(home + "/backup").toStdString();
+        o.instDir = home + "/app";
+        o.backupDir = home + "/backup";
         const RunResult r = Interpreter::run(p, o);
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
-        REQUIRE(QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
-        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("updrafttest.updrafttest.desktop"));
+        REQUIRE(test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));
+        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), std::string("updrafttest.updrafttest.desktop"));
         // update-mime-database ran: a file with the extension is recognised as the new type
-        QFile sample(home + "/sample.updrafttest");
-        REQUIRE(sample.open(QIODevice::WriteOnly));
-        sample.write("x");
-        sample.close();
-        UPDRAFT_COMPARE(xdgMime({"query", "filetype", home + "/sample.updrafttest"}), QStringLiteral("application/x-updrafttest"));
+        REQUIRE(write(home + "/sample.updrafttest", "x"));
+        UPDRAFT_COMPARE(xdgMime({"query", "filetype", home + "/sample.updrafttest"}), std::string("application/x-updrafttest"));
 
-        o.backupDir = QString(home + "/backup2").toStdString();
+        o.backupDir = home + "/backup2";
         const RunResult u = Interpreter::uninstall(p, r.installLog, o);
         REQUIRE_MESSAGE(u.ok, u.error.c_str());
-        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), QStringLiteral("other-viewer.desktop"));
-        REQUIRE(!QFileInfo::exists(home + "/.local/share/applications/Updraft Test.desktop"));
-        REQUIRE(!QFileInfo::exists(home + "/.local/share/applications/updrafttest.updrafttest.desktop"));
+        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), std::string("other-viewer.desktop"));
+        REQUIRE(!test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));
+        REQUIRE(!test::File::exists(home + "/.local/share/applications/updrafttest.updrafttest.desktop"));
     }
 };
 

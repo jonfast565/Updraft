@@ -1,5 +1,5 @@
-#include "../../setup/SetupFixture.h"
-#include "../../setup/CustomPageSupport.h"
+#include "../support/QtSetupFixture.h"
+#include "../support/QtCustomPageSupport.h"
 #include <QCheckBox>
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <functional>
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/base/Text.h"
 #include "updraft/setup_ui/SetupWizard.h"
 #include "../support/Snap.h"

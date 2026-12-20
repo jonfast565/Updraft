@@ -6,9 +6,7 @@
 #include "../support/StaticHost.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
-#ifdef UPDRAFT_QT_TEST
-#include "GuiTestNetwork.h"
-#else
+#ifndef UPDRAFT_GUI_TEST_NETWORK   // a GUI suite includes tests/gui/support/GuiTestNetwork.h first
 #include "../support/TestNetwork.h"
 #endif
 #include "updraft/agent/ServiceUnit.h"

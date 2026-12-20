@@ -63,6 +63,3 @@ inline bool buildPackageFrom(const std::string &script, const std::string &paylo
     return true;
 }
 
-#ifdef UPDRAFT_QT_TEST
-#include "../gui/support/QtSetupFixture.h"   // the Qt overloads the GUI suites call
-#endif

@@ -1,8 +1,9 @@
 // License activation end to end: the real updraft-activation-server (started per test case, driven through its
 // admin API), the installer's client, silent installs, the updraft-setup executable and the wizard.
-#include "../../setup/CustomPageSupport.h"
+#include "../support/QtCustomPageSupport.h"
 #include "../support/Snap.h"
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/setup/ActivationClient.h"

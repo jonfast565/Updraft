@@ -138,7 +138,7 @@ updraft_add_test(tst_uds_golden SOURCES uds/tst_uds_golden.cpp LIBS Updraft::uds
 target_compile_definitions(tst_uds_golden PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_uds_corpus SOURCES uds/tst_uds_corpus.cpp LIBS Updraft::uds_lang Updraft::package)
 target_compile_definitions(tst_uds_corpus PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst")
-updraft_add_test(tst_uds_corpus_qt QT QT_APP SOURCES parity/uds/tst_uds_corpus_qt.cpp uds/reference/QtCompiler.cpp LIBS Updraft::uds_lang Updraft::package Updraft::qt_convert)
+updraft_add_test(tst_uds_corpus_qt QT QT_APP SOURCES parity/uds/tst_uds_corpus_qt.cpp parity/uds/reference/QtCompiler.cpp LIBS Updraft::uds_lang Updraft::package Updraft::qt_convert)
 target_compile_definitions(tst_uds_corpus_qt PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst")
 updraft_add_test(tst_uds_runtrace SOURCES uds/tst_uds_runtrace.cpp LIBS Updraft::uds_runtime Updraft::uds_lang Updraft::package)
 target_compile_definitions(tst_uds_runtrace PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst"
@@ -267,7 +267,7 @@ add_dependencies(tst_swap_qt updraft-swap)
 # Native integration tests: the real OS instead of the sandbox (shortcuts, file associations, default apps).
 if(WIN32 AND UPDRAFT_WINDOWS_SUPPORT)
   # Writes only below HKCU and a temporary Start Menu folder, and removes them again.
-  updraft_add_test(tst_native_win QT QT_APP SOURCES native/tst_native_win.cpp LIBS Updraft::uds_runtime Updraft::uds_lang ole32 shell32 shlwapi advapi32)
+  updraft_add_test(tst_native_win SOURCES native/tst_native_win.cpp LIBS Updraft::uds_runtime Updraft::uds_lang ole32 shell32 shlwapi advapi32)
 elseif(APPLE)
   # Changes this Mac's LaunchServices settings for a made-up file type: skipped unless UPDRAFT_NATIVE_TESTS=1.
   # updraftctl macapp/dmg/pkg (needs macdeployqt from the Qt used for the build)
@@ -283,7 +283,7 @@ elseif(APPLE)
   set_source_files_properties(native/tst_native_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(UNIX)
   # Uses a temporary XDG home; needs xdg-mime (xdg-utils), skipped without it.
-  updraft_add_test(tst_native_linux QT QT_APP SOURCES native/tst_native_linux.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)
+  updraft_add_test(tst_native_linux SOURCES native/tst_native_linux.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)
 endif()
 
 # The agent suites run on the curl client; tst_ui runs the same fixture on Qt's network (or curl, with

@@ -1,6 +1,6 @@
 #pragma once
 // TestUtil's helpers for Qt values: what the GUI suites (and any suite still on Qt types) pass and compare. The
-// std helpers are in TestUtil.h, which includes this file when the target links QtCore.
+// std helpers are in TestUtil.h; the Qt suites include both.
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>

@@ -2,13 +2,14 @@
 // libs/uds_lang/src/CorpusRecorder.h) and requires the same program and diagnostics, with folder paths normalised.
 // To refresh: record into DIR with UPDRAFT_UDS_CORPUS=DIR ctest -E 'native|tst_uds_corpus', then run this suite with UPDRAFT_UDS_CORPUS_PACK=DIR.
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/package/Zstd.h"
 #include "updraft/uds/Compiler.h"
 #include "../support/QtCorpusSupport.h"
-#include "../../uds/reference/QtCompiler.h"
+#include "reference/QtCompiler.h"
 #include "../support/QtFuzzSupport.h"
 
 #include <QDir>

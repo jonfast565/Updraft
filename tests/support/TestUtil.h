@@ -1,6 +1,6 @@
 #pragma once
 // Helpers the suites share: waiting for an async API, reading and writing whole files, and a snapshot of a folder
-// tree to assert "nothing changed". Qt versions for the GUI suites are in tests/gui/support/QtTestUtil.h.
+// tree to assert "nothing changed". The Qt suites include tests/gui/support/QtTestUtil.h for the Qt versions.
 #include "Files.h"
 #include "Test.h"
 #include "updraft/base/Crypto.h"
@@ -66,8 +66,3 @@ inline std::map<std::string, std::string> snapshot(const std::string &root)
 }
 
 } // namespace updraft::test
-
-// Suites still on Qt types (QT in updraft_add_test, and tests/gui) get the Qt overloads.
-#ifdef UPDRAFT_QT_TEST
-#include "QtTestUtil.h"
-#endif

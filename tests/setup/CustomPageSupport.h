@@ -9,7 +9,7 @@
 #include <vector>
 
 
-// A tiny installer with one custom page, built from source text. Kept in a header: moc dislikes raw strings next to Q_OBJECT.
+// A tiny installer with one custom page, built from source text, shared by the setup suites.
 inline const char *customPageScript()
 {
     return R"(Product "cp"
@@ -148,6 +148,3 @@ SectionEnd
 )UDS";
 }
 
-#ifdef UPDRAFT_QT_TEST
-#include "../gui/support/QtCustomPageSupport.h"   // the Qt overloads the GUI suites call
-#endif

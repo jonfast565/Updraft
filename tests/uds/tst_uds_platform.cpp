@@ -521,9 +521,9 @@ public:
             REQUIRE(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile", "", {"sz", "Acme document"}, nullptr));
             REQUIRE(reg->set("HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", "", {"sz", "acme.exe"}, nullptr));
         }
-        const InstallLog oldLog{{"reg", "HKCU\\Software\\Classes\\.acme", ""},
-                                            {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile", ""},
-                                            {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", ""}};
+        const InstallLog oldLog{{"reg", "HKCU\\Software\\Classes\\.acme", "", ""},
+                                {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile", "", ""},
+                                {"reg", "HKCU\\Software\\Classes\\UpdraftACMEFile\\shell\\open\\command", "", ""}};
         const Program p = compileText(header() + "Section \"s\" S /required\nSectionEnd\n", "windows-x64");
         REQUIRE(Interpreter::uninstall(p, oldLog, options(sb)).ok);
         const auto reg = openRegistry(sb + "/sys", &err);

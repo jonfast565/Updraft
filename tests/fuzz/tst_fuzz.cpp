@@ -223,7 +223,7 @@ public:
             const std::string badSig = mutate(rng, sig);
             if (badSig != sig && ::updraft::test::TextOps::fromBase64(::updraft::base::Text::trimmed(badSig)) != ::updraft::test::TextOps::fromBase64(::updraft::base::Text::trimmed(sig)))
                 REQUIRE_MESSAGE(!std::string(SignedDocument::verify(std::string_view(kManifest), std::string_view(badSig), std::string_view(pub))).empty(), "a mutated signature must never verify");
-            std::string(SignedDocument::verify(std::string_view(kManifest), std::string_view(sig), std::string_view(mutate(rng, pub))));
+            (void)SignedDocument::verify(std::string_view(kManifest), std::string_view(sig), std::string_view(mutate(rng, pub)));   // must not crash
         }
         const auto other = ::updraft::base::Crypto::generateKeyPair();
         REQUIRE(!std::string(SignedDocument::verify(std::string_view(kManifest), std::string_view(sig), std::string_view(::updraft::base::Crypto::toBase64(other.publicKey)))).empty());

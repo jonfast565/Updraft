@@ -6,16 +6,19 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 
 ## Layers
 - `libs/*`: static/shared libraries made with `updraft_add_library()` (`cmake/UpdraftLibrary.cmake`; generates
-  `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Core-only libraries (`core`, `model`, `fleet`, `package`, ...) never
-  depend on Widgets. GUI libraries: `ui_style` (theme, icons, style sheet), `ui` (agent window + tray), `fleet_ui` (console pages),
-  `setup_ui`. Network clients are GUI-free (`client`, `fleet_client`).
+  `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
+  standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
+  icons, style sheet), `ui` (agent window + tray), `fleet_ui` (console pages) and `setup_ui`, in the Qt adapters (`io_qt`,
+  `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
+  `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `apps/*`: thin `main.cpp` + CMake per executable.
-- `tests/*`: one QtTest suite per area, registered with `updraft_add_test()` in `tests/CMakeLists.txt`; mutation-fuzz tests in
+- `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,
+  linking no Qt; suites for widgets and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in
   `tests/fuzz` for every parser.
 
 ## Coding conventions

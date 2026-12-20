@@ -2,8 +2,7 @@
 #include "FleetServer.h"
 #include <string>
 
-
-// Qt-side helpers for tests that run the (std) fleet server next to Qt code.
+// Helpers for suites that run the fleet server in process: start it, and read the report bodies it kept.
 class FleetServerTest {
 public:
     static bool start(FleetServer &s, std::string *err)

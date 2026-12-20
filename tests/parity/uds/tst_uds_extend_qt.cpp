@@ -1,4 +1,5 @@
 #include "../../support/TestUtil.h"
+#include "QtTestUtil.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/OpApi.h"
 #include "updraft/uds/Undo.h"
