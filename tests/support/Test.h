@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace updraft::test {
@@ -92,6 +93,10 @@ public:
 class Compare {
 public:
     struct Outcome { bool ok; std::string text; };
+    template <typename T>
+    static constexpr bool isInteger = std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char> &&
+                                      !std::is_same_v<T, char8_t> && !std::is_same_v<T, char16_t> && !std::is_same_v<T, char32_t> &&
+                                      !std::is_same_v<T, wchar_t>;
     template <typename A, typename B>
     static Outcome check(const A &a, const B &b, const char *actualText, const char *expectedText)
     {
@@ -103,6 +108,7 @@ public:
     {
         if constexpr (std::is_floating_point_v<A> && std::is_floating_point_v<B>) return fuzzy(double(a), double(b));
         else if constexpr (isCString<A> && isCString<B>) return cstring(a, b);
+        else if constexpr (isInteger<A> && isInteger<B>) return std::cmp_equal(a, b);   // v.size() against 3: by value
         else return a == b;
     }
     template <typename A, typename B>

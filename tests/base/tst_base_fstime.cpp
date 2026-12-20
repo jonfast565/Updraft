@@ -1,18 +1,14 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 
-#include <QDir>
-#include <QFileInfo>
-#include <QRandomGenerator>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
 
 #include <filesystem>
+#include "Files.h"
 
 using namespace updraft::base;
 
-class TstBaseFsTime : public QObject {
+class TstBaseFsTime {
 public:
     // remove() takes files and links (a link's target stays) but never a folder; removeTree() takes everything
     void removeAndRemoveTree()
@@ -52,8 +48,8 @@ public:
     }
     void files()
     {
-        QTemporaryDir dir;
-        const std::string base = dir.path().toStdString();
+        ::updraft::test::TempDir dir;
+        const std::string base = dir.path();
         const std::string f = base + "/a/b/c.txt";
         REQUIRE(Fs::makeDirs(base + "/a/b"));
         REQUIRE(!Fs::existsAny(f));

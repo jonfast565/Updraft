@@ -15,7 +15,7 @@ PARITY = re.compile(r"(Qt|QUrl|QString|QSysInfo|QLocale|OldCode)")
 ORACLES = {
     "tests/base/tst_base_url.cpp": {"resolvesReferences"},
     "tests/base/tst_base_json.cpp": {"mutatedDocumentsNeverCrashAndRoundTrip"},
-    "tests/base/tst_platform.cpp": {"machineIdIsUnchanged"},
+    "tests/base/tst_platform.cpp": {"*"},
     "tests/agent/tst_telemetry.cpp": {"telemetryEntryShape"},
     "tests/agent/tst_stored_values.cpp": {"pendingRecordsRoundTrip"},
     "tests/base/tst_base_xml.cpp": {"writtenTreesReadBackTheSame", "plistsAreWhatLaunchdReads"},   # QXmlStreamReader

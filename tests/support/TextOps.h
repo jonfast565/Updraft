@@ -23,6 +23,14 @@ public:
         return std::string(s.substr(std::size_t(pos), n < 0 ? std::string_view::npos : std::size_t(n)));
     }
 
+    // QString::mid on UTF-8 text: pos and n count UTF-16 units, as positions the editor uses do (rule diagnostics).
+    static std::string mid16(std::string_view utf8, std::int64_t pos, std::int64_t n = -1)
+    {
+        const std::u16string u = base::Text::toUtf16(utf8);
+        if (pos < 0 || std::size_t(pos) >= u.size()) return {};
+        return base::Text::fromUtf16(std::u16string_view(u).substr(std::size_t(pos), n < 0 ? std::u16string_view::npos : std::size_t(n)));
+    }
+
     // The integer s spells (surrounding ASCII spaces allowed), or 0; *ok says which.
     static std::int64_t toInt(std::string_view s, bool *ok = nullptr, int base = 10)
     {

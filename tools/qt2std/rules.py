@@ -229,7 +229,14 @@ class Macros:
         "qDebug": lambda ctx, m: Macros.log(ctx, "debug"),
         "qCritical": lambda ctx, m: Macros.log(ctx, "critical"),
         "qFatal": lambda ctx, m: Macros.log(ctx, "fatal"),
+        "Q_ASSERT": lambda ctx, m: Macros.assertion(ctx, m),
+        "Q_DECLARE_METATYPE": lambda ctx, m: "",   # QVariant registration: nothing to register without Qt
     }
+
+    @staticmethod
+    def assertion(ctx, m):
+        ctx.need("<cassert>")
+        return f"assert({ctx.text(m.args[0])})"
 
     @staticmethod
     def log(ctx, level):
@@ -252,6 +259,42 @@ class Members:
             r = ctx.recv_raw(cur)
             return None if r is None else f"{r}{ctx.arrow(cur)}{name}({', '.join(ctx.arg_texts(cur))})"
         return rule
+
+    SIGNED = {"int", "long", "long long", "short", "signed char"}
+    COMPARE = {"<", ">", "<=", ">=", "==", "!="}
+
+    @staticmethod
+    def size():
+        """r.size(): Qt's sizes are signed (qsizetype), so where the size meets a signed value in arithmetic or a
+        comparison (i < s.size(), s.size() - 1) it becomes std::ssize(r), which keeps the sign and Qt's results."""
+        def rule(ctx, cur):
+            r = ctx.recv(cur)
+            if r is None or ctx.args(cur):
+                return None
+            if not Members.meets_signed(ctx, cur):
+                return f"{ctx.recv_raw(cur)}{ctx.arrow(cur)}size()"
+            ctx.need("<iterator>")
+            return f"std::ssize({r})"
+        return rule
+
+    @staticmethod
+    def meets_signed(ctx, cur):
+        p = ctx.parent(cur)
+        if p is None or p.kind not in (ci.CursorKind.BINARY_OPERATOR, ci.CursorKind.COMPOUND_ASSIGNMENT_OPERATOR):
+            return False
+        kids = list(p.get_children())
+        if len(kids) != 2:
+            return False
+        me = ctx.conv.range(cur)
+        other = kids[1] if ctx.conv.range(kids[0]) == me else kids[0]
+        (_, e0), (s1, _) = ctx.conv.range(kids[0]), ctx.conv.range(kids[1])
+        op = ctx.conv.data[e0:s1].decode(errors="replace").strip()
+        if op == "-":
+            return True   # s.size() - 1 is -1 for an empty Qt string
+        if ctx.type_of(other) not in Members.SIGNED:
+            return False
+        literal = ctx.raw(other).strip()
+        return not (op in Members.COMPARE and literal.isdigit())   # s.size() > 0 means the same either way
 
     @staticmethod
     def static(fn, header=None):
@@ -706,9 +749,9 @@ class Members:
 Members.TABLE.update({
     ("text", "isEmpty"): Members.call("empty"),
     ("text", "isNull"): Members.call("empty"),
-    ("text", "size"): Members.call("size"),
-    ("text", "length"): Members.call("size"),
-    ("text", "count"): lambda ctx, cur: Members.call("size")(ctx, cur) if not ctx.args(cur) else None,
+    ("text", "size"): Members.size(),
+    ("text", "length"): Members.size(),
+    ("text", "count"): lambda ctx, cur: Members.size()(ctx, cur) if not ctx.args(cur) else None,
     ("text", "toStdString"): Members.same,
     ("text", "toUtf8"): Members.same,
     ("text", "toLatin1"): Members.same,
@@ -738,9 +781,9 @@ Members.TABLE.update({
     ("text", "at"): lambda ctx, cur: f"{ctx.recv(cur)}[{ctx.arg_texts(cur)[0]}]",
     ("text", "toInt"): Members.static("::updraft::test::TextOps::toInt", OPS),
     ("text", "toLongLong"): Members.static("::updraft::test::TextOps::toInt", OPS),
-    ("list", "size"): Members.call("size"),
-    ("list", "count"): lambda ctx, cur: Members.call("size")(ctx, cur) if not ctx.args(cur) else None,
-    ("list", "length"): Members.call("size"),
+    ("list", "size"): Members.size(),
+    ("list", "count"): lambda ctx, cur: Members.size()(ctx, cur) if not ctx.args(cur) else None,
+    ("list", "length"): Members.size(),
     ("list", "isEmpty"): Members.call("empty"),
     ("list", "first"): Members.call("front"),
     ("list", "last"): Members.call("back"),
@@ -850,6 +893,7 @@ Members.TABLE.update({
     ("QStandardPaths", "findExecutable"): Members.static("::updraft::base::Process::findExecutable", '"updraft/base/Process.h"'),
     ("QCoreApplication", "applicationPid"): Members.static("::updraft::test::Sys::pid", UTIL),
     ("QSysInfo", "machineHostName"): lambda ctx, cur: "::updraft::base::Platform::hostName()",
+    ("QSysInfo", "currentCpuArchitecture"): Members.static("::updraft::test::Sys::cpuArchitecture", UTIL),
     ("text", "toHex"): Members.static("::updraft::base::Crypto::toHex", '"updraft/base/Crypto.h"'),
     ("text", "fromHex"): Members.static("::updraft::test::TextOps::fromHex", OPS),
     ("text", "section"): Members.static("::updraft::test::TextOps::section", OPS),

@@ -1,153 +1,159 @@
 // The rule language: strict parsing with positions, the type/operator matrix from the schema, printing that round-trips,
 // evaluation of and/or/not with Unknown, and the generated reference doc staying in step with the schema.
 #include "updraft/fleet/RuleCompletion.h"
-#include "updraft/core/QtJson.h"
 #include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/RuleSchema.h"
 
-#include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QRandomGenerator>
 #include "Test.h"
-#include <QtCore>
+#include "ContainerOps.h"
+#include "Files.h"
+#include "JsonOps.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include "updraft/base/Text.h"
+#include <algorithm>
+#include <cassert>
+#include <iterator>
+#include <map>
+#include <string>
+#include <vector>
 
 using namespace updraft::fleet;
 
 // Qt-side helpers for the std rule API.
-[[maybe_unused]] static updraft::base::Json F(const QVariantMap &m) { return updraft::QtJson::fromQt(QJsonObject::fromVariantMap(m)); }
-[[maybe_unused]] static std::optional<updraft::fleet::ComplianceRule> fromQ(const QJsonObject &o, QString *why = nullptr)
+[[maybe_unused]] static updraft::base::Json F(const ::updraft::test::JsonMap &m) { return ::updraft::base::Json(m); }
+[[maybe_unused]] static std::optional<updraft::fleet::ComplianceRule> fromQ(const ::updraft::base::Json &o, std::string *why = nullptr)
 {
     std::string w;
-    auto r = updraft::fleet::RuleParser::fromJson(updraft::QtJson::fromQt(o), &w);
-    if (why) *why = QString::fromStdString(w);
+    auto r = updraft::fleet::RuleParser::fromJson(o, &w);
+    if (why) *why = w;
     return r;
 }
-[[maybe_unused]] static QJsonObject toQ(const updraft::fleet::ComplianceRule &r) { return updraft::QtJson::toQt(updraft::fleet::RuleParser::toJson(r)).toObject(); }
+[[maybe_unused]] static ::updraft::base::Json toQ(const updraft::fleet::ComplianceRule &r) { return updraft::fleet::RuleParser::toJson(r); }
 
 // The test speaks Qt; these wrap the std rule-language API (UTF-8 text, UTF-16 positions) without changing what it checks.
-struct Diag { int offset = 0, length = 0, line = 1, column = 1; QString message; };
-struct Tok { Token::Kind kind; int offset, length; QString text; };
+struct Diag { int offset = 0, length = 0, line = 1, column = 1; std::string message; };
+struct Tok { Token::Kind kind; int offset, length; std::string text; };
 struct Parsed {
-    QList<ComplianceRule> rules;
-    QList<Diag> errors;
-    bool ok() const { return errors.isEmpty(); }
+    std::vector<ComplianceRule> rules;
+    std::vector<Diag> errors;
+    bool ok() const { return errors.empty(); }
 };
-struct Compl { QStringList items; int prefixLength = 0; };
+struct Compl { std::vector<std::string> items; int prefixLength = 0; };
 class Lang {
 public:
-    static Diag diag(const Diagnostic &d) { return {d.offset, d.length, d.line, d.column, QString::fromStdString(d.message)}; }
-    static Parsed parse(const QString &t)
+    static Diag diag(const Diagnostic &d) { return {d.offset, d.length, d.line, d.column, d.message}; }
+    static Parsed parse(const std::string &t)
     {
-        const auto r = RuleLanguage::parse(t.toStdString());
+        const auto r = RuleLanguage::parse(t);
         Parsed p;
-        p.rules = QList<ComplianceRule>(r.rules.begin(), r.rules.end());
-        for (const Diagnostic &d : r.errors) p.errors << diag(d);
+        p.rules = std::vector<ComplianceRule>(r.rules.begin(), r.rules.end());
+        for (const Diagnostic &d : r.errors) ::updraft::test::ListOps::append(p.errors, {diag(d)});
         return p;
     }
-    static QList<Tok> tokenize(const QString &t)
+    static std::vector<Tok> tokenize(const std::string &t)
     {
-        QList<Tok> out;
-        for (const Token &k : RuleLanguage::tokenize(t.toStdString())) out << Tok{k.kind, k.offset, k.length, QString::fromStdString(k.text)};
+        std::vector<Tok> out;
+        for (const Token &k : RuleLanguage::tokenize(t)) ::updraft::test::ListOps::append(out, {Tok{k.kind, k.offset, k.length, k.text}});
         return out;
     }
-    static QString print(const QList<ComplianceRule> &rules, QStringList *unwritable = nullptr)
+    static std::string print(const std::vector<ComplianceRule> &rules, std::vector<std::string> *unwritable = nullptr)
     {
         std::vector<std::string> skipped;
         const std::string s = RuleLanguage::print(std::vector<ComplianceRule>(rules.begin(), rules.end()), &skipped);
-        if (unwritable) for (const auto &id : skipped) *unwritable << QString::fromStdString(id);
-        return QString::fromStdString(s);
+        if (unwritable) for (const auto &id : skipped) ::updraft::test::ListOps::append(*unwritable, {id});
+        return s;
     }
-    static std::optional<QString> printRule(const ComplianceRule &r)
+    static std::optional<std::string> printRule(const ComplianceRule &r)
     {
         const auto s = RuleLanguage::printRule(r);
-        return s ? std::optional<QString>(QString::fromStdString(*s)) : std::nullopt;
+        return s ? std::optional<std::string>(*s) : std::nullopt;
     }
-    static Compl complete(const QString &before)
+    static Compl complete(const std::string &before)
     {
-        const Completion c = RuleCompletion::at(before.toStdString());
+        const Completion c = RuleCompletion::at(before);
         Compl out;
-        for (const auto &i : c.items) out.items << QString::fromStdString(i);
+        for (const auto &i : c.items) ::updraft::test::ListOps::append(out.items, {i});
         out.prefixLength = c.prefixLength;
         return out;
     }
-    static QString markdown() { return QString::fromStdString(RuleSchema::markdown()); }
-    static QStringList keywords() { QStringList l; for (const auto &k : RuleSchema::keywords()) l << QString::fromStdString(k); return l; }
-    static bool allows(FieldType t, const QString &op) { return RuleSchema::allows(t, op.toStdString()); }
+    static std::string markdown() { return RuleSchema::markdown(); }
+    static std::vector<std::string> keywords() { std::vector<std::string> l; for (const auto &k : RuleSchema::keywords()) ::updraft::test::ListOps::append(l, {k}); return l; }
+    static bool allows(FieldType t, const std::string &op) { return RuleSchema::allows(t, op); }
 };
 
 namespace {
-QJsonObject json(const QString &text)
+::updraft::base::Json json(const std::string &text)
 {
     const auto r = Lang::parse(text);
-    return r.rules.size() == 1 ? toQ(r.rules.first()) : QJsonObject{{"error", r.errors.isEmpty() ? QString("not one rule") : r.errors.first().message}};
+    return r.rules.size() == 1 ? toQ(r.rules.front()) : ::updraft::test::JsonOps::object({{"error", r.errors.empty() ? std::string("not one rule") : r.errors.front().message}});
 }
-Diag firstError(const QString &text)
+Diag firstError(const std::string &text)
 {
     const auto r = Lang::parse(text);
-    return r.errors.isEmpty() ? Diag{-1, 0, 0, 0, "no error"} : r.errors.first();
+    return r.errors.empty() ? Diag{-1, 0, 0, 0, "no error"} : r.errors.front();
 }
 }
 
-class TstRuleLang : public QObject {
+class TstRuleLang {
 public:
     void parsesEachFieldTypeIntoTheSameJsonTheFormUses()
     {
-        UPDRAFT_COMPARE(json("rule disk \"10 GB free\": disk.free >= 10 GB"), (QJsonObject{{"id", "disk"}, {"title", "10 GB free"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10.0}}));
-        UPDRAFT_COMPARE(json("rule d: disk.free < 512 MB").value("value").toDouble(), 0.5);
-        UPDRAFT_COMPARE(json("rule d: disk.free > 1 TB").value("value").toDouble(), 1024.0);
-        UPDRAFT_COMPARE(json("rule d: disk.free > 10GB").value("value").toDouble(), 10.0);                  // unit may touch the number
-        UPDRAFT_COMPARE(json("rule u: agent.uptime > 1 d").value("value").toDouble(), 86400.0);              // reported in seconds
-        UPDRAFT_COMPARE(json("rule c: agent.check_interval <= 2 h").value("value").toDouble(), 120.0);       // reported in minutes
-        UPDRAFT_COMPARE(json("rule v: agent.version >= 1.2.0").value("op").toString(), QString("version_ge"));
-        UPDRAFT_COMPARE(json("rule v: agent.version > 1.2.0-beta.1").value("op").toString(), QString("version_gt"));
-        UPDRAFT_COMPARE(json("rule v: agent.version <= 1.2.0").value("op").toString(), QString("version_le"));
-        UPDRAFT_COMPARE(json("rule v: product.acme-app.installed < 2.0.0").value("fact").toString(), QString("product.acme-app.installed"));
-        UPDRAFT_COMPARE(json("rule t: os.version contains \"macOS\"").value("op").toString(), QString("contains"));
-        UPDRAFT_COMPARE(json("rule t: machine.platform == \"macos-arm64\"").value("fact").toString(), QString("platform"));
-        UPDRAFT_COMPARE(json("rule n: reports.queued < 50").value("value").toDouble(), 50.0);
-        UPDRAFT_COMPARE(json("rule e: product.acme.ready exists").value("op").toString(), QString("present"));
-        UPDRAFT_COMPARE(json("rule e: os.kernel missing").value("op").toString(), QString("absent"));
-        UPDRAFT_COMPARE(json("rule g \"Lab\" for group \"lab\": disk.free > 1 GB").value("host_group").toString(), QString("lab"));
-        UPDRAFT_COMPARE(json("# comment\nrule c: disk.free > 1 GB  # trailing\n").value("id").toString(), QString("c"));
+        UPDRAFT_COMPARE(json("rule disk \"10 GB free\": disk.free >= 10 GB"), (::updraft::test::JsonOps::object({{"id", "disk"}, {"title", "10 GB free"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10.0}})));
+        UPDRAFT_COMPARE(json("rule d: disk.free < 512 MB")["value"].asNumber(), 0.5);
+        UPDRAFT_COMPARE(json("rule d: disk.free > 1 TB")["value"].asNumber(), 1024.0);
+        UPDRAFT_COMPARE(json("rule d: disk.free > 10GB")["value"].asNumber(), 10.0);                  // unit may touch the number
+        UPDRAFT_COMPARE(json("rule u: agent.uptime > 1 d")["value"].asNumber(), 86400.0);              // reported in seconds
+        UPDRAFT_COMPARE(json("rule c: agent.check_interval <= 2 h")["value"].asNumber(), 120.0);       // reported in minutes
+        UPDRAFT_COMPARE(json("rule v: agent.version >= 1.2.0")["op"].asString(), std::string("version_ge"));
+        UPDRAFT_COMPARE(json("rule v: agent.version > 1.2.0-beta.1")["op"].asString(), std::string("version_gt"));
+        UPDRAFT_COMPARE(json("rule v: agent.version <= 1.2.0")["op"].asString(), std::string("version_le"));
+        UPDRAFT_COMPARE(json("rule v: product.acme-app.installed < 2.0.0")["fact"].asString(), std::string("product.acme-app.installed"));
+        UPDRAFT_COMPARE(json("rule t: os.version contains \"macOS\"")["op"].asString(), std::string("contains"));
+        UPDRAFT_COMPARE(json("rule t: machine.platform == \"macos-arm64\"")["fact"].asString(), std::string("platform"));
+        UPDRAFT_COMPARE(json("rule n: reports.queued < 50")["value"].asNumber(), 50.0);
+        UPDRAFT_COMPARE(json("rule e: product.acme.ready exists")["op"].asString(), std::string("present"));
+        UPDRAFT_COMPARE(json("rule e: os.kernel missing")["op"].asString(), std::string("absent"));
+        UPDRAFT_COMPARE(json("rule g \"Lab\" for group \"lab\": disk.free > 1 GB")["host_group"].asString(), std::string("lab"));
+        UPDRAFT_COMPARE(json("# comment\nrule c: disk.free > 1 GB  # trailing\n")["id"].asString(), std::string("c"));
     }
 
     void combinatorsBuildOneTreeWithUsualPrecedence()
     {
-        const QJsonObject o = json("rule r: disk.free > 1 GB and agent.version >= 1.0.0 or not os.kernel exists");
-        const QJsonArray any = o.value("expr").toObject().value("any").toArray();
+        const ::updraft::base::Json o = json("rule r: disk.free > 1 GB and agent.version >= 1.0.0 or not os.kernel exists");
+        const ::updraft::base::Json any = o["expr"]["any"];
         UPDRAFT_COMPARE(any.size(), 2);
-        UPDRAFT_COMPARE(any[0].toObject().value("all").toArray().size(), 2);              // and binds tighter than or
-        REQUIRE(any[1].toObject().contains("not"));
-        const QJsonObject p = json("rule r: disk.free > 1 GB and (agent.version >= 1.0.0 or os.kernel exists)");
-        REQUIRE(p.value("expr").toObject().value("all").toArray()[1].toObject().contains("any"));
+        UPDRAFT_COMPARE(any[0]["all"].size(), 2);              // and binds tighter than or
+        REQUIRE(any[1].contains("not"));
+        const ::updraft::base::Json p = json("rule r: disk.free > 1 GB and (agent.version >= 1.0.0 or os.kernel exists)");
+        REQUIRE(p["expr"]["all"][1].contains("any"));
     }
 
     void everyFieldAcceptsExactlyItsOperators()
     {
-        const QStringList all{"==", "!=", "<", "<=", ">", ">=", "contains", "startswith"};
-        const QMap<FieldType, QString> sample{{FieldType::Text, "\"x\""}, {FieldType::Number, "1"}, {FieldType::Bool, "true"}, {FieldType::Version, "1.0.0"}, {FieldType::Size, "1 GB"}, {FieldType::Duration, "1 s"}};
+        const std::vector<std::string> all{"==", "!=", "<", "<=", ">", ">=", "contains", "startswith"};
+        const std::map<FieldType, std::string> sample{{FieldType::Text, "\"x\""}, {FieldType::Number, "1"}, {FieldType::Bool, "true"}, {FieldType::Version, "1.0.0"}, {FieldType::Size, "1 GB"}, {FieldType::Duration, "1 s"}};
         int checked = 0;
         for (const ObjectDef &o : RuleSchema::objects())
             for (const FieldDef &f : o.fields) {
-                const QString path = o.keyed ? QString("%1.x.%2").arg(o.name, f.name) : QString("%1.%2").arg(o.name, f.name);
-                for (const QString &op : all) {
-                    const auto r = Lang::parse(QString("rule r: %1 %2 %3").arg(path, op, sample[f.type]));
+                const std::string path = o.keyed ? ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1.x.%2"), o.name), f.name) : ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1.%2"), o.name), f.name);
+                for (const std::string &op : all) {
+                    const auto r = Lang::parse(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("rule r: %1 %2 %3"), path), op), ::updraft::test::MapOps::value(sample, f.type)));
                     UPDRAFT_COMPARE(r.ok(), Lang::allows(f.type, op));
-                    if (!r.ok()) REQUIRE_MESSAGE(r.errors.first().message.contains("does not apply"), qPrintable(path + " " + op + ": " + r.errors.first().message));
+                    if (!r.ok()) REQUIRE_MESSAGE(::updraft::base::Text::contains(r.errors.front().message, "does not apply"), (path + " " + op + ": " + r.errors.front().message).c_str());
                     ++checked;
                 }
-                REQUIRE(Lang::parse(QString("rule r: %1 exists").arg(path)).ok());
-                REQUIRE(Lang::parse(QString("rule r: %1 missing").arg(path)).ok());
+                REQUIRE(Lang::parse(::updraft::base::Text::qtArg(std::string("rule r: %1 exists"), path)).ok());
+                REQUIRE(Lang::parse(::updraft::base::Text::qtArg(std::string("rule r: %1 missing"), path)).ok());
             }
         REQUIRE(checked > 60);
     }
 
     void errorsNameTheProblemAndWhereItIs()
     {
-        struct Case { QString text; int line, column; QString needle; };
-        const QList<Case> cases = {
+        struct Case { std::string text; int line, column; std::string needle; };
+        const std::vector<Case> cases = {
             {"rule r: dsk.free > 1 GB", 1, 9, "did you mean 'disk'"},
             {"rule r: disk.fre > 1 GB", 1, 9, "did you mean 'free'"},
             {"rule r: disk > 1 GB", 1, 9, "is not a field"},
@@ -179,10 +185,10 @@ public:
         };
         for (const Case &c : cases) {
             const Diag d = firstError(c.text);
-            REQUIRE_MESSAGE(d.offset >= 0, qPrintable("no error for: " + c.text));
-            REQUIRE_MESSAGE(d.message.contains(c.needle), qPrintable(c.text + " -> " + d.message));
+            REQUIRE_MESSAGE(d.offset >= 0, ("no error for: " + c.text).c_str());
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(d.message, c.needle), (c.text + " -> " + d.message).c_str());
             UPDRAFT_COMPARE(d.line, c.line);
-            REQUIRE_MESSAGE(d.column == c.column, qPrintable(QString("%1 -> column %2, wanted %3 (%4)").arg(c.text).arg(d.column).arg(c.column).arg(d.message)));
+            REQUIRE_MESSAGE(d.column == c.column, (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1 -> column %2, wanted %3 (%4)"), c.text), std::to_string(d.column)), std::to_string(c.column)), d.message)).c_str());
         }
     }
 
@@ -190,30 +196,30 @@ public:
     {
         const auto r = Lang::parse("rule a: disk.free > 1 GB\nrule b: disk.fre > 1 GB\nrule c: nope.x == 1\nrule d: disk.free > 2 GB");
         REQUIRE(!r.ok());
-        REQUIRE(r.rules.isEmpty());          // one bad rule withholds the file
+        REQUIRE(r.rules.empty());          // one bad rule withholds the file
         UPDRAFT_COMPARE(r.errors.size(), 2);        // but the parser carries on to report the next one
         UPDRAFT_COMPARE(r.errors[0].line, 2);
         UPDRAFT_COMPARE(r.errors[1].line, 3);
         REQUIRE(Lang::parse("").ok());
-        REQUIRE(Lang::parse("# nothing here\n").rules.isEmpty());
+        REQUIRE(Lang::parse("# nothing here\n").rules.empty());
     }
 
     void limitsHold()
     {
-        REQUIRE(!Lang::parse(QString("rule r: ") + QString(100, '(') + "disk.free > 1 GB" + QString(100, ')')).ok());
-        QString many = "rule r: disk.free > 1 GB";
+        REQUIRE(!Lang::parse(std::string("rule r: ") + std::string(100, '(') + "disk.free > 1 GB" + std::string(100, ')')).ok());
+        std::string many = "rule r: disk.free > 1 GB";
         for (int i = 0; i < 40; ++i) many += " and disk.free > 1 GB";
-        UPDRAFT_COMPARE(firstError(many).message, QString("rule has too many conditions"));
-        QString rules;
-        for (int i = 0; i < 201; ++i) rules += QString("rule r%1: disk.free > 1 GB\n").arg(i);
-        REQUIRE(firstError(rules).message.contains("more than 200 rules"));
-        REQUIRE(!Lang::parse(QString(70000, ' ')).ok());
-        REQUIRE(!Lang::parse(QString("rule r: os.version == \"%1\"").arg(QString(201, 'a'))).ok());
+        UPDRAFT_COMPARE(firstError(many).message, std::string("rule has too many conditions"));
+        std::string rules;
+        for (int i = 0; i < 201; ++i) rules += ::updraft::base::Text::qtArg(std::string("rule r%1: disk.free > 1 GB\n"), std::to_string(i));
+        REQUIRE(::updraft::base::Text::contains(firstError(rules).message, "more than 200 rules"));
+        REQUIRE(!Lang::parse(std::string(70000, ' ')).ok());
+        REQUIRE(!Lang::parse(::updraft::base::Text::qtArg(std::string("rule r: os.version == \"%1\""), std::string(201, 'a'))).ok());
     }
 
     void printingRoundTripsThroughTheParser()
     {
-        const QStringList texts = {
+        const std::vector<std::string> texts = {
             "rule disk \"10 GB free\": disk.free >= 10 GB",
             "rule half: disk.free > 512 MB",
             "rule up: agent.uptime >= 1 d",
@@ -225,64 +231,64 @@ public:
             "rule n: not not product.x.ready exists",
             "rule x: not (disk.free > 1 GB and os.kernel missing)",
         };
-        for (const QString &t : texts) {
+        for (const std::string &t : texts) {
             const auto first = Lang::parse(t);
-            REQUIRE_MESSAGE(first.ok(), qPrintable(t + ": " + (first.errors.isEmpty() ? QString() : first.errors.first().message)));
-            const QString printed = Lang::print(first.rules);
-            UPDRAFT_COMPARE(printed.trimmed(), t);                                        // canonical text prints as itself
+            REQUIRE_MESSAGE(first.ok(), (t + ": " + (first.errors.empty() ? std::string() : first.errors.front().message)).c_str());
+            const std::string printed = Lang::print(first.rules);
+            UPDRAFT_COMPARE(::updraft::base::Text::trimmed(printed), t);                                        // canonical text prints as itself
             const auto again = Lang::parse(printed);
             REQUIRE(again.ok());
-            UPDRAFT_COMPARE(toQ(again.rules.first()), toQ(first.rules.first()));
+            UPDRAFT_COMPARE(toQ(again.rules.front()), toQ(first.rules.front()));
         }
         // JSON -> text -> JSON for a rule the form made
-        QString why;
-        const auto form = fromQ({{"id", "f"}, {"title", "F"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}, &why);
-        REQUIRE_MESSAGE(form, qPrintable(why));
+        std::string why;
+        const auto form = fromQ(::updraft::test::JsonOps::object({{"id", "f"}, {"title", "F"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}), &why);
+        REQUIRE_MESSAGE(form, (why).c_str());
         const auto back = Lang::parse(*Lang::printRule(*form));
         REQUIRE(back.ok());
-        UPDRAFT_COMPARE(toQ(back.rules.first()).value("value").toDouble(), 10.0);
+        UPDRAFT_COMPARE(toQ(back.rules.front())["value"].asNumber(), 10.0);
         // a rule about a fact the language has no name for stays JSON-only
-        const auto odd = fromQ({{"id", "o"}, {"title", "O"}, {"fact", "custom.thing"}, {"op", "eq"}, {"value", "x"}});
+        const auto odd = fromQ(::updraft::test::JsonOps::object({{"id", "o"}, {"title", "O"}, {"fact", "custom.thing"}, {"op", "eq"}, {"value", "x"}}));
         REQUIRE(odd);
         REQUIRE(!Lang::printRule(*odd));
-        QStringList skipped;
+        std::vector<std::string> skipped;
         Lang::print({*odd}, &skipped);
-        UPDRAFT_COMPARE(skipped, QStringList{"o"});
+        UPDRAFT_COMPARE(skipped, std::vector<std::string>{"o"});
     }
 
     void mutatedTextNeverCrashesAndAcceptedTextAlwaysRoundTrips()
     {
-        const QString seed = "rule a \"T\" for group \"lab\": disk.free >= 10 GB and (agent.version < 2.0.0 or not os.version contains \"x\")\n# c\nrule b: product.p.ready exists";
-        const QString alphabet = "ab1.:\"()<>=! #\n-_GBdsmxX\\";
-        QRandomGenerator rng(1234);
+        const std::string seed = "rule a \"T\" for group \"lab\": disk.free >= 10 GB and (agent.version < 2.0.0 or not os.version contains \"x\")\n# c\nrule b: product.p.ready exists";
+        const std::string alphabet = "ab1.:\"()<>=! #\n-_GBdsmxX\\";
+        ::updraft::test::Random rng(1234);
         int accepted = 0;
         for (int i = 0; i < 4000; ++i) {
-            QString t = seed;
+            std::string t = seed;
             for (int k = rng.bounded(1, 4); k > 0; --k) {
-                const int at = rng.bounded(int(t.size() + 1));
+                const int at = rng.bounded(int(std::ssize(t) + 1));
                 switch (rng.bounded(3)) {
-                case 0: t.insert(at, alphabet[rng.bounded(alphabet.size())]); break;
-                case 1: if (at < t.size()) t.remove(at, 1); break;
-                default: if (at < t.size()) t[at] = alphabet[rng.bounded(alphabet.size())]; break;
+                case 0: t.insert(at, 1, alphabet[rng.bounded(alphabet.size())]); break;
+                case 1: if (at < std::ssize(t)) t.erase(at, 1); break;
+                default: if (at < std::ssize(t)) t[at] = alphabet[rng.bounded(alphabet.size())]; break;
                 }
             }
             const auto r = Lang::parse(t);
-            for (const Diag &d : r.errors) { REQUIRE((d.offset >= 0 && d.offset <= t.size())); REQUIRE((d.line >= 1 && d.column >= 1)); }
-            if (!r.ok()) { REQUIRE(r.rules.isEmpty()); continue; }
+            for (const Diag &d : r.errors) { REQUIRE((d.offset >= 0 && d.offset <= std::ssize(t))); REQUIRE((d.line >= 1 && d.column >= 1)); }
+            if (!r.ok()) { REQUIRE(r.rules.empty()); continue; }
             ++accepted;
             const auto again = Lang::parse(Lang::print(r.rules));
-            REQUIRE_MESSAGE(again.ok(), qPrintable(t));
+            REQUIRE_MESSAGE(again.ok(), (t).c_str());
             UPDRAFT_COMPARE(again.rules.size(), r.rules.size());
-            for (int j = 0; j < r.rules.size(); ++j) UPDRAFT_COMPARE(toQ(again.rules[j]), toQ(r.rules[j]));
+            for (int j = 0; j < std::ssize(r.rules); ++j) UPDRAFT_COMPARE(toQ(again.rules[j]), toQ(r.rules[j]));
         }
         REQUIRE(accepted > 20);   // the mutations do reach valid text, so the round-trip check ran
     }
 
     void evaluationUsesThreeValuedLogic()
     {
-        const auto rule = [](const QString &text) { const auto r = Lang::parse(text); Q_ASSERT(r.ok()); return r.rules.first(); };
-        const QVariantMap facts{{"disk.free_gb", 3.0}, {"agent.version", "1.4.0"}, {"os.version", "macOS 27.2"}};
-        const auto verdict = [&](const QString &text) { return RuleEngine::evaluate(rule(text), F(facts), {}).verdict; };
+        const auto rule = [](const std::string &text) { const auto r = Lang::parse(text); assert(r.ok()); return r.rules.front(); };
+        const ::updraft::test::JsonMap facts{{"disk.free_gb", 3.0}, {"agent.version", "1.4.0"}, {"os.version", "macOS 27.2"}};
+        const auto verdict = [&](const std::string &text) { return RuleEngine::evaluate(rule(text), F(facts), {}).verdict; };
         UPDRAFT_COMPARE(verdict("rule r: disk.free >= 10 GB"), Verdict::Fail);
         UPDRAFT_COMPARE(verdict("rule r: disk.free >= 1 GB and agent.version >= 1.4.0"), Verdict::Pass);
         UPDRAFT_COMPARE(verdict("rule r: disk.free >= 10 GB or agent.version >= 1.4.0"), Verdict::Pass);
@@ -300,40 +306,40 @@ public:
         UPDRAFT_COMPARE(verdict("rule r: os.kernel missing"), Verdict::Pass);
         UPDRAFT_COMPARE(RuleEngine::evaluate(rule("rule r for group \"lab\": disk.free >= 1 GB"), F(facts), {"office"}).verdict, Verdict::NotApplicable);
         const Finding f = RuleEngine::evaluate(rule("rule r: disk.free >= 10 GB and agent.version >= 9.0.0"), F(facts), {});
-        REQUIRE((QString::fromStdString(f.evidence).contains("disk.free_gb = 3") && QString::fromStdString(f.evidence).contains("agent.version = 1.4.0")));
+        REQUIRE((::updraft::base::Text::contains(f.evidence, "disk.free_gb = 3") && ::updraft::base::Text::contains(f.evidence, "agent.version = 1.4.0")));
     }
 
     void jsonFormValidatesTrees()
     {
-        const QJsonObject leaf{{"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}};
-        REQUIRE(fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}}}}));
-        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf}}}}}));                     // one-armed
-        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"all", QJsonArray{leaf, leaf}}, {"any", QJsonArray{leaf, leaf}}}}}));
-        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", QJsonObject{{"fact", "x y"}, {"op", "eq"}, {"value", 1}}}}));      // leaf checked too
-        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"fact", "os.version"}, {"op", "contains"}, {"value", ""}}));
-        QJsonObject deep = leaf;
-        for (int i = 0; i < 12; ++i) deep = QJsonObject{{"not", deep}};
-        REQUIRE(!fromQ({{"id", "t"}, {"title", "T"}, {"expr", deep}}));
+        const ::updraft::base::Json leaf = ::updraft::test::JsonOps::object({{"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}});
+        REQUIRE(fromQ(::updraft::test::JsonOps::object({{"id", "t"}, {"title", "T"}, {"expr", ::updraft::test::JsonOps::object({{"all", ::updraft::test::JsonOps::array({leaf, leaf})}})}})));
+        REQUIRE(!fromQ(::updraft::test::JsonOps::object({{"id", "t"}, {"title", "T"}, {"expr", ::updraft::test::JsonOps::object({{"all", ::updraft::test::JsonOps::array({leaf})}})}})));                     // one-armed
+        REQUIRE(!fromQ(::updraft::test::JsonOps::object({{"id", "t"}, {"title", "T"}, {"expr", ::updraft::test::JsonOps::object({{"all", ::updraft::test::JsonOps::array({leaf, leaf})}, {"any", ::updraft::test::JsonOps::array({leaf, leaf})}})}})));
+        REQUIRE(!fromQ(::updraft::test::JsonOps::object({{"id", "t"}, {"title", "T"}, {"expr", ::updraft::test::JsonOps::object({{"fact", "x y"}, {"op", "eq"}, {"value", 1}})}})));      // leaf checked too
+        REQUIRE(!fromQ(::updraft::test::JsonOps::object({{"id", "t"}, {"title", "T"}, {"fact", "os.version"}, {"op", "contains"}, {"value", ""}})));
+        ::updraft::base::Json deep = leaf;
+        for (int i = 0; i < 12; ++i) deep = ::updraft::test::JsonOps::object({{"not", deep}});
+        REQUIRE(!fromQ(::updraft::test::JsonOps::object({{"id", "t"}, {"title", "T"}, {"expr", deep}})));
     }
 
     // Positions after non-ASCII text: the editor highlights and replaces by these, so they must land on the right characters.
     void positionsSurviveNonAsciiText()
     {
-        const QString text = QString::fromUtf8("rule a \"Über 😀 café\": dsk.free >= 1 GB");
+        const std::string text = std::string("rule a \"Über 😀 café\": dsk.free >= 1 GB");
         const Diag d = firstError(text);
-        UPDRAFT_COMPARE(text.mid(d.offset, d.length), QString("dsk.free"));
+        UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(text, d.offset, d.length), std::string("dsk.free"));
         UPDRAFT_COMPARE(d.line, 1);
         UPDRAFT_COMPARE(d.column, 24);                  // UTF-16 units, as the editor counts them: the emoji is two
         const auto tokens = Lang::tokenize(text);
         REQUIRE(tokens.size() > 3);
-        UPDRAFT_COMPARE(text.mid(tokens[2].offset, tokens[2].length), QString::fromUtf8("\"Über 😀 café\""));
-        UPDRAFT_COMPARE(tokens[2].text, QString::fromUtf8("Über 😀 café"));
-        const QString partial = QString::fromUtf8("rule a \"Ü😀\": disk.fr");
+        UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(text, tokens[2].offset, tokens[2].length), std::string("\"Über 😀 café\""));
+        UPDRAFT_COMPARE(tokens[2].text, std::string("Über 😀 café"));
+        const std::string partial = std::string("rule a \"Ü😀\": disk.fr");
         const Compl c = Lang::complete(partial);
         UPDRAFT_COMPARE(c.prefixLength, 7);
-        UPDRAFT_COMPARE(partial.right(c.prefixLength), QString("disk.fr"));
-        REQUIRE(c.items.contains("disk.free"));
-        const QString second = QString::fromUtf8("rule a \"é\": disk.free >= 1 GB\nrule b \"😀\": x");
+        UPDRAFT_COMPARE(::updraft::base::Text::rightUtf16(partial, std::size_t(c.prefixLength)), std::string("disk.fr"));
+        REQUIRE((std::find(c.items.begin(), c.items.end(), "disk.free") != c.items.end()));
+        const std::string second = std::string("rule a \"é\": disk.free >= 1 GB\nrule b \"😀\": x");
         UPDRAFT_COMPARE(firstError(second).line, 2);
         UPDRAFT_COMPARE(firstError(second).column, 14);
     }
@@ -342,50 +348,50 @@ public:
     // A character outside the BMP is one error spanning both of its UTF-16 units.
     void nonAsciiDigitsAndEmojiAreSingleErrors()
     {
-        const QString digit = QString::fromUtf8("rule a: reports.queued >= \u0663");
+        const std::string digit = std::string("rule a: reports.queued >= \u0663");
         const auto r = Lang::parse(digit);
         UPDRAFT_COMPARE(r.errors.size(), 1);
-        UPDRAFT_COMPARE(digit.mid(r.errors.first().offset, r.errors.first().length), QString::fromUtf8("\u0663"));
-        const QString emoji = QString::fromUtf8("rule a: 😀");
+        UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(digit, r.errors.front().offset, r.errors.front().length), std::string("\u0663"));
+        const std::string emoji = std::string("rule a: 😀");
         const auto e = Lang::parse(emoji);
         UPDRAFT_COMPARE(e.errors.size(), 1);
-        UPDRAFT_COMPARE(emoji.mid(e.errors.first().offset, e.errors.first().length), QString::fromUtf8("😀"));
-        UPDRAFT_COMPARE(e.errors.first().message, QString::fromUtf8("unexpected character '😀'"));
+        UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(emoji, e.errors.front().offset, e.errors.front().length), std::string("😀"));
+        UPDRAFT_COMPARE(e.errors.front().message, std::string("unexpected character '😀'"));
     }
 
     void completionFollowsTheGrammarAndTheFieldType()
     {
-        const auto at = [](const QString &t) { return Lang::complete(t).items; };
-        UPDRAFT_COMPARE(at(""), QStringList{"rule"});
-        REQUIRE(at("rule r: ").contains("disk."));
-        REQUIRE(at("rule r: ").contains("not"));
-        UPDRAFT_COMPARE(at("rule r: di"), QStringList{"disk."});
-        UPDRAFT_COMPARE(at("rule r: disk."), QStringList{"disk.free"});
-        UPDRAFT_COMPARE(at("rule r: product."), QStringList{});                                  // the product name is free text
-        UPDRAFT_COMPARE(at("rule r: product.acme."), (QStringList{"product.acme.installed", "product.acme.channel", "product.acme.ready"}));
-        UPDRAFT_COMPARE(at("rule r: os.version "), (QStringList{"==", "!=", "contains", "startswith", "exists", "missing"}));
-        UPDRAFT_COMPARE(at("rule r: disk.free "), (QStringList{"==", "!=", "<", "<=", ">", ">=", "exists", "missing"}));
-        UPDRAFT_COMPARE(at("rule r: disk.free >= "), QStringList{});                              // a number goes here
-        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 "), (QStringList{"B", "KB", "MB", "GB", "TB"}));
-        UPDRAFT_COMPARE(at("rule r: agent.uptime > 1 "), (QStringList{"s", "m", "h", "d"}));
-        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 G"), (QStringList{"GB"}));
-        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB "), (QStringList{"and", "or", "rule"}));
-        UPDRAFT_COMPARE(at("rule r: os.kernel exists a"), (QStringList{"and"}));
+        const auto at = [](const std::string &t) { return Lang::complete(t).items; };
+        UPDRAFT_COMPARE(at(""), std::vector<std::string>{"rule"});
+        REQUIRE((std::find(at("rule r: ").begin(), at("rule r: ").end(), "disk.") != at("rule r: ").end()));
+        REQUIRE((std::find(at("rule r: ").begin(), at("rule r: ").end(), "not") != at("rule r: ").end()));
+        UPDRAFT_COMPARE(at("rule r: di"), std::vector<std::string>{"disk."});
+        UPDRAFT_COMPARE(at("rule r: disk."), std::vector<std::string>{"disk.free"});
+        UPDRAFT_COMPARE(at("rule r: product."), std::vector<std::string>{});                                  // the product name is free text
+        UPDRAFT_COMPARE(at("rule r: product.acme."), (std::vector<std::string>{"product.acme.installed", "product.acme.channel", "product.acme.ready"}));
+        UPDRAFT_COMPARE(at("rule r: os.version "), (std::vector<std::string>{"==", "!=", "contains", "startswith", "exists", "missing"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free "), (std::vector<std::string>{"==", "!=", "<", "<=", ">", ">=", "exists", "missing"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= "), std::vector<std::string>{});                              // a number goes here
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 "), (std::vector<std::string>{"B", "KB", "MB", "GB", "TB"}));
+        UPDRAFT_COMPARE(at("rule r: agent.uptime > 1 "), (std::vector<std::string>{"s", "m", "h", "d"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 G"), (std::vector<std::string>{"GB"}));
+        UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB "), (std::vector<std::string>{"and", "or", "rule"}));
+        UPDRAFT_COMPARE(at("rule r: os.kernel exists a"), (std::vector<std::string>{"and"}));
         UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB and "), at("rule r: "));
-        UPDRAFT_COMPARE(at("rule r: os.version == \"x"), QStringList{});                          // inside a string
-        UPDRAFT_COMPARE(at("rule r "), QStringList{"for"});
-        UPDRAFT_COMPARE(at("rule r \"t\" for "), QStringList{"group"});
-        UPDRAFT_COMPARE(at("rule a: os.kernel exists\nrule b: d"), QStringList{"disk."});          // a second rule starts fresh
+        UPDRAFT_COMPARE(at("rule r: os.version == \"x"), std::vector<std::string>{});                          // inside a string
+        UPDRAFT_COMPARE(at("rule r "), std::vector<std::string>{"for"});
+        UPDRAFT_COMPARE(at("rule r \"t\" for "), std::vector<std::string>{"group"});
+        UPDRAFT_COMPARE(at("rule a: os.kernel exists\nrule b: d"), std::vector<std::string>{"disk."});          // a second rule starts fresh
         UPDRAFT_COMPARE(Lang::complete("rule r: di").prefixLength, 2);
     }
 
     void referenceDocIsGeneratedFromTheSchema()
     {
-        QFile f(QStringLiteral(RULE_DOC_PATH));
-        REQUIRE_MESSAGE(f.open(QIODevice::ReadOnly), "docs/rule-language.md is missing");
-        const QString doc = QString::fromUtf8(f.readAll());
-        REQUIRE_MESSAGE(doc.contains(Lang::markdown()), "docs/rule-language.md is out of date: regenerate its reference table from Lang::markdown()");
-        for (const QString &kw : Lang::keywords()) REQUIRE_MESSAGE(doc.contains('`' + kw + '`'), qPrintable("keyword not documented: " + kw));
+        ::updraft::test::File f(std::string(RULE_DOC_PATH));
+        REQUIRE_MESSAGE(f.open(::updraft::test::File::ReadOnly), "docs/rule-language.md is missing");
+        const std::string doc = std::string(f.readAll());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(doc, Lang::markdown()), "docs/rule-language.md is out of date: regenerate its reference table from Lang::markdown()");
+        for (const std::string &kw : Lang::keywords()) REQUIRE_MESSAGE(::updraft::base::Text::contains(doc, '`' + kw + '`'), ("keyword not documented: " + kw).c_str());
     }
 };
 

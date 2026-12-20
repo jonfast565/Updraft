@@ -1,18 +1,21 @@
 #include "updraft/base/Process.h"
 
-#include <QProcess>
 #include <chrono>
-#include <QRandomGenerator>
 #include "Test.h"
-#include <QtCore>
 
 #ifndef _WIN32
 #include <unistd.h>
+#include "Files.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include "updraft/base/Text.h"
+#include <cstdint>
+#include <string>
 #endif
 
 using updraft::base::Process;
 
-class TstBaseProcess : public QObject {
+class TstBaseProcess {
 public:
     void runsAndCollectsOutput()
     {
@@ -20,7 +23,7 @@ public:
         REQUIRE(r.started);
         UPDRAFT_COMPARE(r.exitCode, 3);
         REQUIRE(!r.ok());
-        UPDRAFT_COMPARE(QString::fromStdString(r.output), QString("out\nerr\n"));
+        UPDRAFT_COMPARE(r.output, std::string("out\nerr\n"));
     }
 
     void findsProgramsInPath()
@@ -78,7 +81,7 @@ public:
     {
         Process::Options o;
         o.timeoutMs = 300;
-        QElapsedTimer t;
+        ::updraft::test::ElapsedTimer t;
         t.start();
         const auto r = Process::run("/bin/sleep", {"30"}, o);
         REQUIRE(r.timedOut);
@@ -115,15 +118,15 @@ public:
     void workingDirStderrCapAndDetached()
     {
 #ifndef _WIN32
-        QTemporaryDir dir;
-        const std::string d = QFileInfo(dir.path()).canonicalFilePath().toStdString();
+        ::updraft::test::TempDir dir;
+        const std::string d = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
         Process::Options o;
         o.workingDir = d;
         o.mergeStderr = false;
         o.discardStderr = true;
         const auto r = Process::run("/bin/sh", {"-c", "pwd -P; echo hidden >&2"}, o);
         REQUIRE(r.ok());
-        UPDRAFT_COMPARE(QString::fromStdString(r.output), QString::fromStdString(d + "\n"));
+        UPDRAFT_COMPARE(r.output, d + "\n");
         Process::Options cap;
         cap.maxOutput = 1000;
         const auto big = Process::run("/bin/sh", {"-c", "while :; do echo xxxxxxxxxxxxxxxxxxxxxxxx; done"}, cap);
@@ -133,17 +136,17 @@ public:
         // a detached child runs on after the call returns, in the folder it was given
         std::string err;
         REQUIRE(Process::startDetached("/bin/sh", {"-c", "sleep 0.2; pwd -P > marker"}, d, &err));
-        UPDRAFT_TRY(QFile::exists(dir.filePath("marker")), 5000);
+        UPDRAFT_TRY(::updraft::test::File::exists(dir.filePath("marker")), 5000);
         REQUIRE(!Process::startDetached("/no/such/program", {}, "", &err));
         REQUIRE(!err.empty());
         // ...in a session of its own (like QProcess::startDetached), so it outlives this process's group: the swap
         // helper must survive the service manager stopping the agent
         REQUIRE(Process::startDetached("/bin/sh", {"-c", "ps -o pgid= -p $$ | tr -d ' ' > group; echo $$ > self"}, d, &err));
-        UPDRAFT_TRY(QFile(dir.filePath("self")).size() > 0, 5000);
-        UPDRAFT_TRY(QFile(dir.filePath("group")).size() > 0, 5000);
-        const auto read = [&](const char *n) { QFile f(dir.filePath(n)); f.open(QIODevice::ReadOnly); return f.readAll().trimmed().toLongLong(); };
+        UPDRAFT_TRY(::updraft::test::File(dir.filePath("self")).size() > 0, 5000);
+        UPDRAFT_TRY(::updraft::test::File(dir.filePath("group")).size() > 0, 5000);
+        const auto read = [&](const char *n) { ::updraft::test::File f(dir.filePath(n)); f.open(::updraft::test::File::ReadOnly); return ::updraft::test::TextOps::toInt(::updraft::base::Text::trimmed(f.readAll())); };
         UPDRAFT_COMPARE(read("group"), read("self"));   // a session leader leads its own group
-        REQUIRE(read("group") != qint64(::getpgrp()));
+        REQUIRE(read("group") != std::int64_t(::getpgrp()));
 #endif
     }
 
@@ -164,9 +167,9 @@ public:
         REQUIRE(r.ok());
         REQUIRE(r.output.empty());
         UPDRAFT_COMPARE(streamed, std::string("EMPTY=\nONLY=this\n"));
-        qputenv("UPDRAFT_ENV_PROBE", "1");
+        ::updraft::test::Env::set("UPDRAFT_ENV_PROBE", "1");
         UPDRAFT_COMPARE(updraft::base::Environment::system().value("UPDRAFT_ENV_PROBE"), std::string("1"));
-        qunsetenv("UPDRAFT_ENV_PROBE");
+        ::updraft::test::Env::unset("UPDRAFT_ENV_PROBE");
         REQUIRE(Process::isAlive(Process::currentPid()));
         REQUIRE(!Process::isAlive(0));
 #endif

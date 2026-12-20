@@ -13,6 +13,31 @@ using updraft::base::Platform;
 
 class TstPlatform : public QObject {
 public:
+    void homeAndTempFollowQDir()
+    {
+        const QByteArray home = qgetenv("HOME"), tmp = qgetenv("TMPDIR");
+        const bool hadTmp = qEnvironmentVariableIsSet("TMPDIR");
+#ifndef _WIN32
+        for (const char *h : {"/Users/a", "/home/b/", "/x//y/./z/../w", "/"}) {
+            qputenv("HOME", h);
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
+        }
+        qunsetenv("HOME");
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
+        for (const char *t : {"/var/folders/xy/T/", "/tmp", "/a//b/../c/", "/"}) {
+            qputenv("TMPDIR", t);
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
+        }
+        qunsetenv("TMPDIR");
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
+#endif
+        qputenv("HOME", home);
+        if (hadTmp) qputenv("TMPDIR", tmp);
+        else qunsetenv("TMPDIR");
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
+    }
+
     void machineIdIsUnchanged()
     {
         QByteArray id = QSysInfo::machineUniqueId();
@@ -41,6 +66,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstPlatform, homeAndTempFollowQDir)
 UPDRAFT_CASE(TstPlatform, machineIdIsUnchanged)
 UPDRAFT_CASE(TstPlatform, localeNameIsQLocaleSystemName)
 UPDRAFT_CASE(TstPlatform, platformIdMatchesQSysInfo)

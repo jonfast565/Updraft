@@ -501,7 +501,14 @@ class TypePass:
     def headers_of(self, tu, helpers):
         return {i.include.name for i in tu.get_includes() if i.include is not None and i.include.name in helpers}
 
-    def run(self, sources, helpers, watchers, replace=None):
+    @staticmethod
+    def with_companion(header, text, companion):
+        """A shared helper's std text, plus the Qt forwarding overloads the GUI suites call it with, for Qt suites only."""
+        rel = os.path.relpath(companion, os.path.dirname(header))
+        hook = f'\n#ifdef UPDRAFT_QT_TEST\n#include "{rel}"   // the Qt overloads the GUI suites call\n#endif\n'
+        return text if hook in text else text.rstrip("\n") + "\n" + hook
+
+    def run(self, sources, helpers, watchers, replace=None, companions=None):
         """sources: .cpp files to convert; helpers: header paths that convert with them; watchers: other sources
         (the GUI suites) that include helpers and must keep compiling. Returns {path: new text} to write. The files
         are parsed in a pool of processes (libclang parses are independent)."""
@@ -527,6 +534,9 @@ class TypePass:
         for h, text in (replace or {}).items():
             if h in seen:
                 new[h] = text   # a hand-written std version stands in for what the rules made of it
+        for h, c in (companions or {}).items():
+            if h in new:
+                new[h] = TypePass.with_companion(h, new[h], c)
         return self.settle(new, includes, missing)
 
     @staticmethod
@@ -551,7 +561,7 @@ class TypePass:
     @staticmethod
     def qt_free(text):
         """Whether a converted source builds without the QT flag (the test CMakeFlags uses)."""
-        return text is not None and not re.search(r"#include\s*<Q|\bQ[A-Z][a-z]\w*", text)
+        return text is not None and not re.search(r"#include\s*<Q", text) and not Includes.qt_left(text)
 
     @staticmethod
     def check_job(job):
@@ -600,15 +610,30 @@ class TypePass:
 class Includes:
     """Adds the standard and base headers the rewritten code uses, and drops Qt includes nothing needs any more."""
     QT_INCLUDE = re.compile(r"^#include <Q\w*(/\w+)?>[ \t]*\n", re.M)
+    QT_HELPER = re.compile(r'^#include "(?:[\w.]+/)*(Qt\w+)\.h"[ \t]*\n', re.M)   # QtPump.h, once nothing names QtPump
+    CORE_INCLUDE = re.compile(r'^#include "updraft/core/\w+\.h"[ \t]*\n', re.M)
 
     SUITE_BASE = re.compile(r"^(class \w+)\s*:\s*public QObject\s*\{", re.M)
+    # An own main() that only made a Qt application so the Qt event loop could pump: a std suite needs neither.
+    QT_APP_LINES = re.compile(r"^[ \t]*(Q(Core|Gui)?Application \w+\(argc, argv\);|::updraft::test::QtPump::install\(\);)[ \t]*\n", re.M)
+    COMMENT_OR_STRING = re.compile(r'//[^\n]*|/\*.*?\*/|"(\\.|[^"\\\n])*"', re.S)
+
+    @classmethod
+    def qt_left(cls, text):
+        """Qt names in the code: a comment or a string that mentions one (\"like QProcess::startDetached\") is not a use."""
+        return TypePass.QT_LEFT.search(cls.COMMENT_OR_STRING.sub(" ", text)) is not None
 
     @classmethod
     def fix(cls, text, needed):
-        if not TypePass.QT_LEFT.search(cls.SUITE_BASE.sub("", cls.QT_INCLUDE.sub("", text))):
-            text = cls.SUITE_BASE.sub(r"\1 {", text)
-        if not TypePass.QT_LEFT.search(cls.QT_INCLUDE.sub("", text)):
-            text = cls.QT_INCLUDE.sub("", text)
+        bare = lambda t: cls.QT_APP_LINES.sub("", cls.SUITE_BASE.sub("", cls.QT_INCLUDE.sub("", t)))
+        if not cls.qt_left(bare(text)):
+            text = cls.QT_APP_LINES.sub("", cls.SUITE_BASE.sub(r"\1 {", text))
+        if not cls.qt_left(cls.QT_INCLUDE.sub("", text)):
+            text = cls.CORE_INCLUDE.sub("", cls.QT_INCLUDE.sub("", text))   # every core use has a base rule
+            dropped = cls.QT_HELPER.sub(lambda m: m.group(0) if text.count(m.group(1)) > 1 else "", text)
+            if dropped != text and '"Test.h"' not in dropped:
+                needed = set(needed) | {'"Test.h"'}   # the Qt helpers brought in the harness
+            text = dropped
         missing = [h for h in sorted(needed) if f"#include {h}" not in text]
         if not missing:
             return text

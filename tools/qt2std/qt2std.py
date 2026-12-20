@@ -77,6 +77,11 @@ class Driver:
         "tests/support/FakeGitHub.h": ["tests/support/FakeGitHub.cpp"],
         "tests/support/StaticHost.h": ["tests/support/StaticHost.cpp"],
     }
+    # Shared helpers the GUI suites also use: once std, they include these Qt forwarding overloads for Qt suites.
+    COMPANIONS = {
+        "tests/setup/SetupFixture.h": "tests/gui/support/QtSetupFixture.h",
+        "tests/setup/CustomPageSupport.h": "tests/gui/support/QtCustomPageSupport.h",
+    }
     SKIP = ("tests/gui/", "tests/parity/", "tests/core/", "tests/client/", "tests/uds/reference/",
             "tests/support/FakeGitHub.cpp", "tests/support/StaticHost.cpp", "tests/support/TestDownloads.cpp")
 
@@ -93,7 +98,8 @@ class Driver:
             if src.exists() and TypePass.QT_LEFT.search((ROOT / h).read_text()):
                 replace[str(ROOT / h)] = src.read_text()
         tp.dump = os.environ.get("QT2STD_DUMP")
-        out = tp.run(sources, helpers, watchers, replace)
+        companions = {str(ROOT / h): str(ROOT / c) for h, c in self.COMPANIONS.items() if (ROOT / c).exists()}
+        out = tp.run(sources, helpers, watchers, replace, companions)
         for h, companions in self.REPLACE.items():
             if str(ROOT / h) in out:
                 for c in companions:
