@@ -1,23 +1,22 @@
 #pragma once
 #include "FleetServer.h"
+#include <string>
 
-#include <QByteArray>
-#include <QString>
 
 // Qt-side helpers for tests that run the (std) fleet server next to Qt code.
 class FleetServerTest {
 public:
-    static bool start(FleetServer &s, QString *err)
+    static bool start(FleetServer &s, std::string *err)
     {
         std::string why;
         const bool ok = s.start(&why);
-        *err = QString::fromStdString(why);
+        *err = why;
         return ok;
     }
-    static QByteArray bodies(const FleetServer &s)   // every kept POST body, one per line
+    static std::string bodies(const FleetServer &s)   // every kept POST body, one per line
     {
-        QByteArray all;
-        for (const std::string &b : s.receivedBodies()) all += QByteArray::fromStdString(b) + '\n';
+        std::string all;
+        for (const std::string &b : s.receivedBodies()) all += b + '\n';
         return all;
     }
     static int count(const FleetServer &s) { return int(s.receivedBodies().size()); }

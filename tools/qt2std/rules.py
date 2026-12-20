@@ -36,6 +36,8 @@ class Rules:
         "qint8": ("std::int8_t", "<cstdint>"),
         "quint8": ("std::uint8_t", "<cstdint>"),
         "qsizetype": ("std::ptrdiff_t", "<cstddef>"),
+        "quintptr": ("std::uintptr_t", "<cstdint>"),
+        "qintptr": ("std::intptr_t", "<cstdint>"),
         "uchar": ("unsigned char", None),
         "QFile": ("::updraft::test::File", FILES),
         "QFileDevice": ("::updraft::test::File", FILES),
@@ -353,7 +355,7 @@ class Members:
         text = ctx.text(cur)
         if t in ("char", "QChar", "char16_t"):
             return f"std::string(1, {text})"
-        if t in ("int", "long", "long long", "unsigned int", "unsigned long", "unsigned long long", "short"):
+        if t in ("int", "long", "long long", "unsigned int", "unsigned long", "unsigned long long", "short", "unsigned short"):
             return f"std::to_string({text})"
         if t in ("double", "float"):
             ctx.need(OPS)
@@ -380,11 +382,15 @@ class Members:
 
     @staticmethod
     def is_number(ctx, cur):
-        return ctx.type_of(cur) in ("int", "long", "long long", "double", "float", "unsigned int", "unsigned long long")
+        return ctx.type_of(cur) in ("int", "long", "long long", "double", "float", "unsigned int", "unsigned long",
+                                    "unsigned long long", "short", "unsigned short")
 
     @classmethod
     def contains(cls, ctx, cur):
         r, args = ctx.recv(cur), ctx.args(cur)
+        if r is not None and len(args) == 2 and ctx.text(args[1]).endswith("CaseInsensitive"):
+            ctx.need(OPS)                     # contains(x, Qt::CaseInsensitive)
+            return f"::updraft::test::TextOps::containsIgnoreCase({r}, {ctx.text(args[0])})"
         if r is None or len(args) != 1:
             return None
         a = args[0]
@@ -415,6 +421,9 @@ class Members:
     @staticmethod
     def number(ctx, cur):
         a = ctx.args(cur)
+        if len(a) == 2 and ctx.type_of(a[0]) not in ("double", "float"):
+            ctx.need(OPS)                     # number(n, base)
+            return f"::updraft::test::TextOps::formatNumber({ctx.text(a[0])}, 0, {ctx.text(a[1])})"
         if len(a) != 1:
             return None
         t = ctx.type_of(a[0])
@@ -942,6 +951,7 @@ Members.TABLE.update({
     ("QStandardPaths", "findExecutable"): Members.static("::updraft::base::Process::findExecutable", '"updraft/base/Process.h"'),
     ("QCoreApplication", "applicationPid"): Members.static("::updraft::test::Sys::pid", UTIL),
     # one round of the suite's loop: Wait::pump runs Qt's under a Qt main and the std loop's otherwise
+    ("QThread", "msleep"): lambda ctx, cur: (ctx.need("<thread>"), ctx.need("<chrono>"), f"std::this_thread::sleep_for(std::chrono::milliseconds({ctx.arg_texts(cur)[0]}))")[2],
     ("QCoreApplication", "processEvents"): lambda ctx, cur: (ctx.need('"Test.h"'), ctx.need("<chrono>"), f"::updraft::test::Wait::pump(std::chrono::milliseconds({ctx.arg_texts(cur)[1] if len(ctx.arg_texts(cur)) > 1 else '0'}))")[2],
     ("QSysInfo", "machineHostName"): lambda ctx, cur: "::updraft::base::Platform::hostName()",
     ("QSysInfo", "currentCpuArchitecture"): Members.static("::updraft::test::Sys::cpuArchitecture", UTIL),
@@ -1017,6 +1027,7 @@ Members.TABLE.update({
     # set << x: an operator call's arguments are the set and x
     ("set", "operator<<"): lambda ctx, cur: Members.set_shift(ctx, cur),
     ("QProcessEnvironment", "remove"): Members.call("remove"),
+    ("QProcessEnvironment", "toStringList"): Members.call("entries"),
     ("text", "toDouble"): Members.static("::updraft::test::TextOps::toDouble", OPS),
     ("text", "isUpper"): None,
 })

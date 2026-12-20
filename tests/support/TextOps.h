@@ -162,6 +162,12 @@ public:
         return n;
     }
 
+    // QString::contains(part, Qt::CaseInsensitive), for the ASCII text the suites look for
+    static bool containsIgnoreCase(std::string_view s, std::string_view part)
+    {
+        return base::Text::lower(s).find(base::Text::lower(part)) != std::string::npos;
+    }
+
     // QString::arg(a1, a2, ...): in one pass the lowest-numbered marker (%1, %L2, ... %99) gets a1, the next lowest a2,
     // and so on; unlike chained arg() calls, text put in is never searched for markers again.
     static std::string args(std::string_view s, std::initializer_list<std::string_view> values)

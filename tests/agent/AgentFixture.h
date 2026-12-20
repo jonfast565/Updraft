@@ -2,34 +2,36 @@
 // (shared fixture) M4 exit criteria: publish v1 -> v2 on a fake GitHub, the agent upgrades; recall in the policy -> it downgrades to
 // v1 from its package cache; plus the failure modes that matter (bad signatures, replayed policy, corrupt
 // packages, failing health checks, crashes mid-install) and the IPC surface.
-#include "updraft/core/QtJson.h"
 #include "../support/FakeGitHub.h"
-#include "updraft/core/QtText.h"
 #include "../support/StaticHost.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
-#include "updraft/io/QtNetwork.h"
-#include "updraft/io/QtReactor.h"
-#include "updraft/io_curl/CurlHttpClient.h"
+#ifdef UPDRAFT_QT_TEST
+#include "GuiTestNetwork.h"
+#else
+#include "../support/TestNetwork.h"
+#endif
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/github/ReleaseSource.h"
-#include "updraft/core/Crypto.h"
-#include "updraft/core/Platform.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/StateJournalSink.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QRandomGenerator>
-#include <QSignalSpy>
-#include <QTimer>
-#include <QEventLoop>
-#include <QTemporaryDir>
 #include "Test.h"
-#include <QtCore>
+#include "Files.h"
+#include "JsonOps.h"
+#include "TextOps.h"
+#include "Utility.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Platform.h"
+#include "updraft/base/Text.h"
+#include <cstdint>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 using namespace updraft;
 using namespace updraft::agent;
@@ -39,38 +41,38 @@ using updraft::test::writeFile;
 namespace agenttest {
 
 struct Published {
-    QByteArray pkg;
-    QString sha;
-    QString asset;
-    QString path;   // the .upkg on disk
+    std::string pkg;
+    std::string sha;
+    std::string asset;
+    std::string path;   // the .upkg on disk
 };
 
 class Fixture {
 public:
     test::FakeGitHub gh;
-    crypto::KeyPair keys = crypto::generateKeyPair();
-    QTemporaryDir dir;
-    QString root, state;
-    QHash<QString, qint64> pkgAssetId;   // version -> release asset id of the package
-    QHash<QString, qint64> deltaAssetId; // version -> asset id of its delta
+    ::updraft::base::Crypto::KeyPair keys = ::updraft::base::Crypto::generateKeyPair();
+    ::updraft::test::TempDir dir;
+    std::string root, state;
+    std::unordered_map<std::string, std::int64_t> pkgAssetId;   // version -> release asset id of the package
+    std::unordered_map<std::string, std::int64_t> deltaAssetId; // version -> asset id of its delta
 
     bool init()
     {
         if (!gh.start() || !dir.isValid()) return false;
-        root = QFileInfo(dir.path()).canonicalFilePath();
+        root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
         state = root + "/state";
         return true;
     }
 
-    static QString host() { return currentPlatformId(); }
+    static std::string host() { return ::updraft::base::Platform::currentPlatformId(); }
 
     // Builds a package for `version`; `files` become the payload below bin/.
-    Published makePackage(const QString &version, const QMap<QString, QByteArray> &files, QString *why, const QString &platform = {})
+    Published makePackage(const std::string &version, const std::map<std::string, std::string> &files, std::string *why, const std::string &platform = {})
     {
-        const QString payload = root + "/payload-" + version;
+        const std::string payload = root + "/payload-" + version;
         for (auto it = files.cbegin(); it != files.cend(); ++it)
-            if (!writeFile(payload + "/bin/" + it.key(), it.value())) { if (why) *why = "cannot write payload"; return {}; }
-        const QString src = QStringLiteral(R"(
+            if (!writeFile(payload + "/bin/" + it->first, it->second)) { if (why) *why = "cannot write payload"; return {}; }
+        const std::string src = ::updraft::base::Text::qtArg(std::string(R"(
 Product "acme-app"
 Name "Acme"
 Version "%1"
@@ -79,173 +81,156 @@ Section "Core" CORE /required
   SetOutPath "$INSTDIR"
   File /r "bin"
 SectionEnd
-)").arg(version);
+)"), version);
         uds::CompileOptions co;
-        const QString plat = platform.isEmpty() ? host() : platform;
-        co.target = *uds::Target::parse(updraft::test::u8(plat));
-        co.payloadDir = updraft::test::u8(payload);
-        const auto r = uds::compileSource("acme.uds", src.toUtf8(), co);
-        if (!r.ok()) { if (why) *why = (r.diagnostics.empty() ? QString() : QString::fromStdString(r.diagnostics.front().toString())); return {}; }
-        const QString out = root + "/acme-" + version + (platform.isEmpty() ? QString() : "-" + platform) + ".upkg";
-        pkg::PackageInfo info{1, "acme-app", version.toStdString(), QString(plat).toStdString()};
-        const auto b = pkg::Package::build((out).toStdString(), info, r.program->dump(), {}, (payload).toStdString());
-        if (!b) { if (why) *why = QString::fromStdString(b.error().message); return {}; }
+        const std::string plat = platform.empty() ? host() : platform;
+        co.target = *uds::Target::parse(plat);
+        co.payloadDir = payload;
+        const auto r = uds::compileSource("acme.uds", src, co);
+        if (!r.ok()) { if (why) *why = (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString()); return {}; }
+        const std::string out = root + "/acme-" + version + (platform.empty() ? std::string() : "-" + platform) + ".upkg";
+        pkg::PackageInfo info{1, "acme-app", version, std::string(plat)};
+        const auto b = pkg::Package::build((out), info, r.program->dump(), {}, (payload));
+        if (!b) { if (why) *why = b.error().message; return {}; }
         Published p;
         p.pkg = readAll(out);
-        p.sha = crypto::sha256Hex(p.pkg);
-        p.asset = QStringLiteral("acme-%1-%2.upkg").arg(version, plat);
+        p.sha = ::updraft::base::Crypto::sha256Hex(p.pkg);
+        p.asset = ::updraft::test::TextOps::args(std::string("acme-%1-%2.upkg"), {version, plat});
         p.path = out;
         return p;
     }
 
     bool allowDowngrade = false;   // publish with "downgrade_allowed": true
     bool noUndo = false;           // publish with "undo_allowed": false
-    QString notes;                 // publish with "notes_md"
-    QString staticRoot;            // non-empty: everything published is also written there in the static-host layout
+    std::string notes;                 // publish with "notes_md"
+    std::string staticRoot;            // non-empty: everything published is also written there in the static-host layout
 
     // Writes one asset into the static layout (through the same writer `release create --to dir:` uses).
-    void mirror(const QString &tag, const QString &name, const QByteArray &bytes)
+    void mirror(const std::string &tag, const std::string &name, const std::string &bytes)
     {
-        if (staticRoot.isEmpty()) return;
-        const QString tmp = root + "/mirror-tmp-" + name;
+        if (staticRoot.empty()) return;
+        const std::string tmp = root + "/mirror-tmp-" + name;
         writeFile(tmp, bytes);
-        QString err;
-        if (std::string e; !StaticLayout::writeRelease(staticRoot.toStdString(), "acme-app", tag.toStdString(), {{name.toStdString(), tmp.toStdString()}}, &e)) qFatal("mirror: %s", e.c_str());
-        QFile::remove(tmp);
+        std::string err;
+        if (std::string e; !StaticLayout::writeRelease(staticRoot, "acme-app", tag, {{name, tmp}}, &e)) ::updraft::test::Log::fatal("mirror: %s", e.c_str());
+        ::updraft::test::File::remove(tmp);
     }
     int forceAfterHours = -1;      // setPolicy: the stable channel's "force_after_hours"
     int rolloutPct = 100;          // setPolicy: the stable channel's rollout
-    QString channelExtra;          // setPolicy: raw JSON members appended to the channel, e.g. ,"install_at":"..."
-    QString productExtra;          // setPolicy: raw JSON members appended to the product
+    std::string channelExtra;          // setPolicy: raw JSON members appended to the channel, e.g. ,"install_at":"..."
+    std::string productExtra;          // setPolicy: raw JSON members appended to the product
     int policyFormat = 0;          // setPolicy: written as "format" when not 0
     // `tamperSha`: publish a manifest whose hash does not match the uploaded bytes.
-    void publish(const QString &version, const Published &p, bool tamperSha = false, const QByteArray &signWith = {})
+    void publish(const std::string &version, const Published &p, bool tamperSha = false, const std::string &signWith = {})
     {
-        const QByteArray manifest = QStringLiteral(R"({"product":"acme-app","version":"%1","released":"2026-12-01T10:00:00Z",%6
- "artifacts":[{"platform":"%2","asset":"%3","size":%4,"sha256":"%5"}]})")
-                                        .arg(version, host(), p.asset).arg(p.pkg.size()).arg(tamperSha ? QString(64, u'0') : p.sha,
-                                             QString(allowDowngrade ? QStringLiteral(R"("downgrade_allowed":true,)") : QString())
-                                                 + (noUndo ? QStringLiteral(R"("undo_allowed":false,)") : QString())
-                                                 + (notes.isEmpty() ? QString() : QStringLiteral("\"notes_md\":%1,").arg(QString::fromUtf8(QJsonDocument(QJsonArray{notes}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)))).toUtf8();
-        const QString tag = "v" + version;
+        const std::string manifest = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(std::string(R"({"product":"acme-app","version":"%1","released":"2026-12-01T10:00:00Z",%6
+ "artifacts":[{"platform":"%2","asset":"%3","size":%4,"sha256":"%5"}]})"), {version, host(), p.asset}), std::to_string(p.pkg.size())), {tamperSha ? std::string(64, '0') : p.sha, std::string(allowDowngrade ? std::string(R"("downgrade_allowed":true,)") : std::string())
+                                                 + (noUndo ? std::string(R"("undo_allowed":false,)") : std::string())
+                                                 + (notes.empty() ? std::string() : ::updraft::base::Text::qtArg(std::string("\"notes_md\":%1,"), ::updraft::test::TextOps::mid(std::string(::updraft::base::Json(::updraft::test::JsonOps::array({notes})).dump()), 1).substr(0, ::updraft::test::TextOps::mid(std::string(::updraft::base::Json(::updraft::test::JsonOps::array({notes})).dump()), 1).size() - 1)))});
+        const std::string tag = "v" + version;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
         mirror(tag, p.asset, p.pkg);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
+        mirror(tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
     }
 
     // Like publish(), plus a delta from `fromVersion`. `uploaded` are the bytes served for the asset (differs from the
     // file the manifest hashes when a test wants a damaged download).
-    bool publishWithDelta(const QString &version, const Published &p, const QString &fromVersion, const QString &deltaFile, const QByteArray &uploaded = {})
+    bool publishWithDelta(const std::string &version, const Published &p, const std::string &fromVersion, const std::string &deltaFile, const std::string &uploaded = {})
     {
-        const QByteArray delta = readAll(deltaFile);
-        if (delta.isEmpty()) return false;
-        const QString deltaAsset = QStringLiteral("acme-%1-from-%2.udelta").arg(version, fromVersion);
-        const QByteArray manifest = QStringLiteral(R"({"product":"acme-app","version":"%1","released":"2026-12-01T10:00:00Z",
+        const std::string delta = readAll(deltaFile);
+        if (delta.empty()) return false;
+        const std::string deltaAsset = ::updraft::test::TextOps::args(std::string("acme-%1-from-%2.udelta"), {version, fromVersion});
+        const std::string manifest = ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(std::string(R"({"product":"acme-app","version":"%1","released":"2026-12-01T10:00:00Z",
  "artifacts":[{"platform":"%2","asset":"%3","size":%4,"sha256":"%5",
-   "delta_from":[{"version":"%6","asset":"%7","size":%8,"sha256":"%9"}]}]})")
-                                        .arg(version, host(), p.asset).arg(p.pkg.size()).arg(p.sha, fromVersion, deltaAsset).arg(delta.size()).arg(crypto::sha256Hex(delta)).toUtf8();
-        const QString tag = "v" + version;
+   "delta_from":[{"version":"%6","asset":"%7","size":%8,"sha256":"%9"}]}]})"), {version, host(), p.asset}), std::to_string(p.pkg.size())), {p.sha, fromVersion, deltaAsset}), std::to_string(delta.size())), ::updraft::base::Crypto::sha256Hex(delta));
+        const std::string tag = "v" + version;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
-        deltaAssetId[version] = gh.addAsset("acme", "app", tag, deltaAsset, uploaded.isEmpty() ? delta : uploaded);
+        deltaAssetId[version] = gh.addAsset("acme", "app", tag, deltaAsset, uploaded.empty() ? delta : uploaded);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(keys.secretKey))));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(keys.secretKey))));
         mirror(tag, p.asset, p.pkg);
-        mirror(tag, deltaAsset, uploaded.isEmpty() ? delta : uploaded);
+        mirror(tag, deltaAsset, uploaded.empty() ? delta : uploaded);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(manifest), QtBytes::view(keys.secretKey))));
+        mirror(tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(keys.secretKey))));
         return true;
     }
 
-    void setPolicy(qint64 serial, const QString &stable, const QString &previous = {}, const QStringList &recalled = {}, const QByteArray &signWith = {})
+    void setPolicy(std::int64_t serial, const std::string &stable, const std::string &previous = {}, const std::vector<std::string> &recalled = {}, const std::string &signWith = {})
     {
-        QString rec;
-        for (const QString &r : recalled) rec += (rec.isEmpty() ? "" : ",") + QStringLiteral("\"%1\"").arg(r);
-        const QString extra = (previous.isEmpty() ? QString() : QStringLiteral(",\"previous\":\"%1\"").arg(previous))
-                              + (forceAfterHours < 0 ? QString() : QStringLiteral(",\"force_after_hours\":%1").arg(forceAfterHours)) + channelExtra;
-        const QByteArray policy = QStringLiteral(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})")
-                                      .arg(serial).arg(stable, extra, rec).arg(rolloutPct).arg(policyFormat ? QStringLiteral("\"format\":%1,").arg(policyFormat) : QString(), productExtra.isEmpty() ? QString() : "," + productExtra).toUtf8();
+        std::string rec;
+        for (const std::string &r : recalled) rec += (rec.empty() ? "" : ",") + ::updraft::base::Text::qtArg(std::string("\"%1\""), r);
+        const std::string extra = (previous.empty() ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"previous\":\"%1\""), previous))
+                              + (forceAfterHours < 0 ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"force_after_hours\":%1"), std::to_string(forceAfterHours))) + channelExtra;
+        const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(std::string(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string(), productExtra.empty() ? std::string() : "," + productExtra});
         gh.setFile("acme", "policy", "channels.json", policy);
-        gh.setFile("acme", "policy", "channels.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(policy), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
-        if (!staticRoot.isEmpty()) {
+        gh.setFile("acme", "policy", "channels.json.sig", std::string(SignedDocument::sign(std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        if (!staticRoot.empty()) {
             writeFile(staticRoot + "/channels.json", policy);
-            writeFile(staticRoot + "/channels.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(policy), QtBytes::view(signWith.isEmpty() ? keys.secretKey : signWith))));
+            writeFile(staticRoot + "/channels.json.sig", std::string(SignedDocument::sign(std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
         }
     }
 
-    AgentConfig config(const QStringList &health = {}) const
+    AgentConfig config(const std::vector<std::string> &health = {}) const
     {
         AgentConfig c;
-        c.stateDir = state.toStdString();
+        c.stateDir = state;
         c.scope = Scope::User;
         c.policyRepo = RepoRef::parse("acme/policy");
-        c.publicKey = keys.publicKey.toBase64().toStdString();
+        c.publicKey = ::updraft::test::TextOps::toBase64(keys.publicKey);
         c.machineId = "machine-1";
-        c.platform = host().toStdString();
-        c.github.apiBase = gh.baseUrl().toString().toStdString();
+        c.platform = host();
+        c.github.apiBase = gh.baseUrl().toString();
         c.github.token = "tok";
         c.startupDelayMs = 3'600'000;   // tests drive checks explicitly
         c.checkIntervalMinutes = 600;
-        c.system = uds::SystemContext::sandbox((root + "/sys").toStdString());
-        c.system.home = (root + "/home").toStdString();
+        c.system = uds::SystemContext::sandbox((root + "/sys"));
+        c.system.home = (root + "/home");
         ProductConfig p;
         p.name = "acme-app";
         p.repo = RepoRef::parse("acme/app");
-        for (const QString &h : health) p.healthCheck.push_back(h.toStdString());
+        for (const std::string &h : health) p.healthCheck.push_back(h);
         c.products.push_back(p);
-        c.ipcName = QStringLiteral("updraft-test-%1-%2").arg(QCoreApplication::applicationPid()).arg(reinterpret_cast<quintptr>(this) & 0xffff).toStdString();
+        c.ipcName = ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("updraft-test-%1-%2"), std::to_string(::updraft::test::Sys::pid())), std::to_string(reinterpret_cast<std::uintptr_t>(this) & 0xffff));
         return c;
     }
 
-    QString installed(StateDb &db) const { return QString::fromStdString(db.product("acme-app").value_or(ProductRecord{}).installedVersion); }
-    QString instDir() const { return root + "/home/acme"; }
+    std::string installed(StateDb &db) const { return db.product("acme-app").value_or(ProductRecord{}).installedVersion; }
+    std::string instDir() const { return root + "/home/acme"; }
 };
 
-// The engine's events as a QSignalSpy kept them: each entry is {name, params}.
-// An AgentEngine (or AgentService) on a network stack of its own, as the apps give them one: the stack is built first
-// and goes last, with the config's proxy. UPDRAFT_TEST_HTTP=curl runs it on the curl client (on this Qt loop) instead of
-// Qt's, so one suite checks both.
-struct TestNetwork {
-    explicit TestNetwork(const updraft::agent::AgentConfig &config)
-    {
-        if (const auto px = updraft::agent::AgentService::proxyFor(config)) {
-            net.setProxy(*px);
-            if (curl) curl->setProxy(*px);
-        }
-    }
-    updraft::io::QtNetwork net;
-    updraft::io::QtReactor reactor;
-    std::unique_ptr<updraft::io::CurlHttpClient> curl =
-        qgetenv("UPDRAFT_TEST_HTTP") == "curl" ? std::make_unique<updraft::io::CurlHttpClient>(reactor) : nullptr;
-    updraft::io::HttpClient &http() { return curl ? *curl : net.http(); }
-};
-class TestService : private TestNetwork, public updraft::agent::AgentService {
+// An AgentEngine (or AgentService) on a network stack of its own, as the apps give them one (TestNetwork: curl on
+// the suite's loop, or the Qt loop in a Qt suite); the stack is built first and goes last.
+class TestService : private updraft::test::TestNetwork, public updraft::agent::AgentService {
 public:
     explicit TestService(updraft::agent::AgentConfig config)
-        : TestNetwork(config), AgentService(std::move(config), updraft::agent::ServiceIo{reactor, http(), {}}) {}
+        : TestNetwork(config), AgentService(std::move(config), updraft::agent::ServiceIo{reactor(), http(), {}}) {}
 };
-class TestEngine : private TestNetwork, public updraft::agent::AgentEngine {
+class TestEngine : private updraft::test::TestNetwork, public updraft::agent::AgentEngine {
 public:
     explicit TestEngine(updraft::agent::AgentConfig config)
-        : TestNetwork(config), AgentEngine(std::move(config), updraft::agent::AgentIo{http(), net.scheduler(), {}}) {}
+        : TestNetwork(config), AgentEngine(std::move(config), updraft::agent::AgentIo{http(), scheduler(), {}}) {}
 };
 
-class EventSpy : public QList<QVariantList> {
+// The engine's events in order, as {name, params}.
+struct EngineEvent {
+    std::string name;
+    updraft::base::Json params;
+};
+class EventSpy : public std::vector<EngineEvent> {
 public:
     explicit EventSpy(AgentEngine &e) : m_e(e)
     {
-        m_id = e.addEventListener([this](const std::string &name, const updraft::base::Json &p) {
-            append({QString::fromStdString(name), updraft::QtJson::toQt(p).toObject()});
-        });
+        m_id = e.addEventListener([this](const std::string &name, const updraft::base::Json &p) { push_back({name, p}); });
     }
     ~EventSpy() { m_e.removeListener(m_id); }
     EventSpy(const EventSpy &) = delete;
     EventSpy &operator=(const EventSpy &) = delete;
-    bool contains(const QString &name) const
+    bool contains(const std::string &name) const
     {
-        return std::any_of(begin(), end(), [&](const QVariantList &a) { return a.at(0).toString() == name; });
+        return std::any_of(begin(), end(), [&](const EngineEvent &a) { return a.name == name; });
     }
 
 private:
@@ -253,16 +238,13 @@ private:
     int m_id = 0;
 };
 
+// Asks for a check and runs the loop until the engine goes idle.
 bool runUntilIdle(AgentEngine &e, int timeoutMs = 30000)
 {
     bool idle = false;
-    QEventLoop loop;   // runs events without pausing between them, as QSignalSpy::wait did
-    const int id = e.addIdleListener([&] { idle = true; loop.quit(); });
+    const int id = e.addIdleListener([&] { idle = true; });
     e.checkNow();
-    if (!idle) {
-        QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
-        loop.exec();
-    }
+    (void)updraft::test::Wait::waitFor([&] { return idle; }, timeoutMs);
     e.removeListener(id);
     return idle || !e.busy();
 }

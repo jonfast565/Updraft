@@ -1,16 +1,17 @@
 #pragma once
-#include <QByteArray>
-#include <QHash>
-#include <QList>
-#include <QMap>
-#include <QObject>
-#include <QTcpServer>
-#include <QUrl>
+#include "TestHttpServer.h"
+#include "Urls.h"
 
 #include <atomic>
+#include <cstdint>
+#include <map>
+#include <memory>
 #include <mutex>
-
-class QTcpSocket;
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace updraft::test {
 
@@ -23,68 +24,88 @@ namespace updraft::test {
 //   POST /repos/{o}/{r}/releases                  (create; 422 if the tag exists)
 //   POST /uploads/repos/{o}/{r}/releases/{id}/assets?name=   (upload)
 //   PUT  /repos/{o}/{r}/contents/{path}           (create/update with blob-sha guard; 409 on a stale sha)
-// with fault injection (5xx, mid-body drops, throttling, rate limiting). Every request is recorded.
-class FakeGitHub : public QObject {
-    Q_OBJECT
+// with fault injection (5xx, mid-body drops, throttling, rate limiting). Every request is recorded. It serves on its
+// own thread; the setters and getters below lock against it, and the plain knobs are set before the requests that use them.
+class FakeGitHub {
 public:
     struct Recorded {
-        QByteArray method;
-        QByteArray target;
-        QHash<QByteArray, QByteArray> headers; // lower-case names
-        QByteArray body;
+        std::string method;
+        std::string target;
+        std::unordered_map<std::string, std::string> headers;   // lower-case names
+        std::string body;
     };
 
-    explicit FakeGitHub(QObject *parent = nullptr);
-    bool start();
-    QUrl baseUrl() const;     // http://127.0.0.1:port
-    QUrl altBaseUrl() const;  // http://localhost:port  (different origin, same server)
+    FakeGitHub();
+    ~FakeGitHub();
+    FakeGitHub(const FakeGitHub &) = delete;
+    FakeGitHub &operator=(const FakeGitHub &) = delete;
 
-    qint64 addAsset(const QString &owner, const QString &repo, const QString &tag, const QString &name,
-                    const QByteArray &data);
-    void addRelease(const QString &owner, const QString &repo, const QString &tag, bool prerelease = false);
-    void setFile(const QString &owner, const QString &repo, const QString &path, const QByteArray &data);
-    QByteArray assetData(qint64 id) const { return m_assets.value(id).data; }
+    bool start();
+    Url baseUrl() const;     // http://127.0.0.1:port
+    Url altBaseUrl() const;  // http://localhost:port  (different origin, same server)
+
+    std::int64_t addAsset(const std::string &owner, const std::string &repo, const std::string &tag, const std::string &name,
+                          const std::string &data);
+    void addRelease(const std::string &owner, const std::string &repo, const std::string &tag, bool prerelease = false);
+    void setFile(const std::string &owner, const std::string &repo, const std::string &path, const std::string &data);
+    std::string assetData(std::int64_t id) const;
 
     // --- fault injection ---
-    std::atomic<int> failNext{0};                // next N requests (any path) answer 500
-    std::atomic<qint64> dropDlAfter{-1};         // next /dl response closes the connection after N body bytes (one-shot)
-    std::atomic<int> dropDlTimes{1};             // how many /dl responses the drop applies to
-    std::atomic<qint64> stallDlAfter{-1};        // next /dl response sends N body bytes then goes silent, socket open (one-shot)
-    std::atomic<qint64> throttleBytesPerSec{0};  // /dl body pacing
+    std::atomic<int> failNext{0};                      // next N requests (any path) answer 500
+    std::atomic<std::int64_t> dropDlAfter{-1};         // next /dl response closes the connection after N body bytes
+    std::atomic<int> dropDlTimes{1};                   // how many /dl responses the drop applies to
+    std::atomic<std::int64_t> stallDlAfter{-1};        // next /dl response sends N body bytes then goes silent (one-shot)
+    std::atomic<std::int64_t> throttleBytesPerSec{0};  // /dl body pacing
     std::atomic<bool> honorRange{true};
-    QByteArray corruptDlAt;         // non-empty: flip a byte in /dl bodies (one-shot)
+    std::string corruptDlAt;                           // non-empty: flip the byte at this offset in /dl bodies (one-shot)
     std::atomic<int> pageSize{30};
     // Raw answers by path, written to the socket as given (status line, headers, body), for redirect and framing tests.
-    QHash<QString, QByteArray> rawResponses;
+    std::unordered_map<std::string, std::string> rawResponses;
     std::atomic<int> rateLimitRemaining{5000};
-    QByteArray requiredToken;       // non-empty: write endpoints demand "Authorization: Bearer <token>" (else 401)
-    QByteArray fileData(const QString &owner, const QString &repo, const QString &path) const { return m_files.value(owner + u'/' + repo + u'/' + path); }
-    QStringList assetNames(const QString &owner, const QString &repo, const QString &tag) const;
+    std::string requiredToken;   // non-empty: write endpoints demand "Authorization: Bearer <token>" (else 401)
+    std::string fileData(const std::string &owner, const std::string &repo, const std::string &path) const;
+    std::vector<std::string> assetNames(const std::string &owner, const std::string &repo, const std::string &tag) const;
 
-    QList<Recorded> requests() const;   // a copy: the server may be recording more
-    QList<Recorded> requestsMatching(const QByteArray &prefix) const;
+    std::vector<Recorded> requests() const;   // a copy: the server may be recording more
+    std::vector<Recorded> requestsMatching(std::string_view prefix) const;
 
 private:
-    struct Asset { qint64 id; QString owner, repo, tag, name; QByteArray data; };
-    struct Rel { qint64 id; QString owner, repo, tag; bool prerelease; QList<qint64> assets; };
+    using Conn = std::shared_ptr<TestHttpServer::Connection>;
+    using Headers = std::vector<std::pair<std::string, std::string>>;
+    struct Asset { std::int64_t id; std::string owner, repo, tag, name, data; };
+    struct Rel { std::int64_t id; std::string owner, repo, tag; bool prerelease; std::vector<std::int64_t> assets; };
 
-    void onConnection();
-    void handle(QTcpSocket *s, const Recorded &req);
-    void reply(QTcpSocket *s, int status, const QByteArray &body,
-               QList<QPair<QByteArray, QByteArray>> headers = {}, bool head = false);
-    void replyJson(QTcpSocket *s, const Recorded &req, const QByteArray &json,
-                   QList<QPair<QByteArray, QByteArray>> extra = {});
-    void serveDl(QTcpSocket *s, const Recorded &req, qint64 id);
-    QByteArray releaseJson(const Rel &r) const;
-    QList<QPair<QByteArray, QByteArray>> rateHeaders();
+    void handle(const Conn &c, const TestHttpServer::Request &r);
+    bool route(const Conn &c, const Recorded &req, const std::string &path, const std::string &query);
+    bool repoRoute(const Conn &c, const Recorded &req, const std::string &owner, const std::string &repo,
+                   const std::string &rest, const std::string &path, const std::string &query);
+    void upload(const Conn &c, const Recorded &req, const std::string &owner, const std::string &repo, std::int64_t id,
+                const std::string &query);
+    void createRelease(const Conn &c, const Recorded &req, const std::string &owner, const std::string &repo);
+    void putContents(const Conn &c, const Recorded &req, const std::string &key);
+    void listReleases(const Conn &c, const Recorded &req, const std::string &owner, const std::string &repo,
+                      const std::string &path, const std::string &query);
+    void getContents(const Conn &c, const Recorded &req, const std::string &key);
+    void serveDl(const Conn &c, const Recorded &req, std::int64_t id);
+    void paced(const Conn &c, std::shared_ptr<const std::string> body, std::size_t offset, std::size_t limit, std::size_t slice);
 
-    QTcpServer m_server;
-    mutable std::mutex m_mutex;
-    QList<Recorded> m_requests;
-    QList<Rel> m_releases; // newest first
-    QMap<qint64, Asset> m_assets;
-    QHash<QString, QByteArray> m_files;
-    qint64 m_nextId = 1000;
+    static void reply(const Conn &c, int status, std::string_view body, Headers headers = {});
+    void replyJson(const Conn &c, const Recorded &req, const std::string &json, Headers extra = {});
+    std::string releaseJson(const Rel &r) const;
+    Headers rateHeaders() const;
+    std::int64_t addAssetLocked(const std::string &owner, const std::string &repo, const std::string &tag,
+                                const std::string &name, const std::string &data);
+    void addReleaseLocked(const std::string &owner, const std::string &repo, const std::string &tag, bool prerelease);
+    static std::string sha40(std::string_view data);
+    static std::string queryValue(const std::string &query, std::string_view name);
+
+    std::unique_ptr<TestHttpServer> m_server;
+    mutable std::mutex m_requestsMutex;
+    std::vector<Recorded> m_requests;
+    std::vector<Rel> m_releases;   // newest first
+    std::map<std::int64_t, Asset> m_assets;
+    std::unordered_map<std::string, std::string> m_files;
+    std::int64_t m_nextId = 1000;
 };
 
 } // namespace updraft::test

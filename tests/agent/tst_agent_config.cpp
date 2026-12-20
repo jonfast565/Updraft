@@ -5,25 +5,23 @@
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Platform.h"
 
-#include <QFile>
-#include <QStringList>
-#include <QUrl>
 #include "Test.h"
-#include <QtCore>
 
 #include <fstream>
 #include <sstream>
+#include "Files.h"
+#include "Urls.h"
+#include "Utility.h"
+#include <string>
 
 using namespace updraft;
 using namespace updraft::agent;
 
 namespace {
-// One spelling for the Qt and the std field types, so this file reads either.
+// One spelling for the field types: strings as they are, URLs encoded (empty when unset).
 std::string S(const std::string &s) { return s; }
 std::string S(const char *s) { return s; }
-std::string S(const QString &s) { return s.toStdString(); }
-std::string S(const QByteArray &s) { return s.toStdString(); }
-std::string S(const QUrl &u) { return u.isEmpty() ? std::string() : u.toEncoded().toStdString(); }
+std::string S(const ::updraft::test::Url &u) { return u.isEmpty() ? std::string() : u.toEncoded(); }
 template <class List> std::string L(const List &l)
 {
     std::string out = "[";
@@ -181,10 +179,10 @@ std::string result(const std::string &json)
 {
     std::optional<C> c;
     std::string err;
-    if constexpr (requires(QString *e) { C::fromJson(QByteArray(), e); }) {
-        QString qerr;
-        c = C::fromJson(QByteArray::fromStdString(json), &qerr);
-        err = qerr.toStdString();
+    if constexpr (requires(std::string *e) { C::fromJson(std::string(), e); }) {
+        std::string qerr;
+        c = C::fromJson(json, &qerr);
+        err = qerr;
     } else {
         c = C::fromJson(json, &err);
     }
@@ -228,17 +226,17 @@ std::map<std::string, std::string> sections(const std::string &text)
 }
 } // namespace
 
-class TstAgentConfig : public QObject {
+class TstAgentConfig {
 public:
     void matchesTheGolden()
     {
-        if (const QByteArray out = qgetenv("UPDRAFT_WRITE_GOLDEN"); !out.isEmpty()) {
-            std::ofstream(out.toStdString(), std::ios::binary) << all();
+        if (const std::string out = ::updraft::test::Env::get("UPDRAFT_WRITE_GOLDEN"); !out.empty()) {
+            std::ofstream(out, std::ios::binary) << all();
             UPDRAFT_SKIP("golden written");
         }
-        QFile f(QStringLiteral(UPDRAFT_SOURCE_DIR "/tests/agent/data/agent_config.golden"));
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        const auto want = sections(f.readAll().toStdString());
+        ::updraft::test::File f(std::string(UPDRAFT_SOURCE_DIR "/tests/agent/data/agent_config.golden"));
+        REQUIRE(f.open(::updraft::test::File::ReadOnly));
+        const auto want = sections(f.readAll());
         const auto got = sections(all());
         UPDRAFT_COMPARE(got.size(), want.size());
         std::string diff;

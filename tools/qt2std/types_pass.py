@@ -511,7 +511,9 @@ class TypePass:
 
     def convert_file(self, path, tu):
         conv = Converter(path, tu, self.report)
-        text = Includes.fix(conv.run(), conv.ctx.includes)   # also tidies a file whose last Qt use went earlier
+        # a qualifier left in front of a rewritten type (crypto::KeyPair -> crypto::::updraft::...) goes
+        text = re.sub(r"\b[A-Za-z_]\w*::(::updraft::)", r"\1", conv.run())
+        text = Includes.fix(text, conv.ctx.includes)   # also tidies a file whose last Qt use went earlier
         return (None if text == conv.data.decode() else text), conv
 
     def headers_of(self, tu, helpers):

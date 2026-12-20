@@ -4,12 +4,7 @@
 #include "updraft/agent/PendingRelease.h"
 #include "updraft/agent/StoredValues.h"
 
-#include <QDateTime>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QTimeZone>
 #include "Test.h"
-#include <QtCore>
 
 using namespace updraft;
 using agent::StoredValues;
@@ -17,7 +12,7 @@ using agent::StoredValues;
 namespace {
 } // namespace
 
-class TstStoredValues : public QObject {
+class TstStoredValues {
 public:
 
     // Stricter than Qt on purpose: the agent never wrote these

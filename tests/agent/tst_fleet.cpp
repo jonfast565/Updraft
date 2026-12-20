@@ -2,18 +2,12 @@
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
 #include "AgentFixture.h"
 #include "updraft/base/Time.h"
-#include "updraft/core/QtText.h"
 #include "CommandQueue.h"
 #include "FleetSummary.h"
 #include "MachineStore.h"
 #include "ReportStore.h"
-#include "updraft/core/QtJson.h"
-#include "updraft/core/QtTime.h"
-#include "updraft/core/Version.h"
 #include "updraft/db/QtDb.h"
 
-#include <QHash>
-#include <QMap>
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -22,11 +16,20 @@
 #include "updraft/agent/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
 
-#include <QCryptographicHash>
-#include <QDeadlineTimer>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QProcess>
+#include "../support/Fetch.h"
+#include "ChildProcess.h"
+#include "Dates.h"
+#include "Files.h"
+#include "JsonOps.h"
+#include "TextOps.h"
+#include "Urls.h"
+#include "Utility.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
 
 using namespace updraft;
 using namespace updraft::agent;
@@ -35,27 +38,19 @@ static std::string engineErr;   // what the engine said last (its calls take std
 
 namespace {
 
-const QByteArray kGoodReport = R"({"machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","product":"acme-app","from":"","version":"1.0.0","channel":"stable","kind":"install","automatic":true,"outcome":"succeeded","rollback":false,"ts":"2026-12-17T10:00:00Z"})";
-const QByteArray kBadMachine = R"({"machine":"/Users/someone","product":"acme-app","version":"1.0.0","outcome":"succeeded"})";
-const QByteArray kBadOutcome = R"({"machine":"0123456789abcdef","product":"acme-app","version":"1.0.0","outcome":"exploded"})";
+const std::string kGoodReport = R"({"machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","product":"acme-app","from":"","version":"1.0.0","channel":"stable","kind":"install","automatic":true,"outcome":"succeeded","rollback":false,"ts":"2026-12-17T10:00:00Z"})";
+const std::string kBadMachine = R"({"machine":"/Users/someone","product":"acme-app","version":"1.0.0","outcome":"succeeded"})";
+const std::string kBadOutcome = R"({"machine":"0123456789abcdef","product":"acme-app","version":"1.0.0","outcome":"exploded"})";
 
 struct Http {
     int status = 0;
-    QJsonObject body;
+    ::updraft::base::Json body;
 };
 
-Http request(const QByteArray &method, const QUrl &url, const QByteArray &token, const QByteArray &body = {})
+Http request(const std::string &method, const ::updraft::test::Url &url, const std::string &token, const std::string &body = {})
 {
-    QNetworkAccessManager nam;
-    QNetworkRequest r(url);
-    r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
-    if (!token.isEmpty()) r.setRawHeader("Authorization", "Bearer " + token);
-    QNetworkReply *rep = method == "POST" ? nam.post(r, body) : nam.get(r);
-    QEventLoop loop;
-    QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-    rep->deleteLater();
-    return {rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), QJsonDocument::fromJson(rep->readAll()).object()};
+    const auto a = updraft::test::Fetch::run(method == "POST" ? "POST" : "GET", url.toString(), token, body);
+    return {a.status, ::updraft::test::JsonOps::parse(a.body)};
 }
 
 FleetServer::Options serverOptions(std::uint16_t port = 0)
@@ -69,48 +64,48 @@ FleetServer::Options serverOptions(std::uint16_t port = 0)
     return o;
 }
 
-QJsonObject productSummary(const QJsonObject &s, const QString &name = "acme-app")
+::updraft::base::Json productSummary(const ::updraft::base::Json &s, const std::string &name = "acme-app")
 {
-    for (const QJsonValue &v : s.value("products").toArray())
-        if (v.toObject().value("product").toString() == name) return v.toObject();
-    return {};
+    for (const ::updraft::base::Json &v : s["products"])
+        if (v["product"].asString() == name) return v;
+    return ::updraft::test::JsonOps::object();
 }
 
 // runs updraftctl while this process keeps serving (the server lives in-process)
-std::pair<int, QString> ctl(const QStringList &args)
+std::pair<int, std::string> ctl(const std::vector<std::string> &args)
 {
-    QProcess p;
+    ::updraft::test::Process p;
     p.start(UPDRAFTCTL_EXE, args);
     if (!p.waitForStarted(5000)) return {-1, {}};
-    QDeadlineTimer limit(60000);
-    while (p.state() != QProcess::NotRunning && !limit.hasExpired()) ::updraft::test::Wait::wait(20);
-    return {p.exitCode(), QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError())};
+    ::updraft::test::DeadlineTimer limit(60000);
+    while (p.state() != ::updraft::test::Process::NotRunning && !limit.hasExpired()) ::updraft::test::Wait::wait(20);
+    return {p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};
 }
 
 // A command for the fixture's one machine (its hashed id, as the agent computes it)
-QString machineHashOf(const AgentConfig &cfg)
+std::string machineHashOf(const AgentConfig &cfg)
 {
-    return QString::fromLatin1(QCryptographicHash::hash(QByteArray::fromStdString(cfg.publicKey + '|' + cfg.machineId), QCryptographicHash::Sha256).toHex().left(32));
+    return std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(cfg.publicKey + '|' + cfg.machineId)).substr(0, 32));
 }
 
-updraft::fleet::Command installCommand(qint64 serial, const QString &version, const QString &machine, const QString &id = {})
+updraft::fleet::Command installCommand(std::int64_t serial, const std::string &version, const std::string &machine, const std::string &id = {})
 {
     updraft::fleet::Command c;
-    c.id = (id.isEmpty() ? QStringLiteral("cmd-%1").arg(serial) : id).toStdString();
+    c.id = (id.empty() ? ::updraft::base::Text::qtArg(std::string("cmd-%1"), std::to_string(serial)) : id);
     c.serial = serial;
     c.issued = updraft::base::Time::now() - std::chrono::seconds(30);
     c.expires = c.issued + std::chrono::hours(1);
     c.action = updraft::fleet::CommandAction::Install;
     c.product = "acme-app";
-    c.version = version.toStdString();
+    c.version = version;
     c.overrideWindow = true;
-    c.machines = {machine.toStdString()};
+    c.machines = {machine};
     return c;
 }
 
-QByteArray signQ(const updraft::fleet::Command &c, const QByteArray &key)
+std::string signQ(const updraft::fleet::Command &c, const std::string &key)
 {
-    return updraft::QtBytes::fromStd(updraft::fleet::CommandSigner::sign(c, updraft::QtBytes::view(key)));
+    return std::string(updraft::fleet::CommandSigner::sign(c, std::string_view(key)));
 }
 
 using updraft::QtDb;
@@ -118,7 +113,7 @@ using updraft::QtDb;
 
 } // namespace
 
-class TstFleet : public QObject {
+class TstFleet {
 public:
     // The std helpers give what the Qt code they replaced gave.
     void installGateOrder()
@@ -166,14 +161,14 @@ public:
         REQUIRE_MESSAGE(db, err.c_str());
         CommandQueue q(*db);
         REQUIRE(q.createTables(&err));
-        const auto keys = crypto::generateKeyPair();
+        const auto keys = ::updraft::base::Crypto::generateKeyPair();
         auto c = installCommand(7, "2.0.0", "00112233aabbccdd");
         c.hostGroups = {"lab"};
         const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
         c.issued = now;
         c.expires = now + std::chrono::hours(1);
         std::string id;
-        UPDRAFT_COMPARE(q.enqueue(signQ(c, keys.secretKey).toStdString(), now, &id), std::string());
+        UPDRAFT_COMPARE(q.enqueue(signQ(c, keys.secretKey), now, &id), std::string());
         const auto row = db->queryRow("SELECT received, expires, targets FROM commands");
         UPDRAFT_COMPARE(row->text(0), std::string("2026-03-29T01:30:00Z"));
         UPDRAFT_COMPARE(row->text(1), std::string("2026-03-29T02:30:00Z"));
@@ -193,22 +188,22 @@ public:
                             "installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT)"));
         MachineStore m(*db);
         REQUIRE(m.createTables(&err));
-        const QJsonObject facts{{"z.n", 86400}, {"disk.free_gb", 41.5}, {"os.version", "macOS 27.2"}, {"ok", true}};
-        const QJsonObject entry{{"type", "telemetry"}, {"machine", "00112233aabbccdd"}, {"platform", QString(45, u'p')}, {"agent", "1.2.0"},
-                                {"host_groups", QJsonArray{"lab", "eu"}}, {"label", "Desk"}, {"facts", facts}};
-        REQUIRE(m.storeTelemetry(updraft::QtJson::fromQt(entry), "2026-03-29T01:30:00Z"));
+        const ::updraft::base::Json facts = ::updraft::test::JsonOps::object({{"z.n", 86400}, {"disk.free_gb", 41.5}, {"os.version", "macOS 27.2"}, {"ok", true}});
+        const ::updraft::base::Json entry = ::updraft::test::JsonOps::object({{"type", "telemetry"}, {"machine", "00112233aabbccdd"}, {"platform", std::string(45, 'p')}, {"agent", "1.2.0"},
+                                {"host_groups", ::updraft::test::JsonOps::array({"lab", "eu"})}, {"label", "Desk"}, {"facts", facts}});
+        REQUIRE(m.storeTelemetry(entry, "2026-03-29T01:30:00Z"));
         const auto row = db->queryRow("SELECT platform, host_groups, facts FROM machine_telemetry");
         UPDRAFT_COMPARE(row->text(0), std::string(40, 'p'));
         UPDRAFT_COMPARE(row->text(1), std::string("lab,eu"));
-        UPDRAFT_COMPARE(QByteArray::fromStdString(row->text(2)), QJsonDocument(facts).toJson(QJsonDocument::Compact));
+        UPDRAFT_COMPARE(row->text(2), ::updraft::base::Json(facts).dump());
         UPDRAFT_COMPARE(db->scalar("SELECT COUNT(*) FROM telemetry_history").value(), updraft::db::Value(std::int64_t(2)));   // the numbers only
 
-        QJsonObject bad = entry;
-        bad["facts"] = QJsonObject{{"bad key", 1}};
-        REQUIRE(!m.storeTelemetry(updraft::QtJson::fromQt(bad), "2026-03-29T01:30:00Z"));
-        bad["facts"] = QJsonObject{};
-        bad["label"] = "two\nlines";
-        REQUIRE(!m.storeTelemetry(updraft::QtJson::fromQt(bad), "2026-03-29T01:30:00Z"));
+        ::updraft::base::Json bad = entry;
+        bad.set("facts", ::updraft::test::JsonOps::object({{"bad key", 1}}));
+        REQUIRE(!m.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
+        bad.set("facts", ::updraft::test::JsonOps::object());
+        bad.set("label", "two\nlines");
+        REQUIRE(!m.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
         const auto one = m.machine("00112233aabbccdd", updraft::base::Time::parseIso("2026-03-29T01:31:00Z").value());
         UPDRAFT_COMPARE(one["label"].asString(), std::string("Desk"));
         UPDRAFT_COMPARE(one["facts"]["agent.version"].asString(), std::string("1.2.0"));
@@ -225,17 +220,17 @@ public:
         CommandQueue commands(*db);
         ReportStore reports(*db, machines, commands);
         REQUIRE((reports.createTables(&err) && machines.createTables(&err) && commands.createTables(&err)));
-        const QJsonArray entries{
-            QJsonObject{{"machine", "00112233aabbccdd"}, {"product", "acme-app"}, {"version", "2.0.0"}, {"from", "1.0.0"}, {"outcome", "failed"},
-                        {"error_code", "verify"}, {"automatic", true}, {"channel", QString(41, u'c')}},
-            QJsonObject{{"machine", "00112233aabbccdd"}, {"product", "acme-app"}, {"version", "not a version"}, {"outcome", "failed"}},
-            QJsonObject{{"type", "state"}, {"machine", "00112233aabbccdd"}, {"host_groups", QJsonArray{"lab"}},
-                        {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "1.0.0"}, {"ready", "2.0.0"},
-                                                            {"ready_reason", "scheduled"}, {"install_at", "2026-03-29T03:00:00"}}}}},
-            QJsonObject{{"type", "state"}, {"machine", "00112233aabbccdd"},
-                        {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"ready", "2.0.0"}, {"ready_reason", "because"}}}}}};
+        const ::updraft::base::Json entries = ::updraft::test::JsonOps::array({
+            ::updraft::test::JsonOps::object({{"machine", "00112233aabbccdd"}, {"product", "acme-app"}, {"version", "2.0.0"}, {"from", "1.0.0"}, {"outcome", "failed"},
+                        {"error_code", "verify"}, {"automatic", true}, {"channel", std::string(41, 'c')}}),
+            ::updraft::test::JsonOps::object({{"machine", "00112233aabbccdd"}, {"product", "acme-app"}, {"version", "not a version"}, {"outcome", "failed"}}),
+            ::updraft::test::JsonOps::object({{"type", "state"}, {"machine", "00112233aabbccdd"}, {"host_groups", ::updraft::test::JsonOps::array({"lab"})},
+                        {"products", ::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"product", "acme-app"}, {"installed", "1.0.0"}, {"ready", "2.0.0"},
+                                                            {"ready_reason", "scheduled"}, {"install_at", "2026-03-29T03:00:00"}})})}}),
+            ::updraft::test::JsonOps::object({{"type", "state"}, {"machine", "00112233aabbccdd"},
+                        {"products", ::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"product", "acme-app"}, {"ready", "2.0.0"}, {"ready_reason", "because"}})})}})});
         const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
-        UPDRAFT_COMPARE(reports.store(updraft::QtJson::fromQt(entries), now), 2);
+        UPDRAFT_COMPARE(reports.store(entries, now), 2);
         const auto r = db->queryRow("SELECT received, channel, automatic, rollback, error_code FROM reports");
         UPDRAFT_COMPARE(r->text(0), std::string("2026-03-29T01:30:00Z"));
         UPDRAFT_COMPARE(r->text(1), std::string(40, 'c'));
@@ -282,62 +277,61 @@ public:
         };
         for (const Case &c : cases) {
             const auto m = HoldRule::merge(c.oldV, c.oldR, c.newV, c.newR);
-            const QByteArray what = QByteArray(c.oldV) + '/' + c.oldR + " -> " + c.newV + '/' + c.newR;
-            REQUIRE_MESSAGE((m.keepOld == c.keepOld && m.keepSince == c.keepSince && m.keepApproval == c.keepApproval), what.constData());
+            const std::string what = std::string(c.oldV) + '/' + c.oldR + " -> " + c.newV + '/' + c.newR;
+            REQUIRE_MESSAGE((m.keepOld == c.keepOld && m.keepSince == c.keepSince && m.keepApproval == c.keepApproval), what.c_str());
         }
     }
     void serverChecksTokensAndInput()
     {
         FleetServer s(serverOptions());
-        QString err;
-        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), qPrintable(err));
-        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
-        const QByteArray batch = "{\"reports\":[" + kGoodReport + "," + kBadMachine + "," + kBadOutcome + "]}";
-        UPDRAFT_COMPARE(request("POST", base.resolved(QUrl("/v1/report")), {}, batch).status, 401);
-        UPDRAFT_COMPARE(request("POST", base.resolved(QUrl("/v1/report")), "wrong", batch).status, 401);
-        UPDRAFT_COMPARE(request("POST", base.resolved(QUrl("/v1/report")), "agents", "not json").status, 400);
-        QByteArray many = "{\"reports\":[";
+        std::string err;
+        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), (err).c_str());
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+        const std::string batch = "{\"reports\":[" + kGoodReport + "," + kBadMachine + "," + kBadOutcome + "]}";
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, batch).status, 401);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "wrong", batch).status, 401);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", "not json").status, 400);
+        std::string many = "{\"reports\":[";
         for (int i = 0; i < 101; ++i) many += (i ? "," : "") + kGoodReport;
-        UPDRAFT_COMPARE(request("POST", base.resolved(QUrl("/v1/report")), "agents", many + "]}").status, 413);
-        const Http ok = request("POST", base.resolved(QUrl("/v1/report")), "agents", batch);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", many + "]}").status, 413);
+        const Http ok = request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", batch);
         UPDRAFT_COMPARE(ok.status, 200);
-        UPDRAFT_COMPARE(ok.body.value("accepted").toInt(), 1);   // the malformed ones are skipped
-        UPDRAFT_COMPARE(request("GET", base.resolved(QUrl("/admin/fleet")), "agents").status, 401);   // the report token is not an admin token
-        const Http sum = request("GET", base.resolved(QUrl("/admin/fleet?product=acme-app")), "admin");
+        UPDRAFT_COMPARE(int(ok.body["accepted"].asInt()), 1);   // the malformed ones are skipped
+        UPDRAFT_COMPARE(request("GET", base.resolved(::updraft::test::Url("/admin/fleet")), "agents").status, 401);   // the report token is not an admin token
+        const Http sum = request("GET", base.resolved(::updraft::test::Url("/admin/fleet?product=acme-app")), "admin");
         UPDRAFT_COMPARE(sum.status, 200);
-        UPDRAFT_COMPARE(productSummary(sum.body).value("machines").toInt(), 1);
+        UPDRAFT_COMPARE(int(productSummary(sum.body)["machines"].asInt()), 1);
     }
 
     void summaryCountsVersionsFailuresAndQuietMachines()
     {
         FleetServer s(serverOptions());
-        QString err;
+        std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
-        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
         auto rep = [](const char *machine, const char *from, const char *version, const char *outcome, const char *code = "", const char *kind = "update", const char *channel = "stable") {
-            return QStringLiteral(R"({"machine":"%1","product":"acme-app","from":"%2","version":"%3","outcome":"%4","error_code":"%5","kind":"%6","channel":"%7","rollback":%8})")
-                .arg(machine, from, version, outcome, code, kind, channel, QString(QLatin1String(kind) == u"rollback" ? "true" : "false")).toUtf8();
+            return ::updraft::test::TextOps::args(std::string(R"({"machine":"%1","product":"acme-app","from":"%2","version":"%3","outcome":"%4","error_code":"%5","kind":"%6","channel":"%7","rollback":%8})"), {machine, from, version, outcome, code, kind, channel, std::string(std::string_view(kind) == "rollback" ? "true" : "false")});
         };
-        const QList<QByteArray> reports = {
+        const std::vector<std::string> reports = {
             rep("aaaaaaaa", "", "1.0.0", "succeeded", "", "install"), rep("bbbbbbbb", "", "1.0.0", "succeeded", "", "install"),
             rep("cccccccc", "", "1.0.0", "succeeded", "", "install", "beta"),
             rep("aaaaaaaa", "1.0.0", "2.0.0", "succeeded"), rep("bbbbbbbb", "1.0.0", "2.0.0", "failed", "health"),
             rep("bbbbbbbb", "2.0.0", "1.0.0", "succeeded", "", "rollback"), rep("cccccccc", "1.0.0", "2.0.0", "succeeded", "", "update", "beta"),
         };
-        REQUIRE(request("POST", base.resolved(QUrl("/v1/report")), "agents", "{\"reports\":[" + reports.join(',') + "]}").body.value("accepted").toInt() == 7);
-        const QJsonObject p = productSummary(request("GET", base.resolved(QUrl("/admin/fleet?stale_days=7")), "admin").body);
-        UPDRAFT_COMPARE(p.value("machines").toInt(), 3);
-        UPDRAFT_COMPARE(p.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "1.0.0"}, {"machines", 1}}, QJsonObject{{"version", "2.0.0"}, {"machines", 2}}}));
-        UPDRAFT_COMPARE(p.value("failures").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}}}));
-        UPDRAFT_COMPARE(p.value("rollbacks").toInt(), 1);
-        UPDRAFT_COMPARE(p.value("newest").toObject().value("version").toString(), QString("2.0.0"));
-        UPDRAFT_COMPARE(p.value("newest").toObject().value("attempts").toInt(), 3);
-        UPDRAFT_COMPARE(p.value("newest").toObject().value("failed").toInt(), 1);
-        REQUIRE(p.value("stale").toArray().isEmpty());
+        REQUIRE(int(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", "{\"reports\":[" + ::updraft::base::Text::join(reports, std::string(1, ',')) + "]}").body["accepted"].asInt()) == 7);
+        const ::updraft::base::Json p = productSummary(request("GET", base.resolved(::updraft::test::Url("/admin/fleet?stale_days=7")), "admin").body);
+        UPDRAFT_COMPARE(int(p["machines"].asInt()), 3);
+        UPDRAFT_COMPARE(p["versions"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "1.0.0"}, {"machines", 1}}), ::updraft::test::JsonOps::object({{"version", "2.0.0"}, {"machines", 2}})})));
+        UPDRAFT_COMPARE(p["failures"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}})})));
+        UPDRAFT_COMPARE(int(p["rollbacks"].asInt()), 1);
+        UPDRAFT_COMPARE(p["newest"]["version"].asString(), std::string("2.0.0"));
+        UPDRAFT_COMPARE(int(p["newest"]["attempts"].asInt()), 3);
+        UPDRAFT_COMPARE(int(p["newest"]["failed"].asInt()), 1);
+        REQUIRE((p["stale"].size() == 0));
         // channel filter, and "not seen for 0 days" lists every machine
-        const QJsonObject beta = productSummary(request("GET", base.resolved(QUrl("/admin/fleet?channel=beta&stale_days=-1")), "admin").body);
-        UPDRAFT_COMPARE(beta.value("machines").toInt(), 1);
-        UPDRAFT_COMPARE(beta.value("stale").toArray().size(), 1);
+        const ::updraft::base::Json beta = productSummary(request("GET", base.resolved(::updraft::test::Url("/admin/fleet?channel=beta&stale_days=-1")), "admin").body);
+        UPDRAFT_COMPARE(int(beta["machines"].asInt()), 1);
+        UPDRAFT_COMPARE(beta["stale"].size(), 1);
     }
 
     // install, then an update whose health check fails (rolled back automatically): three reports, none of which
@@ -347,14 +341,14 @@ public:
         Fixture f;
         REQUIRE(f.init());
         FleetServer s(serverOptions());
-        QString why, err;
+        std::string why, err;
         REQUIRE(FleetServerTest::start(s, &err));
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
         f.publish("1.0.0", v1);
         f.publish("2.0.0", v2);
         AgentConfig cfg = f.config({CMAKE_COMMAND_PATH, "-E", "true"});
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
         cfg.report.state = false;   // these tests are about job reports
         {
@@ -363,7 +357,7 @@ public:
             f.setPolicy(1, "1.0.0");
             REQUIRE(runUntilIdle(a));
             UPDRAFT_TRY_COMPARE(FleetServerTest::count(s), 1, 10000);
-            UPDRAFT_COMPARE(updraft::QtJson::toQt(a.status()).toObject().value("reportsQueued").toInt(), 0);
+            UPDRAFT_COMPARE(int(a.status()["reportsQueued"].asInt()), 0);
         }
         cfg.products[0].healthCheck = {CMAKE_COMMAND_PATH, "-E", "false"};
         TestEngine b(cfg);
@@ -371,20 +365,20 @@ public:
         f.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(b));
         UPDRAFT_TRY(!b.busy(), 30000);
-        UPDRAFT_COMPARE(f.installed(b.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(f.installed(b.db()), std::string("1.0.0"));
         UPDRAFT_TRY(b.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
 
-        const QJsonObject p = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
-        UPDRAFT_COMPARE(p.value("machines").toInt(), 1);
-        UPDRAFT_COMPARE(p.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "1.0.0"}, {"machines", 1}}}));
-        UPDRAFT_COMPARE(p.value("failures").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}}}));
-        UPDRAFT_COMPARE(p.value("rollbacks").toInt(), 1);
+        const ::updraft::base::Json p = productSummary(request("GET", ::updraft::test::Url(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port()))), "admin").body);
+        UPDRAFT_COMPARE(int(p["machines"].asInt()), 1);
+        UPDRAFT_COMPARE(p["versions"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "1.0.0"}, {"machines", 1}})})));
+        UPDRAFT_COMPARE(p["failures"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "2.0.0"}, {"error_code", "health"}, {"count", 1}})})));
+        UPDRAFT_COMPARE(int(p["rollbacks"].asInt()), 1);
 
-        const QByteArray all = FleetServerTest::bodies(s);
-        REQUIRE_MESSAGE((!all.contains(f.root.toUtf8()) && !all.contains(QDir::homePath().toUtf8())), all.constData());
-        REQUIRE_MESSAGE((!all.contains(qgetenv("USER")) || qgetenv("USER").isEmpty()), all.constData());
-        REQUIRE_MESSAGE(!all.contains("machine-1"), "the machine id itself is never sent, only a hash");
-        REQUIRE_MESSAGE(!all.contains("health check failed"), "error messages stay on the machine; only the error code is sent");
+        const std::string all = FleetServerTest::bodies(s);
+        REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, f.root) && !::updraft::base::Text::contains(all, ::updraft::test::Dir::homePath())), all.c_str());
+        REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, ::updraft::test::Env::get("USER")) || ::updraft::test::Env::get("USER").empty()), all.c_str());
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(all, "machine-1"), "the machine id itself is never sent, only a hash");
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(all, "health check failed"), "error messages stay on the machine; only the error code is sent");
     }
 
     // A snapshot of the machine travels beside the job reports, so the fleet view can say "412 machines have 2.0.0
@@ -392,7 +386,7 @@ public:
     void machineStateReachesTheFleetView()
     {
         FleetServer s(serverOptions());
-        QString err, why;
+        std::string err, why;
         REQUIRE(FleetServerTest::start(s, &err));
         Fixture f;
         REQUIRE(f.init());
@@ -400,13 +394,13 @@ public:
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
         cfg.hostGroups = {"lab"};
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        QDateTime now(QDate(2026, 12, 16), QTime(12, 0));
-        e.setClock([&] { return updraft::QtTime::toStd(now); });
+        ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+        e.setClock([&] { return ::updraft::test::DateTime::toStd(now); });
         REQUIRE(runUntilIdle(e));
         // 2.0.0 is published for Saturday 03:00
         f.channelExtra = R"(,"install_at":"2026-12-19T03:00")";
@@ -415,13 +409,13 @@ public:
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY(e.db().pendingReportCount() == 0, 10000);
 
-        const QJsonObject p = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
-        UPDRAFT_COMPARE(p.value("machines").toInt(), 1);
-        UPDRAFT_COMPARE(p.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "1.0.0"}, {"machines", 1}}}));
-        UPDRAFT_COMPARE(p.value("ready").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"reason", "scheduled"}, {"machines", 1}}}));
-        const QJsonArray sched = p.value("scheduled").toArray();
+        const ::updraft::base::Json p = productSummary(request("GET", ::updraft::test::Url(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port()))), "admin").body);
+        UPDRAFT_COMPARE(int(p["machines"].asInt()), 1);
+        UPDRAFT_COMPARE(p["versions"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "1.0.0"}, {"machines", 1}})})));
+        UPDRAFT_COMPARE(p["ready"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "2.0.0"}, {"reason", "scheduled"}, {"machines", 1}})})));
+        const ::updraft::base::Json sched = p["scheduled"];
         UPDRAFT_COMPARE(sched.size(), 1);
-        UPDRAFT_COMPARE(QDateTime::fromString(sched.at(0).toObject().value("install_at").toString(), Qt::ISODate), QDateTime(QDate(2026, 12, 19), QTime(3, 0)));
+        UPDRAFT_COMPARE(::updraft::test::DateTime::fromString(sched[0]["install_at"].asString(), ::updraft::test::DateTime::ISODate), ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 19), ::updraft::test::Time(3, 0)));
 
         // nothing changed: asking again sends nothing
         const int bodies = FleetServerTest::count(s);
@@ -429,32 +423,33 @@ public:
         ::updraft::test::Wait::wait(300);
         UPDRAFT_COMPARE(FleetServerTest::count(s), bodies);
         // it installs when its time comes: the snapshot follows and the "ready" row goes away
-        now = QDateTime(QDate(2026, 12, 19), QTime(3, 5));
+        now = ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 19), ::updraft::test::Time(3, 5));
         e.reevaluate();
         UPDRAFT_TRY(!e.busy() && f.installed(e.db()) == "2.0.0", 30000);
         UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
-        UPDRAFT_TRY(!productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body).contains("ready"), 5000);
-        const QJsonObject after = productSummary(request("GET", QUrl(QStringLiteral("http://127.0.0.1:%1/admin/fleet").arg(s.port())), "admin").body);
-        UPDRAFT_COMPARE(after.value("versions").toArray(), (QJsonArray{QJsonObject{{"version", "2.0.0"}, {"machines", 1}}}));
+        const ::updraft::test::Url fleetUrl(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port())));
+        UPDRAFT_TRY(!productSummary(request("GET", fleetUrl, "admin").body).contains("ready"), 5000);
+        const ::updraft::base::Json after = productSummary(request("GET", ::updraft::test::Url(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port()))), "admin").body);
+        UPDRAFT_COMPARE(after["versions"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "2.0.0"}, {"machines", 1}})})));
 
         // what the snapshot carries: no paths, names or the machine id itself
-        const QByteArray all = FleetServerTest::bodies(s);
-        REQUIRE((all.contains("\"type\":\"state\"") && all.contains("\"host_groups\":[\"lab\"]")));
-        REQUIRE_MESSAGE((!all.contains(f.root.toUtf8()) && !all.contains(QDir::homePath().toUtf8()) && !all.contains("machine-1")), all.constData());
+        const std::string all = FleetServerTest::bodies(s);
+        REQUIRE((::updraft::base::Text::contains(all, "\"type\":\"state\"") && ::updraft::base::Text::contains(all, "\"host_groups\":[\"lab\"]")));
+        REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, f.root) && !::updraft::base::Text::contains(all, ::updraft::test::Dir::homePath()) && !::updraft::base::Text::contains(all, "machine-1")), all.c_str());
 
         // the CLI prints it
-        const auto r = ctl({"fleet", "status", "--server", QStringLiteral("http://127.0.0.1:%1").arg(s.port()), "--token", "admin"});
-        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
+        const auto r = ctl({"fleet", "status", "--server", ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())), "--token", "admin"});
+        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
     }
 
     void theServerRejectsMalformedSnapshots()
     {
         FleetServer s(serverOptions());
-        QString err;
+        std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
-        const QUrl url(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()));
-        auto post = [&](const QByteArray &state) { return request("POST", url, "agents", "{\"reports\":[" + state + "]}").body.value("accepted").toInt(); };
-        const QByteArray good = R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","ready":"2.0.0","ready_reason":"scheduled","install_at":"2026-12-19T03:00:00Z"}]})";
+        const ::updraft::test::Url url(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port())));
+        auto post = [&](const std::string &state) { return int(request("POST", url, "agents", "{\"reports\":[" + state + "]}").body["accepted"].asInt()); };
+        const std::string good = R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","ready":"2.0.0","ready_reason":"scheduled","install_at":"2026-12-19T03:00:00Z"}]})";
         UPDRAFT_COMPARE(post(good), 1);
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"zz","products":[{"product":"a"}]})"), 0);                                                          // bad machine
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[]})"), 0);                                                            // empty
@@ -471,8 +466,8 @@ public:
     {
         Fixture f;
         REQUIRE(f.init());
-        QString why, err;
-        quint16 port = 0;
+        std::string why, err;
+        std::uint16_t port = 0;
         {
             FleetServer probe(serverOptions());
             REQUIRE(FleetServerTest::start(probe, &err));
@@ -482,7 +477,7 @@ public:
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(port).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(port));
         cfg.report.token = "agents";
         cfg.report.state = false;   // these tests are about job reports
         TestEngine e(cfg);
@@ -492,17 +487,17 @@ public:
         UPDRAFT_TRY(!e.busy(), 30000);
         UPDRAFT_TRY_COMPARE(e.db().pendingReportCount(), 2, 5000);
         ::updraft::test::Wait::wait(200);
-        UPDRAFT_COMPARE(updraft::QtJson::toQt(e.status()).toObject().value("reportsQueued").toInt(), 2);
+        UPDRAFT_COMPARE(int(e.status()["reportsQueued"].asInt()), 2);
 
         FleetServer s(serverOptions(port));
-        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), qPrintable(err));
+        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), (err).c_str());
         REQUIRE(runUntilIdle(e));   // the next check sends what waited
         UPDRAFT_TRY_COMPARE(e.db().pendingReportCount(), 0, 10000);
         UPDRAFT_COMPARE(FleetServerTest::count(s), 1);
-        const QJsonArray sent = QJsonDocument::fromJson(QByteArray::fromStdString(s.receivedBodies().front())).object().value("reports").toArray();
+        const ::updraft::base::Json sent = ::updraft::test::JsonOps::parse(s.receivedBodies().front())["reports"];
         UPDRAFT_COMPARE(sent.size(), 2);
-        REQUIRE(sent.at(0).toObject().value("automatic").toBool());    // oldest first: the policy's install ...
-        REQUIRE(!sent.at(1).toObject().value("automatic").toBool());   // ... then the manual one
+        REQUIRE(sent[0]["automatic"].asBool());    // oldest first: the policy's install ...
+        REQUIRE(!sent[1]["automatic"].asBool());   // ... then the manual one
 
         // the cap
         for (int i = 0; i < 105; ++i) REQUIRE(e.db().queueReport("{\"n\":" + std::to_string(i) + "}", 100));
@@ -514,75 +509,70 @@ public:
     void consoleApiStoresTelemetryAndEvaluatesRules()
     {
         FleetServer s(serverOptions());
-        QString err;
+        std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
-        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
-        auto get = [&](const QString &path, const QByteArray &token = "admin") { return request("GET", base.resolved(QUrl(path)), token); };
-        auto send = [&](const QByteArray &method, const QString &path, const QByteArray &body) {
-            QNetworkAccessManager nam;
-            QNetworkRequest r(base.resolved(QUrl(path)));
-            r.setRawHeader("Authorization", "Bearer admin");
-            QNetworkReply *rep = method == "PUT" ? nam.put(r, body) : nam.post(r, body);
-            QEventLoop loop;
-            QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-            loop.exec();
-            rep->deleteLater();
-            return Http{rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), QJsonDocument::fromJson(rep->readAll()).object()};
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+        auto get = [&](const std::string &path, const std::string &token = "admin") { return request("GET", base.resolved(::updraft::test::Url(path)), token); };
+        auto send = [&](const std::string &method, const std::string &path, const std::string &body) {
+            // as Qt's client sent it: no content type given, so a form's
+            const auto a = updraft::test::Fetch::run(method == "PUT" ? "PUT" : "POST", base.resolved(::updraft::test::Url(path)).toString(), "admin",
+                                                     body, "application/x-www-form-urlencoded");
+            return Http{a.status, ::updraft::test::JsonOps::parse(a.body)};
         };
-        auto report = [&](const QByteArray &entry) { return request("POST", base.resolved(QUrl("/v1/report")), "agents", "{\"reports\":[" + entry + "]}").body.value("accepted").toInt(); };
+        auto report = [&](const std::string &entry) { return int(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", "{\"reports\":[" + entry + "]}").body["accepted"].asInt()); };
 
         UPDRAFT_COMPARE(get("/admin/machines", "wrong").status, 401);
         UPDRAFT_COMPARE(get("/admin/rules", "").status, 401);
         UPDRAFT_COMPARE(get("/admin/machines/zz").status, 404);
 
-        const QByteArray rules = R"({"rules":[
+        const std::string rules = R"({"rules":[
             {"id":"disk","title":"At least 10 GB free","fact":"disk.free_gb","op":"ge","value":10},
             {"id":"agent","title":"Agent 1.0 or newer","fact":"agent.version","op":"version_ge","value":"1.0.0"}]})";
         UPDRAFT_COMPARE(send("PUT", "/admin/rules", rules).status, 200);
-        UPDRAFT_COMPARE(get("/admin/rules").body.value("rules").toArray().size(), 2);
+        UPDRAFT_COMPARE(get("/admin/rules").body["rules"].size(), 2);
         // a bad rule set is refused whole: the old rules stay
         UPDRAFT_COMPARE(send("PUT", "/admin/rules", R"({"rules":[{"id":"x","title":"t","fact":"f","op":"nope"}]})").status, 400);
         UPDRAFT_COMPARE(send("PUT", "/admin/rules", R"({"rules":[{"id":"d","title":"t","fact":"f","op":"present"},{"id":"d","title":"t","fact":"f","op":"present"}]})").status, 400);
-        UPDRAFT_COMPARE(get("/admin/rules").body.value("rules").toArray().size(), 2);
+        UPDRAFT_COMPARE(get("/admin/rules").body["rules"].size(), 2);
 
-        const QByteArray good = R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","host_groups":["lab"],"label":"Build Mac","hostname":"build-1","check_interval_minutes":60,"facts":{"disk.free_gb":4.5,"agent.uptime_s":120,"os.version":"macOS 27"}})";
+        const std::string good = R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","host_groups":["lab"],"label":"Build Mac","hostname":"build-1","check_interval_minutes":60,"facts":{"disk.free_gb":4.5,"agent.uptime_s":120,"os.version":"macOS 27"}})";
         UPDRAFT_COMPARE(report(good), 1);
         UPDRAFT_COMPARE(report(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","facts":{"nested":{"a":1}}})"), 0);   // not a scalar
         UPDRAFT_COMPARE(report(R"({"type":"telemetry","machine":"zz","facts":{}})"), 0);
         UPDRAFT_COMPARE(report(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","facts":{"bad key":1}})"), 0);
         UPDRAFT_COMPARE(report(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","label":"a\nb","facts":{}})"), 0);
 
-        const QJsonArray machines = get("/admin/machines").body.value("machines").toArray();
+        const ::updraft::base::Json machines = get("/admin/machines").body["machines"];
         UPDRAFT_COMPARE(machines.size(), 1);
-        const QJsonObject m = machines[0].toObject();
-        UPDRAFT_COMPARE(m.value("label").toString(), QString("Build Mac"));
-        UPDRAFT_COMPARE(m.value("presence").toString(), QString("Online"));
-        UPDRAFT_COMPARE(m.value("compliance").toObject().value("pass").toInt(), 0);    // agent 0.1.0 is not >= 1.0.0, and disk 4.5 < 10
-        UPDRAFT_COMPARE(m.value("compliance").toObject().value("fail").toInt(), 2);
+        const ::updraft::base::Json m = machines[0];
+        UPDRAFT_COMPARE(m["label"].asString(), std::string("Build Mac"));
+        UPDRAFT_COMPARE(m["presence"].asString(), std::string("Online"));
+        UPDRAFT_COMPARE(int(m["compliance"]["pass"].asInt()), 0);    // agent 0.1.0 is not >= 1.0.0, and disk 4.5 < 10
+        UPDRAFT_COMPARE(int(m["compliance"]["fail"].asInt()), 2);
 
-        const QJsonObject detail = get("/admin/machines/0123456789abcdef0123456789abcdef").body;
-        UPDRAFT_COMPARE(detail.value("facts").toObject().value("disk.free_gb").toDouble(), 4.5);
-        REQUIRE(detail.value("findings").toArray().first().toObject().value("evidence").toString().contains("disk.free_gb"));
-        const QJsonArray points = get("/admin/machines/0123456789abcdef0123456789abcdef?history=disk.free_gb").body.value("points").toArray();
+        const ::updraft::base::Json detail = get("/admin/machines/0123456789abcdef0123456789abcdef").body;
+        UPDRAFT_COMPARE(detail["facts"]["disk.free_gb"].asNumber(), 4.5);
+        REQUIRE(::updraft::base::Text::contains(detail["findings"][0]["evidence"].asString(), "disk.free_gb"));
+        const ::updraft::base::Json points = get("/admin/machines/0123456789abcdef0123456789abcdef?history=disk.free_gb").body["points"];
         UPDRAFT_COMPARE(points.size(), 1);
 
-        const QJsonObject comp = get("/admin/compliance").body;
-        UPDRAFT_COMPARE(comp.value("machines").toInt(), 1);
-        UPDRAFT_COMPARE(comp.value("rules").toArray().first().toObject().value("failing").toArray().size(), 1);
+        const ::updraft::base::Json comp = get("/admin/compliance").body;
+        UPDRAFT_COMPARE(int(comp["machines"].asInt()), 1);
+        UPDRAFT_COMPARE(comp["rules"][0]["failing"].size(), 1);
     }
 
     // Telemetry is opt-in, and the host name and label only go out with identify.
     void agentSendsTelemetryOnlyWhenOptedIn()
     {
         FleetServer s(serverOptions());
-        QString err, why;
+        std::string err, why;
         REQUIRE(FleetServerTest::start(s, &err));
         Fixture f;
         REQUIRE(f.init());
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
         cfg.report.label = "Front desk";
         {   // off by default: no telemetry entry
@@ -590,7 +580,7 @@ public:
             REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
             REQUIRE(runUntilIdle(e));
             UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
-            REQUIRE(!FleetServerTest::bodies(s).contains("telemetry"));
+            REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s), "telemetry"));
         }
         s.clearReceivedBodies();
         cfg.report.telemetry = true;
@@ -598,27 +588,27 @@ public:
             TestEngine e(cfg);
             REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
             REQUIRE(runUntilIdle(e));
-            UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::bodies(s).contains("telemetry"), 10000);
-            const QByteArray all = FleetServerTest::bodies(s);
-            REQUIRE_MESSAGE((all.contains("disk.free_gb") && all.contains("agent.version")), all.constData());
-            REQUIRE_MESSAGE((!all.contains("Front desk") && !all.contains("hostname")), all.constData());
+            UPDRAFT_TRY(e.db().pendingReportCount() == 0 && ::updraft::base::Text::contains(FleetServerTest::bodies(s), "telemetry"), 10000);
+            const std::string all = FleetServerTest::bodies(s);
+            REQUIRE_MESSAGE((::updraft::base::Text::contains(all, "disk.free_gb") && ::updraft::base::Text::contains(all, "agent.version")), all.c_str());
+            REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, "Front desk") && !::updraft::base::Text::contains(all, "hostname")), all.c_str());
         }
         s.clearReceivedBodies();
         cfg.report.identify = true;
-        cfg.stateDir = (f.root + "/state2").toStdString();   // a fresh agent, so the once-per-interval throttle does not hold it back
-        QDir().mkpath(QString::fromStdString(cfg.stateDir));
+        cfg.stateDir = (f.root + "/state2");   // a fresh agent, so the once-per-interval throttle does not hold it back
+        ::updraft::test::Dir().mkpath(cfg.stateDir);
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::bodies(s).contains("hostname"), 10000);
-        REQUIRE(FleetServerTest::bodies(s).contains("Front desk"));
+        UPDRAFT_TRY(e.db().pendingReportCount() == 0 && ::updraft::base::Text::contains(FleetServerTest::bodies(s), "hostname"), 10000);
+        REQUIRE(::updraft::base::Text::contains(FleetServerTest::bodies(s), "Front desk"));
     }
 
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
     void signedCommandsReachTheAgentAndOnlyValidOnesRun()
     {
         FleetServer s(serverOptions());
-        QString err, why;
+        std::string err, why;
         REQUIRE(FleetServerTest::start(s, &err));
         Fixture f;
         REQUIRE(f.init());
@@ -627,25 +617,25 @@ public:
         f.publish("3.0.0", f.makePackage("3.0.0", {{"app.txt", "three"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
         cfg.report.state = false;
         cfg.report.commands = true;
-        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
-        auto post = [&](const QByteArray &envelope) { return request("POST", base.resolved(QUrl("/admin/commands")), "admin", envelope); };
-        const QString me = machineHashOf(cfg);
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+        auto post = [&](const std::string &envelope) { return request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", envelope); };
+        const std::string me = machineHashOf(cfg);
 
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
 
         // the server takes only well-formed envelopes
         UPDRAFT_COMPARE(post("not json").status, 400);
         UPDRAFT_COMPARE(post(R"({"payload":"e30=","signature":"x"})").status, 400);
 
         // not for this machine, forged (wrong key), expired: the server relays what it can route; the agent refuses all three
-        const auto other = crypto::generateKeyPair();
+        const auto other = ::updraft::base::Crypto::generateKeyPair();
         auto expired = installCommand(3, "3.0.0", me);
         expired.issued = updraft::base::Time::now() - std::chrono::hours(48);
         expired.expires = expired.issued + std::chrono::minutes(1);
@@ -653,19 +643,19 @@ public:
         UPDRAFT_COMPARE(post(signQ(installCommand(2, "3.0.0", me), other.secretKey)).status, 200);
         UPDRAFT_COMPARE(post(signQ(expired, f.keys.secretKey)).status, 400);   // the relay drops an already expired one
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
-        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), qint64(0));   // none of those counted
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), std::int64_t(0));   // none of those counted
 
         // the genuine one installs, and its result reaches the server
         UPDRAFT_COMPARE(post(signQ(installCommand(10, "2.0.0", me), f.keys.secretKey)).status, 200);
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("2.0.0"), 30000);
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("2.0.0"), 30000);
         UPDRAFT_TRY(!e.busy(), 30000);
-        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), qint64(10));
-        QJsonObject cmds = request("GET", base.resolved(QUrl("/admin/commands")), "admin").body;
-        UPDRAFT_TRY((cmds = request("GET", base.resolved(QUrl("/admin/commands")), "admin").body, [&] {
-            for (const QJsonValue &v : cmds.value("commands").toArray())
-                if (v.toObject().value("id").toString() == "cmd-10") return v.toObject().value("applied").toInt() == 1;
+        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), std::int64_t(10));
+        ::updraft::base::Json cmds = request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body;
+        UPDRAFT_TRY((cmds = request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body, [&] {
+            for (const ::updraft::base::Json &v : cmds["commands"])
+                if (v["id"].asString() == "cmd-10") return int(v["applied"].asInt()) == 1;
             return false;
         }()), 10000);
 
@@ -673,10 +663,10 @@ public:
         UPDRAFT_COMPARE(post(signQ(installCommand(10, "3.0.0", me, "cmd-replay"), f.keys.secretKey)).status, 400);   // duplicate serial at the relay
         UPDRAFT_COMPARE(post(signQ(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), qint64(10));   // serial 5 never ran
-        for (const QJsonValue &h : updraft::QtJson::toQt(e.history(50)).toArray()) REQUIRE(h.toObject().value("version").toString() != "3.0.0");
+        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), std::int64_t(10));   // serial 5 never ran
+        for (const ::updraft::base::Json &h : e.history(50)) REQUIRE(h["version"].asString() != "3.0.0");
         // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
     }
 
     // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
@@ -684,7 +674,7 @@ public:
     void anUnreadableSerialRefusesCommands()
     {
         FleetServer s(serverOptions());
-        QString err, why;
+        std::string err, why;
         REQUIRE(FleetServerTest::start(s, &err));
         Fixture f;
         REQUIRE(f.init());
@@ -692,30 +682,30 @@ public:
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
         cfg.report.state = false;
         cfg.report.commands = true;
-        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
         REQUIRE(e.db().setSetting("command.serial", "12x"));
-        UPDRAFT_COMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(10, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(installCommand(10, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
         e.checkNow();
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY([&] {
-            for (const QJsonValue &h : updraft::QtJson::toQt(e.history(50)).toArray()) if (h.toObject().value("message").toString().contains("command serial")) return true;
+            for (const ::updraft::base::Json &h : e.history(50)) if (::updraft::base::Text::contains(h["message"].asString(), "command serial")) return true;
             return false;
         }(), 15000);
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
         UPDRAFT_COMPARE(e.db().setting("command.serial"), std::string("12x"));
     }
 
     void commandsAreIgnoredWhenTheAgentDidNotOptIn()
     {
         FleetServer s(serverOptions());
-        QString err, why;
+        std::string err, why;
         REQUIRE(FleetServerTest::start(s, &err));
         Fixture f;
         REQUIRE(f.init());
@@ -723,66 +713,65 @@ public:
         f.publish("2.0.0", f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
-        cfg.report.url = QStringLiteral("http://127.0.0.1:%1/v1/report").arg(s.port()).toStdString();
+        cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
-        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(s.port()));
-        UPDRAFT_COMPARE(request("POST", base.resolved(QUrl("/admin/commands")), "admin", signQ(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
         TestEngine e(cfg);   // report.commands is off
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
     }
 
     void nothingIsQueuedWhenReportingIsOff()
     {
         Fixture f;
         REQUIRE(f.init());
-        QString why, err;
+        std::string why, err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         TestEngine e(f.config());
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("1.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
         UPDRAFT_COMPARE(e.db().pendingReportCount(), 0);
-        REQUIRE(!updraft::QtJson::toQt(e.status()).toObject().contains("reportsQueued"));
+        REQUIRE(!e.status().contains("reportsQueued"));
     }
 
     void fleetStatusAndRolloutWarning()
     {
         FleetServer s(serverOptions());
-        QString err;
+        std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
-        const QString base = QStringLiteral("http://127.0.0.1:%1").arg(s.port());
-        QByteArray batch = "{\"reports\":[";
+        const std::string base = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port()));
+        std::string batch = "{\"reports\":[";
         for (int i = 0; i < 10; ++i) {
             const bool fails = i < 2;
-            batch += (i ? "," : "") + QStringLiteral(R"({"machine":"%1","product":"acme-app","from":"1.0.0","version":"2.0.0","channel":"stable","kind":"update","outcome":"%2","error_code":"%3","rollback":false})")
-                                          .arg(QString::number(0x10000000 + i, 16), fails ? "failed" : "succeeded", fails ? "download" : "").toUtf8();
+            batch += (i ? "," : "") + ::updraft::test::TextOps::args(std::string(R"({"machine":"%1","product":"acme-app","from":"1.0.0","version":"2.0.0","channel":"stable","kind":"update","outcome":"%2","error_code":"%3","rollback":false})"), {::updraft::test::TextOps::formatNumber(0x10000000 + i, 0, 16), fails ? "failed" : "succeeded", fails ? "download" : ""});
         }
-        UPDRAFT_COMPARE(request("POST", QUrl(base + "/v1/report"), "agents", batch + "]}").body.value("accepted").toInt(), 10);
+        UPDRAFT_COMPARE(int(request("POST", ::updraft::test::Url(base + "/v1/report"), "agents", batch + "]}").body["accepted"].asInt()), 10);
 
         auto r = ctl({"fleet", "status", "--server", base, "--token", "admin"});
-        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
-        REQUIRE_MESSAGE(r.second.contains("acme-app: 10 machine(s)"), qPrintable(r.second));
-        REQUIRE_MESSAGE((r.second.contains("2.0.0 ×8") && r.second.contains("1.0.0 ×2")), qPrintable(r.second));
-        REQUIRE_MESSAGE((r.second.contains("newest 2.0.0: 10 attempt(s), 2 failed (20%)") && r.second.contains("consider pausing")), qPrintable(r.second));
-        REQUIRE_MESSAGE(r.second.contains("2.0.0 download ×2"), qPrintable(r.second));
+        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, "acme-app: 10 machine(s)"), (r.second).c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "2.0.0 ×8") && ::updraft::base::Text::contains(r.second, "1.0.0 ×2")), (r.second).c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "newest 2.0.0: 10 attempt(s), 2 failed (20%)") && ::updraft::base::Text::contains(r.second, "consider pausing")), (r.second).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, "2.0.0 download ×2"), (r.second).c_str());
         r = ctl({"fleet", "status", "--server", base, "--token", "nope"});
-        REQUIRE((r.first != 0 && r.second.contains("refused the token")));
+        REQUIRE((r.first != 0 && ::updraft::base::Text::contains(r.second, "refused the token")));
 
         // policy rollout checks the fleet first and warns (it still writes the policy: the publisher decides)
         Fixture f;
         REQUIRE(f.init());
-        REQUIRE(writeFile(f.root + "/pub.key", crypto::toBase64(f.keys.secretKey).toUtf8()));
-        const QString policy = f.root + "/channels.json";
+        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
+        const std::string policy = f.root + "/channels.json";
         r = ctl({"policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key", f.root + "/pub.key"});
-        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
+        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
         r = ctl({"policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server", base, "--fleet-token", "admin"});
-        REQUIRE_MESSAGE(r.first == 0, qPrintable(r.second));
-        REQUIRE_MESSAGE((r.second.contains("warning: acme-app newest 2.0.0") && r.second.contains("20%")), qPrintable(r.second));
-        REQUIRE((readAll(policy).contains("\"rollout_pct\": 50") || readAll(policy).contains("\"rollout_pct\":50")));
+        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "warning: acme-app newest 2.0.0") && ::updraft::base::Text::contains(r.second, "20%")), (r.second).c_str());
+        REQUIRE((::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\": 50") || ::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\":50")));
     }
 };
 

@@ -153,6 +153,11 @@ public:
         return lo | (std::uint64_t(generate()) << 32);
     }
     double generateDouble() { return double(generate64() >> 11) / double(std::uint64_t(1) << 53); }
+    // `count` values from generate(), as QRandomGenerator::fillRange writes them.
+    void fillRange(std::uint32_t *buffer, std::ptrdiff_t count)
+    {
+        for (std::ptrdiff_t i = 0; i < count; ++i) buffer[i] = generate();
+    }
 
     std::uint32_t bounded(std::uint32_t highest) { return std::uint32_t((std::uint64_t(generate()) * highest) >> 32); }
     int bounded(int highest) { return int(bounded(std::uint32_t(highest))); }

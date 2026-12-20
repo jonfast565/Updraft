@@ -55,10 +55,10 @@ public:
     {
         Fixture f;
         REQUIRE(f.init());
-        QString why;
+        std::string why;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
-        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", QByteArray(48 << 20, 'u')}}, &why);   // a step with bytes to show
-        REQUIRE_MESSAGE((!v1.pkg.isEmpty() && !v2.pkg.isEmpty()), qPrintable(why));
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", std::string(48 << 20, 'u')}}, &why);   // a step with bytes to show
+        REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
         f.allowDowngrade = true;                 // step 5 rolls back to it by hand
         f.publish("1.0.0", v1);
         f.allowDowngrade = false;
@@ -131,7 +131,7 @@ public:
         QTest::mouseClick(check, Qt::LeftButton);
         UPDRAFT_TRY_COMPARE(done.size(), 2, 30000);
         UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 1)->text(), QStringLiteral("2.0.0"), 5000);
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("two"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
         UPDRAFT_TRY(!win.productsTable()->item(0, 6)->text().contains("Update available"), 3000);   // not for what is installed
         REQUIRE((sawInstall && rowBar && phaseBar && timeLine && trayTime));
         REQUIRE_MESSAGE((sawPrepare && prepareFirst), "preparing the package shows progress before the script runs");
@@ -168,7 +168,7 @@ public:
         UPDRAFT_COMPARE(offered, QStringLiteral("1.0.0"));
         UPDRAFT_TRY_COMPARE(done.size(), 3, 30000);
         UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 1)->text(), QStringLiteral("1.0.0"), 5000);
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
         updraft::test::snap(&win, "5-rolled-back-1.0.0");
 
         // 6. pause toggles through to the agent
@@ -191,9 +191,9 @@ public:
     {
         Fixture f;
         REQUIRE(f.init());
-        QString why;
-        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}, {"big.bin", QByteArray(32 << 20, 'b')}}, &why);
-        REQUIRE_MESSAGE(!v1.pkg.isEmpty(), qPrintable(why));
+        std::string why;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}, {"big.bin", std::string(32 << 20, 'b')}}, &why);
+        REQUIRE_MESSAGE(!v1.pkg.empty(), why.c_str());
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();              // the agent only checks when asked: just the install below
@@ -220,7 +220,7 @@ public:
         REQUIRE_MESSAGE(QRegularExpression("install acme-app 1.0.0: done in \\d+:\\d\\d").match(o).hasMatch(), qPrintable(o + e));
         REQUIRE_MESSAGE((e.contains("100%") && e.contains("elapsed")), qPrintable(e));     // the bar, line by line
         REQUIRE_MESSAGE(e.split('\n', Qt::SkipEmptyParts).size() >= 3, qPrintable(e));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
 
         UPDRAFT_COMPARE(ctl({"jobs"}, &o, &e), 0);
         REQUIRE_MESSAGE(QRegularExpression("#\\d+  \\S+ \\S+  acme-app  install 1.0.0  succeeded\\s+\\d+:\\d\\d  \\[#{20}\\] 100%").match(o).hasMatch(), qPrintable(o));
@@ -236,7 +236,7 @@ public:
     {
         Fixture f;
         REQUIRE(f.init());
-        QString why;
+        std::string why;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
         f.publish("1.0.0", v1);
@@ -271,7 +271,7 @@ public:
         agent.checkNow();
         UPDRAFT_TRY_COMPARE(approval.size(), 1, 30000);
         UPDRAFT_TRY(win.whatsNewCard()->isVisible(), 5000);
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));   // nothing installed yet
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));   // nothing installed yet
         REQUIRE(win.notesView()->toPlainText().contains("Offline mode"));
         REQUIRE(win.tonightButton()->isVisible());
         UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 6)->text(), QStringLiteral("Ready to install"), 5000);
@@ -290,14 +290,14 @@ public:
         QTest::mouseClick(win.installAtButton(), Qt::LeftButton);
         UPDRAFT_TRY(win.productsTable()->item(0, 6)->text().startsWith("Installs "), 5000);
         REQUIRE_MESSAGE(win.productsTable()->item(0, 6)->text().contains(QLocale().toString(chosen, "ddd HH:mm")), qPrintable(win.productsTable()->item(0, 6)->text()));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("one"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
         REQUIRE((win.installNowButton()->isEnabled() && win.installAtButton()->isEnabled()));   // it can still be sped up or moved
         updraft::test::snap(&win, "7-install-at");
 
         QSignalSpy done(&agent, &client::AgentClient::jobFinished);
         QTest::mouseClick(win.installNowButton(), Qt::LeftButton);
         UPDRAFT_TRY(!done.isEmpty() && done.last().first().toJsonObject().value("state").toString() == "succeeded", 30000);
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), QByteArray("two"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
         UPDRAFT_TRY(!win.whatsNewCard()->isVisible(), 5000);
         agentclientTestService.reset();
     }

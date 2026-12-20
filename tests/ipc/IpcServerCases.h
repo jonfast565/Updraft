@@ -2,12 +2,15 @@
 // ipc::Server cases, on each reactor a suite names (io::EventLoop in updraftd here, io::QtReactor in the tray app in
 // tests/gui/ipc/tst_qt_ipc), against the std blocking client (updraftctl) and raw sockets that misbehave.
 #include "updraft/io/EventLoop.h"
+#include "updraft/ipc/AsyncClient.h"
 #include "updraft/ipc/Client.h"
 #include "updraft/ipc/Server.h"
 
 #include "Test.h"
 
+#include <algorithm>
 #include <atomic>
+#include <optional>
 #include <thread>
 
 #include <sys/socket.h>
@@ -289,5 +292,99 @@ public:
         m_server.reset();
         worker.join();
         UPDRAFT_COMPARE(*outcome, ipc::Client::Wait::Closed);
+    }
+
+    // The non-blocking client on the server's own loop, as the agent window runs it.
+    void asyncClientCallsAndHearsEvents()
+    {
+        ipc::AsyncClient c(m_loop->reactor());
+        std::vector<std::string> seen;
+        c.onEvent([&](const std::string &name, const Json &) { seen.push_back(name); });
+        std::string err;
+        REQUIRE_MESSAGE(c.connect(m_name, &err), err.c_str());
+        std::optional<ipc::Reply> echo, unknown;
+        c.call("echo", Json::parse(R"({"x":"y"})").value(), [&](ipc::Reply r) { echo = std::move(r); });
+        c.call("nonsense", Json::Object(), [&](ipc::Reply r) { unknown = std::move(r); });
+        c.call("notify", Json::Object(), [](ipc::Reply) {});
+        const auto heard = [&](const char *n) { return std::find(seen.begin(), seen.end(), n) != seen.end(); };
+        m_loop->runUntil([&] { return echo && unknown && heard("ping"); }, 5000);
+        REQUIRE((echo && unknown));
+        UPDRAFT_COMPARE(echo->result["x"].asString(), std::string("y"));
+        UPDRAFT_COMPARE(unknown->error, std::string("unknown method"));
+        REQUIRE(heard("ping"));
+        bool finished = false;   // an event that comes later, on its own
+        c.onEvent([&](const std::string &name, const Json &p) { finished |= name == "finished" && p["ok"].asBool(); });
+        c.call("later", Json::Object(), [](ipc::Reply) {});
+        m_loop->runUntil([&] { return finished; }, 5000);
+        REQUIRE(finished);
+    }
+
+    // The server goes with a call in flight: the call fails, onClosed runs once, and the client can connect again.
+    void asyncClientSeesTheServerGoAndReconnects()
+    {
+        ipc::AsyncClient c(m_loop->reactor());
+        int closed = 0;
+        c.onClosed([&] { ++closed; });
+        REQUIRE(c.connect(m_name, nullptr));
+        std::optional<ipc::Reply> echo;
+        c.call("echo", Json::Object(), [&](ipc::Reply r) { echo = std::move(r); });
+        m_loop->runUntil([&] { return echo.has_value(); }, 5000);
+        REQUIRE(echo);
+        std::optional<ipc::Reply> lost;
+        m_server.reset();
+        c.call("echo", Json::Object(), [&](ipc::Reply r) { lost = std::move(r); });
+        m_loop->runUntil([&] { return lost && closed; }, 5000);
+        REQUIRE(lost);
+        UPDRAFT_COMPARE(lost->error, std::string("connection closed"));
+        UPDRAFT_COMPARE(closed, 1);
+        REQUIRE(!c.connected());
+        std::string err;
+        REQUIRE(!c.connect(m_name, &err));   // nothing listens now
+        REQUIRE(!err.empty());
+        std::optional<ipc::Reply> refused;   // a call on a closed client fails later, not inside call()
+        c.call("echo", Json::Object(), [&](ipc::Reply r) { refused = std::move(r); });
+        REQUIRE(!refused);
+        m_loop->runUntil([&] { return refused.has_value(); }, 5000);
+        UPDRAFT_COMPARE(refused->error, std::string("connection closed"));
+        m_server = std::make_unique<ipc::Server>(m_loop->reactor(), [this](const std::string &m, const Json &p) { return handle(m, p); });
+        REQUIRE(m_server->listen(m_name, false, &err));
+        REQUIRE(c.connect(m_name, &err));
+        std::optional<ipc::Reply> again;
+        c.call("echo", Json::parse(R"({"n":2})").value(), [&](ipc::Reply r) { again = std::move(r); });
+        m_loop->runUntil([&] { return again.has_value(); }, 5000);
+        REQUIRE(again);
+        UPDRAFT_COMPARE(again->result["n"].asInt(), 2);
+    }
+
+    // A line from the server longer than kMaxLine closes the connection rather than growing the buffer.
+    void asyncClientDropsAnOverlongLine()
+    {
+        ipc::AsyncClient c(m_loop->reactor());
+        bool closed = false;
+        c.onClosed([&] { closed = true; });
+        REQUIRE(c.connect(m_name, nullptr));
+        std::optional<ipc::Reply> echo;
+        c.call("echo", Json::Object(), [&](ipc::Reply r) { echo = std::move(r); });
+        m_loop->runUntil([&] { return echo.has_value(); }, 5000);   // connected and known to the server
+        Json big = Json::Object();
+        big.set("pad", std::string(ipc::kMaxLine, 'x'));
+        m_server->broadcast("huge", big);
+        m_loop->runUntil([&] { return closed; }, 5000);
+        REQUIRE(closed);
+    }
+
+    // A callback may destroy the client, with more lines waiting behind the one it handles.
+    void asyncClientMayBeDestroyedFromItsCallbacks()
+    {
+        auto c = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
+        int events = 0;
+        c->onEvent([&](const std::string &, const Json &) { ++events; c.reset(); });
+        REQUIRE(c->connect(m_name, nullptr));
+        c->call("notify", Json::Object(), [](ipc::Reply) {});
+        c->call("notify", Json::Object(), [](ipc::Reply) {});
+        m_loop->runUntil([&] { return !c; }, 5000);
+        REQUIRE(!c);
+        UPDRAFT_COMPARE(events, 1);
+        m_loop->runUntil([] { return false; }, 50);   // the rest arrives at nobody
     }
 };

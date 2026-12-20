@@ -2,24 +2,15 @@
 
 namespace updraft::test {
 
-namespace {
-QNetworkAccessManager *orOwn(QNetworkAccessManager *nam, std::unique_ptr<QNetworkAccessManager> &own)
+TestDownloads::TestDownloads(StateDb *db, io::HttpClient *http)
+    : m_ownHttp(http ? nullptr : std::make_unique<io::CurlHttpClient>(TestLoop::loop())),
+      m_dm(http ? *http : *m_ownHttp, TestLoop::loop(), db)
 {
-    if (nam) return nam;
-    own = std::make_unique<QNetworkAccessManager>();
-    return own.get();
-}
-} // namespace
-
-TestDownloads::TestDownloads(StateDb *db, QNetworkAccessManager *nam)
-    : m_http(orOwn(nam, m_ownNam)), m_dm(m_http, m_scheduler, db)
-{
-    qRegisterMetaType<DownloadProgress>();
-    qRegisterMetaType<Error>();
+    TestLoop::install();
     DownloadManager::Events e;
-    e.progress = [this](const DownloadProgress &p) { emit progress(p); };
-    e.finished = [this](int id, const std::string &path) { emit finished(id, QString::fromStdString(path)); };
-    e.failed = [this](int id, const base::Error &err) { emit failed(id, Error(err)); };
+    e.progress = [this](const DownloadProgress &p) { progress(p); };
+    e.finished = [this](int id, const std::string &path) { finished(id, path); };
+    e.failed = [this](int id, const base::Error &err) { failed(id, err); };
     m_dm.setEvents(std::move(e));
 }
 

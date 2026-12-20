@@ -6,10 +6,7 @@
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 
-#include <QStorageInfo>
-#include <QSysInfo>
 #include "Test.h"
-#include <QtCore>
 
 #include <map>
 
@@ -34,7 +31,7 @@ public:
 };
 } // namespace
 
-class TstTelemetry : public QObject {
+class TstTelemetry {
 public:
 
 

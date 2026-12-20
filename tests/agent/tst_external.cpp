@@ -1,121 +1,123 @@
 // Vendor installers: the runner (exit codes, timeout, cancel, no shell, hash re-check) and the agent's gates
 // (off by default, product and host allow-lists, no credentials to the vendor, failure is reported as a failure).
 #include "AgentFixture.h"
-#include "updraft/core/QtText.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/base/Text.h"
 
-#include <QProcessEnvironment>
 #include <algorithm>
 
-#include <QFile>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QThread>
 #include <thread>
+#include "Files.h"
+#include "JsonOps.h"
+#include "Utility.h"
+#include "updraft/base/Crypto.h"
+#include <cstdint>
+#include <iterator>
+#include <string>
+#include <vector>
+#include <chrono>
 
 using updraft::base::Text;
-using updraft::test::u8;
 
 namespace {
 
-QString writeScript(const QString &path, const QString &body)
+std::string writeScript(const std::string &path, const std::string &body)
 {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return {};
-    f.write(("#!/bin/sh\n" + body + "\n").toUtf8());
+    ::updraft::test::File f(path);
+    if (!f.open(::updraft::test::File::WriteOnly)) return {};
+    f.write(("#!/bin/sh\n" + body + "\n"));
     f.close();
-    QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ExeOwner);
+    ::updraft::test::File::setPermissions(path, ::updraft::test::File::permissions(path) | ::updraft::test::File::ExeOwner);
     return path;
 }
 
-InstallerSpec customSpec(const QStringList &args = {})
+InstallerSpec customSpec(const std::vector<std::string> &args = {})
 {
     InstallerSpec s;
     s.type = InstallerSpec::Type::Custom;
-    for (const QString &a : args) s.args.push_back(a.toStdString());
+    for (const std::string &a : args) s.args.push_back(a);
     s.rebootCodes = {7};
     return s;
 }
 
 struct Script {
-    QString path, sha;
-    qint64 size = 0;
+    std::string path, sha;
+    std::int64_t size = 0;
 };
 
-Script makeScript(const QString &dir, const QString &name, const QString &body)
+Script makeScript(const std::string &dir, const std::string &name, const std::string &body)
 {
     Script s;
     s.path = writeScript(dir + "/" + name, body);
-    const QByteArray bytes = updraft::test::readAll(s.path);
-    s.sha = crypto::sha256Hex(bytes);
-    s.size = bytes.size();
+    const std::string bytes = updraft::test::readAll(s.path);
+    s.sha = ::updraft::base::Crypto::sha256Hex(bytes);
+    s.size = std::ssize(bytes);
     return s;
 }
 
 // The manifest for a vendor installer served as a hosted asset or pinned to `url`.
-QByteArray externalManifest(const QString &version, const Script &s, const QString &url, const QString &asset)
+std::string externalManifest(const std::string &version, const Script &s, const std::string &url, const std::string &asset)
 {
-    QJsonObject inst{{"type", "custom"}, {"args", QJsonArray{"--go"}}};
-    QJsonObject art{{"platform", Fixture::host()}, {"size", double(s.size)}, {"sha256", s.sha}, {"installer", inst}};
-    if (url.isEmpty()) art["asset"] = asset;
-    else art["url"] = url;
-    QJsonObject m{{"product", "acme-app"}, {"version", version}, {"released", "2026-12-01T10:00:00Z"}, {"artifacts", QJsonArray{art}}};
-    return QJsonDocument(m).toJson(QJsonDocument::Compact);
+    ::updraft::base::Json inst = ::updraft::test::JsonOps::object({{"type", "custom"}, {"args", ::updraft::test::JsonOps::array({"--go"})}});
+    ::updraft::base::Json art = ::updraft::test::JsonOps::object({{"platform", Fixture::host()}, {"size", double(s.size)}, {"sha256", s.sha}, {"installer", inst}});
+    if (url.empty()) art.set("asset", asset);
+    else art.set("url", url);
+    ::updraft::base::Json m = ::updraft::test::JsonOps::object({{"product", "acme-app"}, {"version", version}, {"released", "2026-12-01T10:00:00Z"}, {"artifacts", ::updraft::test::JsonOps::array({art})}});
+    return ::updraft::base::Json(m).dump();
 }
 
 } // namespace
 
-class TstExternal : public QObject {
+class TstExternal {
 public:
     void exitCodesDecideTheOutcome()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
-        QTemporaryDir d;
+        ::updraft::test::TempDir d;
         const std::atomic<bool> noCancel{false};
         ExternalInstaller::Host host;
         host.cancel = &noCancel;
         const Script ok = makeScript(d.path(), "ok.sh", "exit 0");
-        REQUIRE(ExternalInstaller::run(customSpec(), u8(ok.path), u8(ok.sha), ok.size, "macos", host).ok);
+        REQUIRE(ExternalInstaller::run(customSpec(), ok.path, ok.sha, ok.size, "macos", host).ok);
         const Script reboot = makeScript(d.path(), "reboot.sh", "exit 7");
-        const auto rr = ExternalInstaller::run(customSpec(), u8(reboot.path), u8(reboot.sha), reboot.size, "macos", host);
+        const auto rr = ExternalInstaller::run(customSpec(), reboot.path, reboot.sha, reboot.size, "macos", host);
         REQUIRE((rr.ok && rr.rebootRequired));
         const Script bad = makeScript(d.path(), "bad.sh", "echo boom; exit 1");
-        const auto br = ExternalInstaller::run(customSpec(), u8(bad.path), u8(bad.sha), bad.size, "macos", host);
+        const auto br = ExternalInstaller::run(customSpec(), bad.path, bad.sha, bad.size, "macos", host);
         REQUIRE(!br.ok);
         REQUIRE_MESSAGE((Text::contains(br.error, "code 1") && Text::contains(br.error, "boom")), br.error.c_str());
     }
 
     void aChangedFileNeverRuns()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
-        QTemporaryDir d;
+        ::updraft::test::TempDir d;
         const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
-        QFile f(s.path);
-        REQUIRE(f.open(QIODevice::Append));
+        ::updraft::test::File f(s.path);
+        REQUIRE(f.open(::updraft::test::File::Append));
         f.write("# tampered\n");
         f.close();
-        const auto r = ExternalInstaller::run(customSpec(), u8(s.path), u8(s.sha), s.size, "macos", {});
+        const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", {});
         REQUIRE(!r.ok);
         REQUIRE(Text::contains(r.error, "no longer matches"));
-        REQUIRE(!QFile::exists(d.path() + "/ran"));
+        REQUIRE(!::updraft::test::File::exists(d.path() + "/ran"));
     }
 
     void argumentsAreNotParsedByAShell()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
-        QTemporaryDir d;
-        const QString marker = d.path() + "/pwned";
+        ::updraft::test::TempDir d;
+        const std::string marker = d.path() + "/pwned";
         const Script s = makeScript(d.path(), "i.sh", "test \"$1\" = '$(touch " + marker + ");`id`;x' || exit 3");
-        const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), u8(s.path), u8(s.sha), s.size, "macos", {});
+        const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), s.path, s.sha, s.size, "macos", {});
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
-        REQUIRE(!QFile::exists(marker));
+        REQUIRE(!::updraft::test::File::exists(marker));
     }
 
     void fileAndRootPlaceholdersAreExpanded()
@@ -139,16 +141,16 @@ public:
 
     void aSlowInstallerIsStopped()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
-        QTemporaryDir d;
+        ::updraft::test::TempDir d;
         const Script s = makeScript(d.path(), "slow.sh", "sleep 30");
         std::atomic<bool> cancel{false};
         ExternalInstaller::Host host;
         host.cancel = &cancel;
-        std::thread t([&] { QThread::msleep(400); cancel = true; });
-        const auto r = ExternalInstaller::run(customSpec(), u8(s.path), u8(s.sha), s.size, "macos", host);
+        std::thread t([&] { std::this_thread::sleep_for(std::chrono::milliseconds(400)); cancel = true; });
+        const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", host);
         t.join();
         REQUIRE(!r.ok);
         REQUIRE_MESSAGE(Text::contains(r.error, "cancelled"), r.error.c_str());
@@ -156,18 +158,18 @@ public:
 
     void anUncheckableSignerIsARefusal()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
-        QTemporaryDir d;
+        ::updraft::test::TempDir d;
         const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
         InstallerSpec spec = customSpec();
         spec.signer = InstallerSpec::Signer{"The Vendor", "ABCDE12345"};
         for (const char *os : {"linux", "windows", "macos"}) {   // macOS can check, but this script is not signed
-            const auto r = ExternalInstaller::run(spec, u8(s.path), u8(s.sha), s.size, os, {});
+            const auto r = ExternalInstaller::run(spec, s.path, s.sha, s.size, os, {});
             REQUIRE_MESSAGE(!r.ok, os);
         }
-        REQUIRE(!QFile::exists(d.path() + "/ran"));
+        REQUIRE(!::updraft::test::File::exists(d.path() + "/ran"));
         UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
         UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
         REQUIRE(ExternalInstaller::teamIdFrom("nothing here").empty());
@@ -175,29 +177,29 @@ public:
 
     void environmentIsScrubbed()
     {
-        qputenv("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
-        qputenv("LD_PRELOAD", "/tmp/evil.so");
+        ::updraft::test::Env::set("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
+        ::updraft::test::Env::set("LD_PRELOAD", "/tmp/evil.so");
         const base::Environment env = ExternalInstaller::cleanEnvironment("macos");
         REQUIRE((!env.contains("DYLD_INSERT_LIBRARIES") && !env.contains("LD_PRELOAD")));
         REQUIRE(env.contains("PATH"));
-        qunsetenv("DYLD_INSERT_LIBRARIES");
-        qunsetenv("LD_PRELOAD");
+        ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
+        ::updraft::test::Env::unset("LD_PRELOAD");
     }
 
 
     // The child really gets that environment and nothing else.
     void theInstallerSeesOnlyTheCleanEnvironment()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("POSIX env");
 #endif
-        qputenv("LD_PRELOAD", "e");
+        ::updraft::test::Env::set("LD_PRELOAD", "e");
         std::vector<std::string> lines;
         ExternalInstaller::Host host;
         host.line = [&](const std::string &l) { lines.push_back(l); };
         InstallerSpec spec = customSpec();
         const auto r = ExternalInstaller::execute({"/usr/bin/env", {}}, spec, "macos", host);
-        qunsetenv("LD_PRELOAD");
+        ::updraft::test::Env::unset("LD_PRELOAD");
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
         std::sort(lines.begin(), lines.end());
         UPDRAFT_COMPARE(lines, ExternalInstaller::cleanEnvironment("macos").entries());
@@ -205,16 +207,16 @@ public:
 
     void anAgentRefusesUntilTheOwnerOptsIn()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran; exit 0");
-        const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
+        const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
@@ -222,40 +224,40 @@ public:
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
-            REQUIRE(f.installed(e.db()).isEmpty());
-            REQUIRE(!QFile::exists(f.root + "/ran"));
+            REQUIRE(f.installed(e.db()).empty());
+            REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
         {   // enabled but the product is not named
             c.externalInstallers.enabled = true;
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
-            REQUIRE(!QFile::exists(f.root + "/ran"));
+            REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
         c.externalInstallers.products = {"acme-app"};
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
-        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 5000);
+        UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 5000);
     }
 
     void aPinnedDownloadStaysOnItsHostAndSendsNoCredentials()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
         const Script s = makeScript(f.root + "/", "vendor.sh", "exit 0");
-        QDir().mkpath(f.root + "/vendor");
-        REQUIRE(QFile::copy(s.path, f.root + "/vendor/vendor.sh"));
+        ::updraft::test::Dir().mkpath(f.root + "/vendor");
+        REQUIRE(::updraft::test::File::copy(s.path, f.root + "/vendor/vendor.sh"));
         test::StaticHost vendor(f.root + "/vendor");
         REQUIRE(vendor.start());
-        const QString url = vendor.baseUrl().toString() + "vendor.sh";
-        const QByteArray m = externalManifest("1.0.0", s, url, {});
+        const std::string url = vendor.baseUrl().toString() + "vendor.sh";
+        const std::string m = externalManifest("1.0.0", s, url, {});
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
@@ -264,35 +266,35 @@ public:
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
-            REQUIRE(vendor.requests().isEmpty());
+            REQUIRE(vendor.requests().empty());
         }
         c.externalInstallers.hosts = {"127.0.0.1"};
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 5000);
-        REQUIRE(!vendor.requests().isEmpty());
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 5000);
+        REQUIRE(!vendor.requests().empty());
         for (const auto &r : vendor.requests()) REQUIRE_MESSAGE(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
     }
 
     void aLicenceMustBeAcceptedByTheOwner()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
-        QJsonObject o = QJsonDocument::fromJson(externalManifest("1.0.0", s, {}, "setup.sh")).object();
-        QJsonArray arts = o["artifacts"].toArray();
-        QJsonObject art = arts[0].toObject(), inst = art["installer"].toObject();
-        inst["license"] = QJsonObject{{"name", "LGPL-3.0"}, {"text_url", "https://example.org/lgpl.txt"}, {"sha256", QString(64, 'a')}};
-        art["installer"] = inst;
-        o["artifacts"] = QJsonArray{art};
-        const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+        ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest("1.0.0", s, {}, "setup.sh"));
+        ::updraft::base::Json arts = o["artifacts"];
+        ::updraft::base::Json art = arts[0], inst = art["installer"];
+        inst.set("license", ::updraft::test::JsonOps::object({{"name", "LGPL-3.0"}, {"text_url", "https://example.org/lgpl.txt"}, {"sha256", std::string(64, 'a')}}));
+        art.set("installer", inst);
+        o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+        const std::string m = ::updraft::base::Json(o).dump();
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -300,45 +302,45 @@ public:
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
-            REQUIRE(!QFile::exists(f.root + "/ran"));
+            REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
         {   // a signed command that accepts the licence is enough, and only for that licence
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             e.acceptLicense("acme-app", "GPL-2.0");
             REQUIRE(runUntilIdle(e));
-            REQUIRE(!QFile::exists(f.root + "/ran"));
+            REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
             e.acceptLicense("acme-app", "LGPL-3.0");
             std::string ierr;
             REQUIRE_MESSAGE(e.install("acme-app", "1.0.0", &ierr), ierr.c_str());   // what a signed install command does
-            UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
-            QFile::remove(f.root + "/ran");
+            UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
+            ::updraft::test::File::remove(f.root + "/ran");
         }
         c.externalInstallers.licenses = {"LGPL-3.0"};
-        c.stateDir = (f.root + "/state2").toStdString();   // a machine that has not installed it yet
+        c.stateDir = (f.root + "/state2");   // a machine that has not installed it yet
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
+        UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
     }
 
     void anAttendedInstallerIsHeldUntilTheUserStartsIt()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
-        QJsonObject o = QJsonDocument::fromJson(externalManifest("1.0.0", s, {}, "setup.sh")).object();
-        QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
-        inst["attended"] = true;
-        art["installer"] = inst;
-        o["artifacts"] = QJsonArray{art};
-        const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+        ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest("1.0.0", s, {}, "setup.sh"));
+        ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
+        inst.set("attended", true);
+        art.set("installer", inst);
+        o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+        const std::string m = ::updraft::base::Json(o).dump();
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -346,22 +348,22 @@ public:
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         EventSpy ev(e);
         REQUIRE(runUntilIdle(e));
-        REQUIRE(!QFile::exists(f.root + "/ran"));
-        REQUIRE(f.installed(e.db()).isEmpty());
+        REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
+        REQUIRE(f.installed(e.db()).empty());
         REQUIRE(runUntilIdle(e));   // a later check neither re-downloads nor announces it again
         int ready = 0;
-        for (const auto &a : ev) ready += a.at(0).toString() == "updateReady";
+        for (const auto &a : ev) ready += a.name == "updateReady";
         UPDRAFT_COMPARE(ready, 1);
         std::string err;
         REQUIRE(!e.launchInstaller("acme-app", "9.9.9", &err));
         REQUIRE_MESSAGE(e.launchInstaller("acme-app", "1.0.0", &err), err.c_str());
-        UPDRAFT_TRY(QFile::exists(f.root + "/ran"), 5000);
-        REQUIRE_MESSAGE(f.installed(e.db()).isEmpty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
+        UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
+        REQUIRE_MESSAGE(f.installed(e.db()).empty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
     }
 
     void aSystemAgentNeverStartsAWindow()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
@@ -376,24 +378,24 @@ public:
 
     void aVendorInstallRollsBackByUninstallingThenReinstalling()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
-        const QString log = f.root + "/log";
+        const std::string log = f.root + "/log";
         const Script un = makeScript(f.root, "uninstall.sh", "echo uninstall >> " + log);
-        for (const QString v : {"1.0.0", "2.0.0"}) {
+        for (const std::string v : {"1.0.0", "2.0.0"}) {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "echo install-" + v + " >> " + log);
-            QJsonObject o = QJsonDocument::fromJson(externalManifest(v, s, {}, "setup-" + v + ".sh")).object();
-            QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
-            inst["uninstall"] = QJsonObject{{"program", un.path}};
-            art["installer"] = inst;
-            o["artifacts"] = QJsonArray{art};
-            const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest(v, s, {}, "setup-" + v + ".sh"));
+            ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
+            inst.set("uninstall", ::updraft::test::JsonOps::object({{"program", un.path}}));
+            art.set("installer", inst);
+            o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+            const std::string m = ::updraft::base::Json(o).dump();
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -403,26 +405,26 @@ public:
         REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("2.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
         std::string err;
         REQUIRE_MESSAGE(e.rollback("acme-app", {}, &err), err.c_str());
-        UPDRAFT_TRY_COMPARE(f.installed(e.db()), QString("1.0.0"), 20000);
-        UPDRAFT_COMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 20000);
+        UPDRAFT_COMPARE(updraft::test::readAll(log), std::string("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
     }
 
     void aVendorInstallWithoutAnUninstallCannotBeRolledBack()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
-        for (const QString v : {"1.0.0", "2.0.0"}) {
+        for (const std::string v : {"1.0.0", "2.0.0"}) {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "exit 0");
-            const QByteArray m = externalManifest(v, s, {}, "setup-" + v + ".sh");
+            const std::string m = externalManifest(v, s, {}, "setup-" + v + ".sh");
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -435,29 +437,29 @@ public:
         std::string err;
         REQUIRE(!e.rollback("acme-app", {}, &err));
         REQUIRE_MESSAGE(updraft::base::Text::contains(err, "no way to uninstall"), err.c_str());
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("2.0.0"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
     }
 
     void aFailedUninstallLeavesTheInstalledVersionAlone()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
-        const QString log = f.root + "/log";
+        const std::string log = f.root + "/log";
         const Script un = makeScript(f.root, "uninstall.sh", "exit 9");
-        for (const QString v : {"1.0.0", "2.0.0"}) {
+        for (const std::string v : {"1.0.0", "2.0.0"}) {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "echo install-" + v + " >> " + log);
-            QJsonObject o = QJsonDocument::fromJson(externalManifest(v, s, {}, "setup-" + v + ".sh")).object();
-            QJsonObject art = o["artifacts"].toArray()[0].toObject(), inst = art["installer"].toObject();
-            inst["uninstall"] = QJsonObject{{"program", un.path}};
-            art["installer"] = inst;
-            o["artifacts"] = QJsonArray{art};
-            const QByteArray m = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest(v, s, {}, "setup-" + v + ".sh"));
+            ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
+            inst.set("uninstall", ::updraft::test::JsonOps::object({{"program", un.path}}));
+            art.set("installer", inst);
+            o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+            const std::string m = ::updraft::base::Json(o).dump();
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -470,29 +472,29 @@ public:
         std::string err;
         REQUIRE_MESSAGE(e.rollback("acme-app", {}, &err), err.c_str());
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), QString("2.0.0"));
-        UPDRAFT_COMPARE(updraft::test::readAll(log), QByteArray("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(updraft::test::readAll(log), std::string("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
     }
 
     void aFailingInstallerIsReportedAsFailed()
     {
-#ifdef Q_OS_WIN
+#ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
         Fixture f;
         REQUIRE(f.init());
         const Script s = makeScript(f.root, "setup.sh", "exit 5");
-        const QByteArray m = externalManifest("1.0.0", s, {}, "setup.sh");
+        const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", QtBytes::fromStd(SignedDocument::sign(QtBytes::view(m), QtBytes::view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
-        REQUIRE(f.installed(e.db()).isEmpty());
+        REQUIRE(f.installed(e.db()).empty());
     }
 };
 

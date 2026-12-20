@@ -1,6 +1,6 @@
 #pragma once
 // The suite's event loop: one io::EventLoop for the std helpers (downloads, the agent engine, curl) on the test
-// thread. install() makes the harness's waits (Wait::wait / until, Spy::wait, UPDRAFT_TRY*) run it, as QTest's
+// thread. install() (done by the first loop()) makes the harness's waits (Wait::wait / until, Spy::wait, UPDRAFT_TRY*) run it, as QTest's
 // waits ran Qt's loop.
 #include "Test.h"
 
@@ -12,9 +12,11 @@ namespace updraft::test {
 
 class TestLoop {
 public:
+    // The loop; the first use also makes the harness's waits run it.
     static io::EventLoop &loop()
     {
         static io::EventLoop instance;
+        install();
         return instance;
     }
     static void install()

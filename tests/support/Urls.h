@@ -56,6 +56,15 @@ public:
         return r ? Url(r->toString()) : Url();
     }
     void setPath(std::string_view decoded) { rebuild(base::Url::percentEncode(decoded, true), query(), true); }
+    void setHost(std::string_view host)
+    {
+        if (!m_url || !m_url->hasAuthority()) return;
+        std::string text = m_url->scheme() + "://" + (m_url->userInfo().empty() ? "" : m_url->userInfo() + "@") + std::string(host);
+        if (m_url->port() >= 0) text += ":" + std::to_string(m_url->port());
+        text += m_url->path() + (m_url->query().empty() ? "" : "?" + m_url->query());
+        if (m_url->hasFragment()) text += "#" + m_url->fragment();
+        *this = Url(text);
+    }
     void setQuery(std::string_view encoded) { rebuild(m_url ? m_url->path() : std::string(), std::string(encoded), !encoded.empty()); }
 
     friend bool operator==(const Url &a, const Url &b) { return a.toString() == b.toString(); }

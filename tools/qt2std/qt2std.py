@@ -76,6 +76,7 @@ class Driver:
     REPLACE = {
         "tests/support/FakeGitHub.h": ["tests/support/FakeGitHub.cpp"],
         "tests/support/StaticHost.h": ["tests/support/StaticHost.cpp"],
+        "tests/support/TestDownloads.h": ["tests/support/TestDownloads.cpp"],
     }
     # Shared helpers the GUI suites also use: once std, they include these Qt forwarding overloads for Qt suites.
     COMPANIONS = {
