@@ -68,7 +68,8 @@ void FleetClient::request(const std::string &method, const std::string &path, co
     struct State {
         int status = 0;
         std::string body;
-        std::shared_ptr<io::HttpCall> call;
+        std::weak_ptr<io::HttpCall> call;   // m_calls owns it: the call's handlers hold this state, so no cycle
+        bool done = false;
     };
     auto st = std::make_shared<State>();
     io::HttpClient::Handlers h;
@@ -76,13 +77,14 @@ void FleetClient::request(const std::string &method, const std::string &path, co
     h.onData = [st](std::string_view chunk) { st->body.append(chunk); return true; };
     h.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error *error) {
         if (alive.expired()) return;
-        m_calls.erase(st->call);
-        st->call.reset();
+        st->done = true;
+        m_calls.erase(st->call.lock());
         noteStatus(st->status, error != nullptr && st->status == 0);
         if (!alive.expired() && done) done(st->status, objectOf(st->body));
     };
-    st->call = m_http.send(std::move(r), std::move(h));
-    if (st->call) m_calls.insert(st->call);
+    auto call = m_http.send(std::move(r), std::move(h));
+    st->call = call;
+    if (call && !st->done) m_calls.insert(std::move(call));   // a backend may have finished it already
 }
 
 void FleetClient::fetch(const std::string &path, const char *key, Json FleetClient::*into, std::function<void()> Listener::*changed)
