@@ -119,6 +119,21 @@ public:
         return std::exchange(m_errorOutput, {});
     }
     std::string readAll() { return take(); }
+    // A whole line of output (up to and with its '\n') is waiting.
+    bool canReadLine() const
+    {
+        std::lock_guard lock(m_mutex);
+        return m_output.find('\n') != std::string::npos;
+    }
+    // The next line with its '\n', or what is left when no whole line is.
+    std::string readLine()
+    {
+        std::lock_guard lock(m_mutex);
+        const std::size_t end = m_output.find('\n');
+        std::string line = m_output.substr(0, end == std::string::npos ? std::string::npos : end + 1);
+        m_output.erase(0, line.size());
+        return line;
+    }
     std::string errorString() const { return m_outcome ? m_outcome->error : std::string(); }
 
     static int execute(const std::string &program, const std::vector<std::string> &args = {})

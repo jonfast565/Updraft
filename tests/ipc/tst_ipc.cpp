@@ -1,56 +1,14 @@
-// libs/ipc: the protocol, and the std blocking client against the Qt server that the agent window's tests still use.
+// libs/ipc: the protocol and its line splitter. The std client and server meet in tst_ipc_server; the Qt server the
+// agent window's tests use is tests/gui/ipc/tst_qt_ipc.
 #include "updraft/ipc/Client.h"
-#include "updraft/ipc_qt/QtIpc.h"
 
-#include <QLocalSocket>
 #include "Test.h"
-#include <QtCore>
-
-#include <atomic>
-#include <thread>
 
 using namespace updraft;
 using base::Json;
 
-class TstIpc : public QObject {
-    std::unique_ptr<ipc_qt::IpcServer> m_server;
-    QString m_name;
-    std::atomic<int> m_calls = 0;
-
-    // The Qt server answers from this thread's events, so the blocking client runs aside.
-    template <typename F>
-    static auto served(F f)
-    {
-        std::optional<decltype(f())> out;
-        std::atomic<bool> done = false;
-        std::thread worker([&] { out.emplace(f()); done = true; });
-        while (!done) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-        worker.join();
-        return std::move(*out);
-    }
-
+class TstIpc {
 public:
-    void initTestCase()
-    {
-        m_name = QStringLiteral("updraft-tst-ipc-%1").arg(QCoreApplication::applicationPid());
-        m_server = std::make_unique<ipc_qt::IpcServer>([this](const QString &method, const QJsonObject &params) {
-            ++m_calls;
-            if (method == "echo") return ipc_qt::Reply::ok(params);
-            if (method == "notify") {
-                m_server->broadcast("ping", {{"n", 1}});
-                return ipc_qt::Reply::ok({{"sent", true}});
-            }
-            if (method == "later") {
-                QTimer::singleShot(50, m_server.get(), [this] { m_server->broadcast("finished", {{"ok", true}}); });
-                return ipc_qt::Reply::ok();
-            }
-            return ipc_qt::Reply::fail(QStringLiteral("unknown method"));
-        });
-        QString err;
-        REQUIRE_MESSAGE(m_server->listen(m_name, false, &err), qPrintable(err));
-    }
-    void cleanupTestCase() { m_server.reset(); }
-
     void protocolRoundTrips()
     {
         const auto req = ipc::Protocol::parseRequest(ipc::Protocol::request(7, "status", Json::parse(R"({"a":1})").value()));
@@ -80,56 +38,7 @@ public:
         ipc::LineSplitter t;
         REQUIRE(!t.feed(std::string(ipc::kMaxLine + 1, 'x') + "\n", &lines));
     }
-
-
-    void stdClientWaitsForEvents()
-    {
-        const auto outcome = served([this] {
-            ipc::Client c;
-            c.connect(m_name.toStdString(), 2000, nullptr);
-            bool finished = false;
-            c.onEvent([&](const std::string &name, const Json &p) { finished = name == "finished" && p["ok"].asBool(); });
-            c.call("later");
-            return c.wait([&] { return finished; }, 5000);
-        });
-        UPDRAFT_COMPARE(outcome, ipc::Client::Wait::Done);
-    }
-
-    void stdClientSeesTheServerGo()
-    {
-        const QString name = m_name + "-gone";
-        auto server = std::make_unique<ipc_qt::IpcServer>([](const QString &, const QJsonObject &) { return ipc_qt::Reply::ok(); });
-        REQUIRE(server->listen(name, false, nullptr));
-        std::atomic<bool> connected = false;
-        std::optional<ipc::Client::Wait> outcome;
-        std::thread worker([&] {
-            ipc::Client c;
-            connected = c.connect(name.toStdString(), 2000, nullptr) && !c.call("x").failed();
-            outcome = c.wait([] { return false; }, 5000);
-        });
-        while (!connected) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-        server.reset();
-        worker.join();
-        UPDRAFT_COMPARE(*outcome, ipc::Client::Wait::Closed);
-        UPDRAFT_COMPARE(served([&] { ipc::Client c; return c.connect(name.toStdString(), 200, nullptr); }), false);
-    }
-
-    void qtServerDropsOverlongLinesAndAnswersMalformedOnes()
-    {
-        QLocalSocket rude;
-        rude.connectToServer(m_name);
-        REQUIRE(rude.waitForConnected(2000));
-        rude.write("{\"id\":1}\n");
-        UPDRAFT_TRY(rude.bytesAvailable() > 0 || rude.waitForReadyRead(50), 5000);
-        UPDRAFT_COMPARE(rude.readLine().trimmed(), QByteArray(R"({"error":"malformed request"})"));
-        rude.write(QByteArray(int(ipc::kMaxLine) + 2, 'x'));
-        UPDRAFT_TRY_COMPARE(rude.state(), QLocalSocket::UnconnectedState, 5000);
-    }
-
 };
 
 UPDRAFT_CASE(TstIpc, protocolRoundTrips)
 UPDRAFT_CASE(TstIpc, splitterRefusesOverlongLines)
-UPDRAFT_CASE(TstIpc, stdClientWaitsForEvents)
-UPDRAFT_CASE(TstIpc, stdClientSeesTheServerGo)
-UPDRAFT_CASE(TstIpc, qtServerDropsOverlongLinesAndAnswersMalformedOnes)

@@ -63,6 +63,9 @@ class Rules:
         "QProcessEnvironment": ("::updraft::base::Environment", '"updraft/base/Process.h"'),
         "QVariantMap": ("::updraft::test::JsonMap", '"JsonOps.h"'),
         "QProcess": ("::updraft::test::Process", '"ChildProcess.h"'),
+        "QTcpSocket": ("::updraft::test::TcpSocket", '"Sockets.h"'),
+        "QAbstractSocket": ("::updraft::test::TcpSocket", '"Sockets.h"'),
+        "QSslSocket": ("::updraft::test::TlsSocket", '"TlsSockets.h"'),
         "QSignalSpy": ("::updraft::test::Spy", '"Signals.h"'),
         "QUuid": ("::updraft::test::Uuid", UTIL),
         # libs/core's types and their base twins
@@ -938,6 +941,8 @@ Members.TABLE.update({
     ("QProcessEnvironment", "systemEnvironment"): lambda ctx, cur: "::updraft::base::Environment::system()",
     ("QStandardPaths", "findExecutable"): Members.static("::updraft::base::Process::findExecutable", '"updraft/base/Process.h"'),
     ("QCoreApplication", "applicationPid"): Members.static("::updraft::test::Sys::pid", UTIL),
+    # one round of the suite's loop: Wait::pump runs Qt's under a Qt main and the std loop's otherwise
+    ("QCoreApplication", "processEvents"): lambda ctx, cur: (ctx.need('"Test.h"'), ctx.need("<chrono>"), f"::updraft::test::Wait::pump(std::chrono::milliseconds({ctx.arg_texts(cur)[1] if len(ctx.arg_texts(cur)) > 1 else '0'}))")[2],
     ("QSysInfo", "machineHostName"): lambda ctx, cur: "::updraft::base::Platform::hostName()",
     ("QSysInfo", "currentCpuArchitecture"): Members.static("::updraft::test::Sys::cpuArchitecture", UTIL),
     ("text", "toHex"): Members.static("::updraft::base::Crypto::toHex", '"updraft/base/Crypto.h"'),
