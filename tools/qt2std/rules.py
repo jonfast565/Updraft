@@ -77,6 +77,7 @@ class Rules:
         "VersionRange": ("::updraft::base::VersionRange", '"updraft/base/Version.h"'),
         "ProgressClock": ("::updraft::base::ProgressClock", '"updraft/base/Progress.h"'),
         "ConsoleProgress": ("::updraft::base::ConsoleProgress", '"updraft/base/Progress.h"'),
+        "ProgressThrottle": ("::updraft::base::ProgressThrottle", '"updraft/base/Progress.h"'),
         "QUrl": ("::updraft::test::Url", '"Urls.h"'),
         "QDateTime": ("::updraft::test::DateTime", '"Dates.h"'),
         "QDate": ("::updraft::test::Date", '"Dates.h"'),
@@ -986,6 +987,8 @@ Members.CTORS.update({
 })
 Members.FREE.update({
     "qAbs": lambda ctx, cur: Members.std_call(ctx, cur, "std::abs", "<cstdlib>"),
+    "qQNaN": lambda ctx, cur: (ctx.need("<limits>"), "std::numeric_limits<double>::quiet_NaN()")[1],
+    "qInf": lambda ctx, cur: (ctx.need("<limits>"), "std::numeric_limits<double>::infinity()")[1],
     "qMakePair": lambda ctx, cur: Members.std_call(ctx, cur, "std::make_pair", "<utility>"),
     "qHash": lambda ctx, cur: Members.std_hash(ctx, cur),
     "qToLittleEndian": lambda ctx, cur: Members.endian(ctx, cur, "toLittleEndian"),
@@ -1061,6 +1064,8 @@ class Core:
     FUNCS["updraft::isTrustedPath"] = ("::updraft::base::TrustedPath::isTrusted", TRUSTED)
     FUNCS["updraft::isOwnedByUs"] = ("::updraft::base::TrustedPath::isOwnedByUs", TRUSTED)
     FUNCS["updraft::makePrivateDir"] = ("::updraft::base::TrustedPath::makePrivateDir", TRUSTED)
+    FUNCS["net::sameOrigin"] = ("::updraft::test::Url::sameOrigin", '"Urls.h"')
+    FUNCS["net::checkRedirect"] = ("::updraft::test::Url::checkRedirect", '"Urls.h"')
     for _f in ("permissionsFromMode", "modeFromPermissions", "normalizedMode"):
         FUNCS[f"updraft::{_f}"] = (f"::updraft::test::Perm::{_f}", '"Files.h"')
     del _f

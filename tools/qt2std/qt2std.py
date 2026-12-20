@@ -3,6 +3,7 @@
 
   qt2std.py harness PATH...    QtTest suites -> doctest on tests/support/Test.h
   qt2std.py cmake              tests/CMakeLists.txt: flags for the converted suites (QT, QT_APP, OWN_MAIN)
+  qt2std.py rename PATH...     code still on libs/core -> base and libs/qt_convert (rename.py's tables)
 
 PATHs are files or directories (*.cpp, *.h, *.mm). Every pass is idempotent: it rewrites only constructs that are
 still in the old form, so it can be run again on any subset (say, the files a report listed after a rule was added),
@@ -83,7 +84,7 @@ class Driver:
         "tests/setup/SetupFixture.h": "tests/gui/support/QtSetupFixture.h",
         "tests/setup/CustomPageSupport.h": "tests/gui/support/QtCustomPageSupport.h",
     }
-    SKIP = ("tests/gui/", "tests/parity/", "tests/core/", "tests/client/", "tests/uds/reference/",
+    SKIP = ("tests/gui/", "tests/parity/", "tests/core/tst_qtjson.cpp", "tests/client/", "tests/uds/reference/",
             "tests/support/FakeGitHub.cpp", "tests/support/StaticHost.cpp", "tests/support/TestDownloads.cpp")
 
     def types(self, paths, diff=False, force=False):
@@ -134,6 +135,20 @@ class Driver:
         with open(ROOT / "tools/qt2std/census.txt", "w") as out:
             c.report(out)
         print(f"census: {sum(c.counts.values())} Qt sites in {len(backend)} files -> tools/qt2std/census.txt")
+
+    def rename(self, paths, diff=False):
+        from rename import RenamePass
+        sources = [str(f) for f in self.files(paths) if f.suffix in (".cpp", ".mm")]
+        out = RenamePass(str(ROOT), self.report).run(sources)
+        for path, text in sorted(out.items()):
+            f = pathlib.Path(path)
+            if diff:
+                import difflib
+                sys.stdout.writelines(difflib.unified_diff(f.read_text().splitlines(True), text.splitlines(True),
+                                                           str(f.relative_to(ROOT)), "renamed", n=0))
+            else:
+                f.write_text(text)
+        print(f"rename: {len(out)} file(s) {'would change' if diff else 'changed'}")
 
     def harness(self, paths):
         changed = 0
@@ -192,7 +207,7 @@ class Driver:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("pass_", metavar="pass", choices=["harness", "cmake", "census", "types", "split"])
+    ap.add_argument("pass_", metavar="pass", choices=["harness", "cmake", "census", "types", "split", "rename"])
     ap.add_argument("paths", nargs="*")
     ap.add_argument("--diff", action="store_true", help="types: print the rewrite as a diff and write nothing")
     ap.add_argument("--force", action="store_true", help="types: print the diff even when the result does not compile")
@@ -206,6 +221,8 @@ def main():
         d.types(a.paths, a.diff, a.force)
     elif a.pass_ == "census":
         d.census(a.paths)
+    elif a.pass_ == "rename":
+        d.rename(a.paths, a.diff)
     elif a.pass_ == "cmake":
         from cmake_flags import CMakeFlags
         CMakeFlags(ROOT, d.flags, d.report).apply()

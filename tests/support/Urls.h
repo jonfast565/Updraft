@@ -2,6 +2,7 @@
 // A URL for the suites with QUrl's member names, on base::Url. It keeps the text it was given: isValid() says whether
 // base::Url parses it, and the parts come from that parse. Paths and file names are decoded, as QUrl gives them;
 // toString() and toEncoded() are the encoded form.
+#include "updraft/base/Redirect.h"
 #include "updraft/base/Url.h"
 
 #include <optional>
@@ -56,6 +57,15 @@ public:
         return r ? Url(r->toString()) : Url();
     }
     void setPath(std::string_view decoded) { rebuild(base::Url::percentEncode(decoded, true), query(), true); }
+    // QUrl-taking forms of base's origin and redirect rules (libs/core's net:: functions).
+    static bool sameOrigin(const Url &a, const Url &b)
+    {
+        return a.m_url && b.m_url && base::Url::sameOrigin(*a.m_url, *b.m_url);
+    }
+    static base::Redirect::Decision checkRedirect(const Url &origin, const Url &from, std::string_view location)
+    {
+        return base::Redirect::check(origin.toString(), from.toString(), location);
+    }
     void setHost(std::string_view host)
     {
         if (!m_url || !m_url->hasAuthority()) return;

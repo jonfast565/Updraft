@@ -513,6 +513,8 @@ class TypePass:
         conv = Converter(path, tu, self.report)
         # a qualifier left in front of a rewritten type (crypto::KeyPair -> crypto::::updraft::...) goes
         text = re.sub(r"\b[A-Za-z_]\w*::(::updraft::)", r"\1", conv.run())
+        # libs/core's namespaces go with its headers (a use left behind fails the compile check)
+        text = re.sub(r"^using namespace updraft::(net|crypto|paths);\n", "", text, flags=re.M)
         text = Includes.fix(text, conv.ctx.includes)   # also tidies a file whose last Qt use went earlier
         return (None if text == conv.data.decode() else text), conv
 

@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QStringList>
+#include "updraft/base/Crypto.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -83,5 +84,18 @@ inline QMap<QString, QString> snapshot(const QString &root)
     }
     return s;
 }
+
+// An Ed25519 key pair as the GUI suites hand it to Qt code (raw bytes in QByteArray).
+class QtKeys {
+public:
+    struct Pair {
+        QByteArray publicKey, secretKey;
+    };
+    static Pair generate()
+    {
+        const auto k = base::Crypto::generateKeyPair();
+        return {QByteArray::fromStdString(k.publicKey), QByteArray::fromStdString(k.secretKey)};
+    }
+};
 
 } // namespace updraft::test

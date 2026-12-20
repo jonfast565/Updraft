@@ -3,7 +3,7 @@
 #include "../../setup/CustomPageSupport.h"
 #include "../support/Snap.h"
 #include "../../support/TestUtil.h"
-#include "updraft/core/Crypto.h"
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/setup/ActivationClient.h"
 #include "updraft/setup/SetupSession.h"
@@ -235,7 +235,7 @@ public:
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed", false)).status, ActivationOutcome::Approved);
         // signed by someone else: refused
         ActivationClient::Request wrongKey = request(kGoodKey);
-        wrongKey.publicKey = updraft::test::u8(crypto::toBase64(crypto::generateKeyPair().publicKey).toStdString());
+        wrongKey.publicKey = updraft::base::Crypto::toBase64(updraft::base::Crypto::generateKeyPair().publicKey);
         UPDRAFT_COMPARE(ActivationClient::run(wrongKey).status, ActivationOutcome::Untrusted);
         // only https, except on this computer
         ActivationClient::Request plain = request(kGoodKey);
