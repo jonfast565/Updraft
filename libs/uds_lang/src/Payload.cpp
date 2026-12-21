@@ -14,7 +14,7 @@ using base::Json;
 
 std::string PayloadDisk::fromDisk(const fs::path &p)
 {
-    const std::string name = ScriptText::read(base::Fs::utf8(p));
+    const std::string name = ScriptText::read(base::Fs::utf8(p.generic_u8string()));   // '/' on Windows too
 #ifdef __APPLE__
     return base::Text::nfc(name);
 #else

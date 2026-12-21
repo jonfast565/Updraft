@@ -5,4 +5,4 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(IDN2 REQUIRED IMPORTED_TARGET libidn2)
-add_library(Updraft::idn2 ALIAS PkgConfig::IDN2)
+updraft_dependency(Updraft::idn2 PkgConfig::IDN2)

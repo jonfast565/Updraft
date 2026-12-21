@@ -28,7 +28,9 @@ struct UPDRAFT_MODEL_EXPORT InstallerSpec {
     struct Signer { std::string subject; std::string teamId; };   // vendor identity the file must carry (either may be empty, not both)
     struct License { std::string name; std::string textUrl; std::string sha256; };
 
-    static constexpr int kMaxArgs = 64, kMaxArgLength = 512, kMaxTimeoutMinutes = 720;
+    static constexpr int kMaxArgs = 64;
+    static constexpr int kMaxArgLength = 512;
+    static constexpr int kMaxTimeoutMinutes = 720;
 
     Type type = Type::Custom;
     std::vector<std::string> args;     // replaces the type's default arguments when not empty; {file} and {root} are filled in

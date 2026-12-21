@@ -328,7 +328,9 @@ UPDRAFT_CASE(TstSwap, healthyUpdateIsCommitted)
 UPDRAFT_CASE(TstSwap, unconfirmedUpdateIsRolledBack)
 UPDRAFT_CASE(TstSwap, failingInstallIsRolledBack)
 UPDRAFT_CASE(TstSwap, packageReplacedAfterPlanningIsRefused)
+#ifndef _WIN32
 UPDRAFT_CASE(TstSwap, untrustedSwapDirectoryIsNotFollowed)
+#endif
 UPDRAFT_CASE(TstSwap, agentThatDoesNotExitChangesNothing)
 UPDRAFT_CASE(TstSwap, crashAtEveryPhaseResumesToOldOrNew)
 UPDRAFT_CASE(TstSwap, helperBinaryResumesFromTheDirectory)

@@ -56,6 +56,22 @@ struct UPDRAFT_MODEL_EXPORT Resolution {
     std::string reason;
 };
 
+// An OS package the agent installs through the machine's package manager (agent config: a product with "package").
+// Its versions are the distro's own strings (2:12.5.0-1~deb13u1), never semver, so they are kept raw; the package
+// manager compares them. A channel names one version or "latest"; there is no staged rollout, recall or schedule.
+struct UPDRAFT_MODEL_EXPORT PackagePolicy {
+    std::map<std::string, std::string> channels;                                    // channel -> version | "latest"
+    std::map<std::string, std::string> pins;                                        // "machine:<id>" | "host-group:<g>"
+    std::map<std::string, std::map<std::string, std::string>> platformOverrides;    // platform -> channel -> version
+    // Letters, digits and + . _ - : ~, starting with a letter or digit, at most 128; or "latest".
+    static bool validVersion(std::string_view v);
+};
+
+struct UPDRAFT_MODEL_EXPORT PackageTarget {
+    std::string version;   // "" = the policy names none for this machine
+    std::string reason;
+};
+
 // channels.json from the policy repo: the central push / recall control plane.
 struct UPDRAFT_MODEL_EXPORT Policy {
     std::int64_t serial = 0;
@@ -64,6 +80,7 @@ struct UPDRAFT_MODEL_EXPORT Policy {
     int format = 1;
     static constexpr int kSupportedFormat = 2;
     std::map<std::string, ProductPolicy> products;
+    std::map<std::string, PackagePolicy> packages;   // "packages": package products, by product name
 
     const ProductPolicy *product(std::string_view name) const;
     static std::optional<Policy> fromJson(std::string_view json, std::string *error = nullptr);
@@ -71,6 +88,8 @@ struct UPDRAFT_MODEL_EXPORT Policy {
     // Precedence: machine pin > host-group pin > platform override > channel (+ staged rollout).
     // Recalled versions are never targeted; machines running one are moved to `previous`.
     Resolution resolve(const ResolveContext &ctx) const;
+    // The same precedence for a package product (no rollout): machine pin > host-group pin > platform > channel.
+    PackageTarget packageTarget(const ResolveContext &ctx) const;
 };
 
 } // namespace updraft

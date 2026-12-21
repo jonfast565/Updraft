@@ -36,10 +36,15 @@ public:
         REQUIRE(get(port, "/health").starts_with("HTTP/1.1 200"));
         REQUIRE(get(port, "/admin/fleet", "ADMIN").starts_with("HTTP/1.1 200"));
         REQUIRE(get(port, "/admin/fleet", "nope").starts_with("HTTP/1.1 401"));
+#ifdef _WIN32
+        p.kill();   // no SIGTERM: the graceful stop is a POSIX check
+        REQUIRE(p.waitForFinished(10000));
+#else
         ::kill(pid_t(p.processId()), SIGTERM);
         REQUIRE(p.waitForFinished(10000));
         UPDRAFT_COMPARE(p.exitStatus(), ::updraft::test::Process::NormalExit);
         UPDRAFT_COMPARE(p.exitCode(), 0);
+#endif
     }
 
     void refusesBadCommandLines()

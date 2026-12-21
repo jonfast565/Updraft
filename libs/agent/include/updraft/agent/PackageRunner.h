@@ -1,0 +1,86 @@
+#pragma once
+// Signed packages commands, one at a time on a worker thread, the rest waiting in order (saved, so a restart keeps
+// them). It also takes the agent's own guest-tools installs. Everything it may touch is the owner's os_packages.
+
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/Export.h"
+#include "updraft/agent/PackageJob.h"
+#include "updraft/io/Scheduler.h"
+
+#include <atomic>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace updraft::agent {
+
+class UPDRAFT_AGENT_EXPORT PackageRunner {
+public:
+    static constexpr std::size_t kMaxWaiting = 16;
+    struct Host {
+        std::function<void(const std::string &commandId, const ScriptChunk &)> chunk;
+        std::function<void(const std::string &commandId, const PackageJob::Result &)> result;   // final
+        std::function<void(const std::string &stateJson)> save;
+        std::function<void(const std::string &level, const std::string &message)> log;
+    };
+    struct Options {
+        AgentConfig::OsPackages config;
+        bool root = false;                                   // the agent runs as root (or SYSTEM)
+        std::vector<std::string> dirs;                       // "" = each backend's own folders; tests set it
+        std::size_t maxOutput = 1024 * 1024;
+    };
+    PackageRunner(io::Scheduler &scheduler, Options options, Host host);
+    ~PackageRunner();
+    PackageRunner(const PackageRunner &) = delete;
+    PackageRunner &operator=(const PackageRunner &) = delete;
+
+    // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, version, busy.
+    std::string refusal(const fleet::Packages &packages) const;
+    // Runs it now or after the ones before it; false when refused.
+    bool start(const std::string &id, const fleet::Packages &packages);
+    // The agent's own work (a package product, guest tools) in the same line: never saved, `done` gets the result.
+    struct Extras {
+        bool refreshFirst = false, downgrade = false;
+        std::vector<std::string> healthCheck;
+        int healthCheckTimeoutMs = 60000;
+    };
+    using Done = std::function<void(const PackageJob::Result &)>;
+    bool submit(const std::string &label, const fleet::Packages &packages, Extras extras, Done done);
+    bool holdsLabel(const std::string &label) const;
+    bool waits(const std::string &id) const;
+    bool idle() const { return !m_running && m_waiting.empty(); }
+    // The saved state: waiting commands run again; one that was running when the agent stopped is reported as failed
+    // (interrupted): what it did is not known.
+    void resume(const std::string &stateJson);
+    // Every command id in a saved state (running or waiting), for when the owner has turned os_packages off since.
+    static void abandon(const std::string &stateJson, const std::function<void(const std::string &id)> &each);
+    std::optional<PackageManager::Kind> kind() const { return m_kind; }
+    static bool isRoot();
+
+private:
+    struct Entry {
+        std::string id;
+        fleet::Packages packages;
+        Extras extras;
+        Done done;   // set for the agent's own work
+    };
+    void runNext();
+    void onDone(const std::string &id, const PackageJob::Result &r);
+    void save() const;
+
+    io::Scheduler &m_scheduler;
+    Options m_opt;
+    Host m_host;
+    std::optional<PackageManager::Kind> m_kind;
+    std::deque<Entry> m_waiting;
+    std::optional<Entry> m_running;
+    std::thread m_worker;
+    std::atomic<bool> m_cancel{false};
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+};
+
+} // namespace updraft::agent

@@ -33,6 +33,11 @@ public:
     // A netboot command: the boot server's whole set of profiles (an empty set clears it); checked by the codec.
     static BuiltCommand buildNetboot(const Netboot &netboot, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                      int validForMinutes = 24 * 60);
+    // A packages command (install, remove or refresh OS packages) and a vm command; both checked by their parsers.
+    static BuiltCommand buildPackages(const Packages &packages, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                      int validForMinutes = 24 * 60);
+    static BuiltCommand buildVms(const Vms &vms, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                 int validForMinutes = 24 * 60);
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                     int validForMinutes = 24 * 60);

@@ -2,6 +2,7 @@
 #include "updraft/base/LocalTime.h"
 
 #include "Test.h"
+#include "Utility.h"
 
 #include <cstdlib>
 #include <ctime>
@@ -54,7 +55,11 @@ UPDRAFT_CASE(TstBaseLocalTime, parse)
 
 int main(int argc, char **argv)
 {
-    setenv("TZ", "Europe/Berlin", 1);
+    ::updraft::test::Env::set("TZ", "Europe/Berlin");
+#ifdef _WIN32
+    _tzset();
+#else
     tzset();
+#endif
     return ::updraft::test::Main::run(argc, argv);
 }

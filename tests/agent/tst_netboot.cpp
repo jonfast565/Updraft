@@ -1,11 +1,15 @@
 // The boot server role: its config checks, the files it writes (dnsmasq, iPXE, answer files), and the server itself
 // on 127.0.0.1 without dnsmasq: one-shot installs, file checks, expiry, replacement and resuming after a restart.
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/BootDisk.h"
+#include "updraft/agent/BootFiles.h"
 #include "updraft/agent/BootServer.h"
 #include "updraft/agent/CommandExecutor.h"
+#include "updraft/base/Xml.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 
 #include "Files.h"
 #include "Sockets.h"
@@ -13,7 +17,9 @@
 #include "TestLoop.h"
 #include "Utility.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -118,6 +124,24 @@ struct Rig {
 
 class TstNetboot {
 public:
+    // Every <CommandLine> in an answer file, decoded.
+    static std::vector<std::string> commandLines(const std::string &xml)
+    {
+        base::XmlElement root;
+        std::string why;
+        REQUIRE_MESSAGE(base::Xml::read(xml, &root, &why), why);
+        std::vector<std::string> out;
+        collectCommandLines(root, &out);
+        REQUIRE(!out.empty());
+        return out;
+    }
+
+    static void collectCommandLines(const base::XmlElement &e, std::vector<std::string> *out)
+    {
+        if (e.name == "CommandLine") out->push_back(e.text);
+        for (const auto &c : e.children) collectCommandLines(c, out);
+    }
+
     void readsTheOwnersSettings()
     {
         const auto read = [](const std::string &json, std::string *why) {
@@ -185,7 +209,7 @@ public:
                                  "dhcp-option=option:router,10.20.0.1\n", "dhcp-option=option:dns-server,10.20.0.1,1.1.1.1\n",
                                  "dhcp-hostsfile=/s/hosts\n", "enable-tftp\ntftp-root=/s/tftp\n", "dhcp-match=set:efi64,option:client-arch,7\n",
                                  "dhcp-match=set:efi64,option:client-arch,9\n", "dhcp-userclass=set:ipxe,iPXE\n",
-                                 "dhcp-boot=tag:!ipxe,tag:!efi64,undionly.kpxe\n", "dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi\n",
+                                 "dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n", "dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi\n",
                                  "dhcp-boot=tag:ipxe,http://10.20.0.1:8069/boot.ipxe\n", "log-facility=-\n"})
             REQUIRE_MESSAGE(conf.find(want) != std::string::npos, want);
         // with dnsmasq installed, it reads the file as valid (it is never started here)
@@ -459,6 +483,232 @@ public:
         UPDRAFT_COMPARE(*code, std::string("interface"));
     }
 
+    // arm64 UEFI clients (client arch 11) get the arm64 iPXE, and plain BIOS clients never do.
+    void arm64ClientsGetTheirOwnIpxe()
+    {
+        NetbootConfig c = lab();
+        c.dhcp = NetbootConfig::Dhcp::Dnsmasq;
+        c.rangeFirst = "10.0.2.100";
+        c.rangeLast = "10.0.2.199";
+        c.ipxeBios = {"undionly.kpxe", std::string(64, 'a')};
+        c.ipxeArm64 = {"ipxe-arm64.efi", std::string(64, 'b')};
+        const std::string conf = BootFiles::dnsmasqConfig(c, {"/s/hosts", "/s/tftp", "/s/leases", "/s/pid"});
+        REQUIRE(conf.find("dhcp-match=set:arm64,option:client-arch,11\n") != std::string::npos);
+        REQUIRE(conf.find("dhcp-boot=tag:!ipxe,tag:arm64,ipxe-arm64.efi\n") != std::string::npos);
+        REQUIRE(conf.find("dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n") != std::string::npos);
+        REQUIRE(conf.find("tag:efi64,ipxe.efi") == std::string::npos);   // not pinned
+    }
+
+    // A VM's install brings its guest tools and the Updraft agent: the agent and its config (which holds the fleet's
+    // report token) are served under the profile's own token only.
+    void guestToolsAndTheAgentComeWithTheInstall()
+    {
+        Rig rig;
+        const std::string pkg = "!<arch>\n" + std::string(50000, 'd');
+        base::Fs::writeFileAtomic(rig.downloads.filePath("updraft-agent.deb"), pkg);
+        NetbootConfig c = lab();
+        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB","report":{"url":"http://fleet:8457/v1/report","token":"T"}})");
+        BootServer &s = rig.make(c);
+        REQUIRE(s.start().empty());
+        fleet::Netboot n = rig.two();
+        BootProfile &vm = n.profiles[0];
+        vm.hypervisor = BootProfile::Hypervisor::Vmware;
+        vm.guestTools = true;
+        vm.agent = {"updraft-agent.deb", sha(pkg)};
+        vm.config = "d-i pkgsel/include string curl {{guest_tools}}\nd-i preseed/late_command string in-target sh -c '{{agent_install}}'\n";
+        n.profiles[1].config = "tools:[{{guest_tools}}] agent:[{{agent_install}}]";
+        UPDRAFT_COMPARE(s.refusal(n), std::string());
+        s.setPlan("cmd-20", base::Time::now() + std::chrono::hours(1), n);
+        REQUIRE(rig.verified());
+        const std::uint16_t port = s.port();
+        const std::string t = rig.token(0), base = "/c/" + t + "/";
+        const std::string preseed = body(get(port, base + "preseed.cfg"));
+        REQUIRE(preseed.find("pkgsel/include string curl open-vm-tools\n") != std::string::npos);
+        REQUIRE_MESSAGE(preseed.find("curl -fsS -o /tmp/updraft-agent.json http://10.0.2.2:0" + base + "agent.json") != std::string::npos, preseed);
+        REQUIRE(preseed.find("apt-get install -y -q /tmp/updraft-agent.deb") != std::string::npos);
+        UPDRAFT_COMPARE(std::count(preseed.begin(), preseed.end(), '\''), std::ptrdiff_t(2));   // the snippet adds no quotes
+        const auto config = base::Json::parse(body(get(port, base + "agent.json")));
+        REQUIRE(config);
+        UPDRAFT_COMPARE((*config)["label"].asString(), std::string("web01"));
+        UPDRAFT_COMPARE((*config)["report"]["token"].asString(), std::string("T"));
+        UPDRAFT_COMPARE(body(get(port, base + "agent.deb")), pkg);
+        UPDRAFT_COMPARE(status(get(port, base + "agent.rpm")), 404);
+        UPDRAFT_COMPARE(status(get(port, "/c/" + std::string(32, '0') + "/agent.json")), 404);
+        UPDRAFT_COMPARE(status(get(port, "/f/updraft-agent.deb")), 404);   // only under its profile's token
+        // web02 names no agent and no hypervisor: both placeholders stay harmless
+        const std::string other = body(get(port, "/c/" + rig.token(1) + "/preseed.cfg"));
+        UPDRAFT_COMPARE(other, std::string("tools:[] agent:[true]"));
+        UPDRAFT_COMPARE(status(get(port, "/c/" + rig.token(1) + "/agent.json")), 404);
+        REQUIRE(test::Wait::waitFor([&] { return rig.output().find("installing the Updraft agent") != std::string::npos; }, 10000));
+        REQUIRE(rig.output().find("web01: the installer fetched the agent's config") != std::string::npos);
+        REQUIRE(rig.output().find("web01: installing the Updraft agent") != std::string::npos);
+        // without the owner's agent_config a profile with an agent is refused
+        Rig bare;
+        BootServer &b = bare.make();
+        REQUIRE(b.start().empty());
+        fleet::Netboot withAgent = bare.two();
+        withAgent.profiles[0].agent = {"updraft-agent.deb", sha(pkg)};
+        base::Fs::writeFileAtomic(bare.downloads.filePath("updraft-agent.deb"), pkg);
+        UPDRAFT_COMPARE(b.refusal(withAgent), std::string("agent-config"));
+    }
+
+    void theOwnersWindowsSourceIsChecked()
+    {
+        const std::string pin = R"({"name":"wimboot.arm64","sha256":")" + std::string(64, 'a') + R"("})";
+        const auto read = [&](const std::string &windows, std::string *why) {
+            const auto o = base::Json::parse(R"({"enabled":true,"dhcp":"none","interface":"bridge102","address":"192.168.64.1","windows":)" + windows + "}");
+            REQUIRE(o);
+            NetbootConfig c;
+            return NetbootConfig::read(*o, "/var/lib/updraft", &c, why) ? std::optional(c) : std::nullopt;
+        };
+        std::string why;
+        const auto c = read(R"({"wimboot_arm64":)" + pin + R"(,"share":"\\\\192.168.64.1\\win","share_port":4450,"share_user":"lab","share_password":"s3cret-1"})", &why);
+        REQUIRE_MESSAGE(c, why);
+        UPDRAFT_COMPARE(c->windows.share, std::string("\\\\192.168.64.1\\win"));
+        UPDRAFT_COMPARE(c->windows.sharePort, 4450);
+        REQUIRE(c->windows.configured());
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            {R"({"share":"\\\\h\\win","share_user":"lab","share_password":"p"})", "must pin wimboot"},
+            {R"({"wimboot_arm64":)" + pin + R"(,"share":"//h/win","share_user":"lab","share_password":"p"})", "share must be"},
+            {R"({"wimboot_arm64":)" + pin + R"(,"share":"\\\\h\\win\\deeper","share_user":"lab","share_password":"p"})", "share must be"},
+            {R"({"wimboot_arm64":)" + pin + R"(,"share":"\\\\h\\win","share_user":"lab","share_password":"a&b"})", "share_password"},
+            {R"({"wimboot_arm64":)" + pin + R"(,"share":"\\\\h\\win","share_user":"lab","share_password":"100%"})", "share_password"},
+            {R"({"wimboot_arm64":)" + pin + R"(,"share":"\\\\h\\win","share_user":"lab"})", "share_password"},
+            {R"({"wimboot_arm64":)" + pin + R"(,"share":"\\\\h\\win","share_user":"lab","share_password":"p","share_port":70000})", "share_port"},
+        };
+        for (const auto &[json, reason] : bad) {
+            REQUIRE_MESSAGE(!read(json, &why), json);
+            REQUIRE_MESSAGE(base::Text::contains(why, reason), why);
+        }
+    }
+
+    // wimboot, WinPE's files and the drivers in one script; updraft.cmd maps the owner's share and runs Setup with the
+    // answer file; after WinPE has its files the machine boots its disk, and done comes from the installed system.
+    void windowsBootsWinPeOnceAndRunsSetup()
+    {
+        Rig rig;
+        std::map<std::string, std::string> files = {{"wimboot.arm64", "wimboot"}, {"w-bcd", "bcd"}, {"w-boot.sdi", "sdi"}, {"w-boot.wim", std::string(80000, 'w')},
+                                                    {"netkvm.inf", "inf"}, {"netkvm.sys", "sys"}, {"tools.zip", "PK"}, {"updraft-agent.zip", "PKagent"}};
+        for (const auto &[name, bytes] : files) base::Fs::writeFileAtomic(rig.downloads.filePath(name), bytes);
+        const auto ref = [&](const std::string &name) { return fleet::FileRef{name, sha(files[name])}; };
+        NetbootConfig c = lab();
+        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB","state_dir":"/var/lib/updraft","report":{"url":"https://fleet/v1/report","token":"T"}})");
+        BootProfile p;
+        p.mac = "52:54:00:00:00:09";
+        p.hostname = "win01";
+        p.kind = BootProfile::Kind::Windows;
+        p.arch = BootProfile::Arch::Arm64;
+        p.hypervisor = BootProfile::Hypervisor::Qemu;
+        p.guestTools = true;
+        p.bcd = ref("w-bcd");
+        p.bootSdi = ref("w-boot.sdi");
+        p.bootWim = ref("w-boot.wim");
+        p.drivers = {ref("netkvm.inf"), ref("netkvm.sys")};
+        p.tools = ref("tools.zip");
+        p.agent = ref("updraft-agent.zip");
+        p.config = "<unattend><!-- x --><DiskID>{{disk}}</DiskID><CommandLine>{{guest_tools}}</CommandLine>"
+                   "<CommandLine>{{agent_install}}</CommandLine><CommandLine>curl.exe -X POST {{done_url}}</CommandLine></unattend>";
+        fleet::Netboot n;
+        n.profiles = {p};
+        {   // without the owner's Windows source nothing is served
+            BootServer &bare = rig.make(c);
+            REQUIRE(bare.start().empty());
+            UPDRAFT_COMPARE(bare.refusal(n), std::string("windows-source"));
+        }
+        c.windows.wimbootArm64 = ref("wimboot.arm64");
+        c.windows.share = "\\\\10.0.2.1\\win";
+        c.windows.sharePort = 4450;
+        c.windows.shareUser = "lab";
+        c.windows.sharePassword = "pw-1";
+        BootServer &s = rig.make(c);
+        REQUIRE(s.start().empty());
+        UPDRAFT_COMPARE(s.refusal(n), std::string());
+        s.setPlan("cmd-30", base::Time::now() + std::chrono::hours(1), n);
+        REQUIRE(rig.verified());
+        const std::uint16_t port = s.port();
+        const std::string t = rig.token(0), at = "http://10.0.2.2:0";
+        const std::string script = body(get(port, "/boot/52-54-00-00-00-09.ipxe"));
+        REQUIRE_MESSAGE(base::Text::contains(script, "kernel " + at + "/f/wimboot.arm64\n"), script);
+        REQUIRE(base::Text::contains(script, "initrd -n BCD " + at + "/f/w-bcd\n"));
+        REQUIRE(base::Text::contains(script, "initrd -n boot.wim " + at + "/f/w-boot.wim\n"));
+        REQUIRE(base::Text::contains(script, "initrd -n updraft.cmd " + at + "/c/" + t + "/updraft.cmd\n"));
+        REQUIRE(base::Text::contains(script, "initrd -n netkvm.sys " + at + "/f/netkvm.sys\nboot\n"));
+        UPDRAFT_COMPARE(body(get(port, "/boot/52-54-00-00-00-09.ipxe")), script);   // booting again before WinPE has its files
+        UPDRAFT_COMPARE(body(get(port, "/f/w-boot.wim")), files["w-boot.wim"]);
+        UPDRAFT_COMPARE(body(get(port, "/f/wimboot.arm64")), files["wimboot.arm64"]);
+        UPDRAFT_COMPARE(status(get(port, "/f/updraft-agent.zip")), 404);   // only under the profile's token
+        const std::string cmd = body(get(port, "/c/" + t + "/updraft.cmd"));
+        REQUIRE(base::Text::contains(cmd, "\r\n"));
+        REQUIRE(!base::Text::contains(base::Text::replaceAll(cmd, "\r\n", ""), "\n"));
+        REQUIRE(base::Text::contains(cmd, "drvload X:\\updraft\\drivers\\netkvm.inf\r\n"));
+        REQUIRE(!base::Text::contains(cmd, "drvload X:\\updraft\\drivers\\netkvm.sys"));
+        REQUIRE(base::Text::contains(cmd, "net use S: \\\\10.0.2.1\\win /user:lab pw-1 /TCPPORT:4450 /persistent:no"));
+        REQUIRE(base::Text::contains(cmd, "ping -n 1 -w 1000 10.0.2.1 "));
+        REQUIRE(base::Text::contains(cmd, "BypassTPMCheck"));   // a lab VM
+        REQUIRE(base::Text::contains(cmd, "S:\\sources\\setup.exe /unattend:X:\\updraft\\unattend.xml"));
+        REQUIRE(!base::Text::contains(cmd, "findstr"));   // not in WinPE
+        REQUIRE(base::Text::contains(body(get(port, "/c/" + t + "/winpeshl.ini")), "System32\\updraft.cmd"));
+        const std::string xml = body(get(port, "/c/" + t + "/autounattend.xml"));
+        REQUIRE_MESSAGE(base::Text::contains(xml, "<DiskID>{{disk}}</DiskID>"), xml);   // WinPE fills it in
+        REQUIRE(base::Text::contains(xml, "<!-- x -->"));
+        REQUIRE(base::Text::contains(xml, "pnputil /add-driver &quot;%TEMP%\\updraft-tools\\*.inf&quot; /subdirs /install"));
+        REQUIRE(base::Text::contains(xml, at + "/f/tools.zip &amp;&amp; "));
+        REQUIRE(base::Text::contains(xml, at + "/c/" + t + "/agent.zip &amp;&amp; tar -xf"));
+        REQUIRE(base::Text::contains(xml, "updraftd.exe&quot; prepare-state --state-dir"));   // the folder locked down first
+        REQUIRE(base::Text::contains(xml, "updraftd.exe&quot; install-service --config"));
+        REQUIRE(base::Text::contains(xml, "updraft.exe&quot; start &quot;&quot;"));   // the tray app, when the zip has it
+        for (const std::string &line : TstNetboot::commandLines(xml))   // Windows rejects the whole file past 1024
+            REQUIRE_MESSAGE(line.size() <= 1024, line.size());
+        REQUIRE(!base::Text::contains(xml, "&&"));
+        REQUIRE(base::Text::contains(xml, "curl.exe -X POST " + at + "/done/" + t + "<"));
+        UPDRAFT_COMPARE(body(get(port, "/c/" + t + "/agent.zip")), files["updraft-agent.zip"]);
+        const auto config = base::Json::parse(body(get(port, "/c/" + t + "/agent.json")));
+        REQUIRE(config);
+        UPDRAFT_COMPARE((*config)["label"].asString(), std::string("win01"));
+        REQUIRE((*config)["state_dir"].isNull());   // Windows keeps its own state folder
+        UPDRAFT_COMPARE(status(get(port, "/c/" + t + "/agent.deb")), 404);
+        // Setup reboots several times before done: from now on the machine boots its disk
+        REQUIRE(base::Text::contains(body(get(port, "/boot/52-54-00-00-00-09.ipxe")), "booting the local disk"));
+        UPDRAFT_COMPARE(status(get(port, "/done/" + t, "POST")), 200);
+        REQUIRE(test::Wait::waitFor([&] { return rig.outcome.has_value(); }, 10000));
+        UPDRAFT_COMPARE(*rig.outcome, std::string("applied"));
+        // no hypervisor: Windows 11's hardware checks are left as they are, and no tools without a .zip
+        p.hypervisor = BootProfile::Hypervisor::None;
+        p.tools = {};
+        REQUIRE(!base::Text::contains(BootFiles::winpeScript(c, p), "LabConfig"));
+        UPDRAFT_COMPARE(BootFiles::windowsGuestTools(c, p), std::string("rem no guest tools"));
+        p.hypervisor = BootProfile::Hypervisor::Vmware;
+        p.tools = ref("tools.zip");
+        REQUIRE(base::Text::contains(BootFiles::windowsGuestTools(c, p), "setup.exe\" /S /v\"/qn REBOOT=R\""));
+        c.windows.sharePort = 0;
+        REQUIRE(!base::Text::contains(BootFiles::winpeScript(c, p), "TCPPORT"));
+    }
+
+    // The boot disk: a raw FAT volume holding iPXE as the removable-media loader and a script that chains to the
+    // boot server until it answers.
+    void aBootDiskChainsToTheBootServer()
+    {
+        const std::string script = BootDisk::script("http://192.168.64.1:8069/boot.ipxe");
+        REQUIRE(script.starts_with("#!ipxe\n"));
+        REQUIRE(script.find("chain http://192.168.64.1:8069/boot.ipxe && exit ||\n") != std::string::npos);
+        REQUIRE(script.find("goto retry") != std::string::npos);
+        UPDRAFT_COMPARE(BootDisk::loaderName(BootProfile::Arch::Arm64), std::string("BOOTAA64.EFI"));
+#ifdef __APPLE__
+        test::TempDir dir;
+        base::Fs::writeFileAtomic(dir.filePath("ipxe.efi"), "MZ" + std::string(200000, 'x'));
+        const std::string disk = dir.filePath("boot.img");
+        UPDRAFT_COMPARE(BootDisk::write(disk, BootProfile::Arch::Arm64, dir.filePath("ipxe.efi"), "http://h/boot.ipxe"), std::string());
+        const auto bytes = base::Fs::readFile(disk, 64 * 1024 * 1024);
+        REQUIRE(bytes);
+        REQUIRE(bytes->size() > 200000);
+        REQUIRE(bytes->substr(510, 2) == "\x55\xaa");                      // a boot sector, no partition map
+        REQUIRE(bytes->find("FAT") != std::string::npos);
+        REQUIRE(bytes->find("BOOTAA64EFI") != std::string::npos);          // its directory entry (8.3 name)
+        REQUIRE(bytes->find("chain http://h/boot.ipxe") != std::string::npos);
+        REQUIRE(!BootDisk::write(disk, BootProfile::Arch::Arm64, dir.filePath("missing.efi"), "http://h/").empty());
+#endif
+    }
+
     void theExecutorRefusesUnlessTheOwnerAllows()
     {
         struct Target : CommandTarget {
@@ -491,3 +741,8 @@ UPDRAFT_CASE(TstNetboot, refusesWhatItCannotServe)
 UPDRAFT_CASE(TstNetboot, dnsmasqCanReadItsFilesAfterDroppingRoot)
 UPDRAFT_CASE(TstNetboot, aPlanItCannotServeStillGetsAResult)
 UPDRAFT_CASE(TstNetboot, theExecutorRefusesUnlessTheOwnerAllows)
+UPDRAFT_CASE(TstNetboot, arm64ClientsGetTheirOwnIpxe)
+UPDRAFT_CASE(TstNetboot, guestToolsAndTheAgentComeWithTheInstall)
+UPDRAFT_CASE(TstNetboot, aBootDiskChainsToTheBootServer)
+UPDRAFT_CASE(TstNetboot, theOwnersWindowsSourceIsChecked)
+UPDRAFT_CASE(TstNetboot, windowsBootsWinPeOnceAndRunsSetup)

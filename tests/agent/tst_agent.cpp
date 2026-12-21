@@ -24,8 +24,6 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/agent/StatePrep.h"
 #include "updraft/base/Xml.h"
-#ifndef _WIN32
-#include <csignal>
 #include "ContainerOps.h"
 #include "Dates.h"
 #include "Files.h"
@@ -37,6 +35,8 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <csignal>
 #endif
 
 namespace {
@@ -1319,7 +1319,9 @@ UPDRAFT_CASE(TstAgent, deltaUpdateDownloadsOnlyTheDifference)
 UPDRAFT_CASE(TstAgent, deltaIsSkippedWhenTheBasePackageIsNotCached)
 UPDRAFT_CASE(TstAgent, selfUpdateIsHandedOffAndConfirmedByTheNewAgent)
 UPDRAFT_CASE(TstAgent, selfUpdateThatIsNeverConfirmedIsRolledBackByTheHelper)
+#ifndef _WIN32
 UPDRAFT_CASE(TstAgent, helperThatDiedIsResumedByTheNextAgent)
+#endif
 UPDRAFT_CASE(TstAgent, serviceUnitsLetTheHelperOutliveTheAgent)
 UPDRAFT_CASE(TstAgent, ipcChangesNeedAPrivilegedPeer)
 UPDRAFT_CASE(TstAgent, manualInstallOfARecalledVersionIsRefused)
@@ -1329,8 +1331,10 @@ UPDRAFT_CASE(TstAgent, undoRefusedWhenTheReleaseSaysNoUndo)
 UPDRAFT_CASE(TstAgent, undoRefusedAfterTheWindowOrWhenTurnedOff)
 UPDRAFT_CASE(TstAgent, undoToARecalledVersionIsStillRefused)
 UPDRAFT_CASE(TstAgent, cachePruningLeavesOtherProductsAlone)
+#ifndef _WIN32
 UPDRAFT_CASE(TstAgent, privilegedPathsMustBeOursAlone)
 UPDRAFT_CASE(TstAgent, stateDirectoryIsLockedDownBeforeFirstStart)
+#endif
 UPDRAFT_CASE(TstAgent, interruptedInstallIsRolledBackOnRestart)
 UPDRAFT_CASE(TstAgent, ipcDrivesTheEngine)
 UPDRAFT_CASE(TstAgent, serviceDefinitionsAreWellFormed)

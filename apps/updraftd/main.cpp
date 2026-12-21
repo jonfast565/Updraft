@@ -205,6 +205,16 @@ std::string Daemon::serviceText(const ServiceSpec &s)
 
 int Daemon::installService(const std::string &configPath, Scope scope, bool remove)
 {
+#ifdef UPDRAFTD_SCM
+    // Windows: the Service Control Manager, machine-wide only
+    if (scope == Scope::User) { std::cerr << "error: a Windows service is machine-wide; leave out --user\n"; return 3; }
+    std::string err;
+    const bool ok = remove ? ServiceWin::uninstall(&err)
+                           : ServiceWin::install(base::Process::executablePath(), base::Fs::absolutePath(configPath), &err);
+    if (!ok) { std::cerr << "error: " << err << "\n"; return 1; }
+    std::cerr << (remove ? "removed" : "installed and started") << " the UpdraftAgent service\n";
+    return 0;
+#else
     const std::string home = base::Platform::homeDir();
     const std::string path = ServiceUnit::serviceFilePath(scope, home);
     if (remove) {
@@ -234,6 +244,7 @@ int Daemon::installService(const std::string &configPath, Scope scope, bool remo
     std::cerr << "enable with: systemctl " << (scope == Scope::User ? "--user " : "") << "enable --now updraftd.service\n";
 #endif
     return 0;
+#endif
 }
 
 } // namespace

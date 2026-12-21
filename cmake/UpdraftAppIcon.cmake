@@ -25,8 +25,10 @@ function(updraft_app_icon target)
   elseif(WIN32)
     set(_ico "${_dir}/${A_NAME}.ico")
     set(_rc "${_dir}/${A_NAME}.rc")
+    # no desktop session at build time, and Qt's plugins are not deployed beside the helper
     add_custom_command(OUTPUT "${_ico}"
-      COMMAND updraft-icongen ${_flag} --ico "${_ico}"
+      COMMAND "${CMAKE_COMMAND}" -E env QT_QPA_PLATFORM=offscreen "QT_PLUGIN_PATH=${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}"
+              $<TARGET_FILE:updraft-icongen> ${_flag} --ico "${_ico}"
       DEPENDS updraft-icongen
       COMMENT "Rendering ${A_NAME}.ico"
       VERBATIM)

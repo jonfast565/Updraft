@@ -7,6 +7,7 @@
 #include "../support/Snap.h"
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui/TrayController.h"
+#include "updraft/ui/SingleInstance.h"
 
 #include <QPushButton>
 #include <QTabWidget>
@@ -305,9 +306,23 @@ public:
 
 private:
     std::unique_ptr<AgentService> agentclientTestService;
+
+public:
+    // A second tray app asks the first to show its window instead of adding a tray icon of its own.
+    void aSecondInstanceAsksTheFirstToShow()
+    {
+        const QString name = "updraft-test-ui-" + QString::number(QCoreApplication::applicationPid());
+        ui::SingleInstance first(name), second(name);
+        QSignalSpy shown(&first, &ui::SingleInstance::showRequested);
+        REQUIRE(first.claim());
+        REQUIRE(!second.claim());
+        REQUIRE(shown.wait(5000));
+        UPDRAFT_COMPARE(shown.count(), 1);
+    }
 };
 
 UPDRAFT_CASE(TstUi, iconsAreDistinctPerState)
+UPDRAFT_CASE(TstUi, aSecondInstanceAsksTheFirstToShow)
 UPDRAFT_CASE(TstUi, trayIconShowsAProgressRing)
 UPDRAFT_CASE(TstUi, windowDrivesTheAgentEndToEnd)
 UPDRAFT_CASE(TstUi, ctlWaitFollowsTheJobAndListsJobs)

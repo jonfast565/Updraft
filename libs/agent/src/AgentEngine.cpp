@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/GuestProbe.h"
 #include "updraft/base/Fs.h"
 #include "updraft/uds/Files.h"
 #include "updraft/agent/ReportFacts.h"
@@ -28,6 +29,7 @@
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/StateJournalSink.h"
 
+#include <algorithm>
 #include <set>
 #include <filesystem>
 #include "updraft/base/Process.h"
@@ -72,6 +74,11 @@ public:
     bool fetchWaits(const std::string &id) const override { return m_e.fetchWaits(id); }
     std::string netbootRefusal(const fleet::Netboot &n) const override { return m_e.netbootRefusal(n); }
     bool startNetboot(const fleet::Command &c) override { return m_e.startNetboot(c); }
+    std::string packagesRefusal(const fleet::Packages &p) const override { return m_e.packagesRefusal(p); }
+    bool startPackages(const fleet::Command &c) override { return m_e.startPackages(c); }
+    bool packagesWait(const std::string &id) const override { return m_e.packagesWait(id); }
+    std::string vmsRefusal(const fleet::Vms &v) const override { return m_e.vmsRefusal(v); }
+    bool startVms(const fleet::Command &c) override { return m_e.startVms(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -236,6 +243,9 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 AgentEngine::~AgentEngine()
 {
     m_bootServer.reset();
+    m_packageProducts.reset();
+    m_packages.reset();
+    m_vms.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
@@ -297,6 +307,8 @@ bool AgentEngine::start(std::string *err)
     m_selfUpdate->resume();
     resumeFetch();
     startBootServer();
+    startPackageRunner();
+    startVmRunner();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -638,6 +650,8 @@ void AgentEngine::applyPolicy(const Policy &policy)
         if (!pc.self) scheduleFetchAhead(pc, PolicyTarget::fetchAhead(policy, ctx, res, Lookup::value(m_failedTarget, pc.name)), blocked, enqueued, wanted);
         releaseUnwanted(pc.name, wanted);
     }
+    if (m_packageProducts)
+        m_packageProducts->apply(policy, [this](const ProductConfig &pc) { return resolveContext(pc); }, {deferral, m_now(), m_config.checkIntervalMinutes});
     armDueTimer();
     maybeQueueState();
 }
@@ -1595,6 +1609,133 @@ void AgentEngine::reportFetch(const std::string &commandId, const FileFetcher::R
     log(result.outcome == "applied" ? "info" : "warn", {}, "command " + commandId + " (fetch): " + result.outcome +
         (result.code.empty() ? "" : " (" + result.code + ")") + (result.detail.empty() ? "" : ": " + result.detail));
     queueRecord(r);
+}
+
+std::string AgentEngine::packagesRefusal(const fleet::Packages &packages) const
+{
+    if (!m_config.osPackages.enabled) return "packages-off";
+    return m_packages ? m_packages->refusal(packages) : "start";
+}
+
+bool AgentEngine::startPackages(const fleet::Command &command)
+{
+    return packagesRefusal(command.packages).empty() && m_packages->start(command.id, command.packages);
+}
+
+void AgentEngine::startPackageRunner()
+{
+    const std::string saved = m_db.setting("packages.queue");
+    if (!m_config.osPackages.enabled) {   // turned off since: what was waiting ends here
+        if (!saved.empty()) PackageRunner::abandon(saved, [this](const std::string &id) { reportPackages(id, {"refused", "packages-off", "", {}, 0}); });
+        m_db.setSetting("packages.queue", {});
+        return;
+    }
+    PackageRunner::Options o;
+    o.config = m_config.osPackages;
+    o.root = PackageRunner::isRoot();
+    o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
+    PackageRunner::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.result = [this](const std::string &id, const PackageJob::Result &r) { reportPackages(id, r); };
+    host.save = [this](const std::string &state) { m_db.setSetting("packages.queue", state); };
+    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    m_packages = std::make_unique<PackageRunner>(*m_scheduler, std::move(o), std::move(host));
+    if (!saved.empty()) m_packages->resume(saved);
+    installGuestTools();
+    if (m_config.packageProducts.empty()) return;
+    PackageProducts::Host ph;
+    ph.log = [this](const std::string &level, const std::string &product, const std::string &message) { log(level, product, message); };
+    ph.setting = [this](const std::string &key) { return m_db.setting(key); };
+    ph.setSetting = [this](const std::string &key, const std::string &value) { m_db.setSetting(key, value); };
+    m_packageProducts = std::make_unique<PackageProducts>(*m_packages, m_config.packageProducts, std::vector<std::string>{}, std::move(ph));
+}
+
+void AgentEngine::reportPackages(const std::string &commandId, const PackageJob::Result &result)
+{
+    base::Json versions;
+    for (const auto &[name, v] : result.versions) versions.set(name, v);
+    base::Json r;
+    r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", result.outcome)
+        .set("code", result.code).set("final", true).set("versions", versions);
+    if (!result.detail.empty()) log("warn", {}, "command " + commandId + " (packages): " + result.detail);
+    queueRecord(r);
+}
+
+// guest_tools.auto: in a VM whose tools are not running, the tools for its hypervisor are installed once per start,
+// through the owner's os_packages like any other package (never past its allow list).
+void AgentEngine::installGuestTools()
+{
+    if (!m_config.guestTools.autoInstall || !m_packages) return;
+    const GuestProbe::Facts f = GuestProbe::probe();
+    const auto hv = fleet::GuestTools::hypervisorFromName(f.hypervisor);
+    if (f.guestTools != "absent" || !hv) return;
+    fleet::Packages p;
+    for (const std::string &name : fleet::GuestTools::packages(*hv)) p.packages.push_back({name, {}});
+    if (p.packages.empty()) return;
+    if (const std::string why = m_packages->refusal(p); !why.empty()) {
+        log("warn", {}, "guest tools for " + f.hypervisor + " are not running and cannot be installed: " + why);
+        return;
+    }
+    log("info", {}, "guest tools for " + f.hypervisor + " are not running: installing them");
+    m_packages->submit("guest tools", p, {}, [this, hv = f.hypervisor](const PackageJob::Result &r) {
+        log(r.outcome == "applied" ? "info" : "warn", {}, "guest tools for " + hv + ": " + r.outcome + (r.detail.empty() ? "" : " (" + r.detail + ")"));
+    });
+}
+
+std::string AgentEngine::vmsRefusal(const fleet::Vms &vms) const
+{
+    if (!m_config.vms.enabled) return "vms-off";
+    return m_vms ? m_vms->refusal(vms) : "start";
+}
+
+bool AgentEngine::startVms(const fleet::Command &command)
+{
+    return vmsRefusal(command.vms).empty() && m_vms->start(command.id, command.vms);
+}
+
+// The iPXE loaders a VM's boot disk may carry: the owner's netboot pins, by architecture, when the file in the
+// downloads folder still has the pinned hash.
+std::map<std::string, std::string> AgentEngine::bootDiskLoaders() const
+{
+    std::map<std::string, std::string> out;
+    const NetbootConfig &n = m_config.netboot;
+    if (!n.enabled) return out;
+    for (const auto &[arch, pin] : {std::pair{"arm64", n.ipxeArm64}, std::pair{"amd64", n.ipxeEfi}}) {
+        if (pin.empty()) continue;
+        const std::string path = base::Fs::utf8(base::Fs::path(m_config.downloads.dir) / pin.name);
+        const auto digest = base::Sha256::file(path);
+        if (digest && base::Crypto::toHex(*digest) == pin.sha256) out[arch] = path;
+    }
+    return out;
+}
+
+void AgentEngine::startVmRunner()
+{
+    if (!m_config.vms.enabled) {
+        m_db.setSetting("vms.running", {});
+        return;
+    }
+    VmRunner::Options o;
+    o.config = m_config.vms;
+    o.userScope = m_config.scope == Scope::User;
+    o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
+    const NetbootConfig &n = m_config.netboot;
+    if (n.enabled) o.bootUrl = "http://" + (n.serveAs.empty() ? n.address : n.serveAs) + ":" + std::to_string(n.httpPort) + "/boot.ipxe";
+    o.ipxeFor = bootDiskLoaders();
+    VmRunner::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
+        base::Json r;
+        r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
+        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (vm): " + outcome + (code.empty() ? "" : " (" + code + ")") +
+            (detail.empty() ? "" : ": " + detail));
+        queueRecord(r);
+    };
+    host.save = [this](const std::string &registry) { m_db.setSetting("vms.registry", registry); };
+    host.running = [this](const std::string &id) { m_db.setSetting("vms.running", id); };
+    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    m_vms = std::make_unique<VmRunner>(*m_scheduler, std::move(o), std::move(host), m_db.setting("vms.registry"));
+    m_vms->resume(m_db.setting("vms.running"));
 }
 
 std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const

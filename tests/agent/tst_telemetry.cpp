@@ -1,11 +1,14 @@
 // Telemetry facts and fleet commands without Qt: the OS strings match what QSysInfo said (rules are written against
 // them), and a verified command reaches only the agent's normal operations.
 #include "updraft/agent/CommandExecutor.h"
+#include "updraft/agent/GuestProbe.h"
+#include "updraft/base/Fs.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/base/OsVersion.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 
+#include "Files.h"
 #include "Test.h"
 
 #include <map>
@@ -33,6 +36,53 @@ public:
 
 class TstTelemetry {
 public:
+    // The hypervisor from DMI, and its guest tools from the running processes, read from a fake root.
+    void guestFactsFromAFakeRoot()
+    {
+        const auto tree = [](const std::map<std::string, std::string> &files) {
+            auto dir = std::make_unique<::updraft::test::TempDir>();
+            for (const auto &[path, text] : files) {
+                ::updraft::base::Fs::makeDirs(dir->filePath(path.substr(0, path.find_last_of('/'))));
+                ::updraft::base::Fs::writeFileAtomic(dir->filePath(path), text);
+            }
+            return dir;
+        };
+        const std::string flags = "processor : 0\nflags : fpu vme sse2\n";
+        const auto fusion = tree({{"sys/class/dmi/id/sys_vendor", "VMware, Inc.\n"}, {"sys/class/dmi/id/product_name", "VMware20,1\n"},
+                                  {"proc/1/comm", "systemd\n"}, {"proc/412/comm", "vmtoolsd\n"}, {"proc/cpuinfo", "processor : 0\n"}});
+        auto f = GuestProbe::fromRoot(fusion->path());
+        UPDRAFT_COMPARE(f.hypervisor, std::string("vmware"));
+        UPDRAFT_COMPARE(f.guestTools, std::string("running"));
+        const auto utm = tree({{"sys/class/dmi/id/sys_vendor", "QEMU\n"}, {"sys/class/dmi/id/product_name", "QEMU Virtual Machine\n"},
+                               {"proc/1/comm", "systemd\n"}});
+        f = GuestProbe::fromRoot(utm->path());
+        UPDRAFT_COMPARE(f.hypervisor, std::string("qemu"));
+        UPDRAFT_COMPARE(f.guestTools, std::string("absent"));
+        // a physical x86 machine: no hypervisor flag
+        const auto metal = tree({{"sys/class/dmi/id/sys_vendor", "Dell Inc.\n"}, {"proc/cpuinfo", flags}, {"proc/1/comm", "init\n"}});
+        f = GuestProbe::fromRoot(metal->path());
+        UPDRAFT_COMPARE(f.hypervisor, std::string("none"));
+        UPDRAFT_COMPARE(f.guestTools, std::string("absent"));
+        // a hypervisor it does not know, and an arm64 machine whose DMI says nothing: unknown, never none
+        const auto other = tree({{"sys/class/dmi/id/sys_vendor", "innotek GmbH\n"}, {"proc/cpuinfo", "flags : fpu hypervisor\n"}});
+        UPDRAFT_COMPARE(GuestProbe::fromRoot(other->path()).hypervisor, std::string("unknown"));
+        UPDRAFT_COMPARE(GuestProbe::fromRoot(other->path()).guestTools, std::string("unknown"));
+        const auto arm = tree({{"proc/cpuinfo", "processor : 0\nFeatures : fp asimd\n"}});
+        UPDRAFT_COMPARE(GuestProbe::fromRoot(arm->path()).hypervisor, std::string("unknown"));
+        UPDRAFT_COMPARE(GuestProbe::fromDmi("Apple Inc.", "Apple Virtualization Generic Platform"), std::string("apple"));
+        UPDRAFT_COMPARE(GuestProbe::fromDmi("Apple Inc.", "Mac14,2"), std::string());
+        UPDRAFT_COMPARE(GuestProbe::fromMacModel(false, "Mac14,2"), std::string("none"));
+        UPDRAFT_COMPARE(GuestProbe::fromMacModel(true, "VMware20,1"), std::string("vmware"));
+        UPDRAFT_COMPARE(GuestProbe::fromMacModel(true, "VirtualMac2,1"), std::string("apple"));
+        UPDRAFT_COMPARE(GuestProbe::toolsFrom("qemu", {"qemu-ga"}, false), std::string("unknown"));   // /proc not readable
+        UPDRAFT_COMPARE(GuestProbe::windowsService("vmware"), std::string("VMTools"));
+        UPDRAFT_COMPARE(GuestProbe::windowsService("qemu"), std::string("QEMU-GA"));
+        UPDRAFT_COMPARE(GuestProbe::windowsService("apple"), std::string());   // no service known: the fact stays unknown
+        // this machine reports both facts, whatever they are
+        const auto here = GuestProbe::probe();
+        REQUIRE(!here.hypervisor.empty());
+        REQUIRE(!here.guestTools.empty());
+    }
 
 
     // Qt's /etc readers, quirks included: only double quotes are taken off, and a last line with no newline loses
@@ -87,5 +137,6 @@ public:
 };
 
 UPDRAFT_CASE(TstTelemetry, linuxReleaseFiles)
+UPDRAFT_CASE(TstTelemetry, guestFactsFromAFakeRoot)
 UPDRAFT_CASE(TstTelemetry, utf16Slices)
 UPDRAFT_CASE(TstTelemetry, commandsUseTheTargetsOperations)

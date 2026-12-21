@@ -5,7 +5,7 @@ scripts, kernels, initrds, ISOs and installer answer files over its own HTTP ser
 which machines, by MAC, install what. Each listed machine installs **once**. Once its installer calls back, and for any
 machine that is not listed, the boot server tells the machine to boot its local disk. Ubuntu (autoinstall), Debian
 (preseed) and RHEL-family (kickstart: Rocky, Alma, Fedora, RHEL) installers are supported; UEFI and BIOS clients both
-boot through iPXE.
+boot through iPXE. Windows 11 installs through WinPE and an SMB share: see [windows.md](windows.md).
 
 ## The lab host
 

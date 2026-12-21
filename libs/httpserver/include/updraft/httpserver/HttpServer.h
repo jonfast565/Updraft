@@ -61,8 +61,8 @@ struct UPDRAFT_HTTPSERVER_EXPORT ByteRange {
 // once the client has gone, answering does nothing. Handlers never see the connection itself.
 class UPDRAFT_HTTPSERVER_EXPORT Responder {
 public:
-    // What a transport provides for one connection.
-    class Connection {
+    // What a transport provides for one connection. Exported on its own: MSVC does not export nested classes.
+    class UPDRAFT_HTTPSERVER_EXPORT Connection {
     public:
         // A body read piece by piece: read() fills up to `size` bytes and returns how many, 0 or less on an error.
         struct Body {

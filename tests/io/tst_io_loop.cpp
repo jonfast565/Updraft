@@ -6,7 +6,9 @@
 #include <atomic>
 #include <string>
 #include <thread>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 using updraft::io::EventLoop;
 using namespace std::chrono_literals;
@@ -121,6 +123,7 @@ public:
         UPDRAFT_COMPARE(ran, std::string("pa"));
     }
 
+#ifndef _WIN32   // pipes: Windows watches sockets only (WSAPoll), which the test HTTP server covers
     void watchesAndUnwatchesInsideItsCallback()
     {
         EventLoop loop;
@@ -164,6 +167,7 @@ public:
         ::close(fds[1]);
         UPDRAFT_COMPARE(writable, 3);
     }
+#endif
 };
 
 UPDRAFT_CASE(TstIoLoop, scopedSchedulerDropsItsWork)
@@ -173,5 +177,7 @@ UPDRAFT_CASE(TstIoLoop, timersRunInOrderAndCancel)
 UPDRAFT_CASE(TstIoLoop, postFromAnotherThreadRunsOnTheLoop)
 UPDRAFT_CASE(TstIoLoop, stopFromAnotherThread)
 UPDRAFT_CASE(TstIoLoop, stopBeforeRunStillStops)
+#ifndef _WIN32
 UPDRAFT_CASE(TstIoLoop, watchesAndUnwatchesInsideItsCallback)
 UPDRAFT_CASE(TstIoLoop, writableAndModify)
+#endif

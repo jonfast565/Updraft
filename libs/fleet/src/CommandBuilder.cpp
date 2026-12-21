@@ -79,6 +79,25 @@ BuiltCommand CommandBuilder::buildNetboot(const Netboot &netboot, const CommandT
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
+BuiltCommand CommandBuilder::buildPackages(const Packages &packages, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                           int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Packages;
+    std::string why;
+    if (!Packages::read(Packages::toJson(packages), &c.packages, &why)) return refuse("The packages are not valid: " + why + '.');
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildVms(const Vms &vms, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Vm;
+    std::string why;
+    if (!Vms::read(Vms::toJson(vms), &c.vms, &why)) return refuse("The virtual machines are not valid: " + why + '.');
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
 // Targets, id, serial and times, then a round trip through the codec so a command it would refuse is never signed.
 BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
 {

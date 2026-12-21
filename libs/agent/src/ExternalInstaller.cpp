@@ -162,12 +162,20 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
 // Enough to run an installer, nothing that steers it: no inherited LD_PRELOAD, DYLD_*, PATH entries or proxy credentials.
 base::Environment ExternalInstaller::cleanEnvironment(const std::string &os)
 {
-    static const std::vector<std::string> windowsKeep = {"SystemRoot", "windir", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "TEMP", "TMP", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"};
+    // Windows: the machine's own folders and facts. Known folders are stored as "%SystemDrive%\\...", so an installer
+    // without SystemDrive cannot find ProgramData.
+    static const std::vector<std::string> windowsKeep = {"SystemRoot", "windir", "SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC",
+        "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
+        "TEMP", "TMP", "ComSpec", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME",
+        "USERPROFILE", "APPDATA", "LOCALAPPDATA"};
     static const std::vector<std::string> posixKeep = {"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
     const base::Environment sys = base::Environment::system();
     base::Environment env;
     for (const std::string &k : os == "windows" ? windowsKeep : posixKeep) if (sys.contains(k)) env.insert(k, sys.value(k));
-    if (os == "windows") env.insert("PATH", sys.value("SystemRoot") + "\\System32;" + sys.value("SystemRoot"));
+    if (os == "windows") {
+        const std::string root = sys.value("SystemRoot");
+        env.insert("PATH", root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root + "\\System32\\WindowsPowerShell\\v1.0");
+    }
     else env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     return env;
 }

@@ -108,7 +108,7 @@ public:
     {
         std::error_code ec;
         const auto c = std::filesystem::canonical(base::Fs::path(path), ec);
-        return ec ? std::string() : base::Fs::utf8(c);
+        return ec ? std::string() : base::Fs::utf8(c.generic_u8string());   // '/' on Windows too
     }
 };
 

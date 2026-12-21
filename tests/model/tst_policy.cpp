@@ -240,6 +240,54 @@ public:
             UPDRAFT_COMPARE(r.target->toString(), std::string("1.4.2"));
         }
     }
+
+    // Package products keep the distro's version strings raw; anything a semver channel has beyond one version is refused.
+    void packageProductsKeepRawVersions()
+    {
+        std::string why;
+        const auto p = P(R"({"serial":3,"packages":{"vm-tools":{"channels":{"stable":"latest","lts":"2:12.5.0-1~deb13u1"},)"
+                         R"("pins":{"machine:m1":"2:12.4.0-1","host-group:lab":"12.3.0-2"},"platform_overrides":{"linux-arm64":{"stable":"2:12.5.0-1"}}}}})", &why);
+        REQUIRE_MESSAGE(p, why);
+        ResolveContext ctx;
+        ctx.product = "vm-tools";
+        ctx.platform = "linux-x64";
+        UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("latest"));
+        ctx.channel = "lts";
+        UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("2:12.5.0-1~deb13u1"));
+        ctx.channel = "stable";
+        ctx.platform = "linux-arm64";
+        UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("2:12.5.0-1"));
+        ctx.hostGroups = {"lab"};
+        UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("12.3.0-2"));
+        ctx.machineId = "m1";
+        UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("2:12.4.0-1"));
+        UPDRAFT_COMPARE(p->packageTarget(ctx).reason, std::string("pinned (machine)"));
+        ctx.channel = "nightly";
+        ctx.machineId.clear();
+        ctx.hostGroups.clear();
+        UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string());
+        ctx.product = "other";
+        UPDRAFT_COMPARE(p->packageTarget(ctx).reason, std::string("product not in policy"));
+        REQUIRE(p->products.empty());
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            {R"({"stable":{"version":"1.0"}})", "a package channel names one version string"},
+            {R"({"stable":"1.0; reboot"})", "a package channel names one version string"},
+            {R"({"stable":"-1"})", "a package channel names one version string"},
+            {R"({"stable":""})", "a package channel names one version string"},
+        };
+        for (const auto &[channels, expect] : bad) {
+            REQUIRE_MESSAGE(!P(R"({"serial":3,"packages":{"t":{"channels":)" + channels + "}}}", &why), channels);
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
+        }
+        REQUIRE(!P(R"({"serial":3,"packages":{"t":{"channels":{"stable":"1"},"recalled":["1"]}}})", &why));
+        REQUIRE_MESSAGE(why.find("'recalled' is not read for a package product") != std::string::npos, why);
+        REQUIRE(!P(R"({"serial":3,"packages":{"t":{"pins":{"machine:m":"latest"}}}})", &why));
+        REQUIRE_MESSAGE(why.find("invalid pin") != std::string::npos, why);
+        REQUIRE(!P(R"({"serial":3,"packages":{"t":{"pins":{"m":"1"}}}})", &why));
+        REQUIRE(!P(R"({"serial":3,"packages":[]})", &why));
+        REQUIRE(!P(R"({"serial":3,"products":{"t":{"channels":{"stable":{"version":"1.0.0"}}}},"packages":{"t":{"channels":{"stable":"1"}}}})", &why));
+        REQUIRE_MESSAGE(why.find("both a product and a package product") != std::string::npos, why);
+    }
 };
 
 UPDRAFT_CASE(TstPolicy, parse)
@@ -250,3 +298,4 @@ UPDRAFT_DATA_CASE(TstPolicy, resolveTable)
 UPDRAFT_CASE(TstPolicy, rolloutBucketIsStableAndSpread)
 UPDRAFT_CASE(TstPolicy, stagedRolloutRespectsBucket)
 UPDRAFT_CASE(TstPolicy, loweredChannelRecallsWholeFleet)
+UPDRAFT_CASE(TstPolicy, packageProductsKeepRawVersions)

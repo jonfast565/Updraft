@@ -29,7 +29,9 @@ GUI tests run offscreen; `UPDRAFT_SCREENSHOTS=<dir>` saves the windows they driv
 
 M0–M7 plus agent self-update, custom wizard pages, locked-file handling, delta updates, firewall/scheduled-task ops, wizard languages, a static CLI installer stub, code-signing hooks, license activation, prerequisites, Change/Repair, macOS `.app`/`.dmg`/`.pkg`, ask-before-install, static-host update sources and fleet reports are implemented, and all 31 automatic test suites pass **on macOS only** (`ctest -E native`; the 32nd, `tst_native_mac`, is opt-in, see below). The CI workflow (Windows/Linux/macOS) is written but had
 never run before the repository was pushed, so cross-OS exit criteria are open. Everything that needs a real Windows machine is behind
-`-DUPDRAFT_WINDOWS_SUPPORT=ON` and has **never been compiled or run** (see "Not verified" below).
+`-DUPDRAFT_WINDOWS_SUPPORT=ON`. The agent, `updraftctl` and the tray app now build and run on Windows 11 arm64 (MSVC,
+in a VM Updraft provisions: see [docs/windows.md](docs/windows.md)); the installer and the other Windows backends are
+still untested (see "Not verified" below).
 
 | | |
 |---|---|
@@ -67,7 +69,7 @@ never run before the repository was pushed, so cross-OS exit criteria are open. 
 | `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter, the only code that includes OpenSSL |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
-| `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit |
+| `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
@@ -185,7 +187,10 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `identify`, `label`, `commands`, `install_logs`),
-`scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)).
+`scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
+`os_packages` (`enabled`, `manager`, `allow`, `remove`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
+`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `vmcli`, `vmrun`; see
+[docs/vms.md](docs/vms.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -273,7 +278,10 @@ rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that
 (default 0.05); they still write the policy.
 **Telemetry and compliance (fleet console).** Also off by default: `"report": {"telemetry": true}` makes the agent send, at most
 once per check interval (and at most hourly), one `telemetry` entry of scalar facts: agent version and uptime, check interval,
-queued reports, free disk space of the state directory (GB) and the OS name and kernel version. `"identify": true` (with
+queued reports, free disk space of the state directory (GB), the OS name and kernel version, the hypervisor the machine runs
+under (`machine.hypervisor`: vmware, qemu, apple, hyperv, none or unknown) and whether its guest tools run
+(`machine.guest_tools`: running, absent or unknown). With `os_packages` on it adds `os.package_manager` and
+`package.<name>.version` for each package the owner allows by name. `"identify": true` (with
 `"label": "Front desk"`) additionally sends the label and the host name, so people can find the machine; without it the console
 shows the hashed id and host groups only. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
 history (500 points per metric) and serves the console: `GET /admin/machines`, `GET /admin/machines/<id>[?history=<metric>]`,
@@ -326,7 +334,30 @@ and the answer file. Each listed machine installs once. When its installer calls
 machine boot their local disks. The command is applied when every machine called back, and fails with `timeout` when it
 expires first (`file` when a file does not match, `replaced` when a newer netboot command arrives). Refusals are
 `netboot-off`, `needs-system`, `interface`, `dnsmasq`, `port` and `file`. The command's output names host names only
-unless `report_clients` is on. See [docs/netboot.md](docs/netboot.md).
+unless `report_clients` is on. See [docs/netboot.md](docs/netboot.md). A profile can name the hypervisor (`vmware`,
+`qemu`), so the answer file installs its guest tools (`{{guest_tools}}`), and an agent package that the installer fetches
+with its config (`{{agent_install}}`, from the owner's `netboot.agent_config`), so the new machine enrols on first boot.
+Windows 11 installs the same way (`"kind": "windows"`): iPXE starts WinPE through wimboot, and Setup runs from an SMB
+share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm64`, `wimboot_amd64`, `share`,
+`share_port`, `share_user`, `share_password`). A profile it cannot serve is refused with `windows-source`. See
+[docs/windows.md](docs/windows.md).
+
+**OS packages (`packages`).** A signed `packages` command installs, removes or refreshes OS packages through the machine's
+package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
+The owner allows it with `"os_packages": {"enabled": true, "allow": ["htop", "open-vm-tools"]}` (or `"*"`; removing needs
+`"remove": true`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
+are `packages-off`, `not-allowed`, `remove-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
+`needs-user` (brew never runs as root); failures are `locked`, `exit`, `timeout`, `missing` and `health`. Commands run one at
+a time (`queued` while one runs). A package product follows the signed policy's `"packages"` section (one version string or
+`"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check
+fails (`rollback-unavailable` when the repositories no longer have it). See [docs/packages.md](docs/packages.md).
+
+**Virtual machines (`vm`).** An agent on a Mac with VMware Fusion or UTM can create, start, stop and delete VMs from a signed
+`vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
+Everything it may use is the owner's, in `"vms"` (user scope only, off by default): the hypervisors, templates, networks and
+limits. It only ever starts, stops or deletes VMs it created. Refusals are `vms-off`, `needs-user`, `hypervisor-off`,
+`template`, `network`, `limit`, `exists`, `not-ours`, `boot` and `busy`; failures are `tool`, `automation` (macOS did not
+allow the agent to control UTM) and `mac` (the hypervisor gave the VM another MAC). See [docs/vms.md](docs/vms.md).
 
 **Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
 rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the
@@ -348,7 +379,11 @@ updraftctl fleet push ... --action run-script --script provision.sh [--interpret
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
-updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR    # a profiles file and answer file to start from
+updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch arm64] [--hypervisor vmware|qemu]
+updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   # WinPE's bcd, boot.sdi, boot.wim and their pins
+updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --refresh)
+updraftctl fleet push ... --action vm --vms vms.json                  # create, start, stop or delete VMs on a VM host
+updraftctl fleet vm example --hypervisor fusion|utm [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
 updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```
@@ -502,7 +537,9 @@ Two flags, both off by default:
   tray and main window (including the What's new card) and the CLI are English only; the server's own messages are
   whatever the server sends. The wizard has `de/fr/es` catalogs, including its activation and Change/Repair texts and the
   prerequisite headings; the line describing each unmet requirement is built by the runtime and stays English.
-- **No Windows or Linux build has ever been compiled or run.** `RegistryWin.cpp`, `PlatformWin.cpp`, `runas` elevation, `windeployqt` packaging, the SCM service host (`apps/updraftd/ServiceWin.cpp`), the `WSAPoll` branch of `io::EventLoop` the agent runs on, and the `UpdraftWindowsInstaller.cmake` target are untested code. pkexec/osascript elevation and live (non-sandbox) service start/stop are untested too.
+- **Windows:** the agent (as an SCM service), `updraftctl` and the tray app are built with MSVC and run on Windows 11
+  arm64, where 61 of the 80 std suites pass ([docs/windows.md](docs/windows.md)). `RegistryWin.cpp`, `PlatformWin.cpp`,
+  `runas` elevation and the `UpdraftWindowsInstaller.cmake` target are still untested, and so is amd64. pkexec/osascript elevation and live (non-sandbox) service start/stop are untested too.
 - Real GitHub was never contacted; the publisher/agent are tested against an in-process fake (including its write endpoints, which only approximate GitHub's behaviour).
 - Built and tested on macOS only, but only against sandboxes/fakes where they touch the OS: agent self-update (restart + rollback), custom wizard pages, locked-file / delete-on-reboot, firewall / scheduled-task ops, delta updates, `LangString` and wizard translations, `--sign-cmd`. The real `netsh`/`schtasks`/`ufw`/`launchctl` calls, `MoveFileEx`, and Authenticode/`codesign`/notarization with real certificates have never run. The PE-signed trailer lookup was tested with synthetic PE headers, not a real signed `.exe`.
 - The `de/fr/es` translations were machine-written and need a native-speaker review.
@@ -563,8 +600,8 @@ Two flags, both off by default:
   wizard ("elapsed", "left", phase names in the main window) show in English.
 - The GUI look (icons, badges, cards, wizard artwork) was checked in real macOS windows in dark mode and offscreen with a
   light palette. It has not been seen on Windows or Linux desktops, or in macOS light mode in a real window. Only macOS
-  gets a bundle icon (`Updraft.icns`); there is no Windows `.ico`/`.rc` yet, so on Windows the icon is set only at
-  run time (window and taskbar).
+  gets a bundle icon (`Updraft.icns`). On Windows, `updraft.exe` embeds `Updraft.ico`, rendered at build time by
+  `updraft-icongen`, and it was seen in the taskbar of a Windows 11 VM.
 - Wizard pages defined by a script (`Page custom`) have no subtitle, so they show their title on the page itself rather
   than in the header band that the built-in pages use.
 - The wizard tests run offscreen by default; `QT_QPA_PLATFORM=cocoa` with `UPDRAFT_SCREENSHOTS=<dir>` runs them in real

@@ -1,4 +1,6 @@
 #include "updraft/agent/TelemetryCollector.h"
+#include "updraft/agent/GuestProbe.h"
+#include "updraft/agent/PackageJob.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/OsVersion.h"
@@ -27,7 +29,25 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
         .set("reports.queued", in.queuedReports).set("os.version", Text::leftUtf16(base::OsVersion::prettyName(), 100))
         .set("os.kernel", Text::leftUtf16(base::OsVersion::kernelVersion(), 40));
     if (const double gb = freeGigabytes(config.stateDir); gb >= 0) f.set("disk.free_gb", gb);
+    const GuestProbe::Facts guest = GuestProbe::probe();
+    f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
+    packageFacts(config, &f);
     return f;
+}
+
+// The package manager in use and the installed version of each package the owner allows by name (never all of them,
+// for "*"): "" = not installed. Only while os_packages is on.
+void TelemetryCollector::packageFacts(const AgentConfig &config, Json *f)
+{
+    if (!config.osPackages.enabled) return;
+    const auto kind = PackageManager::detect(config.osPackages.manager);
+    f->set("os.package_manager", kind ? PackageManager::name(*kind) : "none");
+    if (!kind) return;
+    for (const std::string &name : config.osPackages.allow) {
+        if (name == "*") continue;
+        // not installed and cannot tell both leave it out: "exists" means installed
+        if (const auto v = PackageJob::installed(*kind, name, {}); v && !v->empty()) f->set("package." + name + ".version", *v);
+    }
 }
 
 Json TelemetryCollector::collect(const AgentConfig &config, const Inputs &in)

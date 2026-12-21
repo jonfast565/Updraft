@@ -1,5 +1,6 @@
 #include "Fleet.h"
 #include "HttpSync.h"
+#include "WindowsFiles.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
@@ -118,13 +119,17 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch or netboot\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages or vm\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
         Fetch fetch;
         if (*action == CommandAction::Fetch && !readFetch(&fetch)) return kUsage;
         Netboot netboot;
         if (*action == CommandAction::Netboot && !readProfiles(&netboot)) return kUsage;
+        Packages packages;
+        if (*action == CommandAction::Packages && !readPackages(&packages)) return kUsage;
+        Vms vms;
+        if (*action == CommandAction::Vm && !readVms(&vms)) return kUsage;
         CommandTarget target;
         target.all = m_p.isSet("all");
         target.groups = m_p.values("group");
@@ -144,6 +149,8 @@ public:
         const auto built = *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
             : *action == CommandAction::Fetch                  ? CommandBuilder::buildFetch(fetch, target, now, last, minutes)
             : *action == CommandAction::Netboot                ? CommandBuilder::buildNetboot(netboot, target, now, last, minutes)
+            : *action == CommandAction::Packages               ? CommandBuilder::buildPackages(packages, target, now, last, minutes)
+            : *action == CommandAction::Vm                     ? CommandBuilder::buildVms(vms, target, now, last, minutes)
             : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                     m_p.value("accept-license"));
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
@@ -153,7 +160,7 @@ public:
         const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
         if (!sent) return fail(why);
         std::cout << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
-        if (*action == CommandAction::RunScript || *action == CommandAction::Fetch || *action == CommandAction::Netboot) std::cout << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume) std::cout << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
         return kOk;
     }
 
@@ -237,6 +244,38 @@ private:
         if (!m_p.isSet("profiles")) { std::cerr << "error: netboot needs --profiles FILE (updraftctl fleet netboot example --kind debian --dir D)\n"; return false; }
         if (updraft::fleet::ProfilesFile::read(m_p.value("profiles"), n, &why)) return true;
         std::cerr << "error: --profiles: " << why << "\n";
+        return false;
+    }
+
+    // --install NAME[=VERSION] ... | --remove NAME ... | --refresh
+    bool readPackages(updraft::fleet::Packages *p) const
+    {
+        using updraft::fleet::Packages;
+        const auto install = m_p.values("install"), remove = m_p.values("remove");
+        if (int(!install.empty()) + int(!remove.empty()) + int(m_p.isSet("refresh")) != 1) {
+            std::cerr << "error: packages needs one of --install NAME[=VERSION] (repeatable), --remove NAME (repeatable) or --refresh\n";
+            return false;
+        }
+        p->op = !install.empty() ? Packages::Op::Install : !remove.empty() ? Packages::Op::Remove : Packages::Op::Refresh;
+        for (const std::string &a : install.empty() ? remove : install) {
+            const std::size_t eq = a.find('=');
+            p->packages.push_back({a.substr(0, eq), eq == std::string::npos ? std::string() : a.substr(eq + 1)});
+        }
+        std::string why;
+        if (Packages::read(Packages::toJson(*p), p, &why)) return true;
+        std::cerr << "error: " << why << "\n";
+        return false;
+    }
+
+    // --vms FILE: {"vms": [...]} or the list itself (updraftctl fleet vm example writes one).
+    bool readVms(updraft::fleet::Vms *v) const
+    {
+        std::string why;
+        if (!m_p.isSet("vms")) { std::cerr << "error: vm needs --vms FILE (updraftctl fleet vm example --dir D)\n"; return false; }
+        const auto text = updraft::base::Fs::readFile(m_p.value("vms"), 1 << 20, &why);
+        const auto json = text ? Json::parse(*text, &why) : std::nullopt;
+        if (json && updraft::fleet::Vms::read(json->isObject() ? (*json)["vms"] : *json, v, &why)) return true;
+        std::cerr << "error: --vms: " << why << "\n";
         return false;
     }
 
@@ -365,31 +404,87 @@ int rules(const std::vector<std::string> &args)
     return kOk;
 }
 
-// updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR: a profiles file and its answer file to start from.
+// Files into DIR, none of them over one that is already there.
+int writeNew(const std::string &dir, const std::vector<std::pair<std::string, std::string>> &files)
+{
+    std::string why;
+    if (!updraft::base::Fs::makeDirs(dir, &why)) return fail("cannot create " + dir + ": " + why);
+    for (const auto &[name, text] : files)
+        if (updraft::base::Fs::existsAny(dir + "/" + name)) return fail(dir + "/" + name + " already exists; nothing was written");
+    for (const auto &[name, text] : files)
+        if (!updraft::base::Fs::writeFileAtomic(dir + "/" + name, text, &why)) return fail(why);
+    return kOk;
+}
+
+// updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch arm64] [--hypervisor vmware|qemu]:
+// a profiles file and its answer file to start from. netboot windows-files: WinPE's files out of an install ISO.
 int netboot(const std::vector<std::string> &args)
 {
     using updraft::fleet::ProfilesFile;
+    if (!args.empty() && args[0] == "windows-files") return WindowsFiles::run(std::vector<std::string>(args.begin() + 1, args.end()));
     CommandLine p("updraftctl fleet netboot", "Boot profiles for the boot server role");
-    p.add({"kind", "kind", "debian, ubuntu or rhel", ""}).add({"dir", "folder", "where to write profiles.json and the answer file", ""})
+    p.add({"kind", "kind", "debian, ubuntu, rhel or windows", ""}).add({"dir", "folder", "where to write profiles.json and the answer file", ""})
+        .add({"arch", "arch", "amd64 (default) or arm64", ""}).add({"hypervisor", "name", "vmware or qemu: the guest tools to install (default none)", ""})
         .positionals(1, 1, "example");
     std::string why;
     const bool parsed = p.parse(args, &why) && !p.helpRequested();
-    const ProfilesFile::Example e = ProfilesFile::example(p.value("kind"));
+    const ProfilesFile::Example e = ProfilesFile::example(p.value("kind"), p.isSet("arch") ? p.value("arch") : "amd64",
+                                                          p.isSet("hypervisor") ? p.value("hypervisor") : "none");
     if (!parsed || p.positional()[0] != "example" || e.profiles.empty() || !p.isSet("dir")) {
-        std::cerr << "usage: updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR\n";
+        std::cerr << "usage: updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
+                     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]\n";
         return kUsage;
     }
     const std::string dir = p.value("dir");
-    if (!updraft::base::Fs::makeDirs(dir, &why)) return fail("cannot create " + dir + ": " + why);
-    for (const auto &[name, text] : {std::pair{std::string("profiles.json"), e.profiles}, std::pair{e.configName, e.config}}) {
-        if (updraft::base::Fs::existsAny(dir + "/" + name)) return fail(dir + "/" + name + " already exists; nothing was written");
+    if (const int rc = writeNew(dir, {{"profiles.json", e.profiles}, {e.configName, e.config}}); rc != kOk) return rc;
+    std::cout << "wrote " << dir << "/profiles.json and " << dir << "/" << e.configName << "\n";
+    if (p.value("kind") == "windows") {
+        std::cout << "next: set the MAC, host name and the lab password (REPLACE-ME); copy WinPE's files out of the ISO\n"
+                  << "      (updraftctl fleet netboot windows-files ISO --dir D), fetch them, the drivers and the tools .zip to the\n"
+                  << "      boot server, put their SHA-256s in; the boot server needs netboot.windows (wimboot, the share); then\n"
+                  << "      updraftctl fleet push ... --action netboot --profiles " << dir << "/profiles.json --machine BOOT_SERVER_ID\n";
+        return kOk;
     }
-    if (!updraft::base::Fs::writeFileAtomic(dir + "/profiles.json", e.profiles, &why) || !updraft::base::Fs::writeFileAtomic(dir + "/" + e.configName, e.config, &why))
-        return fail(why);
-    std::cout << "wrote " << dir << "/profiles.json and " << dir << "/" << e.configName << "\n"
-              << "next: set the MAC and host name, fetch the kernel and initrd" << (p.value("kind") == "ubuntu" ? " and the ISO" : "")
+    std::cout << "next: set the MAC and host name, fetch the kernel and initrd" << (p.value("kind") == "ubuntu" ? " and the ISO" : "")
               << " to the boot server (push --action fetch), put their SHA-256s in, then\n"
               << "      updraftctl fleet push ... --action netboot --profiles " << dir << "/profiles.json --machine BOOT_SERVER_ID\n";
+    return kOk;
+}
+
+// updraftctl fleet vm example --dir DIR --hypervisor fusion|utm: a VM list and the netboot profiles that install it
+// (Debian arm64, the hypervisor's guest tools), with the same MAC in both.
+int vm(const std::vector<std::string> &args)
+{
+    using updraft::fleet::ProfilesFile;
+    CommandLine p("updraftctl fleet vm", "Virtual machines for the VM host role");
+    p.add({"dir", "folder", "where to write vms.json, profiles.json and the answer file", ""})
+        .add({"hypervisor", "name", "fusion or utm", ""}).add({"guest", "name", "debian (default) or windows", ""}).positionals(1, 1, "example");
+    std::string why;
+    const std::string hv = p.parse(args, &why) && !p.helpRequested() ? p.value("hypervisor") : std::string();
+    const std::string guest = p.isSet("guest") ? p.value("guest") : "debian";
+    if ((hv != "fusion" && hv != "utm") || (guest != "debian" && guest != "windows") || p.positional().empty() || p.positional()[0] != "example" ||
+        !p.isSet("dir")) {
+        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n";
+        return kUsage;
+    }
+    const bool windows = guest == "windows";
+    const ProfilesFile::Example e = ProfilesFile::example(guest, "arm64", hv == "fusion" ? "vmware" : "qemu");
+    const std::string mac = hv == "fusion" ? "00:50:56:00:12:34" : "52:54:00:12:34:56";
+    Json vm;
+    vm.set("op", "create").set("name", "lab01").set("hypervisor", hv).set("mac", mac).set("network", "lab").set("boot", "ipxe-disk").set("start", true)
+        .set("spec", Json().set("arch", "arm64").set("cpus", windows ? 4 : 2).set("memory_mib", windows ? 4096 : 2048)
+                          .set("disk_gib", windows ? 64 : 20).set("guest", guest));
+    Json list = Json::Array{};
+    list.push(std::move(vm));
+    const std::string dir = p.value("dir");
+    if (const int rc = writeNew(dir, {{"vms.json", Json().set("vms", std::move(list)).dump(2) + "\n"}, {"profiles.json", e.profiles}, {e.configName, e.config}}); rc != kOk)
+        return rc;
+    std::cout << "wrote " << dir << "/vms.json, profiles.json and " << e.configName << " (lab01, " << mac << ", on the owner's network \"lab\")\n"
+              << (windows ? "next: copy WinPE's files out of the ISO (updraftctl fleet netboot windows-files), fetch them, the drivers, the\n"
+                            "      tools .zip and ipxe-arm64.efi to the VM host, set the lab password, put their SHA-256s in, then\n"
+                          : "next: fetch the arm64 kernel and initrd and ipxe-arm64.efi to the VM host, put their SHA-256s in, then\n")
+              << "      updraftctl fleet push ... --action netboot --profiles " << dir << "/profiles.json --machine VM_HOST_ID\n"
+              << "      updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
     return kOk;
 }
 
@@ -402,7 +497,11 @@ const char *const kUsageText =
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter sh] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "       updraftctl fleet push ... --action fetch --url URL [--name FILE] (--sha256 HEX --size BYTES | --from-file LOCAL_COPY)\n"
     "       updraftctl fleet push ... --action netboot --profiles FILE      (the boot server's profiles; {\"profiles\": []} clears them)\n"
-    "       updraftctl fleet netboot example --kind debian|ubuntu|rhel --dir DIR\n"
+    "       updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --refresh)\n"
+    "       updraftctl fleet push ... --action vm --vms FILE                 (create, start, stop or delete VMs on a VM host)\n"
+    "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
+    "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
+    "       updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow]\n"
     "       updraftctl fleet installs --server URL --token T --machine ID [--json]\n";
 
@@ -417,7 +516,7 @@ CommandLine options()
         .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
         .add({"json", "", "Print the server's JSON", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch or netboot", ""})
+        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages or vm", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
@@ -438,6 +537,10 @@ CommandLine options()
         .add({"size", "bytes", "push fetch: the file's size", ""})
         .add({"from-file", "path", "push fetch: a local copy of the file, for its SHA-256 and size", ""})
         .add({"profiles", "file", "push netboot: the boot profiles (JSON; \"config\": \"@file\" reads an answer file next to it)", ""})
+        .add({"install", "name[=version]", "push packages: install this OS package (repeatable)", "", {}, true})
+        .add({"remove", "name", "push packages: remove this OS package (repeatable; the owner must allow removal)", "", {}, true})
+        .add({"refresh", "", "push packages: refresh the package lists", ""})
+        .add({"vms", "file", "push vm: the virtual machines (JSON, as fleet vm example writes)", ""})
         .add({"command", "id", "output: the command id push printed", ""})
         .add({"follow", "", "output: keep printing until the script or install ends", ""})
         .add({"log", "id", "output: an install log id from fleet installs", ""})
@@ -479,6 +582,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && args[0] == "rules") return rules(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (!args.empty() && args[0] == "vm") return vm(std::vector<std::string>(args.begin() + 1, args.end()));
     CommandLine p = options();
     std::string why;
     if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kUsageText; return kUsage; }

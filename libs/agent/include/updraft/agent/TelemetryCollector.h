@@ -24,6 +24,7 @@ public:
 
 private:
     static base::Json facts(const AgentConfig &config, const Inputs &in);
+    static void packageFacts(const AgentConfig &config, base::Json *f);
 };
 
 } // namespace updraft::agent

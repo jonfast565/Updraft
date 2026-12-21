@@ -1,0 +1,53 @@
+#pragma once
+// The machine's OS package manager: one table of backends (apt, dnf, yum, zypper, brew, winget), each giving the exact
+// argument list for an install, a removal, a refresh, an installed-version query and a version comparison. Names and
+// versions reach it already checked (fleet::Packages) and are passed as arguments, never through a shell.
+
+#include "updraft/agent/Export.h"
+#include "updraft/base/Process.h"
+#include "updraft/fleet/Packages.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft::agent {
+
+class UPDRAFT_AGENT_EXPORT PackageManager {
+public:
+    enum class Kind { Apt, Dnf, Yum, Zypper, Brew, Winget };
+    using Argv = std::vector<std::string>;   // [0] is the tool's name, found in `dirs`
+
+    static std::string name(Kind k);
+    static std::optional<Kind> fromName(std::string_view name);
+    // The owner's choice when its tool is installed; with "auto" the first found of apt, dnf, zypper, yum, brew, winget.
+    // `dirs` replaces every backend's own folders (tests); empty = toolDirs.
+    static std::optional<Kind> detect(const std::string &choice, const std::vector<std::string> &dirs = {});
+    // Where a backend's tools (and so its PATH) come from: the system's root-owned folders for apt, dnf, yum and
+    // zypper, never Homebrew's, which its owner can write to; Homebrew's prefixes for brew. `override` wins when set.
+    static std::vector<std::string> toolDirs(Kind k, const std::vector<std::string> &override = {});
+    static std::string appInstallerDir(const std::string &windowsApps);   // winget's folder for SYSTEM
+    static std::vector<int> appInstallerVersion(const std::string &folder);
+    static std::string find(const std::string &tool, const std::vector<std::string> &dirs);
+    static bool needsRoot(Kind k);                  // apt, dnf, yum, zypper
+    static bool refusesRoot(Kind k);                // brew
+    static bool takesVersions(Kind k);              // brew installs only the newest
+
+    static Argv install(Kind k, const std::vector<fleet::PackageRef> &refs, bool downgrade = false);
+    static Argv remove(Kind k, const std::vector<fleet::PackageRef> &refs);
+    static Argv refresh(Kind k);
+    static Argv query(Kind k, const std::string &name);
+    // The installed version from a query's output: "" when it is not installed, nullopt when the tool cannot say.
+    static std::optional<std::string> versionFrom(Kind k, const std::string &output, int exitCode);
+    // How to ask the tool whether a < b; empty when it has no way (then only equal versions compare).
+    static Argv compare(Kind k, const std::string &a, const std::string &b);
+    // From a comparison's outcome: <0 when a is older than b, >=0 when it is not (apt cannot tell equal from newer:
+    // use sameVersion for that); nullopt when it failed.
+    static std::optional<int> compareFrom(Kind k, const std::string &output, int exitCode);
+    // Whether `installed` is the version a command or policy asked for (dnf may be given V-R without the epoch).
+    static bool sameVersion(const std::string &installed, const std::string &wanted);
+    static base::Environment environment(Kind k);   // PATH = toolDirs(k) and nothing else
+};
+
+} // namespace updraft::agent

@@ -67,6 +67,18 @@ See [netboot.md](netboot.md).
 
 ![Network boot](screenshots/fleet-11-push-netboot.png)
 
+**Install OS packages** takes an operation (install, remove, refresh the lists) and package names, with `name=version` to
+pin one. Only machines whose owner turned `os_packages` on and allows those names take it. The result says which version
+each machine has afterwards. On the Rollouts page it reads "OS packages: install htop". See [packages.md](packages.md).
+
+![Install OS packages](screenshots/fleet-12-push-packages.png)
+
+**Create virtual machines** takes a VM list (start one with `updraftctl fleet vm example`) for a VM host, a Mac whose
+owner turned `vms` on with VMware Fusion or UTM. It reads "VMs: create lab01" on the Rollouts page, with one output line
+per VM. See [vms.md](vms.md).
+
+![Create virtual machines](screenshots/fleet-13-push-vms.png)
+
 **Run a script** in the Push wizard picks a script file, its interpreter, arguments, a time limit and checks, one per line
 as `NAME KIND VALUE` (`exit-code`, `output-contains`, `file-exists`, `program`), for example `nginx program /usr/bin/pgrep nginx`.
 The script is signed with the command. Machines run it only if their owner turned on `scripts` for that interpreter.

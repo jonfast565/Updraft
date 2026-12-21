@@ -35,6 +35,9 @@ struct UPDRAFT_AGENT_EXPORT ProductConfig {
     // When this product may be installed (overrides the agent's install_schedule): the admin's own slot.
     InstallSchedule installSchedule;
     bool self = false;
+    // A package product: an OS package (os_packages) the signed policy's "packages" section versions, in place of a
+    // repository's releases. Only name, channel, health_check and install_schedule apply to it.
+    std::string package;
     int selfConfirmMs = 30000;
     int selfSwapTimeoutMs = 180000;
 };
@@ -49,6 +52,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     std::string machineId;                              // default: core machineId()
     std::vector<std::string> hostGroups;
     std::vector<ProductConfig> products;
+    std::vector<ProductConfig> packageProducts;         // products with "package" (kept apart: their versions are not semver)
     GitHubConfig github;
     // Where policy and releases come from: GitHub (default) or any static host / folder (see ReleaseSource.h).
     struct Source {
@@ -92,6 +96,37 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int maxGib = 64;                         // a larger file is refused
     } downloads;
     NetbootConfig netboot;                              // the boot server role (NetbootConfig.h): off by default
+    // OS packages (apt, dnf, zypper, brew, winget) that signed packages commands and package products may install, as
+    // this agent's user (root for the system package managers). Off until the owner turns it on and lists the names.
+    struct UPDRAFT_AGENT_EXPORT OsPackages {   // exported itself: MSVC does not export a nested type with its class
+        bool enabled = false;
+        std::string manager = "auto";            // auto | apt | dnf | yum | zypper | brew | winget
+        std::vector<std::string> allow;          // package names, or "*" for any; a command never widens it
+        bool remove = false;                     // removing needs its own yes
+        int timeoutMinutes = 30;
+        bool allows(const std::string &name) const;
+    } osPackages;
+    // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them through
+    // os_packages (which must allow them).
+    struct GuestTools {
+        bool autoInstall = false;
+    } guestTools;
+    // Virtual machines signed vm commands may create, start, stop and delete through the hypervisors here (user scope
+    // only: Fusion and UTM run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
+    struct Vms {
+        bool enabled = false;
+        std::vector<std::string> hypervisors;           // fusion | utm
+        std::string dir;                                // absolute; "" = <state_dir>/vms
+        std::map<std::string, std::string> templates;   // name -> Fusion .vmx path or UTM VM name, to clone from
+        struct Network {
+            std::string fusion;                         // nat | hostonly | bridged | vmnetN
+            std::string utm;                            // shared | host | bridged:<interface>
+        };
+        std::map<std::string, Network> networks;        // owner names
+        int maxVms = 8, maxMemoryMib = 8192, maxDiskGib = 128, maxCpus = 8;
+        std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
+        std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
+    } vms;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

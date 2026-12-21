@@ -1,6 +1,8 @@
 #pragma once
 #include "updraft/fleet/Export.h"
 #include "updraft/fleet/Netboot.h"
+#include "updraft/fleet/Packages.h"
+#include "updraft/fleet/Vms.h"
 #include "updraft/base/Time.h"
 
 #include <cstdint>
@@ -11,7 +13,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -24,8 +26,11 @@ struct UPDRAFT_FLEET_EXPORT ScriptCheck {
 
 // A script carried inside the signed command: the signature covers the body, so nothing is fetched or trusted separately.
 struct UPDRAFT_FLEET_EXPORT Script {
-    static constexpr std::size_t kMaxBody = 48 * 1024, kMaxArgs = 32, kMaxChecks = 16;
-    static constexpr int kDefaultTimeoutSec = 30 * 60, kMaxTimeoutSec = 240 * 60;
+    static constexpr std::size_t kMaxBody = 48 * 1024;
+    static constexpr std::size_t kMaxArgs = 32;
+    static constexpr std::size_t kMaxChecks = 16;
+    static constexpr int kDefaultTimeoutSec = 30 * 60;
+    static constexpr int kMaxTimeoutSec = 240 * 60;
     std::string interpreter;           // one of Script::interpreters()
     std::string body;
     std::vector<std::string> args;
@@ -65,6 +70,8 @@ struct UPDRAFT_FLEET_EXPORT Command {
     Script script;                         // RunScript
     Fetch fetch;                           // Fetch
     fleet::Netboot netboot;                // Netboot: the boot server's whole set of profiles
+    fleet::Packages packages;              // Packages: OS packages to install, remove, or a refresh
+    fleet::Vms vms;                        // Vm: virtual machines to create, start, stop or delete
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups

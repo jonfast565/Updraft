@@ -128,6 +128,11 @@ bool CurlCall::configure()
     curl_easy_setopt(e, CURLOPT_ERRORBUFFER, m_error);
     curl_easy_setopt(e, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(e, CURLOPT_FOLLOWLOCATION, 0L);   // redirect policy belongs to the caller
+#ifdef _WIN32
+    // The Windows trust store (OpenSSL builds have no CA bundle there). Schannel's revocation check fails hard when a
+    // CA publishes no CRL (lab and private CAs): best effort still refuses a certificate that is revoked.
+    curl_easy_setopt(e, CURLOPT_SSL_OPTIONS, long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT));
+#endif
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(e, CURLOPT_PROTOCOLS_STR, "http,https");
 #else

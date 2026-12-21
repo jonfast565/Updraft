@@ -29,6 +29,13 @@ public:
     // netboot: the same pair for the boot server's profiles.
     virtual std::string netbootRefusal(const fleet::Netboot &) const { return "netboot-off"; }
     virtual bool startNetboot(const fleet::Command &) { return false; }
+    // packages: the same pair for OS packages; a started command may wait behind others.
+    virtual std::string packagesRefusal(const fleet::Packages &) const { return "packages-off"; }
+    virtual bool startPackages(const fleet::Command &) { return false; }
+    virtual bool packagesWait(const std::string &) const { return false; }
+    // vm: the same pair for virtual machines.
+    virtual std::string vmsRefusal(const fleet::Vms &) const { return "vms-off"; }
+    virtual bool startVms(const fleet::Command &) { return false; }
     virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
@@ -50,6 +57,8 @@ private:
     Result runScript(const fleet::Command &c);
     Result runFetch(const fleet::Command &c);
     Result runNetboot(const fleet::Command &c);
+    Result runPackages(const fleet::Command &c);
+    Result runVms(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

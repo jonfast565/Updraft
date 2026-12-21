@@ -26,11 +26,11 @@ namespace updraft::test {
 class Path {
 public:
     static std::filesystem::path of(std::string_view p) { return base::Fs::path(std::string(p)); }
-    static std::string text(const std::filesystem::path &p) { return base::Fs::utf8(p); }
+    static std::string text(const std::filesystem::path &p) { return base::Fs::utf8(p.generic_u8string()); }   // '/' on Windows too
     static std::string join(std::string_view dir, std::string_view name)
     {
         if (dir.empty()) return std::string(name);
-        if (!name.empty() && name.front() == '/') return std::string(name);
+        if (!name.empty() && (name.front() == '/' || of(name).is_absolute())) return std::string(name);   // "/x", "C:/x"
         return dir.back() == '/' ? std::string(dir) + std::string(name) : std::string(dir) + "/" + std::string(name);
     }
     static std::string fileName(std::string_view p)

@@ -1,0 +1,55 @@
+#pragma once
+// Package products: OS packages whose version the signed policy decides ("packages" in channels.json). Each policy
+// check compares the policy's target with what the package manager says is installed and, inside the same gates as
+// any product (pause, maintenance window, install schedule), installs it through the PackageRunner. A failed health
+// check goes back to the version that was there before; when the repositories no longer have it, that is reported
+// (rollback-unavailable), never passed over.
+
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/Export.h"
+#include "updraft/agent/PackageRunner.h"
+#include "updraft/base/Time.h"
+#include "updraft/model/Policy.h"
+
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace updraft::agent {
+
+class UPDRAFT_AGENT_EXPORT PackageProducts {
+public:
+    struct Host {
+        std::function<void(const std::string &level, const std::string &product, const std::string &message)> log;
+        std::function<std::string(const std::string &key)> setting;
+        std::function<void(const std::string &key, const std::string &value)> setSetting;
+    };
+    struct Gates {
+        std::string deferral;          // "" = automatic installs may run now (pause, maintenance window, metered)
+        base::TimePoint now;
+        int retryMinutes = 240;        // the same target is tried again (and "latest" refreshed) at most this often
+    };
+    PackageProducts(PackageRunner &runner, std::vector<ProductConfig> products, std::vector<std::string> dirs, Host host);
+
+    void apply(const Policy &policy, const std::function<ResolveContext(const ProductConfig &)> &contextFor, const Gates &gates);
+    const std::vector<ProductConfig> &products() const { return m_products; }
+    static std::string badKey(const std::string &product) { return "package.bad." + product; }
+
+private:
+    void consider(const ProductConfig &pc, const PackageTarget &target, const Gates &gates);
+    void onInstalled(const ProductConfig &pc, const std::string &from, const std::string &target, const PackageJob::Result &r);
+    void rollBack(const ProductConfig &pc, const std::string &from, const std::string &why);
+
+    PackageRunner &m_runner;
+    std::vector<ProductConfig> m_products;
+    std::vector<std::string> m_dirs;
+    Host m_host;
+    struct Attempt {
+        std::string target;
+        base::TimePoint at;
+    };
+    std::map<std::string, Attempt> m_attempts;
+};
+
+} // namespace updraft::agent

@@ -71,7 +71,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -194,6 +194,81 @@ private:
         return true;
     }
 
+    bool osPackages()
+    {
+        AgentConfig::OsPackages &p = m_c.osPackages;
+        m_c.guestTools.autoInstall = Value::flag(m_o["guest_tools"]["auto"], false);
+        if (!m_o.contains("os_packages")) return true;
+        const Json &o = m_o["os_packages"];
+        p.enabled = Value::flag(o["enabled"], false);
+        p.manager = Value::str(o["manager"], p.manager);
+        p.remove = Value::flag(o["remove"], false);
+        static const std::vector<std::string> managers = {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget"};
+        if (std::find(managers.begin(), managers.end(), p.manager) == managers.end())
+            return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew or winget");
+        for (const std::string &n : Value::strings(o["allow"])) {
+            if (n != "*" && !fleet::Packages::validName(n)) return fail("os_packages.allow must list package names (or \"*\")");
+            p.allow.push_back(n);
+        }
+        const int minutes = Value::whole(o["timeout_minutes"], p.timeoutMinutes);
+        if (minutes < 1 || minutes > 24 * 60) return fail("os_packages.timeout_minutes must be 1 to 1440");
+        p.timeoutMinutes = minutes;
+        return true;
+    }
+
+    bool vms()
+    {
+        AgentConfig::Vms &v = m_c.vms;
+        v.dir = m_c.stateDir + "/vms";
+        if (!m_o.contains("vms")) return true;
+        const Json &o = m_o["vms"];
+        v.enabled = Value::flag(o["enabled"], false);
+        for (const std::string &h : Value::strings(o["hypervisors"])) {
+            if (h != "fusion" && h != "utm") return fail("vms.hypervisors must list fusion and/or utm");
+            v.hypervisors.push_back(h);
+        }
+        const std::string dir = Value::str(o["dir"], {});
+        if (!dir.empty() && !std::filesystem::path(dir).is_absolute()) return fail("vms.dir must be an absolute path");
+        if (!dir.empty()) v.dir = dir;
+        for (const auto &[name, t] : o["templates"].object()) {
+            if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx path or a UTM VM name");
+            v.templates[name] = t.asString();
+        }
+        return vmNetworks(o["networks"]) && vmLimits(o);
+    }
+
+    bool vmNetworks(const Json &o)
+    {
+        for (const auto &[name, n] : o.object()) {
+            AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {})};
+            const bool vmnet = net.fusion.starts_with("vmnet") && net.fusion.size() > 5 && net.fusion.size() < 9 &&
+                               std::all_of(net.fusion.begin() + 5, net.fusion.end(), [](char c) { return c >= '0' && c <= '9'; });
+            if (!fleet::Vms::validName(name)) return fail("vms.networks names must be lower-case words");
+            if (!net.fusion.empty() && net.fusion != "nat" && net.fusion != "hostonly" && net.fusion != "bridged" && !vmnet)
+                return fail("vms.networks." + name + ".fusion must be nat, hostonly, bridged or vmnetN");
+            const bool bridged = net.utm.starts_with("bridged:") && Value::name(net.utm.substr(8), 15, "");
+            if (!net.utm.empty() && net.utm != "shared" && net.utm != "host" && !bridged)
+                return fail("vms.networks." + name + ".utm must be shared, host or bridged:<interface>");
+            m_c.vms.networks[name] = net;
+        }
+        return true;
+    }
+
+    bool vmLimits(const Json &o)
+    {
+        AgentConfig::Vms &v = m_c.vms;
+        v.maxVms = Value::whole(o["max_vms"], v.maxVms);
+        v.maxMemoryMib = Value::whole(o["max_memory_mib"], v.maxMemoryMib);
+        v.maxDiskGib = Value::whole(o["max_disk_gib"], v.maxDiskGib);
+        v.maxCpus = Value::whole(o["max_cpus"], v.maxCpus);
+        if (v.maxVms < 1 || v.maxVms > 64 || v.maxMemoryMib < 512 || v.maxDiskGib < 4 || v.maxCpus < 1)
+            return fail("vms limits: max_vms 1 to 64, max_memory_mib at least 512, max_disk_gib at least 4, max_cpus at least 1");
+        v.vmcli = Value::str(o["vmcli"], v.vmcli);
+        v.vmrun = Value::str(o["vmrun"], v.vmrun);
+        if (!std::filesystem::path(v.vmcli).is_absolute() || !std::filesystem::path(v.vmrun).is_absolute()) return fail("vms.vmcli and vms.vmrun must be absolute paths");
+        return true;
+    }
+
     bool netboot()
     {
         m_c.netboot.workDir = m_c.stateDir + "-netboot";
@@ -275,6 +350,9 @@ private:
     {
         for (const Json &p : m_o["products"].array())
             if (!product(p)) return false;
+        for (const ProductConfig &pp : m_c.packageProducts)
+            for (const ProductConfig &pc : m_c.products)
+                if (pc.name == pp.name) return fail(pp.name + ": a product and a package product cannot share a name");
         return true;
     }
 
@@ -283,6 +361,7 @@ private:
         const bool github = m_c.source.kind == "github";
         ProductConfig pc;
         pc.name = Value::str(p["name"]);
+        if (p.contains("package")) return packageProduct(p, std::move(pc));
         pc.repo = RepoRef::parse(Value::str(p["repo"]));
         if (pc.name.empty() || (github && !pc.repo.isValid())) return fail("every product needs a name and a repo ('owner/repo')");
         if (!github && !StaticLayout::validSegment(pc.name)) return fail("product name '" + pc.name + "' cannot be used in an update server path");
@@ -306,6 +385,29 @@ private:
         return true;
     }
 
+    // { "name": "vm-tools", "package": {"name": "open-vm-tools"}, "channel": "stable", "health_check": [...] }
+    bool packageProduct(const Json &p, ProductConfig pc)
+    {
+        pc.package = Value::str(p["package"]["name"]);
+        if (pc.name.empty() || !StaticLayout::validSegment(pc.name)) return fail("every product needs a plain name");
+        if (p.contains("repo") || p.contains("self")) return fail(pc.name + ": a package product has no repo and cannot be the agent itself");
+        if (!fleet::Packages::validName(pc.package)) return fail(pc.name + ": package.name must be a package name");
+        if (!m_c.osPackages.allows(pc.package)) return fail(pc.name + ": os_packages must be on and allow " + pc.package);
+        pc.channel = Value::str(p["channel"], pc.channel);
+        pc.healthCheck = Value::strings(p["health_check"]);
+        pc.healthCheckTimeoutMs = Value::whole(p["health_check_timeout_ms"], pc.healthCheckTimeoutMs);
+        if (p.contains("install_schedule")) {
+            std::string why;
+            const auto s = InstallSchedule::fromJson(p["install_schedule"], &why);
+            if (!s) return fail(pc.name + ": install_schedule: " + why);
+            pc.installSchedule = *s;
+        }
+        for (const ProductConfig &o : m_c.packageProducts)
+            if (o.name == pc.name || o.package == pc.package) return fail(pc.name + ": a package product's name and package must be unique");
+        m_c.packageProducts.push_back(std::move(pc));
+        return true;
+    }
+
     const Json &m_o;
     AgentConfig m_c;
     std::string m_error;
@@ -314,6 +416,11 @@ private:
 } // namespace
 
 // Anything but an object reads as an empty one (and then fails for what is missing).
+bool AgentConfig::OsPackages::allows(const std::string &name) const
+{
+    return enabled && std::any_of(allow.begin(), allow.end(), [&](const std::string &a) { return a == "*" || a == name; });
+}
+
 std::optional<AgentConfig> AgentConfig::fromJson(std::string_view json, std::string *error)
 {
     std::string why;

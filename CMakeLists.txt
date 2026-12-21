@@ -40,6 +40,11 @@ else()
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+if(WIN32)
+  # <windows.h> without its min/max macros, which break std::min and std::max everywhere it is included
+  add_compile_definitions(NOMINMAX)
+endif()
+include(UpdraftDependency)
 include(UpdraftSodium)
 include(UpdraftZstd)
 include(UpdraftPcre2)
@@ -53,7 +58,7 @@ include(UpdraftLibrary)
 include(UpdraftAppIcon)
 
 if(MSVC)
-  add_compile_options(/W4 /permissive-)
+  add_compile_options(/W4 /permissive- /utf-8)   # sources and their string literals are UTF-8
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()

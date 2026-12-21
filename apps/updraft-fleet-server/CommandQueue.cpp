@@ -11,6 +11,8 @@ using updraft::base::TimePoint;
 using updraft::fleet::Command;
 using updraft::fleet::CommandAction;
 using updraft::fleet::CommandCodec;
+using updraft::fleet::Packages;
+using updraft::fleet::Vms;
 
 // The server cannot verify signatures (it holds no publisher key): it only checks the shape, so it can index and route.
 std::optional<Command> CommandQueue::open(std::string_view envelope, std::string *why)
@@ -24,13 +26,21 @@ std::optional<Command> CommandQueue::open(std::string_view envelope, std::string
     return CommandCodec::decode(*payload, why);
 }
 
+// What the product column holds for a command that has no product: the file, the host names, the packages or the VMs.
 std::string CommandQueue::subject(const Command &c)
 {
+    std::vector<std::string> names;
     if (c.action == CommandAction::Fetch) return c.fetch.name;
-    if (c.action != CommandAction::Netboot) return c.product;
-    std::string hosts;
-    for (const auto &p : c.netboot.profiles) hosts += (hosts.empty() ? "" : ", ") + p.hostname;
-    return hosts.size() > 200 ? hosts.substr(0, hosts.rfind(", ", 200)) + ", ..." : hosts;
+    if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);
+    if (c.action == CommandAction::Packages) {
+        names.push_back(Packages::opName(c.packages.op));
+        for (const auto &p : c.packages.packages) names.push_back(p.version.empty() ? p.name : p.name + "=" + p.version);
+    }
+    if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names.push_back(Vms::opName(v.op) + " " + v.name);
+    if (names.empty()) return c.action == CommandAction::Netboot ? std::string() : c.product;
+    std::string text = names.front();
+    for (std::size_t i = 1; i < names.size(); ++i) text += (c.action == CommandAction::Packages && i == 1 ? " " : ", ") + names[i];
+    return text.size() > 200 ? text.substr(0, text.rfind(", ", 200)) + ", ..." : text;
 }
 
 bool CommandQueue::createTables(std::string *err) const
@@ -292,6 +302,7 @@ Json CommandQueue::list(TimePoint now) const
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
+        if (q.text(4) == "packages" || q.text(4) == "vm") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01"
         out.push(std::move(o));
     }
     Json result;

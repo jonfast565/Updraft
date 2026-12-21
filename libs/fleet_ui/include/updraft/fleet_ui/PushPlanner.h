@@ -42,6 +42,14 @@ public:
     {
         return fleet::CommandBuilder::buildNetboot(n, t, QtTime::toStd(now), lastSerial, validForMinutes);
     }
+    static BuiltCommand buildPackages(const fleet::Packages &p, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
+    {
+        return fleet::CommandBuilder::buildPackages(p, t, QtTime::toStd(now), lastSerial, validForMinutes);
+    }
+    static BuiltCommand buildVms(const fleet::Vms &v, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
+    {
+        return fleet::CommandBuilder::buildVms(v, t, QtTime::toStd(now), lastSerial, validForMinutes);
+    }
     static BuiltCommand buildFetch(const fleet::Fetch &f, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
     {
         return fleet::CommandBuilder::buildFetch(f, t, QtTime::toStd(now), lastSerial, validForMinutes);

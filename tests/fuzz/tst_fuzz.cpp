@@ -4,6 +4,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "updraft/agent/FetchQueue.h"
+#include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -222,6 +223,88 @@ public:
         }
     }
 
+    // Whatever a mangled packages command still parses to holds only plain names and versions: nothing that a package
+    // manager would read as an option.
+    // A mangled policy's package targets are still plain version strings (or "latest"), whatever survives.
+    void packagePoliciesKeepPlainVersions()
+    {
+        ::updraft::test::Random rng(0x9A7E);
+        REQUIRE(Policy::fromJson(std::string_view(kPolicy))->packages.size() == 1);
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto p = Policy::fromJson(std::string_view(mutate(rng, kPolicy)));
+            if (!p) continue;
+            for (const auto &[name, pp] : p->packages) {
+                REQUIRE(!p->products.contains(name));
+                for (const auto &[c, v] : pp.channels) REQUIRE(PackagePolicy::validVersion(v));
+                for (const auto &[k, v] : pp.pins) REQUIRE((PackagePolicy::validVersion(v) && v != "latest"));
+                for (const auto &[plat, m] : pp.platformOverrides)
+                    for (const auto &[c, v] : m) REQUIRE(PackagePolicy::validVersion(v));
+            }
+        }
+    }
+
+    // Whatever a mangled vm command still parses to only has names, MACs and sizes the checks allow; a mangled saved
+    // record of the agent's own VMs reads back to valid entries or none.
+    void vmCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x7E55);
+        fleet::Command c;
+        c.id = "c6"; c.serial = 8; c.action = fleet::CommandAction::Vm; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        fleet::VmEntry e;
+        e.name = "lab01"; e.hypervisor = "fusion"; e.mac = "00:50:56:00:12:34"; e.network = "lab"; e.spec = fleet::VmSpec{};
+        fleet::VmEntry t = e;
+        t.name = "lab02"; t.hypervisor = "utm"; t.mac = "52:54:00:00:00:02"; t.spec.reset(); t.templateName = "debian-base"; t.boot = "disk";
+        fleet::VmEntry d;
+        d.op = fleet::VmEntry::Op::Delete; d.name = "lab03";
+        c.vms.vms = {e, t, d};
+        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto x = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (!x || x->action != fleet::CommandAction::Vm) continue;
+            for (const fleet::VmEntry &v : x->vms.vms) {
+                REQUIRE(fleet::Vms::validName(v.name));
+                if (v.op != fleet::VmEntry::Op::Create) continue;
+                REQUIRE(fleet::Vms::validMac(v.hypervisor, v.mac));
+                REQUIRE(fleet::Vms::validName(v.network));
+                REQUIRE((v.spec.has_value() != !v.templateName.empty()));
+            }
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*x))));
+        }
+        const std::string registry = R"([{"name":"lab01","hypervisor":"fusion","id":"/v/lab01.vmwarevm/lab01.vmx"},{"name":"lab02","hypervisor":"utm","id":"A1-B2"}])";
+        REQUIRE(agent::VmRunner::registryFrom(registry).size() == 2);
+        for (int i = 0; i < kTextIters; ++i)
+            for (const agent::OwnedVm &v : agent::VmRunner::registryFrom(mutate(rng, registry))) {
+                REQUIRE(fleet::Vms::validName(v.name));
+                REQUIRE((v.hypervisor == "fusion" || v.hypervisor == "utm"));
+                REQUIRE(!v.id.empty());
+            }
+    }
+
+    void packagesCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x9AC6);
+        fleet::Command c;
+        c.id = "c5"; c.serial = 7; c.action = fleet::CommandAction::Packages; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.packages = {fleet::Packages::Op::Install, {{"open-vm-tools", "2:12.5.0-1~deb13u1"}, {"htop", ""}, {"Git.Git", "2.47.0"}}};
+        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (!d || d->action != fleet::CommandAction::Packages) continue;
+            REQUIRE(d->packages.packages.size() <= fleet::Packages::kMaxPackages);
+            for (const fleet::PackageRef &r : d->packages.packages) {
+                REQUIRE(fleet::Packages::validName(r.name));
+                REQUIRE((r.version.empty() || fleet::Packages::validVersion(r.version)));
+                REQUIRE(r.name.front() != '-');
+                REQUIRE(r.name.back() != '-');
+            }
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
     void netbootCommandsParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xB007);
@@ -232,7 +315,13 @@ public:
         b.mac = "52:54:00:12:34:56"; b.hostname = "lab01"; b.kind = fleet::BootProfile::Kind::Ubuntu;
         b.kernel = {"vmlinuz", std::string(64, '1')}; b.initrd = {"initrd", std::string(64, '2')}; b.iso = {"live.iso", std::string(64, '3')};
         b.cmdline = "console=ttyS0"; b.config = "#cloud-config\nautoinstall:\n  version: 1\n";
-        c.netboot.profiles = {b};
+        fleet::BootProfile w;
+        w.mac = "52:54:00:12:34:57"; w.hostname = "win01"; w.kind = fleet::BootProfile::Kind::Windows;
+        w.hypervisor = fleet::BootProfile::Hypervisor::Qemu;
+        w.bcd = {"bcd", std::string(64, '4')}; w.bootSdi = {"boot.sdi", std::string(64, '5')}; w.bootWim = {"boot.wim", std::string(64, '6')};
+        w.drivers = {{"netkvm.inf", std::string(64, '7')}, {"netkvm.sys", std::string(64, '8')}}; w.tools = {"tools.zip", std::string(64, '9')};
+        w.config = "<unattend><DiskID>{{disk}}</DiskID></unattend>";
+        c.netboot.profiles = {b, w};
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
         for (int i = 0; i < kTextIters; ++i) {
@@ -242,8 +331,15 @@ public:
                 REQUIRE(fleet::Netboot::validMac(p.mac));
                 REQUIRE(fleet::Netboot::validHostname(p.hostname));
                 REQUIRE(fleet::Netboot::validCmdline(p.cmdline));
-                REQUIRE(fleet::Fetch::validName(p.kernel.name));
-                REQUIRE(fleet::Fetch::validName(p.initrd.name));
+                if (p.windows()) {
+                    REQUIRE(fleet::Fetch::validName(p.bootWim.name));
+                    REQUIRE(p.kernel.empty());
+                } else {
+                    REQUIRE(fleet::Fetch::validName(p.kernel.name));
+                    REQUIRE(fleet::Fetch::validName(p.initrd.name));
+                }
+                for (const fleet::FileRef &f : p.drivers) REQUIRE(fleet::Netboot::driverFile(f.name));   // each goes into a WinPE command line
+                REQUIRE(p.drivers.size() <= fleet::Netboot::kMaxDrivers);
             }
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
         }
@@ -484,6 +580,9 @@ UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, packagePoliciesKeepPlainVersions)
 UPDRAFT_CASE(TstFuzz, savedFetchQueuesReadBackCleanly)
 UPDRAFT_CASE(TstFuzz, byteRangesStayInsideTheFile)
 UPDRAFT_CASE(TstFuzz, signedDocumentsParseOrRejectCleanly)

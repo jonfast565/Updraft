@@ -1,0 +1,191 @@
+#include "updraft/agent/VmRunner.h"
+
+#include "updraft/agent/BootDisk.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+
+#include <algorithm>
+#include <filesystem>
+
+namespace updraft::agent {
+
+using base::Json;
+using Op = fleet::VmEntry::Op;
+
+VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const std::string &registryJson)
+    : m_scheduler(scheduler), m_opt(std::move(options)), m_host(std::move(host)), m_owned(registryFrom(registryJson))
+{
+    if (!m_opt.hosts.empty()) return;
+    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(m_opt.config.vmcli, m_opt.config.vmrun, VmHost::processExec());
+    m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec());
+}
+
+VmRunner::~VmRunner()
+{
+    *m_alive = false;
+    if (m_worker.joinable()) m_worker.join();   // hypervisor tools are not killed halfway through making a VM
+}
+
+std::vector<OwnedVm> VmRunner::registryFrom(const std::string &json)
+{
+    std::vector<OwnedVm> out;
+    const auto o = Json::parse(json);
+    if (!o || !o->isArray()) return out;
+    for (const Json &e : o->array()) {
+        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString()};
+        if (fleet::Vms::validName(v.name) && (v.hypervisor == "fusion" || v.hypervisor == "utm") && !v.id.empty()) out.push_back(std::move(v));
+    }
+    return out;
+}
+
+std::string VmRunner::registryJson(const std::vector<OwnedVm> &owned)
+{
+    Json list = Json::Array{};
+    for (const OwnedVm &v : owned) list.push(Json().set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id));
+    return list.dump();
+}
+
+const OwnedVm *VmRunner::find(const std::string &name) const
+{
+    const auto it = std::find_if(m_owned.begin(), m_owned.end(), [&](const OwnedVm &v) { return v.name == name; });
+    return it == m_owned.end() ? nullptr : &*it;
+}
+
+VmHost *VmRunner::hostFor(const std::string &hypervisor) const
+{
+    const auto it = m_opt.hosts.find(hypervisor);
+    return it == m_opt.hosts.end() ? nullptr : it->second.get();
+}
+
+std::string VmRunner::createRefusal(const fleet::VmEntry &e, int *creates) const
+{
+    const AgentConfig::Vms &c = m_opt.config;
+    if (std::find(c.hypervisors.begin(), c.hypervisors.end(), e.hypervisor) == c.hypervisors.end()) return "hypervisor-off";
+    if (!e.templateName.empty() && !c.templates.contains(e.templateName)) return "template";
+    const auto net = c.networks.find(e.network);
+    if (net == c.networks.end() || (e.hypervisor == "fusion" ? net->second.fusion : net->second.utm).empty()) return "network";
+    if (find(e.name)) return "exists";
+    if (e.spec && (e.spec->memoryMib > c.maxMemoryMib || e.spec->diskGib > c.maxDiskGib || e.spec->cpus > c.maxCpus)) return "limit";
+    if (int(m_owned.size()) + ++*creates > c.maxVms) return "limit";
+    const std::string arch = e.spec ? e.spec->arch : "arm64";
+    if (e.boot == "ipxe-disk" && (m_opt.bootUrl.empty() || !m_opt.ipxeFor.contains(arch))) return "boot";
+    return {};
+}
+
+std::string VmRunner::refusal(const fleet::Vms &vms) const
+{
+    if (!m_opt.config.enabled) return "vms-off";
+    if (!m_opt.userScope) return "needs-user";
+    int creates = 0;
+    for (const fleet::VmEntry &e : vms.vms) {
+        const std::string why = e.op == Op::Create ? createRefusal(e, &creates) : find(e.name) ? std::string() : std::string("not-ours");
+        if (!why.empty()) return why;
+    }
+    return m_running ? "busy" : "";
+}
+
+bool VmRunner::start(const std::string &id, const fleet::Vms &vms)
+{
+    if (!refusal(vms).empty()) return false;
+    if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
+    m_running = true;
+    if (m_host.running) m_host.running(id);
+    m_workerView = m_owned;
+    const auto alive = m_alive;
+    m_worker = std::thread([this, alive, id, vms] {
+        ScriptRunner::Options o;
+        o.maxOutput = m_opt.maxOutput;
+        o.lastSeq = 1;   // after the "started" result
+        o.onChunk = [this, alive, id](ScriptChunk c) { m_scheduler.post([this, alive, id, c] { if (*alive && m_host.chunk) m_host.chunk(id, c); }); };
+        OutputChunker out(o);
+        Step last{"applied", {}, {}};
+        for (const fleet::VmEntry &e : vms.vms) {
+            if (last.outcome != "applied") { out.add("out", e.name + ": skipped\n"); continue; }
+            last = runEntry(e, out);
+        }
+        out.finish();
+        m_scheduler.post([this, alive, id, last] {
+            if (!*alive) return;
+            m_running = false;
+            if (m_host.running) m_host.running({});
+            if (m_host.result) m_host.result(id, last.outcome, last.code, last.detail);
+        });
+    });
+    if (m_host.log) m_host.log("info", "command " + id + ": " + std::to_string(vms.vms.size()) + " virtual machine(s)");
+    return true;
+}
+
+void VmRunner::resume(const std::string &runningId)
+{
+    if (runningId.empty()) return;
+    if (m_host.running) m_host.running({});
+    if (m_host.result) m_host.result(runningId, "failed", "interrupted", "the agent stopped while it ran; the VMs it made are kept as its own");
+}
+
+VmRunner::Step VmRunner::runEntry(const fleet::VmEntry &e, OutputChunker &out)
+{
+    const Step s = e.op == Op::Create ? create(e, out) : simpleOp(e, out);
+    if (s.outcome != "applied") out.add("err", e.name + ": " + s.code + (s.detail.empty() ? "" : ": " + s.detail) + "\n");
+    return s;
+}
+
+// Made, its MAC read back (a hypervisor that picked another one fails the entry, the VM kept so it can be deleted),
+// then started when asked. The boot disk is written for this VM and removed once the hypervisor has its copy.
+VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
+{
+    VmHost *host = hostFor(e.hypervisor);
+    if (!host) return {"failed", "hypervisor-off", e.hypervisor + " is not available here"};
+    VmCreate c{e, m_opt.config.dir, e.templateName.empty() ? std::string() : m_opt.config.templates.at(e.templateName), {},
+               m_opt.config.networks.at(e.network)};
+    base::Fs::makeDirs(c.dir);
+    const std::string arch = e.spec ? e.spec->arch : "arm64";
+    const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
+    if (e.boot == "ipxe-disk") {
+        c.bootDisk = base::Fs::utf8(base::Fs::path(c.dir) / (e.name + "-boot.img"));
+        if (const std::string why = BootDisk::write(c.bootDisk, archEnum, m_opt.ipxeFor.at(arch), m_opt.bootUrl); !why.empty())
+            return {"failed", "boot", why};
+    }
+    const VmCreated made = host->create(c);
+    if (!c.bootDisk.empty()) base::Fs::remove(c.bootDisk);
+    if (!made.id.empty()) record({e.name, e.hypervisor, made.id}, true);
+    if (!made.code.empty()) return {"failed", made.code, made.error};
+    if (made.mac != e.mac) return {"failed", "mac", e.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " + e.mac};
+    const std::string what = e.spec ? arch + ", " + std::to_string(e.spec->cpus) + " CPUs, " + std::to_string(e.spec->memoryMib) + " MiB, " +
+                                          std::to_string(e.spec->diskGib) + " GiB"
+                                    : "from " + e.templateName;
+    out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : ", iPXE boot disk") + "\n");
+    if (!e.start) return {"applied", {}, {}};
+    if (const std::string why = host->start(made.id); !why.empty()) return {"failed", "tool", why};
+    out.add("out", e.name + ": started\n");
+    return {"applied", {}, {}};
+}
+
+VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry &e, OutputChunker &out)
+{
+    const auto it = std::find_if(m_workerView.begin(), m_workerView.end(), [&](const OwnedVm &v) { return v.name == e.name; });
+    if (it == m_workerView.end()) return {"failed", "not-ours", e.name + " was not created by this agent"};
+    VmHost *host = hostFor(it->hypervisor);
+    if (!host) return {"failed", "hypervisor-off", it->hypervisor + " is not available here"};
+    const std::string why = e.op == Op::Start ? host->start(it->id) : e.op == Op::Stop ? host->stop(it->id) : host->remove(it->id);
+    if (!why.empty()) return {"failed", "tool", why};
+    out.add("out", e.name + ": " + (e.op == Op::Start ? "started" : e.op == Op::Stop ? "stopped" : "deleted") + "\n");
+    if (e.op == Op::Delete) record(*it, false);
+    return {"applied", {}, {}};
+}
+
+// The worker's own view and the engine's record are kept the same; the record is saved at once, so a VM made just
+// before the agent stops is still known as its own.
+void VmRunner::record(OwnedVm vm, bool add)
+{
+    const auto drop = [&](std::vector<OwnedVm> &list) { std::erase_if(list, [&](const OwnedVm &v) { return v.name == vm.name; }); };
+    drop(m_workerView);
+    if (add) m_workerView.push_back(vm);
+    m_scheduler.post([this, alive = m_alive, vm, add] {
+        if (!*alive) return;
+        std::erase_if(m_owned, [&](const OwnedVm &v) { return v.name == vm.name; });
+        if (add) m_owned.push_back(vm);
+        if (m_host.save) m_host.save(registryJson(m_owned));
+    });
+}
+
+} // namespace updraft::agent

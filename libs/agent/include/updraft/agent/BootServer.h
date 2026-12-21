@@ -69,7 +69,8 @@ private:
     void route(const std::shared_ptr<http::Responder> &r, const http::Request &q);
     void serveBoot(const std::shared_ptr<http::Responder> &r, const std::string &mac);
     void serveFile(const std::shared_ptr<http::Responder> &r, const http::Request &q, const std::string &name);
-    void serveConfig(const std::shared_ptr<http::Responder> &r, const std::string &token, const std::string &name);
+    void serveConfig(const std::shared_ptr<http::Responder> &r, const http::Request &q, const std::string &token, const std::string &name);
+    void serveAgent(const std::shared_ptr<http::Responder> &r, const http::Request &q, int i, const std::string &name);
     void markDone(const std::shared_ptr<http::Responder> &r, const std::string &token);
     void onLease(const DhcpLease &lease);
     void advance(int index, NetbootPlan::Step step, const std::string &text);

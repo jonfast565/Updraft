@@ -77,6 +77,8 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Run a script"), int(CommandAction::RunScript));
     m_action->addItem(QStringLiteral("Download a file"), int(CommandAction::Fetch));
     m_action->addItem(QStringLiteral("Network boot (install machines over PXE)"), int(CommandAction::Netboot));
+    m_action->addItem(QStringLiteral("Install OS packages"), int(CommandAction::Packages));
+    m_action->addItem(QStringLiteral("Create virtual machines"), int(CommandAction::Vm));
     m_product->addItems(PushPlanner::products(machines));
     m_version->setPlaceholderText(QStringLiteral("2.1.0"));
     auto *form = new QFormLayout(what);
@@ -86,11 +88,15 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     form->addRow(scriptForm());
     form->addRow(fetchForm());
     form->addRow(netbootForm());
+    form->addRow(packagesForm());
+    form->addRow(vmsForm());
     what->complete = [this] {
         const auto a = action();
         if (a == CommandAction::RunScript) return !m_scriptFile->text().trimmed().isEmpty();
         if (a == CommandAction::Fetch) return fetch().has_value();
         if (a == CommandAction::Netboot) return profiles(nullptr).has_value();
+        if (a == CommandAction::Packages) return packages(nullptr).has_value();
+        if (a == CommandAction::Vm) return vms(nullptr).has_value();
         return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || QtVersion::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
@@ -153,6 +159,8 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_version, &QLineEdit::textChanged, this, changed);
     connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
     connect(m_profilesFile, &QLineEdit::textChanged, this, changed);
+    for (QLineEdit *e : {m_packageNames, m_vmsFile}) connect(e, &QLineEdit::textChanged, this, changed);
+    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, changed);
     for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
     connect(m_groups, &QListWidget::itemChanged, this, changed);
@@ -207,6 +215,16 @@ PushDialog::~PushDialog()
     if (m_hasher.joinable()) m_hasher.join();
 }
 
+// "2 profile(s): lab01 (windows, arm64), web01 (debian, amd64)": what each machine gets, before it is signed.
+QString PushDialog::profilesSummary(const fleet::Netboot &n)
+{
+    QStringList each;
+    for (const auto &p : n.profiles)
+        each << QStringLiteral("%1 (%2, %3)").arg(QString::fromStdString(p.hostname), QString::fromStdString(fleet::Netboot::kindName(p.kind)),
+                                                  QString::fromStdString(fleet::Netboot::archName(p.arch)));
+    return QStringLiteral("%1 profile(s): %2").arg(n.profiles.size()).arg(each.join(QStringLiteral(", ")));
+}
+
 // The netboot fields: a profiles file (written by hand, or started with "updraftctl fleet netboot example"); the
 // boot server it goes to serves those profiles in place of whatever it served before.
 QWidget *PushDialog::netbootForm()
@@ -243,6 +261,88 @@ std::optional<fleet::Netboot> PushDialog::profiles(QString *why) const
     std::string err;
     if (!path.isEmpty() && fleet::ProfilesFile::read(path.toStdString(), &n, &err)) return n;
     if (why) *why = path.isEmpty() ? QStringLiteral("Choose a boot profiles file.") : QString::fromStdString(err);
+    return std::nullopt;
+}
+
+// The OS packages fields: install, remove or refresh, and the names (name=version pins one). The machines' owners
+// decide which packages may be touched; the command never widens that.
+QWidget *PushDialog::packagesForm()
+{
+    m_packagesBox = new QWidget;
+    m_packagesOp = new QComboBox;
+    m_packagesOp->addItem(QStringLiteral("Install"), int(fleet::Packages::Op::Install));
+    m_packagesOp->addItem(QStringLiteral("Remove"), int(fleet::Packages::Op::Remove));
+    m_packagesOp->addItem(QStringLiteral("Refresh the package lists"), int(fleet::Packages::Op::Refresh));
+    m_packagesOp->setAccessibleName(QStringLiteral("Package operation"));
+    m_packageNames = new QLineEdit;
+    m_packageNames->setPlaceholderText(QStringLiteral("open-vm-tools htop=3.3.0-4"));
+    m_packageNames->setAccessibleName(QStringLiteral("Package names"));
+    auto *note = new QLabel(QStringLiteral("Names separated by spaces; name=version pins one. Only machines whose owner turned os_packages on and "
+                                           "allows these names take it, through apt, dnf, zypper, brew or winget."));
+    note->setProperty("muted", true);
+    note->setWordWrap(true);
+    note->setAccessibleName(QStringLiteral("OS packages note"));
+    auto *f = new QFormLayout(m_packagesBox);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->addRow(QStringLiteral("Operation"), m_packagesOp);
+    f->addRow(QStringLiteral("Packages"), m_packageNames);
+    f->addRow(note);
+    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] { m_packageNames->setEnabled(m_packagesOp->currentData().toInt() != int(fleet::Packages::Op::Refresh)); });
+    return m_packagesBox;
+}
+
+std::optional<fleet::Packages> PushDialog::packages(QString *why) const
+{
+    fleet::Packages p;
+    p.op = fleet::Packages::Op(m_packagesOp->currentData().toInt());
+    if (p.op != fleet::Packages::Op::Refresh)
+        for (const QString &word : m_packageNames->text().split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            const qsizetype eq = word.indexOf(QLatin1Char('='));
+            p.packages.push_back({word.left(eq < 0 ? word.size() : eq).toStdString(), eq < 0 ? std::string() : word.mid(eq + 1).toStdString()});
+        }
+    std::string err;
+    if (fleet::Packages::read(fleet::Packages::toJson(p), &p, &err)) return p;
+    if (why) *why = QString::fromStdString(err);
+    return std::nullopt;
+}
+
+// The VM fields: a VM list (written by hand, or started with "updraftctl fleet vm example"), sent to a VM host.
+QWidget *PushDialog::vmsForm()
+{
+    m_vmsBox = new QWidget;
+    m_vmsFile = new QLineEdit;
+    m_vmsFile->setPlaceholderText(QStringLiteral("vms.json"));
+    m_vmsFile->setAccessibleName(QStringLiteral("Virtual machines file"));
+    auto *browse = new QPushButton(QStringLiteral("Choose…"));
+    browse->setAccessibleName(QStringLiteral("Choose a virtual machines file"));
+    connect(browse, &QPushButton::clicked, this, [this] {
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Virtual machines"), {}, QStringLiteral("Virtual machines (*.json)"));
+        if (!f.isEmpty()) m_vmsFile->setText(f);
+    });
+    m_vmsNote = new QLabel(QStringLiteral("Send it to a VM host (a machine whose owner turned vms on, with VMware Fusion or UTM). It touches only "
+                                          "the VMs it created itself."));
+    m_vmsNote->setProperty("muted", true);
+    m_vmsNote->setWordWrap(true);
+    m_vmsNote->setAccessibleName(QStringLiteral("Virtual machines note"));
+    auto *row = new QHBoxLayout;
+    row->addWidget(m_vmsFile, 1);
+    row->addWidget(browse);
+    auto *f = new QFormLayout(m_vmsBox);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->addRow(QStringLiteral("VMs"), row);
+    f->addRow(m_vmsNote);
+    return m_vmsBox;
+}
+
+std::optional<fleet::Vms> PushDialog::vms(QString *why) const
+{
+    const QString path = m_vmsFile->text().trimmed();
+    std::string err;
+    const auto text = path.isEmpty() ? std::nullopt : base::Fs::readFile(path.toStdString(), 1 << 20, &err);
+    const auto json = text ? base::Json::parse(*text, &err) : std::nullopt;
+    fleet::Vms v;
+    if (json && fleet::Vms::read(json->isObject() ? (*json)["vms"] : *json, &v, &err)) return v;
+    if (why) *why = path.isEmpty() ? QStringLiteral("Choose a virtual machines file.") : QString::fromStdString(err);
     return std::nullopt;
 }
 
@@ -382,6 +482,8 @@ void PushDialog::refresh()
     m_scriptBox->setVisible(a == CommandAction::RunScript);
     m_fetchBox->setVisible(a == CommandAction::Fetch);
     m_netbootBox->setVisible(a == CommandAction::Netboot);
+    m_packagesBox->setVisible(a == CommandAction::Packages);
+    m_vmsBox->setVisible(a == CommandAction::Vm);
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
@@ -414,11 +516,63 @@ void PushDialog::refresh()
              : QStringLiteral("Network boot %1 machine(s): %2. Each installs once, then boots its local disk; the command is applied when every "
                               "installer has called back. Only a boot server whose owner turned netboot on takes it.")
                    .arg(hosts.size()).arg(hosts.join(QStringLiteral(", ")));
-        if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : QStringLiteral("%1 profile(s): %2").arg(hosts.size()).arg(hosts.join(QStringLiteral(", "))));
+        if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : profilesSummary(*n));
     }
+    else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
     m_review->setText(QStringLiteral("<b>%1</b><br>%2<br><br>The command is signed here with your key. The server only relays it; machines verify the signature "
                                      "before doing anything, and a health check failure still rolls an install back.")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()));
+}
+
+std::optional<BuiltCommand> PushDialog::buildSpecial() const
+{
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const int minutes = m_validFor->currentData().toInt();
+    QString why;
+    const auto failed = [&why] { return BuiltCommand{std::nullopt, why.toStdString()}; };
+    switch (action()) {
+    case CommandAction::Netboot: {
+        const auto n = profiles(&why);
+        return n ? PushPlanner::buildNetboot(*n, target(), now, m_lastSerial, minutes) : failed();
+    }
+    case CommandAction::Fetch: {
+        const auto f = fetch();
+        why = QStringLiteral("Give the address, the SHA-256 and the size of the file.");
+        return f ? PushPlanner::buildFetch(*f, target(), now, m_lastSerial, minutes) : failed();
+    }
+    case CommandAction::Packages: {
+        const auto p = packages(&why);
+        return p ? PushPlanner::buildPackages(*p, target(), now, m_lastSerial, minutes) : failed();
+    }
+    case CommandAction::Vm: {
+        const auto v = vms(&why);
+        return v ? PushPlanner::buildVms(*v, target(), now, m_lastSerial, minutes) : failed();
+    }
+    default: return std::nullopt;
+    }
+}
+
+QString PushDialog::describeSpecial(CommandAction a)
+{
+    QString why;
+    if (a == CommandAction::Packages) {
+        const auto p = packages(&why);
+        if (!p) return why;
+        if (p->op == fleet::Packages::Op::Refresh) return QStringLiteral("Refresh the package lists. Only machines whose owner turned os_packages on take it.");
+        QStringList names;
+        for (const auto &r : p->packages) names << QString::fromStdString(r.version.empty() ? r.name : r.name + " " + r.version);
+        return QStringLiteral("%1 %2 with the machine's package manager. Only machines whose owner turned os_packages on and allows %3 take it; "
+                              "the result says which version each one has afterwards.")
+            .arg(p->op == fleet::Packages::Op::Install ? QStringLiteral("Install") : QStringLiteral("Remove"), names.join(QStringLiteral(", ")),
+                 names.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"));
+    }
+    const auto v = vms(&why);
+    if (!v) return why;
+    QStringList lines;
+    for (const auto &e : v->vms) lines << QString::fromStdString(fleet::Vms::opName(e.op) + " " + e.name + (e.hypervisor.empty() ? "" : " on " + e.hypervisor));
+    m_vmsNote->setText(QStringLiteral("%1 virtual machine(s): %2").arg(lines.size()).arg(lines.join(QStringLiteral(", "))));
+    return QStringLiteral("%1. Only a VM host whose owner turned vms on takes it, and it touches only the VMs it created itself.")
+        .arg(lines.join(QStringLiteral("; ")));
 }
 
 bool PushDialog::finish()
@@ -429,20 +583,9 @@ bool PushDialog::finish()
     QString why;
     std::optional<fleet::Script> s;
     if (action() == CommandAction::RunScript && !(s = script(&why))) { m_problem->setText(why); return false; }
-    if (action() == CommandAction::Netboot) {
-        const auto n = profiles(&why);
-        if (!n) { m_problem->setText(why); return false; }
-        const auto built = PushPlanner::buildNetboot(*n, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt());
-        if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }
-        m_command = built.command;
-        return true;
-    }
-    if (action() == CommandAction::Fetch) {
-        const auto f = fetch();
-        if (!f) { m_problem->setText(QStringLiteral("Give the address, the SHA-256 and the size of the file.")); return false; }
-        const auto built = PushPlanner::buildFetch(*f, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt());
-        if (!built.command) { m_problem->setText(QString::fromStdString(built.error)); return false; }
-        m_command = built.command;
+    if (const auto special = buildSpecial()) {
+        if (!special->command) { m_problem->setText(QString::fromStdString(special->error)); return false; }
+        m_command = special->command;
         return true;
     }
     const auto built = s ? PushPlanner::buildScript(*s, target(), QDateTime::currentDateTimeUtc(), m_lastSerial, m_validFor->currentData().toInt())

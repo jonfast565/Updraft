@@ -4,6 +4,9 @@ find_package(doctest REQUIRED)
 add_library(updraft_doctest STATIC support/Runner.cpp support/Test.h)
 target_include_directories(updraft_doctest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/support)
 target_link_libraries(updraft_doctest PUBLIC doctest::doctest)
+if(WIN32)
+  target_link_libraries(updraft_doctest PUBLIC ws2_32)   # the socket helpers in Sockets.h
+endif()
 add_library(updraft_doctest_main STATIC support/Main.cpp)
 target_link_libraries(updraft_doctest_main PUBLIC updraft_doctest)
 
@@ -11,7 +14,7 @@ target_link_libraries(updraft_doctest_main PUBLIC updraft_doctest)
 # helpers in tests/support. QT links Qt Core and Test (suites still using Qt types), QT_APP runs it under a
 # QCoreApplication, OWN_MAIN means it defines main().
 function(updraft_add_test name)
-  cmake_parse_arguments(T "QT;QT_APP;OWN_MAIN" "" "SOURCES;LIBS" ${ARGN})
+  cmake_parse_arguments(T "QT;QT_APP;OWN_MAIN;STATIC_BASE" "" "SOURCES;LIBS" ${ARGN})
   add_executable(${name} ${T_SOURCES})
   if(T_OWN_MAIN)
     target_link_libraries(${name} PRIVATE updraft_doctest)
@@ -25,7 +28,10 @@ function(updraft_add_test name)
     target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/gui/support)
     target_compile_definitions(${name} PRIVATE UPDRAFT_QT_TEST)
   endif()
-  target_link_libraries(${name} PRIVATE ${T_LIBS} Updraft::base)   # the std helpers in tests/support build on base
+  target_link_libraries(${name} PRIVATE ${T_LIBS})
+  if(NOT T_STATIC_BASE)   # STATIC_BASE: base comes static with LIBS, and MSVC refuses both copies
+    target_link_libraries(${name} PRIVATE Updraft::base)   # the std helpers in tests/support build on base
+  endif()
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
@@ -40,7 +46,10 @@ function(updraft_add_qt_test name)
 endfunction()
 
 find_package(OpenSSL 3 REQUIRED)   # TlsSockets.h, the suites' TLS client; found once in libs/tls_openssl
-add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHttpServer.h support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h)
+add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHttpServer.h support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h
+            ${PROJECT_SOURCE_DIR}/libs/httpserver/src/Socket.cpp)
+# The test server uses httpserver's portable socket calls, which the library keeps private.
+target_include_directories(updraft_testsupport PRIVATE ${PROJECT_SOURCE_DIR}/libs/httpserver/src)
 target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::base Updraft::io Updraft::io_curl Updraft::httpserver Updraft::transfer)
 
 updraft_add_test(tst_fleet_server_bin SOURCES fleet_server/tst_fleet_server_bin.cpp LIBS)
@@ -87,7 +96,9 @@ updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet
 target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md")
 updraft_add_test(tst_state SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_ipc SOURCES ipc/tst_ipc.cpp LIBS Updraft::ipc)
-updraft_add_test(tst_ipc_server SOURCES ipc/tst_ipc_server.cpp LIBS Updraft::ipc)
+if(UNIX)   # the cases test Unix socket files; the Windows named-pipe server has none yet
+  updraft_add_test(tst_ipc_server SOURCES ipc/tst_ipc_server.cpp LIBS Updraft::ipc)
+endif()
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
 updraft_add_test(tst_io_task SOURCES io/tst_io_task.cpp LIBS Updraft::io)
 updraft_add_test(tst_http_client SOURCES io/tst_http_client.cpp LIBS Updraft::io_curl Updraft::httpserver)
@@ -132,7 +143,7 @@ target_include_directories(updraft_setup_keytest PUBLIC $<TARGET_PROPERTY:updraf
 target_compile_definitions(updraft_setup_keytest PUBLIC UPDRAFT_SETUP_STATIC_DEFINE
   PRIVATE UPDRAFT_SETUP_PUBLIC_KEY="Ji+QHnw81A8CDX2XBhlxfBSW1vgU4Tyx8GjaGG+9QMs=")
 target_link_libraries(updraft_setup_keytest PUBLIC $<TARGET_PROPERTY:updraft_setup_static,LINK_LIBRARIES>)
-updraft_add_test(tst_setup_key SOURCES setup/tst_setup_key.cpp
+updraft_add_test(tst_setup_key STATIC_BASE SOURCES setup/tst_setup_key.cpp
   LIBS updraft_setup_keytest)
 target_compile_definitions(tst_setup_key PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app")
 
@@ -150,10 +161,12 @@ if(TARGET updraft-setup)
 endif()
 
 updraft_add_test(tst_external SOURCES agent/tst_external.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
-updraft_add_test(tst_telemetry SOURCES agent/tst_telemetry.cpp LIBS Updraft::agent)
+updraft_add_test(tst_telemetry SOURCES agent/tst_telemetry.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_script_runner SOURCES agent/tst_script_runner.cpp LIBS Updraft::agent)
 updraft_add_test(tst_file_fetcher SOURCES agent/tst_file_fetcher.cpp LIBS Updraft::agent Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_netboot SOURCES agent/tst_netboot.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_os_packages SOURCES agent/tst_os_packages.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_vms SOURCES agent/tst_vms.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

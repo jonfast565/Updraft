@@ -110,6 +110,59 @@ private:
     std::string m_name, m_error;
 };
 
+// The "packages" entry of one package product: plain version strings only, every unknown key refused.
+class PackageParser {
+public:
+    explicit PackageParser(std::string name) : m_name("packages/" + std::move(name)) {}
+    const std::string &error() const { return m_error; }
+
+    std::optional<PackagePolicy> parse(const Json &po)
+    {
+        if (!keys(po)) return std::nullopt;
+        PackagePolicy pp;
+        if (!versions(po["channels"], "", &pp.channels) || !pins(po["pins"], &pp)) return std::nullopt;
+        for (const auto &[platform, chans] : po["platform_overrides"].object())
+            if (!versions(chans, "/" + platform, &pp.platformOverrides[platform])) return std::nullopt;
+        return pp;
+    }
+
+private:
+    bool reject(const std::string &where, const std::string &why)
+    {
+        m_error = m_name + where + ": " + why;
+        return false;
+    }
+    bool keys(const Json &po)
+    {
+        if (!po.isObject()) return reject("", "must be an object");
+        for (const auto &[key, v] : po.object())
+            if (key != "channels" && key != "pins" && key != "platform_overrides")
+                return reject("", "'" + key + "' is not read for a package product (only channels, pins and platform_overrides: no rollout, recall or schedule)");
+        return true;
+    }
+    bool versions(const Json &o, const std::string &where, std::map<std::string, std::string> *out)
+    {
+        if (!o.isNull() && !o.isObject()) return reject(where, "must be an object");
+        for (const auto &[channel, v] : o.object()) {
+            if (!v.isString() || !PackagePolicy::validVersion(v.asString()))
+                return reject(where + "/" + channel, "a package channel names one version string or \"latest\"");
+            out->emplace(channel, v.asString());
+        }
+        return true;
+    }
+    bool pins(const Json &o, PackagePolicy *pp)
+    {
+        for (const auto &[name, v] : o.object()) {
+            if (!Parse::startsWith(name, "machine:") && !Parse::startsWith(name, "host-group:")) return reject("", "pin '" + name + "' must be machine:<id> or host-group:<name>");
+            if (!v.isString() || !PackagePolicy::validVersion(v.asString()) || v.asString() == "latest") return reject("", "invalid pin '" + name + "'");
+            pp->pins.emplace(name, v.asString());
+        }
+        return true;
+    }
+
+    std::string m_name, m_error;
+};
+
 std::optional<Policy> failed(std::string *error, const std::string &msg)
 {
     if (error) *error = "policy: " + msg;
@@ -143,7 +196,39 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string *error
         if (!pp) return failed(error, parser.error());
         p.products.emplace(name, std::move(*pp));
     }
+    if (root.contains("packages") && !root["packages"].isObject()) return failed(error, "packages must be an object");
+    for (const auto &[name, po] : root["packages"].object()) {
+        if (p.products.contains(name)) return failed(error, name + " is both a product and a package product");
+        PackageParser parser(name);
+        auto pp = parser.parse(po);
+        if (!pp) return failed(error, parser.error());
+        p.packages.emplace(name, std::move(*pp));
+    }
     return p;
+}
+
+bool PackagePolicy::validVersion(std::string_view v)
+{
+    if (v.empty() || v.size() > 128) return false;
+    const auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
+    if (!alnum(v.front())) return false;
+    for (char c : v)
+        if (!alnum(c) && std::string_view("+._-:~").find(c) == std::string_view::npos) return false;
+    return true;
+}
+
+PackageTarget Policy::packageTarget(const ResolveContext &ctx) const
+{
+    const auto it = packages.find(ctx.product);
+    if (it == packages.end()) return {{}, "product not in policy"};
+    const PackagePolicy &pp = it->second;
+    if (auto m = pp.pins.find("machine:" + ctx.machineId); m != pp.pins.end()) return {m->second, "pinned (machine)"};
+    for (const std::string &g : ctx.hostGroups)
+        if (auto h = pp.pins.find("host-group:" + g); h != pp.pins.end()) return {h->second, "pinned (host-group " + g + ")"};
+    if (const auto pov = pp.platformOverrides.find(ctx.platform); pov != pp.platformOverrides.end())
+        if (const auto c = pov->second.find(ctx.channel); c != pov->second.end()) return {c->second, "platform override"};
+    if (const auto c = pp.channels.find(ctx.channel); c != pp.channels.end()) return {c->second, "channel " + ctx.channel};
+    return {{}, "no target for channel " + ctx.channel};
 }
 
 Resolution Policy::resolve(const ResolveContext &ctx) const

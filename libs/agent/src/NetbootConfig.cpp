@@ -32,7 +32,7 @@ public:
     {
         using Step = bool (NetbootReader::*)();
         static const Step steps[] = {&NetbootReader::network, &NetbootReader::range, &NetbootReader::services,
-                                                          &NetbootReader::ipxe};
+                                                          &NetbootReader::ipxe, &NetbootReader::agent, &NetbootReader::windows};
         return std::all_of(std::begin(steps), std::end(steps), [this](auto step) { return (this->*step)(); });
     }
 
@@ -92,11 +92,40 @@ private:
     bool ipxe()
     {
         const Json &x = m_o["ipxe"];
-        if (!file(x["bios"], &m_c->ipxeBios) || !file(x["efi"], &m_c->ipxeEfi))
-            return reject(m_why, "netboot.ipxe.bios and .efi must be {name, sha256} of files in the downloads folder");
-        const bool pinned = !m_c->ipxeBios.empty() || !m_c->ipxeEfi.empty();
+        if (!file(x["bios"], &m_c->ipxeBios) || !file(x["efi"], &m_c->ipxeEfi) || !file(x["arm64"], &m_c->ipxeArm64))
+            return reject(m_why, "netboot.ipxe.bios, .efi and .arm64 must be {name, sha256} of files in the downloads folder");
+        const bool pinned = !m_c->ipxeBios.empty() || !m_c->ipxeEfi.empty() || !m_c->ipxeArm64.empty();
         if (m_c->dhcp == NetbootConfig::Dhcp::Dnsmasq && !pinned)
-            return reject(m_why, "netboot.ipxe must pin bios (undionly.kpxe) and/or efi (ipxe.efi) for dnsmasq to hand out");
+            return reject(m_why, "netboot.ipxe must pin bios (undionly.kpxe), efi and/or arm64 (ipxe.efi) for dnsmasq to hand out");
+        return true;
+    }
+
+    bool agent()
+    {
+        const Json &a = m_o["agent_config"];
+        if (a.isNull()) return true;
+        if (!a.isObject() || !a["public_key"].isString() || a["public_key"].asString().empty())
+            return reject(m_why, "netboot.agent_config must be an agent config object with its public_key");
+        m_c->agentConfig = a;
+        return true;
+    }
+
+    bool windows()
+    {
+        const Json &w = m_o["windows"];
+        if (w.isNull()) return true;
+        WindowsSource &s = m_c->windows;
+        if (!w.isObject() || !file(w["wimboot_arm64"], &s.wimbootArm64) || !file(w["wimboot_amd64"], &s.wimbootAmd64))
+            return reject(m_why, "netboot.windows.wimboot_arm64 and .wimboot_amd64 must be {name, sha256} of files in the downloads folder");
+        if (s.wimbootArm64.empty() && s.wimbootAmd64.empty()) return reject(m_why, "netboot.windows must pin wimboot_arm64 and/or wimboot_amd64");
+        s.share = str(w["share"]);
+        s.shareUser = str(w["share_user"]);
+        s.sharePassword = str(w["share_password"]);
+        s.sharePort = w["share_port"].isNumber() ? int(w["share_port"].integer().value_or(-1)) : 0;
+        if (!WindowsSource::validShare(s.share)) return reject(m_why, "netboot.windows.share must be \\\\host\\name");
+        if (s.sharePort < 0 || s.sharePort > 65535) return reject(m_why, "netboot.windows.share_port must be a port number");
+        if (s.shareUser.empty() || s.sharePassword.empty() || !WindowsSource::cmdSafe(s.shareUser) || !WindowsSource::cmdSafe(s.sharePassword))
+            return reject(m_why, "netboot.windows.share_user and .share_password must be set, without spaces, quotes or any of % ^ & | < > !");
         return true;
     }
 
@@ -115,6 +144,27 @@ private:
 };
 
 } // namespace
+
+bool WindowsSource::cmdSafe(std::string_view text)
+{
+    constexpr std::string_view banned = "\"'%^&|<>!` ";
+    return !text.empty() && text.size() <= 128 &&
+           std::all_of(text.begin(), text.end(), [&](char c) { return c > 0x20 && c < 0x7f && banned.find(c) == std::string_view::npos; });
+}
+
+// \\host\name: a host name or IPv4 address, then one share name.
+bool WindowsSource::validShare(std::string_view unc)
+{
+    if (!unc.starts_with("\\\\")) return false;
+    unc.remove_prefix(2);
+    const std::size_t slash = unc.find('\\');
+    if (slash == std::string_view::npos || slash == 0) return false;
+    const std::string_view host = unc.substr(0, slash), name = unc.substr(slash + 1);
+    const auto hostChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '.'; };
+    const auto nameChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || c == '$'; };
+    return host.size() <= 253 && std::all_of(host.begin(), host.end(), hostChar) && !name.empty() && name.size() <= 80 &&
+           std::all_of(name.begin(), name.end(), nameChar);
+}
 
 std::optional<std::uint32_t> Ipv4::parse(std::string_view dotted)
 {

@@ -3,14 +3,14 @@
 #include <chrono>
 #include "Test.h"
 
-#ifndef _WIN32
-#include <unistd.h>
 #include "Files.h"
 #include "TextOps.h"
 #include "Utility.h"
 #include "updraft/base/Text.h"
 #include <cstdint>
 #include <string>
+#ifndef _WIN32
+#include <unistd.h>
 #endif
 
 using updraft::base::Process;
@@ -167,6 +167,24 @@ public:
 #endif
     }
 
+    // A program that leaves a process behind holding its output (vmrun and the VM it starts): with stopAtExit the call
+    // returns when the program exits, with what it printed, not when the process left behind closes the pipe.
+    void stopAtExitDoesNotWaitForWhatItLeftBehind()
+    {
+#ifndef _WIN32
+        Process::Options o;
+        o.stopAtExit = true;
+        o.mergeStderr = false;
+        o.captureStderr = true;
+        const auto begun = std::chrono::steady_clock::now();
+        const auto r = Process::run("/bin/sh", {"-c", "sleep 5 & echo started; echo note >&2"}, o);
+        REQUIRE(r.ok());
+        UPDRAFT_COMPARE(r.output, std::string("started\n"));
+        UPDRAFT_COMPARE(r.errorOutput, std::string("note\n"));
+        REQUIRE(std::chrono::steady_clock::now() - begun < std::chrono::seconds(3));
+#endif
+    }
+
     void environmentAndStreamedOutput()
     {
 #ifdef _WIN32
@@ -240,5 +258,6 @@ UPDRAFT_CASE(TstBaseProcess, timeoutKillsAndSignalsAreCrashes)
 UPDRAFT_CASE(TstBaseProcess, discardedOutputAndCancel)
 UPDRAFT_CASE(TstBaseProcess, workingDirStderrCapAndDetached)
 UPDRAFT_CASE(TstBaseProcess, environmentAndStreamedOutput)
+UPDRAFT_CASE(TstBaseProcess, stopAtExitDoesNotWaitForWhatItLeftBehind)
 UPDRAFT_CASE(TstBaseProcess, cancelIsSeenWithoutOutput)
 UPDRAFT_CASE(TstBaseProcess, executableDirIsThisTestsFolder)

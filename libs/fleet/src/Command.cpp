@@ -18,7 +18,8 @@ struct ActionName { CommandAction a; const char *name; };
 const ActionName kActions[] = {
     {CommandAction::CheckNow, "check-now"}, {CommandAction::Pause, "pause"}, {CommandAction::Resume, "resume"},
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
-    {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"},
+    {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"}, {CommandAction::Packages, "packages"},
+    {CommandAction::Vm, "vm"},
 };
 
 struct KindName { ScriptCheck::Kind k; const char *name; };
@@ -229,6 +230,24 @@ bool readNetboot(const Json &o, Command *c, std::string *why)
     return Netboot::read(o["netboot"], &c->netboot, why);
 }
 
+// The "packages" object of a packages command: required there, refused elsewhere.
+bool readPackages(const Json &o, Command *c, std::string *why)
+{
+    const bool packages = c->action == CommandAction::Packages;
+    if (!o.contains("packages")) return !packages || reject(why, "packages needs an op and its packages");
+    if (!packages) return reject(why, "packages belongs to the packages action");
+    return Packages::read(o["packages"], &c->packages, why);
+}
+
+// The "vms" list of a vm command: required there, refused elsewhere.
+bool readVms(const Json &o, Command *c, std::string *why)
+{
+    const bool vm = c->action == CommandAction::Vm;
+    if (!o.contains("vms")) return !vm || reject(why, "vm needs its list of virtual machines");
+    if (!vm) return reject(why, "vms belongs to the vm action");
+    return Vms::read(o["vms"], &c->vms, why);
+}
+
 Json fetchJson(const Fetch &f)
 {
     Json o;
@@ -259,7 +278,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->product = o["product"].asString();
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
-    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why)) return false;
+    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
@@ -344,6 +363,8 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::RunScript) o.set("script", scriptJson(c.script));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
+    if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
+    if (c.action == CommandAction::Vm) o.set("vms", Vms::toJson(c.vms));
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));

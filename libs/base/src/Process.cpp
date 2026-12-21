@@ -44,19 +44,6 @@ int msLeft(Clock::time_point deadline)
     return left <= 0 ? 0 : int(std::min<long long>(left, 1000));
 }
 
-#ifndef _WIN32
-
-// The child's working folder: the standard call where the SDK has it, the older _np one elsewhere (glibc, macOS < 26).
-int addChdir(posix_spawn_file_actions_t *fa, const std::string &dir)
-{
-#  if defined(__APPLE__) && defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
-    return posix_spawn_file_actions_addchdir(fa, dir.c_str());
-#  else
-    return posix_spawn_file_actions_addchdir_np(fa, dir.c_str());
-#  endif
-}
-
-// One child process: spawned with its output on a pipe, drained while it runs, reaped on every path.
 // The block a child gets: POSIX "NAME=value" pointers ending in null; Windows one UTF-16 string of them, double-null ended.
 class EnvBlock {
 public:
@@ -87,6 +74,19 @@ private:
 #endif
 };
 
+#ifndef _WIN32
+
+// The child's working folder: the standard call where the SDK has it, the older _np one elsewhere (glibc, macOS < 26).
+int addChdir(posix_spawn_file_actions_t *fa, const std::string &dir)
+{
+#  if defined(__APPLE__) && defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+    return posix_spawn_file_actions_addchdir(fa, dir.c_str());
+#  else
+    return posix_spawn_file_actions_addchdir_np(fa, dir.c_str());
+#  endif
+}
+
+// One child process: spawned with its output on a pipe, drained while it runs, reaped on every path.
 class PosixChild {
 public:
     explicit PosixChild(const Process::Options &o) : m_options(o) {}
@@ -170,12 +170,18 @@ private:
     // Reads until the child closes its ends (or the time is up): waiting first would block once a pipe fills.
     void drain(Clock::time_point deadline)
     {
+        bool exited = false;
         while ((m_readFd >= 0 || m_errFd >= 0) && Clock::now() < deadline && !cancelledNow() && !m_out.outputTooLarge) {
             pollfd p[2] = {{m_readFd, POLLIN, 0}, {m_errFd, POLLIN, 0}};   // a negative fd is skipped
-            // with a cancel check, wake up often enough to see it even when the child prints nothing
-            const int wait = m_options.cancelled ? std::min(100, msLeft(deadline)) : msLeft(deadline);
-            const int r = ::poll(p, 2, std::max(1, wait));
-            if (r <= 0) continue;
+            // with a cancel check or stopAtExit, wake up often enough to see it even when the child prints nothing
+            const bool often = m_options.cancelled || m_options.stopAtExit;
+            const int wait = exited ? 0 : often ? std::min(100, msLeft(deadline)) : msLeft(deadline);
+            const int r = ::poll(p, 2, std::max(exited ? 0 : 1, wait));
+            if (r <= 0 && exited) return;   // what the program printed before it exited has been read
+            if (r <= 0) {
+                exited = m_options.stopAtExit && childExited();
+                continue;
+            }
             if (p[0].revents) readFrom(&m_readFd, m_options.onOutput, &m_out.output);
             if (p[1].revents) readFrom(&m_errFd, m_options.onErrorOutput, &m_out.errorOutput);
         }
@@ -229,6 +235,13 @@ private:
     }
 
     bool cancelledNow() const { return m_options.cancelled && m_options.cancelled(); }
+
+    // Whether the child has exited, leaving it to reap() to collect.
+    bool childExited() const
+    {
+        siginfo_t info{};
+        return ::waitid(P_PID, id_t(m_pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == m_pid;
+    }
 
     Process::Options m_options;
     Process::Outcome m_out;

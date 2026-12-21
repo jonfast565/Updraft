@@ -79,7 +79,7 @@ std::string canonical(const std::string &p)
 {
     std::error_code ec;
     const fs::path c = p.empty() ? fs::path() : fs::canonical(Fs::path(p), ec);
-    return ec ? std::string() : Fs::utf8(c);
+    return ec ? std::string() : Fs::utf8(c.generic_u8string());   // '/' on Windows too
 }
 
 } // namespace

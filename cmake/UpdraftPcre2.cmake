@@ -6,10 +6,10 @@ endif()
 
 find_package(PCRE2 CONFIG QUIET COMPONENTS 8BIT)
 if(PCRE2_FOUND AND TARGET PCRE2::8BIT)
-  add_library(Updraft::pcre2 ALIAS PCRE2::8BIT)
+  updraft_dependency(Updraft::pcre2 PCRE2::8BIT)
   return()
 endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PCRE2_8 REQUIRED IMPORTED_TARGET libpcre2-8)
-add_library(Updraft::pcre2 ALIAS PkgConfig::PCRE2_8)
+updraft_dependency(Updraft::pcre2 PkgConfig::PCRE2_8)

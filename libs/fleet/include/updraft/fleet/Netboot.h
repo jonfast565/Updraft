@@ -17,25 +17,53 @@ struct UPDRAFT_FLEET_EXPORT FileRef {
     bool empty() const { return name.empty() && sha256.empty(); }
 };
 
-// One machine to install over the network, once: its MAC, what to install and the installer's answer file.
+// One machine to install over the network, once: its MAC, what to install and the installer's answer file. Linux kinds
+// boot a kernel and initrd; windows boots WinPE through wimboot and runs Setup from the owner's share.
 struct UPDRAFT_FLEET_EXPORT BootProfile {
-    enum class Kind { Ubuntu, Debian, Rhel };
+    enum class Kind { Ubuntu, Debian, Rhel, Windows };
+    enum class Arch { Amd64, Arm64 };
+    enum class Hypervisor { None, Vmware, Qemu };   // the VM the machine runs in, for its guest tools
     std::string mac;        // lower-case aa:bb:cc:dd:ee:ff
     std::string hostname;   // one RFC 1123 label, lower case
     Kind kind = Kind::Debian;
     FileRef kernel, initrd;
     FileRef iso;            // Ubuntu only: the live-server ISO the installer loads
     std::string cmdline;    // extra kernel arguments (Netboot::validCmdline)
-    std::string config;     // autoinstall user-data, preseed or kickstart, with {{placeholders}}
+    std::string config;     // autoinstall user-data, preseed, kickstart or autounattend.xml, with {{placeholders}}
+    Arch arch = Arch::Amd64;
+    Hypervisor hypervisor = Hypervisor::None;
+    bool guestTools = false;   // {{guest_tools}} names the hypervisor's guest tools; on by default with a hypervisor
+    FileRef agent;             // the Updraft agent's .deb or .rpm (.zip for windows) in the downloads folder, for {{agent_install}}
+    // windows only: WinPE's files from the install ISO, the drivers WinPE and Setup need (a network driver at least),
+    // and a .zip of guest tools that {{guest_tools}} installs after Setup
+    FileRef bcd, bootSdi, bootWim;
+    std::vector<FileRef> drivers;
+    FileRef tools;
+    bool windows() const { return kind == Kind::Windows; }
+};
+
+// The guest tools a Linux guest needs in each hypervisor: package names, the same in Debian and Fedora families.
+class UPDRAFT_FLEET_EXPORT GuestTools {
+public:
+    static std::vector<std::string> packages(BootProfile::Hypervisor h);
+    static std::string hypervisorName(BootProfile::Hypervisor h);
+    static std::optional<BootProfile::Hypervisor> hypervisorFromName(std::string_view name);
 };
 
 // The whole set of boot profiles a boot server serves; a newer netboot command replaces it, an empty one clears it.
 struct UPDRAFT_FLEET_EXPORT Netboot {
-    static constexpr std::size_t kMaxProfiles = 64, kMaxCmdline = 512, kMaxConfigBytes = 32 * 1024;
+    static constexpr std::size_t kMaxProfiles = 64;
+    static constexpr std::size_t kMaxCmdline = 512;
+    static constexpr std::size_t kMaxConfigBytes = 32 * 1024;
+    static constexpr std::size_t kMaxDrivers = 64;
     std::vector<BootProfile> profiles;
 
     static std::string kindName(BootProfile::Kind k);
     static std::optional<BootProfile::Kind> kindFromName(std::string_view name);
+    static std::string archName(BootProfile::Arch a);
+    static std::optional<BootProfile::Arch> archFromName(std::string_view name);
+    static bool agentPackage(std::string_view name, BootProfile::Kind kind = BootProfile::Kind::Debian);   // .deb or .rpm; .zip for windows
+    static bool driverFile(std::string_view name);   // .inf, .sys, .cat, .dll or .exe: what a driver's .inf names
     static bool validMac(std::string_view mac);
     static bool validHostname(std::string_view name);
     // Printable ASCII and none of " ' ` \ $ ; | & # : the line lands in an iPXE script and a kernel command line.
@@ -57,7 +85,10 @@ public:
     struct Example {
         std::string profiles, configName, config;
     };
-    static Example example(std::string_view kind);
+    static Example example(std::string_view kind, std::string_view arch = "amd64", std::string_view hypervisor = "none");
+
+private:
+    static Example windowsExample(std::string_view arch, std::string_view hypervisor);
 };
 
 } // namespace updraft::fleet

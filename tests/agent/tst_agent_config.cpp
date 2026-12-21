@@ -72,8 +72,9 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
     // The base keys a case sets itself are left out of the base (the Qt parser read the last of two the same).
     const auto c = [](const std::string &extra) {
         std::string b;
-        for (const std::string &kv : {std::string(R"("policy_repo":"acme/policy")"), std::string(R"("public_key":"KEY")"), std::string(R"("machine_id":"m1")"),
-                                      std::string(R"("platform":"linux-x64")"), std::string(R"("state_dir":"/s")"), std::string(R"("ipc_name":"ipc")")}) {
+        const std::vector<std::string> base = {R"("policy_repo":"acme/policy")", R"("public_key":"KEY")", R"("machine_id":"m1")",
+                                               R"("platform":"linux-x64")", R"("state_dir":"/s")", R"("ipc_name":"ipc")"};
+        for (const std::string &kv : base) {
             const std::string key = kv.substr(0, kv.find(':') + 1);
             if (extra.find(key) == std::string::npos) b += (b.empty() ? "" : ",") + kv;
         }
@@ -260,7 +261,62 @@ public:
         UPDRAFT_COMPARE(hosts("[\"a\u200bb.example\"]"), refused);   // zero-width space: a look-alike of ab.example
         UPDRAFT_COMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
     }
+
+    // os_packages is off until the owner turns it on; the allow list holds names or "*", removal needs its own yes.
+    void osPackagesGate()
+    {
+        const auto read = [](const std::string &extra, std::string *err) {
+            return AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","machine_id":"m1","platform":"linux-x64",)"
+                                         R"("state_dir":"/s","ipc_name":"ipc")" + extra + "}", err);
+        };
+        std::string err;
+        auto c = read("", &err);
+        REQUIRE(c);
+        REQUIRE(!c->osPackages.enabled);
+        REQUIRE(!c->osPackages.allows("htop"));
+        REQUIRE(!c->guestTools.autoInstall);
+        c = read(R"(,"os_packages":{"enabled":true,"allow":["htop","open-vm-tools"],"timeout_minutes":5},"guest_tools":{"auto":true})", &err);
+        REQUIRE_MESSAGE(c, err);
+        REQUIRE(c->osPackages.allows("htop"));
+        REQUIRE(!c->osPackages.allows("curl"));
+        REQUIRE(!c->osPackages.remove);
+        UPDRAFT_COMPARE(c->osPackages.manager, std::string("auto"));
+        UPDRAFT_COMPARE(c->osPackages.timeoutMinutes, 5);
+        REQUIRE(c->guestTools.autoInstall);
+        c = read(R"(,"os_packages":{"enabled":true,"allow":["*"]})", &err);
+        REQUIRE(c->osPackages.allows("anything"));
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            {R"(,"os_packages":{"manager":"pacman"})", "os_packages.manager must be"},
+            {R"(,"os_packages":{"allow":["-o"]})", "os_packages.allow must list package names"},
+            {R"(,"os_packages":{"allow":["a b"]})", "os_packages.allow must list package names"},
+            {R"(,"os_packages":{"timeout_minutes":0})", "os_packages.timeout_minutes must be 1 to 1440"},
+        };
+        for (const auto &[extra, expect] : bad) {
+            REQUIRE_MESSAGE(!read(extra, &err), extra);
+            REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
+        }
+        // a package product: kept apart from the release products, and only for a package the owner allows
+        const std::string gateOn = R"(,"os_packages":{"enabled":true,"allow":["open-vm-tools"]})";
+        c = read(gateOn + R"(,"products":[{"name":"vm-tools","package":{"name":"open-vm-tools"},"health_check":["/usr/bin/vmware-toolbox-cmd","-v"]}])", &err);
+        REQUIRE_MESSAGE(c, err);
+        REQUIRE(c->products.empty());
+        UPDRAFT_COMPARE(c->packageProducts.size(), std::size_t(1));
+        UPDRAFT_COMPARE(c->packageProducts[0].package, std::string("open-vm-tools"));
+        UPDRAFT_COMPARE(c->packageProducts[0].healthCheck.size(), std::size_t(2));
+        const std::vector<std::pair<std::string, std::string>> badProducts = {
+            {R"(,"products":[{"name":"t","package":{"name":"open-vm-tools"}}])", "os_packages must be on and allow open-vm-tools"},
+            {gateOn + R"(,"products":[{"name":"t","package":{"name":"curl"}}])", "os_packages must be on and allow curl"},
+            {gateOn + R"(,"products":[{"name":"t","package":{"name":"-x"}}])", "package.name must be a package name"},
+            {gateOn + R"(,"products":[{"name":"t","repo":"a/b","package":{"name":"open-vm-tools"}}])", "has no repo"},
+            {gateOn + R"(,"products":[{"name":"t","package":{"name":"open-vm-tools"}},{"name":"t","repo":"a/b"}])", "cannot share a name"},
+        };
+        for (const auto &[extra, expect] : badProducts) {
+            REQUIRE_MESSAGE(!read(extra, &err), extra);
+            REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
+        }
+    }
 };
 
 UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
 UPDRAFT_CASE(TstAgentConfig, externalHostsInternational)
+UPDRAFT_CASE(TstAgentConfig, osPackagesGate)

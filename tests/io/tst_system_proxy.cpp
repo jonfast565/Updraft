@@ -191,7 +191,9 @@ UPDRAFT_CASE(TstSystemProxy, localHostsNeverUseAProxy)
 UPDRAFT_CASE(TstSystemProxy, wildcardsAndSubnets)
 UPDRAFT_CASE(TstSystemProxy, eachSchemeGetsItsProxy)
 UPDRAFT_CASE(TstSystemProxy, windowsStrings)
+#ifdef __APPLE__
 UPDRAFT_CASE(TstSystemProxy, macDictionaries)
 UPDRAFT_CASE(TstSystemProxy, macLiveSettings)
 UPDRAFT_CASE(TstSystemProxy, pacScripts)
 UPDRAFT_CASE(TstSystemProxy, aPacThatNeverAnswersTimesOut)
+#endif

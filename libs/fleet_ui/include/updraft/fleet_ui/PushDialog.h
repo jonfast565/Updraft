@@ -27,6 +27,7 @@ public:
     void preset(fleet::CommandAction action, const QString &product, const QString &version = {});
 
     void presetMachines(const QStringList &ids);   // chosen machines, ticked
+    static QString profilesSummary(const fleet::Netboot &n);
 
     std::optional<fleet::Command> command() const { return m_command; }
     QString keyFile() const { return m_key->text().trimmed(); }
@@ -55,6 +56,9 @@ public:
     QLabel *fetchNote() const { return m_fetchNote; }
     QLineEdit *profilesFileEdit() const { return m_profilesFile; }
     QLabel *profilesNote() const { return m_profilesNote; }
+    QComboBox *packagesOpBox() const { return m_packagesOp; }
+    QLineEdit *packagesEdit() const { return m_packageNames; }
+    QLineEdit *vmsFileEdit() const { return m_vmsFile; }
     void hashLocalCopy(const QString &path);   // fills SHA-256 and size from a local copy, off the GUI thread
 
 private:
@@ -69,6 +73,12 @@ private:
     QString fetchName() const;   // the name field, or the URL's last part
     QWidget *netbootForm();
     std::optional<fleet::Netboot> profiles(QString *why) const;   // the chosen profiles file, read and checked
+    QWidget *packagesForm();
+    std::optional<fleet::Packages> packages(QString *why) const;  // the op and names typed in, checked
+    QWidget *vmsForm();
+    std::optional<fleet::Vms> vms(QString *why) const;            // the chosen VM list, read and checked
+    std::optional<BuiltCommand> buildSpecial() const;             // netboot, fetch, packages, vm: from their own fields; nullopt for the rest
+    QString describeSpecial(fleet::CommandAction a);
 
     QJsonArray m_machines;
     qint64 m_lastSerial;
@@ -92,6 +102,12 @@ private:
     QWidget *m_netbootBox = nullptr;
     QLineEdit *m_profilesFile = nullptr;
     QLabel *m_profilesNote = nullptr;
+    QWidget *m_packagesBox = nullptr;
+    QComboBox *m_packagesOp = nullptr;
+    QLineEdit *m_packageNames = nullptr;
+    QWidget *m_vmsBox = nullptr;
+    QLineEdit *m_vmsFile = nullptr;
+    QLabel *m_vmsNote = nullptr;
     std::thread m_hasher;   // hashing a local copy; joined before the next one and in the destructor
     std::optional<fleet::Command> m_command;
 };

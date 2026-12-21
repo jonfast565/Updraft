@@ -7,6 +7,7 @@
 #include "updraft/base/Text.h"
 
 #include "Test.h"
+#include "Utility.h"
 
 #include <chrono>
 #include <string>
@@ -149,11 +150,11 @@ public:
 
     void theEnvironmentIsScrubbedAndTheFolderPrivate()
     {
-        ::setenv("UPDRAFT_SECRET_FOR_TEST", "leak", 1);
-        ::setenv("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib", 1);
+        ::updraft::test::Env::set("UPDRAFT_SECRET_FOR_TEST", "leak");
+        ::updraft::test::Env::set("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
         const Run r = run(sh("env\npwd\nls -ld .\nls\n"));
-        ::unsetenv("UPDRAFT_SECRET_FOR_TEST");
-        ::unsetenv("DYLD_INSERT_LIBRARIES");
+        ::updraft::test::Env::unset("UPDRAFT_SECRET_FOR_TEST");
+        ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
         const std::string out = r.all("out");
         REQUIRE(!base::Text::contains(out, "UPDRAFT_SECRET_FOR_TEST"));
         REQUIRE(!base::Text::contains(out, "DYLD_"));

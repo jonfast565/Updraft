@@ -17,6 +17,8 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::RunScript: return runScript(c);
     case CommandAction::Fetch: return runFetch(c);
     case CommandAction::Netboot: return runNetboot(c);
+    case CommandAction::Packages: return runPackages(c);
+    case CommandAction::Vm: return runVms(c);
     }
     return {"refused", "unknown"};
 }
@@ -53,6 +55,22 @@ CommandExecutor::Result CommandExecutor::runNetboot(const fleet::Command &c)
 {
     if (const std::string why = m_target.netbootRefusal(c.netboot); !why.empty()) return {"refused", why};
     if (!m_target.startNetboot(c)) return {"failed", "start"};
+    return {"applied", "started"};
+}
+
+// The package manager runs in the background, one command at a time; the final result says what is installed now.
+CommandExecutor::Result CommandExecutor::runPackages(const fleet::Command &c)
+{
+    if (const std::string why = m_target.packagesRefusal(c.packages); !why.empty()) return {"refused", why};
+    if (!m_target.startPackages(c)) return {"failed", "start"};
+    return {"applied", m_target.packagesWait(c.id) ? "queued" : "started"};
+}
+
+// The hypervisor works in the background; one output line per VM, then the final result.
+CommandExecutor::Result CommandExecutor::runVms(const fleet::Command &c)
+{
+    if (const std::string why = m_target.vmsRefusal(c.vms); !why.empty()) return {"refused", why};
+    if (!m_target.startVms(c)) return {"failed", "start"};
     return {"applied", "started"};
 }
 

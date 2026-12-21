@@ -66,8 +66,12 @@ Every field has one type, and the type decides the operators and the form of the
 | `reports.queued` | Reports waiting to be sent | number | `reports.queued` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `os.version` | Product name and version, e.g. macOS 27.2 | text | `os.version` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `os.kernel` | Kernel version | text | `os.kernel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `os.package_manager` | apt, dnf, yum, zypper, brew, winget or none (with os_packages on) | text | `os.package_manager` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `machine.platform` | Platform id, e.g. macos-arm64 | text | `platform` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `machine.hypervisor` | vmware, qemu, apple, hyperv, none or unknown | text | `machine.hypervisor` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `machine.guest_tools` | The hypervisor's guest tools: running, absent or unknown | text | `machine.guest_tools` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `disk.free` | Free space where the agent keeps its state | size (reported in GB) | `disk.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `package.<name>.version` | Installed version as the package manager writes it; missing when not installed | text | `package.<name>.version` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.installed` | Installed version | version | `product.<name>.installed` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `product.<name>.channel` | Update channel | text | `product.<name>.channel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.ready` | Version downloaded and waiting to install | version | `product.<name>.ready` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |

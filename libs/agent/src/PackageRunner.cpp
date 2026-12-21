@@ -1,0 +1,174 @@
+#include "updraft/agent/PackageRunner.h"
+
+#include "updraft/base/Json.h"
+
+#include <algorithm>
+
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
+namespace updraft::agent {
+
+using base::Json;
+using Kind = PackageManager::Kind;
+
+PackageRunner::PackageRunner(io::Scheduler &scheduler, Options options, Host host)
+    : m_scheduler(scheduler), m_opt(std::move(options)), m_host(std::move(host)),
+      m_kind(PackageManager::detect(m_opt.config.manager, m_opt.dirs))
+{
+}
+
+PackageRunner::~PackageRunner()
+{
+    *m_alive = false;
+    m_cancel = true;
+    if (m_worker.joinable()) m_worker.join();
+}
+
+bool PackageRunner::isRoot()
+{
+#ifdef _WIN32
+    return true;   // the system agent runs as SYSTEM; winget needs no root either way
+#else
+    return geteuid() == 0;
+#endif
+}
+
+std::string PackageRunner::refusal(const fleet::Packages &p) const
+{
+    const AgentConfig::OsPackages &c = m_opt.config;
+    if (!c.enabled) return "packages-off";
+    if (!m_kind) return "no-manager";
+    if (PackageManager::needsRoot(*m_kind) && !m_opt.root) return "needs-system";
+    if (PackageManager::refusesRoot(*m_kind) && m_opt.root) return "needs-user";
+    for (const fleet::PackageRef &r : p.packages) {
+        if (!c.allows(r.name)) return "not-allowed";
+        if (!r.version.empty() && !PackageManager::takesVersions(*m_kind)) return "version";
+    }
+    if (p.op == fleet::Packages::Op::Remove && !c.remove) return "remove-off";
+    if (*m_kind == Kind::Winget && p.packages.size() > 1) return "one-at-a-time";
+    return m_waiting.size() >= kMaxWaiting ? "busy" : "";
+}
+
+bool PackageRunner::start(const std::string &id, const fleet::Packages &packages)
+{
+    if (!refusal(packages).empty()) return false;
+    m_waiting.push_back({id, packages, {}, {}});
+    if (m_running && m_host.chunk)
+        m_host.chunk(id, {1, "out", "queued behind " + std::to_string(m_waiting.size()) + " packages command(s)\n"});
+    save();
+    runNext();
+    return true;
+}
+
+bool PackageRunner::submit(const std::string &label, const fleet::Packages &packages, Extras extras, Done done)
+{
+    if (!refusal(packages).empty()) return false;
+    m_waiting.push_back({label, packages, std::move(extras), std::move(done)});
+    runNext();
+    return true;
+}
+
+bool PackageRunner::holdsLabel(const std::string &label) const
+{
+    return (m_running && m_running->id == label) || waits(label);
+}
+
+bool PackageRunner::waits(const std::string &id) const
+{
+    return std::any_of(m_waiting.begin(), m_waiting.end(), [&](const Entry &e) { return e.id == id; });
+}
+
+void PackageRunner::runNext()
+{
+    if (m_running || m_waiting.empty()) return;
+    if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
+    m_running = std::move(m_waiting.front());
+    m_waiting.pop_front();
+    save();
+    PackageJob::Options o;
+    o.kind = *m_kind;
+    o.dirs = m_opt.dirs;
+    o.timeoutMs = m_opt.config.timeoutMinutes * 60 * 1000;
+    o.cancel = &m_cancel;
+    o.refreshFirst = m_running->extras.refreshFirst;
+    o.downgrade = m_running->extras.downgrade;
+    o.healthCheck = m_running->extras.healthCheck;
+    o.healthCheckTimeoutMs = m_running->extras.healthCheckTimeoutMs;
+    o.output.maxOutput = m_opt.maxOutput;
+    o.output.lastSeq = 1;   // after a possible "queued behind" line
+    const auto alive = m_alive;
+    const std::string id = m_running->id;
+    const bool own = bool(m_running->done);   // the agent's own work has no command to stream output to
+    o.output.onChunk = [this, alive, id, own](ScriptChunk c) {
+        if (!own) m_scheduler.post([this, alive, id, c] { if (*alive && m_host.chunk) m_host.chunk(id, c); });
+    };
+    if (m_host.log) m_host.log("info", "command " + id + ": " + fleet::Packages::opName(m_running->packages.op) + " with " + PackageManager::name(*m_kind));
+    m_worker = std::thread([this, alive, id, packages = m_running->packages, o] {
+        const PackageJob::Result r = PackageJob::run(packages, o);
+        m_scheduler.post([this, alive, id, r] { if (*alive) onDone(id, r); });
+    });
+}
+
+void PackageRunner::onDone(const std::string &id, const PackageJob::Result &r)
+{
+    const Done done = m_running ? m_running->done : Done();
+    m_running.reset();
+    save();
+    if (done) done(r);
+    else {
+        if (m_host.log) m_host.log(r.outcome == "applied" ? "info" : "warn", "command " + id + " (packages): " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
+        if (m_host.result) m_host.result(id, r);
+    }
+    runNext();
+}
+
+void PackageRunner::save() const
+{
+    if (!m_host.save) return;
+    if (!m_running && m_waiting.empty()) return m_host.save({});
+    const bool commands = (m_running && !m_running->done) || std::any_of(m_waiting.begin(), m_waiting.end(), [](const Entry &e) { return !e.done; });
+    if (!commands) return m_host.save({});
+    Json waiting = Json::Array{};
+    for (const Entry &e : m_waiting)
+        if (!e.done) waiting.push(Json().set("id", e.id).set("packages", fleet::Packages::toJson(e.packages)));
+    Json o;
+    o.set("waiting", waiting);
+    if (m_running && !m_running->done) o.set("running", m_running->id);
+    m_host.save(o.dump());
+}
+
+void PackageRunner::abandon(const std::string &stateJson, const std::function<void(const std::string &id)> &each)
+{
+    const auto o = Json::parse(stateJson);
+    if (!o || !o->isObject()) return;
+    if (!(*o)["running"].asString().empty()) each((*o)["running"].asString());
+    if (!(*o)["waiting"].isArray()) return;
+    for (const Json &e : (*o)["waiting"].array())
+        if (!e["id"].asString().empty()) each(e["id"].asString());
+}
+
+void PackageRunner::resume(const std::string &stateJson)
+{
+    const auto o = Json::parse(stateJson);
+    if (!o || !o->isObject()) return;
+    const std::string interrupted = (*o)["running"].asString();
+    if (!interrupted.empty() && m_host.result)
+        m_host.result(interrupted, {"failed", "interrupted", "the agent stopped while it ran; what it changed is not known", {}, 0});
+    for (const Json &e : (*o)["waiting"].isArray() ? (*o)["waiting"].array() : Json::Array{}) {
+        fleet::Packages p;
+        std::string why;
+        const std::string id = e["id"].asString();
+        if (id.empty()) continue;
+        if (!fleet::Packages::read(e["packages"], &p, &why) || !refusal(p).empty()) {
+            if (m_host.result) m_host.result(id, {"refused", why.empty() ? refusal(p) : "state", why, {}, 0});
+            continue;
+        }
+        m_waiting.push_back({id, p, {}, {}});
+    }
+    save();
+    runNext();
+}
+
+} // namespace updraft::agent

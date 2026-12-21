@@ -18,7 +18,9 @@ public:
         std::string publicKey;   // 32 bytes
         std::string secretKey;   // 64 bytes
     };
-    static constexpr std::size_t kPublicKeyBytes = 32, kSecretKeyBytes = 64, kSignatureBytes = 64;
+    static constexpr std::size_t kPublicKeyBytes = 32;
+    static constexpr std::size_t kSecretKeyBytes = 64;
+    static constexpr std::size_t kSignatureBytes = 64;
 
     static bool init();   // idempotent; every function below calls it
     static KeyPair generateKeyPair();

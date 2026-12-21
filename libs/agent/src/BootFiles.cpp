@@ -32,7 +32,28 @@ bool validToken(std::string_view t)
 // The answer file names of each installer kind.
 struct KindFiles { BootProfile::Kind kind; const char *config; const char *extra; };
 const KindFiles kFiles[] = {{BootProfile::Kind::Ubuntu, "user-data", "meta-data"}, {BootProfile::Kind::Debian, "preseed.cfg", nullptr},
-                            {BootProfile::Kind::Rhel, "ks.cfg", nullptr}};
+                            {BootProfile::Kind::Rhel, "ks.cfg", nullptr}, {BootProfile::Kind::Windows, "autounattend.xml", nullptr}};
+
+std::string xmlEscape(const std::string &text)
+{
+    std::string out;
+    for (const char c : text) {
+        switch (c) {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        case '\'': out += "&apos;"; break;
+        default: out += c;
+        }
+    }
+    return out;
+}
+
+std::string crlf(const std::string &text) { return base::Text::replaceAll(text, "\n", "\r\n"); }
+
+// The share's host, for waiting until the network is up.
+std::string shareHost(const std::string &unc) { return unc.substr(2, unc.find('\\', 2) - 2); }
 
 const KindFiles &filesOf(BootProfile::Kind k)
 {
@@ -142,9 +163,11 @@ std::string BootFiles::dnsmasqConfig(const NetbootConfig &c, const Paths &p)
     out += "dhcp-hostsfile=" + p.hostsFile + "\n";
     out += "enable-tftp\ntftp-root=" + p.tftpRoot + "\n";
     out += "dhcp-match=set:efi64,option:client-arch,7\ndhcp-match=set:efi64,option:client-arch,9\n";
+    out += "dhcp-match=set:arm64,option:client-arch,11\n";
     out += "dhcp-userclass=set:ipxe,iPXE\n";
-    if (!c.ipxeBios.empty()) out += "dhcp-boot=tag:!ipxe,tag:!efi64,undionly.kpxe\n";
+    if (!c.ipxeBios.empty()) out += "dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n";
     if (!c.ipxeEfi.empty()) out += "dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi\n";
+    if (!c.ipxeArm64.empty()) out += "dhcp-boot=tag:!ipxe,tag:arm64,ipxe-arm64.efi\n";
     out += "dhcp-boot=tag:ipxe," + boot + "\n";
     out += "log-facility=-\n";
     return out;
@@ -175,6 +198,8 @@ std::string BootFiles::bootScript(const NetbootConfig &c, const NetbootPlan *pla
     const int i = plan ? plan->indexOfMac(mac) : -1;
     if (!plan || !plan->installs(i, now)) return localBootScript();
     const BootProfile &p = plan->netboot.profiles[std::size_t(i)];
+    if (p.windows() && int(plan->steps[std::size_t(i)]) >= int(NetbootPlan::Step::Config)) return localBootScript();
+    if (p.windows()) return windowsBootScript(c, p, plan->tokens[std::size_t(i)]);
     const std::string base = baseUrl(c);
     return "#!ipxe\necho Updraft: installing " + p.hostname + " (" + fleet::Netboot::kindName(p.kind) + ")\n" +
            "kernel " + base + "/f/" + p.kernel.name + " initrd=" + p.initrd.name + ' ' + kernelArgs(c, p, plan->tokens[std::size_t(i)]) + '\n' +
@@ -189,20 +214,128 @@ std::string BootFiles::kernelArgs(const NetbootConfig &c, const BootProfile &p, 
     case BootProfile::Kind::Ubuntu: args = "ip=dhcp url=" + base + "/f/" + p.iso.name + " cloud-config-url=/dev/null autoinstall ds=nocloud-net;s=" + config; break;
     case BootProfile::Kind::Debian: args = "auto=true priority=critical url=" + config + "preseed.cfg hostname=" + p.hostname + " domain="; break;
     case BootProfile::Kind::Rhel: args = "ip=dhcp inst.ks=" + config + "ks.cfg"; break;
+    case BootProfile::Kind::Windows: return {};
     }
     return p.cmdline.empty() ? args : args + ' ' + p.cmdline;
 }
 
+const fleet::FileRef &BootFiles::wimbootFor(const NetbootConfig &c, const BootProfile &p)
+{
+    return p.arch == BootProfile::Arch::Arm64 ? c.windows.wimbootArm64 : c.windows.wimbootAmd64;
+}
+
+// wimboot places every initrd in WinPE's System32 under its -n name; BCD, boot.sdi and boot.wim are its own.
+std::string BootFiles::windowsBootScript(const NetbootConfig &c, const BootProfile &p, const std::string &token)
+{
+    const std::string base = baseUrl(c), files = base + "/f/", config = base + "/c/" + token + '/';
+    std::string out = "#!ipxe\necho Updraft: installing " + p.hostname + " (windows)\n";
+    out += "kernel " + files + wimbootFor(c, p).name + "\n";
+    out += "initrd -n BCD " + files + p.bcd.name + "\n";
+    out += "initrd -n boot.sdi " + files + p.bootSdi.name + "\n";
+    out += "initrd -n boot.wim " + files + p.bootWim.name + "\n";
+    for (const char *name : {"winpeshl.ini", "updraft.cmd", "autounattend.xml"}) out += std::string("initrd -n ") + name + ' ' + config + name + "\n";
+    for (const fleet::FileRef &d : p.drivers) out += "initrd -n " + d.name + ' ' + files + d.name + "\n";
+    return out + "boot\n";
+}
+
+std::string BootFiles::winpeShell()
+{
+    return crlf("[LaunchApps]\n%SYSTEMROOT%\\System32\\cmd.exe, /k %SYSTEMROOT%\\System32\\updraft.cmd\n");
+}
+
+// Every value here was checked for cmd: host names, file names, the owner's share and account (WindowsSource::cmdSafe).
+std::string BootFiles::winpeScript(const NetbootConfig &c, const BootProfile &p)
+{
+    const WindowsSource &w = c.windows;
+    std::string out = "@echo off\nsetlocal\necho Updraft: installing " + p.hostname + " from " + w.share + "\nwpeinit\n";
+    out += "mkdir X:\\updraft\\drivers\n";
+    for (const fleet::FileRef &d : p.drivers) out += "copy /y X:\\Windows\\System32\\" + d.name + " X:\\updraft\\drivers\\ >nul\n";
+    for (const fleet::FileRef &d : p.drivers)
+        if (base::Text::lower(d.name).ends_with(".inf")) out += "drvload X:\\updraft\\drivers\\" + d.name + "\n";
+    out += "wpeutil InitializeNetwork\n";
+    out += "for /l %%i in (1,1,90) do ping -n 1 -w 1000 " + shareHost(w.share) + " >nul && goto :net\n";
+    out += "echo Updraft: no network; is a driver for this network card in the profile? & goto :eof\n:net\n";
+    // the network can answer ping before SMB connects: try for a minute
+    out += "for /l %%i in (1,1,12) do net use S: " + w.share + " /user:" + w.shareUser + ' ' + w.sharePassword +
+           (w.sharePort ? " /TCPPORT:" + std::to_string(w.sharePort) : std::string()) + " /persistent:no >nul 2>&1 && goto :mapped || ping -n 6 127.0.0.1 >nul\n";
+    out += "echo Updraft: cannot map " + w.share + " & goto :eof\n:mapped\n";
+    if (p.hypervisor != BootProfile::Hypervisor::None)   // Windows 11's TPM and Secure Boot checks, for lab VMs only
+        out += "for %%k in (BypassTPMCheck BypassSecureBootCheck BypassRAMCheck BypassStorageCheck BypassCPUCheck) do "
+               "reg add HKLM\\SYSTEM\\Setup\\LabConfig /v %%k /t REG_DWORD /d 1 /f >nul\n";
+    out += "set best=\nset bestmb=0\n(echo list disk) > X:\\updraft\\list.txt\n";
+    // WinPE has no findstr: :consider skips every line of diskpart's output but "Disk <n> <status> <size> <unit>"
+    out += "for /f \"tokens=1,2,4,5\" %%a in ('diskpart /s X:\\updraft\\list.txt') do call :consider %%a %%b %%c %%d\n";
+    out += "if \"%best%\"==\"\" (echo Updraft: no disk to install to & goto :eof)\n";
+    out += "echo Updraft: installing to disk %best% (%bestmb% MB)\n";
+    // each line is read with delayed expansion off and written with it on, so the "!" of <!-- --> survives
+    out += "(for /f \"usebackq eol=| delims=\" %%l in (\"X:\\Windows\\System32\\autounattend.xml\") do (set \"l=%%l\" & setlocal enabledelayedexpansion & "
+           "echo(!l:{{disk}}=%best%!& endlocal)) > X:\\updraft\\unattend.xml\n";
+    out += "S:\\sources\\setup.exe /unattend:X:\\updraft\\unattend.xml\ngoto :eof\n";
+    out += ":consider\nif /i not \"%1\"==\"Disk\" goto :eof\nif \"%2\"==\"###\" goto :eof\nset mb=0\n"
+           "if /i \"%4\"==\"MB\" set /a mb=%3\nif /i \"%4\"==\"GB\" set /a mb=%3*1024\nif /i \"%4\"==\"TB\" set /a mb=%3*1048576\n"
+           "if %mb% gtr %bestmb% (set best=%2& set bestmb=%mb%)\ngoto :eof\n";
+    return crlf(out);
+}
+
+std::string BootFiles::windowsGuestTools(const NetbootConfig &c, const BootProfile &p)
+{
+    if (!p.guestTools || p.tools.empty()) return "rem no guest tools";
+    const std::string zip = "%TEMP%\\updraft-tools.zip", dir = "%TEMP%\\updraft-tools";
+    std::string out = "curl.exe -fsS -o \"" + zip + "\" " + baseUrl(c) + "/f/" + p.tools.name + " && mkdir \"" + dir + "\" & tar -xf \"" + zip +
+                      "\" -C \"" + dir + "\" && ";
+    if (p.hypervisor == BootProfile::Hypervisor::Vmware) return out + "\"" + dir + "\\setup.exe\" /S /v\"/qn REBOOT=R\"";
+    return out + "pnputil /add-driver \"" + dir + "\\*.inf\" /subdirs /install";
+}
+
 std::optional<std::string> BootFiles::answerFile(const NetbootConfig &c, const BootProfile &p, const std::string &token, std::string_view name)
 {
+    if (p.windows() && name == "updraft.cmd") return winpeScript(c, p);
+    if (p.windows() && name == "winpeshl.ini") return winpeShell();
     const KindFiles &files = filesOf(p.kind);
     if (files.extra && name == files.extra) return "instance-id: updraft-" + token.substr(0, 8) + "\nlocal-hostname: " + p.hostname + '\n';
     if (name != files.config) return std::nullopt;
     std::string out = p.config;
-    const std::pair<const char *, std::string> values[] = {{"{{hostname}}", p.hostname}, {"{{mac}}", p.mac},
-                                                           {"{{server}}", baseUrl(c)}, {"{{done_url}}", baseUrl(c) + "/done/" + token}};
-    for (const auto &[key, value] : values) out = base::Text::replaceAll(out, key, value);
+    const std::pair<const char *, std::string> values[] = {
+        {"{{hostname}}", p.hostname}, {"{{mac}}", p.mac}, {"{{server}}", baseUrl(c)}, {"{{done_url}}", baseUrl(c) + "/done/" + token},
+        {"{{guest_tools}}", p.windows() ? windowsGuestTools(c, p)
+                            : p.guestTools ? base::Text::join(fleet::GuestTools::packages(p.hypervisor), " ") : std::string()},
+        {"{{agent_install}}", agentInstall(c, p, token)}};
+    for (const auto &[key, value] : values) out = base::Text::replaceAll(out, key, p.windows() ? xmlEscape(value) : value);
     return out;
+}
+
+// One shell line, without single quotes (the starters wrap it in sh -c '...'): the config first, so the package's own
+// sample never takes its place, then the package, through apt or dnf so its dependencies come too. "true" when the
+// profile names no agent.
+// On windows a cmd line: the zip into %ProgramFiles%\Updraft; prepare-state locks %ProgramData%\Updraft down and
+// writes the config there owner-only; then the service. A zip that carries the tray app (updraft.exe) has it start at
+// every logon, and now.
+std::string BootFiles::agentInstall(const NetbootConfig &c, const BootProfile &p, const std::string &token)
+{
+    if (p.agent.empty() || !c.agentConfig.isObject()) return p.windows() ? "rem no agent" : "true";
+    const std::string at = baseUrl(c) + "/c/" + token + "/";
+    if (p.windows())
+        return "mkdir \"%ProgramFiles%\\Updraft\" 2>nul & curl.exe -fsS -o \"%TEMP%\\updraft-agent.json\" " + at +
+               "agent.json && curl.exe -fsS -o \"%TEMP%\\updraft-agent.zip\" " + at + "agent.zip && tar -xf \"%TEMP%\\updraft-agent.zip\" -C "
+               "\"%ProgramFiles%\\Updraft\" && \"%ProgramFiles%\\Updraft\\updraftd.exe\" prepare-state --state-dir \"%ProgramData%\\Updraft\" "
+               "--config \"%ProgramData%\\Updraft\\agent.json\" --sample \"%TEMP%\\updraft-agent.json\" && del \"%TEMP%\\updraft-agent.json\" "
+               "&& \"%ProgramFiles%\\Updraft\\updraftd.exe\" install-service --config \"%ProgramData%\\Updraft\\agent.json\" --system"
+               " && if exist \"%ProgramFiles%\\Updraft\\updraft.exe\" start \"\" \"%ProgramFiles%\\Updraft\\updraft.exe\"";
+    const std::string ext = p.agent.name.ends_with(".rpm") ? "rpm" : "deb";
+    const std::string pkg = "/tmp/updraft-agent." + ext;
+    return "curl -fsS -o /tmp/updraft-agent.json " + at + "agent.json && install -D -m 600 /tmp/updraft-agent.json /etc/updraft/agent.json"
+           " && curl -fsS -o " + pkg + ' ' + at + "agent." + ext + " && " + (ext == "rpm" ? "dnf -y install " : "apt-get install -y -q ") + pkg;
+}
+
+// The owner's template with this machine's label: its host name.
+// The owner's agent config with the machine's label. A Windows machine keeps its own state folder: the owner's config
+// is written for the lab's Linux machines, whose paths mean nothing there.
+std::string BootFiles::agentConfigFile(const NetbootConfig &c, const BootProfile &p)
+{
+    base::Json o = c.agentConfig;
+    o.set("label", p.hostname);
+    if (p.windows()) o.erase("state_dir");
+    return o.dump(2) + '\n';
 }
 
 std::string BootFiles::macFromHyphens(std::string_view hexhyp)

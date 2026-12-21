@@ -28,6 +28,22 @@ namespace {
 
 std::string inDownloads(const std::string &dir, const std::string &name) { return dir + "/" + name; }
 
+// Every file of the downloads folder a profile boots or installs from, the boot server's wimboot included.
+std::vector<const fleet::FileRef *> profileFiles(const NetbootConfig &c, const fleet::BootProfile &p)
+{
+    std::vector<const fleet::FileRef *> out{&p.kernel, &p.initrd, &p.iso, &p.agent, &p.bcd, &p.bootSdi, &p.bootWim, &p.tools};
+    for (const fleet::FileRef &d : p.drivers) out.push_back(&d);
+    if (p.windows()) out.push_back(&BootFiles::wimbootFor(c, p));
+    std::erase_if(out, [](const fleet::FileRef *f) { return f->empty(); });
+    return out;
+}
+
+std::string agentExtension(const fleet::BootProfile &p)
+{
+    const std::string &n = p.agent.name;
+    return n.substr(n.find_last_of('.') + 1);
+}
+
 bool hashMatches(const std::string &path, const std::string &sha256)
 {
     const auto digest = base::Sha256::file(path);
@@ -191,7 +207,8 @@ bool BootServer::writeFiles(const std::string &conf)
     if (!Fs::makeDirs(tftp, &err)) return fail("io", "cannot create " + tftp + ": " + err);
     std::error_code ec;
     for (const std::string &d : {m_config.workDir, tftp}) fs::permissions(Fs::path(d), fs::perms(0755), fs::perm_options::replace, ec);
-    for (const auto &[pin, as] : {std::pair{m_config.ipxeBios, "undionly.kpxe"}, std::pair{m_config.ipxeEfi, "ipxe.efi"}}) {
+    for (const auto &[pin, as] : {std::pair{m_config.ipxeBios, "undionly.kpxe"}, std::pair{m_config.ipxeEfi, "ipxe.efi"},
+                                  std::pair{m_config.ipxeArm64, "ipxe-arm64.efi"}}) {
         if (pin.empty()) continue;
         const std::string from = inDownloads(m_opt.downloadsDir, pin.name);
         const auto bytes = hashMatches(from, pin.sha256) ? Fs::readFile(from, 16 * 1024 * 1024) : std::nullopt;
@@ -238,9 +255,13 @@ bool BootServer::startDnsmasq(const std::string &conf)
 std::string BootServer::refusal(const fleet::Netboot &netboot) const
 {
     if (!m_problem.empty()) return m_problem;
-    for (const fleet::BootProfile &p : netboot.profiles)
-        for (const fleet::FileRef *f : {&p.kernel, &p.initrd, &p.iso})
-            if (!f->empty() && !Fs::existsAny(inDownloads(m_opt.downloadsDir, f->name))) return "file";
+    for (const fleet::BootProfile &p : netboot.profiles) {
+        if (p.windows() && (!m_config.windows.configured() || BootFiles::wimbootFor(m_config, p).empty())) return "windows-source";
+        for (const fleet::FileRef *f : profileFiles(m_config, p))
+            if (!Fs::existsAny(inDownloads(m_opt.downloadsDir, f->name))) return "file";
+    }
+    const bool agents = std::any_of(netboot.profiles.begin(), netboot.profiles.end(), [](const fleet::BootProfile &p) { return !p.agent.empty(); });
+    if (agents && !m_config.agentConfig.isObject()) return "agent-config";
     return {};
 }
 
@@ -297,8 +318,8 @@ void BootServer::verify()
     std::vector<std::pair<std::string, fleet::FileRef>> files;
     std::set<std::string> seen;
     for (const auto &p : m_plan->netboot.profiles)
-        for (const fleet::FileRef *f : {&p.kernel, &p.initrd, &p.iso})
-            if (!f->empty() && seen.insert(f->name + f->sha256).second) files.emplace_back(p.hostname, *f);
+        for (const fleet::FileRef *f : profileFiles(m_config, p))
+            if (seen.insert(f->name + f->sha256).second) files.emplace_back(p.hostname, *f);
     m_verifier = std::thread([this, files, dir = m_opt.downloadsDir, gen = m_generation, alive = m_alive] {
         std::string failure;
         for (const auto &[host, f] : files)
@@ -357,7 +378,7 @@ void BootServer::route(const ResponderPtr &r, const Request &q)
     if (path.starts_with("/c/")) {
         const std::string rest = segment("/c/");
         const std::size_t slash = rest.find('/');
-        if (slash != std::string::npos) return serveConfig(r, rest.substr(0, slash), rest.substr(slash + 1));
+        if (slash != std::string::npos) return serveConfig(r, q, rest.substr(0, slash), rest.substr(slash + 1));
     }
     if (path.starts_with("/done/")) return markDone(r, segment("/done/"));
     r->send(404, "not found\n");
@@ -374,10 +395,11 @@ void BootServer::serveBoot(const ResponderPtr &r, const std::string &mac)
 bool BootServer::fileAllowed(const std::string &name) const
 {
     if (!fleet::Fetch::validName(name)) return false;
-    if (name == m_config.ipxeBios.name || name == m_config.ipxeEfi.name) return true;
+    if (name == m_config.ipxeBios.name || name == m_config.ipxeEfi.name || name == m_config.ipxeArm64.name) return true;
     if (!m_plan || !m_plan->verified) return false;
     return std::any_of(m_plan->netboot.profiles.begin(), m_plan->netboot.profiles.end(), [&](const fleet::BootProfile &p) {
-        return name == p.kernel.name || name == p.initrd.name || name == p.iso.name;
+        const auto files = profileFiles(m_config, p);
+        return std::any_of(files.begin(), files.end(), [&](const fleet::FileRef *f) { return f->name == name && f != &p.agent; });
     });
 }
 
@@ -387,15 +409,31 @@ void BootServer::serveFile(const ResponderPtr &r, const Request &q, const std::s
     r->sendFile(inDownloads(m_opt.downloadsDir, name), q, {{"Content-Type", "application/octet-stream"}});
 }
 
-void BootServer::serveConfig(const ResponderPtr &r, const std::string &token, const std::string &name)
+void BootServer::serveConfig(const ResponderPtr &r, const Request &q, const std::string &token, const std::string &name)
 {
     const int i = m_plan ? m_plan->indexOfToken(token) : -1;
     if (i < 0 || !m_plan->verified || m_plan->steps[std::size_t(i)] == Step::TimedOut) return r->send(404, "not found\n");
     const fleet::BootProfile &p = m_plan->netboot.profiles[std::size_t(i)];
+    if (name.starts_with("agent.")) return serveAgent(r, q, i, name);
     const auto body = BootFiles::answerFile(m_config, p, token, name);
     if (!body) return r->send(404, "not found\n");
     if (name != "meta-data") advance(i, Step::Config, "the installer fetched " + name);
     r->send(200, *body, {{"Content-Type", "text/plain; charset=utf-8"}});
+}
+
+// The profile's agent and its config, only under its own token: the config holds the fleet's report token.
+void BootServer::serveAgent(const ResponderPtr &r, const Request &q, int i, const std::string &name)
+{
+    const fleet::BootProfile &p = m_plan->netboot.profiles[std::size_t(i)];
+    if (p.agent.empty() || !m_config.agentConfig.isObject()) return r->send(404, "not found\n");
+    const std::string ext = agentExtension(p);
+    if (name == "agent.json") {
+        line(who(i) + ": the installer fetched the agent's config");
+        return r->send(200, BootFiles::agentConfigFile(m_config, p), {{"Content-Type", "application/json"}});
+    }
+    if (name != "agent." + ext) return r->send(404, "not found\n");
+    line(who(i) + ": installing the Updraft agent");
+    r->sendFile(inDownloads(m_opt.downloadsDir, p.agent.name), q, {{"Content-Type", "application/octet-stream"}});
 }
 
 void BootServer::markDone(const ResponderPtr &r, const std::string &token)

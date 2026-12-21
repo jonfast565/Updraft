@@ -219,7 +219,7 @@ int ExternalCommand::run(const std::vector<std::string> &args)
     else {
         spec.set("url", p.value("url"));
         if (p.isSet("sha256")) spec.set("sha256", base::Text::lower(p.value("sha256")));
-        if (p.isSet("size")) spec.set("size", std::atoll(p.value("size").c_str()));
+        if (p.isSet("size")) spec.set("size", std::int64_t(std::atoll(p.value("size").c_str())));
     }
     const std::string output = p.value("output");
     std::ofstream o(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);

@@ -213,6 +213,13 @@ private:
     std::chrono::steady_clock::time_point m_end;
 };
 
+// printf-style checks where the compiler has them (not MSVC).
+#if defined(__GNUC__) || defined(__clang__)
+#  define UPDRAFT_TEST_PRINTF __attribute__((format(printf, 1, 2)))
+#else
+#  define UPDRAFT_TEST_PRINTF
+#endif
+
 // A diagnostic line on stderr: Log::warning() << a << b prints "a b" and a newline; Log::warning("%d", n) is printf.
 class Log {
 public:
@@ -242,28 +249,28 @@ public:
     static Line info() { return Line(""); }
     static Line debug() { return Line(""); }
     static Line critical() { return Line("critical: "); }
-    static void warning(const char *fmt, ...) __attribute__((format(printf, 1, 2)))
+    static void warning(const char *fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
         va_start(ap, fmt);
         print("warning: ", fmt, ap);
         va_end(ap);
     }
-    static void info(const char *fmt, ...) __attribute__((format(printf, 1, 2)))
+    static void info(const char *fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
         va_start(ap, fmt);
         print("", fmt, ap);
         va_end(ap);
     }
-    static void debug(const char *fmt, ...) __attribute__((format(printf, 1, 2)))
+    static void debug(const char *fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
         va_start(ap, fmt);
         print("", fmt, ap);
         va_end(ap);
     }
-    [[noreturn]] static void fatal(const char *fmt, ...) __attribute__((format(printf, 1, 2)))
+    [[noreturn]] static void fatal(const char *fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
         va_start(ap, fmt);

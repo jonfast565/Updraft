@@ -82,6 +82,8 @@ QString RolloutsPage::describe(const QJsonObject &c)
         const QString hosts = c.value(u"hosts").toString();
         return hosts.isEmpty() ? QStringLiteral("Clear network boot") : QStringLiteral("Network boot %1").arg(hosts);
     }
+    if (action == u"packages") return QStringLiteral("OS packages: %1").arg(c.value(u"subject").toString());
+    if (action == u"vm") return QStringLiteral("VMs: %1").arg(c.value(u"subject").toString());
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
 }
 
@@ -132,7 +134,8 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         auto *when = set(When, QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime().toString(QStringLiteral("MMM d, HH:mm")));
         when->setData(Qt::UserRole, c.value(u"id").toString());
         // a script's output, or the install log of an install or rollback, shows under the table
-        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"fetch" || action == u"netboot" || action == u"install" || action == u"rollback");
+        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"fetch" || action == u"netboot" || action == u"packages" || action == u"vm" ||
+                                            action == u"install" || action == u"rollback");
         if (c.value(u"id").toString() == keep) m_table->selectRow(row);
         set(Action, what)->setData(Qt::UserRole, action == u"install" ? product : QString());
         set(Target, who);

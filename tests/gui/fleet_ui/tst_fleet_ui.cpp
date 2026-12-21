@@ -664,7 +664,7 @@ public:
         keyFile.write(keys.secretKey.toBase64());
         keyFile.flush();
         QTemporaryDir dir;
-        const auto e = fleet::ProfilesFile::example("debian");
+        const auto e = fleet::ProfilesFile::example("windows", "arm64", "qemu");
         const QString profiles = dir.filePath(QStringLiteral("profiles.json"));
         REQUIRE(base::Fs::writeFileAtomic(profiles.toStdString(), e.profiles));
         REQUIRE(base::Fs::writeFileAtomic(dir.filePath(QString::fromStdString(e.configName)).toStdString(), e.config));
@@ -678,7 +678,7 @@ public:
         REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
         dlg.profilesFileEdit()->setText(profiles);
         REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
-        REQUIRE(dlg.profilesNote()->text().contains("lab01"));
+        UPDRAFT_COMPARE(dlg.profilesNote()->text(), QString("1 profile(s): lab01 (windows, arm64)"));
         updraft::test::snap(&dlg, "fleet-11-push-netboot");
         const QPalette lightPalette = qApp->palette();
         qApp->setPalette(darkPalette());
@@ -696,6 +696,81 @@ public:
         REQUIRE(cmd.netboot.profiles[0].config.find("{{done_url}}") != std::string::npos);   // read from the file next to it
         UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "netboot"}, {"hosts", "web01, web02"}}), QString("Network boot web01, web02"));
         UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "netboot"}, {"hosts", ""}}), QString("Clear network boot"));
+    }
+
+    // OS packages: the op and the names typed in, checked (no option-like names) before the command is signed.
+    void wizardBuildsAPackagesCommand()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "Lab VM", "Online", 1, 0, 0)};
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        PushDialog dlg(ms, 3);
+        dlg.preset(fleet::CommandAction::Packages, {});
+        dlg.show();
+        REQUIRE(dlg.packagesEdit()->isVisible());
+        REQUIRE(!dlg.profilesFileEdit()->isVisible());
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.packagesEdit()->setText(QStringLiteral("htop -rf"));
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.packagesEdit()->setText(QStringLiteral("open-vm-tools htop=3.3.0-4"));
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        updraft::test::snap(&dlg, "fleet-12-push-packages");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&dlg, "fleet-12-push-packages-dark");
+        qApp->setPalette(lightPalette);
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Install open-vm-tools, htop 3.3.0-4"));
+        dlg.keyEdit()->setText(keyFile.fileName());
+        dlg.button(QWizard::FinishButton)->click();
+        REQUIRE_MESSAGE(dlg.command(), qPrintable(dlg.problem()->text()));
+        const fleet::Command cmd = *dlg.command();
+        UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Packages);
+        REQUIRE(cmd.packages.packages.size() == 2);
+        UPDRAFT_COMPARE(cmd.packages.packages[1].version, std::string("3.3.0-4"));
+        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "packages"}, {"subject", "install htop"}}), QString("OS packages: install htop"));
+    }
+
+    // Virtual machines: a VM list file, checked before the command is signed.
+    void wizardBuildsAVmCommand()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "VM host", "Online", 1, 0, 0)};
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        QTemporaryDir dir;
+        const QString list = dir.filePath(QStringLiteral("vms.json"));
+        REQUIRE(base::Fs::writeFileAtomic(list.toStdString(), R"({"vms":[{"op":"create","name":"lab01","hypervisor":"fusion","mac":"00:50:56:00:12:34",)"
+                                                               R"("network":"lab","spec":{"arch":"arm64"}},{"op":"delete","name":"old01"}]})"));
+        PushDialog dlg(ms, 3);
+        dlg.preset(fleet::CommandAction::Vm, {});
+        dlg.show();
+        REQUIRE(dlg.vmsFileEdit()->isVisible());
+        REQUIRE(!dlg.packagesEdit()->isVisible());
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.vmsFileEdit()->setText(list);
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        updraft::test::snap(&dlg, "fleet-13-push-vms");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&dlg, "fleet-13-push-vms-dark");
+        qApp->setPalette(lightPalette);
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("create lab01 on fusion; delete old01"));
+        dlg.keyEdit()->setText(keyFile.fileName());
+        dlg.button(QWizard::FinishButton)->click();
+        REQUIRE_MESSAGE(dlg.command(), qPrintable(dlg.problem()->text()));
+        const fleet::Command cmd = *dlg.command();
+        UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Vm);
+        REQUIRE(cmd.vms.vms.size() == 2);
+        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "vm"}, {"subject", "create lab01"}}), QString("VMs: create lab01"));
     }
 
     void ruleEditorBuildsOnlyValidRules()
@@ -1128,6 +1203,8 @@ UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAFetchCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsANetbootCommand)
+UPDRAFT_CASE(TstFleetUi, wizardBuildsAPackagesCommand)
+UPDRAFT_CASE(TstFleetUi, wizardBuildsAVmCommand)
 UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)
 UPDRAFT_CASE(TstFleetUi, complianceRulesRoundTripThroughTheConsoleAndTheCli)

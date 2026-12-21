@@ -1,0 +1,458 @@
+// OS packages: the exact argument list each backend gets, the owner's gate, and a job that judges by what is installed
+// afterwards. A fake apt-get, dpkg-query and dpkg in a temporary folder record their arguments and keep a fake state.
+#include "updraft/agent/CommandExecutor.h"
+#include "updraft/agent/PackageJob.h"
+#include "updraft/agent/PackageProducts.h"
+#include "updraft/agent/PackageRunner.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+
+#include "Files.h"
+#include "Test.h"
+#include "TestLoop.h"
+#include "TestUtil.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace updraft;
+using namespace updraft::agent;
+using fleet::PackageRef;
+using fleet::Packages;
+using Kind = PackageManager::Kind;
+
+namespace {
+
+// A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, or succeed without installing.
+class FakeApt {
+public:
+    FakeApt()
+    {
+        const std::string d = m_dir.path();
+        tool("apt-get", "echo \"$@\" >> " + d + "/log\n"
+                        "mode=$(cat " + d + "/mode 2>/dev/null)\n"
+                        "[ \"$mode\" = lock ] && { echo 'E: Could not get lock /var/lib/dpkg/lock-frontend' >&2; exit 100; }\n"
+                        "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
+                        "[ \"$mode\" = sleep ] && sleep 5\n"
+                        "op=; for a; do\n"
+                        "  case $a in install|remove|update) op=$a; continue;; -*|*::*) continue;; esac\n"
+                        "  [ -z \"$op\" ] && continue\n"
+                        "  name=${a%%=*}; ver=${a#*=}; [ \"$ver\" = \"$a\" ] && ver=9.9-1\n"
+                        "  [ \"$mode\" = noop ] && continue\n"
+                        "  [ $op = install ] && [ -f " + d + "/gone.$ver ] && { echo \"E: Version '$ver' for '$name' was not found\" >&2; exit 100; }\n"
+                        "  if [ $op = install ]; then echo \"$ver\" > " + d + "/state.$name; echo \"Setting up $name ($ver)\"; fi\n"
+                        "  if [ $op = remove ]; then rm -f " + d + "/state.$name; echo \"Removing $name\"; fi\n"
+                        "done\n");
+        tool("dpkg-query", "for a; do name=$a; done\n"
+                           "[ -f " + d + "/state.$name ] || { echo \"dpkg-query: no packages found matching $name\" >&2; exit 1; }\n"
+                           "printf 'install ok installed|%s' \"$(cat " + d + "/state.$name)\"\n");
+        tool("dpkg", "expr \"$2\" \\< \"$4\" > /dev/null\n");
+    }
+    void tool(const std::string &name, const std::string &body) const
+    {
+        const std::string path = m_dir.filePath(name);
+        base::Fs::writeFileAtomic(path, "#!/bin/sh\n" + body);
+        std::filesystem::permissions(base::Fs::path(path), std::filesystem::perms::owner_all);
+    }
+    void set(const std::string &file, const std::string &text) const { base::Fs::writeFileAtomic(m_dir.filePath(file), text); }
+    std::string log() const { return base::Fs::readFile(m_dir.filePath("log"), 1 << 20).value_or(""); }
+    std::vector<std::string> dirs() const { return {m_dir.path()}; }
+    std::string path(const std::string &name) const { return m_dir.filePath(name); }
+
+private:
+    test::TempDir m_dir;
+};
+
+Packages install(std::vector<PackageRef> refs) { return {Packages::Op::Install, std::move(refs)}; }
+
+struct JobRun {
+    PackageJob::Result result;
+    std::string out, err;
+};
+
+JobRun runJob(const FakeApt &apt, const Packages &p, int timeoutMs = 20000)
+{
+    JobRun r;
+    PackageJob::Options o;
+    o.kind = Kind::Apt;
+    o.dirs = apt.dirs();
+    o.timeoutMs = timeoutMs;
+    o.output.maxOutput = 1 << 20;
+    o.output.onChunk = [&](ScriptChunk c) { (c.stream == "err" ? r.err : r.out) += c.data; };
+    r.result = PackageJob::run(p, o);
+    return r;
+}
+
+AgentConfig::OsPackages gate(std::vector<std::string> allow, bool remove = false)
+{
+    AgentConfig::OsPackages g;
+    g.enabled = true;
+    g.manager = "apt";
+    g.allow = std::move(allow);
+    g.remove = remove;
+    return g;
+}
+
+struct Rig {
+    FakeApt apt;
+    std::map<std::string, PackageJob::Result> results;
+    std::map<std::string, std::string> output;
+    std::string saved;
+    std::unique_ptr<PackageRunner> runner;
+    explicit Rig(AgentConfig::OsPackages config, bool root = true)
+    {
+        PackageRunner::Options o;
+        o.config = std::move(config);
+        o.root = root;
+        o.dirs = apt.dirs();
+        PackageRunner::Host h;
+        h.chunk = [this](const std::string &id, const ScriptChunk &c) { output[id] += c.data; };
+        h.result = [this](const std::string &id, const PackageJob::Result &r) { results[id] = r; };
+        h.save = [this](const std::string &s) { saved = s; };
+        runner = std::make_unique<PackageRunner>(test::TestLoop::loop(), std::move(o), std::move(h));
+    }
+};
+
+// A target that hands packages commands to a runner, for the executor's first result.
+class Target : public CommandTarget {
+public:
+    explicit Target(PackageRunner &r) : m_r(r) {}
+    void checkNow() override {}
+    void setPaused(bool) override {}
+    std::string deferralReason() const override { return {}; }
+    std::vector<std::string> productNames() const override { return {}; }
+    void acceptLicense(const std::string &, const std::string &) override {}
+    bool install(const std::string &, const std::string &) override { return false; }
+    bool rollback(const std::string &, const std::string &) override { return false; }
+    std::string packagesRefusal(const Packages &p) const override { return m_r.refusal(p); }
+    bool startPackages(const fleet::Command &c) override { return m_r.start(c.id, c.packages); }
+    bool packagesWait(const std::string &id) const override { return m_r.waits(id); }
+private:
+    PackageRunner &m_r;
+};
+
+} // namespace
+
+class TstOsPackages {
+public:
+    // Every backend's argument list, built from the names alone: no shell, no option a name could turn into.
+    void argumentLists()
+    {
+        const std::vector<PackageRef> refs = {{"open-vm-tools", "2:12.5.0-1"}, {"htop", ""}};
+        using V = std::vector<std::string>;
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Apt, refs),
+                        (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "install", "open-vm-tools=2:12.5.0-1", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Apt, refs, true),
+                        (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "--allow-downgrades", "install", "open-vm-tools=2:12.5.0-1", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Dnf, refs), (V{"dnf", "-y", "install", "open-vm-tools-2:12.5.0-1", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Dnf, refs, true), (V{"dnf", "-y", "downgrade", "open-vm-tools-2:12.5.0-1", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Zypper, refs), (V{"zypper", "-n", "install", "open-vm-tools=2:12.5.0-1", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Brew, {{"cowsay", ""}}), (V{"brew", "install", "cowsay"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Winget, {{"Git.Git", "2.47.0"}}),
+                        (V{"winget", "install", "--exact", "--silent", "--disable-interactivity", "--accept-package-agreements",
+                           "--accept-source-agreements", "--scope", "machine", "--id", "Git.Git", "--version", "2.47.0"}));
+        UPDRAFT_COMPARE(PackageManager::remove(Kind::Apt, refs), (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "remove", "open-vm-tools", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::remove(Kind::Brew, {{"cowsay", ""}}), (V{"brew", "uninstall", "cowsay"}));
+        UPDRAFT_COMPARE(PackageManager::refresh(Kind::Zypper), (V{"zypper", "-n", "refresh"}));
+        UPDRAFT_COMPARE(PackageManager::query(Kind::Dnf, "htop"), (V{"rpm", "-q", "--qf", "%{EPOCH}:%{VERSION}-%{RELEASE}", "htop"}));
+        UPDRAFT_COMPARE(PackageManager::compare(Kind::Apt, "1.0", "1.1"), (V{"dpkg", "--compare-versions", "1.0", "lt", "1.1"}));
+        UPDRAFT_COMPARE(PackageManager::environment(Kind::Apt).value("DEBIAN_FRONTEND"), std::string("noninteractive"));
+        UPDRAFT_COMPARE(PackageManager::environment(Kind::Brew).value("HOMEBREW_NO_AUTO_UPDATE"), std::string("1"));
+    }
+
+    // What each tool's answer means: installed, not installed, or cannot say.
+    void installedVersionsFromEachTool()
+    {
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "install ok installed|2:12.5.0-1", 0), std::optional<std::string>("2:12.5.0-1"));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "deinstall ok config-files|1.0", 0), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "", 1), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "garbage", 0), std::optional<std::string>());
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Dnf, "(none):3.3.0-1.fc41", 0), std::optional<std::string>("3.3.0-1.fc41"));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Dnf, "2:12.5.0-1", 0), std::optional<std::string>("2:12.5.0-1"));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "cowsay 3.04_1", 0), std::optional<std::string>("3.04_1"));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "", 1), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Winget, "", 0), std::optional<std::string>());
+        REQUIRE(PackageManager::sameVersion("2:12.5.0-1", "12.5.0-1"));   // dnf wrote it without the epoch
+        REQUIRE(!PackageManager::sameVersion("12.5.0-1", "2:12.5.0-1"));
+        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 0), std::optional<int>(-1));
+        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 1), std::optional<int>(1));
+        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 2), std::optional<int>());
+        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Dnf, "-1\n", 0), std::optional<int>(-1));
+        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Dnf, "%{lua: ...}", 0), std::optional<int>());
+    }
+
+    // A root agent's system package managers come only from the root-owned system folders: never Homebrew's, whose
+    // owner could put an apt-get there; brew comes from Homebrew's own.
+    void systemToolsComeOnlyFromSystemFolders()
+    {
+        for (Kind k : {Kind::Apt, Kind::Dnf, Kind::Yum, Kind::Zypper}) {
+            const auto dirs = PackageManager::toolDirs(k);
+            for (const std::string &d : dirs) REQUIRE_MESSAGE((d == "/usr/bin" || d == "/bin" || d == "/usr/sbin" || d == "/sbin"), d);
+            UPDRAFT_COMPARE(PackageManager::environment(k).value("PATH"), std::string("/usr/bin:/bin:/usr/sbin:/sbin"));
+        }
+        const auto brew = PackageManager::toolDirs(Kind::Brew);
+        REQUIRE(std::find(brew.begin(), brew.end(), "/opt/homebrew/bin") != brew.end());
+        UPDRAFT_COMPARE(PackageManager::toolDirs(Kind::Apt, {"/x"}), std::vector<std::string>{"/x"});
+    }
+
+    void detectsTheManager()
+    {
+        FakeApt apt;
+        UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt));
+        UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>());   // named, but not installed
+        apt.tool("dnf", "exit 0\n");
+        UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>(Kind::Dnf));
+        UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt));   // apt comes first
+        const test::TempDir empty;
+        UPDRAFT_COMPARE(PackageManager::detect("auto", {empty.path()}), std::optional<Kind>());
+    }
+
+    // The result is what is installed afterwards: already there counts, a "success" that installed nothing does not.
+    void aJobJudgesByWhatIsInstalled()
+    {
+        FakeApt apt;
+        auto r = runJob(apt, install({{"htop", ""}}));
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.result.versions["htop"], std::string("9.9-1"));
+        REQUIRE(base::Text::contains(r.out, "$ apt-get -y -q -o DPkg::Lock::Timeout=300 install htop\n"));
+        REQUIRE(base::Text::contains(r.out, "Setting up htop (9.9-1)"));
+        REQUIRE(base::Text::contains(r.out, "htop: 9.9-1\n"));
+        r = runJob(apt, install({{"htop", "9.9-1"}}));   // already at that version
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        apt.set("mode", "noop");
+        r = runJob(apt, install({{"tmux", ""}}));
+        UPDRAFT_COMPARE(r.result.outcome, std::string("failed"));
+        UPDRAFT_COMPARE(r.result.code, std::string("missing"));
+        UPDRAFT_COMPARE(r.result.detail, std::string("tmux is not installed"));
+        r = runJob(apt, install({{"htop", "10.0-1"}}));
+        UPDRAFT_COMPARE(r.result.code, std::string("missing"));
+        UPDRAFT_COMPARE(r.result.detail, std::string("htop is at 9.9-1"));
+        apt.set("mode", "ok");
+        r = runJob(apt, {Packages::Op::Remove, {{"htop", ""}}});
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.result.versions["htop"], std::string(""));
+        REQUIRE(base::Text::contains(r.out, "htop: not installed\n"));
+        r = runJob(apt, {Packages::Op::Refresh, {}});
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        REQUIRE(base::Text::contains(apt.log(), "-q -o DPkg::Lock::Timeout=300 update\n"));
+    }
+
+    void aJobNamesTheToolsFailure()
+    {
+        FakeApt apt;
+        apt.set("mode", "lock");
+        auto r = runJob(apt, install({{"htop", ""}}));
+        UPDRAFT_COMPARE(r.result.code, std::string("locked"));
+        REQUIRE(base::Text::contains(r.err, "Could not get lock"));
+        REQUIRE(base::Text::contains(r.err, "-- locked: exit 100\n"));
+        apt.set("mode", "fail");
+        r = runJob(apt, install({{"htop", ""}}));
+        UPDRAFT_COMPARE(r.result.code, std::string("exit"));
+        UPDRAFT_COMPARE(r.result.detail, std::string("exit 100"));
+        apt.set("mode", "sleep");
+        r = runJob(apt, install({{"htop", ""}}), 500);
+        UPDRAFT_COMPARE(r.result.code, std::string("timeout"));
+        PackageJob::Options o;
+        o.kind = Kind::Dnf;   // not in the folder
+        o.dirs = apt.dirs();
+        UPDRAFT_COMPARE(PackageJob::run(install({{"htop", ""}}), o).code, std::string("start"));
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.0", "1.1", apt.dirs()), std::optional<bool>(true));
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.0", apt.dirs()), std::optional<bool>(false));
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.1", apt.dirs()), std::optional<bool>(false));
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Brew, "1.1", "1.2", apt.dirs()), std::optional<bool>());   // brew cannot say
+    }
+
+    // The owner's gate: nothing it has not allowed, removal only with its own yes, root only for the system tools.
+    void theOwnersGate()
+    {
+        AgentConfig::OsPackages off = gate({"*"});
+        off.enabled = false;
+        UPDRAFT_COMPARE(Rig(off).runner->refusal(install({{"htop", ""}})), std::string("packages-off"));
+        Rig rig(gate({"htop", "open-vm-tools"}));
+        UPDRAFT_COMPARE(rig.runner->refusal(install({{"htop", ""}})), std::string());
+        UPDRAFT_COMPARE(rig.runner->refusal(install({{"htop", ""}, {"curl", ""}})), std::string("not-allowed"));
+        UPDRAFT_COMPARE(rig.runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string("remove-off"));
+        UPDRAFT_COMPARE(Rig(gate({"htop"}, true)).runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string());
+        UPDRAFT_COMPARE(Rig(gate({"*"})).runner->refusal(install({{"curl", ""}})), std::string());
+        UPDRAFT_COMPARE(Rig(gate({"htop"}), false).runner->refusal(install({{"htop", ""}})), std::string("needs-system"));
+        AgentConfig::OsPackages dnf = gate({"htop"});
+        dnf.manager = "dnf";
+        UPDRAFT_COMPARE(Rig(dnf).runner->refusal(install({{"htop", ""}})), std::string("no-manager"));
+        Rig brew(gate({"cowsay"}), true);
+        brew.apt.tool("brew", "exit 0\n");
+        AgentConfig::OsPackages b = gate({"cowsay"});
+        b.manager = "brew";
+        PackageRunner::Options o;
+        o.config = b;
+        o.root = true;
+        o.dirs = brew.apt.dirs();
+        UPDRAFT_COMPARE(PackageRunner(test::TestLoop::loop(), o, {}).refusal(install({{"cowsay", ""}})), std::string("needs-user"));
+        o.root = false;
+        UPDRAFT_COMPARE(PackageRunner(test::TestLoop::loop(), o, {}).refusal(install({{"cowsay", ""}})), std::string());
+        UPDRAFT_COMPARE(PackageRunner(test::TestLoop::loop(), o, {}).refusal(install({{"cowsay", "3.04"}})), std::string("version"));
+    }
+
+    // One at a time: the second waits ("queued"), both finish in order, and the saved state is empty at the end.
+    void commandsRunOneAtATime()
+    {
+        Rig rig(gate({"htop", "tmux"}));
+        Target t(*rig.runner);
+        CommandExecutor ex(t);
+        fleet::Command a, b, c;
+        a.id = "cmd-a"; a.action = fleet::CommandAction::Packages; a.packages = install({{"htop", ""}});
+        b.id = "cmd-b"; b.action = fleet::CommandAction::Packages; b.packages = install({{"tmux", "3.4-1"}});
+        c.id = "cmd-c"; c.action = fleet::CommandAction::Packages; c.packages = install({{"curl", ""}});
+        UPDRAFT_COMPARE(ex.run(a).code, std::string("started"));
+        UPDRAFT_COMPARE(ex.run(b).code, std::string("queued"));
+        REQUIRE(base::Text::contains(rig.saved, "cmd-b"));
+        const auto refused = ex.run(c);
+        UPDRAFT_COMPARE(refused.outcome, std::string("refused"));
+        UPDRAFT_COMPARE(refused.code, std::string("not-allowed"));
+        UPDRAFT_TRY(rig.results.size() == 2, 20000);
+        UPDRAFT_COMPARE(rig.results["cmd-a"].outcome, std::string("applied"));
+        UPDRAFT_COMPARE(rig.results["cmd-b"].versions["tmux"], std::string("3.4-1"));
+        REQUIRE(base::Text::contains(rig.output["cmd-b"], "queued behind 1 packages command(s)"));
+        UPDRAFT_TRY(base::Text::contains(rig.output["cmd-b"], "Setting up tmux (3.4-1)"), 5000);
+        REQUIRE(rig.runner->idle());
+        UPDRAFT_COMPARE(rig.saved, std::string());
+        const std::string log = rig.apt.log();
+        REQUIRE(log.find("install htop") < log.find("install tmux=3.4-1"));
+    }
+
+    // A package product follows the signed policy: "latest" refreshes first, a named version is installed exactly (going
+    // back when it is older), and nothing runs outside the gates.
+    void packageProductsFollowThePolicy()
+    {
+        Rig rig(gate({"open-vm-tools"}));
+        std::vector<std::string> logs;
+        std::map<std::string, std::string> settings;
+        PackageProducts::Host h;
+        h.log = [&](const std::string &level, const std::string &, const std::string &m) { logs.push_back(level + ": " + m); };
+        h.setting = [&](const std::string &k) { return settings[k]; };
+        h.setSetting = [&](const std::string &k, const std::string &v) { settings[k] = v; };
+        ProductConfig pc;
+        pc.name = "vm-tools";
+        pc.package = "open-vm-tools";
+        PackageProducts products(*rig.runner, {pc}, rig.apt.dirs(), h);
+        const auto policy = [](const std::string &stable) {
+            return *Policy::fromJson(R"({"serial":1,"packages":{"vm-tools":{"channels":{"stable":")" + stable + R"("}}}})");
+        };
+        const auto ctx = [](const ProductConfig &p) { ResolveContext c; c.product = p.name; c.channel = p.channel; c.platform = "linux-arm64"; return c; };
+        base::TimePoint now = base::Time::now();
+        const auto settle = [&] { UPDRAFT_TRY(!rig.runner->holdsLabel("vm-tools"), 20000); };
+        products.apply(policy("latest"), ctx, {"outside the maintenance window", now, 240});
+        REQUIRE(rig.apt.log().empty());
+        products.apply(policy("latest"), ctx, {"", now, 240});
+        settle();
+        std::string log = rig.apt.log();
+        REQUIRE(log.find(" update\n") < log.find("install open-vm-tools\n"));
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()), std::optional<std::string>("9.9-1"));
+        products.apply(policy("latest"), ctx, {"", now + std::chrono::minutes(10), 240});   // refreshed at most every 240 minutes
+        REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+        UPDRAFT_COMPARE(rig.apt.log(), log);
+        products.apply(policy("9.0-1"), ctx, {"", now, 240});   // older: downgrades allowed
+        settle();
+        REQUIRE(base::Text::contains(rig.apt.log(), "--allow-downgrades install open-vm-tools=9.0-1\n"));
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()), std::optional<std::string>("9.0-1"));
+        log = rig.apt.log();
+        products.apply(policy("9.0-1"), ctx, {"", now + std::chrono::hours(10), 240});   // already there: nothing to do
+        REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+        UPDRAFT_COMPARE(rig.apt.log(), log);
+        REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "info: open-vm-tools is at 9.0-1 (was 9.9-1)"));
+        pc.installSchedule.notBefore = now + std::chrono::hours(1);
+        PackageProducts later(*rig.runner, {pc}, rig.apt.dirs(), h);
+        later.apply(policy("9.1-1"), ctx, {"", now, 240});
+        REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+    }
+
+    // A failed health check goes back to the version before and is not tried again; a version the repositories no
+    // longer have is reported as rollback-unavailable.
+    void aFailedHealthCheckRollsBack()
+    {
+        Rig rig(gate({"open-vm-tools"}));
+        rig.apt.set("state.open-vm-tools", "1.0-1\n");
+        rig.apt.tool("health", "exit $(cat " + rig.apt.path("healthrc") + " 2>/dev/null || echo 0)\n");
+        rig.apt.set("healthrc", "3");
+        std::vector<std::string> logs;
+        std::map<std::string, std::string> settings;
+        PackageProducts::Host h;
+        h.log = [&](const std::string &level, const std::string &, const std::string &m) { logs.push_back(level + ": " + m); };
+        h.setting = [&](const std::string &k) { return settings[k]; };
+        h.setSetting = [&](const std::string &k, const std::string &v) { settings[k] = v; };
+        ProductConfig pc;
+        pc.name = "vm-tools";
+        pc.package = "open-vm-tools";
+        pc.healthCheck = {rig.apt.path("health")};
+        PackageProducts products(*rig.runner, {pc}, rig.apt.dirs(), h);
+        const Policy policy = *Policy::fromJson(R"({"serial":1,"packages":{"vm-tools":{"channels":{"stable":"2.0-1"}}}})");
+        const auto ctx = [](const ProductConfig &p) { ResolveContext c; c.product = p.name; c.channel = p.channel; return c; };
+        const base::TimePoint now = base::Time::now();
+        products.apply(policy, ctx, {"", now, 240});
+        UPDRAFT_TRY(base::Text::contains(base::Text::join(logs, "\n"), "rolled back open-vm-tools to 1.0-1"), 20000);
+        REQUIRE(base::Text::contains(rig.apt.log(), "--allow-downgrades install open-vm-tools=1.0-1\n"));
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()), std::optional<std::string>("1.0-1"));
+        UPDRAFT_COMPARE(settings[PackageProducts::badKey("vm-tools")], std::string("2.0-1"));
+        const std::string log = rig.apt.log();
+        products.apply(policy, ctx, {"", now + std::chrono::hours(48), 240});   // the bad target is not tried again
+        REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+        UPDRAFT_COMPARE(rig.apt.log(), log);
+        // the same with the old version gone from the repositories
+        const Policy next = *Policy::fromJson(R"({"serial":2,"packages":{"vm-tools":{"channels":{"stable":"3.0-1"}}}})");
+        rig.apt.set("gone.1.0-1", "");
+        logs.clear();
+        products.apply(next, ctx, {"", now, 240});
+        UPDRAFT_TRY(base::Text::contains(base::Text::join(logs, "\n"), "error: rollback-unavailable: open-vm-tools 1.0-1"), 20000);
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()), std::optional<std::string>("3.0-1"));
+    }
+
+    // After a restart: what was waiting runs, the one that was running is failed (interrupted), a bad entry is refused.
+    void aSavedQueueResumes()
+    {
+        Rig rig(gate({"htop"}));
+        rig.runner->resume(R"({"running":"cmd-1","waiting":[{"id":"cmd-2","packages":{"op":"install","packages":[{"name":"htop"}]}},)"
+                           R"({"id":"cmd-3","packages":{"op":"install","packages":[{"name":"-rf"}]}},)"
+                           R"({"id":"cmd-4","packages":{"op":"install","packages":[{"name":"curl"}]}}]})");
+        UPDRAFT_COMPARE(rig.results["cmd-1"].code, std::string("interrupted"));
+        UPDRAFT_COMPARE(rig.results["cmd-3"].outcome, std::string("refused"));
+        UPDRAFT_COMPARE(rig.results["cmd-4"].code, std::string("not-allowed"));
+        UPDRAFT_TRY(rig.results.count("cmd-2") == 1, 20000);
+        UPDRAFT_COMPARE(rig.results["cmd-2"].outcome, std::string("applied"));
+        std::vector<std::string> ids;
+        PackageRunner::abandon(R"({"running":"x","waiting":[{"id":"y"},{"id":""}]})", [&](const std::string &id) { ids.push_back(id); });
+        UPDRAFT_COMPARE(ids, (std::vector<std::string>{"x", "y"}));
+    }
+
+    // SYSTEM has no winget alias: the newest App Installer folder that holds winget.exe is used
+    void wingetIsFoundInTheAppInstallerFolder()
+    {
+        UPDRAFT_COMPARE(PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe"), (std::vector<int>{1, 25, 390, 0}));
+        REQUIRE(PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.x.0_arm64__8wekyb3d8bbwe").empty());
+        REQUIRE(PackageManager::appInstallerVersion("Contoso.DesktopAppInstaller_1.2.0_arm64__8wekyb3d8bbwe").empty());
+        REQUIRE(PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.2.0_arm64__otherpublisher").empty());
+        const base::ScratchDir d;
+        const std::string apps = d.path();
+        REQUIRE(::updraft::test::writeFile(apps + "/Microsoft.DesktopAppInstaller_1.9.0.0_arm64__8wekyb3d8bbwe/winget.exe", "old"));
+        REQUIRE(::updraft::test::writeFile(apps + "/Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe/winget.exe", "new"));
+        REQUIRE(::updraft::test::Dir().mkpath(apps + "/Microsoft.DesktopAppInstaller_1.30.0.0_arm64__8wekyb3d8bbwe"));   // no winget.exe
+        REQUIRE(PackageManager::appInstallerDir(apps).ends_with("Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe"));
+        UPDRAFT_COMPARE(PackageManager::appInstallerDir(apps + "/absent"), std::string());
+    }
+};
+
+UPDRAFT_CASE(TstOsPackages, argumentLists)
+UPDRAFT_CASE(TstOsPackages, installedVersionsFromEachTool)
+UPDRAFT_CASE(TstOsPackages, systemToolsComeOnlyFromSystemFolders)
+UPDRAFT_CASE(TstOsPackages, detectsTheManager)
+UPDRAFT_CASE(TstOsPackages, aJobJudgesByWhatIsInstalled)
+UPDRAFT_CASE(TstOsPackages, aJobNamesTheToolsFailure)
+UPDRAFT_CASE(TstOsPackages, theOwnersGate)
+UPDRAFT_CASE(TstOsPackages, commandsRunOneAtATime)
+UPDRAFT_CASE(TstOsPackages, aSavedQueueResumes)
+UPDRAFT_CASE(TstOsPackages, wingetIsFoundInTheAppInstallerFolder)
+UPDRAFT_CASE(TstOsPackages, packageProductsFollowThePolicy)
+UPDRAFT_CASE(TstOsPackages, aFailedHealthCheckRollsBack)

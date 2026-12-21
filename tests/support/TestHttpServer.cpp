@@ -1,26 +1,13 @@
 #include "TestHttpServer.h"
 
+#include "Socket.h"   // libs/httpserver's portable socket calls, compiled into the test support library
+
 #include <array>
-#include <cerrno>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 namespace updraft::test {
 
 namespace {
 constexpr std::size_t kMaxBody = std::size_t(512) << 20;
-
-void prepare(int fd)
-{
-    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-    ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-#ifdef SO_NOSIGPIPE
-    const int one = 1;
-    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
-#endif
-}
 
 std::string lower(std::string s)
 {
@@ -29,13 +16,6 @@ std::string lower(std::string s)
     return s;
 }
 
-bool wouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; }
-
-#ifdef MSG_NOSIGNAL
-constexpr int kSendFlags = MSG_NOSIGNAL;
-#else
-constexpr int kSendFlags = 0;
-#endif
 } // namespace
 
 std::string TestHttpServer::Request::header(const std::string &name) const
@@ -60,13 +40,13 @@ TestHttpServer::~TestHttpServer()
     m_loop.post([this] {
         for (auto &[fd, c] : m_connections) {
             m_loop.unwatch(c->m_watch);
-            ::close(fd);
+            http::Socket::close(fd);
             c->m_fd = -1;
         }
         m_connections.clear();
         if (m_listen >= 0) {
             m_loop.unwatch(m_listenWatch);
-            ::close(m_listen);
+            http::Socket::close(m_listen);
         }
         m_loop.stop();
     });
@@ -75,20 +55,10 @@ TestHttpServer::~TestHttpServer()
 
 bool TestHttpServer::start()
 {
-    m_listen = int(::socket(AF_INET, SOCK_STREAM, 0));
+    std::string why;
+    m_listen = http::Socket::listenOn("127.0.0.1", 0, &why);
     if (m_listen < 0) return false;
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    socklen_t len = sizeof a;
-    if (::bind(m_listen, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0 || ::listen(m_listen, 128) != 0 ||
-        ::getsockname(m_listen, reinterpret_cast<sockaddr *>(&a), &len) != 0) {
-        ::close(m_listen);
-        m_listen = -1;
-        return false;
-    }
-    prepare(m_listen);
-    m_port = ntohs(a.sin_port);
+    m_port = http::Socket::localPort(m_listen);
     m_listenWatch = m_loop.watch(m_listen, io::Reactor::Read, [this](int) { onAccept(); });
     m_thread = std::thread([this] { m_loop.run(); });
     return true;
@@ -97,9 +67,8 @@ bool TestHttpServer::start()
 void TestHttpServer::onAccept()
 {
     for (;;) {
-        const int fd = int(::accept(m_listen, nullptr, nullptr));
+        const int fd = http::Socket::accept(m_listen);
         if (fd < 0) return;
-        prepare(fd);
         std::shared_ptr<Connection> c(new Connection(*this, fd));
         c->m_watch = m_loop.watch(fd, io::Reactor::Read, [c](int events) { c->onEvents(events); });
         m_connections[fd] = c;
@@ -112,7 +81,7 @@ void TestHttpServer::drop(int fd)
     if (it == m_connections.end()) return;
     const std::shared_ptr<Connection> keep = it->second;   // the watcher callback may be what is running
     m_loop.unwatch(keep->m_watch);
-    ::close(fd);
+    http::Socket::close(fd);
     keep->m_fd = -1;
     m_connections.erase(it);
 }
@@ -127,12 +96,12 @@ void TestHttpServer::Connection::readSome()
 {
     std::array<char, 64 * 1024> buf;
     for (;;) {
-        const auto n = ::recv(m_fd, buf.data(), buf.size(), 0);
+        const long n = http::Socket::receive(m_fd, buf.data(), buf.size());
         if (n > 0) {
             if (!m_dispatched) m_in.append(buf.data(), std::size_t(n));
             continue;
         }
-        if (n < 0 && wouldBlock()) break;
+        if (n == -1) break;   // would block
         m_server.drop(m_fd);   // the client closed (or failed): so is this end
         return;
     }
@@ -177,8 +146,8 @@ void TestHttpServer::Connection::write(std::string_view bytes)
 void TestHttpServer::Connection::flush()
 {
     while (m_fd >= 0 && !m_out.empty()) {
-        const auto n = ::send(m_fd, m_out.data(), m_out.size(), kSendFlags);
-        if (n < 0 && wouldBlock()) break;
+        const long n = http::Socket::send(m_fd, m_out.data(), m_out.size());
+        if (n == -1) break;   // would block
         if (n < 0) {
             m_server.drop(m_fd);
             return;
@@ -204,7 +173,7 @@ void TestHttpServer::Connection::close()
 // reset the connection and lose bytes the client has not read yet.
 void TestHttpServer::Connection::shut()
 {
-    ::shutdown(m_fd, SHUT_WR);
+    http::Socket::shutdownWrite(m_fd);
     m_server.m_loop.modify(m_watch, io::Reactor::Read);
     m_dispatched = true;
 }

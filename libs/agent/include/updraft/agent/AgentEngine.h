@@ -24,6 +24,9 @@
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/BootServer.h"
+#include "updraft/agent/PackageProducts.h"
+#include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/VmRunner.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
@@ -84,6 +87,13 @@ public:
     std::string netbootRefusal(const fleet::Netboot &netboot) const;
     bool startNetboot(const fleet::Command &command);
     const BootServer *bootServer() const { return m_bootServer.get(); }
+    std::string packagesRefusal(const fleet::Packages &packages) const;
+    bool startPackages(const fleet::Command &command);
+    bool packagesWait(const std::string &commandId) const { return m_packages && m_packages->waits(commandId); }
+    const PackageRunner *packageRunner() const { return m_packages.get(); }
+    std::string vmsRefusal(const fleet::Vms &vms) const;
+    bool startVms(const fleet::Command &command);
+    const VmRunner *vmRunner() const { return m_vms.get(); }
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
     void setCommandLogId(const std::string &id) { m_commandLogId = id; }
     bool launchInstaller(const std::string &product, const std::string &version, std::string *err);
@@ -246,6 +256,11 @@ private:
     void startNextFetch();
     void saveFetchQueue();
     void startBootServer();
+    void startPackageRunner();
+    void startVmRunner();
+    std::map<std::string, std::string> bootDiskLoaders() const;
+    void reportPackages(const std::string &commandId, const PackageJob::Result &result);
+    void installGuestTools();
     void finishSavedNetboot(const base::Json &saved, const std::string &outcome, const std::string &code);
     base::TimePoint m_startedAt = base::Time::now();
     void requestRestart(const std::string &product);
@@ -281,6 +296,9 @@ private:
     std::unique_ptr<FileFetcher> m_fetcher;  // the running fetch command; engine thread only
     FetchQueue m_fetchQueue;                 // fetches waiting behind it, saved in the setting fetch.queue
     std::unique_ptr<BootServer> m_bootServer;  // the boot server role, while the owner has it on
+    std::unique_ptr<PackageRunner> m_packages;  // OS packages, while the owner's os_packages is on
+    std::unique_ptr<PackageProducts> m_packageProducts;   // after the runner it uses
+    std::unique_ptr<VmRunner> m_vms;            // virtual machines, while the owner's vms is on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;

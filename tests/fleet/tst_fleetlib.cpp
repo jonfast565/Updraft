@@ -476,6 +476,102 @@ public:
         UPDRAFT_COMPARE(v.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
     }
 
+    // A packages command: an op and plain package names (never an option or a shell word), at most 64 of them.
+    void packagesCommandsAreChecked()
+    {
+        Command c;
+        c.id = "cmd-p";
+        c.serial = 9;
+        c.action = CommandAction::Packages;
+        c.allMachines = true;
+        c.expires = at(kNow.addSecs(3600));
+        c.packages = {fleet::Packages::Op::Install, {{"open-vm-tools", "2:12.5.0-1~deb13u1"}, {"htop", ""}}};
+        std::string firstWhy;
+        const auto back = dec(enc(c), &firstWhy);
+        REQUIRE_MESSAGE(back, firstWhy);
+        UPDRAFT_COMPARE(back->packages.packages.size(), std::size_t(2));
+        UPDRAFT_COMPARE(back->packages.packages[0].version, std::string("2:12.5.0-1~deb13u1"));
+        UPDRAFT_COMPARE(enc(*back), enc(c));
+        REQUIRE(enc(c).find(R"("packages":{"op":"install","packages":[{"name":"open-vm-tools","version":"2:12.5.0-1~deb13u1"},{"name":"htop"}]})") != std::string::npos);
+        const auto refused = [&](const std::string &packagesJson, const std::string &expect) {
+            std::string json = enc(c);
+            const std::size_t at = json.find(R"("packages":{)");
+            const std::size_t end = json.find("]}", at) + 2;
+            json.replace(at, end - at, R"("packages":)" + packagesJson);
+            std::string why;
+            REQUIRE_MESSAGE(!dec(json, &why), packagesJson);
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
+        };
+        refused(R"({"op":"purge","packages":[{"name":"htop"}]})", "packages.op");
+        refused(R"({"op":"install","packages":[]})", "name the packages to install");
+        refused(R"({"op":"refresh","packages":[{"name":"htop"}]})", "refresh takes no packages");
+        refused(R"({"op":"install","packages":[{"name":"-y"}]})", "a package name");
+        refused(R"({"op":"install","packages":[{"name":"a b"}]})", "a package name");
+        refused(R"({"op":"install","packages":[{"name":"openssh-server-"}]})", "a package name");   // apt: remove it
+        REQUIRE(fleet::Packages::validName("g++"));
+        refused(R"({"op":"install","packages":[{"name":"htop","version":"1;rm"}]})", "the version must be plain");
+        refused(R"({"op":"install","packages":[{"name":"htop","version":3}]})", "the version must be plain");
+        refused(R"({"op":"remove","packages":[{"name":"htop","version":"1"}]})", "remove takes no version");
+        refused(R"({"op":"install","packages":[{"name":"htop"},{"name":"htop"}]})", "twice");
+        std::string many = R"({"op":"install","packages":[)";
+        for (int i = 0; i < 65; ++i) many += std::string(i ? "," : "") + R"({"name":"p)" + std::to_string(i) + R"("})";
+        refused(many + "]}", "at most 64");
+        REQUIRE(!fleet::Packages::validName(std::string(129, 'a')));
+        std::string why;
+        REQUIRE(!dec(enc(c).replace(enc(c).find(R"("action":"packages")"), 19, R"("action":"check-now")"), &why));
+        REQUIRE_MESSAGE(why.find("packages belongs to the packages action") != std::string::npos, why);
+        std::string bare = enc(c);
+        const std::size_t p = bare.find(R"(,"packages":{)");
+        bare.erase(p, bare.find("]}", p) + 2 - p);
+        REQUIRE(!dec(bare, &why));
+        REQUIRE_MESSAGE(why.find("packages needs an op") != std::string::npos, why);
+        REQUIRE(fleet::CommandCodec::limitFor(CommandAction::Packages) == fleet::CommandCodec::kMaxPlainBytes);
+    }
+
+    // A VM's profile: its architecture, hypervisor (and so its guest tools) and the agent package to install.
+    void netbootProfilesCarryTheGuest()
+    {
+        Command c = netboot();
+        BootProfile &b = c.netboot.profiles[0];
+        b.arch = BootProfile::Arch::Arm64;
+        b.hypervisor = BootProfile::Hypervisor::Vmware;
+        b.guestTools = true;
+        b.agent = {"updraft-agent_1.0_arm64.deb", std::string(64, 'c')};
+        c.netboot.profiles[1].hypervisor = BootProfile::Hypervisor::Qemu;
+        c.netboot.profiles[1].guestTools = false;   // switched off by its owner
+        std::string why;
+        const auto back = dec(enc(c), &why);
+        REQUIRE_MESSAGE(back, why);
+        UPDRAFT_COMPARE(back->netboot.profiles[0].arch, BootProfile::Arch::Arm64);
+        UPDRAFT_COMPARE(back->netboot.profiles[0].hypervisor, BootProfile::Hypervisor::Vmware);
+        REQUIRE(back->netboot.profiles[0].guestTools);
+        UPDRAFT_COMPARE(back->netboot.profiles[0].agent.name, b.agent.name);
+        REQUIRE(!back->netboot.profiles[1].guestTools);
+        UPDRAFT_COMPARE(enc(*back), enc(c));
+        UPDRAFT_COMPARE(fleet::GuestTools::packages(BootProfile::Hypervisor::Vmware), std::vector<std::string>{"open-vm-tools"});
+        REQUIRE(fleet::GuestTools::packages(BootProfile::Hypervisor::None).empty());
+        // a person's file: guest tools come on with a hypervisor unless switched off
+        fleet::Netboot n;
+        const std::string file = R"([{"mac":"00-50-56-00-12-34","hostname":"lab01","kind":"debian","arch":"arm64","hypervisor":"vmware",
+            "kernel":{"name":"k","sha256":")" + std::string(64, 'a') + R"("},"initrd":{"name":"i","sha256":")" + std::string(64, 'a') + R"("},"config":"x"}])";
+        REQUIRE(fleet::ProfilesFile::parse(file, ".", &n, &why));
+        REQUIRE(n.profiles[0].guestTools);
+        UPDRAFT_COMPARE(n.profiles[0].mac, std::string("00:50:56:00:12:34"));
+        for (const std::string bad : {R"("arch":"riscv")", R"("hypervisor":"xen")", R"("guest_tools":"yes")"}) {
+            std::string j = file;
+            j.replace(j.find(R"("arch":"arm64")"), 14, bad);
+            REQUIRE(!fleet::ProfilesFile::parse(j, ".", &n, &why));
+        }
+        // starters for a VM: VMware's static MAC range, arm64 file names and mirrors
+        const auto vm = fleet::ProfilesFile::example("rhel", "arm64", "vmware");
+        REQUIRE(vm.profiles.find("00:50:56:00:12:34") != std::string::npos);
+        REQUIRE(vm.profiles.find("rocky-9-arm64-vmlinuz") != std::string::npos);
+        REQUIRE(vm.profiles.find("aarch64") != std::string::npos);
+        REQUIRE(vm.config.find("{{guest_tools}}") != std::string::npos);
+        REQUIRE(vm.config.find("{{agent_install}}") != std::string::npos);
+        REQUIRE(fleet::ProfilesFile::example("debian", "sparc").profiles.empty());
+    }
+
     // What lands in an iPXE script or a file path is checked: MACs, names, files, the kernel command line.
     void netbootRejectsBadProfiles()
     {
@@ -504,6 +600,8 @@ public:
             {[](BootProfile &b) { b.cmdline = std::string(513, 'a'); }, "cmdline"},
             {[](BootProfile &b) { b.config.clear(); }, "config"},
             {[](BootProfile &b) { b.config = std::string("a\0b", 3); }, "config"},
+            {[](BootProfile &b) { b.agent = {"updraft.tar", std::string(64, 'a')}; }, "agent"},
+            {[](BootProfile &b) { b.agent = {"../updraft.deb", std::string(64, 'a')}; }, "agent"},
         };
         for (const auto &[edit, expect] : cases) {
             Command c = netboot();
@@ -564,7 +662,7 @@ public:
     // The file a person writes: answer files next to it as "@name", typed MACs tidied; the starters read back as valid.
     void profilesFilesReadAnswerFilesNextToThem()
     {
-        for (const char *kind : {"debian", "ubuntu", "rhel"}) {
+        for (const char *kind : {"debian", "ubuntu", "rhel", "windows"}) {
             ::updraft::test::TempDir dir;
             const auto e = ProfilesFile::example(kind);
             REQUIRE(!e.profiles.empty());
@@ -577,7 +675,11 @@ public:
             UPDRAFT_COMPARE(Netboot::kindName(n.profiles[0].kind), std::string(kind));
             REQUIRE(n.profiles[0].config.find("{{done_url}}") != std::string::npos);
         }
-        REQUIRE(ProfilesFile::example("windows").profiles.empty());
+        // a VM has its iPXE boot disk next to its own: the starters install on the largest disk, never ask or wipe both
+        REQUIRE(base::Text::contains(ProfilesFile::example("debian").config, "debconf-set partman-auto/disk"));
+        REQUIRE(base::Text::contains(ProfilesFile::example("rhel").config, "%include /tmp/updraft-disk.ks"));
+        REQUIRE(!base::Text::contains(ProfilesFile::example("rhel").config, "\nclearpart --all --initlabel\n"));
+        REQUIRE(ProfilesFile::example("solaris").profiles.empty());
         Netboot n;
         std::string why;
         const std::string sha(64, 'A');
@@ -609,6 +711,61 @@ public:
         f.size = 0;
         REQUIRE(!CommandBuilder::buildFetch(f, all, at(kNow), 0).command);
     }
+
+    // windows: WinPE's three files instead of a kernel, its drivers and guest tools; the starter matches the
+    // hypervisor's network card and the architecture, and nothing of Linux's is taken.
+    void windowsProfilesBootWinPe()
+    {
+        const auto parse = [](const std::string &json, std::string *why) {
+            Netboot n;
+            return ProfilesFile::parse(json, ".", &n, why) ? std::optional(n) : std::nullopt;
+        };
+        std::string why;
+        const auto qemu = ProfilesFile::example("windows", "arm64", "qemu");
+        const auto n = parse(base::Text::replaceAll(qemu.profiles, "@lab01.autounattend.xml", "x"), &why);
+        REQUIRE_MESSAGE(n, why);
+        const BootProfile &p = n->profiles[0];
+        REQUIRE(p.windows());
+        UPDRAFT_COMPARE(p.bootWim.name, std::string("win11-24h2-arm64-boot.wim"));
+        UPDRAFT_COMPARE(p.drivers.size(), std::size_t(5));
+        UPDRAFT_COMPARE(p.drivers[0].name, std::string("netkvm.inf"));
+        UPDRAFT_COMPARE(p.tools.name, std::string("updraft-tools-arm64-qemu.zip"));
+        REQUIRE(p.kernel.empty());
+        REQUIRE(p.initrd.empty());
+        Netboot back;
+        REQUIRE_MESSAGE(Netboot::read(Netboot::toJson(*n), &back, &why), why);
+        UPDRAFT_COMPARE(Netboot::toJson(back).dump(), Netboot::toJson(*n).dump());
+        for (const char *placeholder : {"{{disk}}", "{{hostname}}", "{{guest_tools}}", "{{agent_install}}", "{{done_url}}", "REPLACE-ME"})
+            REQUIRE_MESSAGE(base::Text::contains(qemu.config, placeholder), placeholder);
+        REQUIRE(base::Text::contains(qemu.config, "processorArchitecture=\"arm64\""));
+        const auto amd = ProfilesFile::example("windows", "amd64", "vmware");
+        REQUIRE(!base::Text::contains(amd.config, "\"arm64\""));
+        REQUIRE(base::Text::contains(amd.profiles, "vmxnet3.inf"));
+        REQUIRE(base::Text::contains(amd.profiles, "win11-24h2-amd64-boot.wim"));
+        REQUIRE(!base::Text::contains(ProfilesFile::example("windows").profiles, "drivers"));   // no hypervisor, no driver to guess
+        // what windows refuses, and what Linux kinds refuse of windows
+        const std::string good = base::Text::replaceAll(qemu.profiles, "@lab01.autounattend.xml", "x"), zeros(64, '0');
+        const auto file = [&](const std::string &name) { return "{\"name\":\"" + name + "\",\"sha256\":\"" + zeros + "\"}"; };
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            {base::Text::replaceAll(good, "\"kind\": \"windows\"", "\"kind\": \"windows\", \"kernel\": " + file("k")), "kernel is not used by windows"},
+            {base::Text::replaceAll(good, "\"boot_wim\"", "\"boot_wimx\""), "windows needs bcd, boot_sdi and boot_wim"},
+            {base::Text::replaceAll(good, "netkvm.cat", "readme.txt"), "drivers must list"},
+            {base::Text::replaceAll(good, "netkvm.cat", "netkvm.INF"), "drivers must list"},   // two names WinPE sees as one
+            {base::Text::replaceAll(good, "updraft-tools-arm64-qemu.zip", "tools.exe"), "tools must name a .zip"},
+            {base::Text::replaceAll(good, "\"kind\": \"windows\"", "\"kind\": \"windows\", \"agent\": " + file("updraft-agent.deb")), "agent's .zip"},
+            {base::Text::replaceAll(ProfilesFile::example("debian").profiles, "\"kind\": \"debian\"", "\"kind\": \"debian\", \"bcd\": " + file("b")),
+             "bcd is for windows only"},
+        };
+        for (const auto &[json, reason] : bad) {
+            REQUIRE_MESSAGE(!parse(base::Text::replaceAll(json, "@lab01.preseed", "x"), &why), json);
+            REQUIRE_MESSAGE(base::Text::contains(why, reason), why);
+        }
+        REQUIRE(Netboot::agentPackage("updraft-agent-windows-arm64.zip", BootProfile::Kind::Windows));
+        REQUIRE(!Netboot::agentPackage("updraft-agent.zip"));
+        REQUIRE(Netboot::driverFile("vmxnet3.SYS"));
+        REQUIRE(!Netboot::driverFile("x.ps1"));
+        REQUIRE(!Netboot::driverFile("../a.inf"));
+    }
 };
 
 UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
@@ -635,5 +792,8 @@ UPDRAFT_CASE(TstFleetLib, fetchRejectsBadFiles)
 UPDRAFT_CASE(TstFleetLib, builderMakesFetchCommands)
 UPDRAFT_CASE(TstFleetLib, netbootRoundTripsAndIsSigned)
 UPDRAFT_CASE(TstFleetLib, netbootRejectsBadProfiles)
+UPDRAFT_CASE(TstFleetLib, netbootProfilesCarryTheGuest)
+UPDRAFT_CASE(TstFleetLib, packagesCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)
 UPDRAFT_CASE(TstFleetLib, profilesFilesReadAnswerFilesNextToThem)
+UPDRAFT_CASE(TstFleetLib, windowsProfilesBootWinPe)

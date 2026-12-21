@@ -27,6 +27,9 @@ public:
     void showNotificationSettings();
     static bool trayAvailable() { return QSystemTrayIcon::isSystemTrayAvailable(); }
     void show() { m_tray.show(); }
+    // Shows the tray icon now, or once the desktop's tray appears: an app started at logon can run before the taskbar
+    // (Windows first-logon commands, the Run key). true when it is shown now; the caller then needs no window fallback.
+    bool showWhenAvailable();
     QSystemTrayIcon &tray() { return m_tray; }
     QMenu &menu() { return m_menu; }
     QAction *statusAction() const { return m_status; }
@@ -50,6 +53,10 @@ private:
     QAction *m_status, *m_time, *m_pause;
     int m_wasConnected = -1;   // -1 not yet known; connection events only on a change after the first answer
     QTimer m_tick;   // elapsed time / time left keep moving between progress events
+    QTimer m_trayWait;
+    int m_trayChecks = 0;
+    static constexpr int kTrayCheckMs = 2000;
+    static constexpr int kTrayChecks = 150;   // five minutes
 };
 
 } // namespace updraft::ui

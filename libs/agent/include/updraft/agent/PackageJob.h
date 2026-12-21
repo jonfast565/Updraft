@@ -1,0 +1,55 @@
+#pragma once
+// One packages command (or package-product install) run to the end on the caller's thread: the tool's output as
+// chunks, and a result the agent found out for itself by asking for the installed versions before and after.
+
+#include "updraft/agent/Export.h"
+#include "updraft/agent/PackageManager.h"
+#include "updraft/agent/ScriptRunner.h"
+
+#include <atomic>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace updraft::agent {
+
+class UPDRAFT_AGENT_EXPORT PackageJob {
+public:
+    struct Options {
+        PackageManager::Kind kind = PackageManager::Kind::Apt;
+        std::vector<std::string> dirs;     // "" = the backend's own folders (PackageManager::toolDirs); tests set it
+        int timeoutMs = 30 * 60 * 1000;
+        bool downgrade = false;            // a rollback: going back to an older version is allowed
+        bool refreshFirst = false;         // "latest": the repositories' lists are refreshed first
+        std::vector<std::string> healthCheck;   // run after a good install; failing it fails the job (code health)
+        int healthCheckTimeoutMs = 60000;
+        const std::atomic<bool> *cancel = nullptr;
+        ScriptRunner::Options output;      // onChunk, maxOutput and lastSeq for the command's output
+    };
+    struct Result {
+        std::string outcome;   // applied | failed
+        std::string code;      // "" | exit | timeout | locked | missing | health | cancelled | start
+        std::string detail;
+        std::map<std::string, std::string> versions;   // name -> version installed after ("" = not installed)
+        std::int64_t seq = 0;                          // the last output number sent
+    };
+    static Result run(const fleet::Packages &packages, const Options &o);
+    // The installed version of one package: "" when not installed, nullopt when the tool cannot say.
+    static std::optional<std::string> installed(PackageManager::Kind kind, const std::string &name, const std::vector<std::string> &dirs);
+    // a < b by the package manager's own rules; nullopt when it cannot tell.
+    static std::optional<bool> older(PackageManager::Kind kind, const std::string &a, const std::string &b, const std::vector<std::string> &dirs);
+
+private:
+    struct Step {
+        base::Process::Outcome outcome;
+        bool missingTool = false;
+        std::string errorTail;   // the last of its error output, to tell a lock from other failures
+    };
+    static Step exec(const PackageManager::Argv &argv, const Options &o, OutputChunker *out);
+    static bool failed(const Step &s, Result *r);
+    static void verify(const fleet::Packages &p, const Options &o, Result *r);
+    static void healthCheck(const Options &o, OutputChunker *out, Result *r);
+};
+
+} // namespace updraft::agent

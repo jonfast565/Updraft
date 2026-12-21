@@ -166,6 +166,21 @@ void TrayController::connectNotifications()
     });
 }
 
+bool TrayController::showWhenAvailable()
+{
+    if (trayAvailable()) {
+        show();
+        return true;
+    }
+    m_trayWait.setInterval(kTrayCheckMs);
+    connect(&m_trayWait, &QTimer::timeout, this, [this] {
+        if (trayAvailable()) show();
+        if (trayAvailable() || ++m_trayChecks >= kTrayChecks) m_trayWait.stop();
+    });
+    m_trayWait.start();
+    return false;
+}
+
 void TrayController::showNotificationSettings()
 {
     QDialog dlg;

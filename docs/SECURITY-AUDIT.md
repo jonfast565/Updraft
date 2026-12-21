@@ -131,6 +131,63 @@ Behaviour changes that may affect existing setups:
 - **Open points.** dnsmasq's DHCP log is read only for leases, and its other lines are not reported. The QEMU checks
   covered BIOS (SeaBIOS's iPXE) and UEFI (OVMF with iPXE's `ipxe.efi`). A real bridge with dnsmasq as root was not run.
 
+## Windows network installs (design review, not an audit of the code)
+- **The share's account is in the clear.** WinPE needs the SMB share's user name and password, so they are written into
+  `updraft.cmd`, which is served over plain HTTP under the profile's random token, like the answer files. The owner's
+  config is the only place they come from, and they must be plain words (no spaces, quotes or `%^&|<>!`), because they go
+  into a batch file. Use a read-only account that opens only that share. They are never put in the answer file, which
+  Setup copies to `C:\Windows\Panther` on the installed system.
+- **What a key can do.** The same as any netboot: reinstall the listed MACs with an answer file of its choosing, which is
+  administrator on those machines. Driver names are checked (`.inf`, `.sys`, `.cat`, `.dll`, `.exe`, no paths, at most 64)
+  and pinned like every other file, so a command cannot add batch commands through them. A driver `.exe` is copied, not
+  run, by `updraft.cmd`; `drvload` loads the `.inf`.
+- **Lab VMs skip Windows 11's hardware checks.** For a profile that names a hypervisor, Setup's `LabConfig` keys bypass
+  the TPM, Secure Boot, RAM, storage and CPU checks, and Fusion VMs are made with Secure Boot off, because iPXE and wimboot
+  are not signed and neither hypervisor can add a virtual TPM from a script. A profile for a physical machine gets no
+  bypass. The docs say these systems are for labs only.
+- **The lab administrator.** The starter answer file makes a local administrator whose password is in the answer file in
+  the clear, and logs it on once to run the first-logon commands. Change it, or remove the account, after enrolment.
+- **The agent on Windows.** `prepare-state` locks `%ProgramData%\Updraft` down to SYSTEM and Administrators before the
+  config is written, and the `UpdraftAgent` service runs as LocalSystem. Its HTTPS trusts the Windows certificate store,
+  and Schannel checks revocation best effort: a certificate that is revoked is refused, but one whose CA publishes no
+  revocation list (lab and private CAs) is accepted, where Schannel would otherwise refuse every connection.
+- **winget agreements.** A winget install accepts the package's and the source's agreements, because it runs unattended,
+  and installs machine-wide (`--scope machine`), because the agent runs as SYSTEM.
+  The owner's `os_packages.allow` is that consent; with `"*"` it covers any package in winget's sources.
+- **Open points.** Windows 11 24H2 arm64 was installed end to end on UTM and Fusion. Physical machines, amd64, Secure
+  Boot on and activation were not.
+
+## OS packages (design review, not an audit of the code)
+- **What a key can do.** A leaked publisher key can install, upgrade or downgrade, as root, only the packages the owner's
+  `os_packages.allow` names. With `"*"` that is anything in the machine's repositories. Removing needs the owner's
+  `remove: true`. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
+  no trailing `-`, which apt would read as "remove"). Each is a separate argument, never run through a shell, from `/`
+  as the working folder.
+- **Planted tools.** apt, dnf, yum, zypper, rpm and dpkg are taken only from the root-owned system folders, which are
+  also their whole `PATH`. Homebrew's prefixes, which their owner can write to, are used only for brew, and brew never
+  runs as root.
+- **Facts, not verdicts.** A result is what the package manager says is installed afterwards. A failed health check on a
+  package product goes back, and a version gone from the repositories is reported as `rollback-unavailable`.
+- **Open points.** winget is written but not verified. `package.<name>.version` is collected on the engine's thread
+  with one query per allowed package at each telemetry report.
+
+## Virtual machines (design review, not an audit of the code)
+- **A new boundary.** An agent with `vms` on drives hypervisors as its user: it can make VMs, which use CPU, memory and
+  disk, and start network-booted installs. Everything it may use is the owner's: the hypervisors, templates, networks
+  (owner names mapped to Fusion and UTM networks) and limits (number of VMs, memory, disk, CPUs). The system agent refuses
+  (`needs-user`).
+- **What a key can do.** A leaked key can create VMs within those limits, on those networks, from those templates, and
+  start, stop or delete only VMs this agent created. They are recorded by `.vmx` path or UTM id, never matched by name
+  against VMs the owner made.
+- **No injection.** Fusion's tools get every value as a separate argument. UTM's AppleScripts are fixed text, and every
+  value reaches them through `on run argv`. Names, MACs and sizes are checked by the parser before any of it runs.
+- **UTM's Automation permission** is the owner's to give, in macOS's own prompt. A refusal is reported as `automation`.
+- **In the clear on the lab network.** The agent config that netboot serves to a new machine (`agent.json`, with the
+  report token) goes over plain HTTP like the answer files, under the profile's random token. Use a report token that
+  is only for lab machines.
+- **Open points.** A clone of a VM that already ran the agent keeps its machine id; the docs say to install the agent on
+  first boot instead.
+
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.

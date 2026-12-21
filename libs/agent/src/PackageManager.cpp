@@ -1,0 +1,250 @@
+#include "updraft/agent/PackageManager.h"
+
+#include "updraft/agent/ExternalInstaller.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+
+#include <algorithm>
+#include <filesystem>
+
+namespace updraft::agent {
+
+using Kind = PackageManager::Kind;
+using Argv = PackageManager::Argv;
+using base::Text;
+
+namespace {
+
+struct Backend {
+    Kind kind;
+    const char *name, *tool;   // `tool` tells that it is installed
+    bool root, versions;
+};
+const Backend kBackends[] = {
+    {Kind::Apt, "apt", "apt-get", true, true},       {Kind::Dnf, "dnf", "dnf", true, true},
+    {Kind::Zypper, "zypper", "zypper", true, true},  {Kind::Yum, "yum", "yum", true, true},
+    {Kind::Brew, "brew", "brew", false, false},      {Kind::Winget, "winget", "winget", false, true},
+};
+
+const Backend &backend(Kind k) { return *std::find_if(std::begin(kBackends), std::end(kBackends), [k](const Backend &b) { return b.kind == k; }); }
+
+bool rpmFamily(Kind k) { return k == Kind::Dnf || k == Kind::Yum || k == Kind::Zypper; }
+
+const Argv kAptLock = {"-o", "DPkg::Lock::Timeout=300"};
+
+// name=version (apt, zypper), name-version (dnf, yum), or the name alone.
+std::string spec(Kind k, const fleet::PackageRef &r)
+{
+    if (r.version.empty()) return r.name;
+    return r.name + (k == Kind::Dnf || k == Kind::Yum ? "-" : "=") + r.version;
+}
+
+Argv withRefs(Argv head, Kind k, const std::vector<fleet::PackageRef> &refs)
+{
+    for (const auto &r : refs) head.push_back(k == Kind::Winget ? r.name : spec(k, r));
+    return head;
+}
+
+} // namespace
+
+std::string PackageManager::name(Kind k) { return backend(k).name; }
+
+std::optional<Kind> PackageManager::fromName(std::string_view name)
+{
+    for (const Backend &b : kBackends)
+        if (name == b.name) return b.kind;
+    return std::nullopt;
+}
+
+std::vector<std::string> PackageManager::toolDirs(Kind k, const std::vector<std::string> &override)
+{
+    if (!override.empty()) return override;
+#ifdef _WIN32
+    (void)k;
+    // The agent runs as SYSTEM, whose profile has no winget alias: the App Installer package's own folder first
+    std::vector<std::string> dirs;
+    const std::string installer = appInstallerDir(base::Environment::system().value("ProgramFiles") + "\\WindowsApps");
+    if (!installer.empty()) dirs.push_back(installer);
+    dirs.push_back(base::Environment::system().value("LOCALAPPDATA") + "\\Microsoft\\WindowsApps");
+    return dirs;
+#else
+    if (k == Kind::Brew) return {"/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", "/usr/bin", "/bin"};
+    return {"/usr/bin", "/bin", "/usr/sbin", "/sbin"};
+#endif
+}
+
+// The newest Microsoft.DesktopAppInstaller_<version>_<arch>__8wekyb3d8bbwe folder holding winget.exe; "" when none.
+std::string PackageManager::appInstallerDir(const std::string &windowsApps)
+{
+    std::string best;
+    std::vector<int> bestVersion;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(base::Fs::path(windowsApps), ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = base::Fs::utf8(it->path().filename());
+        const auto version = appInstallerVersion(name);
+        if (version.empty() || !base::Fs::existsAny(base::Fs::utf8(it->path() / "winget.exe"))) continue;
+        if (version > bestVersion) { bestVersion = version; best = base::Fs::utf8(it->path()); }
+    }
+    return best;
+}
+
+// "Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe" -> {1, 25, 390, 0}; empty for any other name
+std::vector<int> PackageManager::appInstallerVersion(const std::string &folder)
+{
+    static const std::string kPrefix = "Microsoft.DesktopAppInstaller_";
+    if (!folder.starts_with(kPrefix) || !folder.ends_with("__8wekyb3d8bbwe")) return {};
+    const std::string rest = folder.substr(kPrefix.size());
+    std::vector<int> v;
+    for (const std::string &part : Text::split(rest.substr(0, rest.find('_')), '.')) {
+        if (part.empty() || part.size() > 9 || !std::all_of(part.begin(), part.end(), [](char c) { return c >= '0' && c <= '9'; })) return {};
+        v.push_back(std::stoi(part));
+    }
+    return v;
+}
+
+std::string PackageManager::find(const std::string &tool, const std::vector<std::string> &dirs)
+{
+#ifdef _WIN32
+    const std::string exe = tool + ".exe";
+#else
+    const std::string &exe = tool;
+#endif
+    for (const std::string &d : dirs) {
+        const std::string candidate = base::Fs::utf8(base::Fs::path(d) / exe);
+        if (!d.empty() && !base::Process::findExecutable(candidate).empty()) return candidate;
+    }
+    return {};
+}
+
+std::optional<Kind> PackageManager::detect(const std::string &choice, const std::vector<std::string> &dirs)
+{
+    if (choice != "auto") {
+        const auto k = fromName(choice);
+        return k && !find(backend(*k).tool, toolDirs(*k, dirs)).empty() ? k : std::nullopt;
+    }
+    for (const Backend &b : kBackends)
+        if (!find(b.tool, toolDirs(b.kind, dirs)).empty()) return b.kind;
+    return std::nullopt;
+}
+
+bool PackageManager::needsRoot(Kind k) { return backend(k).root; }
+bool PackageManager::refusesRoot(Kind k) { return k == Kind::Brew; }
+bool PackageManager::takesVersions(Kind k) { return backend(k).versions; }
+
+Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef> &refs, bool downgrade)
+{
+    switch (k) {
+    case Kind::Apt: {
+        Argv a = {"apt-get", "-y", "-q"};
+        a.insert(a.end(), kAptLock.begin(), kAptLock.end());
+        if (downgrade) a.push_back("--allow-downgrades");
+        a.push_back("install");
+        return withRefs(a, k, refs);
+    }
+    case Kind::Dnf: case Kind::Yum: return withRefs({backend(k).tool, "-y", downgrade ? "downgrade" : "install"}, k, refs);
+    case Kind::Zypper: return withRefs(downgrade ? Argv{"zypper", "-n", "install", "--oldpackage"} : Argv{"zypper", "-n", "install"}, k, refs);
+    case Kind::Brew: return withRefs({"brew", "install"}, k, refs);
+    case Kind::Winget: {
+        // the owner's allow list is the consent: unattended winget must accept the package and source agreements.
+        // Machine-wide, for every user: the agent runs as SYSTEM, whose own profile no one logs on to.
+        Argv a = {"winget", "install", "--exact", "--silent", "--disable-interactivity", "--accept-package-agreements",
+                  "--accept-source-agreements", "--scope", "machine", "--id", refs.empty() ? std::string() : refs[0].name};
+        if (!refs.empty() && !refs[0].version.empty()) a.insert(a.end(), {"--version", refs[0].version});
+        return a;
+    }
+    }
+    return {};
+}
+
+Argv PackageManager::remove(Kind k, const std::vector<fleet::PackageRef> &refs)
+{
+    std::vector<fleet::PackageRef> names;
+    for (const auto &r : refs) names.push_back({r.name, {}});
+    switch (k) {
+    case Kind::Apt: {
+        Argv a = {"apt-get", "-y", "-q"};
+        a.insert(a.end(), kAptLock.begin(), kAptLock.end());
+        a.push_back("remove");
+        return withRefs(a, k, names);
+    }
+    case Kind::Dnf: case Kind::Yum: return withRefs({backend(k).tool, "-y", "remove"}, k, names);
+    case Kind::Zypper: return withRefs({"zypper", "-n", "remove"}, k, names);
+    case Kind::Brew: return withRefs({"brew", "uninstall"}, k, names);
+    case Kind::Winget: return {"winget", "uninstall", "--exact", "--silent", "--disable-interactivity", "--accept-source-agreements", "--id", names.empty() ? std::string() : names[0].name};
+    }
+    return {};
+}
+
+Argv PackageManager::refresh(Kind k)
+{
+    switch (k) {
+    case Kind::Apt: return {"apt-get", "-q", "-o", "DPkg::Lock::Timeout=300", "update"};
+    case Kind::Dnf: case Kind::Yum: return {backend(k).tool, "-y", "makecache"};
+    case Kind::Zypper: return {"zypper", "-n", "refresh"};
+    case Kind::Brew: return {"brew", "update"};
+    case Kind::Winget: return {"winget", "source", "update", "--disable-interactivity"};
+    }
+    return {};
+}
+
+Argv PackageManager::query(Kind k, const std::string &name)
+{
+    if (k == Kind::Apt) return {"dpkg-query", "-W", "-f=${Status}|${Version}", name};
+    if (rpmFamily(k)) return {"rpm", "-q", "--qf", "%{EPOCH}:%{VERSION}-%{RELEASE}", name};
+    if (k == Kind::Brew) return {"brew", "list", "--versions", name};
+    return {};
+}
+
+std::optional<std::string> PackageManager::versionFrom(Kind k, const std::string &output, int exitCode)
+{
+    const std::string out = Text::trimmed(output);
+    if (k == Kind::Winget) return std::nullopt;
+    if (exitCode != 0) return std::string();   // not installed (the tools say so with an exit code)
+    if (k == Kind::Apt) {
+        const std::size_t bar = out.find('|');
+        if (bar == std::string::npos) return std::nullopt;
+        return out.substr(0, bar).ends_with(" installed") ? out.substr(bar + 1) : std::string();
+    }
+    if (rpmFamily(k)) return out.starts_with("(none):") ? out.substr(7) : out;
+    const std::size_t space = out.find_last_of(' ');   // brew: "cowsay 3.04_1" (the newest last)
+    return space == std::string::npos ? std::string() : out.substr(space + 1);
+}
+
+Argv PackageManager::compare(Kind k, const std::string &a, const std::string &b)
+{
+    if (k == Kind::Apt) return {"dpkg", "--compare-versions", a, "lt", b};
+    // the versions are plain words (fleet::Packages::validVersion): no quote can end the Lua string
+    if (rpmFamily(k)) return {"rpm", "--eval", "%{lua: print(rpm.vercmp(\"" + a + "\", \"" + b + "\"))}"};
+    return {};
+}
+
+std::optional<int> PackageManager::compareFrom(Kind k, const std::string &output, int exitCode)
+{
+    if (k == Kind::Apt) return exitCode == 0 ? -1 : exitCode == 1 ? std::optional(1) : std::nullopt;   // "a lt b": 1 = not less
+    const std::string out = Text::trimmed(output);
+    if (exitCode != 0 || (out != "-1" && out != "0" && out != "1")) return std::nullopt;
+    return std::stoi(out);
+}
+
+bool PackageManager::sameVersion(const std::string &installed, const std::string &wanted)
+{
+    if (installed == wanted) return true;
+    const std::size_t colon = installed.find(':');
+    return colon != std::string::npos && wanted.find(':') == std::string::npos && installed.substr(colon + 1) == wanted;
+}
+
+base::Environment PackageManager::environment(Kind k)
+{
+#ifdef _WIN32
+    base::Environment env = ExternalInstaller::cleanEnvironment("windows");
+    env.insert("PATH", env.value("PATH") + ";" + toolDirs(k).front());
+#else
+    base::Environment env = ExternalInstaller::cleanEnvironment("linux");
+    env.insert("PATH", base::Text::join(toolDirs(k), ":"));
+#endif
+    if (k == Kind::Apt) env.insert("DEBIAN_FRONTEND", "noninteractive");
+    if (k == Kind::Brew) env.insert("HOMEBREW_NO_AUTO_UPDATE", "1");
+    return env;
+}
+
+} // namespace updraft::agent

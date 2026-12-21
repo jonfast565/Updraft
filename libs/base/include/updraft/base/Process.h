@@ -45,6 +45,8 @@ public:
         std::function<void(std::string_view)> onOutput;      // gets each piece of output as it arrives; `output` stays empty
         std::function<void(std::string_view)> onErrorOutput; // the same for captured stderr; `errorOutput` stays empty
         std::function<void(std::int64_t)> onStarted;         // the child's process id, once it is running
+        bool stopAtExit = false;          // POSIX: stop reading once the program exits, though a process it left behind
+                                          // (vmrun's VM) still holds the pipes; otherwise reading goes on to their end
     };
     struct Outcome {
         bool started = false;

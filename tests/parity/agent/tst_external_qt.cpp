@@ -48,11 +48,16 @@ public:
         const QProcessEnvironment sys = QProcessEnvironment::systemEnvironment();
         for (const char *os : {"macos", "linux", "windows"}) {
             const bool win = QByteArray(os) == "windows";
-            const QStringList keep = win ? QStringList{"SystemRoot", "windir", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "TEMP", "TMP", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
+            const QStringList keep = win ? QStringList{"SystemRoot", "windir", "SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "ProgramFiles",
+                                                       "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
+                                                       "TEMP", "TMP", "ComSpec", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+                                                       "COMPUTERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
                                          : QStringList{"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
             QProcessEnvironment ref;
             for (const QString &k : keep) if (sys.contains(k)) ref.insert(k, sys.value(k));
-            ref.insert("PATH", win ? sys.value("SystemRoot") + "\\System32;" + sys.value("SystemRoot") : QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
+            const QString root = sys.value("SystemRoot");
+            ref.insert("PATH", win ? root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root + "\\System32\\WindowsPowerShell\\v1.0"
+                                   : QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
             QStringList want = ref.toStringList();
             want.sort();
             QStringList got;

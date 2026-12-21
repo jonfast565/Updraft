@@ -6,6 +6,7 @@
 #include "updraft/io/QtNetwork.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ui/MainWindow.h"
+#include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -29,6 +30,8 @@ int main(int argc, char **argv)
                   {"socket", "Connect to this IPC socket instead of the default agents", "name"},
                   {"show", "Open the main window at startup"}});
     p.process(app);
+    ui::SingleInstance instance;
+    if (!p.isSet("socket") && !p.isSet("embedded-agent") && !instance.claim()) return 0;   // the running one shows itself
 
     io::QtReactor reactor;   // the embedded agent's loop and network (before it, so they go last)
     io::QtNetwork network;
@@ -62,9 +65,10 @@ int main(int argc, char **argv)
     ui::MainWindow window(&agentClient);
     ui::TrayController tray(&agentClient);
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
+    QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
     agentClient.start();
-    if (ui::TrayController::trayAvailable()) tray.show();
-    if (!ui::TrayController::trayAvailable() || p.isSet("show")) window.show();   // no tray (some Linux desktops): window fallback
+    const bool inTray = tray.showWhenAvailable();
+    if (!inTray || p.isSet("show")) window.show();   // no tray yet (logon) or at all (some Linux desktops): the window
     return app.exec();
 }

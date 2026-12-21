@@ -89,7 +89,7 @@ std::string canonical(const std::string &p)
 {
     std::error_code ec;
     const fs::path c = fs::canonical(Fs::path(p), ec);
-    return ec ? std::string() : Fs::utf8(c);
+    return ec ? std::string() : Fs::utf8(c.generic_u8string());   // '/' on Windows too, as Fs::cleanPath writes it
 }
 
 int umaskMode()
