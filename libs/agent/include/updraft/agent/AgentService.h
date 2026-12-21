@@ -18,7 +18,7 @@ struct ServiceIo {
 
 // Facade: an AgentEngine plus its IPC endpoint. This is what updraftd (and the tray app's embedded mode) hosts.
 //   methods: status, listProducts, history, jobs, checkNow, pause, resume, install, rollback, approve,
-//            launchInstaller, skip, cancel, setChannel
+//            launchInstaller, skip, cancel, setChannel, work, stopWork, pauseWork, resumeWork
 //   events : every AgentEngine event (jobProgress, jobFinished, stateChanged, policyUpdated, log)
 class UPDRAFT_AGENT_EXPORT AgentService {
 public:
@@ -45,6 +45,7 @@ private:
 
     static ipc::Reply done(bool ok, const std::string &err) { return ok ? ipc::Reply::ok() : ipc::Reply::fail(err); }
     static ipc::Reply setChannel(AgentService &self, const base::Json &p);
+    static ipc::Reply controlWork(AgentService &self, const base::Json &p, fleet::JobControl::Op op);
 
     AgentEngine m_engine;
     ipc::Server m_server;

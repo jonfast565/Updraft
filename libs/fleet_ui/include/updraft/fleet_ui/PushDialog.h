@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
 #include <QCheckBox>
@@ -27,6 +27,7 @@ public:
     void preset(fleet::CommandAction action, const QString &product, const QString &version = {});
 
     void presetMachines(const QStringList &ids);   // chosen machines, ticked
+    void setKeys(const fleet::CommandKeys &keys);   // the operators' keys file: which actions need two signatures
     static QString profilesSummary(const fleet::Netboot &n);
 
     std::optional<fleet::Command> command() const { return m_command; }
@@ -43,7 +44,8 @@ public:
     QLineEdit *keyEdit() const { return m_key; }
     QCheckBox *overrideBox() const { return m_override; }
     QLineEdit *licenseEdit() const { return m_license; }
-    QLabel *problem() const { return m_problem; }
+    QCheckBox *cosignBox() const { return m_cosign; }
+    QLabel *cosignNote() const { return m_cosignNote; }
     QLineEdit *scriptFileEdit() const { return m_scriptFile; }
     QComboBox *interpreterBox() const { return m_interpreter; }
     QLineEdit *scriptArgsEdit() const { return m_scriptArgs; }
@@ -59,6 +61,9 @@ public:
     QComboBox *packagesOpBox() const { return m_packagesOp; }
     QLineEdit *packagesEdit() const { return m_packageNames; }
     QLineEdit *vmsFileEdit() const { return m_vmsFile; }
+    QComboBox *validFor() const { return m_validFor; }
+    QCheckBox *confirmBox() const { return m_confirm; }   // shown for a VM list that reverts or deletes a snapshot
+    QLabel *problem() const { return m_problem; }
     void hashLocalCopy(const QString &path);   // fills SHA-256 and size from a local copy, off the GUI thread
 
 private:
@@ -66,6 +71,8 @@ private:
     fleet::CommandAction action() const;
     void refresh();
     bool finish();
+    bool finishCosign();    // makes the finished command one for two signatures, when that is ticked
+    void refreshCosign();
     std::optional<fleet::Script> script(QString *why) const;
     QWidget *scriptForm();
     QWidget *fetchForm();
@@ -78,6 +85,7 @@ private:
     QWidget *vmsForm();
     std::optional<fleet::Vms> vms(QString *why) const;            // the chosen VM list, read and checked
     std::optional<BuiltCommand> buildSpecial() const;             // netboot, fetch, packages, vm: from their own fields; nullopt for the rest
+    QStringList warnings() const;   // what the chosen VM list would lose for good
     QString describeSpecial(fleet::CommandAction a);
 
     QJsonArray m_machines;
@@ -90,6 +98,9 @@ private:
     QCheckBox *m_override;
     QLineEdit *m_license;
     QLabel *m_licenseLabel = nullptr;
+    QCheckBox *m_cosign;
+    QLabel *m_cosignNote;
+    fleet::CommandKeys m_keys;
     QWizardPage *m_whoPage = nullptr;
     QWidget *m_scriptBox = nullptr;
     QLineEdit *m_scriptFile = nullptr, *m_scriptArgs = nullptr;
@@ -108,6 +119,7 @@ private:
     QWidget *m_vmsBox = nullptr;
     QLineEdit *m_vmsFile = nullptr;
     QLabel *m_vmsNote = nullptr;
+    QCheckBox *m_confirm = nullptr;
     std::thread m_hasher;   // hashing a local copy; joined before the next one and in the destructor
     std::optional<fleet::Command> m_command;
 };

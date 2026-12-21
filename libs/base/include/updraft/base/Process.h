@@ -47,6 +47,17 @@ public:
         std::function<void(std::int64_t)> onStarted;         // the child's process id, once it is running
         bool stopAtExit = false;          // POSIX: stop reading once the program exits, though a process it left behind
                                           // (vmrun's VM) still holds the pipes; otherwise reading goes on to their end
+        // The child and everything it starts are one unit: POSIX, its own process group (cancel, timeout and pause
+        // reach the whole group); Windows, a job object (TerminateJobObject; every process in it is suspended).
+        bool processGroup = false;
+        // Polled with `cancelled` (about every 100 ms); while true the child is stopped (SIGSTOP / SIGCONT to its group,
+        // or NtSuspendProcess on each process in its job) and the time does not count against timeoutMs. Only the thread
+        // that runs the child signals it, so a reaped child's process id is never signalled.
+        std::function<bool()> paused;
+        // Polled like `cancelled`; once true, run() returns at once and the child goes on by itself: for a program that is
+        // ending and must neither wait for a long tool nor cut it off half way. Its result is lost.
+        std::function<bool()> leave;
+        std::function<void(bool paused)> onPauseChanged;   // on the running thread, once the child is stopped or going again
     };
     struct Outcome {
         bool started = false;
@@ -84,6 +95,8 @@ public:
     static std::int64_t currentPid();
     // Whether a process with this id exists (POSIX: also one we may not signal); false for pid <= 0.
     static bool isAlive(std::int64_t pid);
+    // Whether Options::paused can stop a child here (Windows: ntdll has NtSuspendProcess and NtResumeProcess).
+    static bool canPause();
     // One Windows command line from argv, quoted the way CommandLineToArgvW / the MSVC runtime split it back.
     static std::string windowsCommandLine(const std::vector<std::string> &args);
 };

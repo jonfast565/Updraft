@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Updraft fleet server as a Windows Installer package. It installs the same payload as UpdraftFleetServerSetup.exe
+  (bin\ under the install folder) and registers the UpdraftFleetServer service. Built by the updraft_fleet_server_msi
+  target (cmake/UpdraftWindowsInstaller.cmake) with WiX 7. Updates come as a newer .msi.
+
+  The service runs as LocalService. On its first start it makes %ProgramData%\Updraft Fleet Server private to itself,
+  SYSTEM and Administrators, and writes server.json there: localhost only, a SQLite file beside it, fresh report and
+  admin tokens. Uninstalling keeps that folder (the fleet's data).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Updraft Fleet Server" Manufacturer="Updraft" Version="$(Version)" Scope="perMachine" InstallerVersion="500"
+           UpgradeCode="{A3C5F7E2-94B1-4D6E-B0A8-5E2C7D91F346}" Compressed="yes">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Updraft Fleet Server is already installed." />
+
+    <!-- The .exe installer keeps its own record of its files: the two must not install over each other. -->
+    <Property Id="EXEINSTALL">
+      <RegistrySearch Id="ExeInstall" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\updraft-fleet-server" Name="UninstallString" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR NOT EXEINSTALL" Message="Updraft Fleet Server was installed with its .exe installer. Uninstall that first (Settings, Apps), then install this package." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Updraft Fleet Server">
+        <Directory Id="BinFolder" Name="bin" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Updraft Fleet Server" AllowAbsent="no">
+      <Files Directory="BinFolder" Include="$(Payload)\bin\**">
+        <Exclude Files="$(Payload)\bin\updraft-fleet-server.exe" />
+      </Files>
+      <ComponentRef Id="Server" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+
+    <Component Id="Server" Directory="BinFolder">
+      <File Id="updraft_fleet_server.exe" Source="$(Payload)\bin\updraft-fleet-server.exe" KeyPath="yes" />
+      <ServiceInstall Name="UpdraftFleetServer" DisplayName="Updraft fleet server" Description="Collects reports from Updraft agents and relays signed commands to them."
+                      Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes" Account="NT AUTHORITY\LocalService"
+                      Arguments="--service --config &quot;[CommonAppDataFolder]Updraft Fleet Server\server.json&quot;" />
+      <ServiceControl Id="ServerStop" Name="UpdraftFleetServer" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="ServerStart" Name="UpdraftFleetServer" Start="install" Wait="no" />
+    </Component>
+
+    <Component Id="Registration" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet Server" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet Server" Name="Version" Type="string" Value="$(Version)" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet Server" Name="InstalledBy" Type="string" Value="msi" />
+    </Component>
+    <!-- Restarted when it fails: after 5 s, 30 s, then every minute. Windows Installer's own table for this
+         (MsiServiceConfigFailureActions) stops the install with error 1939 even for valid settings. -->
+    <CustomAction Id="RestartOnFailure" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]sc.exe&quot; failure UpdraftFleetServer reset= 86400 actions= restart/5000/restart/30000/restart/60000" />
+    <InstallExecuteSequence>
+      <Custom Action="RestartOnFailure" After="InstallServices" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

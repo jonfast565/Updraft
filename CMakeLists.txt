@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-# Windows: vcpkg's libraries linked in statically (the MSVC runtime stays a DLL, as Qt needs), so the programs that
+# Windows: vcpkg's libraries linked in statically (the MSVC runtime stays a DLL for the rest, as Qt needs), so the programs that
 # run from a copy elsewhere, the self-update helper and the setup stub, need no vcpkg DLLs beside them. Set before
 # project(), where vcpkg reads it; a build folder configured before keeps the triplet it has.
 if(CMAKE_HOST_WIN32 AND NOT DEFINED VCPKG_TARGET_TRIPLET)
@@ -17,6 +17,10 @@ if(CMAKE_HOST_WIN32 AND NOT DEFINED VCPKG_TARGET_TRIPLET)
   else()
     set(VCPKG_TARGET_TRIPLET x64-windows-static-md CACHE STRING "vcpkg triplet")
   endif()
+endif()
+# our pugixml, which the self-contained programs can link with the static runtime (cmake/ports)
+if(CMAKE_HOST_WIN32)
+  list(APPEND VCPKG_OVERLAY_PORTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ports")
 endif()
 # static vcpkg libraries leave no DLLs to copy beside the programs (and the copy step races on Qt's DLLs)
 if(VCPKG_TARGET_TRIPLET MATCHES "static")
@@ -84,6 +88,7 @@ include(UpdraftIdn2)
 # Updraft:: aliases of third-party libraries: linked as they are, with no static twin of their own
 set(UPDRAFT_THIRD_PARTY_TARGETS sodium zstd pugixml utf8proc pcre2 idn2 boost_headers)
 include(UpdraftLibrary)
+include(UpdraftStaticRuntime)
 include(UpdraftAppIcon)
 
 if(MSVC)
@@ -113,8 +118,9 @@ add_subdirectory(libs/tls_openssl)
 add_subdirectory(libs/httpserver)
 add_subdirectory(libs/agent)
 add_subdirectory(libs/client)
-add_subdirectory(libs/publish)
 add_subdirectory(libs/fleet)
+add_subdirectory(libs/rollout)
+add_subdirectory(libs/publish)
 add_subdirectory(libs/fleet_client)
 add_subdirectory(libs/notify)
 if(TARGET Qt6::Core)   # the Qt adapters
@@ -158,8 +164,8 @@ if(WIN32)
 endif()
 
 if(UPDRAFT_WINDOWS_INSTALLER)
-  if(NOT TARGET updraft-setup OR NOT TARGET updraft)
-    message(FATAL_ERROR "UPDRAFT_WINDOWS_INSTALLER needs Qt Widgets (the setup wizard and the tray app).")
+  if(NOT TARGET updraft OR NOT TARGET updraft-fleet OR NOT TARGET updraft-setup-static)
+    message(FATAL_ERROR "UPDRAFT_WINDOWS_INSTALLER needs Qt Widgets (the tray app and the console) and UPDRAFT_STATIC_SETUP (the stub).")
   endif()
   include(UpdraftWindowsInstaller)
 endif()

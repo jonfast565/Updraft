@@ -1,6 +1,6 @@
 #pragma once
-// Virtual machines a signed vm command creates, starts, stops or deletes on an agent that runs a hypervisor (VMware
-// Fusion, UTM). Everything that reaches a hypervisor's command line is checked here: names, MACs, sizes, the network
+// Virtual machines a signed vm command creates, starts, stops, suspends, resumes, deletes, snapshots or takes back to a
+// snapshot on an agent that runs a hypervisor (VMware Fusion, UTM). Everything that reaches a hypervisor's command line is checked here: names, MACs, sizes, the network
 // and template names the owner defined (the agent checks those exist).
 
 #include "updraft/fleet/Export.h"
@@ -23,9 +23,10 @@ struct UPDRAFT_FLEET_EXPORT VmSpec {
 };
 
 struct UPDRAFT_FLEET_EXPORT VmEntry {
-    enum class Op { Create, Start, Stop, Delete };
+    enum class Op { Create, Start, Stop, Suspend, Resume, Delete, Snapshot, Revert, DeleteSnapshot };
     Op op = Op::Create;
     std::string name;               // the VM's label: lower case letters, digits and -, 1..40, starting with a letter
+    std::string snapshot;           // snapshot, revert and delete-snapshot only: the snapshot's exact name
     // create only
     std::string hypervisor;         // fusion | utm
     std::string templateName;       // an owner-listed VM to clone, or "" with spec
@@ -41,8 +42,18 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     std::vector<VmEntry> vms;
 
     static bool validName(std::string_view name);
+    // Lower-case letters, digits and -, 1 to 32, starting with a letter: never an option, a path or a second line to a tool.
+    static bool validSnapshotName(std::string_view name);
+    static bool usesSnapshot(VmEntry::Op op);      // snapshot, revert, delete-snapshot
+    static bool needsConfirmation(VmEntry::Op op); // revert (loses data) and delete-snapshot (loses the way back)
+    // What a person must know before signing `e`; "" for an op that needs no confirmation.
+    static std::string warning(const VmEntry &e);
+    // A sentence for the codes an agent answers a snapshot op with (a refusal carries only its code); "" for others.
+    static std::string snapshotReason(std::string_view code);
     static bool validMac(std::string_view hypervisor, std::string_view mac);
     static std::string opName(VmEntry::Op op);
+    static std::optional<VmEntry::Op> opFromName(std::string_view name);
+    static std::string describe(const VmEntry &e); // "stop lab01", "revert lab01 to before-2-1-0"
     static base::Json toJson(const Vms &v);
     static bool read(const base::Json &list, Vms *out, std::string *why);
 };

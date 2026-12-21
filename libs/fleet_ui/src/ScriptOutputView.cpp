@@ -1,5 +1,8 @@
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/InstallLogView.h"
+#include "updraft/fleet_ui/RemovedText.h"
+#include "updraft/fleet_ui/SecondSignature.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QEvent>
@@ -14,12 +17,12 @@
 
 namespace updraft::fleet_ui {
 
-namespace { enum Col { Machine, Result, Exit, Checks, Output, ColCount }; }
+namespace { enum Col { Machine, Result, Exit, Checks, Output, SignedBy, ColCount }; }
 
 ScriptOutputView::ScriptOutputView(QWidget *parent)
     : QWidget(parent), m_results(new QTableWidget(0, ColCount)), m_output(new OutputPane(QStringLiteral("Script output"))), m_note(new QLabel)
 {
-    m_results->setHorizontalHeaderLabels({"Machine", "Result", "Exit code", "Checks", "Output"});
+    m_results->setHorizontalHeaderLabels({"Machine", "Result", "Exit code", "Checks", "Output", "Signed by"});
     m_results->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_results->setSelectionMode(QAbstractItemView::SingleSelection);
     m_results->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -48,8 +51,9 @@ QString ScriptOutputView::outcomeText(const QJsonObject &m)
     if (!install.isEmpty()) return InstallLogView::stateText(install);
     if (!m.value(u"final").toBool() && code == u"started") return QStringLiteral("Running");
     if (!m.value(u"final").toBool() && code == u"queued") return QStringLiteral("Queued");
+    if (!m.value(u"final").toBool() && code == u"paused") return QStringLiteral("Paused");
     if (outcome == u"applied") return m.value(u"exit_code").isDouble() ? QStringLiteral("Passed") : QStringLiteral("Applied");   // a script's checks passed
-    if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(code);
+    if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(SignerText::refusal(code));
     return code.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed (%1)").arg(code);
 }
 
@@ -76,6 +80,7 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         const QString id = m.value(u"machine").toString();
         set(Machine, id.left(12))->setData(Qt::UserRole, id);
         auto *result = set(Result, outcomeText(m));
+        result->setToolTip(reasonText(m));
         const bool final = m.value(u"final").toBool();
         const QString install = m.value(u"install").toString();
         const bool installEnded = install == u"succeeded" || install == u"failed" || install == u"rolledback";
@@ -84,9 +89,19 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         else if (final) result->setForeground(ui_style::toneColor(m.value(u"outcome").toString() == u"applied" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
         set(Exit, final ? QString::number(m.value(u"exit_code").toInt()) + (m.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
         set(Checks, checksText(m));
-        set(Output, QLocale().formattedDataSize(m.value(u"output_bytes").toInteger()));
+        set(Output, RemovedText::size(m));
+        set(SignedBy, SignerText::of(m, m_keys));
         if (id == keep) m_results->selectRow(row);
     }
+}
+
+// The code of a refused or failed snapshot op in words; "" for anything else.
+QString ScriptOutputView::reasonText(const QJsonObject &m)
+{
+    QString why = m.value(u"outcome").toString() == u"applied" ? QString() : QString::fromStdString(fleet::Vms::snapshotReason(m.value(u"code").toString().toStdString()));
+    if (why.isEmpty()) return why;
+    why[0] = why[0].toUpper();
+    return why + u'.';
 }
 
 void ScriptOutputView::clearOutput()
@@ -97,11 +112,14 @@ void ScriptOutputView::clearOutput()
 
 void ScriptOutputView::appendChunks(const QJsonArray &chunks) { m_output->append(chunks); }
 
-void ScriptOutputView::setState(bool running, bool final, bool truncated)
+void ScriptOutputView::setState(bool running, bool final, bool truncated, const QString &removed)
 {
     QStringList parts;
+    if (!removed.isEmpty()) parts << removed;
     if (running && !final) parts << QStringLiteral("Running: new output appears every few seconds.");
     if (truncated) parts << QStringLiteral("Output was cut short at the agent's limit; the rest was not sent.");
+    const auto sel = m_results->selectedItems();
+    if (const QString why = sel.isEmpty() ? QString() : m_results->item(sel.first()->row(), Result)->toolTip(); !why.isEmpty()) parts << why;
     m_note->setText(parts.join(QLatin1Char(' ')));
 }
 
@@ -160,6 +178,7 @@ void ScriptOutputWatcher::fetchResults()
         if (gen != m_generation || status != 200) return;
         const QJsonArray machines = body.value(u"machines").toArray();
         m_view->setResults(machines);
+        if (body.contains(u"removed")) m_view->setState(false, true, false, RemovedText::note(body, QStringLiteral("The command")));   // while its row was still shown
         if (m_machine.isEmpty() && !machines.isEmpty()) m_view->results()->selectRow(0);   // the first machine, so output shows at once
     });
 }
@@ -177,7 +196,7 @@ void ScriptOutputWatcher::fetchOutput()
         m_after = body.value(u"next").toInteger(m_after);
         if (body.value(u"more").toBool()) { fetchOutput(); return; }
         m_final = body.value(u"final").toBool();
-        m_view->setState(true, m_final, body.value(u"truncated").toBool());
+        m_view->setState(true, m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The output")));
     });
 }
 

@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/RuleSchema.h"
 
 #include <algorithm>
 #include <charconv>
@@ -126,12 +127,20 @@ Finding combine(const std::vector<Finding> &parts, Verdict decisive)
 
 } // namespace
 
+// The agent reported that it could not find out: Unknown whatever the rule asks, with the agent's reason if it gave one.
+static Finding undetermined(const std::string &key, const Json &facts)
+{
+    const Json *reason = facts.object().find(key + ".reason");
+    return {{}, Verdict::Unknown, key + " = unknown" + (reason && reason->isString() ? " (" + reason->asString() + ")" : std::string())};
+}
+
 // One condition against the machine's facts: Unknown when the fact is not reported (except for exists/missing tests).
 Finding RuleEngine::evaluateCondition(const Condition &c, const Json &facts)
 {
     const Json *fact = facts.isObject() ? facts.object().find(c.fact) : nullptr;
     const bool absenceRule = c.op == RuleOp::Absent || c.op == RuleOp::Present;
     if (!fact && !absenceRule) return {{}, Verdict::Unknown, c.fact + " not reported"};
+    if (fact && RuleSchema::saysUnknown(c.fact, *fact)) return undetermined(c.fact, facts);
     Finding f;
     f.verdict = passes(c, fact != nullptr, fact ? *fact : Json()) ? Verdict::Pass : Verdict::Fail;
     f.evidence = fact ? c.fact + " = " + Value::text(*fact) + " (needs " + wantText(c) + ")" : c.fact + " not reported (needs " + wantText(c) + ")";

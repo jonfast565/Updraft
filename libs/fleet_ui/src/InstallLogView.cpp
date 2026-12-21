@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/InstallLogView.h"
+#include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDateTime>
@@ -41,6 +42,7 @@ InstallLogView::InstallLogView(QWidget *parent)
 QString InstallLogView::stateText(const QString &state)
 {
     if (state == u"running") return QStringLiteral("Installing");
+    if (state == u"paused") return QStringLiteral("Paused");
     if (state == u"succeeded") return QStringLiteral("Installed");
     if (state == u"rolledback") return QStringLiteral("Rolled back");
     if (state == u"held") return QStringLiteral("Downloaded, waiting");
@@ -65,8 +67,8 @@ void InstallLogView::setInstalls(const QJsonArray &installs)
         set(Kind, o.value(u"kind").toString() + (o.value(u"command").toBool() ? QStringLiteral(" (pushed)") : QString()));
         const QString state = o.value(u"state").toString();
         auto *st = set(State, stateText(state));
-        if (state != u"running" && state != u"held" && state != u"handed-off") st->setForeground(ui_style::toneColor(state == u"succeeded" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
-        set(Size, QLocale().formattedDataSize(o.value(u"output_bytes").toInteger()));
+        if (state != u"running" && state != u"paused" && state != u"held" && state != u"handed-off") st->setForeground(ui_style::toneColor(state == u"succeeded" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
+        set(Size, RemovedText::size(o));
         if (o.value(u"log").toString() == keep) m_installs->selectRow(row);
     }
 }
@@ -79,9 +81,16 @@ void InstallLogView::clearLog()
 
 void InstallLogView::appendChunks(const QJsonArray &chunks) { m_log->append(chunks); }
 
-void InstallLogView::setState(bool final, bool truncated)
+void InstallLogView::setKept(const QString &text)
+{
+    const QString hint = QStringLiteral("Install logs show here for agents that send them (report.install_logs).");
+    m_log->setPlaceholderText(text.isEmpty() ? hint : hint + QLatin1Char(' ') + text);
+}
+
+void InstallLogView::setState(bool final, bool truncated, const QString &removed)
 {
     QStringList parts;
+    if (!removed.isEmpty()) parts << removed;
     if (!final) parts << QStringLiteral("Installing: new lines appear every few seconds.");
     if (truncated) parts << QStringLiteral("The log was cut short at the agent's limit; the rest was not sent.");
     m_note->setText(parts.join(QLatin1Char(' ')));
@@ -142,6 +151,7 @@ void InstallLogWatcher::fetchInstalls()
         if (gen != m_generation || status != 200) return;
         const QJsonArray installs = body.value(u"installs").toArray();
         m_view->setInstalls(installs);
+        m_view->setKept(RemovedText::kept(body, QStringLiteral("Entries")));
         if (m_log.isEmpty() && !installs.isEmpty()) m_view->installs()->selectRow(0);   // the newest, so its log shows at once
     });
 }
@@ -159,7 +169,7 @@ void InstallLogWatcher::fetchLog()
         m_after = body.value(u"next").toInteger(m_after);
         if (body.value(u"more").toBool()) { fetchLog(); return; }
         m_final = body.value(u"final").toBool();
-        m_view->setState(m_final, body.value(u"truncated").toBool());
+        m_view->setState(m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The log")));
     });
 }
 

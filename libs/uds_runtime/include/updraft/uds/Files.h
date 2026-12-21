@@ -44,6 +44,9 @@ public:
                             std::string *err, const std::function<void(std::int64_t)> &onChunk = {});
     // Ask the OS to delete `path` at the next restart (Windows MoveFileEx; elsewhere false: nothing to schedule).
     static bool deleteAtReboot(const std::string &path);
+    // Windows: whether all that is left in a folder, at any depth, is files moved aside while in use. False elsewhere,
+    // where files in use can be deleted and nothing waits for a restart.
+    static bool onlyParkedFiles(const std::string &dir);
 
     static std::string readLink(const std::string &path);                         // raw link text ("" if not a link)
     static bool makeSymlink(const std::string &target, const std::string &linkPath, std::string *err);

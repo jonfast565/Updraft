@@ -80,12 +80,38 @@ bool PackageRunner::waits(const std::string &id) const
     return std::any_of(m_waiting.begin(), m_waiting.end(), [&](const Entry &e) { return e.id == id; });
 }
 
+bool PackageRunner::remove(const std::string &id)
+{
+    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(), [&](const Entry &e) { return e.id == id && !e.done; });
+    if (it == m_waiting.end()) return false;
+    m_waiting.erase(it);
+    save();
+    if (m_host.log) m_host.log("info", "command " + id + " (packages): taken out of the line by a signed command");
+    if (m_host.result) m_host.result(id, {"failed", "cancelled", "stopped before it started", {}, 0});
+    return true;
+}
+
+bool PackageRunner::hold(const std::string &id, bool held)
+{
+    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(), [&](const Entry &e) { return e.id == id && !e.done; });
+    if (it == m_waiting.end()) return false;
+    it->held = held;
+    if (!held) runNext();
+    return true;
+}
+
+bool PackageRunner::held(const std::string &id) const
+{
+    return std::any_of(m_waiting.begin(), m_waiting.end(), [&](const Entry &e) { return e.id == id && e.held; });
+}
+
 void PackageRunner::runNext()
 {
-    if (m_running || m_waiting.empty()) return;
+    const auto next = std::find_if(m_waiting.begin(), m_waiting.end(), [](const Entry &e) { return !e.held; });
+    if (m_running || next == m_waiting.end()) return;
     if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
-    m_running = std::move(m_waiting.front());
-    m_waiting.pop_front();
+    m_running = std::move(*next);
+    m_waiting.erase(next);
     save();
     PackageJob::Options o;
     o.kind = *m_kind;

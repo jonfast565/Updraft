@@ -6,9 +6,12 @@
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/PostureParser.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Time.h"
+#include "updraft/rollout/Judge.h"
+#include "updraft/fleet/AuditRecord.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/httpserver/HttpServer.h"
@@ -42,6 +45,7 @@ using updraft::test::writeFile;
 #include "updraft/base/Text.h"
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -161,6 +165,43 @@ public:
         REQUIRE(refused > 0);
     }
 
+    // Damaged tool output is unknown with a reason, or one of the fact's own answers; never a crash, never anything else.
+    void postureParsersAnswerOrSayUnknown()
+    {
+        using P = agent::PostureParser;
+        using Read = std::function<agent::PostureFact(const std::string &)>;
+        const std::vector<std::pair<std::string, Read>> parsers = {
+            {"FileVault is On.\nEncryption in progress: Percent completed = 41.2\n", &P::fileVault},
+            {"Firewall is enabled. (State = 1)\n", &P::macFirewall},
+            {"System Integrity Protection status: enabled.\n", &P::sip},
+            {"assessments enabled\ndeveloper id enabled\n", &P::gatekeeper},
+            {std::string("\x06\0\0\0\x01", 5), &P::secureBootVariable},
+            {"table inet f {\n\tset s {\n\t\telements = { 1, 2 }\n\t}\n\tchain input {\n\t\ttype filter hook input priority 0; policy accept;\n\t\ttcp dport { 22 } accept\n\t\tcounter packets 1 bytes 2 drop\n\t}\n}\n", &P::nftRuleset},
+            {"1 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.\nInst a [1] (2 x)\nInst b (1 x)\n", &P::aptSimulation},
+            {"Reboot is required to fully utilize these updates.\n", [](const std::string &t) { return P::needsRestarting(1, t); }},
+            {"Last metadata expiration check: now.\nkernel.x86_64 6.1 updates\nObsoleting Packages\nx.y 1 z\n", [](const std::string &t) { return P::dnfCheckUpdate(100, t); }},
+        };
+        ::updraft::test::Random rng(0x9057);
+        for (const auto &[seed, read] : parsers) {
+            REQUIRE(read(seed).known());
+            int unknown = 0;
+            for (int i = 0; i < kTextIters; ++i) {
+                const agent::PostureFact f = read(mutate(rng, seed));
+                unknown += !f.known();
+                if (!f.known()) { REQUIRE(!f.reason.empty()); continue; }
+                const std::string v = f.value.asString();
+                REQUIRE((f.value.isNumber() ? f.value.asNumber() >= 0 : v == "on" || v == "off" || v == "yes" || v == "no"));
+            }
+            REQUIRE(unknown > 0);
+        }
+        const std::string mounts = "29 1 253:0 / / rw,relatime shared:1 - ext4 /dev/mapper/root rw\n", stat = "cpu 1 2 3\nbtime 1700000000\n";
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto m = P::rootMount(mutate(rng, mounts))) REQUIRE((!m->device.empty() && !m->type.empty() && !m->source.empty()));
+            if (const auto b = P::bootSeconds(mutate(rng, stat))) REQUIRE(*b > 0);
+            P::ufwEnabled(mutate(rng, "ENABLED=yes\nLOGLEVEL=low\n"));
+        }
+    }
+
     void fleetCommandsAndRulesParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xF1EE7);
@@ -185,6 +226,74 @@ public:
             if (const auto j = base::Json::parse(std::string_view(mutate(rng, rule))); j && fleet::RuleParser::fromJson(*j)) ++accepted;
         }
         REQUIRE(accepted < kTextIters);
+    }
+
+    // A saved rollout plan, mutated: read whole or refused with a reason, and what is read keeps the plan's own rules.
+    void rolloutPlansParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x5749E);
+        const std::string version = R"({"format":1,"id":"rollout-0123456789abcdef","name":"acme","server":"https://fleet.example.com","revision":3,"created":"2026-12-20T10:00:00Z",
+ "change":{"type":"version","product":"acme","version":"2.1.0","channel":"stable","policy_file":"/srv/channels.json"},
+ "rings":[{"host_groups":["lab"],"soak_minutes":60,"max_failure_percent":0,"min_results":1},{"percent":25,"soak_minutes":240,"max_failure_percent":10,"min_results":3},
+          {"percent":100,"soak_minutes":0,"max_failure_percent":10,"min_results":3}],
+ "signed":[{"at":"2026-12-20T10:00:00Z","mark":4,"policy_serial":8},
+           {"at":"2026-12-20T12:00:00Z","mark":9,"policy_serial":9,"override":{"reason":"looked at it","phase":"halted","accepted_failures":[1]}}],
+ "halt":{"at":"2026-12-20T13:00:00Z","ring":2,"reason":"too many"},"events":[{"at":"2026-12-20T10:00:00Z","text":"Signed ring 1"}]})";
+        const std::string command = R"({"format":1,"id":"rollout-0123456789abcdef","name":"script","server":"https://fleet.example.com","revision":1,"created":"2026-12-20T10:00:00Z",
+ "change":{"type":"command","action":"run-script","script":{"interpreter":"sh","body":"echo hi\n","timeout_sec":60},"valid_for_minutes":60},
+ "rings":[{"percent":5,"soak_minutes":1,"max_failure_percent":10,"min_results":3},{"percent":100,"soak_minutes":1,"max_failure_percent":10,"min_results":3}],
+ "signed":[{"at":"2026-12-20T10:00:00Z","sends":[{"command":"cmd-1","machines":["00112233aabbccdd","ff112233aabbccdd"],"confirmed":true}]}],"events":[]})";
+        int refused = 0;
+        for (const std::string &seed : {version, command}) {
+            std::string why;
+            REQUIRE_MESSAGE(rollout::PlanCodec::decode(seed, &why), why.c_str());
+            for (int i = 0; i < kTextIters; ++i) {
+                why.clear();
+                const auto p = rollout::PlanCodec::decode(mutate(rng, seed), &why);
+                if (!p) { ++refused; REQUIRE(!why.empty()); continue; }
+                REQUIRE(p->problem().empty());
+                REQUIRE(p->signedRings.size() <= p->rings.size());
+                const std::string again = rollout::PlanCodec::encode(*p);
+                const auto back = rollout::PlanCodec::decode(again, &why);
+                REQUIRE_MESSAGE(back, why.c_str());
+                UPDRAFT_COMPARE(rollout::PlanCodec::encode(*back), again);
+                rollout::Judge::evaluate(*p, {});   // nothing it reads can lead the state machine astray
+            }
+            for (int i = 0; i < kTextIters; ++i) rollout::PlanCodec::ringFromText(mutate(rng, "group:lab+qa,soak=4h,max-failures=10%,min-results=3"));
+        }
+        REQUIRE(refused > kTextIters);
+    }
+
+    // The server's record as a client reads it, and the query a server reads: taken whole or refused; what is taken is
+    // plain text in order, and reads back the same.
+    void auditPagesAndQueriesParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xA0D17);
+        const std::string seed = R"({"entries":[{"id":7,"ts":"2026-12-21T12:00:00Z","event":"command-pushed","outcome":"ok","subject":"cmd-1","detail":{"action":"install",
+ "product":"acme","version":"1.2.3","serial":9,"key":"","targets":{"all":false,"host_groups":["lab"],"machines":[],"machine_count":0}}},
+ {"id":8,"ts":"2026-12-21T12:00:01Z","event":"sweep","outcome":"ok","subject":"","detail":{"outputs":2,"output_bytes":10}},
+ {"id":9,"ts":"2026-12-21T12:00:02Z","event":"rules-changed","outcome":"ok","subject":"","detail":{"rules":1,"added":{"count":1,"ids":["r"]}}}],"next":9,"first":3,"more":true,"kept_days":30})";
+        REQUIRE(fleet::AuditPage::fromJson(*base::Json::parse(seed)));
+        int accepted = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(std::string_view(mutate(rng, seed)));
+            const auto page = j ? fleet::AuditPage::fromJson(*j) : std::nullopt;
+            if (page) {
+                ++accepted;
+                std::int64_t last = 0;
+                for (const fleet::AuditEntry &e : page->entries) {
+                    REQUIRE(e.id > last);
+                    last = e.id;
+                    REQUIRE((fleet::AuditEntry::isPlain(e.title()) && fleet::AuditEntry::isPlain(e.details()) && fleet::AuditEntry::isPlain(e.subject)));
+                }
+                REQUIRE(page->next >= last);
+                REQUIRE(fleet::AuditPage::fromJson(page->toJson())->toJson() == page->toJson());
+            }
+            const auto q = fleet::AuditQuery::parse(mutate(rng, "123456"), mutate(rng, "200"), nullptr);
+            if (q) REQUIRE((q->after.value_or(0) >= 0 && q->limit >= 1 && q->limit <= fleet::AuditQuery::kMaxLimit));
+            REQUIRE(fleet::AuditEntry::isPlain(fleet::AuditEntry::clean(mutate(rng, "a\tb\x1b[31m \xc2\x9b text"), 40)));
+        }
+        REQUIRE((accepted > 0 && accepted < kTextIters));
     }
 
     // A run-script payload, mutated: the codec takes it whole or refuses it, and what it takes encodes back to itself.
@@ -278,7 +387,14 @@ public:
         t.name = "lab02"; t.hypervisor = "utm"; t.mac = "52:54:00:00:00:02"; t.spec.reset(); t.templateName = "debian-base"; t.boot = "disk";
         fleet::VmEntry d;
         d.op = fleet::VmEntry::Op::Delete; d.name = "lab03";
-        c.vms.vms = {e, t, d};
+        fleet::VmEntry s = d, r = d;
+        s.op = fleet::VmEntry::Op::Suspend; s.name = "lab04";
+        r.op = fleet::VmEntry::Op::Resume; r.name = "lab05";
+        fleet::VmEntry shot = d, back = d, drop = d;
+        shot.op = fleet::VmEntry::Op::Snapshot; shot.name = "lab06"; shot.snapshot = "before-2-1-0";
+        back.op = fleet::VmEntry::Op::Revert; back.name = "lab07"; back.snapshot = "before-2-1-0";
+        drop.op = fleet::VmEntry::Op::DeleteSnapshot; drop.name = "lab08"; drop.snapshot = "s1";
+        c.vms.vms = {e, t, d, s, r, shot, back, drop};
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
         for (int i = 0; i < kTextIters; ++i) {
@@ -286,6 +402,7 @@ public:
             if (!x || x->action != fleet::CommandAction::Vm) continue;
             for (const fleet::VmEntry &v : x->vms.vms) {
                 REQUIRE(fleet::Vms::validName(v.name));
+                REQUIRE((fleet::Vms::usesSnapshot(v.op) ? fleet::Vms::validSnapshotName(v.snapshot) : v.snapshot.empty()));
                 if (v.op != fleet::VmEntry::Op::Create) continue;
                 REQUIRE(fleet::Vms::validMac(v.hypervisor, v.mac));
                 REQUIRE(fleet::Vms::validName(v.network));
@@ -293,14 +410,52 @@ public:
             }
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*x))));
         }
-        const std::string registry = R"([{"name":"lab01","hypervisor":"fusion","id":"/v/lab01.vmwarevm/lab01.vmx"},{"name":"lab02","hypervisor":"utm","id":"A1-B2"}])";
+        const std::string registry = R"([{"name":"lab01","hypervisor":"fusion","id":"/v/lab01.vmwarevm/lab01.vmx","last":"suspended","snapshots":{"total":2,"taken":[{"name":"s1","time":"2026-12-21T10:00:00Z","bytes":12,"memory":"with"}]}},{"name":"lab02","hypervisor":"utm","id":"A1-B2"}])";
         REQUIRE(agent::VmRunner::registryFrom(registry).size() == 2);
         for (int i = 0; i < kTextIters; ++i)
             for (const agent::OwnedVm &v : agent::VmRunner::registryFrom(mutate(rng, registry))) {
                 REQUIRE(fleet::Vms::validName(v.name));
                 REQUIRE((v.hypervisor == "fusion" || v.hypervisor == "utm"));
                 REQUIRE(!v.id.empty());
+                REQUIRE((v.lastOp.empty() || agent::VmRunner::knownLastOp(v.lastOp)));
+                for (const agent::VmSnapshot &k : v.snapshots ? v.snapshots->taken : std::vector<agent::VmSnapshot>{}) {
+                    REQUIRE(fleet::Vms::validSnapshotName(k.name));
+                    REQUIRE((k.bytes >= -1 && (k.time.empty() || base::Time::parseIso(k.time))));
+                }
             }
+        const std::string printed = "Total snapshots: 3\nbefore-2-1-0\nMy own one\ns3\n";
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string text = mutate(rng, printed);
+            const auto names = agent::FusionHost::countedLines(text, "Total snapshots");
+            if (names) REQUIRE(text.starts_with("Total snapshots: "));
+            if (names) REQUIRE(names->size() <= std::size_t(std::count(text.begin(), text.end(), '\n')));
+            (void)agent::FusionHost::isSnapshotFile("lab01", text);
+            (void)agent::FusionHost::vmxValue(text, "memsize");
+        }
+    }
+
+    // A mangled job command still names one op and one command id the codec allows, or is refused.
+    void jobCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x10B5);
+        fleet::Command c;
+        c.id = "c9"; c.serial = 11; c.action = fleet::CommandAction::Job; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.job = {fleet::JobControl::Op::Pause, "cmd-0123456789abcdef"};
+        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (!d) continue;
+            if (d->action != fleet::CommandAction::Job) {
+                REQUIRE(d->job.command.empty());
+                continue;
+            }
+            REQUIRE(!d->job.command.empty());
+            REQUIRE(d->job.command.size() <= 64);
+            REQUIRE(d->job.command.find_first_of(" ;/\\\"'") == std::string::npos);
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
     }
 
     void packagesCommandsParseOrRejectCleanly()
@@ -598,7 +753,10 @@ UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, loadFigureParsersRefuseOrStayConsistent)
+UPDRAFT_CASE(TstFuzz, postureParsersAnswerOrSayUnknown)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
@@ -615,3 +773,4 @@ UPDRAFT_CASE(TstFuzz, compiledProgramReaderRejectsOrRoundTrips)
 UPDRAFT_CASE(TstFuzz, deltaReaderNeverProducesWrongOutput)
 UPDRAFT_CASE(TstFuzz, packageReaderNeverEscapesItsDestination)
 UPDRAFT_CASE(TstFuzz, setupCommandLineParserSurvivesGarbage)
+UPDRAFT_CASE(TstFuzz, jobCommandsParseOrRejectCleanly)

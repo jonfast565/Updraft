@@ -390,6 +390,19 @@ bool Files::installFile(const std::string &src, const std::string &dest, const s
     return true;
 }
 
+bool Files::onlyParkedFiles(const std::string &dir)
+{
+#ifdef _WIN32
+    std::error_code ec;
+    for (std::filesystem::recursive_directory_iterator it(Fs::path(dir), ec), end; !ec && it != end; it.increment(ec))
+        if (!it->is_directory(ec) && Fs::utf8(it->path().filename()).find(".updraft-old-") == std::string::npos) return false;
+    return !ec;
+#else
+    (void)dir;
+    return false;
+#endif
+}
+
 bool Files::deleteAtReboot(const std::string &path)
 {
 #ifdef _WIN32

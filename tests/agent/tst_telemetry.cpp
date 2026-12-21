@@ -176,6 +176,60 @@ public:
         REQUIRE(TelemetryCollector::collect(cfg, in)["facts"]["cpu.percent"].isNull());
     }
 
+    // The VMs signed commands made here, with what was last done to each, only while the owner's vms is on; at most
+    // kMaxVmFacts of them, so the report stays within the server's limit on facts.
+    void vmFactsNameWhatWasLastDone()
+    {
+        const ::updraft::test::TempDir dir;
+        AgentConfig cfg;
+        cfg.stateDir = dir.path();
+        cfg.platform = "macos-arm64";
+        TelemetryCollector::Inputs in;
+        in.vms = {{"lab01", "fusion", "/v/lab01.vmx", "suspended"}, {"lab02", "utm", "A1", ""}};
+        REQUIRE(!TelemetryCollector::collect(cfg, in)["facts"].contains("vms.count"));
+        cfg.vms.enabled = true;
+        base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["vms.count"].asNumber(), 2.0);
+        UPDRAFT_COMPARE(facts["vm.lab01"].asString(), std::string("suspended"));
+        UPDRAFT_COMPARE(facts["vm.lab02"].asString(), std::string("unknown"));
+        REQUIRE(!base::Text::contains(facts.dump(), "/v/lab01"));   // never the path or the hypervisor's id
+        // snapshots: how many, and the ones this agent took; not known, unsupported and off are said, not guessed
+        UPDRAFT_COMPARE(facts["vmsnaps.lab01"].asString(), std::string("unknown"));
+        UPDRAFT_COMPARE(facts["vmsnaps.lab02"].asString(), std::string("unsupported"));
+        const std::string longest(32, 's');
+        in.vms[0].snapshots = VmSnapshotList{3, {{"before-2-1-0", "2026-12-21T10:00:00Z", 1234, VmSnapshot::Memory::With}, {longest, "", -1, VmSnapshot::Memory::Unknown}}};
+        facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["vmsnaps.lab01"].asString(), std::string("3"));
+        UPDRAFT_COMPARE(facts["vmsnap.lab01.before-2-1-0"].asString(), std::string("2026-12-21T10:00:00Z 1234 with"));
+        UPDRAFT_COMPARE(facts["vmsnap.lab01." + longest].asString(), std::string("? ? ?"));
+        cfg.vms.maxSnapshots = 0;
+        UPDRAFT_COMPARE(TelemetryCollector::collect(cfg, in)["facts"]["vmsnaps.lab01"].asString(), std::string("off"));
+        cfg.vms.maxSnapshots = 3;
+        // many long names stay within the server's limits (60 facts, 80 characters a name, 120 a value)
+        in.vms.clear();
+        for (int i = 0; i < 20; ++i) {
+            OwnedVm v{std::string(37, 'v') + std::to_string(100 + i), "fusion", "/v/x.vmx", "started"};
+            v.snapshots = VmSnapshotList{16, {}};
+            for (int s = 0; s < 16; ++s) v.snapshots->taken.push_back({std::string(30, 's') + std::to_string(10 + s), "2026-12-21T10:00:00Z", 1LL << 62, VmSnapshot::Memory::Without});
+            in.vms.push_back(v);
+        }
+        facts = TelemetryCollector::collect(cfg, in)["facts"];
+        REQUIRE(facts.size() <= 60);
+        std::size_t listed = 0;
+        for (const auto &[key, value] : facts.object()) {
+            REQUIRE(key.size() <= 80);
+            REQUIRE(value.asString().size() <= 120);
+            listed += key.starts_with("vmsnap.");
+        }
+        UPDRAFT_COMPARE(listed, TelemetryCollector::kMaxSnapshotFacts);
+        in.vms.clear();
+        for (int i = 0; i < 40; ++i) in.vms.push_back({"vm" + std::to_string(i), "utm", "X", "started"});
+        facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["vms.count"].asNumber(), 40.0);
+        REQUIRE(!facts.contains("vm.vm16"));
+        REQUIRE(facts.size() <= 60);
+    }
+
     void commandsUseTheTargetsOperations()
     {
         FakeTarget t;
@@ -207,3 +261,4 @@ UPDRAFT_CASE(TstTelemetry, commandsUseTheTargetsOperations)
 UPDRAFT_CASE(TstTelemetry, loadFactsFromProcText)
 UPDRAFT_CASE(TstTelemetry, liveReadingsAreSane)
 UPDRAFT_CASE(TstTelemetry, telemetryCarriesLoadFacts)
+UPDRAFT_CASE(TstTelemetry, vmFactsNameWhatWasLastDone)

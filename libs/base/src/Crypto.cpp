@@ -98,6 +98,18 @@ std::string Crypto::sha256(std::string_view data)
     return h;
 }
 
+std::string Crypto::hmacSha256(std::string_view data, std::string_view key)
+{
+    init();
+    std::string h(crypto_auth_hmacsha256_BYTES, '\0');
+    crypto_auth_hmacsha256_state st;
+    crypto_auth_hmacsha256_init(&st, u(key), key.size());
+    crypto_auth_hmacsha256_update(&st, u(data), data.size());
+    crypto_auth_hmacsha256_final(&st, u(h));
+    sodium_memzero(&st, sizeof st);
+    return h;
+}
+
 std::string Crypto::toHex(std::string_view raw)
 {
     static const char digits[] = "0123456789abcdef";

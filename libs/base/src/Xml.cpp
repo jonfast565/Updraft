@@ -2,7 +2,6 @@
 
 #include <pugixml.hpp>
 
-#include <sstream>
 
 namespace updraft::base {
 
@@ -70,6 +69,12 @@ bool checkTree(const XmlElement &e, std::string *error)
         if (!checkTree(c, error)) return false;
     return true;
 }
+
+// pugixml's output as a string, without its stream functions (cmake/ports/pugixml leaves them out on Windows).
+struct StringWriter final : pugi::xml_writer {
+    std::string text;
+    void write(const void *data, std::size_t size) override { text.append(static_cast<const char *>(data), size); }
+};
 
 void build(pugi::xml_node parent, const XmlElement &e)
 {
@@ -159,9 +164,9 @@ std::string Xml::write(const XmlElement &root, std::string *error, std::string_v
     decl.append_attribute("encoding").set_value("UTF-8");
     if (!doctype.empty()) doc.append_child(pugi::node_doctype).set_value(std::string(doctype).c_str());
     build(doc, root);
-    std::ostringstream out;
+    StringWriter out;
     doc.save(out, "\t", pugi::format_indent, pugi::encoding_utf8);
-    return out.str();
+    return out.text;
 }
 
 bool Xml::read(std::string_view document, XmlElement *root, std::string *error)

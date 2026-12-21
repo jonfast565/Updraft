@@ -3,8 +3,11 @@
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandEnvelope.h"
 
 #include <cstdint>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,13 +19,17 @@
 //   POST /admin/commands   a CommandSigner envelope   -> {"ok":true,"id":...}
 //   GET  /admin/commands                              -> {"commands":[{id, serial, action, product, version, expires,
 //                                                         applied, refused, failed}]}
-//   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":N}
+//   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":N, "after_cosigned"?:N, "refused"?:[sha256, ...]}
 //                                                     -> {"commands":[envelope, ...]}  (serial > after, not expired, addressed to it)
+//                                                     commands two people signed (PendingCommands.h) count their serials apart and go
+//                                                     only to an agent that sends after_cosigned; refused names envelopes it will not take
 //   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, ...}]}
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
 //   a run-script's final result adds final, exit_code, timed_out, bytes, truncated and checks.
+//   signers (at most 4 key fingerprints) says whose signatures the agent verified, or for a refusal which keys the envelope
+//   names; a result may name its command by payload_sha256 when the agent would not read the payload.
 //   a fetch command keeps its file name in the product column; the list shows it as "file".
 //   a netboot command keeps its host names there ("web01, web02"); the list shows them as "hosts".
 //   a {"type":"command_output", machine, command, seq, stream: out|err, data} entry is one chunk of a script's output, or of
@@ -47,9 +54,23 @@ public:
     bool createTables(std::string *err) const;
     // Empty on success (and *id set), otherwise the reason.
     std::string enqueue(std::string_view envelope, updraft::base::TimePoint now, std::string *id) const;
+    // The steps enqueue and PendingCommands share: room for one more, an id or serial in use, and a complete envelope
+    // into the queue (empty on success, otherwise the reason).
+    bool acceptsMore() const;
+    bool taken(const std::string &id, std::int64_t serial) const;
+    std::string store(const updraft::fleet::CommandEnvelope &envelope, updraft::base::TimePoint now) const;
+    // What an agent says it has already taken or refused, from its report.
+    struct Seen {
+        std::int64_t after = 0;                      // the highest serial it accepted
+        std::optional<std::int64_t> afterCosigned;   // the same for two signatures; absent = it takes none of those
+        std::set<std::string> refused;               // SHA-256 of envelopes it has refused
+        static Seen of(const updraft::base::Json &report);
+    };
     // A JSON array of the envelopes addressed to this machine.
-    updraft::base::Json deliverable(const std::string &machine, const std::vector<std::string> &groups, std::int64_t after,
+    updraft::base::Json deliverable(const std::string &machine, const std::vector<std::string> &groups, const Seen &seen,
                                     updraft::base::TimePoint now) const;
+    updraft::base::Json deliverable(const std::string &machine, const std::vector<std::string> &groups, std::int64_t after,
+                                    updraft::base::TimePoint now) const { return deliverable(machine, groups, Seen{after, {}, {}}, now); }
     static constexpr std::size_t kMaxChunk = 20 * 1024;               // a chunk's text (the agent sends at most 16 KiB)
     static constexpr std::int64_t kMaxOutput = 4 * 1024 * 1024;        // per command and machine; later chunks are dropped
     static constexpr int kMaxChunksPerPage = 200;
@@ -70,6 +91,9 @@ public:
 
 private:
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);
+    std::string commandOf(const updraft::base::Json &result) const;   // its id, or the one with its payload_sha256
+    static updraft::db::Value signersOf(const updraft::base::Json &result);
+    static updraft::base::Json signersJson(const std::string &stored);
     static std::string subject(const updraft::fleet::Command &c);   // the product column: product, fetch file or netboot host names
     static bool validResult(const std::string &machine, const std::string &command, const std::string &outcome, const std::string &code);
     static bool allOf(const std::string &s, std::size_t min, std::size_t max, bool (*ok)(char));

@@ -37,6 +37,7 @@ public:
 
     static std::string sha256(std::string_view data);      // raw 32 bytes
     static std::string sha256Hex(std::string_view data);   // lower-case hex
+    static std::string hmacSha256(std::string_view data, std::string_view key);   // raw 32 bytes; a key of any length
     static std::string toHex(std::string_view raw);
 };
 

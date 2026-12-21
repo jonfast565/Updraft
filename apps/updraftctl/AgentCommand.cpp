@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <functional>
 #include <iostream>
+#include <algorithm>
 #include <map>
 
 using namespace updraft;
@@ -22,7 +23,7 @@ namespace {
 
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr const char *kUsageText =
-    "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]\n";
+    "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|work|stop|pause-work|resume-work JOB-OR-COMMAND-ID|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]\n";
 
 // A whole decimal number, else 0 (as QString::toInt).
 int toInt(const std::string &s)
@@ -72,6 +73,19 @@ private:
         };
     }
 
+    // JOB (an install job number, as jobs lists it) or the id of the signed command whose work it is
+    static Make work(const char *method)
+    {
+        return [method](const std::vector<std::string> &pos, const auto &) -> std::optional<Request> {
+            if (pos.size() != 2) return std::nullopt;
+            Request r{method};
+            const bool number = std::all_of(pos[1].begin(), pos[1].end(), [](char c) { return c >= '0' && c <= '9'; });
+            if (number) r.params.set("job", toInt(pos[1]));
+            else r.params.set("command", pos[1]);
+            return r;
+        };
+    }
+
     static const std::map<std::string, Make> &table()
     {
         static const std::map<std::string, Make> kTable{
@@ -95,6 +109,10 @@ private:
                  r.params.set("job", toInt(pos[1]));
                  return r;
              }},
+            {"work", plain("work")},
+            {"stop", work("stopWork")},
+            {"pause-work", work("pauseWork")},
+            {"resume-work", work("resumeWork")},
             {"approve", [](const std::vector<std::string> &pos, const base::CommandLine &p) -> std::optional<Request> {
                  auto r = product("approve")(pos, p);
                  if (r) r->params.set("when", p.isSet("at") ? p.value("at") : p.isSet("tonight") ? std::string("window") : std::string("now"));
@@ -249,7 +267,8 @@ int AgentCommand::run(const std::vector<std::string> &args)
     }
     const Json result = reply.result.isObject() ? reply.result : Json::Object();
     if (sub == "jobs" && !p.isSet("json")) { printJobs(result); return kOk; }
-    if (p.isSet("json") || sub == "status" || sub == "products" || sub == "history") printJson(result);
+    if (p.isSet("json") || sub == "status" || sub == "products" || sub == "history" || sub == "work") printJson(result);
+    else if (result["pending"].asBool()) std::cout << "ok: it takes effect at its next safe point\n";
     else std::cout << "ok\n";
     return kOk;
 }

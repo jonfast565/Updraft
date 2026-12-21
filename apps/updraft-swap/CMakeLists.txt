@@ -2,4 +2,5 @@
 # libraries are being replaced. Standard C++ only: it links no Qt (tests/no_qt_links.cmake checks it).
 add_executable(updraft-swap main.cpp)
 target_link_libraries(updraft-swap PRIVATE Updraft::swap_static)
-install(TARGETS updraft-swap RUNTIME DESTINATION bin)
+updraft_static_runtime(updraft-swap)
+install(TARGETS updraft-swap RUNTIME DESTINATION bin COMPONENT agent)

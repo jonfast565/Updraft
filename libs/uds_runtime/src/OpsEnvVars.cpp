@@ -106,7 +106,10 @@ public:
         if (how == "remove") {
             m.removePath(dir);
         } else {
-            if (m.hasPath(dir)) return true;
+            if (m.hasPath(dir)) {
+                if (env.insideInstDir(dir)) env.logInstall("envpath", dir, scope);
+                return true;
+            }
             (how == "prepend" ? m.prepend : m.append).push_back(dir);
         }
         if (!Snippets::commit(env, "EnvPath" + how, {scope, dir}, b, m, err)) return false;

@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/publish/SigningKey.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -53,7 +54,8 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
       m_version(new QLineEdit), m_key(new QLineEdit), m_everyone(new QRadioButton(QStringLiteral("Every machine"))),
       m_groupsRadio(new QRadioButton(QStringLiteral("Host groups"))), m_pick(new QRadioButton(QStringLiteral("Chosen machines"))),
       m_groups(new QListWidget), m_machineList(new QListWidget), m_preview(new QLabel), m_review(new QLabel), m_problem(new QLabel),
-      m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window"))), m_license(new QLineEdit)
+      m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window"))), m_license(new QLineEdit),
+      m_cosign(new QCheckBox(QStringLiteral("Leave it waiting for a second person's signature"))), m_cosignNote(new QLabel)
 {
     setWindowTitle(QStringLiteral("Push to machines"));
     m_action->setAccessibleName(QStringLiteral("Action"));
@@ -137,6 +139,12 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     keyRow->addWidget(browse);
     auto *rl = new QVBoxLayout(rev);
     rl->addWidget(m_review);
+    m_confirm = new QCheckBox(QStringLiteral("I understand that this cannot be undone"));
+    rl->addWidget(m_confirm);
+    connect(m_vmsFile, &QLineEdit::textChanged, m_confirm, [this] {
+        m_confirm->setChecked(false);
+        if (!warnings().isEmpty()) m_validFor->setCurrentIndex(0);   // an hour: later, more would be lost than was agreed to
+    });
     rl->addWidget(m_override);
     m_license->setPlaceholderText(QStringLiteral("Only if the release names one, e.g. LGPL-3.0"));
     m_license->setAccessibleName(QStringLiteral("Licence you accept for a vendor installer"));
@@ -147,9 +155,18 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     rf->addRow(QStringLiteral("Valid for"), m_validFor);
     rf->addRow(QStringLiteral("Signing key"), keyRow);
     rl->addLayout(rf);
+    m_cosignNote->setWordWrap(true);
+    m_cosignNote->setProperty("muted", true);
+    m_cosignNote->setTextFormat(Qt::PlainText);
+    m_cosignNote->setAccessibleName(QStringLiteral("About the second signature"));
+    rl->addWidget(m_cosign);
+    rl->addWidget(m_cosignNote);
     rl->addWidget(m_problem);
     rl->addStretch(1);
-    rev->validate = [this] { return finish(); };
+    rev->validate = [this] { return finish() && finishCosign(); };
+    connect(m_action, &QComboBox::currentIndexChanged, this, [this] { m_cosign->setChecked(m_keys.needsCosign(action())); refreshCosign(); });
+    connect(m_cosign, &QCheckBox::toggled, this, &PushDialog::refreshCosign);
+    refreshCosign();
     addPage(rev);
 
     auto gate = [](QWizardPage *p) { return static_cast<GatedPage *>(p); };
@@ -484,6 +501,8 @@ void PushDialog::refresh()
     m_netbootBox->setVisible(a == CommandAction::Netboot);
     m_packagesBox->setVisible(a == CommandAction::Packages);
     m_vmsBox->setVisible(a == CommandAction::Vm);
+    const QStringList lost = warnings();
+    m_confirm->setVisible(!lost.isEmpty());
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
     const PushTarget t = target();
@@ -521,7 +540,8 @@ void PushDialog::refresh()
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
     m_review->setText(QStringLiteral("<b>%1</b><br>%2<br><br>The command is signed here with your key. The server only relays it; machines verify the signature "
                                      "before doing anything, and a health check failure still rolls an install back.")
-                          .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()));
+                          .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()) +
+                      (lost.isEmpty() ? QString() : QStringLiteral("<br><br><b>%1</b>").arg(lost.join(QStringLiteral("\n")).toHtmlEscaped().replace(u'\n', QStringLiteral("<br>")))));
 }
 
 std::optional<BuiltCommand> PushDialog::buildSpecial() const
@@ -552,6 +572,15 @@ std::optional<BuiltCommand> PushDialog::buildSpecial() const
     }
 }
 
+QStringList PushDialog::warnings() const
+{
+    QStringList out;
+    const auto v = action() == CommandAction::Vm ? vms(nullptr) : std::nullopt;
+    for (const auto &e : v ? v->vms : std::vector<fleet::VmEntry>{})
+        if (const std::string w = fleet::Vms::warning(e); !w.empty()) out << QString::fromStdString(w);
+    return out;
+}
+
 QString PushDialog::describeSpecial(CommandAction a)
 {
     QString why;
@@ -569,15 +598,49 @@ QString PushDialog::describeSpecial(CommandAction a)
     const auto v = vms(&why);
     if (!v) return why;
     QStringList lines;
-    for (const auto &e : v->vms) lines << QString::fromStdString(fleet::Vms::opName(e.op) + " " + e.name + (e.hypervisor.empty() ? "" : " on " + e.hypervisor));
+    for (const auto &e : v->vms) lines << QString::fromStdString(fleet::Vms::describe(e) + (e.hypervisor.empty() ? "" : " on " + e.hypervisor));
     m_vmsNote->setText(QStringLiteral("%1 virtual machine(s): %2").arg(lines.size()).arg(lines.join(QStringLiteral(", "))));
     return QStringLiteral("%1. Only a VM host whose owner turned vms on takes it, and it touches only the VMs it created itself.")
         .arg(lines.join(QStringLiteral("; ")));
 }
 
+void PushDialog::setKeys(const fleet::CommandKeys &keys)
+{
+    m_keys = keys;
+    m_cosign->setChecked(m_keys.needsCosign(action()));
+    refreshCosign();
+}
+
+void PushDialog::refreshCosign()
+{
+    const bool needed = m_keys.needsCosign(action());
+    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("Your keys file says this action needs two signatures: machines with that list will refuse it.")
+                          : needed ? QStringLiteral("This action needs two signatures. It waits on the server until another person has reviewed and signed it.")
+                          : m_cosign->isChecked() ? QStringLiteral("It waits on the server until another person has reviewed and signed it. Only machines with a list of operators' keys take such a command.")
+                                                  : QString());
+    m_cosignNote->setVisible(!m_cosignNote->text().isEmpty());
+    setButtonText(QWizard::FinishButton, m_cosign->isChecked() ? QStringLiteral("Sign first") : QStringLiteral("Sign and send"));
+}
+
+bool PushDialog::finishCosign()
+{
+    if (!m_cosign->isChecked()) return true;
+    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    const std::string why = m_keys.empty() ? std::string()
+                                           : m_keys.signingProblem(m_command->action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key)), true);
+    const auto built = why.empty() ? fleet::CommandBuilder::cosigned({m_command, {}}) : BuiltCommand{std::nullopt, why};
+    m_command = built.command;
+    m_problem->setText(QString::fromStdString(built.error));
+    return m_command.has_value();
+}
+
 bool PushDialog::finish()
 {
     m_problem->clear();
+    if (!warnings().isEmpty() && !m_confirm->isChecked()) {
+        m_problem->setText(QStringLiteral("Tick the box to say you understand what is lost."));
+        return false;
+    }
     const auto key = publish::SigningKey::load(keyFile().toStdString());
     if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
     QString why;

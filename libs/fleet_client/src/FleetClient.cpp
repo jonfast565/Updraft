@@ -41,7 +41,7 @@ void FleetClient::refresh()
     fetch("/admin/machines", "machines", &FleetClient::m_machines, &Listener::machinesChanged);
     fetch("/admin/compliance", nullptr, &FleetClient::m_compliance, &Listener::complianceChanged);
     fetch("/admin/fleet", nullptr, &FleetClient::m_fleet, &Listener::fleetChanged);
-    fetch("/admin/commands", "commands", &FleetClient::m_commands, &Listener::commandsChanged);
+    fetch("/admin/commands", nullptr, &FleetClient::m_commands, &Listener::commandsChanged);
 }
 
 Json FleetClient::objectOf(const std::string &body)

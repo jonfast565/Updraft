@@ -10,8 +10,11 @@
 #include "Test.h"
 #include "Utility.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace updraft;
@@ -97,6 +100,9 @@ public:
     bool rollback(const std::string &, const std::string &) override { return false; }
     std::string scriptRefusal(const Script &) const override { return refusal; }
     bool startScript(const fleet::Command &) override { started = true; return true; }
+    JobAnswer job;
+    fleet::JobControl asked;
+    JobAnswer controlJob(const fleet::Command &c) override { asked = c.job; return job; }
 };
 
 } // namespace
@@ -260,6 +266,62 @@ public:
         UPDRAFT_COMPARE(r.code(), std::string("cancelled"));
     }
 
+    // A paused script makes no progress and its time limit stands still; resumed, it finishes as if never paused.
+    void aPausedScriptHoldsAndItsTimeLimitWaits()
+    {
+        if (!base::Process::canPause()) return;
+        std::atomic<bool> pause{false};
+        std::vector<bool> changes;
+        std::vector<ScriptChunk> chunks;
+        ScriptRunner::Options o;
+        o.os = kOs;
+        o.flushMs = 50;
+        o.pause = &pause;
+        o.onPaused = [&](bool p) { changes.push_back(p); };
+        o.onChunk = [&](ScriptChunk c) { chunks.push_back(std::move(c)); };
+        std::thread pauser([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(700));
+            pause = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+            pause = false;
+        });
+        // about 2 s of work under a 3 s limit: with the 2.5 s pause counted it would time out
+#ifdef _WIN32
+        constexpr std::ptrdiff_t kTicks = 2;
+#else
+        constexpr std::ptrdiff_t kTicks = 4;
+#endif
+        const ScriptResult r = ScriptRunner::run(nativeCmd("i=0; while [ $i -lt 4 ]; do echo tick; sleep 0.5; i=$((i+1)); done\n",
+                                                           "@echo off\r\nfor /L %%i in (1,1,2) do (echo tick & ping -n 2 127.0.0.1 >nul)\r\n", {}, 3), o);
+        pauser.join();
+        UPDRAFT_COMPARE(r.code(), std::string());
+        UPDRAFT_COMPARE(r.outcome(), std::string("applied"));
+        UPDRAFT_COMPARE(changes, (std::vector<bool>{true, false}));
+        std::string out;
+        for (const ScriptChunk &c : chunks) out += c.data;
+        UPDRAFT_COMPARE(std::count(out.begin(), out.end(), 't'), kTicks);
+    }
+
+    // Stop, pause and resume reach the target with the command they name; a refusal is the command's answer.
+    void theExecutorPassesJobControlOn()
+    {
+        fleet::Command c;
+        c.action = fleet::CommandAction::Job;
+        c.job = {fleet::JobControl::Op::Pause, "cmd-1"};
+        FakeTarget t;
+        t.job = {"not-pausable", false};
+        auto r = CommandExecutor(t).run(c);
+        UPDRAFT_COMPARE(r.outcome, std::string("refused"));
+        UPDRAFT_COMPARE(r.code, std::string("not-pausable"));
+        UPDRAFT_COMPARE(t.asked.command, std::string("cmd-1"));
+        t.job = {"", true};
+        r = CommandExecutor(t).run(c);
+        UPDRAFT_COMPARE(r.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.code, std::string("pending"));
+        t.job = {};
+        UPDRAFT_COMPARE(CommandExecutor(t).run(c).code, std::string());
+    }
+
     void theExecutorRefusesWhatTheOwnerHasNotAllowed()
     {
         fleet::Command c;
@@ -309,6 +371,19 @@ public:
         UPDRAFT_COMPARE(last["state"].asString(), std::string("rolledback"));
         UPDRAFT_COMPARE(last["bytes"].asInt(), std::int64_t(17 + 36 + 12));
         REQUIRE(InstallLogStream::newLogId().rfind("job-", 0) == 0);
+        // paused and going again are records of their own, not the end
+        sent.clear();
+        InstallLogStream paused({"abcdef0123456789", "cmd-43", "acme", "2.0.0", "update"}, 1024, [&](const base::Json &r) { sent.push_back(r); });
+        paused.begin();
+        paused.setPaused(true);
+        paused.setPaused(false);
+        paused.line("going on");
+        paused.end("succeeded");
+        UPDRAFT_COMPARE(sent[1]["state"].asString(), std::string("paused"));
+        REQUIRE(!sent[1].contains("bytes"));
+        UPDRAFT_COMPARE(sent[2]["state"].asString(), std::string("running"));
+        UPDRAFT_COMPARE(sent[3]["type"].asString(), std::string("command_output"));
+        UPDRAFT_COMPARE(sent.back()["state"].asString(), std::string("succeeded"));
         UPDRAFT_COMPARE(InstallLogStream::newLogId().size(), std::size_t(20));
     }
 };
@@ -322,5 +397,7 @@ UPDRAFT_CASE(TstScriptRunner, theEnvironmentIsScrubbedAndTheFolderPrivate)
 UPDRAFT_CASE(TstScriptRunner, argumentsArriveAsWordsWithoutAShell)
 UPDRAFT_CASE(TstScriptRunner, anInterpreterNotInstalledDoesNotStart)
 UPDRAFT_CASE(TstScriptRunner, cancellingStopsTheScript)
+UPDRAFT_CASE(TstScriptRunner, aPausedScriptHoldsAndItsTimeLimitWaits)
+UPDRAFT_CASE(TstScriptRunner, theExecutorPassesJobControlOn)
 UPDRAFT_CASE(TstScriptRunner, theExecutorRefusesWhatTheOwnerHasNotAllowed)
 UPDRAFT_CASE(TstScriptRunner, anInstallLogStreamsBetweenItsStartAndEndRecords)

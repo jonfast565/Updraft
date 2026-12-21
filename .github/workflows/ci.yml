@@ -39,7 +39,8 @@ jobs:
       - name: Test
         run: ctest --preset ci
 
-  # Experimental: builds the native Windows backends and UpdraftSetup-<version>.exe. Nothing here has ever run.
+  # Experimental: builds the native Windows backends and the .exe and .msi installers for the agent, the fleet console
+  # and the fleet server. Built and installed on Windows 11 arm64 in a VM (docs/windows.md); this job itself has never run.
   windows-installer:
     runs-on: windows-latest
     continue-on-error: true
@@ -52,11 +53,20 @@ jobs:
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
       - uses: seanmiddleditch/gha-setup-ninja@v5
+      - name: Install WiX 7
+        # its licence: https://docs.firegiant.com/wix/osmf/ (a fee once projects using it earn US$10,000 a year)
+        run: |
+          dotnet tool install --global wix --version 7.*
+          wix eula accept wix7
       - name: Configure
         run: cmake --preset ci -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON
-      - name: Build installer
-        run: cmake --build --preset ci --target updraft_windows_installer
+      - name: Build installers
+        run: >-
+          cmake --build --preset ci --target updraft_windows_installer updraft_fleet_installer updraft_fleet_server_installer
+          updraft_agent_msi updraft_fleet_msi updraft_fleet_server_msi
       - uses: actions/upload-artifact@v4
         with:
-          name: UpdraftSetup
-          path: build/ci/UpdraftSetup-*.exe
+          name: Windows installers
+          path: |
+            build/ci/Updraft*Setup-*.exe
+            build/ci/Updraft*.msi

@@ -1,11 +1,12 @@
 ; Installer for Updraft itself (built with Updraft's own tooling).
 ;
 ; Payload layout (assembled by the `updraft_windows_installer` CMake target):
-;   bin/   updraft.exe updraftd.exe updraftctl.exe updraft-setup.exe + Qt/libsodium/zstd DLLs and plugins
+;   bin/   updraft.exe updraftd.exe updraftctl.exe updraft-setup-static.exe, the MSVC runtime, Qt's DLLs and plugins
 ;   etc/   agent.json.sample           <- operators replace the sample's public_key/policy_repo before first start
 ;
 ; Build:  cmake -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON ... && cmake --build . --target updraft_windows_installer
-; Silent: UpdraftSetup.exe /S /D=C:\Tools\Updraft
+; Run:    UpdraftSetup.exe /S [/D=C:\Tools\Updraft]   (the self-contained stub has no wizard, so installs are silent)
+; The .msi (target updraft_agent_msi) installs the same files.
 ; The same script also installs on Linux/macOS (to /opt/updraft, /Applications/Updraft) which is how it is tested in CI.
 
 Product "updraft"
@@ -22,6 +23,14 @@ Page instfiles
 Page finish
 
 Section "Updraft manager (tray app and tools)" SEC_CORE /required
+  ${If} ${IsWindows}
+    ; Windows Installer keeps its own account of its files: the two must not install over each other
+    ReadRegStr $1 HKLM "Software\Updraft" "InstalledBy"
+    ${If} $1 == "msi"
+      Abort "$NAME was installed from its .msi package. Upgrade it with a newer .msi, or uninstall it first."
+    ${EndIf}
+    ServiceStop "UpdraftAgent" /nofail   ; an upgrade: its files are in use
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "bin"
   File /r "etc"
@@ -31,7 +40,8 @@ Section "Updraft manager (tray app and tools)" SEC_CORE /required
     CreateShortcut "$SMPROGRAMS\Updraft.lnk" "$INSTDIR\bin\updraft.exe" /desc "Updraft software updates"
     EnvPathAppend system "$INSTDIR\bin"
   ${EndIf}
-  AddUninstallEntry "updraft" "$NAME" "$VERSION" "Updraft" "$INSTDIR\bin\updraft-setup.exe --uninstall $INSTDIR" /machine
+  ; the stub that needs no Qt, run silently: Apps & Features starts this command as it is
+  AddUninstallEntry "updraft" "$NAME" "$VERSION" "Updraft" '"$INSTDIR\bin\updraft-setup-static.exe" --uninstall "$INSTDIR" /S' /machine
 SectionEnd
 
 Section "Background update agent (service)" SEC_AGENT
@@ -44,7 +54,7 @@ Section "Background update agent (service)" SEC_AGENT
     ; config another user created, restricts the folder to SYSTEM/Administrators, and creates agent.json from the
     ; sample when there is none (an existing, trusted agent.json is kept). A failure stops the install.
     ExecWait '"$INSTDIR\bin\updraftd.exe" prepare-state --state-dir "$0\Updraft" --config "$0\Updraft\agent.json" --sample "$INSTDIR\etc\agent.json.sample"'
-    ServiceInstall "UpdraftAgent" "$INSTDIR\bin\updraftd.exe --service --config $0\Updraft\agent.json" /start auto /desc "Updraft update agent"
+    ServiceInstall "UpdraftAgent" '"$INSTDIR\bin\updraftd.exe" --service --config "$0\Updraft\agent.json"' /start auto /desc "Updraft agent"
     ServiceStart "UpdraftAgent" /nofail
   ${EndIf}
 SectionEnd

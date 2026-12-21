@@ -6,7 +6,7 @@ if(UPDRAFT_WINDOWS_SUPPORT AND WIN32)
   target_compile_definitions(updraftd PRIVATE UPDRAFT_WINDOWS_SUPPORT)
   target_link_libraries(updraftd PRIVATE advapi32 ole32 shell32 uuid)
 endif()
-install(TARGETS updraftd RUNTIME DESTINATION bin)
+install(TARGETS updraftd RUNTIME DESTINATION bin COMPONENT agent)
 if(MSVC)
   # A fresh Windows has no MSVC runtime: ship it beside the agent (app-local), or the loader's error waits unseen in a
   # first-logon command. The Universal CRT is part of Windows 10 and later.

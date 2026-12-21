@@ -3,7 +3,9 @@
 #include "Files.h"
 #include "updraft/base/Crypto.h"
 
+#include <chrono>
 #include <regex>
+#include <thread>
 
 namespace updraft::test {
 
@@ -43,13 +45,14 @@ void StaticHost::reply(const Conn &c, int status, std::string_view body, const s
     c->close();
 }
 
-void StaticHost::handle(const Conn &c, const TestHttpServer::Request &r)
+void StaticHost::handle(Conn c, const TestHttpServer::Request &r)
 {
     const Recorded req{r.method, r.target, {r.headers.begin(), r.headers.end()}};
     {
         std::lock_guard lock(m_mutex);
         m_requests.push_back(req);
     }
+    for (int waited = 0; hold && waited < 1000; ++waited) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     if (failNext > 0) { --failNext; reply(c, 503, "try later"); return; }
     if (req.method != "GET" && req.method != "HEAD") { reply(c, 405, {}); return; }
     const std::string path = Url::fromPercentEncoding(req.target.substr(0, req.target.find('?')));
@@ -74,11 +77,27 @@ void StaticHost::handle(const Conn &c, const TestHttpServer::Request &r)
         const auto from = std::stoll(m[1]);
         const auto size = std::int64_t(data.size());
         if (from >= size) { reply(c, 416, {}, {{"Content-Range", "bytes */" + std::to_string(size)}}, head); return; }
-        reply(c, 206, std::string_view(data).substr(std::size_t(from)),
-              {{"ETag", etag}, {"Content-Range", "bytes " + std::to_string(from) + '-' + std::to_string(size - 1) + '/' + std::to_string(size)}}, head);
+        const std::string contentRange = "bytes " + std::to_string(from) + '-' + std::to_string(size - 1) + '/' + std::to_string(size);
+        const std::string_view rest = std::string_view(data).substr(std::size_t(from));
+        if (stall(c, 206, rest, "ETag: " + etag + "\r\nContent-Range: " + contentRange + "\r\n", head)) return;
+        reply(c, 206, rest, {{"ETag", etag}, {"Content-Range", contentRange}}, head);
         return;
     }
+    if (stall(c, 200, data, "ETag: " + etag + "\r\nAccept-Ranges: bytes\r\n", head)) return;
     reply(c, 200, data, {{"ETag", etag}, {"Accept-Ranges", "bytes"}}, head);
+}
+
+// stallAfter: the headers and that many bytes of the body go out, then nothing for 30 s (a link that went quiet).
+bool StaticHost::stall(const Conn &c, int status, std::string_view body, const std::string &headers, bool head)
+{
+    const std::size_t n = stallAfter;
+    if (n == 0 || head || n >= body.size()) return false;
+    c->write(TestHttpServer::statusLine(status) + headers + "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n"
+             + std::string(body.substr(0, n)));
+    c->after(std::chrono::seconds(30), [weak = std::weak_ptr<TestHttpServer::Connection>(c), rest = std::string(body.substr(n))] {
+        if (const auto conn = weak.lock()) { conn->write(rest); conn->close(); }
+    });
+    return true;
 }
 
 } // namespace updraft::test

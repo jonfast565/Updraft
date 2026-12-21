@@ -89,6 +89,9 @@ public:
     std::string payloadDir() const;   // extracted package payload; "" when none was given
     // Locked files (running executables): they can be renamed out of the way but not overwritten or deleted.
     bool isBusy(const std::string &p) const;
+    // Whether p (any slashes) is the install folder or in it. Such an entry is this product's own, also when an
+    // earlier version made it, so an upgrade records it again.
+    bool insideInstDir(const std::string &p) const;
     // First unused "<path>.updraft-old-<n>" name for moving a locked file aside.
     static std::string asideName(const std::string &p);
     // Delete a file that was moved aside; when it is still locked, keep it in the install log (`pending_delete`),

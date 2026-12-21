@@ -7,6 +7,7 @@
 #else
 #include <csignal>
 #include <pthread.h>
+#include <unistd.h>
 #endif
 
 namespace updraft::io {
@@ -29,6 +30,8 @@ BOOL WINAPI onConsole(DWORD event)
 } // namespace
 
 void Termination::block() { SetConsoleCtrlHandler(onConsole, TRUE); }
+
+void Termination::request() { onConsole(CTRL_CLOSE_EVENT); }
 
 int Termination::wait()
 {
@@ -53,6 +56,8 @@ void Termination::block()
     const sigset_t s = stopSignals();
     pthread_sigmask(SIG_BLOCK, &s, nullptr);   // inherited by every thread started after this
 }
+
+void Termination::request() { kill(getpid(), SIGTERM); }
 
 int Termination::wait()
 {

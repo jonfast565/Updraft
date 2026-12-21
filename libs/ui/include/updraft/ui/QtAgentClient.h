@@ -29,6 +29,7 @@ public:
     QJsonObject progressNow() const;   // the same, with elapsed/remaining moved on to now
     QJsonArray jobs() const;
     QJsonArray history() const;
+    QJsonArray work() const;           // [{command, job?, kind, state, phase?, can}]: what may be stopped, paused, resumed
     client::TrayState trayState() const { return m_client.trayState(); }
 
     // TrayText, in QString.
@@ -41,6 +42,12 @@ public:
     void install(const QString &product, const QString &version) { m_client.install(product.toStdString(), version.toStdString()); }
     void rollback(const QString &product, const QString &version = {}) { m_client.rollback(product.toStdString(), version.toStdString()); }
     void cancel(int job) { m_client.cancel(job); }
+    void stopJob(int job) { m_client.controlWork("stop", job); }
+    void pauseJob(int job) { m_client.controlWork("pause", job); }
+    void resumeJob(int job) { m_client.controlWork("resume", job); }
+    // op = stop | pause | resume, for an install job (by number) or a signed command's work (by its id)
+    void controlWork(const QString &op, int job, const QString &command = {}) { m_client.controlWork(op.toStdString(), job, command.toStdString()); }
+    void loadWork() { m_client.loadWork(); }
     void setPaused(bool p) { m_client.setPaused(p); }
     void setChannel(const QString &product, const QString &channel) { m_client.setChannel(product.toStdString(), channel.toStdString()); }
     void launchInstaller(const QString &product, const QString &version)
@@ -65,6 +72,8 @@ signals:
     void approvalNeeded(const QJsonObject &release); // {product, version, notes, notify, forceAt, ...}: downloaded, waiting
     void historyChanged();
     void jobsChanged();
+    void workChanged();
+    void workAnswered(const QString &op, const QString &error, bool pending);   // error: the agent's refusal, if any
     void requestFailed(const QString &method, const QString &error);
 
 private:

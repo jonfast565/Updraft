@@ -13,7 +13,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -55,11 +55,23 @@ struct UPDRAFT_FLEET_EXPORT Fetch {
     static bool validUrl(std::string_view url);
 };
 
+// Stop, pause or resume work an earlier signed command started on the agent (a script, a fetch, an install, a
+// packages command waiting its turn). It names that command by id; the agent decides what the work allows.
+struct UPDRAFT_FLEET_EXPORT JobControl {
+    enum class Op { Stop, Pause, Resume };
+    Op op = Op::Stop;
+    std::string command;               // the id of the command whose work it controls
+
+    static std::string opName(Op op);
+    static std::optional<Op> opFromName(std::string_view name);
+};
+
 // What a publisher asks a set of agents to do. It reaches agents through the (untrusted) fleet server, so it is always
 // carried inside a SignedCommand and verified before anything in it is believed.
 struct UPDRAFT_FLEET_EXPORT Command {
+    bool cosign = false;                   // two people must sign it: "v":2 on the wire, so the signed bytes say so and older agents refuse it
     std::string id;                        // unique, for the audit log and idempotence
-    std::int64_t serial = 0;               // strictly increasing per publisher; agents refuse a serial they have already seen
+    std::int64_t serial = 0;               // strictly increasing, counted apart for cosign; agents refuse a serial they have already seen
     base::TimePoint issued{};              // UTC, whole seconds on the wire
     base::TimePoint expires{};             // an agent that sees it later ignores it
     CommandAction action = CommandAction::CheckNow;
@@ -71,7 +83,8 @@ struct UPDRAFT_FLEET_EXPORT Command {
     Fetch fetch;                           // Fetch
     fleet::Netboot netboot;                // Netboot: the boot server's whole set of profiles
     fleet::Packages packages;              // Packages: OS packages to install, remove, or a refresh
-    fleet::Vms vms;                        // Vm: virtual machines to create, start, stop or delete
+    fleet::Vms vms;                        // Vm: virtual machines to create, start, stop, suspend, resume, delete, snapshot or revert
+    JobControl job;                        // Job: the work to stop, pause or resume
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups
@@ -89,6 +102,7 @@ public:
     }
     static std::string encode(const Command &c);   // compact JSON, sorted keys
     static std::optional<Command> decode(std::string_view json, std::string *why = nullptr);
+    static bool validId(std::string_view id);
     static std::string actionName(CommandAction a);
     static std::optional<CommandAction> actionFromName(std::string_view name);
 };

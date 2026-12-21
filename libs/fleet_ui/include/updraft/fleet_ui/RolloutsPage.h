@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/fleet_ui/SecondSignature.h"
 
 #include <QJsonArray>
 #include <QLabel>
@@ -20,6 +21,7 @@ public:
 
     explicit RolloutsPage(QWidget *parent = nullptr);
     void setCommands(const QJsonArray &commands);
+    void setKept(const QString &text);   // RemovedText::kept: how far back the list goes, "" = no limit
 
     // failed / (applied + failed); refusals (signature, window, held) are shown but are not the update failing.
     static double failureRate(const QJsonObject &command, int *answers = nullptr);
@@ -31,6 +33,8 @@ public:
     QPushButton *pushButton() const { return m_push; }
     QPushButton *rollbackButton() const { return m_rollback; }
     QLabel *guard() const { return m_guard; }
+    QLabel *kept() const { return m_kept; }
+    PendingPanel *pending() const { return m_pending; }
     ScriptOutputView *scriptView() const { return m_script; }
     QString selectedCommand() const;   // the id of the selected row, "" when none
 
@@ -43,8 +47,9 @@ private:
     void selectionChanged();
     QTableWidget *m_table;
     QPushButton *m_push, *m_rollback;
-    QLabel *m_guard, *m_none;
+    QLabel *m_guard, *m_none, *m_kept;
     ScriptOutputView *m_script;
+    PendingPanel *m_pending;   // commands waiting for a second signature, above the sent ones
     QString m_shownScript;
 };
 

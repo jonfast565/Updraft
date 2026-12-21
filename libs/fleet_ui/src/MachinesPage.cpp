@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -14,7 +15,7 @@ MachinesPage::MachinesPage(QWidget *parent)
       m_model(new MachinesModel(this)), m_proxy(new MachineFilterModel(this)),
       m_empty(new EmptyState(ui_style::Glyph::Computer, QStringLiteral("No machines yet"),
                              QStringLiteral("Machines show here once an agent with telemetry turned on reports to this server."))),
-      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3)), m_installLogs(new InstallLogView), m_telemetry(new TelemetryPanel), m_scripts(new QPushButton(QStringLiteral("Script history")))
+      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3)), m_installLogs(new InstallLogView), m_telemetry(new TelemetryPanel), m_scripts(new QPushButton(QStringLiteral("Script history"))), m_vms(new VmPanel)
 {
     m_search->setPlaceholderText(QStringLiteral("Search machines"));
     m_search->setClearButtonEnabled(true);
@@ -65,7 +66,18 @@ MachinesPage::MachinesPage(QWidget *parent)
 
     auto *inspector = new QFrame;
     inspector->setObjectName(QStringLiteral("card"));
-    auto *il = new QVBoxLayout(inspector);
+    auto *inspected = new QWidget;   // scrolls: a VM host with snapshots has more to show than fits
+    auto *il = new QVBoxLayout(inspected);
+    il->setContentsMargins(0, 0, 0, 0);
+    auto *scroll = new QScrollArea;
+    scroll->setWidget(inspected);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setAccessibleName(QStringLiteral("About the selected machine"));
+    scroll->viewport()->setAutoFillBackground(false);
+    inspected->setAutoFillBackground(false);
+    (new QVBoxLayout(inspector))->addWidget(scroll);
     QFont f = m_title->font();
     f.setBold(true);
     f.setPointSizeF(f.pointSizeF() * 1.15);
@@ -81,18 +93,23 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_findings->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_findings->horizontalHeader()->setStretchLastSection(true);
     m_findings->setAccessibleName(QStringLiteral("Compliance findings"));
+    m_findings->setMinimumHeight(150);   // about two findings, however much the panels above it show
     il->addWidget(m_title);
     il->addWidget(m_meta);
     il->addWidget(m_telemetry);
+    il->addWidget(m_security);
     m_scripts->setAccessibleName(QStringLiteral("Show this machine's script history"));
     m_scripts->setEnabled(false);
     il->addWidget(m_scripts, 0, Qt::AlignLeft);
+    il->addWidget(m_vms);
+    connect(m_vms, &VmPanel::opRequested, this, [this](fleet::VmEntry::Op op, const QString &vm, const QString &snapshot) { emit vmOpRequested(m_current, op, vm, snapshot); });
     il->addWidget(m_findings, 1);
     auto *logsTitle = new QLabel(QStringLiteral("Install logs"));
     logsTitle->setFont(f);
     il->addWidget(logsTitle);
+    m_installLogs->setMinimumHeight(180);
     il->addWidget(m_installLogs, 2);
-    inspector->setMinimumWidth(300);
+    inspector->setMinimumWidth(350);   // the VM buttons and a scroll bar beside them
 
     auto *split = new QSplitter;
     split->addWidget(left);
@@ -166,8 +183,10 @@ void MachinesPage::onSelection()
     m_selection->setText(ids.size() > 1 ? QStringLiteral("%1 machines selected").arg(ids.size()) : QString());
     emit selectionChanged(ids);
     if (ids.size() != 1) return;
+    if (ids.first() != m_current) m_vms->setFacts({});   // a refresh of the same machine keeps the chosen VM and snapshot
     m_current = ids.first();
     m_telemetry->clear();
+    m_security->clear();
     m_scripts->setEnabled(true);
     const int row = m_model->rowOfId(m_current);
     m_title->setText(MachinesModel::displayName(m_model->machineAt(row)));
@@ -184,6 +203,8 @@ void MachinesPage::showDetail(const QJsonObject &d)
     if (d.value(u"id").toString() != m_current) return;
     m_title->setText(MachinesModel::displayName(d));
     m_telemetry->setFacts(d.value(u"facts").toObject());
+    m_vms->setFacts(d.value(u"facts").toObject());
+    m_security->setFacts(d.value(u"facts").toObject());
     QStringList meta{d.value(u"presence").toString(), d.value(u"platform").toString(), QStringLiteral("agent %1").arg(d.value(u"agent").toString()),
                      MachinesModel::softwareText(d)};
     meta.removeAll(QString());

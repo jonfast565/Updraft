@@ -16,7 +16,7 @@ enum class Expect { Header, Operand, Operator, Value, Unit, Next };
 
 struct State {
     Expect expect = Expect::Header;
-    std::optional<FieldType> field;              // the field a pending operator/value/unit belongs to
+    const FieldDef *field = nullptr;             // the field a pending operator/value/unit belongs to
     std::vector<std::string> header;             // what the rule header allows next
 };
 
@@ -57,14 +57,14 @@ private:
         case Expect::Operand:
             if (isWord(t, "not") || t.kind == Token::LParen) break;
             if (t.kind != Token::Word) break;
-            if (const auto f = RuleSchema::resolve(t.text)) { s.field = f->field->type; s.expect = Expect::Operator; }
+            if (const auto f = RuleSchema::resolve(t.text)) { s.field = f->field; s.expect = Expect::Operator; }
             break;
         case Expect::Operator:
             if (isWord(t, "exists") || isWord(t, "missing")) s.expect = Expect::Next;
             else if (t.kind == Token::Op || isWord(t, "contains") || isWord(t, "startswith")) s.expect = Expect::Value;
             break;
         case Expect::Value:
-            s.expect = t.kind == Token::Number && (*s.field == FieldType::Size || *s.field == FieldType::Duration) ? Expect::Unit : Expect::Next;
+            s.expect = t.kind == Token::Number && (s.field->type == FieldType::Size || s.field->type == FieldType::Duration) ? Expect::Unit : Expect::Next;
             break;
         case Expect::Unit: s.expect = Expect::Next; break;
         case Expect::Next:
@@ -111,12 +111,15 @@ std::vector<std::string> candidates(const State &s, const std::string &prefix)
         if (prefix.empty() || std::string_view("not").substr(0, prefix.size()) == prefix) all.push_back("not");
         return all;
     case Expect::Operator:
-        all = RuleSchema::operatorsFor(*s.field);
+        all = RuleSchema::operatorsFor(s.field->type);
         all.insert(all.end(), {"exists", "missing"});
         return all;
-    case Expect::Value: return *s.field == FieldType::Bool ? std::vector<std::string>{"true", "false"} : all;
+    case Expect::Value:
+        if (s.field->type == FieldType::Bool) return {"true", "false"};
+        for (const std::string &c : s.field->choices) all.push_back('"' + c + '"');
+        return all;
     case Expect::Unit:
-        for (const Unit &u : *s.field == FieldType::Size ? RuleSchema::sizeUnits() : RuleSchema::durationUnits()) all.push_back(u.name);
+        for (const Unit &u : s.field->type == FieldType::Size ? RuleSchema::sizeUnits() : RuleSchema::durationUnits()) all.push_back(u.name);
         return all;
     case Expect::Next: return {"and", "or", "rule"};
     }

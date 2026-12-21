@@ -1,12 +1,16 @@
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/InstallLogView.h"
+#include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/fleet_ui/SecondSignature.h"
+#include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDateTime>
 #include <QEvent>
 #include <QFontDatabase>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLocale>
 #include <QSplitter>
@@ -54,8 +58,9 @@ void ScriptPane::clearScript()
 // ---- the view -------------------------------------------------------------------------------------------------------
 
 JobsView::JobsView(QWidget *parent)
-    : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_script(new ScriptPane), m_output(new OutputPane(QStringLiteral("Job output"))),
-      m_title(new QLabel), m_sourceLabel(new QLabel), m_meta(new QLabel), m_note(new QLabel)
+    : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_script(new ScriptPane), m_output(new OutputPane(QStringLiteral("Job output"))), m_signers(new QLabel),
+      m_title(new QLabel), m_sourceLabel(new QLabel), m_meta(new QLabel), m_note(new QLabel), m_controlNote(new QLabel),
+      m_stop(new QPushButton(QStringLiteral("Stop"))), m_pause(new QPushButton(QStringLiteral("Pause"))), m_resume(new QPushButton(QStringLiteral("Resume")))
 {
     m_table->setHorizontalHeaderLabels({"When", "Machine", "Job", "State", "Exit code", "Checks", "Output"});
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -66,18 +71,37 @@ JobsView::JobsView(QWidget *parent)
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(Checks, QHeaderView::Stretch);
     m_table->setAccessibleName(QStringLiteral("Job history"));
-    m_output->setPlaceholderText(QStringLiteral("What the job printed shows here."));
     QFont f = m_title->font();
     f.setBold(true);
     m_title->setFont(f);
     m_title->setAccessibleName(QStringLiteral("Selected job"));
     m_sourceLabel->setWordWrap(true);
     m_sourceLabel->setAccessibleName(QStringLiteral("Where the script text came from"));
+    m_signers->setTextFormat(Qt::PlainText);
+    m_signers->setWordWrap(true);
+    m_signers->setAccessibleName(QStringLiteral("Who signed the selected job"));
+    m_signers->hide();
     m_meta->setProperty("muted", true);
     m_meta->setWordWrap(true);
     m_meta->setAccessibleName(QStringLiteral("Script settings"));
     m_note->setProperty("muted", true);
     m_note->setAccessibleName(QStringLiteral("Job output status"));
+    m_stop->setAccessibleName(QStringLiteral("Stop the selected job"));
+    m_pause->setAccessibleName(QStringLiteral("Pause the selected job"));
+    m_resume->setAccessibleName(QStringLiteral("Resume the selected job"));
+    m_controlNote->setProperty("muted", true);
+    m_controlNote->setWordWrap(true);
+    m_controlNote->setAccessibleName(QStringLiteral("Why a job control is not offered"));
+    auto *controls = new QHBoxLayout;
+    controls->setContentsMargins(0, 0, 0, 0);
+    using Op = fleet::JobControl::Op;
+    for (const auto &[button, op] : {std::pair{m_stop, Op::Stop}, std::pair{m_pause, Op::Pause}, std::pair{m_resume, Op::Resume}}) {
+        controls->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, op] {
+            if (!selectedCommand().isEmpty()) emit controlRequested(op, selectedCommand(), selectedMachine());
+        });
+    }
+    controls->addWidget(m_controlNote, 1);
 
     auto *code = new QSplitter(Qt::Horizontal);
     code->addWidget(m_script);
@@ -86,7 +110,10 @@ JobsView::JobsView(QWidget *parent)
     auto *detail = new QWidget;
     auto *dl = new QVBoxLayout(detail);
     dl->setContentsMargins(0, 6, 0, 0);
-    for (QWidget *w : {static_cast<QWidget *>(m_title), static_cast<QWidget *>(m_sourceLabel), static_cast<QWidget *>(m_meta)}) dl->addWidget(w);
+    dl->addWidget(m_title);
+    dl->addWidget(m_signers);
+    dl->addLayout(controls);
+    for (QWidget *w : {static_cast<QWidget *>(m_sourceLabel), static_cast<QWidget *>(m_meta)}) dl->addWidget(w);
     dl->addWidget(code, 1);
     dl->addWidget(m_note);
     auto *split = new QSplitter(Qt::Vertical);
@@ -98,7 +125,7 @@ JobsView::JobsView(QWidget *parent)
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
     l->addWidget(split);
-    connect(m_table, &QTableWidget::itemSelectionChanged, this, [this] { emit jobSelected(selectedCommand(), selectedMachine()); });
+    connect(m_table, &QTableWidget::itemSelectionChanged, this, [this] { updateControls(); emit jobSelected(selectedCommand(), selectedMachine()); });
     clearDetail();
 }
 
@@ -151,10 +178,37 @@ void JobsView::setJobs(const QJsonArray &jobs)
         const bool hasExit = j.value(u"exit_code").isDouble();
         set(Exit, hasExit && j.value(u"final").toBool() ? QString::number(j.value(u"exit_code").toInt()) + (j.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
         set(Checks, ScriptOutputView::checksText(j));
-        set(Output, QLocale().formattedDataSize(j.value(u"output_bytes").toInteger()));
+        set(Output, RemovedText::size(j));
         if (j.value(u"command").toString() == keepCommand && j.value(u"machine").toString() == keepMachine) m_table->selectRow(row);
     }
     m_table->setAccessibleDescription(QStringLiteral("%1 jobs").arg(jobs.size()));
+    updateControls();
+}
+
+// Offered only where they can apply to what the machine last reported; the agent still has the last word.
+void JobsView::updateControls()
+{
+    const JobControls::Allowed a = JobControls::of(selectedJob());
+    m_stop->setEnabled(a.stop);
+    m_pause->setEnabled(a.pause);
+    m_resume->setEnabled(a.resume);
+    m_controlNote->setText(a.note);
+    updateSigners();
+}
+
+void JobsView::setKeys(const fleet::CommandKeys &keys)
+{
+    m_keys = keys;
+    updateSigners();
+}
+
+// What the machine reported after checking the signatures; the names are from this console's own keys file.
+void JobsView::updateSigners()
+{
+    const QJsonObject job = selectedJob();
+    const QString who = SignerText::of(job, m_keys);
+    m_signers->setVisible(!who.isEmpty());
+    m_signers->setText(job.value(u"outcome").toString() == u"refused" ? QStringLiteral("Refused. The command names: %1").arg(who) : QStringLiteral("Signed by %1, as the machine reported").arg(who));
 }
 
 QJsonObject JobsView::selectedJob() const
@@ -204,6 +258,7 @@ void JobsView::clearDetail()
     m_meta->clear();
     m_script->clearScript();
     m_output->reset();
+    m_output->setPlaceholderText(QStringLiteral("What the job printed shows here."));
     m_note->clear();
 }
 
@@ -218,7 +273,12 @@ void JobsView::showScript(const QJsonObject &answer, const std::optional<SignedS
     m_sourceLabel->setText(sourceText(m_source));
     colourSource();
     m_meta->setText(script.isEmpty() ? QString() : metaText(script));
-    if (m_source == Source::None) { m_script->clearScript(); m_script->setPlaceholderText(QStringLiteral("This job has no script text: it is not a script.")); return; }
+    if (m_source == Source::None) {
+        const QString removed = RemovedText::note(answer, QStringLiteral("The command"));
+        m_script->clearScript();
+        m_script->setPlaceholderText(removed.isEmpty() ? QStringLiteral("This job has no script text: it is not a script.") : removed);
+        return;
+    }
     m_script->setScript(interpreter, body);
 }
 
@@ -236,10 +296,19 @@ void JobsView::changeEvent(QEvent *e)
     if (!m_jobs.isEmpty()) setJobs(m_jobs);
 }
 
-void JobsView::setOutputState(bool final, bool truncated)
+void JobsView::setKept(const QString &text)
+{
+    if (text == m_kept) return;
+    m_kept = text;
+    emit keptChanged();
+}
+
+void JobsView::setOutputState(bool final, bool truncated, const QString &removed)
 {
     QStringList parts;
-    if (!final) parts << QStringLiteral("Running: new output appears every few seconds.");
+    if (!removed.isEmpty()) parts << removed;
+    m_output->setPlaceholderText(removed.isEmpty() ? QStringLiteral("What the job printed shows here.") : removed);
+    if (!final) parts << (JobControls::paused(selectedJob()) ? QStringLiteral("Paused: output goes on when the job is resumed.") : QStringLiteral("Running: new output appears every few seconds."));
     if (truncated) parts << QStringLiteral("Output was cut short at the agent's limit; the rest was not sent.");
     m_note->setText(parts.join(QLatin1Char(' ')));
 }
@@ -283,6 +352,7 @@ void JobsWatcher::fetchJobs()
     const QString path = m_machine.isEmpty() ? QStringLiteral("/admin/jobs") : QStringLiteral("/admin/jobs?machine=%1").arg(m_machine);
     m_client->request("GET", path, {}, [this, gen](int status, const QJsonObject &body) {
         if (gen != m_jobsGeneration || status != 200) return;
+        m_view->setKept(RemovedText::kept(body, QStringLiteral("Finished jobs")));
         m_view->setJobs(body.value(u"jobs").toArray());
         if (m_command.isEmpty() && m_view->table()->rowCount() > 0) m_view->table()->selectRow(0);   // the newest, so a page opens with something to read
     });
@@ -326,7 +396,7 @@ void JobsWatcher::fetchOutput()
         m_after = body.value(u"next").toInteger(m_after);
         if (body.value(u"more").toBool()) { fetchOutput(); return; }
         m_final = body.value(u"final").toBool();
-        m_view->setOutputState(m_final, body.value(u"truncated").toBool());
+        m_view->setOutputState(m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The output")));
     });
 }
 

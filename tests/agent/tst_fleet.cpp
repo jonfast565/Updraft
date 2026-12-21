@@ -26,7 +26,11 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -96,6 +100,20 @@ std::pair<int, std::string> ctl(const std::vector<std::string> &args)
     return {p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};
 }
 
+// The same, with `tick` called while it runs (a stand-in for the agent that answers).
+std::pair<int, std::string> ctlWith(const std::vector<std::string> &args, const std::function<void()> &tick)
+{
+    ::updraft::test::Process p;
+    p.start(UPDRAFTCTL_EXE, args);
+    if (!p.waitForStarted(5000)) return {-1, {}};
+    ::updraft::test::DeadlineTimer limit(60000);
+    while (p.state() != ::updraft::test::Process::NotRunning && !limit.hasExpired()) {
+        tick();
+        ::updraft::test::Wait::wait(50);
+    }
+    return {p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};
+}
+
 // A command for the fixture's one machine (its hashed id, as the agent computes it)
 std::string machineHashOf(const AgentConfig &cfg)
 {
@@ -123,6 +141,84 @@ std::string signQ(const updraft::fleet::Command &c, const std::string &key)
 }
 
 
+// One machine's answer to a command, as the relay has it: {outcome, code, final, ...}.
+::updraft::base::Json machineResult(const ::updraft::test::Url &base, const std::string &id)
+{
+    return request("GET", base.resolved(::updraft::test::Url("/admin/commands/" + id + "/machines")), "admin").body["machines"][0];
+}
+
+updraft::fleet::Command signedFor(std::int64_t serial, const std::string &machine, updraft::fleet::CommandAction action)
+{
+    updraft::fleet::Command c;
+    c.id = "cmd-" + std::to_string(serial);
+    c.serial = serial;
+    c.issued = updraft::base::Time::now() - std::chrono::seconds(30);
+    c.expires = c.issued + std::chrono::hours(1);
+    c.action = action;
+    c.machines = {machine};
+    return c;
+}
+
+updraft::fleet::Command jobCommand(std::int64_t serial, const std::string &machine, updraft::fleet::JobControl::Op op, const std::string &target)
+{
+    auto c = signedFor(serial, machine, updraft::fleet::CommandAction::Job);
+    c.job = {op, target};
+    return c;
+}
+
+// The engine's entry for a command's work ({} when it has none): kind and state.
+::updraft::base::Json workFor(const AgentEngine &e, const std::string &id)
+{
+    const ::updraft::base::Json all = e.work();
+    for (const ::updraft::base::Json &w : all.array())
+        if (w["command"].asString() == id) return w;
+    return {};
+}
+
+// An agent that reports to `server` and takes commands: each check (checkNow) asks the relay for new ones.
+struct CommandRig {
+    FleetServer server{serverOptions()};
+    Fixture f;
+    AgentConfig cfg;
+    std::string me;
+    std::unique_ptr<::updraft::test::Url> base;
+    std::int64_t serial = 10;
+
+    bool init()
+    {
+        std::string err, why;
+        if (!FleetServerTest::start(server, &err) || !f.init()) return false;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        cfg = f.config();
+        cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
+        cfg.report.token = "agents";
+        cfg.report.state = false;
+        cfg.report.commands = true;
+        me = machineHashOf(cfg);
+        base = std::make_unique<::updraft::test::Url>("http://127.0.0.1:" + std::to_string(server.port()));
+        return true;
+    }
+    // Signs and relays it (the next serial); its id.
+    std::string send(updraft::fleet::Command c)
+    {
+        c.serial = ++serial;
+        c.id = "cmd-" + std::to_string(c.serial);
+        const auto r = request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(c, f.keys.secretKey));
+        return r.status == 200 ? c.id : std::string();
+    }
+    std::string job(updraft::fleet::JobControl::Op op, const std::string &target) { return send(jobCommand(0, me, op, target)); }
+    // Asks the relay again every 200 ms until `done`, as the agent would at each report.
+    bool until(AgentEngine &e, const std::function<bool()> &done, int ms = 20000)
+    {
+        auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+        return ::updraft::test::Wait::waitFor([&] {
+            if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(200)) { e.checkNow(); last = std::chrono::steady_clock::now(); }
+            return done();
+        }, ms);
+    }
+    ::updraft::base::Json result(const std::string &id) const { return machineResult(*base, id); }
+};
 
 } // namespace
 
@@ -635,6 +731,47 @@ public:
         REQUIRE(::updraft::base::Text::contains(FleetServerTest::bodies(s), "Front desk"));
     }
 
+    // Posture has its own opt-in: never collected without it, sent alone without telemetry, and in the same entry with it.
+    void agentSendsPostureOnlyWhenOptedIn()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        for (const bool telemetry : {false, true})
+            for (const bool posture : {false, true}) {
+                FleetServer s(serverOptions());
+                std::string err;
+                REQUIRE(FleetServerTest::start(s, &err));
+                AgentConfig cfg = f.config();
+                cfg.stateDir = f.root + "/posture" + std::to_string(int(telemetry)) + std::to_string(int(posture));   // fresh: not held back by the last one
+                ::updraft::test::Dir().mkpath(cfg.stateDir);
+                cfg.report.url = "http://127.0.0.1:" + std::to_string(s.port()) + "/v1/report";
+                cfg.report.token = "agents";
+                cfg.report.telemetry = telemetry;
+                cfg.report.posture = posture;
+                std::atomic<int> collected{0};
+                TestEngine e(cfg);
+                e.setPostureCollector([&](const PostureCollector::Cancelled &) {
+                    ++collected;
+                    Posture p;
+                    p.facts["security.firewall"] = PostureFact::unknown("permission");
+                    p.bootedAt = ::updraft::base::Time::now() - std::chrono::hours(1);
+                    return p;
+                });
+                REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+                REQUIRE(runUntilIdle(e));
+                const auto sent = [&](const char *what) { return ::updraft::base::Text::contains(FleetServerTest::bodies(s), what); };
+                UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0 && (sent("\"telemetry\"") || !(telemetry || posture)), 10000);
+                UPDRAFT_COMPARE(collected.load(), posture ? 1 : 0);
+                UPDRAFT_COMPARE(sent("security.firewall.reason"), posture);
+                UPDRAFT_COMPARE(sent("os.last_boot"), posture);
+                UPDRAFT_COMPARE(sent("disk.free_gb"), telemetry);
+                UPDRAFT_COMPARE(sent("os.kernel"), telemetry);
+            }
+    }
+
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
     void signedCommandsReachTheAgentAndOnlyValidOnesRun()
     {
@@ -698,6 +835,167 @@ public:
         for (const ::updraft::base::Json &h : e.history(50)) REQUIRE(h["version"].asString() != "3.0.0");
         // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+    }
+
+    // Signed job commands, relayed and verified like any other, pause, resume and stop a script the fleet started; the
+    // script's own result says paused, then started, then ends cancelled.
+    void signedJobCommandsPauseResumeAndStopAScript()
+    {
+#ifdef _WIN32
+        const struct { std::string interpreter, body; } kLoop{"powershell", "for ($i = 0; $i -lt 1200; $i++) { \"tick $i\"; Start-Sleep -Milliseconds 100 }\n"};
+#else
+        const struct { std::string interpreter, body; } kLoop{"sh", "i=0\nwhile [ $i -lt 1200 ]; do echo tick $i; i=$((i+1)); sleep 0.1; done\n"};
+#endif
+        CommandRig r;
+        REQUIRE(r.init());
+        r.cfg.scripts.enabled = true;
+        r.cfg.scripts.interpreters = {kLoop.interpreter};
+        std::atomic<int> hoursAhead{0};   // the engine's clock, moved on by hand for the pause's time limit (outlives the engine)
+        TestEngine e(r.cfg);
+        e.setClock([&hoursAhead] { return updraft::base::Time::now() + std::chrono::hours(hoursAhead.load()); });
+        e.setPauseCheckEvery(std::chrono::milliseconds(50));
+        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(e));
+        using Op = updraft::fleet::JobControl::Op;
+
+        auto run = signedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
+        run.script.interpreter = kLoop.interpreter;
+        run.script.body = kLoop.body;   // a tick every 0.1 s for two minutes
+        run.script.timeoutSec = 600;
+        const std::string script = r.send(run);
+        REQUIRE(!script.empty());
+        REQUIRE(r.until(e, [&] { return workFor(e, script)["state"].asString() == "running"; }));
+        UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
+
+        const std::string pause = r.job(Op::Pause, script);
+        REQUIRE(r.until(e, [&] { return workFor(e, script)["state"].asString() == "paused"; }));
+        UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("paused"), 10000);
+        REQUIRE(!r.result(script)["final"].asBool());
+        UPDRAFT_TRY_COMPARE(r.result(pause)["outcome"].asString(), std::string("applied"), 10000);
+        const std::string again = r.job(Op::Pause, script);   // already paused: the agent says so
+        REQUIRE(r.until(e, [&] { return r.result(again)["outcome"].asString() == "refused"; }));
+        UPDRAFT_COMPARE(r.result(again)["code"].asString(), std::string("already-paused"));
+
+        r.job(Op::Resume, script);
+        REQUIRE(r.until(e, [&] { return workFor(e, script)["state"].asString() == "running"; }));
+        UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
+
+        // a pause lasts no longer than the command that asked for it (an hour here): then the script goes on by itself
+        r.job(Op::Pause, script);
+        REQUIRE(r.until(e, [&] { return workFor(e, script)["state"].asString() == "paused"; }));
+        ::updraft::test::Wait::wait(300);
+        UPDRAFT_COMPARE(workFor(e, script)["state"].asString(), std::string("paused"));   // the limit is not reached yet
+        hoursAhead = 2;
+        UPDRAFT_TRY_COMPARE(workFor(e, script)["state"].asString(), std::string("running"), 5000);
+        UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
+        REQUIRE(r.until(e, [&] {
+            for (const ::updraft::base::Json &h : e.history(50))
+                if (::updraft::base::Text::contains(h["message"].asString(), "reached its time limit")) return true;
+            return false;
+        }));
+
+        r.job(Op::Stop, script);
+        REQUIRE(r.until(e, [&] { return workFor(e, script).isNull(); }));
+        UPDRAFT_TRY(r.result(script)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(r.result(script)["outcome"].asString(), std::string("failed"));
+        UPDRAFT_COMPARE(r.result(script)["code"].asString(), std::string("cancelled"));
+        const std::string late = r.job(Op::Stop, script);   // nothing of that id is running any more
+        REQUIRE(r.until(e, [&] { return r.result(late)["outcome"].asString() == "refused"; }));
+        UPDRAFT_COMPARE(r.result(late)["code"].asString(), std::string("no-job"));
+    }
+
+    // The same for a fetch: paused, the transfer stops; resumed, it goes on (a Range request) and the file is still
+    // checked; a second fetch, stopped, ends cancelled.
+    void signedJobCommandsPauseResumeAndStopAFetch()
+    {
+        CommandRig r;
+        REQUIRE(r.init());
+        ::updraft::test::TempDir served, downloads;
+        const std::string image = std::string(400 * 1024, 'x') + "end of image";
+        REQUIRE(::updraft::base::Fs::writeFileAtomic(served.filePath("os.iso"), image));
+        ::updraft::test::StaticHost host(served.path());
+        REQUIRE(host.start());
+        host.stallAfter = 128 * 1024;   // the first answer sends part of the file, then stalls
+        r.cfg.downloads.enabled = true;
+        r.cfg.downloads.dir = downloads.path();
+        r.cfg.downloads.hosts = {"127.0.0.1"};
+        TestEngine e(r.cfg);
+        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(e));
+        using Op = updraft::fleet::JobControl::Op;
+        const auto fetchOf = [&](const std::string &name) {
+            auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Fetch);
+            c.fetch = {name, host.baseUrl().toString() + "os.iso", ::updraft::base::Crypto::sha256Hex(image), std::int64_t(image.size())};
+            return c;
+        };
+
+        const std::string fetch = r.send(fetchOf("os.iso"));
+        const std::string part = downloads.filePath("os.iso.part");
+        REQUIRE(r.until(e, [&] { return workFor(e, fetch)["state"].asString() == "running" && !host.requests().empty(); }));
+        ::updraft::test::Wait::wait(500);   // the first 128 KiB arrive, then the link goes quiet
+        const std::string pauseId = r.job(Op::Pause, fetch);
+        REQUIRE(r.until(e, [&] { return workFor(e, fetch)["state"].asString() == "paused"; }));
+        UPDRAFT_TRY_COMPARE(r.result(fetch)["code"].asString(), std::string("paused"), 10000);
+        host.stallAfter = 0;
+        ::updraft::test::Wait::wait(300);
+        REQUIRE(!::updraft::test::File::exists(downloads.filePath("os.iso")));   // paused: nothing finished
+        const std::int64_t fetched = ::updraft::test::FileInfo(part).size();   // the part kept
+        REQUIRE(fetched > 0);
+        r.job(Op::Resume, fetch);
+        REQUIRE(r.until(e, [&] { return workFor(e, fetch).isNull(); }));
+        UPDRAFT_TRY(r.result(fetch)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(r.result(fetch)["outcome"].asString(), std::string("applied"));
+        UPDRAFT_COMPARE(::updraft::base::Fs::readFile(downloads.filePath("os.iso"), 1 << 20).value_or(""), image);
+        const auto gets = host.requests();
+        REQUIRE(gets.size() >= 2);
+        REQUIRE_MESSAGE(gets.back().headers.contains("range"), "resumed with a Range request");
+        UPDRAFT_COMPARE(gets.back().headers.at("range"), "bytes=" + std::to_string(fetched) + "-");   // from where it stopped
+
+        host.stallAfter = 64 * 1024;
+        const std::string second = r.send(fetchOf("again.iso"));
+        REQUIRE(r.until(e, [&] { return workFor(e, second)["state"].asString() == "running"; }));
+        r.job(Op::Stop, second);
+        REQUIRE(r.until(e, [&] { return workFor(e, second).isNull(); }));
+        host.stallAfter = 0;
+        UPDRAFT_TRY(r.result(second)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(r.result(second)["outcome"].asString(), std::string("failed"));
+        UPDRAFT_COMPARE(r.result(second)["code"].asString(), std::string("cancelled"));
+        REQUIRE(!::updraft::test::File::exists(downloads.filePath("again.iso")));
+    }
+
+    // An install the fleet asked for, waiting behind one that runs: paused, its result says so (not final) and it
+    // is passed over; resumed, it says queued again; stopped, it is removed and ends cancelled.
+    void aQueuedInstallReportsPausedAndQueuedAgain()
+    {
+        CommandRig r;
+        REQUIRE(r.init());
+        std::string why;
+        r.f.sectionExtra = "  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n";
+        r.f.publish("2.0.0", r.f.makePackage("2.0.0", {{"app.txt", "two"}}, &why));
+        r.f.sectionExtra.clear();
+        r.f.publish("3.0.0", r.f.makePackage("3.0.0", {{"app.txt", "three"}}, &why));
+        r.cfg.report.installLogs = true;
+        TestEngine e(r.cfg);
+        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(e));
+        REQUIRE(e.install("acme-app", "2.0.0", &engineErr));   // takes a few seconds
+        using Op = updraft::fleet::JobControl::Op;
+
+        const std::string install = r.send(installCommand(0, "3.0.0", r.me));
+        REQUIRE(r.until(e, [&] { return workFor(e, install)["state"].asString() == "queued"; }));
+        r.job(Op::Pause, install);
+        REQUIRE(r.until(e, [&] { return workFor(e, install)["state"].asString() == "paused"; }));
+        UPDRAFT_TRY_COMPARE(r.result(install)["code"].asString(), std::string("paused"), 10000);
+        REQUIRE(!r.result(install)["final"].asBool());
+        r.job(Op::Resume, install);
+        REQUIRE(r.until(e, [&] { return workFor(e, install)["state"].asString() == "queued"; }));
+        UPDRAFT_TRY_COMPARE(r.result(install)["code"].asString(), std::string("queued"), 10000);
+        r.job(Op::Stop, install);
+        REQUIRE(r.until(e, [&] { return workFor(e, install).isNull(); }));
+        UPDRAFT_TRY(r.result(install)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(r.result(install)["code"].asString(), std::string("cancelled"));
+        UPDRAFT_TRY(!e.busy(), 30000);
+        UPDRAFT_COMPARE(readAll(r.f.instDir() + "/bin/app.txt"), std::string("two"));   // 3.0.0 never ran
     }
 
     // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
@@ -770,6 +1068,111 @@ public:
         REQUIRE(!e.status().contains("reportsQueued"));
     }
 
+    // updraftctl: going back to a snapshot asks first, on every way in, and a snapshot before a push holds the push back
+    // until it is taken.
+    void snapshotsFromTheCommandLine()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
+        FleetServer s(serverOptions());
+        std::string err;
+        REQUIRE(FleetServerTest::start(s, &err));
+        const std::string base = "http://127.0.0.1:" + std::to_string(s.port()), host(32, 'a');
+        const auto queued = [&] { return request("GET", ::updraft::test::Url(base + "/admin/commands"), "admin").body["commands"]; };
+        const auto push = [&](std::vector<std::string> more) {
+            std::vector<std::string> a{"fleet", "push", "--server", base, "--token", "admin", "--key", f.root + "/pub.key"};
+            a.insert(a.end(), more.begin(), more.end());
+            return a;
+        };
+        const auto has = [](const std::pair<int, std::string> &r, const std::string &part) { REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, part), r.second.c_str()); };
+        const std::vector<std::string> revert{"--machine", host, "--action", "vm", "--op", "revert", "--vm", "lab01", "--snapshot", "before-2"};
+        const auto with = [](std::vector<std::string> a, const std::vector<std::string> &b) { a.insert(a.end(), b.begin(), b.end()); return a; };
+
+        auto r = ctl(push(revert));   // no terminal to ask at: a no
+        UPDRAFT_COMPARE(r.first, 2);
+        has(r, "Everything that happened in lab01 since the snapshot before-2 was taken is lost for good");
+        has(r, "not confirmed: nothing was signed or sent");
+        UPDRAFT_COMPARE(ctl(push(with(revert, {"--confirm", "before-3"}))).first, 2);
+        UPDRAFT_COMPARE(ctl(push(with(revert, {"--dry-run"}))).first, 2);   // a printed command can be sent too
+        const std::string file = f.root + "/revert.json";
+        writeFile(file, R"({"vms":[{"op":"revert","name":"lab01","snapshot":"before-2"}]})");
+        UPDRAFT_COMPARE(ctl(push({"--machine", host, "--action", "vm", "--vms", file})).first, 2);
+        has(ctl(push({"--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01"})), "--snapshot NAME goes with");
+        has(ctl(push({"--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01", "--snapshot", "A b"})), ".snapshot must be");
+        has(ctl(push({"--all", "--action", "install", "--product", "app", "--version", "2.0.0", "--snapshot-first", "s1", "--snapshot-vm", "lab01"})), "--vm-host ID");
+        has(ctl(push({"--machine", host, "--action", "check-now", "--snapshot-first", "s1", "--snapshot-vm", "lab01"})), "changes something");
+        has(ctl(push({"--machine", host, "--action", "install", "--product", "app", "--version", "x", "--snapshot-first", "s1", "--snapshot-vm", "lab01"})), "Enter a version");
+        UPDRAFT_COMPARE(queued().size(), std::size_t(0));
+        r = ctl(push(with(revert, {"--confirm", "before-2"})));
+        REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+        UPDRAFT_COMPARE(queued()[std::size_t(0)]["subject"].asString(), std::string("revert lab01 to before-2"));
+        const auto until = ::updraft::base::Time::parseIso(queued()[std::size_t(0)]["expires"].asString());
+        REQUIRE((until && *until < ::updraft::base::Time::now() + std::chrono::minutes(61)));   // not a day later
+
+        // the agents' side: each new command answered once, as `answers` says for its action
+        std::map<std::string, std::string> answers;
+        std::vector<std::string> order;
+        std::set<std::string> seen{queued()[std::size_t(0)]["id"].asString()};
+        const auto agent = [&] {
+            const auto list = queued();
+            for (const ::updraft::base::Json &c : list.array()) {
+                const std::string id = c["id"].asString(), action = c["action"].asString();
+                if (!answers.contains(action) || !seen.insert(id).second) continue;
+                order.push_back(action);
+                const std::string target = c["targets"]["machines"][std::size_t(0)].asString();
+                request("POST", ::updraft::test::Url(base + "/v1/report"), "agents",
+                        R"({"reports":[{"type":"command_result","machine":")" + target + R"(","command":")" + id + R"(",)" + answers[action] + "}]}");
+            }
+        };
+        const std::string guest(32, 'b');
+        const std::vector<std::string> install{"--machine", guest, "--action", "install", "--product", "app", "--version", "2.0.0", "--snapshot-first", "s1", "--snapshot-vm", "lab01", "--vm-host", host};
+        answers = {{"vm", R"("outcome":"refused","code":"snapshots-unsupported","final":true)"}, {"install", R"("outcome":"applied","code":"","final":true)"}};
+        r = ctlWith(push(install), agent);
+        UPDRAFT_COMPARE(r.first, 1);
+        has(r, "the push was not sent");
+        has(r, "UTM offers no way");
+        UPDRAFT_COMPARE(order, (std::vector<std::string>{"vm"}));
+        order.clear();
+        answers = {{"vm", R"("outcome":"applied","code":"","final":true)"}, {"install", R"("outcome":"failed","code":"health","final":true)"}};
+        r = ctlWith(push(install), agent);
+        UPDRAFT_COMPARE(r.first, 1);
+        UPDRAFT_COMPARE(order, (std::vector<std::string>{"vm", "install"}));
+        has(r, "the push did not succeed. Next step, to go back to the snapshot:");
+        has(r, " --machine '" + host + "' --action vm --op revert --vm lab01 --snapshot s1");
+        REQUIRE(!::updraft::base::Text::contains(r.second, "--token"));   // the token is not printed
+        // accepted, and a result nobody has: neither is called a failure
+        answers["install"] = R"("outcome":"applied","code":"","final":true)";
+        r = ctlWith(push(install), agent);
+        UPDRAFT_COMPARE(r.first, 0);
+        has(r, "if it turns out badly, go back");
+        std::vector<std::string> everyone = install;
+        everyone.erase(everyone.begin(), everyone.begin() + 2);
+        everyone.push_back("--all");
+        r = ctlWith(push(everyone), agent);
+        UPDRAFT_COMPARE(r.first, 0);
+        has(r, "the result of the push is not known yet: look at it first");
+        agent();   // that one is not waited for, so it may still be open here
+        answers["install"] = R"("outcome":"applied","code":"","final":false)";
+        const auto held = [&] {   // the agent held it: its log ends without saying success or failure
+            agent();
+            const auto list = queued();
+            if (order.size() < 8 || list[std::size_t(0)]["action"].asString() != "install") return;
+            request("POST", ::updraft::test::Url(base + "/v1/report"), "agents",
+                    R"({"reports":[{"type":"install_log","machine":")" + guest + R"(","log":")" + list[std::size_t(0)]["id"].asString() +
+                        R"(","product":"app","version":"2.0.0","kind":"install","state":"held","bytes":0,"truncated":false}]})");
+        };
+        UPDRAFT_COMPARE(order.size(), std::size_t(6));
+        r = ctlWith(push(install), held);
+        UPDRAFT_COMPARE(r.first, 1);
+        has(r, "is not known: updraftctl fleet output --command");
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(r.second, "did not succeed"), r.second.c_str());
+        const auto now = queued();
+        UPDRAFT_COMPARE(now.size(), std::size_t(10));   // and nothing went back by itself
+        UPDRAFT_COMPARE(now[std::size_t(1)]["subject"].asString(), std::string("snapshot lab01 as s1"));
+        REQUIRE(now[std::size_t(0)]["serial"].asInt() > now[std::size_t(1)]["serial"].asInt());
+    }
+
     void fleetStatusAndRolloutWarning()
     {
         FleetServer s(serverOptions());
@@ -807,6 +1210,9 @@ public:
 };
 
 UPDRAFT_CASE(TstFleet, installGateOrder)
+UPDRAFT_CASE(TstFleet, signedJobCommandsPauseResumeAndStopAScript)
+UPDRAFT_CASE(TstFleet, signedJobCommandsPauseResumeAndStopAFetch)
+UPDRAFT_CASE(TstFleet, aQueuedInstallReportsPausedAndQueuedAgain)
 UPDRAFT_CASE(TstFleet, commandQueueRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, machineStoreRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, reportStoreRowsKeepTheirFormat)
@@ -820,8 +1226,10 @@ UPDRAFT_CASE(TstFleet, theServerRejectsMalformedSnapshots)
 UPDRAFT_CASE(TstFleet, reportsWaitWhileTheServerIsDown)
 UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
 UPDRAFT_CASE(TstFleet, agentSendsTelemetryOnlyWhenOptedIn)
+UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)
 UPDRAFT_CASE(TstFleet, nothingIsQueuedWhenReportingIsOff)
+UPDRAFT_CASE(TstFleet, snapshotsFromTheCommandLine)
 UPDRAFT_CASE(TstFleet, fleetStatusAndRolloutWarning)

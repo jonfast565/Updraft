@@ -1,6 +1,9 @@
-add_executable(updraftctl main.cpp Publish.cpp Publish.h External.cpp External.h Fleet.cpp Fleet.h HttpSync.cpp HttpSync.h NativePackaging.cpp NativePackaging.h PackageScript.cpp PackageScript.h AgentCommand.cpp AgentCommand.h SfxCommand.cpp SfxCommand.h WindowsFiles.cpp WindowsFiles.h)
+add_executable(updraftctl main.cpp Publish.cpp Publish.h External.cpp External.h Fleet.cpp Fleet.h RolloutCommand.cpp RolloutCommand.h HttpSync.cpp HttpSync.h NativePackaging.cpp NativePackaging.h PackageScript.cpp PackageScript.h AgentCommand.cpp AgentCommand.h SfxCommand.cpp SfxCommand.h WindowsFiles.cpp WindowsFiles.h
+          Cosign.cpp Cosign.h)
 if(APPLE)
   target_sources(updraftctl PRIVATE MacPackaging.cpp MacPackaging.h)
   target_compile_definitions(updraftctl PRIVATE UPDRAFT_MAC_PACKAGING)
 endif()
-target_link_libraries(updraftctl PRIVATE Updraft::uds_lang Updraft::uds_runtime Updraft::package Updraft::ipc Updraft::publish Updraft::github Updraft::fleet Updraft::model Updraft::io_curl)
+target_link_libraries(updraftctl PRIVATE Updraft::uds_lang Updraft::uds_runtime Updraft::package Updraft::ipc Updraft::publish Updraft::github Updraft::fleet Updraft::rollout Updraft::model Updraft::io_curl)
+install(TARGETS updraftctl RUNTIME DESTINATION bin COMPONENT agent)
+install(TARGETS updraftctl RUNTIME DESTINATION bin COMPONENT console)   # signing and pushing commands

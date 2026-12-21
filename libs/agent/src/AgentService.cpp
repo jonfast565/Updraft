@@ -39,7 +39,7 @@ std::optional<io::Proxy> AgentService::proxyFor(const AgentConfig &config)
 
 std::string AgentService::authorize(const std::string &method, const ipc::Peer &peer)
 {
-    static const std::set<std::string, std::less<>> open{"status", "listProducts", "history", "jobs", "checkNow"};
+    static const std::set<std::string, std::less<>> open{"status", "listProducts", "history", "jobs", "work", "checkNow"};
     if (open.contains(method)) return {};
     if (peer.known && (peer.admin || peer.sameUser)) return {};
     return peer.known ? "'" + method + "' needs administrator rights" : "'" + method + "' refused: the caller could not be identified";
@@ -95,9 +95,25 @@ const std::map<std::string, AgentService::Method> &AgentService::methods()
         {"cancel", [](AgentService &s, const Json &p) {
             return s.m_engine.cancel(int(p["job"].integer().value_or(-1))) ? Reply::ok() : Reply::fail("no such running job");
         }},
+        {"stopWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Stop); }},
+        {"pauseWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Pause); }},
+        {"resumeWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Resume); }},
+        {"work", [](AgentService &s, const Json &) { return Reply::ok(single("work", s.m_engine.work())); }},
         {"setChannel", &AgentService::setChannel},
     };
     return table;
+}
+
+// {"job": N} (an install job, as jobs lists it) or {"command": ID} (work a signed command started). Refused with the
+// engine's reason (no-job, not-stoppable, ...) when it cannot be done.
+Reply AgentService::controlWork(AgentService &s, const Json &p, fleet::JobControl::Op op)
+{
+    const auto job = p["job"].integer();
+    const std::string command = arg(p, "command");
+    if (job.has_value() == !command.empty()) return Reply::fail("give either job or command");
+    const AgentEngine::WorkAnswer a = job ? s.m_engine.controlJob(op, int(*job)) : s.m_engine.controlWork(op, command);
+    if (!a.refusal.empty()) return Reply::fail(a.refusal);
+    return Reply::ok(single("pending", Json(a.pending)));
 }
 
 Reply AgentService::setChannel(AgentService &s, const Json &p)

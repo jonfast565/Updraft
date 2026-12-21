@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 
 namespace updraft::client {
@@ -98,6 +99,25 @@ void AgentClient::cancel(std::int64_t job)
     send("cancel", p.set("job", Json(job)));
 }
 
+void AgentClient::controlWork(const std::string &op, std::int64_t job, const std::string &command)
+{
+    static const std::map<std::string, std::string> methods{{"stop", "stopWork"}, {"pause", "pauseWork"}, {"resume", "resumeWork"}};
+    const auto it = methods.find(op);
+    if (it == methods.end()) return;
+    Json p = Json::Object();
+    if (command.empty()) p.set("job", Json(job));
+    else p.set("command", command);
+    if (!m_connected || !m_ipc) {
+        if (m_listener.workAnswered) m_listener.workAnswered(op, "not connected to the update agent", false);
+        return;
+    }
+    m_ipc->call(it->second, p, [this, op, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r) {
+        if (alive.expired()) return;
+        if (m_listener.workAnswered) m_listener.workAnswered(op, r.error, r.error.empty() && r.result["pending"].asBool());
+        if (!alive.expired()) loadWork();
+    });
+}
+
 void AgentClient::setChannel(const std::string &product, const std::string &channel)
 {
     Json p = Json::Object();
@@ -132,6 +152,7 @@ void AgentClient::connectedNow()
     refresh();
     loadHistory();
     loadJobs();
+    loadWork();
 }
 
 // The connection went (posted from AsyncClient's onClosed, so the channel is no longer in use).
@@ -142,11 +163,13 @@ void AgentClient::lost()
     m_connected = false;
     m_status = Json::Object();
     m_progress = Json::Object();
+    m_work = Json::Array();
     m_retry.start(m_retryEvery);
     const std::weak_ptr<bool> alive = m_alive;
     if (m_listener.connectionChanged) m_listener.connectionChanged(false);
     if (!alive.expired()) fire(m_listener.statusChanged);
     if (!alive.expired()) fire(m_listener.progressChanged);
+    if (!alive.expired()) fire(m_listener.workChanged);
 }
 
 void AgentClient::send(const std::string &method, const Json &params)
@@ -189,6 +212,11 @@ void AgentClient::loadJobs(int limit)
     fetch("jobs", p.set("limit", limit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
 }
 
+void AgentClient::loadWork()
+{
+    fetch("work", Json::Object(), "work", &AgentClient::m_work, &Listener::workChanged);
+}
+
 Json AgentClient::progressNow() const
 {
     Json p = m_progress;
@@ -206,15 +234,17 @@ void AgentClient::onEvent(const std::string &name, const Json &p)
     const auto then = [&](auto &&f) { if (!alive.expired()) f(); };
     if (name == "jobProgress") {
         const bool newJob = m_progress["job"].integer().value_or(-1) != p["job"].integer().value_or(-2);
+        const bool newPhase = newJob || m_progress["phase"].asString() != p["phase"].asString();
         m_progress = p;
         m_progressAt = Clock::now();
         fire(m_listener.progressChanged);
         if (newJob) then([&] { loadJobs(); });   // the running job appears in the list
+        if (newPhase) then([&] { loadWork(); });   // what may be paused or stopped depends on the phase
     } else if (name == "jobFinished") {
         m_progress = Json::Object();
         fire(m_listener.progressChanged);
         then([&] { if (m_listener.jobFinished) m_listener.jobFinished(p); });
-        then([&] { refresh(); loadHistory(); loadJobs(); });
+        then([&] { refresh(); loadHistory(); loadJobs(); loadWork(); });
     } else if (name == "stateChanged") {
         m_status = p;
         fire(m_listener.statusChanged);
@@ -225,6 +255,9 @@ void AgentClient::onEvent(const std::string &name, const Json &p)
         then([&] { refresh(); });
     } else if (name == "log") {
         loadHistory();
+        then([&] { loadWork(); });   // scripts and fetches from the fleet say what they do in the log
+    } else if (name == "workChanged") {   // paused, held or going again
+        loadWork();
     } else if (name == "policyUpdated" || name == "checkStarted") {
         refresh();
     }

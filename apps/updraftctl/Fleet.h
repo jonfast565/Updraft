@@ -15,5 +15,8 @@ public:
                                                       const std::string &channel, int staleDays, std::string *error);
     // "newest 2.1.0: 40 attempts, 3 failed (7.5%)"; *above is set when the failure rate passes maxRate.
     static std::string newestVersionLine(const updraft::base::Json &product, double maxRate, bool *above);
+    // One admin API call; nullopt (and *error) when it can't be made or the server says no. *refused: the server answered.
+    static std::optional<updraft::base::Json> call(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
+                                                   const std::string &body, std::string *error, bool *refused = nullptr);
     static std::string tokenOr(const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN
 };

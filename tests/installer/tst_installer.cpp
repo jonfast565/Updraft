@@ -37,9 +37,9 @@ class TstInstaller {
     ::updraft::test::TempDir m_dir;
     std::string root, payload;
 
-    Program compileFor(const std::string &platform, std::string *why = nullptr)
+    Program compileFor(const std::string &platform, std::string *why = nullptr, const std::string &script = INSTALLER_TEMPLATE)
     {
-        std::string src = readAll(INSTALLER_TEMPLATE);
+        std::string src = readAll(script);
         src = ::updraft::base::Text::replaceAll(src, "@UPDRAFT_VERSION@", "9.8.7");
         CompileOptions o;
         o.target = *Target::parse(platform);
@@ -88,6 +88,78 @@ public:
         REQUIRE(writeFile(payload + "/etc/agent.json.sample", "{\"scope\":\"system\"}"));
     }
 
+    // The fleet server's service: quoted command, its settings file in ProgramData, LocalService; uninstall removes it.
+    void fleetServerInstallsAsLocalService()
+    {
+        const std::string sb = root + "/Program Files Server";
+        std::string why;
+        const Program p = compileFor("windows-x64", &why, INSTALLER_DIR "/updraft-fleet-server.uds.in");
+        REQUIRE_MESSAGE(!p.sections.empty(), why.c_str());
+        const RunResult r = Interpreter::run(p, options(sb));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        std::string err;
+        auto reg = openRegistry(sb + "/sys", &err);
+        REQUIRE(reg);
+        const std::string key = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftFleetServer";
+        RegValue v;
+        REQUIRE(reg->get(key, "ImagePath", &v));
+        const bool quoted = data(v).starts_with('"') && ::updraft::base::Text::contains(data(v), "updraft-fleet-server.exe\" --service --config \"") &&
+                            data(v).ends_with("Updraft Fleet Server\\server.json\"");
+        REQUIRE_MESSAGE(quoted, v.data.c_str());
+        REQUIRE(reg->get(key, "ObjectName", &v));
+        UPDRAFT_COMPARE(v.data, std::string("NT AUTHORITY\\LocalService"));
+        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet-server", "UninstallString", &v));
+
+        const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
+        reg = openRegistry(sb + "/sys", &err);
+        REQUIRE(!reg->keyExists(key));
+        REQUIRE(!reg->keyExists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet-server"));
+    }
+
+    void fleetConsoleInstallsAndUninstalls()
+    {
+        const std::string sb = root + "/Program Files Console";
+        std::string why;
+        const Program p = compileFor("windows-x64", &why, INSTALLER_DIR "/updraft-fleet.uds.in");
+        REQUIRE_MESSAGE(!p.sections.empty(), why.c_str());
+        const RunResult r = Interpreter::run(p, options(sb));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        std::string err;
+        auto reg = openRegistry(sb + "/sys", &err);
+        REQUIRE(reg);
+        RegValue v;
+        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet", "DisplayName", &v));
+        UPDRAFT_COMPARE(v.data, std::string("Updraft Fleet"));
+        const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
+        reg = openRegistry(sb + "/sys", &err);
+        REQUIRE(!reg->keyExists("HKLM\\Software\\Updraft Fleet"));
+        REQUIRE(!reg->keyExists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet"));
+    }
+
+    // Windows Installer keeps its own record of its files, so the .exe does not install over an .msi of the same product.
+    void refusesToInstallOverAnMsi()
+    {
+        const std::pair<const char *, const char *> products[] = {{INSTALLER_TEMPLATE, "Software\\Updraft"}, {INSTALLER_DIR "/updraft-fleet.uds.in", "Software\\Updraft Fleet"},
+                                                                  {INSTALLER_DIR "/updraft-fleet-server.uds.in", "Software\\Updraft Fleet Server"}};
+        int n = 0;
+        for (const auto &[script, key] : products) {
+            const std::string sb = root + "/msi" + std::to_string(n++);
+            std::string err;
+            auto reg = openRegistry(sb + "/sys", &err);
+            REQUIRE_MESSAGE(reg, err.c_str());
+            REQUIRE_MESSAGE(reg->set(std::string("HKLM\\") + key, "InstalledBy", {"sz", "msi"}, &err), err.c_str());
+            reg.reset();
+            const Program p = compileFor("windows-x64", &err, script);
+            REQUIRE_MESSAGE(!p.sections.empty(), err.c_str());
+            const RunResult r = Interpreter::run(p, options(sb));
+            REQUIRE(!r.ok);
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, ".msi"), r.error.c_str());
+            REQUIRE(!::updraft::test::FileInfo::exists(sb + "/Updraft/bin"));
+        }
+    }
+
     void scriptCompilesForEveryPlatform()
     {
         for (const char *p : {"windows-x64", "windows-arm64", "linux-x64", "macos-arm64"}) {
@@ -99,7 +171,7 @@ public:
 
     void windowsInstallRegistersEverythingAndUninstallsCleanly()
     {
-        const std::string sb = root + "/win";
+        const std::string sb = root + "/Program Files";   // a space, as on a real machine: commands must quote paths
         const Program p = compileFor("windows-x64");
         REQUIRE(!p.sections.empty());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(readAll(INSTALLER_TEMPLATE), "RequestExecutionLevel admin"), "installing a service and HKLM keys needs admin");
@@ -118,8 +190,14 @@ public:
         REQUIRE(reg->get("HKLM\\Software\\Updraft", "InstallDir", &v));
         REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft", "DisplayName", &v));
         UPDRAFT_COMPARE(v.data, std::string("Updraft"));
+        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft", "UninstallString", &v));
+        const bool quotedSilent = data(v).starts_with('"') && data(v).ends_with(" /S") &&
+                                  ::updraft::base::Text::contains(data(v), "updraft-setup-static.exe\" --uninstall \"");
+        REQUIRE_MESSAGE(quotedSilent, v.data.c_str());
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent", "ImagePath", &v));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(data(v), "updraftd.exe --service --config"), v.data.c_str());
+        // the program quoted, as its path has a space; the config path quoted too
+        REQUIRE_MESSAGE(data(v).starts_with('"'), v.data.c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(data(v), "updraftd.exe\" --service --config \""), v.data.c_str());
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent", "Start", &v));
         UPDRAFT_COMPARE(v.data, std::string("2"));   // automatic
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &v));
@@ -212,6 +290,9 @@ public:
 };
 
 UPDRAFT_CASE(TstInstaller, scriptCompilesForEveryPlatform)
+UPDRAFT_CASE(TstInstaller, refusesToInstallOverAnMsi)
+UPDRAFT_CASE(TstInstaller, fleetServerInstallsAsLocalService)
+UPDRAFT_CASE(TstInstaller, fleetConsoleInstallsAndUninstalls)
 UPDRAFT_CASE(TstInstaller, windowsInstallRegistersEverythingAndUninstallsCleanly)
 UPDRAFT_CASE(TstInstaller, failureAnywhereRollsTheWholeInstallBack)
 UPDRAFT_CASE(TstInstaller, existingAgentConfigIsKept)

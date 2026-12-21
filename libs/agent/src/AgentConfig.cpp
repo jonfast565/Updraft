@@ -72,7 +72,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -124,6 +124,7 @@ private:
         r.url = u->toString();
         r.state = Value::flag(ro["state"], true);
         r.telemetry = Value::flag(ro["telemetry"], false);
+        r.posture = Value::flag(ro["posture"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.commands = Value::flag(ro["commands"], false);
         r.installLogs = Value::flag(ro["install_logs"], false);
@@ -264,6 +265,9 @@ private:
         v.maxCpus = Value::whole(o["max_cpus"], v.maxCpus);
         if (v.maxVms < 1 || v.maxVms > 64 || v.maxMemoryMib < 512 || v.maxDiskGib < 4 || v.maxCpus < 1)
             return fail("vms limits: max_vms 1 to 64, max_memory_mib at least 512, max_disk_gib at least 4, max_cpus at least 1");
+        v.maxSnapshots = Value::whole(o["max_snapshots"], v.maxSnapshots);
+        v.maxSnapshotGib = Value::whole(o["max_snapshot_gib"], v.maxSnapshotGib);
+        if (v.maxSnapshots < 0 || v.maxSnapshots > 16 || v.maxSnapshotGib < 1) return fail("vms limits: max_snapshots 0 to 16, max_snapshot_gib at least 1");
         v.vmcli = Value::str(o["vmcli"], v.vmcli);
         v.vmrun = Value::str(o["vmrun"], v.vmrun);
         if (!base::Fs::isAbsolute(v.vmcli) || !base::Fs::isAbsolute(v.vmrun)) return fail("vms.vmcli and vms.vmrun must be absolute paths");
@@ -289,6 +293,16 @@ private:
         m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());
         m_c.hostGroups = Value::strings(m_o["host_groups"]);
         m_c.platform = Value::str(m_o["platform"], base::Platform::currentPlatformId());
+        return true;
+    }
+
+    // A mistake here must never leave the machine trusting the publisher key alone: any fault rejects the config.
+    bool commandKeys()
+    {
+        std::string why;
+        const auto keys = fleet::CommandKeys::read(m_o, &why);
+        if (!keys) return fail(why);
+        m_c.commandKeys = *keys;
         return true;
     }
 

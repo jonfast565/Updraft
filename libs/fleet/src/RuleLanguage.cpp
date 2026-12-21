@@ -355,6 +355,10 @@ private:
             if (v.kind != Token::String) { report(v, "text is written in quotes, found " + describe(v)); return std::nullopt; }
             if ((op == "contains" || op == "startswith") && v.text.empty()) { report(v, "'" + op + "' needs some text to look for"); return std::nullopt; }
             return Json(v.text);
+        case FieldType::Choice:
+            if (v.kind == Token::String && std::find(f.choices.begin(), f.choices.end(), v.text) != f.choices.end()) return Json(v.text);
+            report(v, "expected \"" + Text::join(f.choices, "\" or \"") + "\", found " + describe(v));
+            return std::nullopt;
         case FieldType::Bool:
             if (isWord(v, "true") || isWord(v, "false")) return Json(v.text == "true");
             report(v, "expected true or false, found " + describe(v));
@@ -433,6 +437,9 @@ public:
     {
         switch (t) {
         case FieldType::Text: if (!v.isString()) return std::nullopt; return quoted(v.asString());
+        case FieldType::Choice:
+            if (!v.isString() || std::find(field.choices.begin(), field.choices.end(), v.asString()) == field.choices.end()) return std::nullopt;
+            return quoted(v.asString());
         case FieldType::Bool: if (!v.isBool()) return std::nullopt; return std::string(v.asBool() ? "true" : "false");
         case FieldType::Version: if (!v.isString() || !base::Version::parse(v.asString())) return std::nullopt; return v.asString();
         case FieldType::Number: if (!v.isNumber()) return std::nullopt; return plain(v.asNumber());

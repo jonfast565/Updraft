@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "EngineJob.h"
 #include "updraft/agent/GuestProbe.h"
 #include "updraft/base/Fs.h"
 #include "updraft/uds/Files.h"
@@ -66,6 +67,7 @@ public:
     void acceptLicense(const std::string &product, const std::string &licence) override { m_e.acceptLicense(product, licence); }
     bool install(const std::string &product, const std::string &version) override { return asCommand([&](std::string *e) { return m_e.install(product, version, e); }); }
     bool rollback(const std::string &product, const std::string &version) override { return asCommand([&](std::string *e) { return m_e.rollback(product, version, e); }); }
+    void beginSigned(const fleet::SignedBy &by) override { m_e.setCommandSignedBy(by); }
     void beginCommand(const std::string &id) override { m_id = id; }
     std::string scriptRefusal(const fleet::Script &s) const override { return m_e.scriptRefusal(s); }
     bool startScript(const fleet::Command &c) override { return m_e.startScript(c); }
@@ -79,6 +81,12 @@ public:
     bool packagesWait(const std::string &id) const override { return m_e.packagesWait(id); }
     std::string vmsRefusal(const fleet::Vms &v) const override { return m_e.vmsRefusal(v); }
     bool startVms(const fleet::Command &c) override { return m_e.startVms(c); }
+    JobAnswer controlJob(const fleet::Command &c) override
+    {
+        // the pause ends by itself with the command that asked for it (the engine caps it at kMaxPauseHours)
+        const auto a = m_e.controlWork(c.job.op, c.job.command, c.expires);
+        return {a.refusal, a.pending};
+    }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -129,38 +137,22 @@ struct WorkerHost : uds::Host {
     std::function<void(const std::string &)> onDetail;
     std::function<void(std::int64_t, std::int64_t, const std::string &)> onStep;
     std::atomic<bool> *cancelFlag = nullptr;
+    std::atomic<bool> *pauseFlag = nullptr;
+    std::function<void(bool holding)> onHold;
     void detail(const std::string &l) override { onDetail(l); }
     void progress(int i, int n, const std::string &d) override { onProgress(i, n, d); }
     void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { if (onStep) onStep(done, total, item); }
     bool cancelled() override { return cancelFlag && cancelFlag->load(); }
+    // A paused install waits here, between two ops, until it is resumed or stopped (a stop then rolls it back).
+    void betweenOps() override
+    {
+        if (!pauseFlag || !pauseFlag->load() || cancelled()) return;
+        if (onHold) onHold(true);
+        while (pauseFlag->load() && !cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (onHold) onHold(false);
+    }
 };
 } // namespace
-
-struct AgentEngine::Job {
-    int id = 0;
-    Spec spec;
-    std::string from;             // installed version when the job started ("" = none)
-    Version target;
-    Release release;
-    Manifest manifest;
-    Artifact artifact;
-    std::string pkgPath;
-    int downloadId = 0;
-    std::string deltaPath;        // set while a delta (not the full package) is being downloaded
-    std::string phase = "resolve";
-    // one clock per job: every client shows the same elapsed time and time left
-    base::ProgressClock clock;
-    base::ProgressThrottle throttle{200};   // each progress update is a database write and an IPC broadcast
-    std::string lastPhase, lastStage;
-    uds::OpProgress ops;
-    std::atomic<bool> cancel{false};
-    std::unique_ptr<InstallLogStream> logStream;   // report.install_logs
-    std::thread thread;           // the install worker, then the health check; joined before the job goes away
-    std::atomic<bool> stopHealth{false};   // set when the engine goes away mid-check
-
-    ~Job() { joinWorker(); }
-    void joinWorker() { if (thread.joinable()) thread.join(); }
-};
 
 namespace {
 
@@ -192,9 +184,11 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host &>(*this))),
       m_dueTimer(*m_scheduler),
+      m_pauseTimer(*m_scheduler),
       m_logTimer(*m_scheduler),
       m_metered(std::move(io.metered))
 {
+    m_intake = std::make_unique<CommandIntake>(m_db, m_config, machineHash());
     m_outbox = makeOutbox();
     {
         auto o = m_downloads.options();
@@ -210,6 +204,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     m_dueTimer.setCallback([this] { reevaluate(); armDueTimer(); });
     m_logTimer.setRepeating(true);
     m_logTimer.setCallback([this] { if (m_job && m_job->logStream) m_job->logStream->tick(); });
+    m_pauseTimer.setRepeating(true);
+    m_pauseTimer.setCallback([this] { expirePauses(); });
 
     DownloadManager::Events events;
     events.progress = [this](const DownloadProgress &p) {
@@ -227,6 +223,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     };
     events.failed = [this](int id, const base::Error &error) {
         if (!m_job || m_job->downloadId != id || m_job->phase != "download") return;
+        if (m_job->downloadPaused) return;   // stopped by a pause; the .part file waits for the resume
+        if (m_job->cancel) { failJob("download", "cancelled"); return; }   // stopped: no fallback to the full package
         if (!m_job->deltaPath.empty()) {   // a delta is only an optimisation: any problem falls back to the full package
             Job &j = *m_job;
             log("warn", j.spec.product, "delta download failed (" + error.message + "); downloading the full package");
@@ -246,6 +244,7 @@ AgentEngine::~AgentEngine()
     m_packageProducts.reset();
     m_packages.reset();
     m_vms.reset();
+    m_posture.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
@@ -854,10 +853,11 @@ bool AgentEngine::cancel(int jobId)
 
 void AgentEngine::pump()
 {
-    if (m_job || m_queue.empty() || m_selfUpdate->holding()) return;
+    const auto next = std::find_if(m_queue.begin(), m_queue.end(), [](const Spec &s) { return !s.held; });
+    if (m_job || next == m_queue.end() || m_selfUpdate->holding()) return;
     m_job = std::make_unique<Job>();
-    m_job->spec = m_queue.front();
-    m_queue.pop_front();
+    m_job->spec = *next;
+    m_queue.erase(next);
     const auto rec = m_db.product(m_job->spec.product);
     m_job->from = rec ? rec->installedVersion : std::string();
     m_job->target = *Version::parse(m_job->spec.version);
@@ -916,6 +916,7 @@ void AgentEngine::progress(Job &j, const std::string &phase, double f, const std
     const bool force = phase != j.lastPhase || f >= 1 || (!stage.empty() && stage != j.lastStage);
     j.lastPhase = phase;
     if (!stage.empty()) j.lastStage = stage;
+    j.shown = shown;
     if (!j.throttle.due(force)) return;
     m_db.updateJob(j.id, "running", phase, shown, {});
     extra.set("phaseProgress", std::clamp(f, 0.0, 1.0)).set("elapsed", j.clock.elapsedMs() / 1000.0).set("remaining", j.clock.remainingSeconds())
@@ -1110,7 +1111,7 @@ void AgentEngine::phaseInstall(Job &j)
     if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
     // everything the worker needs is copied: it never touches the engine except through postToJob
-    InstallWork w{j.id, j.pkgPath, j.artifact.sha256, j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel};
+    InstallWork w{j.id, j.pkgPath, j.artifact.sha256, j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel, &j.pause};
     j.thread = std::thread([this, w] {
         const uds::RunResult r = runInstall(w);
         m_scheduler->post([this, id = w.id, r] { onInstallDone(id, r); });
@@ -1147,6 +1148,8 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     session.setMode(w.mode, w.from);
     WorkerHost host;
     host.cancelFlag = w.cancel;
+    host.pauseFlag = w.pause;
+    host.onHold = [this, id = w.id](bool holding) { postToJob(id, [this, holding](Job &j) { onInstallHolding(j, holding); }); };
     host.onProgress = [this, id = w.id](int i, int n, const std::string &d) {
         postToJob(id, [this, i, n, d](Job &j) {
             j.ops.op(i, n, d);
@@ -1346,6 +1349,8 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
 {
     if (!m_job) return;
     Job &j = *m_job;
+    m_pauseUntil.erase(leaseKey({j.spec.logId, 0}));
+    m_pauseUntil.erase(leaseKey({{}, j.id}));
     m_db.updateJob(j.id, stdState, ok ? std::string("done") : j.phase, ok ? 1.0 : 0.0, stdError);
     if (ok) {
         // what was waiting for approval is settled once that version (or a newer one) is installed
@@ -1417,14 +1422,23 @@ std::string AgentEngine::machineHash() const
     return ReportFacts::machineHash(m_config.publicKey, m_config.machineId);
 }
 
+bool AgentEngine::postureReady(base::TimePoint now)
+{
+    if (!m_config.report.posture) return true;
+    if (!m_posture) m_posture = std::make_unique<PostureRunner>(*m_scheduler, [this] { maybeQueueTelemetry(); }, m_postureCollect);
+    return m_posture->refresh(now);
+}
+
 void AgentEngine::maybeQueueTelemetry()
 {
-    if (m_config.report.url.empty() || !m_config.report.telemetry) return;
+    if (m_config.report.url.empty() || !(m_config.report.telemetry || m_config.report.posture)) return;
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("telemetry.report.ts"));
     const int everyMinutes = std::min(60, std::max(1, m_config.checkIntervalMinutes));
     if (last && now - *last < std::chrono::minutes(everyMinutes)) return;
+    if (!postureReady(now)) return;   // it calls this again when it is done
     TelemetryCollector::Inputs in;
+    if (m_posture) in.posture = m_posture->facts(now);
     in.uptimeSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - m_startedAt).count();
     in.queuedReports = m_db.pendingReportCount();
     const base::SystemStats::CpuTimes cpu = base::SystemStats::cpuTimes();
@@ -1432,6 +1446,7 @@ void AgentEngine::maybeQueueTelemetry()
     m_cpuAtLastReport = cpu;
     in.machineHash = machineHash();
     in.agentVersion = kAgentVersion.toString();
+    if (m_vms) in.vms = m_vms->owned();
     base::Json r = TelemetryCollector::collect(m_config, in);
     r.set("ts", StoredValues::timeText(now));
     m_db.setSetting("telemetry.report.ts", StoredValues::timeText(now));
@@ -1477,12 +1492,17 @@ base::Json AgentEngine::stateOf(const ProductConfig &pc) const
     return o;
 }
 
-void AgentEngine::queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code)
+void AgentEngine::queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::SignedBy &by)
 {
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", outcome).set("code", code);
+    if (by.listed) {   // fingerprints only: the names are the owner's, and each console has its own
+        base::Json keys = base::Json::Array{};
+        for (const fleet::Signer &s : by.signers) keys.push(s.fingerprint);
+        r.set("signers", std::move(keys));
+    }
     // nothing more will follow (a script's final result and an install's log end the command's output themselves)
-    if (code != "started" && code != "queued" && !streamsInstallLog(commandId)) r.set("final", true);
+    if (code != "started" && code != "queued" && code != "paused" && !streamsInstallLog(commandId)) r.set("final", true);
     m_outbox->queue(r.dump());
 }
 
@@ -1507,10 +1527,14 @@ bool AgentEngine::startScript(const fleet::Command &command)
     if (m_scriptThread.joinable()) m_scriptThread.join();   // the last one has already posted its result
     m_scriptRunning = true;
     m_scriptCancel = false;
+    m_scriptPause = false;
+    m_scriptId = command.id;
     ScriptRunner::Options o;
     o.os = m_config.platform.substr(0, m_config.platform.find('-'));
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     o.cancel = &m_scriptCancel;
+    o.pause = &m_scriptPause;
+    o.onPaused = [this, id = command.id](bool paused) { m_scheduler->post([this, id, paused] { onScriptPaused(id, paused); }); };
     o.onChunk = [this, id = command.id](ScriptChunk c) { m_scheduler->post([this, id, c = std::move(c)] { onScriptChunk(id, c); }); };
     if (m_config.downloads.enabled) o.extraEnv = {{"UPDRAFT_DOWNLOADS", m_config.downloads.dir}};   // where fetched files are
     m_scriptThread = std::thread([this, o = std::move(o), script = command.script, id = command.id] {
@@ -1589,12 +1613,15 @@ void AgentEngine::runFetch(const std::string &commandId, const fleet::Fetch &fet
     host.chunk = [this, commandId, remember](const ScriptChunk &c) { onScriptChunk(commandId, c); remember(c.seq); };
     host.done = [this, commandId](const FileFetcher::Result &r) { onFetchDone(commandId, r); };
     m_fetcher = std::make_unique<FileFetcher>(*m_http, *m_scheduler, m_config.downloads, opt, std::move(host));
+    m_fetchId = commandId;
     m_fetcher->start(fetch);
 }
 
 void AgentEngine::onFetchDone(const std::string &commandId, const FileFetcher::Result &result)
 {
     m_db.setSetting("fetch.active", {});
+    m_fetchId.clear();
+    m_pauseUntil.erase(commandId);
     reportFetch(commandId, result);
     // called from inside the fetcher's own events: it goes away once they have returned, and the next one starts
     m_scheduler->post([this, done = m_fetcher.get()] {
@@ -1733,6 +1760,8 @@ void AgentEngine::startVmRunner()
         log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (vm): " + outcome + (code.empty() ? "" : " (" + code + ")") +
             (detail.empty() ? "" : ": " + detail));
         queueRecord(r);
+        m_db.setSetting("telemetry.report.ts", {});   // the console's list of VMs is out of date: telemetry goes with the next report
+        maybeQueueTelemetry();
     };
     host.save = [this](const std::string &registry) { m_db.setSetting("vms.registry", registry); };
     host.running = [this](const std::string &id) { m_db.setSetting("vms.running", id); };
@@ -1834,6 +1863,9 @@ void AgentEngine::onScriptChunk(const std::string &commandId, const ScriptChunk 
 void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult &result)
 {
     m_scriptRunning = false;
+    m_scriptId.clear();
+    m_scriptPause = false;
+    m_pauseUntil.erase(commandId);
     base::Json checks = base::Json::Array{};
     for (const ScriptResult::Check &c : result.checks) checks.push(base::Json().set("name", c.name).set("pass", c.pass));
     base::Json r;
@@ -1847,25 +1879,26 @@ void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult 
 
 void AgentEngine::handleCommands(const base::Json &envelopes)
 {
-    const auto last = StoredValues::serial(m_db.setting("command.serial"));
-    if (!last && envelopes.size() > 0) {
+    if (!m_intake->readable() && envelopes.size() > 0) {
         log("error", {}, "ignored " + std::to_string(envelopes.size()) + " command(s): the last command serial in the state database is unreadable");
         return;
     }
     for (std::size_t i = 0; i < envelopes.size(); ++i) {
         const std::string bytes = envelopes[i].dump();
-        const fleet::CommandContext ctx{machineHash(), m_config.hostGroups, base::Time::now(),
-                                        StoredValues::serial(m_db.setting("command.serial")).value_or(0)};
-        const auto v = fleet::CommandVerifier::verify(bytes, m_config.publicKey, ctx);
+        const auto v = m_intake->take(bytes, base::Time::now());
         if (v.notForThisMachine) continue;
-        if (!v.command) { log("warn", {}, "ignored a command: " + v.error); continue; }
-        // The serial is recorded before the command runs, so a crash in the middle can never replay it.
-        m_db.setSetting("command.serial", std::to_string(v.command->serial));
+        if (!v.command) {
+            log("warn", {}, "ignored a command: " + v.error);
+            if (const auto r = m_intake->refusal(v, bytes, base::Time::now())) queueRecord(*r);
+            continue;
+        }
         EngineCommands target(*this);
-        const auto result = CommandExecutor(target).run(*v.command);
+        const auto result = CommandExecutor(target).run(v);
         log("info", v.command->product,
-            "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + "): " + result.outcome);
-        queueCommandResult(v.command->id, result.outcome, result.code);
+            "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + ")" +
+                (v.signedBy.listed ? " signed by " + v.signedBy.describe() : std::string()) + ": " + result.outcome);
+        setCommandSignedBy({});
+        queueCommandResult(v.command->id, result.outcome, result.code, v.signedBy);
         m_scheduler->post([this] { flushReports(); });
     }
 }
@@ -1880,8 +1913,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
         base::Json groups = base::Json::Array{};
         for (const std::string &g : m_config.hostGroups) groups.push(g);
         o["host_groups"] = std::move(groups);
-        // unreadable: handleCommands refuses whatever comes back until the setting is repaired
-        o["after"] = StoredValues::serial(m_db.setting("command.serial")).value_or(0);
+        m_intake->describe(o);
         return o;
     };
     hooks.onCommands = [this](const base::Json &commands) {

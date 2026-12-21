@@ -1,0 +1,40 @@
+#pragma once
+#include "updraft/fleet_ui/Export.h"
+
+#include <QDialog>
+#include <QFrame>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+
+namespace updraft::fleet_ui {
+
+// Asks for the signing key for one signature, with what will be signed in plain words. With `needReason` it also asks why
+// the plan is overridden. It keeps only the key file's path; the key is read at the moment of signing and not kept.
+class UPDRAFT_FLEET_UI_EXPORT RolloutSignDialog : public QDialog {
+    Q_OBJECT
+public:
+    struct Text { QString title, summary, warning, button; bool needReason = false; };
+    explicit RolloutSignDialog(const Text &text, QWidget *parent = nullptr);
+    QString keyFile() const { return m_key->text().trimmed(); }
+    QString reason() const { return m_reason->toPlainText().trimmed(); }
+    QLabel *summary() const { return m_summary; }
+    QLineEdit *keyEdit() const { return m_key; }
+    QPlainTextEdit *reasonEdit() const { return m_reason; }
+    QPushButton *signButton() const { return m_sign; }
+
+protected:
+    void changeEvent(QEvent *e) override;
+
+private:
+    void refresh();
+    QFrame *m_callout = nullptr;
+    bool m_needReason;
+    QLabel *m_summary;
+    QLineEdit *m_key;
+    QPlainTextEdit *m_reason;
+    QPushButton *m_sign;
+};
+
+} // namespace updraft::fleet_ui

@@ -19,7 +19,8 @@ public:
     void setInstalls(const QJsonArray &installs);   // GET /admin/machines/<id>/installs "installs", newest first
     void clearLog();
     void appendChunks(const QJsonArray &chunks);
-    void setState(bool final, bool truncated);
+    void setState(bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
+    void setKept(const QString &text);   // RemovedText::kept: how far back the list goes, "" = no limit
     QString selectedLog() const;
 
     static QString stateText(const QString &state);   // "Installing", "Installed", "Failed", "Rolled back"

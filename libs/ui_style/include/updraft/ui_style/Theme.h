@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QPalette>
 #include <QStyledItemDelegate>
+#include <QWidget>
 
 #include <functional>
 
@@ -26,6 +27,18 @@ UPDRAFT_UI_STYLE_EXPORT QString css(const QColor &c);         // rgba(r,g,b,a) f
 UPDRAFT_UI_STYLE_EXPORT QString styleSheet(const QPalette &p, const QColor &accent = QColor());
 // A call-out (banner) in a tone: tinted background, tone-coloured border.
 UPDRAFT_UI_STYLE_EXPORT QString calloutStyle(Tone t, const QPalette &p);
+
+// Puts a call-out style on a frame or label and keeps it in step with the palette: the sheet holds colours, so one
+// built in light mode would keep near-black text after a switch to dark. Use this rather than calloutStyle directly.
+class UPDRAFT_UI_STYLE_EXPORT Callout {
+public:
+    static void apply(QWidget *w, Tone t);   // Tone::None clears the style
+    static Tone toneOf(const QWidget *w);
+
+private:
+    class Follower;
+    static void restyle(QWidget *w);
+};
 
 // Classifies the free-text states the agent and the window show (idle, Installing 40%, Succeeded, Failed, …).
 UPDRAFT_UI_STYLE_EXPORT Tone toneForStatus(const QString &text);

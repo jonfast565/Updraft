@@ -13,6 +13,15 @@ public:
         UPDRAFT_COMPARE(Crypto::sha256Hex(""), std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
         UPDRAFT_COMPARE(Crypto::sha256Hex("abc"), std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
     }
+    // RFC 4231, test cases 1, 2 and 6 (a key longer than a block)
+    void hmacSha256KnownVectors()
+    {
+        const auto hex = [](const std::string &data, const std::string &key) { return Crypto::toHex(Crypto::hmacSha256(data, key)); };
+        UPDRAFT_COMPARE(hex("Hi There", std::string(20, '\x0b')), std::string("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"));
+        UPDRAFT_COMPARE(hex("what do ya want for nothing?", "Jefe"), std::string("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
+        UPDRAFT_COMPARE(hex("Test Using Larger Than Block-Size Key - Hash Key First", std::string(131, '\xaa')),
+                        std::string("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"));
+    }
     void base64IsStrict()
     {
         UPDRAFT_COMPARE(Crypto::toBase64("hello"), std::string("aGVsbG8="));
@@ -48,6 +57,7 @@ public:
 };
 
 UPDRAFT_CASE(TstBaseCrypto, sha256KnownVectors)
+UPDRAFT_CASE(TstBaseCrypto, hmacSha256KnownVectors)
 UPDRAFT_CASE(TstBaseCrypto, base64IsStrict)
 UPDRAFT_CASE(TstBaseCrypto, signAndVerify)
 UPDRAFT_CASE(TstBaseCrypto, legacyDigests)

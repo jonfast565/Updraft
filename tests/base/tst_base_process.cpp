@@ -1,7 +1,9 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Fs.h"
 
+#include <atomic>
 #include <chrono>
+#include <thread>
 #include "Test.h"
 
 #include "Files.h"
@@ -202,6 +204,27 @@ public:
 #endif
     }
 
+    // Leaving a long tool: the call returns at once, and the tool finishes by itself though nobody reads what it prints.
+    void aChildLeftRunningFinishesByItself()
+    {
+#ifndef _WIN32
+        ::updraft::test::TempDir dir;
+        std::atomic<bool> leave{false};
+        Process::Options o;
+        o.workingDir = dir.path();
+        o.leave = [&] { return leave.load(); };
+        std::thread soon([&] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); leave = true; });
+        const auto begun = std::chrono::steady_clock::now();
+        const auto r = Process::run("/bin/sh", {"-c", "sleep 2; echo printed; echo done > finished"}, o);
+        soon.join();
+        REQUIRE(!r.ok());
+        UPDRAFT_COMPARE(r.error, std::string("left running"));
+        REQUIRE(std::chrono::steady_clock::now() - begun < std::chrono::milliseconds(1500));
+        REQUIRE(!::updraft::test::File::exists(dir.filePath("finished")));
+        UPDRAFT_TRY(::updraft::test::File::exists(dir.filePath("finished")), 10000);
+#endif
+    }
+
     void environmentAndStreamedOutput()
     {
         updraft::base::Environment env;
@@ -234,6 +257,87 @@ public:
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     }
 
+    // A paused child and everything it started print nothing until it is resumed, and the paused time does not count
+    // against the time limit: 15 steps of 0.1 s fit in 2.5 s of running time though 2 s of pause make it longer than that.
+    void pauseStopsTheWholeGroupAndTheClock()
+    {
+#ifndef _WIN32
+        using namespace std::chrono;
+        Process::Options o;
+        o.processGroup = true;
+        o.timeoutMs = 2500;
+        const auto start = steady_clock::now();
+        std::atomic<bool> pause{false};
+        std::vector<bool> changes;
+        steady_clock::time_point stoppedAt, wentAt;
+        std::vector<steady_clock::time_point> printed;
+        o.onOutput = [&](std::string_view) { printed.push_back(steady_clock::now()); };
+        o.cancelled = [&] {
+            const auto t = steady_clock::now() - start;
+            pause = t > milliseconds(400) && t < milliseconds(2400);
+            return false;
+        };
+        o.paused = [&] { return pause.load(); };
+        o.onPauseChanged = [&](bool p) { changes.push_back(p); (p ? stoppedAt : wentAt) = steady_clock::now(); };
+        // the loop runs in a subshell, so only stopping the whole group silences it
+        const auto r = Process::run("/bin/sh", {"-c", "(i=0; while [ $i -lt 15 ]; do echo $i; i=$((i+1)); sleep 0.1; done) & wait"}, o);
+        REQUIRE_MESSAGE(r.ok(), r.error.c_str());
+        UPDRAFT_COMPARE(changes, (std::vector<bool>{true, false}));
+        REQUIRE(steady_clock::now() - start > milliseconds(2500));   // longer than the limit in all, but not in running time
+        for (const auto &t : printed) REQUIRE((t < stoppedAt + milliseconds(150) || t >= wentAt));
+#endif
+    }
+
+    // Cancelling a child that leads a group ends the processes it started too.
+    void cancelEndsTheWholeGroup()
+    {
+#ifndef _WIN32
+        ::updraft::test::TempDir dir;
+        const std::string pidFile = dir.path() + "/pid";
+        Process::Options o;
+        o.processGroup = true;
+        const auto start = std::chrono::steady_clock::now();
+        o.cancelled = [&] { return updraft::base::Fs::existsAny(pidFile) && std::chrono::steady_clock::now() - start > std::chrono::milliseconds(300); };
+        const auto r = Process::run("/bin/sh", {"-c", "sleep 30 & echo $! > \"$0\"; wait", pidFile}, o);
+        REQUIRE(r.cancelled);
+        const std::int64_t left = std::stoll(updraft::base::Fs::readFile(pidFile, 64).value_or("0"));
+        REQUIRE(left > 0);
+        for (int i = 0; i < 100 && Process::isAlive(left); ++i) ::usleep(20000);
+        REQUIRE(!Process::isAlive(left));
+#endif
+    }
+
+    // Every platform: a paused child can still be stopped, at once (a stopped process ignores everything but SIGKILL).
+    void aPausedChildCanBeStopped()
+    {
+        Process::Options o;
+        o.processGroup = true;
+        o.timeoutMs = 60000;
+        const auto start = std::chrono::steady_clock::now();
+        o.paused = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(100); };
+        o.cancelled = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(600); };
+        const auto r = Process::run(child(), {"sleep:30000"}, o);
+        REQUIRE(r.cancelled);
+        REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    }
+
+    // Every platform: a paused child finishes once resumed (Windows: NtSuspendProcess on its job's processes).
+    void pausedChildFinishesWhenResumed()
+    {
+        Process::Options o;
+        o.processGroup = true;
+        o.timeoutMs = 20000;
+        const auto start = std::chrono::steady_clock::now();
+        std::vector<bool> changes;
+        o.paused = [&] { const auto t = std::chrono::steady_clock::now() - start; return t > std::chrono::milliseconds(100) && t < std::chrono::milliseconds(700); };
+        o.onPauseChanged = [&](bool p) { changes.push_back(p); };
+        const auto r = Process::run(child(), {"sleep:900", "out:done\\n"}, o);
+        REQUIRE(Process::canPause());
+        REQUIRE_MESSAGE(r.ok(), r.error.c_str());
+        UPDRAFT_COMPARE(r.output, std::string("done\n"));
+        UPDRAFT_COMPARE(changes, (std::vector<bool>{true, false}));
+    }
+
     void executableDirIsThisTestsFolder()
     {
         REQUIRE(Process::executablePath().starts_with(Process::executableDir() + "/"));
@@ -263,7 +367,12 @@ UPDRAFT_CASE(TstBaseProcess, stdinIsEmpty)
 UPDRAFT_CASE(TstBaseProcess, timeoutKillsAndSignalsAreCrashes)
 UPDRAFT_CASE(TstBaseProcess, discardedOutputAndCancel)
 UPDRAFT_CASE(TstBaseProcess, workingDirStderrCapAndDetached)
+UPDRAFT_CASE(TstBaseProcess, aChildLeftRunningFinishesByItself)
 UPDRAFT_CASE(TstBaseProcess, environmentAndStreamedOutput)
 UPDRAFT_CASE(TstBaseProcess, stopAtExitDoesNotWaitForWhatItLeftBehind)
 UPDRAFT_CASE(TstBaseProcess, cancelIsSeenWithoutOutput)
+UPDRAFT_CASE(TstBaseProcess, pauseStopsTheWholeGroupAndTheClock)
+UPDRAFT_CASE(TstBaseProcess, cancelEndsTheWholeGroup)
+UPDRAFT_CASE(TstBaseProcess, aPausedChildCanBeStopped)
+UPDRAFT_CASE(TstBaseProcess, pausedChildFinishesWhenResumed)
 UPDRAFT_CASE(TstBaseProcess, executableDirIsThisTestsFolder)

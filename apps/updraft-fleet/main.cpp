@@ -35,6 +35,9 @@ int main(int argc, char **argv)
         settings.setValue("token", t);
     });
 
+    window.setKeysFile(settings.value("command_keys_file").toString());
+    QObject::connect(&window, &fleet_ui::ConsoleWindow::keysFileChosen, [&settings](const QString &file) { settings.setValue("command_keys_file", file); });
+
     // Tray, and notifications through it. Without a tray (some Linux desktops) the window just behaves normally.
     const bool tray = fleet_ui::FleetTray::available();
     QApplication::setQuitOnLastWindowClosed(!tray);
@@ -43,6 +46,7 @@ int main(int argc, char **argv)
     notify::Notifier notifier(&sink, &settings);
     for (const auto &c : fleet_ui::FleetEvents::categories()) notifier.addCategory(c);
     window.setNotifier(&notifier);
+    window.setRolloutPlans(QString::fromStdString(publish::PlanStore::defaultDir()));
     fleetTray.muteAction()->setChecked(notifier.muted());
     QObject::connect(&notifier, &notify::Notifier::changed, [&] { fleetTray.muteAction()->setChecked(notifier.muted()); });
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::muteToggled, &notifier, &notify::Notifier::setMuted);

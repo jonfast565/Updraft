@@ -12,6 +12,8 @@
 #include "Test.h"
 #include "TestLoop.h"
 
+#include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -28,7 +30,7 @@ namespace {
 class FakeHost : public VmHost {
 public:
     std::vector<std::string> calls;
-    std::string mac, createCode, startError;
+    std::string mac, createCode, startError, suspendError;
     std::vector<VmCreate> made;
     VmCreated create(const VmCreate &c) override
     {
@@ -39,7 +41,59 @@ public:
     }
     std::string start(const std::string &id) override { calls.push_back("start " + id); return startError; }
     std::string stop(const std::string &id) override { calls.push_back("stop " + id); return {}; }
+    std::string suspend(const std::string &id) override { calls.push_back("suspend " + id); return suspendError; }
+    std::string resume(const std::string &id) override { calls.push_back("resume " + id); return {}; }
     std::string remove(const std::string &id) override { calls.push_back("delete " + id); return {}; }
+};
+
+// A host with snapshots, as a small model: what it lists, whether the VM runs, its files, and what goes wrong.
+class SnapshotHost : public FakeHost {
+public:
+    std::vector<std::string> names;
+    int stopLag = 0;   // how often it is still listed as running after a stop
+    bool listReadable = true, stopWorks = true, takeListsNothing = false;
+    VmPower state = VmPower::Running, afterRevert = VmPower::Suspended;
+    std::optional<VmSpace> files = VmSpace{{{"a.vmdk", kGib}}, 0, 0, 2 * kGib, 100 * kGib};
+    std::string takeError, revertError, dropError;
+    static constexpr std::int64_t kGib = std::int64_t(1) << 30;
+    std::string snapshotsUnsupported() const override { return {}; }
+    VmPower power(const std::string &) override { return state == VmPower::Stopped && stopLag > 0 && stopLag-- ? VmPower::Running : state; }
+    std::optional<VmSpace> space(const std::string &) override { return files; }
+    std::optional<std::vector<std::string>> snapshots(const std::string &, std::string *why) override
+    {
+        if (listReadable) return names;
+        if (why) *why = "cut off";
+        return std::nullopt;
+    }
+    std::string stop(const std::string &id) override
+    {
+        calls.push_back("stop " + id);
+        if (stopWorks) state = VmPower::Stopped;
+        return stopWorks ? std::string() : std::string("exit 255");
+    }
+    std::string takeSnapshot(const std::string &id, const std::string &name) override
+    {
+        calls.push_back("snapshot " + id + " " + name);
+        if (!takeError.empty()) return takeError;
+        if (takeListsNothing) return {};
+        names.push_back(name);
+        const std::string n = std::to_string(names.size());
+        files->files["a-00000" + n + ".vmdk"] = 1 << 20;
+        if (state != VmPower::Stopped) files->files["a-Snapshot" + n + ".vmem"] = 2 * kGib;
+        return {};
+    }
+    std::string revertTo(const std::string &id, const std::string &name) override
+    {
+        calls.push_back("revert " + id + " " + name);
+        if (revertError.empty()) state = afterRevert;
+        return revertError;
+    }
+    std::string deleteSnapshot(const std::string &id, const std::string &name) override
+    {
+        calls.push_back("drop " + id + " " + name);
+        if (dropError.empty()) std::erase(names, name);
+        return dropError;
+    }
 };
 
 AgentConfig::Vms gate()
@@ -73,6 +127,13 @@ VmEntry named(VmEntry::Op op, const std::string &name)
     return e;
 }
 
+VmEntry shot(VmEntry::Op op, const std::string &name, const std::string &snapshot)
+{
+    VmEntry e = named(op, name);
+    e.snapshot = snapshot;
+    return e;
+}
+
 struct Rig {
     test::TempDir dir;
     std::shared_ptr<FakeHost> fusion = std::make_shared<FakeHost>(), utm = std::make_shared<FakeHost>();
@@ -80,8 +141,9 @@ struct Rig {
     std::map<std::string, std::string> output;
     std::string registry, running = "none yet";
     std::unique_ptr<VmRunner> runner;
-    explicit Rig(AgentConfig::Vms config = gate(), bool user = true, const std::string &saved = {})
+    explicit Rig(AgentConfig::Vms config = gate(), bool user = true, const std::string &saved = {}, std::shared_ptr<FakeHost> fusionHost = {})
     {
+        if (fusionHost) fusion = fusionHost;
         VmRunner::Options o;
         o.config = std::move(config);
         o.config.dir = dir.path();
@@ -127,10 +189,22 @@ public:
         };
         std::string why;
         REQUIRE_MESSAGE(read(R"([{"op":"create","name":"lab01","hypervisor":"fusion","spec":{"arch":"arm64","cpus":2,"memory_mib":2048,"disk_gib":20},)"
-                             R"("mac":"00:50:56:00:12:34","network":"lab"},{"op":"stop","name":"lab02"}])", &why), why);
+                             R"("mac":"00:50:56:00:12:34","network":"lab"},{"op":"stop","name":"lab02"},{"op":"suspend","name":"lab03"},{"op":"resume","name":"lab04"},)"
+                             R"({"op":"snapshot","name":"lab05","snapshot":"before-2-1-0"},{"op":"revert","name":"lab06","snapshot":"x"},{"op":"delete-snapshot","name":"lab07","snapshot":"x"}])", &why), why);
         const std::vector<std::pair<std::string, std::string>> bad = {
             {R"([])", "1 to 32"},
             {R"([{"op":"reboot","name":"a"}])", "op must be"},
+            {R"([{"op":"suspend","name":"a","hypervisor":"fusion"}])", "only for create"},
+            {R"([{"op":"snapshot","name":"a"}])", ".snapshot must be"},
+            {R"([{"op":"revert","name":"a","snapshot":""}])", ".snapshot must be"},
+            {R"([{"op":"revert","name":"a","snapshot":7}])", ".snapshot must be"},
+            {R"([{"op":"revert","name":"a","snapshot":"-x"}])", ".snapshot must be"},
+            {R"([{"op":"revert","name":"a","snapshot":"a/b"}])", ".snapshot must be"},
+            {R"([{"op":"revert","name":"a","snapshot":"a\nb"}])", ".snapshot must be"},
+            {R"([{"op":"delete-snapshot","name":"a","snapshot":"abcdefghijabcdefghijabcdefghijabc"}])", ".snapshot must be"},
+            {R"([{"op":"delete-snapshot","name":"a","snapshot":"x","children":true}])", "children is only for create"},
+            {R"([{"op":"stop","name":"a","snapshot":"x"}])", "snapshot is only for"},
+            {R"([{"op":"create","name":"a","snapshot":"x","hypervisor":"utm","spec":{},"mac":"52:54:00:00:00:01","network":"lab"}])", "snapshot is only for"},
             {R"([{"op":"stop","name":"Lab01"}])", ".name must be"},
             {R"([{"op":"stop","name":"../x"}])", ".name must be"},
             {R"([{"op":"stop","name":"a","mac":"00:50:56:00:00:01"}])", "only for create"},
@@ -164,11 +238,12 @@ public:
         c.action = fleet::CommandAction::Vm;
         c.allMachines = true;
         c.expires = base::Time::now() + std::chrono::hours(1);
-        c.vms.vms = {createEntry("lab01"), named(VmEntry::Op::Delete, "lab02")};
+        c.vms.vms = {createEntry("lab01"), named(VmEntry::Op::Delete, "lab02"), shot(VmEntry::Op::Revert, "lab03", "before-2-1-0")};
         const auto back = fleet::CommandCodec::decode(fleet::CommandCodec::encode(c), &why);
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(fleet::CommandCodec::encode(*back), fleet::CommandCodec::encode(c));
         UPDRAFT_COMPARE(back->vms.vms[0].spec->memoryMib, 2048);
+        UPDRAFT_COMPARE(back->vms.vms[2].snapshot, std::string("before-2-1-0"));
     }
 
     // The owner's gate: nothing it did not name, within its limits, and only on the VMs this agent made.
@@ -213,7 +288,7 @@ public:
         UPDRAFT_COMPARE(rig.fusion->calls, (std::vector<std::string>{"create lab01", "start id-lab01"}));
         UPDRAFT_COMPARE(rig.utm->calls, (std::vector<std::string>{"create lab02", "start id-lab02"}));
         UPDRAFT_TRY(rig.runner->owned().size() == 2, 5000);
-        REQUIRE(base::Text::contains(rig.registry, R"({"hypervisor":"fusion","id":"id-lab01","name":"lab01"})"));
+        REQUIRE(base::Text::contains(rig.registry, R"({"hypervisor":"fusion","id":"id-lab01","last":"started","name":"lab01","snapshots":{"taken":[],"total":0}})"));
         UPDRAFT_TRY(base::Text::contains(rig.output["c1"], "lab02: started\n"), 5000);
         REQUIRE(base::Text::contains(rig.output["c1"], "lab01: created on fusion (arm64, 2 CPUs, 2048 MiB, 20 GiB), 00:50:56:00:12:34 on lab\n"));
         UPDRAFT_COMPARE(rig.runner->refusal({{createEntry("lab01", "fusion", "00:50:56:00:00:09")}}), std::string("exists"));
@@ -229,11 +304,40 @@ public:
         UPDRAFT_COMPARE(rig.running, std::string());   // marked while c2 ran, cleared when it ended
         // a command cut off by a restart ends as failed (interrupted), once
         again.runner->resume("c3");
-        UPDRAFT_COMPARE(again.results["c3"], (std::vector<std::string>{"failed", "interrupted", "the agent stopped while it ran; the VMs it made are kept as its own"}));
+        UPDRAFT_COMPARE(again.results["c3"], (std::vector<std::string>{"failed", "interrupted", "the agent stopped while it ran; the VMs it made are kept as its own, and a snapshot or revert it was doing may be half done"}));
         UPDRAFT_COMPARE(again.running, std::string());
         again.results.clear();
         again.runner->resume({});
         REQUIRE(again.results.empty());
+    }
+
+    // Suspend and resume reach the hypervisor by the record's id; the record keeps what was last done to each VM (what
+    // the console shows as "last action", never as its state), and a failed suspend leaves it as it was.
+    void suspendsAndResumesItsOwn()
+    {
+        Rig rig;
+        rig.run("c1", {createEntry("lab01")});
+        auto r = rig.run("c2", {named(VmEntry::Op::Suspend, "lab01")});
+        UPDRAFT_COMPARE(r[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.fusion->calls.back(), std::string("suspend id-lab01"));
+        UPDRAFT_TRY(rig.runner->owned().size() == 1 && rig.runner->owned()[0].lastOp == "suspended", 5000);
+        REQUIRE(base::Text::contains(rig.output["c2"], "lab01: suspended\n"));
+        r = rig.run("c3", {named(VmEntry::Op::Resume, "lab01")});
+        UPDRAFT_COMPARE(rig.fusion->calls.back(), std::string("resume id-lab01"));
+        UPDRAFT_TRY(rig.runner->owned()[0].lastOp == "resumed", 5000);
+        rig.fusion->suspendError = "vmrun suspend: exit 255 (the VM is not running)";
+        r = rig.run("c4", {named(VmEntry::Op::Suspend, "lab01")});
+        UPDRAFT_COMPARE(r[0], std::string("failed"));
+        UPDRAFT_COMPARE(r[1], std::string("tool"));
+        UPDRAFT_COMPARE(rig.runner->owned()[0].lastOp, std::string("resumed"));
+        REQUIRE(base::Text::contains(rig.registry, R"("last":"resumed")"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{named(VmEntry::Op::Suspend, "someone-elses")}}), std::string("not-ours"));
+        // a saved record with an unknown or missing last action reads back as not known
+        const auto back = VmRunner::registryFrom(R"([{"name":"a","hypervisor":"utm","id":"X","last":"exploded"},{"name":"b","hypervisor":"utm","id":"Y"}])");
+        REQUIRE(back.size() == 2);
+        REQUIRE((back[0].lastOp.empty() && back[1].lastOp.empty()));
+        // a vm command never stops or pauses part-way: the runner says it runs, so the agent refuses (see tst_agent)
+        REQUIRE(!rig.runner->runs("c4"));
     }
 
     // A hypervisor that picks another MAC fails the entry (the VM is kept, as its own, so it can be deleted); the
@@ -296,9 +400,12 @@ public:
         UPDRAFT_COMPARE(host.create(c).code, std::string("exists"));   // never over a VM that is already there
         calls.clear();
         REQUIRE(host.start(vmx).empty());
+        REQUIRE(host.suspend(vmx).empty());
+        REQUIRE(host.resume(vmx).empty());
         REQUIRE(host.remove(vmx).empty());
         REQUIRE(!base::Fs::existsAny(base::Fs::utf8(base::Fs::path(vmx).parent_path())));   // the bundle it made goes too
-        UPDRAFT_COMPARE(calls, (std::vector<V>{{"/f/vmrun", "-T", "fusion", "start", vmx, "nogui"}, {"/f/vmrun", "-T", "fusion", "stop", vmx, "hard"},
+        UPDRAFT_COMPARE(calls, (std::vector<V>{{"/f/vmrun", "-T", "fusion", "start", vmx, "nogui"}, {"/f/vmrun", "-T", "fusion", "suspend", vmx, "hard"},
+                                               {"/f/vmrun", "-T", "fusion", "start", vmx, "nogui"}, {"/f/vmrun", "-T", "fusion", "stop", vmx, "hard"},
                                                {"/f/vmrun", "-T", "fusion", "deleteVM", vmx}}));
         auto t = createEntry("lab02");
         t.spec.reset();
@@ -352,7 +459,253 @@ public:
         REQUIRE(host.remove("A1B2-C3").empty());
         UPDRAFT_COMPARE(args.back(), std::string("A1B2-C3"));
         REQUIRE(base::Text::contains(base::Text::join(args, "\n"), "delete vm"));
+        REQUIRE(host.suspend("A1B2-C3").empty());
+        UPDRAFT_COMPARE(args, (std::vector<std::string>{"-e", "on run argv", "-e", "tell application \"UTM\" to suspend virtual machine id (item 1 of argv) with saving",
+                                                         "-e", "end run", "A1B2-C3"}));
+        REQUIRE(host.resume("A1B2-C3").empty());   // UTM's start resumes a suspended VM
+        REQUIRE(base::Text::contains(base::Text::join(args, "\n"), "to start virtual machine id (item 1 of argv)"));
         UPDRAFT_COMPARE(UtmHost::networkValues({"", "host"}), (std::pair<std::string, std::string>{"host", ""}));
+    }
+
+    static std::string owned(const std::string &snapshots = {})
+    {
+        return R"([{"name":"lab01","hypervisor":"fusion","id":"F1","last":"started")" + (snapshots.empty() ? std::string() : R"(,"snapshots":)" + snapshots) +
+               R"(},{"name":"lab02","hypervisor":"utm","id":"U1"}])";
+    }
+
+    // Refused before anything runs: VMs that are not its own, UTM, the owner's switch and hypervisor list.
+    void snapshotGate()
+    {
+        using Op = VmEntry::Op;
+        const auto host = std::make_shared<SnapshotHost>();
+        Rig rig(gate(), true, owned(), host);
+        for (Op op : {Op::Snapshot, Op::Revert, Op::DeleteSnapshot}) {
+            UPDRAFT_COMPARE(rig.runner->refusal({{shot(op, "lab01", "s1")}}), std::string());
+            UPDRAFT_COMPARE(rig.runner->refusal({{shot(op, "someone-elses", "s1")}}), std::string("not-ours"));
+            UPDRAFT_COMPARE(rig.runner->refusal({{shot(op, "lab01", "s1"), shot(op, "lab02", "s1")}}), std::string("snapshots-unsupported"));
+        }
+        REQUIRE(!UtmHost({}).snapshotsUnsupported().empty());
+        AgentConfig::Vms off = gate();
+        off.maxSnapshots = 0;
+        UPDRAFT_COMPARE(Rig(off, true, owned(), host).runner->refusal({{shot(Op::Revert, "lab01", "s1")}}), std::string("snapshots-off"));
+        AgentConfig::Vms utmOnly = gate();
+        utmOnly.hypervisors = {"utm"};
+        UPDRAFT_COMPARE(Rig(utmOnly, true, owned(), host).runner->refusal({{shot(Op::Snapshot, "lab01", "s1")}}), std::string("hypervisor-off"));
+        REQUIRE(host->calls.empty());
+    }
+
+    // Take, go back, delete: what is said, what is recorded, and that a running VM is powered off before a revert.
+    void snapshotsRevertsAndDeletes()
+    {
+        using Op = VmEntry::Op;
+        using V = std::vector<std::string>;
+        const auto host = std::make_shared<SnapshotHost>();
+        host->names = {"by hand; rm -rf"};   // someone's own: counted, never named
+        Rig rig(gate(), true, owned(), host);
+        REQUIRE(!rig.runner->owned()[0].snapshots);   // a record from before: not known
+        UPDRAFT_COMPARE(rig.run("c1", {shot(Op::Snapshot, "lab01", "s1")})[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.output["c1"], std::string("lab01: snapshot s1 taken (with its memory, 2.00 GiB); the VM is running\n"));
+        const auto vm = [&] { return *std::find_if(rig.runner->owned().begin(), rig.runner->owned().end(), [](const OwnedVm &v) { return v.name == "lab01"; }); };
+        REQUIRE(vm().snapshots);
+        UPDRAFT_COMPARE(vm().snapshots->total, 2);
+        UPDRAFT_COMPARE(vm().snapshots->taken.size(), std::size_t(1));
+        REQUIRE(vm().snapshots->taken[0].memory == VmSnapshot::Memory::With);
+        REQUIRE(base::Time::parseIso(vm().snapshots->taken[0].time));
+        UPDRAFT_COMPARE(vm().lastOp, std::string("started"));   // a snapshot does not start or stop it
+        REQUIRE(!base::Text::contains(rig.registry, "by hand"));
+        host->calls.clear();
+        host->stopLag = 2;
+        UPDRAFT_COMPARE(rig.run("c2", {shot(Op::Revert, "lab01", "s1")})[0], std::string("applied"));
+        UPDRAFT_COMPARE(host->calls, (V{"stop F1", "revert F1 s1"}));   // and it is not started again
+        UPDRAFT_COMPARE(rig.output["c2"], std::string("lab01: reverted to s1 (powered off first): everything since is gone; the VM is suspended\n"));
+        UPDRAFT_COMPARE(vm().lastOp, std::string("reverted"));
+        host->calls.clear();
+        UPDRAFT_COMPARE(rig.run("c3", {shot(Op::DeleteSnapshot, "lab01", "s1")})[0], std::string("applied"));
+        UPDRAFT_COMPARE(host->calls, (V{"drop F1 s1"}));
+        REQUIRE(base::Text::contains(rig.output["c3"], "snapshot s1 deleted, 1 other(s) kept"));
+        UPDRAFT_COMPARE(vm().snapshots->total, 1);
+        REQUIRE(vm().snapshots->taken.empty());
+        // a VM that is off has no memory to save, and no .vmem is not taken for one
+        host->state = VmPower::Stopped;
+        rig.run("c4", {shot(Op::Snapshot, "lab01", "s2")});
+        REQUIRE(base::Text::contains(rig.output["c4"], "disk only, the VM was off"));
+        // the record survives a restart
+        Rig again(gate(), true, rig.registry, host);
+        const auto &back = again.runner->owned();
+        const auto it = std::find_if(back.begin(), back.end(), [](const OwnedVm &v) { return v.name == "lab01"; });
+        REQUIRE((it != back.end() && it->snapshots && it->snapshots->taken.size() == 1 && it->snapshots->taken[0].memory == VmSnapshot::Memory::Without));
+    }
+
+    // Everything a check stops changes nothing on any VM of the command.
+    void snapshotChecksChangeNothing()
+    {
+        using Op = VmEntry::Op;
+        struct Case { std::string what, code; Op op; std::function<void(SnapshotHost &, AgentConfig::Vms &)> setUp; };
+        constexpr std::int64_t gib = SnapshotHost::kGib;
+        const std::vector<Case> cases = {
+            {"name taken", "snapshot-exists", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1"}; }},
+            {"too many, by hand too", "snapshot-limit", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"a", "B c", "d"}; }},
+            {"snapshot space", "snapshot-limit", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.files->snapshotBytes = 31 * gib; }},
+            {"the VM's disk limit", "snapshot-limit", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.files->files["a.vmdk"] = 127 * gib; }},
+            {"unknown memory counts as the owner's most", "snapshot-limit", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &c) { h.files->memoryBytes = 0; c.maxSnapshotGib = 4; }},
+            {"free space", "disk-space", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.files->freeBytes = 2 * gib; }},
+            {"free space not known", "vm-state", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.files->freeBytes = -1; }},
+            {"files not readable", "vm-state", Op::Snapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.files.reset(); }},
+            {"list not readable", "vm-state", Op::Revert, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1"}; h.listReadable = false; }},
+            {"state not known", "vm-state", Op::Revert, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1"}; h.state = VmPower::Unknown; }},
+            {"missing", "no-snapshot", Op::Revert, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s11"}; }},
+            {"twice", "snapshot-ambiguous", Op::Revert, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1", "s1"}; }},
+            {"no room to go back", "disk-space", Op::Revert, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1"}; h.files->freeBytes = 2 * gib; }},
+            {"running", "vm-running", Op::DeleteSnapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1"}; }},
+            {"missing to delete", "no-snapshot", Op::DeleteSnapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.state = VmPower::Stopped; }},
+            {"no room to merge", "disk-space", Op::DeleteSnapshot, [](SnapshotHost &h, AgentConfig::Vms &) { h.names = {"s1"}; h.state = VmPower::Stopped; h.files->largestDelta = 200 * gib; }},
+        };
+        for (const Case &c : cases) {
+            const auto host = std::make_shared<SnapshotHost>();
+            AgentConfig::Vms config = gate();
+            c.setUp(*host, config);
+            Rig rig(config, true, owned(R"({"total":1,"taken":[{"name":"s9","time":"2026-12-21T10:00:00Z"}]})"), host);
+            const auto r = rig.run("c1", {named(VmEntry::Op::Stop, "lab02"), shot(c.op, "lab01", "s1")});
+            const std::string got = c.what + ": " + r[1] + " " + r[2];
+            REQUIRE_MESSAGE(r[1] == c.code, got);
+            REQUIRE_MESSAGE(host->calls.empty(), c.what);
+            REQUIRE_MESSAGE(rig.utm->calls.empty(), c.what);   // the entry before it did not run either
+            REQUIRE(base::Text::contains(rig.output["c1"], "lab01: " + c.code + ": "));
+            REQUIRE(base::Text::contains(rig.output["c1"], "nothing in this command was done"));
+            REQUIRE(!fleet::Vms::snapshotReason(c.code).empty());
+        }
+    }
+
+    // A failure half way says what state the VM was left in, and the record does not claim more than is known.
+    void snapshotFailuresSayWhatWasLeft()
+    {
+        using Op = VmEntry::Op;
+        const auto run = [](const std::shared_ptr<SnapshotHost> &host, Op op, OwnedVm *after) {
+            Rig rig(gate(), true, owned(), host);
+            const auto r = rig.run("c1", {shot(op, "lab01", "s1")});
+            UPDRAFT_COMPARE(r[0] + " " + r[1], std::string("failed tool"));
+            REQUIRE(base::Text::contains(rig.output["c1"], r[2]));   // the reason reaches the server, not only the agent's log
+            for (const OwnedVm &v : rig.runner->owned()) if (v.name == "lab01") *after = v;
+            return r[2];
+        };
+        const auto has = [](const std::string &text, const std::string &part) { REQUIRE_MESSAGE(base::Text::contains(text, part), text); };
+        OwnedVm after;
+        auto host = std::make_shared<SnapshotHost>();
+        host->takeError = "vmrun snapshot: timed out";
+        std::string said = run(host, Op::Snapshot, &after);
+        has(said, "timed out; the VM is now running, and no snapshot s1 is listed, perhaps not whole");
+        UPDRAFT_COMPARE(after.lastOp, std::string("started"));
+        host = std::make_shared<SnapshotHost>();
+        host->takeListsNothing = true;   // "done", but nothing to show for it: never a success
+        has(run(host, Op::Snapshot, &after), "does not list it");
+
+        host = std::make_shared<SnapshotHost>();
+        host->names = {"s1"};
+        host->stopWorks = false;
+        has(run(host, Op::Revert, &after), "could not be powered off (exit 255), so it was not reverted; the VM is now running");
+        UPDRAFT_COMPARE(host->calls, (std::vector<std::string>{"stop F1"}));
+        UPDRAFT_COMPARE(after.lastOp, std::string());
+
+        host = std::make_shared<SnapshotHost>();
+        host->names = {"s1"};
+        host->revertError = "vmrun revertToSnapshot: exit 255";
+        said = run(host, Op::Revert, &after);
+        has(said, "it was powered off first, then the revert failed: vmrun revertToSnapshot: exit 255; the VM is now stopped, and the snapshot s1 is listed");
+        has(said, "may or may not have gone back");
+        UPDRAFT_COMPARE(after.lastOp, std::string("stopped"));
+        UPDRAFT_COMPARE(after.snapshots->total, 1);
+
+        host = std::make_shared<SnapshotHost>();
+        host->names = {"s1", "s2"};
+        host->state = VmPower::Stopped;
+        host->dropError = "vmrun deleteSnapshot: exit 255";
+        has(run(host, Op::DeleteSnapshot, &after), "the VM is now stopped, and the snapshot s1 is listed");
+        UPDRAFT_COMPARE(after.snapshots->total, 2);
+    }
+
+    // vmrun's exact arguments, the running list and the .vmx for the state, and the files of the VM's own folder.
+    void fusionSnapshots()
+    {
+        using V = std::vector<std::string>;
+        test::TempDir dir;
+        const std::string vmx = FusionHost::vmxPath(dir.path(), "lab01"), bundle = base::Fs::utf8(base::Fs::path(vmx).parent_path());
+        base::Fs::makeDirs(bundle);
+        base::Fs::writeFileAtomic(vmx, "memsize = \"2048\"\ncheckpoint.vmState = \"\"\n");
+        std::vector<V> calls, slow;
+        base::Process::Outcome next = ok();
+        const auto into = [&](std::vector<V> &list) {
+            return [&](const std::string &program, const V &args) {
+                V call = {program};
+                call.insert(call.end(), args.begin(), args.end());
+                list.push_back(call);
+                return next;
+            };
+        };
+        FusionHost host("/f/vmcli", "/f/vmrun", into(calls), into(slow));
+        REQUIRE(host.takeSnapshot(vmx, "s1").empty());
+        REQUIRE(host.revertTo(vmx, "s1").empty());
+        REQUIRE(host.deleteSnapshot(vmx, "s1").empty());
+        UPDRAFT_COMPARE(slow, (std::vector<V>{{"/f/vmrun", "-T", "fusion", "snapshot", vmx, "s1"}, {"/f/vmrun", "-T", "fusion", "revertToSnapshot", vmx, "s1"},
+                                              {"/f/vmrun", "-T", "fusion", "deleteSnapshot", vmx, "s1"}}));   // never andDeleteChildren
+        REQUIRE(calls.empty());
+        next = ok("Total snapshots: 2\ns1\nMy own one\n");
+        UPDRAFT_COMPARE(*host.snapshots(vmx, nullptr), (V{"s1", "My own one"}));
+        UPDRAFT_COMPARE(calls[0], (V{"/f/vmrun", "-T", "fusion", "listSnapshots", vmx}));
+        next = ok("Total running VMs: 1\n/Users/x/Other.vmwarevm/Other.vmx\n");
+        REQUIRE(host.power(vmx) == VmPower::Stopped);
+        UPDRAFT_COMPARE(calls[1], (V{"/f/vmrun", "-T", "fusion", "list"}));
+        next = ok("Total running VMs: 2\n/Users/x/Other.vmwarevm/Other.vmx\n" + vmx + "\n");
+        REQUIRE(host.power(vmx) == VmPower::Running);
+        next = ok("Total running VMs: 2\n/Users/x/Other.vmwarevm/Other.vmx\n");   // cut off
+        REQUIRE(host.power(vmx) == VmPower::Unknown);
+        next = ok("Total running VMs: 0\n");
+        base::Fs::writeFileAtomic(vmx, "memsize = \"2048\"\ncheckpoint.vmState = \"lab01-1234.vmss\"\n");
+        REQUIRE(host.power(vmx) == VmPower::Suspended);
+        REQUIRE(host.power(vmx + "x") == VmPower::Unknown);
+        next.exitCode = 255;
+        next.output = "Error: Cannot open VM: " + vmx + ", it is in use\n";
+        REQUIRE(host.power(vmx) == VmPower::Unknown);
+        std::string why;
+        REQUIRE(!host.snapshots(vmx, &why));
+        UPDRAFT_COMPARE(why, std::string("vmrun listSnapshots: exit 255 (Error: Cannot open VM: the VM, it is in use)"));
+        REQUIRE(!base::Text::contains(host.revertTo(vmx, "s1"), dir.path()));
+        REQUIRE(base::Text::contains(host.stop(vmx), "Cannot open VM: the VM, it is in use"));   // it goes to the server with a failed revert
+
+        const auto put = [&](const std::string &name, std::size_t bytes) { base::Fs::writeFileAtomic(base::Fs::utf8(base::Fs::path(bundle) / name), std::string(bytes, 'x')); };
+        put("lab01.vmdk", 1000);
+        put("lab01-000001.vmdk", 300);
+        put("updraft-boot-000001.vmdk", 40);
+        put("lab01-Snapshot1.vmem", 5000);
+        put("lab01-Snapshot1.vmsn", 50);
+        const auto space = host.space(vmx);
+        REQUIRE(space);
+        UPDRAFT_COMPARE(space->snapshotBytes, std::int64_t(5390));
+        UPDRAFT_COMPARE(space->largestDelta, std::int64_t(300));
+        UPDRAFT_COMPARE(space->memoryBytes, std::int64_t(2048) * 1024 * 1024);
+        REQUIRE(space->freeBytes > 0);
+        REQUIRE(space->total() > 6390);
+        REQUIRE(!host.space("/nowhere/x/y.vmx"));
+        REQUIRE(!FusionHost::isSnapshotFile("lab-000001", "lab-000001.vmdk"));   // the VM's own name
+        REQUIRE(FusionHost::isSnapshotFile("lab-000001", "lab-000001-000002.vmdk"));
+        REQUIRE(FusionHost::isSnapshotFile("lab01", "lab01-000002-s001.vmdk"));
+        REQUIRE(!FusionHost::isSnapshotFile("lab01", "lab01-s001.vmdk"));
+        REQUIRE(!FusionHost::isSnapshotFile("lab01", "lab01-1234.vmem"));   // a suspended VM's own memory
+    }
+
+    // The counted lists vmrun prints: read whole or not at all.
+    void listOutputIsReadWholeOrNotAtAll()
+    {
+        const auto n = [](const std::string &text) {
+            const auto l = FusionHost::countedLines(text, "Total snapshots");
+            return l ? int(l->size()) : -1;
+        };
+        UPDRAFT_COMPARE(n("Total snapshots: 0\n"), 0);
+        UPDRAFT_COMPARE(n("Total snapshots: 0"), 0);
+        UPDRAFT_COMPARE(n("Total snapshots: 2\r\na\r\nb\r\n"), 2);
+        UPDRAFT_COMPARE(n("Total snapshots: 1\n\n"), 1);   // an empty name is still one
+        for (const char *bad : {"", "\n", "Total snapshots:", "Total snapshots: \n", "Total snapshots: x\n", "Total snapshots: -1\n", "Total snapshots: 2\na\n", "Total snapshots: 1\na\nb\n",
+                                "Total snapshots: 1\n", "Total snapshots: 99999999999999999999999\na\n", "Error: no\nTotal snapshots: 0\n", "a\n", "Total running VMs: 0\n"})
+            REQUIRE_MESSAGE(n(bad) == -1, bad);
     }
 
     // The executor's first result, and the owner's settings as the config reader takes them.
@@ -387,17 +740,22 @@ public:
         std::string err;
         const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"K","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i",)"
                                                R"("vms":{"enabled":true,"hypervisors":["fusion","utm"],"templates":{"debian-base":"/v/b.vmx"},)"
-                                               R"("networks":{"lab":{"fusion":"vmnet1","utm":"bridged:en0"}},"max_vms":4}})", &err);
+                                               R"("networks":{"lab":{"fusion":"vmnet1","utm":"bridged:en0"}},"max_vms":4,"max_snapshots":5}})", &err);
         REQUIRE_MESSAGE(cfg, err);
         UPDRAFT_COMPARE(cfg->vms.dir, std::string("/s/vms"));
         UPDRAFT_COMPARE(cfg->vms.networks.at("lab").utm, std::string("bridged:en0"));
         UPDRAFT_COMPARE(cfg->vms.maxVms, 4);
+        UPDRAFT_COMPARE(cfg->vms.maxSnapshots, 5);
+        UPDRAFT_COMPARE(cfg->vms.maxSnapshotGib, 32);
         const std::vector<std::pair<std::string, std::string>> bad = {
             {R"({"hypervisors":["parallels"]})", "vms.hypervisors"},
             {R"({"dir":"vms"})", "vms.dir must be an absolute path"},
             {R"({"networks":{"lab":{"fusion":"vmnet1; rm"}}})", ".fusion must be"},
             {R"({"networks":{"lab":{"utm":"bridged:en0 x"}}})", ".utm must be"},
             {R"({"max_vms":0})", "vms limits"},
+            {R"({"max_snapshots":17})", "max_snapshots 0 to 16"},
+            {R"({"max_snapshots":-1})", "max_snapshots 0 to 16"},
+            {R"({"max_snapshot_gib":0})", "max_snapshot_gib at least 1"},
             {R"({"templates":{"Bad Name":"/v.vmx"}})", "vms.templates"},
         };
         for (const auto &[vms, expect] : bad) {
@@ -410,7 +768,14 @@ public:
 UPDRAFT_CASE(TstVms, payloadsAreChecked)
 UPDRAFT_CASE(TstVms, theOwnersGate)
 UPDRAFT_CASE(TstVms, createsStartsAndDeletesItsOwn)
+UPDRAFT_CASE(TstVms, suspendsAndResumesItsOwn)
 UPDRAFT_CASE(TstVms, failuresStopTheRest)
 UPDRAFT_CASE(TstVms, fusionArguments)
 UPDRAFT_CASE(TstVms, utmArguments)
+UPDRAFT_CASE(TstVms, snapshotGate)
+UPDRAFT_CASE(TstVms, snapshotsRevertsAndDeletes)
+UPDRAFT_CASE(TstVms, snapshotChecksChangeNothing)
+UPDRAFT_CASE(TstVms, snapshotFailuresSayWhatWasLeft)
+UPDRAFT_CASE(TstVms, fusionSnapshots)
+UPDRAFT_CASE(TstVms, listOutputIsReadWholeOrNotAtAll)
 UPDRAFT_CASE(TstVms, executorAndConfig)

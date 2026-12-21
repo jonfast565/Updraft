@@ -16,13 +16,14 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     : m_scheduler(scheduler), m_opt(std::move(options)), m_host(std::move(host)), m_owned(registryFrom(registryJson))
 {
     if (!m_opt.hosts.empty()) return;
-    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(m_opt.config.vmcli, m_opt.config.vmrun, VmHost::processExec());
+    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(m_opt.config.vmcli, m_opt.config.vmrun, VmHost::processExec(), VmHost::processExec(VmHost::kSnapshotTimeoutMs, [quitting = m_quitting] { return quitting->load(); }));
     m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec());
 }
 
 VmRunner::~VmRunner()
 {
     *m_alive = false;
+    *m_quitting = true;   // a snapshot can take hours: its tool goes on without the agent
     if (m_worker.joinable()) m_worker.join();   // hypervisor tools are not killed halfway through making a VM
 }
 
@@ -32,7 +33,8 @@ std::vector<OwnedVm> VmRunner::registryFrom(const std::string &json)
     const auto o = Json::parse(json);
     if (!o || !o->isArray()) return out;
     for (const Json &e : o->array()) {
-        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString()};
+        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(), VmSnapshotList::fromJson(e["snapshots"])};
+        if (!VmRunner::knownLastOp(v.lastOp)) v.lastOp.clear();
         if (fleet::Vms::validName(v.name) && (v.hypervisor == "fusion" || v.hypervisor == "utm") && !v.id.empty()) out.push_back(std::move(v));
     }
     return out;
@@ -41,7 +43,13 @@ std::vector<OwnedVm> VmRunner::registryFrom(const std::string &json)
 std::string VmRunner::registryJson(const std::vector<OwnedVm> &owned)
 {
     Json list = Json::Array{};
-    for (const OwnedVm &v : owned) list.push(Json().set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id));
+    for (const OwnedVm &v : owned) {
+        Json o;
+        o.set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id);
+        if (!v.lastOp.empty()) o.set("last", v.lastOp);
+        if (v.snapshots) o.set("snapshots", VmSnapshotList::toJson(*v.snapshots));
+        list.push(std::move(o));
+    }
     return list.dump();
 }
 
@@ -72,13 +80,25 @@ std::string VmRunner::createRefusal(const fleet::VmEntry &e, int *creates) const
     return {};
 }
 
+std::string VmRunner::ownedRefusal(const fleet::VmEntry &e) const
+{
+    const OwnedVm *vm = find(e.name);
+    if (!vm) return "not-ours";
+    if (!fleet::Vms::usesSnapshot(e.op)) return {};
+    const auto &on = m_opt.config.hypervisors;
+    const VmHost *host = hostFor(vm->hypervisor);
+    if (!host || std::find(on.begin(), on.end(), vm->hypervisor) == on.end()) return "hypervisor-off";
+    if (m_opt.config.maxSnapshots == 0) return "snapshots-off";
+    return host->snapshotsUnsupported().empty() ? "" : "snapshots-unsupported";
+}
+
 std::string VmRunner::refusal(const fleet::Vms &vms) const
 {
     if (!m_opt.config.enabled) return "vms-off";
     if (!m_opt.userScope) return "needs-user";
     int creates = 0;
     for (const fleet::VmEntry &e : vms.vms) {
-        const std::string why = e.op == Op::Create ? createRefusal(e, &creates) : find(e.name) ? std::string() : std::string("not-ours");
+        const std::string why = e.op == Op::Create ? createRefusal(e, &creates) : ownedRefusal(e);
         if (!why.empty()) return why;
     }
     return m_running ? "busy" : "";
@@ -89,6 +109,7 @@ bool VmRunner::start(const std::string &id, const fleet::Vms &vms)
     if (!refusal(vms).empty()) return false;
     if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
     m_running = true;
+    m_runningId = id;
     if (m_host.running) m_host.running(id);
     m_workerView = m_owned;
     const auto alive = m_alive;
@@ -99,7 +120,9 @@ bool VmRunner::start(const std::string &id, const fleet::Vms &vms)
         o.onChunk = [this, alive, id](ScriptChunk c) { m_scheduler.post([this, alive, id, c] { if (*alive && m_host.chunk) m_host.chunk(id, c); }); };
         OutputChunker out(o);
         Step last{"applied", {}, {}};
-        for (const fleet::VmEntry &e : vms.vms) {
+        const auto wrong = preflight(vms.vms, out);
+        if (wrong) last = *wrong;
+        for (const fleet::VmEntry &e : wrong ? std::vector<fleet::VmEntry>{} : vms.vms) {
             if (last.outcome != "applied") { out.add("out", e.name + ": skipped\n"); continue; }
             last = runEntry(e, out);
         }
@@ -119,12 +142,12 @@ void VmRunner::resume(const std::string &runningId)
 {
     if (runningId.empty()) return;
     if (m_host.running) m_host.running({});
-    if (m_host.result) m_host.result(runningId, "failed", "interrupted", "the agent stopped while it ran; the VMs it made are kept as its own");
+    if (m_host.result) m_host.result(runningId, "failed", "interrupted", "the agent stopped while it ran; the VMs it made are kept as its own, and a snapshot or revert it was doing may be half done");
 }
 
 VmRunner::Step VmRunner::runEntry(const fleet::VmEntry &e, OutputChunker &out)
 {
-    const Step s = e.op == Op::Create ? create(e, out) : simpleOp(e, out);
+    const Step s = e.op == Op::Create ? create(e, out) : fleet::Vms::usesSnapshot(e.op) ? snapshotOp(e, out) : simpleOp(e, out);
     if (s.outcome != "applied") out.add("err", e.name + ": " + s.code + (s.detail.empty() ? "" : ": " + s.detail) + "\n");
     return s;
 }
@@ -147,7 +170,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     }
     const VmCreated made = host->create(c);
     if (!c.bootDisk.empty()) base::Fs::remove(c.bootDisk);
-    if (!made.id.empty()) record({e.name, e.hypervisor, made.id}, true);
+    if (!made.id.empty()) record({e.name, e.hypervisor, made.id, "created", VmSnapshotList{}}, true);
     if (!made.code.empty()) return {"failed", made.code, made.error};
     if (made.mac != e.mac) return {"failed", "mac", e.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " + e.mac};
     const std::string what = e.spec ? arch + ", " + std::to_string(e.spec->cpus) + " CPUs, " + std::to_string(e.spec->memoryMib) + " MiB, " +
@@ -156,7 +179,66 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : ", iPXE boot disk") + "\n");
     if (!e.start) return {"applied", {}, {}};
     if (const std::string why = host->start(made.id); !why.empty()) return {"failed", "tool", why};
+    record({e.name, e.hypervisor, made.id, "started", VmSnapshotList{}}, true);
     out.add("out", e.name + ": started\n");
+    return {"applied", {}, {}};
+}
+
+namespace {
+// Each op on a VM the agent made: the host call and what the output and the record say once it is done.
+struct SimpleOp {
+    Op op;
+    std::string (VmHost::*call)(const std::string &);
+    const char *done;
+};
+const SimpleOp kSimpleOps[] = {
+    {Op::Start, &VmHost::start, "started"}, {Op::Stop, &VmHost::stop, "stopped"}, {Op::Suspend, &VmHost::suspend, "suspended"},
+    {Op::Resume, &VmHost::resume, "resumed"}, {Op::Delete, &VmHost::remove, "deleted"},
+};
+} // namespace
+
+bool VmRunner::knownLastOp(const std::string &op)
+{
+    return op == "created" || op == "reverted" || std::any_of(std::begin(kSimpleOps), std::end(kSimpleOps), [&](const SimpleOp &s) { return op == s.done && s.op != Op::Delete; });
+}
+
+std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEntry> &entries, OutputChunker &out)
+{
+    for (const fleet::VmEntry &e : entries) {
+        if (!fleet::Vms::usesSnapshot(e.op)) continue;
+        const auto it = std::find_if(m_workerView.begin(), m_workerView.end(), [&](const OwnedVm &v) { return v.name == e.name; });
+        VmHost *host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
+        if (!host) return Step{"failed", "not-ours", e.name + " was not created by this agent"};
+        const VmSnapshots::Step s = VmSnapshots(*host, m_opt.config, it->id, it->snapshots).check(e);
+        if (s.code.empty()) continue;
+        out.add("err", e.name + ": " + s.code + ": " + s.detail + "\n");
+        if (entries.size() > 1) out.add("out", "nothing in this command was done\n");
+        return Step{"failed", s.code, s.detail};
+    }
+    return std::nullopt;
+}
+
+// The list, and for a revert the last action, are put down as not known first, so an agent cut off half way does not
+// come back claiming to know them.
+VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry &e, OutputChunker &out)
+{
+    const auto it = std::find_if(m_workerView.begin(), m_workerView.end(), [&](const OwnedVm &v) { return v.name == e.name; });
+    VmHost *host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
+    if (!host) return {"failed", "not-ours", e.name + " was not created by this agent"};
+    OwnedVm vm = *it;
+    const std::string lastOp = vm.lastOp;
+    const auto known = vm.snapshots;
+    vm.snapshots.reset();
+    if (e.op == Op::Revert) vm.lastOp.clear();
+    record(vm, true);
+    const VmSnapshots::Step s = VmSnapshots(*host, m_opt.config, vm.id, known).run(e);
+    vm.snapshots = s.list;
+    const bool untouched = !s.code.empty() && s.code != "tool";   // a check said no
+    if (untouched) vm.snapshots = s.list ? s.list : known;
+    vm.lastOp = e.op != Op::Revert || untouched ? lastOp : s.code.empty() ? "reverted" : s.stopped ? "stopped" : "";
+    record(vm, true);
+    if (!s.code.empty()) return {"failed", s.code, s.detail};
+    out.add("out", e.name + ": " + s.said + "\n");
     return {"applied", {}, {}};
 }
 
@@ -166,10 +248,13 @@ VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry &e, OutputChunker &out)
     if (it == m_workerView.end()) return {"failed", "not-ours", e.name + " was not created by this agent"};
     VmHost *host = hostFor(it->hypervisor);
     if (!host) return {"failed", "hypervisor-off", it->hypervisor + " is not available here"};
-    const std::string why = e.op == Op::Start ? host->start(it->id) : e.op == Op::Stop ? host->stop(it->id) : host->remove(it->id);
-    if (!why.empty()) return {"failed", "tool", why};
-    out.add("out", e.name + ": " + (e.op == Op::Start ? "started" : e.op == Op::Stop ? "stopped" : "deleted") + "\n");
-    if (e.op == Op::Delete) record(*it, false);
+    const auto op = std::find_if(std::begin(kSimpleOps), std::end(kSimpleOps), [&](const SimpleOp &s) { return s.op == e.op; });
+    if (op == std::end(kSimpleOps)) return {"failed", "op", "not an op on an existing VM"};
+    if (const std::string why = (host->*op->call)(it->id); !why.empty()) return {"failed", "tool", why};
+    out.add("out", e.name + ": " + op->done + "\n");
+    OwnedVm vm = *it;
+    vm.lastOp = op->done;
+    record(vm, e.op != Op::Delete);
     return {"applied", {}, {}};
 }
 

@@ -15,7 +15,7 @@ There is no ISO to boot and no physical media: everything but the share is serve
 | The downloads folder | `wimboot.arm64` / `wimboot` (amd64), from the [wimboot releases](https://github.com/ipxe/wimboot/releases) | the owner's `netboot.windows` |
 | The downloads folder | WinPE's `bcd`, `boot.sdi` and `boot.wim`, taken from the ISO by `updraftctl fleet netboot windows-files` | the profile |
 | The downloads folder | The network driver's files (`.inf`, `.sys`, `.cat`, and any `.exe` or `.dll` its `.inf` names) | the profile |
-| The downloads folder | The guest tools as a `.zip` and the agent as `updraft-agent-windows-<arch>.zip` | the profile |
+| The downloads folder | The guest tools as a `.zip` and the agent as `updraft-agent-windows-<arch>.zip` or its `.msi` | the profile |
 | The SMB share | The ISO's contents, so `\\host\share\sources\setup.exe` exists | nothing: Setup reads it, Updraft does not serve it |
 
 ```sh
@@ -90,6 +90,11 @@ only. Last, `updraftd install-service` registers the `UpdraftAgent` service: it 
 LocalSystem, is restarted when it fails, and is started at once. The owner's `state_dir` is left out of a Windows
 machine's config, so the agent keeps its state in `%ProgramData%\Updraft`.
 
+A profile's `agent` may instead name the agent's `.msi` (`UpdraftAgent-<version>-<platform>.msi`). `{{agent_install}}`
+then downloads it and runs `msiexec /i … /qn CONFIG=<the downloaded agent.json> ADDLOCAL=ALL`, logging to
+`%WINDIR%\Temp\updraft-agent-msi.log`. The package's own steps do the rest, as above, and Windows Installer owns the
+files from then on.
+
 When the zip has the tray app (`updraft.exe`, built by the build VM once Qt is there), `install-service` also registers
 it to start at every logon (`HKLM\...\CurrentVersion\Run`) and adds an `Updraft` item to the all-users Start menu
 that opens its window; `uninstall-service` removes both. The first-logon command then starts it. Windows rejects
@@ -153,6 +158,11 @@ minimums, which `vm` commands check), its profile and its answer file.
   `windeployqt`. That file sets `QT_ROOT_DIR`, `QT_HOST_PATH` and `WINDEPLOYQT`. Qt for Windows arm64 is cross-compiled,
   so it needs the x64 host Qt too; windeployqt runs from the host Qt with the target's `qtpaths`.
   The tray app is built before anything is copied, so the zip's `updraft_*.dll` files match it.
+- With Qt there, `build.cmd` also builds the six installers (the `.exe` and `.msi` for the agent, the fleet console and
+  the fleet server) and copies them to `out\`. The `.msi` files need WiX 7 in `C:\updraft-build\wix`: the .NET 8 SDK
+  from Microsoft's `dotnet-install.ps1` into `C:\updraft-build\dotnet`, `dotnet tool install wix --tool-path
+  C:\updraft-build\wix --version 7.*`, and `wix eula accept wix7` as SYSTEM, the account the builds run as. Accepting
+  that licence is the owner's call: bootstrap does not do it.
 
 The build VM's answer file runs `bootstrap.cmd` after the done call-back, because the Build Tools take longer than a
 netboot command should wait. Its first-logon command holds the share password, which Setup copies to
@@ -186,15 +196,26 @@ netboot command should wait. Its first-logon command holds the share password, w
   without it the zone is the system's.
 - **Symlinks** are refused: a script's `Symlink`, and a macOS menu entry (a link to the bundle), fail with "symlinks
   are not supported on this platform".
+- **Services from scripts.** `ServiceInstall NAME 'COMMAND'` takes a command line: only its first word is a path
+  (relative ones are under `$INSTDIR`), and the service's command quotes it, so a folder with a space such as
+  `Program Files` cannot start `C:\Program.exe` instead. Write `'"$INSTDIR\bin\app.exe" --flag "$0\x.json"'`.
+  `/account localservice` or `/account networkservice` runs the service as that built-in account (default LocalSystem).
+  Services are restarted when they fail (after 5 s, 30 s, then every minute), like the systemd unit's `Restart=on-failure`.
+- **Upgrading.** Run the newer `.exe` or `.msi`. The `.exe` stops the service, points it at the new files and starts it again; if a
+  later step fails it puts the old one back. A service of the same name that runs another program is left alone, and the install fails.
+- **One or the other.** The `.exe` and the `.msi` of a product don't install over each other, because Windows Installer keeps its own
+  record of the files. Each says so and stops; uninstall the one that is there first. Settings in `ProgramData` stay.
+- **Uninstalling.** A service is stopped, waited for and deleted. Files still in use, such as the uninstaller itself and the
+  MSVC runtime it loaded, are renamed and removed at the next restart, and so are the folders that hold only those. The `.msi`
+  packages have no such leftovers.
 - **Libraries.** vcpkg's libraries are linked in statically (triplet `arm64-windows-static-md` or
   `x64-windows-static-md`). The self-update helper and the single-file setup stub then run from wherever they are
-  copied. The MSVC runtime stays a DLL, because Qt needs it:
-  - the agent ships it beside `updraftd.exe`;
-  - the self-update copies it beside the helper;
-  - the setup stub needs it installed (the Visual C++ 2015-2022 Redistributable).
+  copied, on a Windows with nothing else installed: those two also have the MSVC runtime linked in
+  (`cmake/UpdraftStaticRuntime.cmake`; the `*_standalone` tests check their imports). Everything else uses the runtime
+  DLLs, because Qt needs them, and the agent, console and server installers ship them beside the programs.
 
-  `updraftctl sfx` wraps `updraft-setup-static` by default. The setup wizard (`updraft-setup`) needs Qt's DLLs beside
-  it, so an installer made from it does not start on its own.
+  `updraftctl sfx` wraps `updraft-setup-static` by default, and the installer targets use it. The setup wizard
+  (`updraft-setup`) needs Qt's DLLs beside it, so an installer made from it does not start on its own.
 
 ## What is verified
 

@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 
@@ -35,13 +36,21 @@ std::string lastLine(const std::string &text)
 
 } // namespace
 
-VmHost::Exec VmHost::processExec(int timeoutMs)
+std::int64_t VmSpace::total() const
 {
-    return [timeoutMs](const std::string &program, const std::vector<std::string> &args) {
+    std::int64_t sum = 0;
+    for (const auto &[name, bytes] : files) sum += bytes;
+    return sum;
+}
+
+VmHost::Exec VmHost::processExec(int timeoutMs, std::function<bool()> leave)
+{
+    return [timeoutMs, leave = std::move(leave)](const std::string &program, const std::vector<std::string> &args) {
         base::Process::Options o;
         o.timeoutMs = timeoutMs;
         o.mergeStderr = false;
         o.captureStderr = true;
+        o.leave = leave;
         o.stopAtExit = true;   // vmrun start leaves the VM's process holding its pipes
         return base::Process::run(program, args, o);
     };
@@ -99,16 +108,19 @@ std::string FusionHost::flatDescriptor(const std::string &imageFile, std::int64_
            "ddb.adapterType = \"lsilogic\"\nddb.virtualHWVersion = \"21\"\n";
 }
 
-std::string FusionHost::macFrom(const std::string &vmxText)
+std::string FusionHost::vmxValue(const std::string &vmxText, std::string_view key)
 {
     for (const std::string &line : Text::split(vmxText, '\n')) {
         const std::string t = Text::trimmed(line);
-        if (!t.starts_with("ethernet0.address ") && !t.starts_with("ethernet0.address=")) continue;
-        const std::size_t q1 = t.find('"'), q2 = t.rfind('"');
-        if (q1 != std::string::npos && q2 > q1) return Text::lower(t.substr(q1 + 1, q2 - q1 - 1));
+        const std::size_t eq = t.find('=');
+        if (eq == std::string::npos || Text::trimmed(t.substr(0, eq)) != key) continue;
+        const std::size_t q1 = t.find('"', eq), q2 = t.rfind('"');
+        if (q1 != std::string::npos && q2 > q1) return t.substr(q1 + 1, q2 - q1 - 1);
     }
     return {};
 }
+
+std::string FusionHost::macFrom(const std::string &vmxText) { return Text::lower(vmxValue(vmxText, "ethernet0.address")); }
 
 std::string FusionHost::set(const std::string &vmx, const std::string &key, const std::string &value)
 {
@@ -169,7 +181,21 @@ std::string FusionHost::start(const std::string &vmx)
 std::string FusionHost::stop(const std::string &vmx)
 {
     const auto o = m_exec(m_vmrun, {"-T", "fusion", "stop", vmx, "hard"});
-    return o.ok() ? std::string() : failure("vmrun stop", o);
+    return o.ok() ? std::string() : withoutPaths(failure("vmrun stop", o), vmx);
+}
+
+// Suspended to disk ("hard": without asking VMware Tools in the guest first, so a guest without them suspends too).
+std::string FusionHost::suspend(const std::string &vmx)
+{
+    const auto o = m_exec(m_vmrun, {"-T", "fusion", "suspend", vmx, "hard"});
+    return o.ok() ? std::string() : failure("vmrun suspend", o);
+}
+
+// vmrun start resumes a suspended VM from its saved state (a VM that is powered off boots instead).
+std::string FusionHost::resume(const std::string &vmx)
+{
+    const auto o = m_exec(m_vmrun, {"-T", "fusion", "start", vmx, "nogui"});
+    return o.ok() ? std::string() : failure("vmrun start (resume)", o);
 }
 
 // Stopped first (an error there means it was not running); then Fusion deletes the VM and its files.
@@ -186,7 +212,108 @@ std::string FusionHost::remove(const std::string &vmx)
     return ec ? "deleted, but the folder stays: " + ec.message() : std::string();
 }
 
+std::optional<std::vector<std::string>> FusionHost::countedLines(const std::string &output, std::string_view header)
+{
+    std::vector<std::string> lines = Text::split(output, '\n');
+    if (lines.back().empty()) lines.pop_back();   // after the last line break
+    for (std::string &l : lines)
+        if (l.ends_with('\r')) l.pop_back();
+    const std::string start = std::string(header) + ": ";
+    std::uint64_t count = 0;
+    if (lines.empty() || !lines[0].starts_with(start) || !Text::toUInt64(lines[0].substr(start.size()), &count)) return std::nullopt;
+    if (count != lines.size() - 1) return std::nullopt;
+    lines.erase(lines.begin());
+    return lines;
+}
+
+// Running when vmrun lists it. Otherwise a .vmx that names a saved state is suspended; one that cannot be read, or a
+// list that cannot be read whole, leaves it unknown. Only this VM's line is looked at, never kept or reported.
+VmPower FusionHost::power(const std::string &vmx)
+{
+    const auto o = m_exec(m_vmrun, {"-T", "fusion", "list"});
+    const auto running = o.ok() ? countedLines(o.output, "Total running VMs") : std::nullopt;
+    if (!running) return VmPower::Unknown;
+    for (const std::string &path : *running) {
+        std::error_code ec;
+        if (path == vmx || std::filesystem::equivalent(Fs::path(path), Fs::path(vmx), ec)) return VmPower::Running;
+    }
+    const auto text = Fs::readFile(vmx, 1 << 20);
+    if (!text) return VmPower::Unknown;
+    return vmxValue(*text, "checkpoint.vmState").empty() ? VmPower::Stopped : VmPower::Suspended;
+}
+
+bool FusionHost::isSnapshotFile(const std::string &stem, const std::string &file)
+{
+    const std::string rest = file.starts_with(stem) ? file.substr(stem.size()) : file;   // a VM may itself be called lab-000001
+    if (rest.ends_with(".vmsn") || rest.ends_with(".vmem")) return Text::contains(rest, "-Snapshot");
+    if (!rest.ends_with(".vmdk")) return false;
+    for (std::size_t at = rest.find('-'); at != std::string::npos; at = rest.find('-', at + 1)) {
+        int n = 0;
+        if (at + 7 < rest.size() && Text::fixedDigits(rest, at + 1, 6, &n) && (rest[at + 7] == '.' || rest[at + 7] == '-')) return true;
+    }
+    return false;
+}
+
+std::optional<VmSpace> FusionHost::space(const std::string &vmx)
+{
+    const std::filesystem::path bundle = Fs::path(vmx).parent_path();
+    const std::string stem = Fs::utf8(Fs::path(vmx).stem());
+    VmSpace s;
+    std::error_code ec;
+    std::filesystem::directory_iterator it(bundle, ec);
+    for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        std::error_code gone;   // a lock file may go while this looks
+        if (!it->is_regular_file(gone)) continue;
+        const std::int64_t bytes = std::int64_t(it->file_size(gone));
+        if (gone) continue;
+        const std::string name = Fs::utf8(it->path().filename());
+        s.files[name] = bytes;
+        if (!isSnapshotFile(stem, name)) continue;
+        s.snapshotBytes += bytes;
+        if (name.ends_with(".vmdk")) s.largestDelta = std::max(s.largestDelta, bytes);
+    }
+    if (ec) return std::nullopt;
+    std::int64_t mib = 0;
+    if (Text::toInt64(vmxValue(Fs::readFile(vmx, 1 << 20).value_or(""), "memsize"), &mib) && mib > 0 && mib < (1 << 24)) s.memoryBytes = mib * 1024 * 1024;
+    s.freeBytes = Fs::freeBytes(Fs::utf8(bundle));
+    return s;
+}
+
+// The tool's words go to the fleet server: without the VM's path in them.
+std::string FusionHost::withoutPaths(std::string said, const std::string &vmx)
+{
+    said = Text::replaceAll(said, vmx, "the VM");
+    return Text::replaceAll(said, Fs::utf8(Fs::path(vmx).parent_path()), "the VM's folder");
+}
+
+std::optional<std::vector<std::string>> FusionHost::snapshots(const std::string &vmx, std::string *why)
+{
+    const auto o = m_exec(m_vmrun, {"-T", "fusion", "listSnapshots", vmx});
+    const auto names = o.ok() ? countedLines(o.output, "Total snapshots") : std::nullopt;
+    if (!names && why) *why = o.ok() ? "vmrun listSnapshots: its answer could not be read" : withoutPaths(failure("vmrun listSnapshots", o), vmx);
+    return names;
+}
+
+std::string FusionHost::snapshotVerb(const std::string &verb, const std::string &vmx, const std::string &name)
+{
+    const auto o = m_slow(m_vmrun, {"-T", "fusion", verb, vmx, name});
+    return o.ok() ? std::string() : withoutPaths(failure("vmrun " + verb, o), vmx);
+}
+
+std::string FusionHost::takeSnapshot(const std::string &vmx, const std::string &name) { return snapshotVerb("snapshot", vmx, name); }
+std::string FusionHost::revertTo(const std::string &vmx, const std::string &name) { return snapshotVerb("revertToSnapshot", vmx, name); }
+// Never with andDeleteChildren: later snapshots become children of the one before this.
+std::string FusionHost::deleteSnapshot(const std::string &vmx, const std::string &name) { return snapshotVerb("deleteSnapshot", vmx, name); }
+
 // ---------------------------------------------------------------- UTM
+
+// UTM 4.7's scripting dictionary and utmctl have no snapshot command. Its disk images could take one with qemu-img only
+// behind its back: scripting does not say where they are, UTM's program has file.locking=off among its QEMU options (so
+// QEMU's lock may not stop a write under a running VM), and the qemu-img in it is a library. See docs/vms.md.
+std::string UtmHost::snapshotsUnsupported() const
+{
+    return "UTM has no snapshot command for scripts, and changing its disk files behind its back is not safe";
+}
 
 // The boot image's file reference is made before "tell": inside it, UTM would be asked to resolve it and cannot.
 const char *const UtmHost::kCreate = R"(on run argv
@@ -253,6 +380,11 @@ const char *const UtmHost::kStop = R"(on run argv
 tell application "UTM" to stop virtual machine id (item 1 of argv) by force
 end run)";
 
+// To memory, then saved to disk, so the state outlives UTM; UTM's own "start" resumes a suspended VM.
+const char *const UtmHost::kSuspend = R"(on run argv
+tell application "UTM" to suspend virtual machine id (item 1 of argv) with saving
+end run)";
+
 const char *const UtmHost::kDelete = R"(on run argv
 tell application "UTM"
 set vm to virtual machine id (item 1 of argv)
@@ -314,6 +446,8 @@ std::string UtmHost::simple(const char *script, const std::string &id, const std
 
 std::string UtmHost::start(const std::string &id) { return simple(kStart, id, "UTM start"); }
 std::string UtmHost::stop(const std::string &id) { return simple(kStop, id, "UTM stop"); }
+std::string UtmHost::suspend(const std::string &id) { return simple(kSuspend, id, "UTM suspend"); }
+std::string UtmHost::resume(const std::string &id) { return simple(kStart, id, "UTM start (resume)"); }
 std::string UtmHost::remove(const std::string &id) { return simple(kDelete, id, "UTM delete"); }
 
 } // namespace updraft::agent

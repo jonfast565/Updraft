@@ -98,6 +98,31 @@ BuiltCommand CommandBuilder::buildVms(const Vms &vms, const CommandTarget &targe
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
+BuiltCommand CommandBuilder::buildJob(const JobControl &job, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Job;
+    c.job = job;
+    c.job.command = base::Text::trimmed(job.command);
+    if (c.job.command.empty()) return refuse("Name the command whose work it controls (its id, such as cmd-1a2b3c4d5e6f7a8b).");
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildVmOp(VmEntry::Op op, const std::vector<std::string> &names, const CommandTarget &target, base::TimePoint now,
+                                       std::int64_t lastSerial, int validForMinutes, std::string_view snapshot)
+{
+    if (op == VmEntry::Op::Create) return refuse("Creating a VM needs its whole description: use a VM list.");
+    Vms v;
+    for (const std::string &n : names) {
+        VmEntry e;
+        e.op = op;
+        e.name = n;
+        e.snapshot = snapshot;
+        v.vms.push_back(std::move(e));
+    }
+    return buildVms(v, target, now, lastSerial, validForMinutes);
+}
+
 // Targets, id, serial and times, then a round trip through the codec so a command it would refuse is never signed.
 BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
 {
@@ -121,10 +146,19 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
     return {c, {}};
 }
 
-std::int64_t CommandBuilder::highestSerial(const base::Json &commands)
+BuiltCommand CommandBuilder::cosigned(BuiltCommand built)
+{
+    if (!built.command) return built;
+    built.command->cosign = true;
+    std::string why;
+    return CommandCodec::decode(CommandCodec::encode(*built.command), &why) ? built : refuse(why);
+}
+
+std::int64_t CommandBuilder::highestSerial(const base::Json &commands, std::int64_t ceiling)
 {
     std::int64_t best = 0;
-    for (const base::Json &v : commands.array()) best = std::max<std::int64_t>(best, v["serial"].asInt(0));
+    for (const base::Json &v : commands.array())
+        if (const std::int64_t serial = v["serial"].asInt(0); serial <= ceiling) best = std::max(best, serial);
     return best;
 }
 

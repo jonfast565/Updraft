@@ -36,6 +36,7 @@ ScriptsPage::ScriptsPage(QWidget *parent)
     connect(m_machine, &QComboBox::currentIndexChanged, this, [this] { emit machineFilterChanged(machine()); });
     connect(m_view->table()->model(), &QAbstractItemModel::rowsInserted, this, [this] { showEmptyOrView(); });
     connect(m_view->table()->model(), &QAbstractItemModel::rowsRemoved, this, [this] { showEmptyOrView(); });
+    connect(m_view, &JobsView::keptChanged, this, [this] { showEmptyOrView(); });
     showEmptyOrView();
 }
 
@@ -45,7 +46,12 @@ void ScriptsPage::showEmptyOrView()
 {
     const int n = m_view->table()->rowCount();
     m_stack->setCurrentWidget(n == 0 ? static_cast<QWidget *>(m_empty) : m_view);
-    m_summary->setText(n == 0 ? QString() : QStringLiteral("%1 shown, newest first").arg(n));
+    QStringList parts{n == 0 ? QString() : QStringLiteral("%1 shown, newest first.").arg(n), m_view->kept()};
+    parts.removeAll(QString());
+    m_summary->setText(parts.join(QLatin1Char(' ')));
+    // with a limit, an empty list does not mean nothing ever ran
+    m_empty->setTexts(m_view->kept().isEmpty() ? QStringLiteral("No scripts or jobs yet") : QStringLiteral("No scripts or jobs to show"),
+                      QStringLiteral("Scripts, installs and downloads the console sends show here, with what each machine reported."));
 }
 
 void ScriptsPage::setMachines(const QJsonArray &machines)

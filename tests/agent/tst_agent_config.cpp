@@ -229,6 +229,21 @@ std::map<std::string, std::string> sections(const std::string &text)
 
 class TstAgentConfig {
 public:
+    // Off unless it is asked for by name: report.telemetry does not bring it along.
+    void postureIsItsOwnOptIn()
+    {
+        const auto posture = [](const std::string &extra) {
+            std::string why;
+            const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","report":{"url":"https://f.example.com")" + extra + "}}", &why);
+            REQUIRE_MESSAGE(cfg, why.c_str());
+            return cfg->report.posture;
+        };
+        REQUIRE(!posture(""));
+        REQUIRE(!posture(R"(,"telemetry":true,"identify":true)"));
+        REQUIRE(!posture(R"(,"posture":"yes")"));
+        REQUIRE(posture(R"(,"posture":true)"));
+    }
+
     void matchesTheGolden()
     {
         if (const std::string out = ::updraft::test::Env::get("UPDRAFT_WRITE_GOLDEN"); !out.empty()) {
@@ -260,6 +275,33 @@ public:
         const std::string refused = "ERROR: external_installers.hosts must be host names (no scheme, port or path)";
         UPDRAFT_COMPARE(hosts("[\"a\u200bb.example\"]"), refused);   // zero-width space: a look-alike of ab.example
         UPDRAFT_COMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
+    }
+
+    // command_keys and require_cosign fail closed: present and wrong never means "the publisher key alone".
+    void commandKeysFailClosed()
+    {
+        const auto read = [](const std::string &extra, std::string *err) {
+            return AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","machine_id":"m1","platform":"linux-x64")" + extra + "}", err);
+        };
+        std::string err;
+        const auto none = read("", &err);
+        REQUIRE((none && none->commandKeys.empty()));
+        const std::string a(43, 'A'), b = std::string(42, 'A') + "E";   // 32 zero bytes, and another key
+        const std::string two = R"([{"key":")" + a + R"(=","label":"Alex","actions":["run-script"]},{"key":")" + b + R"(=","actions":["run-script","job"]}])";
+        const auto c = read(R"(,"require_cosign":["run-script"],"command_keys":)" + two, &err);
+        REQUIRE_MESSAGE(c, err);
+        UPDRAFT_COMPARE(c->commandKeys.keys().size(), std::size_t(2));
+        REQUIRE(c->commandKeys.needsCosign(fleet::CommandAction::RunScript));
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            {R"(,"command_keys":{})", "must be a list"}, {R"(,"command_keys":null)", "must be a list"}, {R"(,"command_keys":[])", "is empty"},
+            {R"(,"command_keys":"KEY")", "must be a list"}, {R"(,"require_cosign":["run-script"])", "needs two keys"},
+            {R"(,"require_cosign":"run-script","command_keys":)" + two, "must be a list"}, {R"(,"require_cosign":["job"],"command_keys":)" + two, "job needs two keys"},
+            {R"(,"require_cosign":["reboot"],"command_keys":)" + two, "unknown action"},
+        };
+        for (const auto &[extra, expect] : bad) {
+            REQUIRE_MESSAGE(!read(extra, &err), extra);
+            REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
+        }
     }
 
     // os_packages is off until the owner turns it on; the allow list holds names or "*", removal needs its own yes.
@@ -317,6 +359,8 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstAgentConfig, postureIsItsOwnOptIn)
 UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
 UPDRAFT_CASE(TstAgentConfig, externalHostsInternational)
+UPDRAFT_CASE(TstAgentConfig, commandKeysFailClosed)
 UPDRAFT_CASE(TstAgentConfig, osPackagesGate)

@@ -56,7 +56,7 @@ std::vector<OpSpec> build()
     add({"CreateShortcut", 2, 3, {{"icon", 1}, {"desc", 1}, {"workdir", 1}}, {}, {}, {}, true});
     add({"RegisterFileAssoc", 2, 2, {{"desc", 1}, {"machine", 0}, {"icon", 1}, {"progid", 1}, {"mime", 1}, {"bundleid", 1}, {"default", 0}, {"policy", 0}}, {}, {}, {}, true});
     add({"AddUninstallEntry", 5, 5, {{"icon", 1}, {"machine", 0}, {"modify", 1}}, {}, {}, {}, true});
-    add({"ServiceInstall", 2, 2, {{"start", 1}, {"user", 0}, {"desc", 1}}, {}, {}, {}, true});
+    add({"ServiceInstall", 2, 2, {{"start", 1}, {"user", 0}, {"desc", 1}, {"account", 1}}, {}, {}, {}, true});
     add({"ServiceRemove", 1, 1, {{"user", 0}}, {}, {}, {}, true});
     add({"ServiceStart", 1, 1, {{"user", 0}}, {}, {}, {}, true});
     add({"ServiceStop", 1, 1, {{"user", 0}}, {}, {}, {}, true});

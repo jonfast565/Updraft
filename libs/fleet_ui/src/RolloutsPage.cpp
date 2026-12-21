@@ -15,7 +15,7 @@ namespace { enum Col { When, Action, Target, Applied, Refused, Failed, Status, C
 
 RolloutsPage::RolloutsPage(QWidget *parent)
     : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_push(new QPushButton(QStringLiteral("New push…"))),
-      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_guard(new QLabel), m_none(nullptr), m_script(new ScriptOutputView)
+      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_guard(new QLabel), m_none(nullptr), m_kept(new QLabel), m_script(new ScriptOutputView), m_pending(new PendingPanel)
 {
     m_push->setProperty("primary", true);
     m_rollback->setEnabled(false);
@@ -33,12 +33,16 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     m_table->verticalHeader()->setDefaultSectionSize(34);
     m_table->setAccessibleName(QStringLiteral("Sent commands"));
     auto *bar = new QHBoxLayout;
+    m_kept->setProperty("muted", true);
+    m_kept->setAccessibleName(QStringLiteral("How long commands are listed"));
+    bar->addWidget(m_kept);
     bar->addStretch(1);
     bar->addWidget(m_rollback);
     bar->addWidget(m_push);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
     l->addLayout(bar);
+    l->addWidget(m_pending);
     l->addWidget(m_guard);
     l->addWidget(m_table, 1);
     m_script->hide();
@@ -84,6 +88,7 @@ QString RolloutsPage::describe(const QJsonObject &c)
     }
     if (action == u"packages") return QStringLiteral("OS packages: %1").arg(c.value(u"subject").toString());
     if (action == u"vm") return QStringLiteral("VMs: %1").arg(c.value(u"subject").toString());
+    if (action == u"job") return QStringLiteral("Job control: %1").arg(c.value(u"subject").toString());
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
 }
 
@@ -112,6 +117,8 @@ QString RolloutsPage::selectedCommand() const
     const auto sel = m_table->selectedItems();
     return sel.isEmpty() ? QString() : m_table->item(sel.first()->row(), When)->data(Qt::UserRole).toString();
 }
+
+void RolloutsPage::setKept(const QString &text) { m_kept->setText(text); }
 
 void RolloutsPage::setCommands(const QJsonArray &commands)
 {

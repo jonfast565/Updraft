@@ -18,6 +18,7 @@ struct UPDRAFT_AGENT_EXPORT QueuedFetch {
     std::string command;
     fleet::Fetch fetch;
     std::int64_t seq = 0;   // the last output number sent for this command ("queued behind ..." is 1)
+    bool held = false;      // paused by a signed command: stays in line but does not start (not saved)
 };
 
 class UPDRAFT_AGENT_EXPORT FetchQueue {
@@ -30,7 +31,11 @@ public:
     bool holds(std::string_view command) const;
     // Adds a fetch at the back; false when full or the command is already waiting.
     bool push(QueuedFetch f);
-    std::optional<QueuedFetch> next();
+    std::optional<QueuedFetch> next();   // the first one not held
+    bool remove(std::string_view command);
+    bool hold(std::string_view command, bool held);   // false when it is not waiting here
+    bool held(std::string_view command) const;
+    QueuedFetch *find(std::string_view command);
     std::vector<QueuedFetch> takeAll();
 
     std::string toJson() const;

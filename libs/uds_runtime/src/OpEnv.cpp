@@ -22,6 +22,16 @@ bool OpEnv::isBusy(const std::string &p) const
 
 std::string OpEnv::payloadDir() const { return opt.payloadDir; }
 
+bool OpEnv::insideInstDir(const std::string &p) const
+{
+    const auto plain = [this](const std::string &s) {
+        const std::string c = Fs::cleanPath(Strings::normalizePath(s));
+        return os == "windows" ? base::Text::lower(c) : c;
+    };
+    const std::string inst = plain(var("INSTDIR")), path = plain(p);
+    return !inst.empty() && (path == inst || path.starts_with(inst + '/'));
+}
+
 std::string OpEnv::asideName(const std::string &p)
 {
     for (int n = 1;; ++n) {

@@ -1,9 +1,12 @@
 #include "updraft/fleet_ui/ActivityPage.h"
 #include "updraft/fleet_ui/EmptyState.h"
 
+#include <QTabBar>
+#include <QVBoxLayout>
+
 namespace updraft::fleet_ui {
 
-ActivityPage::ActivityPage(QWidget *parent) : QWidget(parent), m_list(new QListWidget), m_stack(new QStackedLayout)
+ActivityPage::ActivityPage(QWidget *parent) : QWidget(parent), m_list(new QListWidget), m_stack(new QStackedLayout), m_tabs(new QTabWidget), m_record(new ServerRecordView)
 {
     m_list->setAccessibleName(QStringLiteral("Activity in this session"));
     m_list->setSelectionMode(QAbstractItemView::NoSelection);
@@ -11,7 +14,28 @@ ActivityPage::ActivityPage(QWidget *parent) : QWidget(parent), m_list(new QListW
     m_stack->addWidget(new EmptyState(ui_style::Glyph::Activity, QStringLiteral("Nothing yet"),
                                       QStringLiteral("Connections, pushes and rule changes made here are listed as they happen.")));
     m_stack->addWidget(m_list);
-    setLayout(m_stack);
+    auto *session = new QWidget;
+    session->setLayout(m_stack);
+    m_tabs->addTab(session, QStringLiteral("This session"));
+    m_tabs->addTab(m_record, QStringLiteral("Server record"));
+    m_tabs->setAccessibleName(QStringLiteral("Activity views"));
+    m_tabs->tabBar()->setAccessibleName(QStringLiteral("Activity views"));
+    auto *l = new QVBoxLayout(this);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->addWidget(m_tabs);
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { emit recordShown(isVisible() && m_tabs->currentWidget() == m_record); });
+}
+
+void ActivityPage::showEvent(QShowEvent *e)
+{
+    QWidget::showEvent(e);
+    emit recordShown(m_tabs->currentWidget() == m_record);
+}
+
+void ActivityPage::hideEvent(QHideEvent *e)
+{
+    QWidget::hideEvent(e);
+    emit recordShown(false);
 }
 
 void ActivityPage::add(const QString &text, ui_style::Tone tone, const QDateTime &when)

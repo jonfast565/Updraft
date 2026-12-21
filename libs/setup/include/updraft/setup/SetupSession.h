@@ -25,6 +25,7 @@ public:
     void finished(const uds::RunResult &r, bool uninstall) { for (const std::string &l : resultLines(r, uninstall)) write(l); }
     std::string messageBox(const std::string &type, const std::string &text, const std::string &sd) override;
     bool cancelled() override { return m_inner && m_inner->cancelled(); }
+    void betweenOps() override { if (m_inner) m_inner->betweenOps(); }
 
     // The activity log's lines, shared by the --log file and the wizard's log pane so both read the same:
     // one line per step ("" for DetailPrint, whose own text follows), then what happened at the end (warnings,

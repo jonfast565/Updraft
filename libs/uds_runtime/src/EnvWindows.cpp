@@ -35,7 +35,10 @@ public:
             if (!present) return true;
             std::erase_if(parts, same);
         } else {
-            if (present) return true;
+            if (present) {
+                if (env.insideInstDir(dir)) env.logInstall("envpath", dir, scope);
+                return true;
+            }
             parts.insert(how == "prepend" ? parts.begin() : parts.end(), dir);
         }
         const RegValue v{had ? cur.type : std::string("expand"), Text::join(parts, ";")};

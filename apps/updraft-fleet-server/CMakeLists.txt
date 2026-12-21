@@ -1,11 +1,15 @@
 # Fleet report server: collects the agents' reports (agent config "report") and answers updraftctl fleet status.
 # Standard C++20 only: the executable links no Qt (tests/no_qt_links.cmake checks it).
-add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h MachineStore.cpp MachineStore.h CommandQueue.cpp CommandQueue.h ReportStore.cpp ReportStore.h FleetFields.cpp FleetFields.h FleetSummary.cpp FleetSummary.h)
+add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h MachineStore.cpp MachineStore.h CommandQueue.cpp CommandQueue.h ReportStore.cpp ReportStore.h FleetFields.cpp FleetFields.h FleetSummary.cpp FleetSummary.h ServerConfig.cpp ServerConfig.h RolloutResults.cpp RolloutResults.h
+  RetentionPolicy.h Retention.cpp Retention.h RemovedData.cpp RemovedData.h AuditLog.cpp AuditLog.h AuditExport.cpp AuditExport.h
+  Webhook.cpp Webhook.h SystemLog.cpp SystemLog.h Housekeeper.cpp Housekeeper.h HousekeepingOptions.cpp HousekeepingOptions.h
+          PendingCommands.cpp PendingCommands.h)
 target_include_directories(updraft_fleetserver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(updraft_fleetserver PUBLIC Updraft::base Updraft::httpserver Updraft::fleet Updraft::db)
+target_link_libraries(updraft_fleetserver PUBLIC Updraft::base Updraft::httpserver Updraft::fleet Updraft::db Updraft::io Updraft::io_curl)
 add_executable(updraft-fleet-server main.cpp)
 target_link_libraries(updraft-fleet-server PRIVATE updraft_fleetserver Updraft::io)
 if(TARGET Updraft::db_postgres)
   target_link_libraries(updraft-fleet-server PRIVATE Updraft::db_postgres)
   target_compile_definitions(updraft-fleet-server PRIVATE UPDRAFT_HAVE_POSTGRES)
 endif()
+install(TARGETS updraft-fleet-server RUNTIME DESTINATION bin COMPONENT server)   # the server installers only

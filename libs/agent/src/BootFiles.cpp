@@ -309,11 +309,15 @@ std::optional<std::string> BootFiles::answerFile(const NetbootConfig &c, const B
 // profile names no agent.
 // On windows a cmd line: the zip into %ProgramFiles%\Updraft; prepare-state locks %ProgramData%\Updraft down and
 // writes the config there owner-only; then the service. A zip that carries the tray app (updraft.exe) has it start at
-// every logon, and now.
+// every logon, and now. An .msi does all of that itself, its CONFIG the owner's config.
 std::string BootFiles::agentInstall(const NetbootConfig &c, const BootProfile &p, const std::string &token)
 {
     if (p.agent.empty() || !c.agentConfig.isObject()) return p.windows() ? "rem no agent" : "true";
     const std::string at = baseUrl(c) + "/c/" + token + "/";
+    if (p.windows() && p.agent.name.ends_with(".msi"))
+        return "curl.exe -fsS -o \"%TEMP%\\updraft-agent.json\" " + at + "agent.json && curl.exe -fsS -o \"%TEMP%\\updraft-agent.msi\" " + at +
+               "agent.msi && msiexec /i \"%TEMP%\\updraft-agent.msi\" /qn /l*v \"%WINDIR%\\Temp\\updraft-agent-msi.log\" "
+               "CONFIG=\"%TEMP%\\updraft-agent.json\" ADDLOCAL=ALL && del \"%TEMP%\\updraft-agent.json\"";
     if (p.windows())
         return "mkdir \"%ProgramFiles%\\Updraft\" 2>nul & curl.exe -fsS -o \"%TEMP%\\updraft-agent.json\" " + at +
                "agent.json && curl.exe -fsS -o \"%TEMP%\\updraft-agent.zip\" " + at + "agent.zip && tar -xf \"%TEMP%\\updraft-agent.zip\" -C "

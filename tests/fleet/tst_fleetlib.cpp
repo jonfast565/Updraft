@@ -198,7 +198,7 @@ public:
         const auto without = [&](const char *key) { ::updraft::base::Json o = base(); o.erase(std::string_view(key)); return ::updraft::base::Json(o).dumpPretty(); };
         const auto with = [&](const char *key, const ::updraft::base::Json &v) { ::updraft::base::Json o = base(); o.set(std::string_view(key), v); return ::updraft::base::Json(o).dumpPretty(); };
         for (const std::string &b : {std::string(), std::string("[]"), without("machines"), without("id"), with("serial", 0), with("action", "reformat"),
-                                    with("version", "x"), with("v", 2), with("machines", ::updraft::test::JsonOps::array({"NOT-HEX"})), with("expires", "2000-01-01T00:00:00Z"),
+                                    with("version", "x"), with("v", 3), with("machines", ::updraft::test::JsonOps::array({"NOT-HEX"})), with("expires", "2000-01-01T00:00:00Z"),
                                     std::string(CommandCodec::kMaxPayloadBytes + 1, ' ')}) {
             std::string why;
             REQUIRE_MESSAGE(!dec(b, &why), b.substr(0, 60).c_str());
@@ -712,6 +712,85 @@ public:
         REQUIRE(!CommandBuilder::buildFetch(f, all, at(kNow), 0).command);
     }
 
+    static Command job(JobControl::Op op = JobControl::Op::Pause)
+    {
+        Command c = install();
+        c.action = CommandAction::Job;
+        c.product.clear();
+        c.version.clear();
+        c.job = {op, "cmd-0123456789abcdef"};
+        return c;
+    }
+
+    // stop, pause and resume name the earlier command whose work they control, and nothing else
+    void jobCommandsAreChecked()
+    {
+        for (const auto op : {JobControl::Op::Stop, JobControl::Op::Pause, JobControl::Op::Resume}) {
+            std::string why;
+            const auto back = dec(enc(job(op)), &why);
+            REQUIRE_MESSAGE(back, why);
+            REQUIRE(back->job.op == op);
+            UPDRAFT_COMPARE(back->job.command, std::string("cmd-0123456789abcdef"));
+            UPDRAFT_COMPARE(enc(*back), enc(job(op)));
+        }
+        REQUIRE(::updraft::base::Text::contains(enc(job()), R"("job":{"command":"cmd-0123456789abcdef","op":"pause"})"));
+        const auto base = [] { return ::updraft::test::JsonOps::parse(enc(job())); };
+        const auto withJob = [&](const ::updraft::base::Json &j) { ::updraft::base::Json o = base(); o.set("job", j); return o.dumpPretty(); };
+        const auto withoutJob = [&] { ::updraft::base::Json o = base(); o.erase(std::string_view("job")); return o.dumpPretty(); };
+        const auto jobOn = [&](const char *action) {
+            ::updraft::base::Json o = ::updraft::test::JsonOps::parse(enc(install()));
+            o.set("job", base()["job"]);
+            o.set("action", action);
+            return o.dumpPretty();
+        };
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            {withoutJob(), "job"},
+            {withJob("cmd-1"), "job"},
+            {withJob(::updraft::base::Json().set("op", "kill").set("command", "cmd-1")), "op"},
+            {withJob(::updraft::base::Json().set("op", "stop")), "command"},
+            {withJob(::updraft::base::Json().set("op", "stop").set("command", "")), "command"},
+            {withJob(::updraft::base::Json().set("op", "stop").set("command", "cmd 1; rm")), "command"},
+            {withJob(::updraft::base::Json().set("op", "stop").set("command", std::string(65, 'a'))), "command"},
+            {withJob(::updraft::base::Json().set("op", "stop").set("command", "cmd-1").set("script", "x")), "job"},
+            {jobOn("install"), "job"},
+        };
+        for (const auto &[b, expect] : bad) {
+            std::string why;
+            REQUIRE_MESSAGE(!dec(b, &why), b.substr(0, 200).c_str());
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
+        }
+        CommandTarget all;
+        all.all = true;
+        const auto built = CommandBuilder::buildJob({JobControl::Op::Stop, "  cmd-9  "}, all, at(kNow), 7);
+        REQUIRE_MESSAGE(built.command, built.error);
+        UPDRAFT_COMPARE(built.command->job.command, std::string("cmd-9"));
+        REQUIRE(built.command->serial > 7);
+        REQUIRE(!CommandBuilder::buildJob({JobControl::Op::Stop, " "}, all, at(kNow), 0).command);
+        REQUIRE(JobControl::opFromName("pause") == JobControl::Op::Pause);
+        REQUIRE(!JobControl::opFromName("PAUSE"));
+        const auto vm = CommandBuilder::buildVmOp(VmEntry::Op::Suspend, {"lab01", "lab02"}, all, at(kNow), 0);
+        REQUIRE_MESSAGE(vm.command, vm.error);
+        UPDRAFT_COMPARE(vm.command->vms.vms.size(), std::size_t(2));
+        REQUIRE(vm.command->vms.vms[1].op == VmEntry::Op::Suspend);
+        REQUIRE(!CommandBuilder::buildVmOp(VmEntry::Op::Create, {"lab01"}, all, at(kNow), 0).command);
+        REQUIRE(!CommandBuilder::buildVmOp(VmEntry::Op::Start, {}, all, at(kNow), 0).command);
+        REQUIRE(!CommandBuilder::buildVmOp(VmEntry::Op::Start, {"Bad Name"}, all, at(kNow), 0).command);
+        const auto back = CommandBuilder::buildVmOp(VmEntry::Op::Revert, {"lab01"}, all, at(kNow), 0, 60, "before-2-1-0");
+        REQUIRE_MESSAGE(back.command, back.error);
+        REQUIRE(CommandCodec::encode(*back.command).find(R"("vms":[{"name":"lab01","op":"revert","snapshot":"before-2-1-0"}])") != std::string::npos);
+        REQUIRE(!CommandBuilder::buildVmOp(VmEntry::Op::Revert, {"lab01"}, all, at(kNow), 0).command);                    // no name
+        REQUIRE(!CommandBuilder::buildVmOp(VmEntry::Op::Start, {"lab01"}, all, at(kNow), 0, 60, "before-2-1-0").command);   // one too many
+        // what a person is told: only the ops that lose something need a yes
+        for (const auto op : {VmEntry::Op::Create, VmEntry::Op::Start, VmEntry::Op::Delete, VmEntry::Op::Snapshot, VmEntry::Op::Revert, VmEntry::Op::DeleteSnapshot}) {
+            VmEntry e;
+            e.op = op;
+            e.name = "lab01";
+            e.snapshot = "s1";
+            UPDRAFT_COMPARE(Vms::warning(e).empty(), !Vms::needsConfirmation(op));
+            REQUIRE(Vms::opFromName(Vms::opName(op)) == op);
+        }
+    }
+
     // windows: WinPE's three files instead of a kernel, its drivers and guest tools; the starter matches the
     // hypervisor's network card and the architecture, and nothing of Linux's is taken.
     void windowsProfilesBootWinPe()
@@ -761,6 +840,9 @@ public:
             REQUIRE_MESSAGE(base::Text::contains(why, reason), why);
         }
         REQUIRE(Netboot::agentPackage("updraft-agent-windows-arm64.zip", BootProfile::Kind::Windows));
+        REQUIRE(Netboot::agentPackage("UpdraftAgent-0.1.0-windows-arm64.msi", BootProfile::Kind::Windows));
+        REQUIRE(!Netboot::agentPackage("UpdraftAgent.msi"));                                   // not for Linux
+        REQUIRE(!Netboot::agentPackage("UpdraftSetup.exe", BootProfile::Kind::Windows));
         REQUIRE(!Netboot::agentPackage("updraft-agent.zip"));
         REQUIRE(Netboot::driverFile("vmxnet3.SYS"));
         REQUIRE(!Netboot::driverFile("x.ps1"));
@@ -797,3 +879,4 @@ UPDRAFT_CASE(TstFleetLib, packagesCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)
 UPDRAFT_CASE(TstFleetLib, profilesFilesReadAnswerFilesNextToThem)
 UPDRAFT_CASE(TstFleetLib, windowsProfilesBootWinPe)
+UPDRAFT_CASE(TstFleetLib, jobCommandsAreChecked)

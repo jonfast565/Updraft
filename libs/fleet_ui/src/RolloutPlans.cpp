@@ -1,0 +1,308 @@
+#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/fleet_ui/FleetEvents.h"
+#include "updraft/fleet_ui/RolloutPlanDialog.h"
+#include "updraft/fleet_ui/RolloutSignDialog.h"
+#include "updraft/base/Text.h"
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/publish/SigningKey.h"
+#include "updraft/qt_convert/QtJson.h"
+
+#include <QMessageBox>
+#include <QPointer>
+
+namespace updraft::fleet_ui {
+
+using publish::PolicyFile;
+using publish::RingSigner;
+using rollout::Judge;
+using rollout::Observation;
+using rollout::Plan;
+using rollout::Verdict;
+using ui_style::Tone;
+
+namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
+
+RolloutPlans::RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent)
+    : QObject(parent), m_client(client), m_store(dir.toStdString()), m_panel(new RolloutPlansPanel)
+{
+    using P = RolloutPlansPanel;
+    connect(m_panel, &P::createRequested, this, &RolloutPlans::askCreate);
+    connect(m_panel, &P::editRequested, this, &RolloutPlans::askEdit);
+    connect(m_panel, &P::deleteRequested, this, &RolloutPlans::askDelete);
+    connect(m_panel, &P::signRequested, this, &RolloutPlans::askSign);
+    connect(m_panel, &P::recallRequested, this, &RolloutPlans::askRecall);
+    connect(m_panel, &P::rollbackRequested, this, &RolloutPlans::rollbackRequested);
+    connect(m_client, &QtFleetClient::machinesChanged, this, &RolloutPlans::refresh);
+    connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (!ok) refresh(); });
+    refresh();
+}
+
+const RolloutView *RolloutPlans::view(const QString &id) const
+{
+    for (const RolloutView &v : m_views) if (q(v.plan.id) == id) return &v;
+    return nullptr;
+}
+
+rollout::Inventory RolloutPlans::inventory() const { return rollout::Inventory::fromJson(QtJson::fromQt(m_client->machines())); }
+
+// The files are the truth: updraftctl may have advanced a plan since the last poll. What was seen of an unchanged plan
+// stays on screen until the server answers again.
+void RolloutPlans::load()
+{
+    const QList<RolloutView> before = m_views;
+    m_views.clear();
+    m_refused.clear();
+    for (const auto &e : m_store.list()) {
+        if (!e.plan) { m_refused << q(e.file + ": " + e.error); continue; }
+        RolloutView v{*e.plan, std::nullopt, {}};
+        for (const RolloutView &old : before)
+            if (old.plan.id == v.plan.id && old.plan.revision == v.plan.revision) v.seen = old.seen;
+        if (!m_client->connected()) v.problem = QStringLiteral("Not connected to the fleet server, so nothing can be signed.");
+        else if (Plan::canonicalServer(m_client->server().toString().toStdString()) != v.plan.server) v.problem = QStringLiteral("It belongs to another fleet server: %1").arg(q(v.plan.server));
+        else if (!v.seen) v.problem = QStringLiteral("Asking the fleet server…");
+        if (!m_client->connected() || (!v.problem.isEmpty() && v.seen)) v.seen.reset();
+        m_views << v;
+    }
+}
+
+void RolloutPlans::show() { m_panel->setPlans(m_views, m_refused); }
+
+void RolloutPlans::refresh()
+{
+    load();
+    show();
+    if (!m_client->connected()) return;
+    const std::string server = Plan::canonicalServer(m_client->server().toString().toStdString());
+    const QList<RolloutView> views = m_views;
+    for (const RolloutView &v : views)
+        if (v.plan.server == server && !m_signing.contains(q(v.plan.id))) observe(v);
+}
+
+void RolloutPlans::observe(const RolloutView &v)
+{
+    const QString id = q(v.plan.id);
+    const QPointer<RolloutPlans> self(this);
+    m_client->request("GET", q(rollout::Evidence::path(v.plan)), {}, [self, id, revision = v.plan.revision](int status, const QJsonObject &body) {
+        if (self) self->judge(id, revision, status, body);
+    });
+}
+
+void RolloutPlans::judge(const QString &id, std::int64_t revision, int status, const QJsonObject &body)
+{
+    if (m_signing.contains(id)) return;
+    for (RolloutView &v : m_views) {
+        if (q(v.plan.id) != id || v.plan.revision != revision) continue;   // changed since the question was asked
+        std::string why;
+        v.seen = status == 200 ? rollout::Evidence::read(v.plan, QtJson::fromQt(body), inventory(), &why) : std::nullopt;
+        v.problem = v.seen ? QString() : status == 404 ? QStringLiteral("This fleet server is too old to say what each machine reported. Update it.") : QStringLiteral("The fleet server gave no usable answer. %1").arg(q(why));
+        if (!v.seen) break;
+        const Verdict verdict = Judge::evaluate(v.plan, *v.seen);
+        if (Judge::record(&v.plan, *v.seen)) m_store.save(&v.plan);   // refused if somebody else saved first: the next poll reads theirs
+        announce(v.plan, verdict);
+        break;
+    }
+    show();
+}
+
+// Told once: when this console finds the halt itself, or sees a plan it knew as running halted by somebody else. A plan
+// that was already halted when the console started is not news.
+void RolloutPlans::announce(const Plan &p, const Verdict &v)
+{
+    const QString id = q(p.id);
+    const bool halted = v.phase == rollout::Phase::Halted, knownRunning = m_halted.contains(id) && !m_halted.value(id);
+    m_halted.insert(id, halted);
+    if (halted && (v.newHalt || knownRunning)) emit notificationRaised(haltNotice(p, v));
+}
+
+notify::Notification RolloutPlans::haltNotice(const Plan &p, const Verdict &v)
+{
+    return {FleetEvents::kRollouts, QStringLiteral("halt:%1:%2").arg(q(p.id)).arg(p.signedRings.size()), QStringLiteral("%1 is halted").arg(q(p.name)),
+            q(v.reason) + (v.next >= 0 ? QStringLiteral(" No further ring can be signed without an override.") : QStringLiteral(" Every ring is already signed; consider a recall.")), notify::Severity::Critical, QStringLiteral("page:rollouts")};
+}
+
+bool RolloutPlans::save(Plan plan)
+{
+    std::string why;
+    const QString id = q(plan.id);
+    const bool ok = !plan.started() && m_store.save(&plan, &why);
+    if (!ok) emit notice(plan.started() ? QStringLiteral("A ring of this rollout is signed, so its plan can't be changed.") : QStringLiteral("Couldn't save the rollout: %1.").arg(q(why)), Tone::Danger);
+    refresh();
+    if (ok) m_panel->select(id);
+    return ok;
+}
+
+void RolloutPlans::remove(const QString &id)
+{
+    std::string why;
+    if (!m_store.remove(id.toStdString(), &why)) emit notice(QStringLiteral("Couldn't delete the rollout: %1.").arg(q(why)), Tone::Danger);
+    refresh();
+}
+
+// ------------------------------------------------------------------------------------------------ signing
+
+// The state is fetched again for the signature: the page may be a poll behind, and a failure in between must count.
+void RolloutPlans::lookAgain(const Plan &p, Seen then)
+{
+    const QPointer<RolloutPlans> self(this);
+    const QString id = q(p.id);
+    const auto failed = [self, id] { if (self) self->finish(id, QStringLiteral("The fleet server didn't answer, so nothing was signed."), Tone::Danger); };
+    m_client->request("GET", QStringLiteral("/admin/machines"), {}, [self, p, then, failed](int status, const QJsonObject &machines) {
+        if (!self || status != 200) return failed();
+        const auto inv = rollout::Inventory::fromJson(QtJson::fromQt(machines)["machines"]);
+        self->m_client->request("GET", q(rollout::Evidence::path(p)), {}, [self, p, inv, then, failed](int code, const QJsonObject &body) {
+            const auto seen = self && code == 200 ? rollout::Evidence::read(p, QtJson::fromQt(body), inv) : std::nullopt;
+            if (!seen) return failed();
+            then(*seen, inv);
+        });
+    });
+}
+
+void RolloutPlans::signRing(const QString &id, const Decision &d)
+{
+    if (m_signing.contains(id)) return;
+    std::string why;
+    const auto plan = m_store.load(id.toStdString(), &why);
+    if (!plan) { emit notice(QStringLiteral("Couldn't read the rollout: %1.").arg(q(why)), Tone::Danger); return; }
+    m_signing.insert(id);
+    lookAgain(*plan, [this, plan = *plan, d](const Observation &o, const rollout::Inventory &inv) {
+        const QPointer<RolloutPlans> self(this);
+        m_client->request("GET", QStringLiteral("/admin/commands"), {}, [self, plan, d, o, inv](int status, const QJsonObject &body) {
+            if (!self) return;
+            if (status != 200) return self->finish(q(plan.id), QStringLiteral("The fleet server didn't answer, so nothing was signed."), Tone::Danger);
+            self->signSeen(plan, d, o, inv, fleet::CommandBuilder::highestSerial(QtJson::fromQt(body)["commands"],
+                                                                                         self->m_keys.empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now())));
+        });
+    });
+}
+
+void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, const rollout::Inventory &inv, qint64 lastSerial)
+{
+    const QString id = q(plan.id);
+    std::string why;
+    const Verdict now = Judge::evaluate(plan, o);
+    if (Judge::record(&plan, o) && !m_store.save(&plan, &why)) return finish(id, QStringLiteral("Nothing was signed: %1.").arg(q(why)), Tone::Danger);
+    if (now.newHalt) announce(plan, now);
+    if (now.phaseName() != d.phase || now.failures() != d.failures)
+        return finish(id, QStringLiteral("Nothing was signed: the rollout changed while you decided. %1").arg(q(now.reason)), Tone::Danger);
+    std::optional<PolicyFile> policy;
+    if (plan.version && !(policy = PolicyFile::read(plan.version->policyFile, &why))) return finish(id, QStringLiteral("Nothing was signed: %1.").arg(q(why)), Tone::Danger);
+    const auto key = publish::SigningKey::load(d.keyFile.toStdString());
+    if (!key.ok()) return finish(id, q(key.error), Tone::Danger);
+    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_keys});
+    if (!r.ok()) return finish(id, QStringLiteral("Nothing was signed. %1").arg(q(r.error)), Tone::Danger);
+    if (r.policy && !r.policy->write(plan.version->policyFile, &why)) return finish(id, QStringLiteral("Couldn't write the policy file: %1.").arg(q(why)), Tone::Danger);
+    if (!m_store.save(&r.plan, &why)) return finish(id, QStringLiteral("The ring was signed, but the plan could not be saved: %1.").arg(q(why)), Tone::Danger);
+    const QString ring = q(r.plan.ringName(int(r.plan.signedRings.size()) - 1));
+    if (r.policy)
+        return finish(id, QStringLiteral("%1 is signed into %2 (serial %3). Publish that file and its .sig so your machines see it.").arg(ring, q(plan.version->policyFile)).arg(r.plan.signedRings.back().policySerial), Tone::Success);
+    sendNext(std::move(r.plan), std::move(r.envelopes), 0, {}, {});
+}
+
+// One command after the other. The plan already lists them all; one the server refuses is taken out again, and one
+// without an answer stays until a later poll finds out whether it arrived.
+void RolloutPlans::sendNext(Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost, QString problem)
+{
+    if (at < envelopes.size()) {
+        const QPointer<RolloutPlans> self(this);
+        const QByteArray body = QByteArray::fromStdString(envelopes[at]);
+        m_client->request("POST", QStringLiteral("/admin/commands"), body, [self, plan, envelopes, at, lost, problem](int status, const QJsonObject &reply) mutable {
+            if (!self) return;
+            const std::string command = plan.signedRings.back().sends[at].command;
+            if (status == 200) plan.confirm(command);
+            else if (status != 0) lost.push_back(command);
+            if (status != 200) problem = status == 0 ? QStringLiteral("the fleet server didn't answer") : reply.value(u"message").toString();
+            self->sendNext(std::move(plan), std::move(envelopes), at + 1, std::move(lost), problem);
+        });
+        return;
+    }
+    const QString id = q(plan.id), ring = q(plan.ringName(int(plan.signedRings.size()) - 1));
+    Judge::forgetSends(&plan, lost, plan.signedRings.back().at);
+    std::string why;
+    if (!m_store.save(&plan, &why)) return finish(id, QStringLiteral("The commands were sent, but the plan could not be saved: %1.").arg(q(why)), Tone::Danger);
+    if (!problem.isEmpty()) return finish(id, QStringLiteral("%1 was not sent completely: %2.").arg(ring, problem), Tone::Danger);
+    finish(id, envelopes.empty() ? QStringLiteral("%1 adds no machines, so nothing was sent.").arg(ring) : QStringLiteral("%1 is signed and sent. Machines pick it up at their next report.").arg(ring), Tone::Success);
+}
+
+void RolloutPlans::finish(const QString &id, const QString &text, Tone tone)
+{
+    m_signing.remove(id);
+    emit notice(text, tone);
+    refresh();
+    m_client->refresh();   // the sent commands are in the page's other list too
+}
+
+void RolloutPlans::recall(const QString &id, const QString &keyFile)
+{
+    const RolloutView *v = view(id);
+    if (!v || !v->plan.version) return;
+    Plan plan = v->plan;
+    const rollout::VersionChange change = *plan.version;
+    const base::TimePoint now = v->seen ? v->seen->now : base::Time::now();
+    std::string why;
+    std::vector<std::string> warnings;
+    const auto key = publish::SigningKey::load(keyFile.toStdString());
+    if (!key.ok()) { emit notice(q(key.error), Tone::Danger); return; }
+    const auto policy = PolicyFile::read(change.policyFile, &why);
+    const auto recalled = policy ? RingSigner::recall(*policy, plan, key.key, &why, &warnings) : std::nullopt;
+    if (!recalled || !recalled->write(change.policyFile, &why)) { emit notice(QStringLiteral("Nothing was recalled: %1").arg(q(why)), Tone::Danger); return; }
+    plan.note(now, "Recalled " + change.product + " " + change.version + " in the policy.");
+    m_store.save(&plan);
+    emit notice(QStringLiteral("%1 %2 is recalled in %3. Publish that file and its .sig; machines on it then go back at their next check. (%4)").arg(q(change.product), q(change.version), q(change.policyFile), q(base::Text::join(warnings, "; "))), Tone::Success);
+    refresh();
+}
+
+// ------------------------------------------------------------------------------------------------ dialogs
+
+void RolloutPlans::askCreate()
+{
+    if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return; }
+    RolloutPlanDialog dlg(inventory(), m_client->server().toString(), window());
+    if (dlg.exec() == QDialog::Accepted) if (const auto p = dlg.plan()) save(*p);
+}
+
+void RolloutPlans::askEdit(const QString &id)
+{
+    const RolloutView *v = view(id);
+    if (!v || v->plan.started()) return;
+    RolloutPlanDialog dlg(inventory(), v->plan, window());
+    if (dlg.exec() == QDialog::Accepted) if (const auto p = dlg.plan()) save(*p);
+}
+
+void RolloutPlans::askDelete(const QString &id)
+{
+    const RolloutView *v = view(id);
+    if (!v) return;
+    const QString text = QStringLiteral("Delete the rollout “%1” and its record? Rings that were signed stay signed; no machine changes.").arg(q(v->plan.name));
+    if (QMessageBox::question(window(), QStringLiteral("Delete rollout"), text) == QMessageBox::Yes) remove(id);
+}
+
+void RolloutPlans::askSign(const QString &id)
+{
+    const RolloutView *v = view(id);
+    if (!v || !v->seen) return;
+    const Verdict verdict = Judge::evaluate(v->plan, *v->seen);
+    std::string why;
+    const auto policy = v->plan.version ? PolicyFile::read(v->plan.version->policyFile, &why) : std::nullopt;
+    const publish::RingProposal proposal = RingSigner::propose(v->plan, *v->seen, inventory(), policy);
+    if (!proposal.problem.empty()) { emit notice(q(why.empty() ? proposal.problem : why), Tone::Danger); return; }
+    const bool over = !verdict.canSign();
+    QString warning;
+    if (over) warning = QStringLiteral("%1 You are going on although this plan says not to. The failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
+    for (const std::string &w : proposal.warnings) warning += (warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
+    RolloutSignDialog dlg({q(v->plan.ringName(verdict.next)), q(proposal.summary), warning, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), over}, window());
+    if (dlg.exec() == QDialog::Accepted) signRing(id, {dlg.keyFile(), dlg.reason(), verdict.phaseName(), verdict.failures()});
+}
+
+void RolloutPlans::askRecall(const QString &id)
+{
+    const RolloutView *v = view(id);
+    if (!v || !v->plan.version) return;
+    const rollout::VersionChange c = *v->plan.version;
+    RolloutSignDialog dlg({QStringLiteral("Recall version"),
+                    QStringLiteral("Recalls %1 %2 in %3. Once you publish the file, machines on it go back to the version before, and this rollout can't go on.").arg(q(c.product), q(c.version), q(c.policyFile)),
+                    {}, QStringLiteral("Sign the recall"), false}, window());
+    if (dlg.exec() == QDialog::Accepted) recall(id, dlg.keyFile());
+}
+
+} // namespace updraft::fleet_ui

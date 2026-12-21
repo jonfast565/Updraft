@@ -40,6 +40,8 @@ What was tested: every fix with a test below has a regression test that passes o
 | 15 | High | **Standalone `updraft-setup` checked no signature** (was O1). Packages given with `--package` or embedded in an installer were trusted as given. | • New `updraftctl sign-package` writes `FILE.upkg.sig`: an Ed25519 signature over `{"type":"updraft-package","sha256","size"}` (`libs/package/src/PackageSignature.cpp`). <br>• `updraftctl sfx` embeds it in a new `UDSFX002` trailer. <br>• Setup verifies it on the private copy **before** extracting anything. <br>• The trust anchor is a key built in with CMake `UPDRAFT_SETUP_PUBLIC_KEY`. Such an installer refuses unsigned packages, stripped (`UDSFX001`) installers and any other `--public-key`. Without a built-in key, `--public-key` turns the check on. <br>• The agent and `updraft-swap` vouch instead with the hash from the signed manifest, through `SetupOptions::trustedSha256`, which has no command-line option; `--sha256` does not count. <br>• With no key at all, the package is **not** checked, and silent runs print a warning. | `tst_setup_key` (a setup library built with a test key), `tst_setup::signedPackagesWithAPublicKey`, `smoke_updraftctl` |
 | 16 | High (Windows) | **The installer trusted a `ProgramData\Updraft` folder or `agent.json` that another user had created first** (was O2). | • The installer now runs `updraftd prepare-state` before the service is installed (`installer/updraft.uds.in`, `libs/agent/src/StatePrep.cpp`). <br>• A folder that is a link or owned by someone else is moved aside and created anew. <br>• A folder we own is restricted: mode 0700 on POSIX, a protected DACL for SYSTEM, Administrators and the installing user on Windows. Every entry in it that fails `isTrustedPath` is moved to a quarantine folder beside it. <br>• An untrusted config is moved aside and recreated from the sample. A trusted config is kept. Nothing is deleted. <br>• The Windows ACL code has **never been compiled**; the same logic is tested on POSIX through the real `updraftd`. | `tst_installer::foreignStateDirectoryAndConfigAreNotTrusted`, `tst_agent::stateDirectoryIsLockedDownBeforeFirstStart` |
 | 17 | Medium | **`downgrade_allowed` defaulted to true** (was O4). | • The parser, `ManifestBuilder` and `updraftctl release` now default to false. Publishers opt in with `--allow-downgrade`; `--no-downgrade` is still accepted. <br>• The flag only gates **manual** downgrades. Downgrades the signed policy decides (recall → `previous`, pins) and the automatic rollback after a failed health check are unaffected (`AgentEngine.cpp`, `phaseResolve`). | `tst_agent::manualDowngradeNeedsThePublishersConsent`, `tst_manifest::downgradesAreOptIn`; the recall tests pass unchanged |
+| 18 | High (Windows) | **Unquoted service paths.** `ServiceInstall` gave `sc.exe` the whole command as one unquoted path, so the agent service installed by `UpdraftSetup.exe` ran `C:\Program Files\Updraft\bin\updraftd.exe …` unquoted: Windows tries `C:\Program.exe` first, and anyone who can write it gets LocalSystem. The uninstall entry was unquoted too, and pointed at the Qt wizard, which cannot start alone. | • The command is split into words; only the program is a path, and the line is built with the quoting `CommandLineToArgvW` undoes (`libs/uds_runtime/src/OpsServices.cpp`, `windowsImagePath`). <br>• The scripts quote the program and the config path; the uninstall entry runs the self-contained `updraft-setup-static.exe` with `/S` (`installer/*.uds.in`). <br>• The MSIs use Windows Installer's own `ServiceInstall`, which quotes the path. | `tst_installer` (installs under a folder with a space and checks `ImagePath` and `UninstallString`) |
+| 19 | Medium (Windows) | **A fleet server installed as a service would have shown its tokens to every local user.** It took them only on the command line, which `sc qc` and the process list show. | • `--config FILE` reads them from a JSON file; on first start the server makes the folder private to its own account, SYSTEM and Administrators, and writes the file with fresh random tokens (`apps/updraft-fleet-server/ServerConfig.cpp`). A folder or file another user could write is refused. <br>• The installers run the service as LocalService, not LocalSystem (`ServiceInstall … /account localservice`). <br>• It listens on 127.0.0.1 until the owner changes `bind`. | `tst_server_config`, `tst_installer::fleetServerInstallsAsLocalService` |
 
 Behaviour changes that may affect existing setups:
 - `updraftd` refuses a config or state directory that other users can write, or that is a link. An existing state directory it owns is tightened to 0700.
@@ -54,6 +56,9 @@ Behaviour changes that may affect existing setups:
 - Over IPC, a caller who is not an administrator and not the agent's own user can only read status and request a check.
 - A `$` in an answer the user typed is now literal. The wizard shows field defaults raw, so a user who edits a default such as `$INSTDIR/data` gets the literal `$INSTDIR`.
 - `--daemonize` uses umask 022 instead of 027.
+- An MSI-installed agent is updated by a newer MSI. Its own self-update (a `"self": true` product) would replace files
+  Windows Installer owns, so a repair could undo it and an uninstall could leave new files behind: keep self-update for
+  agents installed by `UpdraftSetup.exe` or the zip.
 
 ## Open: decisions or platforms this machine cannot test
 
@@ -66,7 +71,7 @@ Behaviour changes that may affect existing setups:
 | O8 | Low | **Publisher token handling.** <br>• The token is sent to `uploads.github.com` whatever `apiBase` is, and only host and port are compared (`libs/publish/src/GitHubPublisher.cpp:32-34`). <br>• `--token` is visible in `ps` (`apps/updraftctl/Publish.cpp:68`). <br>• `github_token` is kept as plain text in `agent.json`. | Require https, and send to the uploads host only when `apiBase` is api.github.com. Drop `--token`, or read it from stdin. Restrict who can read the config. |
 | O9 | Info | **There is no dedicated "updraft" group** (two code comments claiming one were corrected). The system socket is open only to the daemon's primary group, so ordinary users cannot use a system agent's tray or `updraftctl`. That limits the exposure in fix 3 today. | Add an `ipc_group` config option with `fchown` after `listen()`. The authorization from fix 3 stays in force. |
 | O10 | Info | **IPC broadcasts queue without limit for slow readers**, and connections are not capped. Each request line is capped at 1 MiB. | Drop or disconnect a client whose write buffer passes a limit, and cap connections. |
-| O11 | Info | **Secret keys are not wiped from memory.** One key signs both policies and manifests, and documents have no `type` field. Today their required fields do not overlap. | `sodium_memzero`, and a signed `type` field. |
+| O11 | Info | **Secret keys are not wiped from memory.** One key signs both policies and manifests, and documents have no `type` field. Today their required fields do not overlap. Commands can be moved to operators' own keys (`command_keys`), after which the publisher key no longer signs them. | `sodium_memzero`, and a signed `type` field. |
 | O12 | Info | **`Delete`, `RMDir` and `Rename` accept absolute paths derived from user values.** `isDangerousRoot` refuses only `/`, `$HOME` and one-level paths. | Limit the destructive ops to INSTDIR and the script's declared system locations. |
 | O13 | Info (functional) | **Op flags (`/args`, `/desc`, `/workdir`, ...) are never `$`-expanded** (`libs/uds_runtime/src/Machine.h:179`). A `$VAR` in a flag stays literal. | Document it, or expand flags. **Do not expand them without fix 5's quoting**, because that would let user values into `/args`. |
 
@@ -74,8 +79,79 @@ Behaviour changes that may affect existing setups:
 - **Trust boundary.** The fleet server is an untrusted relay. Commands are Ed25519-signed by the publisher on the operator's own machine, the way `updraftctl` signs policies. The server holds no key, so a compromised server can drop, delay or reorder commands but cannot forge one.
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
-- **Off by default.** `report.commands`, `report.telemetry` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
+- **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
 - **Open points.** The signing key is a file today; a Keychain-backed key is planned. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and rotate by shipping a new `public_key`. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
+
+## Staged rollouts (design review, not an audit of the code)
+- **The trust model is unchanged.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, the key is read from its file for that signature and not kept by the console, and there is no unattended mode. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
+- **The gate is in the signer** (`publish::RingSigner`), not in a button: it asks the state machine again with results fetched for this signature, and refuses a halted, waiting or soaking plan unless a reason is given. The reason, what it overrode and the failures it accepted are recorded in the plan.
+- **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. It still cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen report token can do the same with made-up machines. Keep soak times long enough to notice by other means, and look at the canaries yourself.
+- **Editing the policy.** The policy file must verify with the signing key before it is edited, so a file somebody tampered with is never signed over. Edits that would move machines outside the ring at once (a lower version, or another version still part-way) are refused.
+- **Commands are recorded before they are sent**, so a crash cannot run a script twice. A command the server still doesn't know after 10 minutes is taken as never sent; a relay that hides a command it did receive could cause a second run on those machines.
+- **The plan is not signed.** Plans are 0600 files in the user's folder. Whoever can edit them can remove a halt or change a script before it is signed, as they could replace the console itself. The signing dialog says what a ring changes, but does not show a script's text. A script in a plan is stored in clear.
+- **Privacy.** Agents send nothing new. Because the raw machine id stays on the machine, the console cannot tell which machines a policy percentage reaches.
+
+## Operators' keys and second signatures (design review, not an audit of the code)
+What it is for: one stolen operator key must not be able to run code on every machine. How to use it, the wire format and
+what to do about a stolen key are in [operator-keys.md](operator-keys.md).
+
+- **The agent decides alone.** `command_keys` and `require_cosign` come only from its own config, which other users cannot
+  write. No command and no server answer changes them. A mistake in either refuses the config: it never falls back to
+  the publisher key. With a list, the publisher key signs commands only if it is listed.
+- **The need for two signatures is inside the signed bytes** (`"v": 2`). Signatures are over the bare payload, so a relay can
+  always rewrap one signature in the old envelope. If only the envelope asked for two, a machine without a key list
+  whose publisher key was the first signer would accept that. Agents from before this refuse version 2 payloads.
+- **What counts as two.** Each signature is checked over the raw bytes with the listed key it names (the full SHA-256 of
+  the key). Then different keys are counted, not signatures, and only keys allowed the action. Extra or junk signatures
+  neither help nor harm. Payload bytes that no listed key signed are never parsed, not even to report the refusal: the
+  agent reports their hash.
+- **Serials.** Commands for one and for two signatures are counted apart, each strictly upwards. With one counter, any later
+  command would kill one that waits. The kind is signed, so a command cannot move from one count to the other, and
+  replay stays impossible in both. The price: a relay can deliver a cosigned command after a later single one, which
+  waiting for a person does anyway. Between two cosigned commands the order still holds, so the newer retires the
+  older. The review warns about it.
+- **One operator cannot lock out the others.** With a key list, a serial more than 24 hours ahead of the clock is refused.
+  Otherwise a key allowed only `check-now` could use up the highest serial and end all commands for good. The console and
+  CLI number new commands after the highest one on the server, so with a keys file they skip serials that far ahead;
+  without one they would count on from it and every machine with a key list would refuse the result. In single-key
+  mode this is unchanged: that key, or a server that lies about the last serial, can still do it.
+- **What the server can do.** Drop, delay and hide, as before; show a declined command again until it expires; send
+  machines anything it was given. Not: complete, alter or forge a command. It checks that a second signature is genuine for the
+  public key sent with it, so that junk does not use up the wait, but it cannot know which keys a machine lists.
+- **What the second person signs is what they see.** The review is made from the payload in memory, and those bytes are
+  signed. Bytes that do not encode back to themselves are refused, so a field that this version does not know cannot be hidden
+  from the reviewer. Invisible and direction-changing characters are written out. The first signature must be by a key in
+  the reviewer's own file; there is no "approve anyway".
+- **Names.** The verified command carries who signed it: fingerprint and the owner's label. `SignedBy::describe()` is the
+  one place that turns it into words. In single-key mode it says "an administrator of this fleet", because nothing more is known.
+  A name that is written in a command is only a claim by whoever signed it, and must not be shown as if it were checked.
+- **Refusals cannot be turned into a loop.** Reporting one makes the server answer, perhaps with the same command. Each
+  envelope is reported once, at most 32 an hour, and the agent tells the server which ones it has refused.
+- **New report data**, only with `command_keys`: `after_cosigned`, `refused` (hashes), and in results `signers` (fingerprints).
+
+**What it does not do**
+- The publisher key still signs policies and manifests, and packages run install scripts. A stolen publisher key plus
+  write access to the release source is still code on every machine. Keep it offline.
+- An action that runs code and is left out of `require_cosign` undoes the rest: as root it can rewrite the config.
+- Two people who both click without reading are one person. So are two keys on one laptop.
+- Keys are files, and are not wiped from memory (O11). Anyone with the admin token can decline what waits.
+
+### Sketch: signing in to the fleet server as a person (not built)
+Today everyone shares one admin token. Per-operator sign-in would replace it without giving the server any say over machines:
+- **An account is linked to an operator key by proof.** The server keeps `{account, public key, role}`. To link, or to
+  sign in, the console signs a fresh server challenge with the operator's key:
+  `updraft-login-v1`, the server's origin, a nonce and the time. That prefix is not JSON, so it can never be read as a command,
+  policy or manifest, and the origin stops one server from using the answer at another. Single sign-on or passkeys
+  could come first, with the key proof once per device to link it. The session token is short-lived and per person.
+- **What it gives:** the server can say who may see machines, push, or decline; log which account did what; end one
+  person's access without changing everybody's token; and refuse a push signed by a key other than the account's, or a
+  second signature from the same account.
+- **What it must not become:** agents never see accounts. They keep checking signatures against the owner's
+  `command_keys`. The server's names must not be used as labels: a console may show "account sam@example.com says this is
+  their key", and an owner may copy that key into the config after checking its fingerprint another way. A server that
+  lies about accounts then gains nothing on any machine.
+- **Removing a person** is two steps, and the console should say so: the account ends at once, the key when it is gone
+  from the machines' configs.
 
 ## Scripts and install logs (design review, not an audit of the code)
 - **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
@@ -87,8 +163,30 @@ Behaviour changes that may affect existing setups:
 - **Data leaving the machine.** Script output and (with `report.install_logs`, off by default) install logs go to the server as plain
   text and may contain paths, host names or anything a script prints. Both are capped (`scripts.max_output_kib`, default 1 MiB; the
   server keeps 4 MiB per command and machine). The console shows output as plain text, never as markup.
-- **Open points.** The server stores output unencrypted and does not age it out yet. A script runs as the agent's user (root for a
+- **Ageing out.** The owner can limit how long output is stored and how much of it (`--keep-output-days`, `--max-output-mib`). Both are off until
+  set, so an upgrade deletes nothing; the server names the options at start. Removed rows are overwritten in the SQLite file
+  (`secure_delete`); its write-ahead log until the next checkpoint, backups and PostgreSQL's dead rows until autovacuum still hold them.
+  The size limit removes the oldest finished output first, whoever sent it: anyone with the report token can push other machines' output out by
+  sending a lot. Output of a job that never reported its end goes by age only, once its command has expired.
+- **Open points.** The server stores output unencrypted. A script runs as the agent's user (root for a
   system agent): scripts that need fewer rights must drop them themselves.
+
+## The server's record and its export (design review, not an audit of the code)
+- **What it is worth.** The record is the word of an untrusted relay: whoever runs the server, or can write its database, can
+  add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what an admin token was used for. The
+  console and `updraftctl` label it so. Sending it to a webhook or syslog on another machine keeps a copy the server cannot take back.
+- **What it cannot say.** There is one admin token, so not who acted; the caller's address is not recorded. The key that signed a command is named only
+  when its public half was given with `--publisher-key` and the signature verifies; the server still passes on commands signed with any key.
+- **What stays out.** Tokens, script text, output, rule contents, request paths and addresses. Refused requests name a fixed route, never
+  text the caller chose. Reasons and names are cut to size and stripped of control characters; the readers refuse a page that has any.
+- **Flooding.** Anyone who can reach the server can cause refusals: 10 a minute are listed, the rest counted, separately for wrong report tokens, wrong admin
+  tokens and refused admin requests, so a stranger cannot crowd out what happens to an admin. Reads of the same thing are
+  listed once per 10 minutes. An admin token can still fill the record with pushes (at most 500 stored commands) and rule changes.
+- **Webhook.** https only (http to this machine, never through a proxy), no redirects, no user name in the address, HMAC-SHA256 over the exact body. A receiver must check the
+  signature before parsing, and should refuse an `id` it has already seen: a copied request can be sent again. The address is never printed (it may hold a token). The secret file should be readable by
+  the server's account only; the server does not check that. A slow or dead receiver costs at most 1000 waiting entries and never holds up a request.
+- **Open points.** Entries still waiting when the server stops are not sent later (the gap in `id` shows it). A crash in the middle of a sweep loses that sweep's entry, though not
+  the markers that say what was removed.
 
 ## Downloads (design review, not an audit of the code)
 - **What a key can do.** A signed fetch names a file, an address, a SHA-256 and a size. A leaked publisher key can fill the downloads
@@ -182,6 +280,25 @@ Behaviour changes that may affect existing setups:
 - **Open points.** winget is written but not verified. `package.<name>.version` is collected on the engine's thread
   with one query per allowed package at each telemetry report.
 
+## Security posture facts (design review, not an audit of the code)
+- **What it gives away.** Whether a machine's disk is encrypted, its firewall on, a restart or updates pending tells an attacker
+  where to aim, and the fleet server stores it. So `report.posture` is its own opt-in: `report.telemetry` does not turn it on,
+  and the facts are neither collected nor sent without it. They are single words and numbers: no paths, volume, user or
+  package names, no tool output. The reason of an unknown is one of a fixed set of codes.
+- **Read-only.** Tools run by absolute path in system folders with fixed arguments, no shell, a clean environment, nothing on
+  stdin, 20 s and 1 MiB at most. Nothing elevates, prompts or changes a setting; what the agent's user may not read is
+  `unknown` (`permission`). Nothing goes online by design (`apt-get -s`, `dnf -C`).
+- **No false pass.** The parsers accept only answers they know in full, and a translated, cut-off or newer wording is `unknown`.
+  The rule engine treats `unknown`, and any value that is not one of the fact's answers, as Unknown for every operator, so
+  `!= "off"` cannot pass on it.
+- **What the facts do not say.** They are the machine's own word: whoever controls it can lie. Linux disk encryption covers
+  what `/` is stored on, not other volumes, swap or `/boot`. A running firewalld or ufw counts as on whatever its rules
+  allow, and nftables counts by its default for incoming IPv4. Hardware disk encryption is not seen. A pending `0` is as good
+  as package lists up to 7 days old; with dnf, one repository refreshed that lately is enough.
+- **Open points.** The Windows part (COM, WMI, registry) has not been compiled or run, and a WMI call there cannot be cancelled when
+  the agent stops. The Linux part has been tested on made-up files and tool output, not on a real machine. Whether every
+  version of `needs-restarting` stays offline is not verified.
+
 ## Virtual machines (design review, not an audit of the code)
 - **A new boundary.** An agent with `vms` on drives hypervisors as its user: it can make VMs, which use CPU, memory and
   disk, and start network-booted installs. Everything it may use is the owner's: the hypervisors, templates, networks
@@ -198,6 +315,54 @@ Behaviour changes that may affect existing setups:
   is only for lab machines.
 - **Open points.** A clone of a VM that already ran the agent keeps its machine id; the docs say to install the agent on
   first boot instead.
+
+### VM snapshots (design review, not an audit of the code)
+- **The same boundary.** `snapshot`, `revert` and `delete-snapshot` reach only VMs this agent created, by the recorded
+  `.vmx` path, while `vms` is on, Fusion is still listed and `max_snapshots` is not 0. They may name a snapshot someone made
+  by hand on such a VM.
+- **What a leaked key gains.** It could already delete these VMs. New is a quieter harm: taking a VM back to a state
+  before a security fix, or losing recent work, while it still looks healthy. The confirmation in the console and CLI
+  protects against mistakes, not against a stolen key. The agent's log and the command's output name every revert.
+- **A revert undoes replay protection in the guest.** The guest agent's highest serial is in its own disk, so after a
+  revert it accepts again any command newer than the snapshot that has not expired, and the server offers it. Expiry is
+  what bounds this: a day by default, an hour after `--snapshot-first`. The confirmations say so. Tokens and keys rotated
+  since the snapshot go back too. With memory in the snapshot, random state may repeat. Not solved here.
+- **Secrets at rest.** A snapshot with memory holds whatever the guest had in memory, in a file in the VM's folder, until it is
+  deleted. It is never sent anywhere.
+- **No injection.** Snapshot names are 1 to 32 of `a-z`, `0-9` and `-`, starting with a letter, so never an option or a path; they are
+  separate arguments, without a shell. `vmrun`'s lists are read whole or not at all (the count must match the lines), so a
+  hand-made name with a line break makes the list unreadable instead of adding an entry.
+- **Fail closed.** An unreadable list, an unknown VM state or unknown free space changes nothing. UTM is refused rather than
+  having its disk images changed behind its back.
+- **Denial of service.** The number of snapshots, their space and the VM's whole folder are bounded when one is taken, with
+  1 GiB kept free. A snapshot's disk still grows with the guest's writes, up to the size of its disk each time; an
+  owner who needs a hard bound sets `max_snapshots` low or to 0.
+- **Report data.** `vmsnaps.*` and `vmsnap.*` (under `vms` and `report.telemetry`) carry names the publisher chose, times, sizes and whether
+  memory is included. Names made by hand and paths are left out, also from the tools' error text. A list of running VMs is read only to
+  find this VM in it; other VMs in it are neither kept nor reported.
+
+## Stopping, pausing and resuming work (design review, not an audit of the code)
+- **What the new authority is.** A signed `job` command names an earlier command's id and one of stop, pause or resume.
+  It is checked like any command (signature over the raw bytes, expiry, a strictly increasing serial, the target) and
+  `report.commands` must be on. It runs nothing and opens no gate: it can only reach work the agent is already doing or
+  holding for an earlier signed command on that machine; anything else is `no-job`. The id is a plain name of at most 64
+  characters, checked by the parser, and the object may carry no other field.
+- **What a leaked key gains.** Stopping or pausing what that key's own commands started, which it could already
+  prevent by not sending them. It cannot reach work the owner started locally or the policy's own updates (an install
+  matches only the id of the fleet command that asked for it), and cannot pause anything for more than 24 hours.
+- **Never half done.** Stop is refused for what cannot be undone from the agent: a vendor installer, a self-update
+  hand-off and a health check. A package install stops only before its next step, and then rolls back through the
+  journal like any failed install. A running package manager or hypervisor tool is never cut off part-way (`not-stoppable`).
+- **Pauses are leases.** A pause ends when its command expires and never later than 24 hours, so a forgotten pause
+  cannot hold a machine's updates for good. It is not saved, so a restart ends it. While a script is paused its time
+  limit stands still, which is what makes pausing worth having; the lease bounds how long that can stretch it.
+- **Process control.** Pausing a script stops its process group (POSIX: the child is started in its own group;
+  SIGSTOP/SIGCONT go to that group only) or the processes of its job object (Windows, unverified), never anything else.
+  Stopping kills the same group, so a script cannot leave children behind; it could escape the group with `setsid`, as before.
+- **Local control** (`stopWork`, `pauseWork`, `resumeWork`) needs an administrator or the agent's own user, like
+  `cancel`; `work` (the list) is readable like `jobs`.
+- **New report data.** `vm.<name>` and `vms.count` facts, only with `vms` and `report.telemetry` on, carry the names the
+  publisher's commands gave the VMs and a last-action word; no ids, paths or MACs.
 
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile

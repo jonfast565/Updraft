@@ -1,0 +1,72 @@
+#pragma once
+#include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/RolloutPlansPanel.h"
+#include "updraft/fleet/CommandKeys.h"
+#include "updraft/publish/PlanStore.h"
+#include "updraft/publish/RingSigner.h"
+#include "updraft/ui_style/Notifier.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QHash>
+#include <QSet>
+#include <QStringList>
+
+namespace updraft::fleet_ui {
+
+// Keeps the staged rollouts current while the console runs. At every poll it asks the server what the machines of each
+// open plan reported, has rollout::Judge look at it, saves a halt or the end, and announces a halt. It signs only from
+// signRing(), once, for a person who gave a key file; nothing here advances a ring on its own.
+class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
+    Q_OBJECT
+public:
+    RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
+    RolloutPlansPanel *panel() const { return m_panel; }   // the caller puts it into a page
+    void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // the operators' keys file
+    const publish::PlanStore &store() const { return m_store; }
+    const RolloutView *view(const QString &id) const;
+
+    void refresh();                                        // reads the plans again and asks the server about them
+    bool save(rollout::Plan plan);                         // a new plan, or an edited one that has not started
+    void remove(const QString &id);
+
+    // What the person was shown when they decided; signing is refused when it no longer holds.
+    struct Decision { QString keyFile, reason; std::string phase; std::vector<int> failures; };
+    void signRing(const QString &id, const Decision &d);
+    void recall(const QString &id, const QString &keyFile);
+    static notify::Notification haltNotice(const rollout::Plan &p, const rollout::Verdict &v);
+
+signals:
+    void notice(const QString &text, updraft::ui_style::Tone tone);
+    void notificationRaised(const updraft::notify::Notification &n);
+    void rollbackRequested(const QString &product);
+
+private:
+    using Seen = std::function<void(const rollout::Observation &o, const rollout::Inventory &inv)>;
+    void askCreate();
+    void askEdit(const QString &id);
+    void askDelete(const QString &id);
+    void askSign(const QString &id);
+    void askRecall(const QString &id);
+    void load();
+    void show();
+    void observe(const RolloutView &v);
+    void judge(const QString &id, std::int64_t revision, int status, const QJsonObject &body);
+    void announce(const rollout::Plan &p, const rollout::Verdict &v);
+    void lookAgain(const rollout::Plan &p, Seen then);     // machines and reports, fetched now rather than from the last poll
+    void signSeen(rollout::Plan plan, const Decision &d, const rollout::Observation &o, const rollout::Inventory &inv, qint64 lastSerial);
+    void sendNext(rollout::Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost, QString problem);
+    void finish(const QString &id, const QString &text, ui_style::Tone tone);
+    rollout::Inventory inventory() const;
+    QWidget *window() const { return m_panel->window(); }
+
+    QtFleetClient *m_client;
+    publish::PlanStore m_store;
+    RolloutPlansPanel *m_panel;
+    QList<RolloutView> m_views;
+    QStringList m_refused;
+    QHash<QString, bool> m_halted;    // plans judged in this session, and whether they were halted then
+    QSet<QString> m_signing;          // not polled while their commands are on the way
+    fleet::CommandKeys m_keys;
+};
+
+} // namespace updraft::fleet_ui

@@ -19,8 +19,16 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Netboot: return runNetboot(c);
     case CommandAction::Packages: return runPackages(c);
     case CommandAction::Vm: return runVms(c);
+    case CommandAction::Job: return runJob(c);
     }
     return {"refused", "unknown"};
+}
+
+CommandExecutor::Result CommandExecutor::run(const fleet::VerifiedCommand &v)
+{
+    if (!v.command) return {"refused", "unverified"};
+    m_target.beginSigned(v.signedBy);
+    return run(*v.command);
 }
 
 CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command &c)
@@ -72,6 +80,15 @@ CommandExecutor::Result CommandExecutor::runVms(const fleet::Command &c)
     if (const std::string why = m_target.vmsRefusal(c.vms); !why.empty()) return {"refused", why};
     if (!m_target.startVms(c)) return {"failed", "start"};
     return {"applied", "started"};
+}
+
+// Applied when the work has stopped, paused or gone on ("pending" when that happens at its next safe point: the work's
+// own result says when); refused with the reason when the work is not here or its kind does not allow it.
+CommandExecutor::Result CommandExecutor::runJob(const fleet::Command &c)
+{
+    const CommandTarget::JobAnswer a = m_target.controlJob(c);
+    if (!a.refusal.empty()) return {"refused", a.refusal};
+    return {"applied", a.pending ? "pending" : ""};
 }
 
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)

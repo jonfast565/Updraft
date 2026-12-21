@@ -52,6 +52,12 @@ public:
     bool submit(const std::string &label, const fleet::Packages &packages, Extras extras, Done done);
     bool holdsLabel(const std::string &label) const;
     bool waits(const std::string &id) const;
+    bool runs(const std::string &id) const { return m_running && m_running->id == id; }
+    // A command still waiting: taken out of the line (reported as failed, "cancelled"), or held there and let go again.
+    // A running one is not touched: a package manager stopped part-way can leave the system half changed.
+    bool remove(const std::string &id);
+    bool hold(const std::string &id, bool held);
+    bool held(const std::string &id) const;
     bool idle() const { return !m_running && m_waiting.empty(); }
     // The saved state: waiting commands run again; one that was running when the agent stopped is reported as failed
     // (interrupted): what it did is not known.
@@ -67,6 +73,7 @@ private:
         fleet::Packages packages;
         Extras extras;
         Done done;   // set for the agent's own work
+        bool held = false;   // paused by a signed command; not saved, so a restart lets it go
     };
     void runNext();
     void onDone(const std::string &id, const PackageJob::Result &r);

@@ -3,4 +3,8 @@
 add_executable(updraft-setup-static ../updraft-setup/main.cpp)
 target_compile_definitions(updraft-setup-static PRIVATE UPDRAFT_SETUP_CLI_ONLY)
 target_link_libraries(updraft-setup-static PRIVATE Updraft::setup_static)
+updraft_static_runtime(updraft-setup-static)
 install(TARGETS updraft-setup-static RUNTIME DESTINATION bin)
+if(WIN32)
+  target_link_libraries(updraft-setup-static PRIVATE user32)   # the message box a double-click gets
+endif()

@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandSigner.h"
 
 #include <string>
 #include <vector>
@@ -10,6 +10,10 @@ namespace updraft::agent {
 // What a fleet command may ask of the agent: the engine's own public operations, so every normal safeguard stays.
 class UPDRAFT_AGENT_EXPORT CommandTarget {
 public:
+    struct JobAnswer {
+        std::string refusal;    // "" = done or begun; else why not (no-job, not-stoppable, not-pausable, ...)
+        bool pending = false;   // it takes effect at the work's next safe point
+    };
     virtual ~CommandTarget() = default;
     virtual void checkNow() = 0;
     virtual void setPaused(bool paused) = 0;
@@ -36,6 +40,11 @@ public:
     // vm: the same pair for virtual machines.
     virtual std::string vmsRefusal(const fleet::Vms &) const { return "vms-off"; }
     virtual bool startVms(const fleet::Command &) { return false; }
+    // job: stop, pause or resume the work of an earlier command (c.job.command).
+    virtual JobAnswer controlJob(const fleet::Command &) { return {"no-job"}; }
+    // Who signed the command about to run, as this machine verified it. Anything that names a person uses this, never a
+    // name written in the command.
+    virtual void beginSigned(const fleet::SignedBy &) {}
     virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
@@ -50,6 +59,7 @@ public:
     };
     explicit CommandExecutor(CommandTarget &target) : m_target(target) {}
     Result run(const fleet::Command &c);
+    Result run(const fleet::VerifiedCommand &v);   // tells the target who signed it first
 
 private:
     Result runInstall(const fleet::Command &c);
@@ -59,6 +69,7 @@ private:
     Result runNetboot(const fleet::Command &c);
     Result runPackages(const fleet::Command &c);
     Result runVms(const fleet::Command &c);
+    Result runJob(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

@@ -183,6 +183,55 @@ public:
     }
 
     // Output numbering goes on from where a fetch was when the agent stopped, so the server keeps the new lines.
+    // Paused, the transfer stops and the part fetched stays; resumed, it goes on (a Range request for what is left)
+    // and the whole file is checked against the signed hash as always. Stopped while paused, it ends as cancelled.
+    void aPausedFetchGoesOnWhereItStopped()
+    {
+        Rig r;
+        REQUIRE(r.start());
+        r.host->hold = true;
+        FileFetcher::Options o;
+        FileFetcher::Host h;
+        h.chunk = [&r](const ScriptChunk &c) { r.chunks.push_back(c); };
+        h.done = [&r](const FileFetcher::Result &res) { r.result = res; };
+        r.fetcher = std::make_unique<FileFetcher>(r.http, test::TestLoop::loop(), r.config(), o, h);
+        r.fetcher->start(r.fetch());
+        test::Wait::waitFor([&] { return r.gets() == 1; }, 5000);
+        REQUIRE(r.fetcher->pause());
+        REQUIRE(r.fetcher->paused());
+        REQUIRE(!r.fetcher->pause());
+        r.host->hold = false;
+        test::Wait::waitFor([] { return false; }, 300);
+        REQUIRE(!r.result);   // a pause is not an end
+        REQUIRE(base::Text::contains(r.output(), "paused at"));
+        REQUIRE(r.fetcher->resume());
+        test::Wait::waitFor([&] { return r.result.has_value(); }, 15000);
+        REQUIRE(r.result);
+        UPDRAFT_COMPARE(r.result->outcome, std::string("applied"));
+        UPDRAFT_COMPARE(base::Fs::readFile(r.downloads.filePath("os.iso"), 1 << 20).value_or(""), r.image);
+        UPDRAFT_COMPARE(r.gets(), std::size_t(2));
+        REQUIRE(base::Text::contains(r.output(), "resuming"));
+        REQUIRE(base::Text::contains(r.output(), "os.iso: verified"));
+
+        Rig s;
+        REQUIRE(s.start());
+        s.host->hold = true;
+        s.fetcher = std::make_unique<FileFetcher>(s.http, test::TestLoop::loop(), s.config(), o,
+                                                  FileFetcher::Host{[&s](const ScriptChunk &c) { s.chunks.push_back(c); },
+                                                                    [&s](const FileFetcher::Result &res) { s.result = res; }});
+        s.fetcher->start(s.fetch());
+        test::Wait::waitFor([&] { return s.gets() == 1; }, 5000);
+        REQUIRE(s.fetcher->pause());
+        s.host->hold = false;
+        s.fetcher->cancel();
+        test::Wait::waitFor([&] { return s.result.has_value(); }, 5000);
+        REQUIRE(s.result);
+        UPDRAFT_COMPARE(s.result->outcome, std::string("failed"));
+        UPDRAFT_COMPARE(s.result->code, std::string("cancelled"));
+        REQUIRE(!test::File::exists(s.downloads.filePath("os.iso")));
+        test::Wait::waitFor([] { return false; }, 300);   // the host answers the request it held before it goes
+    }
+
     void aResumedFetchGoesOnNumberingItsOutput()
     {
         Rig r;
@@ -252,6 +301,25 @@ public:
         REQUIRE(!q.push(queued("cmd-more", "g.iso")));
     }
 
+    // A held fetch keeps its place but is passed over until it is let go; a removed one is gone.
+    void queuedFetchesCanBeHeldOrRemoved()
+    {
+        FetchQueue q;
+        q.push(queued("cmd-1", "a.iso"));
+        q.push(queued("cmd-2", "b.iso"));
+        q.push(queued("cmd-3", "c.iso"));
+        REQUIRE(q.hold("cmd-1", true));
+        REQUIRE(q.held("cmd-1"));
+        REQUIRE(!q.hold("cmd-9", true));
+        REQUIRE(q.remove("cmd-2"));
+        REQUIRE(!q.remove("cmd-2"));
+        UPDRAFT_COMPARE(q.next()->command, std::string("cmd-3"));
+        REQUIRE(!q.next());   // only the held one is left
+        REQUIRE(q.holds("cmd-1"));
+        q.hold("cmd-1", false);
+        UPDRAFT_COMPARE(q.next()->command, std::string("cmd-1"));
+    }
+
     // A saved entry that is not a valid fetch is dropped and named (it gets a final result), never run.
     void aDamagedSavedQueueDropsOnlyTheBadEntries()
     {
@@ -300,6 +368,8 @@ UPDRAFT_CASE(TstFileFetcher, anotherFileOfThatNameIsNeverReplaced)
 UPDRAFT_CASE(TstFileFetcher, aWrongHashFailsOnceAndLeavesNothing)
 UPDRAFT_CASE(TstFileFetcher, aRedirectOffTheOwnersHostsFails)
 UPDRAFT_CASE(TstFileFetcher, aResumedFetchGoesOnNumberingItsOutput)
+UPDRAFT_CASE(TstFileFetcher, aPausedFetchGoesOnWhereItStopped)
+UPDRAFT_CASE(TstFileFetcher, queuedFetchesCanBeHeldOrRemoved)
 UPDRAFT_CASE(TstFileFetcher, theOwnersSettingsDecideWhatIsRefused)
 UPDRAFT_CASE(TstFileFetcher, theExecutorRefusesUnlessTheOwnerAllows)
 UPDRAFT_CASE(TstFileFetcher, theDownloadsSettingsAreChecked)

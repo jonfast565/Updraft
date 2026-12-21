@@ -9,17 +9,17 @@
 #include <string>
 #include <vector>
 
-// Per-machine inventory for the fleet console: telemetry entries from agents that opted in (report.telemetry), the
+// Per-machine inventory for the fleet console: telemetry entries from agents that opted in (report.telemetry, report.posture), the
 // compliance rules admins edit, and the views built from them. It works on the connection FleetServer opened and reads
 // the machine_state snapshots FleetServer already stores.
 //
 // A telemetry entry (inside POST /v1/report "reports"):
 //   {"type":"telemetry", machine, platform, agent, host_groups?, label?, hostname?, check_interval_minutes?,
-//    facts:{"disk.free_gb":41.5, "agent.uptime_s":86400, "os.version":"macOS 27.2", ...}}   (facts: at most 60 scalars)
+//    facts:{"disk.free_gb":41.5, "agent.uptime_s":86400, "os.version":"macOS 27.2", ...}}   (facts: at most kMaxFacts scalars)
 // label and hostname are only present when the agent has report.identify on.
 class MachineStore {
 public:
-    static constexpr int kMaxFacts = 60;
+    static constexpr int kMaxFacts = 80;
     static constexpr int kMaxRules = 200;
     static constexpr int kHistoryPerMetric = 500;
     static constexpr int kDefaultIntervalMinutes = 240;

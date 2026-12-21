@@ -24,7 +24,8 @@ disk. The installer then registers its own boot entry, which comes first from th
   "dir": "/Users/me/Virtual Machines.localized/Updraft",
   "templates": {"debian-base": "/Users/me/Virtual Machines.localized/Debian.vmwarevm/Debian.vmx"},
   "networks": {"lab": {"fusion": "vmnet8", "utm": "shared"}},
-  "max_vms": 8, "max_memory_mib": 8192, "max_disk_gib": 128, "max_cpus": 8
+  "max_vms": 8, "max_memory_mib": 8192, "max_disk_gib": 128, "max_cpus": 8,
+  "max_snapshots": 3, "max_snapshot_gib": 32
 },
 "netboot": {"enabled": true, "dhcp": "none", "interface": "bridge101", "address": "172.16.31.1", "http_port": 8069,
             "ipxe": {"arm64": {"name": "ipxe-arm64.efi", "sha256": "..."}}}
@@ -47,6 +48,7 @@ TTY it names.
 
 - `networks` maps an owner name to Fusion's `nat`, `hostonly`, `bridged` or `vmnetN`, and to UTM's `shared`, `host` or
   `bridged:<interface>`. A command names only the owner's name.
+- `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
 - `templates`: VMs to clone (a Fusion `.vmx` path, or a UTM VM name).
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
@@ -75,8 +77,78 @@ updraftctl fleet push ... --action vm --vms lab/vms.json --machine VM_HOST_ID
   **Fusion only accepts static MACs from `00:50:56:00:00:00` to `00:50:56:3f:ff:ff`.** UTM takes any unicast MAC.
 - After creating a VM, the agent reads its MAC back. If the hypervisor gave it another one, the entry fails with `mac` and
   the VM is kept (as the agent's own) so it can be deleted. The netboot profile would never match it.
+- `start`, `stop`, `suspend`, `resume` and `delete` name a VM the agent made, nothing else. The agent records what it
+  last did to each VM (shown in the console's Machines inspector through the `vm.<name>` telemetry fact); that is not the
+  VM's state, since someone may have used the hypervisor since.
+- `snapshot`, `revert` and `delete-snapshot` name a VM and a snapshot: see [Snapshots](#snapshots).
 - Entries run in order, one command at a time. The first failure stops the rest (`skipped`). There is one output line per
   VM, then the result.
+
+## Snapshots
+
+Take one before a risky push, and go back to it if the push goes wrong. **Fusion only**; a command that names a UTM VM is
+refused with `snapshots-unsupported`.
+
+```json
+{"vms": [{"op": "snapshot",        "name": "lab01", "snapshot": "before-2-1-0"}]}
+{"vms": [{"op": "revert",          "name": "lab01", "snapshot": "before-2-1-0"}]}
+{"vms": [{"op": "delete-snapshot", "name": "lab01", "snapshot": "before-2-1-0"}]}
+```
+
+```
+updraftctl fleet push ... --machine VM_HOST_ID --action vm --op snapshot --vm lab01 --snapshot before-2-1-0
+updraftctl fleet push ... --machine VM_HOST_ID --action vm --op revert   --vm lab01 --snapshot before-2-1-0   # asks first
+updraftctl fleet push ... --machine GUEST_ID --action install --product app --version 2.1.0 \
+                          --snapshot-first before-2-1-0 --snapshot-vm lab01 --vm-host VM_HOST_ID
+```
+
+- **Names** are 1 to 32 lower-case letters, digits and `-`, starting with a letter. Nothing else belongs in such an entry.
+- **A revert loses everything since the snapshot, for good.** The console and the CLI say so and ask: the console has a
+  box to tick, the CLI wants the snapshot's name typed (or `--confirm NAME` in a script; no answer is a no). Deleting a
+  snapshot asks too. The signed command carries the exact name.
+- **A revert (or a deleted snapshot) is valid for an hour** unless `--valid-for` says otherwise, so a host that is away does not
+  go back a day later and lose more than was agreed to.
+- **A running VM is powered off before a revert**, without shutting down, after every check has passed. It is not started
+  again. The result says what state it is in, as `vmrun list` and the `.vmx` tell it then.
+- **The guest's agent goes back in time too.** It forgets which commands it already ran, so the server gives it again any
+  command newer than the snapshot that is still valid, *including the push that failed*. A push sent with
+  `--snapshot-first` is therefore valid for an hour unless `--valid-for` says otherwise. Wait until it has expired before
+  starting the VM again, or keep the VM off the network.
+- **Memory.** A VM that is off has none to save ("disk only"). For a running or suspended one the agent looks at what
+  Fusion wrote: a new `...-SnapshotN.vmem` file means the memory is in it. Without that file it says "not known".
+- **Checks, before anything is changed** (for every snapshot entry before the first entry of the command runs): the list
+  could be read whole, the name is there exactly once (or not at all, for a new one), the VM's state is known, the limits
+  and the free space suffice. `delete-snapshot` is refused while the VM runs. Later snapshots are kept: `andDeleteChildren`
+  is never used.
+- **Limits.** `max_snapshots` counts every snapshot of the VM, also ones made by hand. `max_snapshot_gib` bounds the space
+  its snapshots take, and `max_disk_gib` its whole folder with them; the guest's memory is added when the VM is not off. This
+  is measured when a snapshot is taken: **a snapshot's disk grows afterwards as the VM writes, and the agent does not stop
+  that.** An old snapshot is never deleted to make room.
+- **Failures** (`tool`) say what the VM is doing now and whether the snapshot is listed. After a failed revert the disk may
+  or may not have gone back: check it before use. The tool may take up to two hours before it is stopped.
+- **What the agent knows.** It keeps name, time, size when taken and memory of the snapshots it took, and how many the VM
+  has in all, as Fusion listed them after its own last snapshot work. With `report.telemetry` on, that goes into
+  the `vmsnaps.<vm>` and `vmsnap.<vm>.<snapshot>` facts (the newest 12 per machine). Names of snapshots made by hand are never
+  reported; a VM that has not had snapshot work since this version is "not known".
+- **`--snapshot-first`** signs the snapshot as its own command, waits up to an hour for it, and sends the push only once it
+  was taken. It then waits for the machines the push names and prints the command that goes back, as the next step when the push
+  failed. It never goes back by itself, and a result that is not known is not called a failure. A push to groups or
+  everyone is not waited for. An install's own failure is only seen with `report.install_logs` on; otherwise the
+  result says the install was accepted.
+
+| Code | Means |
+|---|---|
+| `snapshots-off`, `snapshots-unsupported` | the owner's `max_snapshots` is 0; the VM is on UTM (refused) |
+| `snapshot-exists`, `no-snapshot`, `snapshot-ambiguous` | the name is taken; missing; there twice |
+| `snapshot-limit`, `disk-space` | an owner's limit; too little free space |
+| `vm-running`, `vm-state` | stop or suspend it first; the VM's state or its list of snapshots could not be read |
+
+**Why not UTM.** UTM 4.7.5's scripting dictionary and `utmctl --help` have no snapshot command (UTM saves and loads QEMU
+snapshots inside, for its own suspend, but offers none of it to scripts). Taking one with `qemu-img` in the VM's qcow2
+files is not something this agent can show to be safe: scripting does not say where the files are, and they are in another
+app's own folder; UTM's program carries `file.locking=off` among its QEMU options, so QEMU's lock may not stop a write
+under a running VM; UTM appears to keep the UEFI variables apart from the disk images; and the `qemu-img` in UTM is a library, not a
+program.
 
 ## How each hypervisor is driven
 
@@ -87,14 +159,19 @@ updraftctl fleet push ... --action vm --vms lab/vms.json --machine VM_HOST_ID
     MAC) and the boot disk as SATA. A bundle that `VM Create` left half made is removed; it did not exist before.
   - The boot disk: the raw image is copied into the VM's folder and attached through a `monolithicFlat` descriptor.
   - Cloning a template: `vmrun clone ... full`.
-  - Then `vmrun -T fusion start <vmx> nogui`, `stop <vmx> hard` and `deleteVM`. deleteVM leaves files the `.vmx`
-    does not name (logs), so the bundle is then removed; the agent made it for this VM alone.
+  - Then `vmrun -T fusion start <vmx> nogui`, `stop <vmx> hard`, `suspend <vmx> hard` and `deleteVM`; resuming a
+    suspended VM is `start` again. deleteVM leaves files the `.vmx`
+    does not name (logs), so the bundle is then removed; the agent made it for this VM alone. Its snapshots go with it.
+  - Snapshots: `vmrun -T fusion listSnapshots <vmx>`, `snapshot <vmx> NAME`, `revertToSnapshot <vmx> NAME` and
+    `deleteSnapshot <vmx> NAME`; `vmrun -T fusion list` says whether the VM runs.
 - **UTM:**
   - Every operation is a fixed AppleScript run by `osascript`, whose values come in as `on run argv` arguments, never as
     script text. `utmctl` cannot set a MAC, which is why AppleScript is used.
   - Creating: `make new virtual machine` (QEMU backend, a new drive of the given size, the boot image as a second drive,
     one network interface with the MAC).
   - Cloning a template: `duplicate`, then `update configuration` for the MAC and network.
+  - Suspending: `suspend virtual machine id … with saving` (the state is saved to disk); resuming is `start`, which UTM
+    documents as starting or resuming a suspended VM. Neither has been run against a real VM yet.
   - **The first command makes macOS ask whether the agent may control UTM** (System Settings, Privacy & Security,
     Automation). Until the owner says yes, the result is `automation`.
 
@@ -115,4 +192,5 @@ The argument lists and AppleScripts are checked by the test suite against fake t
   (vmware, qemu) and `machine.guest_tools = running`;
 - `vm stop`, `vm start` and `vm delete` worked.
 
-Not verified: Intel Macs, VMware Workstation and ESXi, Linux hosts, Windows guests (next slice).
+Not verified: every snapshot operation on a real Fusion VM (the arguments, the list formats, the `.vmem` file names and the
+state after a revert come from `vmrun`'s and `vmcli`'s help and are tested against fake tools only), Intel Macs, VMware Workstation and ESXi, Linux hosts, Windows guests (next slice).

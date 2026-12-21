@@ -19,8 +19,11 @@ const ActionName kActions[] = {
     {CommandAction::CheckNow, "check-now"}, {CommandAction::Pause, "pause"}, {CommandAction::Resume, "resume"},
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
     {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"}, {CommandAction::Packages, "packages"},
-    {CommandAction::Vm, "vm"},
+    {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"},
 };
+
+struct JobOpName { JobControl::Op op; const char *name; };
+const JobOpName kJobOps[] = {{JobControl::Op::Stop, "stop"}, {JobControl::Op::Pause, "pause"}, {JobControl::Op::Resume, "resume"}};
 
 struct KindName { ScriptCheck::Kind k; const char *name; };
 const KindName kKinds[] = {
@@ -248,6 +251,24 @@ bool readVms(const Json &o, Command *c, std::string *why)
     return Vms::read(o["vms"], &c->vms, why);
 }
 
+// The "job" object of a job command: an op and the id of the command whose work it controls; nothing else.
+bool readJob(const Json &o, Command *c, std::string *why)
+{
+    const bool job = c->action == CommandAction::Job;
+    if (!o.contains("job")) return !job || reject(why, "job needs an op and a command");
+    if (!job) return reject(why, "job belongs to the job action");
+    const Json &j = o["job"];
+    if (!j.isObject()) return reject(why, "job must be an object");
+    for (const auto &[key, v] : j.object())
+        if (key != "op" && key != "command") return reject(why, "job: unknown field " + key);
+    const auto op = JobControl::opFromName(j["op"].asString());
+    if (!j["op"].isString() || !op) return reject(why, "job.op must be stop, pause or resume");
+    c->job.op = *op;
+    c->job.command = j["command"].asString();
+    if (!j["command"].isString() || !Field::name(c->job.command, 64)) return reject(why, "job.command must be a command id");
+    return true;
+}
+
 Json fetchJson(const Fetch &f)
 {
     Json o;
@@ -278,7 +299,8 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->product = o["product"].asString();
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
-    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why)) return false;
+    if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
+        !readJob(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
@@ -287,9 +309,11 @@ bool readAction(const Json &o, Command *c, std::string *why)
 
 bool readHeader(const Json &o, Command *c, std::string *why)
 {
-    if (o["v"].integer() != 1) return reject(why, "unsupported command version");
+    const auto v = o["v"].integer();
+    if (v != 1 && v != 2) return reject(why, "unsupported command version");
+    c->cosign = v == 2;
     c->id = o["id"].asString();
-    if (!Field::name(c->id, 64)) return reject(why, "invalid command id");
+    if (!CommandCodec::validId(c->id)) return reject(why, "invalid command id");
     const auto serial = o["serial"].integer();
     if (!serial || *serial < 1 || *serial > (std::int64_t(1) << 53)) return reject(why, "invalid serial");
     c->serial = *serial;
@@ -321,6 +345,18 @@ bool Fetch::validUrl(std::string_view url)
     return u->scheme() == "https" || loopback;
 }
 
+std::string JobControl::opName(Op op)
+{
+    for (const JobOpName &x : kJobOps) if (x.op == op) return x.name;
+    return {};
+}
+
+std::optional<JobControl::Op> JobControl::opFromName(std::string_view name)
+{
+    for (const JobOpName &x : kJobOps) if (name == x.name) return x.op;
+    return std::nullopt;
+}
+
 const std::vector<std::string> &Script::interpreters()
 {
     static const std::vector<std::string> names = {"sh", "bash", "zsh", "powershell", "pwsh", "cmd", "python3"};
@@ -339,6 +375,8 @@ std::optional<ScriptCheck::Kind> Script::kindFromName(std::string_view name)
     return std::nullopt;
 }
 
+bool CommandCodec::validId(std::string_view id) { return Field::name(id, 64); }
+
 std::string CommandCodec::actionName(CommandAction a)
 {
     for (const ActionName &x : kActions) if (x.a == a) return x.name;
@@ -354,7 +392,7 @@ std::optional<CommandAction> CommandCodec::actionFromName(std::string_view name)
 std::string CommandCodec::encode(const Command &c)
 {
     Json o;
-    o.set("v", 1).set("id", c.id).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
+    o.set("v", c.cosign ? 2 : 1).set("id", c.id).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
         .set("action", actionName(c.action));
     if (!c.product.empty()) o.set("product", c.product);
     if (!c.version.empty()) o.set("version", c.version);
@@ -365,6 +403,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
     if (c.action == CommandAction::Vm) o.set("vms", Vms::toJson(c.vms));
+    if (c.action == CommandAction::Job) o.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));

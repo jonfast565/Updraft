@@ -54,7 +54,7 @@ void SettingsPage::setServer(const QUrl &url, const QString &token)
 
 void SettingsPage::showResult(const QString &error)
 {
-    m_result->setStyleSheet(ui_style::calloutStyle(error.isEmpty() ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
+    ui_style::Callout::apply(m_result, error.isEmpty() ? ui_style::Tone::Success : ui_style::Tone::Danger);
     m_result->setText(error.isEmpty() ? QStringLiteral("Connected.") : error);
 }
 

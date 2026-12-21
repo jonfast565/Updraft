@@ -38,10 +38,21 @@ public:
                                       int validForMinutes = 24 * 60);
     static BuiltCommand buildVms(const Vms &vms, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                  int validForMinutes = 24 * 60);
+    // A job command: stop, pause or resume the work of the command `job.command` (one id, as push printed it).
+    static BuiltCommand buildJob(const JobControl &job, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                 int validForMinutes = 24 * 60);
+    // A vm command for VMs this publisher's agent already made: one op (start, stop, suspend, resume, delete) on each name, or
+    // a snapshot op (snapshot, revert, delete-snapshot) with the snapshot's exact name.
+    static BuiltCommand buildVmOp(VmEntry::Op op, const std::vector<std::string> &names, const CommandTarget &target, base::TimePoint now,
+                                  std::int64_t lastSerial, int validForMinutes = 24 * 60, std::string_view snapshot = {});
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                     int validForMinutes = 24 * 60);
-    static std::int64_t highestSerial(const base::Json &commands);   // the array from GET /admin/commands
+    // The same command made for two signatures (Command::cosign), checked again: it is one more thing the codec reads.
+    static BuiltCommand cosigned(BuiltCommand built);
+    // `commands`: the array from GET /admin/commands. Serials above `ceiling` are left out: machines with a key list have
+    // refused those (CommandVerifier::highestAllowedSerial), and counting on from one would get every later command refused.
+    static std::int64_t highestSerial(const base::Json &commands, std::int64_t ceiling = INT64_MAX);
 
 private:
     static BuiltCommand finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes);

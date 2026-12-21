@@ -3,7 +3,9 @@
 #include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/MachineFilterModel.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/SecurityPanel.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
+#include "updraft/fleet_ui/WorkControls.h"
 
 #include <QComboBox>
 #include <QLabel>
@@ -40,12 +42,15 @@ public:
     QComboBox *statusFilter() const { return m_status; }
     InstallLogView *installLogs() const { return m_installLogs; }
     TelemetryPanel *telemetry() const { return m_telemetry; }
+    SecurityPanel *security() const { return m_security; }
     QPushButton *scriptsButton() const { return m_scripts; }
+    VmPanel *vms() const { return m_vms; }
 
 signals:
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
     void scriptsRequested(const QString &id);   // the "Script history" button: that machine's jobs
+    void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot);
 
 private:
     void rebuildGroups();
@@ -62,7 +67,9 @@ private:
     QTableWidget *m_findings;
     InstallLogView *m_installLogs;
     TelemetryPanel *m_telemetry;
+    SecurityPanel *m_security = new SecurityPanel;
     QPushButton *m_scripts;
+    VmPanel *m_vms;
     QString m_current;
 };
 

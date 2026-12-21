@@ -1,0 +1,45 @@
+#pragma once
+// The engine's job record, shared by AgentEngine.cpp and the work control in WorkControl.cpp. Private to the agent library.
+
+#include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/InstallLogStream.h"
+#include "updraft/base/Progress.h"
+#include "updraft/base/Version.h"
+
+#include <atomic>
+#include <memory>
+#include <thread>
+
+namespace updraft::agent {
+
+struct AgentEngine::Job {
+    int id = 0;
+    Spec spec;
+    std::string from;             // installed version when the job started ("" = none)
+    base::Version target;
+    Release release;
+    Manifest manifest;
+    Artifact artifact;
+    std::string pkgPath;
+    int downloadId = 0;
+    std::string deltaPath;        // set while a delta (not the full package) is being downloaded
+    std::string phase = "resolve";
+    // one clock per job: every client shows the same elapsed time and time left
+    base::ProgressClock clock;
+    base::ProgressThrottle throttle{200};   // each progress update is a database write and an IPC broadcast
+    std::string lastPhase, lastStage;
+    uds::OpProgress ops;
+    std::atomic<bool> cancel{false};
+    std::atomic<bool> pause{false};     // the install worker holds before its next op while set
+    bool holding = false;               // it does (engine thread's view)
+    bool downloadPaused = false;        // the download was stopped by a pause; its .part file waits for the resume
+    double shown = 0;                   // the overall progress last shown
+    std::unique_ptr<InstallLogStream> logStream;   // report.install_logs
+    std::thread thread;           // the install worker, then the health check; joined before the job goes away
+    std::atomic<bool> stopHealth{false};   // set when the engine goes away mid-check
+
+    ~Job() { joinWorker(); }
+    void joinWorker() { if (thread.joinable()) thread.join(); }
+};
+
+} // namespace updraft::agent

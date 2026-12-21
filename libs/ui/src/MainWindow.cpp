@@ -279,8 +279,14 @@ MainWindow::MainWindow(QtAgentClient *agent, QWidget *parent) : QMainWindow(pare
     m_progressLabel->setWordWrap(true);
     m_cancel = new QPushButton(ui_style::icon(Glyph::Cancel), tr("Cancel"));
     m_cancel->setIconSize(QSize(14, 14));
+    m_pauseWork = new QPushButton(ui_style::icon(Glyph::Pause), tr("Pause"));
+    m_resumeWork = new QPushButton(ui_style::icon(Glyph::Play), tr("Resume"));
+    m_pauseWork->setAccessibleName(tr("Pause this install"));
+    m_resumeWork->setAccessibleName(tr("Resume this install"));
+    m_pauseWork->setToolTip(tr("Hold the install at its next safe point"));
     auto *top = new QHBoxLayout;
     top->addWidget(m_progressLabel, 1);
+    for (auto *b : {m_pauseWork, m_resumeWork}) { b->setIconSize(QSize(14, 14)); top->addWidget(b, 0, Qt::AlignTop); }
     top->addWidget(m_cancel, 0, Qt::AlignTop);
     m_bar = new QProgressBar;
     m_bar->setRange(0, 1000);
@@ -339,7 +345,10 @@ MainWindow::MainWindow(QtAgentClient *agent, QWidget *parent) : QMainWindow(pare
     auto *jwid = new QWidget;
     auto *jl = new QVBoxLayout(jwid);
     jl->setContentsMargins(0, 14, 0, 0);
-    jl->addWidget(m_jobs);
+    jl->setSpacing(12);
+    m_workPanel = new WorkPanel(m_agent);
+    jl->addWidget(m_workPanel);
+    jl->addWidget(m_jobs, 1);
     m_tabs->addTab(jwid, ui_style::icon(Glyph::Activity), tr("Activity"));
 
     // --- Agent tab: the machine's facts as a form
@@ -385,6 +394,19 @@ MainWindow::MainWindow(QtAgentClient *agent, QWidget *parent) : QMainWindow(pare
     connect(m_check, &QPushButton::clicked, m_agent, &QtAgentClient::checkNow);
     connect(m_pause, &QPushButton::clicked, m_agent, &QtAgentClient::setPaused);
     connect(m_cancel, &QPushButton::clicked, this, [this] { m_agent->cancel(m_agent->progress().value("job").toInt(-1)); });
+    const auto liveWork = [this] { return WorkPanel::forJob(m_agent->work(), m_agent->progress().value("job").toInt(-1)); };
+    connect(m_pauseWork, &QPushButton::clicked, this, [this, liveWork] { m_workPanel->request(QStringLiteral("pause"), liveWork()); });
+    connect(m_resumeWork, &QPushButton::clicked, this, [this, liveWork] { m_workPanel->request(QStringLiteral("resume"), liveWork()); });
+    connect(m_workPanel, &WorkPanel::answered, this, [this](const QString &text, bool refused) {
+        m_notice = text;
+        m_noticeTone = int(refused ? Tone::Warning : Tone::Accent);
+        refreshConnection();
+    });
+    connect(m_agent, &QtAgentClient::workChanged, this, [this] {
+        if (m_agent->work().isEmpty() && !m_notice.isEmpty()) { m_notice.clear(); refreshConnection(); }
+        refreshWorkButtons();
+        refreshJobs();   // a paused job says so there too
+    });
     connect(m_detailsToggle, &QToolButton::toggled, this, &MainWindow::refreshDetails);
     auto approve = [this](const QString &when) {
         QString product;
@@ -466,7 +488,7 @@ void MainWindow::applyStyle()
     m_styling = true;
     const QPalette pal = palette();
     setStyleSheet(ui_style::styleSheet(pal));
-    m_bannerFrame->setStyleSheet(ui_style::calloutStyle(Tone(m_bannerTone), pal));
+    ui_style::Callout::apply(m_bannerFrame, Tone(m_bannerTone));
     m_bannerIcon->setPixmap(ui_style::glyphPixmap(Tone(m_bannerTone) == Tone::Danger ? Glyph::Alert : Glyph::Info, 18,
                                                   ui_style::toneColor(Tone(m_bannerTone), pal), devicePixelRatioF()));
     const QColor c = ui_style::toneColor(Tone(m_chipTone), pal);
@@ -519,7 +541,8 @@ void MainWindow::refreshConnection()
     QString msg;
     if (!on) msg = tr("The update agent is not running. Start the Updraft service (updraftd) to manage software.");
     else if (!checkError.isEmpty()) msg = tr("Last check failed: %1").arg(checkError);
-    showBanner(msg, int(on ? Tone::Warning : Tone::Danger));
+    if (on && msg.isEmpty() && !m_notice.isEmpty()) showBanner(m_notice, m_noticeTone);
+    else showBanner(msg, int(on ? Tone::Warning : Tone::Danger));
 
     const bool haveSel = on && !selectedProduct().isEmpty();
     for (auto *b : {m_update, m_rollback, m_channel}) b->setEnabled(haveSel);
@@ -615,7 +638,8 @@ void MainWindow::tick()
     // the percentages are spelled out here because some styles (macOS) draw no text on the bars
     const QJsonObject p = m_agent->progressNow();
     if (p.isEmpty()) { m_timeLabel->clear(); return; }
-    m_timeLabel->setText(tr("%1% done · %2: %3% · %4")
+    const bool held = WorkPanel::held(WorkPanel::forJob(m_agent->work(), p.value("job").toInt(-1)));
+    m_timeLabel->setText((held ? tr("Paused · ") : QString()) + tr("%1% done · %2: %3% · %4")
                              .arg(int(p.value("progress").toDouble() * 100))
                              .arg(phaseName(p.value("phase").toString()))
                              .arg(int(p.value("phaseProgress").toDouble() * 100))
@@ -630,13 +654,14 @@ void MainWindow::refreshJobs()
     for (int i = 0; i < jobs.size(); ++i) {
         const QJsonObject j = jobs[i].toObject();
         const QString state = j.value("state").toString();
-        const bool running = state == u"running";
+        const bool held = state == u"paused" || WorkPanel::held(WorkPanel::forJob(m_agent->work(), j.value("job").toInt(-1)));
+        const bool running = held || state == u"running";
         const QDateTime started = QDateTime::fromString(j.value("started").toString(), Qt::ISODateWithMs);
         const double secs = j.value("seconds").toDouble(-1);
-        const QString result = state == u"succeeded" ? tr("Succeeded") : state == u"failed" ? tr("Failed") : state == u"rolledback" ? tr("Rolled back") : running ? tr("Running") : state;
+        const QString result = state == u"succeeded" ? tr("Succeeded") : state == u"failed" ? tr("Failed") : state == u"rolledback" ? tr("Rolled back") : held ? tr("Paused") : running ? tr("Running") : state;
         setRow(m_jobs, i, {started.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")), j.value("product").toString(), j.value("kind").toString(),
                            (j.value("from").toString().isEmpty() ? QString() : j.value("from").toString() + QStringLiteral(" → ")) + j.value("version").toString(),
-                           result, secs >= 0 ? QString::fromStdString(base::ProgressText::duration(secs)) : (running ? tr("running") : QStringLiteral("—"))});
+                           result, secs >= 0 ? QString::fromStdString(base::ProgressText::duration(secs)) : (held ? tr("paused") : running ? tr("running") : QStringLiteral("—"))});
         if (!j.value("error").toString().isEmpty()) m_jobs->item(i, 4)->setToolTip(j.value("error").toString());
         QProgressBar *b = cellBar(m_jobs, i, 6);
         const bool isLive = running && live.value("job").toInt(-1) == j.value("job").toInt(-2);
@@ -661,6 +686,7 @@ void MainWindow::refreshProgress()
     const bool busy = !p.isEmpty();
     m_progressCard->setVisible(busy);
     refreshRowBars();
+    refreshWorkButtons();
     if (busy && !m_tick.isActive()) m_tick.start();
     if (!busy) { m_tick.stop(); refreshDetails(); return; }
     m_bar->setValue(int(p.value("progress").toDouble() * 1000));
@@ -683,6 +709,19 @@ void MainWindow::refreshProgress()
     m_progressLabel->setText(text);
     if (!p.value("detail").toString().isEmpty() && phase == u"install") m_details->appendPlainText(p.value("detail").toString());
     refreshDetails();
+}
+
+// Pause and Resume on the progress card follow what the agent says it would do with the running install.
+void MainWindow::refreshWorkButtons()
+{
+    const QJsonObject w = WorkPanel::forJob(m_agent->work(), m_agent->progress().value("job").toInt(-1));
+    const bool paused = w.value("state").toString() == u"paused" || w.value("state").toString() == u"pausing";
+    m_pauseWork->setVisible(!paused);
+    m_resumeWork->setVisible(paused);
+    m_pauseWork->setEnabled(WorkPanel::allows(w, QStringLiteral("pause")));
+    m_resumeWork->setEnabled(WorkPanel::allows(w, QStringLiteral("resume")));
+    m_cancel->setEnabled(WorkPanel::allows(w, QStringLiteral("stop")));   // not in a health check or a vendor installer
+    tick();
 }
 
 void MainWindow::refreshHistory()

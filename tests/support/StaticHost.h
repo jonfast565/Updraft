@@ -29,6 +29,8 @@ public:
     Url baseUrl() const;   // http://127.0.0.1:port/
 
     std::atomic<int> failNext{0};   // the next N requests answer 503
+    std::atomic<bool> hold{false};  // requests wait (up to 10 s) while this is set, as on a slow link
+    std::atomic<std::size_t> stallAfter{0};   // a whole-file GET sends this many body bytes, then nothing for 30 s
     std::string redirectSuffix;     // requests whose path ends with this answer 302 ...
     Url redirectTo;                 // ... to the same path on this base (another origin)
 
@@ -37,7 +39,8 @@ public:
 
 private:
     using Conn = std::shared_ptr<TestHttpServer::Connection>;
-    void handle(const Conn &c, const TestHttpServer::Request &r);
+    void handle(Conn c, const TestHttpServer::Request &r);   // by value: a write to a closed socket drops the server's reference
+    bool stall(const Conn &c, int status, std::string_view body, const std::string &headers, bool head);
     static void reply(const Conn &c, int status, std::string_view body,
                       const std::vector<std::pair<std::string, std::string>> &headers = {}, bool head = false);
 

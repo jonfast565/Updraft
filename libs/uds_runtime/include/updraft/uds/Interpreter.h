@@ -42,6 +42,9 @@ public:
     virtual void stepProgress(std::int64_t /*done*/, std::int64_t /*total*/, const std::string & /*item*/) {}
     virtual std::string messageBox(const std::string & /*type*/, const std::string & /*text*/, const std::string &sdDefault) { return sdDefault; }
     virtual bool cancelled() { return false; }                                          // polled between ops
+    // Called before each op of an install, never inside one or during a rollback: a host may wait here (a paused
+    // install holds between ops). cancelled() is asked right after it returns.
+    virtual void betweenOps() {}
 };
 
 // Turns a host's progress() and stepProgress() calls into one fraction of the whole run, for any progress bar.

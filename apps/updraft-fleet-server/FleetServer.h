@@ -1,8 +1,13 @@
 #pragma once
+#include "AuditExport.h"
+#include "AuditLog.h"
 #include "CommandQueue.h"
 #include "FleetSummary.h"
+#include "Housekeeper.h"
 #include "MachineStore.h"
+#include "PendingCommands.h"
 #include "ReportStore.h"
+#include "Retention.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include "updraft/db/Database.h"
@@ -27,6 +32,10 @@
 //                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
+//   GET  /admin/audit?after=N&limit=M                                  the server's own record (see AuditLog.h)
+//   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
+//                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
+//   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
 //   GET  /health
 //
 // Storage is a database (--db-url sqlite:///file or postgres://...), or one SQLite file (--data); without either the
@@ -39,6 +48,9 @@ public:
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string reportToken;   // "" = anyone who can reach the server may report
         std::string adminToken;    // "" = no admin API
+        RetentionPolicy retention;                // nothing set = everything is kept
+        std::vector<std::string> publisherKeys;   // public keys, to name the signing key in the record
+        AuditExport::Options auditExport;
         bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
     };
     explicit FleetServer(Options o);
@@ -63,16 +75,28 @@ private:
     bool handleCommandDetail(const ResponderPtr &s, const Request &r);
     bool handleInstallLogs(const ResponderPtr &s, const Request &r);
     bool handleJobs(const ResponderPtr &s, const Request &r);
+    bool handleRollout(const ResponderPtr &s, const Request &r);
+    bool handlePending(const ResponderPtr &s, const Request &r);
     bool handleCommands(const ResponderPtr &s, const Request &r);
+    void handleAudit(const ResponderPtr &s, const Request &r);
+    void noteRefusal(const Request &r);
+    bool openStores(std::string *err);
     Json adminView(const Request &r, bool *found) const;
     static int staleDays(const std::string &text);
 
     Options m_opt;
     mutable std::mutex m_bodiesLock;
     std::vector<std::string> m_bodies;
+    std::mutex m_dbLock;   // the database and every store on it: held for a request, and by the housekeeper for one batch
     std::unique_ptr<updraft::db::Database> m_db;
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;
+    std::unique_ptr<PendingCommands> m_pending;
     std::unique_ptr<ReportStore> m_reports;
+    std::unique_ptr<RemovedData> m_removed;
+    std::unique_ptr<Retention> m_retention;
+    std::unique_ptr<AuditLog> m_audit;
+    std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
+    std::unique_ptr<Housekeeper> m_housekeeper;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

@@ -47,10 +47,44 @@ public:
 #endif
     }
 
+    // An upgraded server keeps everything and says so once at start; an owner who chose is not told again.
+    void namesWhatItKeepsForever()
+    {
+        const auto notes = [](std::vector<std::string> args) {
+            ::updraft::test::Process p;
+            args.insert(args.begin(), {"--port", "0"});
+            p.start(std::string(FLEET_SERVER_BIN), args);
+            UPDRAFT_TRY(p.canReadLine(), 10000);
+            ::updraft::test::Wait::wait(200);   // the notes follow the first line
+            const std::string text = p.readAllStandardError();
+            p.kill();
+            REQUIRE(p.waitForFinished(10000));
+            return text;
+        };
+        const std::string upgraded = notes({});
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(upgraded, "--keep-output-days 30"), upgraded.c_str());
+        REQUIRE(::updraft::base::Text::contains(upgraded, "0 keeps everything"));
+        const std::string chosen = notes({"--keep-output-days", "30", "--keep-reports-days", "0", "--keep-commands-days", "90", "--keep-audit-days", "0"});
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(chosen, "--keep-"), chosen.c_str());
+    }
+
+    void aWebhookWithoutASecretDoesNotStart()
+    {
+        ::updraft::test::Process p;
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--webhook", "https://hooks.example.com/TOKEN-IN-PATH"});
+        REQUIRE(p.waitForFinished(10000));
+        UPDRAFT_COMPARE(p.exitCode(), 1);
+        const std::string text = p.readAllStandardError();
+        REQUIRE(::updraft::base::Text::contains(text, "secret"));
+        REQUIRE(!::updraft::base::Text::contains(text, "TOKEN-IN-PATH"));
+    }
+
     void refusesBadCommandLines()
     {
         const std::vector<std::vector<std::string>> bad = {{"--port", "70000"}, {"--port", "x"}, {"--nope"}, {"--port"}, {"stray"},
-                                        {"--port", "1", "--port", "2"}, {"--tls", "c.pem"}};
+                                        {"--port", "1", "--port", "2"}, {"--tls", "c.pem"},
+                                        {"--keep-output-days", "x"}, {"--keep-audit-days", "-1"}, {"--keep-reports-days", "29"}, {"--keep-commands-days", "7"}, {"--max-output-mib", "1.5"}, {"--publisher-key", "x"},
+                                        {"--webhook-secret-file", "/nowhere/secret"}, {"--webhook-secret", "on-the-command-line"}};
         for (const std::vector<std::string> &args : bad) {
             ::updraft::test::Process p;
             p.start(std::string(FLEET_SERVER_BIN), args);
@@ -67,4 +101,6 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetServerBin, servesAndStopsOnSigterm)
+UPDRAFT_CASE(TstFleetServerBin, namesWhatItKeepsForever)
+UPDRAFT_CASE(TstFleetServerBin, aWebhookWithoutASecretDoesNotStart)
 UPDRAFT_CASE(TstFleetServerBin, refusesBadCommandLines)

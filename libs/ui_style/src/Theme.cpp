@@ -2,6 +2,8 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QEvent>
+#include <QMetaObject>
 #include <QPainter>
 #include <QStyle>
 
@@ -126,6 +128,46 @@ QString calloutStyle(Tone t, const QPalette &p)
     return QStringLiteral("QFrame#callout { background: %1; border: 1px solid %2; border-radius: 8px; }"
                           "QFrame#callout QLabel { background: transparent; border: none; color: %3; }")
         .arg(css(alpha(c, isDark(p) ? 0.16 : 0.10)), css(alpha(c, 0.45)), css(p.color(QPalette::WindowText)));
+}
+
+// Re-applies a call-out's style once a palette change has reached every widget (the window's palette is the
+// one the sheet is built from, and it may not be updated yet when the call-out hears of the change).
+class Callout::Follower : public QObject {
+public:
+    explicit Follower(QWidget *w) : QObject(w) { w->installEventFilter(this); }
+
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        const auto t = e->type();
+        if ((t == QEvent::PaletteChange || t == QEvent::ApplicationPaletteChange) && !m_queued) {
+            m_queued = true;
+            QMetaObject::invokeMethod(this, [this, w = static_cast<QWidget *>(o)] { m_queued = false; Callout::restyle(w); }, Qt::QueuedConnection);
+        }
+        return false;
+    }
+
+private:
+    bool m_queued = false;
+};
+
+void Callout::apply(QWidget *w, Tone t)
+{
+    if (!w) return;
+    w->setProperty("calloutTone", int(t));
+    if (!w->property("calloutFollowed").toBool()) {
+        w->setProperty("calloutFollowed", true);
+        new Follower(w);
+    }
+    restyle(w);
+}
+
+Tone Callout::toneOf(const QWidget *w) { return Tone(w->property("calloutTone").toInt()); }
+
+void Callout::restyle(QWidget *w)
+{
+    const Tone t = toneOf(w);
+    const QString sheet = t == Tone::None ? QString() : calloutStyle(t, w->window()->palette());
+    if (w->styleSheet() != sheet) w->setStyleSheet(sheet);   // unchanged sheets are left alone, so this cannot loop
 }
 
 Tone toneForStatus(const QString &text)

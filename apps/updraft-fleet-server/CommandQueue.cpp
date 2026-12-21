@@ -1,6 +1,8 @@
 #include "CommandQueue.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+#include "updraft/fleet/CommandKeys.h"
 
 #include <algorithm>
 #include <cctype>
@@ -11,19 +13,20 @@ using updraft::base::TimePoint;
 using updraft::fleet::Command;
 using updraft::fleet::CommandAction;
 using updraft::fleet::CommandCodec;
+using updraft::fleet::CommandEnvelope;
+using updraft::fleet::KeyFingerprint;
 using updraft::fleet::Packages;
 using updraft::fleet::Vms;
 
 // The server cannot verify signatures (it holds no publisher key): it only checks the shape, so it can index and route.
 std::optional<Command> CommandQueue::open(std::string_view envelope, std::string *why)
 {
-    const auto doc = envelope.size() > CommandCodec::kMaxPayloadBytes * 2 ? std::nullopt : Json::parse(envelope);
-    const auto payload = doc && doc->isObject() ? updraft::base::Crypto::fromBase64Up((*doc)["payload"].asString(), CommandCodec::kMaxPayloadBytes) : std::nullopt;
-    if (!payload || (*doc)["signature"].asString().empty()) {
+    const auto env = CommandEnvelope::parse(envelope);
+    if (!env) {
         *why = "expected a signed command envelope";
         return std::nullopt;
     }
-    return CommandCodec::decode(*payload, why);
+    return CommandCodec::decode(env->payload, why);
 }
 
 // What the product column holds for a command that has no product: the file, the host names, the packages or the VMs.
@@ -36,7 +39,8 @@ std::string CommandQueue::subject(const Command &c)
         names.push_back(Packages::opName(c.packages.op));
         for (const auto &p : c.packages.packages) names.push_back(p.version.empty() ? p.name : p.name + "=" + p.version);
     }
-    if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names.push_back(Vms::opName(v.op) + " " + v.name);
+    if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names.push_back(Vms::describe(v));
+    if (c.action == CommandAction::Job) return updraft::fleet::JobControl::opName(c.job.op) + " " + c.job.command;
     if (names.empty()) return c.action == CommandAction::Netboot ? std::string() : c.product;
     std::string text = names.front();
     for (std::size_t i = 1; i < names.size(); ++i) text += (c.action == CommandAction::Packages && i == 1 ? " " : ", ") + names[i];
@@ -60,10 +64,22 @@ bool CommandQueue::createTables(std::string *err) const
             machine TEXT NOT NULL, log TEXT NOT NULL, product TEXT NOT NULL, version TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
             bytes INTEGER, truncated INTEGER, started TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (machine, log)))");
     // run-script results, on databases from before them; each fails harmlessly when the column exists
-    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT"})
+    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT", "signers TEXT"})
         m_db.execute(std::string("ALTER TABLE command_results ADD COLUMN ") + col);
+    for (const char *col : {"cosigned INTEGER", "payload_sha256 TEXT"}) m_db.execute(std::string("ALTER TABLE commands ADD COLUMN ") + col);
     if (!ok && err) *err = m_db.lastError();
     return ok;
+}
+
+bool CommandQueue::acceptsMore() const
+{
+    const auto count = m_db.queryRow("SELECT COUNT(*) FROM commands");
+    return !count || count->integer(0) < kMaxStored;
+}
+
+bool CommandQueue::taken(const std::string &id, std::int64_t serial) const
+{
+    return m_db.queryRow("SELECT id FROM commands WHERE id = ? OR serial = ?", {id, serial}).has_value();
 }
 
 std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std::string *id) const
@@ -71,33 +87,54 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     std::string why;
     const auto c = open(envelope, &why);
     if (!c) return why;
+    if (c->cosign) return "this command needs two signatures: send it to /admin/pending";
     if (c->expires <= now) return "command already expired";
-    const auto count = m_db.scalar("SELECT COUNT(*) FROM commands");
-    if (count && std::holds_alternative<std::int64_t>(*count) && std::get<std::int64_t>(*count) >= kMaxStored)
-        return "too many stored commands; wait for some to expire";
+    if (!acceptsMore()) return "too many stored commands; wait for some to expire";
+    // a command waiting for its second signature keeps its serial
+    if (m_db.queryRow("SELECT id FROM pending_commands WHERE id = ? OR serial = ?", {c->id, std::int64_t(c->serial)})) return "a command with this id or serial already exists";
+    why = store(*CommandEnvelope::parse(envelope), now);
+    if (why.empty()) *id = c->id;
+    return why;
+}
+
+std::string CommandQueue::store(const CommandEnvelope &env, TimePoint now) const
+{
+    std::string why;
+    const auto c = CommandCodec::decode(env.payload, &why);
+    if (!c) return why;
+    if (c->cosign != env.cosigned || env.distinctKeys() < (c->cosign ? 2 : 1)) return "the command does not carry the signatures it needs";
     Json::Array machines(c->machines.begin(), c->machines.end()), groups(c->hostGroups.begin(), c->hostGroups.end());
     Json targets;   // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
-    const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets) VALUES (?,?,?,?,?,?,?,?,?)",
+    const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
                                       CommandCodec::actionName(c->action), subject(*c), c->version,
-                                      std::string(envelope), targets.dump()});
-    if (!stored) return "a command with this id or serial already exists";
-    *id = c->id;
-    return {};
+                                      env.dump(), targets.dump(), std::int64_t(c->cosign), updraft::base::Crypto::sha256Hex(env.payload)});
+    return stored ? std::string() : "a command with this id or serial already exists";
 }
 
-Json CommandQueue::deliverable(const std::string &machine, const std::vector<std::string> &groups, std::int64_t after, TimePoint now) const
+CommandQueue::Seen CommandQueue::Seen::of(const Json &report)
+{
+    Seen s;
+    s.after = std::int64_t(report["after"].asNumber(0));
+    if (const auto n = report["after_cosigned"].integer()) s.afterCosigned = *n;
+    for (const Json &h : report["refused"].array()) if (s.refused.size() < 100) s.refused.insert(h.asString());
+    return s;
+}
+
+Json CommandQueue::deliverable(const std::string &machine, const std::vector<std::string> &groups, const Seen &seen, TimePoint now) const
 {
     Json out{Json::Array{}};
-    const auto rows = m_db.query("SELECT envelope FROM commands WHERE serial > ? AND expires > ? ORDER BY serial", {after, Time::toIso(now)});
+    const auto rows = m_db.query("SELECT envelope FROM commands WHERE expires > ? AND ((COALESCE(cosigned, 0) = 0 AND serial > ?) OR (cosigned = 1 AND ? = 1 AND serial > ?)) ORDER BY serial",
+                                 {Time::toIso(now), seen.after, std::int64_t(seen.afterCosigned.has_value()), seen.afterCosigned.value_or(0)});
     if (!rows) return out;
     for (const updraft::db::Row &row : *rows) {
         if (out.size() >= std::size_t(kMaxPerDelivery)) break;
-        const std::string envelope = row.text(0);
         std::string why;
-        const auto c = open(envelope, &why);
-        if (c && c->targets(machine, groups)) out.push(*Json::parse(envelope));
+        const auto c = open(row.text(0), &why);
+        if (!c || !c->targets(machine, groups)) continue;
+        Json envelope = *Json::parse(row.text(0));
+        if (seen.refused.empty() || !seen.refused.contains(updraft::base::Crypto::sha256Hex(envelope.dump()))) out.push(std::move(envelope));
     }
     return out;
 }
@@ -138,23 +175,46 @@ Json CommandQueue::resultExtras(const Json &o)
 // A final result is never replaced by an earlier one arriving late (the agent's "started" retried after a timeout).
 bool CommandQueue::storeResult(const Json &o, const std::string &now) const
 {
-    const std::string &machine = o["machine"].asString(), &command = o["command"].asString(), &outcome = o["outcome"].asString(),
-                      &code = o["code"].asString();
+    const std::string &machine = o["machine"].asString(), command = commandOf(o), &outcome = o["outcome"].asString(), &code = o["code"].asString();
     if (!validResult(machine, command, outcome, code)) return false;
     const Json extras = resultExtras(o);
     const bool final = o["final"].asBool(false), script = !extras.isNull();
     using updraft::db::Value;
     const Value none;
-    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks, signers) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                         "ON CONFLICT(command, machine) DO UPDATE SET received = excluded.received, outcome = excluded.outcome, code = excluded.code, "
                         "final = excluded.final, exit_code = excluded.exit_code, timed_out = excluded.timed_out, bytes = excluded.bytes, "
-                        "truncated = excluded.truncated, checks = excluded.checks "
+                        "truncated = excluded.truncated, checks = excluded.checks, signers = COALESCE(excluded.signers, command_results.signers) "
                         "WHERE command_results.final IS NULL OR command_results.final = 0 OR excluded.final = 1",
                         {command, machine, now, outcome, code, std::int64_t(final),
                          script ? Value(extras["exit_code"].asInt()) : none, script ? Value(std::int64_t(extras["timed_out"].asBool())) : none,
                          script ? Value(extras["bytes"].asInt()) : none, script ? Value(std::int64_t(extras["truncated"].asBool())) : none,
-                         script ? Value(extras["checks"].dump()) : none});
+                         script ? Value(extras["checks"].dump()) : none, signersOf(o)});
+}
+
+std::string CommandQueue::commandOf(const Json &o) const
+{
+    const std::string &id = o["command"].asString(), &hash = o["payload_sha256"].asString();
+    if (!id.empty() || !KeyFingerprint::valid(hash)) return id;   // both are a SHA-256 in lower-case hex
+    const auto row = m_db.queryRow("SELECT id FROM commands WHERE payload_sha256 = ?", {hash});
+    return row ? row->text(0) : std::string();
+}
+
+// Only the first result of a command names its signers; null keeps what is there.
+updraft::db::Value CommandQueue::signersOf(const Json &o)
+{
+    std::vector<std::string> keys;
+    for (const Json &k : o["signers"].array())
+        if (KeyFingerprint::valid(k.asString()) && keys.size() < CommandEnvelope::kMaxSignatures) keys.push_back(k.asString());
+    return keys.empty() ? updraft::db::Value() : updraft::db::Value(updraft::base::Text::join(keys, ","));
+}
+
+Json CommandQueue::signersJson(const std::string &stored)
+{
+    Json out = Json::Array{};
+    if (!stored.empty()) for (const std::string &k : updraft::base::Text::split(stored, ',')) out.push(k);
+    return out;
 }
 
 // One chunk of a script's output. A chunk sent twice (the outbox retries) is kept once; past kMaxOutput nothing more is kept.
@@ -191,10 +251,10 @@ std::optional<Json> CommandQueue::machines(const std::string &id) const
     const auto rows = m_db.query(
         "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
         "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
-        "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command) "
+        "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), r.signers "
         "FROM command_results r WHERE r.command = ? ORDER BY r.machine", {id});
     Json list = Json::Array{};
-    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) list.push(resultJson(q));
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) list.push(resultJson(q).set("signers", signersJson(q.text(12))));
     Json out;
     return out.set("command", id).set("machines", std::move(list));
 }
@@ -216,7 +276,7 @@ Json CommandQueue::page(const std::string &log, const std::string &machine, std:
 bool CommandQueue::installEnded(const std::string &machine, const std::string &log, bool *truncated) const
 {
     const auto row = m_db.queryRow("SELECT state, truncated FROM install_logs WHERE machine = ? AND log = ?", {machine, log});
-    if (!row || row->text(0) == "running") return false;
+    if (!row || row->text(0) == "running" || row->text(0) == "paused") return false;
     *truncated = row->integer(1) != 0;
     return true;
 }
@@ -234,18 +294,19 @@ std::optional<Json> CommandQueue::output(const std::string &id, const std::strin
 
 bool CommandQueue::storeInstallLog(const Json &o, const std::string &now) const
 {
-    static const std::vector<std::string> states = {"running", "succeeded", "failed", "rolledback", "held", "handed-off"}, kinds = {"install", "update", "rollback"};
+    static const std::vector<std::string> states = {"running", "paused", "succeeded", "failed", "rolledback", "held", "handed-off"},
+                                          kinds = {"install", "update", "rollback"};
     const std::string &machine = o["machine"].asString(), &log = o["log"].asString(), &product = o["product"].asString(),
                       &version = o["version"].asString(), &kind = o["kind"].asString(), &state = o["state"].asString();
     const auto nameChar = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-' || ch == '+'; };
     if (!validResult(machine, log, "applied", {}) || !allOf(product, 1, 100, +nameChar) || !allOf(version, 1, 64, +nameChar)) return false;
     if (std::find(states.begin(), states.end(), state) == states.end() || std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) return false;
     using updraft::db::Value;
-    const bool ended = state != "running";
+    const bool ended = state != "running" && state != "paused";
     const auto bytes = o["bytes"].integer();
     return m_db.execute("INSERT INTO install_logs(machine, log, product, version, kind, state, bytes, truncated, started, updated) VALUES (?,?,?,?,?,?,?,?,?,?) "
                         "ON CONFLICT(machine, log) DO UPDATE SET state = excluded.state, bytes = excluded.bytes, truncated = excluded.truncated, updated = excluded.updated "
-                        "WHERE install_logs.state = 'running'",   // an end is final: a late "running" does not reopen it
+                        "WHERE install_logs.state IN ('running', 'paused')",   // an end is final: a late "running" does not reopen it
                         {machine, log, product, version, kind, state, ended && bytes ? Value(*bytes) : Value(),
                          ended ? Value(std::int64_t(o["truncated"].asBool())) : Value(), now, now});
 }
@@ -287,14 +348,14 @@ Json CommandQueue::jobs(const std::string &machine) const
         "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
         "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
         "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), "
-        "r.command, c.action, c.product, c.received, c.envelope, c.version "
+        "r.command, c.action, c.product, c.received, c.envelope, c.version, r.signers "
         "FROM command_results r JOIN commands c ON c.id = r.command "
-        "WHERE c.action NOT IN ('check-now', 'pause', 'resume') AND (? = '' OR r.machine = ?) ORDER BY r.received DESC, r.command LIMIT ?",
+        "WHERE c.action NOT IN ('check-now', 'pause', 'resume', 'job') AND (? = '' OR r.machine = ?) ORDER BY r.received DESC, r.command LIMIT ?",
         {machine, machine, std::int64_t(kMaxJobs)});
     Json list = Json::Array{};
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         Json o = resultJson(q);
-        o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1));
+        o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1)).set("signers", signersJson(q.text(18)));
         std::string why;
         if (q.text(13) == "run-script")
             if (const auto c = open(q.text(16), &why)) o.set("interpreter", c->script.interpreter);
@@ -331,8 +392,8 @@ Json CommandQueue::countsOf(const std::string &id) const
 {
     Json o;
     for (const char *k : {"applied", "refused", "failed", "running"}) o.set(k, 0);
-    // a script that has started but not ended, or a fetch waiting its turn, counts as running, not applied
-    if (const auto counts = m_db.query("SELECT CASE WHEN code IN ('started', 'queued') AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
+    // a script that has started but not ended, a fetch waiting its turn, or work paused, counts as running, not applied
+    if (const auto counts = m_db.query("SELECT CASE WHEN code IN ('started', 'queued', 'paused') AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
                                        "FROM command_results WHERE command = ? GROUP BY o", {id}))
         for (const updraft::db::Row &r : *counts) o.set(r.text(0), r.integer(1));
     return o;
@@ -341,16 +402,17 @@ Json CommandQueue::countsOf(const std::string &id) const
 Json CommandQueue::list(TimePoint now) const
 {
     Json out{Json::Array{}};
-    const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets FROM commands ORDER BY serial DESC LIMIT 100");
+    const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0) FROM commands ORDER BY serial DESC LIMIT 100");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         const auto expires = Time::parseIso(q.text(3));
         Json o = countsOf(q.text(0));
+        if (q.integer(8) != 0) o.set("cosigned", true);
         o.set("id", q.text(0)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
-        if (q.text(4) == "packages" || q.text(4) == "vm") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01"
+        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
         out.push(std::move(o));
     }
     Json result;

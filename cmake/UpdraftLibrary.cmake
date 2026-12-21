@@ -36,6 +36,7 @@ function(updraft_add_library name)
     add_library(Updraft::${name}_static ALIAS ${twin})
     set_target_properties(${twin} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
     target_compile_definitions(${twin} PUBLIC UPDRAFT_${upper}_STATIC_DEFINE)
+    updraft_static_runtime_objects(${twin})
     target_include_directories(${twin} PUBLIC
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
       $<BUILD_INTERFACE:${export_dir}>)

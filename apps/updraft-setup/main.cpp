@@ -4,8 +4,13 @@
 #include "updraft/setup/SetupSession.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Progress.h"
+#include "updraft/base/Text.h"
 #include <functional>
 #include <iostream>
+#if defined(UPDRAFT_SETUP_CLI_ONLY) && defined(_WIN32)
+#include <windows.h>
+#include <tlhelp32.h>
+#endif
 // UPDRAFT_SETUP_CLI_ONLY builds the self-contained stub (no Qt, no wizard): silent installs only.
 #ifndef UPDRAFT_SETUP_CLI_ONLY
 #include "updraft/setup_ui/SetupWizard.h"
@@ -44,6 +49,37 @@ struct PrintHost : uds::Host {
         bar.update(p.fraction(), verb + ": step " + std::to_string(p.index() + 1) + " of " + std::to_string(p.count()) + (item.empty() ? std::string() : " · " + item));
     }
 };
+#if defined(UPDRAFT_SETUP_CLI_ONLY) && defined(_WIN32)
+// Double-clicked, the stub's console closes as it exits: say it in a message box instead. Only when Explorer started it:
+// a shell shows stderr, and a service, task or test harness may have nobody to close a box.
+struct NoWizardNotice {
+    static void show(const std::string &msg)
+    {
+        if (!startedByExplorer()) return;
+        const std::u16string text = base::Text::toUtf16(msg);
+        MessageBoxW(nullptr, reinterpret_cast<const wchar_t *>(text.c_str()), L"Updraft Setup", MB_OK | MB_ICONINFORMATION);
+    }
+
+    static bool startedByExplorer()
+    {
+        const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == INVALID_HANDLE_VALUE) return false;
+        const DWORD parent = entry(snap, GetCurrentProcessId()).th32ParentProcessID;
+        const bool explorer = parent != 0 && _wcsicmp(entry(snap, parent).szExeFile, L"explorer.exe") == 0;
+        CloseHandle(snap);
+        return explorer;
+    }
+
+    static PROCESSENTRY32W entry(HANDLE snap, DWORD pid)
+    {
+        PROCESSENTRY32W e{};
+        e.dwSize = sizeof e;
+        for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e))
+            if (e.th32ProcessID == pid) return e;
+        return PROCESSENTRY32W{sizeof(PROCESSENTRY32W)};
+    }
+};
+#endif
 }
 
 int main(int argc, char **argv)
@@ -55,7 +91,15 @@ int main(int argc, char **argv)
     if (opt.help) { std::cout << SetupOptions::usage(); return Ok; }
 
 #ifdef UPDRAFT_SETUP_CLI_ONLY
-    if (!opt.silent) { err << "updraft-setup: this installer build has no wizard; pass /S (see --help)\n"; return Usage; }
+    if (!opt.silent) {
+        const std::string msg = "This installer has no wizard. Run it from a command prompt as Administrator with /S, for "
+                                "example: UpdraftSetup.exe /S. To deploy with Group Policy or Intune, use the .msi.";
+#ifdef _WIN32
+        NoWizardNotice::show(msg);
+#endif
+        err << "updraft-setup: " << msg << " (see --help)\n";
+        return Usage;
+    }
 #else
     // A silent run must not need a display; the wizard needs QApplication.
     std::unique_ptr<QCoreApplication> app;

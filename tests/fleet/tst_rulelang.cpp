@@ -139,7 +139,7 @@ public:
             for (const FieldDef &f : o.fields) {
                 const std::string path = o.keyed ? ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1.x.%2"), o.name), f.name) : ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1.%2"), o.name), f.name);
                 for (const std::string &op : all) {
-                    const auto r = Lang::parse(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("rule r: %1 %2 %3"), path), op), ::updraft::test::MapOps::value(sample, f.type)));
+                    const auto r = Lang::parse(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("rule r: %1 %2 %3"), path), op), f.choices.empty() ? ::updraft::test::MapOps::value(sample, f.type) : '"' + f.choices.front() + '"'));
                     UPDRAFT_COMPARE(r.ok(), Lang::allows(f.type, op));
                     if (!r.ok()) REQUIRE_MESSAGE(::updraft::base::Text::contains(r.errors.front().message, "does not apply"), (path + " " + op + ": " + r.errors.front().message).c_str());
                     ++checked;
@@ -163,6 +163,10 @@ public:
             {"rule r: disk.free >= \"10 GB\"", 1, 22, "expected a size such as 10 GB"},
             {"rule r: os.version > \"a\"", 1, 20, "does not apply to text"},
             {"rule r: os.version == 5", 1, 23, "text is written in quotes"},
+            {"rule r: security.firewall == \"enabled\"", 1, 30, "expected \"on\" or \"off\""},
+            {"rule r: security.firewall == \"unknown\"", 1, 30, "expected \"on\" or \"off\""},
+            {"rule r: security.firewall == on", 1, 30, "expected \"on\" or \"off\""},
+            {"rule r: security.firewall contains \"on\"", 1, 27, "does not apply to choice"},
             {"rule r: agent.version >= 1.2", 1, 26, "expected a version like 1.2.0"},
             {"rule r: agent.version >= v1.2.0", 1, 26, "expected a version"},
             {"rule r: agent.version = 1.2.0", 1, 23, "use == to compare"},
@@ -229,6 +233,7 @@ public:
             "rule o: (disk.free > 1 GB or reports.queued < 5) and product.acme-app.installed >= 2.0.0-rc.1",
             "rule q: os.version == \"a \\\"quoted\\\" \\\\ name\"",
             "rule n: not not product.x.ready exists",
+            "rule p: security.firewall == \"on\" and os.reboot_pending != \"yes\" and os.last_boot <= 30 d and os.updates_pending == 0",
             "rule x: not (disk.free > 1 GB and os.kernel missing)",
         };
         for (const std::string &t : texts) {
@@ -309,6 +314,73 @@ public:
         REQUIRE((::updraft::base::Text::contains(f.evidence, "disk.free_gb = 3") && ::updraft::base::Text::contains(f.evidence, "agent.version = 1.4.0")));
     }
 
+    // A fact the agent could not find out is Unknown whatever the rule asks, in the text and in the form's JSON.
+    void aFactReportedAsUnknownNeverPasses()
+    {
+        const auto verdict = [](const std::string &condition, const ::updraft::test::JsonMap &facts) {
+            const auto r = Lang::parse("rule r: " + condition);
+            REQUIRE_MESSAGE(r.ok(), condition.c_str());
+            return RuleEngine::evaluate(r.rules.front(), F(facts), {}).verdict;
+        };
+        const ::updraft::test::JsonMap unknown{{"security.firewall", "unknown"}, {"security.firewall.reason", "permission"}, {"os.reboot_pending", "unknown"},
+                                               {"os.updates_pending", "unknown"}, {"os.last_boot", "unknown"}, {"disk.free_gb", 3.0}, {"machine.hypervisor", "unknown"}};
+        for (const char *c : {"security.firewall == \"on\"", "security.firewall != \"off\"", "security.firewall == \"off\"", "not security.firewall == \"off\"",
+                              "security.firewall exists", "security.firewall missing", "not security.firewall missing", "os.reboot_pending != \"yes\"",
+                              "os.updates_pending == 0", "os.updates_pending != 5", "os.updates_pending < 5", "os.updates_pending <= 5", "os.updates_pending > 0",
+                              "os.updates_pending >= 0", "os.updates_pending exists", "os.last_boot <= 30 d", "os.last_boot > 1 d", "os.last_boot != 1 d",
+                              "security.firewall != \"off\" and disk.free > 1 GB", "security.firewall != \"off\" or disk.free > 5 GB"})
+            REQUIRE_MESSAGE(verdict(c, unknown) == Verdict::Unknown, c);
+        UPDRAFT_COMPARE(verdict("security.firewall != \"off\" and disk.free > 5 GB", unknown), Verdict::Fail);
+        UPDRAFT_COMPARE(verdict("machine.hypervisor == \"unknown\"", unknown), Verdict::Pass);   // there it is one of the answers
+        UPDRAFT_COMPARE(verdict("security.sip != \"off\"", unknown), Verdict::Unknown);          // never sent
+        UPDRAFT_COMPARE(verdict("security.sip missing", unknown), Verdict::Pass);
+
+        const ::updraft::test::JsonMap known{{"security.firewall", "off"}, {"os.updates_pending", 3}, {"os.last_boot", 86400.0 * 10}, {"os.reboot_pending", "no"}};
+        UPDRAFT_COMPARE(verdict("security.firewall == \"on\"", known), Verdict::Fail);
+        UPDRAFT_COMPARE(verdict("security.firewall exists", known), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("os.updates_pending < 5", known), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("os.updates_pending == 0", known), Verdict::Fail);
+        UPDRAFT_COMPARE(verdict("os.last_boot <= 30 d", known), Verdict::Pass);
+        UPDRAFT_COMPARE(verdict("os.last_boot <= 7 d", known), Verdict::Fail);
+
+        // anything that is not one of a fact's answers counts as unknown, whatever an agent sends
+        const std::vector<::updraft::base::Json> odd{"Unknown", "", "enabled", "ON", true, 1, "on "};
+        for (const ::updraft::base::Json &v : odd) UPDRAFT_COMPARE(verdict("security.firewall != \"off\"", {{"security.firewall", v}}), Verdict::Unknown);
+        UPDRAFT_COMPARE(verdict("os.updates_pending == 0", {{"os.updates_pending", "0"}}), Verdict::Unknown);
+
+        const auto form = fromQ(::updraft::test::JsonOps::object({{"id", "f"}, {"title", "F"}, {"fact", "security.firewall"}, {"op", "eq"}, {"value", "unknown"}}));
+        REQUIRE(form);
+        const Finding f = RuleEngine::evaluate(*form, F(unknown), {});
+        UPDRAFT_COMPARE(f.verdict, Verdict::Unknown);
+        UPDRAFT_COMPARE(f.evidence, std::string("security.firewall = unknown (permission)"));
+        REQUIRE(!Lang::printRule(*form));   // the text form has no such answer
+    }
+
+    // examples/rules/security.rules: valid, and each rule passes, fails and stays unknown as its title says.
+    void exampleSecurityRules()
+    {
+        ::updraft::test::File file(std::string(EXAMPLE_RULES_PATH));
+        REQUIRE(file.open(::updraft::test::File::ReadOnly));
+        const auto r = Lang::parse(std::string(file.readAll()));
+        REQUIRE_MESSAGE(r.ok(), (r.errors.empty() ? "" : r.errors.front().message.c_str()));
+        UPDRAFT_COMPARE(r.rules.size(), 8);
+        const auto count = [&](const ::updraft::test::JsonMap &facts, Verdict v) {
+            const auto all = RuleEngine::evaluateAll(r.rules, F(facts), {});
+            return std::count_if(all.begin(), all.end(), [&](const Finding &f) { return f.verdict == v; });
+        };
+        const ::updraft::test::JsonMap goodMac{{"platform", "macos-arm64"}, {"security.disk_encryption", "on"}, {"security.firewall", "on"}, {"security.secure_boot", "unknown"},
+                                               {"security.sip", "on"}, {"security.gatekeeper", "on"}, {"os.reboot_pending", "unknown"}, {"os.updates_pending", "unknown"}, {"os.last_boot", 60}};
+        UPDRAFT_COMPARE(count(goodMac, Verdict::Pass), 5);
+        UPDRAFT_COMPARE(count(goodMac, Verdict::Unknown), 3);   // what macOS agents cannot read
+        const ::updraft::test::JsonMap goodLinux{{"platform", "linux-x64"}, {"security.disk_encryption", "on"}, {"security.firewall", "on"}, {"security.secure_boot", "on"},
+                                                 {"os.reboot_pending", "no"}, {"os.updates_pending", 0}, {"os.last_boot", 60}};
+        UPDRAFT_COMPARE(count(goodLinux, Verdict::Pass), 8);
+        const ::updraft::test::JsonMap badLinux{{"platform", "linux-x64"}, {"security.disk_encryption", "off"}, {"security.firewall", "off"}, {"security.secure_boot", "off"},
+                                                {"os.reboot_pending", "yes"}, {"os.updates_pending", 12}, {"os.last_boot", 86400.0 * 90}};
+        UPDRAFT_COMPARE(count(badLinux, Verdict::Fail), 6);   // the two Mac rules do not concern it
+        UPDRAFT_COMPARE(count({{"platform", "macos-arm64"}}, Verdict::Unknown), 8);   // report.posture off
+    }
+
     void jsonFormValidatesTrees()
     {
         const ::updraft::base::Json leaf = ::updraft::test::JsonOps::object({{"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}});
@@ -379,6 +451,12 @@ public:
         UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB "), (std::vector<std::string>{"and", "or", "rule"}));
         UPDRAFT_COMPARE(at("rule r: os.kernel exists a"), (std::vector<std::string>{"and"}));
         UPDRAFT_COMPARE(at("rule r: disk.free >= 10 GB and "), at("rule r: "));
+        UPDRAFT_COMPARE(at("rule r: sec"), std::vector<std::string>{"security."});
+        UPDRAFT_COMPARE(at("rule r: security.s"), (std::vector<std::string>{"security.secure_boot", "security.sip"}));
+        UPDRAFT_COMPARE(at("rule r: security.firewall "), (std::vector<std::string>{"==", "!=", "exists", "missing"}));
+        UPDRAFT_COMPARE(at("rule r: security.firewall == "), (std::vector<std::string>{"\"on\"", "\"off\""}));    // the answers there are
+        UPDRAFT_COMPARE(at("rule r: os.reboot_pending == "), (std::vector<std::string>{"\"yes\"", "\"no\""}));
+        UPDRAFT_COMPARE(at("rule r: security.firewall == \"on\" "), (std::vector<std::string>{"and", "or", "rule"}));
         UPDRAFT_COMPARE(at("rule r: os.version == \"x"), std::vector<std::string>{});                          // inside a string
         UPDRAFT_COMPARE(at("rule r "), std::vector<std::string>{"for"});
         UPDRAFT_COMPARE(at("rule r \"t\" for "), std::vector<std::string>{"group"});
@@ -405,6 +483,8 @@ UPDRAFT_CASE(TstRuleLang, limitsHold)
 UPDRAFT_CASE(TstRuleLang, printingRoundTripsThroughTheParser)
 UPDRAFT_CASE(TstRuleLang, mutatedTextNeverCrashesAndAcceptedTextAlwaysRoundTrips)
 UPDRAFT_CASE(TstRuleLang, evaluationUsesThreeValuedLogic)
+UPDRAFT_CASE(TstRuleLang, aFactReportedAsUnknownNeverPasses)
+UPDRAFT_CASE(TstRuleLang, exampleSecurityRules)
 UPDRAFT_CASE(TstRuleLang, jsonFormValidatesTrees)
 UPDRAFT_CASE(TstRuleLang, positionsSurviveNonAsciiText)
 UPDRAFT_CASE(TstRuleLang, nonAsciiDigitsAndEmojiAreSingleErrors)

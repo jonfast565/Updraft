@@ -23,6 +23,7 @@ public:
     void line(const std::string &text, bool error = false);
     void tick();                              // sends lines that have waited long enough
     void end(const std::string &state);       // succeeded | failed | rolledback | held | handed-off
+    void setPaused(bool paused);              // an install_log record saying "paused", then "running" again
     const std::string &logId() const { return m_job.log; }
     static std::string newLogId();            // "job-" and 16 hex digits
 

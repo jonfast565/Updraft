@@ -8,8 +8,12 @@
 #include "updraft/base/Process.h"
 #include "updraft/fleet/Vms.h"
 
+#include <cstdint>
 #include <functional>
+#include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -30,6 +34,19 @@ struct UPDRAFT_AGENT_EXPORT VmCreated {
     std::string error;
 };
 
+// What a VM is doing now, as its hypervisor says. Unknown is an answer too: nothing that could lose data is done on it.
+enum class VmPower { Unknown, Stopped, Suspended, Running };
+
+// The space a VM's own files take, by name so what a snapshot added can be told. nullopt from the host = cannot tell.
+struct UPDRAFT_AGENT_EXPORT VmSpace {
+    std::map<std::string, std::int64_t> files;   // every file of the VM -> bytes
+    std::int64_t snapshotBytes = 0;              // those the hypervisor keeps for snapshots (deltas, saved states)
+    std::int64_t largestDelta = 0;               // the biggest snapshot disk: merging one may need as much again
+    std::int64_t memoryBytes = 0;                // the guest's memory, 0 = not known
+    std::int64_t freeBytes = -1;                 // on the volume that holds them, -1 = not known
+    std::int64_t total() const;
+};
+
 class UPDRAFT_AGENT_EXPORT VmHost {
 public:
     using Exec = std::function<base::Process::Outcome(const std::string &program, const std::vector<std::string> &args)>;
@@ -38,19 +55,53 @@ public:
     // "" or why not, for a VM this agent created
     virtual std::string start(const std::string &id) = 0;
     virtual std::string stop(const std::string &id) = 0;
+    // Its state saved and the VM no longer running; resume runs it on from there (both hypervisors' "start" does that).
+    virtual std::string suspend(const std::string &id) = 0;
+    virtual std::string resume(const std::string &id) = 0;
     virtual std::string remove(const std::string &id) = 0;
-    static Exec processExec(int timeoutMs = 5 * 60 * 1000);
+    // Snapshots. A hypervisor without a safe way to do them says why, and nothing below is called.
+    virtual std::string snapshotsUnsupported() const { return "this hypervisor has no snapshots here"; }
+    virtual VmPower power(const std::string &) { return VmPower::Unknown; }
+    virtual std::optional<VmSpace> space(const std::string &) { return std::nullopt; }
+    // Every snapshot's name as the hypervisor lists them (someone may have made some by hand, with any name); nullopt
+    // and *why when the list cannot be read whole.
+    virtual std::optional<std::vector<std::string>> snapshots(const std::string &, std::string *) { return std::nullopt; }
+    virtual std::string takeSnapshot(const std::string &, const std::string &) { return snapshotsUnsupported(); }
+    virtual std::string revertTo(const std::string &, const std::string &) { return snapshotsUnsupported(); }
+    // That one snapshot: the ones taken after it stay.
+    virtual std::string deleteSnapshot(const std::string &, const std::string &) { return snapshotsUnsupported(); }
+    // `leave`: once true, a tool still running is left to finish by itself (the agent is quitting).
+    static Exec processExec(int timeoutMs = 5 * 60 * 1000, std::function<bool()> leave = {});
+    // For snapshot work, which copies memory and merges disks: a tool cut off half way is what must not happen.
+    static constexpr int kSnapshotTimeoutMs = 2 * 60 * 60 * 1000;
     static std::string failure(const std::string &what, const base::Process::Outcome &o);   // the tool's own words
 };
 
 class UPDRAFT_AGENT_EXPORT FusionHost : public VmHost {
 public:
-    FusionHost(std::string vmcli, std::string vmrun, Exec exec) : m_vmcli(std::move(vmcli)), m_vmrun(std::move(vmrun)), m_exec(std::move(exec)) {}
+    // `slow` runs what may take long (snapshots); empty = `exec`.
+    FusionHost(std::string vmcli, std::string vmrun, Exec exec, Exec slow = {})
+        : m_vmcli(std::move(vmcli)), m_vmrun(std::move(vmrun)), m_exec(std::move(exec)), m_slow(slow ? std::move(slow) : m_exec) {}
     VmCreated create(const VmCreate &c) override;
     std::string start(const std::string &vmx) override;
     std::string stop(const std::string &vmx) override;
+    std::string suspend(const std::string &vmx) override;
+    std::string resume(const std::string &vmx) override;
     std::string remove(const std::string &vmx) override;
+    std::string snapshotsUnsupported() const override { return {}; }
+    VmPower power(const std::string &vmx) override;
+    std::optional<VmSpace> space(const std::string &vmx) override;
+    std::optional<std::vector<std::string>> snapshots(const std::string &vmx, std::string *why) override;
+    std::string takeSnapshot(const std::string &vmx, const std::string &name) override;
+    std::string revertTo(const std::string &vmx, const std::string &name) override;
+    std::string deleteSnapshot(const std::string &vmx, const std::string &name) override;
 
+    // "<header>: N" and then exactly N lines, as vmrun's list and listSnapshots print; nullopt for anything else (cut
+    // off, a name with a line break in it, other text).
+    static std::optional<std::vector<std::string>> countedLines(const std::string &output, std::string_view header);
+    // A file Fusion made for a snapshot of the VM `stem` ("lab01-000001.vmdk", "lab01-Snapshot1.vmem"), by its name.
+    static bool isSnapshotFile(const std::string &stem, const std::string &file);
+    static std::string vmxValue(const std::string &vmxText, std::string_view key);   // "" when absent
     static std::string guestType(const fleet::VmSpec &s);               // arm-debian12-64, ubuntu-64, ...
     static std::string vmxPath(const std::string &dir, const std::string &name);   // <dir>/<name>.vmwarevm/<name>.vmx
     // The .vmx entries a new VM gets (the disk and boot disk only for a spec), in order.
@@ -62,8 +113,10 @@ public:
 private:
     std::string set(const std::string &vmx, const std::string &key, const std::string &value);
     std::string attachBootDisk(const std::string &vmx, const std::string &image);
+    std::string snapshotVerb(const std::string &verb, const std::string &vmx, const std::string &name);
+    static std::string withoutPaths(std::string said, const std::string &vmx);
     std::string m_vmcli, m_vmrun;
-    Exec m_exec;
+    Exec m_exec, m_slow;
 };
 
 class UPDRAFT_AGENT_EXPORT UtmHost : public VmHost {
@@ -72,12 +125,16 @@ public:
     VmCreated create(const VmCreate &c) override;
     std::string start(const std::string &id) override;
     std::string stop(const std::string &id) override;
+    std::string suspend(const std::string &id) override;
+    std::string resume(const std::string &id) override;
     std::string remove(const std::string &id) override;
+    std::string snapshotsUnsupported() const override;
 
     static const char *const kCreate;
     static const char *const kClone;
     static const char *const kStart;
     static const char *const kStop;
+    static const char *const kSuspend;
     static const char *const kDelete;
     // osascript's arguments: -e <line> for each line of a fixed script, then the values.
     static std::vector<std::string> scriptArgs(const char *script, const std::vector<std::string> &values);

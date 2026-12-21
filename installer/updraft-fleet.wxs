@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Updraft fleet console as a Windows Installer package. It installs the same payload as UpdraftFleetSetup.exe
+  (bin\ under the install folder): updraft-fleet.exe with Qt, and updraftctl.exe for signing and pushing commands.
+  Built by the updraft_fleet_msi target (cmake/UpdraftWindowsInstaller.cmake) with WiX 7. Updates come as a newer .msi.
+  The console's settings and signing keys live in each user's profile, so uninstalling keeps them.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Updraft Fleet" Manufacturer="Updraft" Version="$(Version)" Scope="perMachine" InstallerVersion="500"
+           UpgradeCode="{2D8E4B61-7F0A-4C39-8E5D-1B6A9F3C2E70}" Compressed="yes">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Updraft Fleet is already installed." />
+
+    <!-- The .exe installer keeps its own record of its files: the two must not install over each other. -->
+    <Property Id="EXEINSTALL">
+      <RegistrySearch Id="ExeInstall" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\updraft-fleet" Name="UninstallString" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR NOT EXEINSTALL" Message="Updraft Fleet was installed with its .exe installer. Uninstall that first (Settings, Apps), then install this package." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="UpdraftFleet.ico" SourceFile="$(Payload)\bin\updraft-fleet.exe" />
+    <Property Id="ARPPRODUCTICON" Value="UpdraftFleet.ico" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Updraft Fleet">
+        <Directory Id="BinFolder" Name="bin" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Updraft Fleet" AllowAbsent="no">
+      <Files Directory="BinFolder" Include="$(Payload)\bin\**">
+        <Exclude Files="$(Payload)\bin\updraft-fleet.exe" />
+      </Files>
+      <ComponentRef Id="Console" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+
+    <Component Id="Console" Directory="BinFolder">
+      <File Id="updraft_fleet.exe" Source="$(Payload)\bin\updraft-fleet.exe" KeyPath="yes">
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Updraft Fleet" Description="Updraft fleet console"
+                  WorkingDirectory="BinFolder" Advertise="no" />
+      </File>
+    </Component>
+
+    <Component Id="Registration" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet" Name="Version" Type="string" Value="$(Version)" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet" Name="InstalledBy" Type="string" Value="msi" />
+    </Component>
+  </Package>
+</Wix>

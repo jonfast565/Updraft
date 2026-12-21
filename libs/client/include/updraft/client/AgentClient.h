@@ -37,7 +37,10 @@ class UPDRAFT_CLIENT_EXPORT AgentClient {
 public:
     struct Listener {
         std::function<void(bool connected)> connectionChanged;
-        std::function<void()> statusChanged, productsChanged, progressChanged, historyChanged, jobsChanged;
+        std::function<void()> statusChanged, productsChanged, progressChanged, historyChanged, jobsChanged, workChanged;
+        // The agent's answer to stop/pause/resume: `error` is its refusal (empty when taken); `pending` when it
+        // happens at the work's next safe point rather than at once.
+        std::function<void(const std::string &op, const std::string &error, bool pending)> workAnswered;
         std::function<void(const base::Json &result)> jobFinished;     // {product, version, ok, state, error, kind}
         std::function<void(const base::Json &release)> updateReady;    // downloaded and verified; installs at release.installAt
         std::function<void(const base::Json &release)> approvalNeeded; // {product, version, notes, notify, forceAt, ...}
@@ -62,6 +65,8 @@ public:
     base::Json progressNow() const;
     const base::Json &jobs() const { return m_jobs; }           // recent jobs with timing, newest first
     const base::Json &history() const { return m_history; }
+    // Work under way, waiting or paused: [{command, job?, kind, state, phase?, can: [stop|pause|resume]}].
+    const base::Json &work() const { return m_work; }
     TrayState trayState() const { return TrayText::stateFor(m_connected, m_status, m_products); }
 
     void refresh();
@@ -69,6 +74,8 @@ public:
     void install(const std::string &product, const std::string &version) { send("install", pv(product, version)); }
     void rollback(const std::string &product, const std::string &version = {}) { send("rollback", pv(product, version)); }
     void cancel(std::int64_t job);
+    // Stop, pause or resume one piece of work: an install job, or what a signed command started (by its id).
+    void controlWork(const std::string &op, std::int64_t job, const std::string &command = {});
     void setPaused(bool p) { send(p ? "pause" : "resume"); }
     void setChannel(const std::string &product, const std::string &channel);
     void launchInstaller(const std::string &product, const std::string &version) { send("launchInstaller", pv(product, version)); }
@@ -77,6 +84,7 @@ public:
     void skip(const std::string &product, const std::string &version) { send("skip", pv(product, version)); }
     void loadHistory(int limit = 200);
     void loadJobs(int limit = 50);
+    void loadWork();
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -100,6 +108,7 @@ private:
     bool m_connected = false;
     base::Json m_status = base::Json::Object(), m_progress = base::Json::Object();
     base::Json m_products = base::Json::Array(), m_history = base::Json::Array(), m_jobs = base::Json::Array();
+    base::Json m_work = base::Json::Array();
     std::optional<Clock::time_point> m_progressAt;
     Listener m_listener;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);   // a listener may destroy the client

@@ -8,6 +8,7 @@ namespace updraft::fleet {
 
 const std::vector<ObjectDef> &RuleSchema::objects()
 {
+    static const std::vector<std::string> kOnOff{"on", "off"}, kYesNo{"yes", "no"};
     static const std::vector<ObjectDef> defs = {
         {"agent", "The update agent on the machine", false,
          {{"version", FieldType::Version, "agent.version", {}, "Agent release"},
@@ -18,7 +19,16 @@ const std::vector<ObjectDef> &RuleSchema::objects()
         {"os", "The operating system", false,
          {{"version", FieldType::Text, "os.version", {}, "Product name and version, e.g. macOS 27.2"},
           {"kernel", FieldType::Text, "os.kernel", {}, "Kernel version"},
-          {"package_manager", FieldType::Text, "os.package_manager", {}, "apt, dnf, yum, zypper, brew, winget or none (with os_packages on)"}}},
+          {"package_manager", FieldType::Text, "os.package_manager", {}, "apt, dnf, yum, zypper, brew, winget or none (with os_packages on)"},
+          {"reboot_pending", FieldType::Choice, "os.reboot_pending", {}, "Whether the system waits for a restart to finish an update (with report.posture on)", true, kYesNo},
+          {"updates_pending", FieldType::Number, "os.updates_pending", {}, "Updates the OS already knows of and has not installed (with report.posture on)", true},
+          {"last_boot", FieldType::Duration, "os.last_boot", "s", "How long ago the system started, as of the report (with report.posture on)", true}}},
+        {"security", "The machine's protection settings, with report.posture on", false,
+         {{"disk_encryption", FieldType::Choice, "security.disk_encryption", {}, "The whole system volume is encrypted (FileVault, BitLocker, LUKS)", true, kOnOff},
+          {"firewall", FieldType::Choice, "security.firewall", {}, "The OS firewall filters incoming connections", true, kOnOff},
+          {"secure_boot", FieldType::Choice, "security.secure_boot", {}, "UEFI Secure Boot (always unknown on macOS)", true, kOnOff},
+          {"sip", FieldType::Choice, "security.sip", {}, "System Integrity Protection (macOS only)", true, kOnOff},
+          {"gatekeeper", FieldType::Choice, "security.gatekeeper", {}, "Gatekeeper's app assessments (macOS only)", true, kOnOff}}},
         {"machine", "The machine itself", false,
          {{"platform", FieldType::Text, "platform", {}, "Platform id, e.g. macos-arm64"},
           {"hypervisor", FieldType::Text, "machine.hypervisor", {}, "vmware, qemu, apple, hyperv, none or unknown"},
@@ -72,7 +82,7 @@ std::vector<OpDef> defsFor(FieldType t)
 {
     switch (t) {
     case FieldType::Text: return list(kText);
-    case FieldType::Bool: return list(kBool);
+    case FieldType::Bool: case FieldType::Choice: return list(kBool);
     case FieldType::Version: return list(kVersion);
     case FieldType::Number: case FieldType::Size: case FieldType::Duration: break;
     }
@@ -153,6 +163,7 @@ std::string RuleSchema::typeName(FieldType t)
     case FieldType::Version: return "version";
     case FieldType::Size: return "size";
     case FieldType::Duration: return "duration";
+    case FieldType::Choice: return "choice";
     }
     return {};
 }
@@ -195,6 +206,16 @@ std::string RuleSchema::pathFor(std::string_view factKey)
     return {};
 }
 
+bool RuleSchema::saysUnknown(std::string_view factKey, const base::Json &fact)
+{
+    const std::string path = pathFor(factKey);
+    const auto r = path.empty() ? std::nullopt : resolve(path);
+    if (!r || !r->field->mayBeUnknown) return false;
+    if (r->field->type != FieldType::Choice) return !fact.isNumber();
+    const std::vector<std::string> &c = r->field->choices;
+    return !fact.isString() || std::find(c.begin(), c.end(), fact.asString()) == c.end();
+}
+
 const Unit *RuleSchema::findUnit(FieldType t, std::string_view name)
 {
     if (t != FieldType::Size && t != FieldType::Duration) return nullptr;
@@ -208,7 +229,7 @@ std::string RuleSchema::markdown()
     for (const ObjectDef &o : objects())
         for (const FieldDef &f : o.fields) {
             const std::string path = o.keyed ? o.name + ".<name>." + f.name : o.name + "." + f.name;
-            md += "| `" + path + "` | " + f.description + " | " + typeName(f.type) + (f.baseUnit.empty() ? std::string() : " (reported in " + f.baseUnit + ")")
+            md += "| `" + path + "` | " + f.description + " | " + typeName(f.type) + (f.choices.empty() ? std::string() : " (`\"" + Text::join(f.choices, "\"`, `\"") + "\"`)") + (f.baseUnit.empty() ? std::string() : " (reported in " + f.baseUnit + ")")
                 + " | `" + Text::replaceAll(f.factKey, "%1", "<name>") + "` | `" + Text::join(operatorsFor(f.type), "`, `") + "`, `exists`, `missing` |\n";
         }
     md += "\nSize units: " + Text::join(unitNames(sizeUnits()), ", ") + ". Duration units: " + Text::join(unitNames(durationUnits()), ", ") + ".\n";

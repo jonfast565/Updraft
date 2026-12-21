@@ -10,10 +10,14 @@
 #include "updraft/base/Text.h"
 #include "updraft/uds/SystemProbe.h"
 
+#include <filesystem>
+#include <optional>
 #include <algorithm>
 #include <cmath>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -99,14 +103,153 @@ public:
 
 // ---------- services ----------
 
-OpOutcome windowsServiceInstall(OpEnv &env, const std::string &name, const std::string &exe, const std::string &start, const std::string &desc)
+// A Windows service through the Service Control Manager. Stopping waits until its process has let go of its files.
+class WindowsService {
+public:
+#ifdef _WIN32
+    // Its command line; nullopt when there is no such service (or it cannot be asked).
+    static std::optional<std::string> commandLine(const std::string &name)
+    {
+        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
+        const std::wstring wide(name.begin(), name.end());
+        const Handle s(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_CONFIG) : nullptr);
+        if (!s.h) return std::nullopt;
+        alignas(QUERY_SERVICE_CONFIGW) BYTE buf[8192];   // the most the system returns
+        DWORD size = 0;
+        auto *c = reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buf);
+        if (!QueryServiceConfigW(s.h, c, sizeof buf, &size)) return std::nullopt;
+        return base::Fs::utf8(std::filesystem::path(c->lpBinaryPathName));
+    }
+    static bool running(const std::string &name)
+    {
+        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
+        const std::wstring wide(name.begin(), name.end());
+        const Handle s(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_STATUS) : nullptr);
+        SERVICE_STATUS st{};
+        return s.h && QueryServiceStatus(s.h, &st) && st.dwCurrentState != SERVICE_STOPPED;
+    }
+    // An absent or stopped one is fine.
+    static bool stop(const std::string &name, std::string *err)
+    {
+        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
+        if (!scm.h) return fail(err, "opening the Service Control Manager");
+        const std::wstring wide(name.begin(), name.end());
+        const Handle s(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS));
+        if (!s.h) return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST || fail(err, "opening the service");
+        stopAndWait(s.h);
+        return true;
+    }
+    // Stops and deletes it; an absent one is fine.
+    static bool remove(const std::string &name, std::string *err)
+    {
+        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
+        if (!scm.h) return fail(err, "opening the Service Control Manager");
+        const std::wstring wide(name.begin(), name.end());   // Svc::validName allows ASCII only
+        const Handle s(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
+        if (!s.h) return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST || fail(err, "opening the service");
+        stopAndWait(s.h);
+        return DeleteService(s.h) || GetLastError() == ERROR_SERVICE_MARKED_FOR_DELETE || fail(err, "deleting the service");
+    }
+
+private:
+    struct Handle {
+        explicit Handle(SC_HANDLE handle) : h(handle) {}
+        ~Handle() { if (h) CloseServiceHandle(h); }
+        Handle(const Handle &) = delete;
+        Handle &operator=(const Handle &) = delete;
+        SC_HANDLE h;
+    };
+
+    static void stopAndWait(SC_HANDLE service)
+    {
+        SERVICE_STATUS_PROCESS st{};
+        DWORD size = 0;
+        const auto query = [&] { return QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&st), sizeof st, &size); };
+        if (!query() || st.dwCurrentState == SERVICE_STOPPED) return;
+        const HANDLE process = st.dwProcessId ? OpenProcess(SYNCHRONIZE, FALSE, st.dwProcessId) : nullptr;
+        SERVICE_STATUS ignored{};
+        ControlService(service, SERVICE_CONTROL_STOP, &ignored);
+        for (int i = 0; i < 60 && query() && st.dwCurrentState != SERVICE_STOPPED; ++i) Sleep(500);
+        if (!process) return;
+        WaitForSingleObject(process, 10000);   // "stopped" is reported a moment before the process ends
+        CloseHandle(process);
+    }
+
+    static bool fail(std::string *err, const char *what)
+    {
+        if (err) *err = std::string(what) + " failed (Windows error " + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+#else
+    static std::optional<std::string> commandLine(const std::string &) { return std::nullopt; }
+    static bool running(const std::string &) { return false; }
+    static bool stop(const std::string &, std::string *err) { return remove({}, err); }
+    static bool remove(const std::string &, std::string *err)
+    {
+        if (err) *err = "not a Windows system";
+        return false;
+    }
+#endif
+};
+
+// The service's command line as CommandLineToArgvW reads it back: the program quoted when its path has a space, so
+// "C:\Program Files\..." can never start "C:\Program.exe".
+std::string windowsImagePath(std::vector<std::string> words)
 {
+    words[0] = SystemProbe::nativeSeparators(words[0]);
+    return base::Process::windowsCommandLine(words);
+}
+
+// The account a Windows service runs as: LocalSystem unless the script names a less privileged built-in one (a server
+// reachable from the network should). Elsewhere systemd and launchd run system services as root.
+std::string windowsAccount(const std::string &account)
+{
+    static const std::pair<const char *, const char *> kAccounts[] = {
+        {"", "LocalSystem"}, {"localsystem", "LocalSystem"}, {"localservice", "NT AUTHORITY\\LocalService"},
+        {"networkservice", "NT AUTHORITY\\NetworkService"}};
+    for (const auto &[key, sid] : kAccounts)
+        if (account == key) return sid;
+    return {};
+}
+
+// A service of that name exists: installing the same program again (an upgrade) changes it, and a failure later puts the
+// old command back and starts it. One that runs another program is somebody else's and is left alone.
+OpOutcome windowsServiceUpdate(OpEnv &env, const std::string &name, const std::string &old, const std::string &exe, const std::string &start,
+                               const std::string &desc, const std::string &account)
+{
+    const auto words = base::Process::splitCommand(exe);
+    // versions before this one registered the path without quotes
+    const std::string program = words.empty() ? std::string() : Text::lower(words[0]), was = Text::lower(Text::replaceAll(Text::replaceAll(old, "\"", ""), "/", "\\"));
+    if (program.empty() || !(was == program || was.starts_with(program + " "))) return OpOutcome::fail("a service named " + name + " already exists and runs " + old);
+    const bool ran = WindowsService::running(name);
+    SystemRules::Commands undo{{"sc.exe", "config", name, "binPath=", old}};
+    if (ran) undo.push_back({"sc.exe", "start", name});
+    if (!env.record("ServiceInstall", {name}, Undo::List{SystemCommand::undo(undo)})) return env.abortOutcome();
+    std::string err;
+    if (!WindowsService::stop(name, &err)) return OpOutcome::fail(err);
+    if (!SystemCommand::run("sc.exe", {"config", name, "binPath=", exe, "start=", start == "auto" ? "auto" : "demand", "DisplayName=", desc, "obj=", account}, &err))
+        return OpOutcome::fail(err);
+    env.done();
+    env.logInstall("service", name, "system");
+    return {};
+}
+
+OpOutcome windowsServiceInstall(OpEnv &env, const std::string &name, const std::vector<std::string> &words, const std::string &start,
+                                const std::string &desc, const std::string &account)
+{
+    const std::string exe = windowsImagePath(words);
     if (const std::string why = Reg::needNativeOrSandbox(env); !why.empty()) return OpOutcome::fail(why);
     if (!Reg::sandboxed(env)) {
+        // one that is there already was never made by this step, so undoing the step must not delete it
+        if (const auto old = WindowsService::commandLine(name)) return windowsServiceUpdate(env, name, *old, exe, start, desc, account);
         if (!env.record("ServiceInstall", {name}, Undo::List{Json().set("k", "service_remove").set("root", "").set("name", name)})) return env.abortOutcome();
         std::string err;
-        if (!SystemCommand::run("sc.exe", {"create", name, "binPath=", SystemProbe::nativeSeparators(exe), "start=", start == "auto" ? "auto" : "demand", "DisplayName=", desc}, &err))
+        if (!SystemCommand::run("sc.exe", {"create", name, "binPath=", exe, "start=", start == "auto" ? "auto" : "demand", "DisplayName=", desc, "obj=", account}, &err))
             return OpOutcome::fail(err);
+        // restarted when it fails, like the systemd unit's Restart=on-failure and launchd's KeepAlive: after 5 s, 30 s,
+        // then every minute, the count reset after a day
+        if (!SystemCommand::run("sc.exe", {"failure", name, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000"}, &err))
+            env.warnings.push_back("ServiceInstall: " + name + " will not restart when it fails: " + err);
         env.done();
         env.logInstall("service", name, "system");
         return {};
@@ -116,14 +259,15 @@ OpOutcome windowsServiceInstall(OpEnv &env, const std::string &name, const std::
     if (!Reg::put(env, "ServiceInstall", key, "ImagePath", {"expand", exe}, &out)) return out;
     if (!Reg::put(env, "ServiceInstall", key, "Start", {"dword", start == "auto" ? "2" : "3"}, &out)) return out;
     if (!Reg::put(env, "ServiceInstall", key, "DisplayName", {"sz", desc}, &out)) return out;
+    if (!Reg::put(env, "ServiceInstall", key, "ObjectName", {"sz", account}, &out)) return out;
     env.logInstall("service", name, "system");
     return {};
 }
 
-std::string systemdUnit(const std::string &exe, const std::string &desc, bool user)
+std::string systemdUnit(const std::vector<std::string> &command, const std::string &desc, bool user)
 {
     std::vector<std::string> words;
-    for (const std::string &w : base::Process::splitCommand(exe)) words.push_back(SystemRules::systemdArg(w));
+    for (const std::string &w : command) words.push_back(SystemRules::systemdArg(w));
     return "[Unit]\nDescription=" + SystemRules::systemdText(desc) + "\n\n[Service]\nExecStart=" + Text::join(words, " ") +
            "\nRestart=on-failure\n\n[Install]\nWantedBy=" + (user ? "default.target" : "multi-user.target") + "\n";
 }
@@ -132,24 +276,30 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
 {
     const std::string &name = a.a[0];
     if (!Svc::validName(name)) return OpOutcome::fail("invalid service name '" + name + "'");
-    const std::string exe = env.path(a.a[1]);
+    // The command's words; only the program is a path (relative ones are under $INSTDIR). Quote a program whose path
+    // has spaces: "$INSTDIR\bin\app.exe" --flag.
+    std::vector<std::string> command = base::Process::splitCommand(a.a[1]);
+    if (command.empty()) return OpOutcome::fail("ServiceInstall: the command is empty");
+    command[0] = env.path(command[0]);
     const std::string start = a.flagValue("start").empty() ? "auto" : Text::lowerUnicode(a.flagValue("start"));
     if (start != "auto" && start != "manual") return OpOutcome::fail("/start must be auto or manual");
     const bool user = a.flag("user");
     const std::string desc = a.flagValue("desc").empty() ? name : a.flagValue("desc");
-    if (SystemRules::hasControlChars(exe) || SystemRules::hasControlChars(desc))
+    if (SystemRules::hasControlChars(a.a[1]) || SystemRules::hasControlChars(desc))
         return OpOutcome::fail("ServiceInstall: the command or description contains a control character");
     if (env.os == "windows") {
         if (user) return OpOutcome::fail("/user services do not exist on Windows");
-        return windowsServiceInstall(env, name, exe, start, desc);
+        const std::string account = windowsAccount(Text::lowerUnicode(a.flagValue("account")));
+        if (account.empty()) return OpOutcome::fail("/account must be localsystem, localservice or networkservice");
+        return windowsServiceInstall(env, name, command, start, desc, account);
     }
     const Svc::Paths p = Svc::paths(env, name, user);
     std::string text;
     if (env.os == "linux") {
-        text = systemdUnit(exe, desc, user);
+        text = systemdUnit(command, desc, user);
     } else {
         std::string why;
-        text = SystemRules::launchdPlist(name, base::Process::splitCommand(exe),
+        text = SystemRules::launchdPlist(name, command,
                                          {{"RunAtLoad", base::Plist::boolean(start == "auto")}, {"KeepAlive", base::Plist::boolean(true)}}, &why);
         if (text.empty()) return OpOutcome::fail("ServiceInstall: " + why);
     }
@@ -174,8 +324,7 @@ OpOutcome windowsServiceRemove(OpEnv &env, const std::string &name)
         return {};
     }
     if (!env.record("ServiceRemove", {name}, {}, true)) return env.abortOutcome();   // not undoable
-    SystemCommand::run("sc.exe", {"stop", name}, &err);
-    if (!SystemCommand::run("sc.exe", {"delete", name}, &err)) return OpOutcome::fail(err);
+    if (!WindowsService::remove(name, &err)) return OpOutcome::fail(err);
     env.done();
     return {};
 }
@@ -201,12 +350,24 @@ SystemRules::Command controlCommand(const OpEnv &env, const std::string &name, c
     return {"launchctl", "bootout", domain + "/" + name};
 }
 
+// Stops it and waits, so its files can be replaced. If the install fails later, it runs again.
+OpOutcome windowsServiceStop(OpEnv &env, const std::string &name)
+{
+    if (!WindowsService::running(name)) return {};
+    std::string err;
+    if (!env.record("ServiceStop", {name}, Undo::List{SystemCommand::undo({{"sc.exe", "start", name}})})) return env.abortOutcome();
+    if (!WindowsService::stop(name, &err)) return OpOutcome::fail(err);
+    env.done();
+    return {};
+}
+
 // Starting/stopping touches the live system, so sandboxes only describe it. The action is irreversible.
 OpOutcome serviceControl(OpEnv &env, const std::string &name, bool user, bool start)
 {
     if (!Svc::validName(name)) return OpOutcome::fail("invalid service name '" + name + "'");
     const std::string verb = start ? "start" : "stop";
     if (Reg::sandboxed(env)) { env.note("(sandbox) would " + verb + " service " + name); return {}; }
+    if (env.os == "windows" && !start) return windowsServiceStop(env, name);
     const SystemRules::Command c = controlCommand(env, name, verb, user);
     if (!env.record(start ? "ServiceStart" : "ServiceStop", {name}, {}, true)) return env.abortOutcome();
     std::string err;
@@ -394,6 +555,11 @@ using Warnings = std::vector<std::string>;
 void replayService(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &)
 {
     if (!Svc::liveSystem(env)) return;   // best effort: stop a live service before its files go
+    if (env.os == "windows") {           // no unit file to remove: the service itself has to be deleted
+        std::string err;
+        if (Svc::validName(e.target) && !WindowsService::remove(e.target, &err)) warnings.push_back("could not remove service " + e.target + ": " + err);
+        return;
+    }
     const OpOutcome r = serviceControl(env, e.target, e.meta == "user", false);
     if (!r.ok) warnings.push_back("could not stop service " + e.target + ": " + r.error);
 }

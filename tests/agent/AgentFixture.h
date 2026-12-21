@@ -70,7 +70,7 @@ public:
         const std::string payload = root + "/payload-" + version;
         for (auto it = files.cbegin(); it != files.cend(); ++it)
             if (!writeFile(payload + "/bin/" + it->first, it->second)) { if (why) *why = "cannot write payload"; return {}; }
-        const std::string src = ::updraft::base::Text::qtArg(std::string(R"(
+        std::string src = ::updraft::base::Text::qtArg(std::string(R"(
 Product "acme-app"
 Name "Acme"
 Version "%1"
@@ -80,6 +80,7 @@ Section "Core" CORE /required
   File /r "bin"
 SectionEnd
 )"), version);
+        if (!sectionExtra.empty()) src.insert(src.find("SectionEnd"), sectionExtra);
         uds::CompileOptions co;
         const std::string plat = platform.empty() ? host() : platform;
         co.target = *uds::Target::parse(plat);
@@ -98,6 +99,7 @@ SectionEnd
         return p;
     }
 
+    std::string sectionExtra;      // makePackage: UDS lines after the payload, e.g. "  Sleep 300\n" to make an install take a while
     bool allowDowngrade = false;   // publish with "downgrade_allowed": true
     bool noUndo = false;           // publish with "undo_allowed": false
     std::string notes;                 // publish with "notes_md"

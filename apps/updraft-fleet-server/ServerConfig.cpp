@@ -1,0 +1,134 @@
+#include "ServerConfig.h"
+#include "HousekeepingOptions.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
+
+#include <cmath>
+#include <functional>
+#include <map>
+
+using updraft::base::Fs;
+using updraft::base::Json;
+
+namespace {
+constexpr std::size_t kMaxBytes = 64 * 1024;
+
+// One setter per key; a path is resolved against the config's folder.
+using Setter = std::function<bool(const Json &, const std::string &dir, FleetServer::Options *)>;
+
+bool text(const Json &v, std::string *out)
+{
+    if (!v.isString()) return false;
+    *out = v.asString();
+    return true;
+}
+
+bool path(const Json &v, const std::string &dir, std::string *out)
+{
+    if (!text(v, out)) return false;
+    if (!out->empty() && !Fs::isAbsolute(*out)) *out = Fs::cleanPath(dir + "/" + *out);
+    return true;
+}
+
+// Ageing out and the server's record: the command line's names with _ for -, their limits included. A number may be written
+// as one, publisher_key may be a list, and the secret's file is beside the config.
+bool housekeeping(const std::string &key, const Json &v, const std::string &dir, FleetServer::Options *o, std::string *why)
+{
+    if (key == "syslog") {
+        if (!v.isBool()) { *why = "must be true or false"; return false; }
+        o->auditExport.syslog = v.asBool();
+        return true;
+    }
+    if (key == "publisher_key" && v.isArray()) {
+        for (const Json &one : v.array())
+            if (one.isArray() || !housekeeping(key, one, dir, o, why)) { if (why->empty()) *why = "must be a list of keys"; return false; }
+        return true;
+    }
+    std::string value;
+    const double n = v.asNumber(-1);
+    if (v.isNumber() && n >= 0 && n <= 1e9 && std::floor(n) == n) value = std::to_string(std::int64_t(n));
+    else if (!v.isString()) { *why = "has the wrong type or value"; return false; }
+    else if (key == "webhook_secret_file") path(v, dir, &value);
+    else value = v.asString();
+    return HousekeepingOptions::set(updraft::base::Text::replaceAll(key, "_", "-"), value, o, why);
+}
+
+const std::map<std::string, Setter> &setters()
+{
+    static const std::map<std::string, Setter> s = {
+        {"bind", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->http.bindAddress); }},
+        {"port", [](const Json &v, const std::string &, FleetServer::Options *o) {
+             const double n = v.asNumber(-1);
+             if (!v.isNumber() || n < 0 || n > 65535 || std::floor(n) != n) return false;
+             o->http.port = std::uint16_t(n);
+             return true;
+         }},
+        {"data", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->dataFile); }},
+        {"db_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->dbUrl); }},
+        {"report_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->reportToken); }},
+        {"admin_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->adminToken); }},
+        {"tls", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->http.tlsCert); }},
+        {"tls_key", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->http.tlsKey); }},
+    };
+    return s;
+}
+} // namespace
+
+bool ServerConfig::fail(std::string *why, const std::string &msg)
+{
+    if (why) *why = msg;
+    return false;
+}
+
+bool ServerConfig::parse(const std::string &text, const std::string &dir, FleetServer::Options *o, std::string *why)
+{
+    std::string err;
+    const auto j = Json::parse(text, &err);
+    if (!j) return fail(why, "not JSON: " + err);
+    if (!j->isObject()) return fail(why, "the config must be a JSON object");
+    FleetServer::Options parsed = *o;
+    for (const auto &[key, value] : j->object()) {
+        const auto s = setters().find(key);
+        if (s == setters().end()) {
+            if (key.find('-') != std::string::npos || !HousekeepingOptions::known(updraft::base::Text::replaceAll(key, "_", "-"))) return fail(why, "unknown key '" + key + "'");
+            if (std::string reason; !housekeeping(key, value, dir, &parsed, &reason)) return fail(why, "'" + key + "': " + reason);
+            continue;
+        }
+        if (!s->second(value, dir, &parsed)) return fail(why, "'" + key + "' has the wrong type or value");
+    }
+    if (parsed.http.tlsCert.empty() != parsed.http.tlsKey.empty()) return fail(why, "tls and tls_key go together");
+    *o = parsed;
+    return true;
+}
+
+bool ServerConfig::load(const std::string &file, FleetServer::Options *o, std::string *why)
+{
+    std::string err;
+    const std::string dir = Fs::utf8(Fs::path(Fs::absolutePath(file)).parent_path());
+    if (!updraft::base::TrustedPath::isTrusted(dir, &err) || !updraft::base::TrustedPath::isTrusted(file, &err))
+        return fail(why, "unsafe config " + file + ": " + err);
+    const auto bytes = Fs::readFile(file, kMaxBytes, &err);
+    if (!bytes) return fail(why, "cannot read " + file + ": " + err);
+    if (!parse(*bytes, dir, o, &err)) return fail(why, file + ": " + err);
+    return true;
+}
+
+bool ServerConfig::createIfMissing(const std::string &file, std::string *why)
+{
+    std::string err;
+    const std::string dir = Fs::utf8(Fs::path(Fs::absolutePath(file)).parent_path());
+    if (!updraft::base::TrustedPath::makePrivateDir(dir, 0700, &err)) return fail(why, err);
+    if (Fs::existsAny(file)) return true;
+    Json c;
+    c.set("bind", "127.0.0.1").set("port", 8444).set("data", "fleet.sqlite");
+    c.set("report_token", freshToken()).set("admin_token", freshToken());
+    if (!Fs::writeFileAtomic(file, c.dump(2) + "\n", &err)) return fail(why, "cannot write " + file + ": " + err);
+    if (!updraft::base::TrustedPath::restrictToOwner(file, &err)) return fail(why, err);
+    return true;
+}
+
+std::string ServerConfig::freshToken() { return updraft::base::Crypto::toHex(updraft::base::Crypto::randomBytes(32)); }

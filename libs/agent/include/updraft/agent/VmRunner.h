@@ -1,12 +1,14 @@
 #pragma once
 // Signed vm commands, one at a time on a worker thread. The owner's vms settings decide everything a command may use
 // (hypervisors, templates, networks, limits); the agent keeps a record of the VMs it created (by .vmx path or UTM id,
-// never by name alone) and starts, stops or deletes only those.
+// never by name alone) and starts, stops, suspends, resumes, deletes, snapshots or reverts only those. A command that is running is never
+// stopped or paused part-way: a hypervisor tool cut off while it makes a VM leaves it half made.
 
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/VmHost.h"
+#include "updraft/agent/VmSnapshots.h"
 #include "updraft/io/Scheduler.h"
 
 #include <atomic>
@@ -22,6 +24,10 @@ namespace updraft::agent {
 
 struct UPDRAFT_AGENT_EXPORT OwnedVm {
     std::string name, hypervisor, id;
+    // What this agent last did to it and the hypervisor confirmed: created | started | stopped | suspended | resumed | reverted.
+    // Not the VM's state: someone may have used the hypervisor since. "" = not known (a record from before).
+    std::string lastOp;
+    std::optional<VmSnapshotList> snapshots = std::nullopt;   // as the hypervisor last listed them; nullopt = not known
 };
 
 class UPDRAFT_AGENT_EXPORT VmRunner {
@@ -47,23 +53,30 @@ public:
     VmRunner(const VmRunner &) = delete;
     VmRunner &operator=(const VmRunner &) = delete;
 
-    // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, not-ours, boot, busy.
+    // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, not-ours, boot, busy,
+    // snapshots-off, snapshots-unsupported.
     std::string refusal(const fleet::Vms &vms) const;
     bool start(const std::string &id, const fleet::Vms &vms);
+    bool runs(const std::string &id) const { return m_running && m_runningId == id; }
     // A command that was running when the agent stopped ends as failed (interrupted): the VMs it made are kept.
     void resume(const std::string &runningId);
     const std::vector<OwnedVm> &owned() const { return m_owned; }
     static std::vector<OwnedVm> registryFrom(const std::string &json);
     static std::string registryJson(const std::vector<OwnedVm> &owned);
+    static bool knownLastOp(const std::string &op);
 
 private:
     struct Step {
         std::string outcome, code, detail;
     };
     std::string createRefusal(const fleet::VmEntry &e, int *creates) const;
+    std::string ownedRefusal(const fleet::VmEntry &e) const;
     const OwnedVm *find(const std::string &name) const;
     Step runEntry(const fleet::VmEntry &e, OutputChunker &out);
     Step create(const fleet::VmEntry &e, OutputChunker &out);
+    // Every snapshot entry looked at before the first entry runs, so a command that cannot be done whole changes nothing.
+    std::optional<Step> preflight(const std::vector<fleet::VmEntry> &entries, OutputChunker &out);
+    Step snapshotOp(const fleet::VmEntry &e, OutputChunker &out);
     Step simpleOp(const fleet::VmEntry &e, OutputChunker &out);
     void record(OwnedVm vm, bool add);   // posted to the engine's thread
     VmHost *hostFor(const std::string &hypervisor) const;
@@ -74,8 +87,10 @@ private:
     std::vector<OwnedVm> m_owned;        // engine thread only
     std::vector<OwnedVm> m_workerView;   // the worker's copy while a command runs
     bool m_running = false;
+    std::string m_runningId;
     std::thread m_worker;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+    std::shared_ptr<std::atomic<bool>> m_quitting = std::make_shared<std::atomic<bool>>(false);
 };
 
 } // namespace updraft::agent

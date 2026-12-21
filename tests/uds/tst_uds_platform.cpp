@@ -221,6 +221,23 @@ public:
         REQUIRE(::updraft::test::FileInfo::exists(sb + "/home/Desktop/Acme.lnk"));
     }
 
+    // The second run finds the entry the first one made; it still belongs to the product. One outside its folder may be the user's.
+    void upgradeKeepsOwningItsPathEntry()
+    {
+        const Program p = compile("Product \"envtest\"\nName \"E\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
+                                  "  EnvPathAppend system \"$INSTDIR\\bin\"\n  EnvPathAppend system \"C:\\Shared\"\nSectionEnd\n", "windows-x64");
+        const std::string sb = root + "/w-env-upgrade", key = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
+        REQUIRE(Interpreter::run(p, options(sb)).ok);
+        const RunResult again = Interpreter::run(p, options(sb));
+        REQUIRE_MESSAGE(again.ok, (again.error).c_str());
+        const RunResult un = Interpreter::uninstall(p, again.installLog, options(sb));
+        REQUIRE_MESSAGE(un.ok, (un.error).c_str());
+        std::string err;
+        RegValue v;
+        REQUIRE(openRegistry(sb + "/sys", &err)->get(key, "Path", &v));
+        UPDRAFT_COMPARE(v.data, std::string("C:\\Shared"));
+    }
+
     void windowsEnvironmentGoesThroughTheRegistry()
     {
         static const char *script = "Product \"envtest\"\nName \"E\"\nVersion \"1.0.0\"\n"
@@ -814,6 +831,7 @@ public:
 };
 
 UPDRAFT_CASE(TstUdsPlatform, windowsInstallWritesRegistryAndFiles)
+UPDRAFT_CASE(TstUdsPlatform, upgradeKeepsOwningItsPathEntry)
 UPDRAFT_CASE(TstUdsPlatform, windowsEnvironmentGoesThroughTheRegistry)
 UPDRAFT_CASE(TstUdsPlatform, windowsFailureAtEveryOpRollsBack)
 UPDRAFT_CASE(TstUdsPlatform, windowsUninstallRemovesEverything)

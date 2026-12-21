@@ -47,7 +47,14 @@ public:
     static std::string refusal(const AgentConfig::Downloads &config, const fleet::Fetch &fetch);
     static std::string sizeText(std::int64_t bytes);   // "4.7 GiB"
     void start(const fleet::Fetch &fetch);
+    // Ends it as failed ("cancelled"); the .part file is kept, so a later fetch of the same signed file resumes it.
     void cancel();
+    // Stops the transfer and keeps the .part file; resume() goes on from it with a Range request, re-hashing what is
+    // already there, so the signed size and SHA-256 are checked over the whole file as before. False when it is not
+    // downloading (checking a file already in place, or finished).
+    bool pause();
+    bool resume();
+    bool paused() const { return m_paused; }
     std::int64_t lastSeq() const { return m_chunks.seq(); }
 
 private:
@@ -75,6 +82,7 @@ private:
     int m_id = 0;
     std::int64_t m_lastLineAt = -1, m_lastReceived = 0;
     bool m_done = false;
+    bool m_paused = false;
 };
 
 } // namespace updraft::agent

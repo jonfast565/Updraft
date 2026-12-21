@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/ui/QtAgentClient.h"
+#include "updraft/ui/WorkPanel.h"
 #include "updraft/ui/Export.h"
 
 #include <QFrame>
@@ -32,6 +33,9 @@ public:
     QLabel *progressLabel() const { return m_progressLabel; }
     QTableWidget *historyTable() const { return m_history; }
     QPushButton *cancelButton() const { return m_cancel; }
+    QPushButton *pauseWorkButton() const { return m_pauseWork; }     // on the progress card, for the running install
+    QPushButton *resumeWorkButton() const { return m_resumeWork; }
+    WorkPanel *workPanel() const { return m_workPanel; }
     QProgressBar *phaseBar() const { return m_phaseBar; }
     QLabel *timeLabel() const { return m_timeLabel; }
     QTableWidget *jobsTable() const { return m_jobs; }
@@ -64,6 +68,7 @@ private slots:
     void refreshRowBars();
     void tick();
     void refreshConnection();
+    void refreshWorkButtons();
 
 private:
     QString selectedProduct() const;
@@ -83,6 +88,10 @@ private:
     QWidget *m_facts, *m_empty;
     QProgressBar *m_bar, *m_phaseBar;
     QTimer m_tick;
+    QPushButton *m_pauseWork, *m_resumeWork;
+    WorkPanel *m_workPanel;
+    QString m_notice;            // the agent's last answer to stop/pause/resume, shown while nothing more urgent is
+    int m_noticeTone = 0;
     QPushButton *m_cancel, *m_update, *m_rollback, *m_channel, *m_check, *m_pause;
     QToolButton *m_detailsToggle;
     QTableWidget *m_products, *m_history, *m_jobs;

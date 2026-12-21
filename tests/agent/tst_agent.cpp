@@ -31,6 +31,7 @@
 #include "Utility.h"
 #include "updraft/base/Crypto.h"
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -169,6 +170,127 @@ public:
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "older"), (e.status()["lastCheckError"].asString()).c_str());
+    }
+
+    // The work list's install job: its number, phase and state.
+    static base::Json installWork(AgentEngine &e)
+    {
+        const base::Json all = e.work();
+        for (const base::Json &w : all.array())
+            if (w["kind"].asString() == "install" && w.contains("job")) return w;
+        return {};
+    }
+
+    // v1 installed, and v2 published as a package whose install takes a while (ops with pauses between them).
+    static bool slowUpgrade(Fixture &f, TestEngine &e)
+    {
+        std::string why;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        f.sectionExtra = "  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n";
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"new.txt", "added in v2"}}, &why);
+        if (v1.pkg.empty() || v2.pkg.empty()) { MESSAGE(why.c_str()); return false; }
+        f.publish("1.0.0", v1);
+        f.publish("2.0.0", v2);
+        f.setPolicy(1, "1.0.0");
+        if (!runUntilIdle(e) || f.installed(e.db()) != "1.0.0") { MESSAGE((std::string("v1 not installed: ") + lastFailure(e)).c_str()); return false; }
+        std::string err;
+        if (!e.install("acme-app", "2.0.0", &err)) { MESSAGE(err.c_str()); return false; }
+        return updraft::test::Wait::waitFor([&] { return installWork(e)["phase"].asString() == "install"; }, 20000);
+    }
+
+    // Stopped while it installs, the update stops before its next step and everything it changed is rolled back.
+    void aStoppedInstallRollsBack()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        TestEngine e(f.config());
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        REQUIRE(slowUpgrade(f, e));
+        const int job = int(installWork(e)["job"].asInt());
+        UPDRAFT_COMPARE(e.controlJob(fleet::JobControl::Op::Resume, job).refusal, std::string("not-paused"));
+        const auto a = e.controlJob(fleet::JobControl::Op::Stop, job);
+        REQUIRE(a.refusal.empty());
+        REQUIRE(a.pending);
+        UPDRAFT_TRY(!e.busy(), 20000);
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
+        REQUIRE(!::updraft::test::FileInfo::exists(f.instDir() + "/bin/new.txt"));
+        UPDRAFT_COMPARE(e.db().jobsInState("rolledback").size(), std::size_t(1));
+        UPDRAFT_COMPARE(e.controlJob(fleet::JobControl::Op::Stop, job).refusal, std::string("no-job"));
+    }
+
+    // The tray app's pause has no command to end with: it lasts at most kMaxPauseHours, then the install goes on.
+    void aPauseEndsByItselfAtItsTimeLimit()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::atomic<int> hoursAhead{0};   // the engine's clock offset; declared first so it outlives the engine
+        TestEngine e(f.config());
+        e.setClock([&hoursAhead] { return base::Time::now() + std::chrono::hours(hoursAhead.load()); });
+        e.setPauseCheckEvery(std::chrono::milliseconds(50));
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        REQUIRE(slowUpgrade(f, e));
+        const int job = int(installWork(e)["job"].asInt());
+        UPDRAFT_COMPARE(installWork(e)["can"].dump(), std::string(R"(["stop","pause"])"));   // what the tray app offers
+        REQUIRE(e.controlJob(fleet::JobControl::Op::Pause, job).pending);
+        UPDRAFT_TRY_COMPARE(installWork(e)["state"].asString(), std::string("paused"), 10000);
+        UPDRAFT_COMPARE(installWork(e)["can"].dump(), std::string(R"(["stop","resume"])"));
+        UPDRAFT_COMPARE(installWork(e)["product"].asString(), std::string("acme-app"));
+        hoursAhead = AgentEngine::kMaxPauseHours - 1;
+        ::updraft::test::Wait::wait(400);
+        UPDRAFT_COMPARE(installWork(e)["state"].asString(), std::string("paused"));   // within the limit it holds
+        REQUIRE(e.busy());
+        hoursAhead = AgentEngine::kMaxPauseHours + 1;
+        UPDRAFT_TRY(!e.busy(), 20000);
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        bool said = false;
+        for (const base::Json &h : e.history(50)) said |= base::Text::contains(h["message"].asString(), "reached its time limit");
+        REQUIRE(said);
+    }
+
+    // Paused, the install holds before its next step (and says so); resumed, it finishes as if never paused.
+    void aPausedInstallHoldsBetweenSteps()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        TestEngine e(f.config());
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        EventSpy events(e);
+        REQUIRE(slowUpgrade(f, e));
+        const int job = int(installWork(e)["job"].asInt());
+        REQUIRE(e.controlJob(fleet::JobControl::Op::Pause, job).pending);
+        UPDRAFT_COMPARE(e.controlJob(fleet::JobControl::Op::Pause, job).refusal, std::string("already-paused"));
+        UPDRAFT_TRY(installWork(e)["state"].asString() == "paused", 10000);
+        REQUIRE(events.contains("jobPaused"));
+        UPDRAFT_COMPARE(e.db().jobsInState("paused").size(), std::size_t(1));
+        updraft::test::Wait::waitFor([] { return false; }, 2500);   // longer than the rest of the install
+        REQUIRE(e.busy());
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        REQUIRE(e.controlJob(fleet::JobControl::Op::Resume, job).refusal.empty());
+        UPDRAFT_TRY(!e.busy(), 20000);
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
+        UPDRAFT_COMPARE(e.controlJob(fleet::JobControl::Op::Pause, 999).refusal, std::string("no-job"));
+        UPDRAFT_COMPARE(e.controlWork(fleet::JobControl::Op::Pause, "cmd-nothing").refusal, std::string("no-job"));
+    }
+
+    // An engine that goes away while an install holds does not wait for a resume that will never come.
+    void aPausedInstallDoesNotHoldUpShutdown()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        auto e = std::make_unique<TestEngine>(f.config());
+        std::string err;
+        REQUIRE_MESSAGE(e->start(&err), err.c_str());
+        REQUIRE(slowUpgrade(f, *e));
+        REQUIRE(e->controlJob(fleet::JobControl::Op::Pause, int(installWork(*e)["job"].asInt())).pending);
+        UPDRAFT_TRY(installWork(*e)["state"].asString() == "paused", 10000);
+        const auto start = std::chrono::steady_clock::now();
+        e.reset();
+        REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     }
 
     void rejectsPoliciesSignedByAnotherKey()
@@ -475,8 +597,8 @@ public:
     {
         using ipc::Peer;
         const Peer stranger{true, 4242, false, false}, owner{true, 501, true, false}, root{true, 0, false, true}, unknown{};
-        for (const char *m : {"status", "listProducts", "history", "checkNow"}) REQUIRE(AgentService::authorize(m, stranger).empty());
-        for (const char *m : {"install", "rollback", "setChannel", "pause", "resume", "cancel", "whatever"}) {
+        for (const char *m : {"status", "listProducts", "history", "work", "checkNow"}) REQUIRE(AgentService::authorize(m, stranger).empty());
+        for (const char *m : {"install", "rollback", "setChannel", "pause", "resume", "cancel", "stopWork", "pauseWork", "resumeWork", "whatever"}) {
             REQUIRE(!AgentService::authorize(m, stranger).empty());
             REQUIRE(!AgentService::authorize(m, unknown).empty());
             REQUIRE(AgentService::authorize(m, owner).empty());
@@ -494,6 +616,8 @@ public:
         REQUIRE_MESSAGE(client.connectTo(cfg.ipcName), client.error().c_str());
         REQUIRE(client.callSync("status").error.empty());
         REQUIRE(base::Text::contains(client.callSync("pause").error, "administrator"));
+        REQUIRE(base::Text::contains(client.callSync("stopWork", {{"job", base::Json(1)}}).error, "administrator"));
+        REQUIRE(client.callSync("work").error.empty());
         REQUIRE(base::Text::contains(client.callSync("install", {{"product", "acme-app"}, {"version", "1.0.0"}}).error, "administrator"));
         REQUIRE(!svc.engine().paused());
         // the real lookup identifies this test process as the daemon's own user
@@ -507,6 +631,8 @@ public:
         const ipc::Reply paused = c2.callSync("pause");
         REQUIRE_MESSAGE(paused.error.empty(), paused.error.c_str());
         REQUIRE(svc2.engine().paused());
+        UPDRAFT_COMPARE(c2.callSync("pauseWork", {{"command", "cmd-none"}}).error, std::string("no-job"));
+        UPDRAFT_COMPARE(c2.callSync("stopWork").error, std::string("give either job or command"));
     }
 
     void manualInstallOfARecalledVersionIsRefused()
@@ -1311,6 +1437,10 @@ public:
 };
 
 UPDRAFT_CASE(TstAgent, upgradeThenRecallDowngradesFromCache)
+UPDRAFT_CASE(TstAgent, aStoppedInstallRollsBack)
+UPDRAFT_CASE(TstAgent, aPausedInstallHoldsBetweenSteps)
+UPDRAFT_CASE(TstAgent, aPauseEndsByItselfAtItsTimeLimit)
+UPDRAFT_CASE(TstAgent, aPausedInstallDoesNotHoldUpShutdown)
 UPDRAFT_CASE(TstAgent, rejectsPoliciesSignedByAnotherKey)
 UPDRAFT_CASE(TstAgent, rejectsTamperedPackagesAndBadManifests)
 UPDRAFT_CASE(TstAgent, failingHealthCheckRollsBackAutomatically)

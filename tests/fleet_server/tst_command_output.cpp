@@ -265,6 +265,46 @@ public:
         UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("succeeded"));
     }
 
+    // A paused install (or script) is still under way: not final, counted as running, and it goes on to its real end.
+    void pausedWorkIsStillUnderWay()
+    {
+        Relay r;
+        REQUIRE(r.init());
+        Json started;
+        started.set("type", "command_result").set("machine", kMachine).set("command", r.id).set("outcome", "applied").set("code", "");
+        REQUIRE(r.q->storeResult(started, "t0"));
+        Json log;
+        log.set("type", "install_log").set("machine", kMachine).set("log", r.id).set("product", "acme").set("version", "2.0.0").set("kind", "update").set("state", "running");
+        REQUIRE(r.q->storeInstallLog(log, "t1"));
+        log.set("state", "paused");
+        REQUIRE(r.q->storeInstallLog(log, "t2"));
+        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("paused"));
+        REQUIRE(!r.page(0)["final"].asBool());
+        log.set("state", "running");
+        REQUIRE(r.q->storeInstallLog(log, "t3"));   // resumed
+        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("running"));
+        log.set("state", "rolledback").set("bytes", 0).set("truncated", false);
+        REQUIRE(r.q->storeInstallLog(log, "t4"));   // stopped: rolled back, and that is the end
+        log.set("state", "paused");
+        REQUIRE(r.q->storeInstallLog(log, "t5"));   // a late pause does not reopen it
+        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("rolledback"));
+        REQUIRE(r.page(0)["final"].asBool());
+
+        Relay s;
+        REQUIRE(s.init());
+        Json res;
+        res.set("type", "command_result").set("machine", kMachine).set("command", s.id).set("outcome", "applied").set("code", "paused");
+        REQUIRE(s.q->storeResult(res, "t1"));
+        UPDRAFT_COMPARE(s.q->list(base::Time::now())["commands"][0]["running"].asInt(), std::int64_t(1));
+        REQUIRE(!s.page(0)["final"].asBool());
+        res.set("outcome", "failed").set("code", "cancelled").set("final", true);
+        REQUIRE(s.q->storeResult(res, "t2"));
+        res.set("outcome", "applied").set("code", "paused").set("final", false);
+        REQUIRE(s.q->storeResult(res, "t3"));
+        UPDRAFT_COMPARE((*s.q->machines(s.id))["machines"][0]["code"].asString(), std::string("cancelled"));
+        UPDRAFT_COMPARE(s.q->list(base::Time::now())["commands"][0]["failed"].asInt(), std::int64_t(1));
+    }
+
     // What the machines reported for each signed command, and the script's text as the server stored it (never verified).
     void jobsListWhatMachinesReportedAndTheScriptIsTheServersCopy()
     {
@@ -319,3 +359,4 @@ UPDRAFT_CASE(TstCommandOutput, installLogsAreListedPagedAndEndOnce)
 UPDRAFT_CASE(TstCommandOutput, anInstallPushedByACommandEndsItsOutput)
 UPDRAFT_CASE(TstCommandOutput, aResultWithNothingToFollowEndsTheOutput)
 UPDRAFT_CASE(TstCommandOutput, jobsListWhatMachinesReportedAndTheScriptIsTheServersCopy)
+UPDRAFT_CASE(TstCommandOutput, pausedWorkIsStillUnderWay)

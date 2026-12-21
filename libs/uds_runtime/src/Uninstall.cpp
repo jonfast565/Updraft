@@ -46,6 +46,9 @@ void replayDir(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, bool &c
     if (!removeEmptyDirJournaled(env, e.target, &nonEmpty, &err, &out)) {
         if (out.crash) crash = true;
         else warnings.push_back("could not remove directory " + e.target + ": " + err);
+    } else if (nonEmpty && Files::onlyParkedFiles(e.target)) {
+        Files::deleteAtReboot(e.target);   // after the files in it, which were listed before it
+        warnings.push_back(e.target + " holds only files still in use; it will be removed after a restart");
     } else if (nonEmpty) {
         warnings.push_back("left " + e.target + " in place (it contains files that were not installed by this package)");
     }

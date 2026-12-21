@@ -51,10 +51,34 @@ bool FetchQueue::push(QueuedFetch f)
 
 std::optional<QueuedFetch> FetchQueue::next()
 {
-    if (m_waiting.empty()) return std::nullopt;
-    QueuedFetch q = std::move(m_waiting.front());
-    m_waiting.pop_front();
+    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(), [](const QueuedFetch &q) { return !q.held; });
+    if (it == m_waiting.end()) return std::nullopt;
+    QueuedFetch q = std::move(*it);
+    m_waiting.erase(it);
     return q;
+}
+
+QueuedFetch *FetchQueue::find(std::string_view command)
+{
+    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(), [&](const QueuedFetch &q) { return q.command == command; });
+    return it == m_waiting.end() ? nullptr : &*it;
+}
+
+bool FetchQueue::remove(std::string_view command)
+{
+    return std::erase_if(m_waiting, [&](const QueuedFetch &q) { return q.command == command; }) > 0;
+}
+
+bool FetchQueue::hold(std::string_view command, bool held)
+{
+    QueuedFetch *q = find(command);
+    if (q) q->held = held;
+    return q != nullptr;
+}
+
+bool FetchQueue::held(std::string_view command) const
+{
+    return std::any_of(m_waiting.begin(), m_waiting.end(), [&](const QueuedFetch &q) { return q.command == command && q.held; });
 }
 
 std::vector<QueuedFetch> FetchQueue::takeAll()

@@ -34,6 +34,8 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
     const GuestProbe::Facts guest = GuestProbe::probe();
     f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
     packageFacts(config, &f);
+    if (config.vms.enabled) vmFacts(in, &f);
+    if (config.vms.enabled) snapshotFacts(config, in, &f);
     return f;
 }
 
@@ -64,11 +66,51 @@ void TelemetryCollector::packageFacts(const AgentConfig &config, Json *f)
     }
 }
 
+// The VMs the publisher's own commands made, by the names those commands gave them: "vm.<name>" is what this agent last
+// did to it and the hypervisor confirmed (created, started, stopped, suspended, resumed, reverted), or "unknown". It is not the
+// VM's state: someone may have used the hypervisor since. vms.count says how many there are when not all are listed.
+void TelemetryCollector::vmFacts(const Inputs &in, Json *f)
+{
+    f->set("vms.count", double(in.vms.size()));
+    for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i)
+        f->set("vm." + in.vms[i].name, in.vms[i].lastOp.empty() ? std::string("unknown") : in.vms[i].lastOp);
+}
+
+// "<time> <bytes> <with|without>", each "?" when not known.
+std::string TelemetryCollector::snapshotText(const VmSnapshot &s)
+{
+    using Memory = VmSnapshot::Memory;
+    return (s.time.empty() ? "?" : s.time) + " " + (s.bytes < 0 ? "?" : std::to_string(s.bytes)) + " " +
+           (s.memory == Memory::With ? "with" : s.memory == Memory::Without ? "without" : "?");
+}
+
+// "vmsnaps.<vm>": how many snapshots the VM had when the agent last looked (after its own snapshot work), or unknown,
+// off or unsupported. "vmsnap.<vm>.<snapshot>": the newest ones this agent took. Ones made by hand are only counted.
+void TelemetryCollector::snapshotFacts(const AgentConfig &config, const Inputs &in, Json *f)
+{
+    std::size_t listed = 0;
+    for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i) {
+        const OwnedVm &v = in.vms[i];
+        f->set("vmsnaps." + v.name, v.hypervisor != "fusion" ? "unsupported" : config.vms.maxSnapshots == 0 ? "off"
+                                    : v.snapshots ? std::to_string(v.snapshots->total) : std::string("unknown"));
+    }
+    for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts; ++i) {
+        if (!in.vms[i].snapshots) continue;
+        const std::vector<VmSnapshot> &taken = in.vms[i].snapshots->taken;
+        for (auto s = taken.rbegin(); s != taken.rend() && listed < kMaxSnapshotFacts && f->size() < kServerMaxFacts; ++s, ++listed)
+            f->set("vmsnap." + in.vms[i].name + "." + s->name, snapshotText(*s));
+    }
+}
+
 Json TelemetryCollector::collect(const AgentConfig &config, const Inputs &in)
 {
+    const bool postureOnly = config.report.posture && !config.report.telemetry;
+    Json f = postureOnly ? Json(Json::Object{}) : facts(config, in);
+    if (config.report.posture && in.posture.isObject())
+        for (const auto &[key, value] : in.posture.object()) f.set(key, value);
     Json o;
     o.set("type", "telemetry").set("machine", in.machineHash).set("platform", config.platform).set("agent", in.agentVersion)
-        .set("check_interval_minutes", config.checkIntervalMinutes).set("facts", facts(config, in));
+        .set("check_interval_minutes", config.checkIntervalMinutes).set("facts", std::move(f));
     if (!config.hostGroups.empty()) {
         Json groups = Json::Array{};
         for (const std::string &g : config.hostGroups) groups.push(g);

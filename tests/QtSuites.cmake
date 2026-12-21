@@ -54,6 +54,8 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_fleet_ui SOURCES gui/fleet_ui/tst_fleet_ui.cpp LIBS Updraft::fleet_ui Updraft::ui updraft_fleetserver Qt6::Widgets)
   target_compile_definitions(tst_fleet_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_fleet_ui updraftctl)
+  updraft_add_qt_test(tst_rollout_plans SOURCES gui/fleet_ui/tst_rollout_plans.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
+  updraft_add_qt_test(tst_cosign_ui SOURCES gui/fleet_ui/tst_cosign_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_setup_wizard SOURCES gui/setup/tst_setup_wizard.cpp LIBS Updraft::setup_ui Updraft::package Updraft::uds_lang Updraft::qt_convert Qt6::Widgets)
   target_compile_definitions(tst_setup_wizard PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app"
     INTEGRATED_DIR="${PROJECT_SOURCE_DIR}/examples/integrated-app" UPDRAFT_SETUP_EXE="$<TARGET_FILE:updraft-setup>")

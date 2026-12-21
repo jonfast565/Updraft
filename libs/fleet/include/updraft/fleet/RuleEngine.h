@@ -6,7 +6,7 @@
 
 namespace updraft::fleet {
 
-// Unknown = the machine has not reported the fact (never "pass by default"); NotApplicable = the rule's host group
+// Unknown = the machine has not reported the fact, or reported that it could not find out (never "pass by default"); NotApplicable = the rule's host group
 // does not include the machine.
 enum class Verdict { Pass, Fail, Unknown, NotApplicable };
 

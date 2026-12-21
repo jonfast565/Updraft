@@ -169,6 +169,9 @@ ScriptResult ScriptRunner::run(const fleet::Script &script, const Options &optio
     o.onErrorOutput = [&chunks](std::string_view b) { chunks.add("err", b); };
     // polled about every 100 ms while the script runs: the clock for flushing quiet output
     o.cancelled = [&chunks, &options] { chunks.tick(); return options.cancel && options.cancel->load(); };
+    o.processGroup = true;
+    o.paused = [&options] { return options.pause && options.pause->load(); };
+    o.onPauseChanged = options.onPaused;
     const std::string program = line.front();
     line.erase(line.begin());
     const auto p = base::Process::run(program, line, o);

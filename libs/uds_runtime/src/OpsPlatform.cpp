@@ -7,6 +7,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/SystemProbe.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Undo.h"
 
@@ -131,19 +132,27 @@ bool validEntryId(const std::string &id)
     });
 }
 
+// Windows runs these commands itself: $INSTDIR in them gets backslashes on a real system.
+std::string nativeInstDir(const OpEnv &env, const std::string &text)
+{
+    const std::string dir = env.var("INSTDIR");
+    if (Reg::sandboxed(env) || dir.empty()) return text;
+    return base::Text::replaceAll(text, dir, SystemProbe::nativeSeparators(dir));
+}
+
 OpOutcome windowsUninstallEntry(OpEnv &env, const OpArgs &a)
 {
     const std::string key = std::string(a.flag("machine") ? "HKLM" : "HKCU") + "\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + a.a[0];
     const std::string op = "AddUninstallEntry";
     OpOutcome out;
     const std::pair<const char *, std::string> strs[] = {{"DisplayName", a.a[1]}, {"DisplayVersion", a.a[2]}, {"Publisher", a.a[3]},
-                                                         {"UninstallString", a.a[4]}, {"InstallLocation", env.outDir()}};
+                                                         {"UninstallString", nativeInstDir(env, a.a[4])}, {"InstallLocation", nativeInstDir(env, env.outDir())}};
     for (const auto &[n, v] : strs)
         if (!Reg::put(env, op, key, n, {"sz", v}, &out)) return out;
     if (!a.flagValue("icon").empty() && !Reg::put(env, op, key, "DisplayIcon", {"sz", env.path(a.flagValue("icon"))}, &out)) return out;
     // /modify: Settings and Programs and Features show a Modify (Change) button that runs this command
     // (for example "<setup>" --modify "$INSTDIR"); Windows has no Repair button for programs that are not MSI.
-    const std::string modify = a.flagValue("modify");
+    const std::string modify = nativeInstDir(env, a.flagValue("modify"));
     if (!modify.empty() && !Reg::put(env, op, key, "ModifyPath", {"sz", modify}, &out)) return out;
     if (modify.empty() && !Reg::put(env, op, key, "NoModify", {"dword", "1"}, &out)) return out;
     if (!Reg::put(env, op, key, "NoRepair", {"dword", "1"}, &out)) return out;

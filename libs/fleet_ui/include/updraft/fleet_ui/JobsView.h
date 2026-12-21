@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -9,6 +10,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
 #include <QWidget>
@@ -57,11 +59,14 @@ public:
     explicit JobsView(QWidget *parent = nullptr);
     void setJobs(const QJsonArray &jobs);                         // GET /admin/jobs "jobs"
     void setMachineNames(const QHash<QString, QString> &names);   // machine id -> what the console calls it
+    void setKeys(const fleet::CommandKeys &keys);                 // names for the signers the machines report
     // GET /admin/commands/<id>/script, with what this console signed (if it did) to compare it against.
     void showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere);
     void clearDetail();
     void appendOutput(const QJsonArray &chunks) { m_output->append(chunks); }
-    void setOutputState(bool final, bool truncated);
+    void setOutputState(bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
+    void setKept(const QString &text);        // RemovedText::kept: how far back the list goes, "" = no limit
+    QString kept() const { return m_kept; }
     QJsonObject selectedJob() const;
     QString selectedCommand() const { return selectedJob().value(u"command").toString(); }
     QString selectedMachine() const { return selectedJob().value(u"machine").toString(); }
@@ -77,24 +82,38 @@ public:
     OutputPane *output() const { return m_output; }
     QLabel *title() const { return m_title; }
     QLabel *sourceLabel() const { return m_sourceLabel; }
+    QLabel *signers() const { return m_signers; }
     QLabel *meta() const { return m_meta; }
     QLabel *note() const { return m_note; }
+    QPushButton *stopButton() const { return m_stop; }
+    QPushButton *pauseButton() const { return m_pause; }
+    QPushButton *resumeButton() const { return m_resume; }
+    QLabel *controlNote() const { return m_controlNote; }
 
 signals:
+    void keptChanged();
     void jobSelected(const QString &command, const QString &machine);   // both empty when nothing is selected
+    // Stop, Pause or Resume on the selected job: the console signs a job command for its machine.
+    void controlRequested(fleet::JobControl::Op op, const QString &command, const QString &machine);
 
 protected:
     void changeEvent(QEvent *e) override;   // light <-> dark: tone colours are drawn again
 
 private:
     void colourSource();
+    void updateControls();
     QString machineText(const QString &id) const;
     QTableWidget *m_table;
     ScriptPane *m_script;
     OutputPane *m_output;
-    QLabel *m_title, *m_sourceLabel, *m_meta, *m_note;
+    void updateSigners();
+    fleet::CommandKeys m_keys;
+    QLabel *m_signers;
+    QLabel *m_title, *m_sourceLabel, *m_meta, *m_note, *m_controlNote;
+    QPushButton *m_stop, *m_pause, *m_resume;
     QHash<QString, QString> m_names;
     QJsonArray m_jobs;
+    QString m_kept;
     Source m_source = Source::None;
 };
 

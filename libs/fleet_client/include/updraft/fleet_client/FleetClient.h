@@ -46,7 +46,8 @@ public:
     const base::Json &machines() const { return m_machines; }       // GET /admin/machines
     const base::Json &compliance() const { return m_compliance; }   // GET /admin/compliance
     const base::Json &fleet() const { return m_fleet; }             // GET /admin/fleet (versions, failures, rollouts)
-    const base::Json &commands() const { return m_commands; }       // GET /admin/commands
+    const base::Json &commands() const { return m_commands["commands"]; }   // GET /admin/commands
+    const base::Json &commandsAnswer() const { return m_commands; }          // ...with what else it says ("kept_days")
     bool connected() const { return m_connected; }
     const std::string &problem() const { return m_problem; }        // why not connected ("" when connected or never tried)
     std::optional<base::TimePoint> updated() const { return m_updated; }
@@ -60,7 +61,8 @@ private:
     io::HttpClient &m_http;
     io::Timer m_timer;
     std::string m_base, m_token;
-    base::Json m_machines = base::Json::Array(), m_commands = base::Json::Array();
+    base::Json m_machines = base::Json::Array();
+    base::Json m_commands = base::Json().set("commands", base::Json::Array());
     base::Json m_compliance = base::Json::Object(), m_fleet = base::Json::Object();
     std::optional<base::TimePoint> m_updated;
     bool m_connected = false;

@@ -162,6 +162,7 @@ void FileFetcher::onProgress(const DownloadProgress &p)
 
 void FileFetcher::onFailed(const base::Error &e)
 {
+    if (m_paused && e.kind == base::Error::Kind::Cancelled) return;   // pause() stopped the transfer, not a failure
     line(m_fetch.name + ": " + e.message, true);
     finish({"failed", codeFor(e), e.message, m_lastReceived});
 }
@@ -179,7 +180,33 @@ std::string FileFetcher::codeFor(const base::Error &e)
 
 void FileFetcher::cancel()
 {
-    if (m_id != 0 && !m_done) m_downloads.cancel(m_id);   // keeps the .part file: a later fetch of the same file resumes it
+    if (m_id == 0 || m_done) return;
+    if (!m_paused) { m_downloads.cancel(m_id); return; }   // keeps the .part file: a later fetch of the same file resumes it
+    line(m_fetch.name + ": stopped while paused; the part already fetched is kept", true);
+    finish({"failed", "cancelled", "cancelled", m_lastReceived});
+}
+
+bool FileFetcher::pause()
+{
+    if (m_id == 0 || m_done || m_paused) return false;
+    m_paused = true;
+    m_downloads.cancel(m_id);
+    std::error_code ec;
+    const auto part = fs::file_size(Fs::path(dest() + ".part"), ec);
+    line(m_fetch.name + ": paused at " + sizeText(ec ? 0 : std::int64_t(part)) + " of " + sizeText(m_fetch.size) + "; the part already fetched is kept");
+    m_chunks.finish();   // the console shows why it went quiet at once
+    return true;
+}
+
+bool FileFetcher::resume()
+{
+    if (!m_paused || m_done) return false;
+    m_paused = false;
+    m_lastLineAt = -1;
+    line(m_fetch.name + ": resuming");
+    m_chunks.finish();
+    if (!m_downloads.resume(m_id)) finish({"failed", "io", "the download could not resume", m_lastReceived});
+    return true;
 }
 
 void FileFetcher::line(const std::string &text, bool error)

@@ -36,6 +36,7 @@ public:
     QJsonObject compliance() const;   // GET /admin/compliance
     QJsonObject fleet() const;        // GET /admin/fleet (per product versions, failures, rollouts)
     QJsonArray commands() const;      // GET /admin/commands
+    QJsonObject commandsAnswer() const;   // ...with what else it says ("kept_days")
     bool connected() const { return m_client.connected(); }
     QString problem() const { return QString::fromStdString(m_client.problem()); }   // "" when connected or never tried
     QDateTime updated() const;

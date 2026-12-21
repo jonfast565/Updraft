@@ -41,7 +41,8 @@ struct UPDRAFT_AGENT_EXPORT ScriptResult {
 };
 
 // Runs the script of a verified run-script command: the body goes to a private (0700) scratch folder, which is deleted
-// afterwards, and the interpreter runs it without a shell, with a scrubbed environment and the command's time limit. Output
+// afterwards, and the interpreter runs it without a shell, with a scrubbed environment and the command's time limit (time
+// spent paused does not count). The script leads a process group of its own, so a stop or timeout ends what it started. Output
 // is handed over as it arrives, in chunks of at most `chunkBytes` or every `flushMs`, so a caller can stream it.
 class UPDRAFT_AGENT_EXPORT ScriptRunner {
 public:
@@ -51,6 +52,10 @@ public:
         std::size_t chunkBytes = 16 * 1024;
         int flushMs = 2000;
         const std::atomic<bool> *cancel = nullptr;
+        // While set, the script and every process it started are stopped (its process group; Windows: its job object)
+        // and its time limit stands still. onPaused says when that has happened, on the running thread.
+        const std::atomic<bool> *pause = nullptr;
+        std::function<void(bool paused)> onPaused;
         std::function<void(ScriptChunk)> onChunk;   // called on the running thread
         std::int64_t lastSeq = 0;               // chunks are numbered from lastSeq + 1 (a resumed fetch goes on numbering)
         std::vector<std::pair<std::string, std::string>> extraEnv;   // added to the scrubbed environment (UPDRAFT_DOWNLOADS)

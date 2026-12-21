@@ -33,7 +33,7 @@ base::Json InstallLogStream::record(const std::string &state) const
     base::Json r;
     r.set("type", "install_log").set("machine", m_job.machine).set("log", m_job.log).set("product", m_job.product)
         .set("version", m_job.version).set("kind", m_job.kind).set("state", state);
-    if (state != "running") r.set("bytes", m_chunks.bytes()).set("truncated", m_chunks.truncated());
+    if (state != "running" && state != "paused") r.set("bytes", m_chunks.bytes()).set("truncated", m_chunks.truncated());
     return r;
 }
 
@@ -49,6 +49,13 @@ void InstallLogStream::line(const std::string &text, bool error)
 void InstallLogStream::tick()
 {
     if (!m_ended) m_chunks.tick();
+}
+
+void InstallLogStream::setPaused(bool paused)
+{
+    if (m_ended) return;
+    m_chunks.finish();   // the line that says why goes before the state
+    m_sink(record(paused ? "paused" : "running"));
 }
 
 // The last lines go before the end record, so the server has the whole log when it learns the job is over.

@@ -154,7 +154,7 @@ void RuleEditorDialog::updateTextStatus()
     const QString problem = m_text->problemSummary();
     const bool empty = m_text->toPlainText().trimmed().isEmpty();
     const auto tone = problem.isEmpty() ? ui_style::Tone::Success : ui_style::Tone::Danger;
-    m_textStatus->setStyleSheet(empty ? QString() : ui_style::calloutStyle(tone, palette()));
+    ui_style::Callout::apply(m_textStatus, empty ? ui_style::Tone::None : tone);
     m_textStatus->setText(empty ? QString() : problem.isEmpty() ? QStringLiteral("Valid.") : problem);
 }
 
@@ -192,7 +192,7 @@ void RuleEditorDialog::tabChanged(int index)
             m_lastTab = 1;
             QSignalBlocker b(m_tabs);
             m_tabs->setCurrentIndex(1);
-            m_textStatus->setStyleSheet(ui_style::calloutStyle(ui_style::Tone::Warning, palette()));
+            ui_style::Callout::apply(m_textStatus, ui_style::Tone::Warning);
             m_textStatus->setText(QStringLiteral("This rule combines several conditions; the form can only show one."));
             return;
         }

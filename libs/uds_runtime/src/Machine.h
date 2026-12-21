@@ -213,6 +213,7 @@ public:
         const OpSpec *spec = OpTable::find(in.op);
         const OpImpl *impl = spec ? (opt.ops ? *opt.ops : OpRegistry::shared()).find(in.op) : nullptr;
         if (!spec || !impl) { setError(in, "unknown operation '" + op + "'"); return Flow::Fail; }
+        host.betweenOps();
         if (host.cancelled()) { setError(in, "cancelled"); return Flow::Cancel; }
 
         OpArgs a;

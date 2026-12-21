@@ -748,6 +748,11 @@ RunResult SetupSession::uninstall(Host *host)
         std::error_code ec;
         fs::remove_all(Fs::path(RecordFile::join(m_installedDir, kRecordDir)), ec);   // our own record only
         fs::remove(Fs::path(m_installedDir), ec);                                    // only if now empty
+        const bool later = Fs::existsAny(m_installedDir) && uds::Files::onlyParkedFiles(m_installedDir);
+        if (later) uds::Files::deleteAtReboot(m_installedDir);
+        // the runtime saw our record in the folder and reported it as left in place
+        if (later || !Fs::existsAny(m_installedDir))
+            std::erase_if(r.warnings, [&](const std::string &w) { return w.starts_with("left " + Fs::cleanPath(m_installedDir) + " in place"); });
     }
     return r;
 }

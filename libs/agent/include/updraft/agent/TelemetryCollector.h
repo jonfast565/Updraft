@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/VmRunner.h"
 #include "updraft/base/Json.h"
 
 #include <cstdint>
@@ -9,7 +10,7 @@ namespace updraft::agent {
 
 // The "telemetry" entry an agent sends when report.telemetry is on: a few scalar facts about the agent and the machine
 // (version, uptime, processor load, memory, space of the state directory's volume, OS, queued reports) for the fleet console and its compliance
-// rules. Nothing here names a user, a path or an address. report.identify additionally adds the admin's label and the
+// rules. report.posture adds the protection settings, or sends them alone when telemetry is off. Nothing here names a user, a path or an address. report.identify additionally adds the admin's label and the
 // host name so people can find the machine.
 class UPDRAFT_AGENT_EXPORT TelemetryCollector {
 public:
@@ -19,7 +20,12 @@ public:
         std::string machineHash;      // the 32-hex id the server already knows this machine by
         std::string agentVersion;
         double cpuPercent = -1;       // busy share since the previous report, 0..100; -1 when not measured yet
+        std::vector<OwnedVm> vms;     // the VMs signed commands made here (while the owner's vms is on)
+        base::Json posture = {};         // PostureRunner's facts, sent only with report.posture
     };
+    static constexpr std::size_t kMaxVmFacts = 16;
+    static constexpr std::size_t kMaxSnapshotFacts = 12;
+    static constexpr std::size_t kServerMaxFacts = 60;   // the server refuses a report with more
     static base::Json collect(const AgentConfig &config, const Inputs &in);
     static double freeGigabytes(const std::string &dir);   // one decimal; -1 when unknown
 
@@ -27,6 +33,9 @@ private:
     static base::Json facts(const AgentConfig &config, const Inputs &in);
     static void loadFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
     static void packageFacts(const AgentConfig &config, base::Json *f);
+    static void vmFacts(const Inputs &in, base::Json *f);
+    static void snapshotFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
+    static std::string snapshotText(const VmSnapshot &s);
 };
 
 } // namespace updraft::agent

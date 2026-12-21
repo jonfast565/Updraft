@@ -109,7 +109,7 @@ private:
         if (p.contains("guest_tools")) out->guestTools = p["guest_tools"].asBool();
         if (!p.contains("agent")) return true;
         if (!file(p, "agent", typed, &out->agent) || !Netboot::agentPackage(out->agent.name, out->kind))
-            return reject(why, at + (out->windows() ? "agent must name the agent's .zip and its sha256" : "agent must name the agent's .deb or .rpm and its sha256"));
+            return reject(why, at + (out->windows() ? "agent must name the agent's .zip or .msi and its sha256" : "agent must name the agent's .deb or .rpm and its sha256"));
         return true;
     }
 
@@ -187,7 +187,7 @@ std::optional<BootProfile::Arch> Netboot::archFromName(std::string_view name)
 bool Netboot::agentPackage(std::string_view name, BootProfile::Kind kind)
 {
     if (!Fetch::validName(name)) return false;
-    if (kind == BootProfile::Kind::Windows) return name.ends_with(".zip");
+    if (kind == BootProfile::Kind::Windows) return name.ends_with(".zip") || name.ends_with(".msi");
     return name.ends_with(".deb") || name.ends_with(".rpm");
 }
 

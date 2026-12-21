@@ -3,6 +3,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/Schedule.h"
 #include "updraft/base/AppPaths.h"
+#include "updraft/fleet/CommandKeys.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/uds/SystemContext.h"
 
@@ -49,6 +50,10 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     std::string policyPath = "channels.json";
     std::string policyRef = "main";
     std::string publicKey;                              // base64 Ed25519 publisher key (trust anchor)
+    // Who may sign fleet commands (command_keys: each operator's public key, label and actions) and which actions need two
+    // of them (require_cosign). Set, it replaces publicKey for commands; publicKey still signs policies and manifests.
+    // Only this file sets it: no command can.
+    fleet::CommandKeys commandKeys;
     std::string machineId;                              // default: core machineId()
     std::vector<std::string> hostGroups;
     std::vector<ProductConfig> products;
@@ -67,7 +72,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::string token;        // sent as "Authorization: Bearer <token>"; a secret, never logged
         bool state = true;        // also send a snapshot of this machine (installed, downloaded and waiting, install time) when it changes
         bool telemetry = false;   // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
-        bool identify = false;    // with telemetry: add the label and the host name (otherwise the machine stays a hashed id)
+        bool posture = false;     // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where to aim
+        bool identify = false;    // with telemetry or posture: add the label and the host name (otherwise the machine stays a hashed id)
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
         bool installLogs = false; // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
         std::string label;        // admin-chosen display name, sent only with identify
@@ -111,7 +117,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     struct GuestTools {
         bool autoInstall = false;
     } guestTools;
-    // Virtual machines signed vm commands may create, start, stop and delete through the hypervisors here (user scope
+    // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here (user scope
     // only: Fusion and UTM run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
     struct Vms {
         bool enabled = false;
@@ -124,6 +130,9 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         };
         std::map<std::string, Network> networks;        // owner names
         int maxVms = 8, maxMemoryMib = 8192, maxDiskGib = 128, maxCpus = 8;
+        // Snapshots of one VM: how many (0 = none may be taken, gone back to or deleted), and the space they may take. A
+        // VM's whole folder, snapshots included, must also stay within maxDiskGib when one is taken.
+        int maxSnapshots = 3, maxSnapshotGib = 32;
         std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
     } vms;

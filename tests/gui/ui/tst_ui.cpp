@@ -18,10 +18,35 @@
 #include <QTextBrowser>
 #include <QProgressBar>
 #include <QSignalSpy>
+#include <QJsonArray>
 #include "Test.h"
 #include <QTest>
 
 using namespace updraft;
+
+// The running install's job number, as the window's client last heard it.
+struct WorkPanelTest {
+    static int job(const ui::QtAgentClient &agent)
+    {
+        for (const auto &w : agent.work()) if (w.toObject().value("job").toInt(-1) > 0) return w.toObject().value("job").toInt();
+        return -1;
+    }
+};
+
+QPalette darkPalette()
+{
+    QPalette p;
+    p.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
+    p.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
+    p.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
+    p.setColor(QPalette::AlternateBase, QColor(0x22, 0x22, 0x22));
+    p.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
+    p.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
+    p.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
+    p.setColor(QPalette::Highlight, QColor(0x33, 0x8c, 0xed));
+    p.setColor(QPalette::PlaceholderText, QColor(0x9c, 0x9c, 0x9c));
+    return p;
+}
 
 class TstUi : public QObject {
 public:
@@ -97,8 +122,9 @@ public:
         connect(&agent, &ui::QtAgentClient::progressChanged, this, [&] {
             if (win.progressBar()->isVisible()) { labels << win.progressLabel()->text(); maxBar = std::max<double>(maxBar, win.progressBar()->value()); }
         });
-        auto *check = win.findChildren<QPushButton *>().at(3);
-        UPDRAFT_COMPARE(check->text(), QStringLiteral("Check now"));
+        QPushButton *check = nullptr;
+        for (auto *b : win.findChildren<QPushButton *>()) if (b->text() == u"Check now") check = b;
+        REQUIRE(check);
         UPDRAFT_TRY(check->isEnabled(), 2000);
         QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
         QTest::mouseClick(check, Qt::LeftButton);
@@ -304,6 +330,112 @@ public:
         agentclientTestService.reset();
     }
 
+    // Work under way: the window offers only what the agent says it would do, sends it, and shows the answer, a
+    // refusal included. Paused from the progress card, the update holds; resumed and stopped from the Activity
+    // tab, it rolls back.
+    void windowStopsPausesAndResumesWorkUnderWay()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        f.sectionExtra = "  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n";
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"new.txt", "added in v2"}}, &why);
+        REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
+        f.publish("1.0.0", v1);
+        f.publish("2.0.0", v2);
+        f.setPolicy(1, "1.0.0");
+        const AgentConfig cfg = f.config();
+        agentclientTestService = std::make_unique<TestService>(cfg);
+        { std::string e; REQUIRE_MESSAGE(agentclientTestService->start(&e), e.c_str()); }
+        AgentEngine &engine = agentclientTestService->engine();
+        std::string err;
+        REQUIRE(engine.install("acme-app", "1.0.0", &err));
+        UPDRAFT_TRY(!engine.busy(), 30000);
+
+        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
+        agent.setRetryMs(50);
+        ui::MainWindow win(&agent);
+        win.resize(900, 640);
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(agent.connected(), 5000);
+        ui::WorkPanel *panel = win.workPanel();
+        REQUIRE(!panel->isVisibleTo(&win));   // nothing under way
+        for (auto *b : {panel->stopButton(), panel->pauseButton(), panel->resumeButton(), win.pauseWorkButton(), win.resumeWorkButton()})
+            REQUIRE_MESSAGE(!b->accessibleName().isEmpty(), qPrintable(b->text()));
+        REQUIRE(!panel->table()->accessibleName().isEmpty());
+
+        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
+        REQUIRE(engine.install("acme-app", "2.0.0", &err));
+        UPDRAFT_TRY(win.pauseWorkButton()->isEnabled(), 20000);   // the agent allows it once the install steps run
+        UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 5000);
+        REQUIRE(panel->table()->item(0, 0)->text().contains("acme-app 2.0.0"));
+        UPDRAFT_COMPARE(panel->table()->item(0, 2)->text(), QStringLiteral("This machine"));
+        REQUIRE((panel->stopButton()->isEnabled() && panel->pauseButton()->isEnabled() && !panel->resumeButton()->isEnabled()));
+        REQUIRE(win.cancelButton()->isEnabled());   // Cancel follows the agent's `can` too
+
+        QTest::mouseClick(win.pauseWorkButton(), Qt::LeftButton);
+        UPDRAFT_TRY(win.banner()->isVisible() && win.banner()->text().startsWith("Paus"), 5000);   // "Pausing…", or already "Paused."
+        UPDRAFT_TRY(panel->table()->item(0, 1) && panel->table()->item(0, 1)->text() == "Paused", 10000);
+        UPDRAFT_TRY(win.resumeWorkButton()->isVisibleTo(&win) && win.resumeWorkButton()->isEnabled(), 5000);
+        REQUIRE(!win.pauseWorkButton()->isVisibleTo(&win));
+        REQUIRE((panel->resumeButton()->isEnabled() && !panel->pauseButton()->isEnabled() && panel->stopButton()->isEnabled()));
+        UPDRAFT_TRY_COMPARE(win.banner()->text(), QStringLiteral("Paused."), 5000);   // once it really holds
+        UPDRAFT_TRY(win.timeLabel()->text().startsWith("Paused"), 3000);
+        UPDRAFT_TRY(win.jobsTable()->item(0, 4)->text() == "Paused", 3000);   // the history agrees
+        updraft::test::Wait::wait(800);
+        UPDRAFT_COMPARE(done.size(), 0);   // it holds
+        updraft::test::snap(&win, "agent-work-paused-software-light");
+        auto *tabs = win.findChild<QTabWidget *>();
+        tabs->setCurrentIndex(2);
+        updraft::test::snap(&win, "agent-work-paused-activity-light");
+        const QPalette light = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&win, "agent-work-paused-activity-dark");
+        tabs->setCurrentIndex(0);
+        updraft::test::snap(&win, "agent-work-paused-software-dark");
+        qApp->setPalette(light);
+        tabs->setCurrentIndex(2);
+
+        // a refusal is shown as the agent's answer, in words
+        const int job = WorkPanelTest::job(agent);
+        agent.controlWork("pause", job);
+        UPDRAFT_TRY(win.banner()->text().contains("did not pause it: it is already paused"), 5000);
+        UPDRAFT_COMPARE(panel->note()->text(), win.banner()->text());
+
+        QTest::mouseClick(panel->resumeButton(), Qt::LeftButton);
+        UPDRAFT_TRY(panel->table()->item(0, 1) && panel->table()->item(0, 1)->text().startsWith("Running"), 10000);
+        UPDRAFT_TRY(panel->stopButton()->isEnabled(), 5000);
+        QTest::mouseClick(panel->stopButton(), Qt::LeftButton);
+        UPDRAFT_TRY(win.banner()->text().startsWith("Stopping"), 5000);
+        UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
+        UPDRAFT_COMPARE(done.first().first().toJsonObject().value("state").toString(), QStringLiteral("rolledback"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
+        UPDRAFT_TRY(!panel->isVisibleTo(&win), 5000);
+        UPDRAFT_TRY(!win.banner()->isVisible(), 5000);   // nothing under way: the answer goes with it
+        agentclientTestService.reset();
+    }
+
+    void workWordsFollowTheAgentsAnswer()
+    {
+        using ui::WorkPanel;
+        const QJsonObject running{{"job", 4}, {"kind", "install"}, {"action", "update"}, {"product", "acme-app"}, {"version", "2.0.0"},
+                                  {"state", "running"}, {"phase", "install"}, {"can", QJsonArray{"stop", "pause"}}};
+        REQUIRE(WorkPanel::allows(running, "pause"));
+        REQUIRE(!WorkPanel::allows(running, "resume"));
+        REQUIRE(!WorkPanel::allows({}, "stop"));
+        UPDRAFT_COMPARE(WorkPanel::describe(running), QStringLiteral("Update acme-app 2.0.0"));
+        UPDRAFT_COMPARE(WorkPanel::describe(QJsonObject{{"kind", "script"}}), QStringLiteral("Script from the fleet"));
+        UPDRAFT_COMPARE(WorkPanel::stateText(running), QStringLiteral("Running · install"));
+        UPDRAFT_COMPARE(WorkPanel::forJob(QJsonArray{QJsonObject{{"command", "cmd-1"}}, running}, 4), running);
+        REQUIRE(WorkPanel::forJob(QJsonArray{running}, -1).isEmpty());
+        REQUIRE(WorkPanel::answerText("stop", "not-stoppable", false).contains("cannot be cut short"));
+        UPDRAFT_COMPARE(WorkPanel::answerText("stop", "weird-new-code", false), QStringLiteral("The agent did not stop it: weird-new-code."));
+        REQUIRE(WorkPanel::answerText("stop", {}, true).startsWith("Stopping"));
+        UPDRAFT_COMPARE(WorkPanel::answerText("pause", {}, false), QStringLiteral("Paused."));
+    }
+
 private:
     std::unique_ptr<AgentService> agentclientTestService;
 
@@ -327,3 +459,5 @@ UPDRAFT_CASE(TstUi, trayIconShowsAProgressRing)
 UPDRAFT_CASE(TstUi, windowDrivesTheAgentEndToEnd)
 UPDRAFT_CASE(TstUi, ctlWaitFollowsTheJobAndListsJobs)
 UPDRAFT_CASE(TstUi, whatsNewAsksBeforeInstalling)
+UPDRAFT_CASE(TstUi, windowStopsPausesAndResumesWorkUnderWay)
+UPDRAFT_CASE(TstUi, workWordsFollowTheAgentsAnswer)

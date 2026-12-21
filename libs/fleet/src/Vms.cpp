@@ -1,6 +1,7 @@
 #include "updraft/fleet/Vms.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace updraft::fleet {
@@ -10,7 +11,9 @@ using base::Json;
 namespace {
 
 struct OpName { VmEntry::Op op; const char *name; };
-const OpName kOps[] = {{VmEntry::Op::Create, "create"}, {VmEntry::Op::Start, "start"}, {VmEntry::Op::Stop, "stop"}, {VmEntry::Op::Delete, "delete"}};
+const OpName kOps[] = {{VmEntry::Op::Create, "create"}, {VmEntry::Op::Start, "start"}, {VmEntry::Op::Stop, "stop"},
+                       {VmEntry::Op::Suspend, "suspend"}, {VmEntry::Op::Resume, "resume"}, {VmEntry::Op::Delete, "delete"},
+                       {VmEntry::Op::Snapshot, "snapshot"}, {VmEntry::Op::Revert, "revert"}, {VmEntry::Op::DeleteSnapshot, "delete-snapshot"}};
 
 const std::vector<std::string> kHypervisors = {"fusion", "utm"}, kArchs = {"arm64", "amd64"}, kGuests = {"debian", "ubuntu", "rhel", "windows", "other"},
                                kBoots = {"ipxe-disk", "disk"};
@@ -41,12 +44,13 @@ public:
     bool read(VmEntry *out, std::string *why)
     {
         if (!m_e.isObject()) return reject(why, m_at + " must be an object");
-        const std::string op = m_e["op"].asString();
-        const auto it = std::find_if(std::begin(kOps), std::end(kOps), [&](const OpName &o) { return op == o.name; });
-        if (it == std::end(kOps)) return reject(why, m_at + ".op must be create, start, stop or delete");
-        out->op = it->op;
+        const auto op = Vms::opFromName(m_e["op"].asString());
+        if (!op) return reject(why, m_at + ".op must be create, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot");
+        out->op = *op;
         out->name = m_e["name"].asString();
         if (!m_e["name"].isString() || !Vms::validName(out->name)) return reject(why, m_at + ".name must be 1-40 lower-case letters, digits and -, starting with a letter");
+        if (Vms::usesSnapshot(out->op)) return snapshot(out, why);
+        if (m_e.contains("snapshot")) return reject(why, m_at + ": snapshot is only for snapshot, revert and delete-snapshot");
         if (out->op != VmEntry::Op::Create) return onlyName(why);
         return create(out, why);
     }
@@ -55,8 +59,16 @@ private:
     bool onlyName(std::string *why) const
     {
         for (const auto &[key, v] : m_e.object())
-            if (key != "op" && key != "name") return reject(why, m_at + ": " + key + " is only for create (start, stop and delete name the VM)");
+            if (key != "op" && key != "name") return reject(why, m_at + ": " + key + " is only for create (the other ops name the VM)");
         return true;
+    }
+    bool snapshot(VmEntry *out, std::string *why) const
+    {
+        for (const auto &[key, v] : m_e.object())
+            if (key != "op" && key != "name" && key != "snapshot") return reject(why, m_at + ": " + key + " is only for create (the snapshot ops name the VM and the snapshot)");
+        out->snapshot = m_e["snapshot"].asString();
+        return (m_e["snapshot"].isString() && Vms::validSnapshotName(out->snapshot)) ||
+               reject(why, m_at + ".snapshot must be 1-32 lower-case letters, digits and -, starting with a letter");
     }
     bool create(VmEntry *out, std::string *why) const
     {
@@ -106,6 +118,38 @@ bool Vms::validName(std::string_view name)
     return std::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
 }
 
+bool Vms::validSnapshotName(std::string_view name) { return name.size() <= 32 && validName(name); }
+
+bool Vms::usesSnapshot(VmEntry::Op op) { return op == VmEntry::Op::Snapshot || needsConfirmation(op); }
+
+bool Vms::needsConfirmation(VmEntry::Op op) { return op == VmEntry::Op::Revert || op == VmEntry::Op::DeleteSnapshot; }
+
+std::string Vms::warning(const VmEntry &e)
+{
+    if (e.op == VmEntry::Op::DeleteSnapshot)
+        return "Deleting the snapshot " + e.snapshot + " of " + e.name + " cannot be undone: the VM keeps its present state, but can no longer go back to that one.";
+    if (e.op != VmEntry::Op::Revert) return {};
+    return "Everything that happened in " + e.name + " since the snapshot " + e.snapshot + " was taken is lost for good. If the VM is running it is powered off first, "
+           "without shutting down. Commands it already ran and that are still valid may run in it again, because its agent goes back in time too.";
+}
+
+std::string Vms::snapshotReason(std::string_view code)
+{
+    static const std::map<std::string_view, const char *> reasons{
+        {"snapshots-unsupported", "UTM offers no way to take or go back to a snapshot from outside that is safe for its disk files"},
+        {"snapshots-off", "the machine's owner turned snapshots off (vms.max_snapshots is 0)"},
+        {"snapshot-limit", "the owner's limit on snapshots, or on the space they and the VM may use, is reached; delete one first"},
+        {"snapshot-exists", "the VM already has a snapshot of that name"},
+        {"no-snapshot", "the VM has no snapshot of that name"},
+        {"snapshot-ambiguous", "the VM has more than one snapshot of that name"},
+        {"vm-running", "the VM is running: stop or suspend it first"},
+        {"vm-state", "the hypervisor did not say clearly what state the VM or its snapshots are in, so nothing was changed"},
+        {"disk-space", "too little free disk space on the VM host"},
+    };
+    const auto it = reasons.find(code);
+    return it == reasons.end() ? std::string() : it->second;
+}
+
 bool Vms::validMac(std::string_view hypervisor, std::string_view mac)
 {
     if (mac.size() != 17) return false;
@@ -124,12 +168,28 @@ std::string Vms::opName(VmEntry::Op op)
     return {};
 }
 
+std::optional<VmEntry::Op> Vms::opFromName(std::string_view name)
+{
+    for (const auto &o : kOps)
+        if (name == o.name) return o.op;
+    return std::nullopt;
+}
+
+std::string Vms::describe(const VmEntry &e)
+{
+    if (e.op == VmEntry::Op::Snapshot) return "snapshot " + e.name + " as " + e.snapshot;
+    if (e.op == VmEntry::Op::Revert) return "revert " + e.name + " to " + e.snapshot;
+    if (e.op == VmEntry::Op::DeleteSnapshot) return "delete-snapshot " + e.snapshot + " of " + e.name;
+    return opName(e.op) + " " + e.name;
+}
+
 Json Vms::toJson(const Vms &v)
 {
     Json list = Json::Array{};
     for (const VmEntry &e : v.vms) {
         Json o;
         o.set("op", opName(e.op)).set("name", e.name);
+        if (usesSnapshot(e.op) || !e.snapshot.empty()) o.set("snapshot", e.snapshot);
         if (e.op == VmEntry::Op::Create) {
             o.set("hypervisor", e.hypervisor).set("mac", e.mac).set("network", e.network).set("boot", e.boot).set("start", e.start);
             if (!e.templateName.empty()) o.set("template", e.templateName);

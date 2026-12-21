@@ -612,6 +612,21 @@ public:
         }
     }
 
+    // An .msi agent is installed by msiexec with the owner's config as CONFIG; its own steps lock the state folder down.
+    void windowsMsiAgentInstallsThroughMsiexec()
+    {
+        NetbootConfig c = lab();
+        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB"})");
+        BootProfile p;
+        p.kind = BootProfile::Kind::Windows;
+        p.agent = fleet::FileRef{"UpdraftAgent-0.1.0-windows-arm64.msi", std::string(64, 'a')};
+        const std::string line = BootFiles::agentInstall(c, p, "TOK");
+        REQUIRE_MESSAGE(base::Text::contains(line, "/c/TOK/agent.msi && msiexec /i "), line);
+        REQUIRE_MESSAGE(base::Text::contains(line, " /qn "), line);
+        REQUIRE_MESSAGE(base::Text::contains(line, "CONFIG=\"%TEMP%\\updraft-agent.json\""), line);
+        REQUIRE_MESSAGE(!base::Text::contains(line, "install-service"), line);
+    }
+
     // wimboot, WinPE's files and the drivers in one script; updraft.cmd maps the owner's share and runs Setup with the
     // answer file; after WinPE has its files the machine boots its disk, and done comes from the installed system.
     void windowsBootsWinPeOnceAndRunsSetup()
@@ -776,4 +791,5 @@ UPDRAFT_CASE(TstNetboot, arm64ClientsGetTheirOwnIpxe)
 UPDRAFT_CASE(TstNetboot, guestToolsAndTheAgentComeWithTheInstall)
 UPDRAFT_CASE(TstNetboot, aBootDiskChainsToTheBootServer)
 UPDRAFT_CASE(TstNetboot, theOwnersWindowsSourceIsChecked)
+UPDRAFT_CASE(TstNetboot, windowsMsiAgentInstallsThroughMsiexec)
 UPDRAFT_CASE(TstNetboot, windowsBootsWinPeOnceAndRunsSetup)

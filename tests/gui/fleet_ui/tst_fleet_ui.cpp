@@ -7,11 +7,16 @@
 #include "updraft/qt_convert/QtText.h"
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
+#include "../../fleet_server/StoreFixture.h"
+#include "Fetch.h"
+#include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/fleet_ui/SecurityPanel.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/ui/DockPolicy.h"
 #include "updraft/ui/TrayController.h"
@@ -20,6 +25,8 @@
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
+#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/base/Text.h"
 
 #include <QAbstractButton>
 #include <QHeaderView>
@@ -57,6 +64,33 @@ QJsonObject machine(const QString &id, const QString &label, const QString &pres
             {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "2.0.0"}}}},
             {"compliance", QJsonObject{{"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"rate", pass + fail + unknown ? double(pass) / (pass + fail + unknown) : -1.0}}}};
 }
+
+// WCAG contrast, and the contrast of text as it is drawn: the frame's background beside the text against the
+// text's most distinct pixel.
+struct Contrast {
+    static double luminance(const QColor &c)
+    {
+        const auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    }
+    static double ratio(const QColor &a, const QColor &b)
+    {
+        const double x = luminance(a), y = luminance(b);
+        return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+    }
+    static double rendered(QWidget *frame, QLabel *text)
+    {
+        QWidget *top = frame->window();   // the window, so the frame's translucent tint is drawn over what is behind it
+        const QImage img = top->grab(QRect(frame->mapTo(top, QPoint(0, 0)), frame->size())).toImage();
+        const qreal dpr = img.devicePixelRatio();
+        const QColor bg = img.pixelColor(int((frame->width() - 6) * dpr), int(frame->height() / 2 * dpr));
+        const QRect r(text->mapTo(frame, QPoint(0, 0)) * dpr, text->size() * dpr);
+        double best = 1.0;
+        for (int y = r.top(); y <= r.bottom(); ++y)
+            for (int x = r.left(); x <= r.right(); ++x) best = std::max(best, ratio(img.pixelColor(x, y), bg));
+        return best;
+    }
+};
 
 QPalette darkPalette()
 {
@@ -775,6 +809,38 @@ public:
         UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Vm);
         REQUIRE(cmd.vms.vms.size() == 2);
         UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "vm"}, {"subject", "create lab01"}}), QString("VMs: create lab01"));
+        REQUIRE(!dlg.confirmBox()->isVisibleTo(&dlg));
+
+        // a list that takes a VM back says what is lost and is not signed before the box is ticked
+        const QString back = dir.filePath(QStringLiteral("revert.json"));
+        REQUIRE(base::Fs::writeFileAtomic(back.toStdString(), R"({"vms":[{"op":"revert","name":"lab01","snapshot":"before-2-1-0"}]})"));
+        PushDialog lose(ms, 3);
+        lose.preset(fleet::CommandAction::Vm, {});
+        lose.show();
+        UPDRAFT_COMPARE(lose.validFor()->currentData().toInt(), 24 * 60);
+        lose.vmsFileEdit()->setText(back);
+        UPDRAFT_COMPARE(lose.validFor()->currentData().toInt(), 60);
+        lose.next();
+        lose.next();
+        REQUIRE(lose.review()->text().contains("revert lab01 to before-2-1-0"));
+        REQUIRE(lose.review()->text().contains("is lost for good"));
+        REQUIRE(lose.confirmBox()->isVisible());
+        updraft::test::snap(&lose, "fleet-20-push-revert-light");
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&lose, "fleet-20-push-revert-dark");
+        qApp->setPalette(lightPalette);
+        lose.keyEdit()->setText(keyFile.fileName());
+        lose.button(QWizard::FinishButton)->click();
+        REQUIRE(!lose.command());
+        REQUIRE(lose.problem()->text().contains("Tick the box"));
+        lose.confirmBox()->setChecked(true);
+        lose.vmsFileEdit()->setText(list);
+        lose.vmsFileEdit()->setText(back);   // another file: the yes was not for this one
+        REQUIRE(!lose.confirmBox()->isChecked());
+        lose.confirmBox()->setChecked(true);
+        lose.button(QWizard::FinishButton)->click();
+        REQUIRE_MESSAGE(lose.command(), qPrintable(lose.problem()->text()));
+        UPDRAFT_COMPARE(lose.command()->vms.vms[0].snapshot, std::string("before-2-1-0"));
     }
 
     void ruleEditorBuildsOnlyValidRules()
@@ -1005,6 +1071,88 @@ public:
         UPDRAFT_COMPARE(panel.cpu()->samples().size(), 0);
     }
 
+    // Every security fact in words, for a reader who sees no colour or hears the page; made-up machines.
+    void securityFactsAreShownInWords()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const QString mac = "0123456789abcdef", linuxId = "fedcba9876543210", silent = "00112233aabbccdd";
+        const auto report = [&](const QString &id, const QString &platform, const QString &label, const QString &facts) {
+            return post(nam, base.resolved(QUrl("/v1/report")),
+                        QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"%1","platform":"%2","agent":"1.2.0","label":"%3","facts":{%4}}]})").arg(id, platform, label, facts).toUtf8());
+        };
+        REQUIRE(report(mac, "macos-arm64", "Example Mac", R"("cpu.percent":12,"memory.used_gb":8,"memory.total_gb":16,"disk.used_gb":100,"disk.total_gb":250,)"
+                       R"("security.disk_encryption":"off","security.firewall":"on","security.secure_boot":"unknown","security.secure_boot.reason":"unsupported",)"
+                       R"("security.sip":"unknown","security.sip.reason":"custom","os.updates_pending":"unknown","os.updates_pending.reason":"unsupported","os.reboot_pending":"unknown","os.reboot_pending.reason":"unsupported","os.last_boot":262800)"));   // Gatekeeper is not sent
+        REQUIRE(report(linuxId, "linux-x64", "Example Linux", R"("security.disk_encryption":"on","security.firewall":"unknown","security.firewall.reason":"permission","security.secure_boot":"on","os.updates_pending":3,"os.reboot_pending":"yes","os.last_boot":30)"));
+        REQUIRE(report(silent, "windows-x64", "Example PC", R"("disk.free_gb":40)"));
+        const QByteArray rules = R"({"rules":[{"id":"firewall-on","title":"Firewall is on","fact":"security.firewall","op":"eq","value":"on"},{"id":"disk-encrypted","title":"Disk is encrypted","fact":"security.disk_encryption","op":"eq","value":"on"}]})";
+        QNetworkRequest put(base.resolved(QUrl("/admin/rules")));
+        put.setRawHeader("Authorization", "Bearer admin");
+        put.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        QNetworkReply *reply = nam.put(put, rules);
+        UPDRAFT_TRY(reply->isFinished(), 10000);
+        UPDRAFT_COMPARE(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 200);
+        reply->deleteLater();
+
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1240, 860);
+        w.show();
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 3, 10000);
+        w.showPage(ConsoleWindow::MachinesIdx);
+        SecurityPanel *panel = w.machines()->security();
+        const auto select = [&](const QString &id) { w.machines()->table()->selectionModel()->clearSelection(); w.machines()->selectMachine(id); };
+        const auto text = [&](const char *fact) { return panel->valueLabel(QLatin1String(fact))->text(); };
+
+        select(mac);
+        UPDRAFT_TRY(panel->hasData(), 10000);
+        UPDRAFT_COMPARE(text("security.disk_encryption"), QString("Off"));
+        UPDRAFT_COMPARE(text("security.firewall"), QString("On"));
+        UPDRAFT_COMPARE(text("security.secure_boot"), QString("Unknown (no way to ask here)"));
+        UPDRAFT_COMPARE(text("security.gatekeeper"), QString("Not reported"));
+        UPDRAFT_COMPARE(text("security.sip"), QString("Unknown (custom setup)"));
+        UPDRAFT_COMPARE(text("os.updates_pending"), QString("Unknown (no way to ask here)"));
+        UPDRAFT_COMPARE(panel->valueLabel("security.disk_encryption")->accessibleName(), QString("Disk encryption: Off"));
+        UPDRAFT_COMPARE(text("os.last_boot"), QString("3 days before report"));
+        REQUIRE(panel->accessibleDescription().contains("Firewall: On. Secure Boot: Unknown"));
+        for (const QLabel *l : panel->findChildren<QLabel *>()) if (l->isVisibleTo(&w)) REQUIRE(!(l->text().isEmpty() && l->accessibleName().isEmpty()));
+        updraft::test::snap(&w, "fleet-18-machine-security-light");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-18-machine-security-dark");
+        qApp->setPalette(lightPalette);
+
+        select(linuxId);
+        UPDRAFT_TRY_COMPARE(text("security.firewall"), QString("Unknown (no permission)"), 10000);
+        UPDRAFT_COMPARE(text("os.updates_pending"), QString("3 waiting"));
+        UPDRAFT_COMPARE(text("os.reboot_pending"), QString("Needed"));
+        UPDRAFT_COMPARE(text("os.last_boot"), QString("Just before report"));
+        REQUIRE(!panel->valueLabel("security.sip")->isVisibleTo(&w));   // a Mac's setting, not a missing one
+        updraft::test::snap(&w, "fleet-18-machine-security-linux");
+
+        select(silent);
+        UPDRAFT_TRY(!panel->hasData(), 10000);
+        REQUIRE(panel->note()->isVisibleTo(&w));
+        REQUIRE(panel->note()->text().startsWith("Not reported"));
+        REQUIRE(panel->note()->text().contains("report.posture"));
+
+        UPDRAFT_COMPARE(SecurityPanel::describe("os.updates_pending", {{"os.updates_pending", 0}}), QString("None waiting"));
+        UPDRAFT_COMPARE(SecurityPanel::describe("os.reboot_pending", {{"os.reboot_pending", "no"}}), QString("Not needed"));
+        // whatever a server hands on, the words stay the panel's own
+        UPDRAFT_COMPARE(SecurityPanel::describe("security.firewall", {{"security.firewall", "<b>on</b>"}}), QString("Unknown"));
+        UPDRAFT_COMPARE(SecurityPanel::describe("os.last_boot", {{"os.last_boot", -4}}), QString("Unknown"));
+        UPDRAFT_COMPARE(SecurityPanel::describe("security.firewall", {{"security.firewall", "unknown"}, {"security.firewall.reason", "<i>x</i>"}}), QString("Unknown"));
+    }
+
     // The Scripts page: every job the signed commands ran with its state, the script text coloured, its output, and whose text it is.
     void scriptHistoryShowsTheScriptTheOutputAndWhoseTextItIs()
     {
@@ -1171,6 +1319,442 @@ public:
         page->showMachine({});
         UPDRAFT_TRY_COMPARE(view->table()->rowCount(), 3, 10000);
     }
+    // The Activity page's second view: what the server says admins did, marked as the server's word.
+    void serverRecordShowsWhatTheServerSaysAdminsDid()
+    {
+        const auto known = base::Crypto::generateKeyPair();
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        o.publisherKeys = {base::Crypto::toBase64(known.publicKey)};
+        o.retention.auditDays = 365;
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const auto send = [&](const fleet::Command &c, const std::string &key) { return post(nam, base.resolved(QUrl("/admin/commands")), QByteArray::fromStdString(fleet::CommandSigner::sign(c, key))); };
+        const auto now = base::Time::now();
+        REQUIRE(send(test::Store::command("cmd-4be1", 1, fleet::CommandAction::Install, now), known.secretKey));
+        REQUIRE(send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), base::Crypto::generateKeyPair().secretKey));
+        REQUIRE(!send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), known.secretKey));   // refused: sent already
+        REQUIRE(post(nam, base.resolved(QUrl("/admin/rules")), R"({"rules":[{"id":"disk-space","title":"Free space","fact":"disk.free_gb","op":"gt","value":10}]})", "PUT"));
+        REQUIRE(post(nam, base.resolved(QUrl("/admin/commands/cmd-77a0/script")), {}, "GET"));
+
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1240, 760);
+        w.show();
+        ServerRecordView *record = w.activity()->record();
+        w.showPage(ConsoleWindow::ActivityIdx);
+        UPDRAFT_COMPARE(w.activity()->tabs()->currentIndex(), 0);   // this session first, as before
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY(client.connected(), 10000);
+        test::Wait::wait(100);
+        UPDRAFT_COMPARE(record->table()->rowCount(), 0);            // nothing is asked for until the view is on screen
+        w.activity()->tabs()->setCurrentIndex(1);
+        UPDRAFT_TRY_COMPARE(record->table()->rowCount(), 5, 10000);
+        REQUIRE(record->problem().isEmpty());
+        REQUIRE(record->sourceLabel()->text().contains("cannot verify"));
+        REQUIRE(record->sourceLabel()->isVisible());
+        const auto cell = [&](int row, int col) { return record->table()->item(row, col)->text(); };
+        UPDRAFT_COMPARE(cell(0, 1), QString("Script text read"));   // newest first
+        UPDRAFT_COMPARE(cell(1, 3), QString("added disk-space; 1 rule now"));
+        UPDRAFT_COMPARE(cell(2, 2), QString("Refused"));            // in words, not by colour alone
+        REQUIRE(cell(3, 3).contains("signing key not known to the server"));
+        REQUIRE(cell(4, 3).contains("install acme 1.2.3 to 1 machine, serial 1, key " + QString::fromStdString(base::Crypto::sha256Hex(known.publicKey).substr(0, 16))));
+        REQUIRE(record->note()->text().contains("removed after 365 days"));
+        const QPalette light = qApp->palette();
+        updraft::test::snap(&w, "fleet-16-server-record-light");
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-16-server-record-dark");
+        qApp->setPalette(light);
+
+        record->showProblem("This server keeps no record", "It is an older updraft-fleet-server.");
+        REQUIRE(!record->table()->isVisible());
+        fleet::AuditPage hostile;   // text from the server is never markup
+        fleet::AuditEntry e;
+        e.id = 99;
+        e.ts = "2026-12-21T12:00:00Z";
+        e.event = "command-refused";
+        e.outcome = "refused";
+        e.detail = base::Json().set("reason", "<b>bold</b>");
+        hostile.entries = {e};
+        record->add(hostile);
+        UPDRAFT_COMPARE(cell(0, 3), QString("<b>bold</b>"));
+        REQUIRE(record->table()->item(0, 3)->toolTip().contains("&lt;b&gt;"));
+        for (int i = 0; i < ServerRecordView::kMaxRows + 10; ++i) record->add(hostile);
+        UPDRAFT_COMPARE(record->table()->rowCount(), ServerRecordView::kMaxRows);
+    }
+
+    // Output, an install log and a command the server has aged out: each says so.
+    void removedDataReadsAsRemoved()
+    {
+        QTemporaryDir dir;
+        const std::string path = dir.filePath("fleet.sqlite").toStdString();
+        const QString machineId = QString::fromStdString(test::Store::kMachine);
+        {
+            test::Store s("sqlite://" + path);
+            s.now = base::Time::now();
+            base::Json telemetry;
+            telemetry.set("type", "telemetry").set("machine", test::Store::kMachine).set("label", "Build Mac").set("facts", base::Json().set("disk.free_gb", 5));
+            s.report(telemetry, 0);
+            s.script("cmd-old", 1, 35);
+            s.output("cmd-old", 1, "hello", 35);
+            s.result("cmd-old", "applied", "", true, 35);
+            s.install("log-old", "succeeded", 35);
+            s.output("log-old", 1, "unpacking", 35);
+        }
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        o.dataFile = path;
+        o.retention.outputDays = 30;
+        o.retention.reportsDays = 60;
+        o.retention.commandsDays = 60;
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1240, 760);
+        w.show();
+        const std::string record = "http://127.0.0.1:" + std::to_string(server.port()) + "/admin/audit";
+        UPDRAFT_TRY(base::Text::contains(test::Fetch::run("GET", record, "admin").body, "\"sweep\""), 10000);   // the one at start is done
+        REQUIRE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 1, 10000);
+
+        w.showPage(ConsoleWindow::ScriptsIdx);
+        JobsView *jobs = w.scripts()->view();
+        UPDRAFT_TRY_COMPARE(jobs->table()->rowCount(), 1, 10000);
+        UPDRAFT_COMPARE(jobs->table()->item(0, 6)->text(), QString("Removed"));
+        UPDRAFT_TRY(jobs->note()->text().contains("The output was removed after 30 days."), 10000);
+        REQUIRE(w.scripts()->summary()->text().contains("Finished jobs are removed after 60 days."));
+        const QPalette light = qApp->palette();
+        updraft::test::snap(&w, "fleet-17-removed-output-light");
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-17-removed-output-dark");
+        qApp->setPalette(light);
+        jobs->setJobs({});
+        REQUIRE(w.scripts()->summary()->text().contains("Finished jobs are removed"));   // an empty list says it too
+        const QJsonObject gone{{"removed", QJsonObject{{"at", "2026-12-21T12:00:00Z"}, {"reason", "age"}, {"days", 60}}}, {"script", QJsonValue()}};
+        jobs->showScript(gone, std::nullopt);
+        UPDRAFT_COMPARE(jobs->script()->placeholderText(), QString("The command was removed after 60 days."));
+
+        w.showPage(ConsoleWindow::RolloutsIdx);
+        ScriptOutputView *output = w.rollouts()->scriptView();
+        w.rollouts()->table()->selectRow(0);
+        UPDRAFT_TRY(output->note()->text().contains("The output was removed after 30 days."), 10000);
+        UPDRAFT_COMPARE(output->results()->item(0, 4)->text(), QString("Removed"));
+        UPDRAFT_COMPARE(w.rollouts()->kept()->text(), QString("Finished commands are removed after 60 days."));
+        updraft::test::snap(&w, "fleet-18-rollouts-removed-light");
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-18-rollouts-removed-dark");
+        qApp->setPalette(light);
+
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->selectMachine(machineId);
+        InstallLogView *installs = w.machines()->installLogs();
+        UPDRAFT_TRY_COMPARE(installs->installs()->rowCount(), 1, 10000);
+        UPDRAFT_COMPARE(installs->installs()->item(0, 5)->text(), QString("Removed"));
+        UPDRAFT_TRY(installs->note()->text().contains("The log was removed after 30 days."), 10000);
+        const QJsonObject cap{{"removed", QJsonObject{{"at", "2026-12-21T12:00:00Z"}, {"reason", "cap"}, {"cap_bytes", 2147483648.0}}}};
+        UPDRAFT_COMPARE(RemovedText::note(cap, "The output"), QString("The output was removed to keep stored output under 2.00 GiB."));
+        UPDRAFT_COMPARE(RemovedText::note({}, "The output"), QString());
+    }
+
+    // Which controls a job offers follows what its machine last said; the agent has the last word.
+    void jobAndVmControlsFollowWhatTheMachineSaid()
+    {
+        using O = QJsonObject;
+        const auto ok = [](const JobControls::Allowed &a, bool stop, bool pause, bool resume) { return a.stop == stop && a.pause == pause && a.resume == resume; };
+        REQUIRE(ok(JobControls::of(O{{"action", "run-script"}, {"code", "started"}}), true, true, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "run-script"}, {"code", "paused"}}), true, false, true));
+        REQUIRE(ok(JobControls::of(O{{"action", "fetch"}, {"code", "queued"}}), true, true, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "install"}, {"code", ""}, {"install", "paused"}}), true, false, true));
+        REQUIRE(ok(JobControls::of(O{{"action", "install"}, {"install", "rolledback"}}), false, false, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "run-script"}, {"final", true}}), false, false, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "run-script"}, {"outcome", "refused"}, {"code", "busy"}}), false, false, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "packages"}, {"code", "queued"}}), true, true, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "packages"}, {"code", "started"}}), false, false, false));
+        REQUIRE(JobControls::of(O{{"action", "packages"}, {"code", "started"}}).note.contains("never cut off"));
+        REQUIRE(ok(JobControls::of(O{{"action", "vm"}, {"code", "started"}}), false, false, false));
+        REQUIRE(ok(JobControls::of(O{{"action", "netboot"}}), false, false, false));
+        REQUIRE(ok(JobControls::of({}), false, false, false));
+        // a refusal carries only a code: the console says it in words
+        const O unsupported{{"action", "vm"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}};
+        UPDRAFT_COMPARE(ScriptOutputView::outcomeText(unsupported), QString("Refused (snapshots-unsupported)"));
+        REQUIRE(ScriptOutputView::reasonText(unsupported).startsWith("UTM offers no way"));
+        REQUIRE(JobControls::of(unsupported).note.contains("UTM offers no way"));
+        REQUIRE(ScriptOutputView::reasonText(O{{"outcome", "refused"}, {"code", "busy"}}).isEmpty());
+        ScriptOutputView view;
+        view.setResults(QJsonArray{O{{"machine", "0123456789abcdef"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}}});
+        view.results()->selectRow(0);
+        view.setState(false, true, false);
+        REQUIRE(view.note()->text().contains("UTM offers no way"));
+        const auto vm = [](const VmPanel::Allowed &a) { return QString("%1%2%3%4").arg(a.start).arg(a.stop).arg(a.suspend).arg(a.resume); };
+        UPDRAFT_COMPARE(vm(VmPanel::allowed("started")), QString("0110"));
+        UPDRAFT_COMPARE(vm(VmPanel::allowed("stopped")), QString("1000"));
+        UPDRAFT_COMPARE(vm(VmPanel::allowed("suspended")), QString("1001"));
+        UPDRAFT_COMPARE(vm(VmPanel::allowed("")), QString("1111"));   // not known: the hypervisor answers
+        UPDRAFT_COMPARE(VmPanel::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
+        UPDRAFT_COMPARE(ScriptOutputView::outcomeText(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
+        UPDRAFT_COMPARE(InstallLogView::stateText("paused"), QString("Paused"));
+        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", "0123456789abcdef", 5);
+        REQUIRE(built.command);
+        UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{"0123456789abcdef"}));
+        REQUIRE(built.command->serial > 5);
+        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, "lab01", "0123456789abcdef", 0).command);
+    }
+
+    // The snapshot facts as the panel reads them: what is not known is said, and odd values are never shown as facts.
+    void snapshotFactsAreReadStrictly()
+    {
+        using O = QJsonObject;
+        const O facts{{"vm.lab01", "started"}, {"vmsnaps.lab01", "3"}, {"vmsnap.lab01.old", "2026-12-01T10:00:00Z 100 without"}, {"vmsnap.lab01.new", "2026-12-21T10:00:00Z 2048 with"},
+                      {"vmsnap.lab01.odd", "yesterday lots maybe"}, {"vmsnap.lab01.Bad Name", "? ? ?"}, {"vmsnap.lab011.x", "? ? ?"}};
+        UPDRAFT_COMPARE(VmPanel::vmsOf(facts).size(), qsizetype(1));   // snapshots are no VMs
+        const auto list = VmPanel::snapshotsOf(facts, "lab01");
+        REQUIRE(list.size() == 3);
+        UPDRAFT_COMPARE(list[0].name + list[1].name + list[2].name, QString("newoldodd"));
+        UPDRAFT_COMPARE(list[0].bytes, qint64(2048));
+        UPDRAFT_COMPARE(list[0].memory, QString("with"));
+        REQUIRE((list[2].time.isEmpty() && list[2].bytes == -1 && list[2].memory.isEmpty()));
+        REQUIRE(VmPanel::snapshotsOf(facts, "").isEmpty());
+        REQUIRE(VmPanel::snapshotNote("unknown", 0).contains("not known"));
+        REQUIRE(VmPanel::snapshotNote("", 0).contains("not known"));
+        REQUIRE(VmPanel::snapshotNote("unsupported", 0).contains("UTM"));
+        REQUIRE(VmPanel::snapshotNote("off", 0).contains("owner"));
+        REQUIRE(VmPanel::snapshotNote("3", 2).contains("1 more are not listed"));
+    }
+
+    // Snapshot, Revert and Delete snapshot in the inspector: the exact name is signed, and what loses data asks twice.
+    void snapshotsAreTakenAndRevertedFromTheConsole()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const QString id = "0123456789abcdef";
+        REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Lab host",)"
+            R"("facts":{"vms.count":2,"vm.lab01":"started","vm.lab02":"started","vmsnaps.lab01":"3","vmsnaps.lab02":"unsupported",)"
+            R"("vmsnap.lab01.before-2-1-0":"2026-12-21T10:00:00Z 2254857830 with","vmsnap.lab01.fresh-install":"2026-12-01T09:30:00Z ? without"}}]})").arg(id).toUtf8()));
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1240, 900);
+        w.show();
+        QStringList asked;
+        w.setKeyPrompt([&](const QString &summary, const QString &) { asked << summary; return keyFile.fileName(); });
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 1, 10000);
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->selectMachine(id);
+        VmPanel *vms = w.machines()->vms();
+        UPDRAFT_TRY(vms->isVisibleTo(&w), 10000);
+        REQUIRE(!vms->snapshotName()->isVisibleTo(vms));   // no VM chosen
+        vms->table()->selectRow(1);
+        REQUIRE(vms->snapshotNoteLabel()->text().contains("UTM"));
+        vms->snapshotName()->setText("x1");
+        REQUIRE(!vms->snapshotButton()->isEnabled());
+        vms->table()->selectRow(0);
+        UPDRAFT_COMPARE(vms->snapshotTable()->rowCount(), 2);
+        UPDRAFT_COMPARE(vms->snapshotTable()->item(0, 0)->text().section('\n', 0, 0), QString("before-2-1-0"));
+        REQUIRE(vms->snapshotTable()->item(0, 0)->text().endsWith("2.1 GB · with memory"));
+        REQUIRE(vms->snapshotTable()->item(1, 0)->text().endsWith("size not known · disk only"));
+        REQUIRE(!vms->revertButton()->isEnabled());
+        vms->snapshotName()->setText("Before 3");
+        REQUIRE(!vms->snapshotButton()->isEnabled());
+        vms->snapshotName()->setText("fresh-install");   // taken
+        REQUIRE(!vms->snapshotButton()->isEnabled());
+        vms->snapshotName()->setText("before-3");
+        REQUIRE(vms->snapshotButton()->isEnabled());
+        vms->snapshotTable()->selectRow(0);
+        REQUIRE(vms->revertButton()->isEnabled());
+        updraft::test::snap(&w, "fleet-18-vm-snapshots-light");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-18-vm-snapshots-dark");
+        qApp->setPalette(lightPalette);
+
+        vms->snapshotButton()->click();
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        REQUIRE(asked.last().startsWith("Take the snapshot “before-3” of the VM “lab01” on Lab host"));
+        REQUIRE(!asked.last().contains("lost"));
+        const auto subjects = [&] {
+            QStringList l;
+            for (const QJsonValue &v : client.commands()) l << v.toObject().value(u"subject").toString();
+            return l;
+        };
+        UPDRAFT_TRY(subjects().contains("snapshot lab01 as before-3"), 10000);
+
+        // the real dialog: what is lost is written out, and nothing is signed before the box is ticked
+        w.setKeyPrompt({});
+        bool seen = false;
+        const auto answer = [&](bool agree, const QString &shot) {
+            QTimer::singleShot(0, &w, [&, agree, shot] {
+                auto *dlg = qobject_cast<SignDialog *>(QApplication::activeModalWidget());
+                if (!dlg) return;
+                seen = dlg->confirmBox() && !dlg->confirmBox()->text().isEmpty() && !dlg->signButton()->isEnabled();
+                dlg->keyEdit()->setText(keyFile.fileName());
+                seen = seen && !dlg->signButton()->isEnabled();   // the key alone is not a yes
+                if (agree) dlg->confirmBox()->setChecked(true);
+                seen = seen && dlg->signButton()->isEnabled() == agree;
+                dlg->keyEdit()->setText("publisher.key");   // no temporary path in the picture
+                updraft::test::snap(dlg, qPrintable(shot + "-light"));
+                qApp->setPalette(darkPalette());
+                updraft::test::snap(dlg, qPrintable(shot + "-dark"));
+                qApp->setPalette(lightPalette);
+                dlg->keyEdit()->setText(keyFile.fileName());
+                agree ? dlg->accept() : dlg->reject();
+            });
+        };
+        UPDRAFT_COMPARE(vms->selectedVm() + "/" + vms->selectedSnapshot(), QString("lab01/before-2-1-0"));   // the refresh kept them
+        answer(false, "fleet-19-vm-revert");
+        vms->revertButton()->click();
+        REQUIRE(seen);
+        client.refresh();
+        updraft::test::Wait::wait(300);
+        REQUIRE(subjects().filter("revert").isEmpty());
+        UPDRAFT_COMPARE(vms->selectedSnapshot(), QString("before-2-1-0"));
+        seen = false;
+        answer(true, "fleet-19-vm-revert-agreed");
+        vms->revertButton()->click();
+        REQUIRE(seen);
+        UPDRAFT_TRY(subjects().contains("revert lab01 to before-2-1-0"), 10000);
+    }
+
+    // Stop, Pause and Resume on a job, and the VM buttons in the machine inspector, sign a command for that one machine.
+    void controlsSignAndSendForOneMachine()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const QString machineId = "0123456789abcdef";
+        const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
+        REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Lab host","host_groups":["lab"],)"
+                                      R"("facts":{"disk.free_gb":120,"vms.count":3,"vm.lab01":"suspended","vm.lab02":"started","vm.win11":"unknown"}})").arg(machineId)));
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1240, 860);
+        w.show();
+        QStringList asked;
+        QString answer = keyFile.fileName();
+        w.setKeyPrompt([&](const QString &summary, const QString &) { asked << summary; return answer; });
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 1, 10000);
+
+        fleet::Script s;
+        s.interpreter = "bash";
+        s.body = "for i in $(seq 1 600); do echo step $i; sleep 1; done\n";
+        PushTarget one;
+        one.machines = {machineId.toStdString()};
+        const auto built = PushPlanner::buildScript(s, one, QDateTime::currentDateTimeUtc(), 0);
+        REQUIRE(built.command);
+        w.sendCommand(*built.command, keyFile.fileName());
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        const QString id = QString::fromStdString(built.command->id);
+        const QString head = QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id);
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head)));
+        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"out","data":"step 1\nstep 2\nstep 3\n"})").arg(head)));
+
+        w.showPage(ConsoleWindow::ScriptsIdx);
+        JobsView *view = w.scripts()->view();
+        UPDRAFT_TRY_COMPARE(view->table()->rowCount(), 1, 10000);
+        view->table()->selectRow(0);
+        UPDRAFT_TRY(view->pauseButton()->isEnabled(), 10000);
+        REQUIRE(view->stopButton()->isEnabled());
+        REQUIRE(!view->resumeButton()->isEnabled());
+        const auto sentJobs = [&](const QString &action) {
+            int n = 0;
+            for (const QJsonValue &v : client.commands()) n += v.toObject().value(u"action").toString() == action;
+            return n;
+        };
+        answer.clear();   // the key prompt cancelled: nothing is signed or sent
+        view->pauseButton()->click();
+        UPDRAFT_COMPARE(asked.size(), qsizetype(1));
+        REQUIRE(asked.first().startsWith("Pause"));
+        REQUIRE(asked.first().contains("Lab host"));
+        REQUIRE(asked.first().contains("24 hours"));
+        answer = keyFile.fileName();
+        w.showNotice({}, ui_style::Tone::Neutral);
+        view->pauseButton()->click();
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(sentJobs("job"), 1, 10000);
+        REQUIRE(base::Text::contains(QJsonDocument(client.commands()).toJson().toStdString(), "pause " + id.toStdString()));
+
+        // the machine says it is paused: Resume, not Pause
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"paused"})").arg(head)));
+        UPDRAFT_TRY(view->table()->item(0, 3)->text() == "Paused", 10000);
+        UPDRAFT_TRY(view->resumeButton()->isEnabled(), 10000);
+        REQUIRE(!view->pauseButton()->isEnabled());
+        UPDRAFT_TRY(view->output()->toPlainText().contains("step 3"), 10000);
+        updraft::test::snap(&w, "fleet-16-job-controls-light");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-16-job-controls-dark");
+        qApp->setPalette(lightPalette);
+
+        // ended: nothing to control
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"failed","code":"cancelled","final":true,"exit_code":-1,"timed_out":false,"bytes":21,"truncated":false,"checks":[]})").arg(head)));
+        UPDRAFT_TRY(!view->stopButton()->isEnabled(), 10000);
+        REQUIRE(!view->resumeButton()->isEnabled());
+        UPDRAFT_COMPARE(view->controlNote()->text(), QString("It has ended."));
+
+        // the machine's VMs, with what the agent last did to each
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->selectMachine(machineId);
+        VmPanel *vms = w.machines()->vms();
+        UPDRAFT_TRY(vms->isVisibleTo(&w), 10000);
+        UPDRAFT_COMPARE(vms->table()->rowCount(), 3);
+        REQUIRE(!vms->resumeButton()->isEnabled());   // nothing chosen yet
+        vms->table()->selectRow(0);
+        UPDRAFT_COMPARE(vms->selectedVm(), QString("lab01"));
+        UPDRAFT_COMPARE(vms->table()->item(0, 1)->text(), QString("Suspended"));
+        REQUIRE(vms->resumeButton()->isEnabled());
+        REQUIRE(!vms->suspendButton()->isEnabled());
+        for (const QPushButton *b : {vms->startButton(), vms->stopButton(), vms->suspendButton(), vms->resumeButton()})
+            REQUIRE_MESSAGE(b->width() >= b->sizeHint().width(), b->text().toStdString().c_str());   // no label cut off
+        updraft::test::snap(&w, "fleet-17-vm-controls-light");
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-17-vm-controls-dark");
+        qApp->setPalette(lightPalette);
+        w.showNotice({}, ui_style::Tone::Neutral);
+        vms->resumeButton()->click();
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        REQUIRE(asked.last().startsWith("Resume the VM “lab01” on Lab host"));
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(sentJobs("vm"), 1, 10000);
+        UPDRAFT_TRY_COMPARE(vms->table()->rowCount(), 3, 10000);
+        vms->table()->selectRow(1);
+        UPDRAFT_COMPARE(vms->selectedVm(), QString("lab02"));
+        REQUIRE(vms->suspendButton()->isEnabled());
+        REQUIRE(!vms->startButton()->isEnabled());
+    }
+
     void keyboardJumpsBetweenSectionsAndTheActivityLogRecords()
     {
         fleet_ui::QtFleetClient client;
@@ -1237,6 +1821,42 @@ public:
             }
             REQUIRE(ratio(ui_style::mutedText(p), p.color(QPalette::Window)) >= 3.0);
         }
+    }
+    void bannerTextStaysReadableInEveryToneAndAcrossThemeSwitches()
+    {
+        FleetServer::Options o;   // connected, as after a push: an unconnected console redraws its banner on every change
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.show();
+        REQUIRE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY(client.connected(), 10000);
+        const QPalette light = qApp->palette();
+        const auto settle = [] { for (int i = 0; i < 3; ++i) QCoreApplication::processEvents(); };
+        const auto check = [&](const char *when, ui_style::Tone tone) {
+            settle();
+            REQUIRE_MESSAGE(w.bannerFrame()->isVisible(), qPrintable(QStringLiteral("tone %1 %2: banner hidden").arg(int(tone)).arg(when)));
+            const double r = Contrast::rendered(w.bannerFrame(), w.banner());
+            REQUIRE_MESSAGE(r >= 4.5, qPrintable(QStringLiteral("banner tone %1 %2: text %3:1").arg(int(tone)).arg(when).arg(r)));
+        };
+        const ui_style::Tone tones[] = {ui_style::Tone::Neutral, ui_style::Tone::Accent, ui_style::Tone::Success, ui_style::Tone::Warning, ui_style::Tone::Danger};
+        for (auto tone : tones) {
+            qApp->setPalette(light);
+            w.showNotice(QStringLiteral("Sent. Machines pick it up at their next report."), tone);
+            check("in light", tone);
+            qApp->setPalette(darkPalette());   // shown in light, then the theme switches
+            check("after a switch to dark", tone);
+            w.showNotice(QStringLiteral("Sent. Machines pick it up at their next report."), tone);
+            check("in dark", tone);
+            qApp->setPalette(light);
+            check("after a switch back to light", tone);
+        }
+        qApp->setPalette(light);
     }
     void fleetMarkIsDistinctFromTheAgentMarkAtEverySize()
     {
@@ -1391,6 +2011,9 @@ public:
                                     RuleToken::Object, RuleToken::Punct, RuleToken::Field, RuleToken::Operator, RuleToken::Number, RuleToken::Unit,
                                     RuleToken::Keyword, RuleToken::Object, RuleToken::Punct, RuleToken::Name, RuleToken::Punct, RuleToken::Field, RuleToken::Keyword, RuleToken::Comment};
         UPDRAFT_COMPARE(kinds, want);
+        QList<RuleToken> posture;
+        for (const RuleSpan &sp : RuleHighlighter::classify("security.firewall == \"on\"")) posture << sp.kind;
+        UPDRAFT_COMPARE(posture, (QList<RuleToken>{RuleToken::Object, RuleToken::Punct, RuleToken::Field, RuleToken::Operator, RuleToken::String}));
 
         RuleTextEdit edit;
         edit.setPlainText("rule r: dsk.free >= 10 GB");
@@ -1496,8 +2119,11 @@ UPDRAFT_CASE(TstFleetUi, wizardBuildsAVmCommand)
 UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)
 UPDRAFT_CASE(TstFleetUi, complianceRulesRoundTripThroughTheConsoleAndTheCli)
+UPDRAFT_CASE(TstFleetUi, serverRecordShowsWhatTheServerSaysAdminsDid)
+UPDRAFT_CASE(TstFleetUi, removedDataReadsAsRemoved)
 UPDRAFT_CASE(TstFleetUi, keyboardJumpsBetweenSectionsAndTheActivityLogRecords)
 UPDRAFT_CASE(TstFleetUi, everyControlHasAnAccessibleNameAndTonesHaveContrast)
+UPDRAFT_CASE(TstFleetUi, bannerTextStaysReadableInEveryToneAndAcrossThemeSwitches)
 UPDRAFT_CASE(TstFleetUi, fleetMarkIsDistinctFromTheAgentMarkAtEverySize)
 UPDRAFT_CASE(TstFleetUi, eventsComeOnlyFromChangesBetweenPolls)
 UPDRAFT_CASE(TstFleetUi, trayStatesAndTheirWords)
@@ -1509,3 +2135,8 @@ UPDRAFT_CASE(TstFleetUi, ruleEditorRefusesBadTextAndRenamingAnExistingRule)
 UPDRAFT_CASE(TstFleetUi, scriptsAreColouredForTheirInterpreter)
 UPDRAFT_CASE(TstFleetUi, chartsDrawWithTheThemeAndSayTheirValues)
 UPDRAFT_CASE(TstFleetUi, scriptHistoryShowsTheScriptTheOutputAndWhoseTextItIs)
+UPDRAFT_CASE(TstFleetUi, jobAndVmControlsFollowWhatTheMachineSaid)
+UPDRAFT_CASE(TstFleetUi, snapshotFactsAreReadStrictly)
+UPDRAFT_CASE(TstFleetUi, snapshotsAreTakenAndRevertedFromTheConsole)
+UPDRAFT_CASE(TstFleetUi, controlsSignAndSendForOneMachine)
+UPDRAFT_CASE(TstFleetUi, securityFactsAreShownInWords)

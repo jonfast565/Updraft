@@ -1,0 +1,10 @@
+# Lint, Windows: BIN needs no MSVC runtime DLL, which a fresh Windows lacks. Reads its import table with DUMPBIN.
+execute_process(COMMAND ${DUMPBIN} /nologo /dependents ${BIN} RESULT_VARIABLE rc OUTPUT_VARIABLE imports ERROR_VARIABLE imports)
+if(NOT rc EQUAL 0 OR NOT imports MATCHES "KERNEL32")
+  message(FATAL_ERROR "dumpbin listed no imports for ${BIN} (${rc}): ${imports}")
+endif()
+string(REGEX MATCHALL "[^\n ]*([Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]|[Mm][Ss][Vv][Cc][Pp]|[Cc][Oo][Nn][Cc][Rr][Tt])[^\n]*" runtime "${imports}")
+if(runtime)
+  message(FATAL_ERROR "${BIN} needs the MSVC runtime installed: ${runtime}")
+endif()
+message(STATUS "${BIN}: no MSVC runtime DLL among its imports")

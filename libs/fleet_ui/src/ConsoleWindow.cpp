@@ -1,5 +1,10 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushController.h"
+#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/base/Time.h"
+#include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/ui_style/NotificationPrefs.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -21,7 +26,7 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_compliance(new CompliancePage), m_activity(new ActivityPage),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Enter the server address and admin token to see your machines."), QStringLiteral("Open settings"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
@@ -146,6 +151,8 @@ void ConsoleWindow::connectClient()
     m_jobsWatcher = new JobsWatcher(m_client, m_scripts->view(), &m_signedScripts, this);
     connect(m_scripts, &ScriptsPage::machineFilterChanged, m_jobsWatcher, &JobsWatcher::setMachine);
     connect(m_pages, &QStackedWidget::currentChanged, this, [this](int i) { m_jobsWatcher->setActive(i == ScriptsIdx); });
+    auto *recordWatcher = new ServerRecordWatcher(m_client, m_activity->record(), this);
+    connect(m_activity, &ActivityPage::recordShown, recordWatcher, &ServerRecordWatcher::setActive);
     connect(m_machines, &MachinesPage::scriptsRequested, this, [this](const QString &id) { showPage(ScriptsIdx); m_scripts->showMachine(id); });
     connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
@@ -160,10 +167,45 @@ void ConsoleWindow::connectClient()
     });
     connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
+    connect(m_scripts->view(), &JobsView::controlRequested, this, [this](fleet::JobControl::Op op, const QString &command, const QString &machine) {
+        const QString what = JobsView::describe(m_scripts->view()->selectedJob());
+        requestControl(jobCommand(op, command, machine, lastSerial()),
+                       QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), what, command, MachinesModel::displayName(machineById(machine)),
+                                                                 op == fleet::JobControl::Op::Pause ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.") : QString()));
+    });
+    connect(m_machines, &MachinesPage::vmOpRequested, this, [this](const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot) {
+        fleet::VmEntry e;
+        e.op = op;
+        e.name = vm.toStdString();
+        e.snapshot = snapshot.toStdString();
+        requestControl(vmCommand(op, vm, machine, lastSerial(), snapshot),
+                       vmSummary(e, MachinesModel::displayName(machineById(machine))), QString::fromStdString(fleet::Vms::warning(e)));
+    });
+    connectKeys();
     m_installWatcher = new InstallLogWatcher(m_client, m_machines->installLogs(), this);
     connect(m_machines, &MachinesPage::detailRequested, m_installWatcher, &InstallLogWatcher::watch);
     connect(m_machines, &MachinesPage::selectionChanged, this, [this](const QStringList &ids) { if (ids.size() != 1) m_installWatcher->watch({}); });
     connect(m_overview, &OverviewPage::machineRequested, this, [this](const QString &id) { showPage(MachinesIdx); m_machines->selectMachine(id); });
+}
+
+void ConsoleWindow::connectKeys()
+{
+    m_settings->addSection(QStringLiteral("Operators' keys"), m_keysFile);
+    m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
+    connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
+    connect(m_keysFile, &KeysFileEdit::changed, this, [this](const QString &file) {
+        m_pendingWatcher->setKeys(m_keysFile->keys());
+        m_scripts->view()->setKeys(m_keysFile->keys());
+        m_rollouts->scriptView()->setKeys(m_keysFile->keys());
+        if (m_plans) m_plans->setKeys(m_keysFile->keys());
+        emit keysFileChosen(file);
+    });
+}
+
+qint64 ConsoleWindow::lastSerial() const
+{
+    const std::int64_t ceiling = m_keysFile->keys().empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
+    return std::max(PushPlanner::highestSerial(m_client->commands(), ceiling), m_pendingWatcher->highestSerial());
 }
 
 int ConsoleWindow::needsAttention() const
@@ -202,10 +244,21 @@ void ConsoleWindow::setNotifier(notify::Notifier *notifier)
     m_settings->addSection(QStringLiteral("Notifications"), new ui_style::NotificationPrefs(notifier));
 }
 
+void ConsoleWindow::setRolloutPlans(const QString &dir)
+{
+    m_plans = new RolloutPlans(m_client, dir, this);
+    m_plans->setKeys(m_keysFile->keys());
+    static_cast<QVBoxLayout *>(m_rollouts->layout())->insertWidget(0, m_plans->panel());
+    connect(m_plans, &RolloutPlans::notice, this, &ConsoleWindow::showNotice);
+    connect(m_plans, &RolloutPlans::notificationRaised, this, &ConsoleWindow::raise);
+    connect(m_plans, &RolloutPlans::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
+}
+
 void ConsoleWindow::refreshOverview()
 {
     m_software->setMachines(m_client->machines());
     m_rollouts->setCommands(m_client->commands());
+    m_rollouts->setKept(RemovedText::kept(m_client->commandsAnswer(), QStringLiteral("Finished commands")));
     m_overview->setData(m_client->machines(), m_client->fleet(), m_client->commands());
     m_overviewHost->setCurrentWidget(m_overview);
 }
@@ -244,10 +297,64 @@ void ConsoleWindow::editRule(const QString &id)
 
 void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines)
 {
-    PushDialog dlg(m_client->machines(), PushPlanner::highestSerial(m_client->commands()), this);
+    PushDialog dlg(m_client->machines(), lastSerial(), this);
+    dlg.setKeys(m_keysFile->keys());
     dlg.preset(action, product);
     if (!machines.isEmpty()) dlg.presetMachines(machines);
     if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile());
+}
+
+BuiltCommand ConsoleWindow::jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial)
+{
+    fleet::CommandTarget t;
+    t.machines = {machine.toStdString()};
+    // a pause lasts as long as its command is valid (at most a day); stop and resume make sense only soon
+    const int minutes = op == fleet::JobControl::Op::Pause ? 24 * 60 : 60;
+    return fleet::CommandBuilder::buildJob({op, command.toStdString()}, t, base::Time::now(), lastSerial, minutes);
+}
+
+BuiltCommand ConsoleWindow::vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot)
+{
+    fleet::CommandTarget t;
+    t.machines = {machine.toStdString()};
+    return fleet::CommandBuilder::buildVmOp(op, {vm.toStdString()}, t, base::Time::now(), lastSerial, 60, snapshot.toStdString());
+}
+
+QString ConsoleWindow::vmSummary(const fleet::VmEntry &e, const QString &machineName)
+{
+    using Op = fleet::VmEntry::Op;
+    const QString vm = QString::fromStdString(e.name), snapshot = QString::fromStdString(e.snapshot);
+    if (e.op == Op::Snapshot)
+        return QStringLiteral("Take the snapshot “%1” of the VM “%2” on %3. A running VM may stand still while its memory is saved.").arg(snapshot, vm, machineName);
+    if (e.op == Op::Revert) return QStringLiteral("Revert the VM “%1” on %2 to the snapshot “%3”.").arg(vm, machineName, snapshot);
+    if (e.op == Op::DeleteSnapshot)
+        return QStringLiteral("Delete the snapshot “%1” of the VM “%2” on %3. The VM must be stopped or suspended; its other snapshots stay.").arg(snapshot, vm, machineName);
+    QString verb = QString::fromStdString(fleet::Vms::opName(e.op));
+    verb[0] = verb[0].toUpper();
+    return QStringLiteral("%1 the VM “%2” on %3.").arg(verb, vm, machineName);
+}
+
+QJsonObject ConsoleWindow::machineById(const QString &id) const
+{
+    for (const QJsonValue &v : m_client->machines())
+        if (v.toObject().value(u"id").toString() == id) return v.toObject();
+    return QJsonObject{{"id", id}};
+}
+
+void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning)
+{
+    if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
+    const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
+    QString text = cosign ? summary + QStringLiteral(" This needs two signatures: it waits for a second person after you sign it.") : summary;
+    const QString key = m_keyPrompt ? m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, m_lastKeyFile) : [&] {
+        SignDialog dlg(text, m_lastKeyFile, this, warning);
+        return dlg.exec() == QDialog::Accepted ? dlg.keyFile() : QString();
+    }();
+    if (key.isEmpty()) return;
+    m_lastKeyFile = key;
+    const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
+    if (ready.command) sendCommand(*ready.command, key);
+    else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
 void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile)
@@ -263,8 +370,9 @@ void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &ke
 void ConsoleWindow::showNotice(const QString &text, Tone tone)
 {
     m_bannerTone = tone;
+    m_bannerIsConnection = false;
     m_banner->setText(text);
-    m_bannerFrame->setStyleSheet(ui_style::calloutStyle(tone, palette()));
+    ui_style::Callout::apply(m_bannerFrame, tone);
     m_bannerFrame->setVisible(!text.isEmpty());
     if (!text.isEmpty()) m_activity->add(text, tone);
 }
@@ -309,8 +417,8 @@ void ConsoleWindow::onConnection(bool ok, const QString &problem)
         m_lastConnected = now;
     }
     emit statusChanged(configured, ok, needsAttention());
-    if (ok) { if (m_bannerTone == Tone::Danger) { m_bannerFrame->hide(); } }
-    else { m_bannerTone = Tone::Danger; m_banner->setText(configured ? problem : QString()); m_bannerFrame->setStyleSheet(ui_style::calloutStyle(Tone::Danger, palette())); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
+    if (ok) { if (m_bannerIsConnection) { m_bannerIsConnection = false; m_bannerFrame->hide(); } }
+    else { m_bannerTone = Tone::Danger; m_bannerIsConnection = true; m_banner->setText(configured ? problem : QString()); ui_style::Callout::apply(m_bannerFrame, Tone::Danger); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
     if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok) showPage(OverviewIdx); }
 }
 

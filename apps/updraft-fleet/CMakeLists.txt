@@ -8,4 +8,4 @@ endif()
 if(WIN32)
   set_target_properties(updraft-fleet PROPERTIES WIN32_EXECUTABLE ON)
 endif()
-install(TARGETS updraft-fleet RUNTIME DESTINATION bin BUNDLE DESTINATION .)
+install(TARGETS updraft-fleet RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT console)   # not in the agent installers

@@ -39,6 +39,7 @@ QJsonArray QtFleetClient::machines() const { return QtJson::toQt(m_client.machin
 QJsonObject QtFleetClient::compliance() const { return QtJson::toQt(m_client.compliance()).toObject(); }
 QJsonObject QtFleetClient::fleet() const { return QtJson::toQt(m_client.fleet()).toObject(); }
 QJsonArray QtFleetClient::commands() const { return QtJson::toQt(m_client.commands()).toArray(); }
+QJsonObject QtFleetClient::commandsAnswer() const { return QtJson::toQt(m_client.commandsAnswer()).toObject(); }
 
 QDateTime QtFleetClient::updated() const
 {

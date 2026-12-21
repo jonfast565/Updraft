@@ -87,6 +87,25 @@ public:
 };
 #endif
 
+// The time limit of a child that may be paused: time spent stopped moves the deadline on, so only running time counts.
+class PauseClock {
+public:
+    explicit PauseClock(int timeoutMs) : m_deadline(Clock::now() + std::chrono::milliseconds(timeoutMs)) {}
+    bool expired() const { return !m_stopped && Clock::now() >= m_deadline; }
+    int waitMs() const { return m_stopped ? 1000 : msLeft(m_deadline); }
+    bool stopped() const { return m_stopped; }
+    void stop() { m_stopped = true; m_since = Clock::now(); }
+    void go()
+    {
+        m_deadline += Clock::now() - m_since;
+        m_stopped = false;
+    }
+
+private:
+    Clock::time_point m_deadline, m_since;
+    bool m_stopped = false;
+};
+
 #ifndef _WIN32
 
 // The child's working folder: the standard call where the SDK has it, the older _np one elsewhere (glibc, macOS < 26).
@@ -113,9 +132,9 @@ public:
     {
         if (!spawn(program, args)) return std::move(m_out);
         m_out.started = true;
-        const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(m_options.timeoutMs);
-        drain(deadline);
-        reap(deadline);
+        m_clock = PauseClock(m_options.timeoutMs);
+        drain();
+        reap();
         return std::move(m_out);
     }
 
@@ -149,7 +168,14 @@ private:
         if (!m_options.workingDir.empty()) addChdir(&fa, m_options.workingDir);
         std::vector<char *> argv = PosixChild::argv(program, args);
         EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
-        const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, nullptr, argv.data(), env.posix());
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+        if (m_options.processGroup) {   // a group of its own, led by the child: cancel and pause reach what it starts
+            posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+            posix_spawnattr_setpgroup(&attr, 0);
+        }
+        const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
+        posix_spawnattr_destroy(&attr);
         posix_spawn_file_actions_destroy(&fa);
         if (fds[1] >= 0) ::close(fds[1]);
         if (errFds[1] >= 0) ::close(errFds[1]);
@@ -181,14 +207,15 @@ public:
 private:
 
     // Reads until the child closes its ends (or the time is up): waiting first would block once a pipe fills.
-    void drain(Clock::time_point deadline)
+    void drain()
     {
         bool exited = false;
-        while ((m_readFd >= 0 || m_errFd >= 0) && Clock::now() < deadline && !cancelledNow() && !m_out.outputTooLarge) {
+        while ((m_readFd >= 0 || m_errFd >= 0) && !m_clock.expired() && !cancelledNow() && !leftNow() && !m_out.outputTooLarge) {
+            applyPause();
             pollfd p[2] = {{m_readFd, POLLIN, 0}, {m_errFd, POLLIN, 0}};   // a negative fd is skipped
-            // with a cancel check or stopAtExit, wake up often enough to see it even when the child prints nothing
-            const bool often = m_options.cancelled || m_options.stopAtExit;
-            const int wait = exited ? 0 : often ? std::min(100, msLeft(deadline)) : msLeft(deadline);
+            // with a cancel or pause check or stopAtExit, wake up often enough to see it even when the child prints nothing
+            const bool often = m_options.cancelled || m_options.paused || m_options.leave || m_options.stopAtExit;
+            const int wait = exited ? 0 : often ? std::min(100, m_clock.waitMs()) : m_clock.waitMs();
             const int r = ::poll(p, 2, std::max(exited ? 0 : 1, wait));
             if (r <= 0 && exited) return;   // what the program printed before it exited has been read
             if (r <= 0) {
@@ -214,40 +241,60 @@ private:
         if (sink) { sink(std::string_view(buf, std::size_t(n))); return; }
         into->append(buf, std::size_t(n));
         if (m_options.maxOutput && m_out.output.size() + m_out.errorOutput.size() > m_options.maxOutput) {
-            ::kill(m_pid, SIGKILL);
+            kill(SIGKILL);
             m_out.outputTooLarge = true;
             m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
         }
     }
 
-    void reap(Clock::time_point deadline)
+    void reap()
     {
         int status = 0;
         for (;;) {
             const pid_t r = ::waitpid(m_pid, &status, WNOHANG);
             if (r == m_pid) break;
             if (r < 0 && errno != EINTR) { m_out.error = std::string("waitpid: ") + std::strerror(errno); return; }
-            if (cancelledNow()) {
-                ::kill(m_pid, SIGKILL);
-                while (::waitpid(m_pid, &status, 0) < 0 && errno == EINTR) {}
-                m_out.cancelled = true;
-                m_out.error = "cancelled";
-                return;
-            }
-            if (Clock::now() >= deadline) {
-                ::kill(m_pid, SIGKILL);
-                while (::waitpid(m_pid, &status, 0) < 0 && errno == EINTR) {}
-                m_out.timedOut = true;
-                m_out.error = "did not finish in time";
-                return;
-            }
+            if (leftNow()) return leaveRunning();
+            if (cancelledNow()) return end(&status, &m_out.cancelled, "cancelled");
+            if (m_clock.expired()) return end(&status, &m_out.timedOut, "did not finish in time");
+            applyPause();
             ::usleep(10000);
         }
         if (WIFEXITED(status)) m_out.exitCode = WEXITSTATUS(status);
         else if (!m_out.outputTooLarge) m_out.crashed = true;
     }
 
+    // Killed (a stopped group too: SIGKILL needs no SIGCONT) and reaped, with the reason.
+    void end(int *status, bool *flag, const char *why)
+    {
+        kill(SIGKILL);
+        while (::waitpid(m_pid, status, 0) < 0 && errno == EINTR) {}
+        *flag = true;
+        m_out.error = why;
+    }
+
+    // The pipes stay open, so what the child still prints cannot end it (SIGPIPE).
+    void leaveRunning()
+    {
+        m_readFd = m_errFd = -1;
+        m_out.error = "left running";
+    }
+
+    // The child, or its whole group. Called only by this thread, and only before the child is reaped.
+    void kill(int sig) const { ::kill(m_options.processGroup ? -m_pid : m_pid, sig); }
+
+    // Stops or continues the child when Options::paused changes; the clock stands still while it is stopped.
+    void applyPause()
+    {
+        const bool want = m_options.paused && m_options.paused();
+        if (want == m_clock.stopped()) return;
+        kill(want ? SIGSTOP : SIGCONT);
+        want ? m_clock.stop() : m_clock.go();
+        if (m_options.onPauseChanged) m_options.onPauseChanged(want);
+    }
+
     bool cancelledNow() const { return m_options.cancelled && m_options.cancelled(); }
+    bool leftNow() const { return m_options.leave && m_options.leave(); }
 
     // Whether the child has exited, leaving it to reap() to collect.
     bool childExited() const
@@ -258,6 +305,7 @@ private:
 
     Process::Options m_options;
     Process::Outcome m_out;
+    PauseClock m_clock{m_options.timeoutMs};
     pid_t m_pid = -1;
     int m_readFd = -1;
     int m_errFd = -1;
@@ -265,25 +313,65 @@ private:
 
 #else
 
+// Suspends whole processes with ntdll's NtSuspendProcess (what Process Explorer's Suspend uses; the documented
+// alternative, SuspendThread on every thread, races with threads being created) and resumes exactly the ones it suspended.
+class WinSuspender {
+public:
+    using NtCall = LONG(NTAPI *)(HANDLE);
+    static NtCall call(const char *name)
+    {
+        const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+        return ntdll ? reinterpret_cast<NtCall>(GetProcAddress(ntdll, name)) : nullptr;
+    }
+    static bool available() { return call("NtSuspendProcess") && call("NtResumeProcess"); }
+
+    bool suspendAll(const std::vector<DWORD> &pids)
+    {
+        const NtCall suspend = call("NtSuspendProcess");
+        if (!suspend || !call("NtResumeProcess")) return false;
+        for (const DWORD pid : pids) {
+            HANDLE h = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, pid);
+            if (!h) continue;   // it has just exited
+            if (suspend(h) >= 0) m_held.push_back(h);
+            else CloseHandle(h);
+        }
+        return true;
+    }
+    void resumeAll()
+    {
+        const NtCall resume = call("NtResumeProcess");
+        for (HANDLE h : m_held) {
+            if (resume) resume(h);
+            CloseHandle(h);
+        }
+        m_held.clear();
+    }
+
+private:
+    std::vector<HANDLE> m_held;
+};
+
 // Windows: CreateProcessW with a pipe for the output (written, not yet verified on Windows).
 class WinChild {
 public:
     explicit WinChild(const Process::Options &o) : m_options(o) {}
     ~WinChild()
     {
+        if (m_clock.stopped()) m_suspended.resumeAll();   // never leaves a process suspended behind
         if (m_read) CloseHandle(m_read);
         if (m_readErr) CloseHandle(m_readErr);
         if (m_pi.hProcess) CloseHandle(m_pi.hProcess);
         if (m_pi.hThread) CloseHandle(m_pi.hThread);
+        if (m_job) CloseHandle(m_job);
     }
 
     Process::Outcome run(const std::string &program, const std::vector<std::string> &args)
     {
         if (!spawn(program, args)) return std::move(m_out);
         m_out.started = true;
-        const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(m_options.timeoutMs);
-        drain(deadline);
-        finish(deadline);
+        m_clock = PauseClock(m_options.timeoutMs);
+        drain();
+        finish();
         return std::move(m_out);
     }
 
@@ -315,8 +403,11 @@ private:
         std::wstring wline = Fs::path(line).wstring();
         const std::wstring wdir = Fs::path(m_options.workingDir).wstring();
         EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
-        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, env.windows(),
+        // in a job object, the child starts suspended so nothing it starts can run before it is in the job
+        const DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | (m_options.processGroup ? CREATE_SUSPENDED : 0);
+        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, flags, env.windows(),
                                        wdir.empty() ? nullptr : wdir.c_str(), &si, &m_pi);
+        if (ok && m_options.processGroup) joinJob();
         if (nulErr && nulErr != INVALID_HANDLE_VALUE) CloseHandle(nulErr);
         CloseHandle(write);
         if (writeErr) CloseHandle(writeErr);
@@ -327,10 +418,53 @@ private:
         return true;
     }
 
-    void drain(Clock::time_point deadline)
+    // A job of its own, so TerminateJobObject ends what the child started; without one (a job that does not allow nesting)
+    // only the child itself is stopped. Then the child's first thread runs.
+    void joinJob()
+    {
+        m_job = CreateJobObjectW(nullptr, nullptr);
+        if (m_job && !AssignProcessToJobObject(m_job, m_pi.hProcess)) {
+            CloseHandle(m_job);
+            m_job = nullptr;
+        }
+        ResumeThread(m_pi.hThread);
+    }
+
+    void kill()
+    {
+        if (m_job) TerminateJobObject(m_job, 1);
+        else TerminateProcess(m_pi.hProcess, 1);
+    }
+
+    // The processes in the child's job (or the child alone), as their ids.
+    std::vector<DWORD> members() const
+    {
+        if (!m_job) return {m_pi.dwProcessId};
+        struct List { JOBOBJECT_BASIC_PROCESS_ID_LIST head; ULONG_PTR more[1023]; } list{};
+        list.head.NumberOfAssignedProcesses = 1024;
+        if (!QueryInformationJobObject(m_job, JobObjectBasicProcessIdList, &list, sizeof list, nullptr)) return {m_pi.dwProcessId};
+        std::vector<DWORD> out;
+        for (DWORD i = 0; i < list.head.NumberOfProcessIdsInList; ++i) out.push_back(DWORD(list.head.ProcessIdList[i]));
+        return out;
+    }
+
+    void applyPause()
+    {
+        const bool want = m_options.paused && m_options.paused();
+        if (want == m_clock.stopped()) return;
+        if (want && !m_suspended.suspendAll(members())) return;   // ntdll without NtSuspendProcess: it keeps running
+        if (!want) m_suspended.resumeAll();
+        want ? m_clock.stop() : m_clock.go();
+        if (m_options.onPauseChanged) m_options.onPauseChanged(want);
+    }
+
+    bool leftNow() const { return m_options.leave && m_options.leave(); }
+
+    void drain()
     {
         if (m_options.discardOutput || m_options.forwardOutput) return;
-        while ((m_read || m_readErr) && Clock::now() < deadline && !(m_options.cancelled && m_options.cancelled()) && !m_out.outputTooLarge) {
+        while ((m_read || m_readErr) && !m_clock.expired() && !(m_options.cancelled && m_options.cancelled()) && !leftNow() && !m_out.outputTooLarge) {
+            applyPause();
             const bool got = readFrom(&m_read, m_options.onOutput, &m_out.output);
             const bool gotErr = readFrom(&m_readErr, m_options.onErrorOutput, &m_out.errorOutput);
             if (!got && !gotErr) Sleep(10);
@@ -350,26 +484,28 @@ private:
         if (sink) { sink(std::string_view(buf, n)); return true; }
         into->append(buf, n);
         if (m_options.maxOutput && m_out.output.size() + m_out.errorOutput.size() > m_options.maxOutput) {
-            TerminateProcess(m_pi.hProcess, 1);
+            kill();
             m_out.outputTooLarge = true;
             m_out.error = "printed more than " + std::to_string(m_options.maxOutput) + " bytes";
         }
         return true;
     }
 
-    void finish(Clock::time_point deadline)
+    void finish()
     {
         DWORD w = WAIT_TIMEOUT;
-        while ((w = WaitForSingleObject(m_pi.hProcess, 200)) == WAIT_TIMEOUT && Clock::now() < deadline) {
+        while ((w = WaitForSingleObject(m_pi.hProcess, 100)) == WAIT_TIMEOUT && !m_clock.expired()) {
+            applyPause();
+            if (leftNow()) { m_out.error = "left running"; return; }
             if (!m_options.cancelled || !m_options.cancelled()) continue;
-            TerminateProcess(m_pi.hProcess, 1);
+            kill();
             WaitForSingleObject(m_pi.hProcess, 5000);
             m_out.cancelled = true;
             m_out.error = "cancelled";
             return;
         }
         if (w != WAIT_OBJECT_0) {
-            TerminateProcess(m_pi.hProcess, 1);
+            kill();
             WaitForSingleObject(m_pi.hProcess, 5000);
             m_out.timedOut = true;
             m_out.error = "did not finish in time";
@@ -384,8 +520,11 @@ private:
 
     Process::Options m_options;
     Process::Outcome m_out;
+    PauseClock m_clock{m_options.timeoutMs};
+    WinSuspender m_suspended;
     HANDLE m_read = nullptr;
     HANDLE m_readErr = nullptr;
+    HANDLE m_job = nullptr;
     PROCESS_INFORMATION m_pi{};
 };
 
@@ -594,6 +733,15 @@ std::int64_t Process::currentPid()
     return std::int64_t(GetCurrentProcessId());
 #else
     return std::int64_t(::getpid());
+#endif
+}
+
+bool Process::canPause()
+{
+#ifdef _WIN32
+    return WinSuspender::available();
+#else
+    return true;
 #endif
 }
 

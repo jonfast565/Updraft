@@ -8,6 +8,7 @@
 #include "updraft/fleet_ui/ActivityPage.h"
 #include "updraft/fleet_ui/CompliancePage.h"
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/ScriptsPage.h"
 #include "updraft/fleet_ui/SettingsPage.h"
@@ -49,16 +50,33 @@ public:
     // Sign `command` with the key in `keyFile` and send it through the server; the result shows in the banner.
     void sendCommand(const fleet::Command &command, const QString &keyFile);
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {});
+    // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
+    static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial);
+    static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
+    // The question before it is signed: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
+    static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
+    void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {});
+    // Asks for the key file (the SignDialog); "" = cancelled. Tests replace it; a warning the dialog
+    // would ask to confirm is then the summary's second paragraph.
+    using KeyPrompt = std::function<QString(const QString &summary, const QString &lastKeyFile)>;
+    void setKeyPrompt(KeyPrompt prompt) { m_keyPrompt = std::move(prompt); }
+    // The operators' keys file (Settings): puts names to signatures and knows which actions need two.
+    void setKeysFile(const QString &file) { m_keysFile->setFile(file); }
+    KeysFileEdit *keysFile() const { return m_keysFile; }
+    PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
     void saveRules(const QJsonArray &rules);   // PUT /admin/rules, then refresh
     void showNotice(const QString &text, ui_style::Tone tone);
 
     void handleAction(const QString &action);   // "page:machines" etc., from a clicked notification or the tray
     void setNotifier(notify::Notifier *notifier);   // adds the Notifications section to Settings
+    void setRolloutPlans(const QString &dir);       // staged rollouts, kept in `dir`, on the Rollouts page
+    RolloutPlans *rolloutPlans() const { return m_plans; }
     int needsAttention() const;
 
 signals:
     void notificationRaised(const updraft::notify::Notification &n);
     void statusChanged(bool configured, bool connected, int needsAttention);
+    void keysFileChosen(const QString &file);   // the app stores it
     void serverChosen(const QUrl &url, const QString &token);   // the user connected: the app stores it
 
 protected:
@@ -74,7 +92,10 @@ private:
     void checkEvents();
     void raise(const notify::Notification &n);
     void showDetail(const QString &id);
+    QJsonObject machineById(const QString &id) const;
     void loadRules();
+    void connectKeys();
+    qint64 lastSerial() const;   // the highest in use, sent or waiting
     void editRule(const QString &id);   // empty id = a new rule
     QWidget *placeholder(ui_style::Glyph glyph, const QString &title, const QString &text);
 
@@ -87,7 +108,10 @@ private:
     SoftwarePage *m_software;
     RolloutsPage *m_rollouts;
     ScriptsPage *m_scripts;
+    RolloutPlans *m_plans = nullptr;
     SignedScripts m_signedScripts;   // the run-script texts this console signed (it can vouch for those)
+    KeysFileEdit *m_keysFile;
+    PendingWatcher *m_pendingWatcher = nullptr;
     JobsWatcher *m_jobsWatcher = nullptr;
     ScriptOutputWatcher *m_scriptWatcher = nullptr;
     InstallLogWatcher *m_installWatcher = nullptr;
@@ -95,7 +119,10 @@ private:
     ActivityPage *m_activity;
     int m_lastConnected = -1;   // -1 unknown, 0 down, 1 up: the activity log notes changes only
     QJsonArray m_rules;
+    KeyPrompt m_keyPrompt;
+    QString m_lastKeyFile;   // the key file the last signed control used, offered again (only its path is kept)
     ui_style::Tone m_bannerTone = ui_style::Tone::Danger;
+    bool m_bannerIsConnection = false;   // the banner shows a connection problem (it goes when the server answers)
     EmptyState *m_notConnected;
     QLabel *m_banner, *m_pill, *m_server;
     QFrame *m_bannerFrame, *m_pillFrame;

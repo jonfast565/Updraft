@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "updraft/fleet/CommandKeys.h"
+
 namespace updraft::fleet_ui {
 
 // A command on each machine: for run-script the outcome, exit code and checks, for an install or rollback how the install
@@ -20,10 +22,12 @@ public:
     void setResults(const QJsonArray &machines);      // GET /admin/commands/<id>/machines "machines"
     void clearOutput();
     void appendChunks(const QJsonArray &chunks);      // GET .../output "chunks", in order
-    void setState(bool running, bool final, bool truncated);
+    void setState(bool running, bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
     QString selectedMachine() const;
+    void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // names for the signers a machine reports
 
     static QString checksText(const QJsonObject &machine);   // "2 of 3 passed: disk FAILED"
+    static QString reasonText(const QJsonObject &machine);   // a snapshot op's refusal or failure in words, or ""
     static QString outcomeText(const QJsonObject &machine);  // "Running", "Passed", "Failed (exit)"
 
     QTableWidget *results() const { return m_results; }
@@ -37,6 +41,7 @@ private:
     QTableWidget *m_results;
     OutputPane *m_output;
     QLabel *m_note;
+    fleet::CommandKeys m_keys;
 };
 
 // Polls the server for the selected run-script command while it runs: the per-machine results, and the chosen machine's

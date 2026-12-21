@@ -1,0 +1,20 @@
+# Security posture rules, ready to use: updraftctl fleet rules check examples/rules/security.rules, then paste them into the
+# console's rule editor (Text tab, one rule at a time) or PUT the --json output to /admin/rules. PUT replaces every rule on
+# the server, so add these to a file that holds your other rules too.
+#
+# They need "report": {"posture": true} on the agents. A machine that does not report a fact, or could not find it out, is
+# Unknown, never compliant. Ask for the state you want (== "on"), as below.
+#
+# Macs always report Secure Boot, a pending restart and waiting updates as unknown, and Windows reports waiting updates as
+# unknown: there is no plain read-only way to ask. Limit such a rule to machines that can answer: for group "linux".
+
+rule disk-encrypted "Disk is encrypted": security.disk_encryption == "on"
+rule firewall-on "Firewall is on": security.firewall == "on"
+rule secure-boot "Secure Boot is on": security.secure_boot == "on"
+rule no-reboot-pending "No restart is pending": os.reboot_pending == "no"
+rule updates-installed "No OS updates are waiting": os.updates_pending == 0
+rule restarted-lately "Restarted in the last 30 days": os.last_boot <= 30 d
+
+# Settings only Macs have; other systems pass.
+rule mac-sip "System Integrity Protection is on": not machine.platform startswith "macos" or security.sip == "on"
+rule mac-gatekeeper "Gatekeeper is on": not machine.platform startswith "macos" or security.gatekeeper == "on"

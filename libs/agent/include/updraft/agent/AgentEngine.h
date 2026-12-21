@@ -25,8 +25,10 @@
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/BootServer.h"
+#include "updraft/agent/CommandIntake.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
@@ -96,6 +98,9 @@ public:
     bool startVms(const fleet::Command &command);
     const VmRunner *vmRunner() const { return m_vms.get(); }
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
+    // Who signed the fleet command being started, while it is being started: what a prompt or notice names.
+    const fleet::SignedBy &commandSignedBy() const { return m_commandSignedBy; }
+    void setCommandSignedBy(const fleet::SignedBy &by) { m_commandSignedBy = by; }
     void setCommandLogId(const std::string &id) { m_commandLogId = id; }
     bool launchInstaller(const std::string &product, const std::string &version, std::string *err);
     bool skip(const std::string &product, const std::string &version, std::string *err);
@@ -104,13 +109,29 @@ public:
     // the user approves a release (also public so tests can drive time with setClock()).
     void reevaluate();
     void setPaused(bool paused);                                           // pauses automatic work; manual jobs still run
+    // Stop, pause or resume one piece of work: what a signed command started (by its id: a script, a fetch running or
+    // waiting, an install running or waiting, a packages command waiting) or, for the tray app, the install job `jobId`.
+    // Only what can be undone is stopped (an install rolls back; a vendor installer, a package manager or a hypervisor
+    // tool already running is not cut off). A pause lasts until resume or stop, or until `until` (at most
+    // kMaxPauseHours away), when the work goes on by itself; it does not outlive the agent.
+    struct WorkAnswer {
+        std::string refusal;    // "" | no-job | not-stoppable | not-pausable | not-paused | already-paused | cannot-pause
+        bool pending = false;   // it takes effect at the work's next safe point (a script's next poll, an install's next step)
+    };
+    static constexpr int kMaxPauseHours = 24;
+    WorkAnswer controlWork(fleet::JobControl::Op op, const std::string &commandId, std::optional<base::TimePoint> until = {});
+    WorkAnswer controlJob(fleet::JobControl::Op op, int jobId);
+    base::Json work() const;   // the work under way, waiting or paused, by command id: kind, state and `can` (the tray app)
     bool paused() const { return m_paused; }
     // Injection points (tests; also lets a host feed in its own notion of "metered").
     void setClock(std::function<base::TimePoint()> now) { m_now = std::move(now); }
+    // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
+    void setPauseCheckEvery(std::chrono::milliseconds every) { m_pauseCheckEvery = every; }
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
     void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
+    void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
     std::string deferralReason() const;
     bool busy() const { return m_job != nullptr || !m_queue.empty() || m_checking; }
@@ -139,7 +160,51 @@ private:
         int forceAfterHours = -1;   // from the policy's channel: how long it may wait for approval
         std::string prestage;       // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
         std::string logId;          // report.install_logs: the fleet command that asked for it ("" = a log id of its own)
+        bool held = false;          // paused by a signed command while it waits: pump() passes over it
     };
+    // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
+    enum class WorkKind { None, Script, Fetch, FetchQueued, Install, InstallQueued, Packages, PackagesQueued, Vm };
+    struct WorkRef {
+        std::string command;
+        int job = 0;   // the tray app's install job id, when there is no command
+    };
+    using WorkHandler = WorkAnswer (AgentEngine::*)(const WorkRef &);
+    struct WorkHandlers { WorkHandler stop, pause, resume; };
+    static const std::map<WorkKind, WorkHandlers> &workHandlers();
+    static const char *workKindName(WorkKind k);
+    WorkKind workOf(const WorkRef &w) const;
+    WorkAnswer controlRef(fleet::JobControl::Op op, const WorkRef &w, std::optional<base::TimePoint> until);
+    WorkAnswer noJob(const WorkRef &) { return {"no-job"}; }
+    WorkAnswer notStoppable(const WorkRef &) { return {"not-stoppable"}; }
+    WorkAnswer notPausable(const WorkRef &) { return {"not-pausable"}; }
+    WorkAnswer notPaused(const WorkRef &) { return {"not-paused"}; }
+    WorkAnswer scriptStop(const WorkRef &w);
+    WorkAnswer scriptPause(const WorkRef &w);
+    WorkAnswer scriptGo(const WorkRef &w);
+    WorkAnswer fetchStop(const WorkRef &w);
+    WorkAnswer fetchPause(const WorkRef &w);
+    WorkAnswer fetchGo(const WorkRef &w);
+    WorkAnswer queuedFetchStop(const WorkRef &w);
+    WorkAnswer queuedFetchPause(const WorkRef &w);
+    WorkAnswer queuedFetchGo(const WorkRef &w);
+    WorkAnswer installStop(const WorkRef &w);
+    WorkAnswer installPause(const WorkRef &w);
+    WorkAnswer installGo(const WorkRef &w);
+    WorkAnswer queuedInstallStop(const WorkRef &w);
+    WorkAnswer queuedInstallPause(const WorkRef &w);
+    WorkAnswer queuedInstallGo(const WorkRef &w);
+    WorkAnswer queuedPackagesStop(const WorkRef &w);
+    WorkAnswer queuedPackagesPause(const WorkRef &w);
+    WorkAnswer queuedPackagesGo(const WorkRef &w);
+    Spec *queuedSpec(const std::string &commandId);
+    std::string installSafety(const Job &j) const;     // "" when the running install can be stopped and rolled back
+    base::Json installWork(const Job &j) const;
+    static base::Json canDo(bool stop, bool pause, bool resume);
+    void onScriptPaused(const std::string &commandId, bool paused);
+    void onInstallHolding(Job &j, bool holding);
+    void reportPaused(const std::string &commandId, bool paused, const std::string &goingCode);
+    void expirePauses();
+    static std::string leaseKey(const WorkRef &w) { return w.job ? "job:" + std::to_string(w.job) : w.command; }
 
     const ProductConfig *productConfig(const std::string &name) const;
     std::string cachePath(const std::string &product, const std::string &version) const;
@@ -189,6 +254,7 @@ private:
         std::string pkg, sha, from, instDir, dbFile, stateDir, mode;
         AgentConfig cfg;
         std::atomic<bool> *cancel;
+        std::atomic<bool> *pause;
     };
     static std::string installMode(const std::string &from, const base::Version &target);   // install, upgrade, downgrade or repair
     uds::RunResult runInstall(const InstallWork &w);
@@ -237,12 +303,13 @@ private:
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
-    void maybeQueueTelemetry();   // report.telemetry: scalar facts for the console, at most once per check interval
+    void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
+    bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     std::string machineHash() const;
     base::Json stateOf(const ProductConfig &pc) const;
-    // report.commands: envelopes from the server's reply; each is verified (publisher key, expiry, serial, target) before it runs
+    // report.commands: envelopes from the server's reply; each is verified (operators' or publisher key, expiry, serial, target) before it runs
     void handleCommands(const base::Json &envelopes);
-    void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code);
+    void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::SignedBy &by = {});
     void onScriptChunk(const std::string &commandId, const ScriptChunk &chunk);
     void jobLine(Job &j, const std::string &line, bool error = false);   // the UI's jobLog event, and the streamed install log
     void beginInstallLog(Job &j);
@@ -294,13 +361,23 @@ private:
     bool m_paused = false;
     std::thread m_scriptThread;              // the running run-script command, joined before the next and with the engine
     std::atomic<bool> m_scriptCancel{false};
+    std::atomic<bool> m_scriptPause{false};  // while set, the script's process group is stopped
     bool m_scriptRunning = false;            // engine thread only
+    std::string m_scriptId;                  // the command it runs for
+    std::string m_fetchId;                   // the command m_fetcher downloads for
+    std::map<std::string, base::TimePoint> m_pauseUntil;   // leaseKey -> when that pause ends by itself
+    io::Timer m_pauseTimer;
+    std::chrono::milliseconds m_pauseCheckEvery{30000};
     std::unique_ptr<FileFetcher> m_fetcher;  // the running fetch command; engine thread only
     FetchQueue m_fetchQueue;                 // fetches waiting behind it, saved in the setting fetch.queue
     std::unique_ptr<BootServer> m_bootServer;  // the boot server role, while the owner has it on
     std::unique_ptr<PackageRunner> m_packages;  // OS packages, while the owner's os_packages is on
     std::unique_ptr<PackageProducts> m_packageProducts;   // after the runner it uses
     std::unique_ptr<VmRunner> m_vms;            // virtual machines, while the owner's vms is on
+    PostureRunner::Collect m_postureCollect;     // empty: the machine's own
+    std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
+    std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
+    fleet::SignedBy m_commandSignedBy;
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;
