@@ -69,6 +69,19 @@ bool TrustedPath::makePrivateDir(const std::string &dir, int posixMode, std::str
     return isTrusted(dir, why);
 }
 
+bool TrustedPath::restrictToOwner(const std::string &path, std::string *why)
+{
+    struct stat st{};
+    if (::lstat(path.c_str(), &st) != 0 || S_ISLNK(st.st_mode)) return fail(why, path + " does not exist or is a link");
+    return ::chmod(path.c_str(), S_ISDIR(st.st_mode) ? 0700 : 0600) == 0 || fail(why, "cannot restrict " + path);
+}
+
+bool TrustedPath::isPrivate(const std::string &path)
+{
+    struct stat st{};
+    return ::lstat(path.c_str(), &st) == 0 && (st.st_mode & 077) == 0;
+}
+
 #else
 
 namespace {
@@ -142,6 +155,33 @@ bool TrustedPath::isOwnedByUs(const std::string &path)
 bool TrustedPath::makePrivateDir(const std::string &dir, int, std::string *why)
 {
     if (!createDirs(dir)) return fail(why, "cannot create " + dir);
+    return restrictToOwner(dir, why) && isTrusted(dir, why);
+}
+
+bool TrustedPath::isPrivate(const std::string &path)
+{
+    PACL dacl = nullptr;
+    LocalFreer sd;
+    if (GetNamedSecurityInfoW(wide(path).c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr,
+                              reinterpret_cast<PSECURITY_DESCRIPTOR *>(&sd.p)) != ERROR_SUCCESS || !dacl)
+        return false;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!GetSecurityDescriptorControl(sd.p, &control, &revision) || !(control & SE_DACL_PROTECTED)) return false;   // the parent's rights flow in
+    std::unique_ptr<BYTE[]> ub;
+    const PSID me = currentUserSid(ub);
+    for (DWORD i = 0; i < dacl->AceCount; ++i) {
+        ACE_HEADER *h = nullptr;
+        if (!GetAce(dacl, i, reinterpret_cast<void **>(&h))) return false;
+        if (h->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
+        const PSID sid = reinterpret_cast<PSID>(&reinterpret_cast<ACCESS_ALLOWED_ACE *>(h)->SidStart);
+        if (!wellKnown(sid, WinLocalSystemSid) && !wellKnown(sid, WinBuiltinAdministratorsSid) && !(me && EqualSid(sid, me))) return false;
+    }
+    return true;
+}
+
+bool TrustedPath::restrictToOwner(const std::string &dir, std::string *why)
+{
     // SYSTEM, Administrators and the current user: full control, inherited; nothing inherited from the parent.
     std::unique_ptr<BYTE[]> ub;
     const PSID me = currentUserSid(ub);
@@ -164,7 +204,7 @@ bool TrustedPath::makePrivateDir(const std::string &dir, int, std::string *why)
     std::wstring p = wide(dir);
     if (SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl, nullptr) != ERROR_SUCCESS)
         return fail(why, "cannot restrict " + dir);
-    return isTrusted(dir, why);
+    return true;
 }
 
 #endif

@@ -1,0 +1,15 @@
+# Windows: every executable target in the build gets cmake/utf8.manifest (UTF-8 as the process code page, Windows 10
+# 1903 and later). The linker merges it with any other manifest.
+function(updraft_utf8_manifests dir)
+  get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(t IN LISTS targets)
+    get_target_property(type ${t} TYPE)
+    if(type STREQUAL "EXECUTABLE")
+      target_sources(${t} PRIVATE "${PROJECT_SOURCE_DIR}/cmake/utf8.manifest")
+    endif()
+  endforeach()
+  get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+  foreach(d IN LISTS subdirs)
+    updraft_utf8_manifests("${d}")
+  endforeach()
+endfunction()

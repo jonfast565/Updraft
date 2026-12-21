@@ -4,6 +4,7 @@
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
 #include "Test.h"
@@ -31,21 +32,50 @@ struct Run {
     }
 };
 
-Script sh(const std::string &body, std::vector<ScriptCheck> checks = {}, int timeoutSec = 60)
+// The platform the runner is told it is on, and its scripts: sh elsewhere; on Windows the runner's own cmd and
+// powershell.
+#ifdef _WIN32
+constexpr const char *kOs = "windows";
+#else
+constexpr const char *kOs = "macos";
+#endif
+
+Script script(const std::string &interpreter, const std::string &body, std::vector<ScriptCheck> checks = {}, int timeoutSec = 60)
 {
     Script s;
-    s.interpreter = "sh";
+    s.interpreter = interpreter;
     s.body = body;
     s.timeoutSec = timeoutSec;
     s.checks = std::move(checks);
     return s;
+}
+Script sh(const std::string &body, std::vector<ScriptCheck> checks = {}, int timeoutSec = 60) { return script("sh", body, std::move(checks), timeoutSec); }
+// sh here, PowerShell on Windows
+Script native(const std::string &posix, const std::string &powershell, std::vector<ScriptCheck> checks = {}, int timeoutSec = 60)
+{
+#ifdef _WIN32
+    return script("powershell", powershell, std::move(checks), timeoutSec);
+#else
+    (void)powershell;
+    return sh(posix, std::move(checks), timeoutSec);
+#endif
+}
+// sh here, cmd on Windows (faster to start than PowerShell, for the cases that time things)
+Script nativeCmd(const std::string &posix, const std::string &cmd, std::vector<ScriptCheck> checks = {}, int timeoutSec = 60)
+{
+#ifdef _WIN32
+    return script("cmd", cmd, std::move(checks), timeoutSec);
+#else
+    (void)cmd;
+    return sh(posix, std::move(checks), timeoutSec);
+#endif
 }
 
 Run run(const Script &s, std::size_t maxOutput = 1024 * 1024, std::size_t chunkBytes = 16 * 1024, int flushMs = 2000)
 {
     Run r;
     ScriptRunner::Options o;
-    o.os = "macos";
+    o.os = kOs;
     o.maxOutput = maxOutput;
     o.chunkBytes = chunkBytes;
     o.flushMs = flushMs;
@@ -75,8 +105,10 @@ class TstScriptRunner {
 public:
     void bothStreamsArriveInOrderAndWhole()
     {
-        const Run r = run(sh("echo one\necho two >&2\nprintf 'x%.0s' $(seq 1 40000)\necho\necho three\nexit 0\n",
-                             {{"ok", ScriptCheck::Kind::ExitCode, "0", {}}, {"said", ScriptCheck::Kind::OutputContains, "three", {}}}));
+        const Run r = run(native("echo one\necho two >&2\nprintf 'x%.0s' $(seq 1 40000)\necho\necho three\nexit 0\n",
+                                 "[Console]::Out.Write(\"one`n\"); [Console]::Error.Write(\"two`n\")\n"
+                                 "[Console]::Out.Write(('x' * 40000) + \"`n\"); [Console]::Out.Write(\"three`n\")\nexit 0\n",
+                                 {{"ok", ScriptCheck::Kind::ExitCode, "0", {}}, {"said", ScriptCheck::Kind::OutputContains, "three", {}}}));
         REQUIRE(r.result.started);
         UPDRAFT_COMPARE(r.result.exitCode, 0);
         UPDRAFT_COMPARE(r.result.outcome(), std::string("applied"));
@@ -100,11 +132,11 @@ public:
     {
         std::vector<std::chrono::steady_clock::time_point> when;
         ScriptRunner::Options o;
-        o.os = "macos";
+        o.os = kOs;
         o.flushMs = 200;
         o.onChunk = [&when](ScriptChunk) { when.push_back(std::chrono::steady_clock::now()); };
         const auto start = std::chrono::steady_clock::now();
-        const ScriptResult r = ScriptRunner::run(sh("echo first\nsleep 2\necho second\n"), o);
+        const ScriptResult r = ScriptRunner::run(nativeCmd("echo first\nsleep 2\necho second\n", "@echo off\r\necho first\r\nping -n 3 127.0.0.1 >nul\r\necho second\r\n"), o);
         UPDRAFT_COMPARE(r.exitCode, 0);
         REQUIRE(when.size() == 2);
         // the first line went out long before the script ended
@@ -114,7 +146,7 @@ public:
 
     void outputPastTheCapIsCountedNotSent()
     {
-        const Run r = run(sh("printf 'y%.0s' $(seq 1 5000)\n"), 1000, 256);
+        const Run r = run(native("printf 'y%.0s' $(seq 1 5000)\n", "[Console]::Out.Write('y' * 5000)\n"), 1000, 256);
         UPDRAFT_COMPARE(r.all("out").size(), std::size_t(1000));
         UPDRAFT_COMPARE(r.result.bytes, std::int64_t(5000));
         REQUIRE(r.result.truncated);
@@ -124,27 +156,38 @@ public:
     void aSplitCharacterIsNeverCutInHalf()
     {
         // 3-byte characters across 16-byte chunks
-        const Run r = run(sh("printf '€€€€€€€€€€€€€€€€€€€€'\n"), 1024 * 1024, 16);
+        const Run r = run(native("printf '€€€€€€€€€€€€€€€€€€€€'\n",
+                                 "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false\n[Console]::Out.Write('€' * 20)\n"),
+                          1024 * 1024, 16);
         for (const ScriptChunk &c : r.chunks) UPDRAFT_COMPARE(base::Text::sanitizeUtf8(c.data), c.data);
         UPDRAFT_COMPARE(r.all("out"), std::string("€€€€€€€€€€€€€€€€€€€€"));
     }
 
     void failuresHaveShortCodes()
     {
-        UPDRAFT_COMPARE(run(sh("exit 3\n")).result.code(), std::string("exit"));
-        UPDRAFT_COMPARE(run(sh("exit 3\n", {{"three", ScriptCheck::Kind::ExitCode, "3", {}}})).result.exitCode, 3);
-        UPDRAFT_COMPARE(run(sh("sleep 10\n", {}, 1)).result.code(), std::string("timeout"));
-        const Run c = run(sh("true\n", {{"missing", ScriptCheck::Kind::FileExists, "/nonexistent/updraft", {}},
-                                        {"here", ScriptCheck::Kind::FileExists, "/bin/sh", {}},
-                                        {"probe", ScriptCheck::Kind::Program, "/bin/test", {"-d", "/"}},
-                                        {"nope", ScriptCheck::Kind::Program, "/bin/test", {"-d", "/nonexistent/updraft"}}}));
+        const std::string exit3 = "exit 3\n", sleep10 = "sleep 10\n";
+        const std::string exit3Cmd = "exit /b 3\r\n", sleep10Cmd = "ping -n 11 127.0.0.1 >nul\r\n";
+        UPDRAFT_COMPARE(run(nativeCmd(exit3, exit3Cmd)).result.code(), std::string("exit"));
+        UPDRAFT_COMPARE(run(nativeCmd(exit3, exit3Cmd, {{"three", ScriptCheck::Kind::ExitCode, "3", {}}})).result.exitCode, 3);
+        UPDRAFT_COMPARE(run(nativeCmd(sleep10, sleep10Cmd, {}, 1)).result.code(), std::string("timeout"));
+#ifdef _WIN32
+        const std::string here = base::Environment::system().value("SystemRoot") + "/System32/cmd.exe";
+        const std::vector<std::string> yes = {"/d", "/c", "exit 0"}, no = {"/d", "/c", "exit 1"};
+#else
+        const std::string here = "/bin/sh";
+        const std::vector<std::string> yes = {"-c", "test -d /"}, no = {"-c", "test -d /nonexistent/updraft"};
+#endif
+        const Run c = run(nativeCmd("true\n", "rem\r\n", {{"missing", ScriptCheck::Kind::FileExists, "/nonexistent/updraft", {}},
+                                                           {"here", ScriptCheck::Kind::FileExists, here, {}},
+                                                           {"probe", ScriptCheck::Kind::Program, here, yes},
+                                                           {"nope", ScriptCheck::Kind::Program, here, no}}));
         UPDRAFT_COMPARE(c.result.code(), std::string("check"));
         UPDRAFT_COMPARE(c.result.checks[0].pass, false);
         UPDRAFT_COMPARE(c.result.checks[1].pass, true);
         UPDRAFT_COMPARE(c.result.checks[2].pass, true);
         UPDRAFT_COMPARE(c.result.checks[3].pass, false);
         // a script that never finished does not meet an exit-code check
-        const Run t = run(sh("sleep 10\n", {{"ok", ScriptCheck::Kind::ExitCode, "-1", {}}}, 1));
+        const Run t = run(nativeCmd(sleep10, sleep10Cmd, {{"ok", ScriptCheck::Kind::ExitCode, "-1", {}}}, 1));
         UPDRAFT_COMPARE(t.result.checks[0].pass, false);
     }
 
@@ -152,6 +195,22 @@ public:
     {
         ::updraft::test::Env::set("UPDRAFT_SECRET_FOR_TEST", "leak");
         ::updraft::test::Env::set("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
+#ifdef _WIN32
+        // cd prints the folder; its privacy is ScratchDir's, checked in tst_base_fstime
+        const Run r = run(script("cmd", "@echo off\r\nset\r\ncd\r\ndir /b\r\n"));
+        ::updraft::test::Env::unset("UPDRAFT_SECRET_FOR_TEST");
+        ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
+        const std::string out = r.all("out");
+        REQUIRE(!base::Text::contains(out, "UPDRAFT_SECRET_FOR_TEST"));
+        REQUIRE(!base::Text::contains(out, "DYLD_"));
+        REQUIRE_MESSAGE(base::Text::contains(out, "PATH=" + base::Environment::system().value("SystemRoot") + "\\System32;"), out);
+        REQUIRE(base::Text::contains(out, "script.cmd"));
+        std::string dir;
+        for (const std::string &l : base::Text::split(out, '\n'))
+            if (base::Text::contains(l, "\\updraft-") && !base::Text::contains(l, "=")) dir = base::Text::trimmed(l);
+        REQUIRE_MESSAGE(!dir.empty(), out);
+        REQUIRE(!base::Fs::existsAny(dir));
+#else
         const Run r = run(sh("env\npwd\nls -ld .\nls\n"));
         ::updraft::test::Env::unset("UPDRAFT_SECRET_FOR_TEST");
         ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
@@ -165,11 +224,12 @@ public:
         const std::string dir = base::Text::split(out.substr(out.find("\n/") + 1), '\n')[0];
         REQUIRE(!dir.empty());
         REQUIRE(!base::Fs::existsAny(dir));
+#endif
     }
 
     void argumentsArriveAsWordsWithoutAShell()
     {
-        Script s = sh("for a in \"$@\"; do echo \"[$a]\"; done\n");
+        Script s = native("for a in \"$@\"; do echo \"[$a]\"; done\n", "foreach ($a in $args) { [Console]::Out.Write(\"[$a]`n\") }\n");
         s.args = {"two words", "$(touch /tmp/updraft-pwned)", ";rm -rf /"};
         const Run r = run(s);
         UPDRAFT_COMPARE(r.all("out"), std::string("[two words]\n[$(touch /tmp/updraft-pwned)]\n[;rm -rf /]\n"));
@@ -179,7 +239,9 @@ public:
     void anInterpreterNotInstalledDoesNotStart()
     {
         Script s = sh("x");
-        s.interpreter = "powershell";
+#ifndef _WIN32
+        s.interpreter = "powershell";   // Windows: sh is the one not installed
+#endif
         const Run r = run(s);
         REQUIRE(!r.result.started);
         UPDRAFT_COMPARE(r.result.code(), std::string("start"));
@@ -190,10 +252,10 @@ public:
     {
         std::atomic<bool> cancel{true};
         ScriptRunner::Options o;
-        o.os = "macos";
+        o.os = kOs;
         o.cancel = &cancel;
         const auto start = std::chrono::steady_clock::now();
-        const ScriptResult r = ScriptRunner::run(sh("sleep 30\n"), o);
+        const ScriptResult r = ScriptRunner::run(native("sleep 30\n", "Start-Sleep 30\n"), o);
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
         UPDRAFT_COMPARE(r.code(), std::string("cancelled"));
     }

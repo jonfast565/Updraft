@@ -279,6 +279,54 @@ std::optional<Json> CommandQueue::installOutput(const std::string &machine, cons
     return out.set("final", final).set("truncated", truncated);
 }
 
+// What the agents reported for each command a machine ran (a script, an install, a fetch...), newest first. The
+// interpreter comes from the stored envelope, which the server cannot verify.
+Json CommandQueue::jobs(const std::string &machine) const
+{
+    const auto rows = m_db.query(
+        "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
+        "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
+        "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), "
+        "r.command, c.action, c.product, c.received, c.envelope, c.version "
+        "FROM command_results r JOIN commands c ON c.id = r.command "
+        "WHERE c.action NOT IN ('check-now', 'pause', 'resume') AND (? = '' OR r.machine = ?) ORDER BY r.received DESC, r.command LIMIT ?",
+        {machine, machine, std::int64_t(kMaxJobs)});
+    Json list = Json::Array{};
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
+        Json o = resultJson(q);
+        o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1));
+        std::string why;
+        if (q.text(13) == "run-script")
+            if (const auto c = open(q.text(16), &why)) o.set("interpreter", c->script.interpreter);
+        list.push(std::move(o));
+    }
+    Json out;
+    return out.set("jobs", std::move(list));
+}
+
+std::optional<Json> CommandQueue::script(const std::string &id) const
+{
+    const auto row = m_db.queryRow("SELECT action, received, envelope FROM commands WHERE id = ?", {id});
+    if (!row) return std::nullopt;
+    Json out;
+    out.set("command", id).set("action", row->text(0)).set("sent", row->text(1)).set("source", "server").set("verified", false).set("script", Json());
+    std::string why;
+    const auto c = row->text(0) == "run-script" ? open(row->text(2), &why) : std::nullopt;
+    if (!c) return out;
+    Json args = Json::Array{}, checks = Json::Array{};
+    for (const std::string &a : c->script.args) args.push(a);
+    for (const updraft::fleet::ScriptCheck &k : c->script.checks) {
+        Json check;
+        Json checkArgs = Json::Array{};
+        for (const std::string &a : k.args) checkArgs.push(a);
+        checks.push(check.set("name", k.name).set("kind", updraft::fleet::Script::kindName(k.kind)).set("value", k.value).set("args", std::move(checkArgs)));
+    }
+    Json s;
+    s.set("interpreter", c->script.interpreter).set("body", c->script.body).set("args", std::move(args)).set("timeout_sec", c->script.timeoutSec)
+        .set("checks", std::move(checks));
+    return out.set("script", std::move(s)).set("body_sha256", updraft::base::Crypto::sha256Hex(c->script.body));
+}
+
 Json CommandQueue::countsOf(const std::string &id) const
 {
     Json o;

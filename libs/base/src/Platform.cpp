@@ -222,7 +222,7 @@ std::string Platform::localeName()
     }
 #elif defined(_WIN32)
     wchar_t buf[LOCALE_NAME_MAX_LENGTH];
-    if (GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX_LENGTH) > 0) id = Fs::utf8(std::filesystem::path(buf));
+    if (GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX_LENGTH) > 0) id = Text::fromWide(buf);
 #endif
     for (const char *var : {"LC_ALL", "LC_MESSAGES", "LANG"})
         if (id.empty()) id = envValue(var);
@@ -239,7 +239,7 @@ bool Platform::envVar(const std::string &name, std::string *value)
 #ifdef _WIN32
     const wchar_t *v = _wgetenv(Fs::path(name).wstring().c_str());
     if (!v) return false;
-    *value = Fs::utf8(std::filesystem::path(v));
+    *value = Text::fromWide(v);
 #else
     const char *v = std::getenv(name.c_str());
     if (!v) return false;

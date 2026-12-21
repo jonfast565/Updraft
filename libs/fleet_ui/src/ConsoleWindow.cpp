@@ -21,7 +21,7 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_compliance(new CompliancePage), m_activity(new ActivityPage),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_compliance(new CompliancePage), m_activity(new ActivityPage),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Enter the server address and admin token to see your machines."), QStringLiteral("Open settings"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
@@ -74,6 +74,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     m_pages->addWidget(m_machines);
     m_pages->addWidget(m_software);
     m_pages->addWidget(m_rollouts);
+    m_pages->addWidget(m_scripts);
     m_pages->addWidget(m_compliance);
     m_pages->addWidget(m_activity);
     m_pages->addWidget(m_settings);
@@ -84,7 +85,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     root->addLayout(body, 1);
     setCentralWidget(central);
 
-    // Keyboard: ⌘1…⌘7 jump to a section, ⌘R refreshes, ⌘F searches machines.
+    // Keyboard: ⌘1…⌘8 jump to a section, ⌘R refreshes, ⌘F searches machines.
     for (int i = 0; i < PageCount; ++i) {
         auto *a = new QAction(m_sidebar->item(i)->text(), this);
         a->setShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(i + 1)));
@@ -114,7 +115,7 @@ QWidget *ConsoleWindow::placeholder(Glyph glyph, const QString &title, const QSt
 void ConsoleWindow::buildSidebar()
 {
     struct Item { const char *name; Glyph glyph; };
-    static const Item items[] = {{"Overview", Glyph::Overview}, {"Machines", Glyph::Computer}, {"Software", Glyph::Package}, {"Rollouts", Glyph::Rollout},
+    static const Item items[] = {{"Overview", Glyph::Overview}, {"Machines", Glyph::Computer}, {"Software", Glyph::Package}, {"Rollouts", Glyph::Rollout}, {"Scripts", Glyph::Details},
                                  {"Compliance", Glyph::Shield}, {"Activity", Glyph::Activity}, {"Settings", Glyph::Settings}};
     for (const Item &i : items) m_sidebar->addItem(new QListWidgetItem(ui_style::icon(i.glyph), QString::fromLatin1(i.name)));
     m_sidebar->setFixedWidth(150);
@@ -130,7 +131,7 @@ void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
 void ConsoleWindow::connectClient()
 {
     using C = QtFleetClient;
-    connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); refreshOverview(); checkEvents(); });
+    connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); m_scripts->setMachines(m_client->machines()); refreshOverview(); checkEvents(); });
     connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
     connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; refreshOverview(); checkEvents(); });
     connect(m_client, &C::connectionChanged, this, &ConsoleWindow::onConnection);
@@ -142,6 +143,10 @@ void ConsoleWindow::connectClient()
     connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
     m_scriptWatcher = new ScriptOutputWatcher(m_client, m_rollouts->scriptView(), this);
     connect(m_rollouts, &RolloutsPage::scriptSelected, m_scriptWatcher, &ScriptOutputWatcher::watch);
+    m_jobsWatcher = new JobsWatcher(m_client, m_scripts->view(), &m_signedScripts, this);
+    connect(m_scripts, &ScriptsPage::machineFilterChanged, m_jobsWatcher, &JobsWatcher::setMachine);
+    connect(m_pages, &QStackedWidget::currentChanged, this, [this](int i) { m_jobsWatcher->setActive(i == ScriptsIdx); });
+    connect(m_machines, &MachinesPage::scriptsRequested, this, [this](const QString &id) { showPage(ScriptsIdx); m_scripts->showMachine(id); });
     connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
@@ -182,7 +187,7 @@ void ConsoleWindow::checkEvents()
 void ConsoleWindow::handleAction(const QString &action)
 {
     static const QHash<QString, Page> pages{{"page:overview", OverviewIdx}, {"page:machines", MachinesIdx}, {"page:software", SoftwareIdx},
-                                           {"page:rollouts", RolloutsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},
+                                           {"page:rollouts", RolloutsIdx}, {"page:scripts", ScriptsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},
                                            {"page:settings", SettingsIdx}};
     const auto it = pages.constFind(action);
     if (it == pages.constEnd()) return;
@@ -247,7 +252,12 @@ void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product
 
 void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile)
 {
-    PushController::send(m_client, command, keyFile, [this](bool ok, const QString &message) { showNotice(message, ok ? Tone::Success : Tone::Danger); });
+    const bool script = command.action == fleet::CommandAction::RunScript;
+    const QString id = QString::fromStdString(command.id), interpreter = QString::fromStdString(command.script.interpreter), body = QString::fromStdString(command.script.body);
+    PushController::send(m_client, command, keyFile, [this, script, id, interpreter, body](bool ok, const QString &message) {
+        if (ok && script) m_signedScripts.remember(id, interpreter, body);
+        showNotice(message, ok ? Tone::Success : Tone::Danger);
+    });
 }
 
 void ConsoleWindow::showNotice(const QString &text, Tone tone)
@@ -264,6 +274,10 @@ void ConsoleWindow::showDetail(const QString &id)
     m_client->request("GET", QStringLiteral("/admin/machines/%1").arg(id), {}, [this](int status, const QJsonObject &body) {
         if (status == 200) m_machines->showDetail(body);
     });
+    for (const QString &metric : TelemetryPanel::historyMetrics())
+        m_client->request("GET", QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), {}, [this, id, metric](int status, const QJsonObject &body) {
+            if (status == 200) m_machines->showHistory(id, metric, body.value(u"points").toArray());
+        });
 }
 
 void ConsoleWindow::onConnect(const QUrl &url, const QByteArray &token)

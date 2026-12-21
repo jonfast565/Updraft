@@ -20,7 +20,7 @@
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::swap;
+using namespace updraft::selfswap;
 using updraft::test::readAll;
 using updraft::test::writeFile;
 

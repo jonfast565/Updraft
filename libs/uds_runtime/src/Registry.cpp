@@ -126,10 +126,18 @@ public:
     }
 
 private:
+    // An empty registry is no file, so an uninstall that removes every key leaves the sandbox as it found it.
     bool save(std::string *err)
     {
+        if (m_tree.empty()) return !base::Fs::existsAny(m_path) || base::Fs::remove(m_path) || fail(err, "cannot remove " + m_path);
         const std::size_t slash = m_path.rfind('/');
         return base::Fs::makeDirs(m_path.substr(0, slash), err) && base::Fs::writeFileAtomic(m_path, Registry::treeToJson(m_tree).dump(4), err);
+    }
+
+    static bool fail(std::string *err, const std::string &why)
+    {
+        if (err) *err = why;
+        return false;
     }
 
     std::string m_path;

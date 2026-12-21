@@ -128,7 +128,7 @@ std::string biosString(const wchar_t *name)
     wchar_t buf[256] = {};
     DWORD size = sizeof buf;
     if (RegGetValueW(HKEY_LOCAL_MACHINE, LR"(HARDWARE\DESCRIPTION\System\BIOS)", name, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return {};
-    return base::Fs::utf8(fs::path(buf));
+    return base::Text::fromWide(buf);
 }
 
 // "running" or "absent" when the service manager answers, "" when it does not.

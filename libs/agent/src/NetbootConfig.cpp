@@ -1,4 +1,5 @@
 #include "updraft/agent/NetbootConfig.h"
+#include "updraft/base/Fs.h"
 #include "updraft/fleet/Command.h"
 
 #include <algorithm>
@@ -85,7 +86,7 @@ private:
         m_c->reportClients = m_o["report_clients"].isBool() && m_o["report_clients"].asBool();
         if (m_c->leaseMinutes < 2 || m_c->leaseMinutes > 24 * 60) return reject(m_why, "netboot.lease_minutes must be 2 to 1440");
         if (m_c->httpPort < 1 || m_c->httpPort > 65535) return reject(m_why, "netboot.http_port must be a port number");
-        if (!m_c->dnsmasq.empty() && !std::filesystem::path(m_c->dnsmasq).is_absolute()) return reject(m_why, "netboot.dnsmasq must be an absolute path");
+        if (!m_c->dnsmasq.empty() && !base::Fs::isAbsolute(m_c->dnsmasq)) return reject(m_why, "netboot.dnsmasq must be an absolute path");
         return true;
     }
 
@@ -219,7 +220,7 @@ bool NetbootConfig::read(const Json &o, const std::string &stateDir, NetbootConf
         *out = c;
         return true;
     }
-    if (!fs::path(c.workDir).is_absolute() || c.workDir == stateDir) return reject(why, "netboot.work_dir must be an absolute path outside state_dir");
+    if (!base::Fs::isAbsolute(c.workDir) || c.workDir == stateDir) return reject(why, "netboot.work_dir must be an absolute path outside state_dir");
     if (!NetbootReader(o, &c, why).read()) return false;
     *out = c;
     return true;

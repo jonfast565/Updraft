@@ -158,6 +158,44 @@ The build VM's answer file runs `bootstrap.cmd` after the done call-back, becaus
 netboot command should wait. Its first-logon command holds the share password, which Setup copies to
 `C:\Windows\Panther`, so give the build VM a share account of its own.
 
+## How Updraft behaves on Windows
+
+- **Text and paths.** Every Updraft program carries a manifest (`cmake/utf8.manifest`):
+  - UTF-8 is its code page, so the UTF-8 strings the code passes everywhere reach Windows unchanged;
+  - it may use paths longer than 260 characters, where the machine allows them (`LongPathsEnabled`, which is off by
+    default; the build VM's bootstrap turns it on).
+
+  Paths are written with forward slashes (`C:/ProgramData/Updraft`), as on the other platforms. Text from Windows
+  itself, such as environment values and command-line arguments, keeps its backslashes. A backslash is read as a
+  separator, `//server/share` is a UNC root, and an absolute path is what Windows makes of it: drive letter in capitals,
+  `..` above a root and trailing dots and spaces dropped. Windows cannot hold such names, nor names with a control
+  character or one of `< > : " | ? *`, so a script that makes one fails at that step.
+- **Files in use.** Updraft reads files sharing them for deletion, so another Updraft program can replace a file while
+  it is read. A replace waits up to a second for any other program (a virus scanner) that holds the file, then fails.
+- **Private files.** A file written as private, or a folder made private, gets a protected ACL that grants only SYSTEM,
+  Administrators and the current user. This is the Windows form of mode 0600 and 0700. Replacing a file keeps the ACL
+  it had unless the write asks for private.
+- **Programs.** A file counts as runnable when its extension is `.exe`, `.com`, `.bat`, `.cmd` or `.ps1`, because
+  Windows has no execute bit. A program named without an extension (`cmd`) is found as `.exe`, `.com`, `.bat` or
+  `.cmd`, as the shell finds it.
+  So a package built on Windows records no execute bit for an extensionless file such as `bin/app`: build packages
+  for Linux and macOS on those systems.
+- **Scripts.** `run-script` writes PowerShell scripts with a UTF-8 byte order mark. Without one, Windows PowerShell
+  5.1 reads them in the ANSI code page.
+- **Time zones.** Local times come from the C++ time zone database. `TZ` holds an IANA name such as `Europe/Berlin`;
+  without it the zone is the system's.
+- **Symlinks** are refused: a script's `Symlink`, and a macOS menu entry (a link to the bundle), fail with "symlinks
+  are not supported on this platform".
+- **Libraries.** vcpkg's libraries are linked in statically (triplet `arm64-windows-static-md` or
+  `x64-windows-static-md`). The self-update helper and the single-file setup stub then run from wherever they are
+  copied. The MSVC runtime stays a DLL, because Qt needs it:
+  - the agent ships it beside `updraftd.exe`;
+  - the self-update copies it beside the helper;
+  - the setup stub needs it installed (the Visual C++ 2015-2022 Redistributable).
+
+  `updraftctl sfx` wraps `updraft-setup-static` by default. The setup wizard (`updraft-setup`) needs Qt's DLLs beside
+  it, so an installer made from it does not start on its own.
+
 ## What is verified
 
 - **UTM:** Windows 11 Pro 24H2 arm64 (26100.4349), installed through Updraft end to end: a `vm` command made the VM
@@ -173,11 +211,14 @@ netboot command should wait. Its first-logon command holds the share password, w
   place.
 - **Through the agent on the build VM:** a signed `packages install` installed `Python.Python.3.12` with winget, and a
   signed `run-script` installed Qt 6.8.3 with aqt (its `exit-code` check passed). The build VM then built the tray app.
-- **Tests on Windows arm64:** 61 of the 80 std suites pass. Most of the rest assume POSIX: `sh` scripts, the `TZ`
-  variable, absolute paths such as `/srv`, and Linux packaging.
+- **Tests on Windows arm64:** all 120 suites pass (`ctest -E native`, std and Qt; Qt 6.8.3). Cases that need what
+  Windows refuses by design are skipped there, and check the refusal first: the network boot server (it runs on macOS
+  and Linux), symlinks and macOS menu entries, `sh` scripts as fake `apt-get` and `dpkg`, and Linux maintainer scripts.
+  Two Qt parity checks leave out inputs where Qt differs on Windows only (a backslash in a wildcard or a name, and
+  names Windows cannot hold), and Qt's Schannel backend does not serve an EC key, as Secure Transport does not on macOS.
 - **Not verified:** physical machines, amd64, Secure Boot on, activation, and guest tools seen from inside the guest
   (`machine.guest_tools` reads `absent` on UTM, which has no QEMU guest agent). winget packages report their version as
   `unknown`. The tray icon was not seen on screen: Windows 11 puts a new app's icon in the hidden overflow, and the VM's
   taskbar showed no notification icons at all. Clicking the Start menu item, and a window that once opened partly off
-  screen at first logon, are unchecked. On Windows the setup wizard (`updraft-setup`) and the `tst_ui` and
-  `tst_qt_ipc` suites do not compile yet.
+  screen at first logon, are unchecked. The setup wizard builds and its suite passes offscreen; it was not seen on
+  screen.

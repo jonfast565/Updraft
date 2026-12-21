@@ -20,6 +20,8 @@ exit /b 0
 :main
 echo %date% %time% bootstrap
 powershell -NoProfile -Command "Add-MpPreference -ExclusionPath C:\src,C:\vcpkg,C:\updraft-build" 
+rem paths past 260 characters, for the programs that declare longPathAware (the package tests write 213-byte names)
+reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f
 curl.exe -fsSL -o %B%\vs_BuildTools.exe https://aka.ms/vs/17/release/vs_BuildTools.exe || exit /b 1
 %B%\vs_BuildTools.exe --quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 ^
   --add Microsoft.VisualStudio.Component.VC.CMake.Project --includeRecommended

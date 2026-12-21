@@ -366,7 +366,8 @@ public:
         REQUIRE((std::find(at("rule r: ").begin(), at("rule r: ").end(), "disk.") != at("rule r: ").end()));
         REQUIRE((std::find(at("rule r: ").begin(), at("rule r: ").end(), "not") != at("rule r: ").end()));
         UPDRAFT_COMPARE(at("rule r: di"), std::vector<std::string>{"disk."});
-        UPDRAFT_COMPARE(at("rule r: disk."), std::vector<std::string>{"disk.free"});
+        UPDRAFT_COMPARE(at("rule r: disk."), (std::vector<std::string>{"disk.free", "disk.used", "disk.total"}));
+        UPDRAFT_COMPARE(at("rule r: cpu."), std::vector<std::string>{"cpu.percent"});
         UPDRAFT_COMPARE(at("rule r: product."), std::vector<std::string>{});                                  // the product name is free text
         UPDRAFT_COMPARE(at("rule r: product.acme."), (std::vector<std::string>{"product.acme.installed", "product.acme.channel", "product.acme.ready"}));
         UPDRAFT_COMPARE(at("rule r: os.version "), (std::vector<std::string>{"==", "!=", "contains", "startswith", "exists", "missing"}));

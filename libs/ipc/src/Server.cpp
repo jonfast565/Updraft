@@ -1,6 +1,7 @@
 #include "updraft/ipc/Server.h"
 #include "updraft/ipc/Client.h"
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 
@@ -103,6 +104,8 @@ void Server::broadcast(const std::string &event, const base::Json &params)
 
 namespace {
 constexpr auto kPoll = std::chrono::milliseconds(20);
+// A non-blocking write larger than the pipe's buffer takes nothing at all: write in pieces that fit.
+constexpr DWORD kPipeBuffer = 64 * 1024;
 
 HANDLE pipeInstance(const std::string &path, bool allowGroup, bool first)
 {
@@ -114,7 +117,7 @@ HANDLE pipeInstance(const std::string &path, bool allowGroup, bool first)
     SECURITY_ATTRIBUTES sa{sizeof sa, sd, FALSE};
     const DWORD open = PIPE_ACCESS_DUPLEX | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0);
     HANDLE h = CreateNamedPipeA(path.c_str(), open, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                                PIPE_UNLIMITED_INSTANCES, 64 * 1024, 64 * 1024, 0, &sa);
+                                PIPE_UNLIMITED_INSTANCES, kPipeBuffer, kPipeBuffer, 0, &sa);
     LocalFree(sd);
     return h;
 }
@@ -191,7 +194,8 @@ void Server::flush(ConnId id)
     Conn *c = find(id);
     while (c && !c->out.empty()) {
         DWORD n = 0;
-        if (!WriteFile(HANDLE(c->handle), c->out.data(), DWORD(c->out.size()), &n, nullptr)) return drop(id);
+        const DWORD piece = DWORD(std::min<std::size_t>(c->out.size(), kPipeBuffer));
+        if (!WriteFile(HANDLE(c->handle), c->out.data(), piece, &n, nullptr)) return drop(id);
         if (n == 0) return;   // the pipe is full: next poll
         c->out.erase(0, n);
     }

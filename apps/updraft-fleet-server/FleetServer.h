@@ -24,7 +24,7 @@
 //                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[], newest{},
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
 //   Console API (admin token): GET /admin/machines, GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
-//                       ({"rules":[...]} replaces all or none), GET /admin/compliance. See MachineStore.h for telemetry entries.
+//                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
 //   GET  /health
@@ -62,6 +62,7 @@ private:
     bool handleAdmin(const ResponderPtr &s, const Request &r);
     bool handleCommandDetail(const ResponderPtr &s, const Request &r);
     bool handleInstallLogs(const ResponderPtr &s, const Request &r);
+    bool handleJobs(const ResponderPtr &s, const Request &r);
     bool handleCommands(const ResponderPtr &s, const Request &r);
     Json adminView(const Request &r, bool *found) const;
     static int staleDays(const std::string &text);

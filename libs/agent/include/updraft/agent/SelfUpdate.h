@@ -6,6 +6,7 @@
 #include "updraft/swap/Swap.h"
 
 #include <string>
+#include <vector>
 
 namespace updraft::agent {
 
@@ -28,21 +29,22 @@ public:
 
     bool holding() const { return m_holding; }   // a swap is in the helper's hands: run no jobs meanwhile
     // Writes the plan, starts the helper and marks job `jobId` as handed off.
-    bool handOff(const swap::SwapPlan &plan, int jobId, std::string *err);
+    bool handOff(const selfswap::SwapPlan &plan, int jobId, std::string *err);
     void resume();   // on start: hold, confirm, restart the helper or record what it did
     void removeStaleFiles(const std::string &product, const InstallLog &oldLog, const InstallLog &newLog);
 
 private:
-    swap::SwapDir dir() const { return swap::SwapDir(swap::SwapDir::forStateDir(m_config.stateDir)); }
-    bool prepareDir(const swap::SwapDir &dir, std::string *err) const;
-    static bool startHelper(const swap::SwapDir &dir);
-    bool trusted(const swap::SwapDir &dir);
+    selfswap::SwapDir dir() const { return selfswap::SwapDir(selfswap::SwapDir::forStateDir(m_config.stateDir)); }
+    bool prepareDir(const selfswap::SwapDir &dir, std::string *err) const;
+    static std::vector<std::string> runtimeDlls(const std::string &dir);
+    static bool startHelper(const selfswap::SwapDir &dir);
+    bool trusted(const selfswap::SwapDir &dir);
     void confirm();
     void poll();
     void reconcile();
-    void recordCommitted(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<JobRecord> &job, ProductRecord &rec);
-    void recordFailed(const swap::SwapPlan &plan, const swap::SwapState &st, const std::optional<JobRecord> &job);
-    static void remove(const swap::SwapDir &dir);
+    void recordCommitted(const selfswap::SwapPlan &plan, const selfswap::SwapState &st, const std::optional<JobRecord> &job, ProductRecord &rec);
+    void recordFailed(const selfswap::SwapPlan &plan, const selfswap::SwapState &st, const std::optional<JobRecord> &job);
+    static void remove(const selfswap::SwapDir &dir);
 
     const AgentConfig &m_config;
     StateDb &m_db;

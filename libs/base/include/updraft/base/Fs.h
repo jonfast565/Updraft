@@ -36,9 +36,16 @@ public:
     // Bytes free to this user where `dir` is, or at its nearest existing ancestor (an install folder usually does not
     // exist yet); "" is the current drive's root. -1 when it cannot be told.
     static std::int64_t freeBytes(const std::string &dir);
+    static std::filesystem::path existingParent(const std::string &dir);   // dir or its nearest existing parent
     // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on Windows).
     static std::filesystem::path path(const std::string &utf8);
     static std::string utf8(const std::filesystem::path &p);
+    // Whether the owner may run this file: its owner execute bit; on Windows, which has none (every file reports it), a
+    // fixed set of program extensions, so a package built there marks programs alone as executable.
+    // A path that starts at a root, not at the current folder: "/x" everywhere, and on Windows also "C:/x" and
+    // "//server/share" ("/x" is then on the current drive). What a setting that must not be relative is checked with.
+    static bool isAbsolute(const std::string &path);
+    static bool ownerCanExecute(const std::filesystem::path &p, const std::filesystem::file_status &st);
     // QDir::cleanPath's rules: '/' separators (Windows: '\\' too), no empty or "." segments, ".." folded where it can be
     // (one that cannot be, as in "/.." or "../a", stays), no trailing '/' except the root; "" stays "". Unlike Qt, the
     // result is always clean ("/.///x" is "/x"; Qt gave "//x").

@@ -430,11 +430,21 @@ private:
         if (pos.size() == 2) r->args.push_back(pos[1]);
         return true;
     }
+    // Absolute here, as QDir judged it: '/', a Qt resource path (":x"), and on Windows a drive ("c:/x", "c:x"), which
+    // a path joined onto the payload folder would replace.
+    static bool outsidePayload(const std::string &clean)
+    {
+        if (clean.starts_with('/') || clean.starts_with(':') || clean.starts_with("..")) return true;
+#ifdef _WIN32
+        const std::u16string u = base::Text::toUtf16(clean);
+        if (u.size() >= 2 && u[1] == u':') return true;
+#endif
+        return false;
+    }
     bool payloadInstaller(const Line &l, RequirementIR *r)
     {
         const std::string clean = base::Fs::cleanPath(r->installer);
-        // absolute here, as QDir judged it: '/' or a Qt resource path (":x")
-        if (clean.starts_with('/') || clean.starts_with(':') || clean.starts_with("..")) { err(l, "/installer must be a file in the payload"); return false; }
+        if (outsidePayload(clean)) { err(l, "/installer must be a file in the payload"); return false; }
         if (!payloadDir.empty() && !PayloadDisk::isFile(payloadDir + '/' + clean)) {
             err(l, T::fmt("/installer %1 is not in the payload", {r->installer}));
             return false;

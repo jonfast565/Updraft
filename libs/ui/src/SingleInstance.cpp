@@ -37,11 +37,11 @@ bool SingleInstance::claim()
 
 void SingleInstance::onConnection()
 {
+    // A connection is the request: only another instance connects, and only to ask for the window. Waiting for its
+    // "show" line raced on Windows, where a pipe client that writes and closes at once can be gone before it is read.
     while (QLocalSocket *s = m_server.nextPendingConnection()) {
-        connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);
-        connect(s, &QLocalSocket::readyRead, this, [this, s] {
-            if (s->readAll().startsWith("show")) emit showRequested();
-        });
+        s->deleteLater();
+        emit showRequested();
     }
 }
 

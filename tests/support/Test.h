@@ -275,3 +275,4 @@ private:
     DOCTEST_TEST_CASE(#Cls "::" #fn) { ::updraft::test::Suite<Cls>::run(#fn, &Cls::fn); }
 #define UPDRAFT_DATA_CASE(Cls, fn) \
     DOCTEST_TEST_CASE(#Cls "::" #fn) { ::updraft::test::Suite<Cls>::runData(#fn, &Cls::fn##_data, &Cls::fn); }
+

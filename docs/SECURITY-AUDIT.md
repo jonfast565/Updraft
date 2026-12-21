@@ -154,6 +154,17 @@ Behaviour changes that may affect existing setups:
 - **winget agreements.** A winget install accepts the package's and the source's agreements, because it runs unattended,
   and installs machine-wide (`--scope machine`), because the agent runs as SYSTEM.
   The owner's `os_packages.allow` is that consent; with `"*"` it covers any package in winget's sources.
+- **Private files and folders on Windows, now compiled and tested on Windows arm64.**
+  - `TrustedPath::restrictToOwner` gives a protected ACL with only SYSTEM, Administrators and the current user, and
+    `TrustedPath::isPrivate` checks for exactly that. They back `Fs::Access::Private`, `ScratchDir` and
+    `makePrivateDir` (`tst_base_fstime` checks them on Windows).
+  - The agent's IPC pipe has the same protected ACL, with Authenticated Users added read/write only for the group
+    socket (`tst_ipc_server`).
+- **The self-update helper's folder on Windows.** The MSVC runtime DLLs are copied beside the helper in the private
+  swap folder, and a DLL there would be loaded by it. So each one must pass the same trust check as the helper itself
+  before the helper runs (`SelfUpdate::trusted`).
+- **Payload paths on Windows.** An `/installer` path with a drive (`c:/x`) is refused as outside the payload. Joined
+  onto the payload folder, it would have replaced the folder and named a file on the build machine.
 - **Open points.** Windows 11 24H2 arm64 was installed end to end on UTM and Fusion. Physical machines, amd64, Secure
   Boot on and activation were not.
 

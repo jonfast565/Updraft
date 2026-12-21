@@ -101,15 +101,21 @@ inline bool LocalSocket::connected() const
     DWORD avail = 0;
     return m_h != INVALID_HANDLE_VALUE && PeekNamedPipe(m_h, nullptr, 0, nullptr, &avail, nullptr);
 }
+// In pieces of at most 64 KiB: a non-blocking write larger than the pipe's buffer writes nothing at all.
 inline bool LocalSocket::flush()
 {
-    DWORD n = 0;
     if (m_h == INVALID_HANDLE_VALUE) return false;
-    if (!WriteFile(m_h, m_out.data(), DWORD(m_out.size()), &n, nullptr) && GetLastError() == ERROR_NO_DATA) {
-        close();
-        return false;
+    while (!m_out.empty()) {
+        DWORD n = 0;
+        const DWORD piece = DWORD(std::min<std::size_t>(m_out.size(), 64 * 1024));
+        if (!WriteFile(m_h, m_out.data(), piece, &n, nullptr)) {
+            const DWORD e = GetLastError();
+            if (e == ERROR_NO_DATA || e == ERROR_BROKEN_PIPE || e == ERROR_PIPE_NOT_CONNECTED) { close(); return false; }
+            return true;
+        }
+        if (n == 0) return true;   // the buffer is full: the rest goes later
+        m_out.erase(0, n);
     }
-    m_out.erase(0, n);
     return true;
 }
 inline void LocalSocket::close()

@@ -28,7 +28,7 @@ Both are off until the machine's owner turns `os_packages` on and lists the pack
 
 apt, dnf, yum and zypper run as root, so they need the system agent (`needs-system` otherwise). Their tools are taken
 only from `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, which is also their whole `PATH`. Homebrew never runs as root
-(`needs-user`) and comes from its own prefixes. Windows' winget is written but not verified.
+(`needs-user`) and comes from its own prefixes. Windows' winget was verified on Windows 11 arm64: the agent, as SYSTEM, installs machine-wide from the community source.
 
 | Backend | Install | Remove | Refresh | Installed version |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ only from `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, which is also their whole
 | dnf / yum | `dnf -y install name-version` (`downgrade` to go back) | `dnf -y remove name` | `dnf -y makecache` | `rpm -q` |
 | zypper | `zypper -n install name=version` (`--oldpackage`) | `zypper -n remove name` | `zypper -n refresh` | `rpm -q` |
 | brew | `brew install name` (newest only) | `brew uninstall name` | `brew update` | `brew list --versions` |
-| winget | `winget install --exact --silent --id name [--version v]` | `winget uninstall ...` | `winget source update` | none |
+| winget | `winget install --exact --silent --scope machine --source winget --id name [--version v]` | `winget uninstall ...` | `winget source update` | none |
 
 Names are a letter or digit, then letters, digits and `+ . _ -`, and never end in `-` (apt reads a trailing `-` in an
 install as "remove"). Versions add `:` and `~`. Every name and version is a separate argument, never run through a shell.

@@ -24,7 +24,8 @@
 //
 // Every transition is written (fsync'd) before it happens, so running the helper again on the same directory resumes
 // from the recorded phase: that is the crash recovery. The rollback is owned by the helper alone.
-namespace updraft::swap {
+// selfswap, not swap: a namespace named swap clashes with Qt's unqualified swap under `using namespace updraft` on MSVC.
+namespace updraft::selfswap {
 
 enum class Phase { Planned, Waiting, Installing, Starting, Committed, RollingBack, RolledBack, Failed };
 
@@ -127,4 +128,4 @@ private:
     SwapFaults m_faults;
 };
 
-} // namespace updraft::swap
+} // namespace updraft::selfswap

@@ -257,7 +257,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
     for (std::string &a : c.args) a = expand(a, file, spec.root);
     const bool usesRoot = Text::contains(spec.uninstall->program, "{root}") || Text::contains(joined(spec.uninstall->args), "{root}");
     if (usesRoot && spec.root.empty()) { *why = "the uninstall uses {root} but the manifest names no root"; return std::nullopt; }
-    if (spec.type != InstallerSpec::Type::Msi && !Fs::path(c.program).is_absolute()) { *why = "the uninstaller must be an absolute path, not looked up on PATH"; return std::nullopt; }
+    if (spec.type != InstallerSpec::Type::Msi && !Fs::isAbsolute(c.program)) { *why = "the uninstaller must be an absolute path, not looked up on PATH"; return std::nullopt; }
     return c;
 }
 

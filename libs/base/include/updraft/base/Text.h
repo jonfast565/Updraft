@@ -54,6 +54,11 @@ public:
     // UTF-8 <-> UTF-16. Invalid UTF-8 becomes U+FFFD per bad byte; unpaired surrogates become U+FFFD.
     static std::u16string toUtf16(std::string_view utf8);
     static std::string fromUtf16(std::u16string_view utf16);
+#ifdef _WIN32
+    // A wide string from a Windows call (UTF-16 there) as UTF-8 text, nothing else changed: not Fs::utf8, which gives
+    // a path's forward slashes
+    static std::string fromWide(const wchar_t *w);
+#endif
 
     // Binary units (B, KiB, ... TiB): "0 B", "1.50 KiB", "250.0 GiB" (two decimals below 10, else one).
     static std::string bytesIec(double bytes);

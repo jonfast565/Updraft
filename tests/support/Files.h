@@ -448,6 +448,9 @@ public:
     static std::string homePath()
     {
         const char *h = std::getenv("HOME");
+#ifdef _WIN32
+        if (!h || !*h) h = std::getenv("USERPROFILE");   // Windows sets no HOME
+#endif
         return h ? h : "";
     }
     static bool setCurrent(std::string_view p)

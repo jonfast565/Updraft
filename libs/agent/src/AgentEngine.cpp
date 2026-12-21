@@ -405,10 +405,10 @@ void AgentEngine::selfUpdateSettled()
     if (m_started) pump();
 }
 
-swap::SwapPlan AgentEngine::swapPlan(const Job &j, const std::string &mode) const
+selfswap::SwapPlan AgentEngine::swapPlan(const Job &j, const std::string &mode) const
 {
     const ProductConfig *pc = productConfig(j.spec.product);
-    swap::SwapPlan plan;
+    selfswap::SwapPlan plan;
     plan.product = j.spec.product;
     plan.package = j.pkgPath;
     plan.sha256 = j.artifact.sha256;
@@ -1427,6 +1427,9 @@ void AgentEngine::maybeQueueTelemetry()
     TelemetryCollector::Inputs in;
     in.uptimeSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - m_startedAt).count();
     in.queuedReports = m_db.pendingReportCount();
+    const base::SystemStats::CpuTimes cpu = base::SystemStats::cpuTimes();
+    in.cpuPercent = base::SystemStats::cpuPercent(m_cpuAtLastReport, cpu);
+    m_cpuAtLastReport = cpu;
     in.machineHash = machineHash();
     in.agentVersion = kAgentVersion.toString();
     base::Json r = TelemetryCollector::collect(m_config, in);

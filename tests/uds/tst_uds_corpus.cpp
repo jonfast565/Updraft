@@ -118,6 +118,17 @@ public:
         ::updraft::test::Log::info("packed %zu records, %zu blobs; dropped %d that name a home or temp folder", records.size(), blobs.size(), dropped);
     }
 
+    // A payload file's mode comes from the file itself, and Windows has no execute bit for a name like "bin/app": there
+    // 493 (0755) is read as 420 (0644) on both sides.
+    static std::string withoutExecBits(const std::string &program)
+    {
+#ifdef _WIN32
+        return ::updraft::base::Text::replaceAll(program, "\"mode\":493", "\"mode\":420");
+#else
+        return program;
+#endif
+    }
+
     void replaysEveryRecordedCompile()
     {
         Corpus c;
@@ -132,8 +143,8 @@ public:
             std::vector<std::string> want, have;
             for (const Json &d : r["diagnostics"].array()) ::updraft::test::ListOps::append(want, {d.asString()});
             for (const auto &d : got.diagnostics) ::updraft::test::ListOps::append(have, {p.newToToken.apply(d.toString())});
-            const std::string wantProg = r["program"].isString() ? q(r, "program") : std::string();
-            const std::string haveProg = got.program ? p.newToToken.apply(got.program->dump()) : std::string();
+            const std::string wantProg = withoutExecBits(r["program"].isString() ? q(r, "program") : std::string());
+            const std::string haveProg = withoutExecBits(got.program ? p.newToToken.apply(got.program->dump()) : std::string());
             if (want == have && wantProg == haveProg) continue;
             if (++failures <= 5)
                 ::updraft::test::Log::warning().noquote() << "MISMATCH" << q(r, "name") << "\n want:" << ::updraft::base::Text::join(want, " | ") << "\n have:" << ::updraft::base::Text::join(have, " | ")

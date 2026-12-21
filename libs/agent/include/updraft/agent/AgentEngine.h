@@ -9,6 +9,7 @@
 #include "updraft/agent/PolicyTarget.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
+#include "updraft/base/SystemStats.h"
 #include "updraft/base/Version.h"
 #include "updraft/model/Policy.h"
 #include "updraft/state/StateDb.h"
@@ -263,6 +264,7 @@ private:
     void installGuestTools();
     void finishSavedNetboot(const base::Json &saved, const std::string &outcome, const std::string &code);
     base::TimePoint m_startedAt = base::Time::now();
+    base::SystemStats::CpuTimes m_cpuAtLastReport;   // processor load is measured between two reports, so the first report has none
     void requestRestart(const std::string &product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void handOffSelfUpdate(Job &j, const std::string &mode);
@@ -270,7 +272,7 @@ private:
     void selfUpdateEvent(const std::string &name, const base::Json &params) override;
     void selfUpdateBadVersion(const std::string &product, const std::string &version) override;
     void selfUpdateSettled() override;
-    swap::SwapPlan swapPlan(const Job &j, const std::string &mode) const;
+    selfswap::SwapPlan swapPlan(const Job &j, const std::string &mode) const;
 
     AgentConfig m_config;
     io::HttpClient &m_sharedHttp;                          // the host's; the outbox gets a scoped view of its own

@@ -67,7 +67,7 @@ bool PayloadDisk::ownerCanExecute(const std::string &path)
     const auto p = toDisk(path);
     if (!p) return false;
     const fs::file_status s = fs::status(*p, ec);
-    return !ec && (s.permissions() & fs::perms::owner_exec) != fs::perms::none;
+    return !ec && base::Fs::ownerCanExecute(*p, s);
 }
 
 std::vector<std::string> PayloadDisk::list(const std::string &dir)

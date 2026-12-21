@@ -2,6 +2,7 @@
 #include "updraft/ipc/Client.h"
 #include "updraft/ipc/Server.h"
 
+#include <algorithm>
 #include <chrono>
 
 #ifdef _WIN32
@@ -98,8 +99,10 @@ AsyncClient::Channel::Io AsyncClient::Channel::read(std::string *out)
 }
 long AsyncClient::Channel::write(std::string_view data)
 {
+    // a non-blocking write larger than the pipe's buffer (64 KiB, as ipc::Server makes it) takes nothing: write a piece
+    const DWORD piece = DWORD(std::min<std::size_t>(data.size(), 64 * 1024));
     DWORD n = 0;
-    if (!WriteFile(m_h, data.data(), DWORD(data.size()), &n, nullptr)) return GetLastError() == ERROR_NO_DATA ? -1 : 0;
+    if (!WriteFile(m_h, data.data(), piece, &n, nullptr)) return GetLastError() == ERROR_NO_DATA ? -1 : 0;
     return long(n);
 }
 void AsyncClient::Channel::close()

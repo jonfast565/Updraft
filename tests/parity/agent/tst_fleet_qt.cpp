@@ -13,6 +13,7 @@
 #include "updraft/db/QtDb.h"
 
 #include <QHash>
+#include <QJsonDocument>
 #include <QMap>
 #include "FleetServer.h"
 #include "../../gui/support/FleetServerTest.h"

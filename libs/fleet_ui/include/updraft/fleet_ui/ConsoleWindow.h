@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/CompliancePage.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/ScriptsPage.h"
 #include "updraft/fleet_ui/SettingsPage.h"
 #include "updraft/fleet_ui/SoftwarePage.h"
 
@@ -24,7 +25,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT ConsoleWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ComplianceIdx, ActivityIdx, SettingsIdx, PageCount };
+    enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ScriptsIdx, ComplianceIdx, ActivityIdx, SettingsIdx, PageCount };
 
     explicit ConsoleWindow(QtFleetClient *client, QWidget *parent = nullptr);
     void showPage(Page page);
@@ -36,6 +37,8 @@ public:
     SoftwarePage *software() const { return m_software; }
     RolloutsPage *rollouts() const { return m_rollouts; }
     CompliancePage *compliance() const { return m_compliance; }
+    ScriptsPage *scripts() const { return m_scripts; }
+    const SignedScripts &signedScripts() const { return m_signedScripts; }
     ActivityPage *activity() const { return m_activity; }
     QJsonArray rules() const { return m_rules; }
     QListWidget *sidebar() const { return m_sidebar; }
@@ -83,6 +86,9 @@ private:
     SettingsPage *m_settings;
     SoftwarePage *m_software;
     RolloutsPage *m_rollouts;
+    ScriptsPage *m_scripts;
+    SignedScripts m_signedScripts;   // the run-script texts this console signed (it can vouch for those)
+    JobsWatcher *m_jobsWatcher = nullptr;
     ScriptOutputWatcher *m_scriptWatcher = nullptr;
     InstallLogWatcher *m_installWatcher = nullptr;
     CompliancePage *m_compliance;

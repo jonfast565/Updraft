@@ -130,10 +130,26 @@ OpOutcome opExecCapture(OpEnv &env, const OpArgs &a)
     return {};
 }
 
+// In a sandbox the folder variables name the sandbox's folders, so a script that builds paths from them (the agent's
+// %ProgramData%\Updraft) stays inside it on every host.
+bool sandboxFolder(const OpEnv &env, const std::string &name, std::string *value)
+{
+    if (env.sys.sysRoot.empty()) return false;
+    const SystemContext &s = env.sys;
+    const std::pair<const char *, const std::string *> folders[] = {
+        {"programdata", &s.programData}, {"allusersprofile", &s.programData}, {"appdata", &s.appData},
+        {"localappdata", &s.localAppData}, {"programfiles", &s.programFiles64}, {"programw6432", &s.programFiles64},
+        {"programfiles(x86)", &s.programFiles}, {"userprofile", &s.home}, {"home", &s.home}, {"temp", &s.temp}, {"tmp", &s.temp}};
+    const std::string key = Text::lower(name);
+    for (const auto &[n, v] : folders)
+        if (key == n) { *value = *v; return true; }
+    return false;
+}
+
 OpOutcome opReadEnvStr(OpEnv &env, const OpArgs &a)
 {
     std::string value;
-    const bool has = base::Platform::envVar(a.a[1], &value);
+    const bool has = sandboxFolder(env, a.a[1], &value) || base::Platform::envVar(a.a[1], &value);
     env.setVar(a.a[0], Text::readUtf8(value));
     env.setVar("LASTERROR", has ? "0" : "1");
     return {};

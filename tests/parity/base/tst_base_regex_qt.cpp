@@ -67,6 +67,11 @@ public:
         for (int n = 0; n < 60000; ++n) {
             const std::string p = build(r, pat, int(std::size(pat)), 5), v = build(r, name, int(std::size(name)), 5);
             const bool ci = n % 2;
+#ifdef Q_OS_WIN
+            // Qt on Windows reads a backslash in a wildcard or a name as a path separator; ours escapes the next character
+            // everywhere and matches names as text
+            if (p.find('\\') != std::string::npos || v.find('\\') != std::string::npos) continue;
+#endif
             const QRegularExpression q = QRegularExpression::fromWildcard(QString::fromStdString(p), ci ? Qt::CaseInsensitive : Qt::CaseSensitive);
             const bool want = q.isValid() && q.match(QString::fromStdString(v)).hasMatch();
             const auto mine = Regex::fromWildcard(p, ci);

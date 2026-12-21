@@ -51,12 +51,19 @@ std::string get(std::uint16_t port, const std::string &path, const std::string &
 int status(const std::string &a) { return a.size() > 12 ? std::stoi(a.substr(9, 3)) : 0; }
 std::string body(const std::string &a) { return a.substr(a.find("\r\n\r\n") + 4); }
 
+// The loopback interface's name: lo on Linux.
+#ifdef __linux__
+constexpr const char *kLoopback = "lo";
+#else
+constexpr const char *kLoopback = "lo0";
+#endif
+
 NetbootConfig lab()
 {
     NetbootConfig c;
     c.enabled = true;
     c.dhcp = NetbootConfig::Dhcp::None;
-    c.interfaceName = "lo0";
+    c.interfaceName = kLoopback;
     c.address = "127.0.0.1";
     c.serveAs = "10.0.2.2";
     c.httpPort = 0;
@@ -122,6 +129,20 @@ struct Rig {
 
 } // namespace
 
+// The boot server role does not run on Windows (BootServer::checkHost): there a case that serves checks the refusal
+// and stops.
+#ifdef _WIN32
+#define SERVES_HERE(rig)                                                                                                \
+    do {                                                                                                               \
+        UPDRAFT_COMPARE((rig).make().start(), std::string("unsupported"));                                             \
+        UPDRAFT_SKIP("the boot server role does not run on Windows");                                                  \
+    } while (0)
+#else
+#define SERVES_HERE(rig) \
+    do {                 \
+    } while (0)
+#endif
+
 class TstNetboot {
 public:
     // Every <CommandLine> in an answer file, decoded.
@@ -183,7 +204,7 @@ public:
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         }
         // another DHCP server (the hypervisor's): no range and no iPXE pins needed
-        REQUIRE_MESSAGE(read(R"({"enabled":true,"dhcp":"none","interface":"lo0","address":"127.0.0.1","serve_as":"10.0.2.2"})", &why), why);
+        REQUIRE_MESSAGE(read(R"({"enabled":true,"dhcp":"none","interface":")" + std::string(kLoopback) + R"(","address":"127.0.0.1","serve_as":"10.0.2.2"})", &why), why);
         UPDRAFT_COMPARE(Ipv4::text(*Ipv4::parse("10.20.0.255")), std::string("10.20.0.255"));
         for (const char *badIp : {"10.20.0", "10.20.0.1.2", "010.1.1.1", "1.1.1.256", "1..1.1", " 1.1.1.1"}) REQUIRE(!Ipv4::parse(badIp));
         const std::string agent = R"({"scope":"system","public_key":"x","source":{"kind":"https","url":"https://u.example.com"},"netboot":)";
@@ -300,6 +321,7 @@ public:
     void servesAnInstallOnceAndReportsIt()
     {
         Rig rig;
+        SERVES_HERE(rig);
         BootServer &s = rig.make();
         REQUIRE_MESSAGE(s.start().empty(), s.problemDetail());
         const auto port = s.port();
@@ -338,6 +360,7 @@ public:
     void aFileThatDoesNotMatchFailsTheCommand()
     {
         Rig rig;
+        SERVES_HERE(rig);
         BootServer &s = rig.make();
         REQUIRE(s.start().empty());
         fleet::Netboot n = rig.two();
@@ -357,6 +380,7 @@ public:
     void anUnansweredInstallTimesOut()
     {
         Rig rig;
+        SERVES_HERE(rig);
         BootServer &s = rig.make();
         REQUIRE(s.start().empty());
         s.setPlan("cmd-9", base::Time::now() + std::chrono::milliseconds(1500), rig.two());
@@ -373,6 +397,7 @@ public:
     void aNewCommandReplacesTheOldOneAndAnEmptyOneClears()
     {
         Rig rig;
+        SERVES_HERE(rig);
         BootServer &s = rig.make();
         REQUIRE(s.start().empty());
         s.setPlan("cmd-10", base::Time::now() + std::chrono::hours(1), rig.two());
@@ -389,6 +414,7 @@ public:
     void aRestartPicksThePlanUpAgain()
     {
         Rig rig;
+        SERVES_HERE(rig);
         rig.make();
         REQUIRE(rig.server->start().empty());
         rig.server->setPlan("cmd-12", base::Time::now() + std::chrono::hours(1), rig.two());
@@ -413,6 +439,7 @@ public:
     void refusesWhatItCannotServe()
     {
         Rig rig;
+        SERVES_HERE(rig);
         NetbootConfig c = lab();
         c.dhcp = NetbootConfig::Dhcp::Dnsmasq;
         BootServer &s = rig.make(c);
@@ -436,6 +463,7 @@ public:
     void dnsmasqCanReadItsFilesAfterDroppingRoot()
     {
         Rig rig;
+        SERVES_HERE(rig);
         NetbootConfig c = lab();
         c.dhcp = NetbootConfig::Dhcp::Dnsmasq;   // the rig never starts dnsmasq itself
         BootServer &s = rig.make(c);
@@ -457,6 +485,7 @@ public:
     void aPlanItCannotServeStillGetsAResult()
     {
         Rig rig;
+        SERVES_HERE(rig);
         NetbootConfig c = lab();
         c.dhcp = NetbootConfig::Dhcp::Dnsmasq;
         BootServer::Options o;
@@ -504,6 +533,7 @@ public:
     void guestToolsAndTheAgentComeWithTheInstall()
     {
         Rig rig;
+        SERVES_HERE(rig);
         const std::string pkg = "!<arch>\n" + std::string(50000, 'd');
         base::Fs::writeFileAtomic(rig.downloads.filePath("updraft-agent.deb"), pkg);
         NetbootConfig c = lab();
@@ -587,6 +617,7 @@ public:
     void windowsBootsWinPeOnceAndRunsSetup()
     {
         Rig rig;
+        SERVES_HERE(rig);
         std::map<std::string, std::string> files = {{"wimboot.arm64", "wimboot"}, {"w-bcd", "bcd"}, {"w-boot.sdi", "sdi"}, {"w-boot.wim", std::string(80000, 'w')},
                                                     {"netkvm.inf", "inf"}, {"netkvm.sys", "sys"}, {"tools.zip", "PK"}, {"updraft-agent.zip", "PKagent"}};
         for (const auto &[name, bytes] : files) base::Fs::writeFileAtomic(rig.downloads.filePath(name), bytes);

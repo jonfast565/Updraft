@@ -366,14 +366,14 @@ private:
         w.cfg.selfAgentPid = -1;                                     // this test process never exits: do not wait for it
         w.cfg.selfRestartCommand = {CMAKE_COMMAND_PATH, "-E", "true"};   // "the service manager restarts the agent"
         w.cfg.selfStopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
-        w.swapDir = swap::SwapDir::forStateDir(w.cfg.stateDir);
+        w.swapDir = selfswap::SwapDir::forStateDir(w.cfg.stateDir);
         return true;
     }
     static std::string swapPhase(const std::string &dir)
     {
-        const auto st = swap::SwapDir(dir).readState();
-        if (st && st->phase == swap::Phase::Failed) ::updraft::test::Log::warning() << "swap failed:" << st->error.c_str();
-        return st ? swap::Phases::name(st->phase) : std::string();
+        const auto st = selfswap::SwapDir(dir).readState();
+        if (st && st->phase == selfswap::Phase::Failed) ::updraft::test::Log::warning() << "swap failed:" << st->error.c_str();
+        return st ? selfswap::Phases::name(st->phase) : std::string();
     }
     static void handOff(SelfWorld &w, std::vector<std::string> *restarts)
     {
@@ -386,7 +386,7 @@ private:
         UPDRAFT_COMPARE(*restarts, std::vector<std::string>{"acme-app"});
         UPDRAFT_COMPARE(f_installed(w, a), std::string("1.0.0"));        // not recorded until the helper is done
         UPDRAFT_COMPARE(a.db().jobsInState("handedoff").size(), std::ptrdiff_t(1));
-        REQUIRE(::updraft::test::FileInfo::exists(swap::SwapDir(w.swapDir).helperCopy()));   // the helper runs from the state dir
+        REQUIRE(::updraft::test::FileInfo::exists(selfswap::SwapDir(w.swapDir).helperCopy()));   // the helper runs from the state dir
     }
     static std::string f_installed(SelfWorld &w, AgentEngine &a) { return w.f.installed(a.db()); }
 
@@ -446,7 +446,7 @@ public:
         std::vector<std::string> restarts;
         handOff(w, &restarts);
         UPDRAFT_TRY_COMPARE(swapPhase(w.swapDir), std::string("starting"), 30000);
-        const std::int64_t pid = swap::SwapDir(w.swapDir).readState()->helperPid;
+        const std::int64_t pid = selfswap::SwapDir(w.swapDir).readState()->helperPid;
         REQUIRE(pid > 0);
         ::kill(pid_t(pid), SIGKILL);                                          // the helper dies while it waits
         UPDRAFT_TRY(!base::Process::isAlive(pid), 5000);

@@ -278,14 +278,20 @@ rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that
 (default 0.05); they still write the policy.
 **Telemetry and compliance (fleet console).** Also off by default: `"report": {"telemetry": true}` makes the agent send, at most
 once per check interval (and at most hourly), one `telemetry` entry of scalar facts: agent version and uptime, check interval,
-queued reports, free disk space of the state directory (GB), the OS name and kernel version, the hypervisor the machine runs
+queued reports, free disk space of the state directory (GB), processor load (`cpu.percent`: busy share since the previous report, 0 to 100),
+memory (`memory.used_gb`, `memory.total_gb`) and the used and total space of the volume that holds the state directory
+(`disk.used_gb`, `disk.total_gb`), the OS name and kernel version, the hypervisor the machine runs
 under (`machine.hypervisor`: vmware, qemu, apple, hyperv, none or unknown) and whether its guest tools run
 (`machine.guest_tools`: running, absent or unknown). With `os_packages` on it adds `os.package_manager` and
 `package.<name>.version` for each package the owner allows by name. `"identify": true` (with
 `"label": "Front desk"`) additionally sends the label and the host name, so people can find the machine; without it the console
 shows the hashed id and host groups only. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
 history (500 points per metric) and serves the console: `GET /admin/machines`, `GET /admin/machines/<id>[?history=<metric>]`,
-`GET|PUT /admin/rules` and `GET /admin/compliance` (admin token). Compliance rules (`libs/fleet`) are admin-edited
+`GET|PUT /admin/rules` and `GET /admin/compliance` (admin token); the console draws CPU and memory sparklines from the history
+and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what signed commands ran (state, exit code,
+checks, interpreter) and `GET /admin/commands/<id>/script` returns a run-script's text as the server stored it; the
+server cannot verify it (it holds no key), so the console says whether the text is one it signed itself or only the server's copy.
+Compliance rules (`libs/fleet`) are admin-edited
 `{id, title, fact, op, value, host_group?}` with `eq ne lt le gt ge version_ge version_lt present absent`; agents report
 facts, never verdicts, and a fact the machine did not report is **Unknown**, never a pass. Machines are Online, Stale (3 check
 intervals without a report) or Offline (10).

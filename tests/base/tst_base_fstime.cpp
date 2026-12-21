@@ -1,10 +1,14 @@
 #include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 
+#include "updraft/base/TrustedPath.h"
 #include "Test.h"
 
 #include <filesystem>
+#include <fstream>
 #include "Files.h"
+#include "Utility.h"
 
 using namespace updraft::base;
 
@@ -76,8 +80,12 @@ public:
             const updraft::base::ScratchDir d;
             REQUIRE(d.isValid());
             path = d.path();
+#ifdef _WIN32
+            REQUIRE(updraft::base::TrustedPath::isPrivate(path));   // Windows: an owner-only access list
+#else
             const auto perms = std::filesystem::status(updraft::base::Fs::path(path)).permissions();
             UPDRAFT_COMPARE(perms & std::filesystem::perms::all, std::filesystem::perms::owner_all);
+#endif
             REQUIRE(updraft::base::Fs::makeDirs(path + "/a/b"));
             REQUIRE(updraft::base::Fs::writeFileAtomic(path + "/a/b/f", "x"));
             const updraft::base::ScratchDir other;
@@ -91,6 +99,23 @@ public:
         using updraft::base::Fs;
         const updraft::base::ScratchDir d;
         namespace fs = std::filesystem;
+#ifdef _WIN32
+        // no mode bits: a private file has the owner-only access list, a replaced file keeps the list it had
+        using updraft::base::TrustedPath;
+        REQUIRE(Fs::writeFileAtomic(d.path() + "/key", "s", Fs::Access::Private));
+        REQUIRE(TrustedPath::isPrivate(d.path() + "/key"));
+        REQUIRE(Fs::writeFileAtomic(d.path() + "/new", "n"));
+        REQUIRE(TrustedPath::isPrivate(d.path() + "/new"));
+        REQUIRE(Fs::writeFileAtomic(d.path() + "/key", "t", Fs::Access::KeepOrShared));
+        REQUIRE(TrustedPath::isPrivate(d.path() + "/key"));
+        // in the temp folder, whose rights flow into a new shared file
+        const std::string inherited = Fs::utf8(fs::temp_directory_path()) + "/updraft-fstime-" + std::to_string(::updraft::test::Sys::pid());
+        REQUIRE(Fs::writeFileAtomic(inherited, "p", Fs::Access::KeepOrShared));
+        REQUIRE(!TrustedPath::isPrivate(inherited));
+        REQUIRE(Fs::writeFileAtomic(inherited, "r", Fs::Access::Private));   // unless it must be private
+        REQUIRE(TrustedPath::isPrivate(inherited));
+        REQUIRE(Fs::remove(inherited));
+#else
         const auto mode = [](const std::string &p) { return fs::status(Fs::path(p)).permissions() & fs::perms::all; };
         REQUIRE(Fs::writeFileAtomic(d.path() + "/key", "s", Fs::Access::Private));
         UPDRAFT_COMPARE(mode(d.path() + "/key"), fs::perms::owner_read | fs::perms::owner_write);
@@ -103,6 +128,39 @@ public:
         UPDRAFT_COMPARE(mode(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
         REQUIRE(Fs::writeFileAtomic(d.path() + "/shared", "r", Fs::Access::Private));         // unless it must be private
         UPDRAFT_COMPARE(mode(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write);
+#endif
+    }
+
+    // Paths on Windows: backslashes are separators, "//server/share" a UNC root, "C:/" a drive root; an absolute path is
+    // what the system makes of it. A file another reader holds can still be replaced.
+    void windowsPaths()
+    {
+#ifdef _WIN32
+        UPDRAFT_COMPARE(Fs::cleanPath("C:\\a\\..\\b"), std::string("C:/b"));
+        UPDRAFT_COMPARE(Fs::cleanPath("//srv/share/a/.."), std::string("//srv/share"));
+        UPDRAFT_COMPARE(Fs::cleanPath("//srv/.."), std::string("/"));
+        UPDRAFT_COMPARE(Fs::cleanPath("//"), std::string("/"));
+        UPDRAFT_COMPARE(Fs::cleanPath("\\/x"), std::string("//x"));   // server x
+        UPDRAFT_COMPARE(Fs::absolutePath("c:/x"), std::string("C:/x"));
+        REQUIRE(Fs::isAbsolute("/x"));
+        UPDRAFT_COMPARE(Fs::absolutePath("C:/../a."), std::string("C:/a"));
+        const ::updraft::test::TempDir d;
+        const std::string f = d.path() + "/held";
+        REQUIRE(Fs::writeFileAtomic(f, "one"));
+        {
+            std::ifstream reader(Fs::path(f));   // the streams do not share deletion
+            REQUIRE(reader.good());
+            std::string why;
+            const bool replaced = Fs::writeFileAtomic(f, "two", &why);
+            REQUIRE_MESSAGE(!replaced, "a held file cannot be replaced: the retry gives up");
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "cannot replace"), why.c_str());
+        }
+        for (const auto &e : std::filesystem::directory_iterator(Fs::path(d.path()))) UPDRAFT_COMPARE(Fs::utf8(e.path().filename()), std::string("held"));
+        REQUIRE(Fs::writeFileAtomic(f, "two"));
+        UPDRAFT_COMPARE(*Fs::readFile(f, 16), std::string("two"));
+#else
+        UPDRAFT_SKIP("Windows paths");
+#endif
     }
 };
 
@@ -112,3 +170,4 @@ UPDRAFT_CASE(TstBaseFsTime, isoRejects)
 UPDRAFT_CASE(TstBaseFsTime, files)
 UPDRAFT_CASE(TstBaseFsTime, scratchDirIsPrivateAndGoesAway)
 UPDRAFT_CASE(TstBaseFsTime, sharedAndPrivateWrites)
+UPDRAFT_CASE(TstBaseFsTime, windowsPaths)

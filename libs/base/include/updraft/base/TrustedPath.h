@@ -9,7 +9,7 @@ namespace updraft::base {
 // controlled by that agent alone. A path is trusted when it exists, is not a symbolic link, is owned by this process's
 // user or by root, and cannot be written by anyone else (POSIX: no group/other write bit; Windows: owner is this user,
 // SYSTEM or Administrators, and Everyone / Authenticated Users / Users have no write, delete or ownership rights).
-// Paths are UTF-8. The Windows branch is untested.
+// Paths are UTF-8.
 class UPDRAFT_BASE_EXPORT TrustedPath {
 public:
     static bool isTrusted(const std::string &path, std::string *why);
@@ -17,9 +17,14 @@ public:
     // Administrators). Such a path may be too open, but nobody else can change who owns it.
     static bool isOwnedByUs(const std::string &path);
     // Creates `dir` (and missing parents) if needed and restricts it to its owner: POSIX mode `posixMode` (e.g. 0700);
-    // Windows: a protected DACL granting SYSTEM, Administrators and the current user full control (untested).
+    // Windows: a protected DACL granting SYSTEM, Administrators and the current user full control.
     // An existing directory is restricted the same way, then checked with isTrusted().
     static bool makePrivateDir(const std::string &dir, int posixMode, std::string *why);
+    // Restricts an existing file or folder to its owner: POSIX 0600 (a folder 0700); Windows: the protected DACL above.
+    static bool restrictToOwner(const std::string &path, std::string *why);
+    // Whether only its owner may use it: POSIX no group or other bits; Windows a protected DACL that grants nobody but
+    // SYSTEM, Administrators and the current user.
+    static bool isPrivate(const std::string &path);
 };
 
 } // namespace updraft::base

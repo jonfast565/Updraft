@@ -68,7 +68,7 @@ bool snapshot(const std::string &dir, Json *out)
             const auto data = Fs::readFile(Fs::utf8(p), kMaxBytes);
             if (!data) return false;   // too big (or unreadable): a partial tree would not replay the same
             if ((bytes += data->size()) > kMaxBytes) return false;
-            e.set("blob", blob(*data)).set("exec", (st.permissions() & fs::perms::owner_exec) != fs::perms::none);
+            e.set("blob", blob(*data)).set("exec", Fs::ownerCanExecute(p, st));
         }
         out->push(std::move(e));
     }

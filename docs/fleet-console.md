@@ -16,14 +16,15 @@ Plain `http` is accepted only for `localhost`. The server address and admin toke
 (not yet in the Keychain). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
 `report.commands`; all off by default), see the README's "Fleet reports".
 
-## Sections (⌘1 to ⌘7)
+## Sections (⌘1 to ⌘8)
 
 | Section | What it is for |
 |---|---|
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table; select one for its compliance findings and evidence, and its recent installs with their logs |
+| Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, and **Script history** |
 | Software | Per product: version spread and how many machines are behind; **Push update…** |
 | Rollouts | Every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Roll back…**; a script's output and an install's log per machine |
+| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for sh/bash/zsh, PowerShell, cmd and Python) and its output |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | What happened in this session (connections, pushes, rule changes) |
 | Settings | Server address and token |
@@ -150,3 +151,40 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
 * The admin token is stored in the app settings, not the Keychain; the signing key is read from a file each time.
 * Charts are painted with Qt Widgets; no QML components are used.
 * Verified on macOS only; other platforms follow the repository's "not verified" convention.
+
+## Script history
+
+The **Scripts** page lists what the console's signed commands ran: scripts, installs, rollbacks, downloads, network boots,
+OS packages and VMs (not check now, pause or resume), newest first, with the machine, the interpreter, the state, the exit
+code and the checks. Filter it to one machine with the box at the top, or press **Script history** in the Machines
+inspector. Select a job to read its script and its output side by side. The script is read-only and coloured for the
+interpreter (sh, bash and zsh, PowerShell, cmd, Python); nothing is run or followed.
+
+![Script history](screenshots/fleet-15-script-history-bash-light.png) ![PowerShell, dark](screenshots/fleet-15-script-history-powershell-dark.png)
+
+**Where the text comes from.** The fleet server is a relay that holds no key, so what it stores is a copy of the signed
+command, and the console cannot verify it. The line above the script says which it is:
+
+- *Signed by this console*: this console signed that command in this session, and the text shown is the text it signed.
+- *The server's copy*: the command was signed earlier or elsewhere. The server could have changed it; agents run only what
+  they verified themselves.
+- *The server's copy differs from what this console signed*: a warning; the text shown is the one this console signed.
+
+The server keeps the list and the text for the commands it still stores (the newest 500) and a machine's output up to
+4 MiB per command; the list is `GET /admin/jobs[?machine=<id>]` and the text `GET /admin/commands/<id>/script` (admin token).
+
+## Load charts
+
+With `"report": {"telemetry": true}` an agent also reports its processor load, memory and the space of the volume that holds
+its state, at most once per check interval and at most hourly. The server keeps each as a numeric history of 500 points.
+The Machines inspector shows CPU and memory as sparklines (hover a point for its value and time) and the disk as a pie of
+used and free space; each has an accessible name and a description that states its values in words. The charts show what
+the machine reported and do not judge it; write a compliance rule (`cpu.percent`, `memory.used`, `disk.used`) for that.
+
+![Load charts](screenshots/fleet-14-machine-charts-light.png)
+
+| Fact | Meaning |
+|---|---|
+| `cpu.percent` | Share of the time since the agent's previous telemetry report that the processors were busy (0 to 100); left out until there are two measurements |
+| `memory.used_gb`, `memory.total_gb` | Memory in use (not counting what the system can reclaim) and installed memory |
+| `disk.used_gb`, `disk.total_gb` | Used space and size of the volume that holds the agent's state directory (`disk.free_gb` is its free space) |

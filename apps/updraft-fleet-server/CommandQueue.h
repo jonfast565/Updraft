@@ -31,6 +31,12 @@
 //   starts or ends an install log (report.install_logs). A job a fleet command started uses the command's id as its log.
 //   GET  /admin/machines/<id>/installs                -> {"installs":[{log, product, version, kind, state, started, updated, ...}]}
 //   GET  /admin/machines/<id>/installs/<log>/output?after=N   -> as the command output above
+//   GET  /admin/jobs[?machine=hex]                    -> {"jobs":[{command, machine, action, subject, version, interpreter?, sent, updated, outcome,
+//                                                         code, final, exit_code?, checks?, output_bytes, install?}]}   newest first, at most 200;
+//                                                         what the agents reported for every signed command except check-now/pause/resume
+//   GET  /admin/commands/<id>/script                  -> {"command", "action", "sent", "source":"server", "verified":false,
+//                                                         "script":{interpreter, body, args, timeout_sec, checks[]} | null, "body_sha256"}
+//                                                         the body of the stored envelope; the server holds no key, so it is its copy, not a verified one
 class CommandQueue {
 public:
     static constexpr int kMaxPerDelivery = 20;
@@ -58,6 +64,9 @@ public:
     updraft::base::Json installs(const std::string &machine) const;
     std::optional<updraft::base::Json> installOutput(const std::string &machine, const std::string &log, std::int64_t after) const;
     updraft::base::Json list(updraft::base::TimePoint now) const;   // {"commands":[...]}
+    static constexpr int kMaxJobs = 200;
+    updraft::base::Json jobs(const std::string &machine) const;     // machine "" = the whole fleet
+    std::optional<updraft::base::Json> script(const std::string &id) const;   // nullopt when there is no such command
 
 private:
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);

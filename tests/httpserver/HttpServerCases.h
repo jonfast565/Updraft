@@ -278,6 +278,8 @@ public:
         UPDRAFT_FETCH(bool, rsa);
 #ifdef __APPLE__
         if (qt && !rsa) UPDRAFT_SKIP("Qt's Secure Transport backend cannot serve an EC key (SecPKCS12Import fails); OpenSSL can");
+#elif defined(_WIN32)
+        if (qt && !rsa) UPDRAFT_SKIP("Qt's Schannel backend loads an EC key but cannot serve with it (the handshake fails); OpenSSL can");
 #endif
         ::updraft::test::TempDir dir;
         const std::string cert = dir.filePath(std::string("cert.pem")), key = dir.filePath(std::string("key.pem"));

@@ -1,5 +1,6 @@
 #include "updraft/agent/AgentConfig.h"
 
+#include "updraft/base/Fs.h"
 #include "updraft/base/Idn.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
@@ -181,7 +182,7 @@ private:
         const Json &dl = m_o["downloads"];
         d.enabled = Value::flag(dl["enabled"], false);
         const std::string dir = Value::str(dl["dir"], {});
-        if (!dir.empty() && !std::filesystem::path(dir).is_absolute()) return fail("downloads.dir must be an absolute path");
+        if (!dir.empty() && !base::Fs::isAbsolute(dir)) return fail("downloads.dir must be an absolute path");
         if (!dir.empty()) d.dir = dir;
         for (const std::string &h : Value::strings(dl["hosts"])) {
             const auto ascii = Idn::toAscii(h);
@@ -228,7 +229,7 @@ private:
             v.hypervisors.push_back(h);
         }
         const std::string dir = Value::str(o["dir"], {});
-        if (!dir.empty() && !std::filesystem::path(dir).is_absolute()) return fail("vms.dir must be an absolute path");
+        if (!dir.empty() && !base::Fs::isAbsolute(dir)) return fail("vms.dir must be an absolute path");
         if (!dir.empty()) v.dir = dir;
         for (const auto &[name, t] : o["templates"].object()) {
             if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx path or a UTM VM name");
@@ -265,7 +266,7 @@ private:
             return fail("vms limits: max_vms 1 to 64, max_memory_mib at least 512, max_disk_gib at least 4, max_cpus at least 1");
         v.vmcli = Value::str(o["vmcli"], v.vmcli);
         v.vmrun = Value::str(o["vmrun"], v.vmrun);
-        if (!std::filesystem::path(v.vmcli).is_absolute() || !std::filesystem::path(v.vmrun).is_absolute()) return fail("vms.vmcli and vms.vmrun must be absolute paths");
+        if (!base::Fs::isAbsolute(v.vmcli) || !base::Fs::isAbsolute(v.vmrun)) return fail("vms.vmcli and vms.vmrun must be absolute paths");
         return true;
     }
 

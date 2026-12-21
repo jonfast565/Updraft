@@ -1,13 +1,24 @@
 #include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
 #include <vector>
 #include <cctype>
 #include <algorithm>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <thread>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include "updraft/base/TrustedPath.h"
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <aclapi.h>
+#else
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -25,12 +36,35 @@ namespace {
 class TempFile {
 public:
 #ifdef _WIN32
-    static bool write(const fs::path &tmp, const fs::path &, std::string_view data, Fs::Access)
+    // Windows has no mode bits: a private file gets the owner-only access list (TrustedPath), a replaced one the list
+    // of the file it replaces, a new shared one what its folder passes on.
+    static bool write(const fs::path &tmp, const fs::path &target, std::string_view data, Fs::Access access)
     {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        out.write(data.data(), static_cast<std::streamsize>(data.size()));
-        out.flush();
-        return bool(out);
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            out.write(data.data(), static_cast<std::streamsize>(data.size()));
+            out.flush();
+            if (!out) return false;
+        }
+        std::error_code ec;
+        const bool exists = fs::exists(target, ec);
+        if (exists && access != Fs::Access::Private) return copyAccess(target, tmp);
+        if (access == Fs::Access::KeepOrShared) return true;
+        return TrustedPath::restrictToOwner(Fs::utf8(tmp), nullptr);
+    }
+    static bool copyAccess(const fs::path &from, const fs::path &to)
+    {
+        PACL dacl = nullptr;
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (GetNamedSecurityInfoW(from.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS) return false;
+        SECURITY_DESCRIPTOR_CONTROL control = 0;
+        DWORD revision = 0;
+        GetSecurityDescriptorControl(sd, &control, &revision);
+        const SECURITY_INFORMATION what = DACL_SECURITY_INFORMATION | ((control & SE_DACL_PROTECTED) ? PROTECTED_DACL_SECURITY_INFORMATION : UNPROTECTED_DACL_SECURITY_INFORMATION);
+        std::wstring p = to.wstring();
+        const bool ok = SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, what, nullptr, nullptr, dacl, nullptr) == ERROR_SUCCESS;
+        LocalFree(sd);
+        return ok;
     }
 #else
     static bool write(const fs::path &tmp, const fs::path &target, std::string_view data, Fs::Access access)
@@ -55,6 +89,38 @@ public:
 #endif
 };
 
+#ifdef _WIN32
+// Windows refuses to replace or delete a file another program has open unless it opened the file with FILE_SHARE_DELETE,
+// which the C++ streams do not: readers here share it, and a replace waits a moment for other readers (a scanner).
+class SharedFile {
+public:
+    // Up to `max` bytes, then false: `tooLarge` says which.
+    static bool read(const fs::path &p, std::size_t max, std::string *data, bool *tooLarge)
+    {
+        HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        char buf[65536];
+        DWORD got = 0;
+        bool ok = true;
+        while ((ok = ReadFile(h, buf, sizeof buf, &got, nullptr) != 0) && got > 0) {
+            data->append(buf, got);
+            if (data->size() > max) { *tooLarge = true; ok = false; break; }
+        }
+        CloseHandle(h);
+        return ok;
+    }
+    static void replace(const fs::path &from, const fs::path &to, std::error_code &ec)
+    {
+        for (int tries = 0; tries < 50; ++tries) {
+            fs::rename(from, to, ec);
+            if (!ec || ec.value() != ERROR_ACCESS_DENIED && ec.value() != ERROR_SHARING_VIOLATION) return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+};
+#endif
+
 fs::path utf8Path(const std::string &p) { return Fs::path(p); }
 bool fail(std::string *err, std::string why)
 {
@@ -65,10 +131,25 @@ bool fail(std::string *err, std::string why)
 
 fs::path Fs::path(const std::string &utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 
+// Forward slashes on Windows too (the generic form): one spelling of a path across the platforms, as Qt gave.
 std::string Fs::utf8(const fs::path &p)
 {
-    const std::u8string s = p.u8string();
+    const std::u8string s = p.generic_u8string();
     return std::string(s.begin(), s.end());
+}
+
+bool Fs::isAbsolute(const std::string &p) { return path(p).has_root_directory(); }
+
+bool Fs::ownerCanExecute(const fs::path &p, const fs::file_status &st)
+{
+#ifdef _WIN32
+    (void)st;
+    const std::string ext = Text::lower(utf8(p.extension()));
+    return ext == ".exe" || ext == ".com" || ext == ".bat" || ext == ".cmd" || ext == ".ps1";
+#else
+    (void)p;
+    return (st.permissions() & fs::perms::owner_exec) != fs::perms::none;
+#endif
 }
 
 bool Fs::existsAny(const std::string &path)
@@ -79,6 +160,14 @@ bool Fs::existsAny(const std::string &path)
 
 std::optional<std::string> Fs::readFile(const std::string &path, std::size_t maxBytes, std::string *err)
 {
+#ifdef _WIN32
+    std::string shared;
+    bool tooLarge = false;
+    if (SharedFile::read(utf8Path(path), maxBytes, &shared, &tooLarge)) return shared;
+    if (tooLarge) { fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes"); return std::nullopt; }
+    fail(err, "cannot open " + path);
+    return std::nullopt;
+#else
     std::ifstream in(utf8Path(path), std::ios::binary);
     if (!in) { fail(err, "cannot open " + path); return std::nullopt; }
     std::string data;
@@ -89,10 +178,17 @@ std::optional<std::string> Fs::readFile(const std::string &path, std::size_t max
     }
     if (in.bad()) { fail(err, "cannot read " + path); return std::nullopt; }
     return data;
+#endif
 }
 
 std::optional<std::string> Fs::readPrefix(const std::string &path, std::size_t n)
 {
+#ifdef _WIN32
+    std::string shared;
+    bool tooLarge = false;
+    if (SharedFile::read(utf8Path(path), n, &shared, &tooLarge) || tooLarge) return shared.substr(0, n);
+    return std::nullopt;
+#else
     std::ifstream in(utf8Path(path), std::ios::binary);
     if (!in) return std::nullopt;
     std::string s(n, '\0');
@@ -100,6 +196,7 @@ std::optional<std::string> Fs::readPrefix(const std::string &path, std::size_t n
     if (in.bad()) return std::nullopt;
     s.resize(static_cast<std::size_t>(in.gcount()));
     return s;
+#endif
 }
 
 bool Fs::writeFileAtomic(const std::string &path, std::string_view data, std::string *err)
@@ -119,10 +216,15 @@ bool Fs::writeFileAtomic(const std::string &path, std::string_view data, Access 
         return fail(err, "cannot write " + tmp.string());
     }
     std::error_code ec;
+#ifdef _WIN32
+    SharedFile::replace(tmp, target, ec);
+#else
     fs::rename(tmp, target, ec);
+#endif
     if (ec) {
+        const std::string why = ec.message();
         fs::remove(tmp, ec);
-        return fail(err, "cannot replace " + path);
+        return fail(err, "cannot replace " + path + ": " + why);
     }
     return true;
 }
@@ -144,7 +246,11 @@ ScratchDir::ScratchDir()
     for (int attempt = 0; attempt < 16; ++attempt) {
         const fs::path dir = base / ("updraft-" + std::to_string(rd()) + "-" + std::to_string(rd()));
         if (!fs::create_directory(dir, ec) || ec) continue;   // false: someone else's; try another name
+#ifdef _WIN32
+        TrustedPath::restrictToOwner(Fs::utf8(dir), nullptr);
+#else
         fs::permissions(dir, fs::perms::owner_all, fs::perm_options::replace, ec);
+#endif
         m_path = Fs::utf8(dir);
         return;
     }
@@ -173,7 +279,8 @@ bool Fs::removeTree(const std::string &path)
     return !existsAny(path);
 }
 
-std::int64_t Fs::freeBytes(const std::string &dir)
+// `dir`, or the nearest parent that exists, so a folder not made yet still names its volume.
+std::filesystem::path Fs::existingParent(const std::string &dir)
 {
     std::error_code ec;
     fs::path d = Fs::path(dir);
@@ -183,7 +290,13 @@ std::int64_t Fs::freeBytes(const std::string &dir)
         d = up;
     }
     if (d.empty()) d = fs::current_path(ec).root_path();
-    const fs::space_info s = fs::space(d, ec);
+    return d;
+}
+
+std::int64_t Fs::freeBytes(const std::string &dir)
+{
+    std::error_code ec;
+    const fs::space_info s = fs::space(existingParent(dir), ec);
     return ec ? -1 : std::int64_t(s.available);
 }
 
@@ -193,7 +306,7 @@ std::string Fs::cleanPath(std::string_view in)
     std::string p(in);
 #ifdef _WIN32
     std::replace(p.begin(), p.end(), '\\', '/');
-    const bool unc = p.size() > 1 && p[0] == '/' && p[1] == '/';
+    const bool unc = p.size() > 2 && p[0] == '/' && p[1] == '/' && p[2] != '/';   // "//server..."; a bare "//" is the root
 #else
     const bool unc = false;
 #endif
@@ -220,6 +333,13 @@ std::string Fs::cleanPath(std::string_view in)
         }
         parts.push_back(seg);
     }
+    if (unc && parts.empty()) root = "/";   // "//server/.." names no server: the root
+#ifdef _WIN32
+    // a relative name that would read as a drive ("./a:x") keeps its "./"
+    const bool driveLike = root.empty() && !parts.empty() && parts[0].size() > 1 && parts[0][1] == ':' &&
+                           std::isalpha(static_cast<unsigned char>(parts[0][0]));
+    if (driveLike) root = "./";
+#endif
     std::string out = root;
     for (std::size_t k = 0; k < parts.size(); ++k) out += (k ? "/" : "") + parts[k];
     if (out.empty()) return ".";
@@ -229,9 +349,19 @@ std::string Fs::cleanPath(std::string_view in)
 std::string Fs::absolutePath(std::string_view in)
 {
     const std::filesystem::path given = path(std::string(in));
-    if (given.is_absolute()) return cleanPath(in);
     std::error_code ec;
-    return cleanPath(utf8(std::filesystem::current_path(ec)) + "/" + std::string(in));
+#ifdef _WIN32
+    // as the system reads it (GetFullPathNameW): "/x" on the current drive, ".." above a root and trailing dots dropped
+    const std::filesystem::path full = std::filesystem::absolute(given, ec);
+    if (!ec) {
+        std::string out = cleanPath(utf8(full));
+        if (out.size() > 1 && out[1] == ':') out[0] = char(std::toupper(static_cast<unsigned char>(out[0])));   // "C:", as Windows writes it
+        return out;
+    }
+#endif
+    if (given.is_absolute()) return cleanPath(in);
+    const std::filesystem::path cwd = std::filesystem::current_path(ec);
+    return cleanPath(utf8(cwd) + "/" + std::string(in));
 }
 
 } // namespace updraft::base

@@ -138,21 +138,21 @@ public:
     WelcomePage(SetupSession &s, bool uninstall, int mode) : m_s(s), m_uninstall(uninstall)
     {
         const bool modify = mode == SetupWizard::Modify, repair = mode == SetupWizard::Repair;
-        setTitle(uninstall ? QObject::tr("Uninstall %1").arg(s.program().name)
-                 : modify  ? QObject::tr("Change %1").arg(s.program().name)
-                 : repair  ? QObject::tr("Repair %1").arg(s.program().name)
-                           : QObject::tr("Welcome to %1 setup").arg(s.program().name));
+        setTitle(uninstall ? QObject::tr("Uninstall %1").arg(Str::q(s.program().name))
+                 : modify  ? QObject::tr("Change %1").arg(Str::q(s.program().name))
+                 : repair  ? QObject::tr("Repair %1").arg(Str::q(s.program().name))
+                           : QObject::tr("Welcome to %1 setup").arg(Str::q(s.program().name)));
         auto *l = new QVBoxLayout(this);
         setPixmap(QWizard::WatermarkPixmap, watermark(s, 0));
-        auto *t = new QLabel(uninstall ? QObject::tr("This removes %1 from your computer.").arg(s.program().name)
-                             : modify  ? QObject::tr("Add or remove components of %1 %2, installed in %3.").arg(s.program().name, s.program().version, QDir::toNativeSeparators(Str::q(s.installDir())))
+        auto *t = new QLabel(uninstall ? QObject::tr("This removes %1 from your computer.").arg(Str::q(s.program().name))
+                             : modify  ? QObject::tr("Add or remove components of %1 %2, installed in %3.").arg(Str::q(s.program().name), Str::q(s.program().version), QDir::toNativeSeparators(Str::q(s.installDir())))
                              : repair  ? QObject::tr("This installs %1 %2 again in %3, with the components and settings it was installed with, to replace missing or damaged files.")
-                                             .arg(s.program().name, s.program().version, QDir::toNativeSeparators(Str::q(s.installDir())))
-                                       : QObject::tr("This wizard installs %1 %2.").arg(s.program().name, s.program().version));
+                                             .arg(Str::q(s.program().name), Str::q(s.program().version), QDir::toNativeSeparators(Str::q(s.installDir())))
+                                       : QObject::tr("This wizard installs %1 %2.").arg(Str::q(s.program().name), Str::q(s.program().version)));
         t->setWordWrap(true);
         l->setSpacing(10);
         l->addWidget(t);
-        l->addWidget(mutedLabel(uninstall ? QObject::tr("Close %1 if it is running, then click Next to continue.").arg(s.program().name)
+        l->addWidget(mutedLabel(uninstall ? QObject::tr("Close %1 if it is running, then click Next to continue.").arg(Str::q(s.program().name))
                                           : QObject::tr("It is recommended that you close other programs before continuing. Click Next to continue.")));
         // `Requires`: what this computer lacks, before the user answers anything
         m_requirements = new QLabel;
@@ -199,7 +199,7 @@ public:
     explicit LicensePage(SetupSession &s)
     {
         setTitle(QObject::tr("License agreement"));
-        setSubTitle(QObject::tr("Please review the license terms before installing %1.").arg(s.program().name));
+        setSubTitle(QObject::tr("Please review the license terms before installing %1.").arg(Str::q(s.program().name)));
         auto *l = new QVBoxLayout(this);
         auto *text = new QPlainTextEdit(Str::q(s.licenseText()));
         text->setObjectName(QStringLiteral("log"));
@@ -425,7 +425,7 @@ public:
     explicit DirectoryPage(SetupSession &s) : m_s(s)
     {
         setTitle(QObject::tr("Installation folder"));
-        setSubTitle(QObject::tr("Choose the folder to install %1 in.").arg(s.program().name));
+        setSubTitle(QObject::tr("Choose the folder to install %1 in.").arg(Str::q(s.program().name)));
         auto *l = new QVBoxLayout(this);
         l->setSpacing(10);
         auto *row = new QHBoxLayout;
@@ -465,8 +465,8 @@ public:
     ComponentsPage(SetupSession &s, bool modify) : m_s(s)
     {
         setTitle(QObject::tr("Choose components"));
-        setSubTitle(modify ? QObject::tr("Check what %1 should have; unchecked components are removed.").arg(s.program().name)
-                           : QObject::tr("Choose which parts of %1 to install.").arg(s.program().name));
+        setSubTitle(modify ? QObject::tr("Check what %1 should have; unchecked components are removed.").arg(Str::q(s.program().name))
+                           : QObject::tr("Choose which parts of %1 to install.").arg(Str::q(s.program().name)));
         const QStringList installed = updraft::QtText::fromStd(s.installedSections());
         auto *l = new QVBoxLayout(this);
         l->setSpacing(10);
@@ -765,8 +765,8 @@ SetupWizard::SetupWizard(SetupSession &session, Mode mode, QWidget *parent) : QW
     setButtonText(QWizard::BackButton, QCoreApplication::translate("QObject", "< Back"));
     setButtonText(QWizard::CancelButton, QCoreApplication::translate("QObject", "Cancel"));
     setButtonText(QWizard::FinishButton, QCoreApplication::translate("QObject", "Finish"));
-    setWindowTitle(mode == Uninstall ? QCoreApplication::translate("QObject", "%1 Uninstall").arg(session.program().name)
-                                     : QCoreApplication::translate("QObject", "%1 Setup").arg(session.program().name));
+    setWindowTitle(mode == Uninstall ? QCoreApplication::translate("QObject", "%1 Uninstall").arg(Str::q(session.program().name))
+                                     : QCoreApplication::translate("QObject", "%1 Setup").arg(Str::q(session.program().name)));
     setWizardStyle(QWizard::ModernStyle);
     // neutral art: the wizard installs other publishers' software, so it carries no Updraft branding
     // the publisher's WizardIcon for the window and the header logo, else a package tile (in their colour if given)
@@ -804,7 +804,7 @@ SetupWizard::SetupWizard(SetupSession &session, Mode mode, QWidget *parent) : QW
     });
     openUrl = [](const QUrl &u) { QDesktopServices::openUrl(u); };
     pickSavePath = [this] {
-        return QFileDialog::getSaveFileName(this, QObject::tr("Save log"), QDir::home().filePath(QStringLiteral("%1-setup.log").arg(m_session.program().product)),
+        return QFileDialog::getSaveFileName(this, QObject::tr("Save log"), QDir::home().filePath(QStringLiteral("%1-setup.log").arg(Str::q(m_session.program().product))),
                                             QObject::tr("Log files (*.log *.txt)"));
     };
 }

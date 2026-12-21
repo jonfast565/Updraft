@@ -485,7 +485,8 @@ public:
         const QString saved = root + "/log1-saved.log";
         w.pickSavePath = [&] { return saved; };
         w.saveLogInteractive();
-        UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(saved)).trimmed(), lines.join('\n'));
+        // a text file: CRLF on Windows (QIODevice::Text), so compared by line
+        UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(saved)).remove(u'\r').trimmed(), lines.join('\n'));
 
         // failure: the error and the rollback are logged, and the Finish page shows the end of the log
         const QByteArray script = R"(Product "fails"
@@ -557,6 +558,12 @@ SectionEnd
             };
             // the page's defaults: menu entry, no desktop shortcut, default app for .acme, automatic updates
             const QString a = install("defaults", {});
+#ifdef Q_OS_WIN
+            if (os.target.startsWith("macos")) {   // a macOS menu entry is a symlink, which Windows refuses by design
+                UPDRAFT_COMPARE(a, QString("failed: CreateShortcut: symlinks are not supported on this platform"));
+                continue;
+            }
+#endif
             REQUIRE_MESSAGE((!a.startsWith("failed") && !a.startsWith("usage")), qPrintable(os.target + ": " + a));
             REQUIRE_MESSAGE((QFileInfo::exists(a + os.menu) || QFileInfo(a + os.menu).isSymLink()), qPrintable(os.target + " menu entry"));
             REQUIRE_MESSAGE((!QFileInfo::exists(a + os.desk) && !QFileInfo(a + os.desk).isSymLink()), qPrintable(os.target + " no desktop shortcut"));
@@ -673,6 +680,11 @@ FunctionEnd
         REQUIRE(QFileInfo(dir + "/.updraft/setup.upkg").isFile());
         REQUIRE(QFileInfo(dir + "/docs/guide.txt").isFile());
         REQUIRE(!QFileInfo::exists(dir + "/samples"));
+#ifdef Q_OS_WIN
+        // Windows keeps the entry in the registry: Add/Remove Programs' Modify runs the command
+        const QByteArray reg = updraft::test::readAll(root + "/maint/sys/registry.json");
+        REQUIRE_MESSAGE(reg.contains((dir + "/setup --modify " + dir).toUtf8()), reg.constData());
+#else
 #ifdef Q_OS_MACOS
         const bool mac = true;
 #else
@@ -680,6 +692,7 @@ FunctionEnd
 #endif
         const QString entry = root + "/maint/home/" + (mac ? "Library/Application Support/Updraft/installed/acme.json" : ".local/share/updraft/installed/acme.json");
         REQUIRE_MESSAGE(QJsonDocument::fromJson(updraft::test::readAll(entry)).object().value("modify").toString().endsWith("/maint/inst"), updraft::test::readAll(entry).constData());
+#endif
 
 #ifdef UPDRAFT_SETUP_EXE
         // swap DOCS for SAMPLES, silently, from the kept package

@@ -3,9 +3,11 @@
 #include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/MachineFilterModel.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/TelemetryPanel.h"
 
 #include <QComboBox>
 #include <QLabel>
+#include <QPushButton>
 #include <QLineEdit>
 #include <QStackedLayout>
 #include <QTableView>
@@ -23,7 +25,10 @@ public:
     void selectMachine(const QString &id);
     // The detail answer of GET /admin/machines/<id>: shown in the inspector if that machine is still the selected one.
     void showDetail(const QJsonObject &detail);
+    // The answer of GET /admin/machines/<id>?history=<metric> for the selected machine (the sparklines).
+    void showHistory(const QString &id, const QString &metric, const QJsonArray &points);
     QStringList selectedIds() const;
+    QString currentId() const { return m_current; }
 
     QTableView *table() const { return m_table; }
     MachineFilterModel *proxy() const { return m_proxy; }
@@ -34,10 +39,13 @@ public:
     QLineEdit *search() const { return m_search; }
     QComboBox *statusFilter() const { return m_status; }
     InstallLogView *installLogs() const { return m_installLogs; }
+    TelemetryPanel *telemetry() const { return m_telemetry; }
+    QPushButton *scriptsButton() const { return m_scripts; }
 
 signals:
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
+    void scriptsRequested(const QString &id);   // the "Script history" button: that machine's jobs
 
 private:
     void rebuildGroups();
@@ -53,6 +61,8 @@ private:
     QLabel *m_title, *m_meta, *m_selection;
     QTableWidget *m_findings;
     InstallLogView *m_installLogs;
+    TelemetryPanel *m_telemetry;
+    QPushButton *m_scripts;
     QString m_current;
 };
 

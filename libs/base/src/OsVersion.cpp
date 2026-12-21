@@ -38,7 +38,7 @@ std::string registryString(const wchar_t *name)
     wchar_t buf[256] = {};
     DWORD size = sizeof buf;
     if (RegGetValueW(HKEY_LOCAL_MACHINE, LR"(SOFTWARE\Microsoft\Windows NT\CurrentVersion)", name, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return {};
-    return Fs::utf8(std::filesystem::path(buf));
+    return Text::fromWide(buf);
 }
 const char *winCodename(const WinVersion &v)
 {

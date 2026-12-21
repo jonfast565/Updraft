@@ -447,4 +447,12 @@ std::string Text::qtArg(std::string_view s, std::string_view a)
     return out.append(s.substr(from));
 }
 
+#ifdef _WIN32
+std::string Text::fromWide(const wchar_t *w)
+{
+    static_assert(sizeof(wchar_t) == sizeof(char16_t));
+    return w ? fromUtf16(std::u16string_view(reinterpret_cast<const char16_t *>(w))) : std::string();
+}
+#endif
+
 } // namespace updraft::base

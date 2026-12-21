@@ -16,7 +16,8 @@ struct UPDRAFT_BASE_EXPORT LocalDateTime {
 };
 
 // Conversions between UTC instants and the machine's local wall time, on the C library (<ctime>), so they follow the
-// zone the OS is configured with (TZ on POSIX). Daylight-saving edges resolve like Qt's: a wall time inside a gap
+// zone the OS is configured with (TZ on POSIX). On Windows the C++ zone database instead, following TZ when it names
+// an IANA zone, else Windows' own zone. Daylight-saving edges resolve like Qt's: a wall time inside a gap
 // moves forward past it, a repeated wall time means its first occurrence.
 class UPDRAFT_BASE_EXPORT LocalTime {
 public:

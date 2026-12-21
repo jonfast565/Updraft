@@ -1,4 +1,5 @@
 #include "updraft/base/Process.h"
+#include "updraft/base/Fs.h"
 
 #include <chrono>
 #include "Test.h"
@@ -16,11 +17,14 @@
 using updraft::base::Process;
 
 class TstBaseProcess {
+    // tests/support/TestChild.cpp: the same child on every platform
+    static std::string child() { return UPDRAFT_TESTCHILD; }
+
 public:
     void runsAndCollectsOutput()
     {
-        const auto r = Process::run("/bin/sh", {"-c", "echo out; echo err >&2; exit 3"});
-        REQUIRE(r.started);
+        const auto r = Process::run(child(), {"out:out\\n", "err:err\\n", "exit:3"});
+        REQUIRE_MESSAGE(r.started, r.error.c_str());
         UPDRAFT_COMPARE(r.exitCode, 3);
         REQUIRE(!r.ok());
         UPDRAFT_COMPARE(r.output, std::string("out\nerr\n"));
@@ -28,14 +32,27 @@ public:
 
     void findsProgramsInPath()
     {
+#ifdef _WIN32
+        const auto r = Process::run("cmd", {"/d", "/c", "echo hi"});   // cmd.exe, found on PATH by its bare name
+        REQUIRE_MESSAGE(r.ok(), r.error.c_str());
+        UPDRAFT_COMPARE(r.output, std::string("hi\r\n"));
+        const std::string cmd = Process::findExecutable("cmd");
+        REQUIRE_MESSAGE(::updraft::base::Text::lower(cmd).ends_with("/cmd.exe"), cmd);
+        UPDRAFT_COMPARE(Process::findExecutable(child().substr(0, child().size() - 4)), child());   // without ".exe"
+#else
         const auto r = Process::run("sh", {"-c", "printf hi"});
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         UPDRAFT_COMPARE(r.output, std::string("hi"));
-        REQUIRE(!Process::run("updraft-no-such-tool-here", {}).started);
         REQUIRE(!Process::findExecutable("sh").empty());
-        REQUIRE(Process::findExecutable("updraft-no-such-tool-here").empty());
         UPDRAFT_COMPARE(Process::findExecutable("/bin/sh"), std::string("/bin/sh"));
-        REQUIRE(Process::findExecutable("/etc/hosts").empty());   // a file, but not executable
+#endif
+        REQUIRE(!Process::run("updraft-no-such-tool-here", {}).started);
+        REQUIRE(Process::findExecutable("updraft-no-such-tool-here").empty());
+        UPDRAFT_COMPARE(Process::findExecutable(child()), child());
+        ::updraft::test::TempDir dir;
+        const std::string notes = dir.filePath("notes.txt");   // a file, but not a program
+        REQUIRE(updraft::base::Fs::writeFileAtomic(notes, "text", updraft::base::Fs::Access::KeepOrShared));
+        REQUIRE(Process::findExecutable(notes).empty());
     }
 
     void reportsThePidOnceStarted()
@@ -43,7 +60,7 @@ public:
         std::int64_t pid = 0;
         Process::Options o;
         o.onStarted = [&](std::int64_t p) { pid = p; };
-        REQUIRE(Process::run("sh", {"-c", "exit 0"}, o).ok());
+        REQUIRE(Process::run(child(), {"exit:0"}, o).ok());
         REQUIRE(pid > 0);
         pid = 0;
         REQUIRE(!Process::run("updraft-no-such-tool-here", {}, o).started);
@@ -55,13 +72,13 @@ public:
         Process::Options o;
         o.mergeStderr = false;
         o.captureStderr = true;
-        const auto r = Process::run("sh", {"-c", "printf out; printf err >&2; exit 2"}, o);
+        const auto r = Process::run(child(), {"out:out", "err:err", "exit:2"}, o);
         UPDRAFT_COMPARE(r.exitCode, 2);
         UPDRAFT_COMPARE(r.output, std::string("out"));
         UPDRAFT_COMPARE(r.errorOutput, std::string("err"));
         std::string seen;
         o.onErrorOutput = [&](std::string_view piece) { seen.append(piece); };
-        const auto streamed = Process::run("sh", {"-c", "printf a >&2; printf b >&2"}, o);
+        const auto streamed = Process::run(child(), {"err:a", "err:b"}, o);
         REQUIRE(streamed.started);
         UPDRAFT_COMPARE(seen, std::string("ab"));
         REQUIRE(streamed.errorOutput.empty());   // a sink takes it instead
@@ -82,14 +99,14 @@ public:
     // waiting before reading would deadlock once the pipe buffer is full
     void largeOutputDoesNotDeadlock()
     {
-        const auto r = Process::run("/bin/sh", {"-c", "head -c 1048576 /dev/zero"});
+        const auto r = Process::run(child(), {"zeros:1048576"});
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         UPDRAFT_COMPARE(r.output.size(), std::size_t(1048576));
     }
 
     void stdinIsEmpty()
     {
-        const auto r = Process::run("/bin/cat", {});
+        const auto r = Process::run(child(), {"cat"});
         REQUIRE(r.ok());
         REQUIRE(r.output.empty());
     }
@@ -100,20 +117,19 @@ public:
         o.timeoutMs = 300;
         ::updraft::test::ElapsedTimer t;
         t.start();
-        const auto r = Process::run("/bin/sleep", {"30"}, o);
+        const auto r = Process::run(child(), {"sleep:30000"}, o);
         REQUIRE(r.timedOut);
         REQUIRE(t.elapsed() < 5000);
-        const auto k = Process::run("/bin/sh", {"-c", "kill -9 $$"});
+        const auto k = Process::run(child(), {"crash"});
         REQUIRE(k.crashed);
         REQUIRE(!k.ok());
     }
 
     void discardedOutputAndCancel()
     {
-#ifndef _WIN32
         Process::Options quiet;
         quiet.discardOutput = true;
-        const auto q = Process::run("/bin/sh", {"-c", "echo out; echo err >&2; exit 3"}, quiet);
+        const auto q = Process::run(child(), {"out:out\\n", "err:err\\n", "exit:3"}, quiet);
         REQUIRE(q.started);
         UPDRAFT_COMPARE(q.exitCode, 3);
         REQUIRE(q.output.empty());
@@ -123,39 +139,39 @@ public:
             o.discardOutput = discard;
             const auto start = std::chrono::steady_clock::now();
             o.cancelled = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(150); };
-            const auto r = Process::run("/bin/sleep", {"20"}, o);
+            const auto r = Process::run(child(), {"sleep:20000"}, o);
             REQUIRE(r.started);
             REQUIRE(r.cancelled);
             REQUIRE(!r.ok());
             REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
         }
-#endif
     }
 
     void workingDirStderrCapAndDetached()
     {
-#ifndef _WIN32
         ::updraft::test::TempDir dir;
         const std::string d = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
         Process::Options o;
         o.workingDir = d;
         o.mergeStderr = false;
         o.discardStderr = true;
-        const auto r = Process::run("/bin/sh", {"-c", "pwd -P; echo hidden >&2"}, o);
+        const auto r = Process::run(child(), {"pwd", "err:hidden\\n"}, o);
         REQUIRE(r.ok());
         UPDRAFT_COMPARE(r.output, d + "\n");
         Process::Options cap;
         cap.maxOutput = 1000;
-        const auto big = Process::run("/bin/sh", {"-c", "while :; do echo xxxxxxxxxxxxxxxxxxxxxxxx; done"}, cap);
+        const auto big = Process::run(child(), {"flood"}, cap);
         REQUIRE(big.outputTooLarge);
         REQUIRE(!big.crashed);
         REQUIRE(!big.ok());
         // a detached child runs on after the call returns, in the folder it was given
         std::string err;
-        REQUIRE(Process::startDetached("/bin/sh", {"-c", "sleep 0.2; pwd -P > marker"}, d, &err));
+        REQUIRE(Process::startDetached(child(), {"sleep:200", "cwdto:marker"}, d, &err));
         UPDRAFT_TRY(::updraft::test::File::exists(dir.filePath("marker")), 5000);
+        UPDRAFT_TRY(updraft::base::Fs::readFile(dir.filePath("marker"), 4096).value_or("") == d, 5000);
         REQUIRE(!Process::startDetached("/no/such/program", {}, "", &err));
         REQUIRE(!err.empty());
+#ifndef _WIN32
         // ...in a session of its own (like QProcess::startDetached), so it outlives this process's group: the swap
         // helper must survive the service manager stopping the agent
         REQUIRE(Process::startDetached("/bin/sh", {"-c", "ps -o pgid= -p $$ | tr -d ' ' > group; echo $$ > self"}, d, &err));
@@ -168,7 +184,8 @@ public:
     }
 
     // A program that leaves a process behind holding its output (vmrun and the VM it starts): with stopAtExit the call
-    // returns when the program exits, with what it printed, not when the process left behind closes the pipe.
+    // returns when the program exits, with what it printed, not when the process left behind closes the pipe. POSIX:
+    // a background job of the shell is the process left behind.
     void stopAtExitDoesNotWaitForWhatItLeftBehind()
     {
 #ifndef _WIN32
@@ -187,9 +204,6 @@ public:
 
     void environmentAndStreamedOutput()
     {
-#ifdef _WIN32
-        UPDRAFT_SKIP("POSIX tools");
-#else
         updraft::base::Environment env;
         env.insert("ONLY", "this");
         env.insert("EMPTY", "");
@@ -198,7 +212,7 @@ public:
         o.environment = env;
         std::string streamed;
         o.onOutput = [&](std::string_view b) { streamed.append(b); };
-        const auto r = Process::run("/usr/bin/env", {}, o);
+        const auto r = Process::run(child(), {"env"}, o);
         REQUIRE(r.ok());
         REQUIRE(r.output.empty());
         UPDRAFT_COMPARE(streamed, std::string("EMPTY=\nONLY=this\n"));
@@ -207,22 +221,17 @@ public:
         ::updraft::test::Env::unset("UPDRAFT_ENV_PROBE");
         REQUIRE(Process::isAlive(Process::currentPid()));
         REQUIRE(!Process::isAlive(0));
-#endif
     }
 
     // A child that prints nothing is still stopped promptly when cancelled.
     void cancelIsSeenWithoutOutput()
     {
-#ifdef _WIN32
-        UPDRAFT_SKIP("POSIX tools");
-#else
         Process::Options o;
         const auto start = std::chrono::steady_clock::now();
         o.cancelled = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(200); };
-        const auto r = Process::run("/bin/sleep", {"30"}, o);
+        const auto r = Process::run(child(), {"sleep:30000"}, o);
         REQUIRE(r.cancelled);
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
-#endif
     }
 
     void executableDirIsThisTestsFolder()
@@ -235,16 +244,13 @@ public:
         UPDRAFT_COMPARE(Process::arguments(3, argv), (std::vector<std::string>{"--dir", "/opt/My App"}));
         REQUIRE(Process::arguments(0, argv).empty());
 #endif
-#ifndef _WIN32
         // forwarded output reaches the parent's stdout, so nothing is collected
         Process::Options o;
         o.forwardOutput = true;
-        const Process::Outcome r = Process::run("/bin/sh", {"-c", "echo forwarded; exit 3"}, o);
+        const Process::Outcome r = Process::run(child(), {"out:forwarded\\n", "exit:3"}, o);
         REQUIRE((r.started && r.output.empty()));
         UPDRAFT_COMPARE(r.exitCode, 3);
-#endif
     }
-
 };
 
 UPDRAFT_CASE(TstBaseProcess, runsAndCollectsOutput)

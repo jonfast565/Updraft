@@ -46,6 +46,28 @@ struct Relay {
         const auto keys = base::Crypto::generateKeyPair();
         return q->enqueue(fleet::CommandSigner::sign(c, keys.secretKey), base::Time::now(), &id).empty();
     }
+    // Another signed command for kMachine; returns its id.
+    std::string add(fleet::CommandAction action, std::int64_t serial, const std::string &product = {}, const std::string &version = {}) const
+    {
+        fleet::Command c;
+        c.id = "cmd-" + std::to_string(serial);
+        c.serial = serial;
+        c.issued = base::Time::now() - std::chrono::minutes(1);
+        c.expires = base::Time::now() + std::chrono::hours(1);
+        c.action = action;
+        c.product = product;
+        c.version = version;
+        c.machines = {kMachine};
+        std::string out;
+        q->enqueue(fleet::CommandSigner::sign(c, base::Crypto::generateKeyPair().secretKey), base::Time::now(), &out);
+        return out;
+    }
+    bool result(const std::string &command, const std::string &outcome, bool final, const std::string &now) const
+    {
+        Json o;
+        o.set("type", "command_result").set("machine", kMachine).set("command", command).set("outcome", outcome).set("code", final ? "" : "started");
+        return q->storeResult(o, now);
+    }
     bool chunk(std::int64_t seq, const std::string &stream, const std::string &data) const
     {
         Json o;
@@ -242,6 +264,50 @@ public:
         REQUIRE(r.page(0)["truncated"].asBool());
         UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("succeeded"));
     }
+
+    // What the machines reported for each signed command, and the script's text as the server stored it (never verified).
+    void jobsListWhatMachinesReportedAndTheScriptIsTheServersCopy()
+    {
+        Relay r;
+        REQUIRE(r.init());
+        const std::string install = r.add(fleet::CommandAction::Install, 2, "acme", "2.0.0"), pause = r.add(fleet::CommandAction::Pause, 3);
+        Json checks = Json::Array{};
+        checks.push(Json().set("name", "ok").set("pass", true));
+        Json fin;
+        fin.set("type", "command_result").set("machine", kMachine).set("command", r.id).set("outcome", "failed").set("code", "exit")
+            .set("final", true).set("exit_code", 3).set("timed_out", false).set("bytes", 3).set("truncated", false).set("checks", checks);
+        REQUIRE(r.q->storeResult(fin, "2026-12-20T10:00:05Z"));
+        REQUIRE(r.chunk(1, "out", "hi\n"));
+        REQUIRE(r.result(install, "applied", false, "2026-12-20T10:00:09Z"));
+        REQUIRE(r.result(pause, "applied", true, "2026-12-20T10:00:10Z"));   // pause is not a job
+
+        const Json all = r.q->jobs("");
+        UPDRAFT_COMPARE(all["jobs"].size(), std::size_t(2));
+        const Json &install0 = all["jobs"][0], &script = all["jobs"][1];   // newest first
+        UPDRAFT_COMPARE(install0["action"].asString(), std::string("install"));
+        UPDRAFT_COMPARE(install0["subject"].asString(), std::string("acme"));
+        UPDRAFT_COMPARE(install0["version"].asString(), std::string("2.0.0"));
+        REQUIRE(install0["interpreter"].isNull());
+        UPDRAFT_COMPARE(script["command"].asString(), r.id);
+        UPDRAFT_COMPARE(script["machine"].asString(), kMachine);
+        UPDRAFT_COMPARE(script["interpreter"].asString(), std::string("sh"));
+        UPDRAFT_COMPARE(script["outcome"].asString(), std::string("failed"));
+        UPDRAFT_COMPARE(script["exit_code"].asInt(), std::int64_t(3));
+        UPDRAFT_COMPARE(script["checks"].size(), std::size_t(1));
+        UPDRAFT_COMPARE(script["output_bytes"].asInt(), std::int64_t(3));
+        UPDRAFT_COMPARE(script["updated"].asString(), std::string("2026-12-20T10:00:05Z"));
+        UPDRAFT_COMPARE(r.q->jobs(kMachine)["jobs"].size(), std::size_t(2));
+        UPDRAFT_COMPARE(r.q->jobs("ffffffffffffffff")["jobs"].size(), std::size_t(0));
+
+        const Json text = *r.q->script(r.id);
+        UPDRAFT_COMPARE(text["script"]["body"].asString(), std::string("echo hi\n"));
+        UPDRAFT_COMPARE(text["script"]["interpreter"].asString(), std::string("sh"));
+        UPDRAFT_COMPARE(text["source"].asString(), std::string("server"));
+        REQUIRE(!text["verified"].asBool(true));
+        UPDRAFT_COMPARE(text["body_sha256"].asString(), base::Crypto::sha256Hex("echo hi\n"));
+        REQUIRE((*r.q->script(install))["script"].isNull());   // an install has no script text
+        REQUIRE(!r.q->script("cmd-none"));
+    }
 };
 
 UPDRAFT_CASE(TstCommandOutput, chunksAreKeptOnceInOrderAndPaged)
@@ -252,3 +318,4 @@ UPDRAFT_CASE(TstCommandOutput, reportsRouteOutputToTheQueue)
 UPDRAFT_CASE(TstCommandOutput, installLogsAreListedPagedAndEndOnce)
 UPDRAFT_CASE(TstCommandOutput, anInstallPushedByACommandEndsItsOutput)
 UPDRAFT_CASE(TstCommandOutput, aResultWithNothingToFollowEndsTheOutput)
+UPDRAFT_CASE(TstCommandOutput, jobsListWhatMachinesReportedAndTheScriptIsTheServersCopy)

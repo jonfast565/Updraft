@@ -244,6 +244,9 @@ public:
         REQUIRE(writeFile(root.path() + "/prerm", ctl["./prerm"]));
         auto calls = [&] { ::updraft::test::File f(root.path() + "/calls.log"); return f.open(::updraft::test::File::ReadOnly) ? std::string(f.readAll()) : std::string(); };
 
+#ifdef _WIN32
+        UPDRAFT_SKIP("the maintainer scripts are POSIX sh for Linux; Windows has no sh to run them");
+#endif
         UPDRAFT_COMPARE(runSh(root.path() + "/postinst", {"configure"}, root.path()), 0);
         UPDRAFT_COMPARE(::updraft::base::Text::trimmed(calls()), ::updraft::test::TextOps::args(std::string("--package %1/setup.upkg --log %2/var/log/updraft/acme-tool-setup.log /S --set EDITION=pro --set NAME=O'Brien --sections MAIN,DOCS"), {setupDir, root.path()}));
         REQUIRE(::updraft::test::FileInfo(root.path() + "/var/log/updraft").isDir());
@@ -379,6 +382,9 @@ public:
         auto calls = [&] { ::updraft::test::File f(root.path() + "/calls.log"); return f.open(::updraft::test::File::ReadOnly) ? std::string(f.readAll()) : std::string(); };
 
         // %post: install ($1 = 1) and upgrade ($1 = 2) both (re)run the setup, and the agent config is placed once
+#ifdef _WIN32
+        UPDRAFT_SKIP("the maintainer scripts are POSIX sh for Linux; Windows has no sh to run them");
+#endif
         UPDRAFT_COMPARE(runSh(root.path() + "/post", {"1"}, root.path()), 0);
         REQUIRE(::updraft::base::Text::contains(calls(), "/S --set EDITION=pro"));
         UPDRAFT_COMPARE(::updraft::test::File(root.path() + "/etc/updraft/agent.json").size(), std::int64_t(7));

@@ -8,7 +8,7 @@
 
 int main(int argc, char **argv)
 {
-    using namespace updraft::swap;
+    using namespace updraft::selfswap;
     const std::vector<std::string> args = updraft::base::Process::arguments(argc, argv);
     if (std::find(args.begin(), args.end(), "--help") != args.end()) {
         std::cout << "usage: updraft-swap --dir <stateDir>/swap\n";

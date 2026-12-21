@@ -71,6 +71,11 @@ Every field has one type, and the type decides the operators and the form of the
 | `machine.hypervisor` | vmware, qemu, apple, hyperv, none or unknown | text | `machine.hypervisor` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `machine.guest_tools` | The hypervisor's guest tools: running, absent or unknown | text | `machine.guest_tools` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `disk.free` | Free space where the agent keeps its state | size (reported in GB) | `disk.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `disk.used` | Used space of the volume that holds the agent's state | size (reported in GB) | `disk.used_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `disk.total` | Size of that volume | size (reported in GB) | `disk.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `memory.used` | Memory in use, not counting what the system can reclaim | size (reported in GB) | `memory.used_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `memory.total` | Installed memory | size (reported in GB) | `memory.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `cpu.percent` | Busy share of the time since the agent's previous telemetry report, 0 to 100 | number | `cpu.percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `package.<name>.version` | Installed version as the package manager writes it; missing when not installed | text | `package.<name>.version` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.installed` | Installed version | version | `product.<name>.installed` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `product.<name>.channel` | Update channel | text | `product.<name>.channel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |

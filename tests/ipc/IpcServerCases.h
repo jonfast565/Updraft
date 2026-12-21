@@ -13,10 +13,16 @@
 #include <optional>
 #include <thread>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#else
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+#endif
 #include "Files.h"
 #include "TextOps.h"
 #include "Utility.h"
@@ -54,9 +60,40 @@ private:
     io::EventLoop m_loop;
 };
 
-// A raw client socket, for peers that do what the real clients never would.
+// A raw client connection (a Unix socket, or a named pipe on Windows), for peers that do what the real clients never would.
 class RawSocket {
 public:
+#ifdef _WIN32
+    explicit RawSocket(const std::string &path, DWORD access = GENERIC_READ | GENERIC_WRITE)
+    {
+        m_h = CreateFileA(path.c_str(), access, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    }
+    ~RawSocket()
+    {
+        if (ok()) CloseHandle(m_h);
+    }
+    bool ok() const { return m_h != INVALID_HANDLE_VALUE; }
+    bool write(const std::string &s)
+    {
+        DWORD n = 0;
+        return WriteFile(m_h, s.data(), DWORD(s.size()), &n, nullptr) && n == s.size();
+    }
+    // What has arrived, without waiting.
+    std::string readSome()
+    {
+        DWORD avail = 0;
+        if (!PeekNamedPipe(m_h, nullptr, 0, nullptr, &avail, nullptr) || avail == 0) return {};
+        std::string b(avail, '\0');
+        DWORD n = 0;
+        if (!ReadFile(m_h, b.data(), avail, &n, nullptr)) return {};
+        b.resize(n);
+        return b;
+    }
+    HANDLE handle() const { return m_h; }
+
+private:
+    HANDLE m_h = INVALID_HANDLE_VALUE;
+#else
     explicit RawSocket(const std::string &path)
     {
         m_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
@@ -72,12 +109,40 @@ public:
     ~RawSocket() { ::close(m_fd); }
     bool ok() const { return m_ok; }
     bool write(const std::string &s) { return ::send(m_fd, s.data(), s.size(), 0) == ssize_t(s.size()); }
-    int fd() const { return m_fd; }
+    std::string readSome()
+    {
+        char buf[256];
+        const ssize_t n = ::recv(m_fd, buf, sizeof buf, MSG_DONTWAIT);
+        return n > 0 ? std::string(buf, std::size_t(n)) : std::string();
+    }
 
 private:
     int m_fd = -1;
     bool m_ok = false;
+#endif
 };
+
+#ifdef _WIN32
+// A pipe's access list in SDDL form, read through a client handle; "" when it cannot be read.
+class PipeAcl {
+public:
+    static std::string of(const std::string &path)
+    {
+        const RawSocket c(path, READ_CONTROL | GENERIC_READ);
+        PACL dacl = nullptr;
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (!c.ok() || GetSecurityInfo(c.handle(), SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr,
+                                       nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS)
+            return {};
+        LPSTR text = nullptr;
+        std::string out;
+        if (ConvertSecurityDescriptorToStringSecurityDescriptorA(sd, SDDL_REVISION_1, DACL_SECURITY_INFORMATION, &text, nullptr)) out = text;
+        LocalFree(text);
+        LocalFree(sd);
+        return out;
+    }
+};
+#endif
 
 // The reactors a suite runs the cases on; each suite defines these.
 class Loops {
@@ -195,9 +260,38 @@ public:
         REQUIRE(!allowed);
         UPDRAFT_COMPARE(refused, std::string("'notify' needs administrator rights"));
         REQUIRE((seen && seen->known && seen->sameUser));
+#ifndef _WIN32
         UPDRAFT_COMPARE(seen->uid, std::int64_t(::geteuid()));
+#endif
     }
 
+#ifdef _WIN32
+    // The pipe's access list is set when it is created: SYSTEM and the owner, or also authenticated users (0x12019f: generic
+    // read and write, no more) for a daemon that serves every user.
+    void socketHasItsModeFromTheStart()
+    {
+        const std::string mine = PipeAcl::of(m_server->path());
+        UPDRAFT_COMPARE(mine, std::string("D:P(A;;FA;;;SY)(A;;FA;;;OW)"));
+        ipc::Server group(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
+        REQUIRE(group.listen(m_name + "-group", true, nullptr));
+        UPDRAFT_COMPARE(PipeAcl::of(group.path()), std::string("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x12019f;;;AU)"));
+    }
+
+    // A pipe goes with its server, and a second server is refused the name while the first holds it.
+    void staleSocketsAreReplacedOtherFilesAreNot()
+    {
+        const std::string path = m_server->path();
+        m_server.reset();
+        RawSocket probe(path);
+        REQUIRE(!probe.ok());
+        ipc::Server again(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
+        std::string err;
+        REQUIRE_MESSAGE(again.listen(m_name, false, &err), err.c_str());
+        ipc::Server refused(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
+        REQUIRE(!refused.listen(m_name, false, &err));
+        REQUIRE_MESSAGE(err.find("cannot create") != std::string::npos, err.c_str());
+    }
+#else
     void socketHasItsModeFromTheStart()
     {
         struct stat st{};
@@ -242,6 +336,7 @@ public:
         REQUIRE(f.exists());
         f.remove();
     }
+#endif
 
     void malformedIsAnsweredOverlongIsDropped()
     {
@@ -250,9 +345,7 @@ public:
         REQUIRE(rude.write("{\"id\":1}\n"));
         std::string got;
         m_loop->runUntil([&] {
-            char buf[256];
-            const ssize_t n = ::recv(rude.fd(), buf, sizeof buf, MSG_DONTWAIT);
-            if (n > 0) got.append(buf, std::size_t(n));
+            got += rude.readSome();
             return got.find('\n') != std::string::npos;
         }, 5000);
         UPDRAFT_COMPARE(got, std::string(R"({"error":"malformed request"})") + "\n");

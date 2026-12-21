@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Every Updraft program on Windows: the process code page is UTF-8, so narrow strings (fopen, std::ifstream,
+     std::filesystem::path from a std::string, the -A Win32 calls) are the UTF-8 the code passes everywhere. And paths
+     longer than 260 characters work where the machine allows them (LongPathsEnabled, off by default). -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>

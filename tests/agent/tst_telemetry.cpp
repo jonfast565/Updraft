@@ -6,6 +6,7 @@
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/base/OsVersion.h"
 #include "updraft/base/Platform.h"
+#include "updraft/base/SystemStats.h"
 #include "updraft/base/Text.h"
 
 #include "Files.h"
@@ -112,6 +113,69 @@ public:
     }
 
 
+    // Processor load, memory and disk space: the Linux text formats, the percentage, and the live readings' sanity.
+    void loadFactsFromProcText()
+    {
+        using base::SystemStats;
+        const auto a = SystemStats::parseProcStat("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n");
+        REQUIRE(a.valid);
+        UPDRAFT_COMPARE(a.total, std::uint64_t(1000));
+        UPDRAFT_COMPARE(a.busy, std::uint64_t(150));   // idle and iowait are not busy
+        const auto b = SystemStats::parseProcStat("cpu  200 0 100 900 50 0 0 0\n");
+        UPDRAFT_COMPARE(SystemStats::cpuPercent(a, b), 60.0);   // 150 busy of 250 more ticks
+        UPDRAFT_COMPARE(SystemStats::cpuPercent(b, a), -1.0);   // time does not run backwards
+        UPDRAFT_COMPARE(SystemStats::cpuPercent(a, a), -1.0);
+        UPDRAFT_COMPARE(SystemStats::cpuPercent({}, b), -1.0);
+        REQUIRE(!SystemStats::parseProcStat("intr 1 2 3").valid);
+        REQUIRE(!SystemStats::parseProcStat("cpu 1 2 x 4").valid);
+        REQUIRE(!SystemStats::parseProcStat("").valid);
+
+        const auto mem = SystemStats::parseMeminfo("MemTotal:       16384000 kB\nMemFree: 100 kB\nMemAvailable:    4096000 kB\n");
+        REQUIRE(mem.valid());
+        UPDRAFT_COMPARE(mem.totalBytes, std::int64_t(16384000) * 1024);
+        UPDRAFT_COMPARE(mem.usedBytes, std::int64_t(12288000) * 1024);
+        REQUIRE(!SystemStats::parseMeminfo("MemTotal: 10 kB\n").valid());                       // no MemAvailable
+        REQUIRE(!SystemStats::parseMeminfo("MemTotal: 10 kB\nMemAvailable: 99 kB\n").valid());   // more available than there is
+        REQUIRE(!SystemStats::parseProcStat("cpu 99999999999999999 1 1 1").valid);        // absurd counters are refused, never summed
+        REQUIRE(!SystemStats::parseMeminfo("MemTotal: 9000000000000000 kB\nMemAvailable: 1 kB\n").valid());
+        UPDRAFT_COMPARE(SystemStats::gigabytes(std::int64_t(1) << 30), 1.0);
+        UPDRAFT_COMPARE(SystemStats::gigabytes(-1), -1.0);
+    }
+
+    void liveReadingsAreSane()
+    {
+        using base::SystemStats;
+        const auto mem = SystemStats::memory();
+        REQUIRE(mem.valid());
+        const ::updraft::test::TempDir dir;
+        const auto disk = SystemStats::disk(dir.filePath("not/made/yet"));   // the volume of the nearest folder that exists
+        REQUIRE(disk.valid());
+        REQUIRE(disk.totalBytes >= base::Fs::freeBytes(dir.path()));
+        const auto cpu = SystemStats::cpuTimes();
+        REQUIRE(cpu.valid);
+        REQUIRE(cpu.busy <= cpu.total);
+    }
+
+    // The new facts sit under the telemetry opt-in with the others; a load figure the OS would not give is left out.
+    void telemetryCarriesLoadFacts()
+    {
+        const ::updraft::test::TempDir dir;
+        AgentConfig cfg;
+        cfg.stateDir = dir.path();
+        cfg.platform = "macos-arm64";
+        TelemetryCollector::Inputs in;
+        in.cpuPercent = 37.5;
+        const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["cpu.percent"].asNumber(), 37.5);
+        REQUIRE(facts["memory.total_gb"].asNumber() > 0);
+        REQUIRE(facts["memory.used_gb"].asNumber() <= facts["memory.total_gb"].asNumber());
+        REQUIRE(facts["disk.total_gb"].asNumber() > 0);
+        REQUIRE(facts["disk.used_gb"].asNumber() <= facts["disk.total_gb"].asNumber());
+        REQUIRE(facts["disk.free_gb"].asNumber() >= 0);
+        in.cpuPercent = -1;   // not measured yet (the first report after start)
+        REQUIRE(TelemetryCollector::collect(cfg, in)["facts"]["cpu.percent"].isNull());
+    }
+
     void commandsUseTheTargetsOperations()
     {
         FakeTarget t;
@@ -140,3 +204,6 @@ UPDRAFT_CASE(TstTelemetry, linuxReleaseFiles)
 UPDRAFT_CASE(TstTelemetry, guestFactsFromAFakeRoot)
 UPDRAFT_CASE(TstTelemetry, utf16Slices)
 UPDRAFT_CASE(TstTelemetry, commandsUseTheTargetsOperations)
+UPDRAFT_CASE(TstTelemetry, loadFactsFromProcText)
+UPDRAFT_CASE(TstTelemetry, liveReadingsAreSane)
+UPDRAFT_CASE(TstTelemetry, telemetryCarriesLoadFacts)

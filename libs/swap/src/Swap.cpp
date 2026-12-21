@@ -12,7 +12,7 @@
 #include <fstream>
 #include <thread>
 
-namespace updraft::swap {
+namespace updraft::selfswap {
 
 using base::Fs;
 using base::Json;
@@ -180,7 +180,7 @@ std::optional<SwapState> SwapDir::readState() const
     if (!o) return std::nullopt;
     return SwapState::fromJson(*o);
 }
-bool SwapDir::exists() const { return swap::exists(plan()); }
+bool SwapDir::exists() const { return selfswap::exists(plan()); }
 
 // ---------- FileJournalSink ----------
 // One compact JSON object per line, synced after each: {"t":"e",...} adds an entry, {"t":"s",...} changes a status.
@@ -228,7 +228,7 @@ std::vector<uds::JournalEntry> FileJournalSink::load() const
 bool FileJournalSink::clear()
 {
     std::error_code ec;
-    return !swap::exists(m_path) || fs::remove(Fs::path(m_path), ec);
+    return !selfswap::exists(m_path) || fs::remove(Fs::path(m_path), ec);
 }
 
 // ---------- SwapRunner ----------
@@ -382,4 +382,4 @@ SwapState SwapRunner::run()
     return s;
 }
 
-} // namespace updraft::swap
+} // namespace updraft::selfswap

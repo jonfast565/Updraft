@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <string>
 
@@ -48,6 +49,46 @@ public:
     }
 };
 
+#ifdef _WIN32
+// The Windows C library reads TZ as US-style rules only ("CET-1CEST" gets America's change dates), so Windows uses the
+// C++ zone database: TZ when it names a zone ("Europe/Berlin"), else the zone Windows is set to. Null when the
+// database cannot be read; the C library is used then.
+class Zone {
+public:
+    static const time_zone *get()
+    {
+        try {
+            char *tz = nullptr;
+            std::size_t n = 0;
+            const bool named = _dupenv_s(&tz, &n, "TZ") == 0 && tz && *tz;
+            const std::string name = named ? tz : "";
+            std::free(tz);
+            if (!name.empty()) {
+                try {
+                    return locate_zone(name);
+                } catch (const std::exception &) {   // not a zone name: Windows' own zone
+                }
+            }
+            return current_zone();
+        } catch (const std::exception &) {
+            return nullptr;
+        }
+    }
+    static local_seconds of(const LocalDateTime &l)
+    {
+        return local_days{year_month_day{year(l.year), month(unsigned(l.month)), day(unsigned(l.day))}} + hours(l.hour) + minutes(l.minute)
+               + seconds(l.second);
+    }
+    static LocalDateTime from(local_seconds t)
+    {
+        const local_days d = floor<days>(t);
+        const year_month_day ymd{d};
+        const hh_mm_ss hms{t - d};
+        return {int(ymd.year()), int(unsigned(ymd.month())), int(unsigned(ymd.day())), int(hms.hours().count()), int(hms.minutes().count()),
+                int(hms.seconds().count())};
+    }
+};
+#endif
 
 } // namespace
 
@@ -57,12 +98,28 @@ int LocalDateTime::weekday() const
     return int(wd.iso_encoding());
 }
 
-LocalDateTime LocalTime::fromUtc(TimePoint t) { return CTime::fromTm(CTime::local(system_clock::to_time_t(t))); }
+LocalDateTime LocalTime::fromUtc(TimePoint t)
+{
+#ifdef _WIN32
+    if (const time_zone *z = Zone::get()) return Zone::from(z->to_local(floor<seconds>(t)));
+#endif
+    return CTime::fromTm(CTime::local(system_clock::to_time_t(t)));
+}
 
-bool LocalTime::exists(const LocalDateTime &l) { return CTime::exact(l, 0) || CTime::exact(l, 1); }
+bool LocalTime::exists(const LocalDateTime &l)
+{
+#ifdef _WIN32
+    if (const time_zone *z = Zone::get()) return z->get_info(Zone::of(l)).result != local_info::nonexistent;
+#endif
+    return CTime::exact(l, 0) || CTime::exact(l, 1);
+}
 
 TimePoint LocalTime::toUtc(const LocalDateTime &l)
 {
+#ifdef _WIN32
+    // first: the only offset, the first occurrence's in a repeated hour, the one before a gap (moving the time forward)
+    if (const time_zone *z = Zone::get()) return time_point_cast<milliseconds>(sys_seconds{(Zone::of(l) - z->get_info(Zone::of(l)).first.offset).time_since_epoch()});
+#endif
     const auto dst = CTime::exact(l, 1), std = CTime::exact(l, 0);
     std::time_t t;
     if (dst && std) t = std::min(*dst, *std);      // repeated hour: the first occurrence

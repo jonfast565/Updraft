@@ -42,6 +42,16 @@ public:
             }
     }
 
+    // A character Qt's tables do not have yet but utf8proc's may (Unicode 16 and 17 added case pairs, such as U+A7CE
+    // and U+16EA0): the reference cannot say what its case is.
+    static bool newerThanQt(char32_t c) { return QChar::unicodeVersion(c) == QChar::Unicode_Unassigned; }
+    // ...or whose case partner in ours is: U+A7D3 is old, its capital U+A7D2 came in Unicode 17
+    static bool partnerNewerThanQt(const std::string &mapped)
+    {
+        for (const char32_t c : QString::fromStdString(mapped).toUcs4()) if (newerThanQt(c)) return true;
+        return false;
+    }
+
     void lowerUnicodeMatchesQString()
     {
         // every code point Qt knows, then mixed strings with invalid UTF-8
@@ -49,8 +59,10 @@ public:
         for (char32_t c = 0; c <= 0x10FFFF; ++c) {
             // U+FEFF: QString::fromStdString drops a leading byte order mark, so the reference cannot see it
             if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF) continue;
+            if (newerThanQt(c)) continue;
             const QString q = QString::fromUcs4(&c, 1);
             const std::string mine = updraft::base::Text::lowerUnicode(q.toStdString());
+            if (partnerNewerThanQt(mine)) continue;
             if (QString::fromStdString(mine) != q.toLower()) {
                 if (++differ <= 20) qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), q.toLower().toUtf8().constData());
             }
@@ -60,14 +72,16 @@ public:
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::lowerUnicode(s)), QString::fromUtf8(s).toLower());
     }
 
-    // Every code point, including the ones Qt's Unicode does not assign yet (they keep their case), then strings.
+    // Every code point Qt's tables know, then strings.
     void upperUnicodeMatchesQString()
     {
         int differ = 0;
         for (char32_t c = 0; c <= 0x10FFFF; ++c) {
             if ((c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF) continue;
+            if (newerThanQt(c)) continue;
             const QString q = QString::fromUcs4(&c, 1);
             const std::string mine = updraft::base::Text::upperUnicode(q.toStdString());
+            if (partnerNewerThanQt(mine)) continue;
             if (QString::fromStdString(mine) != q.toUpper() && ++differ <= 20)
                 qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), q.toUpper().toUtf8().constData());
         }

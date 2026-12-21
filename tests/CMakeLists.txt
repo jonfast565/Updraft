@@ -4,11 +4,24 @@ find_package(doctest REQUIRED)
 add_library(updraft_doctest STATIC support/Runner.cpp support/Test.h)
 target_include_directories(updraft_doctest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/support)
 target_link_libraries(updraft_doctest PUBLIC doctest::doctest)
+# C strings in messages and comparisons are text, not pointers (MSVC printed a message given as const char * as "1")
+target_compile_definitions(updraft_doctest PUBLIC DOCTEST_CONFIG_TREAT_CHAR_STAR_AS_STRING)
 if(WIN32)
   target_link_libraries(updraft_doctest PUBLIC ws2_32)   # the socket helpers in Sockets.h
 endif()
 add_library(updraft_doctest_main STATIC support/Main.cpp)
 target_link_libraries(updraft_doctest_main PUBLIC updraft_doctest)
+
+# A Qt suite prints Qt values in failure messages (doctest asks for operator<<): gui/support/QtPrint.h goes into each
+# of its files, so tests/support itself names no Qt.
+function(updraft_qt_printers name)
+  set(print "${CMAKE_CURRENT_SOURCE_DIR}/gui/support/QtPrint.h")
+  if(MSVC)
+    target_compile_options(${name} PRIVATE "/FI${print}")
+  else()
+    target_compile_options(${name} PRIVATE "SHELL:-include ${print}")
+  endif()
+endfunction()
 
 # updraft_add_test(name [QT] [QT_APP] [OWN_MAIN] SOURCES ... LIBS ...): a doctest suite, linking base for the std
 # helpers in tests/support. QT links Qt Core and Test (suites still using Qt types), QT_APP runs it under a
@@ -27,6 +40,7 @@ function(updraft_add_test name)
     target_link_libraries(${name} PRIVATE Qt6::Core Qt6::Test)
     target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/gui/support)
     target_compile_definitions(${name} PRIVATE UPDRAFT_QT_TEST)
+    updraft_qt_printers(${name})
   endif()
   target_link_libraries(${name} PRIVATE ${T_LIBS})
   if(NOT T_STATIC_BASE)   # STATIC_BASE: base comes static with LIBS, and MSVC refuses both copies
@@ -42,8 +56,12 @@ function(updraft_add_qt_test name)
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/gui/support)
   target_link_libraries(${name} PRIVATE updraft_doctest_guimain Qt6::Test ${T_LIBS} Updraft::base)
   target_compile_definitions(${name} PRIVATE UPDRAFT_QT_TEST)
+  updraft_qt_printers(${name})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
+
+# A child program that behaves the same on every platform, for the suites that start programs (TestChild.cpp).
+add_executable(updraft-testchild support/TestChild.cpp)
 
 find_package(OpenSSL 3 REQUIRED)   # TlsSockets.h, the suites' TLS client; found once in libs/tls_openssl
 add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHttpServer.h support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h
@@ -72,6 +90,8 @@ updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base
 updraft_add_test(tst_base_xml SOURCES base/tst_base_xml.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_cmdline SOURCES base/tst_base_cmdline.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_process SOURCES base/tst_base_process.cpp LIBS Updraft::base)
+target_compile_definitions(tst_base_process PRIVATE UPDRAFT_TESTCHILD="$<TARGET_FILE:updraft-testchild>")
+add_dependencies(tst_base_process updraft-testchild)
 updraft_add_test(tst_base_version SOURCES base/tst_base_version.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_json SOURCES base/tst_base_json.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_fstime SOURCES base/tst_base_fstime.cpp LIBS Updraft::base)
@@ -96,8 +116,9 @@ updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet
 target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md")
 updraft_add_test(tst_state SOURCES state/tst_state.cpp   LIBS Updraft::state)
 updraft_add_test(tst_ipc SOURCES ipc/tst_ipc.cpp LIBS Updraft::ipc)
-if(UNIX)   # the cases test Unix socket files; the Windows named-pipe server has none yet
-  updraft_add_test(tst_ipc_server SOURCES ipc/tst_ipc_server.cpp LIBS Updraft::ipc)
+updraft_add_test(tst_ipc_server SOURCES ipc/tst_ipc_server.cpp LIBS Updraft::ipc)
+if(WIN32)
+  target_link_libraries(tst_ipc_server PRIVATE advapi32)
 endif()
 updraft_add_test(tst_io_loop SOURCES io/tst_io_loop.cpp LIBS Updraft::io)
 updraft_add_test(tst_io_task SOURCES io/tst_io_task.cpp LIBS Updraft::io)

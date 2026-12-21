@@ -155,7 +155,8 @@ public:
         UPDRAFT_COMPARE(PackageManager::install(Kind::Brew, {{"cowsay", ""}}), (V{"brew", "install", "cowsay"}));
         UPDRAFT_COMPARE(PackageManager::install(Kind::Winget, {{"Git.Git", "2.47.0"}}),
                         (V{"winget", "install", "--exact", "--silent", "--disable-interactivity", "--accept-package-agreements",
-                           "--accept-source-agreements", "--scope", "machine", "--id", "Git.Git", "--version", "2.47.0"}));
+                           "--accept-source-agreements", "--scope", "machine", "--source", "winget", "--id", "Git.Git", "--version",
+                           "2.47.0"}));
         UPDRAFT_COMPARE(PackageManager::remove(Kind::Apt, refs), (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "remove", "open-vm-tools", "htop"}));
         UPDRAFT_COMPARE(PackageManager::remove(Kind::Brew, {{"cowsay", ""}}), (V{"brew", "uninstall", "cowsay"}));
         UPDRAFT_COMPARE(PackageManager::refresh(Kind::Zypper), (V{"zypper", "-n", "refresh"}));
@@ -190,6 +191,12 @@ public:
     // owner could put an apt-get there; brew comes from Homebrew's own.
     void systemToolsComeOnlyFromSystemFolders()
     {
+#ifdef _WIN32
+        // winget only: the App Installer's own folder (SYSTEM has no winget alias), then SYSTEM's WindowsApps
+        for (const std::string &d : PackageManager::toolDirs(Kind::Winget)) REQUIRE_MESSAGE(base::Fs::isAbsolute(d), d);
+        UPDRAFT_COMPARE(PackageManager::toolDirs(Kind::Winget, {"C:/x"}), std::vector<std::string>{"C:/x"});
+        return;
+#endif
         for (Kind k : {Kind::Apt, Kind::Dnf, Kind::Yum, Kind::Zypper}) {
             const auto dirs = PackageManager::toolDirs(k);
             for (const std::string &d : dirs) REQUIRE_MESSAGE((d == "/usr/bin" || d == "/bin" || d == "/usr/sbin" || d == "/sbin"), d);
@@ -202,6 +209,9 @@ public:
 
     void detectsTheManager()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         FakeApt apt;
         UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt));
         UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>());   // named, but not installed
@@ -215,6 +225,9 @@ public:
     // The result is what is installed afterwards: already there counts, a "success" that installed nothing does not.
     void aJobJudgesByWhatIsInstalled()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         FakeApt apt;
         auto r = runJob(apt, install({{"htop", ""}}));
         UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
@@ -244,6 +257,9 @@ public:
 
     void aJobNamesTheToolsFailure()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         FakeApt apt;
         apt.set("mode", "lock");
         auto r = runJob(apt, install({{"htop", ""}}));
@@ -270,6 +286,9 @@ public:
     // The owner's gate: nothing it has not allowed, removal only with its own yes, root only for the system tools.
     void theOwnersGate()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         AgentConfig::OsPackages off = gate({"*"});
         off.enabled = false;
         UPDRAFT_COMPARE(Rig(off).runner->refusal(install({{"htop", ""}})), std::string("packages-off"));
@@ -300,6 +319,9 @@ public:
     // One at a time: the second waits ("queued"), both finish in order, and the saved state is empty at the end.
     void commandsRunOneAtATime()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         Rig rig(gate({"htop", "tmux"}));
         Target t(*rig.runner);
         CommandExecutor ex(t);
@@ -328,6 +350,9 @@ public:
     // back when it is older), and nothing runs outside the gates.
     void packageProductsFollowThePolicy()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         Rig rig(gate({"open-vm-tools"}));
         std::vector<std::string> logs;
         std::map<std::string, std::string> settings;
@@ -374,6 +399,9 @@ public:
     // longer have is reported as rollback-unavailable.
     void aFailedHealthCheckRollsBack()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         Rig rig(gate({"open-vm-tools"}));
         rig.apt.set("state.open-vm-tools", "1.0-1\n");
         rig.apt.tool("health", "exit $(cat " + rig.apt.path("healthrc") + " 2>/dev/null || echo 0)\n");
@@ -413,6 +441,9 @@ public:
     // After a restart: what was waiting runs, the one that was running is failed (interrupted), a bad entry is refused.
     void aSavedQueueResumes()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
         Rig rig(gate({"htop"}));
         rig.runner->resume(R"({"running":"cmd-1","waiting":[{"id":"cmd-2","packages":{"op":"install","packages":[{"name":"htop"}]}},)"
                            R"({"id":"cmd-3","packages":{"op":"install","packages":[{"name":"-rf"}]}},)"

@@ -48,15 +48,16 @@ struct CtlResult { int code = -1; std::string out, err; };
 // stdout and stderr arrive together, in both fields.
 CtlResult runCtl(const std::vector<std::string> &args, const ::updraft::base::Environment &env)
 {
-    std::vector<std::string> argv{"-i"};
-    for (const std::string &kv : env.entries()) argv.push_back(kv);
-    argv.push_back(UPDRAFTCTL_EXE);
-    for (const std::string &a : args) argv.push_back(a);
     updraft::base::Process::Options o;
     o.timeoutMs = 60000;
+    o.environment = env;   // exactly these variables, as `env -i` gave
+#ifdef _WIN32
+    // Windows cannot load its socket and crypto providers without SystemRoot
+    if (!o.environment->contains("SystemRoot")) o.environment->insert("SystemRoot", ::updraft::base::Environment::system().value("SystemRoot"));
+#endif
     updraft::base::Process::Outcome r;
     std::atomic<bool> done = false;
-    std::thread worker([&] { r = updraft::base::Process::run("/usr/bin/env", argv, o); done = true; });
+    std::thread worker([&] { r = updraft::base::Process::run(UPDRAFTCTL_EXE, args, o); done = true; });
     while (!done) ::updraft::test::Wait::pump(std::chrono::milliseconds(10));
     worker.join();
     const std::string text = r.output + r.error;

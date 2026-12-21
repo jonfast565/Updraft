@@ -74,6 +74,19 @@ private:
 #endif
 };
 
+#ifdef _WIN32
+// The program as Windows' own form of path (Fs::utf8 gives forward slashes, which CreateProcess does not take for the
+// program it runs).
+class WinProgram {
+public:
+    static std::string native(std::string program)
+    {
+        std::replace(program.begin(), program.end(), '/', '\\');
+        return program;
+    }
+};
+#endif
+
 #ifndef _WIN32
 
 // The child's working folder: the standard call where the SDK has it, the older _np one elsewhere (glibc, macOS < 26).
@@ -296,7 +309,7 @@ private:
                             ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr) : nullptr;
         si.hStdError = m_options.forwardOutput ? GetStdHandle(STD_ERROR_HANDLE)
                      : nulOut ? nulOut : m_options.mergeStderr ? write : writeErr ? writeErr : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
-        std::vector<std::string> argv{program};
+        std::vector<std::string> argv{WinProgram::native(program)};
         argv.insert(argv.end(), args.begin(), args.end());
         const std::string line = Process::windowsCommandLine(argv);
         std::wstring wline = Fs::path(line).wstring();
@@ -383,9 +396,23 @@ bool isExecutableFile(const std::filesystem::path &p)
     std::error_code ec;
     if (!std::filesystem::is_regular_file(p, ec)) return false;
 #ifdef _WIN32
-    return true;
+    return Fs::ownerCanExecute(p, std::filesystem::status(p, ec));
 #else
     return ::access(p.c_str(), X_OK) == 0;
+#endif
+}
+
+// The names a program may be found under: on Windows a bare "cmd" is cmd.exe (or .com, .bat, .cmd), as CreateProcess
+// and the shell find it.
+std::vector<std::filesystem::path> candidates(const std::filesystem::path &p)
+{
+#ifdef _WIN32
+    if (p.has_extension()) return {p};
+    std::vector<std::filesystem::path> out;
+    for (const char *ext : {".exe", ".com", ".bat", ".cmd"}) out.push_back(std::filesystem::path(p).concat(ext));
+    return out;
+#else
+    return {p};
 #endif
 }
 
@@ -410,7 +437,7 @@ bool Detached::start(const std::string &program, const std::vector<std::string> 
 {
     EnvBlock env(envVars);
 #ifdef _WIN32
-    std::vector<std::string> argv{program};
+    std::vector<std::string> argv{WinProgram::native(program)};
     argv.insert(argv.end(), args.begin(), args.end());
     const std::string line = Process::windowsCommandLine(argv);
     std::wstring wline = Fs::path(line).wstring();
@@ -499,7 +526,11 @@ std::string Process::findExecutable(const std::string &name)
 {
     if (name.empty()) return {};
     const std::filesystem::path given = Fs::path(name);
-    if (given.has_parent_path()) return isExecutableFile(given) ? name : std::string();
+    if (given.has_parent_path()) {
+        for (const auto &c : candidates(given))
+            if (isExecutableFile(c)) return Fs::utf8(c);
+        return {};
+    }
     const char *path = std::getenv("PATH");
 #ifdef _WIN32
     const char sep = ';';
@@ -508,8 +539,8 @@ std::string Process::findExecutable(const std::string &name)
 #endif
     for (const std::string &dir : Text::split(path ? path : "", sep)) {
         if (dir.empty()) continue;
-        const std::filesystem::path p = Fs::path(dir) / given;
-        if (isExecutableFile(p)) return Fs::utf8(p);
+        for (const auto &p : candidates(Fs::path(dir) / given))
+            if (isExecutableFile(p)) return Fs::utf8(p);
     }
     return {};
 }
@@ -549,7 +580,7 @@ std::vector<std::string> Process::arguments(int argc, char **argv)
     int n = 0;
     LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &n);
     std::vector<std::string> out;
-    for (int i = 1; w && i < n; ++i) out.push_back(Fs::utf8(std::filesystem::path(w[i])));
+    for (int i = 1; w && i < n; ++i) out.push_back(Text::fromWide(w[i]));
     if (w) LocalFree(w);
     return out;
 #else
@@ -618,7 +649,7 @@ Environment Environment::system()
 #ifdef _WIN32
     wchar_t *block = GetEnvironmentStringsW();
     for (const wchar_t *p = block; p && *p; p += std::wcslen(p) + 1) {
-        const std::string e = Fs::utf8(std::filesystem::path(p));
+        const std::string e = Text::fromWide(p);
         const std::size_t eq = e.find('=', 1);   // "=C:=C:\dir" entries start with '='
         if (eq != std::string::npos) env.insert(e.substr(0, eq), e.substr(eq + 1));
     }

@@ -100,6 +100,9 @@ Flow replayOne(Machine &m, const Replayer &r, const InstallLogEntry &e, int inde
 Flow replayEntries(Session &s, const InstallLog &entries, int *n, int total)
 {
     Machine &m = s.machine;
+    // the op modules register their replayers ("reg", "service", ...) as the shared registry is built: an uninstall in
+    // a process that ran no op yet has to build it first
+    (void)OpRegistry::shared();
     FlowChain c;
     InstallLog deferred;
     for (int i = int(entries.size()) - 1; i >= 0 && c.ok(); --i) {

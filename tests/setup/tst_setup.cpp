@@ -28,6 +28,21 @@ class TstSetup {
     ::updraft::test::TempDir m_dir;
     std::string root, upkg;
 
+    // Windows starts only a program whose name says so
+#ifdef _WIN32
+    static constexpr const char *kExe = ".exe";
+#else
+    static constexpr const char *kExe = "";
+#endif
+#ifdef UPDRAFT_SETUP_EXE
+    // a single-file installer runs from anywhere: on Windows the static stub, which needs no DLLs beside it (the Qt
+    // setup finds its libraries through rpath elsewhere)
+#ifdef _WIN32
+    static constexpr const char *kSfxStub = UPDRAFT_SETUP_STATIC_EXE;
+#else
+    static constexpr const char *kSfxStub = UPDRAFT_SETUP_EXE;
+#endif
+#endif
     static int run(const std::string &exe, const std::vector<std::string> &args, std::string *output = nullptr)
     {
         ::updraft::test::Process p;
@@ -329,8 +344,8 @@ public:
 
     void singleFileInstaller()
     {
-        const std::string sfx = root + "/hello-setup";
-        REQUIRE(pkg::Sfx::write(std::string(UPDRAFT_SETUP_EXE), std::string(upkg), std::string(sfx)).ok());
+        const std::string sfx = root + "/hello-setup" + kExe;
+        REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(sfx)).ok());
         const std::string sb = root + "/sb4", inst = sb + "/inst";
         std::string out;
         UPDRAFT_COMPARE(run(sfx, {"/S", "--sandbox", sb, "/D=" + inst}, &out), 0);
@@ -362,9 +377,9 @@ public:
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/sig2/inst"));
 
         // single-file installer with the signature embedded (UDSFX002); stripping it (UDSFX001) is refused
-        const std::string sfx = root + "/signed-setup", bare = root + "/unsigned-setup";
-        REQUIRE(pkg::Sfx::write(std::string(UPDRAFT_SETUP_EXE), std::string(upkg), std::string(sfx), std::string_view(sig)).ok());
-        REQUIRE(pkg::Sfx::write(std::string(UPDRAFT_SETUP_EXE), std::string(upkg), std::string(bare)).ok());
+        const std::string sfx = root + "/signed-setup" + kExe, bare = root + "/unsigned-setup" + kExe;
+        REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(sfx), std::string_view(sig)).ok());
+        REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(bare)).ok());
         const auto e = pkg::Sfx::find(std::string(sfx));
         REQUIRE((e.ok() && e->size == std::ssize(bytes) && e->sigSize == std::ssize(sig)));
         UPDRAFT_COMPARE(std::string(*pkg::Sfx::readSignature(std::string(sfx))), sig);
@@ -373,8 +388,8 @@ public:
         REQUIRE(run(bare, {"/S", "--public-key", pub, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst"}, &out) != 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signed"), (out).c_str());
         // a signature for another package does not transfer
-        REQUIRE(pkg::Sfx::write(std::string(UPDRAFT_SETUP_EXE), std::string(upkg), std::string(root + "/wrong-setup"), std::string_view(std::string(pkg::PackageSignature::sign((std::string(64, '0')), bytes.size(), std::string_view(kp.secretKey))))).ok());
-        REQUIRE(run(root + "/wrong-setup", {"/S", "--public-key", pub, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);
+        REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(root + "/wrong-setup" + kExe), std::string_view(std::string(pkg::PackageSignature::sign((std::string(64, '0')), bytes.size(), std::string_view(kp.secretKey))))).ok());
+        REQUIRE(run(root + "/wrong-setup" + kExe, {"/S", "--public-key", pub, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "different package"), (out).c_str());
     }
 #endif

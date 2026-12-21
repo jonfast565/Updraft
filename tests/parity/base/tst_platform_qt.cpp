@@ -35,7 +35,14 @@ public:
         if (hadTmp) qputenv("TMPDIR", tmp);
         else qunsetenv("TMPDIR");
         UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
+#ifdef Q_OS_WIN
+        // GetTempPath2W: a service running as SYSTEM gets its own C:\Windows\SystemTemp, where Qt (GetTempPathW) gives the
+        // shared C:\Windows\Temp
+        const QString mine = QString::fromStdString(updraft::base::Platform::tempDir());
+        if (!mine.endsWith("/SystemTemp", Qt::CaseInsensitive)) UPDRAFT_COMPARE(mine, QDir::fromNativeSeparators(QDir::tempPath()));
+#else
         UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
+#endif
     }
 
     void machineIdIsUnchanged()

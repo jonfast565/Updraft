@@ -9,6 +9,10 @@
     "libsodium",
     "openssl",
     "pcre2",
+    {
+      "name": "pkgconf",
+      "host": true
+    },
     "boost-beast",
     "pugixml",
     "sqlite3",

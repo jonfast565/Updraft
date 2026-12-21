@@ -199,7 +199,7 @@ public:
         REQUIRE(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "DisplayName", &v));
         // /modify: a Modify button runs the command (expanded); Repair stays off (no Repair for non-MSI programs)
         REQUIRE(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "ModifyPath", &v));
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(data(v), "/setup.exe --modify /") && !(data(v).find('$') != std::string::npos)), v.data.c_str());
+        UPDRAFT_COMPARE(data(v), sb + "/app/setup.exe --modify " + sb + "/app");
         REQUIRE(!reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoModify", &v));
         REQUIRE(reg->get("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\acme", "NoRepair", &v));
         // file association: "<product>.<ext>" ProgId, Open with, Default Apps registration
@@ -588,6 +588,12 @@ public:
                                                  "  CreateShortcut \"$SMPROGRAMS/Acme Studio.app\" \"$INSTDIR/Acme.app\"\n"
                                                  "SectionEnd\n", "macos-arm64");
         const RunResult r = Interpreter::run(p, options(sb));
+#ifdef _WIN32
+        // a macOS menu entry is a symlink to the bundle, and Windows refuses symlinks by design (Files::makeSymlink)
+        REQUIRE(!r.ok);
+        UPDRAFT_COMPARE(r.error, std::string("CreateShortcut: symlinks are not supported on this platform"));
+        UPDRAFT_SKIP("a macOS menu entry is a symlink, which Windows refuses");
+#endif
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         std::string ls = std::string(updraft::test::readAll(sb + "/sys/launchservices.json"));
         REQUIRE_MESSAGE((::updraft::base::Text::contains(ls, "\"com.acme.studio\"") && ::updraft::base::Text::contains(ls, sb + "/app/Acme.app")), (ls).c_str());

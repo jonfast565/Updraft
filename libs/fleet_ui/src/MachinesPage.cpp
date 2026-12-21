@@ -14,7 +14,7 @@ MachinesPage::MachinesPage(QWidget *parent)
       m_model(new MachinesModel(this)), m_proxy(new MachineFilterModel(this)),
       m_empty(new EmptyState(ui_style::Glyph::Computer, QStringLiteral("No machines yet"),
                              QStringLiteral("Machines show here once an agent with telemetry turned on reports to this server."))),
-      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3)), m_installLogs(new InstallLogView)
+      m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3)), m_installLogs(new InstallLogView), m_telemetry(new TelemetryPanel), m_scripts(new QPushButton(QStringLiteral("Script history")))
 {
     m_search->setPlaceholderText(QStringLiteral("Search machines"));
     m_search->setClearButtonEnabled(true);
@@ -83,6 +83,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_findings->setAccessibleName(QStringLiteral("Compliance findings"));
     il->addWidget(m_title);
     il->addWidget(m_meta);
+    il->addWidget(m_telemetry);
+    m_scripts->setAccessibleName(QStringLiteral("Show this machine's script history"));
+    m_scripts->setEnabled(false);
+    il->addWidget(m_scripts, 0, Qt::AlignLeft);
     il->addWidget(m_findings, 1);
     auto *logsTitle = new QLabel(QStringLiteral("Install logs"));
     logsTitle->setFont(f);
@@ -104,6 +108,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     connect(m_search, &QLineEdit::textChanged, m_proxy, &MachineFilterModel::setText);
     connect(m_status, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setPresence(i <= 0 ? QString() : m_status->itemText(i)); });
     connect(m_group, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setGroup(i <= 0 ? QString() : m_group->itemText(i)); });
+    connect(m_scripts, &QPushButton::clicked, this, [this] { emit scriptsRequested(m_current); });
     connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { onSelection(); });
 }
 
@@ -162,15 +167,23 @@ void MachinesPage::onSelection()
     emit selectionChanged(ids);
     if (ids.size() != 1) return;
     m_current = ids.first();
+    m_telemetry->clear();
+    m_scripts->setEnabled(true);
     const int row = m_model->rowOfId(m_current);
     m_title->setText(MachinesModel::displayName(m_model->machineAt(row)));
     emit detailRequested(m_current);
+}
+
+void MachinesPage::showHistory(const QString &id, const QString &metric, const QJsonArray &points)
+{
+    if (id == m_current) m_telemetry->setHistory(metric, points);
 }
 
 void MachinesPage::showDetail(const QJsonObject &d)
 {
     if (d.value(u"id").toString() != m_current) return;
     m_title->setText(MachinesModel::displayName(d));
+    m_telemetry->setFacts(d.value(u"facts").toObject());
     QStringList meta{d.value(u"presence").toString(), d.value(u"platform").toString(), QStringLiteral("agent %1").arg(d.value(u"agent").toString()),
                      MachinesModel::softwareText(d)};
     meta.removeAll(QString());

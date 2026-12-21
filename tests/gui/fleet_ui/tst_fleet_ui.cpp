@@ -11,6 +11,8 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
+#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/ui/DockPolicy.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/NotificationPrefs.h"
@@ -32,6 +34,8 @@
 #include <QJsonDocument>
 #include <QPushButton>
 #include <QTemporaryFile>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include "Test.h"
@@ -885,6 +889,288 @@ public:
         ::updraft::test::Wait::wait(300);
         UPDRAFT_COMPARE(w.rollouts()->table()->rowCount(), 1);   // a dry run sends nothing
     }
+    // The script colouring: one table of rules per language, the soonest match wins, strings and comments hide what is inside them.
+    void scriptsAreColouredForTheirInterpreter()
+    {
+        using T = ScriptToken;
+        const auto kinds = [](const QString &interpreter, const QString &text, int line = 0) {
+            QList<QPair<QString, ScriptToken>> out;
+            const QString l = text.split('\n').at(line);
+            const auto all = ScriptHighlighter::classify(interpreter, text);
+            for (const ScriptSpan &s : all.at(line)) out.append({l.mid(s.offset, s.length), s.kind});
+            return out;
+        };
+        using Pairs = QList<QPair<QString, ScriptToken>>;
+        UPDRAFT_COMPARE(kinds("bash", "if [ -f \"$HOME/x\" ]; then # go"),
+                        (Pairs{{"if", T::Keyword}, {"[", T::Operator}, {"\"$HOME/x\"", T::String}, {"]", T::Operator}, {";", T::Operator}, {"then", T::Keyword}, {"# go", T::Comment}}));
+        UPDRAFT_COMPARE(kinds("sh", "echo \"a # b\" # real").size(), 3);                      // the # inside the string is not a comment
+        UPDRAFT_COMPARE(kinds("sh", "echo \"a # b\" # real").at(2), (QPair<QString, ScriptToken>{"# real", T::Comment}));
+        UPDRAFT_COMPARE(kinds("sh", "n=${#list[@]} x=$1").at(0), (QPair<QString, ScriptToken>{"=", T::Operator}));   // ${#...} is a variable, not a comment
+        UPDRAFT_COMPARE(kinds("zsh", "#!/bin/zsh").at(0), (QPair<QString, ScriptToken>{"#!/bin/zsh", T::Comment}));
+        UPDRAFT_COMPARE(kinds("powershell", "Get-Item $env:TEMP -Force | Out-Null").mid(0, 3),
+                        (Pairs{{"Get-Item", T::Builtin}, {"$env:TEMP", T::Variable}, {"-Force", T::Name}}));
+        UPDRAFT_COMPARE(kinds("pwsh", "if ($x -eq 'a''b') { exit 1 }").at(1), (QPair<QString, ScriptToken>{"$x", T::Variable}));
+        UPDRAFT_COMPARE(kinds("pwsh", "if ($x -eq 'a''b') { exit 1 }").at(2), (QPair<QString, ScriptToken>{"-eq", T::Operator}));
+        UPDRAFT_COMPARE(kinds("pwsh", "if ($x -eq 'a''b') { exit 1 }").at(3), (QPair<QString, ScriptToken>{"'a''b'", T::String}));
+        UPDRAFT_COMPARE(kinds("cmd", "REM nothing here").at(0), (QPair<QString, ScriptToken>{"REM nothing here", T::Comment}));
+        UPDRAFT_COMPARE(kinds("cmd", "if exist %TEMP%\\x goto :done").mid(0, 3), (Pairs{{"if", T::Keyword}, {"exist", T::Keyword}, {"%TEMP%", T::Variable}}));
+        UPDRAFT_COMPARE(kinds("cmd", ":done").at(0), (QPair<QString, ScriptToken>{":done", T::Name}));
+        UPDRAFT_COMPARE(kinds("python3", "def f(x): return 42  # n").at(0), (QPair<QString, ScriptToken>{"def", T::Keyword}));
+        UPDRAFT_COMPARE(ScriptHighlighter::classify("unknown-shell", "echo hi").at(0).size(), 0);   // no rules, no colour
+        REQUIRE(ScriptLanguage::forInterpreter("sh") == ScriptLanguage::forInterpreter("zsh"));
+        REQUIRE(ScriptLanguage::forInterpreter("powershell") != ScriptLanguage::forInterpreter("cmd"));
+
+        // PowerShell's <# #> block carries over lines
+        const auto lines = ScriptHighlighter::classify("powershell", "<# one\nstill a comment #> Write-Host 'x'");
+        UPDRAFT_COMPARE(lines.at(0), (QList<ScriptSpan>{{0, 6, T::Comment}}));
+        UPDRAFT_COMPARE(lines.at(1).at(0), (ScriptSpan{0, 18, T::Comment}));
+        UPDRAFT_COMPARE(lines.at(1).at(1).kind, T::Builtin);
+
+        // the highlighter paints it on a real document, in both palettes, and follows the interpreter
+        QTextDocument doc("if true; then echo \"hi\"; fi\n");
+        ScriptHighlighter h(&doc);
+        h.setInterpreter("bash");
+        const auto formats = doc.firstBlock().layout()->formats();
+        REQUIRE(!formats.isEmpty());
+        REQUIRE(formats.first().format.foreground().color() != QColor());
+        UPDRAFT_COMPARE(h.interpreter(), QString("bash"));
+        h.setInterpreter("nothing");
+        REQUIRE(doc.firstBlock().layout()->formats().isEmpty());
+        QPalette dark = darkPalette();
+        REQUIRE(ScriptHighlighter::formatFor(T::Keyword, dark).foreground().color() != ScriptHighlighter::formatFor(T::Keyword, QPalette()).foreground().color());
+    }
+
+    // Sparklines and the pie draw with the theme and say their values in words for assistive tools.
+    void chartsDrawWithTheThemeAndSayTheirValues()
+    {
+        Sparkline spark("CPU history", "%");
+        spark.resize(220, 44);
+        spark.setRange(0, 100);
+        UPDRAFT_COMPARE(spark.accessibleName(), QString("CPU history"));
+        REQUIRE(spark.accessibleDescription().contains("no samples"));
+        QVector<Sparkline::Sample> samples;
+        const double values[] = {12, 18, 35, 22, 48, 61, 40};
+        for (int i = 0; i < 7; ++i) samples.append({kNow.addSecs(i * 3600), values[i]});
+        spark.setSamples(samples);
+        REQUIRE(spark.accessibleDescription().contains("now 40%"));
+        REQUIRE(spark.accessibleDescription().contains("lowest 12%"));
+        REQUIRE(spark.accessibleDescription().contains("highest 61%"));
+        REQUIRE(spark.accessibleDescription().contains("7 samples"));
+        UPDRAFT_COMPARE(spark.nearestIndex(0), 0);
+        UPDRAFT_COMPARE(spark.nearestIndex(10000), 6);
+        REQUIRE(spark.pointAt(5).y() < spark.pointAt(0).y());   // a higher value is drawn higher
+        const auto colourful = [](const QImage &img, const QColor &near) {
+            int hits = 0;
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x) {
+                    const QColor c = img.pixelColor(x, y);
+                    hits += std::abs(c.red() - near.red()) + std::abs(c.green() - near.green()) + std::abs(c.blue() - near.blue()) < 60;
+                }
+            return hits;
+        };
+        const QColor accent = ui_style::toneColor(ui_style::Tone::Accent, spark.palette());
+        REQUIRE(colourful(spark.grab().toImage(), accent) > 40);   // the line is in the accent colour
+        Sparkline empty("Memory history", " GB");
+        empty.resize(220, 44);
+        const QImage blank = empty.grab().toImage();
+        UPDRAFT_COMPARE(colourful(blank, accent), 0);
+
+        DiskPie pie;
+        pie.resize(84, 84);
+        REQUIRE(!pie.known());
+        REQUIRE(pie.accessibleDescription().contains("no figures"));
+        pie.setUsage(120.5, 250);
+        REQUIRE(pie.known());
+        UPDRAFT_COMPARE(pie.accessibleDescription(), QString("Disk: 120.5 GB used of 250.0 GB (48%), 129.5 GB free"));
+        REQUIRE(colourful(pie.grab().toImage(), accent) > 400);
+        pie.setUsage(300, 250);   // nonsense is shown as unknown, not drawn
+        REQUIRE(!pie.known());
+
+        TelemetryPanel panel;
+        panel.resize(320, 260);
+        REQUIRE(!panel.hasData());
+        REQUIRE(panel.note()->text().contains("report.telemetry"));
+        panel.setFacts({{"cpu.percent", 37.5}, {"memory.used_gb", 9.26}, {"memory.total_gb", 16.0}, {"disk.used_gb", 182.4}, {"disk.total_gb", 250.0}});
+        REQUIRE(panel.hasData());
+        REQUIRE(panel.cpuLabel()->text().contains("37.5%"));
+        REQUIRE(panel.memoryLabel()->text().contains("9.3 GB of 16.0 GB"));
+        REQUIRE(panel.diskLabel()->text().contains("182.4 GB used"));
+        REQUIRE(panel.diskLabel()->text().contains("67.6 GB free"));
+        panel.setHistory(TelemetryPanel::kCpuMetric, QJsonArray{QJsonObject{{"ts", "2026-12-20T10:00:00Z"}, {"value", 20.0}}, QJsonObject{{"ts", "2026-12-20T11:00:00Z"}, {"value", 37.5}}});
+        UPDRAFT_COMPARE(panel.cpu()->samples().size(), 2);
+        REQUIRE(panel.accessibleDescription().contains("CPU history: now 37.5%"));
+        REQUIRE(panel.accessibleDescription().contains("Disk: 182.4 GB used of 250.0 GB"));
+        panel.setFacts({});   // an agent without telemetry: the panel says so and the charts empty
+        REQUIRE(!panel.hasData());
+        UPDRAFT_COMPARE(panel.cpu()->samples().size(), 0);
+    }
+
+    // The Scripts page: every job the signed commands ran with its state, the script text coloured, its output, and whose text it is.
+    void scriptHistoryShowsTheScriptTheOutputAndWhoseTextItIs()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        QNetworkAccessManager nam;
+        const QString machineId = "0123456789abcdef", otherId = "fedcba9876543210";
+        const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
+        const double cpu[] = {12, 18, 35, 22, 48, 61, 40, 33, 27, 44, 52, 38};
+        const double mem[] = {8.1, 8.3, 8.2, 9.0, 9.4, 9.1, 10.2, 10.6, 10.1, 10.9, 11.2, 11.0};
+        for (int i = 0; i < 12; ++i)
+            REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Build Mac","host_groups":["lab"],"facts":{"disk.free_gb":67.6,"cpu.percent":%2,"memory.used_gb":%3,"memory.total_gb":16,"disk.used_gb":182.4,"disk.total_gb":250}})")
+                               .arg(machineId).arg(cpu[i]).arg(mem[i])));
+        REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"windows-x64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":40}})").arg(otherId)));
+
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryFile keyFile;
+        REQUIRE(keyFile.open());
+        keyFile.write(keys.secretKey.toBase64());
+        keyFile.flush();
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.resize(1240, 860);
+        w.show();
+        REQUIRE(client.setServer(base, "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 2, 10000);
+
+        // load charts in the machine inspector
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->selectMachine(machineId);
+        TelemetryPanel *panel = w.machines()->telemetry();
+        UPDRAFT_TRY(panel->hasData(), 10000);
+        UPDRAFT_TRY_COMPARE(panel->cpu()->samples().size(), 12, 10000);
+        UPDRAFT_TRY_COMPARE(panel->memory()->samples().size(), 12, 10000);
+        REQUIRE(panel->cpuLabel()->text().contains("38.0%"));
+        REQUIRE(panel->diskLabel()->text().contains("182.4 GB used"));
+        REQUIRE(panel->cpu()->accessibleDescription().contains("highest 61%"));
+        REQUIRE(panel->disk()->accessibleDescription().contains("182.4 GB used of 250.0 GB (73%)"));
+        updraft::test::snap(&w, "fleet-14-machine-charts-light");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-14-machine-charts-dark");
+        qApp->setPalette(lightPalette);
+        w.machines()->table()->selectionModel()->clearSelection();   // a machine without load facts: no charts, a note
+        w.machines()->selectMachine(otherId);
+        UPDRAFT_TRY(!panel->hasData(), 10000);
+        REQUIRE(panel->note()->isVisibleTo(&w));
+
+        // three scripts: one this console signs, two it does not (they reach the server some other way)
+        const auto script = [](const QString &interpreter, const QString &body) {
+            fleet::Script s;
+            s.interpreter = interpreter.toStdString();
+            s.body = body.toStdString();
+            s.checks = {{"ok", fleet::ScriptCheck::Kind::ExitCode, "0", {}}};
+            return s;
+        };
+        PushTarget lab;
+        lab.machines = {machineId.toStdString()};
+        const QString bash = "#!/bin/bash\n# free some space\nset -e\nCACHE=\"$HOME/Library/Caches\"\nif [ -d \"$CACHE\" ]; then\n  echo \"cleaning $CACHE\"\n  rm -rf \"$CACHE\"/*.tmp\nfi\nexit 0\n";
+        const QString powershell = "<# restart the spooler #>\nparam([int]$Retries = 3)\n$svc = Get-Service -Name 'Spooler'\nif ($svc.Status -ne 'Running') { Restart-Service $svc -Force }\nWrite-Output \"retries: $Retries\"\nexit 1\n";
+        const QString cmd = "@echo off\nREM clear the temp folder\nif exist \"%TEMP%\\updraft\" rmdir /s /q \"%TEMP%\\updraft\"\necho done\n";
+        const auto built1 = PushPlanner::buildScript(script("bash", bash), lab, QDateTime::currentDateTimeUtc(), 0);
+        REQUIRE(built1.command);
+        w.sendCommand(*built1.command, keyFile.fileName());   // signed by the console: it remembers the text
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        QString sentOther;
+        const auto sendQuietly = [&](const fleet::Script &s, qint64 serial) {
+            const auto built = PushPlanner::buildScript(s, lab, QDateTime::currentDateTimeUtc(), serial);
+            REQUIRE(built.command);
+            bool done = false;
+            PushController::send(&client, *built.command, keyFile.fileName(), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
+            UPDRAFT_TRY(done, 10000);
+            return QString::fromStdString(built.command->id);
+        };
+        const QString id1 = QString::fromStdString(built1.command->id), id2 = sendQuietly(script("powershell", powershell), built1.command->serial),
+                      id3 = sendQuietly(script("cmd", cmd), built1.command->serial + 1);
+        REQUIRE(w.signedScripts().find(id1).has_value());
+        REQUIRE(!w.signedScripts().find(id2).has_value());
+        const auto head = [&](const QString &id) { return QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id); };
+        const auto final = [&](const QString &id, const QString &outcome, const QString &code, int exitCode) {
+            return report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"%2","code":"%3","final":true,"exit_code":%4,"timed_out":false,"bytes":40,"truncated":false,"checks":[{"name":"ok","pass":%5}]})")
+                              .arg(head(id), outcome, code).arg(exitCode).arg(exitCode == 0 ? "true" : "false"));
+        };
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head(id1))));
+        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"out","data":"cleaning /Users/build/Library/Caches\n"})").arg(head(id1))));
+        REQUIRE(final(id1, "applied", "", 0));
+        QThread::msleep(1100);   // later timestamps list first
+        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"err","data":"Restart-Service : Cannot find any service\n"})").arg(head(id2))));
+        REQUIRE(final(id2, "failed", "exit", 1));
+        QThread::msleep(1100);
+        REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head(id3))));
+        client.refresh();
+
+        w.showPage(ConsoleWindow::ScriptsIdx);
+        ScriptsPage *page = w.scripts();
+        JobsView *view = page->view();
+        UPDRAFT_TRY_COMPARE(view->table()->rowCount(), 3, 10000);
+        REQUIRE(!page->empty()->isVisible());
+        UPDRAFT_COMPARE(view->table()->item(0, 2)->text(), QString("Script (cmd)"));                 // newest first
+        UPDRAFT_COMPARE(view->table()->item(0, 3)->text(), QString("Running"));
+        UPDRAFT_COMPARE(view->table()->item(1, 2)->text(), QString("Script (powershell)"));
+        UPDRAFT_COMPARE(view->table()->item(1, 3)->text(), QString("Failed (exit)"));
+        UPDRAFT_COMPARE(view->table()->item(1, 4)->text(), QString("1"));
+        UPDRAFT_COMPARE(view->table()->item(1, 5)->text(), QString("0 of 1 passed: ok failed"));
+        UPDRAFT_COMPARE(view->table()->item(2, 3)->text(), QString("Passed"));
+        UPDRAFT_COMPARE(view->table()->item(2, 1)->text(), QString("Build Mac"));
+        UPDRAFT_COMPARE(page->machineFilter()->count(), 3);   // all machines + two
+
+        // the newest is selected for you: its text is the server's copy, and the page says so
+        UPDRAFT_TRY(view->script()->toPlainText().contains("rmdir"), 10000);
+        UPDRAFT_COMPARE(view->source(), JobsView::Source::Server);
+        REQUIRE(view->sourceLabel()->text().contains("cannot verify"));
+        REQUIRE(view->meta()->text().contains("cmd"));
+        UPDRAFT_COMPARE(view->script()->highlighter()->interpreter(), QString("cmd"));
+        REQUIRE(view->script()->isReadOnly());
+
+        view->table()->selectRow(1);
+        UPDRAFT_TRY(view->script()->toPlainText().contains("Restart-Service"), 10000);
+        UPDRAFT_COMPARE(view->source(), JobsView::Source::Server);
+        UPDRAFT_COMPARE(view->script()->highlighter()->interpreter(), QString("powershell"));
+        UPDRAFT_TRY(view->output()->toPlainText().contains("Cannot find any service"), 10000);
+        updraft::test::snap(&w, "fleet-15-script-history-powershell-light");
+
+        view->table()->selectRow(2);
+        UPDRAFT_TRY(view->script()->toPlainText().contains("CACHE"), 10000);
+        UPDRAFT_COMPARE(view->source(), JobsView::Source::Console);   // this console signed it
+        REQUIRE(view->sourceLabel()->text().contains("Signed by this console"));
+        UPDRAFT_TRY(view->output()->toPlainText().contains("cleaning"), 10000);
+        REQUIRE(view->title()->text().contains("bash"));
+        updraft::test::snap(&w, "fleet-15-script-history-bash-light");
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-15-script-history-bash-dark");
+        view->table()->selectRow(1);
+        UPDRAFT_TRY(view->script()->toPlainText().contains("Restart-Service"), 10000);
+        updraft::test::snap(&w, "fleet-15-script-history-powershell-dark");
+        qApp->setPalette(lightPalette);
+
+        // the server's copy is never believed over what this console signed
+        const QJsonObject tampered{{"script", QJsonObject{{"interpreter", "bash"}, {"body", "rm -rf /\n"}}}};
+        UPDRAFT_COMPARE(JobsView::sourceOf(tampered, SignedScripts::Entry{"bash", bash}), JobsView::Source::Mismatch);
+        UPDRAFT_COMPARE(JobsView::sourceOf(tampered, std::nullopt), JobsView::Source::Server);
+        UPDRAFT_COMPARE(JobsView::sourceOf({}, std::nullopt), JobsView::Source::None);
+        view->showScript(tampered, SignedScripts::Entry{"bash", bash});
+        REQUIRE(view->sourceLabel()->text().contains("differs"));
+        REQUIRE(view->script()->toPlainText().contains("CACHE"));   // the text it signed, not the server's
+        REQUIRE(!view->script()->toPlainText().contains("rm -rf /\n"));
+
+        // one machine's history, from the inspector's button
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->table()->selectionModel()->clearSelection();
+        w.machines()->selectMachine(otherId);
+        UPDRAFT_TRY(w.machines()->scriptsButton()->isEnabled(), 10000);
+        w.machines()->scriptsButton()->click();
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ScriptsIdx);
+        UPDRAFT_COMPARE(page->machine(), otherId);
+        UPDRAFT_TRY_COMPARE(view->table()->rowCount(), 0, 10000);   // that machine ran none
+        REQUIRE(page->empty()->isVisible());
+        page->showMachine({});
+        UPDRAFT_TRY_COMPARE(view->table()->rowCount(), 3, 10000);
+    }
     void keyboardJumpsBetweenSectionsAndTheActivityLogRecords()
     {
         fleet_ui::QtFleetClient client;
@@ -898,8 +1184,10 @@ public:
         REQUIRE(press("Ctrl+2"));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::MachinesIdx);
         REQUIRE(press("Ctrl+5"));
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ScriptsIdx);
+        REQUIRE(press("Ctrl+6"));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ComplianceIdx);
-        REQUIRE(press("Ctrl+7"));
+        REQUIRE(press("Ctrl+8"));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::SettingsIdx);
         REQUIRE(press(QKeySequence(QKeySequence::Find).toString()));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::MachinesIdx);
@@ -1218,3 +1506,6 @@ UPDRAFT_CASE(TstFleetUi, agentTrayHasItsOwnCategoriesAndPreferencesThatStick)
 UPDRAFT_CASE(TstFleetUi, ruleTextIsHighlightedFromTheSchemaAndErrorsAreMarked)
 UPDRAFT_CASE(TstFleetUi, ruleEditorKeepsFormAndTextInStep)
 UPDRAFT_CASE(TstFleetUi, ruleEditorRefusesBadTextAndRenamingAnExistingRule)
+UPDRAFT_CASE(TstFleetUi, scriptsAreColouredForTheirInterpreter)
+UPDRAFT_CASE(TstFleetUi, chartsDrawWithTheThemeAndSayTheirValues)
+UPDRAFT_CASE(TstFleetUi, scriptHistoryShowsTheScriptTheOutputAndWhoseTextItIs)

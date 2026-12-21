@@ -32,6 +32,11 @@ tar -a -c -f O:\updraft-agent-windows-arm64.zip -C %Z% *
 echo %date% %time% packaged
 cmake --build --preset ci -- -k 0
 echo build: %errorlevel%
+rem the Qt suites and the programs they start find Qt's DLLs and plugins (build\ci\bin has a copy of Qt's DLLs
+rem but not its plugins), and run without a desktop
+if defined QT_ROOT_DIR set "PATH=%QT_ROOT_DIR%\bin;%PATH%"
+if defined QT_ROOT_DIR set "QT_PLUGIN_PATH=%QT_ROOT_DIR%\plugins"
+set QT_QPA_PLATFORM=offscreen
 ctest --preset ci -E native --timeout 600
 echo ctest: %errorlevel%
 exit /b 0

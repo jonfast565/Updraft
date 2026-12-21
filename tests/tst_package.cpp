@@ -32,7 +32,9 @@ std::string q(const std::string &s) { return s; }
 // exec=true gives the owner execute bit
 void writeFile(const std::string &path, const std::string &data, bool exec = false)
 {
-    REQUIRE(updraft::test::writeFile(path, data, ::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner | (exec ? ::updraft::test::File::ExeOwner : ::updraft::test::File::Permissions())));
+    // a name past 260 characters needs LongPathsEnabled on Windows (the build VM's bootstrap turns it on)
+    REQUIRE_MESSAGE(updraft::test::writeFile(path, data, ::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner | (exec ? ::updraft::test::File::ExeOwner : ::updraft::test::File::Permissions())),
+                    "cannot write " << path << " (" << path.size() << " characters)");
 }
 
 
@@ -89,7 +91,7 @@ class TstPackage {
     {
         const std::string p = dir(name + ".upkg");
         ::updraft::test::File f(p);
-        assert(f.open(::updraft::test::File::WriteOnly));
+        REQUIRE(f.open(::updraft::test::File::WriteOnly));   // not assert(): a release build would skip the open
         { const std::string c = ZstdCompressor::compress(std::string_view(tar.c_str(), size_t(tar.size()))); f.write(c.data(), std::int64_t(c.size())); }
         return p;
     }

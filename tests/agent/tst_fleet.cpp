@@ -25,6 +25,7 @@
 #include "Utility.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -40,6 +41,20 @@ namespace {
 const std::string kGoodReport = R"({"machine":"0123456789abcdef0123456789abcdef","platform":"macos-arm64","agent":"0.1.0","product":"acme-app","from":"","version":"1.0.0","channel":"stable","kind":"install","automatic":true,"outcome":"succeeded","rollback":false,"ts":"2026-12-17T10:00:00Z"})";
 const std::string kBadMachine = R"({"machine":"/Users/someone","product":"acme-app","version":"1.0.0","outcome":"succeeded"})";
 const std::string kBadOutcome = R"({"machine":"0123456789abcdef","product":"acme-app","version":"1.0.0","outcome":"exploded"})";
+
+// Whether `body` names `path` in any spelling: as given, with forward or back slashes, or JSON-escaped. An empty
+// path names nothing.
+bool mentions(const std::string &body, std::string path)
+{
+    if (path.empty()) return false;
+    std::string fwd = path, back = path;
+    std::replace(fwd.begin(), fwd.end(), '\\', '/');
+    std::replace(back.begin(), back.end(), '/', '\\');
+    const std::string escaped = ::updraft::base::Text::replaceAll(back, "\\", "\\\\");
+    for (const std::string &f : {path, fwd, back, escaped})
+        if (::updraft::base::Text::contains(body, f)) return true;
+    return false;
+}
 
 struct Http {
     int status = 0;
@@ -373,7 +388,7 @@ public:
         UPDRAFT_COMPARE(int(p["rollbacks"].asInt()), 1);
 
         const std::string all = FleetServerTest::bodies(s);
-        REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, f.root) && !::updraft::base::Text::contains(all, ::updraft::test::Dir::homePath())), all.c_str());
+        REQUIRE_MESSAGE((!mentions(all, f.root) && !mentions(all, ::updraft::test::Dir::homePath())), all.c_str());
         REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, ::updraft::test::Env::get("USER")) || ::updraft::test::Env::get("USER").empty()), all.c_str());
         REQUIRE_MESSAGE(!::updraft::base::Text::contains(all, "machine-1"), "the machine id itself is never sent, only a hash");
         REQUIRE_MESSAGE(!::updraft::base::Text::contains(all, "health check failed"), "error messages stay on the machine; only the error code is sent");
@@ -433,7 +448,7 @@ public:
         // what the snapshot carries: no paths, names or the machine id itself
         const std::string all = FleetServerTest::bodies(s);
         REQUIRE((::updraft::base::Text::contains(all, "\"type\":\"state\"") && ::updraft::base::Text::contains(all, "\"host_groups\":[\"lab\"]")));
-        REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, f.root) && !::updraft::base::Text::contains(all, ::updraft::test::Dir::homePath()) && !::updraft::base::Text::contains(all, "machine-1")), all.c_str());
+        REQUIRE_MESSAGE((!mentions(all, f.root) && !mentions(all, ::updraft::test::Dir::homePath()) && !::updraft::base::Text::contains(all, "machine-1")), all.c_str());
 
         // the CLI prints it
         const auto r = ctl({"fleet", "status", "--server", ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())), "--token", "admin"});
@@ -554,6 +569,22 @@ public:
         const ::updraft::base::Json points = get("/admin/machines/0123456789abcdef0123456789abcdef?history=disk.free_gb").body["points"];
         UPDRAFT_COMPARE(points.size(), 1);
 
+        // load facts keep a history like any other number, and the job list and script text need the admin token
+        for (const char *cpu : {"12.5", "40"})
+            UPDRAFT_COMPARE(report(std::string(R"({"type":"telemetry","machine":"0123456789abcdef0123456789abcdef","agent":"0.1.0","facts":{"disk.free_gb":4.5,"cpu.percent":)") + cpu +
+                                   R"(,"memory.used_gb":6.25,"memory.total_gb":16,"disk.used_gb":120.5,"disk.total_gb":250}})"), 1);
+        const ::updraft::base::Json cpuPoints = get("/admin/machines/0123456789abcdef0123456789abcdef?history=cpu.percent").body["points"];
+        UPDRAFT_COMPARE(cpuPoints.size(), 2);
+        UPDRAFT_COMPARE(cpuPoints[1]["value"].asNumber(), 40.0);
+        UPDRAFT_COMPARE(get("/admin/machines/0123456789abcdef0123456789abcdef").body["facts"]["memory.total_gb"].asNumber(), 16.0);
+        UPDRAFT_COMPARE(get("/admin/jobs", "").status, 401);
+        UPDRAFT_COMPARE(get("/admin/jobs").status, 200);
+        UPDRAFT_COMPARE(get("/admin/jobs").body["jobs"].size(), 0);
+        UPDRAFT_COMPARE(get("/admin/jobs?machine=0123456789abcdef0123456789abcdef").status, 200);
+        UPDRAFT_COMPARE(get("/admin/jobs?machine=NOT-HEX").status, 400);
+        UPDRAFT_COMPARE(get("/admin/commands/cmd-none/script", "").status, 401);
+        UPDRAFT_COMPARE(get("/admin/commands/cmd-none/script").status, 404);
+
         const ::updraft::base::Json comp = get("/admin/compliance").body;
         UPDRAFT_COMPARE(int(comp["machines"].asInt()), 1);
         UPDRAFT_COMPARE(comp["rules"][0]["failing"].size(), 1);
@@ -590,6 +621,8 @@ public:
             const std::string all = FleetServerTest::bodies(s);
             REQUIRE_MESSAGE((::updraft::base::Text::contains(all, "disk.free_gb") && ::updraft::base::Text::contains(all, "agent.version")), all.c_str());
             REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, "Front desk") && !::updraft::base::Text::contains(all, "hostname")), all.c_str());
+            for (const char *fact : {"memory.used_gb", "memory.total_gb", "disk.used_gb", "disk.total_gb"})
+                REQUIRE_MESSAGE(::updraft::base::Text::contains(all, fact), all.c_str());
         }
         s.clearReceivedBodies();
         cfg.report.identify = true;

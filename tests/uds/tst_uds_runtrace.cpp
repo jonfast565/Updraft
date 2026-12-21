@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <regex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -126,28 +127,42 @@ private:
 // What a folder holds: type, permission bits, link target and a hash of each file (folder names tokenised inside).
 // Snapshot lines name files in NFC: Qt created names in NFD on macOS and std::filesystem keeps the script's form, and
 // the file system, not the installer, decides which one a lookup matches.
+// Windows has no permission bits (a folder reports 777, a file 666 or 777): there the mode is left out of both sides.
 bool isSnapshotLine(const std::string &l) { return l.starts_with("d ") || l.starts_with("f ") || l.starts_with("L "); }
-std::string snapshotForm(const std::string &l) { return isSnapshotLine(l) ? ::updraft::base::Text::nfc(l) : l; }
+std::string withoutMode(std::string l)
+{
+#ifdef _WIN32
+    if (l.starts_with("d ")) return l.substr(0, l.rfind(' ')) + " -";
+    if (l.starts_with("f ")) {
+        const std::size_t hash = l.rfind(' '), mode = l.rfind(' ', hash - 1);
+        return l.substr(0, mode) + " -" + l.substr(hash);
+    }
+#endif
+    return l;
+}
+std::string snapshotForm(const std::string &l) { return isSnapshotLine(l) ? withoutMode(::updraft::base::Text::nfc(l)) : l; }
 
 std::vector<std::string> snapshot(const std::string &root, const Tokens &t)
 {
     namespace fs = std::filesystem;
     std::vector<std::string> out;
     std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    const fs::path top = base::Fs::path(root);
+    for (auto it = fs::recursive_directory_iterator(top, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path p = it->path();
-        const std::string rel = ::updraft::base::Text::nfc(p.lexically_relative(root).generic_string());
+        const std::string rel = ::updraft::base::Text::nfc(base::Fs::utf8(p.lexically_relative(top)));
         const fs::file_status st = fs::symlink_status(p, ec);
         const int mode = int(st.permissions()) & 07777;
-        if (fs::is_symlink(st)) ::updraft::test::ListOps::append(out, {"L " + rel + " -> " + t.apply(fs::read_symlink(p, ec).generic_string())});
+        if (fs::is_symlink(st)) ::updraft::test::ListOps::append(out, {"L " + rel + " -> " + t.apply(base::Fs::utf8(fs::read_symlink(p, ec)))});
         else if (fs::is_directory(st)) ::updraft::test::ListOps::append(out, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("d %1 %2"), rel), ::updraft::test::TextOps::formatNumber(mode, 0, 8))});
         else {
-            const auto data = base::Fs::readFile(p.string(), 64 << 20);
+            const auto data = base::Fs::readFile(base::Fs::utf8(p), 64 << 20);
             // through UTF-16 and back, as the recording did (via QString): invalid UTF-8 in binary files becomes U+FFFD
             const std::string text = t.apply(::updraft::base::Text::fromUtf16(::updraft::base::Text::toUtf16(data.value_or("<unreadable>"))));
             ::updraft::test::ListOps::append(out, {::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("f %1 %2 %3"), rel), ::updraft::test::TextOps::formatNumber(mode, 0, 8)), base::Crypto::sha256Hex(text))});
         }
     }
+    for (std::string &l : out) l = withoutMode(l);
     std::sort(out.begin(), out.end());
     return out;
 }
@@ -335,6 +350,49 @@ public:
         ::updraft::test::Log::info("recorded %zu runs; left out %d that differ between two runs and %d that name a home or temp folder", runs.size(), unstable, leaky);
     }
 
+    // What Windows cannot do, a run recorded elsewhere agrees up to, and that op fails there: a symlink (refused by
+    // design, Files::makeSymlink) or a name Windows does not allow.
+    static bool refusedOnWindows(const std::vector<std::string> &have, std::ptrdiff_t at)
+    {
+#ifdef _WIN32
+        if (at >= std::ssize(have) || !::updraft::base::Text::contains(have[at], " ok=0 ")) return false;
+        const std::string &l = have[at];
+        const std::size_t err = l.find(" err=");
+        if (err == std::string::npos) return false;
+        const std::string why = l.substr(err, l.find(" changed=", err) - err);
+        // a name ending in a space or a dot, or holding a control character or one of < > " | ? *
+        static const std::regex trailing(R"([^/.][ .](/|$|:))");
+        static const std::regex forbidden("[\x01-\x1f<>\"|?*]");
+        return ::updraft::base::Text::contains(why, "symlinks are not supported on this platform") || std::regex_search(why, trailing) ||
+               std::regex_search(why, forbidden);
+#else
+        (void)have;
+        (void)at;
+        return false;
+#endif
+    }
+
+    // The traces come from a filesystem that ignores case (macOS): there "x.txt" -> "X.txt" is refused as already there,
+    // where a case-sensitive one (Linux) renames it.
+    static bool caseOnlyRename(const std::vector<std::string> &want, const std::vector<std::string> &have, std::ptrdiff_t at)
+    {
+        if (!caseSensitive() || at >= std::ssize(want) || at >= std::ssize(have)) return false;
+        static const std::regex rename(R"(^T \S+ op Rename \[([^|\]]*)\|([^\]]*)\] ok=0 .* err=rename target .* already exists )");
+        std::smatch m;
+        if (!std::regex_search(want[at], m, rename) || m[1] == m[2]) return false;
+        return ::updraft::base::Text::lowerUnicode(m[1].str()) == ::updraft::base::Text::lowerUnicode(m[2].str()) &&
+               ::updraft::base::Text::contains(have[at], " ok=1 ");
+    }
+    static bool caseSensitive()
+    {
+        static const bool sensitive = [] {
+            const ::updraft::test::TempDir d;
+            ::updraft::base::Fs::writeFileAtomic(d.filePath("case"), "x");
+            return !::updraft::base::Fs::existsAny(d.filePath("CASE"));
+        }();
+        return sensitive;
+    }
+
     void replaysEveryRecordedRun()
     {
         ::updraft::test::File f(kTraces);
@@ -364,9 +422,10 @@ public:
             if (!k.program || w == want.end() || !seen.insert(k.key).second) continue;
             const std::vector<std::string> have = runOnce(*k.program, k.payload, k.includeRoot);
             if (have == w->second) continue;
-            if (++failures > 5) continue;
             std::ptrdiff_t i = 0;
             while (i < std::ssize(have) && i < std::ssize(w->second) && have[i] == w->second[i]) ++i;
+            if (refusedOnWindows(have, i) || caseOnlyRename(w->second, have, i)) continue;
+            if (++failures > 5) continue;
             ::updraft::test::Log::warning().noquote() << "RUN DIFFERS" << name << "at line" << i << "\n want:" << ::updraft::test::ListOps::value(w->second, i) << "\n have:" << ::updraft::test::ListOps::value(have, i);
         }
         UPDRAFT_COMPARE(seen.size(), want.size());

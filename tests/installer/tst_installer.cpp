@@ -75,6 +75,16 @@ public:
             REQUIRE(writeFile(payload + "/bin/" + f, std::string("MZ fake ") + f));
         // the script runs `updraftd.exe prepare-state`: use the real daemon, so its checks run for real (POSIX side)
         REQUIRE(::updraft::test::File::copy(UPDRAFTD_EXE, payload + "/bin/updraftd.exe"));
+#ifdef _WIN32
+        // with the DLLs beside it, as in the real payload (no rpath on Windows); Qt's stay the fakes above
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        for (const auto &e : fs::directory_iterator(fs::path(UPDRAFTD_EXE).parent_path(), ec)) {
+            const std::string name = ::updraft::base::Fs::utf8(e.path().filename());
+            if (e.path().extension() != ".dll" || name.starts_with("Qt")) continue;
+            REQUIRE(::updraft::test::File::copy(::updraft::base::Fs::utf8(e.path()), payload + "/bin/" + name));
+        }
+#endif
         REQUIRE(writeFile(payload + "/etc/agent.json.sample", "{\"scope\":\"system\"}"));
     }
 
@@ -116,7 +126,7 @@ public:
         UPDRAFT_COMPARE(v.type, std::string("expand"));
         REQUIRE_MESSAGE((::updraft::base::Text::contains(data(v), "Updraft") && data(v).ends_with("bin")), v.data.c_str());
         REQUIRE_MESSAGE(!reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Updraft", &v), "autostart is an opt-in component");
-        REQUIRE((::updraft::test::FileInfo::exists(sb + "/sys/ProgramData/Updraft/agent.json") || ::updraft::test::FileInfo::exists(sb + "/Updraft/data/Updraft/agent.json")));
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/programdata/Updraft/agent.json"));   // the sandbox's ProgramData
 
         // uninstall removes the files, registry keys, shortcut and the service, and leaves the user's agent config alone
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
@@ -156,38 +166,32 @@ public:
     {
         const std::string sb = root + "/keep";
         const Program p = compileFor("windows-x64");
-        const std::string cfgDir = sb + "/Updraft/data/Updraft";   // ProgramData falls back to $INSTDIR\data when the variable is unset
-        REQUIRE(writeFile(cfgDir + "/agent.json", "{\"operator\":\"edited\"}"));
-        // run with ProgramData pointing at the sandbox so both branches are covered deterministically
-        ::updraft::test::Env::set("ProgramData", (sb + "/PD"));
-        REQUIRE(writeFile(sb + "/PD/Updraft/agent.json", "{\"operator\":\"edited\"}"));
+        // a sandbox's %ProgramData% is its own programdata folder
+        REQUIRE(writeFile(sb + "/programdata/Updraft/agent.json", "{\"operator\":\"edited\"}"));
         const RunResult r = Interpreter::run(p, options(sb));
-        ::updraft::test::Env::unset("ProgramData");
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        UPDRAFT_COMPARE(readAll(sb + "/PD/Updraft/agent.json"), std::string("{\"operator\":\"edited\"}"));
+        UPDRAFT_COMPARE(readAll(sb + "/programdata/Updraft/agent.json"), std::string("{\"operator\":\"edited\"}"));
     }
 
     void foreignStateDirectoryAndConfigAreNotTrusted()
     {
 #ifndef _WIN32
         // "another user" created ProgramData\Updraft first: open to everyone, with a config and a planted cache file
-        const std::string sb = root + "/squat", pd = sb + "/PD/Updraft";
+        const std::string sb = root + "/squat", pd = sb + "/programdata/Updraft";
         REQUIRE(writeFile(pd + "/agent.json", "{\"health_check\":[\"/tmp/evil\"]}"));
         REQUIRE(writeFile(pd + "/cache/acme-1.0.0-windows-x64.upkg.part", "planted"));
         ::updraft::test::File::setPermissions(pd, ::updraft::test::File::Permissions(0x7777));
         ::updraft::test::File::setPermissions(pd + "/agent.json", ::updraft::test::File::Permissions(0x6666));
         ::updraft::test::File::setPermissions(pd + "/cache/acme-1.0.0-windows-x64.upkg.part", ::updraft::test::File::Permissions(0x6666));
-        ::updraft::test::Env::set("ProgramData", (sb + "/PD"));
         const RunResult r = Interpreter::run(compileFor("windows-x64"), options(sb));
-        ::updraft::test::Env::unset("ProgramData");
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         UPDRAFT_COMPARE(readAll(pd + "/agent.json"), std::string("{\"scope\":\"system\"}"));          // fresh from the sample
         UPDRAFT_COMPARE(::updraft::test::FileInfo(pd).permissions() & (::updraft::test::File::WriteGroup | ::updraft::test::File::WriteOther | ::updraft::test::File::ReadOther), ::updraft::test::File::Permissions());
         UPDRAFT_COMPARE(::updraft::test::FileInfo(pd + "/agent.json").permissions() & (::updraft::test::File::ReadGroup | ::updraft::test::File::ReadOther), ::updraft::test::File::Permissions());
         REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(pd + "/cache/acme-1.0.0-windows-x64.upkg.part"), "planted files must leave the state directory");
-        std::vector<std::string> aside = ::updraft::test::Dir(sb + "/PD").entryList({"Updraft.quarantine-*"}, ::updraft::test::Dir::Dirs);
+        std::vector<std::string> aside = ::updraft::test::Dir(sb + "/programdata").entryList({"Updraft.quarantine-*"}, ::updraft::test::Dir::Dirs);
         UPDRAFT_COMPARE(aside.size(), 1);                                    // kept for the operator, not deleted
-        UPDRAFT_COMPARE(::updraft::test::Dir(sb + "/PD/" + aside.front()).entryList({"agent.json.untrusted-*"}, ::updraft::test::Dir::Files).size(), 1);
+        UPDRAFT_COMPARE(::updraft::test::Dir(sb + "/programdata/" + aside.front()).entryList({"agent.json.untrusted-*"}, ::updraft::test::Dir::Files).size(), 1);
 #endif
     }
 

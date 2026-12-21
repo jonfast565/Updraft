@@ -1,5 +1,34 @@
 cmake_minimum_required(VERSION 3.21)
+# Windows: vcpkg's libraries linked in statically (the MSVC runtime stays a DLL, as Qt needs), so the programs that
+# run from a copy elsewhere, the self-update helper and the setup stub, need no vcpkg DLLs beside them. Set before
+# project(), where vcpkg reads it; a build folder configured before keeps the triplet it has.
+if(CMAKE_HOST_WIN32 AND NOT DEFINED VCPKG_TARGET_TRIPLET)
+  # the compiler's target as vcvarsall set it up, else the machine's (an emulated x64 shell reports AMD64 on Arm)
+  set(_arch "$ENV{VSCMD_ARG_TGT_ARCH}")
+  if(_arch STREQUAL "")
+    set(_arch "$ENV{PROCESSOR_ARCHITEW6432}")
+  endif()
+  if(_arch STREQUAL "")
+    set(_arch "$ENV{PROCESSOR_ARCHITECTURE}")
+  endif()
+  string(TOLOWER "${_arch}" _arch)
+  if(_arch STREQUAL "arm64")
+    set(VCPKG_TARGET_TRIPLET arm64-windows-static-md CACHE STRING "vcpkg triplet")
+  else()
+    set(VCPKG_TARGET_TRIPLET x64-windows-static-md CACHE STRING "vcpkg triplet")
+  endif()
+endif()
+# static vcpkg libraries leave no DLLs to copy beside the programs (and the copy step races on Qt's DLLs)
+if(VCPKG_TARGET_TRIPLET MATCHES "static")
+  set(VCPKG_APPLOCAL_DEPS OFF CACHE BOOL "copy vcpkg DLLs beside each program")
+endif()
 project(Updraft VERSION 0.1.0 LANGUAGES CXX)
+# vcpkg's own pkg-config (a host tool from vcpkg.json, under the host triplet's tools), for the libraries found
+# through .pc files
+if(DEFINED VCPKG_INSTALLED_DIR)
+  file(GLOB _pkgconf_dirs "${VCPKG_INSTALLED_DIR}/*/tools/pkgconf")
+  find_program(PKG_CONFIG_EXECUTABLE NAMES pkgconf pkg-config HINTS ${_pkgconf_dirs})
+endif()
 if(APPLE)
   enable_language(OBJCXX)   # LaunchServices (libs/uds_runtime/src/PlatformMac.mm) and its native test
 endif()
@@ -121,6 +150,11 @@ if(UPDRAFT_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
   endif()
   add_subdirectory(tests)
+endif()
+
+if(WIN32)
+  include(UpdraftUtf8Manifest)
+  updraft_utf8_manifests("${PROJECT_SOURCE_DIR}")
 endif()
 
 if(UPDRAFT_WINDOWS_INSTALLER)

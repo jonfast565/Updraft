@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/OsVersion.h"
 #include "updraft/base/Platform.h"
+#include "updraft/base/SystemStats.h"
 #include "updraft/base/Text.h"
 
 #include <cmath>
@@ -29,10 +30,23 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
         .set("reports.queued", in.queuedReports).set("os.version", Text::leftUtf16(base::OsVersion::prettyName(), 100))
         .set("os.kernel", Text::leftUtf16(base::OsVersion::kernelVersion(), 40));
     if (const double gb = freeGigabytes(config.stateDir); gb >= 0) f.set("disk.free_gb", gb);
+    loadFacts(config, in, &f);
     const GuestProbe::Facts guest = GuestProbe::probe();
     f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
     packageFacts(config, &f);
     return f;
+}
+
+// Processor load since the last report, memory, and the space of the volume that holds the agent's state (what the console
+// draws as sparklines and a pie). A figure the OS would not give is left out.
+void TelemetryCollector::loadFacts(const AgentConfig &config, const Inputs &in, Json *f)
+{
+    using base::SystemStats;
+    if (in.cpuPercent >= 0) f->set("cpu.percent", in.cpuPercent);
+    const SystemStats::Space mem = SystemStats::memory();
+    if (mem.valid()) f->set("memory.used_gb", SystemStats::gigabytes(mem.usedBytes, 2)).set("memory.total_gb", SystemStats::gigabytes(mem.totalBytes, 2));
+    const SystemStats::Space disk = SystemStats::disk(config.stateDir);
+    if (disk.valid()) f->set("disk.used_gb", SystemStats::gigabytes(disk.usedBytes)).set("disk.total_gb", SystemStats::gigabytes(disk.totalBytes));
 }
 
 // The package manager in use and the installed version of each package the owner allows by name (never all of them,

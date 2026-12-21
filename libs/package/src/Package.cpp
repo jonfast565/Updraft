@@ -1,5 +1,6 @@
 #include "updraft/package/Package.h"
 
+#include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/package/Tar.h"
@@ -17,6 +18,7 @@ namespace updraft::pkg {
 
 namespace fs = std::filesystem;
 using base::Error;
+using base::Fs;
 using base::Result;
 
 namespace {
@@ -70,12 +72,12 @@ Result<std::vector<Item>> collectPayload(const std::string &payloadDir)
     if (ec || !fs::is_directory(root)) return ioErr("payload directory " + payloadDir + " does not exist");
     for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::file_status st = it->symlink_status();
-        const std::string rel = it->path().lexically_relative(root).generic_string();
+        const std::string rel = Fs::utf8(it->path().lexically_relative(root));
         if (fs::is_symlink(st)) return ioErr("symlinks are not allowed in a payload: " + rel);
         const bool dir = fs::is_directory(st);
         if (!dir && !fs::is_regular_file(st)) return ioErr("not a regular file or directory: " + rel);
         if (const std::string why = Package::validateEntryPath(rel); !why.empty()) return ioErr("payload path '" + rel + "' is not allowed: " + why);
-        const bool exec = (st.permissions() & fs::perms::owner_exec) != fs::perms::none;
+        const bool exec = Fs::ownerCanExecute(it->path(), st);
         items.push_back({rel, it->path(), dir, dir ? 0 : std::int64_t(it->file_size()), exec ? 0755 : 0644});
     }
     if (ec) return ioErr("cannot read " + payloadDir + ": " + ec.message());

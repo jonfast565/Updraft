@@ -7,6 +7,7 @@
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/SystemStats.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ComplianceRule.h"
@@ -138,6 +139,26 @@ public:
             UPDRAFT_COMPARE(lines.size(), std::size_t(1));
         }
         REQUIRE(parsed > 0);
+    }
+
+    // The /proc readers behind the load facts: whatever the text, a reading is either refused or consistent (never more used than there is).
+    void loadFigureParsersRefuseOrStayConsistent()
+    {
+        ::updraft::test::Random rng(0x10AD);
+        const std::string stat = "cpu  4705 150 1120 16250 520 30 45 0 0 0\ncpu0 1175 37 280 4062 130 7 11 0 0 0\nintr 123456 1 2 3\n";
+        const std::string meminfo = "MemTotal:       16384000 kB\nMemFree:         1024000 kB\nMemAvailable:    8192000 kB\nBuffers:          102400 kB\n";
+        REQUIRE(base::SystemStats::parseProcStat(stat).valid);
+        REQUIRE(base::SystemStats::parseMeminfo(meminfo).valid());
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto t = base::SystemStats::parseProcStat(mutate(rng, stat));
+            if (t.valid) { REQUIRE(t.busy <= t.total); REQUIRE(t.total > 0); } else ++refused;
+            const auto m = base::SystemStats::parseMeminfo(mutate(rng, meminfo));
+            if (m.valid()) { REQUIRE(m.usedBytes <= m.totalBytes); REQUIRE(m.totalBytes > 0); } else ++refused;
+            const double pct = base::SystemStats::cpuPercent(base::SystemStats::parseProcStat(mutate(rng, stat)), t);
+            REQUIRE((pct == -1 || (pct >= 0 && pct <= 100)));
+        }
+        REQUIRE(refused > 0);
     }
 
     void fleetCommandsAndRulesParseOrRejectCleanly()
@@ -576,6 +597,7 @@ UPDRAFT_CASE(TstFuzz, tlsSessionRefusesGarbage)
 UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
+UPDRAFT_CASE(TstFuzz, loadFigureParsersRefuseOrStayConsistent)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)

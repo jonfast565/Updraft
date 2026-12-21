@@ -3,13 +3,14 @@
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 
 #include <filesystem>
 
 namespace updraft::agent {
 
-using namespace swap;
+using namespace selfswap;
 
 SelfUpdate::SelfUpdate(const AgentConfig &config, StateDb &db, io::Scheduler &scheduler, Host &host)
     : m_config(config), m_db(db), m_host(host), m_confirm(scheduler), m_poll(scheduler)
@@ -55,7 +56,31 @@ bool SelfUpdate::prepareDir(const SwapDir &d, std::string *err) const
         return false;
     }
     fs::permissions(base::Fs::path(d.helperCopy()), fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace, ec);
+    const std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
+    for (const std::string &dll : runtimeDlls(from)) {
+        if (!fs::copy_file(base::Fs::path(from + "/" + dll), base::Fs::path(d.path + "/" + dll), fs::copy_options::overwrite_existing, ec)) {
+            *err = "cannot copy " + dll + " beside the self-update helper";
+            return false;
+        }
+    }
     return true;
+}
+
+// Windows: the MSVC runtime DLLs beside the helper go with its copy, the only DLLs it loads from its own folder (a
+// fresh Windows has none in System32). Elsewhere none.
+std::vector<std::string> SelfUpdate::runtimeDlls(const std::string &dir)
+{
+    std::vector<std::string> out;
+#ifdef _WIN32
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(base::Fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = base::Text::lower(base::Fs::utf8(it->path().filename()));
+        if (name.ends_with(".dll") && (name.starts_with("vcruntime") || name.starts_with("msvcp"))) out.push_back(name);
+    }
+#else
+    (void)dir;
+#endif
+    return out;
 }
 
 bool SelfUpdate::startHelper(const SwapDir &d)
@@ -67,7 +92,9 @@ bool SelfUpdate::startHelper(const SwapDir &d)
 bool SelfUpdate::trusted(const SwapDir &d)
 {
     std::string why;
-    for (const std::string &p : {d.path, d.plan(), d.state(), d.helperCopy()}) {
+    std::vector<std::string> files{d.path, d.plan(), d.state(), d.helperCopy()};
+    for (const std::string &dll : runtimeDlls(d.path)) files.push_back(d.path + "/" + dll);
+    for (const std::string &p : files) {
         if (base::Fs::existsAny(p) && !base::TrustedPath::isTrusted(p, &why)) {
             m_host.selfUpdateLog("error", {}, "ignoring the self-update in " + d.path + ": " + why);
             return false;

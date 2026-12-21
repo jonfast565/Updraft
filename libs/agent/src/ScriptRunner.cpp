@@ -19,6 +19,8 @@ struct InterpreterRule {
     const char *name;
     const char *file;
     std::vector<std::string> before;   // arguments before the file
+    // Windows PowerShell 5.1 reads a file without a byte order mark as ANSI: its scripts are written with one
+    bool utf8Bom = false;
 };
 
 const std::vector<InterpreterRule> &interpreterRules()
@@ -27,8 +29,8 @@ const std::vector<InterpreterRule> &interpreterRules()
         {"sh", "script.sh", {}},
         {"bash", "script.sh", {"--noprofile", "--norc"}},
         {"zsh", "script.zsh", {"-f"}},
-        {"powershell", "script.ps1", {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}},
-        {"pwsh", "script.ps1", {"-NoProfile", "-NonInteractive", "-File"}},
+        {"powershell", "script.ps1", {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}, true},
+        {"pwsh", "script.ps1", {"-NoProfile", "-NonInteractive", "-File"}, true},
         {"cmd", "script.cmd", {"/d", "/c"}},
         {"python3", "script.py", {"-I"}},
     };
@@ -145,10 +147,12 @@ std::vector<std::string> ScriptRunner::commandLine(const std::string &interprete
 ScriptResult ScriptRunner::run(const fleet::Script &script, const Options &options)
 {
     ScriptResult r;
-    const base::ScratchDir work;   // 0700, removed with everything in it when the run ends
+    const base::ScratchDir work;   // owner-only, removed with everything in it when the run ends
     if (!work.isValid()) { r.error = "cannot make a private folder for the script"; return r; }
     const std::string file = base::Fs::utf8(base::Fs::path(work.path()) / fileName(script.interpreter));
-    if (!base::Fs::writeFileAtomic(file, script.body, base::Fs::Access::Private, &r.error)) return r;
+    const InterpreterRule *rule = ruleFor(script.interpreter);
+    const std::string body = (rule && rule->utf8Bom ? "\xEF\xBB\xBF" : "") + script.body;
+    if (!base::Fs::writeFileAtomic(file, body, base::Fs::Access::Private, &r.error)) return r;
     std::vector<std::string> line = commandLine(script.interpreter, file, options.os);
     if (line.empty()) { r.error = "the " + script.interpreter + " interpreter is not installed"; return r; }
     line.insert(line.end(), script.args.begin(), script.args.end());
