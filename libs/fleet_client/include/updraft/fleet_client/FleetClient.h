@@ -60,6 +60,7 @@ public:
     std::optional<live::Transport> transport() const { return m_line ? m_line->transport() : std::nullopt; }
     static constexpr std::chrono::milliseconds kSafetyNet{60000};
     void refresh();
+    bool settled() const;   // no list is being asked for, or due
     // `path` is absolute ("/admin/rules"); the answer's body is {} unless it is a JSON object.
     void request(const std::string &method, const std::string &path, const std::string &body, Callback done);
     // A GET that a timer makes, not a person: it does not keep an unattended session alive, unless someone has just used the

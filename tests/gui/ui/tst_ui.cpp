@@ -369,7 +369,7 @@ public:
 
         QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
         REQUIRE(engine.install("acme-app", "2.0.0", &err));
-        UPDRAFT_TRY(win.pauseWorkButton()->isEnabled(), 20000);   // the agent allows it once the install steps run
+        UPDRAFT_TRY(agent.progress().value("phase").toString() == "install" && win.pauseWorkButton()->isEnabled(), 20000);   // a download can be paused too, but has nothing to roll back
         UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 5000);
         REQUIRE(panel->table()->item(0, 0)->text().contains("acme-app 2.0.0"));
         UPDRAFT_COMPARE(panel->table()->item(0, 2)->text(), QStringLiteral("This machine"));
@@ -422,6 +422,8 @@ public:
     void workWordsFollowTheAgentsAnswer()
     {
         using ui::WorkPanel;
+        for (const char *e : {"cancelled", "download: cancelled", "resolve: cancelled"}) REQUIRE(WorkPanel::stopped(QJsonObject{{"state", "failed"}, {"error", e}}));
+        for (const char *e : {"", "download: HTTP 404", "install: cancelled by the vendor"}) REQUIRE(!WorkPanel::stopped(QJsonObject{{"error", e}}));
         const QJsonObject running{{"job", 4}, {"kind", "install"}, {"action", "update"}, {"product", "acme-app"}, {"version", "2.0.0"},
                                   {"state", "running"}, {"phase", "install"}, {"can", QJsonArray{"stop", "pause"}}};
         REQUIRE(WorkPanel::allows(running, "pause"));

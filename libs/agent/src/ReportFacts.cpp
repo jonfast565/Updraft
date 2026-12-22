@@ -18,10 +18,10 @@ std::string ReportFacts::errorCode(std::string_view error)
     static constexpr std::array<std::string_view, 4> kPhases = {"resolve", "verify", "download", "preflight"};
     if (error.empty()) return {};
     const std::string_view head = error.substr(0, error.find(':'));
+    if (error == "cancelled" || error == "download: cancelled" || error == "resolve: cancelled") return "cancelled";   // somebody stopped it: no failure
     for (const auto phase : kPhases)
         if (head == phase) return std::string(phase);
     if (error.starts_with("health check")) return "health";
-    if (error == "cancelled") return "cancelled";
     return "install";
 }
 

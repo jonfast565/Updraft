@@ -658,7 +658,7 @@ void MainWindow::refreshJobs()
         const bool running = held || state == u"running";
         const QDateTime started = QDateTime::fromString(j.value("started").toString(), Qt::ISODateWithMs);
         const double secs = j.value("seconds").toDouble(-1);
-        const QString result = state == u"succeeded" ? tr("Succeeded") : state == u"failed" ? tr("Failed") : state == u"rolledback" ? tr("Rolled back") : held ? tr("Paused") : running ? tr("Running") : state;
+        const QString result = state == u"succeeded" ? tr("Succeeded") : WorkPanel::stopped(j) ? tr("Stopped") : state == u"failed" ? tr("Failed") : state == u"rolledback" ? tr("Rolled back") : held ? tr("Paused") : running ? tr("Running") : state;
         setRow(m_jobs, i, {started.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")), j.value("product").toString(), j.value("kind").toString(),
                            (j.value("from").toString().isEmpty() ? QString() : j.value("from").toString() + QStringLiteral(" → ")) + j.value("version").toString(),
                            result, secs >= 0 ? QString::fromStdString(base::ProgressText::duration(secs)) : (held ? tr("paused") : running ? tr("running") : QStringLiteral("—"))});

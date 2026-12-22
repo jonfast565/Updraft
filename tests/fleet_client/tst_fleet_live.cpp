@@ -38,7 +38,7 @@ class TstFleetLive {
             UPDRAFT_COMPARE(client.setSession(s.base(), session), std::string());
             client.startPolling(1h);   // so that only the line brings anything
             UPDRAFT_TRY((client.live() && machines && compliance && fleet && commands), 5000);
-            test::Wait::wait(1200);    // what the first word on the line brought
+            UPDRAFT_TRY(client.settled(), 20000);   // with what the first word on the line brought; a slow server is asked later
             machines = compliance = fleet = commands = 0;
         }
     };

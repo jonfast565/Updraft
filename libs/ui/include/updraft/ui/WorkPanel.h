@@ -34,6 +34,7 @@ public:
     static QString describe(const QJsonObject &work);              // "Update acme-app 2.0.0", "Script from the fleet"
     static QString stateText(const QJsonObject &work);
     // What to tell the user about the agent's answer; `refused` when it did not take the step.
+    static bool stopped(const QJsonObject &job);                  // it ended because somebody stopped it, which is no failure
     static QString answerText(const QString &op, const QString &error, bool pending);
 
 signals:

@@ -218,7 +218,7 @@ public:
         UPDRAFT_COMPARE(QByteArray::fromStdString(ReportFacts::machineHash(key.toStdString(), id.toStdString())), old);
         const QList<QPair<const char *, const char *>> cases = {
             {"", ""}, {"resolve: no release", "resolve"}, {"verify: bad signature", "verify"}, {"download: HTTP 404", "download"},
-            {"preflight: disk", "preflight"}, {"health check failed", "health"}, {"cancelled", "cancelled"},
+            {"preflight: disk", "preflight"}, {"health check failed", "health"}, {"cancelled", "cancelled"}, {"download: cancelled", "cancelled"}, {"resolve: cancelled", "cancelled"},
             {"cancelled by user", "install"}, {"/Users/x/app: denied", "install"}, {"verifying", "install"}};
         for (const auto &[error, code] : cases) UPDRAFT_COMPARE(QString::fromStdString(ReportFacts::errorCode(error)), QString::fromLatin1(code));
     }

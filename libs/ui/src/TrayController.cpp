@@ -1,4 +1,6 @@
 #include "updraft/ui/TrayController.h"
+
+#include "updraft/ui/WorkPanel.h"
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -158,6 +160,7 @@ void TrayController::connectNotifications()
         const QString state = r.value("state").toString();
         if (state == u"awaiting-approval" || state == u"ready") return;   // approvalNeeded / updateReady say it
         if (r.value("ok").toBool()) { announce("updates", "done:" + name(r), tr("Update complete"), tr("%1 is installed.").arg(name(r)), Severity::Info); return; }
+        if (WorkPanel::stopped(r)) return announce("updates", "stopped:" + name(r), tr("Update stopped"), tr("%1 was not installed.").arg(name(r)), Severity::Info);
         const bool back = state == u"rolledback";
         announce("problems", (back ? "rolledback:" : "failed:") + name(r), back ? tr("Update rolled back") : tr("Update failed"),
                  back ? tr("%1 did not work and was undone. %2").arg(name(r), r.value("error").toString()) : tr("%1: %2").arg(name(r), r.value("error").toString()),

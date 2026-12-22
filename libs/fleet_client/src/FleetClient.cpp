@@ -145,6 +145,11 @@ void FleetClient::fetchSoon(std::size_t list)
     p.soon.start(std::chrono::ceil<std::chrono::milliseconds>(wait));
 }
 
+bool FleetClient::settled() const
+{
+    return std::none_of(m_paces.begin(), m_paces.end(), [](const auto &p) { return p->inFlight || p->again || p->soon.isActive(); });
+}
+
 void FleetClient::refresh()
 {
     if (!configured()) return;

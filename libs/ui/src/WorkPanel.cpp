@@ -108,6 +108,12 @@ QString WorkPanel::stateText(const QJsonObject &w)
     return text;
 }
 
+bool WorkPanel::stopped(const QJsonObject &job)
+{
+    const QString error = job.value(u"error").toString();
+    return error == u"cancelled" || error == u"download: cancelled" || error == u"resolve: cancelled";
+}
+
 QString WorkPanel::answerText(const QString &op, const QString &error, bool pending)
 {
     static const std::map<QString, const char *> refusals{
