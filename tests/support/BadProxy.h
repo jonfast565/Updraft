@@ -18,7 +18,7 @@ public:
         SwallowUpgrades,    // accepts a WebSocket and then lets nothing back
         HoldEvents,         // the same, and keeps the answer of an event stream until it ends
         LoseAnswers,        // every third plain request arrives and its answer does not
-        CutStreams,         // an event stream breaks off after a moment
+        CutStreams,         // an event stream breaks off after half a megabyte
         Dead                // answers nobody
     };
     std::atomic<Mode> mode{Mode::Pass};
@@ -48,7 +48,6 @@ public:
     std::uint16_t port() const { return m_port; }
 
 private:
-    using Clock = std::chrono::steady_clock;
     enum class Kind { Socket, Events, Plain };
 
     void accept()
@@ -98,10 +97,10 @@ private:
     }
     void between(Net::Fd client, Net::Fd server, Mode m, Kind kind, bool lose)
     {
-        const auto began = Clock::now();
+        std::size_t passed = 0;
         bool answered = false;
         for (std::string up, down; !m_stop; up.clear(), down.clear()) {
-            if (mode == Mode::Dead || (m == Mode::CutStreams && kind == Kind::Events && Clock::now() - began > std::chrono::milliseconds(150))) return;
+            if (mode == Mode::Dead || (m == Mode::CutStreams && kind == Kind::Events && passed > 500 * 1024)) return;
             if (Net::poll(client, POLLIN, 2) != 0 && !some(client, &up)) return;
             if (!all(server, up)) return;
             if (Net::poll(server, POLLIN, 2) != 0 && !some(server, &down)) return;
@@ -110,6 +109,7 @@ private:
             if (kind == Kind::Socket && !down.empty() && !answered && m != Mode::Pass && m != Mode::RefuseUpgrades && m != Mode::LoseAnswers && m != Mode::CutStreams)
                 down.resize(std::min(down.size(), down.find("\r\n\r\n") + 4));   // the acceptance alone
             answered = answered || !down.empty();
+            passed += down.size();
             if (!all(client, down)) return;
         }
     }

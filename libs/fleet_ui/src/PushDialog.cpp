@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -139,7 +140,8 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     keyRow->addWidget(m_key, 1);
     keyRow->addWidget(browse);
     auto *rl = new QVBoxLayout(rev);
-    rl->addWidget(m_review);
+    m_reviewInfo = new ui_style::InfoBubble(QStringLiteral("this command"), {});
+    rl->addLayout(ui_style::InfoBubble::beside(m_review, m_reviewInfo, true));
     m_confirm = new QCheckBox(QStringLiteral("I understand that this cannot be undone"));
     rl->addWidget(m_confirm);
     connect(m_vmsFile, &QLineEdit::textChanged, m_confirm, [this] {
@@ -260,14 +262,15 @@ QWidget *PushDialog::netbootForm()
         const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Boot profiles"), {}, QStringLiteral("Boot profiles (*.json)"));
         if (!f.isEmpty()) m_profilesFile->setText(f);
     });
-    m_profilesNote = new QLabel(QStringLiteral("Send it to the boot server (a machine whose owner turned netboot on). Each listed machine installs once; "
-                                               "an empty list clears them."));
+    m_profilesNote = new QLabel;
     m_profilesNote->setProperty("muted", true);
     m_profilesNote->setWordWrap(true);
     m_profilesNote->setAccessibleName(QStringLiteral("Boot profiles note"));
     auto *row = new QHBoxLayout;
     row->addWidget(m_profilesFile, 1);
     row->addWidget(browse);
+    row->addWidget(new ui_style::InfoBubble(QStringLiteral("boot profiles"),
+        QStringLiteral("Send it to the boot server: a machine whose owner turned netboot on. Each listed machine installs once; an empty list clears them.")));
     auto *f = new QFormLayout(m_netbootBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("Profiles"), row);
@@ -298,16 +301,12 @@ QWidget *PushDialog::packagesForm()
     m_packageNames = new QLineEdit;
     m_packageNames->setPlaceholderText(QStringLiteral("open-vm-tools htop=3.3.0-4"));
     m_packageNames->setAccessibleName(QStringLiteral("Package names"));
-    auto *note = new QLabel(QStringLiteral("Names separated by spaces; name=version pins one. Only machines whose owner turned os_packages on and "
-                                           "allows these names take it, through apt, dnf, zypper, brew or winget."));
-    note->setProperty("muted", true);
-    note->setWordWrap(true);
-    note->setAccessibleName(QStringLiteral("OS packages note"));
     auto *f = new QFormLayout(m_packagesBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("Operation"), m_packagesOp);
-    f->addRow(QStringLiteral("Packages"), m_packageNames);
-    f->addRow(note);
+    f->addRow(QStringLiteral("Packages"), ui_style::InfoBubble::beside(m_packageNames, QStringLiteral("OS packages"),
+        QStringLiteral("Names separated by spaces; name=version pins one. Only machines whose owner turned os_packages on and allows these names "
+                       "take it, through apt, dnf, zypper, brew or winget."), true));
     connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] { m_packageNames->setEnabled(m_packagesOp->currentData().toInt() != int(fleet::Packages::Op::Refresh)); });
     return m_packagesBox;
 }
@@ -340,14 +339,15 @@ QWidget *PushDialog::vmsForm()
         const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Virtual machines"), {}, QStringLiteral("Virtual machines (*.json)"));
         if (!f.isEmpty()) m_vmsFile->setText(f);
     });
-    m_vmsNote = new QLabel(QStringLiteral("Send it to a VM host (a machine whose owner turned vms on, with VMware Fusion or UTM). It touches only "
-                                          "the VMs it created itself."));
+    m_vmsNote = new QLabel;
     m_vmsNote->setProperty("muted", true);
     m_vmsNote->setWordWrap(true);
     m_vmsNote->setAccessibleName(QStringLiteral("Virtual machines note"));
     auto *row = new QHBoxLayout;
     row->addWidget(m_vmsFile, 1);
     row->addWidget(browse);
+    row->addWidget(new ui_style::InfoBubble(QStringLiteral("virtual machines"),
+        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion or UTM. It touches only the VMs it created itself.")));
     auto *f = new QFormLayout(m_vmsBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("VMs"), row);
@@ -520,12 +520,11 @@ void PushDialog::refresh()
     if (a == CommandAction::Install) what = QStringLiteral("Install %1 %2").arg(m_product->currentText(), m_version->text().trimmed());
     else if (a == CommandAction::Rollback) what = QStringLiteral("Roll %1 back to its previous version").arg(m_product->currentText());
     else if (a == CommandAction::RunScript)
-        what = QStringLiteral("Run %1 with %2 (at most %3 min). It runs only on machines whose owner turned scripts on, and its output comes back here.")
+        what = QStringLiteral("Run %1 with %2 (at most %3 min)")
                    .arg(QFileInfo(m_scriptFile->text().trimmed()).fileName(), m_interpreter->currentText()).arg(m_timeout->value());
     else if (a == CommandAction::Fetch) {
         const auto u = base::Url::parse(m_fetchUrl->text().trimmed().toStdString());
-        what = QStringLiteral("Download %1 (%2) from %3 into each machine's downloads folder, checked against its SHA-256. Only machines whose owner "
-                              "turned downloads on and listed that host take it; progress comes back here.")
+        what = QStringLiteral("Download %1 (%2) from %3 into each machine's downloads folder")
                    .arg(fetchName(), QLocale().formattedDataSize(m_fetchSize->text().toLongLong(), 1, QLocale::DataSizeTraditionalFormat),
                         QString::fromStdString(u ? u->host() : std::string()));
     }
@@ -536,14 +535,13 @@ void PushDialog::refresh()
         for (const auto &p : n ? n->profiles : std::vector<fleet::BootProfile>{}) hosts << QString::fromStdString(p.hostname);
         what = !n ? why
              : hosts.isEmpty() ? QStringLiteral("Clear the boot server's profiles: every machine on its network boots its local disk.")
-             : QStringLiteral("Network boot %1 machine(s): %2. Each installs once, then boots its local disk; the command is applied when every "
-                              "installer has called back. Only a boot server whose owner turned netboot on takes it.")
+             : QStringLiteral("Network boot %1 machine(s): %2")
                    .arg(hosts.size()).arg(hosts.join(QStringLiteral(", ")));
         if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : profilesSummary(*n));
     }
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
-    m_review->setText(QStringLiteral("<b>%1</b><br>%2<br><br>The command is signed here with your key. The server only relays it; machines verify the signature "
-                                     "before doing anything, and a health check failure still rolls an install back.")
+    m_reviewInfo->setExplanation(takenBy(a) + QStringLiteral("The command is signed here with your key. The server only relays it; machines verify the signature first."));
+    m_review->setText(QStringLiteral("<b>%1</b><br>%2")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()) +
                       (lost.isEmpty() ? QString() : QStringLiteral("<br><br><b>%1</b>").arg(lost.join(QStringLiteral("\n")).toHtmlEscaped().replace(u'\n', QStringLiteral("<br>")))));
 }
@@ -591,21 +589,33 @@ QString PushDialog::describeSpecial(CommandAction a)
     if (a == CommandAction::Packages) {
         const auto p = packages(&why);
         if (!p) return why;
-        if (p->op == fleet::Packages::Op::Refresh) return QStringLiteral("Refresh the package lists. Only machines whose owner turned os_packages on take it.");
+        if (p->op == fleet::Packages::Op::Refresh) return QStringLiteral("Refresh the package lists");
         QStringList names;
         for (const auto &r : p->packages) names << QString::fromStdString(r.version.empty() ? r.name : r.name + " " + r.version);
-        return QStringLiteral("%1 %2 with the machine's package manager. Only machines whose owner turned os_packages on and allows %3 take it; "
-                              "the result says which version each one has afterwards.")
-            .arg(p->op == fleet::Packages::Op::Install ? QStringLiteral("Install") : QStringLiteral("Remove"), names.join(QStringLiteral(", ")),
-                 names.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"));
+        return QStringLiteral("%1 %2 with the machine's package manager")
+            .arg(p->op == fleet::Packages::Op::Install ? QStringLiteral("Install") : QStringLiteral("Remove"), names.join(QStringLiteral(", ")));
     }
     const auto v = vms(&why);
     if (!v) return why;
     QStringList lines;
     for (const auto &e : v->vms) lines << QString::fromStdString(fleet::Vms::describe(e) + (e.hypervisor.empty() ? "" : " on " + e.hypervisor));
     m_vmsNote->setText(QStringLiteral("%1 virtual machine(s): %2").arg(lines.size()).arg(lines.join(QStringLiteral(", "))));
-    return QStringLiteral("%1. Only a VM host whose owner turned vms on takes it, and it touches only the VMs it created itself.")
-        .arg(lines.join(QStringLiteral("; ")));
+    return lines.join(QStringLiteral("; "));
+}
+
+// Which machines act on such a command, and what comes back.
+QString PushDialog::takenBy(CommandAction a)
+{
+    static const QMap<CommandAction, QString> words{
+        {CommandAction::Install, QStringLiteral("An install whose health check fails is rolled back.")},
+        {CommandAction::RunScript, QStringLiteral("Only machines whose owner turned scripts on run it. The output comes back here.")},
+        {CommandAction::Fetch, QStringLiteral("Only machines whose owner turned downloads on and listed that host take it. The file is checked against its SHA-256; progress comes back here.")},
+        {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
+        {CommandAction::Packages, QStringLiteral("Only machines whose owner turned os_packages on and allows these names take it. The result says which version each one has afterwards.")},
+        {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
+    };
+    const QString w = words.value(a);
+    return w.isEmpty() ? w : w + QStringLiteral("\n\n");
 }
 
 void PushDialog::setKeys(const fleet::CommandKeys &keys)
@@ -618,9 +628,9 @@ void PushDialog::setKeys(const fleet::CommandKeys &keys)
 void PushDialog::refreshCosign()
 {
     const bool needed = m_keys.needsCosign(action());
-    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("Your keys file says this action needs two signatures: machines with that list will refuse it.")
-                          : needed ? QStringLiteral("This action needs two signatures. It waits on the server until another person has reviewed and signed it.")
-                          : m_cosign->isChecked() ? QStringLiteral("It waits on the server until another person has reviewed and signed it. Only machines with a list of operators' keys take such a command.")
+    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("This action needs two signatures: machines with your list of keys will refuse it.")
+                          : needed ? QStringLiteral("This action needs two signatures. It waits until another person has signed it.")
+                          : m_cosign->isChecked() ? QStringLiteral("It waits until another person has signed it. Only machines with a list of operators' keys take it.")
                                                   : QString());
     m_cosignNote->setVisible(!m_cosignNote->text().isEmpty());
     setButtonText(QWizard::FinishButton, m_cosign->isChecked() ? QStringLiteral("Sign first") : QStringLiteral("Sign and send"));

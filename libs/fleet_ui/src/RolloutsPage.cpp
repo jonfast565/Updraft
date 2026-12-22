@@ -50,7 +50,7 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     l->addWidget(m_table, 1);
     m_script->hide();
     l->addWidget(m_script, 2);
-    m_none = new QLabel(QStringLiteral("No commands sent yet. Use “New push…” to install a version, check for updates, pause or roll back."));
+    m_none = new QLabel(QStringLiteral("No commands sent yet"));
     m_none->setProperty("muted", true);
     m_none->setWordWrap(true);
     m_none->setAlignment(Qt::AlignCenter);
@@ -168,7 +168,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
     m_table->setVisible(!commands.isEmpty());
     m_guard->setVisible(!trips.isEmpty());
     if (!trips.isEmpty()) {
-        m_guard->setText(QStringLiteral("%1 is failing on at least %2% of the machines that answered. Pause further pushes and consider rolling back.")
+        m_guard->setText(QStringLiteral("%1 is failing on at least %2% of the machines that answered.")
                              .arg(trips.first().toHtmlEscaped()).arg(int(kFailureThreshold * 100)));
         m_guard->setStyleSheet(QStringLiteral("QLabel{padding:8px 12px;border-radius:8px;background:%1;}")
                                    .arg(ui_style::css([&] { QColor c = ui_style::toneColor(ui_style::Tone::Danger, palette()); c.setAlphaF(0.16f); return c; }())));

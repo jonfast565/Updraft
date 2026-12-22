@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/ServerRecordView.h"
 #include "updraft/fleet/Removed.h"
 #include "updraft/qt_convert/QtJson.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDateTime>
@@ -21,7 +22,7 @@ QString resultText(const std::string &outcome)
 } // namespace
 
 ServerRecordView::ServerRecordView(QWidget *parent)
-    : QWidget(parent), m_source(new QLabel(QStringLiteral("The server's own record. This console cannot verify it: the server is only a relay, so entries can be wrong or missing."))),
+    : QWidget(parent), m_source(new QLabel(QStringLiteral("The server's own record, which this console cannot verify."))),
       m_note(new QLabel), m_table(new QTableWidget(0, ColCount)), m_empty(new EmptyState(ui_style::Glyph::Activity, {}, {})), m_stack(new QStackedLayout)
 {
     m_source->setWordWrap(true);
@@ -44,7 +45,7 @@ ServerRecordView::ServerRecordView(QWidget *parent)
     m_stack->addWidget(m_table);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 8, 0, 0);
-    l->addWidget(m_source);
+    l->addLayout(ui_style::InfoBubble::beside(m_source, QStringLiteral("this record"), QStringLiteral("The server is only a relay, so entries can be wrong or missing.")));
     l->addWidget(host, 1);
     l->addWidget(m_note);
     reset();
@@ -54,7 +55,7 @@ void ServerRecordView::reset()
 {
     m_table->setRowCount(0);
     m_note->clear();
-    showProblem(QStringLiteral("Nothing to show yet"), QStringLiteral("Commands, rule changes, output that was read and refused requests are listed as the server records them."));
+    showProblem(QStringLiteral("Nothing to show yet"), QStringLiteral("What people do on this server is listed here."));
 }
 
 void ServerRecordView::showProblem(const QString &title, const QString &text)

@@ -81,7 +81,7 @@ QWidget *SignInDialog::codeStep()
     auto *back = P::button(QStringLiteral("Back"));
     auto *l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
-    l->addWidget(P::text(QStringLiteral("Enter the code from your authenticator app. If you don't have it with you, enter one of your recovery codes; each works once.")));
+    l->addWidget(P::text(QStringLiteral("Enter the code from your authenticator app, or a recovery code.")));
     l->addWidget(m_code);
     l->addLayout(P::right({back, m_codeOk}));
     l->addStretch(1);

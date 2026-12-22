@@ -260,8 +260,8 @@ QString JobsView::sourceText(Source s)
 {
     switch (s) {
     case Source::Console: return QStringLiteral("Signed by this console: this is the text it signed.");
-    case Source::Mismatch: return QStringLiteral("The server's copy differs from what this console signed. The text below is what this console signed.");
-    case Source::Server: return QStringLiteral("The server's copy of the signed command. This console cannot verify it (the server is only a relay; agents check the signature).");
+    case Source::Mismatch: return QStringLiteral("The server's copy differs. This is what this console signed.");
+    case Source::Server: return QStringLiteral("The server's copy, which this console cannot verify.");
     case Source::None: break;
     }
     return {};

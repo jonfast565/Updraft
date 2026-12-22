@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
@@ -88,6 +89,7 @@ private:
     std::optional<BuiltCommand> buildSpecial() const;             // netboot, fetch, packages, vm: from their own fields; nullopt for the rest
     QStringList warnings() const;   // what the chosen VM list would lose for good
     QString describeSpecial(fleet::CommandAction a);
+    static QString takenBy(fleet::CommandAction a);
 
     QJsonArray m_machines;
     qint64 m_lastSerial;
@@ -124,6 +126,7 @@ private:
     QCheckBox *m_showResults = new QCheckBox(QStringLiteral("Show the combined results after sending"));
     std::thread m_hasher;   // hashing a local copy; joined before the next one and in the destructor
     std::optional<fleet::Command> m_command;
+    ui_style::InfoBubble *m_reviewInfo = nullptr;
 };
 
 } // namespace updraft::fleet_ui

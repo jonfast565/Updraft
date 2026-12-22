@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/SessionWindow.h"
 
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -133,7 +134,7 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     auto *cl = new QVBoxLayout(card);
     cl->setContentsMargins(24, 24, 24, 24);
     cl->setSpacing(14);
-    cl->addWidget(title);
+    cl->addLayout(ui_style::InfoBubble::beside(title, tr("this connection"), words.more));
     cl->addWidget(about);
     cl->addLayout(form);
     cl->addWidget(m_problem);
@@ -324,8 +325,8 @@ void SessionWindow::onEnded(const QString &reason)
     drop();
     m_verify->hide();
     if (reason != u"key-changed") return fail(this->reason(reason));
-    fail(tr("%1 answered with another key than before. That happens when the machine or its agent was set up anew, and also when something poses as it. "
-            "Nothing was sent to it.\n\nKnown key: %2\nNew key: %3\n\nConnect only if you know why it changed. You compare the keys then, before the new one replaces the known one.")
+    fail(tr("%1 answered with another key than before. It was set up anew, or something poses as it. Nothing was sent to it.\n\n"
+            "Known key: %2\nNew key: %3\n\nConnect only if you know why it changed.")
              .arg(m_name, DeskPins::fingerprint(m_pins.key(m_machine)), DeskPins::fingerprint(m_newKey)));
     m_acceptKey->setVisible(!m_newKey.empty());
 }

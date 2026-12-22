@@ -55,7 +55,7 @@ QString DesktopWindow::reasonText(const QString &code)
         {"tampered", tr("The connection was tampered with on its way, so it was ended.")},
         {"protocol", tr("The other side sent something this console does not understand.")},
         {"not-the-machine", tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")},
-        {"codes-differ", tr("The codes differ, so what answered was not this machine. Nothing you typed was sent to it. Someone may be between this console and the machine: check the fleet server.")},
+        {"codes-differ", tr("The codes differ, so what answered was not this machine. Nothing you typed was sent. Someone may be in between: check the fleet server.")},
         {"interrupted", tr("The person at the machine used the mouse or keyboard.")},
         {"input", tr("The machine's system refused the input.")},
         {"unsupported", tr("The two sides have no video format in common.")}};
@@ -70,8 +70,9 @@ DesktopWindow::DesktopWindow(QtFleetClient *client, const QString &machine, cons
     m_scope->addItems({tr("See the screen"), tr("See and control it")});
     m_scope->setAccessibleName(tr("What to ask for"));
     const Words words{tr("Connect to %1").arg(m_name),
-                      tr("The machine gets a signed request. Its owner must have turned screen sharing on, and the person there "
-                         "is asked unless the owner said otherwise. They see a banner the whole time, and can end it."),
+                      tr("The person there sees a banner the whole time, and can end it."),
+                      tr("The machine gets a signed request. Its owner must have turned screen sharing on, and the person there is asked first "
+                         "unless the owner said otherwise."),
                       tr("Ask to connect"), tr("Shown to the person at the machine"), tr("Give your name: the person at the machine sees who is asking.")};
     addPages(startPage(words, m_scope), sessionPage());
     resize(1120, 760);

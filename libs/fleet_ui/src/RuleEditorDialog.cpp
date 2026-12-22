@@ -69,7 +69,7 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
     m_textStatus->setObjectName(QStringLiteral("callout"));   // the theme styles QFrame#callout; a label is a frame
     m_textStatus->setMargin(8);
     m_textStatus->setAccessibleName(QStringLiteral("Rule text problems"));
-    auto *hint = new QLabel(QStringLiteral("Names, operators and units are checked against the rule language as you type; Ctrl+Space completes."));
+    auto *hint = new QLabel(QStringLiteral("Checked as you type. Ctrl+Space completes."));
     hint->setProperty("muted", true);
     hint->setWordWrap(true);
     auto *textPage = new QWidget;

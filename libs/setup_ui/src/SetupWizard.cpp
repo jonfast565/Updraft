@@ -141,19 +141,19 @@ public:
         setTitle(uninstall ? QObject::tr("Uninstall %1").arg(Str::q(s.program().name))
                  : modify  ? QObject::tr("Change %1").arg(Str::q(s.program().name))
                  : repair  ? QObject::tr("Repair %1").arg(Str::q(s.program().name))
-                           : QObject::tr("Welcome to %1 setup").arg(Str::q(s.program().name)));
+                           : QObject::tr("Install %1").arg(Str::q(s.program().name)));
         auto *l = new QVBoxLayout(this);
         setPixmap(QWizard::WatermarkPixmap, watermark(s, 0));
         auto *t = new QLabel(uninstall ? QObject::tr("This removes %1 from your computer.").arg(Str::q(s.program().name))
                              : modify  ? QObject::tr("Add or remove components of %1 %2, installed in %3.").arg(Str::q(s.program().name), Str::q(s.program().version), QDir::toNativeSeparators(Str::q(s.installDir())))
-                             : repair  ? QObject::tr("This installs %1 %2 again in %3, with the components and settings it was installed with, to replace missing or damaged files.")
+                             : repair  ? QObject::tr("This replaces missing or damaged files of %1 %2 in %3.")
                                              .arg(Str::q(s.program().name), Str::q(s.program().version), QDir::toNativeSeparators(Str::q(s.installDir())))
-                                       : QObject::tr("This wizard installs %1 %2.").arg(Str::q(s.program().name), Str::q(s.program().version)));
+                                       : QObject::tr("Version %2 of %1 will be installed.").arg(Str::q(s.program().name), Str::q(s.program().version)));
         t->setWordWrap(true);
         l->setSpacing(10);
         l->addWidget(t);
-        l->addWidget(mutedLabel(uninstall ? QObject::tr("Close %1 if it is running, then click Next to continue.").arg(Str::q(s.program().name))
-                                          : QObject::tr("It is recommended that you close other programs before continuing. Click Next to continue.")));
+        l->addWidget(mutedLabel(uninstall ? QObject::tr("Close %1 if it is running.").arg(Str::q(s.program().name))
+                                          : QObject::tr("Close other programs first.")));
         // `Requires`: what this computer lacks, before the user answers anything
         m_requirements = new QLabel;
         m_requirements->setObjectName(QStringLiteral("requirements"));

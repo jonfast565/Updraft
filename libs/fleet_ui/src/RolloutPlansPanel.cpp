@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QEvent>
@@ -57,7 +58,7 @@ RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
     m_note->setAccessibleName(QStringLiteral("How rings advance"));
     m_refused->setAccessibleName(QStringLiteral("Unreadable rollout files"));
     m_recall->setToolTip(QStringLiteral("Signs a recall into the policy: machines on this version go back to the one before"));
-    m_rollback->setToolTip(QStringLiteral("Prepares a signed roll back command. It holds only until a machine's next policy check; a recall is the lasting way back"));
+    m_rollback->setToolTip(QStringLiteral("Signs a roll back that lasts until a machine's next policy check; a recall lasts"));
     for (QLabel *l : {m_change, m_status, m_note, m_refused}) l->setWordWrap(true);
     m_note->setProperty("muted", true);
     m_change->setProperty("muted", true);
@@ -87,7 +88,9 @@ RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
     cl->setContentsMargins(12, 8, 12, 8);
     cl->addWidget(m_status);
     auto *foot = new QHBoxLayout;
-    foot->addWidget(m_note, 1);
+    foot->addLayout(ui_style::InfoBubble::beside(m_note, QStringLiteral("staged rollouts"),
+                                                QStringLiteral("A new version or a script goes to a few machines first, and to more when those stay healthy. "
+                                                               "Each ring advances only when someone signs it: the fleet server holds no key.")), 1);
     m_results->setAccessibleName(QStringLiteral("Results of this rollout on all its machines"));
     connect(m_results, &QPushButton::clicked, this, [this] { emit resultsRequested(selected()); });
     for (QPushButton *b : {m_results, m_rollback, m_recall, m_action}) foot->addWidget(b);
@@ -144,8 +147,8 @@ void RolloutPlansPanel::show(const RolloutView *v)
     for (QWidget *w : std::initializer_list<QWidget *>{m_change, m_callout, m_rings, m_action, m_edit, m_delete}) w->setVisible(v != nullptr);
     m_recall->setVisible(false);
     m_rollback->setVisible(false);
-    m_note->setText(v ? QStringLiteral("A ring advances only when someone signs it. The fleet server holds no key and never advances one.")
-                      : QStringLiteral("Send a new version or a script to a few machines first, and to more when those stay healthy. Each ring advances only when someone signs it."));
+    m_note->setText(v ? QStringLiteral("A ring advances only when someone signs it.")
+                      : QStringLiteral("Send to a few machines first, then to more. A ring advances only when someone signs it."));
     if (!v) return;
     const auto verdict = v->verdict();
     m_change->setText(q(v->plan.change()).toHtmlEscaped());
@@ -186,7 +189,7 @@ void RolloutPlansPanel::showStatus(const RolloutView &v, const std::optional<rol
                            : QStringLiteral("<b>Can't judge this rollout.</b> %1").arg(v.problem.toHtmlEscaped());
     if (verdict && verdict->phase == Phase::Halted) text += QStringLiteral("<br>") + q(rollout::Judge::haltNote(v.plan)).toHtmlEscaped();
     if (verdict && v.seen->already > 0)
-        text += QStringLiteral("<br>%1 machine(s) already have this version without a report of installing it. They are not counted.").arg(v.seen->already);
+        text += QStringLiteral("<br>%1 machine(s) already had this version and are not counted.").arg(v.seen->already);
     if (verdict && v.plan.version && verdict->phase == Phase::Waiting)
         text += QStringLiteral("<br>Machines see a ring once you publish the signed policy file: %1").arg(q(v.plan.version->policyFile).toHtmlEscaped());
     m_status->setText(text);

@@ -801,7 +801,7 @@ void MainWindow::refreshWhatsNew()
     if (attended) {   // a vendor installer with its own window: verified, then started by the user
         m_whatsNewTitle->setText(tr("%1 %2 needs you to run its installer").arg(product, version));
         m_whatsNewInfo->setText(p.contains(u"launchedAt") ? tr("The installer was started. Updraft cannot see how it ends.")
-                                                           : tr("Downloaded and verified. The vendor's installer asks its own questions, so it runs only when you start it."));
+                                                           : tr("Downloaded and verified. The vendor's installer runs only when you start it."));
     }
     m_installNow->setText(attended ? tr("Run installer") : tr("Install now"));
     m_installNow->setEnabled(attended || !approved || movable);

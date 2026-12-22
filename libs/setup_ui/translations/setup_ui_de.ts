@@ -16,8 +16,8 @@
         <translation>%1 reparieren</translation>
     </message>
     <message>
-        <source>Welcome to %1 setup</source>
-        <translation>Willkommen beim Setup von %1</translation>
+        <source>Install %1</source>
+        <translation>%1 installieren</translation>
     </message>
     <message>
         <source>This removes %1 from your computer.</source>
@@ -28,12 +28,12 @@
         <translation>Komponenten von %1 %2 (installiert in %3) hinzufügen oder entfernen.</translation>
     </message>
     <message>
-        <source>This installs %1 %2 again in %3, with the components and settings it was installed with, to replace missing or damaged files.</source>
-        <translation>%1 %2 wird erneut in %3 installiert, mit den ursprünglichen Komponenten und Einstellungen, um fehlende oder beschädigte Dateien zu ersetzen.</translation>
+        <source>This replaces missing or damaged files of %1 %2 in %3.</source>
+        <translation>Dies ersetzt fehlende oder beschädigte Dateien von %1 %2 in %3.</translation>
     </message>
     <message>
-        <source>This wizard installs %1 %2.</source>
-        <translation>Dieser Assistent installiert %1 %2.</translation>
+        <source>Version %2 of %1 will be installed.</source>
+        <translation>Version %2 von %1 wird installiert.</translation>
     </message>
     <message>
         <source>This computer does not meet the requirements:</source>
@@ -182,12 +182,12 @@
         <translation>%1 Deinstallation</translation>
     </message>
     <message>
-        <source>Close %1 if it is running, then click Next to continue.</source>
-        <translation>Schließen Sie %1, falls es läuft, und klicken Sie dann auf Weiter.</translation>
+        <source>Close %1 if it is running.</source>
+        <translation>Schließen Sie %1, falls es läuft.</translation>
     </message>
     <message>
-        <source>It is recommended that you close other programs before continuing. Click Next to continue.</source>
-        <translation>Es wird empfohlen, andere Programme vor dem Fortfahren zu schließen. Klicken Sie auf Weiter, um fortzufahren.</translation>
+        <source>Close other programs first.</source>
+        <translation>Schließen Sie zuerst andere Programme.</translation>
     </message>
     <message>
         <source>Please review the license terms before installing %1.</source>

@@ -22,7 +22,7 @@ QString TerminalWindow::reasonText(const QString &code)
     static const QHash<QString, QString> words{
         {"terminal-off", tr("The machine's owner has not turned the terminal on (terminal.enabled in its agent's settings).")},
         {"unsupported", tr("This machine's agent cannot open a terminal.")},
-        {"cosign", tr("The machine's owner wants two people to sign some commands. One person with a terminal could do the same alone, so the machine does not open it.")},
+        {"cosign", tr("The machine's owner wants two people to sign some commands, so it opens no terminal for one person.")},
         {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
         {"busy", tr("Someone already has a terminal open on this machine.")},
         {"no-shell", tr("The machine has no shell to start. Its owner can name one in terminal.shell.")},
@@ -43,7 +43,7 @@ QString TerminalWindow::reasonText(const QString &code)
         {"tampered", tr("The connection was tampered with on its way, so it was ended.")},
         {"protocol", tr("The other side sent something this console does not understand.")},
         {"not-the-machine", tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")},
-        {"codes-differ", tr("The keys differ, so what answered was not this machine. Nothing you typed was sent to it. Someone may be between this console and the machine: check the fleet server.")}};
+        {"codes-differ", tr("The keys differ, so what answered was not this machine. Nothing you typed was sent. Someone may be in between: check the fleet server.")}};
     return words.value(code, code.isEmpty() ? tr("The terminal ended.") : tr("The terminal ended (%1).").arg(code));
 }
 
@@ -58,9 +58,9 @@ TerminalWindow::TerminalWindow(QtFleetClient *client, const QString &machine, co
 {
     setWindowTitle(tr("%1 — Terminal").arg(m_name));
     const Words words{tr("Open a terminal on %1").arg(m_name),
-                      tr("This is a shell with all the rights of the agent there. On most machines that is the administrator: root, or SYSTEM on Windows. "
-                         "The machine's owner must have turned it on. The machine gets a signed request, and its history says who opened a "
-                         "terminal and for how long, not what was typed."),
+                      tr("A shell with the agent's rights: usually root, or SYSTEM on Windows."),
+                      tr("The machine's owner must have turned terminals on. The machine gets a signed request, and its history says who opened a "
+                         "terminal and for how long, not what was typed.\n\nAn agent from before there were terminals does not answer: update that one first."),
                       tr("Open the terminal"), tr("Written into the machine's history"), tr("Give your name: it goes into the machine's history.")};
     addPages(startPage(words), sessionPage());
     resize(1000, 680);
@@ -226,7 +226,7 @@ void TerminalWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::
     m_session = std::make_unique<terminal::ViewerSession>(std::move(link), std::move(o), std::move(e));
     m_session->start();
     m_who->clear();
-    m_view->setText(tr("Waiting for %1.\n\n%2 An agent from before there were terminals does not answer it: update that one first.").arg(m_name, whenTold()));
+    m_view->setText(tr("Waiting for %1.\n\n%2").arg(m_name, whenTold()));
     m_hint->setText(waitBox()->value() == 1 ? tr("The request is valid for one minute.") : tr("The request is valid for %1 minutes.").arg(waitBox()->value()));
     showLive(false);
 }

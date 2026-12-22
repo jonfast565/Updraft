@@ -235,9 +235,9 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     m_problem->setTextFormat(Qt::PlainText);
     m_problem->setAccessibleName(QStringLiteral("Why it was not signed"));
     m_problem->hide();
-    auto *note = new QLabel(QStringLiteral("Everything here is read from the bytes the first person signed, and those same bytes are what you sign."));
+    auto *note = new QLabel(QStringLiteral("You sign the same bytes the first person signed."));
     if (!older.empty())
-        note->setText(note->text() + QStringLiteral(" %1 older command(s) wait for some of the same machines, which will refuse them once this one has run: approve the oldest first.").arg(older.size()));
+        note->setText(note->text() + QStringLiteral(" Approve the oldest first: some of the same machines refuse the %1 older command(s) once this one has run.").arg(older.size()));
     note->setWordWrap(true);
     note->setProperty("muted", true);
     note->setAccessibleName(QStringLiteral("About this review"));

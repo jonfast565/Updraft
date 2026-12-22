@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Version.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDialogButtonBox>
@@ -95,7 +96,7 @@ void RolloutPlanDialog::build()
     m_rings->setMinimumHeight(130);
     m_rings->verticalHeader()->hide();
     for (int i = 0; i < int(m_plan.rings.size()); ++i) addRing(i, m_plan.rings[std::size_t(i)]);
-    auto *hint = new QLabel(QStringLiteral("Who: 5%, everyone, or group:lab+qa. Healthy for: 30m, 4h or 2d, counted once there are enough results. Later rings add to earlier ones."));
+    auto *hint = new QLabel(QStringLiteral("Later rings add to earlier ones."));
     hint->setWordWrap(true);
     hint->setProperty("muted", true);
     m_add = new QPushButton(QStringLiteral("Add ring"));
@@ -121,7 +122,8 @@ void RolloutPlanDialog::build()
     l->addLayout(form);
     l->addWidget(m_rings, 1);
     l->addLayout(ringButtons);
-    l->addWidget(hint);
+    l->addLayout(ui_style::InfoBubble::beside(hint, QStringLiteral("rings"),
+                                             QStringLiteral("Who: 5%, everyone, or group:lab+qa.\nHealthy for: 30m, 4h or 2d, counted once there are enough results.")));
     l->addWidget(m_preview);
     l->addWidget(buttons);
 

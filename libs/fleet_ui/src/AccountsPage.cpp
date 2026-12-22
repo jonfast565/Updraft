@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/AccountsPage.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/AccountDialogs.h"
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -82,7 +83,8 @@ AccountsPage::AccountsPage(QtFleetClient *client, QWidget *parent)
     m_role->setAccessibleName(QStringLiteral("Role of the selected account"));
     addRoles(m_role);
     auto *top = new QHBoxLayout;
-    top->addWidget(P::text(QStringLiteral("Accounts decide who may use this fleet server. They give nobody power over a machine: machines run only commands signed with the publisher's key."), true), 1);
+    top->addLayout(ui_style::InfoBubble::beside(P::text(QStringLiteral("Who may use this fleet server"), true), QStringLiteral("accounts"),
+        QStringLiteral("An account gives nobody power over a machine: machines run only commands signed with the publisher's key.")), 1);
     top->addWidget(m_add);
     auto *actions = new QHBoxLayout;
     actions->addWidget(m_role);
@@ -116,7 +118,7 @@ AccountsPage::AccountsPage(QtFleetClient *client, QWidget *parent)
     connect(m_reset, &QPushButton::clicked, this, &AccountsPage::resetPassword);
     connect(m_resetFactor, &QPushButton::clicked, this, [this] {
         const QJsonObject a = selected();
-        askFirst(QStringLiteral("Reset second factor"), QStringLiteral("Turn off the second factor of “%1”? Make sure it is really them who asked: until they set up a new one, their password alone signs them in.").arg(a.value(u"user").toString()),
+        askFirst(QStringLiteral("Reset second factor"), QStringLiteral("Turn off the second factor of “%1”? Until they set up a new one, their password alone signs them in: make sure it was them who asked.").arg(a.value(u"user").toString()),
                  [this, a] { change("POST", QStringLiteral("/admin/accounts/%1/reset-two-factor").arg(a.value(u"id").toString()), {}, QStringLiteral("The second factor is off.")); });
     });
     connect(m_sessions, &QPushButton::clicked, this, &AccountsPage::showSessions);
@@ -194,7 +196,7 @@ void AccountsPage::showSettings(const QJsonObject &s)
     m_settings.at(QStringLiteral("sso_only"))->setEnabled(company);
     m_settings.at(QStringLiteral("sso_only"))->setToolTip(company ? QString() : QStringLiteral("Company sign-in is set up in the server's config file."));
     const QJsonObject o = s.value(u"sso").toObject();
-    m_sso->setText(company ? QStringLiteral("Company sign-in: %1 (%2). Someone disabled there loses access here within %3 minutes. It works at %4; the redirect address to register is %5.")
+    m_sso->setText(company ? QStringLiteral("Company sign-in: %1 (%2)\nSomeone disabled there loses access here within %3 minutes.\nAddress: %4\nRedirect address to register: %5")
                                  .arg(o.value(u"name").toString(), o.value(u"issuer").toString()).arg(o.value(u"session_minutes").toInt()).arg(o.value(u"public_url").toString(), o.value(u"redirect_uri").toString())
                            : QStringLiteral("Company sign-in is not set up."));
 }
@@ -276,7 +278,7 @@ void AccountsPage::link()
         names << n;
         ids[n] = o.value(u"id").toString();
     }
-    if (names.isEmpty()) return P::say(m_result, QStringLiteral("Nobody has signed in through the company yet. Ask them to do it once, then link the account that appears here."), Tone::Neutral);
+    if (names.isEmpty()) return P::say(m_result, QStringLiteral("Nobody has signed in through the company yet. Ask them to do it once first."), Tone::Neutral);
     auto *d = new QInputDialog(this);
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setWindowTitle(QStringLiteral("Link company sign-in"));

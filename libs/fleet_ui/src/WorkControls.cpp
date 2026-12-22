@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/WorkControls.h"
 
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDateTime>
@@ -44,7 +45,7 @@ JobControls::Allowed JobControls::of(const QJsonObject &job)
     const Rule all = [](const QJsonObject &j) { return Allowed{true, !paused(j), paused(j), {}}; };
     const Rule waiting = [all](const QJsonObject &j) {
         if (j.value(u"code").toString() == u"queued" || paused(j)) return all(j);
-        return Allowed{false, false, false, QStringLiteral("A package manager is never cut off part-way: it can be stopped or paused only while it waits its turn.")};
+        return Allowed{false, false, false, QStringLiteral("A package manager is never cut off part-way, only while it waits.")};
     };
     static const QHash<QString, Rule> rules{
         {"run-script", all}, {"fetch", all}, {"install", all}, {"rollback", all}, {"packages", waiting},
@@ -81,7 +82,7 @@ VmPanel::VmPanel(QWidget *parent)
     m_note->setProperty("muted", true);
     m_note->setWordWrap(true);
     m_note->setAccessibleName(QStringLiteral("About the VM list"));
-    m_note->setText(QStringLiteral("What the agent last did to each VM, not its state now: someone may have used the hypervisor since."));
+    m_note->setText(QStringLiteral("What the agent last did to each VM."));
     auto *title = new QLabel(QStringLiteral("Virtual machines"));
     QFont f = title->font();
     f.setBold(true);
@@ -100,7 +101,7 @@ VmPanel::VmPanel(QWidget *parent)
     l->addWidget(title);
     l->addWidget(m_table);
     l->addLayout(buttons);
-    l->addWidget(m_note);
+    l->addLayout(ui_style::InfoBubble::beside(m_note, QStringLiteral("the VM list"), QStringLiteral("This is not each VM's state now: someone may have used the hypervisor since."), true));
     m_snapshotBox->setLayout(snapshotArea());
     l->addWidget(m_snapshotBox);
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &VmPanel::showSnapshots);
@@ -148,7 +149,8 @@ QLayout *VmPanel::snapshotArea()
     l->addLayout(take);
     l->addWidget(m_snapshots);
     l->addLayout(use);
-    l->addWidget(m_snapshotNote);
+    l->addLayout(ui_style::InfoBubble::beside(m_snapshotNote, QStringLiteral("snapshots"),
+                                             QStringLiteral("Sizes are from when the snapshots were taken; they grow as the VM changes. The agent looks when it does snapshot work."), true));
     return l;
 }
 
@@ -193,7 +195,7 @@ QString VmPanel::snapshotNote(const QString &state, int listed)
     if (!number) return QStringLiteral("Its snapshots are not known: the agent looks when it does snapshot work.");
     if (total == 0) return QStringLiteral("No snapshots when the agent last looked.");
     const QString more = total > listed ? QStringLiteral(" %1 more are not listed here (made by hand, or older).").arg(total - listed) : QString();
-    return QStringLiteral("%1 when the agent last looked.%2 Sizes are from when they were taken; they grow as the VM changes.").arg(total == 1 ? QStringLiteral("1 snapshot") : QStringLiteral("%1 snapshots").arg(total), more);
+    return QStringLiteral("%1 when the agent last looked.%2").arg(total == 1 ? QStringLiteral("1 snapshot") : QStringLiteral("%1 snapshots").arg(total), more);
 }
 
 void VmPanel::showSnapshots()
@@ -332,7 +334,7 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     auto *keyRow = new QHBoxLayout;
     keyRow->addWidget(m_key, 1);
     keyRow->addWidget(browse);
-    auto *note = new QLabel(QStringLiteral("The key is read only to sign; it never leaves this computer. The agent checks the signature and may still refuse, with a reason."));
+    auto *note = new QLabel(QStringLiteral("The key never leaves this computer."));
     note->setWordWrap(true);
     note->setProperty("muted", true);
     note->setAccessibleName(QStringLiteral("About signing"));
@@ -341,7 +343,7 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     l->addWidget(caution);
     caution->setVisible(!warning.isEmpty());
     l->addLayout(keyRow);
-    l->addWidget(note);
+    l->addLayout(ui_style::InfoBubble::beside(note, QStringLiteral("signing"), QStringLiteral("The key is read only to sign. The agent checks the signature and may still refuse, with a reason.")));
     l->addWidget(buttons);
     resize(460, sizeHint().height());
 }

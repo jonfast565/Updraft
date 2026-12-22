@@ -72,6 +72,7 @@ public:
     fleet::MachineKey::Use signedFor = fleet::MachineKey::Use::Terminal;
     std::unique_ptr<HostSession> h;
     std::unique_ptr<ViewerSession> v;
+    ViewerSession *viewing = nullptr;   // for its own callbacks, which still come while v.reset() ends it
     std::vector<live::Transport> hostVia = test::RelayVia::of(true), viewerVia = test::RelayVia::of(false);   // empty: all
     bool consume = true;          // false: the console falls behind
 
@@ -137,10 +138,11 @@ public:
                 output += d;
                 if (output.size() > 1024 * 1024) output.erase(0, output.size() / 2);
             });
-            if (consume) v->consumed(d.size());
+            if (consume) viewing->consumed(d.size());
         };
         e.ended = [this](const std::string &r, std::optional<int> c) { set([&] { viewerEnded = r; exitCode = c; }); };
         v = std::make_unique<ViewerSession>(link(false), viewer, std::move(e));
+        viewing = v.get();
         v->start();
     }
     void startBoth()

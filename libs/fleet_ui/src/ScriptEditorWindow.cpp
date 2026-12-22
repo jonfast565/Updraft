@@ -382,7 +382,7 @@ void ScriptEditorWindow::askRecover()
     const ScriptDraft draft = *d;
     setContent(draft.text, draft.interpreter, draft.crlf ? Eol::Crlf : Eol::Lf, draft.path, {});
     m_bom = draft.bom;
-    m_originText = QStringLiteral("Recovered: this text was not saved when the editor last ended%1. Save it, or start a new script to throw it away. Until then it is kept in a file only you can read.")
+    m_originText = QStringLiteral("Recovered unsaved text%1. Save it, or start a new script to discard it.")
                        .arg(draft.path.isEmpty() ? QString() : QStringLiteral(" (from %1)").arg(draft.path));
     m_edit->document()->setModified(true);
     keepDraft();

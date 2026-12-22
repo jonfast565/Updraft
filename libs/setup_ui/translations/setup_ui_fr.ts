@@ -16,8 +16,8 @@
         <translation>Réparer %1</translation>
     </message>
     <message>
-        <source>Welcome to %1 setup</source>
-        <translation>Bienvenue dans l&apos;installation de %1</translation>
+        <source>Install %1</source>
+        <translation>Installer %1</translation>
     </message>
     <message>
         <source>This removes %1 from your computer.</source>
@@ -28,12 +28,12 @@
         <translation>Ajouter ou supprimer des composants de %1 %2, installé dans %3.</translation>
     </message>
     <message>
-        <source>This installs %1 %2 again in %3, with the components and settings it was installed with, to replace missing or damaged files.</source>
-        <translation>%1 %2 sera réinstallé dans %3, avec les composants et réglages d'origine, pour remplacer les fichiers manquants ou endommagés.</translation>
+        <source>This replaces missing or damaged files of %1 %2 in %3.</source>
+        <translation>Ceci remplace les fichiers manquants ou endommagés de %1 %2 dans %3.</translation>
     </message>
     <message>
-        <source>This wizard installs %1 %2.</source>
-        <translation>Cet assistant installe %1 %2.</translation>
+        <source>Version %2 of %1 will be installed.</source>
+        <translation>La version %2 de %1 sera installée.</translation>
     </message>
     <message>
         <source>This computer does not meet the requirements:</source>
@@ -182,12 +182,12 @@
         <translation>Désinstallation de %1</translation>
     </message>
     <message>
-        <source>Close %1 if it is running, then click Next to continue.</source>
-        <translation>Fermez %1 s&apos;il est en cours d&apos;exécution, puis cliquez sur Suivant pour continuer.</translation>
+        <source>Close %1 if it is running.</source>
+        <translation>Fermez %1 s’il est en cours d’exécution.</translation>
     </message>
     <message>
-        <source>It is recommended that you close other programs before continuing. Click Next to continue.</source>
-        <translation>Il est recommandé de fermer les autres programmes avant de continuer. Cliquez sur Suivant pour continuer.</translation>
+        <source>Close other programs first.</source>
+        <translation>Fermez d’abord les autres programmes.</translation>
     </message>
     <message>
         <source>Please review the license terms before installing %1.</source>

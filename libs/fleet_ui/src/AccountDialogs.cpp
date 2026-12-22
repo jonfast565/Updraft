@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/AccountDialogs.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
@@ -81,8 +82,8 @@ SecondFactorDialog::SecondFactorDialog(QtFleetClient *client, bool required, QWi
     auto *first = new QWidget, *second = new QWidget, *third = new QWidget;
     auto *a = new QVBoxLayout(first), *b = new QVBoxLayout(second), *c = new QVBoxLayout(third);
     for (QVBoxLayout *x : {a, b, c}) x->setContentsMargins(0, 0, 0, 0);
-    a->addWidget(P::text(required ? QStringLiteral("The owner of this server requires a second factor for your role. You need an authenticator app on your phone or in your password manager. Enter your password to begin.")
-                                  : QStringLiteral("After this, signing in takes your password and a code from an authenticator app. Enter your password to begin.")));
+    a->addLayout(ui_style::InfoBubble::beside(P::text(required ? QStringLiteral("Your role needs a second factor. Enter your password to begin.") : QStringLiteral("Enter your password to begin.")),
+        QStringLiteral("the second factor"), QStringLiteral("From then on, signing in takes your password and a code from an authenticator app, on your phone or in your password manager."), true));
     a->addWidget(m_password);
     a->addStretch(1);
     m_key->setReadOnly(true);
@@ -90,7 +91,7 @@ SecondFactorDialog::SecondFactorDialog(QtFleetClient *client, bool required, QWi
     m_code->setPlaceholderText(QStringLiteral("123 456"));
     auto *copyKey = P::button(QStringLiteral("Copy key")), *copyLink = P::button(QStringLiteral("Copy link"));
     copyLink->setToolTip(QStringLiteral("An otpauth:// link, which password managers take"));
-    b->addWidget(P::text(QStringLiteral("In your authenticator app choose to enter a key by hand, and type or paste this one. Anyone who has it can make your codes.")));
+    b->addWidget(P::text(QStringLiteral("Enter this key in your authenticator app. Anyone who has it can make your codes.")));
     b->addWidget(m_key);
     b->addLayout(P::right({copyKey, copyLink}));
     b->addWidget(P::text(QStringLiteral("Then enter the code the app shows.")));
@@ -100,7 +101,7 @@ SecondFactorDialog::SecondFactorDialog(QtFleetClient *client, bool required, QWi
     m_codes->setAccessibleName(QStringLiteral("Recovery codes"));
     m_codes->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     auto *copyCodes = P::button(QStringLiteral("Copy codes"));
-    c->addWidget(P::text(QStringLiteral("Recovery codes, for when you don't have the app. Each works once. They are shown only now: the server keeps no readable copy.")));
+    c->addWidget(P::text(QStringLiteral("Recovery codes, for when you don't have the app. Each works once, and they are shown only now.")));
     c->addWidget(m_codes, 1);
     c->addLayout(P::right({copyCodes}));
     c->addWidget(m_saved);
@@ -268,8 +269,8 @@ AccountDialog::AccountDialog(QtFleetClient *client, const fleet_client::Session 
     l->addWidget(m_result);
     l->addWidget(new QLabel(QStringLiteral("<b>Sessions</b>")));
     l->addWidget(m_sessions, 1);
-    l->addWidget(new QLabel(QStringLiteral("<b>Signing key</b>")));
-    l->addWidget(P::text(QStringLiteral("The fingerprint (SHA-256) of the key you sign commands with, so colleagues can recognise it. For information only: machines trust the keys their owners set, not this."), true));
+    l->addLayout(ui_style::InfoBubble::beside(new QLabel(QStringLiteral("<b>Signing key fingerprint</b>")), QStringLiteral("the fingerprint"),
+        QStringLiteral("The SHA-256 of the key you sign commands with, so colleagues can recognise it. For information only: machines trust the keys their owners set.")));
     auto *key = new QHBoxLayout;
     m_key->setPlaceholderText(QStringLiteral("64 hex digits, or empty"));
     key->addWidget(m_key, 1);

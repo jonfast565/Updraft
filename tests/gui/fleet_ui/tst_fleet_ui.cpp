@@ -1,6 +1,7 @@
 // The fleet console (offscreen): models and pure helpers, then the real window against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> also saves the pages in light and dark mode.
 #include "../support/Snap.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 #include "updraft/qt_convert/QtTime.h"
@@ -205,6 +206,24 @@ public:
         REQUIRE(bar.summary().startsWith("2.1.0 on 214"));
     }
 
+    void aBubbleExplainsOnHoverOnClickAndToScreenReaders()
+    {
+        QWidget w;
+        const QString words = QStringLiteral("The key is read only to sign & never leaves <this> computer.");
+        auto *info = new ui_style::InfoBubble(QStringLiteral("signing"), words);
+        w.setLayout(ui_style::InfoBubble::beside(new QLabel(QStringLiteral("Signing key")), info));
+        w.show();
+        UPDRAFT_COMPARE(info->accessibleName(), QString("More about signing"));
+        UPDRAFT_COMPARE(info->accessibleDescription(), words);
+        REQUIRE(info->toolTip().contains("sign &amp; never leaves &lt;this&gt;"));   // text, never markup
+        info->setFocus();
+        QTest::keyClick(info, Qt::Key_Space);
+        REQUIRE(info->bubble() != nullptr);
+        UPDRAFT_COMPARE(info->bubble()->findChild<QLabel *>()->text(), words);
+        updraft::test::snap(info->bubble(), "fleet-60-bubble-light");
+        QTest::keyClick(info->bubble(), Qt::Key_Escape);
+        REQUIRE(QTest::qWaitFor([&] { return info->bubble() == nullptr; }));
+    }
     void notConnectedShowsAnEmptyStateAndTheSettings()
     {
         fleet_ui::QtFleetClient client;
@@ -2115,6 +2134,7 @@ UPDRAFT_CASE(TstFleetUi, modelShowsNamesTonesAndTimes)
 UPDRAFT_CASE(TstFleetUi, filterCombinesSearchStatusAndGroup)
 UPDRAFT_CASE(TstFleetUi, attentionIsRankedAndCounted)
 UPDRAFT_CASE(TstFleetUi, versionBarGeometry)
+UPDRAFT_CASE(TstFleetUi, aBubbleExplainsOnHoverOnClickAndToScreenReaders)
 UPDRAFT_CASE(TstFleetUi, notConnectedShowsAnEmptyStateAndTheSettings)
 UPDRAFT_CASE(TstFleetUi, consoleShowsTheFleetFromARealServer)
 UPDRAFT_CASE(TstFleetUi, aRefusedTokenShowsABannerAndKeepsTheLastData)

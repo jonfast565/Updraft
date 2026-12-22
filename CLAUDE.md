@@ -46,6 +46,7 @@ ctest --preset mac-debug -E native        # about 2 minutes; the native suite is
 QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/tst_fleet_ui
 ```
 - Always run commands from the repository root with absolute paths; `build/` is ignored.
+- Keep screen text to a few words: explanations go into a `ui_style::InfoBubble`, no marketing copy. Warnings before a dangerous step stay visible.
 - GUI changes: look at the screenshots in light and dark mode, and keep accessible names on every control
   (`tst_fleet_ui` fails on an unnamed control and on tone colours below 3:1 contrast).
 - The icon (`Updraft.icns`) is rendered at build time by `updraft-icongen` from the brand mark in `libs/ui_style`.

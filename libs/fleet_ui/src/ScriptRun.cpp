@@ -5,6 +5,7 @@
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ScriptText.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <algorithm>
@@ -302,7 +303,7 @@ QString ScriptRunDialog::describe(const ScriptRunRequest &r, const ScriptReach &
     out << QStringLiteral("Language: %1, run as %2").arg(language, def ? q(base::Text::join(def->before, " ").empty() ? def->program : def->program + " " + base::Text::join(def->before, " ")) : QString());
     out << QStringLiteral("Size: %1 bytes, %2 line%3, lines end in %4").arg(QLocale().toString(qulonglong(s.body.size()))).arg(lines).arg(lines == 1 ? "" : "s")
                .arg(ScriptText::eolName(crlf > 0 ? ScriptText::Eol::Crlf : ScriptText::Eol::Lf));
-    if (def && def->utf8Bom) out << QStringLiteral("The agent writes a UTF-8 byte order mark before it, which PowerShell needs; nothing else is changed.");
+    if (def && def->utf8Bom) out << QStringLiteral("The agent adds the UTF-8 byte order mark PowerShell needs.");
     if (!s.args.empty()) {
         QStringList args;
         for (const std::string &a : s.args) args << u'[' + q(a) + u']';
@@ -362,7 +363,7 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     m_number->setAccessibleName(QStringLiteral("Number of machines, to confirm"));
     number->setVisible(m_counts);
     m_number->setVisible(m_counts);
-    auto *note = new QLabel(QStringLiteral("The key is read only to sign and never leaves this computer. A script is signed, not encrypted: the fleet server keeps its text."));
+    auto *note = new QLabel(QStringLiteral("The script is signed, not encrypted: the fleet server keeps its text."));
     note->setWordWrap(true);
     note->setProperty("muted", true);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
@@ -384,7 +385,7 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     for (QWidget *w : std::initializer_list<QWidget *>{m_fingerprint, m_warnings, number, m_number}) l->addWidget(w);
     l->addWidget(new QLabel(QStringLiteral("Signing key:")));
     l->addLayout(keyRow);
-    l->addWidget(note);
+    l->addLayout(ui_style::InfoBubble::beside(note, QStringLiteral("signing"), QStringLiteral("The key is read only to sign and never leaves this computer.")));
     l->addWidget(buttons);
     setMinimumWidth(560);
     update();

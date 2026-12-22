@@ -58,7 +58,7 @@ public:
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
         SetupWizard w(s, SetupWizard::Install);
         w.show();
-        UPDRAFT_COMPARE(w.currentPage()->title().contains("Welcome"), true);
+        UPDRAFT_COMPARE(w.currentPage()->title().startsWith("Install "), true);
         REQUIRE_MESSAGE(w.button(QWizard::CancelButton)->isVisible(), "an installer can always be cancelled (Qt hides Cancel on macOS by default)");
         UPDRAFT_COMPARE(w.buttonText(QWizard::CommitButton), QStringLiteral("Install"));
         updraft::test::snap(&w, "6-wizard-welcome");

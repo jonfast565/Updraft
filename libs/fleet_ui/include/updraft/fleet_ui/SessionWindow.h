@@ -58,7 +58,7 @@ public:
     QLabel *problem() const { return m_problem; }
 
 protected:
-    struct Words { QString title, about, start, operatorHint, needsName; };
+    struct Words { QString title, about, more, start, operatorHint, needsName; };
 
     // `settings` keeps the machines' keys, the operator's name and the key file's path (default: the application's).
     SessionWindow(fleet::CommandAction action, QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent);
