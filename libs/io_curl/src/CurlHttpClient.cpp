@@ -127,6 +127,9 @@ bool CurlCall::configure()
     curl_easy_setopt(e, CURLOPT_URL, m_req.url.c_str());
     curl_easy_setopt(e, CURLOPT_ERRORBUFFER, m_error);
     curl_easy_setopt(e, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(e, CURLOPT_TCP_KEEPALIVE, 1L);    // a router may forget a connection that is quiet for a minute
+    curl_easy_setopt(e, CURLOPT_TCP_KEEPIDLE, 30L);
+    curl_easy_setopt(e, CURLOPT_TCP_KEEPINTVL, 30L);
     curl_easy_setopt(e, CURLOPT_FOLLOWLOCATION, 0L);   // redirect policy belongs to the caller
 #ifdef _WIN32
     // The Windows trust store (OpenSSL builds have no CA bundle there). Schannel's revocation check fails hard when a

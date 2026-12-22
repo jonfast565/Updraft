@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/WakeLine.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Idn.h"
@@ -127,6 +128,9 @@ private:
         r.posture = Value::flag(ro["posture"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.commands = Value::flag(ro["commands"], false);
+        r.live = Value::flag(ro["live"], false);
+        if (r.live && !r.commands) return fail("report.live needs report.commands");
+        if (r.live && WakeLine::urlFor(r.url).empty()) return fail("report.live needs a report.url that ends in /v1/report");
         r.installLogs = Value::flag(ro["install_logs"], false);
         r.label = Value::str(ro["label"]);
         if (Text::utf16Length(r.label) > 60 || r.label.find('\n') != std::string::npos) return fail("report.label must be one line of at most 60 characters");

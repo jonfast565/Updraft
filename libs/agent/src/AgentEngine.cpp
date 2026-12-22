@@ -316,6 +316,7 @@ bool AgentEngine::start(std::string *err)
     startVmRunner();
     startDeskBroker();
     startTerminalBroker();
+    startWakeLine();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -1954,24 +1955,41 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
 std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 {
     ReportOutbox::Hooks hooks;
-    hooks.commandFields = [this] {
-        base::Json::Object o;
-        o["machine"] = machineHash();
-        base::Json groups = base::Json::Array{};
-        for (const std::string &g : m_config.hostGroups) groups.push(g);
-        o["host_groups"] = std::move(groups);
-        m_intake->describe(o);
-        return o;
-    };
+    hooks.commandFields = [this] { return commandFields(); };
     hooks.onCommands = [this](const base::Json &commands) {
         if (commands.isArray()) handleCommands(commands);
     };
     hooks.warn = [this](const std::string &m) { log("warn", {}, m); };
+    hooks.settled = [this](bool taken) { if (m_wake) m_wake->reported(taken); };
     ReportOutbox::Settings s{m_config.report.url, m_config.report.token,
                              m_config.github.userAgent, m_config.report.commands};
     if (m_config.report.url.empty()) s.url.clear();
     return std::make_unique<ReportOutbox>(std::make_unique<StateDbReportStore>(m_db), std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           std::move(s), std::move(hooks));
+}
+
+// With report.live: the server says at once when a command waits, and the usual report fetches it.
+void AgentEngine::startWakeLine()
+{
+    if (!m_config.report.live) return;
+    WakeLine::Hooks hooks;
+    hooks.fields = [this] { return commandFields(); };
+    hooks.allowed = [this] { return !(m_config.deferOnMetered && m_metered && m_metered()); };
+    hooks.wake = [this] { m_outbox->flushFresh(); };
+    m_wake = std::make_unique<WakeLine>(*m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
+                                        WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.report.token, m_config.github.userAgent}, std::move(hooks));
+    m_wake->start();
+}
+
+base::Json::Object AgentEngine::commandFields() const
+{
+    base::Json::Object o;
+    o["machine"] = machineHash();
+    base::Json groups = base::Json::Array{};
+    for (const std::string &g : m_config.hostGroups) groups.push(g);
+    o["host_groups"] = std::move(groups);
+    m_intake->describe(o);
+    return o;
 }
 
 void AgentEngine::queueRecord(const base::Json &r)

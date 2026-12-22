@@ -34,6 +34,7 @@ public:
         std::function<base::Json::Object()> commandFields;   // machine, host groups, last serial
         std::function<void(const base::Json &)> onCommands;  // the answer's "commands" array
         std::function<void(const std::string &)> warn;
+        std::function<void(bool taken)> settled;            // an exchange is over and no other one follows it
     };
 
     ReportOutbox(std::unique_ptr<Store> store, std::unique_ptr<io::HttpClient> http, Settings s, Hooks h);
@@ -44,17 +45,19 @@ public:
     bool enabled() const { return !m_settings.url.empty(); }
     void queue(const std::string &record);              // stored only; flush() sends
     void flush();
+    void flushFresh();                                  // an exchange that begins after this call, even if one is under way
     int pending() const { return m_store->count(); }
 
 private:
     io::HttpRequest request(base::Json::Array reports) const;
     void onReply(int status, const std::string &answer, const std::vector<std::int64_t> &ids);
+    void take(int status, const std::string &answer, const std::vector<std::int64_t> &ids);
 
     std::unique_ptr<Store> m_store;
     std::unique_ptr<io::HttpClient> m_http;
     Settings m_settings;
     Hooks m_hooks;
-    bool m_inFlight = false;
+    bool m_inFlight = false, m_again = false;
 };
 
 } // namespace updraft::agent

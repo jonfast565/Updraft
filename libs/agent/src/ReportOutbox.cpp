@@ -1,5 +1,7 @@
 #include "updraft/agent/ReportOutbox.h"
 
+#include <utility>
+
 namespace updraft::agent {
 
 namespace { constexpr int kCap = 500, kBatch = 20, kTimeoutMs = 30000; }   // the cap leaves room for a script's streamed output
@@ -54,9 +56,23 @@ void ReportOutbox::flush()
     m_http->send(request(std::move(reports)), std::move(h));
 }
 
+void ReportOutbox::flushFresh()
+{
+    m_again = m_inFlight;
+    flush();
+}
+
 void ReportOutbox::onReply(int status, const std::string &answer, const std::vector<std::int64_t> &ids)
 {
     m_inFlight = false;
+    const bool taken = status >= 200 && status < 300;
+    take(status, answer, ids);
+    if (std::exchange(m_again, false) && taken) flush();
+    if (!m_inFlight && m_hooks.settled) m_hooks.settled(taken);
+}
+
+void ReportOutbox::take(int status, const std::string &answer, const std::vector<std::int64_t> &ids)
+{
     if (status >= 200 && status < 300) {
         m_store->drop(ids);
         if (m_settings.commands && m_hooks.onCommands) {

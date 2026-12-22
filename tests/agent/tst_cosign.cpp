@@ -209,6 +209,22 @@ public:
         UPDRAFT_COMPARE(m.ran(), std::string("both\n"));   // once, also across a restart
     }
 
+    // With report.live the second signature is what the machine hears of.
+    void theSecondSignatureWakesTheMachine()
+    {
+        Honest m;
+        REQUIRE(m.init());
+        m.cfg.report.live = true;
+        m.start();
+        m.poll(500);
+        const Command c = m.script(10, "both");
+        UPDRAFT_COMPARE(m.pushFirst(c, m.alex).status, 200);
+        test::Wait::wait(500);
+        UPDRAFT_COMPARE(m.ran(), std::string());
+        UPDRAFT_COMPARE(m.cosign(c.id, m.sam).status, 200);
+        UPDRAFT_TRY_COMPARE(m.ran(), std::string("both\n"), 10000);   // without another check
+    }
+
     // Commands one person signs go on during the wait; they neither block the waiting one nor are blocked by it.
     void laterSingleCommandsDoNotBlockAWaitingOne()
     {
@@ -622,6 +638,7 @@ public:
 };
 
 UPDRAFT_CASE(TstCosign, aCommandRunsOnlyOnceTwoPeopleSignedIt)
+UPDRAFT_CASE(TstCosign, theSecondSignatureWakesTheMachine)
 UPDRAFT_CASE(TstCosign, laterSingleCommandsDoNotBlockAWaitingOne)
 UPDRAFT_CASE(TstCosign, approvingOutOfOrderNeverRunsTheOlderOne)
 UPDRAFT_CASE(TstCosign, theServerKeepsJunkOutOfTheSecondPlace)

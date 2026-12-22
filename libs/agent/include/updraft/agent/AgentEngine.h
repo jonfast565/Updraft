@@ -32,6 +32,7 @@
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent/WakeLine.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
@@ -317,6 +318,8 @@ private:
     base::Json stateOf(const ProductConfig &pc) const;
     // report.commands: envelopes from the server's reply; each is verified (operators' or publisher key, expiry, serial, target) before it runs
     void handleCommands(const base::Json &envelopes);
+    base::Json::Object commandFields() const;       // what this machine tells the server so it knows which commands to send
+    void startWakeLine();
     void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::SignedBy &by = {});
     void onScriptChunk(const std::string &commandId, const ScriptChunk &chunk);
     void jobLine(Job &j, const std::string &line, bool error = false);   // the UI's jobLog event, and the streamed install log
@@ -390,6 +393,7 @@ private:
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;
     std::unique_ptr<TerminalBroker> m_terminal;
+    std::unique_ptr<WakeLine> m_wake;           // while report.live is on; after the outbox and the intake it uses
     std::unique_ptr<DeskBroker> m_desk;         // screen sharing and macros, while the owner's desktop is on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines

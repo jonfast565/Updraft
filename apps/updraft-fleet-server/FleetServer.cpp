@@ -30,6 +30,7 @@ FleetServer::~FleetServer()
     m_reports.reset();
     m_machines.reset();
     m_pending.reset();
+    m_waiting.reset();
     m_commands.reset();   // the stores hold a reference to the database: they go first
     m_db.reset();
 }
@@ -90,6 +91,7 @@ bool FleetServer::openStores(std::string *err)
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
     m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands);
+    m_waiting = std::make_unique<WaitingAgents>(*m_commands);
     m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
@@ -121,6 +123,7 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
     }
     std::lock_guard lock(m_lock);
     if (r.path == "/v1/report") { noteReportRefusal(r); return handleReport(s, r); }
+    if (r.path == "/v1/wait") { noteReportRefusal(r); return handleWait(s, r); }
     if (r.path.rfind("/admin/", 0) != 0) return s->sendJson(404, message(false, "not found"));
     const Caller caller = m_accounts->whoIs(r);
     m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
@@ -190,6 +193,22 @@ void FleetServer::handleAudit(const ResponderPtr &s, const Request &r)
     page->keptDays = m_opt.retention.auditDays.value_or(0);
     Json out = page->toJson();
     s->sendJson(200, out.set("ok", true));
+}
+
+void FleetServer::handleWait(const ResponderPtr &s, const Request &r)
+{
+    if (r.method != "POST") return s->sendJson(405, message(false, "use POST"));
+    if (!m_opt.reportToken.empty() && !HttpServer::bearerMatches(r, m_opt.reportToken)) return s->sendJson(401, message(false, "report token required"));
+    const auto o = HttpServer::parseObject(r.body);
+    WaitingAgents::Agent a = o ? WaitingAgents::Agent::of(*o) : WaitingAgents::Agent();
+    if (a.machine.empty()) return s->sendJson(400, message(false, "expected {\"machine\":...}"));
+    m_waiting->add(std::move(a), s, Time::now());
+}
+
+void FleetServer::wake(std::string_view envelope, updraft::base::TimePoint now)
+{
+    std::string why;
+    if (const auto c = CommandQueue::open(envelope, &why)) m_waiting->wake(*c, now);
 }
 
 void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
@@ -385,6 +404,7 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
     if (!why.empty()) { m_audit->commandRefused(why, now); s->sendJson(400, message(false, why)); return true; }
     m_audit->command(one ? "command-cosigned" : "command-waiting", one ? waiting : m_pending->envelope(id), one ? (*body)["key"].asString() : std::string(), now);
     s->sendJson(200, Json().set("id", id).set("ok", true));
+    if (one) wake(waiting, now);
     return true;
 }
 
@@ -412,5 +432,6 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
     m_audit->commandPushed(r.body, now);
     Json ok;
     s->sendJson(200, ok.set("id", id).set("ok", true));
+    m_waiting->wake(*c, now);
     return true;
 }
