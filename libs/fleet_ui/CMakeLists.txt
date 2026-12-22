@@ -13,7 +13,7 @@ updraft_add_library(fleet_ui
           src/OverviewPage.cpp src/MachinesPage.cpp src/SettingsPage.cpp src/ConsoleWindow.cpp
           src/PushPlanner.cpp src/PushController.cpp src/PushDialog.cpp src/SoftwarePage.cpp src/RolloutsPage.cpp src/CompliancePage.cpp src/RuleEditorDialog.cpp src/ActivityPage.cpp src/FleetEvents.cpp src/RuleTextEdit.cpp src/FleetTray.cpp src/ScriptOutputView.cpp src/OutputPane.cpp src/InstallLogView.cpp src/QtFleetClient.cpp
           src/ScriptHighlighter.cpp src/Sparkline.cpp src/DiskPie.cpp src/TelemetryPanel.cpp src/JobsView.cpp src/ScriptsPage.cpp src/WorkControls.cpp src/SecondSignature.cpp
-          include/updraft/fleet_ui/SecurityPanel.h src/SecurityPanel.cpp
+          include/updraft/fleet_ui/SecurityPanel.h src/SecurityPanel.cpp include/updraft/fleet_ui/CollectedFiles.h src/CollectedFiles.cpp
           include/updraft/fleet_ui/RolloutPlansPanel.h include/updraft/fleet_ui/RolloutPlanDialog.h include/updraft/fleet_ui/RolloutPlans.h include/updraft/fleet_ui/RolloutSignDialog.h
           src/RolloutPlansPanel.cpp src/RolloutPlanDialog.cpp src/RolloutPlans.cpp src/RolloutSignDialog.cpp
           include/updraft/fleet_ui/LiveTimer.h src/LiveTimer.cpp include/updraft/fleet_ui/ServerRecordView.h include/updraft/fleet_ui/RemovedText.h src/ServerRecordView.cpp src/RemovedText.cpp
@@ -21,4 +21,4 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/SessionWindow.h include/updraft/fleet_ui/TerminalView.h include/updraft/fleet_ui/TerminalWindow.h src/SessionWindow.cpp src/TerminalView.cpp src/TerminalWindow.cpp
           include/updraft/fleet_ui/RoleGate.h src/RoleGate.cpp include/updraft/fleet_ui/SignInDialog.h src/SignInDialog.cpp include/updraft/fleet_ui/DialogParts.h include/updraft/fleet_ui/AccountDialogs.h src/AccountDialogs.cpp include/updraft/fleet_ui/AccountsPage.h src/AccountsPage.cpp include/updraft/fleet_ui/SessionController.h src/SessionController.cpp
           include/updraft/fleet_ui/ScriptText.h include/updraft/fleet_ui/ScriptEdit.h include/updraft/fleet_ui/ScriptRun.h include/updraft/fleet_ui/ScriptDrafts.h include/updraft/fleet_ui/ScriptEditorWindow.h include/updraft/fleet_ui/ScriptDesk.h include/updraft/fleet_ui/ResultsView.h include/updraft/fleet_ui/ResultsDesk.h src/ScriptText.cpp src/ScriptEdit.cpp src/ScriptRun.cpp src/ScriptDrafts.cpp src/ScriptEditorWindow.cpp src/ScriptDesk.cpp src/ResultsView.cpp src/ResultsDesk.cpp
-  PUBLIC_LIBS Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::notify Qt6::Widgets)
+  PUBLIC_LIBS Updraft::bundle Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::notify Qt6::Widgets)

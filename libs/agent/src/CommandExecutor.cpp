@@ -24,6 +24,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Macro: return runDesk(c);
     case CommandAction::Terminal: return runTerminal(c);
     case CommandAction::Restart: return runRestart(c);
+    case CommandAction::Collect: return runCollect(c);
     }
     return {"refused", "unknown"};
 }
@@ -114,6 +115,12 @@ CommandExecutor::Result CommandExecutor::runRestart(const fleet::Command &c)
 {
     const std::string why = m_target.startRestart(c);
     return why.empty() ? Result{"applied", "queued"} : Result{"refused", why};
+}
+
+CommandExecutor::Result CommandExecutor::runCollect(const fleet::Command &c)
+{
+    const std::string why = m_target.startCollect(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)

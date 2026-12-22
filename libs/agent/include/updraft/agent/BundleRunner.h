@@ -1,0 +1,59 @@
+#pragma once
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/Export.h"
+#include "updraft/agent/ScriptRunner.h"
+#include "updraft/fleet/Collect.h"
+#include "updraft/io/EventLoop.h"
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <string>
+#include <thread>
+
+namespace updraft::agent {
+
+// Signed collect commands, one at a time: the owner's listed files, packed and sealed on a thread of its own, then handed over
+// as chunks of the command's output (stream "file", base64), which wait in the outbox like any other report.
+class UPDRAFT_AGENT_EXPORT BundleRunner {
+public:
+    static constexpr std::size_t kPiece = 15000;   // a multiple of 3: the pieces' base64 joins up. The server takes 20 KiB
+    struct Options {
+        AgentConfig::Collect config;
+        std::string machine;
+        std::string stateDir;     // nothing is ever taken from it
+    };
+    struct Host {
+        std::function<void(const std::string &id, const ScriptChunk &)> chunk;
+        std::function<void(const std::string &id, const std::string &outcome, const std::string &code)> result;
+        std::function<void(const std::string &id)> running;   // saved: "" = none
+        std::function<int()> room;                            // how many more records the outbox holds
+    };
+    BundleRunner(io::Scheduler &scheduler, Options options, Host host);
+    ~BundleRunner();
+    BundleRunner(const BundleRunner &) = delete;
+    BundleRunner &operator=(const BundleRunner &) = delete;
+
+    std::string refusal(const fleet::Collect &c) const;   // "" or not-allowed, busy
+    std::string start(const std::string &id, const fleet::Collect &c);
+    bool runs(const std::string &id) const { return !m_id.empty() && m_id == id; }
+    bool idle() const { return m_id.empty(); }
+    void cancel() { m_cancel = true; }
+    void interrupted(const std::string &id);              // the agent stopped in the middle of it
+
+private:
+    struct Made { std::string code, sealed, summary; };
+    void done(const Made &made);
+    std::string send(const std::string &sealed);
+
+    io::Scheduler &m_scheduler;
+    Options m_opt;
+    Host m_host;
+    std::string m_id;
+    std::int64_t m_seq = 0;
+    std::atomic<bool> m_cancel{false};
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+    std::thread m_worker;
+};
+
+} // namespace updraft::agent

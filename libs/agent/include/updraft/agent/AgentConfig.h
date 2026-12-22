@@ -165,6 +165,13 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int warnMinutes = 10;          // how long the last warning stands
         MaintenanceWindow window;      // default: maintenance_window; without either, any time
     } restart;
+    // Files a signed collect command may ask for. It names an entry; which files that means is the owner's alone.
+    struct Collect {
+        static constexpr int kMostKib = 2900;                      // the server keeps 4 MiB of output per command, as base64
+        bool enabled = false;
+        std::map<std::string, std::vector<std::string>> entries;   // name -> absolute paths, * and ? in the file name
+        int maxKib = 2048;                                         // compressed; longer logs are cut to their newest part
+    } collect;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

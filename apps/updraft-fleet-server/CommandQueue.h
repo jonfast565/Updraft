@@ -33,7 +33,7 @@
 //   names; a result may name its command by payload_sha256 when the agent would not read the payload.
 //   a fetch command keeps its file name in the product column; the list shows it as "file".
 //   a netboot command keeps its host names there ("web01, web02"); the list shows them as "hosts".
-//   a {"type":"command_output", machine, command, seq, stream: out|err, data} entry is one chunk of a script's output, or of
+//   a {"type":"command_output", machine, command, seq, stream: out|err|file, data} entry is one chunk of a script's output, or of
 //   an install log (command is then the log id).
 //   a {"type":"install_log", machine, log, product, version, kind, state: running|succeeded|failed|rolledback|held|handed-off} entry
 //   starts or ends an install log (report.install_logs). A job a fleet command started uses the command's id as its log.

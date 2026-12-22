@@ -85,6 +85,7 @@ QString RolloutsPage::describe(const QJsonObject &c)
     if (action == u"rollback") return QStringLiteral("Roll back %1").arg(product);
     if (action == u"check-now") return QStringLiteral("Check now");
     if (action == u"restart") return QStringLiteral("Restart the machine");
+    if (action == u"collect") return QStringLiteral("Collect files: %1").arg(c.value(u"subject").toString());
     if (action == u"run-script") return QStringLiteral("Run a script");
     if (action == u"fetch") return QStringLiteral("Download %1").arg(c.value(u"file").toString());
     if (action == u"netboot") {
@@ -150,7 +151,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         auto *when = set(When, QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime().toString(QStringLiteral("MMM d, HH:mm")));
         when->setData(Qt::UserRole, c.value(u"id").toString());
         // a script's output, or the install log of an install or rollback, shows under the table
-        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"restart" || action == u"fetch" || action == u"netboot" || action == u"packages" || action == u"vm" ||
+        when->setData(Qt::UserRole + 1, action == u"run-script" || action == u"restart" || action == u"collect" || action == u"fetch" || action == u"netboot" || action == u"packages" || action == u"vm" ||
                                             action == u"install" || action == u"rollback");
         if (c.value(u"id").toString() == keep) m_table->selectRow(row);
         set(Action, what)->setData(Qt::UserRole, action == u"install" ? product : QString());

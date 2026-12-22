@@ -1,4 +1,5 @@
 #include "Fleet.h"
+#include "BundleCommand.h"
 #include "Cosign.h"
 #include "HttpSync.h"
 #include "ResultsCommand.h"
@@ -207,7 +208,7 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro or restart\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart or collect\n"; return kUsage; }
         if (const std::string bad = ResultsCommand::badOptions(m_p); !bad.empty()) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
@@ -221,6 +222,7 @@ public:
         if (*action == CommandAction::Vm && !readVms(&vms)) return kUsage;
         JobControl job;
         if (*action == CommandAction::Job && !readJob(&job)) return kUsage;
+        if (*action == CommandAction::Collect && m_p.values("entry").empty()) { std::cerr << "error: collect needs --entry NAME (repeatable): a name in the machine's collect.entries\n"; return kUsage; }
         Macro macro;
         if (*action == CommandAction::Macro && !readMacro(m_p.value("macro"), &macro)) return kUsage;
         CommandTarget target;
@@ -243,6 +245,7 @@ public:
         // the snapshot is waited for here, which a second person's review could make take hours
         if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --cosign: push the snapshot on its own, then this command";
         if (why.empty() && guarded) why = Cosign::pushProblem(keys, CommandAction::Vm, key.key, false);
+        const Collect collect = *action == CommandAction::Collect && why.empty() ? BundleCommand::wanted(m_p, key.key, &why) : Collect{};
         if (!why.empty()) { std::cerr << "error: " << why << "\n"; return kUsage; }
         const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
         if (!existing) return fail(why);
@@ -255,6 +258,7 @@ public:
                 : *action == CommandAction::Packages               ? CommandBuilder::buildPackages(packages, target, now, last, minutes)
                 : *action == CommandAction::Vm                     ? CommandBuilder::buildVms(vms, target, now, last, minutes)
                 : *action == CommandAction::Job                    ? CommandBuilder::buildJob(job, target, now, last, minutes)
+                : *action == CommandAction::Collect                ? CommandBuilder::buildCollect(collect, target, now, last, minutes)
                 : *action == CommandAction::Macro                  ? CommandBuilder::buildMacro(macro, m_p.value("operator"), target, now, last, minutes)
                 : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                         m_p.value("accept-license"));
@@ -278,6 +282,7 @@ public:
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString());
         if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --command " << (*sent)["id"].asString() << " --machine ID --key FILE --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString());
         return kOk;
@@ -330,7 +335,7 @@ public:
             }
             if (!page) return notKnown(why);
             const bool gone = after == 0 && saidRemoved(*page, "the output was ");
-            for (const Json &c : (*page)["chunks"].array()) (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
+            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
             if (gone && (*page)["final"].asBool() && (*page)["removed"]["unfinished"].asInt() > 0) return kFail;   // it never said how it ended
             after = (*page)["next"].asInt(after);
             if ((*page)["more"].asBool()) continue;
@@ -341,6 +346,10 @@ public:
         }
     }
 
+    int files() const
+    {
+        return BundleCommand::save(m_p, [this](const std::string &path, std::string *why) { return FleetCommand::call(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), "GET", path, {}, why); });
+    }
     int pending() const { return cosigner().pending(); }
     int cosign() const { return cosigner().cosign(); }
     int decline() const { return cosigner().decline(); }
@@ -838,6 +847,8 @@ const char *const kUsageText =
     "       updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow]\n"
+    "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
+    "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
     "       updraftctl fleet installs --server URL --token T --machine ID [--json]\n"
     "       updraftctl fleet audit --server URL --token T [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
 
@@ -852,7 +863,7 @@ CommandLine options()
         .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
         .add({"json", "", "Print the server's JSON", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro or restart", ""})
+        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart or collect", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
@@ -868,6 +879,8 @@ CommandLine options()
         .add({"timeout-min", "minutes", "push run-script: stop the script after this long (default 30, at most 240)", ""})
         .add({"check", "name:kind:value", "push run-script: exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
         .add({"url", "url", "push fetch: where the file is (https, or http to the machine itself)", ""})
+        .add({"entry", "name", "push collect: a name in the machine's collect.entries (repeatable)", "", {}, true})
+        .add({"out", "file", "files: where to save the archive (.tar)", ""})
         .add({"name", "file", "push fetch: the file name in the machine's downloads folder (default: from the URL)", ""})
         .add({"sha256", "hex", "push fetch: the file's SHA-256", ""})
         .add({"size", "bytes", "push fetch: the file's size", ""})
@@ -963,7 +976,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     using Handler = int (Verbs::*)() const;
     static const std::map<std::string, Handler> kVerbs{
         {"status", &Verbs::status}, {"machines", &Verbs::machines}, {"compliance", &Verbs::compliance}, {"push", &Verbs::push},
-        {"output", &Verbs::output}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"cosign", &Verbs::cosign}, {"decline", &Verbs::decline}};
+        {"output", &Verbs::output}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"cosign", &Verbs::cosign}, {"decline", &Verbs::decline}};
     const auto verb = kVerbs.find(p.positional()[0]);
     const bool takesId = p.positional()[0] == "cosign" || p.positional()[0] == "decline";
     if (p.positional().size() > 1 && !takesId) { std::cerr << kUsageText; return kUsage; }

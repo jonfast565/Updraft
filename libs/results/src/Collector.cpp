@@ -172,7 +172,8 @@ void Collector::page(const std::shared_ptr<Fetch> &f)
 {
     ask(f->path + std::to_string(f->after), [this, f](int status, const Json &b) {
         if (status != 200) { failed(status); finished(f, false, false, false); return; }
-        for (const Json &c : b["chunks"].array()) (c["stream"].asString() == "err" ? f->err : f->out).add(c["data"].asString());
+        for (const Json &c : b["chunks"].array())
+            if (c["stream"].asString() != "file") (c["stream"].asString() == "err" ? f->err : f->out).add(c["data"].asString());   // collected files are not text
         const std::int64_t after = b["next"].asInt(f->after);
         if (b["more"].asBool(false) && after > f->after) { f->after = after; page(f); return; }
         const auto gone = [&b](const char *k) { return b[k].size() > 0 || b[k].asBool(false); };

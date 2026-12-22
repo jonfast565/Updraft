@@ -19,7 +19,10 @@
 #include "updraft/base/Time.h"
 #include "updraft/rollout/Judge.h"
 #include "updraft/fleet/AuditRecord.h"
+#include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/package/Tar.h"
+#include "updraft/package/Zstd.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "Sockets.h"
@@ -431,6 +434,39 @@ public:
             REQUIRE(fleet::Fetch::validName(d->fetch.name));   // whatever survives is still a bare name on an allowed address
             REQUIRE(fleet::Fetch::validUrl(d->fetch.url));
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
+    void collectCommandsAndArchivesParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xC011);
+        fleet::Command c;
+        c.id = "c9"; c.serial = 5; c.action = fleet::CommandAction::Collect; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.collect = {{"web", "system-log"}, std::string(32, 'k')};
+        const std::string encoded = fleet::CommandCodec::encode(c);
+        REQUIRE(fleet::CommandCodec::decode(encoded));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
+            if (!d || d->action != fleet::CommandAction::Collect) continue;
+            for (const std::string &n : d->collect.names) REQUIRE(fleet::Collect::validName(n));
+            UPDRAFT_COMPARE(d->collect.sealTo.size(), std::size_t(32));
+        }
+        std::string tar, why;
+        pkg::TarWriter w([&](const char *d, std::int64_t n) { tar.append(d, std::size_t(n)); return true; });
+        for (const auto &[path, data] : std::vector<std::pair<std::string, std::string>>{
+                 {"bundle.json", R"({"v":1,"command":"c9","machine":"ab","entries":[{"name":"web","files":[{"name":"a.log"}]}]})"}, {"web/a.log", "line"}}) {
+            pkg::TarEntry e;
+            e.path = path;
+            e.data = data;
+            REQUIRE(w.addEntry(e, &why));
+        }
+        w.finish();
+        REQUIRE(bundle::BundleReader::read(pkg::ZstdCompressor::compress(tar), "c9", "ab").ok());
+        for (int i = 0; i < kBinaryIters; ++i) {   // inside the compression, or nearly every mutation would end there
+            const auto b = bundle::BundleReader::read(pkg::ZstdCompressor::compress(mutate(rng, tar)), "c9", "ab");
+            if (b.ok()) UPDRAFT_COMPARE(b.files, (std::vector<std::string>{"web/a.log"}));
+            bundle::BundleReader::read(mutate(rng, pkg::ZstdCompressor::compress(tar)), "c9", "ab");
         }
     }
 
@@ -861,6 +897,7 @@ UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)

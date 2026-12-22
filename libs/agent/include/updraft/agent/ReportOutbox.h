@@ -47,6 +47,7 @@ public:
     void flush();
     void flushFresh();                                  // an exchange that begins after this call, even if one is under way
     int pending() const { return m_store->count(); }
+    int room() const;                                   // records it still takes before the oldest go
 
 private:
     io::HttpRequest request(base::Json::Array reports) const;

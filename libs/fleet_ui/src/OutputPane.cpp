@@ -48,6 +48,7 @@ void OutputPane::render(const QJsonArray &chunks)
     err.setForeground(ui_style::toneColor(ui_style::Tone::Warning, palette()));
     for (const QJsonValue &v : chunks) {
         const QJsonObject c = v.toObject();
+        if (c.value(u"stream").toString() == u"file") continue;   // sealed files, not text
         cur.insertText(c.value(u"data").toString(), c.value(u"stream").toString() == u"err" ? err : out);
     }
     if (atEnd) bar->setValue(bar->maximum());

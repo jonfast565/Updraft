@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/BundleRunner.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/io/Http.h"
 #include "updraft/github/ReleaseSource.h"
@@ -106,6 +107,7 @@ public:
     std::string startDesk(const fleet::Command &command, const std::string &envelope);
     std::string startTerminal(const fleet::Command &command);
     std::string startRestart(const fleet::Command &command);
+    std::string startCollect(const fleet::Command &command);
     RestartKeeper *restarts() { return m_restarts.get(); }   // null while the owner's restart setting is off
     base::TimePoint now() const { return m_now(); }
     // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts one.
@@ -183,7 +185,7 @@ private:
         bool held = false;          // paused by a signed command while it waits: pump() passes over it
     };
     // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
-    enum class WorkKind { None, Script, Fetch, FetchQueued, Install, InstallQueued, Packages, PackagesQueued, Vm, Restart };
+    enum class WorkKind { None, Script, Fetch, FetchQueued, Install, InstallQueued, Packages, PackagesQueued, Vm, Restart, Collect };
     struct WorkRef {
         std::string command;
         int job = 0;   // the tray app's install job id, when there is no command
@@ -217,6 +219,7 @@ private:
     WorkAnswer queuedPackagesPause(const WorkRef &w);
     WorkAnswer queuedPackagesGo(const WorkRef &w);
     WorkAnswer restartStop(const WorkRef &w);
+    WorkAnswer collectStop(const WorkRef &w);
     Spec *queuedSpec(const std::string &commandId);
     std::string installSafety(const Job &j) const;     // "" when the running install can be stopped and rolled back
     base::Json installWork(const Job &j) const;
@@ -352,6 +355,7 @@ private:
     void startDeskBroker();
     void startTerminalBroker();
     void startRestartKeeper();
+    void startBundleRunner();
     std::string workInTheWay() const;   // what a restart waits for
     void reportSession(const std::string &id, const std::string &outcome, const std::string &code);
     std::map<std::string, std::string> bootDiskLoaders() const;
@@ -409,6 +413,7 @@ private:
     std::unique_ptr<TerminalBroker> m_terminal;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
+    std::unique_ptr<BundleRunner> m_bundles;    // while the owner's collect is on
     std::unique_ptr<WakeLine> m_wake;           // while report.live is on; after the outbox and the intake it uses
     std::unique_ptr<DeskBroker> m_desk;         // screen sharing and macros, while the owner's desktop is on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback

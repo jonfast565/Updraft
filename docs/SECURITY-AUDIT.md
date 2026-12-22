@@ -282,6 +282,17 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Open points.** Windows 11 24H2 arm64 was installed end to end on UTM and Fusion. Physical machines, amd64, Secure
   Boot on and activation were not.
 
+## Collected files (design review, not an audit of the code)
+- **What a key can do.** Read the files the owner listed, and no others: the command carries names, not paths. This is the action
+  that takes most out of a machine, so it is off by default and can be kept to few keys (`command_keys`) or to two signatures.
+- **Links.** The agent may be root while a listed folder is not. It opens a file without following a link and refuses one with a second
+  hard link. A parent folder that somebody swaps is followed: owners should list folders only administrators can write to.
+- **The relay.** It stores sealed bytes (`crypto_box_seal`) and sees entry names, counts and sizes. The key pair comes from the
+  signing key (HMAC-SHA-256 with a purpose), so the signing key is not used for two things. A leaked signing key opens every bundle
+  sealed to it that somebody kept.
+- **Not authenticated.** The relay can forge or withhold a bundle. The reader takes plain files one folder deep, checks them against
+  the list in front, the command and the machine, and stops at 48 MiB.
+
 ## Restarts (design review, not an audit of the code)
 - **What a key can do.** Restart machines whose owner set `restart.enabled`, inside the owner's window, after the owner's warning
   time. The command carries no time, and one that asks to override the window is refused when it is read. A leaked key can do it

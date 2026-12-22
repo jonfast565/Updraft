@@ -90,6 +90,7 @@ public:
     std::string startDesk(const fleet::Command &c) override { return m_e.startDesk(c, m_envelope); }
     std::string startTerminal(const fleet::Command &c) override { return m_e.startTerminal(c); }
     std::string startRestart(const fleet::Command &c) override { return m_e.startRestart(c); }
+    std::string startCollect(const fleet::Command &c) override { return m_e.startCollect(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -252,6 +253,7 @@ AgentEngine::~AgentEngine()
     m_posture.reset();
     m_desk.reset();
     m_terminal.reset();
+    m_bundles.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
@@ -318,6 +320,7 @@ bool AgentEngine::start(std::string *err)
     startDeskBroker();
     startTerminalBroker();
     startRestartKeeper();
+    startBundleRunner();
     startWakeLine();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
@@ -1832,7 +1835,32 @@ std::string AgentEngine::workInTheWay() const
 {
     if (m_job) return "an install";
     if (m_packages && !m_packages->idle()) return "the package manager";
+    if (m_bundles && !m_bundles->idle()) return "a file collection";
     return m_scriptRunning ? "a script" : "";
+}
+
+std::string AgentEngine::startCollect(const fleet::Command &command)
+{
+    if (!m_bundles) return "collect-off";
+    const std::string why = m_bundles->start(command.id, command.collect);
+    if (why.empty()) log("info", {}, "command " + command.id + ": collecting " + base::Text::join(command.collect.names, ", ") + " for " + m_commandSignedBy.describe());
+    return why;
+}
+
+void AgentEngine::startBundleRunner()
+{
+    const std::string cutOff = m_db.setting("collect.running");
+    BundleRunner::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.running = [this](const std::string &id) { m_db.setSetting("collect.running", id); };
+    host.room = [this] { return m_outbox->room(); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
+        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (collect): " + outcome + (code.empty() ? "" : " (" + code + ")"));
+        reportSession(id, outcome, code);
+    };
+    m_bundles = std::make_unique<BundleRunner>(*m_scheduler, BundleRunner::Options{m_config.collect, machineHash(), m_config.stateDir}, std::move(host));
+    if (!cutOff.empty()) m_bundles->interrupted(cutOff);
+    if (!m_config.collect.enabled) m_bundles.reset();
 }
 
 void AgentEngine::startRestartKeeper()

@@ -11,6 +11,8 @@ ReportOutbox::ReportOutbox(std::unique_ptr<Store> store, std::unique_ptr<io::Htt
 
 ReportOutbox::~ReportOutbox() = default;   // destroying the client aborts an upload in flight, silently
 
+int ReportOutbox::room() const { return enabled() ? kCap - m_store->count() : 0; }
+
 void ReportOutbox::queue(const std::string &record)
 {
     if (enabled()) m_store->add(record, kCap);

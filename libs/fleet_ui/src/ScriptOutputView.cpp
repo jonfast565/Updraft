@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/RemovedText.h"
@@ -20,7 +21,7 @@ namespace updraft::fleet_ui {
 namespace { enum Col { Machine, Result, Exit, Checks, Output, SignedBy, ColCount }; }
 
 ScriptOutputView::ScriptOutputView(QWidget *parent)
-    : QWidget(parent), m_results(new QTableWidget(0, ColCount)), m_output(new OutputPane(QStringLiteral("Script output"))), m_note(new QLabel)
+    : QWidget(parent), m_results(new QTableWidget(0, ColCount)), m_output(new OutputPane(QStringLiteral("Script output"))), m_note(new QLabel), m_saveFiles(new QPushButton(QStringLiteral("Save files…")))
 {
     m_results->setHorizontalHeaderLabels({"Machine", "Result", "Exit code", "Checks", "Output", "Signed by"});
     m_results->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -41,7 +42,13 @@ ScriptOutputView::ScriptOutputView(QWidget *parent)
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
     l->addWidget(split, 1);
-    l->addWidget(m_note);
+    m_saveFiles->setAccessibleName(QStringLiteral("Save the files this machine sent"));
+    m_saveFiles->hide();
+    connect(m_saveFiles, &QPushButton::clicked, this, &ScriptOutputView::saveFilesRequested);
+    auto *foot = new QHBoxLayout;
+    foot->addWidget(m_note, 1);
+    foot->addWidget(m_saveFiles);
+    l->addLayout(foot);
     connect(m_results, &QTableWidget::itemSelectionChanged, this, [this] { emit machineSelected(selectedMachine()); });
 }
 
@@ -116,10 +123,17 @@ QString ScriptOutputView::reasonText(const QJsonObject &m)
 void ScriptOutputView::clearOutput()
 {
     m_output->reset();
+    m_files.clear();
+    m_saveFiles->hide();
     m_note->clear();
 }
 
-void ScriptOutputView::appendChunks(const QJsonArray &chunks) { m_output->append(chunks); }
+void ScriptOutputView::appendChunks(const QJsonArray &chunks)
+{
+    for (const QJsonValue &v : chunks)
+        if (v.toObject().value(u"stream").toString() == u"file") m_files += v.toObject().value(u"data").toString().toLatin1();
+    m_output->append(chunks);
+}
 
 void ScriptOutputView::setState(bool running, bool final, bool truncated, const QString &removed)
 {
@@ -130,6 +144,7 @@ void ScriptOutputView::setState(bool running, bool final, bool truncated, const 
     const auto sel = m_results->selectedItems();
     if (const QString why = sel.isEmpty() ? QString() : m_results->item(sel.first()->row(), Result)->toolTip(); !why.isEmpty()) parts << why;
     m_note->setText(parts.join(QLatin1Char(' ')));
+    m_saveFiles->setVisible(final && !m_files.isEmpty());
 }
 
 QString ScriptOutputView::selectedMachine() const
@@ -144,6 +159,7 @@ ScriptOutputWatcher::ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ScriptOutputWatcher::poll);
     connect(view, &ScriptOutputView::machineSelected, this, &ScriptOutputWatcher::chooseMachine);
+    connect(view, &ScriptOutputView::saveFilesRequested, this, [this] { CollectedFilesDialog(m_command, m_machine, m_view->files(), nullptr, m_view->window()).exec(); });
 }
 
 void ScriptOutputWatcher::watch(const QString &commandId)

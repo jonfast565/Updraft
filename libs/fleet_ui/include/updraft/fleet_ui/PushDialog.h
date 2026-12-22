@@ -62,6 +62,7 @@ public:
     QComboBox *packagesOpBox() const { return m_packagesOp; }
     QLineEdit *packagesEdit() const { return m_packageNames; }
     QLineEdit *vmsFileEdit() const { return m_vmsFile; }
+    QLineEdit *collectEdit() const { return m_collectNames; }
     QComboBox *validFor() const { return m_validFor; }
     QCheckBox *confirmBox() const { return m_confirm; }   // shown for a VM list that reverts or deletes a snapshot
     QLabel *problem() const { return m_problem; }
@@ -84,6 +85,9 @@ private:
     std::optional<fleet::Netboot> profiles(QString *why) const;   // the chosen profiles file, read and checked
     QWidget *packagesForm();
     std::optional<fleet::Packages> packages(QString *why) const;  // the op and names typed in, checked
+    QWidget *collectForm();
+    std::optional<fleet::Collect> collect(QString *why) const;    // the names typed in, sealed to the chosen key
+    QStringList collectNames() const;
     QWidget *vmsForm();
     std::optional<fleet::Vms> vms(QString *why) const;            // the chosen VM list, read and checked
     std::optional<BuiltCommand> buildSpecial() const;             // netboot, fetch, packages, vm: from their own fields; nullopt for the rest
@@ -119,6 +123,8 @@ private:
     QWidget *m_packagesBox = nullptr;
     QComboBox *m_packagesOp = nullptr;
     QLineEdit *m_packageNames = nullptr;
+    QWidget *m_collectBox = nullptr;
+    QLineEdit *m_collectNames = nullptr;
     QWidget *m_vmsBox = nullptr;
     QLineEdit *m_vmsFile = nullptr;
     QLabel *m_vmsNote = nullptr;

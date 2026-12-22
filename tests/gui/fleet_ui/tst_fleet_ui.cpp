@@ -12,6 +12,8 @@
 #include "Fetch.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/bundle/BundleMaker.h"
+#include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
@@ -772,6 +774,67 @@ public:
         UPDRAFT_COMPARE(fleet_ui::RolloutsPage::describe({{"action", "restart"}}), QStringLiteral("Restart the machine"));
         const auto can = fleet_ui::JobControls::of({{"action", "restart"}, {"code", "queued"}, {"outcome", "applied"}});
         REQUIRE((can.stop && !can.pause && !can.resume));
+    }
+
+    void collectedFilesAreAskedForAndSaved()
+    {
+        const auto keys = ::updraft::test::QtKeys::generate();
+        QTemporaryDir dir;
+        const QString keyFile = dir.filePath("pub.key"), target = dir.filePath("files.tar");
+        REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), keys.secretKey.toBase64().toStdString()));
+        REQUIRE(base::Fs::writeFileAtomic(dir.filePath("a.log").toStdString(), "disk nearly full"));
+        PushDialog dlg({machine("0123456789abcdef", "Lab VM", "Online", 1, 0, 0)}, 3);
+        dlg.preset(fleet::CommandAction::Collect, {});
+        dlg.show();
+        REQUIRE(dlg.collectEdit()->isVisible());
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.collectEdit()->setText("/etc/shadow");
+        REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.collectEdit()->setText("app");
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        updraft::test::snap(&dlg, "fleet-15-push-collect");
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Collect files: app"));
+        dlg.keyEdit()->setText(keyFile);
+        dlg.accept();
+        REQUIRE_MESSAGE(dlg.command(), dlg.problem()->text().toStdString());
+        bundle::BundleMaker::Options o;
+        o.entries = {{"app", {QDir(QFileInfo(dir.path()).canonicalFilePath()).filePath("*.log").toStdString()}}};
+        o.command = "cmd-1";
+        o.machine = "0123456789abcdef";
+        o.maxSealed = 100000;
+        const auto made = bundle::BundleMaker::make(dlg.command()->collect, o);
+        REQUIRE_MESSAGE(made.ok(), made.code);
+
+        ScriptOutputView view;
+        view.show();
+        view.appendChunks({QJsonObject{{"seq", 1}, {"stream", "out"}, {"data", "app: 1 file, 1 KiB\n"}},
+                           QJsonObject{{"seq", 2}, {"stream", "file"}, {"data", QString::fromStdString(base::Crypto::toBase64(made.sealed))}}});
+        REQUIRE(!view.saveFilesButton()->isVisible());   // not before all of it is here
+        view.setState(false, true, false);
+        REQUIRE(view.saveFilesButton()->isVisible());
+        UPDRAFT_COMPARE(view.output()->toPlainText(), QStringLiteral("app: 1 file, 1 KiB\n"));
+        QSettings settings(dir.filePath("prefs.ini"), QSettings::IniFormat);
+        fleet_ui::CollectedFilesDialog save("cmd-1", "0123456789abcdef", view.files(), &settings);
+        save.show();
+        REQUIRE(!save.saveButton()->isEnabled());
+        save.targetEdit()->setText(target);
+        save.keyEdit()->setText(dir.filePath("a.log"));
+        save.saveButton()->click();
+        REQUIRE(save.problem()->isVisible());            // not a key
+        save.keyEdit()->setText(keyFile);
+        REQUIRE(!save.problem()->isVisible());
+        updraft::test::snap(&save, "fleet-16-save-files");
+        const QPalette lightPalette = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&save, "fleet-16-save-files-dark");
+        qApp->setPalette(lightPalette);
+        save.saveButton()->click();
+        UPDRAFT_COMPARE(save.result(), int(QDialog::Accepted));
+        REQUIRE(QFileInfo::exists(target));
+        view.clearOutput();
+        REQUIRE(!view.saveFilesButton()->isVisible());
     }
 
     void wizardBuildsAPackagesCommand()
@@ -2247,6 +2310,7 @@ UPDRAFT_CASE(TstFleetUi, wizardBuildsAFetchCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsANetbootCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAPackagesCommand)
 UPDRAFT_CASE(TstFleetUi, wizardAsksForARestart)
+UPDRAFT_CASE(TstFleetUi, collectedFilesAreAskedForAndSaved)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAVmCommand)
 UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)

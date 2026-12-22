@@ -40,6 +40,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::Desktop) return refuse("Open the machine's Desktop window to see or control its screen.");
     if (action == CommandAction::Terminal) return refuse("Open the machine's Terminal window to use a shell on it.");
     if (action == CommandAction::Macro) return refuse("Choose a macro to play.");
+    if (action == CommandAction::Collect) return refuse("Name what to collect.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -54,6 +55,15 @@ BuiltCommand CommandBuilder::buildScript(const Script &script, const CommandTarg
     Command c;
     c.action = CommandAction::RunScript;
     c.script = script;
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildCollect(const Collect &collect, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Collect;
+    std::string why;
+    if (!Collect::read(Collect::toJson(collect), &c.collect, &why)) return refuse(why);
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 

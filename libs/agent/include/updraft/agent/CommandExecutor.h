@@ -50,6 +50,8 @@ public:
     virtual std::string startTerminal(const fleet::Command &) { return "terminal-off"; }
     // restart: "" when it is planned, else the refusal code.
     virtual std::string startRestart(const fleet::Command &) { return "restart-off"; }
+    // collect: "" when it is under way, else the refusal code.
+    virtual std::string startCollect(const fleet::Command &) { return "collect-off"; }
     virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
@@ -78,6 +80,7 @@ private:
     Result runDesk(const fleet::Command &c);
     Result runTerminal(const fleet::Command &c);
     Result runRestart(const fleet::Command &c);
+    Result runCollect(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

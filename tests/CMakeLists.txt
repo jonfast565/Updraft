@@ -283,6 +283,9 @@ updraft_add_test(tst_vms SOURCES agent/tst_vms.cpp LIBS Updraft::agent updraft_t
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+updraft_add_test(tst_collect SOURCES agent/tst_collect.cpp LIBS Updraft::io_curl Updraft::agent Updraft::bundle Updraft::sealed Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+target_compile_definitions(tst_collect PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+add_dependencies(tst_collect updraftctl)
 updraft_add_test(tst_restart SOURCES agent/tst_restart.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
@@ -312,7 +315,7 @@ target_compile_definitions(tst_publish PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:upd
 add_dependencies(tst_publish updraftctl)
 updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft::fleet Updraft::results)
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
-          OpenSSL::SSL OpenSSL::Crypto Updraft::accounts)
+          OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::agent Updraft::fleet)
 updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft::uds_lang Updraft::uds_runtime)

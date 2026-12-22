@@ -24,7 +24,7 @@ Keychain). They are named as dependencies, not proposed again.
 | 6 | End-to-end encrypted script bodies and output | M | Medium |
 | 7 | Server-side audit log and event export (webhooks, syslog) | S-M | Medium |
 | 8 | Compliance remediation: "fix the failing machines" (scripts done, see [fleet-console.md](fleet-console.md#compliance)) | M | Medium |
-| 9 | Collect a diagnostic bundle (signed, owner-listed paths) | M | Medium |
+| 9 | Collect a diagnostic bundle (signed, owner-listed paths) (done: [collect.md](collect.md)) | M | Medium |
 | 10 | OS updates and reboots with deferral (done for Linux packages and restarts: [packages.md](packages.md), [restarts.md](restarts.md)) | M-L | Medium |
 | 11 | Known-vulnerable versions as a compliance rule | M | Lower |
 | 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V | M each | Lower |

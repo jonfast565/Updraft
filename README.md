@@ -470,6 +470,10 @@ fails (`rollback-unavailable` when the repositories no longer have it). See [doc
 "defer_hours": 8, "warn_minutes": 10, "window": {...}}`. The person at it is warned and can put it off within `defer_hours`; it never
 interrupts an install, and is `applied` only once the machine was seen to start again. See [docs/restarts.md](docs/restarts.md).
 
+**Files (`collect`).** A signed `collect` command brings back files its owner listed: `"collect": {"enabled": true, "entries":
+{"nginx": ["/var/log/nginx/*.log"]}, "max_kib": 2048}`. The command names an entry, never a path. The files are sealed to the signing
+key, so the fleet server cannot read them; it sees the entry names, the number of files and their size. See [docs/collect.md](docs/collect.md).
+
 **Virtual machines (`vm`).** An agent on a Mac with VMware Fusion or UTM can create, start, stop, suspend, resume and delete VMs from a signed
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
 Everything it may use is the owner's, in `"vms"` (user scope only, off by default): the hypervisors, templates, networks and

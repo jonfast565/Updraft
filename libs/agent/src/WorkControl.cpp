@@ -28,6 +28,7 @@ const std::map<AgentEngine::WorkKind, AgentEngine::WorkHandlers> &AgentEngine::w
         {WorkKind::Packages, {&E::notStoppable, &E::notPausable, &E::notPaused}},
         {WorkKind::PackagesQueued, {&E::queuedPackagesStop, &E::queuedPackagesPause, &E::queuedPackagesGo}},
         {WorkKind::Vm, {&E::notStoppable, &E::notPausable, &E::notPaused}},
+        {WorkKind::Collect, {&E::collectStop, &E::notPausable, &E::notPaused}},
         {WorkKind::Restart, {&E::restartStop, &E::notPausable, &E::notPaused}},
     };
     return table;
@@ -42,6 +43,7 @@ const char *AgentEngine::workKindName(WorkKind k)
     case WorkKind::Packages: case WorkKind::PackagesQueued: return "packages";
     case WorkKind::Vm: return "vm";
     case WorkKind::Restart: return "restart";
+    case WorkKind::Collect: return "collect";
     case WorkKind::None: break;
     }
     return "work";
@@ -60,6 +62,7 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef &w) const
     if (m_packages && m_packages->runs(id)) return WorkKind::Packages;
     if (m_packages && m_packages->waits(id)) return WorkKind::PackagesQueued;
     if (m_vms && m_vms->runs(id)) return WorkKind::Vm;
+    if (m_bundles && m_bundles->runs(id)) return WorkKind::Collect;
     if (m_restarts && m_restarts->holds(id)) return WorkKind::Restart;
     return WorkKind::None;
 }
@@ -332,6 +335,12 @@ AgentEngine::WorkAnswer AgentEngine::queuedPackagesGo(const WorkRef &w)
 AgentEngine::WorkAnswer AgentEngine::restartStop(const WorkRef &w)
 {
     return m_restarts->cancel(w.command) ? WorkAnswer{} : WorkAnswer{"not-stoppable"};
+}
+
+AgentEngine::WorkAnswer AgentEngine::collectStop(const WorkRef &)
+{
+    m_bundles->cancel();
+    return {};
 }
 
 // ---------------------------------------------------------------- what is under way

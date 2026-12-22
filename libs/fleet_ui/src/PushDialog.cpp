@@ -5,6 +5,8 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ScriptRun.h"
 #include "updraft/publish/SigningKey.h"
+#include "updraft/qt_convert/QtTime.h"
+#include "updraft/sealed/SealedBox.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Crypto.h"
@@ -83,6 +85,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Network boot (install machines over PXE)"), int(CommandAction::Netboot));
     m_action->addItem(QStringLiteral("Install OS packages"), int(CommandAction::Packages));
     m_action->addItem(QStringLiteral("Create virtual machines"), int(CommandAction::Vm));
+    m_action->addItem(QStringLiteral("Collect files"), int(CommandAction::Collect));
     m_action->addItem(QStringLiteral("Restart the machine"), int(CommandAction::Restart));
     m_product->addItems(PushPlanner::products(machines));
     m_version->setPlaceholderText(QStringLiteral("2.1.0"));
@@ -95,6 +98,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     form->addRow(netbootForm());
     form->addRow(packagesForm());
     form->addRow(vmsForm());
+    form->addRow(collectForm());
     what->complete = [this] {
         const auto a = action();
         if (a == CommandAction::RunScript) return !m_scriptFile->text().trimmed().isEmpty();
@@ -102,6 +106,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
         if (a == CommandAction::Netboot) return profiles(nullptr).has_value();
         if (a == CommandAction::Packages) return packages(nullptr).has_value();
         if (a == CommandAction::Vm) return vms(nullptr).has_value();
+        if (a == CommandAction::Collect) return !collectNames().isEmpty();
         return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || QtVersion::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
@@ -182,7 +187,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_version, &QLineEdit::textChanged, this, changed);
     connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
     connect(m_profilesFile, &QLineEdit::textChanged, this, changed);
-    for (QLineEdit *e : {m_packageNames, m_vmsFile}) connect(e, &QLineEdit::textChanged, this, changed);
+    for (QLineEdit *e : {m_packageNames, m_vmsFile, m_collectNames}) connect(e, &QLineEdit::textChanged, this, changed);
     connect(m_packagesOp, &QComboBox::currentIndexChanged, this, changed);
     for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
@@ -327,6 +332,40 @@ std::optional<fleet::Packages> PushDialog::packages(QString *why) const
     if (fleet::Packages::read(fleet::Packages::toJson(p), &p, &err)) return p;
     if (why) *why = QString::fromStdString(err);
     return std::nullopt;
+}
+
+// The names of the machines' own lists of files; which files those are, only their owners say.
+QWidget *PushDialog::collectForm()
+{
+    m_collectBox = new QWidget;
+    m_collectNames = new QLineEdit;
+    m_collectNames->setPlaceholderText(QStringLiteral("nginx system-log"));
+    m_collectNames->setAccessibleName(QStringLiteral("Names of the file lists"));
+    auto *f = new QFormLayout(m_collectBox);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->addRow(QStringLiteral("File lists"), ui_style::InfoBubble::beside(m_collectNames, QStringLiteral("Collect files"),
+        QStringLiteral("Names from the machine owner's collect.entries, separated by spaces. The owner decides which files each name stands for; the "
+                       "command cannot name a path. Long logs are cut to their newest part."), true));
+    return m_collectBox;
+}
+
+QStringList PushDialog::collectNames() const
+{
+    QStringList names = m_collectNames->text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    names.removeDuplicates();
+    const bool fine = names.size() <= qsizetype(fleet::Collect::kMaxNames) && std::all_of(names.begin(), names.end(), [](const QString &n) { return fleet::Collect::validName(n.toStdString()); });
+    return fine ? names : QStringList();
+}
+
+std::optional<fleet::Collect> PushDialog::collect(QString *why) const
+{
+    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    const auto sealTo = sealed::SealedBox::keysFor(key.key);
+    if (!sealTo) { *why = QString::fromStdString(key.error); return std::nullopt; }
+    fleet::Collect c;
+    for (const QString &n : collectNames()) c.names.push_back(n.toStdString());
+    c.sealTo = sealTo->publicKey;
+    return c;
 }
 
 // The VM fields: a VM list (written by hand, or started with "updraftctl fleet vm example"), sent to a VM host.
@@ -508,6 +547,7 @@ void PushDialog::refresh()
     m_netbootBox->setVisible(a == CommandAction::Netboot);
     m_packagesBox->setVisible(a == CommandAction::Packages);
     m_vmsBox->setVisible(a == CommandAction::Vm);
+    m_collectBox->setVisible(a == CommandAction::Collect);
     const QStringList lost = warnings();
     m_confirm->setVisible(!lost.isEmpty());
     m_groups->setEnabled(m_groupsRadio->isChecked());
@@ -543,6 +583,7 @@ void PushDialog::refresh()
         if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : profilesSummary(*n));
     }
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
+    else if (a == CommandAction::Collect) what = QStringLiteral("Collect files: %1").arg(collectNames().join(QStringLiteral(", ")));
     else if (a == CommandAction::Restart) what = QStringLiteral("Restart the machine. Unsaved work there can be lost.");
     m_reviewInfo->setExplanation(takenBy(a) + QStringLiteral("The command is signed here with your key. The server only relays it; machines verify the signature first."));
     m_review->setText(QStringLiteral("<b>%1</b><br>%2")
@@ -573,6 +614,10 @@ std::optional<BuiltCommand> PushDialog::buildSpecial() const
     case CommandAction::Vm: {
         const auto v = vms(&why);
         return v ? PushPlanner::buildVms(*v, target(), now, m_lastSerial, minutes) : failed();
+    }
+    case CommandAction::Collect: {
+        const auto c = collect(&why);
+        return c ? fleet::CommandBuilder::buildCollect(*c, target(), QtTime::toStd(now), m_lastSerial, minutes) : failed();
     }
     default: return std::nullopt;
     }
@@ -618,6 +663,8 @@ QString PushDialog::takenBy(CommandAction a)
         {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
         {CommandAction::Packages, QStringLiteral("Only machines whose owner turned os_packages on and allows this take it. The result says what is installed, or still waiting, afterwards.")},
         {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
+        {CommandAction::Collect, QStringLiteral("Only machines whose owner turned collect on and listed these names take it. The files are sealed to your signing key: the fleet "
+                                                "server cannot read them, and you need that key to save them.")},
         {CommandAction::Restart, QStringLiteral("Only machines whose owner turned restart on take it. The owner's settings say when it may happen and how long the person at the "
                                                 "machine can put it off; they are warned first. The command is applied once the machine has started again.")},
     };

@@ -1,0 +1,63 @@
+#include "BundleCommand.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Url.h"
+#include "updraft/bundle/BundleReader.h"
+#include "updraft/publish/SigningKey.h"
+#include "updraft/sealed/SealedBox.h"
+
+#include <iostream>
+
+using updraft::base::Fs;
+using updraft::base::Json;
+using updraft::base::Url;
+
+namespace {
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+int fail(const std::string &why, int code = kFail) { std::cerr << "error: " << why << "\n"; return code; }
+}
+
+updraft::fleet::Collect BundleCommand::wanted(const updraft::base::CommandLine &p, const std::string &signingKey, std::string *why)
+{
+    updraft::fleet::Collect c;
+    c.names = p.values("entry");
+    const auto keys = updraft::sealed::SealedBox::keysFor(signingKey);
+    if (c.names.empty()) *why = "collect needs --entry NAME (repeatable): a name in the machine's collect.entries";
+    else if (!keys) *why = "that key cannot be used to seal the files";
+    else c.sealTo = keys->publicKey;
+    return c;
+}
+
+std::optional<std::string> BundleCommand::pieces(const std::string &command, const std::string &machine, const Call &call, std::string *why)
+{
+    std::string out;
+    for (std::int64_t after = 0;;) {
+        const auto page = call("/admin/commands/" + Url::percentEncode(command) + "/output?machine=" + Url::percentEncode(machine) + "&after=" + std::to_string(after), why);
+        if (!page) return std::nullopt;
+        for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() == "file") out += c["data"].asString();
+        const std::int64_t next = (*page)["next"].asInt(after);
+        if ((*page)["more"].asBool() && next > after) { after = next; continue; }
+        if ((*page)["final"].asBool()) return out;
+        *why = "the machine has not finished sending them";
+        return std::nullopt;
+    }
+}
+
+int BundleCommand::save(const updraft::base::CommandLine &p, const Call &call)
+{
+    const std::string command = p.value("command"), out = p.value("out");
+    const auto machines = p.values("machine");
+    if (command.empty() || machines.size() != 1 || out.empty()) return fail("files needs --command ID, one --machine ID, --key FILE and --out FILE.tar", kUsage);
+    if (Fs::existsAny(out)) return fail(out + " is already there", kUsage);
+    const auto key = updraft::publish::SigningKey::load(p.value("key"));
+    if (!key.ok()) return fail(key.error, kUsage);
+    std::string why;
+    const auto text = pieces(command, machines[0], call, &why);
+    if (!text) return fail(why);
+    const auto b = updraft::bundle::BundleReader::open(*text, key.key, command, machines[0]);
+    if (!b.ok()) return fail(b.problem);
+    if (!Fs::writeFileAtomic(out, b.tar, Fs::Access::Private, &why)) return fail(why);
+    for (const std::string &f : b.files) std::cout << f << "\n";
+    std::cerr << b.files.size() << " file(s) in " << out << "\n";
+    return kOk;
+}

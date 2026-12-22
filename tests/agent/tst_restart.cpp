@@ -4,6 +4,7 @@
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/RestartEndpoint.h"
 #include "updraft/agent/RestartKeeper.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/ipc/Client.h"
 
@@ -228,7 +229,11 @@ public:
         REQUIRE(!one.id.empty());
 #endif
         REQUIRE(!BootMark::another(one, two));
-        REQUIRE(!Reboot::command().empty());
+        const auto tool = Reboot::command();   // a small container has none; run() then says so
+#if defined(_WIN32) || defined(__APPLE__)
+        REQUIRE(!tool.empty());
+#endif
+        if (!tool.empty()) REQUIRE(base::Fs::isAbsolute(tool.front()));
     }
 
     void thePersonsSocket()

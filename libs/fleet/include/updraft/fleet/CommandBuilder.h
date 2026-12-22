@@ -40,6 +40,9 @@ public:
                                       int validForMinutes = 24 * 60);
     static BuiltCommand buildVms(const Vms &vms, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                  int validForMinutes = 24 * 60);
+    // A collect command: names of the owners' lists, and the public key the files are sealed to (sealed::SealedBox::keysFor).
+    static BuiltCommand buildCollect(const Collect &collect, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                     int validForMinutes = 24 * 60);
     // A job command: stop, pause or resume the work of the command `job.command` (one id, as push printed it).
     static BuiltCommand buildJob(const JobControl &job, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                  int validForMinutes = 24 * 60);

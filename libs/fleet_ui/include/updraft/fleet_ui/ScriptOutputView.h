@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QLabel>
+#include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
 #include <QWidget>
@@ -37,16 +38,21 @@ public:
 
     QTableWidget *results() const { return m_results; }
     OutputPane *output() const { return m_output; }
+    QPushButton *saveFilesButton() const { return m_saveFiles; }   // shown once a collect command's files are all here
+    const QByteArray &files() const { return m_files; }            // sealed, as base64
     QLabel *note() const { return m_note; }
 
 signals:
     void machineSelected(const QString &machine);
     void resultsChanged();
+    void saveFilesRequested();
 
 private:
     QTableWidget *m_results;
     OutputPane *m_output;
     QLabel *m_note;
+    QPushButton *m_saveFiles;
+    QByteArray m_files;
     fleet::CommandKeys m_keys;
     QJsonArray m_machines;
     QHash<QString, QString> m_names;

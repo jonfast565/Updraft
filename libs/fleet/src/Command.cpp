@@ -21,7 +21,7 @@ const ActionName kActions[] = {
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
     {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"}, {CommandAction::Packages, "packages"},
     {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
-    {CommandAction::Terminal, "terminal"}, {CommandAction::Restart, "restart"},
+    {CommandAction::Terminal, "terminal"}, {CommandAction::Restart, "restart"}, {CommandAction::Collect, "collect"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -257,6 +257,15 @@ bool readVms(const Json &o, Command *c, std::string *why)
     return Vms::read(o["vms"], &c->vms, why);
 }
 
+// The "collect" object of a collect command: required there, refused elsewhere.
+bool readCollect(const Json &o, Command *c, std::string *why)
+{
+    const bool collect = c->action == CommandAction::Collect;
+    if (!o.contains("collect")) return !collect || reject(why, "collect needs its names and a key");
+    if (!collect) return reject(why, "collect belongs to the collect action");
+    return Collect::read(o["collect"], &c->collect, why);
+}
+
 // The "job" object of a job command: an op and the id of the command whose work it controls; nothing else.
 bool readJob(const Json &o, Command *c, std::string *why)
 {
@@ -323,7 +332,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
-        !readJob(o, c, why) || !readDesktop(o, c, why)) return false;
+        !readJob(o, c, why) || !readCollect(o, c, why) || !readDesktop(o, c, why)) return false;
     // when a machine restarts is its owner's to say
     if (*a == CommandAction::Restart && c->overrideWindow) return reject(why, "restart cannot override the window");
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
@@ -426,6 +435,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
+    if (c.action == CommandAction::Collect) o.set("collect", Collect::toJson(c.collect));
     if (c.action == CommandAction::Vm) o.set("vms", Vms::toJson(c.vms));
     if (c.action == CommandAction::Job) o.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
     if (c.action == CommandAction::Desktop) o.set("desktop", DesktopGrant::toJson(c.desktop));

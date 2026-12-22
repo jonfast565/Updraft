@@ -12,6 +12,7 @@ const std::vector<PushKind> &PushKind::all()
         {"fetch", "download", Text::Output, GroupBy::Outcome},
         {"vm", "VM job", Text::Output, GroupBy::Outcome},
         {"netboot", "network boot", Text::Output, GroupBy::Outcome},
+        {"collect", "file collection", Text::Output, GroupBy::Outcome},
         {"check-now", "check", Text::None, GroupBy::Outcome},
         {"pause", "pause", Text::None, GroupBy::Outcome},
         {"resume", "resume", Text::None, GroupBy::Outcome},

@@ -1,6 +1,8 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/WakeLine.h"
 
+#include "updraft/bundle/OwnFile.h"
+#include "updraft/fleet/Collect.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Idn.h"
 #include "updraft/base/Json.h"
@@ -73,7 +75,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -215,6 +217,26 @@ private:
         if (gib < 1 || gib > 64) return fail("downloads.max_gib must be 1 to 64");
         d.maxGib = gib;
         return true;
+    }
+
+    bool collect()
+    {
+        if (!m_o.contains("collect")) return true;
+        const Json &o = m_o["collect"];
+        AgentConfig::Collect &c = m_c.collect;
+        c.enabled = Value::flag(o["enabled"], false);
+        c.maxKib = Value::whole(o["max_kib"], c.maxKib);
+        if (c.maxKib < 16 || c.maxKib > AgentConfig::Collect::kMostKib) return fail("collect.max_kib must be 16 to 2900");
+        if (o["entries"].size() > 64) return fail("collect.entries: at most 64");
+        for (const auto &[name, patterns] : o["entries"].object()) {
+            if (!fleet::Collect::validName(name)) return fail("collect.entries: a name may have lower-case letters, digits, - and _");
+            const auto paths = Value::strings(patterns);
+            if (paths.empty() || paths.size() > 32 || paths.size() != patterns.size()) return fail("collect.entries." + name + " must list 1 to 32 paths");
+            for (const std::string &p : paths)
+                if (!bundle::OwnFile::validPattern(p)) return fail("collect.entries." + name + ": absolute paths only, with * and ? in the file name alone");
+            c.entries[name] = paths;
+        }
+        return !c.enabled || !c.entries.empty() || fail("collect needs entries");
     }
 
     bool osPackages()

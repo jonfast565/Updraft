@@ -42,6 +42,7 @@ std::string CommandQueue::subject(const Command &c)
         names.push_back(Packages::opName(c.packages.op));
         for (const auto &p : c.packages.packages) names.push_back(p.version.empty() ? p.name : p.name + "=" + p.version);
     }
+    if (c.action == CommandAction::Collect) names = c.collect.names;
     if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names.push_back(Vms::describe(v));
     if (c.action == CommandAction::Job) return updraft::fleet::JobControl::opName(c.job.op) + " " + c.job.command;
     if (names.empty()) return c.action == CommandAction::Netboot ? std::string() : c.product;
@@ -227,7 +228,7 @@ bool CommandQueue::storeOutput(const Json &o, const std::string &now) const
                       &data = o["data"].asString();
     const auto seq = o["seq"].integer();
     if (!validResult(machine, command, "applied", {}) || !seq || *seq < 1 || *seq > 10'000'000) return false;
-    if ((stream != "out" && stream != "err") || !o["data"].isString() || data.size() > kMaxChunk) return false;
+    if ((stream != "out" && stream != "err" && stream != "file") || !o["data"].isString() || data.size() > kMaxChunk) return false;
     const auto used = m_db.scalar("SELECT COALESCE(SUM(size), 0) FROM command_output WHERE command = ? AND machine = ?", {command, machine});
     const std::int64_t sum = used && std::holds_alternative<std::int64_t>(*used) ? std::get<std::int64_t>(*used) : 0;
     if (sum + std::int64_t(data.size()) > kMaxOutput) return true;   // taken, not kept: the console shows it as cut short
@@ -428,7 +429,7 @@ Json CommandQueue::list(TimePoint now) const
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
-        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
+        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
         out.push(std::move(o));
     }
     Json result;
