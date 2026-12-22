@@ -212,7 +212,7 @@ public:
         m_ask.version(11);
         for (const auto &[k, v] : r.headers) m_ask.set(k, v);
         m_ws->async_accept(m_ask, then([this](error_code failed, auto...) {
-            if (failed) return drop();
+            if (failed || m_gone) return drop();
             m_wsOpen = true;
             if (m_events.opened) m_events.opened();
             receive();
@@ -288,11 +288,11 @@ private:
         m_reading = true;
         m_stream.async_read_some(asio::buffer(m_in), then([this](error_code e, std::size_t n) {
             m_reading = false;
+            if (m_gone) return;   // it was read just before drop(), which closes the socket but cannot take this back
             if (m_ending && !m_hungUp) return goodEnd();
             if (e) return drop();
             if (m_hungUp) return drain();
             if (!m_intake->done()) m_intake->feed(m_in.data(), n);
-            if (m_gone) return;
             if (m_intake->done() && !m_answered && !m_finishing) m_timer.cancel();
             if (!m_upgrade) read();
         }));

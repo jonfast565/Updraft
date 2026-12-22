@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <future>
+#include <thread>
+#include <vector>
 
 void Transports::rows() { ::updraft::test::Rows::newRow("std") << static_cast<bool>(false); }
 HttpServer::TransportFactory Transports::qt() { return {}; }
@@ -85,6 +87,32 @@ public:
         }
     }
 
+    // What was read just before a connection was dropped still arrives after it.
+    void bytesThatArriveAsAConnectionIsDroppedAreIgnored()
+    {
+        HttpServer server({}, [](const ResponderPtr &s, const Request &) { s->abort(); });
+        std::string err;
+        REQUIRE_MESSAGE(server.start(&err), err);
+        std::vector<std::thread> clients;
+        for (int i = 0; i < 8; ++i)
+            clients.emplace_back([port = server.port()] {
+                for (int round = 0; round < 100; ++round) {
+                    std::string why;
+                    const auto fd = updraft::test::Net::connect("127.0.0.1", port, &why);
+                    if (fd == updraft::test::Net::invalid) continue;
+                    const std::string ask = "GET / HTTP/1.1\r\nHost: h\r\n\r\n";
+                    updraft::test::Net::send(fd, ask.data(), ask.size());
+                    for (int n = 0; n < 2000; ++n)
+                        if (updraft::test::Net::send(fd, "x", 1) < 0 && !updraft::test::Net::wouldBlock()) break;
+                    updraft::test::Net::close(fd);
+                }
+            });
+        for (std::thread &c : clients) c.join();
+        updraft::test::TcpSocket after;
+        after.connectToHost(std::string("127.0.0.1"), server.port());
+        REQUIRE(after.waitForConnected(5000));
+    }
+
     // Not a WebSocket request, or one without its key: refused, and the handler may still answer.
     void onlyAnUpgradeBecomesAWebSocket()
     {
@@ -98,4 +126,5 @@ public:
 
 UPDRAFT_CASE(TstOwnTransport, aStreamIsNotHeldUpByASlowHandler)
 UPDRAFT_CASE(TstOwnTransport, aStreamSeesTheClientGo)
+UPDRAFT_CASE(TstOwnTransport, bytesThatArriveAsAConnectionIsDroppedAreIgnored)
 UPDRAFT_CASE(TstOwnTransport, onlyAnUpgradeBecomesAWebSocket)

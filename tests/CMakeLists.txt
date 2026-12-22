@@ -1,13 +1,13 @@
 # Backend suites run on doctest (tests/support/Test.h) and link no Qt. The suites that use Qt (tests/gui: widgets and Qt
 # adapters; tests/parity: std code against its former Qt twin) are in QtSuites.cmake, built only when Qt is found.
 find_package(doctest REQUIRED)
-add_library(updraft_doctest STATIC support/Runner.cpp support/Test.h)
+add_library(updraft_doctest STATIC support/Runner.cpp support/Test.h support/CrashTrace.cpp support/CrashTrace.h)
 target_include_directories(updraft_doctest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/support)
 target_link_libraries(updraft_doctest PUBLIC doctest::doctest)
 # C strings in messages and comparisons are text, not pointers (MSVC printed a message given as const char * as "1")
 target_compile_definitions(updraft_doctest PUBLIC DOCTEST_CONFIG_TREAT_CHAR_STAR_AS_STRING)
 if(WIN32)
-  target_link_libraries(updraft_doctest PUBLIC ws2_32)   # the socket helpers in Sockets.h
+  target_link_libraries(updraft_doctest PUBLIC ws2_32 dbghelp)   # the socket helpers in Sockets.h
 endif()
 add_library(updraft_doctest_main STATIC support/Main.cpp)
 target_link_libraries(updraft_doctest_main PUBLIC updraft_doctest)

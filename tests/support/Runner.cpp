@@ -1,4 +1,5 @@
 #define DOCTEST_CONFIG_IMPLEMENT
+#include "CrashTrace.h"
 #include "Test.h"
 
 #include <cstdlib>
@@ -179,6 +180,7 @@ void Teardowns::run()
 
 int Main::run(int argc, char **argv)
 {
+    CrashTrace::install();
     doctest::Context context(argc, argv);
     const int result = context.run();
     Teardowns::run();
