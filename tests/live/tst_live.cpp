@@ -354,11 +354,13 @@ public:
         c.start();
         c.run(1000ms);
         REQUIRE_MESSAGE((s.asked >= 3 && s.asked <= 15), s.asked.load());
+        c.line.reset();                                                // or its next try is counted below
         s.status = 404;                                                // a server from before there was this
         Client old(s.url());
         s.asked = 0;
         old.start();
-        old.run(800ms);
+        REQUIRE(old.until([&] { return s.asked >= 3; }));
+        old.run(500ms);
         UPDRAFT_COMPARE(s.asked.load(), 3);                            // each once, then not for an hour
         old.options.transports = {};
     }
