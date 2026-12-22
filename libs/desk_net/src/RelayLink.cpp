@@ -12,6 +12,8 @@
 
 #include <atomic>
 #include <deque>
+#include <iterator>
+#include <mutex>
 #include <thread>
 
 namespace updraft::desk_net {
@@ -59,14 +61,16 @@ public:
             m_io.run();
         });
     }
+    // Messages leave in the order of the calls, whatever their threads: a sealed record is only good right after the one
+    // before it. asio's own queue does not promise that, as what its thread posts waits apart from what others post.
     void send(std::string message)
     {
-        m_queued += message.size();
-        asio::post(m_io, [this, m = std::move(message)]() mutable {
-            if (m_over) return;
-            m_out.push_back(std::move(m));
-            if (m_out.size() == 1) write();
-        });
+        {
+            const std::lock_guard lock(m_lock);
+            m_queued += message.size();
+            m_new.push_back(std::move(message));
+        }
+        asio::post(m_io, [this] { takeNew(); });
     }
     std::size_t queued() const { return m_queued; }
 
@@ -77,6 +81,7 @@ public:
             m_closing = true;
             m_limit.expires_after(std::chrono::seconds(1));   // for what is queued and the goodbye
             m_limit.async_wait([this](error_code e) { if (!e) m_io.stop(); });
+            takeNew();
             if (m_out.empty() || m_over) sayGoodbye();
         });
         if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id()) m_thread.join();
@@ -116,7 +121,21 @@ protected:
     bool m_open = false, m_closing = false, m_over = false;
 
 private:
+    void takeNew()
+    {
+        const bool idle = m_out.empty();
+        {
+            const std::lock_guard lock(m_lock);
+            if (m_over) return m_new.clear();
+            std::move(m_new.begin(), m_new.end(), std::back_inserter(m_out));
+            m_new.clear();
+        }
+        if (idle && !m_out.empty()) write();
+    }
+
     Events m_events;
+    std::mutex m_lock;
+    std::deque<std::string> m_new;   // sent and not yet seen by the loop
     std::atomic<std::size_t> m_queued{0};
     std::atomic<bool> m_silent{false};
     std::thread m_thread;

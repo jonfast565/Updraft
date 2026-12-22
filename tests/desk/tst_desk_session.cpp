@@ -490,6 +490,46 @@ public:
         to.close();
     }
 
+    // A link's own thread answers while another one sends: what goes out is in the order of the calls, as sealed records need.
+    void messagesOfTwoThreadsKeepTheirOrder()
+    {
+        Rig r;
+        REQUIRE(r.startRelay());
+        constexpr int kMessages = 2000;
+        std::mutex sending, lock;
+        std::condition_variable changed;
+        int next = 0, got = 0;
+        bool wrong = false, closed = false;
+        RelayLink one(r.link(true)), other(r.link(false));
+        const auto sendNext = [&] { const std::lock_guard l(sending); if (next < kMessages) one.send(std::to_string(next++)); };
+        Link::Events mine, theirs;
+        mine.received = [&](const std::string &) {
+            sendNext();
+            std::this_thread::sleep_for(milliseconds(1));   // still busy while the other thread sends
+        };
+        theirs.received = [&](const std::string &m) {
+            other.send("answer");
+            const std::lock_guard l(lock);
+            wrong = wrong || m != std::to_string(got);
+            if (++got == kMessages) changed.notify_all();
+        };
+        mine.closed = theirs.closed = [&](const std::string &) { const std::lock_guard l(lock); closed = true; changed.notify_all(); };
+        other.open(std::move(theirs));
+        one.open(std::move(mine));
+        for (int n = 0; n < kMessages; ++n) {
+            sendNext();
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        {
+            std::unique_lock l(lock);
+            changed.wait_for(l, std::chrono::seconds(20), [&] { return got == kMessages || closed; });
+            UPDRAFT_COMPARE(got, kMessages);
+            REQUIRE(!wrong);
+        }
+        one.close();
+        other.close();
+    }
+
     void relayClosesAtTheEndOfTheGrant()
     {
         Rig r;
@@ -611,6 +651,7 @@ UPDRAFT_CASE(TstDeskSession, relayLetsInOneOfEachWithItsTicket)
 UPDRAFT_CASE(TstDeskSession, relayHoldsBackAndGoesOn)
 UPDRAFT_CASE(TstDeskSession, relayClosesAtTheEndOfTheGrant)
 UPDRAFT_CASE(TstDeskSession, relayWantsTlsOffThisMachine)
+UPDRAFT_CASE(TstDeskSession, messagesOfTwoThreadsKeepTheirOrder)
 UPDRAFT_CASE(TstDeskSession, overTls)
 UPDRAFT_CASE(TstDeskSession, relaySurvivesGarbage)
 UPDRAFT_CASE(TstDeskSession, macrosPlayInASession)
