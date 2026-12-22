@@ -1,11 +1,29 @@
 #include "updraft/fleet_client/FleetClient.h"
 
+#include <algorithm>
+#include <set>
+
 namespace updraft::fleet_client {
 
 using base::Json;
 
-FleetClient::FleetClient(io::Scheduler &scheduler, io::HttpClient &http) : m_calls(http), m_timer(scheduler)
+const std::vector<FleetClient::List> &FleetClient::lists()
 {
+    static const std::vector<List> all = {
+        {"machines", "/admin/machines", "machines", &FleetClient::m_machines, &Listener::machinesChanged},
+        {"compliance", "/admin/compliance", nullptr, &FleetClient::m_compliance, &Listener::complianceChanged},
+        {"fleet", "/admin/fleet", nullptr, &FleetClient::m_fleet, &Listener::fleetChanged},
+        {"commands", "/admin/commands", nullptr, &FleetClient::m_commands, &Listener::commandsChanged},
+    };
+    return all;
+}
+
+FleetClient::FleetClient(io::Scheduler &scheduler, io::HttpClient &http) : m_scheduler(scheduler), m_http(http), m_calls(http), m_timer(scheduler)
+{
+    for (std::size_t i = 0; i < lists().size(); ++i) {
+        m_paces.push_back(std::make_unique<Pace>(scheduler));
+        m_paces[i]->soon.setCallback([this, i] { fetch(i); });
+    }
     m_timer.setRepeating(true);
     m_timer.setCallback([this] { refresh(); });
 }
@@ -22,6 +40,7 @@ std::string FleetClient::setServer(const std::string &base, const std::string &a
     m_renewAt.reset();
     m_renewing = false;
     m_held.clear();   // meant for whoever was here before
+    if (m_line) openLine();   // with the new sign-in
     return {};
 }
 
@@ -35,17 +54,101 @@ std::string FleetClient::setSession(const std::string &base, const Session &sess
 
 void FleetClient::startPolling(std::chrono::milliseconds every)
 {
+    m_every = every;
     m_timer.start(every);
+    openLine();
     refresh();
+}
+
+void FleetClient::stopPolling()
+{
+    m_timer.stop();
+    for (const auto &p : m_paces) p->soon.stop();
+    const bool was = live();
+    m_line.reset();
+    if (was && m_listener.liveChanged) m_listener.liveChanged(false);
+}
+
+// ---------- the line on which the server says what changed
+
+void FleetClient::openLine()
+{
+    if (!configured()) return;
+    live::Line::Options o;
+    o.url = m_base;
+    while (o.url.ends_with('/')) o.url.pop_back();
+    o.url += "/admin/live";
+    o.token = m_token;
+    o.headers = {{"X-Updraft-Background", "1"}};   // an open console is not a person using it
+    live::Line::Hooks h;
+    h.news = [this](const live::Topics &t, live::Line::Ms) { heard(t); };
+    h.changed = [this](bool up) { lineChanged(up); };
+    h.refused = [this](int) { refresh(); };   // an ordinary request says why, and what to do about it
+    m_line = std::make_unique<live::Line>(m_scheduler, m_http, std::move(o), std::move(h));
+    m_line->watch(topics());
+    m_line->start();
+}
+
+void FleetClient::lineChanged(bool up)
+{
+    if (m_timer.isActive()) m_timer.start(up ? std::max(kSafetyNet, m_every) : m_every);
+    if (m_listener.liveChanged) m_listener.liveChanged(up);
+}
+
+std::vector<std::string> FleetClient::topics() const
+{
+    std::set<std::string> all;
+    for (const List &l : lists()) all.insert(l.topic);
+    for (const auto &[id, w] : m_watches) all.insert(w.topics.begin(), w.topics.end());
+    std::vector<std::string> some(all.begin(), all.end());
+    if (some.size() > live::Hello::kMaxTopics) some.resize(live::Hello::kMaxTopics);   // the rest are asked for by timer
+    return some;
+}
+
+FleetClient::WatchId FleetClient::watch(std::vector<std::string> topics, std::function<void()> changed)
+{
+    const WatchId id = m_nextWatch++;
+    m_watches[id] = {std::move(topics), std::move(changed)};
+    if (m_line) m_line->watch(this->topics());
+    return id;
+}
+
+void FleetClient::unwatch(WatchId id)
+{
+    if (m_watches.erase(id) > 0 && m_line) m_line->watch(topics());
+}
+
+void FleetClient::heard(const live::Topics &changed)
+{
+    for (std::size_t i = 0; i < lists().size(); ++i) if (changed.contains(lists()[i].topic)) fetchSoon(i);
+    std::vector<WatchId> whom;
+    for (const auto &[id, w] : m_watches)
+        if (std::any_of(w.topics.begin(), w.topics.end(), [&](const std::string &t) { return changed.contains(t); })) whom.push_back(id);
+    for (const WatchId id : whom) {   // one may end another's watch, or its own
+        const auto it = m_watches.find(id);
+        if (it == m_watches.end()) continue;
+        const auto f = it->second.changed;
+        f();
+    }
+}
+
+// A busy fleet changes all the time. What a list takes the server decides how often it is asked for: a twentieth of the
+// time at most, and never less often than without a line.
+void FleetClient::fetchSoon(std::size_t list)
+{
+    Pace &p = *m_paces[list];
+    if (p.inFlight) { p.again = true; return; }
+    if (p.soon.isActive()) return;
+    const auto apart = std::clamp<Clock::duration>(20 * p.took, std::chrono::milliseconds(500), std::chrono::milliseconds(15000));
+    const auto wait = p.asked ? *p.asked + apart - Clock::now() : Clock::duration::zero();
+    if (wait <= Clock::duration::zero()) return fetch(list);
+    p.soon.start(std::chrono::ceil<std::chrono::milliseconds>(wait));
 }
 
 void FleetClient::refresh()
 {
     if (!configured()) return;
-    fetch("/admin/machines", "machines", &FleetClient::m_machines, &Listener::machinesChanged);
-    fetch("/admin/compliance", nullptr, &FleetClient::m_compliance, &Listener::complianceChanged);
-    fetch("/admin/fleet", nullptr, &FleetClient::m_fleet, &Listener::fleetChanged);
-    fetch("/admin/commands", nullptr, &FleetClient::m_commands, &Listener::commandsChanged);
+    for (std::size_t i = 0; i < lists().size(); ++i) fetch(i);
 }
 
 void FleetClient::request(const std::string &method, const std::string &path, const std::string &body, Callback done)
@@ -98,7 +201,7 @@ void FleetClient::refused(const Json &body)
         if (!m_renewAt || Clock::now() < *m_renewAt - std::chrono::seconds(20)) m_renewAt = Clock::now();
         return setConnected(false, "Waiting for your company's sign-in to confirm you again.");
     }
-    m_timer.stop();
+    stopPolling();
     const std::string why = body["message"].asString();
     const bool told = why.starts_with("Your ");   // the server's own words about a company sign-in
     const std::string text = told ? why : "Your session has ended. Sign in again.";
@@ -107,13 +210,26 @@ void FleetClient::refused(const Json &body)
     if (first && m_listener.sessionEnded) m_listener.sessionEnded(text);
 }
 
-void FleetClient::fetch(const std::string &path, const char *key, Json FleetClient::*into, std::function<void()> Listener::*changed)
+void FleetClient::fetch(std::size_t list)
 {
-    ask("GET", path, {}, true, [this, key, into, changed, token = m_token](int status, const Json &body) {
-        if (status != 200 || token != m_token) return;
-        this->*into = !key ? body : body[key].isArray() ? body[key] : Json::Array();   // a list, as Qt's toArray() read it
-        if (m_listener.*changed) (m_listener.*changed)();
-    });
+    Pace &p = *m_paces[list];
+    p.soon.stop();
+    p.inFlight = true;
+    p.again = false;
+    p.asked = Clock::now();
+    ask("GET", lists()[list].path, {}, true, [this, list, token = m_token](int status, const Json &body) { fetched(list, token == m_token ? status : 0, body); });
+}
+
+void FleetClient::fetched(std::size_t list, int status, const Json &body)
+{
+    Pace &p = *m_paces[list];
+    p.inFlight = false;
+    p.took = Clock::now() - *p.asked;
+    if (std::exchange(p.again, false)) fetchSoon(list);
+    if (status != 200) return;
+    const List &l = lists()[list];
+    this->*l.into = !l.key ? body : body[l.key].isArray() ? body[l.key] : Json::Array();   // a list, as Qt's toArray() read it
+    if (m_listener.*l.changed) (m_listener.*l.changed)();
 }
 
 void FleetClient::noteStatus(int status)

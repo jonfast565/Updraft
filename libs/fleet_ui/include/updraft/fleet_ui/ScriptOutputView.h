@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
@@ -69,7 +70,7 @@ private:
 
     QtFleetClient *m_client;
     ScriptOutputView *m_view;
-    QTimer m_timer;
+    LiveTimer m_timer;
     QString m_command, m_machine;
     qint64 m_after = 0;
     bool m_final = false, m_inFlight = false;

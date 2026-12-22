@@ -311,6 +311,7 @@ target_compile_definitions(tst_installer PRIVATE INSTALLER_TEMPLATE="${PROJECT_S
   SOURCE_ROOT="${PROJECT_SOURCE_DIR}" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFTD_EXE="$<TARGET_FILE:updraftd>")
 add_dependencies(tst_installer updraftd)
 updraft_add_test(tst_client SOURCES client/tst_client.cpp LIBS Updraft::client)
+updraft_add_test(tst_fleet_live SOURCES fleet_client/tst_fleet_live.cpp LIBS Updraft::fleet_client Updraft::io_curl updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_fleet_client SOURCES fleet_client/tst_fleet_client.cpp LIBS Updraft::fleet_client Updraft::io_curl updraft_testsupport)
 
 add_test(NAME smoke_updraftctl

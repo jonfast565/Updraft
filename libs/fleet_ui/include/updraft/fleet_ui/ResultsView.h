@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/results/Collector.h"
@@ -146,7 +147,7 @@ private:
     Plan m_plan;
     std::int64_t m_revision = 0;
     std::unique_ptr<results::Collector> m_collector;
-    QTimer m_timer;
+    LiveTimer m_timer;
 };
 
 // The view in a window of its own.

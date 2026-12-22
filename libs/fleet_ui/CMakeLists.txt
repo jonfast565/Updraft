@@ -16,7 +16,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/SecurityPanel.h src/SecurityPanel.cpp
           include/updraft/fleet_ui/RolloutPlansPanel.h include/updraft/fleet_ui/RolloutPlanDialog.h include/updraft/fleet_ui/RolloutPlans.h include/updraft/fleet_ui/RolloutSignDialog.h
           src/RolloutPlansPanel.cpp src/RolloutPlanDialog.cpp src/RolloutPlans.cpp src/RolloutSignDialog.cpp
-          include/updraft/fleet_ui/ServerRecordView.h include/updraft/fleet_ui/RemovedText.h src/ServerRecordView.cpp src/RemovedText.cpp
+          include/updraft/fleet_ui/LiveTimer.h src/LiveTimer.cpp include/updraft/fleet_ui/ServerRecordView.h include/updraft/fleet_ui/RemovedText.h src/ServerRecordView.cpp src/RemovedText.cpp
           include/updraft/fleet_ui/DeskView.h include/updraft/fleet_ui/DesktopWindow.h src/DeskView.cpp src/DesktopWindow.cpp
           include/updraft/fleet_ui/SessionWindow.h include/updraft/fleet_ui/TerminalView.h include/updraft/fleet_ui/TerminalWindow.h src/SessionWindow.cpp src/TerminalView.cpp src/TerminalWindow.cpp
           include/updraft/fleet_ui/RoleGate.h src/RoleGate.cpp include/updraft/fleet_ui/SignInDialog.h src/SignInDialog.cpp include/updraft/fleet_ui/DialogParts.h include/updraft/fleet_ui/AccountDialogs.h src/AccountDialogs.cpp include/updraft/fleet_ui/AccountsPage.h src/AccountsPage.cpp include/updraft/fleet_ui/SessionController.h src/SessionController.cpp

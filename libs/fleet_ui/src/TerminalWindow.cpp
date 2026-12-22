@@ -226,7 +226,7 @@ void TerminalWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::
     m_session = std::make_unique<terminal::ViewerSession>(std::move(link), std::move(o), std::move(e));
     m_session->start();
     m_who->clear();
-    m_view->setText(tr("Waiting for %1.\n\nIt gets the request at its next report. An agent from before there were terminals does not answer it: update that one first.").arg(m_name));
+    m_view->setText(tr("Waiting for %1.\n\n%2 An agent from before there were terminals does not answer it: update that one first.").arg(m_name, whenTold()));
     m_hint->setText(waitBox()->value() == 1 ? tr("The request is valid for one minute.") : tr("The request is valid for %1 minutes.").arg(waitBox()->value()));
     showLive(false);
 }

@@ -109,10 +109,11 @@ void ServerRecordView::changeEvent(QEvent *e)
 
 // ---- the watcher ----------------------------------------------------------------------------------------------------
 
-ServerRecordWatcher::ServerRecordWatcher(QtFleetClient *client, ServerRecordView *view, QObject *parent) : QObject(parent), m_client(client), m_view(view)
+ServerRecordWatcher::ServerRecordWatcher(QtFleetClient *client, ServerRecordView *view, QObject *parent) : QObject(parent), m_client(client), m_view(view), m_timer(client)
 {
     m_timer.setInterval(kPollMs);
-    connect(&m_timer, &QTimer::timeout, this, &ServerRecordWatcher::fetch);
+    m_timer.setTopics({QStringLiteral("record")});
+    connect(&m_timer, &LiveTimer::timeout, this, &ServerRecordWatcher::fetch);
 }
 
 void ServerRecordWatcher::setActive(bool active)

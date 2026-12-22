@@ -139,10 +139,10 @@ QString ScriptOutputView::selectedMachine() const
 }
 
 ScriptOutputWatcher::ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView *view, QObject *parent)
-    : QObject(parent), m_client(client), m_view(view)
+    : QObject(parent), m_client(client), m_view(view), m_timer(client)
 {
     m_timer.setInterval(kPollMs);
-    connect(&m_timer, &QTimer::timeout, this, &ScriptOutputWatcher::poll);
+    connect(&m_timer, &LiveTimer::timeout, this, &ScriptOutputWatcher::poll);
     connect(view, &ScriptOutputView::machineSelected, this, &ScriptOutputWatcher::chooseMachine);
 }
 
@@ -157,6 +157,7 @@ void ScriptOutputWatcher::watch(const QString &commandId)
     m_inFlight = false;
     m_view->setResults({});
     m_view->clearOutput();
+    m_timer.setTopics(m_command.isEmpty() ? QStringList() : QStringList{QStringLiteral("command:") + m_command});
     if (m_command.isEmpty()) { m_timer.stop(); return; }
     m_timer.start();
     poll();

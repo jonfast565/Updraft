@@ -38,20 +38,27 @@ QString DeskPins::fingerprint(const std::string &key) { return QString::fromStdS
 
 SessionWindow::SessionWindow(fleet::CommandAction action, QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent)
     : QWidget(parent, Qt::Window), m_client(client), m_machine(machine), m_name(QString::fromStdString(fleet::SignerLabel::revealed(machineName.simplified().toStdString()))),
-      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_pins(m_settings), m_pages(new QStackedWidget)
+      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_pins(m_settings), m_poll(client), m_pages(new QStackedWidget)
 {
     setStyleSheet(ui_style::styleSheet(palette()));
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->addWidget(m_pages);
     m_poll.setInterval(2000);
-    connect(&m_poll, &QTimer::timeout, this, &SessionWindow::pollCommand);
+    connect(&m_poll, &LiveTimer::timeout, this, &SessionWindow::pollCommand);
 }
 
 void SessionWindow::addPages(QWidget *start, QWidget *session)
 {
     m_pages->addWidget(start);
     m_pages->addWidget(session);
+}
+
+QString SessionWindow::whenTold() const
+{
+    for (const QJsonValue &m : m_client->machines())
+        if (m[u"id"].toString() == m_machine && !m[u"live"].toString().isEmpty()) return tr("It has a line to the server open, so it gets the request at once.");
+    return tr("It gets the request at its next report.");
 }
 
 void SessionWindow::showSession() { m_pages->setCurrentIndex(1); }
@@ -287,6 +294,7 @@ void SessionWindow::join(const fleet::SessionGrant &g, sealed::Handshake::KeyPai
     m_verify->hide();
     connectTo(std::make_unique<RelayLink>(RelayLink::Options{g.relay, g.session, RelayLink::Role::Viewer, ticket, {}}), g, std::move(keys), compare ? std::string() : m_pins.key(m_machine));
     m_pages->setCurrentIndex(1);
+    m_poll.setTopics({QStringLiteral("command:") + m_command});
     m_poll.start();
 }
 

@@ -7,9 +7,11 @@
 #include "updraft/io/Http.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
+#include "updraft/live/Line.h"
 
 #include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,8 +19,9 @@
 
 namespace updraft::fleet_client {
 
-// A client of updraft-fleet-server's admin API. It polls the four lists the console shows, keeps the latest of each,
-// and says whether the server could be reached. Writes (rules, commands) go through request(). Every callback runs on
+// A client of updraft-fleet-server's admin API. It keeps the latest of the four lists the console shows: a live::Line to
+// the server says when one changed, and it asks for that one again. While there is no line (an older server, a network
+// that lets none through) it asks for all of them every so often. It says whether the server could be reached. Writes (rules, commands) go through request(). Every callback runs on
 // the scheduler's thread.
 class UPDRAFT_FLEET_CLIENT_EXPORT FleetClient {
 public:
@@ -26,6 +29,7 @@ public:
     struct Listener {
         std::function<void()> machinesChanged, complianceChanged, fleetChanged, commandsChanged;
         std::function<void(bool connected, const std::string &problem)> connectionChanged;
+        std::function<void(bool live)> liveChanged;
         // The server no longer takes the session. Polling has stopped, the lists stay, nothing is sent again.
         std::function<void(const std::string &why)> sessionEnded;
     };
@@ -44,8 +48,17 @@ public:
     bool configured() const { return !m_base.empty() && !m_token.empty(); }
     const std::string &server() const { return m_base; }
 
+    // `every`: without a line. With one the lists are still asked for now and then, in case a hint was lost.
     void startPolling(std::chrono::milliseconds every = std::chrono::milliseconds(15000));
-    void stopPolling() { m_timer.stop(); }
+    void stopPolling();
+    // Calls `changed` when the server says that one of the topics (LiveChannel.h in the server) did. Returns what unwatch() takes.
+    using WatchId = std::uint64_t;
+    WatchId watch(std::vector<std::string> topics, std::function<void()> changed);
+    void unwatch(WatchId id);
+    // Whether the server says by itself what changed, and how it does.
+    bool live() const { return m_line && m_line->up(); }
+    std::optional<live::Transport> transport() const { return m_line ? m_line->transport() : std::nullopt; }
+    static constexpr std::chrono::milliseconds kSafetyNet{60000};
     void refresh();
     // `path` is absolute ("/admin/rules"); the answer's body is {} unless it is a JSON object.
     void request(const std::string &method, const std::string &path, const std::string &body, Callback done);
@@ -64,7 +77,28 @@ public:
     std::optional<base::TimePoint> updated() const { return m_updated; }
 
 private:
-    void fetch(const std::string &path, const char *key, base::Json FleetClient::*into, std::function<void()> Listener::*changed);
+    // One of the four lists: how it is asked for, and when it was.
+    struct List {
+        const char *topic, *path, *key;
+        base::Json FleetClient::*into;
+        std::function<void()> Listener::*changed;
+    };
+    struct Pace {
+        explicit Pace(io::Scheduler &s) : soon(s) {}
+        io::Timer soon;
+        std::optional<std::chrono::steady_clock::time_point> asked;
+        std::chrono::steady_clock::duration took{};
+        bool inFlight = false, again = false;
+    };
+    struct Watch { std::vector<std::string> topics; std::function<void()> changed; };
+    static const std::vector<List> &lists();
+    void fetch(std::size_t list);
+    void fetchSoon(std::size_t list);
+    void fetched(std::size_t list, int status, const base::Json &body);
+    void openLine();
+    void heard(const live::Topics &changed);
+    void lineChanged(bool up);
+    std::vector<std::string> topics() const;
     void ask(const std::string &method, const std::string &path, const std::string &body, bool background, Callback done);
     void send(const std::string &method, const std::string &path, const std::string &body, bool background, Callback done);
     void renew();
@@ -73,8 +107,14 @@ private:
     void setConnected(bool ok, const std::string &problem);
 
     using Clock = std::chrono::steady_clock;
+    io::Scheduler &m_scheduler;
+    io::HttpClient &m_http;
     ApiCalls m_calls;
     io::Timer m_timer;
+    std::chrono::milliseconds m_every{15000};
+    std::vector<std::unique_ptr<Pace>> m_paces;
+    std::map<WatchId, Watch> m_watches;
+    WatchId m_nextWatch = 1;
     std::string m_base, m_token;
     bool m_person = false;                       // m_token is a session, not the shared token
     std::optional<Clock::time_point> m_renewAt;  // ask the server to renew before the next request from then on
@@ -88,6 +128,7 @@ private:
     bool m_connected = false;
     std::string m_problem;
     Listener m_listener;
+    std::unique_ptr<live::Line> m_line;          // null when not started
 };
 
 } // namespace updraft::fleet_client

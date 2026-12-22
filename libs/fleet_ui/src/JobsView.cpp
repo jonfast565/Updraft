@@ -358,10 +358,11 @@ void JobsView::setOutputState(bool final, bool truncated, const QString &removed
 // ---- the watcher ----------------------------------------------------------------------------------------------------
 
 JobsWatcher::JobsWatcher(QtFleetClient *client, JobsView *view, const SignedScripts *signedHere, QObject *parent)
-    : QObject(parent), m_client(client), m_view(view), m_signed(signedHere)
+    : QObject(parent), m_client(client), m_view(view), m_signed(signedHere), m_timer(client)
 {
     m_timer.setInterval(kPollMs);
-    connect(&m_timer, &QTimer::timeout, this, [this] { fetchJobs(); if (!m_command.isEmpty() && !m_final && !m_inFlight) fetchOutput(); });
+    m_timer.setTopics({QStringLiteral("commands")});
+    connect(&m_timer, &LiveTimer::timeout, this, [this] { fetchJobs(); if (!m_command.isEmpty() && !m_final && !m_inFlight) fetchOutput(); });
     connect(view, &JobsView::jobSelected, this, &JobsWatcher::choose);
 }
 
@@ -410,6 +411,7 @@ void JobsWatcher::choose(const QString &command, const QString &machine)
     m_final = false;
     m_inFlight = false;
     m_view->clearDetail();
+    m_timer.setTopics(command.isEmpty() ? QStringList{QStringLiteral("commands")} : QStringList{QStringLiteral("commands"), QStringLiteral("command:") + command});
     if (command.isEmpty()) return;
     fetchScript();
     fetchOutput();

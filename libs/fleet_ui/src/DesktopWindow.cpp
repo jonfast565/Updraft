@@ -275,7 +275,7 @@ void DesktopWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::S
     m_displays->clear();
     m_macroNote->clear();
     showLive(false);
-    m_view->setText(tr("Waiting for %1.\n\nIt gets the request at its next report, and then the person there is asked.").arg(m_name));
+    m_view->setText(tr("Waiting for %1.\n\n%2 Then the person there is asked.").arg(m_name, whenTold()));
     m_hint->setText(tr("The request is valid for %1.").arg(waitBox()->value() == 1 ? tr("one minute") : tr("%1 minutes").arg(waitBox()->value())));
 }
 

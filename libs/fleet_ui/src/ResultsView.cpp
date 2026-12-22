@@ -500,11 +500,11 @@ results::Collector::Get ResultsWatcher::requests(QtFleetClient *client)
     };
 }
 
-ResultsWatcher::ResultsWatcher(QtFleetClient *client, ResultsView *view, QObject *parent) : QObject(parent), m_client(client), m_view(view)
+ResultsWatcher::ResultsWatcher(QtFleetClient *client, ResultsView *view, QObject *parent) : QObject(parent), m_client(client), m_view(view), m_timer(client)
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(kPollMs);
-    connect(&m_timer, &QTimer::timeout, this, &ResultsWatcher::round);
+    connect(&m_timer, &LiveTimer::timeout, this, &ResultsWatcher::round);
 }
 
 void ResultsWatcher::watch(const QStringList &commands)
@@ -514,6 +514,9 @@ void ResultsWatcher::watch(const QStringList &commands)
     m_collector.reset();
     m_view->clear(commands.isEmpty() ? QStringLiteral("Nothing to show yet.") : QStringLiteral("Asking the fleet server…"));
     if (commands.isEmpty()) return;
+    QStringList topics;
+    for (const QString &c : commands.first(std::min<qsizetype>(commands.size(), 20))) topics << QStringLiteral("command:") + c;
+    m_timer.setTopics(topics);
     results::Collector::Request r;
     for (const QString &c : commands) r.commands.push_back(c.toStdString());
     begin(std::move(r));
@@ -525,6 +528,7 @@ void ResultsWatcher::watchRollout(Plan plan)
     m_collector.reset();
     m_view->clear(QStringLiteral("Asking the fleet server…"));
     m_plan = std::move(plan);
+    m_timer.setTopics({QStringLiteral("fleet"), QStringLiteral("commands")});
     round();
 }
 

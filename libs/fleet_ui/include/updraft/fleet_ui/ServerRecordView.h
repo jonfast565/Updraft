@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/EmptyState.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -55,7 +56,7 @@ private:
 
     QtFleetClient *m_client;
     ServerRecordView *m_view;
-    QTimer m_timer;
+    LiveTimer m_timer;
     QUrl m_server;              // whose record is shown: another server's starts from nothing
     qint64 m_after = -1;        // -1 = nothing shown yet
     bool m_active = false, m_inFlight = false;

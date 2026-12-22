@@ -39,6 +39,11 @@ public:
     void get(const std::string &path, fleet_client::FleetClient::Callback done) { m_client.request("GET", path, {}, std::move(done)); }
     void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
     void poll(const QString &path, Callback done);   // a GET made by a timer: it does not keep the session alive
+    // A topic of the live channel changed (fleet_client::FleetClient::watch); LiveTimer is the way to use it from a view.
+    quint64 watch(const QStringList &topics, std::function<void()> changed);
+    void unwatch(quint64 id) { m_client.unwatch(id); }
+    bool live() const { return m_client.live(); }
+    QString transport() const;                        // "websocket", "sse", "poll", or "" without a line
     void noteActivity() { m_client.noteActivity(); }  // someone is using the console
 
     QJsonArray machines() const;      // GET /admin/machines
@@ -56,6 +61,7 @@ signals:
     void fleetChanged();
     void commandsChanged();
     void connectionChanged(bool connected, const QString &problem);
+    void liveChanged(bool live);             // whether the server says by itself what changed
     void sessionEnded(const QString &why);   // someone has to sign in again; polling has stopped
 
 private:

@@ -103,10 +103,10 @@ QString InstallLogView::selectedLog() const
 }
 
 InstallLogWatcher::InstallLogWatcher(QtFleetClient *client, InstallLogView *view, QObject *parent)
-    : QObject(parent), m_client(client), m_view(view)
+    : QObject(parent), m_client(client), m_view(view), m_timer(client)
 {
     m_timer.setInterval(kPollMs);
-    connect(&m_timer, &QTimer::timeout, this, &InstallLogWatcher::poll);
+    connect(&m_timer, &LiveTimer::timeout, this, &InstallLogWatcher::poll);
     connect(view, &InstallLogView::logSelected, this, &InstallLogWatcher::chooseLog);
 }
 
@@ -121,6 +121,7 @@ void InstallLogWatcher::watch(const QString &machine)
     m_inFlight = false;
     m_view->setInstalls({});
     m_view->clearLog();
+    m_timer.setTopics(m_machine.isEmpty() ? QStringList() : QStringList{QStringLiteral("installs:") + m_machine});
     if (m_machine.isEmpty()) { m_timer.stop(); return; }
     m_timer.start();
     poll();

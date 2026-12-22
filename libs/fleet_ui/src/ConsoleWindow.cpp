@@ -146,6 +146,7 @@ void ConsoleWindow::connectClient()
     connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
     connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; refreshOverview(); checkEvents(); });
     connect(m_client, &C::connectionChanged, this, &ConsoleWindow::onConnection);
+    connect(m_client, &C::liveChanged, this, &ConsoleWindow::describeLine);
     connect(m_refresh, &QToolButton::clicked, m_client, &C::refresh);
     connect(m_settings, &SettingsPage::connectRequested, this, &ConsoleWindow::onConnect);
     connect(m_notConnected->button(), &QPushButton::clicked, this, [this] { showPage(SettingsIdx); });
@@ -520,10 +521,20 @@ void ConsoleWindow::onConnection(bool ok, const QString &problem)
         if (m_lastConnected == 0 && ok && m_haveBaseline) raise(FleetEvents::connectionRestored());
         m_lastConnected = now;
     }
+    describeLine();
     emit statusChanged(configured, ok, needsAttention());
     if (ok) { if (m_bannerIsConnection) { m_bannerIsConnection = false; m_bannerFrame->hide(); } }
     else { m_bannerTone = Tone::Danger; m_bannerIsConnection = true; m_banner->setText(configured ? problem : QString()); ui_style::Callout::apply(m_bannerFrame, Tone::Danger); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
     if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok) showPage(OverviewIdx); }
+}
+
+// How changes reach this window, on the connection's pill.
+void ConsoleWindow::describeLine()
+{
+    static const QHash<QString, QString> how{{"websocket", QStringLiteral("a WebSocket")}, {"sse", QStringLiteral("server-sent events")}, {"poll", QStringLiteral("long polling")}};
+    const QString by = how.value(m_client->transport());
+    m_pill->setToolTip(!m_client->connected() ? QString() : by.isEmpty() ? QStringLiteral("Asks the server for changes every 15 seconds.") : QStringLiteral("The server says at once what changed, over %1.").arg(by));
+    m_pill->setAccessibleDescription(m_pill->toolTip());
 }
 
 void ConsoleWindow::applyStyle() { setStyleSheet(ui_style::styleSheet(palette())); }

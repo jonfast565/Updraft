@@ -107,6 +107,7 @@ private:
     void connectSession();
     void applyStyle();
     void onConnection(bool ok, const QString &problem);
+    void describeLine();
     void onConnect(const QUrl &url, const QByteArray &token);
     void refreshOverview();
     void checkEvents();

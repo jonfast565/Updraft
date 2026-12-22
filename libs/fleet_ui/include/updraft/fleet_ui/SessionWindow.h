@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/sealed/Channel.h"
@@ -80,6 +81,7 @@ protected:
     QWidget *verifyPanel();
     void addPages(QWidget *start, QWidget *session);
     void showSession();
+    QString whenTold() const;      // how soon this machine hears of a command
     void onAnswered(const std::string &key, const std::string &code, bool known);
     void onCompared(bool same);                         // the operator's word on an unknown key
     void onEnded(const QString &reason);
@@ -95,7 +97,7 @@ protected:
 
     QtFleetClient *m_client;
     QString m_machine, m_name;
-    QTimer m_poll;
+    LiveTimer m_poll;
 
 private:
     void askFor(const std::string &relay);

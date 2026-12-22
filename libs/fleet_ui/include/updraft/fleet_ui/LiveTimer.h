@@ -1,0 +1,45 @@
+#pragma once
+#include "updraft/fleet_ui/QtFleetClient.h"
+
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QStringList>
+#include <QTimer>
+
+namespace updraft::fleet_ui {
+
+// When a view asks the server again. While the live channel is up: as soon as the server says that one of the view's
+// topics changed, and once in a while in case a hint was lost. Without it: at the interval, like a QTimer. A view may drop
+// a tick while its last answer is still on its way, so each hint brings a second one a moment later.
+class UPDRAFT_FLEET_UI_EXPORT LiveTimer : public QObject {
+    Q_OBJECT
+public:
+    explicit LiveTimer(QtFleetClient *client, QObject *parent = nullptr);
+    ~LiveTimer() override;
+    void setInterval(int ms) { m_interval = ms; }
+    void setSingleShot(bool on) { m_single = on; }   // it must be started again after each tick
+    void setTopics(const QStringList &topics);
+    void start();
+    void stop();
+    bool isActive() const { return m_on; }
+
+    static constexpr int kSafetyNetMs = 30000, kApartMs = 300, kSecondMs = 1000;
+
+signals:
+    void timeout();
+
+private:
+    void hint();
+    void tick();
+    void arm();
+
+    QPointer<QtFleetClient> m_client;
+    QStringList m_topics;
+    QTimer m_timer, m_soon;
+    QElapsedTimer m_last;
+    quint64 m_watch = 0;
+    int m_interval = 3000, m_owed = 0;               // m_owed: ticks that hints still bring
+    bool m_single = false, m_on = false;
+};
+
+} // namespace updraft::fleet_ui

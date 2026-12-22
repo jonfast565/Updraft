@@ -411,7 +411,7 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
         const std::string declined = m_pending->envelope(parts[1]);
         const bool gone = m_pending->decline(parts[1]);
         if (gone) m_audit->command("command-declined", declined, {}, now);
-        m_live->changed({"pending"});
+        m_live->changed({"pending", "commands"});
         s->sendJson(gone ? 200 : 404, message(gone, gone ? "declined" : "no such command is waiting"));
         return true;
     }

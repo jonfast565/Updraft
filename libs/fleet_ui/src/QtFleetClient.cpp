@@ -21,6 +21,7 @@ fleet_client::FleetClient::Listener QtFleetClient::listener()
     l.fleetChanged = [this] { emit fleetChanged(); };
     l.commandsChanged = [this] { emit commandsChanged(); };
     l.connectionChanged = [this](bool on, const std::string &problem) { emit connectionChanged(on, QString::fromStdString(problem)); };
+    l.liveChanged = [this](bool on) { emit liveChanged(on); };
     l.sessionEnded = [this](const std::string &why) { emit sessionEnded(QString::fromStdString(why)); };
     return l;
 }
@@ -54,6 +55,19 @@ void QtFleetClient::request(const QByteArray &method, const QString &path, const
 void QtFleetClient::poll(const QString &path, Callback done)
 {
     m_client.poll(path.toStdString(), [done = std::move(done)](int status, const base::Json &b) { if (done) done(status, QtJson::toQt(b).toObject()); });
+}
+
+quint64 QtFleetClient::watch(const QStringList &topics, std::function<void()> changed)
+{
+    std::vector<std::string> t;
+    for (const QString &one : topics) t.push_back(one.toStdString());
+    return m_client.watch(std::move(t), std::move(changed));
+}
+
+QString QtFleetClient::transport() const
+{
+    const auto t = m_client.transport();
+    return t ? QString::fromLatin1(live::Transports::name(*t)) : QString();
 }
 
 QJsonArray QtFleetClient::machines() const { return QtJson::toQt(m_client.machines()).toArray(); }
