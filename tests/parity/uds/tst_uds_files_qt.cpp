@@ -52,6 +52,34 @@ bool removeFileOrLink(const QString &path)
     return false;
 }
 
+// Qt asks what this user may do, not what the mode says: to root a read-only file is writable, and so is its copy.
+// The mode root has to put back; -1 for anybody else, or when there is no such file.
+int modeForRoot(const QString &path)
+{
+#ifndef _WIN32
+    struct stat st;
+    if (::geteuid() == 0 && ::stat(QFile::encodeName(path).constData(), &st) == 0) return int(st.st_mode & 07777);
+#else
+    Q_UNUSED(path);
+#endif
+    return -1;
+}
+
+void putBack(const QString &path, int mode)
+{
+#ifndef _WIN32
+    if (mode >= 0) (void)::chmod(QFile::encodeName(path).constData(), mode_t(mode));
+#else
+    Q_UNUSED(path); Q_UNUSED(mode);
+#endif
+}
+
+void sameMode(const QString &from, const QString &to)
+{
+    QFile::setPermissions(to, QFileInfo(from).permissions());
+    putBack(to, modeForRoot(from));
+}
+
 bool copyFile(const QString &from, const QString &to, QString *err)
 {
     if (!ensureParent(to, err)) return false;
@@ -61,7 +89,7 @@ bool copyFile(const QString &from, const QString &to, QString *err)
         if (err) *err = QStringLiteral("cannot copy %1 to %2: %3").arg(from, to, src.errorString());
         return false;
     }
-    QFile::setPermissions(to, QFileInfo(from).permissions());
+    sameMode(from, to);
     return true;
 }
 
@@ -80,7 +108,7 @@ bool copyTree(const QString &from, const QString &to, QString *err)
         it.next();
         if (!copyTree(it.filePath(), to + u'/' + it.fileName(), err)) return false;
     }
-    QFile::setPermissions(to, fi.permissions());
+    sameMode(from, to);
     return true;
 }
 
@@ -178,6 +206,7 @@ bool makeSymlink(const QString &target, const QString &linkPath, QString *err)
 bool writeFile(const QString &path, const QByteArray &data, int keepMode, QString *err)
 {
     if (!ensureParent(path, err)) return false;
+    const int before = modeForRoot(path);
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly)) {
         if (err) *err = QStringLiteral("cannot write %1: %2").arg(path, f.errorString());
@@ -187,6 +216,7 @@ bool writeFile(const QString &path, const QByteArray &data, int keepMode, QStrin
         if (err) *err = QStringLiteral("cannot write %1: %2").arg(path, f.errorString());
         return false;
     }
+    putBack(path, before);
     if (keepMode >= 0) QFile::setPermissions(path, fromMode(keepMode));
     return true;
 }

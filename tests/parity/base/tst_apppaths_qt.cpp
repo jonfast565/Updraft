@@ -1,6 +1,12 @@
 // base::AppPaths against the QStandardPaths-based code it replaced (kept below as the reference), on this platform.
 #include "updraft/base/AppPaths.h"
 
+#include <QFileInfo>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <QDir>
 #include <QStandardPaths>
 #include "Test.h"
@@ -100,9 +106,28 @@ public:
         qputenv("HOME", saved);
     }
 
+    // Without a runtime folder Qt makes one with a known name in /tmp; the agent's socket does not go there.
+    void withoutARuntimeFolder()
+    {
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+        const QByteArray saved = qgetenv("XDG_RUNTIME_DIR");
+        qunsetenv("XDG_RUNTIME_DIR");
+        const std::string run = "/run/user/" + std::to_string(::getuid());
+        const std::string folder = QFileInfo(QString::fromStdString(run)).isDir() ? run : AppPaths::stateDir(AppPaths::Scope::User);
+        UPDRAFT_COMPARE(AppPaths::ipcSocketName(AppPaths::Scope::User), folder + "/updraft.sock");
+        if (!saved.isNull()) qputenv("XDG_RUNTIME_DIR", saved);
+#endif
+    }
+
 private:
     void check()
     {
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+        const QTemporaryDir runtime;   // private to this user, as Qt wants it
+        const QByteArray saved = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        const auto back = qScopeGuard([&] { saved.isNull() ? qunsetenv("XDG_RUNTIME_DIR") : qputenv("XDG_RUNTIME_DIR", saved); });
+#endif
         for (const auto s : {AppPaths::Scope::System, AppPaths::Scope::User}) {
             UPDRAFT_COMPARE(QString::fromStdString(AppPaths::stateDir(s)), old::stateDir(s));
             UPDRAFT_COMPARE(QString::fromStdString(AppPaths::cacheDir(s)), old::cacheDir(s));
@@ -115,3 +140,4 @@ private:
 
 UPDRAFT_CASE(TstAppPaths, matchesTheQtPathsOnThisPlatform)
 UPDRAFT_CASE(TstAppPaths, matchesWithAnotherHome)
+UPDRAFT_CASE(TstAppPaths, withoutARuntimeFolder)

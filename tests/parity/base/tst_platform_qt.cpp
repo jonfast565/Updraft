@@ -24,10 +24,12 @@ public:
         }
         qunsetenv("HOME");
         UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
-        for (const char *t : {"/var/folders/xy/T/", "/tmp", "/a//b/../c/", "/"}) {
+        for (const char *t : {"/usr/share/", "/tmp", "/usr//lib/../share/", "/"}) {
             qputenv("TMPDIR", t);
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
         }
+        qputenv("TMPDIR", "/no-such//b/../c/");   // Qt on Linux says "" for one that is not there
+        UPDRAFT_COMPARE(updraft::base::Platform::tempDir(), std::string("/no-such/c"));
         qunsetenv("TMPDIR");
         UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
 #endif
