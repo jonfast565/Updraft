@@ -14,7 +14,7 @@
 namespace updraft::fleet_ui {
 
 // Keeps the staged rollouts current while the console runs. At every poll it asks the server what the machines of each
-// open plan reported, has rollout::Judge look at it, saves a halt or the end, and announces a halt. It signs only from
+// open plan reported, has rollout::Judge look at it, saves a halt or the end, and announces a halt or that the next ring can be signed. It signs only from
 // signRing(), once, for a person who gave a key file; nothing here advances a ring on its own.
 class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
     Q_OBJECT
@@ -35,6 +35,7 @@ public:
     void signRing(const QString &id, const Decision &d);
     void recall(const QString &id, const QString &keyFile);
     static notify::Notification haltNotice(const rollout::Plan &p, const rollout::Verdict &v);
+    static notify::Notification readyNotice(const rollout::Plan &p, const rollout::Verdict &v);
 
 signals:
     void notice(const QString &text, updraft::ui_style::Tone tone);
@@ -65,7 +66,8 @@ private:
     RolloutPlansPanel *m_panel;
     QList<RolloutView> m_views;
     QStringList m_refused;
-    QHash<QString, bool> m_halted;    // plans judged in this session, and whether they were halted then
+    struct Known { rollout::Phase phase; std::size_t rings; };   // rings: how many were signed
+    QHash<QString, Known> m_known;    // plans judged in this session, as they were then
     QSet<QString> m_signing;          // not polled while their commands are on the way
     fleet::CommandKeys m_keys;
 };

@@ -26,6 +26,7 @@ public:
     static constexpr auto kPresence = "presence";
     static constexpr auto kCompliance = "compliance";
     static constexpr auto kRollouts = "rollouts";
+    static constexpr auto kRings = "rings";       // raised by RolloutPlans
     static constexpr auto kConnection = "connection";
     static constexpr auto kResults = "results";   // raised by ResultsDesk
 

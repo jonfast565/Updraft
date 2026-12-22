@@ -106,13 +106,24 @@ void RolloutPlans::judge(const QString &id, std::int64_t revision, int status, c
 }
 
 // Told once: when this console finds the halt itself, or sees a plan it knew as running halted by somebody else. A plan
-// that was already halted when the console started is not news.
+// that was already halted when the console started is not news. The same goes for a ring that can be signed.
 void RolloutPlans::announce(const Plan &p, const Verdict &v)
 {
     const QString id = q(p.id);
-    const bool halted = v.phase == rollout::Phase::Halted, knownRunning = m_halted.contains(id) && !m_halted.value(id);
-    m_halted.insert(id, halted);
+    const auto before = m_known.constFind(id);
+    const bool known = before != m_known.constEnd();
+    const bool halted = v.phase == rollout::Phase::Halted, ready = v.phase == rollout::Phase::Ready && v.next > 0;
+    const bool knownRunning = known && before->phase != rollout::Phase::Halted;
+    const bool becameReady = known && (before->phase != rollout::Phase::Ready || before->rings != p.signedRings.size());
+    m_known.insert(id, {v.phase, p.signedRings.size()});
     if (halted && (v.newHalt || knownRunning)) emit notificationRaised(haltNotice(p, v));
+    if (ready && becameReady) emit notificationRaised(readyNotice(p, v));
+}
+
+notify::Notification RolloutPlans::readyNotice(const Plan &p, const Verdict &v)
+{
+    return {FleetEvents::kRings, QStringLiteral("ready:%1:%2").arg(q(p.id)).arg(p.signedRings.size()), QStringLiteral("%1 is ready for ring %2").arg(q(p.name)).arg(v.next + 1),
+            QStringLiteral("%1 stayed healthy. The next ring waits for your signature.").arg(q(p.ringName(v.next - 1))), notify::Severity::Info, QStringLiteral("page:rollouts")};
 }
 
 notify::Notification RolloutPlans::haltNotice(const Plan &p, const Verdict &v)

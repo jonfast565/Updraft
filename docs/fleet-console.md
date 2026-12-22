@@ -499,6 +499,7 @@ when you connected:
 | Machines going offline or coming back | a machine stops reporting (grouped: "12 machines stopped reporting"), or is back |
 | Compliance failures | a machine starts failing a rule it passed |
 | Failing pushes | a command passes the 20% failure threshold, or a staged rollout halts |
+| Rings ready to sign | the newest ring of a staged rollout stayed healthy, so the next one can be signed; a person still signs it |
 | Finished pushes | a push to more than one machine is complete, with the counts and none of the output; clicking it opens the results |
 | Fleet server connection | the server becomes unreachable, or reachable again |
 
@@ -528,8 +529,8 @@ before. Files such as the signing key have **Choose…** and the last five used.
 
 * A script or package job that needs a second signature (`require_cosign`) can't be staged: give the console or `--keys` the
   operators' keys file and it says so instead of signing. Version rollouts are signed policies and are not affected.
-* Staged rollouts advance only by hand. The console watches (and can announce a halt) only while it runs; `updraftctl fleet rollout
-  show` looks once. There is no notice when a ring becomes ready to sign.
+* Staged rollouts advance only by hand. The console watches (and announces a halt, or a ring that can be signed) only while it runs; `updraftctl fleet rollout
+  show` looks once.
 * A version ring is signed into a local policy file; publishing it is up to you. The console does not push to GitHub and cannot
   tell whether the file was published, only that nobody has reported yet.
 * For a version, the console cannot name the machines of a percentage, so their number is an estimate, and the waiting machines

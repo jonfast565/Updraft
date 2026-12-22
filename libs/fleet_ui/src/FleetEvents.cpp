@@ -111,6 +111,7 @@ QList<notify::NotificationCategory> FleetEvents::categories()
     return {{kPresence, QStringLiteral("Machines going offline or coming back"), QStringLiteral("A machine stops reporting, or starts again."), true},
             {kCompliance, QStringLiteral("Compliance failures"), QStringLiteral("A machine starts failing a rule it passed before."), true},
             {kRollouts, QStringLiteral("Failing pushes"), QStringLiteral("A command you sent fails on too many machines, or a staged rollout halts."), true},
+            {kRings, QStringLiteral("Rings ready to sign"), QStringLiteral("The next ring of a staged rollout can be signed."), true},
             {kResults, QStringLiteral("Finished pushes"), QStringLiteral("A push to several machines has finished on all of them, with the counts."), true},
             {kConnection, QStringLiteral("Fleet server connection"), QStringLiteral("The server becomes unreachable, or comes back."), true}};
 }

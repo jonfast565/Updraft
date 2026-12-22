@@ -220,6 +220,19 @@ public:
         c.client.refresh();
         UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
         UPDRAFT_COMPARE(c.cell(0, 1), QString("Passed"));
+        UPDRAFT_COMPARE(c.notices.size(), 1);
+        UPDRAFT_COMPARE(c.notices[0].title, QString("acme-app 2.1.0 (stable) is ready for ring 2"));
+        UPDRAFT_COMPARE(c.notices[0].category, QString("rings"));
+        REQUIRE_MESSAGE(c.notices[0].body.contains("Ring 1"), qPrintable(c.notices[0].body));
+        c.client.refresh();
+        test::Wait::wait(300);
+        UPDRAFT_COMPARE(c.notices.size(), 1);   // told once
+        {
+            Console later(world);   // started when it was ready already: not news
+            UPDRAFT_TRY(later.status().contains("Ready for ring 2"), 10000);
+            REQUIRE(later.notices.isEmpty());
+        }
+        c.notices.clear();
         c.sign(world.keyFile());
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
         for (int i = 4; i < 9; ++i) world.installed(i, "succeeded");
