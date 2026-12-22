@@ -35,6 +35,7 @@ std::string CommandQueue::subject(const Command &c)
     std::vector<std::string> names;
     if (c.action == CommandAction::Fetch) return c.fetch.name;
     if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope) + " by " + c.operatorName;
+    if (c.action == CommandAction::Terminal) return "by " + c.operatorName;
     if (c.action == CommandAction::Macro) return c.macro.name;
     if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);
     if (c.action == CommandAction::Packages) {

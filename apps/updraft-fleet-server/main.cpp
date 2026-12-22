@@ -43,7 +43,7 @@ public:
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
             .add({"report-token", "token", "Agents must send this bearer token (agent config report.token).", ""})
             .add({"admin-token", "token", "The shared admin token (accounts are better: updraft-fleet-server user add).", ""})
-            .add({"desk-port", "port", "Also relay screen-sharing sessions on this port (off by default; 0 = any free port).", ""})
+            .add({"desk-port", "port", "Also relay screen-sharing sessions and terminals on this port (off by default; 0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});

@@ -1,18 +1,12 @@
 #include "updraft/fleet_ui/DesktopWindow.h"
 
-#include "updraft/base/Crypto.h"
-#include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
-#include "updraft/publish/SigningKey.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/ui_style/Theme.h"
 
-#include <QCloseEvent>
-#include <QFileDialog>
 #include <QFontDatabase>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QJsonArray>
@@ -25,20 +19,9 @@ namespace updraft::fleet_ui {
 using fleet::DesktopGrant;
 using ui_style::Tone;
 
-std::string DeskPins::key(const QString &machine) const
-{
-    return base::Crypto::fromBase64(m_settings->value("desk/keys/" + machine).toString().toStdString(), 32).value_or("");
-}
-
-QString DeskPins::name(const QString &machine) const { return m_settings->value("desk/names/" + machine).toString(); }
-
-void DeskPins::set(const QString &machine, const std::string &key, const QString &name)
-{
-    m_settings->setValue("desk/names/" + machine, name);
-    m_settings->setValue("desk/keys/" + machine, QString::fromStdString(base::Crypto::toBase64(key)));
-}
-
-QString DeskPins::fingerprint(const std::string &key) { return QString::fromStdString(fleet::MachineKey::fingerprint(key)); }
+namespace {
+QString spaced(const QString &code) { return code.left(3) + QLatin1Char(' ') + code.mid(3); }
+} // namespace
 
 QString DesktopWindow::reasonText(const QString &code)
 {
@@ -80,122 +63,27 @@ QString DesktopWindow::reasonText(const QString &code)
 }
 
 DesktopWindow::DesktopWindow(QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent)
-    : QWidget(parent, Qt::Window), m_client(client), m_machine(machine), m_name(QString::fromStdString(fleet::SignerLabel::revealed(machineName.simplified().toStdString()))), m_settings(settings ? settings : &m_ownSettings),
-      m_pins(m_settings), m_pages(new QStackedWidget)
+    : SessionWindow(fleet::CommandAction::Desktop, client, machine, machineName, settings, parent)
 {
     setWindowTitle(tr("%1 — Desktop").arg(m_name));
-    setStyleSheet(ui_style::styleSheet(palette()));
-    m_pages->addWidget(startPage());
-    m_pages->addWidget(sessionPage());
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(0, 0, 0, 0);
-    root->addWidget(m_pages);
+    m_scope = new QComboBox;
+    m_scope->addItems({tr("See the screen"), tr("See and control it")});
+    m_scope->setAccessibleName(tr("What to ask for"));
+    const Words words{tr("Connect to %1").arg(m_name),
+                      tr("The machine gets a signed request at its next report. Its owner must have turned screen sharing on, and the person there "
+                         "is asked unless the owner said otherwise. They see a banner the whole time, and can end it."),
+                      tr("Ask to connect"), tr("Shown to the person at the machine"), tr("Give your name: the person at the machine sees who is asking.")};
+    addPages(startPage(words, m_scope), sessionPage());
     resize(1120, 760);
-    m_poll.setInterval(2000);
-    connect(&m_poll, &QTimer::timeout, this, &DesktopWindow::pollCommand);
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &DesktopWindow::showStats);
 }
 
 DesktopWindow::~DesktopWindow()
 {
-    ++m_turn;
+    newTurn();
+    m_view->disconnect(this);   // it goes later than this, and says that it loses the keyboard
     m_session.reset();
-}
-
-QWidget *DesktopWindow::startPage()
-{
-    m_scope = new QComboBox;
-    m_scope->addItems({tr("See the screen"), tr("See and control it")});
-    m_scope->setAccessibleName(tr("What to ask for"));
-    m_minutes = new QSpinBox;
-    m_minutes->setRange(1, DesktopGrant::kMaxMinutes);
-    m_minutes->setValue(30);
-    m_minutes->setSuffix(tr(" minutes"));
-    m_minutes->setAccessibleName(tr("Longest duration"));
-    m_wait = new QSpinBox;
-    m_wait->setRange(1, 24 * 60);
-    m_wait->setValue(15);
-    m_wait->setSuffix(tr(" minutes"));
-    m_wait->setAccessibleName(tr("How long to wait for the machine"));
-    m_operator = new QLineEdit(m_settings->value("desk/operator").toString());
-    m_operator->setPlaceholderText(tr("Shown to the person at the machine"));
-    m_operator->setMaxLength(80);
-    m_operator->setAccessibleName(tr("Your name"));
-    m_keyFile = new QLineEdit(m_settings->value("desk/keyfile").toString());
-    m_keyFile->setPlaceholderText(tr("The publisher's signing key"));
-    m_keyFile->setAccessibleName(tr("Signing key file"));
-    auto *browse = new QPushButton(tr("Browse…"));
-    browse->setAccessibleName(tr("Browse for the signing key"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, tr("Signing key"));
-        if (!f.isEmpty()) m_keyFile->setText(f);
-    });
-    m_start = new QPushButton(tr("Ask to connect"));
-    m_start->setObjectName(QStringLiteral("primary"));
-    m_start->setAccessibleName(tr("Ask to connect"));
-    m_acceptKey = new QPushButton(tr("Connect and compare"));
-    m_acceptKey->setAccessibleName(tr("Connect to the new key and compare it"));
-    m_acceptKey->hide();
-    m_problem = new QLabel;
-    m_problem->setObjectName(QStringLiteral("callout"));
-    m_problem->setMargin(10);
-    m_problem->setWordWrap(true);
-    m_problem->setTextFormat(Qt::PlainText);
-    m_problem->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_problem->hide();
-
-    auto *title = new QLabel(tr("Connect to %1").arg(m_name));
-    title->setTextFormat(Qt::PlainText);
-    QFont f = title->font();
-    f.setBold(true);
-    f.setPointSizeF(f.pointSizeF() * 1.3);
-    title->setFont(f);
-    auto *about = new QLabel(tr("The machine gets a signed request at its next report. Its owner must have turned screen sharing on, and the person there "
-                                "is asked unless the owner said otherwise. They see a banner the whole time, and can end it."));
-    about->setWordWrap(true);
-    about->setProperty("muted", true);
-    auto *key = new QHBoxLayout;
-    key->addWidget(m_keyFile, 1);
-    key->addWidget(browse);
-    auto *form = new QFormLayout;
-    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    form->addRow(tr("Ask to"), m_scope);
-    form->addRow(tr("For at most"), m_minutes);
-    form->addRow(tr("Wait for the machine for"), m_wait);
-    form->addRow(tr("Your name"), m_operator);
-    form->addRow(tr("Signing key"), key);
-    auto *buttons = new QHBoxLayout;
-    buttons->addWidget(m_start);
-    buttons->addWidget(m_acceptKey);
-    buttons->addStretch(1);
-
-    auto *card = new QFrame;
-    card->setObjectName(QStringLiteral("card"));
-    card->setMaximumWidth(620);
-    auto *cl = new QVBoxLayout(card);
-    cl->setContentsMargins(24, 24, 24, 24);
-    cl->setSpacing(14);
-    cl->addWidget(title);
-    cl->addWidget(about);
-    cl->addLayout(form);
-    cl->addWidget(m_problem);
-    cl->addLayout(buttons);
-    auto *page = new QWidget;
-    auto *l = new QVBoxLayout(page);
-    l->addStretch(1);
-    auto *row = new QHBoxLayout;
-    row->addStretch(1);
-    row->addWidget(card, 4);
-    row->addStretch(1);
-    l->addLayout(row);
-    l->addStretch(2);
-    connect(m_start, &QPushButton::clicked, this, &DesktopWindow::begin);
-    connect(m_acceptKey, &QPushButton::clicked, this, [this] {
-        m_compareNew = true;   // for one session, and nothing is saved before it is compared there
-        begin();
-    });
-    return page;
 }
 
 QWidget *DesktopWindow::sessionPage()
@@ -256,7 +144,7 @@ QWidget *DesktopWindow::sessionPage()
 
     connect(m_view, &DeskView::input, this, &DesktopWindow::input);
     connect(m_view, &DeskView::capturingChanged, this, [this](bool on) {
-        m_hint->setText(m_canControl && !m_verified ? tr("Compare the codes first: nothing you do here is sent yet.")
+        m_hint->setText(m_canControl && !verified() ? tr("Compare the codes first: nothing you do here is sent yet.")
                         : !m_canControl ? tr("You see the screen. This session does not control it.")
                         : on ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskView::releaseKeys())
                              : tr("Click the picture to type on %1.").arg(m_name));
@@ -264,70 +152,8 @@ QWidget *DesktopWindow::sessionPage()
     connect(m_displays, &QComboBox::activated, this, [this](int i) { if (m_session) m_session->select(i); });
     connect(m_actual, &QCheckBox::toggled, this, [this](bool on) { m_view->setFit(!on); });
     connect(m_macros, &QPushButton::toggled, m_macroPanel, &QWidget::setVisible);
-    connect(m_end, &QPushButton::clicked, this, &DesktopWindow::end);
+    connect(m_end, &QPushButton::clicked, this, &DesktopWindow::hangUp);
     return page;
-}
-
-// Between the bar and the picture while nobody has checked that this is the machine.
-QWidget *DesktopWindow::verifyPanel()
-{
-    m_verify = new QFrame;
-    m_verify->setObjectName(QStringLiteral("callout"));
-    m_verifyText = new QLabel;
-    m_verifyText->setWordWrap(true);
-    m_verifyText->setTextFormat(Qt::PlainText);
-    m_verifyText->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_match = new QPushButton(tr("They match"));
-    m_match->setAccessibleName(tr("The codes match: this is the machine"));
-    m_differ = new QPushButton(tr("They differ"));
-    m_differ->setAccessibleName(tr("The codes differ: end the session"));
-    auto *l = new QHBoxLayout(m_verify);
-    l->setContentsMargins(12, 10, 12, 10);
-    l->setSpacing(12);
-    l->addWidget(m_verifyText, 1);
-    l->addWidget(m_differ);
-    l->addWidget(m_match);
-    m_verify->setStyleSheet(ui_style::calloutStyle(Tone::Warning, palette()));
-    m_verify->hide();
-    connect(m_match, &QPushButton::clicked, this, [this] { onCompared(true); });
-    connect(m_differ, &QPushButton::clicked, this, [this] { onCompared(false); });
-    return m_verify;
-}
-
-void DesktopWindow::onAnswered(const std::string &key, const std::string &code, bool known)
-{
-    m_answerKey = key;
-    m_verified = known;
-    const QString c = QString::fromStdString(code), shown = c.left(3) + QLatin1Char(' ') + c.mid(3);
-    m_code->setText(tr("Code %1").arg(shown));
-    m_verify->setVisible(!known);
-    if (known) return;
-    const std::string before = m_pins.key(m_machine);
-    const QString title = before.empty()  ? tr("First connection: not verified.")
-                          : before != key ? tr("Changed key: not verified.")
-                                          : tr("This machine was called “%1” when you verified it.").arg(m_pins.name(m_machine));
-    const QString old = before.empty() ? QString() : tr(" (before: %1)").arg(DeskPins::fingerprint(before));
-    m_verifyText->setText(tr("%1 Something else could be posing as %2, so nothing you type is sent yet.\n"
-                             "Ask the person there to read the code in the red banner: it must be %3.\n"
-                             "Nobody there? Run “updraftd desk-fingerprint --config FILE” on the machine itself: it must print %4%5.")
-                              .arg(title, m_name, shown, DeskPins::fingerprint(key), old));
-}
-
-// Only this makes a key the machine's: a relay can choose what answers, but not press the button.
-void DesktopWindow::onCompared(bool same)
-{
-    if (!m_session || m_verified) return;
-    if (!same) {
-        end();
-        return onEnded(QStringLiteral("codes-differ"));
-    }
-    m_verified = true;
-    m_pins.set(m_machine, m_answerKey, m_name);
-    m_session->confirm();
-    m_verify->hide();
-    if (!m_live) return;
-    showLive(true);
-    if (m_canControl) m_view->setFocus();
 }
 
 QWidget *DesktopWindow::macroPanel()
@@ -377,104 +203,60 @@ QWidget *DesktopWindow::macroPanel()
     return m_macroPanel;
 }
 
-void DesktopWindow::say(const QString &text, Tone tone)
+fleet::BuiltCommand DesktopWindow::command(const fleet::SessionGrant &common, std::int64_t lastSerial)
 {
-    m_tone = tone;
-    m_problem->setText(text);
-    m_problem->setStyleSheet(ui_style::calloutStyle(tone, palette()));
-    m_problem->setVisible(!text.isEmpty());
-}
-
-void DesktopWindow::fail(const QString &text)
-{
-    say(text, Tone::Danger);
-    m_start->setEnabled(true);
-    m_pages->setCurrentIndex(0);
-}
-
-std::int64_t DesktopWindow::lastSerial() const
-{
-    const std::int64_t ceiling = m_keys.empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-    return fleet::CommandBuilder::highestSerial(QtJson::fromQt(m_client->commands()), ceiling);
-}
-
-// Why the machines would refuse this command from this key, going by the operators' keys file.
-QString DesktopWindow::keyProblem(fleet::CommandAction action) const
-{
-    if (m_keys.empty()) return {};
-    if (m_keys.needsCosign(action)) return tr("This needs two signatures. Push it with updraftctl fleet push --cosign, and let someone else approve it.");
-    const auto key = publish::SigningKey::load(m_keyFile->text().trimmed().toStdString());
-    if (!key.ok()) return QString::fromStdString(key.error);
-    return QString::fromStdString(m_keys.signingProblem(action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key)), false));
-}
-
-void DesktopWindow::begin()
-{
-    m_problem->hide();
-    m_acceptKey->hide();
-    if (m_operator->text().trimmed().isEmpty()) return fail(tr("Give your name: the person at the machine sees who is asking."));
-    m_settings->setValue("desk/operator", m_operator->text().trimmed());
-    m_settings->setValue("desk/keyfile", m_keyFile->text().trimmed());
-    m_start->setEnabled(false);
-    m_client->request("GET", QStringLiteral("/admin/desk"), {}, [this, turn = ++m_turn](int status, const QJsonObject &o) {
-        if (turn != m_turn) return;
-        if (status != 200 && status != 404) return fail(tr("The fleet server cannot be reached."));
-        if (!o.value(u"enabled").toBool()) return fail(tr("The fleet server does not relay desktops. Start it with --desk-port."));
-        const QString url = o.value(u"url").toString();
-        const QString own = QStringLiteral("%1://%2:%3").arg(o.value(u"scheme").toString(), m_client->server().host()).arg(o.value(u"port").toInt());
-        askFor((url.isEmpty() ? own : url).toStdString());
-    });
-}
-
-// A new session with keys of its own, asked for with a signed command.
-void DesktopWindow::askFor(const std::string &relay)
-{
-    if (const QString why = keyProblem(fleet::CommandAction::Desktop); !why.isEmpty()) return fail(why);
-    desk::Handshake::KeyPair keys = desk::Handshake::KeyPair::make();
     DesktopGrant g;
-    g.session = DesktopGrant::newSession();
+    static_cast<fleet::SessionGrant &>(g) = common;
     g.scope = m_scope->currentIndex() == 1 ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
-    g.minutes = m_minutes->value();
-    g.viewerKey = keys.publicKey;
-    g.relay = relay;
-    const auto built = fleet::CommandBuilder::buildDesktop(g, m_operator->text().toStdString(), m_machine.toStdString(), base::Time::now(), lastSerial(), m_wait->value());
-    if (!built.command) return fail(QString::fromStdString(built.error));
-    m_command = QString::fromStdString(built.command->id);
-    PushController::send(m_client, *built.command, m_keyFile->text().trimmed(), [this, g, keys, turn = m_turn](bool ok, const QString &message) {
-        if (turn != m_turn) return;
-        if (!ok) return fail(message);
-        const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
-        m_client->request("POST", QStringLiteral("/admin/desk/ticket"), body, [this, g, keys, turn](int status, const QJsonObject &o) {
-            if (turn != m_turn) return;
-            const QString ticket = o.value(u"ticket").toString();
-            if (status != 200 || ticket.isEmpty()) return fail(tr("The fleet server gave no access to its relay. It may need an update."));
-            connectTo(g, keys, ticket.toStdString());
-        });
-    });
+    m_canControl = g.scope == DesktopGrant::Scope::Control;
+    return fleet::CommandBuilder::buildDesktop(g, operatorEdit()->text().toStdString(), m_machine.toStdString(), base::Time::now(), lastSerial, waitBox()->value());
 }
 
-void DesktopWindow::later(int turn, std::function<void()> f)
+QString DesktopWindow::howToCompare(const QString &code, const QString &fingerprint) const
 {
-    QMetaObject::invokeMethod(this, [this, turn, f = std::move(f)] { if (turn == m_turn) f(); }, Qt::QueuedConnection);
+    return tr("Ask the person there to read the code in the red banner: it must be %1.\n"
+              "Nobody there? Run “updraftd desk-fingerprint --config FILE” on the machine itself: it must print %2.")
+        .arg(spaced(code), fingerprint);
 }
 
-void DesktopWindow::connectTo(const DesktopGrant &g, desk::Handshake::KeyPair keys, const std::string &ticket)
+void DesktopWindow::accepted()
 {
-    desk_net::RelayLink::Options l;
-    l.url = g.relay;
-    l.session = g.session;
-    l.role = desk_net::RelayLink::Role::Viewer;
-    l.ticket = ticket;
+    m_session->confirm();
+    if (!m_live) return;
+    showLive(true);
+    if (m_canControl) m_view->setFocus();
+}
+
+void DesktopWindow::requested() { m_view->setText(tr("%1 has the request. Waiting for the person there to allow it.").arg(m_name)); }
+
+void DesktopWindow::hangUp()
+{
+    if (m_session) m_session->end();   // onEnded follows
+}
+
+void DesktopWindow::drop()
+{
+    if (m_recorder) record();
+    m_session.reset();
+    m_playing = false;
+    m_play->setText(tr("Play"));
+    showLive(false);
+}
+
+void DesktopWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &pinnedKey)
+{
     desk::ViewerSession::Options o;
     o.session = g.session;
     o.machineId = m_machine.toStdString();
     o.keys = std::move(keys);
-    // The name comes from the fleet server: a machine shown under another name than it was compared as is compared again.
-    if (!std::exchange(m_compareNew, false) && m_pins.name(m_machine) == m_name) o.pinnedKey = m_pins.key(m_machine);
-    const int turn = m_turn;
+    o.pinnedKey = pinnedKey;
+    const int turn = this->turn();
     desk::ViewerSession::Events e;
     e.answered = [this, turn](const std::string &key, const std::string &code, bool known) {
-        later(turn, [this, key, code, known] { onAnswered(key, code, known); });
+        later(turn, [this, key, code, known] {
+            m_code->setText(tr("Code %1").arg(spaced(QString::fromStdString(code))));
+            onAnswered(key, code, known);
+        });
     };
     e.welcome = [this, turn](const desk::Messages::Welcome &w) { later(turn, [this, w] { onWelcome(w); }); };
     e.picture = [this](const desk::ViewerSession::Shown &s) { onPicture(s); };
@@ -486,10 +268,7 @@ void DesktopWindow::connectTo(const DesktopGrant &g, desk::Handshake::KeyPair ke
     };
     e.macro = [this, turn](const desk::Messages::MacroState &m) { later(turn, [this, m] { onMacro(m); }); };
     e.ended = [this, turn](const std::string &reason) { later(turn, [this, reason] { onEnded(QString::fromStdString(reason)); }); };
-    m_canControl = g.scope == DesktopGrant::Scope::Control;
-    m_verified = false;
-    m_verify->hide();
-    m_session = std::make_unique<desk::ViewerSession>(std::make_unique<desk_net::RelayLink>(std::move(l)), std::move(o), std::move(e));
+    m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(o), std::move(e));
     m_session->start();
     m_code->clear();
     m_stats->clear();
@@ -497,9 +276,7 @@ void DesktopWindow::connectTo(const DesktopGrant &g, desk::Handshake::KeyPair ke
     m_macroNote->clear();
     showLive(false);
     m_view->setText(tr("Waiting for %1.\n\nIt gets the request at its next report, and then the person there is asked.").arg(m_name));
-    m_hint->setText(tr("The request is valid for %1.").arg(m_wait->value() == 1 ? tr("one minute") : tr("%1 minutes").arg(m_wait->value())));
-    m_pages->setCurrentIndex(1);
-    m_poll.start();
+    m_hint->setText(tr("The request is valid for %1.").arg(waitBox()->value() == 1 ? tr("one minute") : tr("%1 minutes").arg(waitBox()->value())));
 }
 
 void DesktopWindow::showLive(bool live)
@@ -507,25 +284,12 @@ void DesktopWindow::showLive(bool live)
     m_live = live;
     m_displays->setEnabled(live);
     m_actual->setEnabled(live);
-    const bool act = live && m_canControl && m_verified;
+    const bool act = live && m_canControl && verified();
     m_record->setEnabled(act);
     m_play->setEnabled(act && m_macrosAllowed);
     m_view->setControl(act);
     if (live) m_tick.start();
     else m_tick.stop();
-}
-
-// Until the machine appears, its answer to the command may already say that it will not.
-void DesktopWindow::pollCommand()
-{
-    if (m_live || !m_session) return m_poll.stop();
-    m_client->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_command), [this, turn = m_turn](int status, const QJsonObject &o) {
-        if (turn != m_turn || m_live || status != 200) return;
-        const QJsonObject r = o.value(u"machines").toArray().at(0).toObject();
-        const QString outcome = r.value(u"outcome").toString(), code = r.value(u"code").toString();
-        if (outcome == u"applied" && code == u"started") m_view->setText(tr("%1 has the request. Waiting for the person there to allow it.").arg(m_name));
-        else if (!outcome.isEmpty()) onEnded(code);
-    });
 }
 
 void DesktopWindow::onWelcome(const desk::Messages::Welcome &w)
@@ -544,7 +308,7 @@ void DesktopWindow::onWelcome(const desk::Messages::Welcome &w)
     const bool first = !m_live;
     showLive(true);
     m_play->setToolTip(w.macros ? QString() : reasonText(QStringLiteral("macros-off")));
-    if (first && m_canControl && m_verified) m_view->setFocus();
+    if (first && m_canControl && verified()) m_view->setFocus();
     emit m_view->capturingChanged(m_view->capturing());   // the line below the picture
 }
 
@@ -573,48 +337,6 @@ void DesktopWindow::showStats()
     if (!m_session) return;
     const auto s = m_session->stats();
     m_stats->setText(tr("%1 fps · %2 ms · %3").arg(s.fps, 0, 'f', 0).arg(s.roundTripMs, 0, 'f', 0).arg(QString::fromStdString(desk::Codecs::name(m_codec))));
-}
-
-void DesktopWindow::onEnded(const QString &reason)
-{
-    ++m_turn;
-    m_poll.stop();
-    if (reason == u"key-changed" && m_session) m_newKey = m_session->changedKey();
-    if (m_recorder) record();
-    m_session.reset();
-    m_playing = false;
-    m_play->setText(tr("Play"));
-    showLive(false);
-    if (reason != u"key-changed") return fail(reasonText(reason));
-    fail(tr("%1 answered with another key than before. That happens when the machine or its agent was set up anew, and also when something poses as it. "
-            "Nothing was sent to it.\n\nKnown key: %2\nNew key: %3\n\nConnect only if you know why it changed. You compare the codes then, before the new key replaces the known one.")
-             .arg(m_name, DeskPins::fingerprint(m_pins.key(m_machine)), DeskPins::fingerprint(m_newKey)));
-    m_acceptKey->setVisible(!m_newKey.empty());
-}
-
-void DesktopWindow::end()
-{
-    if (m_session) m_session->end();   // onEnded follows
-}
-
-void DesktopWindow::changeEvent(QEvent *e)
-{
-    QWidget::changeEvent(e);
-    if (e->type() != QEvent::PaletteChange) return;
-    setStyleSheet(ui_style::styleSheet(palette()));
-    m_problem->setStyleSheet(ui_style::calloutStyle(m_tone, palette()));
-    m_verify->setStyleSheet(ui_style::calloutStyle(Tone::Warning, palette()));
-}
-
-void DesktopWindow::closeEvent(QCloseEvent *e)
-{
-    ++m_turn;
-    m_poll.stop();
-    m_session.reset();
-    showLive(false);
-    m_start->setEnabled(true);
-    m_pages->setCurrentIndex(0);
-    QWidget::closeEvent(e);
 }
 
 // ---------- input and macros ----------
@@ -670,9 +392,9 @@ void DesktopWindow::pushMacro()
     if (const QString why = keyProblem(fleet::CommandAction::Macro); !why.isEmpty()) return m_macroNote->setText(why);
     PushTarget target;
     target.machines = {m_machine.toStdString()};
-    const auto built = fleet::CommandBuilder::buildMacro(*m, m_operator->text().toStdString(), target, base::Time::now(), lastSerial(), m_wait->value());
+    const auto built = fleet::CommandBuilder::buildMacro(*m, operatorEdit()->text().toStdString(), target, base::Time::now(), lastSerial(), waitBox()->value());
     if (!built.command) return m_macroNote->setText(QString::fromStdString(built.error));
-    PushController::send(m_client, *built.command, m_keyFile->text().trimmed(), [this](bool, const QString &message) { m_macroNote->setText(message); });
+    PushController::send(m_client, *built.command, keyEdit()->text().trimmed(), [this](bool, const QString &message) { m_macroNote->setText(message); });
 }
 
 } // namespace updraft::fleet_ui

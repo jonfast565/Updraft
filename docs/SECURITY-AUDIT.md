@@ -449,6 +449,37 @@ person is two steps: the account ends at once, the key when it is gone from the 
   (no libei), a character the layout lacks is left out by the desktop without an error. The real capture and input backends have
   not been tried on real machines, nor has the relay been tried under load.
 
+## Terminals (design review, not an audit of the code)
+- **The widest thing an owner can turn on.** With `terminal` on, whoever holds a key that may sign it has a live shell as the agent:
+  root or SYSTEM on a machine-wide one. `scripts` allows the same rights, one signed and recorded script at a time; a terminal's
+  contents are recorded nowhere, only who, when, how long and how many bytes. It is off by default, a setting of its own, and nothing sent to an
+  agent can turn it on or raise `max_minutes`.
+- **What a leaked publisher key can do.** Open a shell on every machine whose owner turned this on, if the thief can also reach the
+  relay with an operator's sign-in or the admin token. The key's holder can choose the relay's address only within the host of
+  the owner's own `report.url`.
+- **Two people.** Where `require_cosign` names any action, the agent opens no terminal at all: a shell could do the same alone, and edit the agent's config.
+- **Nobody is asked.** The agent runs the shell itself, also where nobody is logged in. The Updraft app says so afterwards if it runs.
+- **The relay and posing as the machine.** The handshake, the sealed records, the machine's key and the compared fingerprint are
+  screen sharing's (above), in one library (`libs/sealed`). The signature names its use, so one made for screen sharing is not taken for a
+  terminal, and the other way round. Until the operator has compared an unknown key the console sends nothing but pings and the shell is not
+  started; `terminal::ViewerSession` enforces it, not only the window. On a machine without a person the fingerprint is the only
+  thing to compare: the window gives no six digits to read.
+- **Its end.** The shell gets a session of its own. At every ending, a lost connection included, it is hung up on and then
+  killed with what runs in front; on Windows a job object ends everything started in it. On macOS and Linux a program that
+  was put in the background can go on, as with SSH.
+- **The machine's output is untrusted.** A compromised machine must not reach the operator's computer. Fuzzing with the address
+  sanitizer found that libvterm 0.3.3 loops for ever on a repeat sequence with nothing to repeat, writes past its state with
+  more than 16 parameters, and aborts or reads out of bounds when margins or a saved cursor lie outside a new size. So
+  `terminal_screen::Guard` hands it only whole sequences within fixed limits, takes titles out itself and drops device control and
+  clipboard strings, and both cursors and the margins are put in range before every resize. Titles lose control and direction characters, follow the machine's
+  name in the window's title and are capped. History is capped at 10,000 lines.
+- **Pasting.** Control characters are removed, so pasted text cannot end a bracketed paste. Text with a line break is shown first.
+- **A flood** is held up at its source: each side sends at most 256 KiB the other has not dealt with.
+- **Open points.** A second person cannot watch. The operator's name is only a claim unless the owner lists the operators' keys. A
+  message to a machine that cannot answer (an older agent) just runs out. The terminal emulation is a C library that parses untrusted input inside the console's own process.
+  Tried for real: the agent as root on Linux over TLS, in a container, and shells as SYSTEM on Windows in the tests. Not tried: the installed
+  Windows service, a root agent on macOS, and the console's window with an agent on another computer.
+
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.

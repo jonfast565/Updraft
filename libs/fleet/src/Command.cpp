@@ -21,6 +21,7 @@ const ActionName kActions[] = {
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
     {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"}, {CommandAction::Packages, "packages"},
     {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
+    {CommandAction::Terminal, "terminal"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -86,8 +87,8 @@ bool readTargets(const Json &o, Command *c, std::string *why)
     if (!readList(o, "host_groups", [](std::string_view g) { return Field::name(g, 40); }, 20, &c->hostGroups, why)) return false;
     const bool any = c->allMachines || !c->machines.empty() || !c->hostGroups.empty();
     // a grant is for one viewer and one machine: anything wider could have several machines answer it
-    if (c->action == CommandAction::Desktop && (c->allMachines || !c->hostGroups.empty() || c->machines.size() != 1))
-        return reject(why, "desktop needs exactly one machine");
+    if (c->sessionGrant() && (c->allMachines || !c->hostGroups.empty() || c->machines.size() != 1))
+        return reject(why, CommandCodec::actionName(c->action) + " needs exactly one machine");
     return any || reject(why, "a command needs targets (all, machines or host_groups)");
 }
 
@@ -274,17 +275,20 @@ bool readJob(const Json &o, Command *c, std::string *why)
     return true;
 }
 
-// The "desktop" object of a desktop command and the "macro" of a macro command, each required there and refused
-// elsewhere; both name the operator the person at the machine is told about.
+// The "desktop" object of a desktop command, the "macro" of a macro command and the "terminal" of a terminal command, each
+// required there and refused elsewhere; all name the operator, whom the machine's history and the person at it are told.
 bool readDesktop(const Json &o, Command *c, std::string *why)
 {
-    const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro;
+    const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro, terminal = c->action == CommandAction::Terminal;
     if (o.contains("desktop") != desktop) return reject(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
     if (o.contains("macro") != macro) return reject(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
-    if (o.contains("operator") != (desktop || macro)) return reject(why, "desktop and macro (and nothing else) name an operator");
-    if (!desktop && !macro) return true;
+    if (o.contains("terminal") != terminal) return reject(why, terminal ? "terminal needs its grant" : "terminal belongs to the terminal action");
+    const bool named = desktop || macro || terminal;
+    if (o.contains("operator") != named) return reject(why, "desktop, macro and terminal (and nothing else) name an operator");
+    if (!named) return true;
     c->operatorName = o["operator"].asString();
     if (!o["operator"].isString() || !Field::line(c->operatorName, 80)) return reject(why, "operator must be one line of at most 80 characters");
+    if (terminal) return TerminalGrant::read(o["terminal"], &c->terminal, why);
     return desktop ? DesktopGrant::read(o["desktop"], &c->desktop, why) : Macro::read(o["macro"], &c->macro, why);
 }
 
@@ -423,6 +427,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::Vm) o.set("vms", Vms::toJson(c.vms));
     if (c.action == CommandAction::Job) o.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
     if (c.action == CommandAction::Desktop) o.set("desktop", DesktopGrant::toJson(c.desktop));
+    if (c.action == CommandAction::Terminal) o.set("terminal", TerminalGrant::toJson(c.terminal));
     if (c.action == CommandAction::Macro) o.set("macro", Macro::toJson(c.macro));
     if (!c.operatorName.empty()) o.set("operator", c.operatorName);
     if (c.allMachines) o.set("all", true);

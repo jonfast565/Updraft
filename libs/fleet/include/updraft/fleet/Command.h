@@ -15,7 +15,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -89,11 +89,17 @@ struct UPDRAFT_FLEET_EXPORT Command {
     JobControl job;                        // Job: the work to stop, pause or resume
     DesktopGrant desktop;                  // Desktop: see (and control) one machine's screen
     fleet::Macro macro;                    // Macro: mouse and keyboard input to play
-    std::string operatorName;              // Desktop, Macro: who is asking, shown to the person at the machine
+    TerminalGrant terminal;                // Terminal: a shell on one machine
+    std::string operatorName;              // Desktop, Macro, Terminal: who is asking, shown to the person at the machine
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups
 
+    // The grant of an action that opens a live session with one machine through the relay; null for every other.
+    const SessionGrant *sessionGrant() const
+    {
+        return action == CommandAction::Desktop ? static_cast<const SessionGrant *>(&desktop) : action == CommandAction::Terminal ? &terminal : nullptr;
+    }
     bool targets(const std::string &machineId, const std::vector<std::string> &groups) const;
 };
 

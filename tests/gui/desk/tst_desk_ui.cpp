@@ -497,7 +497,7 @@ public:
             relay.allow(session, base::Time::now() + std::chrono::minutes(5));
             const auto keys = desk::Handshake::KeyPair::make();
             const auto machineKey = base::Crypto::generateKeyPair(), publisher = base::Crypto::generateKeyPair();
-            fleet::DesktopGrant g{session, fleet::DesktopGrant::Scope::Control, 480, keys.publicKey, url};
+            fleet::DesktopGrant g{{session, 480, keys.publicKey, url}, fleet::DesktopGrant::Scope::Control};
             const auto built = fleet::CommandBuilder::buildDesktop(g, "Nobody", std::string(32, 'a'), base::Time::now(), 0, 15);
             REQUIRE_MESSAGE(built.command, built.error);
             const std::string id = withCommand ? built.command->id : "evil";

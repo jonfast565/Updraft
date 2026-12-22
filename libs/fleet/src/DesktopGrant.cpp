@@ -11,14 +11,14 @@ namespace updraft::fleet {
 using base::Crypto;
 using base::Json;
 
-bool DesktopGrant::validSession(std::string_view s)
+bool SessionGrant::validSession(std::string_view s)
 {
     return s.size() == 32 && std::all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
-std::string DesktopGrant::newSession() { return Crypto::toHex(Crypto::randomBytes(16)); }
+std::string SessionGrant::newSession() { return Crypto::toHex(Crypto::randomBytes(16)); }
 
-bool DesktopGrant::validRelay(std::string_view url)
+bool SessionGrant::validRelay(std::string_view url)
 {
     const auto u = url.size() <= 500 ? base::Url::parse(url) : std::nullopt;
     if (!u || u->host().empty() || !u->userInfo().empty() || u->hasQuery() || u->hasFragment()) return false;
@@ -26,38 +26,55 @@ bool DesktopGrant::validRelay(std::string_view url)
     return u->scheme() == "wss" || (u->scheme() == "ws" && loopback);
 }
 
-bool DesktopGrant::read(const Json &o, DesktopGrant *out, std::string *why)
+bool SessionGrant::readCommon(const Json &o, const std::string &name, std::string_view extra, SessionGrant *out, std::string *why)
 {
-    const auto fail = [why](const char *text) {
-        if (why) *why = text;
+    const auto fail = [why, &name](const char *text) {
+        if (why) *why = name + text;
         return false;
     };
-    if (!o.isObject()) return fail("desktop must be an object");
+    if (!o.isObject()) return fail(" must be an object");
     for (const auto &[key, value] : o.object())
-        if (key != "session" && key != "scope" && key != "minutes" && key != "key" && key != "relay") return fail("desktop has an unknown field");
-    DesktopGrant g;
-    g.session = o["session"].asString();
-    if (!validSession(g.session)) return fail("desktop.session must be 32 lower-case hex digits");
-    const std::string &scope = o["scope"].asString();
-    if (scope != "view" && scope != "control") return fail("desktop.scope must be view or control");
-    g.scope = scope == "control" ? Scope::Control : Scope::View;
+        if (key != "session" && key != "minutes" && key != "key" && key != "relay" && (extra.empty() || key != extra)) return fail(" has an unknown field");
+    out->session = o["session"].asString();
+    if (!validSession(out->session)) return fail(".session must be 32 lower-case hex digits");
     const auto minutes = o["minutes"].integer();
-    if (!minutes || *minutes < 1 || *minutes > kMaxMinutes) return fail("desktop.minutes must be 1 to 480");
-    g.minutes = int(*minutes);
+    if (!minutes || *minutes < 1 || *minutes > kMaxMinutes) return fail(".minutes must be 1 to 480");
+    out->minutes = int(*minutes);
     const auto key = Crypto::fromBase64(o["key"].asString(), 32);
-    if (!key) return fail("desktop.key must be a base64 X25519 public key");
-    g.viewerKey = *key;
-    g.relay = o["relay"].asString();
-    if (!validRelay(g.relay)) return fail("desktop.relay must be a wss address (or ws to this machine), without credentials");
+    if (!key) return fail(".key must be a base64 X25519 public key");
+    out->viewerKey = *key;
+    out->relay = o["relay"].asString();
+    return validRelay(out->relay) || fail(".relay must be a wss address (or ws to this machine), without credentials");
+}
+
+Json SessionGrant::commonJson(const SessionGrant &g)
+{
+    Json o;
+    return o.set("session", g.session).set("minutes", g.minutes).set("key", Crypto::toBase64(g.viewerKey)).set("relay", g.relay);
+}
+
+bool DesktopGrant::read(const Json &o, DesktopGrant *out, std::string *why)
+{
+    DesktopGrant g;
+    if (!readCommon(o, "desktop", "scope", &g, why)) return false;
+    const std::string &scope = o["scope"].asString();
+    if (scope != "view" && scope != "control") {
+        if (why) *why = "desktop.scope must be view or control";
+        return false;
+    }
+    g.scope = scope == "control" ? Scope::Control : Scope::View;
     *out = std::move(g);
     return true;
 }
 
-Json DesktopGrant::toJson(const DesktopGrant &g)
+Json DesktopGrant::toJson(const DesktopGrant &g) { return commonJson(g).set("scope", scopeName(g.scope)); }
+
+bool TerminalGrant::read(const Json &o, TerminalGrant *out, std::string *why)
 {
-    Json o;
-    return o.set("session", g.session).set("scope", scopeName(g.scope)).set("minutes", g.minutes).set("key", Crypto::toBase64(g.viewerKey))
-        .set("relay", g.relay);
+    TerminalGrant g;
+    if (!readCommon(o, "terminal", {}, &g, why)) return false;
+    *out = std::move(g);
+    return true;
 }
 
 // HMAC-SHA256 (RFC 2104) over the role and session, in hex.
@@ -82,7 +99,7 @@ bool MachineKey::load(const std::string &file, std::string *err)
     if (!text) return false;
     const auto secret = Crypto::fromBase64(*text, Crypto::kSecretKeyBytes);
     if (!secret) {
-        if (err) *err = "the machine's desktop key is damaged";
+        if (err) *err = "the machine's key is damaged";
         return false;
     }
     m_secret = *secret;
@@ -100,9 +117,9 @@ std::string MachineKey::fingerprint(std::string_view publicKey)
     return out;
 }
 
-std::string MachineKey::transcript(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId)
+std::string MachineKey::transcript(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId, Use use)
 {
-    std::string t = "updraft-desk-handshake-v1\n";
+    std::string t = use == Use::Terminal ? "updraft-terminal-handshake-v1\n" : "updraft-desk-handshake-v1\n";
     for (const std::string_view part : {session, viewerKey, hostKey, machineId}) {
         t += char(part.size());   // every part is shorter than 256 bytes; its length keeps two splits from reading alike
         t.append(part);

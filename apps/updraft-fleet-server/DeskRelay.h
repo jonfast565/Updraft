@@ -9,7 +9,7 @@
 #include <memory>
 #include <string>
 
-// The desktop relay of the fleet server: off unless --desk-port is given. It admits the session of each signed desktop
+// The relay for desktops and terminals: off unless --desk-port is given. It admits the session of each signed desktop or terminal
 // command the server queues, and tells the console where the relay is (GET /admin/desk).
 class DeskRelay {
 public:
@@ -29,8 +29,8 @@ public:
     std::size_t sessions() const { return m_relay ? m_relay->sessions() : 0; }   // open or waiting
     std::uint16_t port() const { return m_relay ? m_relay->port() : 0; }
     std::string scheme() const { return m_relay ? m_relay->scheme() : ""; }
-    static constexpr auto kLongestWait = std::chrono::hours(24);   // how far ahead a desktop command may expire: it holds a place
-    // "" when the command may be queued (any but desktop always may), else why not. It changes nothing.
+    static constexpr auto kLongestWait = std::chrono::hours(24);   // how far ahead such a command may expire: it holds a place
+    // "" when the command may be queued (any without a session always may), else why not. It changes nothing.
     std::string refusal(const updraft::fleet::Command &c, updraft::base::TimePoint now) const;
     // The command is queued: its session may be joined.
     void admit(const updraft::fleet::Command &c, const Holder &by);
@@ -42,6 +42,6 @@ public:
 
 private:
     std::string m_url, m_viewerKey;
-    std::map<std::string, Holder> m_holders;   // by desktop session
+    std::map<std::string, Holder> m_holders;   // by session
     std::unique_ptr<updraft::desk_relay::RelayServer> m_relay;
 };

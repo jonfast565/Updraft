@@ -545,6 +545,15 @@ machine has the request and the person there allowed it, and says why when eithe
 
 The server needs `--desk-port` and the machine's owner must allow it: see [desktop.md](desktop.md).
 
+## Terminal
+
+**Terminal…** in the Machines inspector opens a shell on that machine, with all the rights of its agent. The first time it asks you to
+compare the machine's key; a machine compared for its screen is already known.
+
+![A terminal](screenshots/fleet-51-terminal-live-light.png) ![After it ended](screenshots/fleet-52-terminal-ended-light.png)
+
+The server needs `--desk-port` and the machine's owner must allow it: see [terminal.md](terminal.md).
+
 ## Load charts
 
 With `"report": {"telemetry": true}` an agent also reports its processor load, memory and the space of the volume that holds

@@ -67,7 +67,9 @@ still untested (see "Not verified" below).
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on `io::EventLoop` (size limits, requests parsed by Boost.Beast with stricter rules on top, constant-time bearer check) shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
 | `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter; besides it only the desktop relay and its client use OpenSSL, through asio |
-| `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sealed sessions and macro player / the WebSocket client / the fleet server's relay (both on Boost.Beast with asio's OpenSSL streams) |
+| `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
+| `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
+| `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / the WebSocket client / the fleet server's relay (both on Boost.Beast with asio's OpenSSL streams) |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
@@ -123,14 +125,14 @@ publish ← model, package, github
 | DRY | one run skeleton for install/uninstall, shared record types (`uds/InstallLog.h`, `uds/Journal.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.5+ for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest` (libcurl comes with the macOS SDK).
+Requires Qt 6.5+ for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```
 Without Qt (or with `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`) the configure builds the backend only: the daemon, `updraftctl`,
 the servers, the swap helper, the static setup stub and the std test suites. The GUI, the Qt adapters (`io_qt`,
 `qt_convert`, `db_qt`, `httpserver_qt`) and the suites in `tests/gui` and `tests/parity` are left out.
-CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
+CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names), libvterm (the console's terminal, from the overlay port in `cmake/ports`) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
@@ -204,7 +206,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
-[docs/desktop.md](docs/desktop.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -513,6 +515,12 @@ the machine is asked (only the owner can set `"ask": false`, and only on a machi
 input are encrypted between the machine and the console; the fleet server's relay (`--desk-port`, off by default) cannot read
 them. **What leaves the machine:** everything on the shared screen while a session runs, to the operator who asked, and to the
 fleet server only how it went (duration, number of keys and clicks, never what was typed). See [docs/desktop.md](docs/desktop.md).
+
+**Terminal (`terminal`).** From the console's Terminal window an operator can use a shell on the machine, **with all the agent's
+rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `"terminal": {"enabled": true, "max_minutes": 60}`.
+Nobody at the machine is asked; the Updraft app there says when one is opened. It is encrypted between the machine and the
+console, over the same relay as screen sharing. **What leaves the machine:** what the shell shows, to the operator who asked, and to
+the fleet server only how it went (duration, bytes typed and shown, never what). See [docs/terminal.md](docs/terminal.md).
 
 **Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
 rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the

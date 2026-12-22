@@ -152,6 +152,8 @@ minimums, which `vm` commands check), its profile and its answer file.
   It then registers `watch.cmd` as a SYSTEM task that starts with Windows.
 - `watch.cmd` maps the `src` share (read-only: a copy of the checkout) and the `out` share (writable). Each time
   `out\request.txt` holds a new number, it runs `build.cmd`, writes `out\build-N.log`, and finishes with `out\done-N.txt`.
+- The source changes under Samba, which cannot take back what a client has cached. Set `oplocks = no` and `smb2 leases = no`
+  for that share's server, or the VM can build an old copy of a file you just changed.
 - `build.cmd` copies the source, configures the `ci` preset with `-DUPDRAFT_WINDOWS_SUPPORT=ON`, builds, runs the std
   test suites, and writes `out\updraft-agent-windows-arm64.zip`, with the MSVC runtime beside `updraftd.exe` (a fresh
   Windows has none). When `C:\updraft-build\qt.cmd` exists it also builds the tray app and adds it with

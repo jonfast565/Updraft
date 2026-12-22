@@ -9,6 +9,7 @@
 #include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/desk_net/RelayLink.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io/Metered.h"
 #include "updraft/io/SystemProxy.h"
@@ -45,6 +46,7 @@ private:
     static int command(const base::CommandLine &c, const std::string &name);
     static int prepareState(const base::CommandLine &c);
     static int deskFingerprint(const std::string &configPath);
+    static std::unique_ptr<updraft::sealed::Link> joinRelay(const std::string &relay, const std::string &session, const std::string &ticket);
     static int runService(const std::string &configPath, bool underScm);
     static int runLoop(io::EventLoop &loop, const int &code, bool underScm);
     static int installService(const std::string &configPath, Scope scope, bool remove);
@@ -101,7 +103,7 @@ int Daemon::command(const base::CommandLine &c, const std::string &name)
     return 3;
 }
 
-// The fingerprint of the key this machine proves itself with when its screen is shared, for whoever connects the first
+// The fingerprint of the key this machine proves itself with when its screen is shared or a terminal is opened, for whoever connects the first
 // time to compare. Run it as the agent's user: nobody else may read the key.
 int Daemon::deskFingerprint(const std::string &configPath)
 {
@@ -150,7 +152,7 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     io::CurlHttpClient http(loop);
     if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
     else http.setProxyResolver(&io::SystemProxy::forUrl);
-    AgentService svc(*cfg, {loop, http, &io::Metered::now});
+    AgentService svc(*cfg, {loop, http, &io::Metered::now, &Daemon::joinRelay});
     if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cerr << "updraftd: listening on " << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
 
@@ -161,6 +163,12 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     });
     watchSignals(loop);
     return runLoop(loop, code, underScm);
+}
+
+std::unique_ptr<updraft::sealed::Link> Daemon::joinRelay(const std::string &relay, const std::string &session, const std::string &ticket)
+{
+    using updraft::desk_net::RelayLink;
+    return std::make_unique<RelayLink>(RelayLink::Options{relay, session, RelayLink::Role::Agent, ticket, {}});
 }
 
 int Daemon::runLoop(io::EventLoop &loop, const int &code, bool underScm)

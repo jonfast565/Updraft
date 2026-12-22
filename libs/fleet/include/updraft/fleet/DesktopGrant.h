@@ -7,24 +7,40 @@
 
 namespace updraft::fleet {
 
-// What a signed desktop command allows: one session on one machine, to see its screen or also to control it, for the
-// holder of one single-use key. The relay's address is signed too, so the relay cannot send an agent elsewhere.
-struct UPDRAFT_FLEET_EXPORT DesktopGrant {
-    enum class Scope { View, Control };
+// What a signed command for one session with one machine allows, for the holder of one single-use key. The relay's address
+// is signed too, so the relay cannot send an agent elsewhere.
+struct UPDRAFT_FLEET_EXPORT SessionGrant {
     static constexpr int kMaxMinutes = 8 * 60;
 
     std::string session;        // 32 lower-case hex digits, made for this grant
-    Scope scope = Scope::View;
     int minutes = 30;           // the longest the session may last, from when it starts
     std::string viewerKey;      // the console's one-time X25519 public key, 32 bytes
     std::string relay;          // wss://host[:port][/path], or ws:// to this machine
 
-    static bool read(const base::Json &o, DesktopGrant *out, std::string *why);
-    static base::Json toJson(const DesktopGrant &g);
     static std::string newSession();
     static bool validSession(std::string_view s);
     static bool validRelay(std::string_view url);
+
+protected:
+    // The four members above from the object called `name`, which may have one more field, `extra`.
+    static bool readCommon(const base::Json &o, const std::string &name, std::string_view extra, SessionGrant *out, std::string *why);
+    static base::Json commonJson(const SessionGrant &g);
+};
+
+// To see a machine's screen, or also to control it.
+struct UPDRAFT_FLEET_EXPORT DesktopGrant : SessionGrant {
+    enum class Scope { View, Control };
+    Scope scope = Scope::View;
+
+    static bool read(const base::Json &o, DesktopGrant *out, std::string *why);
+    static base::Json toJson(const DesktopGrant &g);
     static std::string scopeName(Scope s) { return s == Scope::Control ? "control" : "view"; }
+};
+
+// A shell on the machine, as the agent's own account. A grant of its own: who may see a screen may not have this too.
+struct UPDRAFT_FLEET_EXPORT TerminalGrant : SessionGrant {
+    static bool read(const base::Json &o, TerminalGrant *out, std::string *why);
+    static base::Json toJson(const TerminalGrant &g) { return commonJson(g); }
 };
 
 // The bearer token of one side of one session. The machine's is made from the report token, the console's from a key only
@@ -51,8 +67,10 @@ public:
 
     // For people to compare: the console shows it, and `updraftd desk-fingerprint` prints it on the machine itself.
     static std::string fingerprint(std::string_view publicKey);
-    // What is signed: the session, both one-time keys, and which machine it is.
-    static std::string transcript(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId);
+    // What is signed: what the session is for, the session, both one-time keys, and which machine it is.
+    enum class Use { Desktop, Terminal };
+    static std::string transcript(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId,
+                                  Use use = Use::Desktop);
 
 private:
     std::string m_public, m_secret;

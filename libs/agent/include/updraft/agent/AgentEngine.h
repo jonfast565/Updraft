@@ -31,6 +31,7 @@
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/DeskBroker.h"
+#include "updraft/agent/TerminalBroker.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
@@ -51,6 +52,7 @@ struct AgentIo {
     io::HttpClient &http;
     io::Scheduler &scheduler;          // the engine's thread
     std::function<bool()> metered;     // whether the connection is metered now; empty: never
+    RelayConnector relay = {};         // how to join the fleet server's relay for a terminal; empty: no terminals
 };
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
@@ -100,6 +102,7 @@ public:
     const VmRunner *vmRunner() const { return m_vms.get(); }
     std::string machineId() const { return machineHash(); }   // as the fleet server knows this machine
     std::string startDesk(const fleet::Command &command, const std::string &envelope);
+    std::string startTerminal(const fleet::Command &command);
     void note(const std::string &level, const std::string &message) { log(level, {}, message); }   // the host's own line in the history
     DeskBroker *deskBroker() { return m_desk.get(); }   // null while the owner's desktop setting is off
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
@@ -332,6 +335,8 @@ private:
     void startPackageRunner();
     void startVmRunner();
     void startDeskBroker();
+    void startTerminalBroker();
+    void reportSession(const std::string &id, const std::string &outcome, const std::string &code);
     std::map<std::string, std::string> bootDiskLoaders() const;
     void reportPackages(const std::string &commandId, const PackageJob::Result &result);
     void installGuestTools();
@@ -384,12 +389,14 @@ private:
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;
+    std::unique_ptr<TerminalBroker> m_terminal;
     std::unique_ptr<DeskBroker> m_desk;         // screen sharing and macros, while the owner's desktop is on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
+    RelayConnector m_relay;
     std::mt19937 m_random{std::random_device{}()};   // poll jitter
     std::function<void(const std::string &)> m_restartHook;
     std::map<int, EventListener> m_eventListeners;

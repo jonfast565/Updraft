@@ -69,6 +69,7 @@ signals:
     void progressChanged();                          // live job progress (download/install)
     void jobFinished(const QJsonObject &result);     // {product, version, ok, state, error, kind}
     void updateReady(const QJsonObject &release);    // downloaded and verified; installs by itself at release.installAt
+    void terminalNotice(const QString &text);        // a terminal was opened here from the fleet console, or ended
     void approvalNeeded(const QJsonObject &release); // {product, version, notes, notify, forceAt, ...}: downloaded, waiting
     void historyChanged();
     void jobsChanged();

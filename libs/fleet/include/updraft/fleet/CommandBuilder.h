@@ -50,6 +50,8 @@ public:
     // A desktop grant for one machine, and a macro. `operatorName` is who the person at the machine is told is asking.
     static BuiltCommand buildDesktop(const DesktopGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
                                      std::int64_t lastSerial, int validForMinutes);
+    static BuiltCommand buildTerminal(const TerminalGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+                                      std::int64_t lastSerial, int validForMinutes);
     static BuiltCommand buildMacro(const Macro &macro, std::string_view operatorName, const CommandTarget &target, base::TimePoint now,
                                    std::int64_t lastSerial, int validForMinutes = kMacroMinutes);
     // A run-script command; the script is checked again by the codec before it is returned.

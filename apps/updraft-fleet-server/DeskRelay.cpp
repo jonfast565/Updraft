@@ -4,7 +4,6 @@
 
 using updraft::desk_relay::RelayServer;
 using updraft::fleet::Command;
-using updraft::fleet::CommandAction;
 
 bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options &http, const std::string &reportToken, std::string *err)
 {
@@ -26,18 +25,20 @@ bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options
 
 std::string DeskRelay::refusal(const Command &c, updraft::base::TimePoint now) const
 {
-    if (c.action != CommandAction::Desktop) return {};
-    if (!m_relay) return "this server has no desktop relay (--desk-port)";
-    if (c.expires > now + kLongestWait) return "a desktop command may wait for at most a day";
-    return m_relay->hasRoomFor(c.desktop.session) ? "" : "too many desktop sessions are open or waiting, or this one was sent before";
+    const auto *grant = c.sessionGrant();
+    if (!grant) return {};
+    if (!m_relay) return "this server has no relay for desktops and terminals (--desk-port)";
+    if (c.expires > now + kLongestWait) return "a desktop or terminal command may wait for at most a day";
+    return m_relay->hasRoomFor(grant->session) ? "" : "too many sessions are open or waiting, or this one was sent before";
 }
 
 // The session may be joined until the command expires, and last as long as it says from then.
 void DeskRelay::admit(const Command &c, const Holder &by)
 {
-    if (!m_relay || c.action != CommandAction::Desktop) return;
-    m_holders[c.desktop.session] = by;
-    m_relay->allow(c.desktop.session, c.expires + std::chrono::minutes(c.desktop.minutes + 1));
+    const auto *grant = c.sessionGrant();
+    if (!m_relay || !grant) return;
+    m_holders[grant->session] = by;
+    m_relay->allow(grant->session, c.expires + std::chrono::minutes(grant->minutes + 1));
 }
 
 std::string DeskRelay::ticket(const std::string &session, const Holder &who) const

@@ -7,6 +7,7 @@
     "doctest",
     "libidn2",
     "libsodium",
+    "libvterm",
     "openssl",
     "pcre2",
     {

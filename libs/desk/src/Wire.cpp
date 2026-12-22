@@ -1,9 +1,8 @@
 #include "updraft/desk/Wire.h"
 
-#include "updraft/base/Text.h"
+#include "updraft/sealed/Bytes.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 
 namespace updraft::desk {
@@ -12,47 +11,17 @@ namespace {
 
 using M = Messages;
 
-class Writer {
+// Positions are 0 to 1 of a display, scrolling is in lines.
+class Writer : public sealed::ByteWriter {
 public:
-    explicit Writer(std::uint8_t kind) { u8(kind); }
-    template <class T> Writer &num(T v)
-    {
-        for (std::size_t i = 0; i < sizeof(T); ++i) m_out += char(std::uint64_t(v) >> (8 * i));
-        return *this;
-    }
-    Writer &u8(std::uint8_t v) { return num(v); }
-    Writer &u16(std::uint16_t v) { return num(v); }
-    Writer &u32(std::uint32_t v) { return num(v); }
-    Writer &u64(std::uint64_t v) { return num(v); }
-    Writer &part(double v) { return u32(std::uint32_t(std::llround(std::clamp(v, 0.0, 1.0) * 4294967295.0))); }   // 0..1
-    Writer &lines(double v) { return u32(std::uint32_t(std::int32_t(std::lround(std::clamp(v, -1000.0, 1000.0) * 256)))); }
-    Writer &text(std::string_view s) { return u32(std::uint32_t(s.size())).raw(s); }
-    Writer &raw(std::string_view s) { m_out.append(s); return *this; }
-    std::string take() { return std::move(m_out); }
-
-private:
-    std::string m_out;
+    using ByteWriter::ByteWriter;
+    static std::uint32_t part(double v) { return std::uint32_t(std::llround(std::clamp(v, 0.0, 1.0) * 4294967295.0)); }
+    static std::uint32_t lines(double v) { return std::uint32_t(std::int32_t(std::lround(std::clamp(v, -1000.0, 1000.0) * 256))); }
 };
 
-// Reads in order; the first failure sticks, and done() is true only when every byte was used.
-class Reader {
+class Reader : public sealed::ByteReader {
 public:
-    explicit Reader(std::string_view s) : m_s(s) {}
-    template <class T> T num()
-    {
-        if (m_s.size() < sizeof(T)) { m_ok = false; return 0; }
-        std::uint64_t v = 0;
-        for (std::size_t i = 0; i < sizeof(T); ++i) v |= std::uint64_t(static_cast<unsigned char>(m_s[i])) << (8 * i);
-        m_s.remove_prefix(sizeof(T));
-        return T(v);
-    }
-    int u8(int max)
-    {
-        const int v = num<std::uint8_t>();
-        check(v <= max);
-        return v;
-    }
-    bool flag() { return u8(1) == 1; }
+    using ByteReader::ByteReader;
     double part() { return num<std::uint32_t>() / 4294967295.0; }
     double lines()
     {
@@ -60,28 +29,6 @@ public:
         check(v >= -256000 && v <= 256000);
         return v / 256.0;
     }
-    std::string text(std::size_t max)
-    {
-        const std::uint32_t n = num<std::uint32_t>();
-        check(n <= max && n <= m_s.size());
-        if (!m_ok) return {};
-        std::string out(m_s.substr(0, n));
-        m_s.remove_prefix(n);
-        check(base::Text::sanitizeUtf8(out) == out);
-        return out;
-    }
-    std::string_view rest()
-    {
-        const std::string_view r = m_s;
-        m_s = {};
-        return r;
-    }
-    void check(bool ok) { m_ok = m_ok && ok; }
-    bool done() const { return m_ok && m_s.empty(); }
-
-private:
-    std::string_view m_s;
-    bool m_ok = true;
 };
 
 enum Kind : std::uint8_t { kReady = 1, kInput, kAck, kNeedKey, kSelect, kPing, kPlayMacro, kStopMacro, kWelcome, kVideo, kPong, kNotice, kMacroState, kBye };
@@ -99,9 +46,9 @@ struct Encode {
         Writer w(kInput);
         w.u8(std::uint8_t(e.kind));
         switch (e.kind) {
-        case InputEvent::Kind::Move: w.u8(std::uint8_t(e.display)).part(e.x).part(e.y); break;
+        case InputEvent::Kind::Move: w.u8(std::uint8_t(e.display)).u32(Writer::part(e.x)).u32(Writer::part(e.y)); break;
         case InputEvent::Kind::Button: w.u8(std::uint8_t(e.button)).u8(e.down); break;
-        case InputEvent::Kind::Scroll: w.lines(e.dx).lines(e.dy); break;
+        case InputEvent::Kind::Scroll: w.u32(Writer::lines(e.dx)).u32(Writer::lines(e.dy)); break;
         case InputEvent::Kind::Key: w.u16(e.usage).u8(e.down); break;
         case InputEvent::Kind::Text: w.text(e.text); break;
         }

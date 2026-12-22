@@ -22,6 +22,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Job: return runJob(c);
     case CommandAction::Desktop:
     case CommandAction::Macro: return runDesk(c);
+    case CommandAction::Terminal: return runTerminal(c);
     }
     return {"refused", "unknown"};
 }
@@ -97,6 +98,13 @@ CommandExecutor::Result CommandExecutor::runJob(const fleet::Command &c)
 CommandExecutor::Result CommandExecutor::runDesk(const fleet::Command &c)
 {
     const std::string why = m_target.startDesk(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
+}
+
+// The agent joins the relay and waits for the console there; the final result comes when the terminal ends.
+CommandExecutor::Result CommandExecutor::runTerminal(const fleet::Command &c)
+{
+    const std::string why = m_target.startTerminal(c);
     return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 

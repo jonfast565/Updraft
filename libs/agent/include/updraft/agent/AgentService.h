@@ -15,6 +15,7 @@ struct ServiceIo {
     io::Reactor &reactor;
     io::HttpClient &http;
     std::function<bool()> metered;   // empty: never metered
+    RelayConnector relay = {};       // empty: no terminals
 };
 
 // Facade: an AgentEngine plus its IPC endpoint. This is what updraftd (and the tray app's embedded mode) hosts.

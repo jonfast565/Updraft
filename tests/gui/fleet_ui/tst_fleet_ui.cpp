@@ -12,6 +12,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
@@ -1312,6 +1313,17 @@ public:
         w.machines()->table()->selectionModel()->clearSelection();
         w.machines()->selectMachine(otherId);
         UPDRAFT_TRY(w.machines()->scriptsButton()->isEnabled(), 10000);
+
+        // one terminal window for a machine, however often it is asked for
+        REQUIRE(w.machines()->terminalButton()->isEnabled());
+        const auto terminals = [] {
+            const QWidgetList all = QApplication::topLevelWidgets();
+            return std::count_if(all.begin(), all.end(), [](QWidget *t) { return t->isVisible() && qobject_cast<fleet_ui::TerminalWindow *>(t); });
+        };
+        w.machines()->terminalButton()->click();
+        w.machines()->terminalButton()->click();
+        UPDRAFT_COMPARE(int(terminals()), 1);
+
         w.machines()->scriptsButton()->click();
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ScriptsIdx);
         UPDRAFT_COMPARE(page->machine(), otherId);

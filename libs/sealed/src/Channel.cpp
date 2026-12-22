@@ -1,4 +1,4 @@
-#include "updraft/desk/Channel.h"
+#include "updraft/sealed/Channel.h"
 
 #include "updraft/base/Crypto.h"
 
@@ -6,7 +6,7 @@
 
 #include <cstdio>
 
-namespace updraft::desk {
+namespace updraft::sealed {
 
 namespace {
 const unsigned char *u(std::string_view s) { return reinterpret_cast<const unsigned char *>(s.data()); }
@@ -115,4 +115,4 @@ Handshake::Keys Handshake::derive(std::string send, std::string receive, bool ho
     return Keys{SecureChannel(std::move(send), std::move(receive), context), code};
 }
 
-} // namespace updraft::desk
+} // namespace updraft::sealed

@@ -190,7 +190,7 @@ bool CommandKeys::readCosign(const Json &list, std::string *why)
     if (!readActions(list, "require_cosign", &m_cosign, why)) return false;
     for (const CommandAction a : m_cosign) {
         // someone waits at both ends of a live session, and its keys are used once
-        if (a == CommandAction::Desktop) return reject(why, "require_cosign: desktop can't wait for a second signature; leave it out of every key's actions to forbid it");
+        if (a == CommandAction::Desktop || a == CommandAction::Terminal) return reject(why, "require_cosign: " + CommandCodec::actionName(a) + " can't wait for a second signature; leave it out of every key's actions to forbid it");
         const auto able = std::count_if(m_keys.begin(), m_keys.end(), [a](const CommandKey &k) { return k.allows(a); });
         if (able < 2) return reject(why, "require_cosign: " + CommandCodec::actionName(a) + " needs two keys in command_keys that may sign it, and has " + std::to_string(able));
     }

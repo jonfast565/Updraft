@@ -161,6 +161,7 @@ void ConsoleWindow::connectClient()
     connect(m_activity, &ActivityPage::recordShown, recordWatcher, &ServerRecordWatcher::setActive);
     connect(m_machines, &MachinesPage::scriptsRequested, this, [this](const QString &id) { showPage(ScriptsIdx); m_scripts->showMachine(id); });
     connect(m_machines, &MachinesPage::desktopRequested, this, &ConsoleWindow::openDesktop);
+    connect(m_machines, &MachinesPage::terminalRequested, this, &ConsoleWindow::openTerminal);
     connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
@@ -441,12 +442,12 @@ void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &sum
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
-DesktopWindow *ConsoleWindow::openDesktop(const QString &machine, const QString &name)
+template <class W> W *ConsoleWindow::openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral), nullptr;
-    QPointer<DesktopWindow> &w = m_desktops[machine];
+    QPointer<W> &w = windows[machine];
     if (!w) {
-        w = new DesktopWindow(m_client, machine, name, nullptr, this);
+        w = new W(m_client, machine, name, nullptr, this);
         w->setAttribute(Qt::WA_DeleteOnClose);
     }
     w->setKeys(m_keysFile->keys());
@@ -455,6 +456,9 @@ DesktopWindow *ConsoleWindow::openDesktop(const QString &machine, const QString 
     w->activateWindow();
     return w;
 }
+
+DesktopWindow *ConsoleWindow::openDesktop(const QString &machine, const QString &name) { return openSession(m_desktops, machine, name); }
+TerminalWindow *ConsoleWindow::openTerminal(const QString &machine, const QString &name) { return openSession(m_terminals, machine, name); }
 
 void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done)
 {

@@ -88,6 +88,7 @@ public:
         return {a.refusal, a.pending};
     }
     std::string startDesk(const fleet::Command &c) override { return m_e.startDesk(c, m_envelope); }
+    std::string startTerminal(const fleet::Command &c) override { return m_e.startTerminal(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -188,7 +189,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_dueTimer(*m_scheduler),
       m_pauseTimer(*m_scheduler),
       m_logTimer(*m_scheduler),
-      m_metered(std::move(io.metered))
+      m_metered(std::move(io.metered)),
+      m_relay(std::move(io.relay))
 {
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, machineHash());
     m_outbox = makeOutbox();
@@ -248,6 +250,7 @@ AgentEngine::~AgentEngine()
     m_vms.reset();
     m_posture.reset();
     m_desk.reset();
+    m_terminal.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
@@ -312,6 +315,7 @@ bool AgentEngine::start(std::string *err)
     startPackageRunner();
     startVmRunner();
     startDeskBroker();
+    startTerminalBroker();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -1784,14 +1788,33 @@ void AgentEngine::startDeskBroker()
                           m_config.publicKey, m_config.commandKeys, m_config.hostGroups};
     DeskBroker::Host host;
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
-    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
-        base::Json r;
-        r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
-        queueRecord(r);
-    };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
     host.changed = [this] { emitEvent("deskChanged", base::Json::Object()); };
     m_desk = std::make_unique<DeskBroker>(*m_scheduler, std::move(o), std::move(host));
+}
+
+// The final result of a desktop or terminal command: how its session went.
+void AgentEngine::reportSession(const std::string &id, const std::string &outcome, const std::string &code)
+{
+    base::Json r;
+    r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
+    queueRecord(r);
+}
+
+std::string AgentEngine::startTerminal(const fleet::Command &command) { return m_terminal ? m_terminal->start(command, m_commandSignedBy) : "terminal-off"; }
+
+void AgentEngine::startTerminalBroker()
+{
+    if (!m_config.terminal.enabled) return;
+    TerminalBroker::Options o{m_config.terminal, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
+                              m_config.commandKeys, m_relay};
+    TerminalBroker::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
+    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.notice = [this](const std::string &text) { emitEvent("terminalNotice", base::Json().set("text", text)); };
+    m_terminal = std::make_unique<TerminalBroker>(*m_scheduler, std::move(o), std::move(host));
 }
 
 std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const

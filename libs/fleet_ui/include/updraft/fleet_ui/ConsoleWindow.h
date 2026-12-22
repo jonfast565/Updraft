@@ -6,6 +6,7 @@
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/fleet_ui/DesktopWindow.h"
+#include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/fleet_ui/MachinesPage.h"
 #include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/ActivityPage.h"
@@ -79,6 +80,7 @@ public:
     KeysFileEdit *keysFile() const { return m_keysFile; }
     PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
     DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
+    TerminalWindow *openTerminal(const QString &machine, const QString &name);
     void saveRules(const QJsonArray &rules);   // PUT /admin/rules, then refresh
     void showNotice(const QString &text, ui_style::Tone tone);
 
@@ -151,7 +153,9 @@ private:
     QFrame *m_bannerFrame, *m_pillFrame;
     int m_pillTone = 0;
     QToolButton *m_refresh;
+    template <class W> W *openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
     QHash<QString, QPointer<DesktopWindow>> m_desktops;   // by machine id
+    QHash<QString, QPointer<TerminalWindow>> m_terminals;
     bool m_pendingConnect = false;
     FleetSnapshot m_baseline;
     bool m_haveBaseline = false, m_gotMachines = false, m_gotCompliance = false, m_gotCommands = false;

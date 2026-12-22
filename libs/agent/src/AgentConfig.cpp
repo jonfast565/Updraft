@@ -72,7 +72,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -252,6 +252,17 @@ private:
         if (d.maxMinutes < 1 || d.maxMinutes > fleet::DesktopGrant::kMaxMinutes) return fail("desktop.max_minutes must be 1 to 480");
         if (d.maxFps < 1 || d.maxFps > 60) return fail("desktop.max_fps must be 1 to 60");
         return true;
+    }
+
+    bool terminal()
+    {
+        const Json &o = m_o["terminal"];
+        AgentConfig::Terminal &t = m_c.terminal;
+        t.enabled = Value::flag(o["enabled"], false);
+        t.maxMinutes = Value::whole(o["max_minutes"], t.maxMinutes);
+        t.shell = Value::str(o["shell"], {});
+        if (t.maxMinutes < 1 || t.maxMinutes > fleet::TerminalGrant::kMaxMinutes) return fail("terminal.max_minutes must be 1 to 480");
+        return t.shell.empty() || base::Fs::isAbsolute(t.shell) || fail("terminal.shell must be an absolute path");
     }
 
     bool vmNetworks(const Json &o)

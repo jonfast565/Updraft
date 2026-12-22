@@ -40,6 +40,9 @@ A refused config stops the agent from starting, so check it on one machine first
 | `job` | one signature | only stops, pauses or resumes work that was already signed for, and stopping has to be quick. Any key allowed `job` can stop work another operator started |
 | `check-now`, `pause`, `resume` | one signature | `pause` holds updates back, so give it to few keys |
 
+`desktop` and `terminal` are live sessions and can't be cosigned. Where any action is, the machine opens no
+[terminal](terminal.md) at all, because one person with a shell could do alone whatever needs two.
+
 **Cosign every action that can run code, or it is worth little:** the agent often runs as root, and a script or package
 that one person may sign alone can rewrite `agent.json`, this list included.
 

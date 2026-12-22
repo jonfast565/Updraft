@@ -1,0 +1,13 @@
+{
+  "name": "libvterm",
+  "version": "0.3.3",
+  "description": "A terminal emulator library that draws nothing itself",
+  "homepage": "https://www.leonerd.org.uk/code/libvterm/",
+  "license": "MIT",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

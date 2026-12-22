@@ -50,6 +50,8 @@ a signed app with the hardened runtime.
 updraft-fleet-server --port 8444 --report-token AGENTS --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk-port 8445
 ```
 
+The same relay carries [terminals](terminal.md).
+
 It uses the main server's address and certificate and needs a report token. The console's side joins with a pass that the server
 gives only to whoever asked for the session; it ends with their sign-in, account or role. Without TLS it only listens on the machine itself.
 When a proxy ends TLS in front of it, `--desk-url wss://fleet.example.com/desk` says what consoles and agents should

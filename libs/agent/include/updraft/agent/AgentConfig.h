@@ -146,6 +146,12 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int maxMinutes = 60;     // the longest one session may last
         int maxFps = 60;
     } desktop;
+    // A shell as the agent's own account, from signed terminal commands. Off until the owner turns it on, whatever else is on.
+    struct Terminal {
+        bool enabled = false;
+        int maxMinutes = 60;     // the longest one session may last
+        std::string shell;       // absolute path; "" = the account's login shell (Windows: PowerShell)
+    } terminal;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

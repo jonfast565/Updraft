@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/desk/Link.h"
+#include "updraft/sealed/Link.h"
 #include "updraft/desk_net/Export.h"
 
 #include <memory>
@@ -9,7 +9,7 @@ namespace updraft::desk_net {
 
 // One side of a session on the relay (desk_relay::RelayServer), on a thread of its own. It connects directly: an HTTP
 // proxy is not used.
-class UPDRAFT_DESK_NET_EXPORT RelayLink final : public desk::Link {
+class UPDRAFT_DESK_NET_EXPORT RelayLink final : public sealed::Link {
 public:
     enum class Role { Agent, Viewer };
     struct Options {

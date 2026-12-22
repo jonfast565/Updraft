@@ -129,7 +129,7 @@ QList<notify::NotificationCategory> TrayController::notificationCategories()
     return {{"updates", tr("Updates"), tr("An update is ready, scheduled or installed."), true},
             {"problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true},
             {"agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true},
-            {"desktop", tr("Screen sharing"), tr("Someone asks to see or control this screen, starts, stops or is refused."), true}};
+            {"desktop", tr("Screen sharing and terminals"), tr("Someone asks to see or control this screen, or opens a terminal here; how it went."), true}};
 }
 
 void TrayController::announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev)
@@ -141,6 +141,10 @@ void TrayController::connectNotifications()
 {
     using notify::Severity;
     const auto name = [](const QJsonObject &r) { return QStringLiteral("%1 %2").arg(r.value("product").toString(), r.value("version").toString()); };
+    connect(m_agent, &QtAgentClient::terminalNotice, this, [this](const QString &text) {
+        // each one is told, also when the last one read the same
+        announce("desktop", QStringLiteral("terminal/%1").arg(QDateTime::currentMSecsSinceEpoch()), tr("Terminal"), text, Severity::Warning);
+    });
     connect(m_agent, &QtAgentClient::approvalNeeded, this, [this, name](const QJsonObject &r) {
         if (!r.value("notify").toBool()) return;   // download-only: nobody is told
         announce("updates", "ready:" + name(r), tr("Update ready"), tr("%1 is ready to install. Open Updraft to see what's new.").arg(name(r)), Severity::Info);

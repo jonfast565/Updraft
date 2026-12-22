@@ -3,7 +3,7 @@
 find_package(OpenSSL 3 REQUIRED)
 updraft_add_library(desk_net
   SOURCES include/updraft/desk_net/RelayLink.h src/RelayLink.cpp src/SystemTrust.h src/SystemTrust.cpp
-  PUBLIC_LIBS Updraft::desk
+  PUBLIC_LIBS Updraft::sealed
   PRIVATE_LIBS Updraft::boost_headers OpenSSL::SSL OpenSSL::Crypto $<$<PLATFORM_ID:Windows>:ws2_32> $<$<PLATFORM_ID:Windows>:crypt32>)
 if(APPLE)
   target_link_libraries(updraft_desk_net PRIVATE "-framework Security" "-framework CoreFoundation")

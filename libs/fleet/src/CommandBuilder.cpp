@@ -38,6 +38,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::Fetch) return refuse("Choose a file to download.");
     if (action == CommandAction::Netboot) return refuse("Choose a file of boot profiles.");
     if (action == CommandAction::Desktop) return refuse("Open the machine's Desktop window to see or control its screen.");
+    if (action == CommandAction::Terminal) return refuse("Open the machine's Terminal window to use a shell on it.");
     if (action == CommandAction::Macro) return refuse("Choose a macro to play.");
     Command c;
     c.action = action;
@@ -134,6 +135,20 @@ BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant &grant, std::string
     if (c.operatorName.empty()) return refuse("Give your name: the person at the machine sees who is asking.");
     std::string why;
     if (!DesktopGrant::read(DesktopGrant::toJson(grant), &c.desktop, &why)) return refuse("The session is not valid: " + why + '.');
+    CommandTarget target;
+    target.machines = {machine};
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+                                           std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Terminal;
+    c.operatorName = base::Text::trimmed(operatorName);
+    if (c.operatorName.empty()) return refuse("Give your name: the machine's history says who used the terminal.");
+    std::string why;
+    if (!TerminalGrant::read(TerminalGrant::toJson(grant), &c.terminal, &why)) return refuse("The session is not valid: " + why + '.');
     CommandTarget target;
     target.machines = {machine};
     return finish(std::move(c), target, now, lastSerial, validForMinutes);

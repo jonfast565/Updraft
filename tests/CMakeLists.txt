@@ -164,6 +164,12 @@ updraft_add_test(tst_macro SOURCES fleet/tst_macro.cpp LIBS Updraft::fleet updra
 updraft_add_test(tst_desk SOURCES desk/tst_desk.cpp LIBS Updraft::desk)
 updraft_add_test(tst_desk_session SOURCES desk/tst_desk_session.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
 updraft_add_test(tst_fuzz_desk SOURCES fuzz/tst_fuzz_desk.cpp LIBS Updraft::desk Updraft::desk_relay)
+updraft_add_test(tst_fuzz_terminal SOURCES fuzz/tst_fuzz_terminal.cpp LIBS Updraft::terminal Updraft::fleet)
+updraft_add_test(tst_terminal SOURCES terminal/tst_terminal.cpp LIBS Updraft::terminal Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
+if(TARGET updraft_terminal_screen)   # with the console, which needs libvterm
+  updraft_add_test(tst_terminal_screen SOURCES terminal/tst_terminal_screen.cpp LIBS Updraft::terminal_screen updraft_testsupport)
+endif()
+updraft_add_test(tst_terminal_broker SOURCES terminal/tst_terminal_broker.cpp LIBS Updraft::terminal Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_desk_broker SOURCES agent/tst_desk_broker.cpp LIBS Updraft::agent updraft_testsupport)
 # The Linux backends' parts that need no Linux desktop are compiled in, and run on every system; the portal
 # conversation needs libdbus and dbus-daemon, and uses a bus of its own.

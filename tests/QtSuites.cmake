@@ -60,6 +60,7 @@ if(TARGET Qt6::Widgets)
   target_include_directories(tst_results_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/results)
   updraft_add_qt_test(tst_rollout_plans SOURCES gui/fleet_ui/tst_rollout_plans.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_cosign_ui SOURCES gui/fleet_ui/tst_cosign_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
+  updraft_add_qt_test(tst_terminal_ui SOURCES gui/terminal/tst_terminal_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport)
   updraft_add_qt_test(tst_desk_ui SOURCES gui/desk/tst_desk_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Widgets)
   # the banner with two (made-up) screens
