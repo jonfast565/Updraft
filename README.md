@@ -205,7 +205,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
-`os_packages` (`enabled`, `manager`, `allow`, `remove`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
+`os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
@@ -459,8 +459,8 @@ share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm
 **OS packages (`packages`).** A signed `packages` command installs, removes or refreshes OS packages through the machine's
 package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
 The owner allows it with `"os_packages": {"enabled": true, "allow": ["htop", "open-vm-tools"]}` (or `"*"`; removing needs
-`"remove": true`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
-are `packages-off`, `not-allowed`, `remove-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
+`"remove": true`, and `{"op": "upgrade"}`, every waiting update, needs `"upgrade": true`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
+are `packages-off`, `not-allowed`, `remove-off`, `upgrade-off`, `unsupported` (winget has no upgrade of everything), `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
 `needs-user` (brew never runs as root); failures are `locked`, `exit`, `timeout`, `missing` and `health`. Commands run one at
 a time (`queued` while one runs). A package product follows the signed policy's `"packages"` section (one version string or
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check

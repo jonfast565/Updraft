@@ -285,7 +285,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
 ## OS packages (design review, not an audit of the code)
 - **What a key can do.** A leaked publisher key can install, upgrade or downgrade, as root, only the packages the owner's
   `os_packages.allow` names. With `"*"` that is anything in the machine's repositories. Removing needs the owner's
-  `remove: true`. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
+  `remove: true`, and upgrading everything `upgrade: true`; that takes only what the machine's own repositories offer. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
   no trailing `-`, which apt would read as "remove"). Each is a separate argument, never run through a shell, from `/`
   as the working folder.
 - **Planted tools.** apt, dnf, yum, zypper, rpm and dpkg are taken only from the root-owned system folders, which are

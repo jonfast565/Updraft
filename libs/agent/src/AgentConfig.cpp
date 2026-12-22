@@ -226,6 +226,7 @@ private:
         p.enabled = Value::flag(o["enabled"], false);
         p.manager = Value::str(o["manager"], p.manager);
         p.remove = Value::flag(o["remove"], false);
+        p.upgrade = Value::flag(o["upgrade"], false);
         static const std::vector<std::string> managers = {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget"};
         if (std::find(managers.begin(), managers.end(), p.manager) == managers.end())
             return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew or winget");

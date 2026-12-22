@@ -38,7 +38,8 @@ public:
     PackageRunner(const PackageRunner &) = delete;
     PackageRunner &operator=(const PackageRunner &) = delete;
 
-    // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, version, busy.
+    // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, upgrade-off,
+    // unsupported, version, busy.
     std::string refusal(const fleet::Packages &packages) const;
     // Runs it now or after the ones before it; false when refused.
     bool start(const std::string &id, const fleet::Packages &packages);

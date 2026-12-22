@@ -10,7 +10,8 @@ using base::Json;
 namespace {
 
 struct OpName { Packages::Op op; const char *name; };
-const OpName kOps[] = {{Packages::Op::Install, "install"}, {Packages::Op::Remove, "remove"}, {Packages::Op::Refresh, "refresh"}};
+const OpName kOps[] = {{Packages::Op::Install, "install"}, {Packages::Op::Remove, "remove"}, {Packages::Op::Refresh, "refresh"},
+                       {Packages::Op::Upgrade, "upgrade"}};
 
 bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
@@ -59,10 +60,10 @@ bool Packages::read(const Json &o, Packages *out, std::string *why)
 {
     if (!o.isObject()) return reject(why, "packages must be an object");
     const auto op = opFromName(o["op"].asString());
-    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove or refresh");
+    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove, refresh or upgrade");
     const Json &list = o["packages"];
     if (!list.isArray() || list.size() > kMaxPackages) return reject(why, "packages.packages must list at most 64 packages");
-    if ((*op == Op::Refresh) != list.array().empty()) return reject(why, *op == Op::Refresh ? "refresh takes no packages" : "name the packages to " + opName(*op));
+    if (takesNames(*op) == list.array().empty()) return reject(why, takesNames(*op) ? "name the packages to " + opName(*op) : opName(*op) + " takes no packages");
     Packages p;
     p.op = *op;
     std::set<std::string> seen;

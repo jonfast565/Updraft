@@ -296,6 +296,7 @@ QWidget *PushDialog::packagesForm()
     m_packagesOp = new QComboBox;
     m_packagesOp->addItem(QStringLiteral("Install"), int(fleet::Packages::Op::Install));
     m_packagesOp->addItem(QStringLiteral("Remove"), int(fleet::Packages::Op::Remove));
+    m_packagesOp->addItem(QStringLiteral("Install all updates"), int(fleet::Packages::Op::Upgrade));
     m_packagesOp->addItem(QStringLiteral("Refresh the package lists"), int(fleet::Packages::Op::Refresh));
     m_packagesOp->setAccessibleName(QStringLiteral("Package operation"));
     m_packageNames = new QLineEdit;
@@ -306,8 +307,9 @@ QWidget *PushDialog::packagesForm()
     f->addRow(QStringLiteral("Operation"), m_packagesOp);
     f->addRow(QStringLiteral("Packages"), ui_style::InfoBubble::beside(m_packageNames, QStringLiteral("OS packages"),
         QStringLiteral("Names separated by spaces; name=version pins one. Only machines whose owner turned os_packages on and allows these names "
-                       "take it, through apt, dnf, zypper, brew or winget."), true));
-    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] { m_packageNames->setEnabled(m_packagesOp->currentData().toInt() != int(fleet::Packages::Op::Refresh)); });
+                       "take it, through apt, dnf, zypper, brew or winget. Install all updates needs its own yes from the owner (os_packages.upgrade), "
+                       "and does not cover Windows' or macOS' own updates."), true));
+    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] { m_packageNames->setEnabled(fleet::Packages::takesNames(fleet::Packages::Op(m_packagesOp->currentData().toInt()))); });
     return m_packagesBox;
 }
 
@@ -315,7 +317,7 @@ std::optional<fleet::Packages> PushDialog::packages(QString *why) const
 {
     fleet::Packages p;
     p.op = fleet::Packages::Op(m_packagesOp->currentData().toInt());
-    if (p.op != fleet::Packages::Op::Refresh)
+    if (fleet::Packages::takesNames(p.op))
         for (const QString &word : m_packageNames->text().split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
             const qsizetype eq = word.indexOf(QLatin1Char('='));
             p.packages.push_back({word.left(eq < 0 ? word.size() : eq).toStdString(), eq < 0 ? std::string() : word.mid(eq + 1).toStdString()});
@@ -590,6 +592,7 @@ QString PushDialog::describeSpecial(CommandAction a)
         const auto p = packages(&why);
         if (!p) return why;
         if (p->op == fleet::Packages::Op::Refresh) return QStringLiteral("Refresh the package lists");
+        if (p->op == fleet::Packages::Op::Upgrade) return QStringLiteral("Install every waiting update of the machine's package manager. Services may restart.");
         QStringList names;
         for (const auto &r : p->packages) names << QString::fromStdString(r.version.empty() ? r.name : r.name + " " + r.version);
         return QStringLiteral("%1 %2 with the machine's package manager")
@@ -611,7 +614,7 @@ QString PushDialog::takenBy(CommandAction a)
         {CommandAction::RunScript, QStringLiteral("Only machines whose owner turned scripts on run it. The output comes back here.")},
         {CommandAction::Fetch, QStringLiteral("Only machines whose owner turned downloads on and listed that host take it. The file is checked against its SHA-256; progress comes back here.")},
         {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
-        {CommandAction::Packages, QStringLiteral("Only machines whose owner turned os_packages on and allows these names take it. The result says which version each one has afterwards.")},
+        {CommandAction::Packages, QStringLiteral("Only machines whose owner turned os_packages on and allows this take it. The result says what is installed, or still waiting, afterwards.")},
         {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
     };
     const QString w = words.value(a);

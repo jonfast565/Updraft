@@ -531,6 +531,11 @@ public:
         refused(R"({"op":"purge","packages":[{"name":"htop"}]})", "packages.op");
         refused(R"({"op":"install","packages":[]})", "name the packages to install");
         refused(R"({"op":"refresh","packages":[{"name":"htop"}]})", "refresh takes no packages");
+        refused(R"({"op":"upgrade","packages":[{"name":"htop"}]})", "upgrade takes no packages");
+        Command all = c;
+        all.packages = {fleet::Packages::Op::Upgrade, {}};
+        REQUIRE(dec(enc(all)));
+        REQUIRE(dec(enc(all))->packages.op == fleet::Packages::Op::Upgrade);
         refused(R"({"op":"install","packages":[{"name":"-y"}]})", "a package name");
         refused(R"({"op":"install","packages":[{"name":"a b"}]})", "a package name");
         refused(R"({"op":"install","packages":[{"name":"openssh-server-"}]})", "a package name");   // apt: remove it

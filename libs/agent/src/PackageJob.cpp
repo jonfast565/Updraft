@@ -50,13 +50,13 @@ PackageJob::Step PackageJob::exec(const PackageManager::Argv &argv, const Option
 }
 
 // The tool's own failure, named: a lock held by another install, a timeout, a cancel, or its exit code.
-bool PackageJob::failed(const Step &s, Result *r)
+bool PackageJob::failed(const Step &s, PackageManager::Kind kind, Result *r)
 {
     const base::Process::Outcome &x = s.outcome;
     if (s.missingTool || !x.started) { *r = {"failed", "start", s.missingTool ? "the package manager's tool is not installed" : x.error, {}, r->seq}; return true; }
     if (x.cancelled) { *r = {"failed", "cancelled", "", {}, r->seq}; return true; }
     if (x.timedOut) { *r = {"failed", "timeout", "", {}, r->seq}; return true; }
-    if (x.exitCode == 0 && !x.crashed) return false;
+    if (PackageManager::succeeded(kind, x.exitCode) && !x.crashed) return false;
     const std::string &all = s.errorTail;
     const bool lock = Text::contains(all, "Could not get lock") || Text::contains(all, "is locked by another process") || Text::contains(all, "System management is locked");
     *r = {"failed", lock ? "locked" : "exit", "exit " + std::to_string(x.exitCode), {}, r->seq};
@@ -69,19 +69,38 @@ PackageJob::Result PackageJob::run(const fleet::Packages &packages, const Option
     OutputChunker out(o.output);
     const auto finish = [&](Result res) { out.finish(); res.seq = out.seq(); return res; };
     std::vector<PackageManager::Argv> steps;
-    if (o.refreshFirst || packages.op == fleet::Packages::Op::Refresh) steps.push_back(PackageManager::refresh(o.kind));
+    using Op = fleet::Packages::Op;
+    if (o.refreshFirst || packages.op == Op::Refresh || packages.op == Op::Upgrade) steps.push_back(PackageManager::refresh(o.kind));
     if (packages.op == fleet::Packages::Op::Install) steps.push_back(PackageManager::install(o.kind, packages.packages, o.downgrade));
     if (packages.op == fleet::Packages::Op::Remove) steps.push_back(PackageManager::remove(o.kind, packages.packages));
+    if (packages.op == Op::Upgrade) steps.push_back(PackageManager::upgrade(o.kind));
     for (const auto &argv : steps)
-        if (failed(exec(argv, o, &out), &r)) {
+        if (failed(exec(argv, o, &out), o.kind, &r)) {
             out.add("err", "-- " + r.code + (r.detail.empty() ? "" : ": " + r.detail) + "\n");
             return finish(r);
         }
     r = {"applied", "", "", {}, 0};
     verify(packages, o, &r);
     for (const auto &[name, v] : r.versions) out.add("out", name + ": " + (v.empty() ? "not installed" : v) + "\n");
+    if (packages.op == Op::Upgrade) countWaiting(o, &out, &r);
     if (r.outcome == "applied") healthCheck(o, &out, &r);
     return finish(r);
+}
+
+// Updates can stay behind for good reasons (held back, or handed out in stages), so they are counted, not judged.
+void PackageJob::countWaiting(const Options &o, OutputChunker *out, Result *r)
+{
+    const auto argv = PackageManager::waiting(o.kind);
+    const std::string program = argv.empty() ? std::string() : PackageManager::find(argv[0], PackageManager::toolDirs(o.kind, o.dirs));
+    std::optional<int> n;
+    if (!program.empty()) {
+        base::Process::Options q = quiet();
+        q.environment = PackageManager::environment(o.kind);
+        const auto x = base::Process::run(program, {argv.begin() + 1, argv.end()}, q);
+        if (x.started && !x.timedOut && !x.crashed) n = PackageManager::waitingFrom(o.kind, x.output, x.exitCode);
+    }
+    r->detail = "updates still waiting: " + (n ? std::to_string(*n) : std::string("not known"));
+    out->add("out", r->detail + "\n");
 }
 
 void PackageJob::healthCheck(const Options &o, OutputChunker *out, Result *r)

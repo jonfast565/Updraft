@@ -47,6 +47,8 @@ std::string PackageRunner::refusal(const fleet::Packages &p) const
         if (!r.version.empty() && !PackageManager::takesVersions(*m_kind)) return "version";
     }
     if (p.op == fleet::Packages::Op::Remove && !c.remove) return "remove-off";
+    if (p.op == fleet::Packages::Op::Upgrade && !c.upgrade) return "upgrade-off";
+    if (p.op == fleet::Packages::Op::Upgrade && PackageManager::upgrade(*m_kind).empty()) return "unsupported";
     if (*m_kind == Kind::Winget && p.packages.size() > 1) return "one-at-a-time";
     return m_waiting.size() >= kMaxWaiting ? "busy" : "";
 }

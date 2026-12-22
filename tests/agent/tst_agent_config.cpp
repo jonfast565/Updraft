@@ -322,6 +322,8 @@ public:
         REQUIRE(c->osPackages.allows("htop"));
         REQUIRE(!c->osPackages.allows("curl"));
         REQUIRE(!c->osPackages.remove);
+        REQUIRE(!c->osPackages.upgrade);   // "*" is not a yes to upgrading everything
+        REQUIRE(read(R"(,"os_packages":{"enabled":true,"upgrade":true})", &err)->osPackages.upgrade);
         UPDRAFT_COMPARE(c->osPackages.manager, std::string("auto"));
         UPDRAFT_COMPARE(c->osPackages.timeoutMinutes, 5);
         REQUIRE(c->guestTools.autoInstall);

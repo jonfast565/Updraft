@@ -15,6 +15,7 @@ Both are off until the machine's owner turns `os_packages` on and lists the pack
   "manager": "auto",
   "allow": ["open-vm-tools", "htop"],
   "remove": false,
+  "upgrade": false,
   "timeout_minutes": 30
 },
 "guest_tools": {"auto": true}
@@ -23,6 +24,7 @@ Both are off until the machine's owner turns `os_packages` on and lists the pack
 - `manager`: `auto` (the first found of apt, dnf, zypper, yum, brew, winget) or one of them.
 - `allow`: package names, or `"*"` for any. A command never widens it.
 - `remove`: removing needs its own yes.
+- `upgrade`: so does installing every waiting update, which goes past `allow`: it touches whatever is installed.
 - `guest_tools.auto`: an agent in a VM whose guest tools are not running installs the ones for its hypervisor
   (`open-vm-tools`, or `qemu-guest-agent` and `spice-vdagent`) at start. They must be on `allow`; there is no bypass.
 
@@ -47,7 +49,17 @@ install as "remove"). Versions add `:` and `~`. Every name and version is a sepa
 updraftctl fleet push ... --action packages --install open-vm-tools --install htop=3.3.0-4
 updraftctl fleet push ... --action packages --remove htop
 updraftctl fleet push ... --action packages --refresh
+updraftctl fleet push ... --action packages --upgrade
 ```
+
+**Every waiting update (`--upgrade`).** Refreshes the lists, then runs the package manager's own upgrade: `apt-get
+--with-new-pkgs upgrade` (never removes a package, and keeps configuration files somebody changed), `dnf -y upgrade`, `zypper -n
+update` or `brew upgrade --formula`. Afterwards the agent asks apt or dnf what is still waiting and says so; with the others
+that is "not known". Updates may stay behind for good reasons (held back, or handed out in stages), so a number above 0 is not a
+failure. An upgrade can restart services, and nothing restarts the machine. Give it time: raise `timeout_minutes` where 30
+minutes may be too short, because a package manager stopped part-way leaves work half done. winget refuses it (`unsupported`):
+Windows' own updates do not come from there, nor macOS' from brew. To take a fleet along in steps, stage it:
+`updraftctl fleet rollout create ... --upgrade --ring 5% --ring everyone`.
 
 The command's output is the package manager's own, then one line per package with the version installed afterwards.
 The result comes from that check, not from the tool's exit code alone. An install is `applied` when every package is at

@@ -772,6 +772,16 @@ public:
         REQUIRE(dlg.packagesEdit()->isVisible());
         REQUIRE(!dlg.profilesFileEdit()->isVisible());
         REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Install all updates"));   // takes no names
+        REQUIRE(!dlg.packagesEdit()->isEnabled());
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Install every waiting update"));
+        updraft::test::snap(&dlg, "fleet-12-push-upgrade");
+        dlg.back();
+        dlg.back();
+        dlg.packagesOpBox()->setCurrentIndex(0);
         dlg.packagesEdit()->setText(QStringLiteral("htop -rf"));
         REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
         dlg.packagesEdit()->setText(QStringLiteral("open-vm-tools htop=3.3.0-4"));

@@ -112,6 +112,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::string manager = "auto";            // auto | apt | dnf | yum | zypper | brew | winget
         std::vector<std::string> allow;          // package names, or "*" for any; a command never widens it
         bool remove = false;                     // removing needs its own yes
+        bool upgrade = false;                    // so does upgrading everything, which goes past `allow`
         int timeoutMinutes = 30;
         bool allows(const std::string &name) const;
     } osPackages;

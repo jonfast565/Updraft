@@ -14,6 +14,7 @@
 #include "TestUtil.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -40,6 +41,8 @@ public:
                         "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
                         "[ \"$mode\" = sleep ] && sleep 5\n"
                         "op=; for a; do\n"
+                        "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " + d + "/waiting 2>/dev/null || echo 0)\n"
+                        "    echo \"0 upgraded, 0 newly installed, 0 to remove and $n not upgraded.\"; exit 0;; esac\n"
                         "  case $a in install|remove|update) op=$a; continue;; -*|*::*) continue;; esac\n"
                         "  [ -z \"$op\" ] && continue\n"
                         "  name=${a%%=*}; ver=${a#*=}; [ \"$ver\" = \"$a\" ] && ver=9.9-1\n"
@@ -160,6 +163,15 @@ public:
         UPDRAFT_COMPARE(PackageManager::remove(Kind::Apt, refs), (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "remove", "open-vm-tools", "htop"}));
         UPDRAFT_COMPARE(PackageManager::remove(Kind::Brew, {{"cowsay", ""}}), (V{"brew", "uninstall", "cowsay"}));
         UPDRAFT_COMPARE(PackageManager::refresh(Kind::Zypper), (V{"zypper", "-n", "refresh"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Apt),
+                        (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
+                           "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Dnf), (V{"dnf", "-y", "upgrade"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Zypper), (V{"zypper", "-n", "update"}));
+        REQUIRE(PackageManager::upgrade(Kind::Winget).empty());
+        REQUIRE(PackageManager::succeeded(Kind::Zypper, 102));   // done, and the machine should restart
+        REQUIRE(!PackageManager::succeeded(Kind::Zypper, 104));
+        REQUIRE(!PackageManager::succeeded(Kind::Apt, 102));
         UPDRAFT_COMPARE(PackageManager::query(Kind::Dnf, "htop"), (V{"rpm", "-q", "--qf", "%{EPOCH}:%{VERSION}-%{RELEASE}", "htop"}));
         UPDRAFT_COMPARE(PackageManager::compare(Kind::Apt, "1.0", "1.1"), (V{"dpkg", "--compare-versions", "1.0", "lt", "1.1"}));
         UPDRAFT_COMPARE(PackageManager::environment(Kind::Apt).value("DEBIAN_FRONTEND"), std::string("noninteractive"));
@@ -255,6 +267,51 @@ public:
         REQUIRE(base::Text::contains(apt.log(), "-q -o DPkg::Lock::Timeout=300 update\n"));
     }
 
+    // Refresh, upgrade, then what is still waiting: counted, never guessed.
+    void anUpgradeSaysWhatIsLeft()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
+        FakeApt apt;
+        const Packages all{Packages::Op::Upgrade, {}};
+        auto r = runJob(apt, all);
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.result.detail, std::string("updates still waiting: 0"));
+        const std::string log = apt.log();
+        REQUIRE(log.find(" update\n") < log.find("--with-new-pkgs upgrade\n"));
+        REQUIRE(log.find("--with-new-pkgs upgrade\n") < log.find("dist-upgrade\n"));
+        apt.set("waiting", "3");
+        r = runJob(apt, all);
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.result.detail, std::string("updates still waiting: 3"));
+        REQUIRE(base::Text::contains(r.out, "updates still waiting: 3\n"));
+        apt.set("mode", "odd");
+        UPDRAFT_COMPARE(runJob(apt, all).result.detail, std::string("updates still waiting: not known"));
+        apt.set("mode", "lock");
+        r = runJob(apt, all);
+        UPDRAFT_COMPARE(r.result.outcome, std::string("failed"));
+        UPDRAFT_COMPARE(r.result.code, std::string("locked"));
+    }
+
+    // Upgrades this very system: only for a container that is thrown away afterwards.
+    void aRealUpgrade()
+    {
+        const char *wanted = std::getenv("UPDRAFT_TEST_REAL_UPGRADE");
+        if (!wanted || std::string(wanted) != "1") UPDRAFT_SKIP("set UPDRAFT_TEST_REAL_UPGRADE=1, as root in a throwaway container");
+        PackageJob::Options o;
+        const auto kind = PackageManager::detect("auto");
+        REQUIRE(kind);
+        o.kind = *kind;
+        o.output.maxOutput = 1 << 22;
+        std::string out;
+        o.output.onChunk = [&](ScriptChunk c) { out += c.data; };
+        const auto r = PackageJob::run({Packages::Op::Upgrade, {}}, o);
+        MESSAGE(out);
+        REQUIRE_MESSAGE(r.outcome == "applied", r.code, " ", r.detail);
+        UPDRAFT_COMPARE(r.detail, std::string("updates still waiting: 0"));
+    }
+
     void aJobNamesTheToolsFailure()
     {
 #ifdef _WIN32
@@ -298,6 +355,11 @@ public:
         UPDRAFT_COMPARE(rig.runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string("remove-off"));
         UPDRAFT_COMPARE(Rig(gate({"htop"}, true)).runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string());
         UPDRAFT_COMPARE(Rig(gate({"*"})).runner->refusal(install({{"curl", ""}})), std::string());
+        UPDRAFT_COMPARE(Rig(gate({"*"}, true)).runner->refusal({Packages::Op::Upgrade, {}}), std::string("upgrade-off"));
+        AgentConfig::OsPackages up = gate({});
+        up.upgrade = true;
+        UPDRAFT_COMPARE(Rig(up).runner->refusal({Packages::Op::Upgrade, {}}), std::string());
+        UPDRAFT_COMPARE(Rig(up).runner->refusal(install({{"curl", ""}})), std::string("not-allowed"));
         UPDRAFT_COMPARE(Rig(gate({"htop"}), false).runner->refusal(install({{"htop", ""}})), std::string("needs-system"));
         AgentConfig::OsPackages dnf = gate({"htop"});
         dnf.manager = "dnf";
@@ -480,6 +542,8 @@ UPDRAFT_CASE(TstOsPackages, installedVersionsFromEachTool)
 UPDRAFT_CASE(TstOsPackages, systemToolsComeOnlyFromSystemFolders)
 UPDRAFT_CASE(TstOsPackages, detectsTheManager)
 UPDRAFT_CASE(TstOsPackages, aJobJudgesByWhatIsInstalled)
+UPDRAFT_CASE(TstOsPackages, anUpgradeSaysWhatIsLeft)
+UPDRAFT_CASE(TstOsPackages, aRealUpgrade)
 UPDRAFT_CASE(TstOsPackages, aJobNamesTheToolsFailure)
 UPDRAFT_CASE(TstOsPackages, theOwnersGate)
 UPDRAFT_CASE(TstOsPackages, commandsRunOneAtATime)

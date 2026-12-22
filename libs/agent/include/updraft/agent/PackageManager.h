@@ -37,6 +37,13 @@ public:
     static Argv install(Kind k, const std::vector<fleet::PackageRef> &refs, bool downgrade = false);
     static Argv remove(Kind k, const std::vector<fleet::PackageRef> &refs);
     static Argv refresh(Kind k);
+    // Everything with a newer version, removing nothing where the tool can be told so, and keeping changed configuration
+    // files; empty for winget, which is not where Windows' own updates come from.
+    static Argv upgrade(Kind k);
+    // How to ask what an upgrade would still do; empty when the tool has no way that is read here.
+    static Argv waiting(Kind k);
+    static std::optional<int> waitingFrom(Kind k, const std::string &output, int exitCode);
+    static bool succeeded(Kind k, int exitCode);    // zypper has codes that say "done, and a restart is needed"
     static Argv query(Kind k, const std::string &name);
     // The installed version from a query's output: "" when it is not installed, nullopt when the tool cannot say.
     static std::optional<std::string> versionFrom(Kind k, const std::string &output, int exitCode);

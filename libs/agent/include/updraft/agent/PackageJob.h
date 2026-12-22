@@ -47,7 +47,8 @@ private:
         std::string errorTail;   // the last of its error output, to tell a lock from other failures
     };
     static Step exec(const PackageManager::Argv &argv, const Options &o, OutputChunker *out);
-    static bool failed(const Step &s, Result *r);
+    static bool failed(const Step &s, PackageManager::Kind kind, Result *r);
+    static void countWaiting(const Options &o, OutputChunker *out, Result *r);
     static void verify(const fleet::Packages &p, const Options &o, Result *r);
     static void healthCheck(const Options &o, OutputChunker *out, Result *r);
 };

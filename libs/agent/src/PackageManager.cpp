@@ -1,6 +1,7 @@
 #include "updraft/agent/PackageManager.h"
 
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/PostureParser.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
@@ -188,6 +189,40 @@ Argv PackageManager::refresh(Kind k)
     }
     return {};
 }
+
+Argv PackageManager::upgrade(Kind k)
+{
+    switch (k) {
+    case Kind::Apt: {
+        Argv a = {"apt-get", "-y", "-q"};
+        a.insert(a.end(), kAptLock.begin(), kAptLock.end());
+        // nobody is there to answer: the owner's edited configuration files stay
+        a.insert(a.end(), {"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade"});
+        return a;
+    }
+    case Kind::Dnf: case Kind::Yum: return {backend(k).tool, "-y", "upgrade"};
+    case Kind::Zypper: return {"zypper", "-n", "update"};
+    case Kind::Brew: return {"brew", "upgrade", "--formula"};
+    case Kind::Winget: return {};
+    }
+    return {};
+}
+
+Argv PackageManager::waiting(Kind k)
+{
+    if (k == Kind::Apt) return {"apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade"};
+    if (k == Kind::Dnf) return {"dnf", "-C", "check-update"};
+    return {};
+}
+
+std::optional<int> PackageManager::waitingFrom(Kind k, const std::string &output, int exitCode)
+{
+    if (k != Kind::Dnf && (k != Kind::Apt || exitCode != 0)) return std::nullopt;
+    const PostureFact f = k == Kind::Dnf ? PostureParser::dnfCheckUpdate(exitCode, output) : PostureParser::aptSimulation(output);
+    return f.known() && f.value.isNumber() ? std::optional(int(f.value.asNumber())) : std::nullopt;
+}
+
+bool PackageManager::succeeded(Kind k, int exitCode) { return exitCode == 0 || (k == Kind::Zypper && (exitCode == 102 || exitCode == 103)); }
 
 Argv PackageManager::query(Kind k, const std::string &name)
 {
