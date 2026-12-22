@@ -31,7 +31,10 @@ Explicit `args` replace the defaults.
 ## What the agent does
 1. The signed manifest's SHA-256 and size are the root of trust; the file is verified after download and **again immediately before launch**.
 2. If the manifest names a `signer`, macOS checks it (`pkgutil --check-signature` for `.pkg`, `codesign` otherwise) against the Team ID.
-   On other systems a declared signer cannot be checked, so the installer is **refused**, not run unchecked.
+   Windows checks the Authenticode signature inside the file: valid, trusted, not revoked (asked online, so the machine must reach the
+   certificate authority), and signed by exactly `--signer-subject`: the common name or the whole subject
+   `(Get-AuthenticodeSignature FILE).SignerCertificate.Subject` prints. A Team ID alone is refused there, a subject alone on macOS.
+   On Linux a declared signer cannot be checked, so the installer is **refused**, not run unchecked.
 3. It starts without a shell, with a scrubbed environment (no `DYLD_*`/`LD_PRELOAD`, fixed `PATH`), a private working directory, the manifest's
    timeout and cancel support. Exit codes: `success_codes` succeed, `reboot_codes` succeed and log a restart warning, anything else fails with the
    output's tail.
@@ -66,5 +69,6 @@ With `report.state` on, the agent flags products installed by a vendor installer
 ## Not covered
 - **Qt's online installer needs a Qt Account sign-in**, which cannot be unattended: publish it as attended. Use a Qt installer you are allowed to redistribute or pin an offline one;
   whether Qt publishes one for open-source use, and its redistribution terms, should be checked with Qt before relying on this.
-- The Windows paths (MSI, Authenticode) and Linux are written but not verified on those systems.
+- MSI installs on Windows and vendor installers on Linux are written but not verified on those systems. The Authenticode check was tried on
+  a Microsoft program, not on a vendor's `.msi`.
 - Qt's online installer still needs a person: attended mode only gets the verified file in front of them.

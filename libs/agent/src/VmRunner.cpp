@@ -1,8 +1,11 @@
 #include "updraft/agent/VmRunner.h"
 
 #include "updraft/agent/BootDisk.h"
+#include "updraft/agent/HyperVHost.h"
+#include "updraft/agent/LibvirtHost.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Platform.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -16,8 +19,12 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     : m_scheduler(scheduler), m_opt(std::move(options)), m_host(std::move(host)), m_owned(registryFrom(registryJson))
 {
     if (!m_opt.hosts.empty()) return;
-    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(m_opt.config.vmcli, m_opt.config.vmrun, VmHost::processExec(), VmHost::processExec(VmHost::kSnapshotTimeoutMs, [quitting = m_quitting] { return quitting->load(); }));
+    const auto quitting = [flag = m_quitting] { return flag->load(); };
+    const AgentConfig::Vms &c = m_opt.config;
+    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(c.vmcli, c.vmrun, VmHost::processExec(), VmHost::processExec(VmHost::kSnapshotTimeoutMs, quitting));
     m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec());
+    m_opt.hosts["libvirt"] = std::make_shared<LibvirtHost>(c.virsh, c.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(30 * 60 * 1000));
+    m_opt.hosts["hyperv"] = std::make_shared<HyperVHost>(HyperVHost::powerShell(c.powershell.empty() ? HyperVHost::defaultPowerShell() : c.powershell));
 }
 
 VmRunner::~VmRunner()
@@ -35,7 +42,7 @@ std::vector<OwnedVm> VmRunner::registryFrom(const std::string &json)
     for (const Json &e : o->array()) {
         OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(), VmSnapshotList::fromJson(e["snapshots"])};
         if (!VmRunner::knownLastOp(v.lastOp)) v.lastOp.clear();
-        if (fleet::Vms::validName(v.name) && (v.hypervisor == "fusion" || v.hypervisor == "utm") && !v.id.empty()) out.push_back(std::move(v));
+        if (fleet::Vms::validName(v.name) && fleet::Vms::knownHypervisor(v.hypervisor) && !v.id.empty()) out.push_back(std::move(v));
     }
     return out;
 }
@@ -65,17 +72,23 @@ VmHost *VmRunner::hostFor(const std::string &hypervisor) const
     return it == m_opt.hosts.end() ? nullptr : it->second.get();
 }
 
+std::string VmRunner::nativeArch() { return base::Platform::currentArch() == base::Arch::Arm64 ? "arm64" : "amd64"; }
+
+// A template does not say; it runs here, so it is taken to be the host's own.
+std::string VmRunner::archOf(const fleet::VmEntry &e) { return e.spec ? e.spec->arch : nativeArch(); }
+
 std::string VmRunner::createRefusal(const fleet::VmEntry &e, int *creates) const
 {
     const AgentConfig::Vms &c = m_opt.config;
     if (std::find(c.hypervisors.begin(), c.hypervisors.end(), e.hypervisor) == c.hypervisors.end()) return "hypervisor-off";
     if (!e.templateName.empty() && !c.templates.contains(e.templateName)) return "template";
     const auto net = c.networks.find(e.network);
-    if (net == c.networks.end() || (e.hypervisor == "fusion" ? net->second.fusion : net->second.utm).empty()) return "network";
+    if (net == c.networks.end() || net->second.on(e.hypervisor).empty()) return "network";
     if (find(e.name)) return "exists";
     if (e.spec && (e.spec->memoryMib > c.maxMemoryMib || e.spec->diskGib > c.maxDiskGib || e.spec->cpus > c.maxCpus)) return "limit";
     if (int(m_owned.size()) + ++*creates > c.maxVms) return "limit";
-    const std::string arch = e.spec ? e.spec->arch : "arm64";
+    const std::string arch = archOf(e);
+    if (e.hypervisor == "hyperv" && arch != nativeArch()) return "arch";   // Hyper-V runs the host's own architecture only
     if (e.boot == "ipxe-disk" && (m_opt.bootUrl.empty() || !m_opt.ipxeFor.contains(arch))) return "boot";
     return {};
 }
@@ -161,7 +174,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     VmCreate c{e, m_opt.config.dir, e.templateName.empty() ? std::string() : m_opt.config.templates.at(e.templateName), {},
                m_opt.config.networks.at(e.network)};
     base::Fs::makeDirs(c.dir);
-    const std::string arch = e.spec ? e.spec->arch : "arm64";
+    const std::string arch = archOf(e);
     const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
     if (e.boot == "ipxe-disk") {
         c.bootDisk = base::Fs::utf8(base::Fs::path(c.dir) / (e.name + "-boot.img"));

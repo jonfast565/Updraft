@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
+#include "updraft/base/Time.h"
 #include "updraft/publish/Export.h"
 
 #include <cstdint>
@@ -40,13 +41,18 @@ public:
     std::string setPlatformOverride(const std::string &product, const std::string &platform, const std::string &channel, const std::string &version);
     std::string clearPlatformOverride(const std::string &product, const std::string &platform, const std::string &channel);
 
+    static constexpr int kMaxValidDays = 3650;
+    // The policy expires `days` after each signing, so every later edit renews it; 0 = it never expires.
+    std::string setValidity(int days);
+    bool expires() const { return m_root.contains("expires"); }
+
     // Human-readable notes from the last mutation (e.g. "pin machine:x still targets the recalled version").
     const std::vector<std::string> &warnings() const { return m_warnings; }
     std::int64_t serial() const { return m_root["serial"].asInt(); }
 
-    struct Signed { std::string json; std::string signature; std::int64_t serial = 0; };
+    struct Signed { std::string json; std::string signature; std::int64_t serial = 0; std::string expires; };
     // The new signed document, or nullopt with the reason in `error`.
-    std::optional<Signed> finish(std::string_view secretKey, std::string *error);
+    std::optional<Signed> finish(std::string_view secretKey, std::string *error, base::TimePoint now = base::Time::now());
 
 private:
     base::Json::Object product(const std::string &name) const { return m_root["products"][name].object(); }

@@ -79,12 +79,15 @@ struct UPDRAFT_MODEL_EXPORT Policy {
     // format is newer than it understands, so it never installs at the wrong time because it ignored a key.
     int format = 1;
     static constexpr int kSupportedFormat = 2;
+    // From then on nothing new is done because of this policy. An older agent ignores the key, so it needs no newer format.
+    std::optional<base::TimePoint> expires;
     std::map<std::string, ProductPolicy> products;
     std::map<std::string, PackagePolicy> packages;   // "packages": package products, by product name
 
     const ProductPolicy *product(std::string_view name) const;
     static std::optional<Policy> fromJson(std::string_view json, std::string *error = nullptr);
 
+    bool expired(base::TimePoint now) const { return expires && now >= *expires; }
     // Precedence: machine pin > host-group pin > platform override > channel (+ staged rollout).
     // Recalled versions are never targeted; machines running one are moved to `previous`.
     Resolution resolve(const ResolveContext &ctx) const;

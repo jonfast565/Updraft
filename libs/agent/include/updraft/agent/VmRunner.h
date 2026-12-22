@@ -1,6 +1,6 @@
 #pragma once
 // Signed vm commands, one at a time on a worker thread. The owner's vms settings decide everything a command may use
-// (hypervisors, templates, networks, limits); the agent keeps a record of the VMs it created (by .vmx path or UTM id,
+// (hypervisors, templates, networks, limits); the agent keeps a record of the VMs it created (by .vmx path or the hypervisor's id,
 // never by name alone) and starts, stops, suspends, resumes, deletes, snapshots or reverts only those. A command that is running is never
 // stopped or paused part-way: a hypervisor tool cut off while it makes a VM leaves it half made.
 
@@ -45,7 +45,7 @@ public:
         std::size_t maxOutput = 1024 * 1024;
         std::string bootUrl;                                // http://<boot server>/boot.ipxe; "" = no ipxe-disk boot
         std::map<std::string, std::string> ipxeFor;         // arch -> verified ipxe.efi path for its boot disk
-        // hypervisor -> its host; empty = Fusion and UTM through their tools
+        // hypervisor -> its host; empty = every known one through its tools
         std::map<std::string, std::shared_ptr<VmHost>> hosts;
     };
     VmRunner(io::Scheduler &scheduler, Options options, Host host, const std::string &registryJson);
@@ -53,7 +53,7 @@ public:
     VmRunner(const VmRunner &) = delete;
     VmRunner &operator=(const VmRunner &) = delete;
 
-    // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, not-ours, boot, busy,
+    // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, arch, not-ours, boot, busy,
     // snapshots-off, snapshots-unsupported.
     std::string refusal(const fleet::Vms &vms) const;
     bool start(const std::string &id, const fleet::Vms &vms);
@@ -63,12 +63,14 @@ public:
     const std::vector<OwnedVm> &owned() const { return m_owned; }
     static std::vector<OwnedVm> registryFrom(const std::string &json);
     static std::string registryJson(const std::vector<OwnedVm> &owned);
+    static std::string nativeArch();   // arm64 | amd64
     static bool knownLastOp(const std::string &op);
 
 private:
     struct Step {
         std::string outcome, code, detail;
     };
+    static std::string archOf(const fleet::VmEntry &e);
     std::string createRefusal(const fleet::VmEntry &e, int *creates) const;
     std::string ownedRefusal(const fleet::VmEntry &e) const;
     const OwnedVm *find(const std::string &name) const;

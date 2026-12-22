@@ -239,6 +239,7 @@ private:
     void scheduleNext();
     void recoverInterrupted();
     void applyPolicy(const Policy &policy);
+    std::string policyRefusal(const Policy &policy) const;   // "" = it may be acted on now
     void finishCheck();
     void failCheck(const std::string &level, const std::string &message);
     void useStoredPolicy();

@@ -120,6 +120,7 @@ SectionEnd
     int rolloutPct = 100;          // setPolicy: the stable channel's rollout
     std::string channelExtra;          // setPolicy: raw JSON members appended to the channel, e.g. ,"install_at":"..."
     std::string productExtra;          // setPolicy: raw JSON members appended to the product
+    std::string topExtra;        // keys of the policy itself, each with its comma
     int policyFormat = 0;          // setPolicy: written as "format" when not 0
     // `tamperSha`: publish a manifest whose hash does not match the uploaded bytes.
     void publish(const std::string &version, const Published &p, bool tamperSha = false, const std::string &signWith = {})
@@ -165,7 +166,7 @@ SectionEnd
         for (const std::string &r : recalled) rec += (rec.empty() ? "" : ",") + ::updraft::base::Text::qtArg(std::string("\"%1\""), r);
         const std::string extra = (previous.empty() ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"previous\":\"%1\""), previous))
                               + (forceAfterHours < 0 ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"force_after_hours\":%1"), std::to_string(forceAfterHours))) + channelExtra;
-        const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(std::string(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string(), productExtra.empty() ? std::string() : "," + productExtra});
+        const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(std::string(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {(policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string()) + topExtra, productExtra.empty() ? std::string() : "," + productExtra});
         gh.setFile("acme", "policy", "channels.json", policy);
         gh.setFile("acme", "policy", "channels.json.sig", std::string(SignedDocument::sign(std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
         if (!staticRoot.empty()) {

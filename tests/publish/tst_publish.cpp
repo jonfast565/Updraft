@@ -221,6 +221,35 @@ public:
         UPDRAFT_COMPARE(ed.unrecall("app", "1.1.0"), std::string());
     }
 
+    void everySigningRenewsAnExpiringPolicy()
+    {
+        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const base::TimePoint day = *base::Time::parseIso("2026-12-01T00:00:00Z");
+        auto ed = PolicyEditor::empty();
+        UPDRAFT_COMPARE(ed.promote("app", "stable", "1.0.0"), std::string());
+        const auto plain = ed.finish(std::string_view(kp.secretKey), nullptr, day);
+        REQUIRE((plain && plain->expires.empty() && !::updraft::base::Text::contains(plain->json, "expires")));
+        REQUIRE(!ed.setValidity(-1).empty());
+        REQUIRE(!ed.setValidity(3651).empty());
+        UPDRAFT_COMPARE(ed.setValidity(30), std::string());
+        const auto first = ed.finish(std::string_view(kp.secretKey), nullptr, day);
+        UPDRAFT_COMPARE(first->expires, std::string("2026-12-31T00:00:00Z"));
+        UPDRAFT_COMPARE(parsePolicy(first->json).format, 1);
+        auto later = PolicyEditor::parse(first->json);
+        REQUIRE(later);
+        UPDRAFT_COMPARE(later->finish(std::string_view(kp.secretKey), nullptr, day + std::chrono::hours(48))->expires, std::string("2027-01-02T00:00:00Z"));
+        UPDRAFT_COMPARE(later->setValidity(0), std::string());
+        REQUIRE(later->finish(std::string_view(kp.secretKey), nullptr, day)->expires.empty());
+        // a date someone wrote by hand stays, and is never signed once it is over
+        auto fixed = PolicyEditor::parse(R"({"serial":1,"expires":"2026-12-02T00:00:00Z","products":{}})");
+        std::string why;
+        REQUIRE(fixed->finish(std::string_view(kp.secretKey), &why, day));
+        REQUIRE(!fixed->finish(std::string_view(kp.secretKey), &why, day + std::chrono::hours(48)));
+        REQUIRE(::updraft::base::Text::contains(why, "expired"));
+        for (const char *bad : {"\"soon\"", "7", "null", "\"2026-12-02T00:00:00\""})
+            REQUIRE_MESSAGE(!Policy::fromJson("{\"serial\":1,\"products\":{},\"expires\":" + std::string(bad) + "}"), bad);
+    }
+
     void editorRejectsBadInput()
     {
         auto ed = PolicyEditor::empty();
@@ -497,3 +526,4 @@ UPDRAFT_CASE(TstPublish, editorWritesScheduleKeysAndOnlyThenMarksTheFormat)
 UPDRAFT_CASE(TstPublish, manifestBuilderValidatesAndSigns)
 UPDRAFT_CASE(TstPublish, cliPublishesAndTheAgentFollowsPolicy)
 UPDRAFT_CASE(TstPublish, deltaTravelsFromTheCliToTheAgent)
+UPDRAFT_CASE(TstPublish, everySigningRenewsAnExpiringPolicy)

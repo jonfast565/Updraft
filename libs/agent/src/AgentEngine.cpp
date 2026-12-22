@@ -502,8 +502,20 @@ void AgentEngine::failCheck(const std::string &level, const std::string &message
 
 void AgentEngine::useStoredPolicy()
 {
-    if (const auto stored = Policy::fromJson(m_db.currentPolicyJson())) applyPolicy(*stored);
+    if (const auto stored = Policy::fromJson(m_db.currentPolicyJson())) {
+        if (const std::string why = policyRefusal(*stored); !why.empty()) { failCheck("error", why); return; }
+        applyPolicy(*stored);
+    }
     finishCheck();
+}
+
+// Someone who can only hold back newer policies, or hand a fresh machine an old one, gets no further than these two.
+std::string AgentEngine::policyRefusal(const Policy &policy) const
+{
+    if (policy.serial < m_config.minPolicySerial)
+        return "policy serial " + std::to_string(policy.serial) + " is older than the " + std::to_string(m_config.minPolicySerial) + " this machine's config asks for: ignored";
+    if (policy.expired(m_now())) return "the policy expired at " + base::Time::toIso(*policy.expires) + ": nothing new is installed until the publisher signs a newer one";
+    return {};
 }
 
 void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
@@ -530,6 +542,14 @@ void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig,
     std::string perr;
     const auto policy = Policy::fromJson(bytes, &perr);
     if (!policy) { failCheck("error", "policy is invalid: " + perr); return; }
+    if (const std::string why = policyRefusal(*policy); !why.empty()) {
+        const auto stored = Policy::fromJson(m_db.currentPolicyJson());
+        if (!stored || !policyRefusal(*stored).empty()) { failCheck("error", why); return; }
+        m_lastCheckError = why;
+        log("error", {}, why);
+        useStoredPolicy();
+        return;
+    }
     storeAndApply(*policy, bytes, etag);
 }
 
@@ -644,7 +664,7 @@ void AgentEngine::reevaluate()
 {
     if (!m_started || m_checking || m_selfUpdate->holding()) return;
     const auto stored = Policy::fromJson(m_db.currentPolicyJson());
-    if (stored) applyPolicy(*stored);
+    if (stored && policyRefusal(*stored).empty()) applyPolicy(*stored);
 }
 
 void AgentEngine::applyPolicy(const Policy &policy)
@@ -2372,6 +2392,7 @@ base::Json AgentEngine::status() const
         .set("state", m_job ? "working" : (m_checking ? "checking" : "idle"))
         .set("machineId", m_config.machineId).set("platform", m_config.platform);
     if (const auto serial = m_db.currentPolicySerial()) o.set("policySerial", double(*serial));
+    if (const auto policy = Policy::fromJson(m_db.currentPolicyJson()); policy && policy->expires) o.set("policyExpires", StoredValues::timeText(*policy->expires));
     if (m_lastCheck) o.set("lastCheck", StoredValues::timeText(*m_lastCheck));
     if (!m_lastCheckError.empty()) o.set("lastCheckError", m_lastCheckError);
     if (const std::string d = deferralReason(); !d.empty()) o.set("deferred", d);

@@ -71,7 +71,8 @@ public:
     // That one snapshot: the ones taken after it stay.
     virtual std::string deleteSnapshot(const std::string &, const std::string &) { return snapshotsUnsupported(); }
     // `leave`: once true, a tool still running is left to finish by itself (the agent is quitting).
-    static Exec processExec(int timeoutMs = 5 * 60 * 1000, std::function<bool()> leave = {});
+    // `plainWords`: the tool speaks English whatever the user's language (LC_ALL=C), for one whose words are read.
+    static Exec processExec(int timeoutMs = 5 * 60 * 1000, std::function<bool()> leave = {}, bool plainWords = false);
     // For snapshot work, which copies memory and merges disks: a tool cut off half way is what must not happen.
     static constexpr int kSnapshotTimeoutMs = 2 * 60 * 60 * 1000;
     static std::string failure(const std::string &what, const base::Process::Outcome &o);   // the tool's own words

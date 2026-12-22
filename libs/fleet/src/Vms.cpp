@@ -15,7 +15,7 @@ const OpName kOps[] = {{VmEntry::Op::Create, "create"}, {VmEntry::Op::Start, "st
                        {VmEntry::Op::Suspend, "suspend"}, {VmEntry::Op::Resume, "resume"}, {VmEntry::Op::Delete, "delete"},
                        {VmEntry::Op::Snapshot, "snapshot"}, {VmEntry::Op::Revert, "revert"}, {VmEntry::Op::DeleteSnapshot, "delete-snapshot"}};
 
-const std::vector<std::string> kHypervisors = {"fusion", "utm"}, kArchs = {"arm64", "amd64"}, kGuests = {"debian", "ubuntu", "rhel", "windows", "other"},
+const std::vector<std::string> kArchs = {"arm64", "amd64"}, kGuests = {"debian", "ubuntu", "rhel", "windows", "other"},
                                kBoots = {"ipxe-disk", "disk"};
 
 bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
@@ -73,11 +73,14 @@ private:
     bool create(VmEntry *out, std::string *why) const
     {
         out->hypervisor = m_e["hypervisor"].asString();
-        if (!oneOf(kHypervisors, out->hypervisor)) return reject(why, m_at + ".hypervisor must be fusion or utm");
+        if (!Vms::knownHypervisor(out->hypervisor)) return reject(why, m_at + ".hypervisor must be fusion, utm, libvirt or hyperv");
         out->templateName = m_e["template"].asString();
         if (m_e.contains("template") == m_e.contains("spec")) return reject(why, m_at + " needs either a template or a spec");
         if (m_e.contains("template") && !Vms::validName(out->templateName)) return reject(why, m_at + ".template must be a template name the owner listed");
         if (m_e.contains("spec") && !spec(m_e["spec"], out, why)) return false;
+        if (out->hypervisor == "libvirt" && out->spec && out->spec->guest == "windows" && out->spec->arch != "amd64")   // QEMU's arm64 machine has no disk Windows can use by itself
+            return reject(why, m_at + ".spec: windows on libvirt needs arch amd64");
+        if (out->hypervisor == "hyperv" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on hyperv (it starts from the network by itself)");
         out->mac = m_e["mac"].asString();
         if (!Vms::validMac(out->hypervisor, out->mac))
             return reject(why, m_at + ".mac must be a lower-case unicast MAC" + std::string(out->hypervisor == "fusion" ? " from 00:50:56:00:00:00 to 00:50:56:3f:ff:ff" : ""));
@@ -112,6 +115,14 @@ private:
 
 } // namespace
 
+const std::vector<std::string> &Vms::hypervisors()
+{
+    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv"};
+    return all;
+}
+
+bool Vms::knownHypervisor(std::string_view name) { return oneOf(hypervisors(), std::string(name)); }
+
 bool Vms::validName(std::string_view name)
 {
     if (name.empty() || name.size() > 40 || !(name.front() >= 'a' && name.front() <= 'z') || name.back() == '-') return false;
@@ -136,7 +147,7 @@ std::string Vms::warning(const VmEntry &e)
 std::string Vms::snapshotReason(std::string_view code)
 {
     static const std::map<std::string_view, const char *> reasons{
-        {"snapshots-unsupported", "UTM offers no way to take or go back to a snapshot from outside that is safe for its disk files"},
+        {"snapshots-unsupported", "snapshots work on VMware Fusion only"},
         {"snapshots-off", "the machine's owner turned snapshots off (vms.max_snapshots is 0)"},
         {"snapshot-limit", "the owner's limit on snapshots, or on the space they and the VM may use, is reached; delete one first"},
         {"snapshot-exists", "the VM already has a snapshot of that name"},

@@ -281,6 +281,17 @@ std::string PolicyEditor::clearPlatformOverride(const std::string &prod, const s
     return {};
 }
 
+std::string PolicyEditor::setValidity(int days)
+{
+    if (days < 0 || days > kMaxValidDays) return "a policy can be valid for 1 to " + std::to_string(kMaxValidDays) + " days, or never expire";
+    Obj top = m_root.object();
+    top.erase("expires");
+    top.erase("valid_days");
+    if (days > 0) top["valid_days"] = days;
+    m_root = Json(std::move(top));
+    return {};
+}
+
 // The newer keys are only readable by an agent that knows them: "format": 2 says so, so an older one refuses
 // instead of ignoring them.
 bool PolicyEditor::usesNewKeys(const Json &root)
@@ -293,7 +304,7 @@ bool PolicyEditor::usesNewKeys(const Json &root)
     return false;
 }
 
-std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secretKey, std::string *error)
+std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secretKey, std::string *error, base::TimePoint now)
 {
     Json root = m_root;
     const std::int64_t next = serial() + 1;
@@ -301,12 +312,16 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secret
     top["serial"] = next;
     if (usesNewKeys(root)) top["format"] = 2;
     else top.erase("format");
+    if (const auto days = root["valid_days"].integer(); days && *days > 0 && *days <= kMaxValidDays) top["expires"] = base::Time::toIso(now + std::chrono::hours(24 * *days));
     root = Json(std::move(top));
     Signed s;
     s.serial = next;
+    s.expires = root["expires"].asString();
     s.json = root.dump(4) + "\n";
     std::string why;
-    if (!Policy::fromJson(s.json, &why)) {
+    const auto made = Policy::fromJson(s.json, &why);
+    if (made && made->expired(now)) why = "it expired at " + s.expires;
+    if (!why.empty() || !made) {
         if (error) *error = "the edited policy is invalid (nothing written): " + why;
         return std::nullopt;
     }

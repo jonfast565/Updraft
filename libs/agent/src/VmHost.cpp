@@ -43,14 +43,15 @@ std::int64_t VmSpace::total() const
     return sum;
 }
 
-VmHost::Exec VmHost::processExec(int timeoutMs, std::function<bool()> leave)
+VmHost::Exec VmHost::processExec(int timeoutMs, std::function<bool()> leave, bool plainWords)
 {
-    return [timeoutMs, leave = std::move(leave)](const std::string &program, const std::vector<std::string> &args) {
+    return [timeoutMs, leave = std::move(leave), plainWords](const std::string &program, const std::vector<std::string> &args) {
         base::Process::Options o;
         o.timeoutMs = timeoutMs;
         o.mergeStderr = false;
         o.captureStderr = true;
         o.leave = leave;
+        if (plainWords) (o.environment = base::Environment::system())->insert("LC_ALL", "C");
         o.stopAtExit = true;   // vmrun start leaves the VM's process holding its pipes
         return base::Process::run(program, args, o);
     };

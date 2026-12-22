@@ -1634,14 +1634,14 @@ public:
         // a refusal carries only a code: the console says it in words
         const O unsupported{{"action", "vm"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}};
         UPDRAFT_COMPARE(ScriptOutputView::outcomeText(unsupported), QString("Refused (snapshots-unsupported)"));
-        REQUIRE(ScriptOutputView::reasonText(unsupported).startsWith("UTM offers no way"));
-        REQUIRE(JobControls::of(unsupported).note.contains("UTM offers no way"));
+        REQUIRE(ScriptOutputView::reasonText(unsupported).startsWith("Snapshots work on VMware Fusion only"));
+        REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion only"));
         REQUIRE(ScriptOutputView::reasonText(O{{"outcome", "refused"}, {"code", "busy"}}).isEmpty());
         ScriptOutputView view;
         view.setResults(QJsonArray{O{{"machine", "0123456789abcdef"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}}});
         view.results()->selectRow(0);
         view.setState(false, true, false);
-        REQUIRE(view.note()->text().contains("UTM offers no way"));
+        REQUIRE(view.note()->text().contains("work on VMware Fusion only"));
         const auto vm = [](const VmPanel::Allowed &a) { return QString("%1%2%3%4").arg(a.start).arg(a.stop).arg(a.suspend).arg(a.resume); };
         UPDRAFT_COMPARE(vm(VmPanel::allowed("started")), QString("0110"));
         UPDRAFT_COMPARE(vm(VmPanel::allowed("stopped")), QString("1000"));
@@ -1673,7 +1673,7 @@ public:
         REQUIRE(VmPanel::snapshotsOf(facts, "").isEmpty());
         REQUIRE(VmPanel::snapshotNote("unknown", 0).contains("not known"));
         REQUIRE(VmPanel::snapshotNote("", 0).contains("not known"));
-        REQUIRE(VmPanel::snapshotNote("unsupported", 0).contains("UTM"));
+        REQUIRE(VmPanel::snapshotNote("unsupported", 0).contains("VMware Fusion only"));
         REQUIRE(VmPanel::snapshotNote("off", 0).contains("owner"));
         REQUIRE(VmPanel::snapshotNote("3", 2).contains("1 more are not listed"));
     }
@@ -1713,7 +1713,7 @@ public:
         UPDRAFT_TRY(vms->isVisibleTo(&w), 10000);
         REQUIRE(!vms->snapshotName()->isVisibleTo(vms));   // no VM chosen
         vms->table()->selectRow(1);
-        REQUIRE(vms->snapshotNoteLabel()->text().contains("UTM"));
+        REQUIRE(vms->snapshotNoteLabel()->text().contains("VMware Fusion only"));
         vms->snapshotName()->setText("x1");
         REQUIRE(!vms->snapshotButton()->isEnabled());
         vms->table()->selectRow(0);

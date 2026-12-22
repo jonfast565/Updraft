@@ -164,6 +164,7 @@ updraftctl release create --repo acme/app --key ~/.updraft/signing.key dist/app-
 updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --key ~/.updraft/signing.key --push
 updraftctl policy rollout acme-app 100       --repo acme/policy --key ~/.updraft/signing.key --push
 updraftctl policy recall  acme-app 1.4.2     --repo acme/policy --key ~/.updraft/signing.key --push
+updraftctl policy expire  30                 --repo acme/policy --key ~/.updraft/signing.key --push   # days, or never; each signing renews it
 # scheduling and pre-download (policy format 2): download now, install at a time, announce the next version, rings by host group
 updraftctl policy promote acme-app 2.0.0 --rollout 10 --install-at 2026-12-20T02:00 --predownload on … 
 updraftctl policy next acme-app 2.1.0 …          # fetched and held everywhere, not yet anyone's target ("-" removes it)
@@ -200,13 +201,13 @@ updraftctl macapp dist/app.upkg -o Acme.app --sign-cmd "codesign --force --deep 
 updraftctl dmg Acme.app -o Acme.dmg
 updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Installer: …"
 ```
-Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `products[]`
+Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
-`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`; see
+`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
@@ -692,6 +693,9 @@ recommended fix. Rules that affect operators:
   only to the daemon's primary group.
 - One stolen key can sign any command unless `command_keys` and `require_cosign` are set ([docs/operator-keys.md](docs/operator-keys.md)).
   They cover fleet commands only: policies and manifests still take the one publisher key, so keep it offline.
+- A policy with `expires` (`policy expire DAYS`) starts nothing new once that time has passed: no install, update or move off a recalled
+  version. What is installed stays, its recalls still hold, and signed commands still work. The agent says so until the publisher signs
+  a newer one (`policy renew`, or any edit), so sign more often than it expires. Agents from before this ignore it.
 - Manual installs and rollbacks never go to a version the policy recalled, and `rollback` only goes to an older version.
 - **Signed packages.** `updraftctl sign-package FILE.upkg --key K` writes `FILE.upkg.sig`, and `updraftctl sfx` embeds
   it. Build `updraft-setup` with `-DUPDRAFT_SETUP_PUBLIC_KEY=<contents of the .pub file>`: it then refuses packages

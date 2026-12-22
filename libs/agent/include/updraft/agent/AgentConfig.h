@@ -49,6 +49,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     Scope scope = Scope::System;
     RepoRef policyRepo;                                 // repository holding channels.json (+ .sig)
     std::string policyPath = "channels.json";
+    std::int64_t minPolicySerial = 0;     // older policies are refused, also on a machine that never had one
     std::string policyRef = "main";
     std::string publicKey;                              // base64 Ed25519 publisher key (trust anchor)
     // Who may sign fleet commands (command_keys: each operator's public key, label and actions) and which actions need two
@@ -125,15 +126,18 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool autoInstall = false;
     } guestTools;
     // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here (user scope
-    // only: Fusion and UTM run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
+    // only: Fusion, UTM and libvirt's session run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
     struct Vms {
         bool enabled = false;
-        std::vector<std::string> hypervisors;           // fusion | utm
+        std::vector<std::string> hypervisors;           // of fleet::Vms::hypervisors()
         std::string dir;                                // absolute; "" = <state_dir>/vms
-        std::map<std::string, std::string> templates;   // name -> Fusion .vmx path or UTM VM name, to clone from
+        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM or libvirt VM name, a Hyper-V .vhdx path
         struct Network {
             std::string fusion;                         // nat | hostonly | bridged | vmnetN
             std::string utm;                            // shared | host | bridged:<interface>
+            std::string libvirt;                        // user | bridge:<interface>
+            std::string hyperv;                         // a virtual switch's name
+            const std::string &on(const std::string &hypervisor) const;   // "" = this network is not there
         };
         std::map<std::string, Network> networks;        // owner names
         int maxVms = 8, maxMemoryMib = 8192, maxDiskGib = 128, maxCpus = 8;
@@ -142,6 +146,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int maxSnapshots = 3, maxSnapshotGib = 32;
         std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
+        std::string virsh = "/usr/bin/virsh", qemuImg = "/usr/bin/qemu-img";
+        std::string powershell;                         // "" = Windows' own
     } vms;
     // Screen sharing, mouse and keyboard control, and macros, from signed desktop and macro commands. All off until the
     // owner turns them on, and nothing in a command can change these.

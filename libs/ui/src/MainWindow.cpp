@@ -571,6 +571,7 @@ void MainWindow::refreshConnection()
     m_machine->setText(st.value("machineId").toString());
     m_platform->setText(st.value("platform").toString());
     m_serial->setText(st.contains("policySerial") ? QString::number(qint64(st.value("policySerial").toDouble())) : tr("none yet"));
+    if (st.contains("policyExpires")) m_serial->setText(tr("%1, valid until %2").arg(m_serial->text(), friendlyTime(st.value("policyExpires").toString(), true)));
     m_lastCheck->setText(st.contains("lastCheck") ? friendlyTime(st.value("lastCheck").toString(), true) : tr("never"));
     m_updates->setText(paused ? tr("Paused") : st.contains("deferred") ? tr("Deferred: %1").arg(st.value("deferred").toString()) : tr("Active"));
 

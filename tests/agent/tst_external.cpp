@@ -5,6 +5,8 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 #include <thread>
 #include "Files.h"
@@ -173,6 +175,44 @@ public:
         UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
         UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
         REQUIRE(ExternalInstaller::teamIdFrom("nothing here").empty());
+    }
+
+    // Windows' own check, on a signed program that comes with Windows 11.
+    void windowsSignersAreChecked()
+    {
+        std::string why;
+        REQUIRE(!ExternalInstaller::verifySigner({"", "ABCDE12345"}, "x.exe", "windows", &why));
+        REQUIRE(::updraft::base::Text::contains(why, "subject"));
+#ifndef _WIN32
+        REQUIRE(!ExternalInstaller::verifySigner({"The Vendor", ""}, "x.exe", "windows", &why));
+        REQUIRE(!why.empty());
+#else
+        const std::string edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+        if (!::updraft::base::Fs::existsAny(edge)) UPDRAFT_SKIP("no signed program to look at");
+        ::updraft::test::TempDir d;
+        const auto check = [&](const std::string &file, const std::string &subject) { return ExternalInstaller::verifySigner({subject, ""}, file, "windows", &why); };
+        const bool ok = check(edge, "Microsoft Corporation");
+        MESSAGE("signature check: " << (ok ? std::string("passed") : why));
+        REQUIRE((ok || ::updraft::base::Text::contains(why, "could not be checked")));   // no way to the CA from here
+        if (ok) {
+            UPDRAFT_COMPARE(why, std::string());
+            for (const char *other : {"Microsoft", "microsoft corporation", "The Vendor"}) {
+                REQUIRE_MESSAGE(!check(edge, other), other);
+                REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "signed by Microsoft Corporation"), why);
+            }
+        }
+        const std::string changed = d.path() + "/changed.exe", plain = d.path() + "/plain.exe";
+        std::error_code ec;
+        std::filesystem::copy_file(::updraft::base::Fs::path(edge), ::updraft::base::Fs::path(changed), ec);
+        std::fstream io(::updraft::base::Fs::path(changed), std::ios::in | std::ios::out | std::ios::binary);
+        io.seekp(8192);
+        io.write("changed!", 8);
+        io.close();
+        REQUIRE(!check(changed, "Microsoft Corporation"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "changed after it was signed"), why);
+        REQUIRE(::updraft::base::Fs::writeFileAtomic(plain, "MZ not a program"));
+        REQUIRE(!check(plain, "Microsoft Corporation"));
+#endif
     }
 
     void environmentIsScrubbed()
@@ -515,3 +555,4 @@ UPDRAFT_CASE(TstExternal, aVendorInstallRollsBackByUninstallingThenReinstalling)
 UPDRAFT_CASE(TstExternal, aVendorInstallWithoutAnUninstallCannotBeRolledBack)
 UPDRAFT_CASE(TstExternal, aFailedUninstallLeavesTheInstalledVersionAlone)
 UPDRAFT_CASE(TstExternal, aFailingInstallerIsReportedAsFailed)
+UPDRAFT_CASE(TstExternal, windowsSignersAreChecked)

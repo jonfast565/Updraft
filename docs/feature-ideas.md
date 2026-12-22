@@ -1,6 +1,6 @@
 # Feature ideas
 
-A proposal for review, written 2026-12-21. Nothing in it is implemented. Sizes are S, M and L.
+A proposal for review, written 2026-12-21. The table says what has been built since; the sections below are the original text. Sizes are S, M and L.
 
 Out of scope here because they are in progress elsewhere:
 - start, stop and pause for running jobs and VMs;
@@ -14,20 +14,20 @@ Keychain). They are named as dependencies, not proposed again.
 
 | # | Idea | Size | Priority |
 |---|---|---|---|
-| A | **Screen viewing, view-only** (lab VM consoles first, then opt-in snapshots of a desktop) | M, then M-L | Do the VM slice now |
-| B | **Remote control** (mouse and keyboard) | L+ | Don't build. Broker existing tools later |
-| 1 | Retention and ageing on the fleet server | S | High |
-| 2 | Two-person and per-operator signing for high-risk actions | M | High |
-| 3 | Security posture facts for compliance | M | High |
-| 4 | VM snapshots: take and revert around a risky push | S-M | High |
-| 5 | Staged rings with automatic halt in the console | M | High |
+| A | **Screen viewing, view-only** (done as screen sharing: [desktop.md](desktop.md); lab VM consoles are not) | M, then M-L | Done |
+| B | **Remote control** (mouse and keyboard) (done: [desktop.md](desktop.md)) | L+ | Done |
+| 1 | Retention and ageing on the fleet server (done) | S | High |
+| 2 | Two-person and per-operator signing for high-risk actions (done: [operator-keys.md](operator-keys.md)) | M | High |
+| 3 | Security posture facts for compliance (done) | M | High |
+| 4 | VM snapshots: take and revert around a risky push (done for Fusion: [vms.md](vms.md#snapshots)) | S-M | High |
+| 5 | Staged rings with automatic halt in the console (done: [fleet-console.md](fleet-console.md#staged-rollouts)) | M | High |
 | 6 | End-to-end encrypted script bodies and output (done for scripts: [encrypted-scripts.md](encrypted-scripts.md)) | M | Medium |
-| 7 | Server-side audit log and event export (webhooks, syslog) | S-M | Medium |
+| 7 | Server-side audit log and event export (done: [fleet-console.md](fleet-console.md#server-record)) | S-M | Medium |
 | 8 | Compliance remediation: "fix the failing machines" (scripts done, see [fleet-console.md](fleet-console.md#compliance)) | M | Medium |
 | 9 | Collect a diagnostic bundle (signed, owner-listed paths) (done: [collect.md](collect.md)) | M | Medium |
 | 10 | OS updates and reboots with deferral (done for Linux packages and restarts: [packages.md](packages.md), [restarts.md](restarts.md)) | M-L | Medium |
 | 11 | Known-vulnerable versions as a compliance rule (done: [vulnerabilities.md](vulnerabilities.md)) | M | Lower |
-| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V | M each | Lower |
+| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V (written, not yet tried on a real one: [vms.md](vms.md)) | M each | Lower |
 
 ---
 
@@ -292,10 +292,10 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
   (`qemu:///session`), as for Fusion.
 
 ### Smaller gaps noticed (not ranked)
-- **Policy expiry (O7):** a signed `expires` in `channels.json` plus a minimum serial shipped with the config.
-- **Authenticode for vendor installers on Windows:** a declared signer is refused off macOS
-  (`ExternalInstaller.cpp:121`). `WinVerifyTrust` would let Windows vendors name one.
-- **Tray Change/Repair menu:** README says the tray app has none.
+- **Policy expiry (O7):** done (`updraftctl policy expire`, `min_policy_serial`).
+- **Authenticode for vendor installers on Windows:** done ([external-installers.md](external-installers.md)).
+- **Tray Change/Repair menu:** README says the tray app has none. Still open.
+- **OS updates on macOS and Windows** (rest of 10): only Linux packages can be upgraded. Still open.
 
 ---
 

@@ -777,38 +777,56 @@ int netboot(const std::vector<std::string> &args)
     return kOk;
 }
 
-// updraftctl fleet vm example --dir DIR --hypervisor fusion|utm: a VM list and the netboot profiles that install it
-// (Debian arm64, the hypervisor's guest tools), with the same MAC in both.
+// What the VM example differs in between hypervisors. Hyper-V VMs start from the network by themselves.
+struct VmExample {
+    const char *hypervisor, *arch, *mac, *guestTools, *boot;
+};
+const VmExample kVmExamples[] = {
+    {"fusion", "arm64", "00:50:56:00:12:34", "vmware", "ipxe-disk"},
+    {"utm", "arm64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
+    {"libvirt", "amd64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
+    {"hyperv", "amd64", "00:15:5d:00:12:34", "none", "disk"},
+};
+
+// updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian or
+// Windows, the hypervisor's guest tools), with the same MAC in both.
 int vm(const std::vector<std::string> &args)
 {
     using updraft::fleet::ProfilesFile;
     CommandLine p("updraftctl fleet vm", "Virtual machines for the VM host role");
     p.add({"dir", "folder", "where to write vms.json, profiles.json and the answer file", ""})
-        .add({"hypervisor", "name", "fusion or utm", ""}).add({"guest", "name", "debian (default) or windows", ""}).positionals(1, 1, "example");
+        .add({"hypervisor", "name", "fusion, utm, libvirt or hyperv", ""}).add({"guest", "name", "debian (default) or windows", ""})
+        .add({"arch", "name", "arm64 or amd64 (default: arm64 on a Mac's hypervisors, amd64 on the others)", ""}).positionals(1, 1, "example");
     std::string why;
     const std::string hv = p.parse(args, &why) && !p.helpRequested() ? p.value("hypervisor") : std::string();
     const std::string guest = p.isSet("guest") ? p.value("guest") : "debian";
-    if ((hv != "fusion" && hv != "utm") || (guest != "debian" && guest != "windows") || p.positional().empty() || p.positional()[0] != "example" ||
-        !p.isSet("dir")) {
-        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n";
+    const auto x = std::find_if(std::begin(kVmExamples), std::end(kVmExamples), [&](const VmExample &e) { return hv == e.hypervisor; });
+    const std::string arch = p.isSet("arch") ? p.value("arch") : x == std::end(kVmExamples) ? "" : x->arch;
+    if (x == std::end(kVmExamples) || (guest != "debian" && guest != "windows") || (arch != "arm64" && arch != "amd64") || p.positional().empty() ||
+        p.positional()[0] != "example" || !p.isSet("dir")) {
+        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
         return kUsage;
     }
     const bool windows = guest == "windows";
-    const ProfilesFile::Example e = ProfilesFile::example(guest, "arm64", hv == "fusion" ? "vmware" : "qemu");
-    const std::string mac = hv == "fusion" ? "00:50:56:00:12:34" : "52:54:00:12:34:56";
+    const ProfilesFile::Example e = ProfilesFile::example(guest, arch, x->guestTools);
     Json vm;
-    vm.set("op", "create").set("name", "lab01").set("hypervisor", hv).set("mac", mac).set("network", "lab").set("boot", "ipxe-disk").set("start", true)
-        .set("spec", Json().set("arch", "arm64").set("cpus", windows ? 4 : 2).set("memory_mib", windows ? 4096 : 2048)
+    vm.set("op", "create").set("name", "lab01").set("hypervisor", hv).set("mac", x->mac).set("network", "lab").set("boot", x->boot).set("start", true)
+        .set("spec", Json().set("arch", arch).set("cpus", windows ? 4 : 2).set("memory_mib", windows ? 4096 : 2048)
                           .set("disk_gib", windows ? 64 : 20).set("guest", guest));
     Json list = Json::Array{};
     list.push(std::move(vm));
+    updraft::fleet::Vms checked;
+    if (!updraft::fleet::Vms::read(list, &checked, &why)) {
+        std::cerr << "updraftctl fleet vm: " << why << "\n";
+        return kUsage;
+    }
     const std::string dir = p.value("dir");
     if (const int rc = writeNew(dir, {{"vms.json", Json().set("vms", std::move(list)).dump(2) + "\n"}, {"profiles.json", e.profiles}, {e.configName, e.config}}); rc != kOk)
         return rc;
-    std::cout << "wrote " << dir << "/vms.json, profiles.json and " << e.configName << " (lab01, " << mac << ", on the owner's network \"lab\")\n"
+    std::cout << "wrote " << dir << "/vms.json, profiles.json and " << e.configName << " (lab01, " << x->mac << ", on the owner's network \"lab\")\n"
               << (windows ? "next: copy WinPE's files out of the ISO (updraftctl fleet netboot windows-files), fetch them, the drivers, the\n"
-                            "      tools .zip and ipxe-arm64.efi to the VM host, set the lab password, put their SHA-256s in, then\n"
-                          : "next: fetch the arm64 kernel and initrd and ipxe-arm64.efi to the VM host, put their SHA-256s in, then\n")
+                            "      tools .zip and ipxe-" + arch + ".efi to the VM host, set the lab password, put their SHA-256s in, then\n"
+                          : "next: fetch the " + arch + " kernel and initrd and ipxe-" + arch + ".efi to the VM host, put their SHA-256s in, then\n")
               << "      updraftctl fleet push ... --action netboot --profiles " << dir << "/profiles.json --machine VM_HOST_ID\n"
               << "      updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
     return kOk;

@@ -378,6 +378,14 @@ private:
                  const std::string m = x.needOption(2, "platform");
                  return m.empty() ? e.setPlatformOverride(x.m_args[0], x.m_p.value("platform"), x.m_channel, x.m_args[1]) : m;
              }},
+            {"expire", [](PolicyEdit &x, E &e) {
+                 if (std::string m = x.need(1); !m.empty()) return m;
+                 std::int64_t days = 0;
+                 if (x.m_args[0] != "never" && (!base::Text::toInt64(x.m_args[0], &days) || days < 1 || days > E::kMaxValidDays))
+                     return "expire takes a number of days, 1 to " + std::to_string(E::kMaxValidDays) + ", or never";
+                 return e.setValidity(int(days));
+             }},
+            {"renew", [](PolicyEdit &, E &e) { return e.expires() ? std::string() : std::string("this policy does not expire: set it with `policy expire DAYS`"); }},
             {"clear-override", [](PolicyEdit &x, E &e) {
                  const std::string m = x.needOption(1, "platform");
                  return m.empty() ? e.clearPlatformOverride(x.m_args[0], x.m_p.value("platform"), x.m_channel) : m;
@@ -385,6 +393,8 @@ private:
         };
         return kHandlers;
     }
+
+    static std::string until(const publish::PolicyEditor::Signed &s) { return s.expires.empty() ? std::string() : ", valid until " + s.expires; }
 
     int save(publish::PolicyEditor &editor) const
     {
@@ -396,7 +406,7 @@ private:
         if (!m_remote) {
             const std::string file = m_p.value("file");
             if (!write(file, s->json, &why) || !write(file + ".sig", s->signature, &why)) return fail(why);
-            std::cout << "policy serial " << s->serial << " written to " << file << " (+ .sig)\n";
+            std::cout << "policy serial " << s->serial << " written to " << file << " (+ .sig)" << until(*s) << "\n";
             return kOk;
         }
         if (!m_p.isSet("push")) { std::cout << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n"; return kOk; }
@@ -413,7 +423,7 @@ private:
                       << "\nre-run to retry (agents will reject the unsigned update meanwhile)\n";
             return kFail;
         }
-        std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << "\n";
+        std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << until(*s) << "\n";
         return kOk;
     }
 
@@ -446,7 +456,7 @@ CommandLine policyOptions()
         .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
         .add({"fleet-token", "token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
         .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
-        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]...");
+        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | expire DAYS|never | renew");
     return p;
 }
 
@@ -591,7 +601,9 @@ int PublishCommands::verify(const std::vector<std::string> &args)
         std::string why;
         const auto pol = Policy::fromJson(*doc, &why);
         if (!pol) { std::cerr << "signature OK, but the policy is invalid: " << why << "\n"; return kFail; }
-        std::cout << "OK: policy serial " << pol->serial << ", " << pol->products.size() << " product(s), signature valid\n";
+        std::cout << "OK: policy serial " << pol->serial << ", " << pol->products.size() << " product(s), signature valid"
+                  << (pol->expires ? (pol->expired(base::Time::now()) ? ", EXPIRED at " : ", valid until ") + base::Time::toIso(*pol->expires) : std::string()) << "\n";
+        if (pol->expired(base::Time::now())) return kFail;
     } else std::cout << "OK: signature valid (document type not recognised)\n";
     return kOk;
 }

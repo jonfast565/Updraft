@@ -1,6 +1,6 @@
 #pragma once
 // Virtual machines a signed vm command creates, starts, stops, suspends, resumes, deletes, snapshots or takes back to a
-// snapshot on an agent that runs a hypervisor (VMware Fusion, UTM). Everything that reaches a hypervisor's command line is checked here: names, MACs, sizes, the network
+// snapshot on an agent that runs a hypervisor (VMware Fusion, UTM, libvirt, Hyper-V). Everything that reaches a hypervisor's command line is checked here: names, MACs, sizes, the network
 // and template names the owner defined (the agent checks those exist).
 
 #include "updraft/fleet/Export.h"
@@ -28,10 +28,10 @@ struct UPDRAFT_FLEET_EXPORT VmEntry {
     std::string name;               // the VM's label: lower case letters, digits and -, 1..40, starting with a letter
     std::string snapshot;           // snapshot, revert and delete-snapshot only: the snapshot's exact name
     // create only
-    std::string hypervisor;         // fusion | utm
+    std::string hypervisor;         // one of Vms::hypervisors()
     std::string templateName;       // an owner-listed VM to clone, or "" with spec
     std::optional<VmSpec> spec;
-    std::string mac;                // lower case; Fusion: 00:50:56:00:00:00-00:50:56:3f:ff:ff, UTM: any unicast
+    std::string mac;                // lower case; Fusion: 00:50:56:00:00:00-00:50:56:3f:ff:ff, the others: any unicast
     std::string network;            // an owner-named network
     std::string boot = "ipxe-disk"; // ipxe-disk (an iPXE boot disk chaining to this agent's boot server) | disk
     bool start = true;
@@ -41,6 +41,8 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     static constexpr std::size_t kMaxVms = 32;
     std::vector<VmEntry> vms;
 
+    static const std::vector<std::string> &hypervisors();   // fusion, utm, libvirt, hyperv
+    static bool knownHypervisor(std::string_view name);
     static bool validName(std::string_view name);
     // Lower-case letters, digits and -, 1 to 32, starting with a letter: never an option, a path or a second line to a tool.
     static bool validSnapshotName(std::string_view name);

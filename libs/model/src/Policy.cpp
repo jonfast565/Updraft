@@ -190,6 +190,10 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string *error
     if (p.format < 1 || p.format > kSupportedFormat)
         return failed(error, "format " + std::to_string(p.format) + " needs a newer version of Updraft (this one reads up to "
                                  + std::to_string(kSupportedFormat) + ")");
+    if (root.contains("expires")) {
+        p.expires = base::Time::parseIso(root["expires"].asString());
+        if (!p.expires) return failed(error, "expires must be a date and time with its UTC offset");
+    }
     for (const auto &[name, po] : root["products"].object()) {
         ProductParser parser(name);
         auto pp = parser.parse(po);

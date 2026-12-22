@@ -1,4 +1,6 @@
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/HyperVHost.h"
+#include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/WakeLine.h"
 
 #include "updraft/bundle/OwnFile.h"
@@ -274,14 +276,14 @@ private:
         const Json &o = m_o["vms"];
         v.enabled = Value::flag(o["enabled"], false);
         for (const std::string &h : Value::strings(o["hypervisors"])) {
-            if (h != "fusion" && h != "utm") return fail("vms.hypervisors must list fusion and/or utm");
+            if (!fleet::Vms::knownHypervisor(h)) return fail("vms.hypervisors may list fusion, utm, libvirt and hyperv");
             v.hypervisors.push_back(h);
         }
         const std::string dir = Value::str(o["dir"], {});
         if (!dir.empty() && !base::Fs::isAbsolute(dir)) return fail("vms.dir must be an absolute path");
         if (!dir.empty()) v.dir = dir;
         for (const auto &[name, t] : o["templates"].object()) {
-            if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx path or a UTM VM name");
+            if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx or .vhdx path or a VM's name");
             v.templates[name] = t.asString();
         }
         return vmNetworks(o["networks"]) && vmLimits(o);
@@ -336,7 +338,7 @@ private:
     bool vmNetworks(const Json &o)
     {
         for (const auto &[name, n] : o.object()) {
-            AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {})};
+            AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {}), Value::str(n["libvirt"], {}), Value::str(n["hyperv"], {})};
             const bool vmnet = net.fusion.starts_with("vmnet") && net.fusion.size() > 5 && net.fusion.size() < 9 &&
                                std::all_of(net.fusion.begin() + 5, net.fusion.end(), [](char c) { return c >= '0' && c <= '9'; });
             if (!fleet::Vms::validName(name)) return fail("vms.networks names must be lower-case words");
@@ -345,6 +347,8 @@ private:
             const bool bridged = net.utm.starts_with("bridged:") && Value::name(net.utm.substr(8), 15, "");
             if (!net.utm.empty() && net.utm != "shared" && net.utm != "host" && !bridged)
                 return fail("vms.networks." + name + ".utm must be shared, host or bridged:<interface>");
+            if (!net.libvirt.empty() && !LibvirtHost::validNetwork(net.libvirt)) return fail("vms.networks." + name + ".libvirt must be user or bridge:<interface>");
+            if (!net.hyperv.empty() && !HyperVHost::validSwitch(net.hyperv)) return fail("vms.networks." + name + ".hyperv must be a virtual switch's name");
             m_c.vms.networks[name] = net;
         }
         return true;
@@ -365,6 +369,11 @@ private:
         v.vmcli = Value::str(o["vmcli"], v.vmcli);
         v.vmrun = Value::str(o["vmrun"], v.vmrun);
         if (!base::Fs::isAbsolute(v.vmcli) || !base::Fs::isAbsolute(v.vmrun)) return fail("vms.vmcli and vms.vmrun must be absolute paths");
+        v.virsh = Value::str(o["virsh"], v.virsh);
+        v.qemuImg = Value::str(o["qemu_img"], v.qemuImg);
+        v.powershell = Value::str(o["powershell"], v.powershell);
+        if (!base::Fs::isAbsolute(v.virsh) || !base::Fs::isAbsolute(v.qemuImg)) return fail("vms.virsh and vms.qemu_img must be absolute paths");
+        if (!v.powershell.empty() && !base::Fs::isAbsolute(v.powershell)) return fail("vms.powershell must be an absolute path");
         return true;
     }
 
@@ -382,6 +391,11 @@ private:
         if (m_c.source.kind == "github" && !m_c.policyRepo.isValid()) return fail("policy_repo must be 'owner/repo'");
         m_c.policyPath = Value::str(m_o["policy_path"], m_c.policyPath);
         m_c.policyRef = Value::str(m_o["policy_ref"], m_c.policyRef);
+        if (m_o.contains("min_policy_serial")) {
+            const auto least = m_o["min_policy_serial"].integer();
+            if (!least || *least < 0) return fail("min_policy_serial must be a whole number, 0 or more");
+            m_c.minPolicySerial = *least;
+        }
         m_c.publicKey = Value::str(m_o["public_key"]);
         if (m_c.publicKey.empty()) return fail("public_key (base64 Ed25519) is required: updates are never accepted unsigned");
         m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());
@@ -540,6 +554,15 @@ std::optional<AgentConfig> AgentConfig::fromJson(std::string_view json, std::str
     }
     const Json root = doc->isObject() ? *doc : Json(Json::Object{});
     return ConfigReader(root).read(error);
+}
+
+const std::string &AgentConfig::Vms::Network::on(const std::string &hypervisor) const
+{
+    static const std::string none;
+    if (hypervisor == "fusion") return fusion;
+    if (hypervisor == "utm") return utm;
+    if (hypervisor == "libvirt") return libvirt;
+    return hypervisor == "hyperv" ? hyperv : none;
 }
 
 } // namespace updraft::agent

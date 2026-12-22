@@ -390,7 +390,7 @@ QWidget *PushDialog::vmsForm()
     row->addWidget(m_vmsFile, 1);
     row->addWidget(browse);
     row->addWidget(new ui_style::InfoBubble(QStringLiteral("virtual machines"),
-        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion or UTM. It touches only the VMs it created itself.")));
+        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion, UTM, libvirt or Hyper-V. It touches only the VMs it created itself.")));
     auto *f = new QFormLayout(m_vmsBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("VMs"), row);

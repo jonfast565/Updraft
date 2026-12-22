@@ -1172,7 +1172,7 @@ public:
         r = ctlWith(push(install), agent);
         UPDRAFT_COMPARE(r.first, 1);
         has(r, "the push was not sent");
-        has(r, "UTM offers no way");
+        has(r, "snapshots work on VMware Fusion only");
         UPDRAFT_COMPARE(order, (std::vector<std::string>{"vm"}));
         order.clear();
         answers = {{"vm", R"("outcome":"applied","code":"","final":true)"}, {"install", R"("outcome":"failed","code":"health","final":true)"}};

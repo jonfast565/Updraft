@@ -1456,6 +1456,76 @@ public:
         REQUIRE(!AgentConfig::fromJson(kRaw5(), &err));
     }
 
+    // An expired policy starts nothing new, keeps what is installed and what was recalled, and a newer one takes over.
+    void anExpiredPolicyStartsNothingNew()
+    {
+        Fixture f;
+        std::string why;
+        REQUIRE(f.init());
+        for (const char *v : {"1.0.0", "2.0.0", "3.0.0"}) f.publish(v, f.makePackage(v, {{"app.txt", v}}, &why));
+        AgentConfig cfg = f.config();
+        TestEngine e(cfg);
+        std::atomic<int> days{0};
+        e.setClock([&days] { return base::Time::now() + std::chrono::hours(24 * days.load()); });
+        std::string err;
+        REQUIRE(e.start(&err));
+        const auto until = [](int d) { return "\"expires\":\"" + base::Time::toIso(base::Time::now() + std::chrono::hours(24 * d)) + "\","; };
+        f.topExtra = until(10);
+        f.setPolicy(1, "1.0.0");
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        REQUIRE(e.status().contains("policyExpires"));
+
+        f.topExtra = until(-1);      // newer, but already over: the one in force stays
+        f.setPolicy(2, "2.0.0");
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        REQUIRE(base::Text::contains(e.status()["lastCheckError"].asString(), "expired"));
+        UPDRAFT_COMPARE(e.db().currentPolicySerial().value_or(0), std::int64_t(1));
+
+        f.topExtra = until(20);
+        f.setPolicy(3, "2.0.0", "1.0.0", {"3.0.0"});
+        days = 30;                   // held back until it was over
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        days = 0;
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        REQUIRE(e.status()["lastCheckError"].asString().empty());
+        days = 30;                   // the stored one runs out: said, and its recalls still hold
+        REQUIRE(runUntilIdle(e));
+        REQUIRE(base::Text::contains(e.status()["lastCheckError"].asString(), "expired"));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        REQUIRE(!e.install("acme-app", "3.0.0", &err));
+        REQUIRE(base::Text::contains(err, "recalled"));
+        f.topExtra = until(60);
+        f.setPolicy(4, "1.0.0");
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+    }
+
+    void aFreshMachineRefusesAnOldPolicy()
+    {
+        Fixture f;
+        std::string why, err;
+        REQUIRE(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        AgentConfig cfg = f.config();
+        cfg.minPolicySerial = 5;
+        TestEngine e(cfg);
+        REQUIRE(e.start(&err));
+        f.setPolicy(4, "1.0.0");
+        REQUIRE(runUntilIdle(e));
+        REQUIRE(f.installed(e.db()).empty());
+        REQUIRE(base::Text::contains(e.status()["lastCheckError"].asString(), "older than the 5"));
+        f.setPolicy(5, "1.0.0");
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","min_policy_serial":-1})", &err));
+        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","min_policy_serial":"5"})", &err));
+        UPDRAFT_COMPARE(AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","min_policy_serial":7})", &err)->minPolicySerial, std::int64_t(7));
+    }
+
     void configParsingIsStrict()
     {
         std::string err;
@@ -1526,3 +1596,5 @@ UPDRAFT_CASE(TstAgent, aPolicyFromANewerFormatIsRefusedAndTheOldOneKeepsWorking)
 UPDRAFT_CASE(TstAgent, maintenanceWindowAndMeteredDeferAutomaticWorkOnly)
 UPDRAFT_CASE(TstAgent, windowAndProxyParsing)
 UPDRAFT_CASE(TstAgent, configParsingIsStrict)
+UPDRAFT_CASE(TstAgent, anExpiredPolicyStartsNothingNew)
+UPDRAFT_CASE(TstAgent, aFreshMachineRefusesAnOldPolicy)

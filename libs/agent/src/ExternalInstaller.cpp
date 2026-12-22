@@ -1,5 +1,7 @@
 #include "updraft/agent/ExternalInstaller.h"
 
+#include "Authenticode.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -118,7 +120,11 @@ std::string ExternalInstaller::teamIdFrom(const std::string &out)
 
 bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const std::string &file, const std::string &os, std::string *why)
 {
-    if (os != "macos") { *why = "the manifest names a vendor signer, which this agent can only check on macOS; refusing to run it unchecked"; return false; }
+    if (os == "windows") {
+        *why = signer.subject.empty() ? "only a certificate's subject can be checked on Windows; the manifest names just a Team ID" : Authenticode::check(file, signer.subject);
+        return why->empty();
+    }
+    if (os != "macos") { *why = "the manifest names a vendor signer, which this agent can only check on macOS and Windows; refusing to run it unchecked"; return false; }
     if (signer.teamId.empty()) { *why = "only a Team ID can be checked on macOS; the manifest names just a subject"; return false; }
     const bool pkg = file.size() >= 4 && Text::lower(file.substr(file.size() - 4)) == ".pkg";
     base::Process::Options o;
