@@ -62,6 +62,7 @@ void Housekeeper::notes(bool closing)
     std::string why;
     const std::int64_t dropped = m_export ? m_export->takeDropped(&why) : 0;
     std::lock_guard lock(m_database);
+    if (m_everyTick && !closing) m_everyTick();
     m_audit.flush(Time::now(), closing);
     if (dropped > 0) m_audit.exportFailed(dropped, why, Time::now());
 }

@@ -1,0 +1,73 @@
+#pragma once
+#include "updraft/results/Report.h"
+#include "updraft/results/TextStore.h"
+
+#include <deque>
+#include <functional>
+#include <memory>
+
+namespace updraft::results {
+
+// Asks the fleet server for everything a Report needs, a few requests at a time, and keeps the machines' output in a
+// TextStore. One poll() is one round; the caller decides when to ask again. Output is fetched once, when a machine has
+// finished. A round that fails changes nothing: the last report stays and problem() says what went wrong, so a server
+// that restarts is simply asked again.
+class UPDRAFT_RESULTS_EXPORT Collector {
+public:
+    using Reply = std::function<void(int status, const base::Json &body)>;           // status 0: no answer
+    using Get = std::function<void(const std::string &path, Reply done)>;             // may answer at once or later, on one thread
+    struct Request {
+        std::vector<std::string> commands;
+        std::optional<rollout::Plan> plan;      // a staged rollout: its commands, or its version's installs
+        bool output = true;                     // false: the outcomes only
+    };
+    static constexpr int kParallel = 6;
+
+    Collector(Get get, Request request);
+    ~Collector();
+    Collector(const Collector &) = delete;
+    Collector &operator=(const Collector &) = delete;
+
+    void poll();                                       // nothing while a round is under way
+    bool busy() const { return m_busy; }
+    int rounds() const { return m_rounds; }            // finished ones
+    // After the outcomes of a round are known, after each machine's output, and at the end of the round.
+    std::function<void()> onChanged, onRound;
+
+    const Report &report() const { return m_report; }
+    const std::shared_ptr<TextStore> &texts() const { return m_texts; }
+    const Request &request() const { return m_request; }
+    const std::string &problem() const { return m_problem; }
+    bool refused() const { return m_refused; }         // asking again will not help: the token or the command is wrong
+
+private:
+    struct Task { std::string path; Reply done; };
+    struct Fetch;
+    void failed(int status);
+    void ask(std::string path, Reply done, bool first = false);   // first: before the ones waiting
+    void next();
+    void askInstalls();
+    void outcomes();
+    void outputs();
+    void findLog(std::size_t row);
+    void page(const std::shared_ptr<Fetch> &f);
+    void finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncated, bool removed);
+    void changed() { if (onChanged) onChanged(); }
+
+    Get m_get;
+    Request m_request;
+    std::shared_ptr<TextStore> m_texts = std::make_shared<TextStore>();
+    Report m_report;
+    std::string m_problem;
+    bool m_busy = false, m_refused = false, m_failed = false;
+    int m_rounds = 0, m_inFlight = 0;
+    std::deque<Task> m_tasks;
+    std::function<void()> m_then;                      // what follows once every request of this step is answered
+    Sources m_sources;
+    struct Got { Row::Text text; std::string out, err; };
+    std::map<std::size_t, Row::Text> m_wanted;         // rows whose output is on its way, and what it will count as
+    std::map<std::string, Got> m_got;                  // "command/machine" -> its output
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+};
+
+} // namespace updraft::results

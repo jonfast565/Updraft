@@ -34,6 +34,8 @@ std::string CommandQueue::subject(const Command &c)
 {
     std::vector<std::string> names;
     if (c.action == CommandAction::Fetch) return c.fetch.name;
+    if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope) + " by " + c.operatorName;
+    if (c.action == CommandAction::Macro) return c.macro.name;
     if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);
     if (c.action == CommandAction::Packages) {
         names.push_back(Packages::opName(c.packages.op));
@@ -64,7 +66,7 @@ bool CommandQueue::createTables(std::string *err) const
             machine TEXT NOT NULL, log TEXT NOT NULL, product TEXT NOT NULL, version TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
             bytes INTEGER, truncated INTEGER, started TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (machine, log)))");
     // run-script results, on databases from before them; each fails harmlessly when the column exists
-    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT", "signers TEXT"})
+    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT", "signers TEXT", "started TEXT"})
         m_db.execute(std::string("ALTER TABLE command_results ADD COLUMN ") + col);
     for (const char *col : {"cosigned INTEGER", "payload_sha256 TEXT"}) m_db.execute(std::string("ALTER TABLE commands ADD COLUMN ") + col);
     if (!ok && err) *err = m_db.lastError();
@@ -181,8 +183,8 @@ bool CommandQueue::storeResult(const Json &o, const std::string &now) const
     const bool final = o["final"].asBool(false), script = !extras.isNull();
     using updraft::db::Value;
     const Value none;
-    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks, signers) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks, signers, started) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
                         "ON CONFLICT(command, machine) DO UPDATE SET received = excluded.received, outcome = excluded.outcome, code = excluded.code, "
                         "final = excluded.final, exit_code = excluded.exit_code, timed_out = excluded.timed_out, bytes = excluded.bytes, "
                         "truncated = excluded.truncated, checks = excluded.checks, signers = COALESCE(excluded.signers, command_results.signers) "
@@ -190,7 +192,7 @@ bool CommandQueue::storeResult(const Json &o, const std::string &now) const
                         {command, machine, now, outcome, code, std::int64_t(final),
                          script ? Value(extras["exit_code"].asInt()) : none, script ? Value(std::int64_t(extras["timed_out"].asBool())) : none,
                          script ? Value(extras["bytes"].asInt()) : none, script ? Value(std::int64_t(extras["truncated"].asBool())) : none,
-                         script ? Value(extras["checks"].dump()) : none, signersOf(o)});
+                         script ? Value(extras["checks"].dump()) : none, signersOf(o), now});   // started: the first word of it, kept
 }
 
 std::string CommandQueue::commandOf(const Json &o) const
@@ -245,17 +247,26 @@ Json CommandQueue::resultJson(const updraft::db::Row &q)
     return o;
 }
 
+// With what the command was and whom it was for, so that whoever is still silent can be named too.
 std::optional<Json> CommandQueue::machines(const std::string &id) const
 {
-    if (!m_db.queryRow("SELECT id FROM commands WHERE id = ?", {id})) return std::nullopt;
+    const auto about = m_db.queryRow("SELECT action, product, version, received, expires, targets FROM commands WHERE id = ?", {id});
+    if (!about) return std::nullopt;
+    const auto expires = Time::parseIso(about->text(4));
     const auto rows = m_db.query(
         "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
         "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
-        "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), r.signers "
+        "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), r.signers, COALESCE(r.started, '') "
         "FROM command_results r WHERE r.command = ? ORDER BY r.machine", {id});
     Json list = Json::Array{};
-    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) list.push(resultJson(q).set("signers", signersJson(q.text(12))));
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
+        Json o = resultJson(q).set("signers", signersJson(q.text(12)));
+        if (!q.text(13).empty()) o.set("started", q.text(13));
+        list.push(std::move(o));
+    }
     Json out;
+    out.set("action", about->text(0)).set("subject", about->text(1)).set("version", about->text(2)).set("sent", about->text(3)).set("expires", about->text(4))
+        .set("expired", expires && *expires <= Time::now()).set("targets", Json::parse(about->text(5)).value_or(Json{}));
     return out.set("command", id).set("machines", std::move(list));
 }
 
@@ -396,6 +407,10 @@ Json CommandQueue::countsOf(const std::string &id) const
     if (const auto counts = m_db.query("SELECT CASE WHEN code IN ('started', 'queued', 'paused') AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
                                        "FROM command_results WHERE command = ? GROUP BY o", {id}))
         for (const updraft::db::Row &r : *counts) o.set(r.text(0), r.integer(1));
+    // machines that took it and have more to say: a script that runs, an install whose log has not ended
+    const auto open = m_db.scalar("SELECT COUNT(*) FROM command_results r WHERE r.command = ? AND r.outcome = 'applied' AND COALESCE(r.final, 0) = 0 AND NOT EXISTS "
+                                  "(SELECT 1 FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command AND l.state NOT IN ('running', 'paused'))", {id});
+    if (open && std::holds_alternative<std::int64_t>(*open)) o.set("open", std::get<std::int64_t>(*open));
     return o;
 }
 

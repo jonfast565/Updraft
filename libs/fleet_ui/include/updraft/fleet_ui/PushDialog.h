@@ -64,6 +64,7 @@ public:
     QComboBox *validFor() const { return m_validFor; }
     QCheckBox *confirmBox() const { return m_confirm; }   // shown for a VM list that reverts or deletes a snapshot
     QLabel *problem() const { return m_problem; }
+    QCheckBox *showResultsBox() const { return m_showResults; }
     void hashLocalCopy(const QString &path);   // fills SHA-256 and size from a local copy, off the GUI thread
 
 private:
@@ -120,6 +121,7 @@ private:
     QLineEdit *m_vmsFile = nullptr;
     QLabel *m_vmsNote = nullptr;
     QCheckBox *m_confirm = nullptr;
+    QCheckBox *m_showResults = new QCheckBox(QStringLiteral("Show the combined results after sending"));
     std::thread m_hasher;   // hashing a local copy; joined before the next one and in the destructor
     std::optional<fleet::Command> m_command;
 };

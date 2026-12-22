@@ -48,6 +48,27 @@ bool Query::has(std::string_view name) const
     return false;
 }
 
+Peer Peer::v4(const unsigned char (&b)[4])
+{
+    std::string text = std::to_string(b[0]);
+    for (int i = 1; i < 4; ++i) text += "." + std::to_string(b[i]);
+    return {text, text, b[0] == 127, text};
+}
+
+Peer Peer::v6(const unsigned char (&b)[16])
+{
+    static constexpr unsigned char mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff}, one[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    if (std::equal(mapped, mapped + 12, b)) return v4({b[12], b[13], b[14], b[15]});
+    static const char digits[] = "0123456789abcdef";
+    std::string text;
+    for (int i = 0; i < 16; ++i) {
+        if (i > 0 && i % 2 == 0) text += ':';
+        text += digits[b[i] >> 4];
+        text += digits[b[i] & 15];
+    }
+    return {text, text.substr(0, 19) + "::/64", std::equal(one, one + 16, b), text.substr(0, 14) + "::/48"};
+}
+
 std::string Request::header(const std::string &name) const
 {
     const auto it = headers.find(name);
@@ -228,6 +249,7 @@ void Intake::feed(const char *data, std::size_t size)
     }
     m_done = true;
     m_buf.clear();
+    r.peer = m_peer;
     m_handler(m_responder, r);
 }
 
@@ -256,10 +278,13 @@ std::string HttpServer::reasonPhrase(int status)
     case 202: return "Accepted";
     case 400: return "Bad Request";
     case 401: return "Unauthorized";
+    case 403: return "Forbidden";
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
+    case 409: return "Conflict";
     case 413: return "Payload Too Large";
     case 429: return "Too Many Requests";
+    case 503: return "Service Unavailable";
     default: return status >= 500 ? "Internal Server Error" : "Error";
     }
 }

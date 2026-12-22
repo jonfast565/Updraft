@@ -18,12 +18,13 @@
 //
 //   POST /admin/commands   a CommandSigner envelope   -> {"ok":true,"id":...}
 //   GET  /admin/commands                              -> {"commands":[{id, serial, action, product, version, expires,
-//                                                         applied, refused, failed}]}
+//                                                         applied, refused, failed, running, open}]}   open: took it, more to come
 //   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":N, "after_cosigned"?:N, "refused"?:[sha256, ...]}
 //                                                     -> {"commands":[envelope, ...]}  (serial > after, not expired, addressed to it)
 //                                                     commands two people signed (PendingCommands.h) count their serials apart and go
 //                                                     only to an agent that sends after_cosigned; refused names envelopes it will not take
-//   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, ...}]}
+//   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, started, ...}],
+//                                                         action, subject, version, sent, expires, expired, targets}
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
@@ -89,7 +90,7 @@ public:
     updraft::base::Json jobs(const std::string &machine) const;     // machine "" = the whole fleet
     std::optional<updraft::base::Json> script(const std::string &id) const;   // nullopt when there is no such command
 
-private:
+    // The command in an envelope, its signature not checked (the server holds no key); nullopt and *why when malformed.
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);
     std::string commandOf(const updraft::base::Json &result) const;   // its id, or the one with its payload_sha256
     static updraft::db::Value signersOf(const updraft::base::Json &result);

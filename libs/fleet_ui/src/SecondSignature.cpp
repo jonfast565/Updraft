@@ -47,6 +47,7 @@ QString SignerText::describe(const fleet::Command &c)
     QStringList names;
     if (c.action == CommandAction::Packages) for (const auto &p : c.packages.packages) names << QString::fromStdString(p.name);
     if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names << QString::fromStdString(fleet::Vms::opName(v.op) + " " + v.name);
+    if (c.action == CommandAction::Macro) names << QString::fromStdString(c.macro.name);
     if (c.action == CommandAction::Job) names << QString::fromStdString(fleet::JobControl::opName(c.job.op) + " " + c.job.command);
     QStringList hosts;
     for (const auto &p : c.netboot.profiles) hosts << QString::fromStdString(p.hostname);
@@ -341,7 +342,7 @@ void PendingWatcher::setKeys(const fleet::CommandKeys &keys)
 
 void PendingWatcher::refresh()
 {
-    m_client->request("GET", QStringLiteral("/admin/pending"), {}, [this](int status, const QJsonObject &body) {
+    m_client->poll(QStringLiteral("/admin/pending"), [this](int status, const QJsonObject &body) {
         if (status != 200 && status != 404) return;   // 404: a server from before second signatures, where nothing waits
         m_answer = status == 200 ? QtJson::fromQt(body) : base::Json();
         show();

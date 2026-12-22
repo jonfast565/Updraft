@@ -1,5 +1,7 @@
 #pragma once
+#include "updraft/fleet/DesktopGrant.h"
 #include "updraft/fleet/Export.h"
+#include "updraft/fleet/Macro.h"
 #include "updraft/fleet/Netboot.h"
 #include "updraft/fleet/Packages.h"
 #include "updraft/fleet/Vms.h"
@@ -13,7 +15,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -37,7 +39,7 @@ struct UPDRAFT_FLEET_EXPORT Script {
     int timeoutSec = kDefaultTimeoutSec;
     std::vector<ScriptCheck> checks;
 
-    static const std::vector<std::string> &interpreters();
+    static const std::vector<std::string> &interpreters();   // the ids of ScriptLanguages
     static std::string kindName(ScriptCheck::Kind k);
     static std::optional<ScriptCheck::Kind> kindFromName(std::string_view name);
 };
@@ -85,6 +87,9 @@ struct UPDRAFT_FLEET_EXPORT Command {
     fleet::Packages packages;              // Packages: OS packages to install, remove, or a refresh
     fleet::Vms vms;                        // Vm: virtual machines to create, start, stop, suspend, resume, delete, snapshot or revert
     JobControl job;                        // Job: the work to stop, pause or resume
+    DesktopGrant desktop;                  // Desktop: see (and control) one machine's screen
+    fleet::Macro macro;                    // Macro: mouse and keyboard input to play
+    std::string operatorName;              // Desktop, Macro: who is asking, shown to the person at the machine
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups
@@ -94,11 +99,11 @@ struct UPDRAFT_FLEET_EXPORT Command {
 
 class UPDRAFT_FLEET_EXPORT CommandCodec {
 public:
-    static constexpr std::size_t kMaxPayloadBytes = 65536;   // a run-script or netboot command, bodies included
+    static constexpr std::size_t kMaxPayloadBytes = 65536;   // a run-script, netboot or macro command, bodies included
     static constexpr std::size_t kMaxPlainBytes = 8192;      // every other command (and so its list of named machines)
     static std::size_t limitFor(CommandAction a)
     {
-        return a == CommandAction::RunScript || a == CommandAction::Netboot ? kMaxPayloadBytes : kMaxPlainBytes;
+        return a == CommandAction::RunScript || a == CommandAction::Netboot || a == CommandAction::Macro ? kMaxPayloadBytes : kMaxPlainBytes;
     }
     static std::string encode(const Command &c);   // compact JSON, sorted keys
     static std::optional<Command> decode(std::string_view json, std::string *why = nullptr);

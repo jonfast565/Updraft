@@ -28,6 +28,7 @@ public:
     void refresh();                                        // reads the plans again and asks the server about them
     bool save(rollout::Plan plan);                         // a new plan, or an edited one that has not started
     void remove(const QString &id);
+    bool askCreateFrom(const rollout::Plan &draft);            // the dialog, with this change filled in; true when saved
 
     // What the person was shown when they decided; signing is refused when it no longer holds.
     struct Decision { QString keyFile, reason; std::string phase; std::vector<int> failures; };

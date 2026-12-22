@@ -23,6 +23,8 @@ struct BuiltCommand {
 class UPDRAFT_FLEET_EXPORT CommandBuilder {
 public:
     static bool needsProduct(CommandAction a) { return a == CommandAction::Install || a == CommandAction::Rollback; }
+    // A macro acts on whatever is in front when it arrives, and the server decides when that is: so not much later.
+    static constexpr int kMacroMinutes = 15;
     // `lastSerial`: the highest serial already queued. The new one is above it and never behind the clock.
     static BuiltCommand build(CommandAction action, std::string_view product, std::string_view version, const CommandTarget &target,
                               bool overrideWindow, base::TimePoint now, std::int64_t lastSerial, int validForMinutes = 24 * 60,
@@ -45,6 +47,11 @@ public:
     // a snapshot op (snapshot, revert, delete-snapshot) with the snapshot's exact name.
     static BuiltCommand buildVmOp(VmEntry::Op op, const std::vector<std::string> &names, const CommandTarget &target, base::TimePoint now,
                                   std::int64_t lastSerial, int validForMinutes = 24 * 60, std::string_view snapshot = {});
+    // A desktop grant for one machine, and a macro. `operatorName` is who the person at the machine is told is asking.
+    static BuiltCommand buildDesktop(const DesktopGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+                                     std::int64_t lastSerial, int validForMinutes);
+    static BuiltCommand buildMacro(const Macro &macro, std::string_view operatorName, const CommandTarget &target, base::TimePoint now,
+                                   std::int64_t lastSerial, int validForMinutes = kMacroMinutes);
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                     int validForMinutes = 24 * 60);

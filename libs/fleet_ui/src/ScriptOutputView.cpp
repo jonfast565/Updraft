@@ -71,6 +71,7 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
 {
     const QString keep = selectedMachine();
     const QSignalBlocker block(m_results);
+    m_machines = machines;
     m_results->setRowCount(0);
     for (const QJsonValue &v : machines) {
         const QJsonObject m = v.toObject();
@@ -78,7 +79,7 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         m_results->insertRow(row);
         const auto set = [&](int col, const QString &text) { auto *it = new QTableWidgetItem(text); m_results->setItem(row, col, it); return it; };
         const QString id = m.value(u"machine").toString();
-        set(Machine, id.left(12))->setData(Qt::UserRole, id);
+        set(Machine, m_names.value(id, id.left(12)))->setData(Qt::UserRole, id);
         auto *result = set(Result, outcomeText(m));
         result->setToolTip(reasonText(m));
         const bool final = m.value(u"final").toBool();
@@ -87,12 +88,20 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         if (installEnded) result->setForeground(ui_style::toneColor(install == u"succeeded" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
         else if (!install.isEmpty()) {}
         else if (final) result->setForeground(ui_style::toneColor(m.value(u"outcome").toString() == u"applied" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
-        set(Exit, final ? QString::number(m.value(u"exit_code").toInt()) + (m.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
+        set(Exit, final && m.value(u"exit_code").isDouble() ? QString::number(m.value(u"exit_code").toInt()) + (m.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
         set(Checks, checksText(m));
         set(Output, RemovedText::size(m));
         set(SignedBy, SignerText::of(m, m_keys));
         if (id == keep) m_results->selectRow(row);
     }
+    emit resultsChanged();
+}
+
+QJsonObject ScriptOutputView::selectedResult() const
+{
+    const QString id = selectedMachine();
+    for (const QJsonValue &v : m_machines) if (!id.isEmpty() && v.toObject().value(u"machine").toString() == id) return v.toObject();
+    return {};
 }
 
 // The code of a refused or failed snapshot op in words; "" for anything else.
@@ -174,7 +183,7 @@ void ScriptOutputWatcher::poll()
 void ScriptOutputWatcher::fetchResults()
 {
     const int gen = m_generation;
-    m_client->request("GET", QStringLiteral("/admin/commands/%1/machines").arg(m_command), {}, [this, gen](int status, const QJsonObject &body) {
+    m_client->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_command), [this, gen](int status, const QJsonObject &body) {
         if (gen != m_generation || status != 200) return;
         const QJsonArray machines = body.value(u"machines").toArray();
         m_view->setResults(machines);
@@ -188,9 +197,10 @@ void ScriptOutputWatcher::fetchOutput()
     const int gen = m_generation;
     m_inFlight = true;
     const QString path = QStringLiteral("/admin/commands/%1/output?machine=%2&after=%3").arg(m_command, m_machine).arg(m_after);
-    m_client->request("GET", path, {}, [this, gen](int status, const QJsonObject &body) {
+    m_client->poll(path, [this, gen](int status, const QJsonObject &body) {
         if (gen != m_generation) return;
         m_inFlight = false;
+        if (status == 403) { m_final = true; m_view->note()->setText(body.value(u"message").toString()); }   // the role may not read this
         if (status != 200) return;
         m_view->appendChunks(body.value(u"chunks").toArray());
         m_after = body.value(u"next").toInteger(m_after);

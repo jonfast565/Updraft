@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/ScriptOutputView.h"
 #include "updraft/fleet_ui/SecondSignature.h"
+#include "updraft/fleet_ui/ScriptText.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -60,7 +61,8 @@ void ScriptPane::clearScript()
 JobsView::JobsView(QWidget *parent)
     : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_script(new ScriptPane), m_output(new OutputPane(QStringLiteral("Job output"))), m_signers(new QLabel),
       m_title(new QLabel), m_sourceLabel(new QLabel), m_meta(new QLabel), m_note(new QLabel), m_controlNote(new QLabel),
-      m_stop(new QPushButton(QStringLiteral("Stop"))), m_pause(new QPushButton(QStringLiteral("Pause"))), m_resume(new QPushButton(QStringLiteral("Resume")))
+      m_stop(new QPushButton(QStringLiteral("Stop"))), m_pause(new QPushButton(QStringLiteral("Pause"))), m_resume(new QPushButton(QStringLiteral("Resume"))),
+      m_edit(new QPushButton(QStringLiteral("Open in editor"))), m_results(new QPushButton(QStringLiteral("All machines’ results…")))
 {
     m_table->setHorizontalHeaderLabels({"When", "Machine", "Job", "State", "Exit code", "Checks", "Output"});
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -102,6 +104,12 @@ JobsView::JobsView(QWidget *parent)
         });
     }
     controls->addWidget(m_controlNote, 1);
+    m_edit->setAccessibleName(QStringLiteral("Open this script in the editor"));
+    m_results->setAccessibleName(QStringLiteral("Results of this push on all its machines"));
+    controls->addWidget(m_edit);
+    controls->addWidget(m_results);
+    connect(m_edit, &QPushButton::clicked, this, &JobsView::editRequested);
+    connect(m_results, &QPushButton::clicked, this, [this] { if (!selectedCommand().isEmpty()) emit resultsRequested(selectedCommand()); });
 
     auto *code = new QSplitter(Qt::Horizontal);
     code->addWidget(m_script);
@@ -194,6 +202,7 @@ void JobsView::updateControls()
     m_resume->setEnabled(a.resume);
     m_controlNote->setText(a.note);
     updateSigners();
+    m_results->setEnabled(!selectedCommand().isEmpty());
 }
 
 void JobsView::setKeys(const fleet::CommandKeys &keys)
@@ -222,7 +231,29 @@ JobsView::Source JobsView::sourceOf(const QJsonObject &answer, const std::option
 {
     const QJsonObject script = answer.value(u"script").toObject();
     if (!signedHere) return script.isEmpty() ? Source::None : Source::Server;
-    return script.isEmpty() || script.value(u"body").toString() == signedHere->body ? Source::Console : Source::Mismatch;
+    if (script.isEmpty()) return Source::Console;
+    if (script.value(u"body").toString() != signedHere->body) return Source::Mismatch;
+    if (!signedHere->whole) return Source::Console;
+    const auto wire = [](const fleet::Script &s) { fleet::Command c; c.action = fleet::CommandAction::RunScript; c.script = s; return fleet::CommandCodec::encode(c); };
+    return wire(scriptOf(script)) == wire(*signedHere->whole) ? Source::Console : Source::Mismatch;   // the arguments and checks as well
+}
+
+fleet::Script JobsView::scriptOf(const QJsonObject &o)
+{
+    fleet::Script s;
+    s.interpreter = o.value(u"interpreter").toString().toStdString();
+    s.body = o.value(u"body").toString().toStdString();
+    s.timeoutSec = o.value(u"timeout_sec").toInt(fleet::Script::kDefaultTimeoutSec);
+    for (const QJsonValue &a : o.value(u"args").toArray()) s.args.push_back(a.toString().toStdString());
+    for (const QJsonValue &v : o.value(u"checks").toArray()) {
+        const QJsonObject c = v.toObject();
+        const auto kind = fleet::Script::kindFromName(c.value(u"kind").toString().toStdString());
+        if (!kind) continue;
+        fleet::ScriptCheck check{c.value(u"name").toString().toStdString(), *kind, c.value(u"value").toString().toStdString(), {}};
+        for (const QJsonValue &a : c.value(u"args").toArray()) check.args.push_back(a.toString().toStdString());
+        s.checks.push_back(std::move(check));
+    }
+    return s;
 }
 
 QString JobsView::sourceText(Source s)
@@ -260,6 +291,9 @@ void JobsView::clearDetail()
     m_output->reset();
     m_output->setPlaceholderText(QStringLiteral("What the job printed shows here."));
     m_note->clear();
+    m_edit->setEnabled(false);
+    m_body.clear();
+    m_shown = {};
 }
 
 void JobsView::showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere)
@@ -272,7 +306,15 @@ void JobsView::showScript(const QJsonObject &answer, const std::optional<SignedS
     m_sourceLabel->setVisible(m_source != Source::None);
     m_sourceLabel->setText(sourceText(m_source));
     colourSource();
-    m_meta->setText(script.isEmpty() ? QString() : metaText(script));
+    m_interpreter = interpreter;
+    m_body = body.toUtf8();
+    m_shown = signedHere && signedHere->whole ? *signedHere->whole : signedHere ? fleet::Script() : scriptOf(script);
+    m_edit->setEnabled(m_source != Source::None);
+    QStringList meta;
+    if (!script.isEmpty()) meta << metaText(script);
+    if (!m_body.isEmpty()) meta << QStringLiteral("SHA-256 %1").arg(ScriptText::fingerprint(m_body));
+    m_meta->setText(meta.join(u'\n'));
+    m_meta->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     if (m_source == Source::None) {
         const QString removed = RemovedText::note(answer, QStringLiteral("The command"));
         m_script->clearScript();
@@ -350,7 +392,7 @@ void JobsWatcher::fetchJobs()
 {
     const int gen = m_jobsGeneration;
     const QString path = m_machine.isEmpty() ? QStringLiteral("/admin/jobs") : QStringLiteral("/admin/jobs?machine=%1").arg(m_machine);
-    m_client->request("GET", path, {}, [this, gen](int status, const QJsonObject &body) {
+    m_client->poll(path, [this, gen](int status, const QJsonObject &body) {
         if (gen != m_jobsGeneration || status != 200) return;
         m_view->setKept(RemovedText::kept(body, QStringLiteral("Finished jobs")));
         m_view->setJobs(body.value(u"jobs").toArray());
@@ -377,7 +419,7 @@ void JobsWatcher::fetchScript()
 {
     const int gen = m_generation;
     const QString command = m_command;
-    m_client->request("GET", QStringLiteral("/admin/commands/%1/script").arg(command), {}, [this, gen, command](int status, const QJsonObject &body) {
+    m_client->poll(QStringLiteral("/admin/commands/%1/script").arg(command), [this, gen, command](int status, const QJsonObject &body) {
         if (gen != m_generation || status != 200) return;
         m_view->showScript(body, m_signed ? m_signed->find(command) : std::nullopt);
     });
@@ -388,9 +430,10 @@ void JobsWatcher::fetchOutput()
     const int gen = m_generation;
     m_inFlight = true;
     const QString path = QStringLiteral("/admin/commands/%1/output?machine=%2&after=%3").arg(m_command, m_jobMachine).arg(m_after);
-    m_client->request("GET", path, {}, [this, gen](int status, const QJsonObject &body) {
+    m_client->poll(path, [this, gen](int status, const QJsonObject &body) {
         if (gen != m_generation) return;
         m_inFlight = false;
+        if (status == 403) { m_final = true; m_view->note()->setText(body.value(u"message").toString()); }   // the role may not read this
         if (status != 200) return;
         m_view->appendOutput(body.value(u"chunks").toArray());
         m_after = body.value(u"next").toInteger(m_after);

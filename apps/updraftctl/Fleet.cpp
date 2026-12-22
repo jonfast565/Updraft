@@ -1,7 +1,10 @@
 #include "Fleet.h"
 #include "Cosign.h"
 #include "HttpSync.h"
+#include "ResultsCommand.h"
 #include "RolloutCommand.h"
+#include "Login.h"
+#include "ScriptOption.h"
 #include "WindowsFiles.h"
 
 #include "updraft/base/CommandLine.h"
@@ -16,6 +19,7 @@
 #include "updraft/fleet/Removed.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/RuleSchema.h"
+#include "updraft/fleet_client/ServerText.h"
 #include "updraft/publish/SigningKey.h"
 
 #include <algorithm>
@@ -29,6 +33,7 @@
 using updraft::base::CommandLine;
 using updraft::base::Json;
 using updraft::base::Text;
+using updraft::fleet_client::ServerText;
 
 namespace {
 
@@ -56,10 +61,14 @@ public:
         req.setHeader("Authorization", "Bearer " + m_token);   // redirects are not followed: the token stays here
         if (!body.empty()) req.setHeader("Content-Type", "application/json");
         req.timeoutMs = 30000;
-        const HttpSync::Reply r = HttpSync::run(std::move(req));
-        const Json o = Json::parse(r.body).value_or(Json());
+        HttpSync::Reply r = HttpSync::run(req);
+        Json o = ServerText::clean(Json::parse(r.body).value_or(Json()));   // it goes to a terminal
+        if (r.status == 401 && o["renew"].asBool() && renew(base)) {   // refused before anything was done, so asking again repeats nothing
+            r = HttpSync::run(std::move(req));
+            o = ServerText::clean(Json::parse(r.body).value_or(Json()));
+        }
         answered = r.status != 0 && r.error.empty();
-        if (r.status == 401) { *error = "the fleet server refused the token (--token)"; return std::nullopt; }
+        if (r.status == 401) { *error = "the fleet server refused the token (--token), or your sign-in has ended (updraftctl fleet login)"; return std::nullopt; }
         if (r.status != 200 || !r.error.empty()) {
             *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + o["message"].asString()) : r.error;
             return std::nullopt;
@@ -70,6 +79,17 @@ public:
     mutable bool answered = false;   // the last call got an answer, whatever it said
 
 private:
+    // A company sign-in the provider has to confirm again.
+    bool renew(const std::string &base) const
+    {
+        updraft::io::HttpRequest req;
+        req.method = "POST";
+        req.url = base + "/admin/session/renew";
+        req.setHeader("Authorization", "Bearer " + m_token);
+        req.timeoutMs = 30000;
+        return HttpSync::run(std::move(req)).status == 200;
+    }
+
     std::string m_server, m_token;
 };
 
@@ -141,7 +161,7 @@ private:
 // The verbs, one handler each.
 class Verbs {
 public:
-    explicit Verbs(const CommandLine &p) : m_p(p), m_admin(p.value("server"), FleetCommand::tokenOr(p.value("token"))) {}
+    explicit Verbs(const CommandLine &p) : m_p(p), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token"))) {}
 
     int machines() const
     {
@@ -187,7 +207,8 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm or job\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job or macro\n"; return kUsage; }
+        if (const std::string bad = ResultsCommand::badOptions(m_p); !bad.empty()) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
         Fetch fetch;
@@ -200,6 +221,8 @@ public:
         if (*action == CommandAction::Vm && !readVms(&vms)) return kUsage;
         JobControl job;
         if (*action == CommandAction::Job && !readJob(&job)) return kUsage;
+        Macro macro;
+        if (*action == CommandAction::Macro && !readMacro(m_p.value("macro"), &macro)) return kUsage;
         CommandTarget target;
         target.all = m_p.isSet("all");
         target.groups = m_p.values("group");
@@ -223,7 +246,7 @@ public:
         if (!why.empty()) { std::cerr << "error: " << why << "\n"; return kUsage; }
         const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
         if (!existing) return fail(why);
-        const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : guarded || Confirmation::needed(vms) ? kGuardedMinutes : 24 * 60;
+        const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : guarded || Confirmation::needed(vms) ? kGuardedMinutes : *action == CommandAction::Macro ? CommandBuilder::kMacroMinutes : 24 * 60;
         const auto build = [&](std::int64_t last) {
             const auto now = updraft::base::Time::now();
             return *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
@@ -232,6 +255,7 @@ public:
                 : *action == CommandAction::Packages               ? CommandBuilder::buildPackages(packages, target, now, last, minutes)
                 : *action == CommandAction::Vm                     ? CommandBuilder::buildVms(vms, target, now, last, minutes)
                 : *action == CommandAction::Job                    ? CommandBuilder::buildJob(job, target, now, last, minutes)
+                : *action == CommandAction::Macro                  ? CommandBuilder::buildMacro(macro, m_p.value("operator"), target, now, last, minutes)
                 : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                         m_p.value("accept-license"));
         };
@@ -249,10 +273,13 @@ public:
         if (m_p.isSet("dry-run")) { std::cout << envelope << "\n"; return kOk; }
         const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
         if (!sent) return fail(why);
-        std::cout << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
-        if (*action == CommandAction::Job) std::cout << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
+        std::ostream &say = m_p.isSet("wait") ? std::cerr : std::cout;   // with --wait, stdout is the results alone
+        say << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
+        if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString());
-        if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job) std::cout << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
+        if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString());
         return kOk;
     }
 
@@ -323,7 +350,7 @@ public:
         const int stale = m_p.isSet("stale-days") ? std::atoi(m_p.value("stale-days").c_str()) : 7;
         const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
         std::string why;
-        const auto s = FleetCommand::summary(m_p.value("server"), FleetCommand::tokenOr(m_p.value("token")), m_p.value("product"),
+        const auto s = FleetCommand::summary(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), m_p.value("product"),
                                              m_p.value("channel"), stale, &why);
         if (!s) return fail(why);
         if (m_p.isSet("json")) { printJson(*s); return kOk; }
@@ -549,6 +576,20 @@ private:
         return false;
     }
 
+public:
+    // --macro FILE: mouse and keyboard steps (docs/fleet-console.md).
+    static bool readMacro(const std::string &file, updraft::fleet::Macro *m)
+    {
+        std::string why;
+        if (file.empty()) { std::cerr << "error: macro needs --macro FILE\n"; return false; }
+        const auto text = updraft::base::Fs::readFile(file, 1 << 20, &why);
+        const auto parsed = text ? updraft::fleet::Macro::parse(*text, &why) : std::nullopt;
+        if (!parsed) { std::cerr << "error: " << file << ": " << why << "\n"; return false; }
+        *m = *parsed;
+        return true;
+    }
+
+private:
     static bool hashLocal(const std::string &path, updraft::fleet::Fetch *f)
     {
         std::int64_t size = 0;
@@ -561,21 +602,10 @@ private:
 
     bool readScript(updraft::fleet::Script *s) const
     {
-        using namespace updraft::fleet;
         std::string why;
-        const auto body = updraft::base::Fs::readFile(m_p.value("script"), Script::kMaxBody + 1, &why);
-        if (!body) { std::cerr << "error: --script: cannot read " << m_p.value("script") << ": " << why << "\n"; return false; }
-        s->body = *body;
-        s->interpreter = m_p.isSet("interpreter") ? m_p.value("interpreter") : "sh";
-        s->args = m_p.values("arg");
-        if (m_p.isSet("timeout-min")) s->timeoutSec = std::atoi(m_p.value("timeout-min").c_str()) * 60;
-        for (const std::string &spec : m_p.values("check")) {
-            const auto a = spec.find(':'), b = a == std::string::npos ? a : spec.find(':', a + 1);
-            const auto kind = b == std::string::npos ? std::nullopt : Script::kindFromName(spec.substr(a + 1, b - a - 1));
-            if (!kind) { std::cerr << "error: --check must be NAME:KIND:VALUE (KIND exit-code, output-contains, file-exists or program)\n"; return false; }
-            s->checks.push_back({spec.substr(0, a), *kind, spec.substr(b + 1), {}});
-        }
-        return true;
+        if (ScriptOption::read(m_p, s, &why)) return true;
+        std::cerr << "error: " << why << "\n";
+        return false;
     }
 
     int installResult(const std::string &machine, const std::string &log, bool gone = false) const
@@ -677,6 +707,22 @@ int rules(const std::vector<std::string> &args)
     return kOk;
 }
 
+// updraftctl fleet macro check FILE: reads a macro as an agent would, without sending it anywhere.
+int macro(const std::vector<std::string> &args)
+{
+    if (args.size() != 2 || args[0] != "check") {
+        std::cerr << "usage: updraftctl fleet macro check FILE\n";
+        return kUsage;
+    }
+    updraft::fleet::Macro m;
+    if (!Verbs::readMacro(args[1], &m)) return kFail;
+    char seconds[32];
+    std::snprintf(seconds, sizeof seconds, "%.1f", double(m.durationMs()) / 1000);
+    std::cout << "\"" << m.name << "\" OK: " << m.steps.size() << " step(s), " << seconds << " s"
+              << (m.repeat > 1 ? " in " + std::to_string(m.repeat) + " passes" : std::string()) << "\n";
+    return kOk;
+}
+
 // Files into DIR, none of them over one that is already there.
 int writeNew(const std::string &dir, const std::vector<std::pair<std::string, std::string>> &files)
 {
@@ -762,12 +808,16 @@ int vm(const std::vector<std::string> &args)
 }
 
 const char *const kUsageText =
-    "usage: updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
+    "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
+    "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
     "       updraftctl fleet rules check FILE [--json] | reference      (the rule language; no server needed)\n"
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
-    "       updraftctl fleet push ... --action run-script --script FILE [--interpreter sh] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
+    "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
+    "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
+    "       updraftctl fleet results --server URL --token T COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
+    "       updraftctl fleet scripts languages                              (the script languages, how each is recognised and run)\n"
     "       updraftctl fleet push ... --action fetch --url URL [--name FILE] (--sha256 HEX --size BYTES | --from-file LOCAL_COPY)\n"
     "       updraftctl fleet push ... --action netboot --profiles FILE      (the boot server's profiles; {\"profiles\": []} clears them)\n"
     "       updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --refresh)\n"
@@ -781,6 +831,8 @@ const char *const kUsageText =
     "       updraftctl fleet pending --server URL --token T [--keys FILE] [--json]\n"
     "       updraftctl fleet cosign ID --server URL --token T --key FILE --keys FILE [--yes]   (shows all of it, then signs the same bytes)\n"
     "       updraftctl fleet decline ID --server URL --token T [--yes]\n"
+    "       updraftctl fleet push ... --action macro --macro FILE --operator NAME     (play mouse and keyboard steps; the person there is asked)\n"
+    "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
     "       updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n"
@@ -793,25 +845,25 @@ CommandLine options()
 {
     CommandLine p("updraftctl fleet", "The fleet server's admin API");
     p.add({"server", "url", "Fleet server base URL (updraft-fleet-server)", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN)", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"product", "name", "Only this product (push: the product to install or roll back)", ""})
         .add({"channel", "name", "Only machines on this channel", ""})
         .add({"stale-days", "n", "List machines not seen for this many days (default 7)", ""})
         .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
         .add({"json", "", "Print the server's JSON", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm or job", ""})
+        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job or macro", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
         .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
-        .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440)", ""})
+        .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
         .add({"override-window", "", "push install: ignore the maintenance window", ""})
         .add({"accept-license", "name", "push install: the licence of a vendor installer you accept for these machines", ""})
         .add({"dry-run", "", "push: print the signed command instead of sending it", ""})
         .add({"script", "file", "push run-script: the script to run (at most 48 KiB)", ""})
-        .add({"interpreter", "name", "push run-script: sh, bash, zsh, powershell, pwsh, cmd or python3 (default sh)", ""})
+        .add({"interpreter", "name", ScriptOption::interpreterHelp("push run-script: "), ""})
         .add({"arg", "value", "push run-script: an argument for the script (repeatable)", "", {}, true})
         .add({"timeout-min", "minutes", "push run-script: stop the script after this long (default 30, at most 240)", ""})
         .add({"check", "name:kind:value", "push run-script: exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
@@ -833,6 +885,8 @@ CommandLine options()
         .add({"snapshot-vm", "name", "push: the VM to snapshot first (repeatable)", "", {}, true})
         .add({"vm-host", "id", "push: the machine that runs the VM to snapshot first (default: the one --machine)", ""})
         .add({"job", "id", "push job: the id of the command whose work it stops, pauses or resumes", ""})
+        .add({"macro", "file", "push macro: the macro to play (JSON)", ""})
+        .add({"operator", "name", "push macro: your name, shown to the person at the machine", ""})
         .add({"command", "id", "output: the command id push printed", ""})
         .add({"follow", "", "output: keep printing until the script or install ends", ""})
         .add({"log", "id", "output: an install log id from fleet installs", ""})
@@ -842,16 +896,17 @@ CommandLine options()
         .add({"keys", "file", "push, pending, cosign: the operators' public keys (command_keys and require_cosign, JSON; or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"yes", "", "cosign, decline: do not ask", ""})
         .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|installs|audit");
+    ResultsCommand::addOptions(&p, "push: ");
     return p;
 }
 
 } // namespace
 
-std::string FleetCommand::tokenOr(const std::string &given)
+std::string FleetCommand::tokenFor(const std::string &server, const std::string &given)
 {
     if (!given.empty()) return given;
     const char *env = std::getenv("UPDRAFT_FLEET_TOKEN");
-    return env ? env : "";
+    return env && *env ? env : LoginCommand::savedToken(server);
 }
 
 std::optional<Json> FleetCommand::summary(const std::string &server, const std::string &token, const std::string &product,
@@ -892,10 +947,14 @@ std::string FleetCommand::newestVersionLine(const Json &product, double maxRate,
 
 int FleetCommand::run(const std::vector<std::string> &args)
 {
+    if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && args[0] == "rules") return rules(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "vm") return vm(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "rollout") return RolloutCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (!args.empty() && args[0] == "macro") return macro(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (!args.empty() && args[0] == "results") return ResultsCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (args == std::vector<std::string>{"scripts", "languages"}) return ScriptOption::languages();
     CommandLine p = options();
     std::string why;
     if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kUsageText; return kUsage; }

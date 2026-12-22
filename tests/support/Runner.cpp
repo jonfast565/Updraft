@@ -1,9 +1,22 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "Test.h"
 
+#include <cstdlib>
+
 #include <algorithm>
 #include <sstream>
 #include <thread>
+
+namespace {
+// No suite, and no program a suite starts, may touch this computer's real Keychain or credential store.
+[[maybe_unused]] const bool kNoRealSecretStore = [] {
+#ifdef _WIN32
+    return _putenv_s("UPDRAFT_SECRET_STORE", "memory") == 0;
+#else
+    return setenv("UPDRAFT_SECRET_STORE", "memory", 1) == 0;
+#endif
+}();
+} // namespace
 
 namespace updraft::test {
 

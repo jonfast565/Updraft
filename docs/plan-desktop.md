@@ -1,5 +1,18 @@
 # Plan: screen sharing, mouse and keyboard control, and macros
 
+Built; [desktop.md](desktop.md) says how to use it. Where building it showed a better detail, the text below was changed:
+
+- The agent, not the tray app, holds the machine's key and signs each handshake over a local socket of its own.
+- Each socket at the relay has a ticket made from the shared token, so the token itself is never sent there.
+- `desk::Session` is two classes, `HostSession` and `ViewerSession`. The pointer is drawn into the picture.
+- A record must carry exactly the next counter, not just a larger one: a dropped record could be a key's release.
+- Input and video travel in opposite directions, so input needs no priority on the socket. Tiles have no bitrate step.
+- `ask: false` counts only from an agent the system runs: the tray app cannot tell a user's
+  own agent from another of their programs. The tray app verifies the signed command itself.
+- The first connection sends no input until the operator compared the six digits (or the machine's key fingerprint).
+- Linux shares the screen only on GNOME and KDE, whose lock screens are known to logind.
+- Wayland cannot tell a program about the person's own input, so there a macro stops only with End.
+
 One interface in the agent for seeing a desktop, controlling it live at up to 60 frames a second, and replaying input
 as macros. It is off until the machine's owner turns it on, always visible to the person at the screen, and the fleet
 server only ever relays bytes it cannot read.
@@ -23,7 +36,7 @@ check, one input path and one place that releases keys.
 | macOS | ScreenCaptureKit | `CGEventPost` | VideoToolbox H.264 |
 | Windows | Desktop Duplication | `SendInput` | Media Foundation H.264 |
 | Linux X11 | XShm and XDamage | XTest | tiles (below) |
-| Linux Wayland | ScreenCast portal, frames over PipeWire | RemoteDesktop portal, through libei where offered, else its `Notify*` calls | tiles (below) |
+| Linux Wayland | ScreenCast portal, frames over PipeWire | RemoteDesktop portal, through libei where offered and built in, else its `Notify*` calls | tiles (below) |
 | Test | moving pattern | records events | any |
 
 - **Tiles codec, everywhere:** changed 64x64 blocks compressed with zstd, which is already a dependency. It is lossless and
@@ -46,10 +59,10 @@ With no tray app, a locked screen or nobody logged in, the command fails with th
 
 - **The grant.** A signed command with target, expiry and serial as today, plus: scope (`view` or `control`), longest
   duration, and the console's one-time X25519 public key. Only the holder of that key can join.
-- **The channel.** An X25519 key exchange (libsodium `crypto_kx`), then XChaCha20-Poly1305 with a key for each direction and strictly
-  increasing counters. The relay can drop or delay bytes, never read, replay or add them.
+- **The channel.** An X25519 key exchange (libsodium `crypto_kx`), then XChaCha20-Poly1305 with a key for each direction and counters
+  that must be exactly the next. The relay can drop or delay bytes, never read, replay or add them.
 - **The agent's identity.** The relay must not be able to pose as the machine and collect what the operator types:
-  - each machine makes an Ed25519 key on first use and signs the handshake with it;
+  - each machine's agent makes an Ed25519 key on first use and signs the handshake with it;
   - the console pins it on first use and refuses a changed key until the operator accepts it;
   - both screens show the same six-digit code, derived from the handshake.
 - **Owner settings**, all off by default, which no command can change:
@@ -79,7 +92,7 @@ With no tray app, a locked screen or nobody logged in, the command fails with th
 
 - A WebSocket relay on Boost.Beast (already a dependency), in the fleet server on its own port (`--desk-port`, off by default).
   This is the first WebSocket piece of [plan-live.md](plan-live.md) and needs no change to the existing HTTP server.
-- Two sockets are joined by the session id, each with its own bearer token. The relay has caps on sessions, message size and
+- Two sockets are joined by the session id, each with its own bearer ticket, made from the report or admin token. The relay has caps on sessions, message size and
   queued bytes, and closes at the grant's expiry.
 - TLS as for the main port. Without TLS it only binds to loopback.
 

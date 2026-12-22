@@ -31,6 +31,7 @@ public:
     QPushButton *editButton() const { return m_edit; }
     QPushButton *deleteButton() const { return m_delete; }
     QPushButton *fixButton() const { return m_fix; }
+    QPushButton *copyButton() const { return m_copy; }
     QLabel *heading() const { return m_heading; }
     bool showingEmptyState() const { return m_stack->currentIndex() == 0; }
 

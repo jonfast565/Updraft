@@ -10,6 +10,6 @@ if(APPLE AND NOT OPENSSL_ROOT_DIR)
 endif()
 find_package(OpenSSL 3 REQUIRED)
 updraft_add_library(tls_openssl
-  SOURCES include/updraft/tls_openssl/OpenSsl.h src/OpenSsl.cpp src/Handles.h
+  SOURCES include/updraft/tls_openssl/OpenSsl.h src/OpenSsl.cpp src/Handles.h include/updraft/tls_openssl/JwsKey.h src/JwsKey.cpp
   PUBLIC_LIBS Updraft::tls
   PRIVATE_LIBS OpenSSL::SSL OpenSSL::Crypto)

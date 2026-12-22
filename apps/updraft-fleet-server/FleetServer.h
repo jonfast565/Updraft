@@ -1,7 +1,9 @@
 #pragma once
 #include "AuditExport.h"
 #include "AuditLog.h"
+#include "AccountsApi.h"
 #include "CommandQueue.h"
+#include "DeskRelay.h"
 #include "FleetSummary.h"
 #include "Housekeeper.h"
 #include "MachineStore.h"
@@ -36,7 +38,10 @@
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
 //   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
+//   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk-port)
 //   GET  /health
+//
+// Who may use /admin/: AccountsApi.h (accounts and sessions; the admin token is the old shared one).
 //
 // Storage is a database (--db-url sqlite:///file or postgres://...), or one SQLite file (--data); without either the
 // server keeps everything in memory.
@@ -51,6 +56,8 @@ public:
         RetentionPolicy retention;                // nothing set = everything is kept
         std::vector<std::string> publisherKeys;   // public keys, to name the signing key in the record
         AuditExport::Options auditExport;
+        DeskRelay::Options desk;   // the relay for screen sharing; off by default
+        AccountsApi::Options accounts;   // adminToken and https are filled in by start()
         bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
     };
     explicit FleetServer(Options o);
@@ -58,10 +65,16 @@ public:
     FleetServer(const FleetServer &) = delete;
     FleetServer &operator=(const FleetServer &) = delete;
     bool start(std::string *err);
+    static std::string databaseUrl(const Options &o);
+    static std::string sqliteFile(const Options &o);   // "" for another engine or in memory
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }
+    const DeskRelay &desk() const { return m_desk; }
     std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
     std::vector<std::string> receivedBodies() const;
     void clearReceivedBodies();
+    // Runs `f` while no request is being handled: for anything else that uses the database.
+    void exclusively(const std::function<void()> &f);
+    AccountsApi &accounts() { return *m_accounts; }   // after start(), inside exclusively()
 
 private:
     using Json = updraft::base::Json;
@@ -74,20 +87,26 @@ private:
     bool handleAdmin(const ResponderPtr &s, const Request &r);
     bool handleCommandDetail(const ResponderPtr &s, const Request &r);
     bool handleInstallLogs(const ResponderPtr &s, const Request &r);
+    bool handleDesk(const ResponderPtr &s, const Request &r);
     bool handleJobs(const ResponderPtr &s, const Request &r);
     bool handleRollout(const ResponderPtr &s, const Request &r);
     bool handlePending(const ResponderPtr &s, const Request &r);
     bool handleCommands(const ResponderPtr &s, const Request &r);
     void handleAudit(const ResponderPtr &s, const Request &r);
-    void noteRefusal(const Request &r);
+    void noteReportRefusal(const Request &r);
+    void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
+    void handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller);
+    bool startAccounts(std::string *err);
+    void recheckDesktops();
     bool openStores(std::string *err);
     Json adminView(const Request &r, bool *found) const;
     static int staleDays(const std::string &text);
 
     Options m_opt;
+    std::mutex m_lock;   // the database and every store on it: held for each request, by a worker for its last step, and by the housekeeper for one batch
+    bool m_stopping = false;   // under m_lock: the relay and the accounts are going away
     mutable std::mutex m_bodiesLock;
     std::vector<std::string> m_bodies;
-    std::mutex m_dbLock;   // the database and every store on it: held for a request, and by the housekeeper for one batch
     std::unique_ptr<updraft::db::Database> m_db;
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;
@@ -98,5 +117,7 @@ private:
     std::unique_ptr<AuditLog> m_audit;
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
+    DeskRelay m_desk;
+    std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

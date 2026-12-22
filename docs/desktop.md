@@ -1,0 +1,169 @@
+# Seeing and controlling a machine's screen, and macros
+
+From the fleet console's **Desktop** window an operator can see a machine's screen, control it with mouse and keyboard, and
+play macros on it. It is off until the machine's owner turns it on, the person at the screen is asked and sees a banner the
+whole time, and the fleet server passes on only sealed messages.
+
+## Turning it on
+
+**On the machine**, in the agent's config (nothing sent to the agent can change these):
+
+```json
+"report": {"url": "https://fleet.example.com:8444/v1/report", "token": "...", "commands": true},
+"desktop": {"enabled": true, "control": true, "macros": false, "ask": true, "max_minutes": 60, "max_fps": 60}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | The screen may be seen |
+| `control` | `false` | The mouse and keyboard may be used too |
+| `macros` | `false` | Macros may be played (pushed ones, and in a control session) |
+| `ask` | `true` | The person at the machine must press Allow each time. Anything but `false` counts as `true`. `false` works only where the setting cannot be another program's: see [Who may say not to ask](#who-may-say-not-to-ask) |
+| `max_minutes` | `60` | The longest one session may last (1 to 480), whatever the operator asked for |
+| `max_fps` | `60` | Frames a second at most (1 to 60) |
+
+The Updraft app (the tray app) must be running for the user at the screen: the agent itself cannot see a user's screen. It
+talks to the agent on a local socket of its own (`<ipc_name>-desk`), which exists only while `enabled` is on. On a
+machine-wide agent only the user at the machine's own screen (or an administrator) may use it.
+
+### Who may say not to ask
+
+The Updraft app asks the operating system who serves the agent's socket, and reads what is asked for only from the signed
+command, which it checks once more itself.
+
+| The agent runs as | The app | `"ask": false` |
+|---|---|---|
+| The system (root, SYSTEM, an administrator) | Believes it | Works |
+| The user | Cannot tell the agent from another program of that user | Does not work: the person is always asked, and told that a program under their account asks |
+
+So an unattended machine needs a machine-wide agent.
+
+**What this cannot stop.** A program that already runs as the user can do much of this without Updraft. On macOS there is one
+difference: once Updraft was allowed Screen Recording and Accessibility, such a program could try to use them through
+Updraft. It cannot do so silently: it can only bring up the question, which names it as unverified, and it cannot
+press Allow without having Accessibility itself. A program that loads its own code into Updraft's process is stopped only by
+a signed app with the hardened runtime.
+
+**On the fleet server**, the relay, on a port of its own:
+
+```
+updraft-fleet-server --port 8444 --report-token AGENTS --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk-port 8445
+```
+
+It uses the main server's address and certificate and needs a report token. The console's side joins with a pass that the server
+gives only to whoever asked for the session; it ends with their sign-in, account or role. Without TLS it only listens on the machine itself.
+When a proxy ends TLS in front of it, `--desk-url wss://fleet.example.com/desk` says what consoles and agents should
+connect to; its host must still be the host of the agents' `report.url`.
+The relay keeps its sessions in memory: after a server restart, ask to connect again.
+
+**What the system asks for:**
+
+| System | What is needed |
+|---|---|
+| macOS 12.3 or later | The person allows Updraft in System Settings, Privacy & Security: Screen & System Audio Recording to see, Accessibility to control. macOS asks after they press Allow the first time, and usually wants the app restarted |
+| Windows | Nothing. Windows with administrator rights in front (and the UAC prompt) do not take input |
+| Linux, any | systemd-logind, and GNOME or KDE, whose lock screens tell it when they lock. Others (i3lock, slock, xscreensaver, swaylock) do not, so there Updraft cannot know that the screen is unlocked and shares nothing |
+| Linux, X11 | An X server with MIT-SHM, XFixes and XTest |
+| Linux, Wayland | A desktop portal with ScreenCast (to see) and RemoteDesktop (to control). The desktop shows its own dialog, where the person picks the screen. Tried on GNOME 48 in a container, with real dialogs, and on KDE Plasma 6.3 for its dialogs and input; KDE needs a graphics device to share its screen. sway and other wlroots desktops share nothing, for the lock-screen reason above |
+
+## A session
+
+1. In Machines, select one and press **Desktop…**. Choose seeing or controlling, how long, and how long to wait for the
+   machine; give your name and the signing key. The console signs a `desktop` command. The agent gets it with its next
+   report, so a machine with a long `check_interval_minutes` needs a long wait.
+2. The person at the machine sees what is asked for and the name the operator gave, marked as not verified, with **Deny** as
+   the default. No answer in 30 seconds is Deny.
+3. A red banner on every screen says who sees or controls it, with **End**. The banner and the console show the same six
+   digits.
+4. **The first time, compare.** The console says *First connection: not verified*, and sends nothing you type or click, until
+   you press **They match**. Ask the person at the machine to read you the code in the red banner. With nobody there, run this
+   on the machine, as the agent's user, over a way in you already trust, and compare the fingerprint:
+   `sudo updraftd desk-fingerprint --config /etc/updraft/agent.json`. If they differ, press **They differ**: something
+   between you and the machine answered in its place.
+5. Click the picture to type on the machine. Every key goes there, including the console's own shortcuts, until you press
+   **Ctrl+Alt+Shift+Esc** or click elsewhere. (Shortcuts your own system keeps to itself, such as ⌘Tab, stay with you.)
+
+![Asking](screenshots/fleet-20-desktop-ask-light.png) ![A session](screenshots/fleet-21-desktop-live-light.png)
+![First connection](screenshots/fleet-23-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
+![Banner](screenshots/desk-2-banner.png)
+
+Then the console remembers the machine's key. If another one answers later, it is refused and both fingerprints are shown.
+**Connect and compare** only if you know why it changed (the agent's state folder was deleted, say): it is compared like a first
+connection, and the old key stays the machine's until you press **They match**.
+
+**Who is asking.** Without a list of operators' keys the name is only what the signed command says, and the window calls it not
+verified. When the owner lists them (`command_keys`, [operator-keys.md](operator-keys.md)), the key must be allowed `desktop` or
+`macro`, and the question, banner and history show the owner's name for that key instead: "Asked by Alex from IT. This computer
+checked their signature." `desktop` can't be in `require_cosign`, because a live session can't wait for a second person; `macro` can.
+
+The session ends on End at either side, when its time is up, when the screen is locked or the user logs out, when the
+connection drops or either side stops answering for 12 seconds. Keys and buttons held down are released in every case, and
+already after 4 seconds without a word from the console. While Windows shows its UAC prompt they cannot be released, so that
+happens as soon as the desktop is back. A `kill` of the Updraft app releases them too; if it crashes or is killed by force, a key
+can stay down on Windows and X11 until it is pressed once by hand.
+
+**Refusals** of the command: `desktop-off`, `control-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's
+host), `no-tray` (the Updraft app is not running there), `no-user`, `locked`, `session-unknown` (it cannot tell whether the
+screen is locked), `view-unsupported`, `control-unsupported`, `busy`, `denied`, `no-answer`, `expired`. How a session went
+is in the machine's history and the command's output, for example "someone at this machine ended it, 184 seconds, 41 key
+presses, 12 clicks". What was typed is never recorded, only how much.
+
+## Macros
+
+A macro is mouse and keyboard input with timing, as JSON:
+
+```json
+{"name": "Open the licence page", "display": 0, "repeat": 1, "steps": [
+  {"move": [0.5, 0.42], "ms": 200},
+  {"click": "left", "count": 2},
+  {"wait": 500},
+  {"key": "ctrl+shift+p"},
+  {"text": "licence"},
+  {"press": "shift"}, {"scroll": [0, -3]}, {"release": "shift"},
+  {"drag": [[0.2, 0.2], [0.6, 0.6]], "ms": 400}
+]}
+```
+
+| Step | Meaning |
+|---|---|
+| `move` [x, y], `ms` | Move the pointer, taking `ms`. Positions are 0 to 1 of the display. The first timed move of a macro jumps at its end, as where the pointer was is not known |
+| `click` left, right, middle, back, forward; `count` 1 to 3 | Click where the pointer is |
+| `wait` ms | |
+| `key` "ctrl+c" | Modifiers (`ctrl`, `shift`, `alt`, `meta`, also `cmd`, `option`, `win`) and one key, by where it is on a US keyboard |
+| `text` "..." | Type these characters, whatever the layout. On Linux a character the layout has no key for is an error, and nothing of that text is typed; a Wayland desktop whose portal lacks ConnectToEIS drops such a character without saying so |
+| `press`, `release` | Hold a key over other steps |
+| `scroll` [right, down] | Lines; negative is left and up |
+| `drag` [[x, y], [x, y]], `ms` | With the left button |
+
+The whole macro is read first and refused with a reason if anything in it is wrong: an unknown step, field or key, a position
+outside 0 to 1, a key pressed and never released, more than 2,000 steps, or more than 10 minutes with its repeats.
+
+```
+updraftctl fleet macro check licence.json
+updraftctl fleet push ... --action macro --macro licence.json --operator "Alex from IT" --machine ID
+```
+
+A pushed macro needs the owner's `macros`, then the same question, banner and End button, and ends after `max_minutes`. It acts on
+whatever is in front when it arrives, so it is valid for only 15 minutes unless you say otherwise (`--valid-for`, or the wait in
+the console). A machine that reports every few hours will usually miss it. When the person uses their own mouse
+or keyboard it lets go and waits for **Continue**, and ends after 30 seconds without it. (On Wayland no program can see
+that, so the question says that only End stops it.) In a control session the **Macros** panel records what you do on the
+picture, lets you edit and check it as text, and plays or pushes it.
+
+The text of a macro travels signed but not encrypted, through the fleet server, like a script. Do not put passwords in one.
+
+## How it works
+
+- `libs/desk` has the one `Desktop` interface with its backends, the codecs, the sealed session, pacing and the macro
+  player. `libs/desk_net` is the WebSocket client, `libs/desk_relay` the relay. `agent::DeskBroker` checks commands against
+  the owner's settings and signs the handshake; `ui::DeskController` is the tray app's side.
+- Pictures are H.264 from the system (VideoToolbox on macOS, Media Foundation on Windows), or **tiles**: the 64x64 blocks
+  that changed, compressed with zstd, without loss. Linux machines send tiles, and the console on Linux shows only tiles,
+  so a Mac or Windows machine sends it those.
+- Only the newest picture is kept anywhere, so a slow connection shows fewer pictures, not old ones. When answers come late,
+  the bitrate goes down first, then the size, then the rate; they come back slowly.
+- `updraft-deskbench [tiles|h264] [seconds]` (built with the tests) measures the made-up moving picture through a local relay.
+
+**Building on Linux.** Each part is built when `pkg-config` finds its libraries, and a build without them says so on the
+machine: X11 needs `x11 xext xfixes xtst` (and uses `xdamage xrandr xi` when present); Wayland needs `dbus-1` and
+`libpipewire-0.3` (and uses `libei-1.0` with `xkbcommon` when both are present).

@@ -24,8 +24,9 @@ class UPDRAFT_FLEET_UI_EXPORT SignedScripts {
 public:
     struct Entry {
         QString interpreter, body;
+        std::optional<fleet::Script> whole = std::nullopt;   // with its arguments, checks and time limit, which were signed too
     };
-    void remember(const QString &command, const QString &interpreter, const QString &body) { m_entries.insert(command, {interpreter, body}); }
+    void remember(const QString &command, const fleet::Script &s) { m_entries.insert(command, {QString::fromStdString(s.interpreter), QString::fromStdString(s.body), s}); }
     std::optional<Entry> find(const QString &command) const;
     int count() const { return int(m_entries.size()); }
 
@@ -89,10 +90,19 @@ public:
     QPushButton *pauseButton() const { return m_pause; }
     QPushButton *resumeButton() const { return m_resume; }
     QLabel *controlNote() const { return m_controlNote; }
+    QPushButton *editButton() const { return m_edit; }
+    QPushButton *resultsButton() const { return m_results; }
+    QString shownInterpreter() const { return m_interpreter; }
+    const QByteArray &shownBody() const { return m_body; }   // the exact text, which the pane does not give back
+    // The shown script with its arguments, checks and time limit: what this console signed, else the server's copy.
+    const fleet::Script &shownScript() const { return m_shown; }
+    static fleet::Script scriptOf(const QJsonObject &answer);   // the "script" of GET /admin/commands/<id>/script
 
 signals:
     void keptChanged();
     void jobSelected(const QString &command, const QString &machine);   // both empty when nothing is selected
+    void editRequested();                           // "Open in editor": shownInterpreter() and shownBody()
+    void resultsRequested(const QString &command);  // the selected job's command on every machine it was for
     // Stop, Pause or Resume on the selected job: the console signs a job command for its machine.
     void controlRequested(fleet::JobControl::Op op, const QString &command, const QString &machine);
 
@@ -110,10 +120,13 @@ private:
     fleet::CommandKeys m_keys;
     QLabel *m_signers;
     QLabel *m_title, *m_sourceLabel, *m_meta, *m_note, *m_controlNote;
-    QPushButton *m_stop, *m_pause, *m_resume;
+    QPushButton *m_stop, *m_pause, *m_resume, *m_edit, *m_results;
     QHash<QString, QString> m_names;
     QJsonArray m_jobs;
     QString m_kept;
+    QString m_interpreter;
+    QByteArray m_body;
+    fleet::Script m_shown;
     Source m_source = Source::None;
 };
 

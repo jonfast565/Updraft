@@ -43,11 +43,20 @@ Server::Conn *Server::find(ConnId id)
     return it == m_conns.end() ? nullptr : it->second.get();
 }
 
+bool Server::admits(const Peer &peer) const
+{
+    if (m_admit && !m_admit(peer).empty()) return false;
+    if (m_total && m_conns.size() >= m_total) return false;
+    const auto same = std::count_if(m_conns.begin(), m_conns.end(), [&](const auto &c) { return c.second->peer.user == peer.user; });
+    return !m_perUser || std::size_t(same) < m_perUser;
+}
+
 void Server::adopt(std::intptr_t handle)
 {
     auto c = std::make_unique<Conn>();
     c->handle = handle;
     c->peer = m_peerOf(handle);   // looked up once, when the peer connects
+    if (!admits(c->peer)) return hangUp(handle);
     m_conns.emplace(m_nextId++, std::move(c));
 #ifndef _WIN32
     const ConnId id = m_nextId - 1;
@@ -107,11 +116,23 @@ constexpr auto kPoll = std::chrono::milliseconds(20);
 // A non-blocking write larger than the pipe's buffer takes nothing at all: write in pieces that fit.
 constexpr DWORD kPipeBuffer = 64 * 1024;
 
+bool administrator()
+{
+    BYTE sid[SECURITY_MAX_SID_SIZE];
+    DWORD size = sizeof sid;
+    BOOL member = FALSE;
+    return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) && CheckTokenMembership(nullptr, sid, &member) && member;
+}
+
 HANDLE pipeInstance(const std::string &path, bool allowGroup, bool first)
 {
     // owner-only: SYSTEM and the creating user; system daemons: also every authenticated user, who are then held to
-    // the authorizer (read-only methods only)
-    const char *sddl = allowGroup ? "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;AU)" : "D:P(A;;GA;;;SY)(A;;GA;;;OW)";
+    // the authorizer (read-only methods only). They may read and write, but not add an instance of the pipe (0x4, which
+    // GENERIC_WRITE includes): that would let them answer in the agent's place
+    // An elevated agent's owner may be a person, whose other programs are not elevated: nothing more for them.
+    const char *sddl = !allowGroup ? "D:P(A;;GA;;;SY)(A;;GA;;;OW)"
+                       : administrator() ? "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;RC;;;OW)(A;;0x0012019B;;;AU)"
+                                         : "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)(A;;0x0012019B;;;AU)";
     PSECURITY_DESCRIPTOR sd = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl, SDDL_REVISION_1, &sd, nullptr)) return INVALID_HANDLE_VALUE;
     SECURITY_ATTRIBUTES sa{sizeof sa, sd, FALSE};
@@ -135,6 +156,12 @@ bool Server::openListener(const std::string &name, bool allowGroup, std::string 
     m_allowGroup = allowGroup;   // for the next instances
     m_listenWatch = m_reactor.after(kPoll, [this] { poll(); });
     return true;
+}
+
+void Server::hangUp(std::intptr_t handle)
+{
+    DisconnectNamedPipe(HANDLE(handle));
+    CloseHandle(HANDLE(handle));
 }
 
 void Server::poll()
@@ -274,7 +301,7 @@ bool Server::openListener(const std::string &name, bool allowGroup, std::string 
     prepare(fd);
     if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) != 0) return fail(sysError("cannot bind " + path), fd);
     if (::listen(fd, 16) != 0) return fail(sysError("cannot listen on " + path), fd);
-    if (::chmod(tmp.c_str(), allowGroup ? 0770 : 0700) != 0) return fail(sysError("cannot set the mode of " + path), fd);
+    if (::chmod(tmp.c_str(), m_openToUsers && allowGroup ? 0777 : allowGroup ? 0770 : 0700) != 0) return fail(sysError("cannot set the mode of " + path), fd);
     if (::rename(tmp.c_str(), path.c_str()) != 0) return fail(sysError("cannot move the socket to " + path), fd);
     ::rmdir(tmpDir.c_str());
     struct stat st{};
@@ -287,6 +314,8 @@ bool Server::openListener(const std::string &name, bool allowGroup, std::string 
 }
 
 void Server::poll() {}
+
+void Server::hangUp(std::intptr_t handle) { ::close(int(handle)); }
 
 void Server::closeListener()
 {

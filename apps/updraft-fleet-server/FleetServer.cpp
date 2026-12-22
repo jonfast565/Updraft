@@ -3,6 +3,7 @@
 #include "FleetFields.h"
 #include "RolloutResults.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
 
 #include <cstdlib>
 
@@ -15,6 +16,12 @@ FleetServer::FleetServer(Options o) : m_opt(std::move(o)) {}
 FleetServer::~FleetServer()
 {
     m_http.reset();
+    {
+        const std::lock_guard lock(m_lock);
+        m_stopping = true;   // workers and the housekeeper may still be at their last step
+    }
+    m_desk.stop();
+    m_accounts.reset();   // its workers finish first; what they answer goes nowhere now
     m_housekeeper.reset();   // stops its thread, then writes what the record still owes
     m_audit.reset();
     m_export.reset();
@@ -39,6 +46,20 @@ void FleetServer::clearReceivedBodies()
     m_bodies.clear();
 }
 
+std::string FleetServer::databaseUrl(const Options &o)
+{
+    if (!o.dbUrl.empty()) return o.dbUrl;
+    return o.dataFile.empty() ? "sqlite::memory:" : "sqlite://" + o.dataFile;
+}
+
+std::string FleetServer::sqliteFile(const Options &o)
+{
+    const std::string url = databaseUrl(o);
+    if (url.rfind("sqlite:", 0) != 0 || url == "sqlite::memory:") return {};
+    const std::string path = url.substr(7);
+    return path.rfind("//", 0) == 0 ? path.substr(2) : path;
+}
+
 bool FleetServer::start(std::string *err)
 {
     if (const std::string why = AuditExport::problem(m_opt.auditExport); !why.empty()) {
@@ -53,18 +74,19 @@ bool FleetServer::start(std::string *err)
     }
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     if (!m_http->start(err)) return false;
-    m_housekeeper = std::make_unique<Housekeeper>(m_dbLock, *m_retention, *m_audit, m_export.get());
+    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] { recheckDesktops(); });
     m_housekeeper->start();
     return true;
 }
 
 bool FleetServer::openStores(std::string *err)
 {
-    std::string url = m_opt.dbUrl;
-    if (url.empty()) url = m_opt.dataFile.empty() ? "sqlite::memory:" : "sqlite://" + m_opt.dataFile;
-    m_db = updraft::db::Database::open(url, err);
+    m_db = updraft::db::Database::open(databaseUrl(m_opt), err);
     if (!m_db) return false;
     Retention::prepareStorage(*m_db);
+    // It holds password hashes and authenticator secrets now: only this account reads it (main() says so when it can't be).
+    if (const std::string file = sqliteFile(m_opt); !file.empty())
+        for (const char *part : {"", "-wal", "-shm"}) updraft::base::TrustedPath::restrictToOwner(file + part, nullptr);
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
     m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands);
@@ -72,7 +94,15 @@ bool FleetServer::openStores(std::string *err)
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_opt.publisherKeys);
-    return m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err);
+    if (!m_desk.start(m_opt.desk, m_opt.http, m_opt.reportToken, err)) return false;
+    const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err);
+    return ok && startAccounts(err);
+}
+
+void FleetServer::exclusively(const std::function<void()> &f)
+{
+    std::lock_guard lock(m_lock);
+    f();
 }
 
 Json FleetServer::message(bool ok, const std::string &text)
@@ -89,27 +119,68 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
         s->sendJson(200, o.set("ok", true));
         return;
     }
-    std::lock_guard lock(m_dbLock);
-    noteRefusal(r);
-    if (r.path == "/v1/report") return handleReport(s, r);
+    std::lock_guard lock(m_lock);
+    if (r.path == "/v1/report") { noteReportRefusal(r); return handleReport(s, r); }
+    if (r.path.rfind("/admin/", 0) != 0) return s->sendJson(404, message(false, "not found"));
+    const Caller caller = m_accounts->whoIs(r);
+    m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
+    const bool goesOn = m_accounts->admit(s, r);   // nothing under /admin/ is reached another way
+    if (goesOn) handleAdmitted(s, r, caller);
+    m_audit->setActor({});
+    if (!goesOn && r.method != "GET") recheckDesktops();   // a session ended, or an account changed
+}
+
+void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
     if (r.path == "/admin/audit") return handleAudit(s, r);
+    if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
 }
 
-// Requests the handlers below turn away for their token, in one place.
-void FleetServer::noteRefusal(const Request &r)
+void FleetServer::noteReportRefusal(const Request &r)
 {
-    const bool admin = r.path.rfind("/admin/", 0) == 0, report = r.path == "/v1/report";
-    if (admin && !HttpServer::bearerMatches(r, m_opt.adminToken)) m_audit->requestRefused(AuditLog::Refusal::AdminToken, r.path, m_opt.adminToken.empty() ? "the admin API is off" : "wrong or missing admin token", Time::now());
-    if (report && !m_opt.reportToken.empty() && !HttpServer::bearerMatches(r, m_opt.reportToken)) m_audit->requestRefused(AuditLog::Refusal::ReportToken, r.path, "wrong or missing report token", Time::now());
+    if (m_opt.reportToken.empty() || HttpServer::bearerMatches(r, m_opt.reportToken)) return;
+    m_audit->requestRefused(AuditLog::Refusal::ReportToken, r.path, "wrong or missing report token", Time::now());
+}
+
+bool FleetServer::startAccounts(std::string *err)
+{
+    AccountsApi::Options a = m_opt.accounts;
+    a.adminToken = m_opt.adminToken;
+    a.https = !m_opt.http.tlsCert.empty();
+    a.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent &e) {
+        m_audit->account(e);
+        if (also) also(e);
+    };
+    a.refused = [this](const Request &r, bool signedIn, const std::string &why) {
+        m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::AdminToken, r.path, why, Time::now());
+    };
+    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), [this](const std::function<void()> &f) {
+        exclusively([this, &f] { f(); recheckDesktops(); });
+    });
+    return m_accounts->start(err);
+}
+
+// A screen-sharing session ends when whoever asked for it may no longer: signed out, disabled, demoted.
+void FleetServer::recheckDesktops()
+{
+    if (!m_stopping && m_accounts) m_desk.recheck([this](const DeskRelay::Holder &h) { return m_accounts->stillOperator(h.account, h.session); });
+}
+
+// POST /admin/desk/ticket {"session"} -> {"ticket"}: only to the one whose command asked for that session.
+void FleetServer::handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    const auto body = HttpServer::parseObject(r.body);
+    const std::string ticket = body ? m_desk.ticket((*body)["session"].asString(), {caller.account.id, caller.session.id}) : std::string();
+    if (ticket.empty()) return s->sendJson(404, message(false, "you have no such desktop session"));
+    s->sendJson(200, Json().set("ticket", ticket).set("ok", true), {{"Cache-Control", "no-store"}});
 }
 
 // GET /admin/audit?after=N&limit=M
 void FleetServer::handleAudit(const ResponderPtr &s, const Request &r)
 {
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) return s->sendJson(401, message(false, "admin token required"));
     if (r.method != "GET") return s->sendJson(405, message(false, "use GET"));
     std::string why;
     const auto q = updraft::fleet::AuditQuery::parse(r.query.value("after"), r.query.value("limit"), &why);
@@ -159,7 +230,6 @@ int FleetServer::staleDays(const std::string &text)
 
 void FleetServer::handleFleet(const ResponderPtr &s, const Request &r)
 {
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) return s->sendJson(401, message(false, "admin token required"));
     if (r.method != "GET") return s->sendJson(405, message(false, "use GET"));
     const FleetSummary::Filter f{r.query.value("product"), r.query.value("channel"), staleDays(r.query.value("stale_days"))};
     Json out = FleetSummary(*m_db).build(f, Time::now());
@@ -175,12 +245,12 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
     if (r.path == "/admin/pending" || r.path.rfind("/admin/pending/", 0) == 0) return handlePending(s, r);
     if (r.path == "/admin/jobs") return handleJobs(s, r);
     if (r.path == "/admin/rollout") return handleRollout(s, r);
+    if (r.path == "/admin/desk") return handleDesk(s, r);
     if (r.path.rfind("/admin/commands/", 0) == 0) return handleCommandDetail(s, r);
     if (r.path.rfind(machinePrefix, 0) == 0 && r.path.find("/installs") != std::string::npos) return handleInstallLogs(s, r);
     const bool machinePath = r.path.rfind(machinePrefix, 0) == 0 && FleetFields::machineId(r.path.substr(machinePrefix.size()));
     const bool known = r.path == "/admin/machines" || r.path == "/admin/rules" || r.path == "/admin/compliance" || machinePath;
     if (!known) return false;
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     const bool put = r.method == "PUT";
     if (r.method != "GET" && !(put && r.path == "/admin/rules")) { s->sendJson(405, message(false, "method not allowed")); return true; }
     if (put) {
@@ -214,10 +284,17 @@ Json FleetServer::adminView(const Request &r, bool *found) const
     return out;
 }
 
+bool FleetServer::handleDesk(const ResponderPtr &s, const Request &r)
+{
+    if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
+    Json out = m_desk.describe();
+    s->sendJson(200, out.set("ok", true));
+    return true;
+}
+
 // /admin/jobs[?machine=]
 bool FleetServer::handleJobs(const ResponderPtr &s, const Request &r)
 {
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
     const std::string machine = r.query.value("machine");
     if (!machine.empty() && !FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
@@ -230,7 +307,6 @@ bool FleetServer::handleJobs(const ResponderPtr &s, const Request &r)
 // /admin/rollout?product=&version=&after= or ?commands=a,b
 bool FleetServer::handleRollout(const ResponderPtr &s, const Request &r)
 {
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
     const std::string product = r.query.value("product"), version = r.query.value("version"), commands = r.query.value("commands");
     std::int64_t after = 0;
@@ -248,7 +324,6 @@ bool FleetServer::handleCommandDetail(const ResponderPtr &s, const Request &r)
 {
     const std::vector<std::string> parts = updraft::base::Text::split(r.path.substr(std::string("/admin/commands/").size()), '/');
     if (parts.size() != 2 || (parts[1] != "machines" && parts[1] != "output" && parts[1] != "script")) return false;
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
     const std::string machine = r.query.value("machine");
     if (parts[1] == "output" && !FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
@@ -270,7 +345,6 @@ bool FleetServer::handleInstallLogs(const ResponderPtr &s, const Request &r)
     const std::vector<std::string> parts = updraft::base::Text::split(r.path.substr(std::string("/admin/machines/").size()), '/');
     const bool list = parts.size() == 2 && parts[1] == "installs", output = parts.size() == 4 && parts[1] == "installs" && parts[3] == "output";
     if ((!list && !output) || !FleetFields::machineId(parts[0])) return false;
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
     std::int64_t after = 0;
     if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after)) { s->sendJson(400, message(false, "after must be a number")); return true; }
@@ -290,7 +364,6 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
     const std::vector<std::string> parts = updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
     const bool one = parts.size() == 3 && (parts[2] == "cosign" || parts[2] == "decline");
     if (parts.size() != 1 && !one) return false;
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     const auto now = Time::now();
     if (!one && r.method == "GET") {
         Json out = m_pending->list(now);
@@ -317,7 +390,6 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
 
 bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
 {
-    if (!HttpServer::bearerMatches(r, m_opt.adminToken)) { s->sendJson(401, message(false, "admin token required")); return true; }
     const auto now = Time::now();
     if (r.method == "GET") {
         Json out = m_commands->list(now);
@@ -327,7 +399,15 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
     }
     if (r.method != "POST") { s->sendJson(405, message(false, "use GET or POST")); return true; }
     std::string id;
-    const std::string why = m_commands->enqueue(r.body, now, &id);
+    std::string why;
+    const Caller by = m_accounts->whoIs(r);
+    const DeskRelay::Holder holder{by.account.id, by.session.id};
+    // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
+    // Requests are handled one at a time, so nothing comes between.
+    const auto c = CommandQueue::open(r.body, &why);
+    if (c) why = m_desk.refusal(*c, now);
+    if (why.empty()) why = m_commands->enqueue(r.body, now, &id);
+    if (why.empty()) m_desk.admit(*c, holder);
     if (!why.empty()) { m_audit->commandRefused(why, now); s->sendJson(400, message(false, why)); return true; }
     m_audit->commandPushed(r.body, now);
     Json ok;

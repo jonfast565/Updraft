@@ -26,12 +26,23 @@ private:
     std::vector<std::pair<std::string, std::string>> m_items;
 };
 
+// The other end of the connection, from the socket itself (never from a header, which the client writes).
+struct UPDRAFT_HTTPSERVER_EXPORT Peer {
+    std::string address;     // numeric; an IPv4 client of an IPv6 socket is shown as IPv4
+    std::string network;     // what limits count by: the IPv4 address, or the /64 an IPv6 client has to itself
+    bool loopback = false;   // this machine
+    std::string site;        // the /48 around an IPv6 network, which one customer may hold whole; for IPv4 the same as network
+    static Peer v4(const unsigned char (&bytes)[4]);
+    static Peer v6(const unsigned char (&bytes)[16]);
+};
+
 struct UPDRAFT_HTTPSERVER_EXPORT Request {
     std::string method;
     std::string path;                            // percent-decoded, without the query
     Query query;
     std::map<std::string, std::string> headers;  // lower-case names
     std::string body;
+    Peer peer;
 
     std::string header(const std::string &name) const;   // "" when absent
 };

@@ -137,7 +137,7 @@ void ServerRecordWatcher::fetch()
     m_inFlight = true;
     const QString path = m_after < 0 ? QStringLiteral("/admin/audit?limit=%1").arg(ServerRecordView::kMaxRows)
                                      : QStringLiteral("/admin/audit?after=%1&limit=%2").arg(m_after).arg(ServerRecordView::kMaxRows);
-    m_client->request("GET", path, {}, [this, gen = m_generation](int status, const QJsonObject &body) {
+    m_client->poll(path, [this, gen = m_generation](int status, const QJsonObject &body) {
         if (gen != m_generation) return;
         m_inFlight = false;
         show(status, body);

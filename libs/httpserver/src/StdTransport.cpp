@@ -220,12 +220,13 @@ public:
 private:
     void acceptAll()
     {
-        for (int fd = Socket::accept(m_listener); fd >= 0; fd = Socket::accept(m_listener)) {
+        Peer peer;
+        for (int fd = Socket::accept(m_listener, &peer); fd >= 0; fd = Socket::accept(m_listener, &peer)) {
             auto c = std::make_shared<StdConnection>(m_loop, m_gate, fd, m_tls ? m_tls->accept() : nullptr);
             const int key = m_nextKey++;
             c->setKey(key);
             m_conns.emplace(key, c);
-            c->begin(std::make_unique<Intake>(m_opt, m_handler, std::make_shared<Responder>(c)), &m_conns);
+            c->begin(std::make_unique<Intake>(m_opt, m_handler, std::make_shared<Responder>(c), peer), &m_conns);
         }
     }
 

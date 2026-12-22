@@ -3,6 +3,6 @@
 updraft_add_library(ipc
   SOURCES include/updraft/ipc/Protocol.h src/Protocol.cpp include/updraft/ipc/Client.h src/Client.cpp
           include/updraft/ipc/AsyncClient.h src/AsyncClient.cpp
-          include/updraft/ipc/Peer.h src/Peer.cpp include/updraft/ipc/Server.h src/Server.cpp
+          include/updraft/ipc/Peer.h src/Peer.cpp include/updraft/ipc/ServerCheck.h src/ServerCheck.cpp include/updraft/ipc/Server.h src/Server.cpp
   PUBLIC_LIBS Updraft::base Updraft::io
   PRIVATE_LIBS $<$<PLATFORM_ID:Windows>:advapi32>)

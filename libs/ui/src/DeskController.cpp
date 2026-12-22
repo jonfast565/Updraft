@@ -1,0 +1,278 @@
+#include "updraft/ui/DeskController.h"
+
+#include "updraft/base/AppPaths.h"
+#include "updraft/base/Crypto.h"
+
+#include <QCoreApplication>
+#include <QMetaObject>
+
+namespace updraft::ui {
+
+using base::Json;
+
+DeskController::DeskController(const QStringList &agents, notify::Notifier *notifier, QObject *parent)
+    : DeskController(agents, notifier, Options{}, parent) {}
+
+DeskController::DeskController(const QStringList &agents, notify::Notifier *notifier, Options options, QObject *parent)
+    : QObject(parent), m_notifier(notifier), m_opt(std::move(options))
+{
+    if (!m_opt.desktop) m_opt.desktop = [] { return desk::Backends::make(base::AppPaths::stateDir(base::AppPaths::Scope::User)); };
+    for (const QString &name : agents) {
+        auto c = std::make_unique<client::DeskClient>(m_reactor, name.toStdString());
+        client::DeskClient *from = c.get();
+        client::DeskClient::Listener l;
+        l.status = [this] { return status(); };
+        l.offer = [this, from](const Json &o) { onOffer(from, o); };
+        l.notice = [this](const std::string &t) { notice(t); };
+        l.lost = [this, from] { onLost(from); };
+        c->setListener(std::move(l));
+        c->setEvery(std::chrono::milliseconds(m_opt.helloMs));
+        if (m_opt.serverLookup) c->setServerLookup(m_opt.serverLookup);
+        if (m_opt.systemCheck) c->setSystemCheck(m_opt.systemCheck);
+        m_clients.push_back(std::move(c));
+    }
+}
+
+DeskController::~DeskController()
+{
+    ++m_turn;
+    if (m_consent) delete m_consent.data();
+    reset();
+}
+
+void DeskController::start()
+{
+    for (const auto &c : m_clients) c->start();
+}
+
+// What this desktop can do now. The backend is made in the background, as a Wayland portal may take its time to answer.
+Json DeskController::status()
+{
+    if (!m_desktop && !m_making.valid()) m_making = std::async(std::launch::async, m_opt.desktop);
+    if (!m_desktop && m_making.wait_for(std::chrono::seconds(0)) == std::future_status::ready) m_desktop = m_making.get();
+    Json s;
+    if (!m_desktop) return s.set("state", "unknown");
+    const desk::Permissions p = m_desktop->permissions();
+    // what the system can still ask the person for is not a reason to refuse yet
+    const auto reason = [&p](const std::string &why) { return p.canAsk && !why.starts_with("unsupported") ? std::string() : why; };
+    return s.set("state", desk::SessionStates::name(m_desktop->sessionState())).set("view", reason(p.view)).set("control", reason(p.control));
+}
+
+void DeskController::onOffer(client::DeskClient *from, const Json &offer)
+{
+    if (from == m_from && m_offer && offer["id"].asString() != id()) {   // the agent dropped it
+        if (m_consent) {
+            ++m_turn;
+            m_consent->close();
+        }
+        if (running()) return endAll();   // its end clears the rest
+        reset();
+    }
+    if (m_offer || !offer.isObject() || offer["stage"].asString() != "offered" || !m_desktop) return;
+    if (m_seen.insert(offer["id"].asString()).second) begin(from, offer);
+}
+
+// Whoever answers on the agent's socket is only a messenger: the signed command says what is asked for, and the
+// operating system who the messenger is.
+void DeskController::begin(client::DeskClient *from, const Json &offer)
+{
+    std::string why;
+    m_offer = client::DeskOffer::read(offer, from->servedBySystem(), base::Time::now(), &why);
+    if (!m_offer) {
+        notice(tr("A request to share this screen was refused: %1.").arg(QString::fromStdString(why)).toStdString());
+        return from->answer(offer["id"].asString(), false, "denied", {});
+    }
+    m_from = from;
+    ++m_turn;
+    if (m_offer->ask) ask();
+    else allow();
+}
+
+void DeskController::onLost(client::DeskClient *from)
+{
+    if (from != m_from) return;
+    if (m_consent) m_consent->close();
+    endAll();   // without the agent nobody keeps the limits or the history
+}
+
+void DeskController::later(int turn, std::function<void()> f)
+{
+    QMetaObject::invokeMethod(this, [this, turn, f = std::move(f)] { if (turn == m_turn) f(); }, Qt::QueuedConnection);
+}
+
+QString DeskController::who() const
+{
+    if (!m_offer->signer.empty()) return QString::fromStdString(m_offer->signer);
+    return tr("“%1” (name not verified)").arg(QString::fromStdString(m_offer->command.operatorName));
+}
+
+void DeskController::ask()
+{
+    DeskConsent::Ask a;
+    a.name = QString::fromStdString(m_offer->command.operatorName);
+    a.signer = QString::fromStdString(m_offer->signer);
+    a.signedByFleet = m_offer->trust != client::DeskTrust::OwnAccount;
+    a.control = m_offer->control();
+    a.minutes = m_offer->minutes;
+    a.desktopAsksToo = m_desktop->backend() == "wayland";
+    a.pausesForYou = m_desktop->permissions().localInput;
+    if (m_offer->macro()) {
+        const fleet::Macro &m = m_offer->command.macro;
+        a.macro = QString::fromStdString(m.name);
+        a.steps = int(m.steps.size()) * m.repeat;
+        a.seconds = int((m.durationMs() + 999) / 1000);
+    }
+    m_consent = new DeskConsent(a, m_opt.answerSeconds);
+    m_consent->setAttribute(Qt::WA_DeleteOnClose);
+    connect(m_consent, &QDialog::finished, this, [this, turn = m_turn, dialog = m_consent.data()](int result) {
+        if (turn != m_turn) return;
+        const bool late = dialog->unanswered();
+        m_consent = nullptr;
+        if (result == QDialog::Accepted) allow();
+        else refuse(late ? "no-answer" : "denied");
+    });
+    m_consent->show();
+    m_consent->raise();
+    m_consent->activateWindow();
+}
+
+void DeskController::refuse(const std::string &why)
+{
+    const std::string command = id();
+    client::DeskClient *from = m_from;
+    m_offer.reset();
+    m_from = nullptr;
+    from->answer(command, false, why, {});
+}
+
+// The banner is up before anything is captured or typed.
+void DeskController::allow()
+{
+    const bool macro = m_offer->macro();
+    showBanner(macro ? tr("%1 is playing a macro on this computer").arg(who()) : tr("%1 is connecting…").arg(who()));
+    m_from->answer(id(), true, {}, [this, macro, turn = m_turn](const Json &, const std::string &error) {
+        if (turn != m_turn) return;
+        if (!error.empty()) return reset();
+        if (macro) runMacro();
+        else runSession();
+    });
+}
+
+void DeskController::showBanner(const QString &text)
+{
+    m_banners = std::make_unique<DeskBanners>();
+    m_banners->say(text);
+    connect(m_banners.get(), &DeskBanners::endRequested, this, &DeskController::endAll);
+    connect(m_banners.get(), &DeskBanners::continueRequested, this, [this] {
+        if (m_session) m_session->resumeMacro();
+        if (m_macro) m_macro->resume();
+    });
+    m_banners->present();
+}
+
+void DeskController::runSession()
+{
+    const fleet::DesktopGrant &grant = m_offer->command.desktop;
+    desk::HostSession::Options o;
+    o.session = grant.session;
+    o.viewerKey = grant.viewerKey;
+    o.scope = grant.scope;
+    o.macros = m_offer->macros;
+    o.maxFps = m_offer->fps;
+    o.longest = std::chrono::minutes(m_offer->minutes);
+    o.machineId = m_offer->machineId;
+    desk::HostSession::Events e;
+    e.live = [this, turn = m_turn] {
+        later(turn, [this] {
+            m_banners->say(m_offer->control() ? tr("%1 sees and controls this screen").arg(who()) : tr("%1 sees this screen").arg(who()));
+            m_banners->setLive(true);
+            m_from->started(id());
+        });
+    };
+    e.macro = [this, turn = m_turn](const desk::MacroPlayer::Progress &p) { later(turn, [this, p] { onMacro(p); }); };
+    e.ended = [this, turn = m_turn](const desk::HostSession::Summary &s) { later(turn, [this, s] { sessionEnded(s); }); };
+    m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
+    m_banners->setCode(QString::fromStdString(m_session->code()));
+    m_from->sign(id(), m_session->publicKey(), [this, session = grant.session, relay = grant.relay, turn = m_turn](const Json &r, const std::string &error) {
+        if (turn != m_turn || !m_session) return;
+        if (!error.empty()) return sessionEnded({"failed", 0, 0, 0, 0, 0});
+        desk::HostSession::Identity me{base::Crypto::fromBase64(r["machine_key"].asString(), 32).value_or(""),
+                                       base::Crypto::fromBase64(r["signature"].asString(), 64).value_or("")};
+        desk_net::RelayLink::Options l;
+        l.url = relay;
+        l.session = session;
+        l.role = desk_net::RelayLink::Role::Agent;
+        l.ticket = r["ticket"].asString();
+        m_session->start(std::move(me), std::make_unique<desk_net::RelayLink>(std::move(l)));
+    });
+}
+
+void DeskController::runMacro()
+{
+    const int turn = m_turn;
+    m_macro = std::make_unique<desk::MacroRun>(*m_desktop, m_offer->command.macro, std::chrono::minutes(m_offer->minutes),
+                                               [this, turn](const desk::MacroPlayer::Progress &p) { later(turn, [this, p] { onMacro(p); }); },
+                                               [this, turn](const desk::MacroPlayer::Progress &p) { later(turn, [this, p] { macroEnded(p); }); });
+    m_banners->setLive(true);
+    m_from->started(id());
+    m_macro->start();
+}
+
+void DeskController::onMacro(const desk::MacroPlayer::Progress &p)
+{
+    if (!m_banners) return;
+    m_banners->setPaused(p.paused);
+    if (p.paused) m_banners->say(tr("You used the mouse or keyboard, so the macro stopped. Continue it?"));
+    else if (m_session) m_banners->say(p.running ? tr("%1 is playing a macro").arg(who()) : tr("%1 sees and controls this screen").arg(who()));
+    else m_banners->say(tr("%1 is playing a macro on this computer").arg(who()));
+}
+
+void DeskController::sessionEnded(const desk::HostSession::Summary &s)
+{
+    Json j;
+    finish(j.set("reason", s.reason).set("seconds", s.seconds).set("keys", s.keys).set("clicks", s.clicks).set("characters", s.characters));
+}
+
+void DeskController::macroEnded(const desk::MacroPlayer::Progress &p)
+{
+    Json j;
+    finish(j.set("reason", p.reason).set("steps", p.steps).set("of", p.of).set("keys", p.keys).set("clicks", p.clicks).set("characters", p.characters));
+}
+
+void DeskController::finish(Json summary)
+{
+    client::DeskClient *from = m_from;
+    const std::string command = id();
+    reset();
+    if (from) from->ended(command, std::move(summary));
+}
+
+void DeskController::endAll()
+{
+    if (m_session) m_session->end("ended-here");
+    if (m_macro) m_macro->end("ended-here");
+    if (!running() && m_offer) finish(Json().set("reason", "ended-here"));   // allowed, but not begun yet
+}
+
+void DeskController::reset()
+{
+    ++m_turn;
+    m_session.reset();   // both let go of the keyboard and mouse before they are gone
+    m_macro.reset();
+    if (m_banners) {   // this may run inside its own button's click
+        m_banners->hide();
+        m_banners->disconnect(this);
+        m_banners.release()->deleteLater();
+    }
+    m_offer.reset();
+    m_from = nullptr;
+}
+
+// Every start, end and refusal comes from the agent's history this way, whoever asked and however it went.
+void DeskController::notice(const std::string &text)
+{
+    const QString t = QString::fromStdString(text);
+    if (m_notifier) m_notifier->notify({QStringLiteral("desktop"), "desktop:" + t, tr("Screen sharing"), t, notify::Severity::Info, QStringLiteral("window")});
+}
+
+} // namespace updraft::ui

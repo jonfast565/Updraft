@@ -39,6 +39,7 @@ std::string PendingCommands::add(const Json &body, TimePoint now, std::string *i
     const auto c = CommandCodec::decode(env->payload, &why);
     if (!c) return why;
     if (!c->cosign) return "the command is not made for two signatures";
+    if (c->action == updraft::fleet::CommandAction::Desktop) return "a desktop session can't wait for a second signature";   // nor would it get a place at the relay
     if (c->expires <= now) return "command already expired";
     if (c->serial > updraft::fleet::CommandVerifier::highestAllowedSerial(now)) return "the command's serial is too far ahead of the clock: every machine would refuse it";
     dropExpired(now);

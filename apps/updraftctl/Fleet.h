@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet status|machines|compliance|push|rules: the fleet server's admin API from the command line.
+// updraftctl fleet status|machines|compliance|push|rules|login: the fleet server's admin API from the command line.
 class FleetCommand {
 public:
     static int run(const std::vector<std::string> &args);   // the arguments after "fleet"
@@ -18,5 +18,5 @@ public:
     // One admin API call; nullopt (and *error) when it can't be made or the server says no. *refused: the server answered.
     static std::optional<updraft::base::Json> call(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
                                                    const std::string &body, std::string *error, bool *refused = nullptr);
-    static std::string tokenOr(const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN
+    static std::string tokenFor(const std::string &server, const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
 };

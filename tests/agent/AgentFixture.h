@@ -11,6 +11,7 @@
 #endif
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/github/ReleaseSource.h"
+#include "updraft/ipc/ServerCheck.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
@@ -194,6 +195,7 @@ SectionEnd
         for (const std::string &h : health) p.healthCheck.push_back(h);
         c.products.push_back(p);
         c.ipcName = ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("updraft-test-%1-%2"), std::to_string(::updraft::test::Sys::pid())), std::to_string(reinterpret_cast<std::uintptr_t>(this) & 0xffff));
+        if (!ipc::ServerCheck::nameProblem(c.ipcName).empty()) c.ipcName = root + "/ipc";   // a bare name would be in a shared /tmp
         return c;
     }
 

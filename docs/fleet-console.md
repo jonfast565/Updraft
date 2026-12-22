@@ -8,26 +8,47 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 ## Running it
 
 ```
-updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN
-updraft-fleet --server https://fleet.example.com --token ADMIN      # or fill in Settings; it is remembered
+updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS
+updraft-fleet-server user add alice --role admin --data fleet.sqlite    # the first account, once the server has run
+updraft-fleet --server https://fleet.example.com                        # then sign in; it is remembered
 ```
 
-Plain `http` is accepted only for `localhost`. The server address and admin token are kept in the app's settings
-(not yet in the Keychain). Agents must opt in to what they share (`report.telemetry`, `report.posture`, `report.identify`,
+Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
+secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
+The older way, one shared admin token, still works under Settings; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
 `report.commands`; all off by default), see the README's "Fleet reports".
 
-## Sections (⌘1 to ⌘8)
+## Signing in
+
+![Sign in](screenshots/fleet-22-sign-in-company-light.png)
+
+Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
+set up company sign-in, **Sign in with …** opens your browser instead; the window waits, and **Cancel** stops waiting.
+The button at the top right says who is signed in and with which role. Its menu has **My account…** (password, second factor,
+recovery codes, sessions, the fingerprint of your signing key) and **Sign out**.
+
+Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, push and edit rules,
+admins also manage accounts. What your role can't do is disabled and says why. It does not give anyone power over a machine:
+a push still needs the publisher's signing key, and machines check that signature, not who you are.
+
+When a session ends, the pages keep what they show and the console asks you to sign in again. Nothing is sent twice by itself: if
+a rule change or a push was refused because of that, it asks whether to send it now.
+
+![A viewer](screenshots/fleet-24-viewer-light.png) ![My account](screenshots/fleet-30-my-account-light.png)
+
+## Sections (⌘1 to ⌘9)
 
 | Section | What it is for |
 |---|---|
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, and **Script history** |
+| Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…** |
 | Software | Per product: version spread and how many machines are behind; **Push update…** |
-| Rollouts | Commands **waiting for a second signature**; **Staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Roll back…**; a script's output and an install's log per machine |
-| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for sh/bash/zsh, PowerShell, cmd and Python) and its output |
+| Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Roll back…**; a script's output and an install's log per machine |
+| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
-| Settings | Server address and token; the operators' keys file |
+| Settings | Server address, signing in, the shared admin token, notifications; the operators' keys file |
+| Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
 ![Rollouts](screenshots/fleet-6-rollouts.png) ![Compliance](screenshots/fleet-8-compliance.png)
@@ -194,6 +215,118 @@ per VM. See [vms.md](vms.md).
 **Run a script** in the Push wizard picks a script file, its interpreter, arguments, a time limit and checks, one per line
 as `NAME KIND VALUE` (`exit-code`, `output-contains`, `file-exists`, `program`), for example `nginx program /usr/bin/pgrep nginx`.
 The script is signed with the command. Machines run it only if their owner turned on `scripts` for that interpreter.
+The interpreter is chosen from the file's first line, then its extension; you can change it. **Show the combined results
+after sending** on the last page opens the [results](#results) of whatever was pushed.
+
+### Script languages
+
+One table in the code (`fleet::ScriptLanguages`) says how each language is recognised and run; the parser, the agents, the
+console, `updraftctl` and this list all read it. An agent runs a language only if its owner lists the `interpreter` in
+`scripts.interpreters`: a new language is never allowed by an older setting. (An agent that is taken back to a version from
+before Perl, Ruby, Node.js and AppleScript does not start with one of those in its list; take them out first.)
+
+| `interpreter` | Language | Extensions | `#!` names | Runs on | Run as | New files | Refused as |
+|---|---|---|---|---|---|---|---|
+| `sh` | Shell (sh) | `.sh` | `sh` | macOS, Linux | `sh script.sh` | LF | `no-sh` |
+| `bash` | Bash | `.bash` | `bash` | macOS, Linux | `bash --noprofile --norc script.sh` | LF | `no-bash` |
+| `zsh` | Zsh | `.zsh` | `zsh` | macOS, Linux | `zsh -f script.zsh` | LF | `no-zsh` |
+| `powershell` | Windows PowerShell | `.ps1` | `powershell` | Windows | `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-powershell` |
+| `pwsh` | PowerShell 7 | `.ps1` | `pwsh` | macOS, Linux, Windows | `pwsh -NoProfile -NonInteractive -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-pwsh` |
+| `cmd` | Windows batch (cmd) | `.cmd`, `.bat` | - | Windows | `cmd /d /c script.cmd` | CRLF | `no-cmd` |
+| `python3` | Python 3 | `.py` | `python3`, `python` | macOS, Linux, Windows | `python3 -I script.py` | LF | `no-python` |
+| `perl` | Perl | `.pl` | `perl`, `perl5` | macOS, Linux | `perl -f script.pl` | LF | `no-perl` |
+| `ruby` | Ruby | `.rb` | `ruby`, `ruby2`, `ruby3` | macOS, Linux | `ruby --disable=rubyopt script.rb` | LF | `no-ruby` |
+| `node` | JavaScript (Node.js) | `.js`, `.cjs` | `node`, `nodejs` | macOS, Linux, Windows | `node script.cjs` | LF | `no-node` |
+| `osascript` | AppleScript | `.applescript` | `osascript` | macOS | `osascript script.applescript` | LF | `no-applescript` |
+
+- **Recognised** by the `#!` line first, then the extension. `.ps1` is Windows PowerShell unless the first line says `pwsh`. An
+  unknown `#!` program or extension is asked about, not guessed; a file with neither runs as `sh` from the command line.
+- **Run** with the fixed arguments shown and never through a shell; the options of a `#!` line are not used. The interpreter is looked
+  up in the system's own folders, `/usr/local/bin` and `/opt/homebrew/bin`; on Windows also in `%ProgramFiles%` (`PowerShell\7`,
+  `Python3*`, `nodejs`). Perl and Ruby are not run on Windows: their usual folders can be written by other users.
+- **Not installed:** the agent refuses with the code in the last column before anything runs.
+- **Older agents** ignore a command in a language they do not know. They log it and cannot say so, so the machine shows as
+  "No answer". An older **server** refuses to queue the command, with a reason.
+- Perl and Ruby scripts whose `#!` line names another program are refused everywhere: perl would hand them to that program.
+- Node.js scripts run as CommonJS (`require`, not `import`).
+
+### Script editor
+
+**New script…** on the Scripts page, **Run a script…** on the Machines page (with the selected machines) or **Open in
+editor** on a past script opens the editor: write or open a script, press **Run…**, confirm once, and it is signed and sent.
+
+![Script editor](screenshots/fleet-40-script-editor-light.png) ![The confirmation](screenshots/fleet-41-script-confirm-light.png)
+
+- **Editing:** line numbers, matching brackets, find and replace (⌘F, ⌥⌘F), go to line (⌘L), indent and unindent (Tab, ⇧Tab, ⌘] and
+  ⌘[), comment out (⌘/), word completion (⌃Space), zoom (⌘+, ⌘−, ⌘0), tabs or spaces. F6 leaves the text for the next control.
+  **New from template** has a few short scripts per language.
+- **The exact text.** What is signed is the text on screen in UTF-8 with the line ends shown (LF or CRLF; new batch files get
+  CRLF). Nothing is trimmed or added. The one exception is the UTF-8 byte order mark the agent writes before PowerShell
+  scripts; the confirmation says so. A file with mixed line ends is changed to one kind and marked as edited; one the editor
+  could not give back exactly is not opened. The confirmation and Script history show the text's SHA-256, `updraftctl` prints it too.
+- **Warnings** (they never stop a run): Windows line ends in a shell script, a first line that names another language,
+  machines whose system can't run it, invisible or direction-changing characters, and text that looks like a password.
+- **Check syntax** asks the interpreter on this computer, in a mode that runs none of the script (`sh -n`, `ruby -c`, `node
+  --check`, Python's and PowerShell's parsers). Perl, cmd and AppleScript have no such mode and are not checked, nor is
+  PowerShell with `using` or `configuration`, which can load modules just to be read.
+- **Size:** a script can be 48 KiB, and the whole command 64 KiB written as JSON (quotes and new lines take two bytes there, and
+  every machine named takes room). The figure under the text is whichever is fuller.
+- **Who:** chosen machines (with search, or the Machines page's selection), host groups or everyone. The line below says how many
+  will run it, are offline, or have a system that can't. Whether an owner allows a language only the agent knows.
+- **Confirmation:** size, language, targets, fingerprint, key file. Everyone, or more than 20 machines, needs the number typed in.
+  **Run again** uses the same machines; it asks again unless it is the very same script (text, arguments, checks, limit) on one
+  machine where it already ran in this session. **Stage this instead…** makes a [staged rollout](#staged-rollouts) of it.
+- **While it runs:** live output per machine, **Stop** and **Stop everywhere** (each its own signature), and the combined results.
+- **Files:** recent files and the draft of unsaved text are in `updraft-fleet/scripts` in the data folder, readable only by you. After a
+  crash the editor opens with the draft. A draft goes away when the text is saved or discarded.
+
+**Scripts can hold secrets.** They are signed, not encrypted: the fleet server, its database and its backups keep the text.
+
+### Results
+
+**Results…** shows what a push came to on all its machines together, whatever was pushed: each command on the Rollouts page, a staged
+rollout as a whole (with a filter by ring), a job in Script history, a push that several selected machines share (Machines
+page), the editor after a run, and the notice when a push is complete.
+
+![Results, grouped](screenshots/fleet-43-results-groups-light.png) ![An install with failures](screenshots/fleet-46-results-install-light.png)
+
+- **Complete** means every machine has a final result, or can't give one any more because the command expired. Until then the
+  results are marked *Partial*. For groups and "everyone" the machines are the ones the console knows now.
+- **A machine that has not answered is never a success.** *No answer* says why (offline, not yet, the command expired); *Refused*
+  gives the agent's code; *Unconfirmed* means the agent took an install and nothing says how it ended.
+- **Summary:** counts by outcome and exit code, failed checks, and run times from the first to the last word the server had from
+  each machine (so they include the delay of reporting).
+- **Groups:** scripts and OS package jobs by identical output, largest group first, with the difference from the largest group on
+  request. *Ignore* leaves out trailing blanks, machine names, or what follows a word you give (`serial=*, pid *`), and
+  says so. Everything else is grouped by outcome, reason and version, with a machine's log beside it.
+- **Machines** one by one, and **Values** as a sortable table when every machine printed one line or one JSON object.
+- Output that is cut short, incomplete, removed from the server or never sent is said to be so; it is not shown as empty.
+- **Installs** are judged by their log's end, else by the machine's reports, else by the version it says it has. Without
+  `report.install_logs` there is no log to show, and the results say that.
+- **Staged rollouts** count healthy, failed, refused and waiting exactly as the rollout panel does. A version's ring is by percentage, so machines
+  that have not reported can't be named; they are counted as waiting and the results stay partial.
+- **Copy** and **Save…** (text, CSV with one row per machine, JSON) take the machines shown. A saved file is readable only by you;
+  output can hold secrets. In CSV a value that a spreadsheet would take for a formula gets a `'` in front.
+- Output is kept in a private temporary folder while a view is open, not in memory.
+
+The JSON form (`"format": "updraft-results", "version": 1`; fields may be added, and a change of meaning raises the version):
+
+```
+{ "format": "updraft-results", "version": 1, "generated": "2026-12-21T09:00:00Z", "title": "Script", "complete": true,
+  "commands": [ {"id", "action", "subject", "version", "sent", "expires", "expired", "known"} ],
+  "rings":    [ {"name", "healthy", "failed", "refused", "waiting" (null: not known), "waiting_estimate"} ],
+  "summary":  { "machines", "finished", "outcomes": {"succeeded": 41, …}, "exit_codes": {"0": 41, …},
+                "typical_seconds", "slowest_seconds", "slowest" },
+  "machines": [ {"machine", "name", "command", "ring", "outcome", "finished", "code", "reason", "exit_code", "timed_out", "seconds",
+                 "failed_checks", "version", "output", "stdout", "stderr"} ],
+  "texts":    { "<sha-256>": "the text" } }
+```
+
+`outcome` is `succeeded`, `failed`, `refused`, `unconfirmed`, `running`, `queued`, `paused` or `no-answer`. `output` is `complete`, `empty`,
+`truncated`, `incomplete`, `removed`, `logs-off`, `pending`, `fetching`, `not-fetched` or `none`. `stdout` and `stderr` are keys into `texts`, where equal
+texts appear once, or null.
+
+### Following one machine
 
 Select a run-script, install or rollback command on the Rollouts page for each machine's result, exit code and checks, and
 the chosen machine's whole output, streamed while it runs (stderr in the warning colour). Install logs need
@@ -254,6 +387,7 @@ exports the rules; `PUT /admin/rules` imports them.
 ## Scripting
 
 ```
+updraftctl fleet login --server URL --user NAME       # or --sso; without it, give --token to each command
 updraftctl fleet machines   --server URL --token ADMIN [--json]
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
@@ -262,6 +396,10 @@ updraftctl fleet rollout show ID --token ADMIN          # exit 3 when halted
 updraftctl fleet rollout advance ID --token ADMIN --key KEY [--override REASON]
 updraftctl fleet rollout recall ID --key KEY            # takes the version back in every ring
 updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
+updraftctl fleet push ... --action run-script --script audit.py --wait --group-output   # then the combined results
+updraftctl fleet results  --server URL --token ADMIN COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE]
+updraftctl fleet results  --token ADMIN --rollout ID [--ring N]          # a staged rollout as a whole
+updraftctl fleet scripts languages                                       # the table of script languages
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
 updraftctl fleet push ... --action netboot --profiles profiles.json --machine BOOT_SERVER
 updraftctl fleet push ... --keys keys.json --cosign        # leave it waiting for a second person
@@ -271,6 +409,10 @@ updraftctl fleet decline ID --server URL --token ADMIN
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
 updraftctl fleet installs --server URL --token ADMIN --machine M
 ```
+
+`fleet results` and `push --wait` (any action) end with 0 when every machine succeeded, 3 when some failed, 4 when some did not run or never
+answered, 5 when `--timeout` ended the wait, and 1 or 2 for an error or bad usage. Waiting goes on while the server restarts. Text and
+CSV leave out terminal control sequences unless `--raw` is given; JSON escapes them.
 
 Compliance rules can be written in a small typed language with highlighting, completion and strict error messages; see [rule-language.md](rule-language.md).
 
@@ -286,6 +428,7 @@ when you connected:
 | Machines going offline or coming back | a machine stops reporting (grouped: "12 machines stopped reporting"), or is back |
 | Compliance failures | a machine starts failing a rule it passed |
 | Failing pushes | a command passes the 20% failure threshold, or a staged rollout halts |
+| Finished pushes | a push to more than one machine is complete, with the counts and none of the output; clicking it opens the results |
 | Fleet server connection | the server becomes unreachable, or reachable again |
 
 Settings has a switch per category and "Mute all" (also in the tray menu). The same event is not repeated within 10 minutes, and
@@ -303,7 +446,7 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
 * Status is never colour alone: pills carry a dot and a word, the Activity log writes "Done" or "Problem".
 * Every control has an accessible name; a test fails if one doesn't. Tone colours are tested for 3:1 contrast against the
   window in both modes.
-* Keyboard: ⌘1…⌘7 sections, ⌘F search, ⌘R refresh. The sidebar is a normal list, so arrow keys work.
+* Keyboard: ⌘1…⌘9 sections, ⌘F search, ⌘R refresh. The sidebar is a normal list, so arrow keys work.
 * Screenshots: `UPDRAFT_SCREENSHOTS=dir ctest -R tst_fleet_ui` saves every view to `dir`.
 
 ## Known limits
@@ -320,9 +463,10 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
   ring; after the last ring it is not sent anything. A machine that was offline until its command expired stays waiting.
 * Host groups with machines on more than one channel, or on a channel with a platform override, can't be a version ring. A group's
   machine that moves to another channel during a rollout goes back to that channel's version at the last ring (you are warned).
-* The console's dialog stages versions and scripts (without checks); use `updraftctl fleet rollout create` for script checks and OS
-  packages. Downloads, network boot and VMs can't be staged.
-* The admin token is stored in the app settings, not the Keychain; the signing key is read from a file each time.
+* The console's rollout dialog stages versions and scripts without checks; **Stage this instead…** in the script editor keeps a
+  script's checks and arguments. Use `updraftctl fleet rollout create` for OS packages. Downloads, network boot and VMs can't be staged.
+* The signing key is read from a file each time.
+* There is no QR code for setting up an authenticator app: type the key or copy the link.
 * Charts are painted with Qt Widgets; no QML components are used.
 * Verified on macOS only; other platforms follow the repository's "not verified" convention.
 
@@ -331,8 +475,9 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
 The **Scripts** page lists what the console's signed commands ran: scripts, installs, rollbacks, downloads, network boots,
 OS packages and VMs (not check now, pause or resume), newest first, with the machine, the interpreter, the state, the exit
 code and the checks. Filter it to one machine with the box at the top, or press **Script history** in the Machines
-inspector. Select a job to read its script and its output side by side. The script is read-only and coloured for the
-interpreter (sh, bash and zsh, PowerShell, cmd, Python); nothing is run or followed.
+inspector. Select a job to read its script and its output side by side, with the text's SHA-256. The script is read-only and coloured
+for its language; nothing is run or followed. **Open in editor** takes the exact text, arguments and checks into the
+[script editor](#script-editor) and keeps the line below that says whether the text is verified.
 
 ![Script history](screenshots/fleet-15-script-history-bash-light.png) ![PowerShell, dark](screenshots/fleet-15-script-history-powershell-dark.png)
 
@@ -345,7 +490,7 @@ command, and the console cannot verify it. The line above the script says which 
 - *The server's copy differs from what this console signed*: a warning; the text shown is the one this console signed.
 
 The server keeps the list and the text for the commands it still stores (at most 500; it refuses more) and a machine's output up to
-4 MiB per command; the list is `GET /admin/jobs[?machine=<id>]` and the text `GET /admin/commands/<id>/script` (admin token).
+4 MiB per command; the list is `GET /admin/jobs[?machine=<id>]` and the text `GET /admin/commands/<id>/script` (operators and admins).
 
 ## Security
 
@@ -372,12 +517,33 @@ script texts, output and install logs that were read, requests refused for their
 and `updraftctl`, not only this one, and survives a restart. It is asked for only while the view is on screen (every 10 seconds).
 
 It is **the server's own record**, and the line at the top says so: the console cannot verify it, the server is only a relay, and
-whoever runs it can change or lose entries. It cannot say who acted (there is one admin token). *Signing key not known to
+whoever runs it can change or lose entries. It names who acted by their account, or *shared admin token* when that was used. *Signing key not known to
 the server* means the server was not started with that key's public half (`--publisher-key`); agents check every signature
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also
 send each entry to a webhook or syslog (README, "Sending the record on").
 
 ![Server record](screenshots/fleet-16-server-record-light.png) ![Server record, dark](screenshots/fleet-16-server-record-dark.png)
+
+## Desktop
+
+**Desktop…** in the Machines inspector opens a window for that machine's screen. It asks first: see or control, for how
+long, how long to wait for the machine, your name (the person there sees it) and the signing key. Then it waits until the
+machine has the request and the person there allowed it, and says why when either does not happen.
+
+![Asking](screenshots/fleet-20-desktop-ask-light.png) ![A session, dark](screenshots/fleet-21-desktop-live-dark.png)
+
+- **The bar** has the display, fit or actual size, the six-digit code the machine's banner shows too, the measured frame rate
+  and round trip, the codec, Macros and End.
+- **The keyboard** goes to the machine while the picture has a blue frame. Ctrl+Alt+Shift+Esc gives it back.
+- **Macros** records what you do on the picture, checks and plays the text, or pushes it as a signed command.
+- **The first connection** to a machine is marked *not verified*: nothing you do is sent until you compared the code with the
+  person there (or the fingerprint on the machine) and pressed **They match**.
+- **Another key than before** stops the connection and shows both fingerprints. **Connect and compare** treats it as a first
+  connection.
+
+![First connection](screenshots/fleet-23-desktop-first-light.png) ![A changed key](screenshots/fleet-22-desktop-changed-key-light.png)
+
+The server needs `--desk-port` and the machine's owner must allow it: see [desktop.md](desktop.md).
 
 ## Load charts
 

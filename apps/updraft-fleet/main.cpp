@@ -2,12 +2,14 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QSettings>
 
 using namespace updraft;
@@ -21,19 +23,20 @@ int main(int argc, char **argv)
     QCommandLineParser p;
     p.addHelpOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},
-                  {"token", "Admin token (otherwise the one used last time)", "token"}});
+                  {"token", "The shared admin token (otherwise the sign-in from last time)", "token"}});
     p.process(app);
 
     QSettings settings;
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
-    QString token = p.isSet("token") ? p.value("token") : settings.value("token").toString();   // TODO: Keychain-backed storage
+    const auto store = secret_store::SecretStore::system();
+    fleet_ui::SessionController::moveOutOfSettings(settings, *store);
+    const QString token = p.isSet("token") ? p.value("token") : fleet_ui::SessionController::leftInSettings(settings, url);
 
     fleet_ui::QtFleetClient client;
     fleet_ui::ConsoleWindow window(&client);
-    QObject::connect(&window, &fleet_ui::ConsoleWindow::serverChosen, [&settings](const QUrl &u, const QString &t) {
-        settings.setValue("server", u.toString());
-        settings.setValue("token", t);
-    });
+    window.session()->setStore(store.get());
+    QObject::connect(&window, &fleet_ui::ConsoleWindow::serverChosen, [&](const QUrl &u) { fleet_ui::SessionController::rememberServer(settings, u, client.token()); });
+    QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
 
     window.setKeysFile(settings.value("command_keys_file").toString());
     QObject::connect(&window, &fleet_ui::ConsoleWindow::keysFileChosen, [&settings](const QString &file) { settings.setValue("command_keys_file", file); });
@@ -47,6 +50,7 @@ int main(int argc, char **argv)
     for (const auto &c : fleet_ui::FleetEvents::categories()) notifier.addCategory(c);
     window.setNotifier(&notifier);
     window.setRolloutPlans(QString::fromStdString(publish::PlanStore::defaultDir()));
+    window.setScriptDrafts(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
     fleetTray.muteAction()->setChecked(notifier.muted());
     QObject::connect(&notifier, &notify::Notifier::changed, [&] { fleetTray.muteAction()->setChecked(notifier.muted()); });
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::muteToggled, &notifier, &notify::Notifier::setMuted);
@@ -60,7 +64,8 @@ int main(int argc, char **argv)
     if (tray) fleetTray.show();
 
     window.settings()->setServer(url, token);
-    if (!url.isEmpty() && !token.isEmpty()) window.settings()->connectButton()->click();
     window.show();
+    if (!url.isEmpty() && !token.isEmpty()) window.settings()->connectButton()->click();
+    else if (!url.isEmpty() && !window.session()->resume(url)) window.session()->askToSignIn(url);
     return app.exec();
 }

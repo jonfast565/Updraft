@@ -1,6 +1,6 @@
 # Lint: the backend libraries are standard C++20. Libraries in QT_FREE must not mention Qt at all; Qt lives only in the
 # GUI libraries (ui_style, ui, fleet_ui, setup_ui), the Qt adapters (io_qt, qt_convert) and the desktop apps.
-set(QT_FREE agent base client db db_postgres fleet fleet_client github httpserver io io_curl ipc model notify package publish rollout setup state swap tls tls_openssl transfer uds_lang uds_persist uds_runtime)
+set(QT_FREE accounts agent base client db db_postgres desk desk_net desk_relay fleet fleet_client github httpserver io io_curl ipc model notify package publish results rollout secret_store setup state swap tls tls_openssl transfer uds_lang uds_persist uds_runtime)
 
 set(pattern "#include <Q|Q_OBJECT|QString|Qt6::")
 set(failed FALSE)

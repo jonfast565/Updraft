@@ -20,6 +20,8 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Packages: return runPackages(c);
     case CommandAction::Vm: return runVms(c);
     case CommandAction::Job: return runJob(c);
+    case CommandAction::Desktop:
+    case CommandAction::Macro: return runDesk(c);
     }
     return {"refused", "unknown"};
 }
@@ -89,6 +91,13 @@ CommandExecutor::Result CommandExecutor::runJob(const fleet::Command &c)
     const CommandTarget::JobAnswer a = m_target.controlJob(c);
     if (!a.refusal.empty()) return {"refused", a.refusal};
     return {"applied", a.pending ? "pending" : ""};
+}
+
+// The tray app asks the person and does the work; the final result comes when the session or macro ends.
+CommandExecutor::Result CommandExecutor::runDesk(const fleet::Command &c)
+{
+    const std::string why = m_target.startDesk(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)

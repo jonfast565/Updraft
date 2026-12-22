@@ -1,0 +1,201 @@
+// The macro parser, and the signed desktop and macro commands.
+#include "updraft/base/Crypto.h"
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/DesktopGrant.h"
+#include "updraft/fleet/Macro.h"
+
+#include "Files.h"
+#include "Test.h"
+#include "TestUtil.h"
+
+using namespace updraft;
+using namespace updraft::fleet;
+
+namespace {
+
+const std::string kPlan = R"({"name": "Open the licence page", "display": 0, "repeat": 1, "steps": [
+  {"move": [0.5, 0.42], "ms": 200}, {"click": "left", "count": 2}, {"wait": 500}, {"key": "ctrl+shift+p"}, {"text": "licence"},
+  {"press": "shift"}, {"scroll": [0, -3]}, {"release": "shift"}, {"drag": [[0.2, 0.2], [0.6, 0.6]], "ms": 400}]})";
+
+std::string refusal(const std::string &steps, const std::string &head = R"("name":"m",)")
+{
+    std::string why;
+    REQUIRE_MESSAGE(!Macro::parse("{" + head + "\"steps\":" + steps + "}", &why), steps);
+    return why;
+}
+
+DesktopGrant grant(DesktopGrant::Scope scope = DesktopGrant::Scope::View)
+{
+    DesktopGrant g;
+    g.session = DesktopGrant::newSession();
+    g.scope = scope;
+    g.minutes = 20;
+    g.viewerKey = base::Crypto::randomBytes(32);
+    g.relay = "wss://fleet.example.com:8445";
+    return g;
+}
+
+} // namespace
+
+class TstMacro {
+public:
+    void readsThePlansExample()
+    {
+        std::string why;
+        const auto m = Macro::parse(kPlan, &why);
+        REQUIRE_MESSAGE(m, why);
+        UPDRAFT_COMPARE(m->steps.size(), std::size_t(9));
+        UPDRAFT_COMPARE(m->steps[3].keys.text(), std::string("ctrl+shift+p"));
+        UPDRAFT_COMPARE(m->characters(), 7);
+        UPDRAFT_COMPARE(m->durationMs(), std::int64_t(200 + 140 + 500 + 40 + 84 + 30 + 460));
+        const auto again = Macro::parse(Macro::pretty(*m), &why);
+        REQUIRE_MESSAGE(again, why);
+        UPDRAFT_COMPARE(Macro::toJson(*again).dump(), Macro::toJson(*m).dump());
+    }
+
+    void refusesWithAReason()
+    {
+        const std::pair<const char *, const char *> bad[] = {
+            {R"([{"jump":1}])", "step 1: unknown step"},
+            {R"([{"wait":1},{"key":"ctrl+nope"}])", "step 2: unknown key"},
+            {R"([{"key":"p+ctrl"}])", "unknown key"},
+            {R"([{"key":"ctrl+ctrl+p"}])", "unknown key"},
+            {R"([{"move":[0.5,1.01]}])", "both from 0 to 1"},
+            {R"([{"move":[0.5]}])", "both from 0 to 1"},
+            {R"([{"move":[0.5,0.5],"count":2}])", "unknown field"},
+            {R"([{"move":[0.5,0.5],"":2}])", "unknown field"},
+            {R"([{"click":"left","count":4}])", "count must be 1 to 3"},
+            {R"([{"press":"shift"}])", "shift is pressed but never released"},
+            {R"([{"press":"a"},{"press":"a"},{"release":"a"}])", "already pressed"},
+            {R"([{"release":"a"}])", "not pressed"},
+            {R"([{"text":""}])", "text must be"},
+            {R"([{"text":"a\u0007"}])", "control characters"},
+            {R"([{"scroll":[0,1.5]}])", "whole lines"},
+            {R"([{"scroll":[0,101]}])", "whole lines"},
+            {R"([{"drag":[[0,0],[2,0]]}])", "drag must be"},
+            {R"([{"wait":600001}])", "wait must be"},
+            {R"([{"wait":600000},{"wait":1}])", "at most 10 minutes"},
+            {R"([])", "at least one step"},
+            {R"({})", "at least one step"},
+        };
+        for (const auto &[steps, expect] : bad) {
+            const std::string why = refusal(steps);
+            REQUIRE_MESSAGE(why.find(expect) != std::string::npos, steps << " -> " << why);
+        }
+        const std::string wait = R"([{"wait":1}])";
+        REQUIRE(refusal(wait, "").find("name") != std::string::npos);
+        REQUIRE(refusal(wait, R"("name":"a\nb",)").find("one line") != std::string::npos);
+        REQUIRE(refusal(wait, R"("name":"m","display":16,)").find("display") != std::string::npos);
+        REQUIRE(refusal(wait, R"("name":"m","repeat":0,)").find("repeat") != std::string::npos);
+        REQUIRE(refusal(wait, R"("name":"m","extra":0,)").find("only name") != std::string::npos);
+        REQUIRE(refusal(R"([{"wait":1000}])", R"("name":"m","repeat":1000,)").find("10 minutes") != std::string::npos);
+        std::string many = "[";
+        for (int i = 0; i < 2001; ++i) many += i ? R"(,{"wait":0})" : R"({"wait":0})";
+        REQUIRE(refusal(many + "]").find("2000 steps") != std::string::npos);
+    }
+
+    void everyKeyNameReadsBack()
+    {
+        for (const std::uint16_t u : Keys::all()) UPDRAFT_COMPARE(*Keys::usage(Keys::name(u)), u);
+        UPDRAFT_COMPARE(*Keys::usage("cmd"), Keys::kMeta);
+        REQUIRE(!Keys::usage("CTRL"));
+    }
+
+    void desktopCommandNamesOneMachine()
+    {
+        const auto now = base::Time::now();
+        const std::string machine(64, 'a');
+        const auto built = CommandBuilder::buildDesktop(grant(DesktopGrant::Scope::Control), "  Jon, IT ", machine, now, 0, 10);
+        REQUIRE_MESSAGE(built.command, built.error);
+        std::string why;
+        const std::string wire = CommandCodec::encode(*built.command);
+        const auto back = CommandCodec::decode(wire, &why);
+        REQUIRE_MESSAGE(back, why);
+        UPDRAFT_COMPARE(back->operatorName, std::string("Jon, IT"));
+        UPDRAFT_COMPARE(back->desktop.viewerKey, built.command->desktop.viewerKey);
+        REQUIRE(back->desktop.scope == DesktopGrant::Scope::Control);
+
+        Command wide = *built.command;
+        wide.machines.push_back(std::string(64, 'b'));
+        REQUIRE(!CommandCodec::decode(CommandCodec::encode(wide), &why));
+        UPDRAFT_COMPARE(why, std::string("desktop needs exactly one machine"));
+        wide.machines.clear();
+        wide.allMachines = true;
+        REQUIRE(!CommandCodec::decode(CommandCodec::encode(wide), &why));
+        REQUIRE(CommandBuilder::buildDesktop(grant(), " ", machine, now, 0, 10).error.find("your name") != std::string::npos);
+        REQUIRE(!CommandBuilder::build(CommandAction::Desktop, {}, {}, {true, {}, {}}, false, now, 0).command);
+    }
+
+    void grantFieldsAreChecked()
+    {
+        const base::Json good = DesktopGrant::toJson(grant());
+        const std::pair<const char *, base::Json> bad[] = {
+            {"session", "ABC"}, {"scope", "admin"}, {"minutes", 0}, {"minutes", 481}, {"key", "AAAA"}, {"relay", "https://x"},
+            {"relay", "ws://fleet.example.com"}, {"relay", "wss://u:p@fleet.example.com"}, {"relay", "wss://x/?a=1"}, {"extra", 1}};
+        for (const auto &[key, value] : bad) {
+            base::Json o = good;
+            o.set(key, value);
+            DesktopGrant g;
+            std::string why;
+            REQUIRE_MESSAGE(!DesktopGrant::read(o, &g, &why), key);
+            REQUIRE(!why.empty());
+        }
+        REQUIRE(DesktopGrant::validRelay("ws://127.0.0.1:8445"));
+    }
+
+    void macroCommandIsSignedWhole()
+    {
+        const auto keys = base::Crypto::generateKeyPair();
+        std::string why;
+        const auto m = Macro::parse(kPlan, &why);
+        const auto built = CommandBuilder::buildMacro(*m, "Jon", {true, {}, {}}, base::Time::now(), 0);
+        REQUIRE_MESSAGE(built.command, built.error);
+        REQUIRE(built.command->expires - built.command->issued <= std::chrono::minutes(16));   // it is for what is in front now
+        const std::string envelope = CommandSigner::sign(*built.command, keys.secretKey);
+        const CommandContext ctx{std::string(64, 'a'), {}, base::Time::now(), 0};
+        const auto v = CommandVerifier::verify(envelope, base::Crypto::toBase64(keys.publicKey), ctx);
+        REQUIRE_MESSAGE(v.command, v.error);
+        UPDRAFT_COMPARE(Macro::toJson(v.command->macro).dump(), Macro::toJson(*m).dump());
+
+        base::Json o = *base::Json::parse(CommandCodec::encode(*built.command));
+        o.set("action", "pause");
+        REQUIRE(!CommandCodec::decode(o.dump(), &why));   // a macro only with its own action
+    }
+
+    void ticketsDifferBySideSessionAndKey()
+    {
+        const std::string s = DesktopGrant::newSession();
+        UPDRAFT_COMPARE(RelayTicket::agent("k", s), RelayTicket::agent("k", s));
+        REQUIRE(RelayTicket::agent("k", s) != RelayTicket::viewer("k", s));
+        REQUIRE(RelayTicket::agent("k", s) != RelayTicket::agent("k2", s));
+        REQUIRE(RelayTicket::agent("k", s) != RelayTicket::agent("k", DesktopGrant::newSession()));
+        UPDRAFT_COMPARE(RelayTicket::agent(std::string(200, 'k'), s).size(), std::size_t(64));
+    }
+
+    void machineKeyIsMadeOnceAndNeverReplaced()
+    {
+        test::TempDir dir;
+        const std::string file = dir.filePath("desk.key");
+        std::string err;
+        MachineKey a, b;
+        REQUIRE_MESSAGE(a.load(file, &err), err);
+        REQUIRE(b.load(file, &err));
+        UPDRAFT_COMPARE(a.publicKey(), b.publicKey());
+        const std::string t = MachineKey::transcript("s", "v", "h", "m");
+        REQUIRE(base::Crypto::verify(t, a.sign(t), a.publicKey()));
+        REQUIRE(t != MachineKey::transcript("sv", "", "h", "m"));
+        REQUIRE(test::writeFile(file, "junk"));
+        REQUIRE(!b.load(file, &err));
+        UPDRAFT_COMPARE(test::readAll(file), std::string("junk"));
+    }
+};
+
+UPDRAFT_CASE(TstMacro, readsThePlansExample)
+UPDRAFT_CASE(TstMacro, refusesWithAReason)
+UPDRAFT_CASE(TstMacro, everyKeyNameReadsBack)
+UPDRAFT_CASE(TstMacro, desktopCommandNamesOneMachine)
+UPDRAFT_CASE(TstMacro, grantFieldsAreChecked)
+UPDRAFT_CASE(TstMacro, macroCommandIsSignedWhole)
+UPDRAFT_CASE(TstMacro, ticketsDifferBySideSessionAndKey)
+UPDRAFT_CASE(TstMacro, machineKeyIsMadeOnceAndNeverReplaced)

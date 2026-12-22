@@ -46,7 +46,8 @@ QString waitingText(const RingState &s)
 RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
     : QFrame(parent), m_plans(new QComboBox), m_rings(new QTableWidget(0, ColCount)), m_change(new QLabel), m_status(new QLabel), m_note(new QLabel), m_refused(new QLabel),
       m_callout(new QFrame), m_action(new QPushButton), m_create(new QPushButton(QStringLiteral("New rollout…"))), m_edit(new QPushButton(QStringLiteral("Edit…"))),
-      m_delete(new QPushButton(QStringLiteral("Delete…"))), m_recall(new QPushButton(QStringLiteral("Recall version…"))), m_rollback(new QPushButton(QStringLiteral("Roll back…")))
+      m_delete(new QPushButton(QStringLiteral("Delete…"))), m_recall(new QPushButton(QStringLiteral("Recall version…"))), m_rollback(new QPushButton(QStringLiteral("Roll back…"))),
+      m_results(new QPushButton(QStringLiteral("Results…")))
 {
     setObjectName(QStringLiteral("card"));
     m_plans->setAccessibleName(QStringLiteral("Staged rollout"));
@@ -87,7 +88,9 @@ RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
     cl->addWidget(m_status);
     auto *foot = new QHBoxLayout;
     foot->addWidget(m_note, 1);
-    for (QPushButton *b : {m_rollback, m_recall, m_action}) foot->addWidget(b);
+    m_results->setAccessibleName(QStringLiteral("Results of this rollout on all its machines"));
+    connect(m_results, &QPushButton::clicked, this, [this] { emit resultsRequested(selected()); });
+    for (QPushButton *b : {m_results, m_rollback, m_recall, m_action}) foot->addWidget(b);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(14, 12, 14, 12);
     l->addLayout(head);

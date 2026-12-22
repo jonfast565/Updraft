@@ -54,8 +54,21 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_fleet_ui SOURCES gui/fleet_ui/tst_fleet_ui.cpp LIBS Updraft::fleet_ui Updraft::ui updraft_fleetserver Qt6::Widgets)
   target_compile_definitions(tst_fleet_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_fleet_ui updraftctl)
+  updraft_add_qt_test(tst_script_editor SOURCES gui/fleet_ui/tst_script_editor.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport
+                      Updraft::io_curl Updraft::io_qt Qt6::Widgets)
+  updraft_add_qt_test(tst_results_view SOURCES gui/fleet_ui/tst_results_view.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver Qt6::Widgets)
+  target_include_directories(tst_results_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/results)
   updraft_add_qt_test(tst_rollout_plans SOURCES gui/fleet_ui/tst_rollout_plans.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_cosign_ui SOURCES gui/fleet_ui/tst_cosign_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
+  updraft_add_qt_test(tst_desk_ui SOURCES gui/desk/tst_desk_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
+                      Updraft::io_curl Updraft::io_qt Qt6::Widgets)
+  # the banner with two (made-up) screens
+  if(NOT WIN32)   # Qt splits the platform's options at colons, so it cannot take a Windows path
+  add_test(NAME tst_desk_ui_two_screens COMMAND tst_desk_ui --test-case=*aBannerOnEveryScreen*)
+  set_tests_properties(tst_desk_ui_two_screens PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/gui/desk/two-screens.json;UPDRAFT_TEST_SCREENS=2")
+  endif()
+  updraft_add_qt_test(tst_accounts_ui SOURCES gui/fleet_ui/tst_accounts_ui.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver OpenSSL::Crypto Qt6::Widgets)
   updraft_add_qt_test(tst_setup_wizard SOURCES gui/setup/tst_setup_wizard.cpp LIBS Updraft::setup_ui Updraft::package Updraft::uds_lang Updraft::qt_convert Qt6::Widgets)
   target_compile_definitions(tst_setup_wizard PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app"
     INTEGRATED_DIR="${PROJECT_SOURCE_DIR}/examples/integrated-app" UPDRAFT_SETUP_EXE="$<TARGET_FILE:updraft-setup>")

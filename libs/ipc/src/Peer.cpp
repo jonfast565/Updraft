@@ -2,6 +2,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
 
 #include <vector>
 #else
@@ -23,7 +25,37 @@ std::vector<char> tokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS c)
     if (!len || !GetTokenInformation(token, c, b.data(), len, &len)) b.clear();
     return b;
 }
+std::string sidText(PSID sid)
+{
+    LPSTR text = nullptr;
+    if (!ConvertSidToStringSidA(sid, &text)) return {};
+    const std::string out = text;
+    LocalFree(text);
+    return out;
+}
 } // namespace
+
+// Whoever made the pipe's first instance owns it, and nobody can give a pipe an owner they
+// are not: so an ordinary user's pipe never shows SYSTEM or Administrators.
+Peer Peer::server(std::intptr_t handle)
+{
+    Peer p;
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (GetSecurityInfo(reinterpret_cast<HANDLE>(handle), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr, &sd) != ERROR_SUCCESS)
+        return p;
+    HANDLE mine = nullptr;
+    if (owner && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine)) {
+        const auto me = tokenInfo(mine, TokenUser);
+        CloseHandle(mine);
+        p.known = !me.empty();
+        p.admin = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
+        p.sameUser = p.known && EqualSid(owner, reinterpret_cast<const TOKEN_USER *>(me.data())->User.Sid);
+        p.user = sidText(owner);
+    }
+    LocalFree(sd);
+    return p;
+}
 
 // Untested: the pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
@@ -31,6 +63,8 @@ Peer Peer::of(std::intptr_t handle)
     Peer p;
     ULONG pid = 0;
     if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(handle), &pid)) return p;
+    ULONG session = 0;
+    if (GetNamedPipeClientSessionId(reinterpret_cast<HANDLE>(handle), &session)) p.session = std::int64_t(session);
     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!proc) return p;
     HANDLE tok = nullptr, mine = nullptr;
@@ -41,6 +75,7 @@ Peer Peer::of(std::intptr_t handle)
         if (!user.empty() && !myUser.empty()) {
             const PSID sid = reinterpret_cast<const TOKEN_USER *>(user.data())->User.Sid;
             p.known = true;
+            p.user = sidText(sid);
             p.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER *>(myUser.data())->User.Sid) != FALSE;
             p.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
             if (!groups.empty()) {
@@ -71,10 +106,14 @@ Peer Peer::of(std::intptr_t handle)
     p.uid = uid;
 #endif
     p.known = true;
+    p.user = std::to_string(p.uid);
     p.sameUser = p.uid == std::int64_t(::geteuid());
     p.admin = p.uid == 0;
     return p;
 }
+
+// The system keeps the credentials of whoever called listen(), and answers for either end alike.
+Peer Peer::server(std::intptr_t handle) { return of(handle); }
 #endif
 
 } // namespace updraft::ipc

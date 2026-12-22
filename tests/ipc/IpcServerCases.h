@@ -4,7 +4,9 @@
 #include "updraft/io/EventLoop.h"
 #include "updraft/ipc/AsyncClient.h"
 #include "updraft/ipc/Client.h"
+#include "updraft/base/AppPaths.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/ipc/ServerCheck.h"
 
 #include "Test.h"
 
@@ -266,15 +268,19 @@ public:
     }
 
 #ifdef _WIN32
-    // The pipe's access list is set when it is created: SYSTEM and the owner, or also authenticated users (0x12019f: generic
-    // read and write, no more) for a daemon that serves every user.
+    // The pipe's access list is set when it is created: SYSTEM and the owner, or also authenticated users (0x12019b: read
+    // and write, without the right to add an instance of the pipe) for a daemon that serves every user.
     void socketHasItsModeFromTheStart()
     {
         const std::string mine = PipeAcl::of(m_server->path());
         UPDRAFT_COMPARE(mine, std::string("D:P(A;;FA;;;SY)(A;;FA;;;OW)"));
         ipc::Server group(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
         REQUIRE(group.listen(m_name + "-group", true, nullptr));
-        UPDRAFT_COMPARE(PipeAcl::of(group.path()), std::string("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x12019f;;;AU)"));
+        ipc::AsyncClient c(m_loop->reactor());
+        REQUIRE(c.connect(m_name + "-group", nullptr));
+        const std::string owner = c.server().admin ? "RC" : "FA";   // an elevated agent's owner has nothing more than other users
+        m_loop->runUntil([&] { return WaitNamedPipeA(group.path().c_str(), 1) != 0; }, 5000);
+        UPDRAFT_COMPARE(PipeAcl::of(group.path()), "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;" + owner + ";;;OW)(A;;0x12019b;;;AU)");
     }
 
     // A pipe goes with its server, and a second server is refused the name while the first holds it.
@@ -448,6 +454,158 @@ public:
         REQUIRE(again);
         UPDRAFT_COMPARE(again->result["n"].asInt(), 2);
     }
+
+    // A client hears who serves the socket from the operating system, and says nothing to the wrong one.
+    void clientsCheckWhoServes()
+    {
+        using ipc::Peer;
+        const std::string system = base::AppPaths::ipcSocketName(base::AppPaths::Scope::System), user = base::AppPaths::ipcSocketName(base::AppPaths::Scope::User);
+        Peer me, root, other;
+        me.known = me.sameUser = root.known = root.admin = other.known = true;
+        for (const std::string &name : {system, ipc::Client::deskName(system)}) {
+            REQUIRE(ipc::ServerCheck::refusal(name, root).empty());
+            REQUIRE(!ipc::ServerCheck::refusal(name, me).empty());      // a program of the user's where the system's agent should be
+            REQUIRE(!ipc::ServerCheck::refusal(name, other).empty());
+        }
+        for (const std::string &name : {user, ipc::Client::deskName(user), std::string("custom")}) {
+            REQUIRE(ipc::ServerCheck::refusal(name, me).empty());
+            REQUIRE(!ipc::ServerCheck::refusal(name, other).empty());
+            REQUIRE(!ipc::ServerCheck::refusal(name, Peer{}).empty());
+        }
+
+        int calls = 0;
+        std::vector<Peer> seen;
+        m_server->setAuthorizer([&](const std::string &, const Peer &p) { ++calls; seen.push_back(p); return std::string(); });
+        std::string err;
+        ipc::AsyncClient a(m_loop->reactor());
+        a.setServerLookup([&](std::intptr_t) { return other; });
+        REQUIRE(!a.connect(m_name, &err));
+        REQUIRE_MESSAGE(err.find("another user") != std::string::npos, err);
+        ipc::Client c;
+        c.setServerLookup([&](std::intptr_t) { return other; });
+        REQUIRE(!c.connect(m_name, 1000, &err));
+        REQUIRE(!c.connected());
+        m_loop->runUntil([] { return false; }, 50);
+        UPDRAFT_COMPARE(calls, 0);
+        a.setServerLookup(&Peer::server);                               // and the real answer, for a server of this very process
+        REQUIRE_MESSAGE(a.connect(m_name, &err), err);
+        REQUIRE((a.server().known && a.server().sameUser && !a.server().user.empty()));
+        m_server->setAuthorizer({});
+    }
+
+    void strangersAndCrowdsAreHungUpOn()
+    {
+        bool welcome = false;
+        m_server->setAdmission([&](const ipc::Peer &) { return welcome ? std::string() : std::string("no"); }, 3, 10);
+        std::vector<std::unique_ptr<ipc::AsyncClient>> clients;
+        int closed = 0;
+        const auto connect = [&] {
+            auto c = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
+            c->onClosed([&] { ++closed; });
+            bool connected = false;   // on Windows one at a time waits to be taken
+            m_loop->runUntil([&] { return connected = connected || c->connect(m_name, nullptr); }, 5000);
+            REQUIRE(connected);
+            clients.push_back(std::move(c));
+        };
+        for (int i = 0; i < 12; ++i) connect();   // within the listen backlog
+        m_loop->runUntil([&] { return closed == 12; }, 5000);
+        UPDRAFT_COMPARE(closed, 12);
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(0));
+        welcome = true;
+        clients.clear();
+        for (int i = 0; i < 6; ++i) connect();
+        m_loop->runUntil([&] { return closed == 15; }, 5000);
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(3));       // each user has a share, no more
+        m_server->setAdmission({}, 0, 0);
+    }
+
+    void bareNamesInSharedFoldersAreRefused()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("pipes have no folder");
+#else
+        const char *before = std::getenv("TMPDIR");
+        const std::string kept = before ? before : "";
+        ::setenv("TMPDIR", "/tmp", 1);
+        REQUIRE(!ipc::ServerCheck::nameProblem("updraft").empty());
+        REQUIRE(ipc::ServerCheck::nameProblem("/tmp/updraft").empty());   // said in full: the owner's own choice
+        const ::updraft::test::TempDir own;
+        ::setenv("TMPDIR", own.path().c_str(), 1);
+        REQUIRE(ipc::ServerCheck::nameProblem("updraft").empty());
+        if (before) ::setenv("TMPDIR", kept.c_str(), 1);
+        else ::unsetenv("TMPDIR");
+#endif
+    }
+
+#ifdef _WIN32
+    // The pipe of a machine-wide agent: an ordinary client works,
+    // and nobody but the system may add an instance of it.
+    void windowsPipeRights()
+    {
+        const std::string name = m_name + "-wide", path = "\\\\.\\pipe\\" + name;
+        ipc::Server wide(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(Json().set("n", 1)); });
+        std::string err;
+        REQUIRE_MESSAGE(wide.listen(name, true, &err), err);
+        ipc::AsyncClient c(m_loop->reactor());
+        REQUIRE_MESSAGE(c.connect(name, &err), err);
+        std::optional<ipc::Reply> r;
+        c.call("echo", Json::Object(), [&](ipc::Reply x) { r = std::move(x); });
+        m_loop->runUntil([&] { return r.has_value(); }, 5000);
+        REQUIRE((r && !r->failed()));
+
+        // The rights themselves: authenticated users may read and write, and lack FILE_CREATE_PIPE_INSTANCE.
+        const HANDLE h = CreateFileA(path.c_str(), ipc::Client::kPipeAccess, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+        REQUIRE(h != INVALID_HANDLE_VALUE);
+        PACL dacl = nullptr;
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        REQUIRE(GetSecurityInfo(h, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &sd) == ERROR_SUCCESS);
+        bool found = false;
+        for (DWORD i = 0; i < dacl->AceCount; ++i) {
+            ACCESS_ALLOWED_ACE *ace = nullptr;
+            REQUIRE(GetAce(dacl, i, reinterpret_cast<void **>(&ace)));
+            if (!IsWellKnownSid(reinterpret_cast<PSID>(&ace->SidStart), WinAuthenticatedUserSid)) continue;
+            found = true;
+            UPDRAFT_COMPARE(ace->Mask & 0x4u, 0u);
+            UPDRAFT_COMPARE(ace->Mask & 0x3u, 0x3u);
+        }
+        REQUIRE(found);
+        LocalFree(sd);
+        CloseHandle(h);
+        if (!c.server().admin) UPDRAFT_SKIP("run with administrator rights to try the rest");
+        // As a process without administrator rights, try to add an instance. (Opening it with GENERIC_WRITE works: for a client, Windows ignores that right.)
+        HANDLE token = nullptr, limited = nullptr;
+        BYTE sid[SECURITY_MAX_SID_SIZE];
+        DWORD size = sizeof sid;
+        REQUIRE(CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size));
+        REQUIRE(OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_ASSIGN_PRIMARY, &token));
+        std::vector<BYTE> user(1024);   // the pipe's owner may be the account itself, whose rights are full
+        REQUIRE(GetTokenInformation(token, TokenUser, user.data(), DWORD(user.size()), &size));
+        SID_AND_ATTRIBUTES drop[] = {{sid, 0}, {reinterpret_cast<TOKEN_USER *>(user.data())->User.Sid, 0}};
+        REQUIRE(CreateRestrictedToken(token, DISABLE_MAX_PRIVILEGE, 2, drop, 0, nullptr, 0, nullptr, &limited));
+        HANDLE as = nullptr;
+        REQUIRE(DuplicateTokenEx(limited, TOKEN_IMPERSONATE | TOKEN_QUERY, nullptr, SecurityImpersonation, TokenImpersonation, &as));
+        REQUIRE(SetThreadToken(nullptr, as));
+        const HANDLE another = CreateNamedPipeA(path.c_str(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, 0, 0, 0, nullptr);
+        const DWORD why = GetLastError();
+        RevertToSelf();
+        for (const HANDLE x : {token, limited, as}) CloseHandle(x);
+        REQUIRE(another == INVALID_HANDLE_VALUE);
+        UPDRAFT_COMPARE(why, DWORD(ERROR_ACCESS_DENIED));
+    }
+    // A pipe this ordinary user made, under the name of the machine-wide agent: refused by its owner alone.
+    void windowsPipeOfTheWrongAccountIsRefused()
+    {
+        const std::string system = base::AppPaths::ipcSocketName(base::AppPaths::Scope::System) + "-desk";
+        ipc::Server fake(m_loop->reactor(), [](const std::string &, const Json &) { return ipc::Reply::ok(); });
+        std::string err;
+        if (!fake.listen(system, false, &err)) UPDRAFT_SKIP("an agent runs here");
+        ipc::AsyncClient c(m_loop->reactor());
+        const bool connected = c.connect(system, &err);
+        if (c.server().admin) UPDRAFT_SKIP("this test runs with administrator rights, so its pipe is the system's");
+        REQUIRE(!connected);
+        REQUIRE_MESSAGE(err.find("not served by the system") != std::string::npos, err);
+    }
+#endif
 
     // A line from the server longer than kMaxLine closes the connection rather than growing the buffer.
     void asyncClientDropsAnOverlongLine()

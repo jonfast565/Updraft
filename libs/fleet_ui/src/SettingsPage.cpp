@@ -7,12 +7,12 @@
 namespace updraft::fleet_ui {
 
 SettingsPage::SettingsPage(QWidget *parent)
-    : QWidget(parent), m_url(new QLineEdit), m_token(new QLineEdit), m_connect(new QPushButton(QStringLiteral("Connect"))), m_result(new QLabel)
+    : QWidget(parent), m_url(new QLineEdit), m_token(new QLineEdit), m_connect(new QPushButton(QStringLiteral("Connect with the token"))), m_signIn(new QPushButton(QStringLiteral("Sign in…"))), m_result(new QLabel)
 {
     m_url->setPlaceholderText(QStringLiteral("https://fleet.example.com"));
     m_token->setPlaceholderText(QStringLiteral("Admin token"));
     m_token->setEchoMode(QLineEdit::Password);
-    m_connect->setObjectName(QStringLiteral("primary"));
+    m_signIn->setObjectName(QStringLiteral("primary"));
     m_result->setWordWrap(true);
     m_result->setObjectName(QStringLiteral("callout"));
     m_result->setMargin(8);
@@ -21,6 +21,10 @@ SettingsPage::SettingsPage(QWidget *parent)
     auto *form = new QFormLayout(card);
     form->setContentsMargins(16, 14, 16, 14);
     form->addRow(QStringLiteral("Fleet server"), m_url);
+    form->addRow(QString(), m_signIn);
+    auto *older = new QLabel(QStringLiteral("Or with the shared admin token, on servers without accounts:"));
+    older->setProperty("muted", true);
+    form->addRow(QString(), older);
     form->addRow(QStringLiteral("Admin token"), m_token);
     form->addRow(QString(), m_connect);
     form->addRow(QString(), m_result);
@@ -29,7 +33,8 @@ SettingsPage::SettingsPage(QWidget *parent)
     root->addWidget(card);
     root->addStretch(1);
     connect(m_connect, &QPushButton::clicked, this, [this] { emit connectRequested(QUrl::fromUserInput(m_url->text().trimmed()), m_token->text().toUtf8()); });
-    connect(m_url, &QLineEdit::returnPressed, m_connect, &QPushButton::click);
+    connect(m_signIn, &QPushButton::clicked, this, [this] { emit signInRequested(QUrl::fromUserInput(m_url->text().trimmed())); });
+    connect(m_url, &QLineEdit::returnPressed, m_signIn, &QPushButton::click);
     connect(m_token, &QLineEdit::returnPressed, m_connect, &QPushButton::click);
 }
 

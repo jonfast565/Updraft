@@ -1,0 +1,67 @@
+#include "DeskRelay.h"
+
+#include "updraft/base/Crypto.h"
+
+using updraft::desk_relay::RelayServer;
+using updraft::fleet::Command;
+using updraft::fleet::CommandAction;
+
+bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options &http, const std::string &reportToken, std::string *err)
+{
+    if (o.port < 0) return true;
+    if (!o.url.empty() && !updraft::fleet::DesktopGrant::validRelay(o.url)) { *err = "--desk-url must be a wss address"; return false; }
+    RelayServer::Options r;
+    r.bindAddress = http.bindAddress;
+    r.port = std::uint16_t(o.port);
+    r.tlsCert = http.tlsCert;
+    r.tlsKey = http.tlsKey;
+    r.reportToken = reportToken;
+    m_viewerKey = r.viewerKey = updraft::base::Crypto::randomBytes(32);
+    auto relay = std::make_unique<RelayServer>(std::move(r));
+    if (!relay->start(err)) return false;
+    m_relay = std::move(relay);
+    m_url = o.url;
+    return true;
+}
+
+std::string DeskRelay::refusal(const Command &c, updraft::base::TimePoint now) const
+{
+    if (c.action != CommandAction::Desktop) return {};
+    if (!m_relay) return "this server has no desktop relay (--desk-port)";
+    if (c.expires > now + kLongestWait) return "a desktop command may wait for at most a day";
+    return m_relay->hasRoomFor(c.desktop.session) ? "" : "too many desktop sessions are open or waiting, or this one was sent before";
+}
+
+// The session may be joined until the command expires, and last as long as it says from then.
+void DeskRelay::admit(const Command &c, const Holder &by)
+{
+    if (!m_relay || c.action != CommandAction::Desktop) return;
+    m_holders[c.desktop.session] = by;
+    m_relay->allow(c.desktop.session, c.expires + std::chrono::minutes(c.desktop.minutes + 1));
+}
+
+std::string DeskRelay::ticket(const std::string &session, const Holder &who) const
+{
+    const auto it = m_holders.find(session);
+    return m_relay && it != m_holders.end() && it->second == who && m_relay->has(session) ? updraft::fleet::RelayTicket::viewer(m_viewerKey, session) : std::string();
+}
+
+void DeskRelay::recheck(const std::function<bool(const Holder &)> &stillAllowed)
+{
+    std::erase_if(m_holders, [&](const auto &h) {
+        if (!m_relay || !m_relay->has(h.first)) return true;
+        if (stillAllowed(h.second)) return false;
+        m_relay->end(h.first);
+        return true;
+    });
+}
+
+updraft::base::Json DeskRelay::describe() const
+{
+    updraft::base::Json o;
+    o.set("enabled", on());
+    if (!on()) return o;
+    o.set("scheme", scheme()).set("port", int(port()));
+    if (!m_url.empty()) o.set("url", m_url);
+    return o;
+}

@@ -15,10 +15,12 @@ namespace { enum Col { When, Action, Target, Applied, Refused, Failed, Status, C
 
 RolloutsPage::RolloutsPage(QWidget *parent)
     : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_push(new QPushButton(QStringLiteral("New push…"))),
-      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_guard(new QLabel), m_none(nullptr), m_kept(new QLabel), m_script(new ScriptOutputView), m_pending(new PendingPanel)
+      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_results(new QPushButton(QStringLiteral("Results…"))), m_guard(new QLabel), m_none(nullptr), m_kept(new QLabel), m_script(new ScriptOutputView), m_pending(new PendingPanel)
 {
     m_push->setProperty("primary", true);
     m_rollback->setEnabled(false);
+    m_results->setEnabled(false);
+    m_results->setAccessibleName(QStringLiteral("Results of the selected command on all its machines"));
     m_guard->setWordWrap(true);
     m_guard->hide();
     m_table->setHorizontalHeaderLabels({"Sent", "Action", "Targets", "Applied", "Refused", "Failed", "Status"});
@@ -37,6 +39,7 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     m_kept->setAccessibleName(QStringLiteral("How long commands are listed"));
     bar->addWidget(m_kept);
     bar->addStretch(1);
+    bar->addWidget(m_results);
     bar->addWidget(m_rollback);
     bar->addWidget(m_push);
     auto *l = new QVBoxLayout(this);
@@ -52,6 +55,7 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     m_none->setWordWrap(true);
     m_none->setAlignment(Qt::AlignCenter);
     l->addWidget(m_none, 1);
+    connect(m_results, &QPushButton::clicked, this, [this] { if (!selectedCommand().isEmpty()) emit resultsRequested(selectedCommand()); });
     connect(m_push, &QPushButton::clicked, this, &RolloutsPage::pushRequested);
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &RolloutsPage::selectionChanged);
     connect(m_rollback, &QPushButton::clicked, this, [this] {
@@ -88,6 +92,8 @@ QString RolloutsPage::describe(const QJsonObject &c)
     }
     if (action == u"packages") return QStringLiteral("OS packages: %1").arg(c.value(u"subject").toString());
     if (action == u"vm") return QStringLiteral("VMs: %1").arg(c.value(u"subject").toString());
+    if (action == u"desktop") return QStringLiteral("Screen sharing");
+    if (action == u"macro") return QStringLiteral("Macro %1").arg(c.value(u"subject").toString()).trimmed();
     if (action == u"job") return QStringLiteral("Job control: %1").arg(c.value(u"subject").toString());
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
 }
@@ -103,6 +109,7 @@ QString RolloutsPage::statusText(const QJsonObject &c)
 void RolloutsPage::selectionChanged()
 {
     const auto sel = m_table->selectedItems();
+    m_results->setEnabled(!sel.isEmpty());
     m_rollback->setEnabled(!sel.isEmpty() && !m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString().isEmpty());
     const bool script = !sel.isEmpty() && m_table->item(sel.first()->row(), When)->data(Qt::UserRole + 1).toBool();
     const QString id = script ? selectedCommand() : QString();

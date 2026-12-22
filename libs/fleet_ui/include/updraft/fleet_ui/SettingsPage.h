@@ -8,7 +8,7 @@
 
 namespace updraft::fleet_ui {
 
-// Where the fleet server is and the admin token to use with it.
+// Where the fleet server is, and signing in to it; or the shared admin token, the way from before accounts.
 class UPDRAFT_FLEET_UI_EXPORT SettingsPage : public QWidget {
     Q_OBJECT
 public:
@@ -18,14 +18,16 @@ public:
     QLineEdit *urlEdit() const { return m_url; }
     QLineEdit *tokenEdit() const { return m_token; }
     QPushButton *connectButton() const { return m_connect; }
+    QPushButton *signInButton() const { return m_signIn; }
     void addSection(const QString &title, QWidget *content);   // a titled card under the server form
 
 signals:
     void connectRequested(const QUrl &url, const QByteArray &token);
+    void signInRequested(const QUrl &url);
 
 private:
     QLineEdit *m_url, *m_token;
-    QPushButton *m_connect;
+    QPushButton *m_connect, *m_signIn;
     QLabel *m_result;
 };
 

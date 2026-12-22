@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/ipc/Export.h"
+#include "updraft/ipc/Peer.h"
 #include "updraft/ipc/Protocol.h"
 #include "updraft/io/Reactor.h"
 
@@ -27,10 +28,13 @@ public:
     AsyncClient(const AsyncClient &) = delete;
     AsyncClient &operator=(const AsyncClient &) = delete;
 
-    // A local socket connects at once: false (with *err) when nothing listens under `name`.
+    // A local socket connects at once: false (with *err) when nothing listens under `name`, or when the server is not who
+    // it should be (ServerCheck); then nothing was sent to it.
     bool connect(const std::string &name, std::string *err);
     bool connected() const { return m_channel != nullptr; }
     void close();
+    const Peer &server() const { return m_server; }   // who serves the connection, from the operating system
+    void setServerLookup(std::function<Peer(std::intptr_t)> f) { m_serverOf = std::move(f); }   // tests
 
     void call(const std::string &method, const base::Json &params, ReplyFn done);
     void onEvent(EventFn f) { m_onEvent = std::move(f); }
@@ -47,6 +51,8 @@ private:
 
     io::Reactor &m_reactor;
     std::unique_ptr<Channel> m_channel;
+    std::function<Peer(std::intptr_t)> m_serverOf = &Peer::server;
+    Peer m_server;
     std::string m_out;   // queued for the server
     LineSplitter m_lines;
     std::map<std::int64_t, ReplyFn> m_pending;

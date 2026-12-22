@@ -18,7 +18,8 @@ public:
 // once with a complete request; bytes after that are ignored.
 class UPDRAFT_HTTPSERVER_EXPORT Intake {
 public:
-    Intake(const HttpServer::Options &o, const HttpServer::Handler &h, ResponderPtr r) : m_opt(o), m_handler(h), m_responder(std::move(r)) {}
+    Intake(const HttpServer::Options &o, const HttpServer::Handler &h, ResponderPtr r, Peer peer = {})
+        : m_opt(o), m_handler(h), m_responder(std::move(r)), m_peer(std::move(peer)) {}
     void feed(const char *data, std::size_t size);
     bool done() const { return m_done; }
 
@@ -28,6 +29,7 @@ private:
     const HttpServer::Options &m_opt;
     const HttpServer::Handler &m_handler;
     ResponderPtr m_responder;
+    Peer m_peer;
     std::string m_buf;
     bool m_done = false;
 };

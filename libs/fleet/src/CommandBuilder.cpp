@@ -37,6 +37,8 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::RunScript) return refuse("Choose a script to run.");
     if (action == CommandAction::Fetch) return refuse("Choose a file to download.");
     if (action == CommandAction::Netboot) return refuse("Choose a file of boot profiles.");
+    if (action == CommandAction::Desktop) return refuse("Open the machine's Desktop window to see or control its screen.");
+    if (action == CommandAction::Macro) return refuse("Choose a macro to play.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -123,6 +125,33 @@ BuiltCommand CommandBuilder::buildVmOp(VmEntry::Op op, const std::vector<std::st
     return buildVms(v, target, now, lastSerial, validForMinutes);
 }
 
+BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+                                          std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Desktop;
+    c.operatorName = base::Text::trimmed(operatorName);
+    if (c.operatorName.empty()) return refuse("Give your name: the person at the machine sees who is asking.");
+    std::string why;
+    if (!DesktopGrant::read(DesktopGrant::toJson(grant), &c.desktop, &why)) return refuse("The session is not valid: " + why + '.');
+    CommandTarget target;
+    target.machines = {machine};
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildMacro(const Macro &macro, std::string_view operatorName, const CommandTarget &target, base::TimePoint now,
+                                        std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Macro;
+    c.operatorName = base::Text::trimmed(operatorName);
+    if (c.operatorName.empty()) return refuse("Give your name: the person at the machine sees who is asking.");
+    std::string why;
+    if (!Macro::read(Macro::toJson(macro), &c.macro, &why)) return refuse("The macro is not valid: " + why + '.');
+    if (CommandCodec::encode(c).size() > CommandCodec::kMaxPayloadBytes) return refuse("The macro is too long: a command can hold 64 KiB.");
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
 // Targets, id, serial and times, then a round trip through the codec so a command it would refuse is never signed.
 BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
 {
@@ -140,6 +169,8 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
     c.issued = nowSecs - seconds(30);   // a little in the past: agents refuse commands dated in the future
     c.expires = nowSecs + minutes(validForMinutes);
     const std::string wire = CommandCodec::encode(c);
+    if (wire.size() > CommandCodec::limitFor(c.action) && c.action == CommandAction::RunScript)
+        return refuse("The script, its arguments and the machines named are too much for one command (64 KiB once written as JSON). Shorten the script, or pick host groups instead of naming machines.");
     if (wire.size() > CommandCodec::limitFor(c.action)) return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
     std::string why;
     if (!CommandCodec::decode(wire, &why)) return refuse(why);

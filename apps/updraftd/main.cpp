@@ -44,6 +44,7 @@ private:
     static base::CommandLine commandLine();
     static int command(const base::CommandLine &c, const std::string &name);
     static int prepareState(const base::CommandLine &c);
+    static int deskFingerprint(const std::string &configPath);
     static int runService(const std::string &configPath, bool underScm);
     static int runLoop(io::EventLoop &loop, const int &code, bool underScm);
     static int installService(const std::string &configPath, Scope scope, bool remove);
@@ -59,7 +60,7 @@ private:
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
-    c.positionals(0, 1, "[install-service | uninstall-service | prepare-state]");
+    c.positionals(0, 1, "[install-service | uninstall-service | prepare-state | desk-fingerprint]");
     c.add({"config", "file", "Agent configuration (JSON)"})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
         .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
@@ -95,8 +96,24 @@ int Daemon::command(const base::CommandLine &c, const std::string &name)
     if (name == "install-service") return installService(c.value("config"), scope, false);
     if (name == "uninstall-service") return installService(c.value("config"), scope, true);
     if (name == "prepare-state") return prepareState(c);
+    if (name == "desk-fingerprint") return deskFingerprint(c.value("config"));
     std::cerr << "error: unknown command '" << name << "'\n";
     return 3;
+}
+
+// The fingerprint of the key this machine proves itself with when its screen is shared, for whoever connects the first
+// time to compare. Run it as the agent's user: nobody else may read the key.
+int Daemon::deskFingerprint(const std::string &configPath)
+{
+    std::string why;
+    const auto text = base::Fs::readFile(configPath, kMaxConfigBytes, &why);
+    if (!text) { std::cerr << "error: cannot read " << configPath << ": " << why << "\n"; return 1; }
+    const auto cfg = AgentConfig::fromJson(*text, &why);
+    if (!cfg) { std::cerr << "error: " << configPath << ": " << why << "\n"; return 1; }
+    fleet::MachineKey key;
+    if (!key.load(cfg->stateDir + "/desk.key", &why)) { std::cerr << "error: " << why << " (run this as the agent's user)\n"; return 1; }
+    std::cout << fleet::MachineKey::fingerprint(key.publicKey()) << "\n";
+    return 0;
 }
 
 // Installers run this (elevated) before the first start; see updraft/agent/StatePrep.h.
@@ -127,6 +144,7 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     if (!text) { std::cerr << "error: cannot read " << configPath << ": " << why << "\n"; return 1; }
     auto cfg = AgentConfig::fromJson(*text, &why);
     if (!cfg) { std::cerr << "error: " << configPath << ": " << why << "\n"; return 1; }
+    cfg->file = base::Fs::absolutePath(configPath);
 
     io::EventLoop loop;
     io::CurlHttpClient http(loop);

@@ -30,6 +30,7 @@
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/VmRunner.h"
+#include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
@@ -97,6 +98,10 @@ public:
     std::string vmsRefusal(const fleet::Vms &vms) const;
     bool startVms(const fleet::Command &command);
     const VmRunner *vmRunner() const { return m_vms.get(); }
+    std::string machineId() const { return machineHash(); }   // as the fleet server knows this machine
+    std::string startDesk(const fleet::Command &command, const std::string &envelope);
+    void note(const std::string &level, const std::string &message) { log(level, {}, message); }   // the host's own line in the history
+    DeskBroker *deskBroker() { return m_desk.get(); }   // null while the owner's desktop setting is off
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
     // Who signed the fleet command being started, while it is being started: what a prompt or notice names.
     const fleet::SignedBy &commandSignedBy() const { return m_commandSignedBy; }
@@ -326,6 +331,7 @@ private:
     void startBootServer();
     void startPackageRunner();
     void startVmRunner();
+    void startDeskBroker();
     std::map<std::string, std::string> bootDiskLoaders() const;
     void reportPackages(const std::string &commandId, const PackageJob::Result &result);
     void installGuestTools();
@@ -378,6 +384,7 @@ private:
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;
+    std::unique_ptr<DeskBroker> m_desk;         // screen sharing and macros, while the owner's desktop is on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;

@@ -66,6 +66,8 @@ public:
     static std::vector<std::string> commandLine(const std::string &interpreter, const std::string &file, const std::string &os);
     static std::string fileName(const std::string &interpreter);
     static std::string findInterpreter(const std::string &name, const std::string &os);
+    // "" when `interpreter` can run here, else the refusal code that names it ("no-perl").
+    static std::string missing(const std::string &interpreter, const std::string &os);
 
 private:
     static void evaluate(const fleet::Script &script, const std::string &captured, const Options &options, ScriptResult *r);

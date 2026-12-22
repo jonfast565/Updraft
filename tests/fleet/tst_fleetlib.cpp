@@ -317,7 +317,7 @@ public:
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         };
         Command c = script();
-        c.script.interpreter = "perl"; refused(c, "interpreter");
+        c.script.interpreter = "lua"; refused(c, "interpreter");
         c = script(); c.script.body.clear(); refused(c, "body");
         c = script(); c.script.body = std::string(Script::kMaxBody + 1, 'x'); refused(c, "body");
         c = script(); c.script.body = std::string("a\0b", 3); refused(c, "UTF-8");
@@ -351,7 +351,7 @@ public:
         REQUIRE(!CommandBuilder::buildScript(Script{}, all, at(kNow), 0).command);
         REQUIRE(!CommandBuilder::build(CommandAction::RunScript, {}, {}, all, false, at(kNow), 0).command);
         Script bad = script().script;
-        bad.interpreter = "perl";
+        bad.interpreter = "lua";
         REQUIRE(CommandBuilder::buildScript(bad, all, at(kNow), 0).error.find("interpreter") != std::string::npos);
     }
 

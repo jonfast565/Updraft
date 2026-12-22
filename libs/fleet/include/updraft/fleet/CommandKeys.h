@@ -75,6 +75,7 @@ public:
     // Both members of `config`, checked as a whole; nullopt (and *why) when anything in them is wrong or could never
     // work. With neither present the result is empty: the single publisher key.
     static std::optional<CommandKeys> read(const base::Json &config, std::string *why);
+    base::Json toJson() const;   // what read() takes; public keys and labels only
     static std::optional<CommandKeys> load(const std::string &file, std::string *why);   // the same from a JSON file
 
     bool empty() const { return m_keys.empty(); }

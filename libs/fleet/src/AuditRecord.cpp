@@ -89,7 +89,7 @@ std::string readOf(const AuditEntry &e)
 std::string refusedRequest(const AuditEntry &e) { return e.detail["route"].asString() + ": " + reason(e); }
 std::string refusedMore(const AuditEntry &e)
 {
-    static const std::pair<const char *, const char *> groups[] = {{"report token", " with a wrong report token"}, {"admin token", " with a wrong admin token"}, {"admin", " from an admin"}};
+    static const std::pair<const char *, const char *> groups[] = {{"report token", " with a wrong report token"}, {"admin token", " with a wrong admin token"}, {"admin", " from an admin"}, {"sign-in", ": failed sign-ins"}};
     std::string s = count(e.detail["count"].asInt(), "more refused request");
     for (const auto &[name, text] : groups)
         if (e.detail["group"].asString() == name) s += text;
@@ -120,6 +120,12 @@ std::string lost(const AuditEntry &e)
     return std::to_string(n) + (n == 1 ? " entry" : " entries") + " not delivered: " + reason(e);
 }
 
+std::string account(const AuditEntry &e)
+{
+    const std::string &who = e.detail["account"].asString(), &note = e.detail["note"].asString();
+    return who + (who.empty() || note.empty() ? "" : ": ") + note;
+}
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -132,7 +138,10 @@ constexpr EventText kEvents[] = {
     {"script-read", "Script text read", readOf},         {"output-read", "Output read", readOf},
     {"install-log-read", "Install log read", readOf},    {"request-refused", "Request refused", refusedRequest},
     {"requests-refused", "Requests refused", refusedMore}, {"sweep", "Old data removed", sweep},
-    {"export-failed", "Export failed", lost},
+    {"export-failed", "Export failed", lost},            {"sign-in", "Signed in", account},
+    {"sign-in-failed", "Sign-in failed", account},       {"sign-out", "Signed out", account},
+    {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
+    {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
 };
 
 const EventText *known(const std::string &event)
@@ -206,7 +215,9 @@ std::string AuditEntry::title() const
 std::string AuditEntry::details() const
 {
     const EventText *t = known(event);
-    return t ? t->details(*this) : detail.dump();
+    if (!t) return detail.dump();
+    const std::string text = t->details(*this), &by = detail["by"].asString();
+    return by.empty() || by == detail["account"].asString() ? text : text + (text.empty() ? "by " : ", by ") + by;
 }
 
 // ---- the query and the page -----------------------------------------------------------------------------------------

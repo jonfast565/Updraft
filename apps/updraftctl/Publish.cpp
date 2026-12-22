@@ -303,7 +303,7 @@ private:
     {
         if ((m_action != "promote" && m_action != "rollout") || !m_p.isSet("fleet-server") || m_args.empty()) return;
         std::string why;
-        const auto s = FleetCommand::summary(m_p.value("fleet-server"), FleetCommand::tokenOr(m_p.value("fleet-token")), m_args[0], m_channel, 7, &why);
+        const auto s = FleetCommand::summary(m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server"), m_p.value("fleet-token")), m_args[0], m_channel, 7, &why);
         if (!s) { std::cerr << "warning: could not check the fleet: " << why << "\n"; return; }
         const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
         for (const base::Json &pv : (*s)["products"].array()) {
@@ -444,7 +444,7 @@ CommandLine policyOptions()
         .add({"at", "time", "schedule: weekly slot start HH:mm", ""})
         .add({"duration", "min", "schedule: weekly slot length in minutes (default 120)", ""})
         .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
-        .add({"fleet-token", "token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN)", ""})
+        .add({"fleet-token", "token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
         .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
         .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]...");
     return p;

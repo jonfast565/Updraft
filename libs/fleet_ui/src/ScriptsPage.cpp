@@ -8,7 +8,7 @@
 namespace updraft::fleet_ui {
 
 ScriptsPage::ScriptsPage(QWidget *parent)
-    : QWidget(parent), m_view(new JobsView), m_machine(new QComboBox), m_summary(new QLabel),
+    : QWidget(parent), m_view(new JobsView), m_machine(new QComboBox), m_summary(new QLabel), m_new(new QPushButton(QStringLiteral("New script…"))),
       m_empty(new EmptyState(ui_style::Glyph::Details, QStringLiteral("No scripts or jobs yet"),
                              QStringLiteral("Scripts, installs and downloads the console sends show here, with what each machine reported."))),
       m_stack(new QStackedLayout)
@@ -26,6 +26,9 @@ ScriptsPage::ScriptsPage(QWidget *parent)
     header->addWidget(title);
     header->addWidget(m_machine);
     header->addWidget(m_summary, 1);
+    m_new->setAccessibleName(QStringLiteral("Write a script and run it"));
+    header->addWidget(m_new);
+    connect(m_new, &QPushButton::clicked, this, &ScriptsPage::editorRequested);
     auto *host = new QWidget;
     host->setLayout(m_stack);
     m_stack->addWidget(m_view);

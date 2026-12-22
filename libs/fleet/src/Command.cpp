@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/ScriptLanguages.h"
 
 #include <algorithm>
 #include <cctype>
@@ -19,7 +20,7 @@ const ActionName kActions[] = {
     {CommandAction::CheckNow, "check-now"}, {CommandAction::Pause, "pause"}, {CommandAction::Resume, "resume"},
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
     {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"}, {CommandAction::Packages, "packages"},
-    {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"},
+    {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -84,6 +85,9 @@ bool readTargets(const Json &o, Command *c, std::string *why)
     if (!readList(o, "machines", Field::hex, 1000, &c->machines, why)) return false;
     if (!readList(o, "host_groups", [](std::string_view g) { return Field::name(g, 40); }, 20, &c->hostGroups, why)) return false;
     const bool any = c->allMachines || !c->machines.empty() || !c->hostGroups.empty();
+    // a grant is for one viewer and one machine: anything wider could have several machines answer it
+    if (c->action == CommandAction::Desktop && (c->allMachines || !c->hostGroups.empty() || c->machines.size() != 1))
+        return reject(why, "desktop needs exactly one machine");
     return any || reject(why, "a command needs targets (all, machines or host_groups)");
 }
 
@@ -140,6 +144,7 @@ private:
         if (out->body.empty() || out->body.size() > Script::kMaxBody) return reject(why, "script body must be 1 to 48 KiB");
         if (out->body.find('\0') != std::string::npos || base::Text::sanitizeUtf8(out->body) != out->body)
             return reject(why, "script body must be UTF-8 text");
+        if (const std::string bad = ScriptLanguages::mismatch(out->interpreter, out->body); !bad.empty()) return reject(why, bad);
         return true;
     }
     static bool args(const Json &v, std::vector<std::string> *out, const char *what, std::string *why)
@@ -269,6 +274,20 @@ bool readJob(const Json &o, Command *c, std::string *why)
     return true;
 }
 
+// The "desktop" object of a desktop command and the "macro" of a macro command, each required there and refused
+// elsewhere; both name the operator the person at the machine is told about.
+bool readDesktop(const Json &o, Command *c, std::string *why)
+{
+    const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro;
+    if (o.contains("desktop") != desktop) return reject(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
+    if (o.contains("macro") != macro) return reject(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
+    if (o.contains("operator") != (desktop || macro)) return reject(why, "desktop and macro (and nothing else) name an operator");
+    if (!desktop && !macro) return true;
+    c->operatorName = o["operator"].asString();
+    if (!o["operator"].isString() || !Field::line(c->operatorName, 80)) return reject(why, "operator must be one line of at most 80 characters");
+    return desktop ? DesktopGrant::read(o["desktop"], &c->desktop, why) : Macro::read(o["macro"], &c->macro, why);
+}
+
 Json fetchJson(const Fetch &f)
 {
     Json o;
@@ -300,7 +319,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
-        !readJob(o, c, why)) return false;
+        !readJob(o, c, why) || !readDesktop(o, c, why)) return false;
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
@@ -359,8 +378,7 @@ std::optional<JobControl::Op> JobControl::opFromName(std::string_view name)
 
 const std::vector<std::string> &Script::interpreters()
 {
-    static const std::vector<std::string> names = {"sh", "bash", "zsh", "powershell", "pwsh", "cmd", "python3"};
-    return names;
+    return ScriptLanguages::ids();
 }
 
 std::string Script::kindName(ScriptCheck::Kind k)
@@ -404,6 +422,9 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
     if (c.action == CommandAction::Vm) o.set("vms", Vms::toJson(c.vms));
     if (c.action == CommandAction::Job) o.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
+    if (c.action == CommandAction::Desktop) o.set("desktop", DesktopGrant::toJson(c.desktop));
+    if (c.action == CommandAction::Macro) o.set("macro", Macro::toJson(c.macro));
+    if (!c.operatorName.empty()) o.set("operator", c.operatorName);
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));

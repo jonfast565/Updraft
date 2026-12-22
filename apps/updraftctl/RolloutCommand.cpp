@@ -1,6 +1,7 @@
 #include "RolloutCommand.h"
 #include "Cosign.h"
 #include "Fleet.h"
+#include "ScriptOption.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -34,7 +35,7 @@ std::string padded(std::string s, std::size_t width) { return s.size() < width ?
 class RolloutVerbs {
 public:
     explicit RolloutVerbs(const CommandLine &p)
-        : m_p(p), m_store(p.isSet("dir") ? base::Fs::absolutePath(p.value("dir")) : publish::PlanStore::defaultDir()), m_token(FleetCommand::tokenOr(p.value("token"))) {}
+        : m_p(p), m_store(p.isSet("dir") ? base::Fs::absolutePath(p.value("dir")) : publish::PlanStore::defaultDir()), m_token(p.value("token")) {}
 
     int create()
     {
@@ -167,20 +168,8 @@ private:
     }
     bool readScript(fleet::Command *c, std::string *why) const
     {
-        const auto body = base::Fs::readFile(m_p.value("script"), fleet::Script::kMaxBody + 1, why);
-        if (!body) { *why = "--script: " + *why; return false; }
         c->action = fleet::CommandAction::RunScript;
-        c->script.body = *body;
-        c->script.interpreter = m_p.isSet("interpreter") ? m_p.value("interpreter") : "sh";
-        c->script.args = m_p.values("arg");
-        if (m_p.isSet("timeout-min")) c->script.timeoutSec = std::atoi(m_p.value("timeout-min").c_str()) * 60;
-        for (const std::string &spec : m_p.values("check")) {
-            const std::size_t a = spec.find(':'), b = a == std::string::npos ? a : spec.find(':', a + 1);
-            const auto kind = b == std::string::npos ? std::nullopt : fleet::Script::kindFromName(spec.substr(a + 1, b - a - 1));
-            if (!kind) { *why = "--check must be NAME:KIND:VALUE (KIND exit-code, output-contains, file-exists or program)"; return false; }
-            c->script.checks.push_back({spec.substr(0, a), *kind, spec.substr(b + 1), {}});
-        }
-        return true;
+        return ScriptOption::read(m_p, &c->script, why);
     }
     bool readPackages(fleet::Command *c, std::string *why) const
     {
@@ -233,8 +222,8 @@ private:
     bool observe(const Plan &p, std::string *why)
     {
         if (m_p.isSet("server") && Plan::canonicalServer(m_p.value("server")) != p.server) { *why = "this rollout belongs to " + p.server; return false; }
-        const auto machines = FleetCommand::call(p.server, m_token, "GET", "/admin/machines", {}, why);
-        const auto results = machines ? FleetCommand::call(p.server, m_token, "GET", rollout::Evidence::path(p), {}, why) : std::nullopt;
+        const auto machines = FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", "/admin/machines", {}, why);
+        const auto results = machines ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", rollout::Evidence::path(p), {}, why) : std::nullopt;
         if (!results) return false;
         m_inventory = rollout::Inventory::fromJson((*machines)["machines"]);
         const auto seen = rollout::Evidence::read(p, *results, m_inventory, why);
@@ -247,7 +236,7 @@ private:
         const auto key = publish::SigningKey::load(m_p.value("key"));
         if (!key.ok()) return usage(key.error);
         std::string why;
-        const auto commands = p.command ? FleetCommand::call(p.server, m_token, "GET", "/admin/commands", {}, &why) : std::optional<Json>(Json());
+        const auto commands = p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", "/admin/commands", {}, &why) : std::optional<Json>(Json());
         if (!commands) return fail(why);
         const auto keys = Cosign::keys(m_p.value("keys"), &why);
         if (!why.empty()) return usage(why);
@@ -276,7 +265,7 @@ private:
         for (std::size_t i = 0; i < envelopes.size(); ++i) {
             std::string why;
             bool refused = false;
-            if (FleetCommand::call(p->server, m_token, "POST", "/admin/commands", envelopes[i], &why, &refused)) { p->confirm(ids[i]); std::cout << "queued " << ids[i] << "\n"; continue; }
+            if (FleetCommand::call(p->server, FleetCommand::tokenFor(p->server, m_token), "POST", "/admin/commands", envelopes[i], &why, &refused)) { p->confirm(ids[i]); std::cout << "queued " << ids[i] << "\n"; continue; }
             if (firstError.empty()) firstError = why;
             if (refused) lost.push_back(ids[i]);
         }
@@ -331,7 +320,7 @@ private:
 
 const char *const kUsageText =
     "usage: updraftctl fleet rollout create --server URL [--token T] --product P --version V --policy-file FILE [--channel C] [--name N] [--ring RING ...]\n"
-    "       updraftctl fleet rollout create --server URL [--token T] --script FILE [--interpreter sh] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
+    "       updraftctl fleet rollout create --server URL [--token T] --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "       updraftctl fleet rollout create --server URL [--token T] (--install NAME[=VERSION] ... | --remove NAME ... | --refresh)\n"
     "       updraftctl fleet rollout edit ID ...             (the same options; only before the first ring is signed)\n"
     "       updraftctl fleet rollout list\n"
@@ -354,7 +343,7 @@ CommandLine options()
         .add({"channel", "name", "Its channel (default stable)", ""})
         .add({"policy-file", "file", "Your local channels.json; each ring edits and signs it", ""})
         .add({"script", "file", "A script to run, ring by ring", ""})
-        .add({"interpreter", "name", "sh, bash, zsh, powershell, pwsh, cmd or python3 (default sh)", ""})
+        .add({"interpreter", "name", ScriptOption::interpreterHelp(""), ""})
         .add({"arg", "value", "An argument for the script (repeatable)", "", {}, true})
         .add({"timeout-min", "minutes", "Stop the script after this long (default 30)", ""})
         .add({"check", "name:kind:value", "exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})

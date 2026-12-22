@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
+#include "updraft/fleet_ui/ScriptRun.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Version.h"
@@ -175,6 +176,7 @@ QWidget *RolloutPlanDialog::scriptForm()
     m_interpreter = new QComboBox;
     m_interpreter->setAccessibleName(QStringLiteral("Interpreter"));
     for (const std::string &i : fleet::Script::interpreters()) m_interpreter->addItem(q(i));
+    ScriptFileLanguage::follow(m_script, m_interpreter);
     m_args = new QLineEdit;
     m_args->setAccessibleName(QStringLiteral("Script arguments"));
     auto *box = new QWidget;

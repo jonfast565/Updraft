@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QJsonArray>
 #include <QLabel>
+#include <QPushButton>
 #include <QStackedLayout>
 #include <QWidget>
 
@@ -25,15 +26,18 @@ public:
     QComboBox *machineFilter() const { return m_machine; }
     EmptyState *empty() const { return m_empty; }
     QLabel *summary() const { return m_summary; }
+    QPushButton *newButton() const { return m_new; }
 
 signals:
     void machineFilterChanged(const QString &machine);
+    void editorRequested();   // "New script…"
 
 private:
     void showEmptyOrView();
     JobsView *m_view;
     QComboBox *m_machine;
     QLabel *m_summary;
+    QPushButton *m_new;
     EmptyState *m_empty;
     QStackedLayout *m_stack;
 };

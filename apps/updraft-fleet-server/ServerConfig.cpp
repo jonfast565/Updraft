@@ -57,6 +57,14 @@ bool housekeeping(const std::string &key, const Json &v, const std::string &dir,
     return HousekeepingOptions::set(updraft::base::Text::replaceAll(key, "_", "-"), value, o, why);
 }
 
+bool sso(const Json &v, FleetServer::Options *o, std::string *why)
+{
+    updraft::accounts::SsoConfig c;
+    if (!updraft::accounts::SsoConfig::parse(v, &c, why)) return false;
+    o->accounts.sso = c;
+    return true;
+}
+
 const std::map<std::string, Setter> &setters()
 {
     static const std::map<std::string, Setter> s = {
@@ -67,6 +75,13 @@ const std::map<std::string, Setter> &setters()
              o->http.port = std::uint16_t(n);
              return true;
          }},
+        {"desk_port", [](const Json &v, const std::string &, FleetServer::Options *o) {
+             const double n = v.asNumber(-1);
+             if (!v.isNumber() || n < 0 || n > 65535 || std::floor(n) != n) return false;
+             o->desk.port = int(n);
+             return true;
+         }},
+        {"desk_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->desk.url); }},
         {"data", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->dataFile); }},
         {"db_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->dbUrl); }},
         {"report_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->reportToken); }},
@@ -92,6 +107,10 @@ bool ServerConfig::parse(const std::string &text, const std::string &dir, FleetS
     if (!j->isObject()) return fail(why, "the config must be a JSON object");
     FleetServer::Options parsed = *o;
     for (const auto &[key, value] : j->object()) {
+        if (key == "sso") {   // a group of keys with their own reasons
+            if (!sso(value, &parsed, &err)) return fail(why, err);
+            continue;
+        }
         const auto s = setters().find(key);
         if (s == setters().end()) {
             if (key.find('-') != std::string::npos || !HousekeepingOptions::known(updraft::base::Text::replaceAll(key, "_", "-"))) return fail(why, "unknown key '" + key + "'");
@@ -113,7 +132,11 @@ bool ServerConfig::load(const std::string &file, FleetServer::Options *o, std::s
         return fail(why, "unsafe config " + file + ": " + err);
     const auto bytes = Fs::readFile(file, kMaxBytes, &err);
     if (!bytes) return fail(why, "cannot read " + file + ": " + err);
-    if (!parse(*bytes, dir, o, &err)) return fail(why, file + ": " + err);
+    FleetServer::Options parsed = *o;
+    if (!parse(*bytes, dir, &parsed, &err)) return fail(why, file + ": " + err);
+    if (parsed.accounts.sso && !parsed.accounts.sso->clientSecret.empty() && !updraft::base::TrustedPath::isPrivate(file))
+        return fail(why, file + " holds a client_secret, so nobody else may read it (chmod 600)");
+    *o = parsed;
     return true;
 }
 

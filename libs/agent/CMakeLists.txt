@@ -4,6 +4,7 @@ updraft_add_library(agent
           src/PostureParser.cpp include/updraft/agent/PostureParser.h src/BlockDevices.cpp include/updraft/agent/BlockDevices.h src/PostureCollector.cpp include/updraft/agent/PostureCollector.h src/PostureWindows.cpp src/PostureRunner.cpp include/updraft/agent/PostureRunner.h
           src/VmSnapshots.cpp include/updraft/agent/VmSnapshots.h
           src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
+          src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h
   PUBLIC_LIBS Updraft::fleet Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver)
 if(WIN32)

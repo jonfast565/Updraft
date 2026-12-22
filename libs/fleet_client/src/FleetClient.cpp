@@ -1,31 +1,35 @@
 #include "updraft/fleet_client/FleetClient.h"
-#include "updraft/base/Url.h"
 
 namespace updraft::fleet_client {
 
 using base::Json;
 
-FleetClient::FleetClient(io::Scheduler &scheduler, io::HttpClient &http) : m_http(http), m_timer(scheduler)
+FleetClient::FleetClient(io::Scheduler &scheduler, io::HttpClient &http) : m_calls(http), m_timer(scheduler)
 {
     m_timer.setRepeating(true);
     m_timer.setCallback([this] { refresh(); });
 }
 
-FleetClient::~FleetClient()
-{
-    for (const auto &c : m_calls) c->abort();
-}
+FleetClient::~FleetClient() = default;
 
 std::string FleetClient::setServer(const std::string &base, const std::string &adminToken)
 {
-    const auto u = base::Url::parse(base);
-    const bool local = u && u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
-    if (!u || !u->hasAuthority() || u->host().empty() || !(u->scheme() == "https" || local))
-        return "The server address must be an https URL.";
-    if (!u->userInfo().empty()) return "The server address must not contain a user name or password.";
+    if (std::string why = ApiCalls::checkServer(base); !why.empty()) return why;
     if (adminToken.find_first_of("\r\n") != std::string::npos) return "The admin token must be a single line.";
     m_base = base;
     m_token = adminToken;
+    m_person = false;
+    m_renewAt.reset();
+    m_renewing = false;
+    m_held.clear();   // meant for whoever was here before
+    return {};
+}
+
+std::string FleetClient::setSession(const std::string &base, const Session &session)
+{
+    if (std::string why = setServer(base, session.token); !why.empty()) return why;
+    m_person = !session.shared;
+    if (session.renewIn) m_renewAt = Clock::now() + std::chrono::seconds(*session.renewIn * 8 / 10);
     return {};
 }
 
@@ -44,61 +48,77 @@ void FleetClient::refresh()
     fetch("/admin/commands", nullptr, &FleetClient::m_commands, &Listener::commandsChanged);
 }
 
-Json FleetClient::objectOf(const std::string &body)
-{
-    auto j = Json::parse(body);
-    return j && j->isObject() ? std::move(*j) : Json::Object();
-}
-
 void FleetClient::request(const std::string &method, const std::string &path, const std::string &body, Callback done)
 {
-    const auto base = base::Url::parse(m_base);
-    const auto url = base ? base::Url::resolve(*base, path) : std::nullopt;
-    if (!configured() || !url) {
+    ask(method, path, body, false, std::move(done));
+}
+
+// Straight on, or after the company sign-in was renewed. Nothing is ever sent twice.
+void FleetClient::ask(const std::string &method, const std::string &path, const std::string &body, bool background, Callback done)
+{
+    if (!configured()) {
         if (done) done(0, Json::Object());
         return;
     }
-    io::HttpRequest r;
-    r.method = method;
-    r.url = url->toString();
-    r.body = body;
-    r.timeoutMs = 15000;
-    r.setHeader("Content-Type", "application/json");
-    r.setHeader("Authorization", "Bearer " + m_token);   // backends never follow a redirect: the token goes here only
-    struct State {
-        int status = 0;
-        std::string body;
-        std::weak_ptr<io::HttpCall> call;   // m_calls owns it: the call's handlers hold this state, so no cycle
-        bool done = false;
-    };
-    auto st = std::make_shared<State>();
-    io::HttpClient::Handlers h;
-    h.onResponse = [st](const io::HttpResponse &resp) { st->status = resp.status; return true; };
-    h.onData = [st](std::string_view chunk) { st->body.append(chunk); return true; };
-    h.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error *error) {
-        if (alive.expired()) return;
-        st->done = true;
-        m_calls.erase(st->call.lock());
-        noteStatus(st->status, error != nullptr && st->status == 0);
-        if (!alive.expired() && done) done(st->status, objectOf(st->body));
-    };
-    auto call = m_http.send(std::move(r), std::move(h));
-    st->call = call;
-    if (call && !st->done) m_calls.insert(std::move(call));   // a backend may have finished it already
+    if (!m_renewing && !(m_renewAt && Clock::now() >= *m_renewAt)) return send(method, path, body, background, std::move(done));
+    m_held.push_back([=, this] { send(method, path, body, background, done); });
+    if (!m_renewing) renew();
+}
+
+void FleetClient::send(const std::string &method, const std::string &path, const std::string &body, bool background, Callback done)
+{
+    const bool unattended = background && !(m_lastInput && Clock::now() - *m_lastInput < std::chrono::seconds(60));
+    m_calls.send({method, m_base, path, body, m_token, unattended}, [this, token = m_token, done = std::move(done)](int status, const Json &b) {
+        if (token == m_token) status == 401 && m_person ? refused(b) : noteStatus(status);   // an answer to an older sign-in says nothing now
+        if (done) done(status, b);
+    });
+}
+
+void FleetClient::renew()
+{
+    m_renewing = true;
+    m_calls.send({"POST", m_base, "/admin/session/renew", "{}", m_token}, [this, token = m_token](int status, const Json &b) {
+        if (token != m_token) return;
+        m_renewing = false;
+        const auto left = b["renew_in"].integer();
+        // no answer from the provider: try again soon; the session may still have some time left
+        m_renewAt = Clock::now() + (status == 200 && left ? std::chrono::seconds(*left * 8 / 10) : std::chrono::seconds(20));
+        if (status == 200 && !left) m_renewAt.reset();
+        if (status == 401) refused(b);
+        const auto held = std::move(m_held);
+        m_held.clear();
+        for (const auto &send : held) send();   // after an ended session the server refuses them; the callers hear that
+    });
+}
+
+// A 401 for a person: due for renewal, or over.
+void FleetClient::refused(const Json &body)
+{
+    if (body["renew"].asBool()) {
+        if (!m_renewAt || Clock::now() < *m_renewAt - std::chrono::seconds(20)) m_renewAt = Clock::now();
+        return setConnected(false, "Waiting for your company's sign-in to confirm you again.");
+    }
+    m_timer.stop();
+    const std::string why = body["message"].asString();
+    const bool told = why.starts_with("Your ");   // the server's own words about a company sign-in
+    const std::string text = told ? why : "Your session has ended. Sign in again.";
+    const bool first = m_connected || m_problem != text;
+    setConnected(false, text);
+    if (first && m_listener.sessionEnded) m_listener.sessionEnded(text);
 }
 
 void FleetClient::fetch(const std::string &path, const char *key, Json FleetClient::*into, std::function<void()> Listener::*changed)
 {
-    request("GET", path, {}, [this, key, into, changed](int status, const Json &body) {
-        if (status != 200) return;
+    ask("GET", path, {}, true, [this, key, into, changed, token = m_token](int status, const Json &body) {
+        if (status != 200 || token != m_token) return;
         this->*into = !key ? body : body[key].isArray() ? body[key] : Json::Array();   // a list, as Qt's toArray() read it
         if (m_listener.*changed) (m_listener.*changed)();
     });
 }
 
-void FleetClient::noteStatus(int status, bool networkError)
+void FleetClient::noteStatus(int status)
 {
-    if (networkError) return setConnected(false, "Can't reach the fleet server.");
+    if (status == 0) return setConnected(false, "Can't reach the fleet server.");
     if (status == 401) return setConnected(false, "The server refused the admin token.");
     if (status >= 200 && status < 300) {
         m_updated = base::Time::now();

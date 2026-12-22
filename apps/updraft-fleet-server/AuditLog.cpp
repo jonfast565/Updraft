@@ -42,6 +42,24 @@ void AuditLog::add(const std::string &event, const std::string &outcome, const s
     if (m_sink && event != "export-failed") m_sink(e);   // exporting a failed export would only fail again
 }
 
+Json AuditLog::byWhom(Json detail) const
+{
+    if (!m_actor.empty()) detail.set("by", AuditEntry::clean(m_actor, 64));
+    return detail;
+}
+
+void AuditLog::account(const updraft::accounts::AccountEvent &e)
+{
+    if (e.kind == "session-renewed") return;   // every few minutes, by the console itself
+    Json detail{Json::Object{}};
+    if (!e.subject.empty()) detail.set("account", AuditEntry::clean(e.subject, 64));
+    if (!e.actor.empty()) detail.set("by", AuditEntry::clean(e.actor, 64));
+    if (!e.detail.empty()) detail.set("note", AuditEntry::clean(e.detail, 200));
+    // anyone can fail to sign in: only the first few of a minute are listed
+    if (e.kind == "sign-in-failed") refused(Refusal::SignIn, e.kind, std::move(detail), e.when);
+    else add(e.kind, "ok", {}, std::move(detail), e.when);
+}
+
 // ---- what admins did ------------------------------------------------------------------------------------------------
 
 Json AuditLog::shortList(const std::vector<std::string> &names)
@@ -89,7 +107,7 @@ void AuditLog::command(const std::string &event, std::string_view envelope, cons
     else detail.set("keys", signerKeys(doc["signatures"], secondKey));
     if (!c->product.empty()) detail.set("product", AuditEntry::clean(c->product, 100));
     if (!c->version.empty()) detail.set("version", AuditEntry::clean(c->version, 64));
-    add(event, "ok", c->id, std::move(detail), now);
+    add(event, "ok", c->id, byWhom(std::move(detail)), now);
 }
 
 void AuditLog::rulesChanged(const Json &before, const Json &after, TimePoint now)
@@ -109,13 +127,13 @@ void AuditLog::rulesChanged(const Json &before, const Json &after, TimePoint now
     detail.set("rules", std::int64_t(is.size()));
     const std::pair<const char *, const std::vector<std::string> *> lists[] = {{"added", &added}, {"changed", &changed}, {"removed", &removed}};
     for (const auto &[name, ids] : lists) detail.set(name, Json().set("count", std::int64_t(ids->size())).set("ids", shortList(*ids)));
-    add("rules-changed", "ok", {}, std::move(detail), now);
+    add("rules-changed", "ok", {}, byWhom(std::move(detail)), now);
 }
 
 // One entry per thing read and window: the console asks for the same output every few seconds while it is open.
 void AuditLog::read(const std::string &event, const std::string &subject, const std::string &machine, TimePoint now)
 {
-    const std::string key = event + '\n' + subject + '\n' + machine;
+    const std::string key = event + '\n' + subject + '\n' + machine + '\n' + m_actor;
     const auto last = m_reads.find(key);
     if (last != m_reads.end() && now >= last->second && now - last->second < kReadWindow) return;
     std::erase_if(m_reads, [&](const auto &r) { return now < r.second || now - r.second >= kReadWindow; });
@@ -124,25 +142,25 @@ void AuditLog::read(const std::string &event, const std::string &subject, const 
     m_reads[key] = now;
     Json detail{Json::Object{}};
     if (!machine.empty()) detail.set("machine", AuditEntry::clean(machine, 64));
-    add(event, "ok", subject, std::move(detail), now);
+    add(event, "ok", subject, byWhom(std::move(detail)), now);
 }
 
 // ---- refusals -------------------------------------------------------------------------------------------------------
 
 Json AuditLog::reasonOf(const std::string &reason) { return Json().set("reason", AuditEntry::clean(reason, 200)); }
 
-void AuditLog::commandRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "command-refused", reasonOf(reason), now); }
-void AuditLog::rulesRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "rules-refused", reasonOf(reason), now); }
+void AuditLog::commandRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "command-refused", byWhom(reasonOf(reason)), now); }
+void AuditLog::rulesRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "rules-refused", byWhom(reasonOf(reason)), now); }
 
 void AuditLog::requestRefused(Refusal group, const std::string &path, const std::string &reason, TimePoint now)
 {
-    refused(group, "request-refused", reasonOf(reason).set("route", routeOf(path)), now);
+    refused(group, "request-refused", byWhom(reasonOf(reason).set("route", routeOf(path))), now);
 }
 
 std::string AuditLog::routeOf(const std::string &path)
 {
     static const std::vector<std::string> routes = {"/v1/report", "/admin/fleet", "/admin/machines", "/admin/rules", "/admin/compliance",
-                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending"};
+                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/desk", "/admin/session", "/admin/accounts", "/admin/settings", "/admin/sign-in"};
     for (const std::string &r : routes)
         if (path == r || path.rfind(r + "/", 0) == 0) return r;
     return path.rfind("/admin/", 0) == 0 ? "/admin/..." : "other";
@@ -161,7 +179,7 @@ void AuditLog::refused(Refusal group, const std::string &event, Json detail, Tim
 
 void AuditLog::flush(TimePoint now, bool closing)
 {
-    for (const Refusal group : {Refusal::ReportToken, Refusal::AdminToken, Refusal::Admin}) {
+    for (const Refusal group : {Refusal::ReportToken, Refusal::AdminToken, Refusal::Admin, Refusal::SignIn}) {
         const Window &w = m_windows[group];
         if (closing || now < w.start || now - w.start >= kRefusalWindow) close(group, now);
     }
@@ -169,7 +187,7 @@ void AuditLog::flush(TimePoint now, bool closing)
 
 void AuditLog::close(Refusal group, TimePoint now)
 {
-    static const std::map<Refusal, const char *> names = {{Refusal::ReportToken, "report token"}, {Refusal::AdminToken, "admin token"}, {Refusal::Admin, "admin"}};
+    static const std::map<Refusal, const char *> names = {{Refusal::ReportToken, "report token"}, {Refusal::AdminToken, "admin token"}, {Refusal::Admin, "admin"}, {Refusal::SignIn, "sign-in"}};
     const std::int64_t unlisted = std::exchange(m_windows[group], Window{}).unlisted;
     if (unlisted > 0) add("requests-refused", "refused", {}, Json().set("count", unlisted).set("group", names.at(group)), now);
 }

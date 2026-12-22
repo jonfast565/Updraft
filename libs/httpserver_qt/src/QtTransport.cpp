@@ -1,6 +1,7 @@
 #include "updraft/httpserver_qt/QtTransport.h"
 #include "updraft/httpserver/Transport.h"
 
+#include <algorithm>
 #include <QFile>
 #include <QSslCertificate>
 #include <QSslConfiguration>
@@ -89,10 +90,19 @@ private:
         return true;
     }
 
+    static Peer peerOf(const QHostAddress &a)
+    {
+        const Q_IPV6ADDR six = a.toIPv6Address();   // an IPv4 address comes mapped
+        unsigned char bytes[16];
+        std::copy(six.c, six.c + 16, bytes);
+        return Peer::v6(bytes);
+    }
+
     void acceptAll()
     {
         while (QTcpSocket *s = m_server->nextPendingConnection()) {
-            auto intake = std::make_shared<Intake>(m_opt, m_handler, std::make_shared<Responder>(std::make_shared<QtConnection>(SocketRef::track(s))));
+            auto intake = std::make_shared<Intake>(m_opt, m_handler, std::make_shared<Responder>(std::make_shared<QtConnection>(SocketRef::track(s))),
+                                                   peerOf(s->peerAddress()));
             QObject::connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
             QObject::connect(s, &QTcpSocket::readyRead, s, [s, intake] {
                 const QByteArray chunk = s->readAll();

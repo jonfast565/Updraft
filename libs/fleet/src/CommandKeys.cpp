@@ -189,6 +189,8 @@ bool CommandKeys::readCosign(const Json &list, std::string *why)
 {
     if (!readActions(list, "require_cosign", &m_cosign, why)) return false;
     for (const CommandAction a : m_cosign) {
+        // someone waits at both ends of a live session, and its keys are used once
+        if (a == CommandAction::Desktop) return reject(why, "require_cosign: desktop can't wait for a second signature; leave it out of every key's actions to forbid it");
         const auto able = std::count_if(m_keys.begin(), m_keys.end(), [a](const CommandKey &k) { return k.allows(a); });
         if (able < 2) return reject(why, "require_cosign: " + CommandCodec::actionName(a) + " needs two keys in command_keys that may sign it, and has " + std::to_string(able));
     }
@@ -201,6 +203,23 @@ std::optional<CommandKeys> CommandKeys::read(const Json &config, std::string *wh
     if (config.contains("command_keys") && !out.readKeys(config["command_keys"], why)) return std::nullopt;
     if (config.contains("require_cosign") && !out.readCosign(config["require_cosign"], why)) return std::nullopt;
     return out;
+}
+
+Json CommandKeys::toJson() const
+{
+    const auto names = [](const std::vector<CommandAction> &actions) {
+        Json list = Json::Array{};
+        for (const CommandAction a : actions) list.push(CommandCodec::actionName(a));
+        return list;
+    };
+    Json keys = Json::Array{}, o;
+    for (const CommandKey &k : m_keys) {
+        Json one = Json().set("key", Crypto::toBase64(k.publicKey)).set("actions", names(k.actions));
+        if (!k.label.empty()) one.set("label", k.label);
+        keys.push(std::move(one));
+    }
+    o.set("command_keys", std::move(keys));
+    return m_cosign.empty() ? o : o.set("require_cosign", names(m_cosign));
 }
 
 std::optional<CommandKeys> CommandKeys::load(const std::string &file, std::string *why)

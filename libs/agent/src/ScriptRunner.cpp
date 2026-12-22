@@ -4,6 +4,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/ScriptLanguages.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -11,37 +12,9 @@
 namespace updraft::agent {
 
 using fleet::ScriptCheck;
+using fleet::ScriptLanguages;
 
 namespace {
-
-// How each interpreter is asked to run a file, and what that file is called. None reads a profile or rc file.
-struct InterpreterRule {
-    const char *name;
-    const char *file;
-    std::vector<std::string> before;   // arguments before the file
-    // Windows PowerShell 5.1 reads a file without a byte order mark as ANSI: its scripts are written with one
-    bool utf8Bom = false;
-};
-
-const std::vector<InterpreterRule> &interpreterRules()
-{
-    static const std::vector<InterpreterRule> rules = {
-        {"sh", "script.sh", {}},
-        {"bash", "script.sh", {"--noprofile", "--norc"}},
-        {"zsh", "script.zsh", {"-f"}},
-        {"powershell", "script.ps1", {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}, true},
-        {"pwsh", "script.ps1", {"-NoProfile", "-NonInteractive", "-File"}, true},
-        {"cmd", "script.cmd", {"/d", "/c"}},
-        {"python3", "script.py", {"-I"}},
-    };
-    return rules;
-}
-
-const InterpreterRule *ruleFor(const std::string &name)
-{
-    for (const InterpreterRule &r : interpreterRules()) if (name == r.name) return &r;
-    return nullptr;
-}
 
 // The length of `s` without an unfinished UTF-8 sequence at its end, so a chunk never splits a character.
 std::size_t completeUtf8(std::string_view s)
@@ -111,37 +84,22 @@ void OutputChunker::flush()
 
 std::string ScriptRunner::fileName(const std::string &interpreter)
 {
-    const InterpreterRule *r = ruleFor(interpreter);
-    return r ? r->file : "script";
+    const fleet::ScriptLanguageDef *d = ScriptLanguages::find(interpreter);
+    return d ? d->fileName : "script";
 }
 
-// Looked up only in the scrubbed PATH (the system's own folders), never the agent's, so nothing planted earlier on PATH runs.
-std::string ScriptRunner::findInterpreter(const std::string &name, const std::string &os)
-{
-    const bool windows = os == "windows";
-    const std::string path = ExternalInstaller::cleanEnvironment(os).value("PATH");
-    const std::string exe = windows ? name + ".exe" : name;
-    std::vector<std::string> dirs = base::Text::split(path, windows ? ';' : ':');
-    if (windows && name == "pwsh") dirs.push_back(base::Environment::system().value("ProgramFiles") + "\\PowerShell\\7");
-    if (windows && name == "powershell") dirs.push_back(base::Environment::system().value("SystemRoot") + "\\System32\\WindowsPowerShell\\v1.0");
-    if (!windows) for (const char *d : {"/usr/local/bin", "/opt/homebrew/bin"}) dirs.push_back(d);
-    for (const std::string &d : dirs) {
-        if (d.empty()) continue;
-        const std::string candidate = base::Fs::utf8(base::Fs::path(d) / exe);
-        if (!base::Process::findExecutable(candidate).empty()) return candidate;
-    }
-    return {};
-}
+std::string ScriptRunner::findInterpreter(const std::string &name, const std::string &os) { return ScriptLanguages::locate(name, os); }
 
 std::vector<std::string> ScriptRunner::commandLine(const std::string &interpreter, const std::string &file, const std::string &os)
 {
-    const InterpreterRule *r = ruleFor(interpreter);
-    const std::string program = r ? findInterpreter(interpreter, os) : std::string();
-    if (program.empty()) return {};
-    std::vector<std::string> line{program};
-    line.insert(line.end(), r->before.begin(), r->before.end());
-    line.push_back(file);
-    return line;
+    return ScriptLanguages::commandLine(interpreter, file, os);
+}
+
+std::string ScriptRunner::missing(const std::string &interpreter, const std::string &os)
+{
+    const fleet::ScriptLanguageDef *d = ScriptLanguages::find(interpreter);
+    if (!d) return "interpreter";
+    return ScriptLanguages::locate(interpreter, os).empty() ? d->missingCode : std::string();
 }
 
 ScriptResult ScriptRunner::run(const fleet::Script &script, const Options &options)
@@ -150,8 +108,7 @@ ScriptResult ScriptRunner::run(const fleet::Script &script, const Options &optio
     const base::ScratchDir work;   // owner-only, removed with everything in it when the run ends
     if (!work.isValid()) { r.error = "cannot make a private folder for the script"; return r; }
     const std::string file = base::Fs::utf8(base::Fs::path(work.path()) / fileName(script.interpreter));
-    const InterpreterRule *rule = ruleFor(script.interpreter);
-    const std::string body = (rule && rule->utf8Bom ? "\xEF\xBB\xBF" : "") + script.body;
+    const std::string body = ScriptLanguages::fileBytes(script.interpreter, script.body);
     if (!base::Fs::writeFileAtomic(file, body, base::Fs::Access::Private, &r.error)) return r;
     std::vector<std::string> line = commandLine(script.interpreter, file, options.os);
     if (line.empty()) { r.error = "the " + script.interpreter + " interpreter is not installed"; return r; }

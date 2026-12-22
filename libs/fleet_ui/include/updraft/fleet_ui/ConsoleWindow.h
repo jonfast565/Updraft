@@ -1,21 +1,28 @@
 #pragma once
+#include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/SessionController.h"
 #include "updraft/fleet_ui/EmptyState.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/ui_style/Notifier.h"
+#include "updraft/fleet_ui/DesktopWindow.h"
 #include "updraft/fleet_ui/MachinesPage.h"
 #include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/ActivityPage.h"
 #include "updraft/fleet_ui/CompliancePage.h"
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/ScriptDesk.h"
 #include "updraft/fleet_ui/ScriptsPage.h"
 #include "updraft/fleet_ui/SettingsPage.h"
 #include "updraft/fleet_ui/SoftwarePage.h"
 
 #include <QListWidget>
+#include <QHash>
 #include <QMainWindow>
+#include <QPointer>
 #include <QStackedWidget>
 #include <QToolButton>
 
@@ -26,7 +33,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT ConsoleWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ScriptsIdx, ComplianceIdx, ActivityIdx, SettingsIdx, PageCount };
+    enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ScriptsIdx, ComplianceIdx, ActivityIdx, SettingsIdx, AccountsIdx, PageCount };
 
     explicit ConsoleWindow(QtFleetClient *client, QWidget *parent = nullptr);
     void showPage(Page page);
@@ -41,6 +48,9 @@ public:
     ScriptsPage *scripts() const { return m_scripts; }
     const SignedScripts &signedScripts() const { return m_signedScripts; }
     ActivityPage *activity() const { return m_activity; }
+    AccountsPage *accounts() const { return m_accounts; }
+    SessionController *session() const { return m_session; }   // who is signed in
+    QPushButton *bannerButton() const { return m_signInAgain; }
     QJsonArray rules() const { return m_rules; }
     QListWidget *sidebar() const { return m_sidebar; }
     QLabel *banner() const { return m_banner; }
@@ -48,7 +58,11 @@ public:
     QLabel *pill() const { return m_pill; }
 
     // Sign `command` with the key in `keyFile` and send it through the server; the result shows in the banner.
-    void sendCommand(const fleet::Command &command, const QString &keyFile);
+    // This is the one place the console signs from; `done` also hears how it went.
+    void sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done = {});
+    ScriptDesk *scriptDesk() const { return m_desk; }       // the script editor
+    ResultsDesk *resultsDesk() const { return m_resultsDesk; }
+    void setScriptDrafts(const QString &dir) { m_desk->setDraftsDir(dir); }   // recent files and unsaved text are kept there
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {});
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial);
@@ -64,6 +78,7 @@ public:
     void setKeysFile(const QString &file) { m_keysFile->setFile(file); }
     KeysFileEdit *keysFile() const { return m_keysFile; }
     PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
+    DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
     void saveRules(const QJsonArray &rules);   // PUT /admin/rules, then refresh
     void showNotice(const QString &text, ui_style::Tone tone);
 
@@ -77,14 +92,17 @@ signals:
     void notificationRaised(const updraft::notify::Notification &n);
     void statusChanged(bool configured, bool connected, int needsAttention);
     void keysFileChosen(const QString &file);   // the app stores it
-    void serverChosen(const QUrl &url, const QString &token);   // the user connected: the app stores it
+    void serverChosen(const QUrl &url);   // the user connected: the app remembers the address (never a token)
 
 protected:
     void changeEvent(QEvent *e) override;
 
 private:
     void buildSidebar();
+    void connectDesks();
+    void chooseSharedResults(const QStringList &machines);
     void connectClient();
+    void connectSession();
     void applyStyle();
     void onConnection(bool ok, const QString &problem);
     void onConnect(const QUrl &url, const QByteArray &token);
@@ -115,8 +133,13 @@ private:
     JobsWatcher *m_jobsWatcher = nullptr;
     ScriptOutputWatcher *m_scriptWatcher = nullptr;
     InstallLogWatcher *m_installWatcher = nullptr;
+    ScriptDesk *m_desk = nullptr;
+    ResultsDesk *m_resultsDesk = nullptr;
     CompliancePage *m_compliance;
     ActivityPage *m_activity;
+    SessionController *m_session;
+    AccountsPage *m_accounts;
+    QPushButton *m_signInAgain;
     int m_lastConnected = -1;   // -1 unknown, 0 down, 1 up: the activity log notes changes only
     QJsonArray m_rules;
     KeyPrompt m_keyPrompt;
@@ -128,6 +151,7 @@ private:
     QFrame *m_bannerFrame, *m_pillFrame;
     int m_pillTone = 0;
     QToolButton *m_refresh;
+    QHash<QString, QPointer<DesktopWindow>> m_desktops;   // by machine id
     bool m_pendingConnect = false;
     FleetSnapshot m_baseline;
     bool m_haveBaseline = false, m_gotMachines = false, m_gotCompliance = false, m_gotCommands = false;

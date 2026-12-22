@@ -1,0 +1,521 @@
+// Windows: Desktop Duplication for the screen, SendInput for the mouse and keyboard. The
+// UAC prompt, the login window and a locked screen are on another desktop, which this neither captures nor controls.
+#include "Com.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/desk/Desktop.h"
+#include "updraft/desk/KeyMap.h"
+#include "updraft/desk/Pixels.h"
+
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <wtsapi32.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <future>
+#include <mutex>
+#include <optional>
+#include <thread>
+
+namespace updraft::desk {
+
+namespace {
+
+struct Output {
+    ComPtr<IDXGIAdapter1> adapter;
+    ComPtr<IDXGIOutput1> output;
+    DXGI_OUTPUT_DESC desc{};
+
+    // Every monitor that is part of the desktop, in the system's order.
+    static std::vector<Output> all()
+    {
+        std::vector<Output> out;
+        ComPtr<IDXGIFactory1> factory;
+        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return out;
+        ComPtr<IDXGIAdapter1> adapter;
+        for (UINT a = 0; factory->EnumAdapters1(a, adapter.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++a) {
+            ComPtr<IDXGIOutput> raw;
+            for (UINT i = 0; adapter->EnumOutputs(i, raw.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++i) {
+                Output o;
+                o.adapter = adapter;
+                if (FAILED(raw.As(&o.output)) || FAILED(raw->GetDesc(&o.desc)) || !o.desc.AttachedToDesktop) continue;
+                out.push_back(o);
+            }
+        }
+        return out;
+    }
+    int width() const { return int(desc.DesktopCoordinates.right - desc.DesktopCoordinates.left); }
+    int height() const { return int(desc.DesktopCoordinates.bottom - desc.DesktopCoordinates.top); }
+};
+
+// One monitor's duplication: gets pictures until the desktop changes under it.
+class Duplication {
+public:
+    bool begin(const Output &o)
+    {
+        m_output = o;
+        if (FAILED(D3D11CreateDevice(o.adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
+                                     &m_device, nullptr, &m_context)))
+            return false;
+        if (FAILED(o.output->DuplicateOutput(m_device.Get(), &m_dup))) return false;
+        m_base = std::make_shared<Picture>(o.width(), o.height());
+        m_first = true;
+        return true;
+    }
+
+    enum class Got { Picture, Nothing, Lost };
+    Got next(Frame *out, UINT waitMs)
+    {
+        DXGI_OUTDUPL_FRAME_INFO info{};
+        ComPtr<IDXGIResource> resource;
+        const HRESULT r = m_dup->AcquireNextFrame(waitMs, &info, &resource);
+        if (r == DXGI_ERROR_WAIT_TIMEOUT) return Got::Nothing;
+        if (FAILED(r)) return Got::Lost;
+        const auto captured = Clock::now();
+        std::vector<Rect> dirty;
+        const bool pointer = info.LastMouseUpdateTime.QuadPart != 0;
+        const Rect before = pointerRect();
+        if (pointer) readPointer(info);
+        bool ok = true, screen = false;
+        if (info.LastPresentTime.QuadPart != 0 || m_first) {
+            dirty = changes(info);
+            ok = copy(resource.Get(), dirty);
+            screen = ok;
+        }
+        m_dup->ReleaseFrame();
+        if (!ok) return Got::Lost;
+        if (!screen && !pointer) return Got::Nothing;
+        const bool all = m_first || (screen && dirty.empty());
+        m_first = false;
+        auto picture = std::make_shared<Picture>(*m_base);
+        if (m_pointerShown) Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
+        out->image = std::move(picture);
+        out->captured = captured;
+        out->dirty.clear();
+        if (all) return Got::Picture;
+        out->dirty = std::move(dirty);
+        out->dirty.push_back(before);
+        out->dirty.push_back(pointerRect());
+        return Got::Picture;
+    }
+
+private:
+    bool rotated() const { return m_output.desc.Rotation != DXGI_MODE_ROTATION_IDENTITY && m_output.desc.Rotation != DXGI_MODE_ROTATION_UNSPECIFIED; }
+    Rect pointerRect() const { return m_pointerShown ? Rect{m_pointerX, m_pointerY, m_pointer.width, m_pointer.height} : Rect{}; }
+
+    // What changed since the last picture; empty when it is not known (then everything may have).
+    std::vector<Rect> changes(const DXGI_OUTDUPL_FRAME_INFO &info) const
+    {
+        std::vector<Rect> out;
+        if (m_first || rotated() || info.TotalMetadataBufferSize == 0) return out;
+        std::vector<std::uint8_t> buffer(info.TotalMetadataBufferSize);
+        UINT size = 0;
+        auto *moves = reinterpret_cast<DXGI_OUTDUPL_MOVE_RECT *>(buffer.data());
+        if (FAILED(m_dup->GetFrameMoveRects(UINT(buffer.size()), moves, &size))) return {};
+        const auto add = [&out](const RECT &r) { out.push_back({int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top)}); };
+        for (UINT i = 0; i < size / sizeof *moves; ++i) add(moves[i].DestinationRect);
+        auto *rects = reinterpret_cast<RECT *>(buffer.data());
+        if (FAILED(m_dup->GetFrameDirtyRects(UINT(buffer.size()), rects, &size))) return {};
+        for (UINT i = 0; i < size / sizeof *rects; ++i) add(rects[i]);
+        return out;
+    }
+
+    bool copy(IDXGIResource *resource, const std::vector<Rect> &dirty)
+    {
+        ComPtr<ID3D11Texture2D> texture;
+        if (!resource || FAILED(resource->QueryInterface(IID_PPV_ARGS(&texture)))) return false;
+        D3D11_TEXTURE2D_DESC d{};
+        texture->GetDesc(&d);
+        if (!m_staging) {
+            D3D11_TEXTURE2D_DESC s = d;
+            s.Usage = D3D11_USAGE_STAGING;
+            s.BindFlags = 0;
+            s.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            s.MiscFlags = 0;
+            if (d.Format != DXGI_FORMAT_B8G8R8A8_UNORM || FAILED(m_device->CreateTexture2D(&s, nullptr, &m_staging))) return false;
+        }
+        m_context->CopyResource(m_staging.Get(), texture.Get());
+        D3D11_MAPPED_SUBRESOURCE map{};
+        if (FAILED(m_context->Map(m_staging.Get(), 0, D3D11_MAP_READ, 0, &map))) return false;
+        const auto *from = static_cast<const std::uint8_t *>(map.pData);
+        if (rotated()) turn(from, int(map.RowPitch), int(d.Width), int(d.Height));
+        else if (dirty.empty()) Pixels::copy(from, int(map.RowPitch), m_base.get(), {0, 0, int(d.Width), int(d.Height)});
+        for (const Rect &r : dirty) Pixels::copy(from, int(map.RowPitch), m_base.get(), r);
+        m_context->Unmap(m_staging.Get(), 0);
+        return true;
+    }
+    // The texture is as the panel scans it; the desktop is turned.
+    void turn(const std::uint8_t *from, int pitch, int w, int h) const
+    {
+        Picture &to = *m_base;
+        for (int y = 0; y < to.height(); ++y) {
+            for (int x = 0; x < to.width(); ++x) {
+                int sx = x, sy = y;
+                switch (m_output.desc.Rotation) {
+                case DXGI_MODE_ROTATION_ROTATE90: sx = y; sy = h - 1 - x; break;
+                case DXGI_MODE_ROTATION_ROTATE180: sx = w - 1 - x; sy = h - 1 - y; break;
+                case DXGI_MODE_ROTATION_ROTATE270: sx = w - 1 - y; sy = x; break;
+                default: break;
+                }
+                if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+                std::memcpy(to.data() + std::ptrdiff_t(y) * to.stride() + x * 4, from + std::ptrdiff_t(sy) * pitch + sx * 4, 4);
+            }
+        }
+    }
+
+    void readPointer(const DXGI_OUTDUPL_FRAME_INFO &info)
+    {
+        m_pointerShown = info.PointerPosition.Visible != FALSE;
+        m_pointerX = int(info.PointerPosition.Position.x);
+        m_pointerY = int(info.PointerPosition.Position.y);
+        if (info.PointerShapeBufferSize == 0) return;
+        std::vector<std::uint8_t> bytes(info.PointerShapeBufferSize);
+        UINT used = 0;
+        DXGI_OUTDUPL_POINTER_SHAPE_INFO s{};
+        if (FAILED(m_dup->GetFramePointerShape(UINT(bytes.size()), bytes.data(), &used, &s))) return;
+        const bool mono = s.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME;
+        PointerShape p;
+        p.width = int(s.Width);
+        p.height = int(mono ? s.Height / 2 : s.Height);
+        if (std::size_t(s.Pitch) * s.Height > bytes.size() || p.width > 512 || p.height > 512) return;
+        p.argb.resize(std::size_t(p.width) * std::size_t(p.height));
+        p.invert.resize(p.argb.size());
+        for (int y = 0; y < p.height; ++y) {
+            for (int x = 0; x < p.width; ++x) {
+                const std::size_t i = std::size_t(y) * std::size_t(p.width) + std::size_t(x);
+                if (mono) monoPixel(bytes, s, x, y, &p.argb[i], &p.invert[i]);
+                else colourPixel(bytes, s, x, y, &p.argb[i], &p.invert[i]);
+            }
+        }
+        m_pointer = std::move(p);
+    }
+    // An AND mask over an XOR mask: both set means "invert the screen".
+    static void monoPixel(const std::vector<std::uint8_t> &b, const DXGI_OUTDUPL_POINTER_SHAPE_INFO &s, int x, int y, std::uint32_t *argb, std::uint8_t *invert)
+    {
+        const auto bit = [&](std::size_t row) { return (b[row * s.Pitch + std::size_t(x) / 8] >> (7 - x % 8)) & 1; };
+        const int andBit = bit(std::size_t(y)), xorBit = bit(std::size_t(y) + s.Height / 2);
+        *invert = andBit && xorBit;
+        *argb = andBit ? 0 : xorBit ? 0xFFFFFFFFu : 0xFF000000u;
+    }
+    static void colourPixel(const std::vector<std::uint8_t> &b, const DXGI_OUTDUPL_POINTER_SHAPE_INFO &s, int x, int y, std::uint32_t *argb, std::uint8_t *invert)
+    {
+        std::uint32_t c = 0;
+        std::memcpy(&c, b.data() + std::size_t(y) * s.Pitch + std::size_t(x) * 4, 4);
+        if (s.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR) {   // alpha 0xFF: XOR with the screen; 0: replace it
+            const bool x_or = (c >> 24) != 0;
+            *invert = x_or && (c & 0xFFFFFF) != 0;
+            *argb = x_or ? 0 : c | 0xFF000000u;
+            return;
+        }
+        const std::uint32_t a = c >> 24;
+        const auto pre = [&](int shift) { return (((c >> shift) & 255) * a / 255) << shift; };
+        *argb = (a << 24) | pre(16) | pre(8) | pre(0);
+    }
+
+    Output m_output;
+    ComPtr<ID3D11Device> m_device;
+    ComPtr<ID3D11DeviceContext> m_context;
+    ComPtr<IDXGIOutputDuplication> m_dup;
+    ComPtr<ID3D11Texture2D> m_staging;
+    std::shared_ptr<Picture> m_base;   // the desktop without the pointer
+    PointerShape m_pointer;
+    int m_pointerX = 0, m_pointerY = 0;
+    bool m_pointerShown = false, m_first = true;
+};
+
+// Tells the person's own mouse and keyboard from what SendInput made: Windows marks the latter. Only that mark is
+// looked at, never which key it was. Runs while the desktop is open for control.
+class LocalInput {
+public:
+    ~LocalInput() { stop(); }
+    void start()
+    {
+        if (m_thread.joinable()) return;
+        std::promise<DWORD> ready;
+        auto id = ready.get_future();
+        m_thread = std::thread([this, r = std::move(ready)]() mutable { run(std::move(r)); });
+        m_id = id.get();
+    }
+    void stop()
+    {
+        if (!m_thread.joinable()) return;
+        PostThreadMessageW(m_id, WM_QUIT, 0, 0);
+        m_thread.join();
+    }
+    static Clock::time_point last() { return s_last.load(); }
+
+private:
+    void run(std::promise<DWORD> ready)
+    {
+        MSG m;
+        PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE);   // makes the thread's message queue before anyone posts to it
+        const HINSTANCE self = GetModuleHandleW(nullptr);
+        const HHOOK mouse = SetWindowsHookExW(WH_MOUSE_LL, &onMouse, self, 0), keys = SetWindowsHookExW(WH_KEYBOARD_LL, &onKey, self, 0);
+        ready.set_value(GetCurrentThreadId());
+        while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
+        if (mouse) UnhookWindowsHookEx(mouse);
+        if (keys) UnhookWindowsHookEx(keys);
+    }
+    static LRESULT CALLBACK onMouse(int code, WPARAM w, LPARAM l)
+    {
+        if (code == HC_ACTION && !(reinterpret_cast<const MSLLHOOKSTRUCT *>(l)->flags & LLMHF_INJECTED)) s_last = Clock::now();
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+    static LRESULT CALLBACK onKey(int code, WPARAM w, LPARAM l)
+    {
+        if (code == HC_ACTION && !(reinterpret_cast<const KBDLLHOOKSTRUCT *>(l)->flags & LLKHF_INJECTED)) s_last = Clock::now();
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+    static inline std::atomic<Clock::time_point> s_last{Clock::time_point{}};
+    std::thread m_thread;
+    DWORD m_id = 0;
+};
+
+class WinDesktop final : public Desktop {
+public:
+    ~WinDesktop() override { close(); }
+    std::string backend() const override { return "windows"; }
+    Permissions permissions() override { return {{}, {}, true, true}; }   // Windows asks nobody: our own consent is the only gate
+
+    SessionState sessionState() override
+    {
+        WTSINFOEXW *info = nullptr;
+        DWORD size = 0;
+        if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx, reinterpret_cast<LPWSTR *>(&info), &size) || !info)
+            return SessionState::Unknown;
+        const bool known = info->Level == 1;
+        const LONG flags = known ? info->Data.WTSInfoExLevel1.SessionFlags : WTS_SESSIONSTATE_UNKNOWN;
+        const WTS_CONNECTSTATE_CLASS state = known ? info->Data.WTSInfoExLevel1.SessionState : WTSDown;
+        WTSFreeMemory(info);
+        if (state != WTSActive) return SessionState::NoUser;
+        if (flags == WTS_SESSIONSTATE_LOCK) return SessionState::Locked;
+        if (flags != WTS_SESSIONSTATE_UNLOCK) return SessionState::Unknown;
+        return releaseLeftovers(ordinaryDesktop() ? SessionState::Active : SessionState::Secure);
+    }
+
+    bool open(Scope scope, std::string *err) override
+    {
+        if (Output::all().empty()) { *err = "this session has no screen that can be shared"; return false; }
+        if (scope == Scope::Control) m_local.start();
+        m_open = m_wanted = true;
+        return true;
+    }
+    void close() override
+    {
+        stopCapture();
+        m_wanted = false;
+        releaseAll();
+        m_local.stop();
+        m_open = false;
+    }
+
+    std::vector<Display> displays() override
+    {
+        std::vector<Display> out;
+        for (const Output &o : Output::all()) {
+            const RECT &r = o.desc.DesktopCoordinates;
+            out.push_back({"Display " + std::to_string(out.size() + 1), o.width(), o.height(), r.left == 0 && r.top == 0});
+        }
+        return out;
+    }
+
+    bool startCapture(int display, int maxFps, FrameSink sink, std::string *err) override
+    {
+        stopCapture();
+        if (!m_open || display < 0 || std::size_t(display) >= Output::all().size()) { *err = "no such display"; return false; }
+        m_capturing = true;
+        m_thread = std::thread([this, display, maxFps, sink = std::move(sink)] { capture(display, maxFps, sink); });
+        return true;
+    }
+    void stopCapture() override
+    {
+        m_capturing = false;
+        if (m_thread.joinable()) m_thread.join();
+    }
+
+    bool inject(const InputEvent &e, std::string *err) override
+    {
+        const std::lock_guard lock(m_lock);
+        if (!m_open) { *err = "the desktop is not open"; return false; }
+        std::vector<INPUT> in = inputs(e);
+        if (in.empty()) { *err = "this key or display does not exist here"; return false; }
+        if (SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) != in.size()) {
+            *err = "Windows refused the input (a window with administrator rights may be in front)";
+            return false;
+        }
+        m_held.note(e);
+        return true;
+    }
+    // Input goes to the desktop in front: while UAC's prompt or the lock screen is, a release would be lost there.
+    void releaseAll() override
+    {
+        const std::lock_guard lock(m_lock);
+        if (m_held.empty() || !ordinaryDesktop()) return;
+        m_held.release([this](const InputEvent &e) {
+            std::vector<INPUT> in = inputs(e);
+            return in.empty() || SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) == in.size();
+        });
+    }
+    // Asked for a few times a second in a session and every few seconds otherwise: what is still held goes now.
+    SessionState releaseLeftovers(SessionState s)
+    {
+        if (s == SessionState::Active && !m_wanted) releaseAll();
+        return s;
+    }
+    Clock::time_point lastLocalInput() override { return LocalInput::last(); }
+    void onEnded(EndedFn f) override
+    {
+        const std::lock_guard lock(m_lock);
+        m_ended = std::move(f);
+    }
+
+private:
+    // UAC's prompt and the lock screen are on desktops an ordinary program may not even open.
+    static bool ordinaryDesktop()
+    {
+        const HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+        if (!d) return false;
+        wchar_t name[64] = {};
+        DWORD size = 0;
+        const bool ok = GetUserObjectInformationW(d, UOI_NAME, name, sizeof name, &size) != FALSE;
+        CloseDesktop(d);
+        return ok && _wcsicmp(name, L"Default") == 0;
+    }
+
+    void capture(int display, int maxFps, const FrameSink &sink)
+    {
+        const auto every = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(0.8 / maxFps));
+        std::optional<Duplication> dup;
+        auto lostAt = Clock::now();
+        Clock::time_point last{};
+        while (m_capturing) {
+            if (!dup) {   // at the start, after a mode change, and while UAC's prompt is up
+                const auto all = Output::all();
+                dup.emplace();
+                if (std::size_t(display) < all.size() && dup->begin(all[std::size_t(display)])) continue;
+                dup.reset();
+                if (Clock::now() - lostAt > std::chrono::seconds(10) && ordinaryDesktop()) return ended("capture");
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                continue;
+            }
+            Frame f;
+            const auto got = dup->next(&f, 100);
+            lostAt = Clock::now();
+            if (got == Duplication::Got::Lost) dup.reset();
+            if (got != Duplication::Got::Picture) continue;
+            sink(std::move(f));
+            std::this_thread::sleep_until(last + every);   // changes meanwhile are gathered into the next picture
+            last = Clock::now();
+        }
+    }
+    void ended(const std::string &reason)
+    {
+        EndedFn f;
+        {
+            const std::lock_guard lock(m_lock);
+            f = m_ended;
+        }
+        if (f) f(reason);
+    }
+
+    static INPUT mouse(DWORD flags, LONG x = 0, LONG y = 0, LONG data = 0)
+    {
+        INPUT i{};
+        i.type = INPUT_MOUSE;
+        i.mi.dx = x;
+        i.mi.dy = y;
+        i.mi.mouseData = DWORD(data);
+        i.mi.dwFlags = flags;
+        return i;
+    }
+    static INPUT key(WORD vk, WORD scan, DWORD flags)
+    {
+        INPUT i{};
+        i.type = INPUT_KEYBOARD;
+        i.ki.wVk = vk;
+        i.ki.wScan = scan;
+        i.ki.dwFlags = flags;
+        return i;
+    }
+    std::vector<INPUT> inputs(const InputEvent &e)
+    {
+        switch (e.kind) {
+        case InputEvent::Kind::Move: return move(e);
+        case InputEvent::Kind::Button: return button(e);
+        case InputEvent::Kind::Scroll: {
+            std::vector<INPUT> out;
+            if (e.dy != 0) out.push_back(mouse(MOUSEEVENTF_WHEEL, 0, 0, LONG(std::lround(-e.dy * WHEEL_DELTA))));
+            if (e.dx != 0) out.push_back(mouse(MOUSEEVENTF_HWHEEL, 0, 0, LONG(std::lround(e.dx * WHEEL_DELTA))));
+            return out;
+        }
+        case InputEvent::Kind::Key: return keyPress(e);
+        case InputEvent::Kind::Text: return text(e.text);
+        }
+        return {};
+    }
+    // Absolute positions are 0..65535 over all monitors together.
+    std::vector<INPUT> move(const InputEvent &e)
+    {
+        const auto now = Clock::now();
+        if (now - m_monitorsAt > std::chrono::seconds(1)) {   // listing them is too slow for every move
+            m_monitors.clear();
+            for (const Output &o : Output::all()) m_monitors.push_back(o.desc.DesktopCoordinates);
+            m_monitorsAt = now;
+        }
+        if (e.display < 0 || std::size_t(e.display) >= m_monitors.size()) return {};
+        const RECT &r = m_monitors[std::size_t(e.display)];
+        const double x = r.left + e.x * (r.right - r.left - 1), y = r.top + e.y * (r.bottom - r.top - 1);
+        const double left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        const double w = std::max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN)), h = std::max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
+        return {mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, LONG((x - left + 0.5) * 65536 / w), LONG((y - top + 0.5) * 65536 / h))};
+    }
+    static std::vector<INPUT> button(const InputEvent &e)
+    {
+        switch (e.button) {
+        case MouseButton::Left: return {mouse(e.down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP)};
+        case MouseButton::Right: return {mouse(e.down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP)};
+        case MouseButton::Middle: return {mouse(e.down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP)};
+        case MouseButton::Back: return {mouse(e.down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP, 0, 0, XBUTTON1)};
+        case MouseButton::Forward: return {mouse(e.down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP, 0, 0, XBUTTON2)};
+        }
+        return {};
+    }
+    // By position (scan code). Pause and Num Lock share one, so those two go by name.
+    static std::vector<INPUT> keyPress(const InputEvent &e)
+    {
+        const auto scan = KeyMap::windowsScan(e.usage);
+        if (!scan) return {};
+        const DWORD up = e.down ? 0 : KEYEVENTF_KEYUP;
+        if (*scan == 0x45) return {key(VK_PAUSE, 0, up)};
+        if (*scan == 0x145) return {key(VK_NUMLOCK, 0x45, up | KEYEVENTF_EXTENDEDKEY)};
+        return {key(0, WORD(*scan & 0xFF), up | KEYEVENTF_SCANCODE | (*scan & 0x100 ? KEYEVENTF_EXTENDEDKEY : 0))};
+    }
+    static std::vector<INPUT> text(const std::string &utf8)
+    {
+        std::vector<INPUT> out;
+        for (const char16_t c : base::Text::toUtf16(utf8)) {
+            out.push_back(key(0, WORD(c), KEYEVENTF_UNICODE));
+            out.push_back(key(0, WORD(c), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+        }
+        return out;
+    }
+
+    std::mutex m_lock;
+    HeldInput m_held;
+    std::vector<RECT> m_monitors;
+    Clock::time_point m_monitorsAt{};
+    EndedFn m_ended;
+    LocalInput m_local;
+    std::thread m_thread;
+    std::atomic<bool> m_open{false}, m_capturing{false};
+    std::atomic<bool> m_wanted{false};   // keys may be held on purpose; when not, any that are must be let go
+};
+
+} // namespace
+
+std::unique_ptr<Desktop> Backends::make(const std::string &) { return std::make_unique<WinDesktop>(); }
+
+} // namespace updraft::desk

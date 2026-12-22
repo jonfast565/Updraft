@@ -1,0 +1,137 @@
+#pragma once
+// The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password hashes,
+// and a clock the suite moves. Every name and password in here is made up for the tests.
+#include "FleetServer.h"
+#include "Fetch.h"
+#include "Test.h"
+#include "updraft/accounts/AccountRules.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Origin.h"
+#include "updraft/base/Secret.h"
+#include "updraft/base/TextCodec.h"
+#include "updraft/base/Totp.h"
+
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace updraft::test {
+
+class AccountsServer {
+public:
+    using Json = base::Json;
+    static constexpr const char *kPassword = "made up for tests";
+    static constexpr const char *kMachine = "0123456789abcdef0123456789abcdef";
+
+    explicit AccountsServer(const std::string &dataFile = {}, const std::string &dbUrl = {})
+    {
+        m_options.adminToken = "shared";
+        m_options.dataFile = dataFile;
+        m_options.dbUrl = dbUrl;
+        auto &a = m_options.accounts;
+        a.passwordCost = base::PasswordHash::cheapest();
+        a.now = [this] { return clock.load(); };
+        a.clock = [this] { return std::chrono::milliseconds(clock.load() * 1000); };
+        a.events = [this](const accounts::AccountEvent &e) {
+            std::lock_guard g(m_eventsLock);
+            m_events.push_back(e);
+        };
+    }
+    FleetServer::Options &options() { return m_options; }   // before start()
+    void start()
+    {
+        if (auto &sso = m_options.accounts.sso; sso && sso->publicUrl.empty()) {   // a sign-in is tied to the address, so it is chosen first
+            http::HttpServer probe({}, [](const http::ResponderPtr &, const http::Request &) {});
+            std::string none;
+            REQUIRE(probe.start(&none));
+            m_options.http.port = probe.port();
+            sso->publicUrl = "http://127.0.0.1:" + std::to_string(probe.port());
+        }
+        m_server = std::make_unique<FleetServer>(m_options);
+        std::string why;
+        REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
+    }
+    void stop() { m_server.reset(); }
+    FleetServer &server() { return *m_server; }
+    std::string base() const { return "http://127.0.0.1:" + std::to_string(m_server->port()); }
+
+    // The steps of a company sign-in as the console makes them for this server.
+    std::string verifier() const { return base::Base64Url::encode(base::Crypto::randomBytes(32)) + "." + base::Origin::digest(base()); }
+    std::string redirect(int port = 45678) const { return "http://127.0.0.1:" + std::to_string(port) + "/callback/" + base::Origin::tag(base()); }
+
+    struct Answer { int status; Json body; std::string text; };
+    Answer call(const std::string &method, const std::string &path, const std::string &token, const Json &body = Json::Object())
+    {
+        const auto a = Fetch::run(method, base() + path, token, method == "GET" ? std::string() : body.dump());
+        return {a.status, Json::parse(a.body).value_or(Json()), a.body};
+    }
+
+    std::string add(const std::string &name, accounts::Role role, bool mustChange = false)
+    {
+        std::string id, why;
+        m_server->exclusively([&] {
+            accounts::AccountAdmin admin(m_server->accounts().store(), {}, [this] { return clock.load(); });
+            why = admin.create({name, "", base::PasswordHash::make(kPassword, base::PasswordHash::cheapest()), role, mustChange}, {"test", ""}, &id);
+        });
+        REQUIRE_MESSAGE(why.empty(), why.c_str());
+        return id;
+    }
+    std::string admin(const std::function<std::string(accounts::AccountAdmin &)> &f)
+    {
+        std::string why;
+        m_server->exclusively([&] {
+            accounts::AccountAdmin a(m_server->accounts().store(), {}, [this] { return clock.load(); });
+            why = f(a);
+        });
+        return why;
+    }
+    Answer signIn(const std::string &user, const std::string &password = kPassword, const std::string &device = {})
+    {
+        Json b;
+        b.set("user", user).set("password", password).set("client", "tests");
+        if (!device.empty()) b.set("device", device);
+        return call("POST", "/admin/session", {}, b);
+    }
+    std::string token(const std::string &user)
+    {
+        const Answer a = signIn(user);
+        REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
+        return a.body["token"].asString();
+    }
+    // Turns the second factor on for a signed-in account; the raw secret.
+    std::string enrol(const std::string &token, std::vector<std::string> *recovery = nullptr)
+    {
+        const Answer begun = call("POST", "/admin/session/two-factor", token, Json().set("password", kPassword));
+        REQUIRE_MESSAGE(begun.status == 200, begun.text.c_str());
+        const std::string secret = base::Base32::decode(begun.body["secret"].asString()).value();
+        const Answer on = call("POST", "/admin/session/two-factor/confirm", token, Json().set("code", code(secret)));
+        REQUIRE_MESSAGE(on.status == 200, on.text.c_str());
+        if (recovery) for (const Json &c : on.body["recovery_codes"].array()) recovery->push_back(c.asString());
+        return secret;
+    }
+    std::string code(const std::string &secret, int stepsLater = 0) const { return base::Totp::code(secret, base::Totp::stepAt(clock) + stepsLater); }
+
+    std::vector<accounts::AccountEvent> events() const
+    {
+        std::lock_guard g(m_eventsLock);
+        return m_events;
+    }
+    bool happened(const std::string &kind, const std::string &detailPart) const
+    {
+        for (const auto &e : events()) if (e.kind == kind && e.detail.find(detailPart) != std::string::npos) return true;
+        return false;
+    }
+
+    std::atomic<std::int64_t> clock{1'800'000'000};
+
+private:
+    FleetServer::Options m_options;
+    mutable std::mutex m_eventsLock;
+    std::vector<accounts::AccountEvent> m_events;
+    std::unique_ptr<FleetServer> m_server;
+};
+
+} // namespace updraft::test

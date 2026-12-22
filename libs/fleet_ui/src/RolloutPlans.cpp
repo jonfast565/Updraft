@@ -83,7 +83,7 @@ void RolloutPlans::observe(const RolloutView &v)
 {
     const QString id = q(v.plan.id);
     const QPointer<RolloutPlans> self(this);
-    m_client->request("GET", q(rollout::Evidence::path(v.plan)), {}, [self, id, revision = v.plan.revision](int status, const QJsonObject &body) {
+    m_client->poll(q(rollout::Evidence::path(v.plan)), [self, id, revision = v.plan.revision](int status, const QJsonObject &body) {
         if (self) self->judge(id, revision, status, body);
     });
 }
@@ -259,6 +259,15 @@ void RolloutPlans::askCreate()
     if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return; }
     RolloutPlanDialog dlg(inventory(), m_client->server().toString(), window());
     if (dlg.exec() == QDialog::Accepted) if (const auto p = dlg.plan()) save(*p);
+}
+
+bool RolloutPlans::askCreateFrom(const Plan &draft)
+{
+    if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return false; }
+    RolloutPlanDialog dlg(inventory(), draft, window());
+    if (dlg.exec() != QDialog::Accepted) return false;
+    const auto p = dlg.plan();
+    return p && save(*p);
 }
 
 void RolloutPlans::askEdit(const QString &id)

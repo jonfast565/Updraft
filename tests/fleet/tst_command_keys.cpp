@@ -88,6 +88,7 @@ public:
         // an action that needs two and can never get them
         REQUIRE(has(readError(with(list({a.entry(), c.entry()}), actions({"run-script"}))), "needs two keys"));
         REQUIRE(has(readError(Json().set("require_cosign", actions({"run-script"}))), "needs two keys"));
+        REQUIRE(has(readError(with(list({a.entry(), c.entry()}), actions({"desktop"}))), "can't wait"));
         REQUIRE(has(readError(with(list({a.entry(), b.entry()}), actions({"run-script", "run-script"}))), "twice"));
         REQUIRE(has(readError(with(list({a.entry(), b.entry()}), actions({"run-scripts"}))), "unknown action"));
         UPDRAFT_COMPARE(readError(with(list({a.entry(), b.entry()}), actions({"run-script"}))), std::string());

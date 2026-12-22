@@ -136,22 +136,10 @@ what to do about a stolen key are in [operator-keys.md](operator-keys.md).
 - Two people who both click without reading are one person. So are two keys on one laptop.
 - Keys are files, and are not wiped from memory (O11). Anyone with the admin token can decline what waits.
 
-### Sketch: signing in to the fleet server as a person (not built)
-Today everyone shares one admin token. Per-operator sign-in would replace it without giving the server any say over machines:
-- **An account is linked to an operator key by proof.** The server keeps `{account, public key, role}`. To link, or to
-  sign in, the console signs a fresh server challenge with the operator's key:
-  `updraft-login-v1`, the server's origin, a nonce and the time. That prefix is not JSON, so it can never be read as a command,
-  policy or manifest, and the origin stops one server from using the answer at another. Single sign-on or passkeys
-  could come first, with the key proof once per device to link it. The session token is short-lived and per person.
-- **What it gives:** the server can say who may see machines, push, or decline; log which account did what; end one
-  person's access without changing everybody's token; and refuse a push signed by a key other than the account's, or a
-  second signature from the same account.
-- **What it must not become:** agents never see accounts. They keep checking signatures against the owner's
-  `command_keys`. The server's names must not be used as labels: a console may show "account sam@example.com says this is
-  their key", and an owner may copy that key into the config after checking its fingerprint another way. A server that
-  lies about accounts then gains nothing on any machine.
-- **Removing a person** is two steps, and the console should say so: the account ends at once, the key when it is gone
-  from the machines' configs.
+### Signing in as a person
+Accounts and company sign-in are built ([accounts.md](accounts.md)). An account may name its operator key's fingerprint, for
+information only: agents never see accounts and go on checking signatures against the owner's `command_keys`. Removing a
+person is two steps: the account ends at once, the key when it is gone from the machines' configs.
 
 ## Scripts and install logs (design review, not an audit of the code)
 - **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
@@ -175,7 +163,7 @@ Today everyone shares one admin token. Per-operator sign-in would replace it wit
 - **What it is worth.** The record is the word of an untrusted relay: whoever runs the server, or can write its database, can
   add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what an admin token was used for. The
   console and `updraftctl` label it so. Sending it to a webhook or syslog on another machine keeps a copy the server cannot take back.
-- **What it cannot say.** There is one admin token, so not who acted; the caller's address is not recorded. The key that signed a command is named only
+- **Who acted** is the account, or "shared admin token", as the server saw it; the caller's address is not recorded. The key that signed a command is named only
   when its public half was given with `--publisher-key` and the signature verifies; the server still passes on commands signed with any key.
 - **What stays out.** Tokens, script text, output, rule contents, request paths and addresses. Refused requests name a fixed route, never
   text the caller chose. Reasons and names are cut to size and stripped of control characters; the readers refuse a page that has any.
@@ -187,6 +175,34 @@ Today everyone shares one admin token. Per-operator sign-in would replace it wit
   the server's account only; the server does not check that. A slow or dead receiver costs at most 1000 waiting entries and never holds up a request.
 - **Open points.** Entries still waiting when the server stops are not sent later (the gap in `id` shows it). A crash in the middle of a sweep loses that sweep's entry, though not
   the markers that say what was removed.
+
+- **More languages.** Perl, Ruby, Node.js and AppleScript joined the list. An owner's `scripts.interpreters` names each language, so none of
+  them is allowed until the owner adds it. An agent from before them refuses the whole command when it parses it. All of them run with a
+  fixed argument list from fixed folders. perl hands a script to whatever program its `#!` line names, so a Perl or Ruby script that names
+  another one is refused by the parser (agent, server, console and CLI alike).
+- **Open points of the new languages.** `/usr/local/bin` and `/opt/homebrew/bin` were already searched and matter more now, because `node` and `pwsh`
+  usually live there: Homebrew's folder belongs to a user, so on a Mac with a system agent that user can decide what a script's
+  interpreter is. Node.js looks for `node_modules` in every folder above the script; on a system whose temporary folder is shared, another
+  user could supply a module that a script asks for and that is not installed. Scripts should `require` only built-in modules.
+
+## Script editor and results (design review, not an audit of the code)
+- **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. The key file is remembered
+  by path for the session and read for each signature. The key is dropped after it, but its memory is not overwritten.
+- **What is confirmed is what is signed.** Pressing Run copies the text, targets and limits; the confirmation shows that copy with its SHA-256 and
+  the signature covers it. Names in the dialog are shown as plain text. Invisible and direction-changing characters are pointed out.
+- **Asking less.** Only the same text, arguments, checks and limit on the same single machine, after the server said it ran there, is sent without a
+  second confirmation. The server is not trusted with more by this: it can only make the console sign again what the operator had
+  confirmed for that machine, when the operator presses Run again.
+- **Drafts and recent files** are 0600 files in a 0700 folder. A draft holds the script in clear until it is saved or discarded.
+- **The syntax check runs an interpreter on the operator's computer** on text that may come from the server (Script history). It uses only modes that
+  parse, with a cleaned environment, a private folder and a time limit, and only when the button is pressed.
+- **Results are built from what the relay says.** A hostile server can invent, hide or change outcomes and output, as before. Unknown is never
+  counted as a success. Output is untrusted: it is shown as plain text, control sequences are removed for terminals and screens, and CSV
+  fields cannot start a formula.
+- **Saved results and temporary copies** can hold secrets. Files are written 0600; the working copies are in a private temporary folder that goes
+  away with the view (a crash can leave it behind).
+- **The server** gained no new endpoint. `GET /admin/commands/<id>/machines` also says what the command was and whom it was for, and when each
+  machine first answered.
 
 ## Downloads (design review, not an audit of the code)
 - **What a key can do.** A signed fetch names a file, an address, a SHA-256 and a size. A leaked publisher key can fill the downloads
@@ -364,6 +380,75 @@ Today everyone shares one admin token. Per-operator sign-in would replace it wit
 - **New report data.** `vm.<name>` and `vms.count` facts, only with `vms` and `report.telemetry` on, carry the names the
   publisher's commands gave the VMs and a last-action word; no ids, paths or MACs.
 
+## Screen sharing, control and macros (design review, not an audit of the code)
+- **A new boundary.** With `desktop` on, the holder of the publisher key can ask to see a machine's screen, and with `control`
+  or `macros` can act as the user at it. That is as much as scripts can do, as a different user, and more visible. Seeing, control
+  and macros each need the owner's yes in the agent's config. No command, answer or message can change those settings, and
+  `ask: false` can only come from there.
+- **What a leaked publisher key can do.** With `ask` on: put a question on the screen of a machine whose owner turned this on.
+  With an `ask: false` that counts (below): use the session or macro at once, under a banner, for at most `max_minutes`, until
+  the screen is locked. It also needs the admin token to reach the relay.
+- **The tray app does not obey a socket.** It holds the permission to capture and type, so whoever it believes has both. (An
+  independent review found that it believed anyone who answered on `<ipc_name>-desk`; this is the fix.) It asks the
+  operating system who serves the socket before it sends anything: root for the machine-wide agent's name, this user or root for
+  any other; on Windows the owner of the pipe, opened so that the server cannot act as the caller. The ordinary agent socket is
+  checked the same way, by the tray app and `updraftctl`. What will happen is then read only from the signed command, which the
+  app verifies again (signature, expiry, target), and each command id works once.
+- **Same-user programs.** Those pass the check for an agent that runs as the user, and can change its config. So such an agent
+  can never switch the question off, and the question says that a program under the user's account asks. "The system" means the
+  machine-wide agent's own name, a server the operating system says is root (SYSTEM or an administrator on Windows) and, on
+  macOS and Linux, a socket file owned by root: launchd is root and holds the sockets of a user's own jobs too. The app opens no
+  file an agent names. **Left over:** on macOS a program of the user's can still make
+  Updraft, which has Screen Recording and Accessibility, ask; it cannot answer. Code loaded into Updraft's process is up to
+  the hardened runtime of a signed build.
+- **Pipe rights (Windows).** Ordinary users may read and write the machine-wide agent's pipes, but no longer add an instance of
+  them, which let them answer in the agent's place. Clients ask for exactly those rights.
+  An elevated agent's pipe gives its owner nothing more either, as the owner may be a person whose other programs are not
+  elevated. `tst_ipc_server` tries to add one from a process without administrator rights.
+- **Inherited ports (Windows).** Programs started by a server got its listening socket too, and kept the port busy after it
+  stopped. Sockets are no longer passed on.
+- **What the relay can do.** Delay or drop. The console makes a one-time X25519 key and only its public half is in the signed
+  command; the machine makes one too, and signs both with the session and its own id. Keys come from `crypto_kx`, one for each
+  direction, and records are XChaCha20-Poly1305 with a counter that must be exactly the next, so a record that is missing,
+  repeated, reordered or changed ends the session. A relay that holds everything back cannot keep a key pressed: the machine
+  lets go after 4 s and ends after 12.
+- **Posing as the machine.** Each machine has an Ed25519 key in its agent's state folder (`desk.key`, 0600). Only the agent
+  reads it, and it signs once per allowed session. The console refuses any other key once it knows the machine's. **On the first
+  connection it knows none**, and the relay sees the grant, so the relay can answer with a key of its own and show a picture of its
+  choosing. That is why such a session is marked *not verified*, sends no input or macro and saves no key until the operator says
+  that both screens show the same six digits, or compared the fingerprint with `updraftd desk-fingerprint` on the machine.
+  `ViewerSession` enforces it, not only the window. The key is kept with the name the operator knew the machine by, because the
+  name comes from the fleet server: under another name it is compared again. The digits come from the shared secret: a relay cannot learn the
+  machine's, nor try keys until its own match. An operator who presses *They match* without comparing gives this up.
+- **Tokens.** The relay's sockets carry a ticket for one side of one session (an HMAC of the report or admin token), never the
+  tokens. So the tray app of an ordinary user does not get the fleet's report token either. The relay only knows sessions
+  whose signed command the server queued, takes one socket for each side, and has limits on sessions, connections, message
+  size and queued bytes. Every agent shares the report token, so another agent could take a machine's place at the relay; the
+  console then refuses its signature, and the session fails.
+- **Where the agent may be sent.** The relay's address is signed, and must be on the host of the owner's own `report.url`.
+- **Local socket.** `<ipc_name>-desk` exists only while `desktop.enabled` is on. On a machine-wide agent every local user can
+  reach it, and is hung up on at once unless they are the user at the machine's own screen (from the console device, logind's seat
+  or the console session) or an administrator; each has at most 4 connections, and there are 16 in all. If the socket cannot be
+  opened the agent runs without it and tries again. That user's own programs could answer for them: they already control that desktop.
+- **The person is told.** The question gives the operator's name in plain text as a claim that nobody verified, with Deny as the
+  default and on silence. The banner is up before capture starts, on every screen (on macOS on every Space and over full-screen
+  apps), comes back within a second if something hides it, and closing it ends the session. Starts, ends and refusals are in the machine's history and shown as notifications.
+- **The system's limits stay.** Nothing captures or controls the login window, a locked screen or UAC's prompt. The state is
+  looked at before every picture and every step of a macro (on Linux it is at most about 300 ms old). A machine that cannot tell
+  whether its screen is locked does not share it; that is every Linux desktop but GNOME and KDE, as other lockers do not tell
+  logind. Wayland is used only through the desktop's portal, whose own
+  dialog cannot be skipped by `ask: false`; restore tokens are in a 0600 file and dropped when refused.
+- **Never kept.** Pictures are not written to disk or logged. Typed text is counted, not recorded.
+- **Limits against a hostile other side.** The viewer keeps at most 64 undecoded packets and 160 MB, and then ends the session. The
+  machine answers nothing while its own queue is full. The relay gives a session a place only once its command is queued, and
+  refuses commands that expire more than a day ahead.
+- **Open points.** If the Updraft app crashes or is killed by force, a key it held for the operator can stay down on Windows and X11. On X11 a release the
+  server refuses is not tried again. The ordinary agent socket has no limit on connections (the desktop one has).
+  The fleet server can hold back a pushed macro until it expires (15 minutes by default). A macro's text is signed but not encrypted, so the fleet server and any holder of the report token can read it,
+  as with scripts. On Wayland the person's own input cannot pause a macro. Where the portal takes typed text by its own calls
+  (no libei), a character the layout lacks is left out by the desktop without an error. The real capture and input backends have
+  not been tried on real machines, nor has the relay been tried under load.
+
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.
@@ -373,6 +458,57 @@ Today everyone shares one admin token. Per-operator sign-in would replace it wit
   declared signer that cannot be verified (non-macOS) refuses the install. Pinned downloads never carry the update source's `Authorization`.
 - **Open points.** Rollback of a vendor install exists only if its manifest gives an uninstall command, which runs with the same gates as an install. Windows Authenticode is not checked. A vendor installer is still the vendor's code: the hash proves it is
   the file the publisher meant, not that it is safe.
+
+## Fleet server accounts and sign-in (design review, not an audit of the code)
+
+Accounts replace the admin token everyone shared ([accounts.md](accounts.md)). They decide who may use the fleet server's admin
+API and nothing else: the server is still an untrusted relay, and no agent sees an account, a role or a session.
+
+- **One door.** `AccountsApi::admit` checks every `/admin/` request against one table before a handler runs; what is not in the table is
+  refused (`tst_accounts_api::everyEndpointAgainstEveryRole`, `everyPathInTheSourcesIsInTheTable`).
+- **Passwords.** Argon2id (64 MiB, 3 passes) on one worker with a queue of 16, at most 4 for one address, so sign-ins can neither
+  exhaust memory nor hold up other requests. An unknown name, a disabled account and a wrong password take the same path and get the same answer.
+- **Guessing.** Limits per address, per account and per known device, taken before the work and given back on success. The account limit
+  alone would let a crowd lock its owner out, so an address that took no part keeps three tries and a known device ten. All such newcomers
+  together get 100 tries an hour, and an IPv6 /48 has a limit of its own. The price: a very large crowd can keep the owner off a **new** device while
+  it lasts, never off a known one, whose hashing also has reserved places and goes first.
+- **Code steps** are at most five per account, and each has a row among the account's sessions under a method that opens nothing, so whatever ends
+  those ends it, also from the local command's process.
+- **Codes.** TOTP steps and recovery codes are used up by one conditional statement, so two requests cannot share one.
+- **Sessions.** 32 random bytes, stored as SHA-256, only in the `Authorization` header, refused over plain HTTP except from loopback (by
+  the socket's address; `X-Forwarded-For` is ignored). A web page cannot sign in: a request with an `Origin` is refused. The console's polling does not keep a session alive (`tst_accounts_ui::anUnattendedConsoleSignsOut`).
+- **Switches fail closed.** If the database cannot say whether the shared token, company sign-in only or a required second factor is on, the strict answer counts.
+- **No way to lock everyone out.** Each change runs in a transaction that first writes a guard row and is undone if it would leave no enabled
+  admin with a password, or, with company sign-in only, none with a second factor. The same code serves the API and the local command.
+- **The shared token** cannot manage accounts, so a leaked one cannot turn itself into a lasting account.
+- **One fleet server cannot use a sign-in meant for another.** A hostile server could pass each step on to a real one. The redirect path carries a tag
+  of the server's address, which the provider enforces: it sends the browser there and nowhere else, and redeems the code only for the same redirect.
+  The verifier carries a digest of the address too, and the client checks the challenge and redirect in the address it opens. Those two checks alone are
+  not enough: the hostile server can send a page of its own that passes them and then sends the browser on with other values
+  (`tst_sign_in_client::aHostileServerGetsNoSessionElsewhere` plays all three ways). It depends on the provider comparing the redirect when a code is redeemed, as RFC 6749 section
+  4.1.3 requires. Registering it exactly also keeps a hostile server from redeeming a code itself.
+- **Company sign-in.** The server redeems the code: a client secret stays on it. PKCE ties a sign-in to the program that started it, `state` works
+  once, and the listener on 127.0.0.1 answers only the request that carries it. The key, not the token, decides the algorithm (RS256, ES256), and
+  the signature is checked before the claims are parsed, with OpenSSL. People are matched by issuer and `sub` only.
+- **Losing access at the provider** takes at most `session_minutes` (default 15): after that the session opens nothing until the provider
+  confirms the person. The refresh token is sealed under a key made from the session's token itself. (At first the key came
+  from the token's SHA-256, which is what the database stores, so a copy of the database opened it. An independent review found that; `tst_sso::aCopyOfTheDatabaseDoesNotOpenTheRefreshToken`.)
+- **What the client keeps** is in the system's secret store or in memory, never in a settings file.
+
+Accepted, or open:
+
+| Severity | What | Note |
+|---|---|---|
+| Medium | Authenticator secrets are readable in the database. | The server needs them to check codes, and a key beside them would protect little. The SQLite file is now limited to the server's account (0600); a copied database or backup gives an attacker the second factors, not the passwords. |
+| Medium | Company sign-in has never met a real provider. | Tested against a stand-in only; provider notes come from their documentation. |
+| Medium | Behind a proxy on the same machine all outsiders share one address limit. | One stranger can use up everybody's tries, and then only known devices get in. Limit `/admin/session` per client in the proxy, or serve TLS directly. |
+| Low | Google does not register loopback redirects. | A hostile fleet server that knows the client id may redeem a code at Google itself and learn who signed in; it gets no session here. Not tried. |
+| Info | On Windows the server asks for its port exclusively (`SO_EXCLUSIVEADDRUSE`), so no other program can share it. | The server suites pass on Windows; no attempt to share the port was made. |
+| Low | Two or more IPv6 /48s, or a few IPv4 addresses, can keep the password queue's general places full. | A person on a new device is told the server is busy until they stop. One /48 gets at most 8 of the 12 general places; 4 more are kept for known devices. |
+| Low | Limits, half-finished sign-ins and company sign-ins under way are kept in memory. | A restart forgets them, which gives a guesser a fresh allowance. |
+| Low | An admin session can make another admin. | Changing one's own password or second factor asks for the password again; managing other accounts does not. |
+| Info | Passwords pass through JSON values that are not wiped. | Only the copy given to Argon2 is. |
+| Info | Credential Manager and Secret Service code, and the tables on PostgreSQL, are written but were not run. | |
 
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.

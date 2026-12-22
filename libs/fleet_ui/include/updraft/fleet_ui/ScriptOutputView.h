@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QLabel>
 #include <QTableWidget>
@@ -25,6 +26,9 @@ public:
     void setState(bool running, bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
     QString selectedMachine() const;
     void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // names for the signers a machine reports
+    QJsonObject selectedResult() const;               // its row of the last setResults(); empty without one
+    const QJsonArray &machines() const { return m_machines; }
+    void setMachineNames(const QHash<QString, QString> &names) { m_names = names; }   // machine id -> what the console calls it
 
     static QString checksText(const QJsonObject &machine);   // "2 of 3 passed: disk FAILED"
     static QString reasonText(const QJsonObject &machine);   // a snapshot op's refusal or failure in words, or ""
@@ -36,12 +40,15 @@ public:
 
 signals:
     void machineSelected(const QString &machine);
+    void resultsChanged();
 
 private:
     QTableWidget *m_results;
     OutputPane *m_output;
     QLabel *m_note;
     fleet::CommandKeys m_keys;
+    QJsonArray m_machines;
+    QHash<QString, QString> m_names;
 };
 
 // Polls the server for the selected run-script command while it runs: the per-machine results, and the chosen machine's

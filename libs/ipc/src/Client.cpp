@@ -1,4 +1,5 @@
 #include "updraft/ipc/Client.h"
+#include "updraft/ipc/ServerCheck.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -32,14 +33,19 @@ int remaining(Clock::time_point end)
 class Client::Channel {
 public:
     explicit Channel(HANDLE h) : m_h(h) {}
+    std::intptr_t handle() const { return reinterpret_cast<std::intptr_t>(m_h); }
     ~Channel() { CloseHandle(m_h); }
     static std::unique_ptr<Channel> open(const std::string &name, int timeoutMs, std::string *err)
     {
         const std::string path = "\\\\.\\pipe\\" + name;
         const auto end = Clock::now() + std::chrono::milliseconds(timeoutMs);
         for (;;) {
-            HANDLE h = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+            HANDLE h = CreateFileA(path.c_str(), kPipeAccess, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
             if (h != INVALID_HANDLE_VALUE) return std::make_unique<Channel>(h);
+            if (GetLastError() == ERROR_ACCESS_DENIED) {
+                if (err) *err = "access to " + path + " was refused: update the agent and this program to the same version, or run it as the agent's user";
+                return nullptr;
+            }
             if (GetLastError() != ERROR_PIPE_BUSY || !WaitNamedPipeA(path.c_str(), DWORD(remaining(end))) || remaining(end) == 0) {
                 if (err) *err = "cannot open " + path;
                 return nullptr;
@@ -76,6 +82,7 @@ private:
 class Client::Channel {
 public:
     explicit Channel(int fd) : m_fd(fd) {}
+    std::intptr_t handle() const { return m_fd; }
     ~Channel() { ::close(m_fd); }
     static std::unique_ptr<Channel> open(const std::string &name, int, std::string *err)
     {
@@ -153,7 +160,12 @@ bool Client::connect(const std::string &name, int timeoutMs, std::string *err)
 {
     m_channel = Channel::open(name, timeoutMs, err);
     m_lines = {};
-    return m_channel != nullptr;
+    if (!m_channel) return false;
+    const std::string why = ServerCheck::refusal(name, m_serverOf(m_channel->handle()));
+    if (why.empty()) return true;
+    m_channel.reset();   // nothing was sent to it, and nothing it says is read
+    if (err) *err = why;
+    return false;
 }
 
 bool Client::connected() const { return m_channel != nullptr; }

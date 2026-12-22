@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/ipc/Export.h"
+#include "updraft/ipc/Peer.h"
 #include "updraft/ipc/Protocol.h"
 
 #include <functional>
@@ -21,14 +22,21 @@ public:
     Client(const Client &) = delete;
     Client &operator=(const Client &) = delete;
 
+    // False too when the server is not who it should be (ServerCheck).
     bool connect(const std::string &name, int timeoutMs, std::string *err);
     bool connected() const;
+    void setServerLookup(std::function<Peer(std::intptr_t)> f) { m_serverOf = std::move(f); }   // tests
     void onEvent(EventFn f) { m_onEvent = std::move(f); }
     // The reply, or Reply::fail("connection closed" / "timed out").
     Reply call(const std::string &method, const base::Json &params = base::Json::Object(), int timeoutMs = 10000);
     // Reads events until `done()` holds, the server closes the connection, or `timeoutMs` (< 0: no limit) passes.
     Wait wait(const std::function<bool()> &done, int timeoutMs = -1);
 
+    // Windows: exactly what a client needs of a pipe. GENERIC_WRITE would also ask for the right to add an instance of the
+    // pipe (0x4), which the agent gives to nobody but the system.
+    static constexpr unsigned long kPipeAccess = 0x0012018B;   // FILE_GENERIC_READ, FILE_WRITE_DATA, FILE_WRITE_ATTRIBUTES
+    // The socket of the agent's desktop sharing, beside its main one (`name` as given to connect()).
+    static std::string deskName(const std::string &name) { return name + "-desk"; }
     static std::string socketPath(const std::string &name);   // POSIX: where `name` lives
 
     class Channel;   // the platform connection (src/Client.cpp)
@@ -39,6 +47,7 @@ private:
     void dispatch(const std::string &line);
 
     std::unique_ptr<Channel> m_channel;
+    std::function<Peer(std::intptr_t)> m_serverOf = &Peer::server;
     LineSplitter m_lines;
     EventFn m_onEvent;
     std::int64_t m_nextId = 1;

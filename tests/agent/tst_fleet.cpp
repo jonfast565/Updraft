@@ -9,6 +9,7 @@
 
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
+#include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
@@ -773,6 +774,46 @@ public:
     }
 
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
+    // A desktop command takes a place at the relay when it is queued, not when it is refused, and not for longer than a day.
+    void desktopCommandsHoldAPlaceOnlyOnceQueued()
+    {
+        FleetServer::Options o = serverOptions();
+        o.desk.port = 0;
+        FleetServer s(o);
+        std::string err;
+        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), err);
+        const auto keys = ::updraft::base::Crypto::generateKeyPair();
+        const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+        const auto post = [&](const fleet::Command &c) { return request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(c, keys.secretKey)).status; };
+        const auto make = [&](int minutes) {
+            fleet::DesktopGrant g;
+            g.session = fleet::DesktopGrant::newSession();
+            g.viewerKey = ::updraft::base::Crypto::randomBytes(32);
+            g.relay = "wss://fleet.example.com:8445";
+            const auto b = fleet::CommandBuilder::buildDesktop(g, "Jon", std::string(32, 'a'), ::updraft::base::Time::now(), 0, minutes);
+            REQUIRE_MESSAGE(b.command, b.error);
+            return *b.command;
+        };
+        const fleet::Command first = make(15);
+        UPDRAFT_COMPARE(post(first), 200);
+        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(1));
+        for (int i = 0; i < 40; ++i) {   // the same serial again: not queued, so no place either
+            fleet::Command c = make(15);
+            c.serial = first.serial;
+            UPDRAFT_COMPARE(post(c), 400);
+        }
+        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(1));
+        UPDRAFT_COMPARE(post(first), 400);                                    // sent twice: the live one keeps its place
+        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(1));
+        fleet::Command far = make(48 * 60);
+        far.serial = first.serial + 1;
+        UPDRAFT_COMPARE(post(far), 400);
+        fleet::Command second = make(15);
+        second.serial = first.serial + 2;
+        UPDRAFT_COMPARE(post(second), 200);
+        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(2));
+    }
+
     void signedCommandsReachTheAgentAndOnlyValidOnesRun()
     {
         FleetServer s(serverOptions());
@@ -1227,6 +1268,7 @@ UPDRAFT_CASE(TstFleet, reportsWaitWhileTheServerIsDown)
 UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
 UPDRAFT_CASE(TstFleet, agentSendsTelemetryOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
+UPDRAFT_CASE(TstFleet, desktopCommandsHoldAPlaceOnlyOnceQueued)
 UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)

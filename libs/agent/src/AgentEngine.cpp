@@ -54,7 +54,7 @@ std::string downloadName(const std::string &url)
 // The engine as fleet commands see it.
 class EngineCommands : public CommandTarget {
 public:
-    explicit EngineCommands(AgentEngine &e) : m_e(e) {}
+    EngineCommands(AgentEngine &e, const std::string &envelope) : m_e(e), m_envelope(envelope) {}
     void checkNow() override { m_e.checkNow(); }
     void setPaused(bool paused) override { m_e.setPaused(paused); }
     std::string deferralReason() const override { return m_e.deferralReason(); }
@@ -87,6 +87,7 @@ public:
         const auto a = m_e.controlWork(c.job.op, c.job.command, c.expires);
         return {a.refusal, a.pending};
     }
+    std::string startDesk(const fleet::Command &c) override { return m_e.startDesk(c, m_envelope); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -98,6 +99,7 @@ private:
         return ok;
     }
     AgentEngine &m_e;
+    const std::string &m_envelope;   // the signed command as it came
     std::string m_id;
 };
 
@@ -245,6 +247,7 @@ AgentEngine::~AgentEngine()
     m_packages.reset();
     m_vms.reset();
     m_posture.reset();
+    m_desk.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
     if (m_job) {
@@ -308,6 +311,7 @@ bool AgentEngine::start(std::string *err)
     startBootServer();
     startPackageRunner();
     startVmRunner();
+    startDeskBroker();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     return true;
@@ -1518,6 +1522,7 @@ std::string AgentEngine::scriptRefusal(const fleet::Script &script) const
     const AgentConfig::Scripts &sc = m_config.scripts;
     if (!sc.enabled) return "scripts-off";
     if (std::find(sc.interpreters.begin(), sc.interpreters.end(), script.interpreter) == sc.interpreters.end()) return "interpreter";
+    if (const std::string why = ScriptRunner::missing(script.interpreter, m_config.platform.substr(0, m_config.platform.find('-'))); !why.empty()) return why;
     return m_scriptRunning ? "busy" : "";
 }
 
@@ -1770,6 +1775,25 @@ void AgentEngine::startVmRunner()
     m_vms->resume(m_db.setting("vms.running"));
 }
 
+std::string AgentEngine::startDesk(const fleet::Command &command, const std::string &envelope) { return m_desk ? m_desk->start(command, envelope, m_commandSignedBy) : "desktop-off"; }
+
+void AgentEngine::startDeskBroker()
+{
+    if (!m_config.desktop.enabled) return;
+    DeskBroker::Options o{m_config.desktop, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
+                          m_config.publicKey, m_config.commandKeys, m_config.hostGroups};
+    DeskBroker::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
+        base::Json r;
+        r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
+        queueRecord(r);
+    };
+    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.changed = [this] { emitEvent("deskChanged", base::Json::Object()); };
+    m_desk = std::make_unique<DeskBroker>(*m_scheduler, std::move(o), std::move(host));
+}
+
 std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const
 {
     if (!m_config.netboot.enabled) return "netboot-off";
@@ -1892,7 +1916,7 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
             if (const auto r = m_intake->refusal(v, bytes, base::Time::now())) queueRecord(*r);
             continue;
         }
-        EngineCommands target(*this);
+        EngineCommands target(*this, bytes);
         const auto result = CommandExecutor(target).run(v);
         log("info", v.command->product,
             "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + ")" +

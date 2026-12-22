@@ -66,7 +66,8 @@ still untested (see "Not verified" below).
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on `io::EventLoop` (size limits, requests parsed by Boost.Beast with stricter rules on top, constant-time bearer check) shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
-| `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter, the only code that includes OpenSSL |
+| `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter; besides it only the desktop relay and its client use OpenSSL, through asio |
+| `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sealed sessions and macro player / the WebSocket client / the fleet server's relay (both on Boost.Beast with asio's OpenSSL streams) |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
@@ -79,10 +80,13 @@ still untested (see "Not verified" below).
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
 | `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, signed agent commands (Ed25519), operators' keys, second signatures and their review |
 | `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be signed (std C++, no I/O); `libs/publish` signs a ring and stores the plans |
+| `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
+| `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). It gives nobody power over a machine; see [docs/accounts.md](docs/accounts.md) |
+| `libs/secret_store` | keeps the console's and `updraftctl`'s session in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
-| `apps/updraft-fleet` | the fleet console (`--server URL --token T` or saved from the Settings page) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
+| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
 | `installer/` | the Windows installers: `<product>.uds.in` scripts for the `.exe` files and `<product>.wxs` WiX sources for the `.msi` files |
 | `docs/uds-grammar.md` | language reference and runtime semantics |
@@ -176,6 +180,9 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
+# each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
+updraft-fleet-server user add alice --role admin --data fleet.sqlite
+updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token; --sso for a company login
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 # ageing data out (off until set; see "What the fleet server keeps") and sending the server's record on
 #   --keep-output-days 30 --max-output-mib 2048 --keep-reports-days 180 --keep-commands-days 90 --keep-audit-days 365
@@ -196,7 +203,8 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`; see
-[docs/vms.md](docs/vms.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+[docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
+[docs/desktop.md](docs/desktop.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -278,7 +286,7 @@ when it changes (and at least daily): per product what is installed, what is dow
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in
-SQLite; `GET /admin/fleet` (admin token) returns per product the machines, machines per current version, failures by
+SQLite; `GET /admin/fleet` (every `/admin/` address needs a [signed-in person](docs/accounts.md) with the right role, or the shared admin token) returns per product the machines, machines per current version, failures by
 version and error code, rollbacks, machines not seen for `stale_days`, and the newest version's attempts and failure
 rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that rate is above `--max-failure-rate`
 (default 0.05); they still write the policy.
@@ -298,7 +306,7 @@ not known). Snapshots made by hand are only counted. `"identify": true` (with
 `"label": "Front desk"`) additionally sends the label and the host name, so people can find the machine; without it the console
 shows the hashed id and host groups only. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
 history (500 points per metric) and serves the console: `GET /admin/machines`, `GET /admin/machines/<id>[?history=<metric>]`,
-`GET|PUT /admin/rules` and `GET /admin/compliance` (admin token); the console draws CPU and memory sparklines from the history
+`GET|PUT /admin/rules` and `GET /admin/compliance`; the console draws CPU and memory sparklines from the history
 and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what signed commands ran (state, exit code,
 checks, interpreter) and `GET /admin/commands/<id>/script` returns a run-script's text as the server stored it; the
 server cannot verify it (it holds no key), so the console says whether the text is one it signed itself or only the server's copy.
@@ -365,7 +373,7 @@ space as the file). On PostgreSQL autovacuum does this. Backups keep what was in
 SHA-256 of the signing key when it is one given with `--publisher-key KEY`) or refused, rule changes, script texts, output and
 install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: wrong report token, wrong admin token, refused
 admin requests; then a count) and
-what each sweep removed. No tokens, script text, output or addresses go in. There is one admin token, so it cannot say *who*. Read it with
+what each sweep removed. No tokens, script text, output or addresses go in. Each entry names the account that acted (`by`), or "shared admin token"; sign-ins, failed ones (10 a minute, then a count) and account changes are in it too. Read it with
 `GET /admin/audit?after=N&limit=M` (admin token; at most 500 entries, oldest first; without `after` the newest ones; `next`, `more`,
 `first`), `updraftctl fleet audit` or the console's Activity page. It is the server's word: the server is only a relay, and whoever runs it can change it.
 **Sending the record on.** Off by default. `--webhook URL` posts each entry as JSON to an https address (http only to this machine), with
@@ -400,11 +408,12 @@ page). Refusals are `unknown-key`, `bad-signature`, `key-not-allowed`, `cosign-m
 set, results carry the fingerprints of the keys that signed, never the labels. How to roll it out, and what to do when a
 key is lost or stolen: [docs/operator-keys.md](docs/operator-keys.md).
 
-**Scripts (`run-script`).** A signed command can carry a script (sh, bash, zsh, powershell, pwsh, cmd or python3; at most
-48 KiB) with arguments, a time limit (up to 4 hours) and named checks: `exit-code N`, `output-contains TEXT`,
+**Scripts (`run-script`).** A signed command can carry a script (sh, bash, zsh, PowerShell, cmd, Python, Perl, Ruby, Node.js or AppleScript:
+[the table](docs/fleet-console.md#script-languages); at most 48 KiB) with arguments, a time limit (up to 4 hours) and named checks: `exit-code N`, `output-contains TEXT`,
 `file-exists /abs/path` and `program /abs/path [args]` (passes on exit 0). The body travels inside the signed payload, so the
 relay cannot change it. An agent runs one only with `"scripts": {"enabled": true, "interpreters": ["sh"], "max_output_kib": 1024}`
-(off by default, refused with `scripts-off` or `interpreter`). It runs one script at a time, without a shell, in a scrubbed
+(off by default, refused with `scripts-off` or `interpreter`; a listed one that is not installed is refused with a code that names it, such as
+`no-perl`). It runs one script at a time, without a shell, in a scrubbed
 environment and a private folder. **The whole output streams to the server** in chunks of up to 16 KiB at least every 2 s, up
 to `max_output_kib` (beyond that it is counted, not sent, and the result says `truncated`). The result is `applied` when the
 exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
@@ -497,6 +506,14 @@ banner and under the buttons ([light](docs/screenshots/agent-work-paused-activit
 [dark](docs/screenshots/agent-work-paused-activity-dark.png),
 [progress card](docs/screenshots/agent-work-paused-software-light.png)).
 
+**Screen sharing and macros (`desktop`, `macro`).** From the console's Desktop window an operator can see a machine's screen,
+control it, and play mouse and keyboard macros. The owner turns each on, all off by default:
+`"desktop": {"enabled": true, "control": true, "macros": true, "ask": true, "max_minutes": 60, "max_fps": 60}`. The person at
+the machine is asked (only the owner can set `"ask": false`, and only on a machine-wide agent), sees a banner the whole time and can end it. Pictures and
+input are encrypted between the machine and the console; the fleet server's relay (`--desk-port`, off by default) cannot read
+them. **What leaves the machine:** everything on the shared screen while a session runs, to the operator who asked, and to the
+fleet server only how it went (duration, number of keys and clicks, never what was typed). See [docs/desktop.md](docs/desktop.md).
+
 **Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
 rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the
 agent's lines about that job, warnings and errors apart, capped by `scripts.max_output_kib`. Each job sends an `install_log`
@@ -507,7 +524,8 @@ id, so its log also shows under that command. `GET /admin/machines/<id>/installs
 
 **Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
 compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and sign with
-your key file). The same operations exist for scripts:
+your key file). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
+[results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
 
 ```
 updraftctl fleet machines   --server URL --token ADMIN [--json]
@@ -519,7 +537,7 @@ updraftctl fleet rollout show ID --token ADMIN [--json]              # what each
 updraftctl fleet rollout advance ID --token ADMIN --key KEY [--override REASON] [--dry-run]   # signs ONE ring: the next
 updraftctl fleet rollout recall ID --key KEY                         # signs the version's recall and takes the plan's pins out
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
-updraftctl fleet push ... --action run-script --script provision.sh [--interpreter bash] [--arg A] [--timeout-min 30] \
+updraftctl fleet push ... --action run-script --script provision.sh [--interpreter NAME] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
@@ -531,12 +549,16 @@ updraftctl fleet push ... --action vm --op suspend|resume|start|stop|delete --vm
 updraftctl fleet push ... --action vm --op snapshot|revert|delete-snapshot --vm NAME --snapshot S [--confirm S]   # revert and delete ask first
 updraftctl fleet push ... --snapshot-first S --snapshot-vm NAME [--vm-host ID]   # any push: a snapshot first, the push only once it is taken
 updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   # the work an earlier command started
+updraftctl fleet push ... --action macro --macro macro.json --operator NAME   # play mouse and keyboard steps; the person there is asked
+updraftctl fleet macro check macro.json                                      # is this macro valid? nothing is sent
 updraftctl fleet vm example --hypervisor fusion|utm [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
+updraftctl fleet push ... --wait [--timeout 20m] [--group-output] [--format csv]   # any action, then the combined results of every machine
+updraftctl fleet results  --server URL --token ADMIN COMMAND... [--wait] [--group] [--format text|csv|json]   # the same for an earlier push
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
 updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```
 
-`push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed
+`push` picks a script's language from its first line or extension and says which. `push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
 A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
 
@@ -679,22 +701,25 @@ Two flags, both off by default:
 - **The `.exe`** is `installer/<product>.uds.in`, packaged and wrapped around `updraft-setup-static`, which needs no Qt. It has no wizard: run it as Administrator with `/S` (`/D=path` to choose the folder). Double-clicked, it says so in a message box. Its Add/Remove Programs entry runs the same stub with `--uninstall … /S`, which removes what the install log recorded.
 - **The `.msi`** is `installer/<product>.wxs`, built with WiX 7 (`dotnet tool install --global wix --version 7.*`, then `wix eula accept wix7` once; WiX 7's licence asks for a maintenance fee from projects earning US$10,000 a year or more). It suits Group Policy and Intune: `msiexec /i UpdraftAgent-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none; `ADDLOCAL=ALL` also starts the tray app at logon. A newer `.msi` replaces an older one; uninstall with `msiexec /x` or Add/Remove Programs.
 - **Uninstalling** either kind keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
-- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and fresh `report_token` and `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `report_token`, `admin_token`, `tls`, `tls_key`, and the ones under "What the fleet server keeps" with `_` for `-` (`keep_output_days`, `webhook`, `syslog`, ...); options on the command line win over the file.
+- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and fresh `report_token` and `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `report_token`, `admin_token`, `tls`, `tls_key`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraft-fleet-server user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
 - Network-booted Windows machines can take the agent as the `.msi` too: name it as the profile's `agent` ([docs/windows.md](docs/windows.md)).
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 
 ## Not verified / not done (be skeptical of these)
 - **Second signatures** are tested end to end on macOS with throwaway keys (`tst_command_keys`, `tst_cosign`,
   `tst_fuzz_cosign`, `tst_cosign_ui`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
-  by hand. Nothing of it was run on Windows or Linux. Keys are files; there is no Keychain or hardware key support.
+  by hand. The suites also pass on Windows and Linux. Keys are files; there is no Keychain or hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole
-  process tree there are written but **never compiled or run**. `vmrun suspend` and UTM's `suspend … with saving` are
+  process tree are covered by the suites on Windows 11 arm64. `vmrun suspend` and UTM's `suspend … with saving` are
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the
   agent restarts, paused work is gone (a script) or starts again from its saved state (a queued download or install). A
   pause running out (the command's expiry, or 24 hours) is tested with the engine's clock moved on, not by waiting.
 - **VM snapshots** (`vmrun snapshot`, `listSnapshots`, `revertToSnapshot`, `deleteSnapshot`) are checked against fake tools only;
   none has been run against a real VM. Whether Fusion saves a running guest's memory with `vmrun snapshot`, and whether a VM is
   suspended, stopped or running after a revert, is read back and reported, not assumed.
+- **Fleet accounts**: company sign-in was tested only against a stand-in provider, never a real one. The real macOS Keychain was not
+  exercised (the test is opt-in, `UPDRAFT_TEST_REAL_SECRET_STORE=1`), nor were the Windows Credential Manager, the Linux Secret Service, or
+  the account tables on PostgreSQL (`UPDRAFT_TEST_PG_URL` runs that suite).
 - **Start Menu, file associations and default apps** are tested against the sandbox (registry records, `.lnk`/`.desktop` files,
   `mimeapps.list`, a LaunchServices stand-in) on this Mac. The native Windows code (`IShellLink`, `SHChangeNotify`, the
   Default apps page, the `DefaultAssociationsConfiguration` policy) and the Windows and Linux native tests
@@ -702,6 +727,11 @@ Two flags, both off by default:
   (`tst_native_mac`) skips unless `UPDRAFT_NATIVE_TESTS=1`, because it changes this Mac's default app for a made-up
   `.updrafttest` type (and restores it). Run by hand on macOS 27, it showed that macOS asks the user to confirm each change of
   default app, so it needs someone at the Mac to click.
+- **Screen sharing** was tested end to end on this Mac with a made-up screen (sessions, consent, macros, a real local relay over
+  `ws` and `wss`, VideoToolbox and tiles). In containers, X11 under Xvfb and GNOME 48 on Wayland were seen and controlled for
+  real, KDE Plasma 6.3 only its dialogs and input (`tests/desk/wayland`). On GNOME all mouse events went missing in one run, which
+  did not happen again. The Windows code compiles and its suites pass, but no real Windows desktop was shared yet, and nor
+  was a real macOS one, several monitors or a real lock screen.
 - **License activation** was tested end to end on this Mac against `updraft-activation-server` over plain HTTP on 127.0.0.1.
   Its `--tls` mode (OpenSSL) is tested in-process with a self-signed certificate (`tst_httpserver`); a real HTTPS deployment,
   proxies and captive portals have not been tried. The server keeps state in one
@@ -711,8 +741,9 @@ Two flags, both off by default:
   whatever the server sends. The wizard has `de/fr/es` catalogs, including its activation and Change/Repair texts and the
   prerequisite headings; the line describing each unmet requirement is built by the runtime and stays English.
 - **Windows:** the agent (as an SCM service), `updraftctl` and the tray app are built with MSVC and run on Windows 11
-  arm64, where 61 of the 80 std suites pass ([docs/windows.md](docs/windows.md)). `RegistryWin.cpp`, `PlatformWin.cpp`,
-  `runas` elevation and the `UpdraftWindowsInstaller.cmake` target are still untested, and so is amd64. pkexec/osascript elevation and live (non-sandbox) service start/stop are untested too.
+  arm64, where every suite passes ([docs/windows.md](docs/windows.md)). The `.exe` and `.msi` installers were installed, upgraded and
+  uninstalled on a clean Windows 11 VM, as SYSTEM and without the wizard's window. `runas` elevation and amd64 are untested, and so are
+  pkexec/osascript elevation and live service start/stop on macOS and Linux.
 - Real GitHub was never contacted; the publisher/agent are tested against an in-process fake (including its write endpoints, which only approximate GitHub's behaviour).
 - Built and tested on macOS only, but only against sandboxes/fakes where they touch the OS: agent self-update (restart + rollback), custom wizard pages, locked-file / delete-on-reboot, firewall / scheduled-task ops, delta updates, `LangString` and wizard translations, `--sign-cmd`. The real `netsh`/`schtasks`/`ufw`/`launchctl` calls, `MoveFileEx`, and Authenticode/`codesign`/notarization with real certificates have never run. The PE-signed trailer lookup was tested with synthetic PE headers, not a real signed `.exe`.
 - The `de/fr/es` translations were machine-written and need a native-speaker review.

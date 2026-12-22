@@ -39,6 +39,9 @@
 #ifndef _WIN32
 #include <csignal>
 #endif
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
 // The value a launchd plist gives `key` in its top dict: "<element text", e.g. "<true" or "<integer 18".
@@ -593,6 +596,45 @@ public:
     }
 
     // ---------- security ----------
+    // Something in the way of the desktop socket: the agent runs all the same, says so, and has it later.
+    void anAgentStartsWithoutItsDesktopSocket()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        AgentConfig cfg = f.config();
+        cfg.desktop.enabled = true;
+#ifdef _WIN32
+        const std::string path = "\\\\.\\pipe\\" + ipc::Client::deskName(cfg.ipcName);
+#else
+        const std::string path = ipc::Client::socketPath(ipc::Client::deskName(cfg.ipcName));
+#endif
+#ifdef _WIN32
+        const HANDLE inTheWay = CreateNamedPipeA(path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE, 1, 0, 0, 0, nullptr);
+        REQUIRE(inTheWay != INVALID_HANDLE_VALUE);
+#else
+        REQUIRE(writeFile(path, "in the way"));
+#endif
+        TestService svc(cfg);
+        svc.setDeskRetry(std::chrono::milliseconds(100));
+        std::string err;
+        REQUIRE_MESSAGE(svc.start(&err), err);
+        REQUIRE(!svc.sharesDesktop());
+        ::updraft::test::IpcSession client(::updraft::test::TestLoop::loop());
+        REQUIRE_MESSAGE(client.connectTo(cfg.ipcName), client.error());
+        REQUIRE(!client.callSync("status").failed());
+        const base::Json history = svc.engine().history(50);
+        REQUIRE_MESSAGE(history.dump().find("screen sharing is off for now") != std::string::npos, history.dump());
+        ::updraft::test::Wait::wait(350);
+#ifdef _WIN32
+        REQUIRE(!svc.sharesDesktop());
+        CloseHandle(inTheWay);
+#else
+        UPDRAFT_COMPARE(::updraft::test::readAll(path), std::string("in the way"));   // not ours to delete
+        std::filesystem::remove(path);
+#endif
+        UPDRAFT_TRY(svc.sharesDesktop(), 5000);
+    }
+
     void ipcChangesNeedAPrivilegedPeer()
     {
         using ipc::Peer;
@@ -1453,6 +1495,7 @@ UPDRAFT_CASE(TstAgent, selfUpdateThatIsNeverConfirmedIsRolledBackByTheHelper)
 UPDRAFT_CASE(TstAgent, helperThatDiedIsResumedByTheNextAgent)
 #endif
 UPDRAFT_CASE(TstAgent, serviceUnitsLetTheHelperOutliveTheAgent)
+UPDRAFT_CASE(TstAgent, anAgentStartsWithoutItsDesktopSocket)
 UPDRAFT_CASE(TstAgent, ipcChangesNeedAPrivilegedPeer)
 UPDRAFT_CASE(TstAgent, manualInstallOfARecalledVersionIsRefused)
 UPDRAFT_CASE(TstAgent, manualDowngradeNeedsThePublishersConsent)

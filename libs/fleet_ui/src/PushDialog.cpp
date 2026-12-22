@@ -2,6 +2,7 @@
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet_ui/ScriptRun.h"
 #include "updraft/publish/SigningKey.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -161,6 +162,8 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_cosignNote->setAccessibleName(QStringLiteral("About the second signature"));
     rl->addWidget(m_cosign);
     rl->addWidget(m_cosignNote);
+    m_showResults->setAccessibleName(QStringLiteral("Show the combined results after sending"));
+    rl->addWidget(m_showResults);
     rl->addWidget(m_problem);
     rl->addStretch(1);
     rev->validate = [this] { return finish() && finishCosign(); };
@@ -202,6 +205,7 @@ QWidget *PushDialog::scriptForm()
     m_interpreter = new QComboBox;
     for (const std::string &i : fleet::Script::interpreters()) m_interpreter->addItem(QString::fromStdString(i));
     m_interpreter->setAccessibleName(QStringLiteral("Interpreter"));
+    ScriptFileLanguage::follow(m_scriptFile, m_interpreter);
     m_scriptArgs = new QLineEdit;
     m_scriptArgs->setPlaceholderText(QStringLiteral("Arguments, e.g. --role web \"two words\""));
     m_scriptArgs->setAccessibleName(QStringLiteral("Script arguments"));

@@ -1,0 +1,273 @@
+// The agent's half of screen sharing: the owner's settings, the tray app's part, who may be that tray app, and what
+// the history says. No screen is involved.
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/CommandExecutor.h"
+#include "updraft/agent/DeskBroker.h"
+#include "updraft/agent/DeskEndpoint.h"
+#include "updraft/base/Crypto.h"
+
+#include "Files.h"
+#include "Test.h"
+#include "TestLoop.h"
+#include "TestUtil.h"
+
+#include <map>
+
+using namespace updraft;
+using namespace updraft::agent;
+using base::Json;
+using fleet::Command;
+using fleet::CommandAction;
+using fleet::DesktopGrant;
+
+namespace {
+
+struct Rig {
+    test::TempDir dir;
+    DeskBroker::Clock::time_point clock = DeskBroker::Clock::now();
+    base::TimePoint now = base::Time::now();
+    std::map<std::string, std::pair<std::string, std::string>> results;
+    std::vector<std::string> history;
+    std::string output;
+    std::unique_ptr<DeskBroker> broker;
+
+    explicit Rig(AgentConfig::Desktop config = {true, true, true, true, 60, 60})
+    {
+        DeskBroker::Options o{config, "https://fleet.example.com/", "report-token", std::string(64, 'a'), dir.filePath("desk.key")};
+        DeskBroker::Host h;
+        h.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { results[id] = {outcome, code}; };
+        h.chunk = [this](const std::string &, const ScriptChunk &c) { output += c.data; };
+        h.log = [this](const std::string &, const std::string &m) { history.push_back(m); };
+        h.changed = [] {};
+        h.clock = [this] { return clock; };
+        h.now = [this] { return now; };
+        broker = std::make_unique<DeskBroker>(test::TestLoop::loop(), std::move(o), std::move(h));
+    }
+    Json hello(const std::string &state = "active", const std::string &view = {}, const std::string &control = {})
+    {
+        Json p;
+        const auto r = broker->handle("deskHello", p.set("state", state).set("view", view).set("control", control));
+        REQUIRE(!r.failed());
+        return r.result;
+    }
+    ipc::Reply call(const std::string &method, Json p) { return broker->handle(method, p.set("id", "cmd-1")); }
+    Command session(DesktopGrant::Scope scope = DesktopGrant::Scope::Control) const
+    {
+        Command c;
+        c.id = "cmd-1";
+        c.action = CommandAction::Desktop;
+        c.operatorName = "Jon";
+        c.expires = now + std::chrono::minutes(10);
+        c.desktop.session = std::string(32, '1');
+        c.desktop.scope = scope;
+        c.desktop.minutes = 480;
+        c.desktop.viewerKey = std::string(32, 'v');
+        c.desktop.relay = "wss://fleet.example.com:8445";
+        return c;
+    }
+    Command macro() const
+    {
+        Command c = session();
+        c.action = CommandAction::Macro;
+        c.macro = *fleet::Macro::parse(R"({"name":"Hi","steps":[{"text":"secret words"}]})", nullptr);
+        return c;
+    }
+    std::string all() const
+    {
+        std::string s = output;
+        for (const std::string &h : history) s += h + "\n";
+        return s;
+    }
+};
+
+} // namespace
+
+class TstDeskBroker {
+public:
+    void ownersSettingsDecide()
+    {
+        const auto code = [](AgentConfig::Desktop d, bool macro, DesktopGrant::Scope scope) {
+            Rig r(d);
+            r.hello();
+            return r.broker->start(macro ? r.macro() : r.session(scope));
+        };
+        using S = DesktopGrant::Scope;
+        UPDRAFT_COMPARE(code({}, false, S::View), std::string("desktop-off"));
+        UPDRAFT_COMPARE(code({}, true, S::View), std::string("desktop-off"));
+        UPDRAFT_COMPARE(code({true, false, false, true, 60, 60}, false, S::View), std::string());
+        UPDRAFT_COMPARE(code({true, false, true, true, 60, 60}, false, S::Control), std::string("control-off"));
+        UPDRAFT_COMPARE(code({true, true, false, true, 60, 60}, true, S::View), std::string("macros-off"));
+        Rig r;
+        r.hello();
+        Command c = r.session();
+        c.desktop.relay = "wss://elsewhere.example.com";
+        UPDRAFT_COMPARE(r.broker->start(c), std::string("relay-host"));
+    }
+
+    void trayAppMustBeThereAndAble()
+    {
+        Rig r;
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("no-tray"));
+        r.hello("locked");
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("locked"));
+        r.hello("no-user");
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("no-user"));
+        r.hello("unknown");
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("session-unknown"));
+        r.hello("active", "", "unsupported here");
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("control-unsupported"));
+        UPDRAFT_COMPARE(r.broker->start(r.macro()), std::string("control-unsupported"));
+        r.clock += std::chrono::seconds(16);
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("no-tray"));
+        r.hello();
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string());
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("busy"));
+        // every refusal is in the history and waits for the tray app's notification
+        REQUIRE(r.all().find("\"Jon\" (name not verified) asked to see and control this screen: refused (locked)") != std::string::npos);
+        REQUIRE(r.hello()["notices"].size() > 0);
+        UPDRAFT_COMPARE(r.hello()["notices"].size(), std::size_t(0));
+    }
+
+    void aSessionFromOfferToEnd()
+    {
+        Rig r;
+        r.hello();
+        REQUIRE(r.call("deskSign", Json::Object()).failed());
+        UPDRAFT_COMPARE(r.broker->start(r.session(), "the envelope"), std::string());
+        const Json offer = r.hello()["offer"];
+        UPDRAFT_COMPARE(offer["command"].asString(), std::string("the envelope"));   // the tray app reads what is asked for from this
+        REQUIRE((!offer.contains("scope") && !offer.contains("operator") && !offer.contains("relay")));
+        UPDRAFT_COMPARE(offer["minutes"].asInt(), std::int64_t(60));   // the owner's limit, not the 480 asked for
+        REQUIRE(offer["ask"].asBool());
+
+        const std::string hostKey(32, 'h');
+        Json key;
+        key.set("key", base::Crypto::toBase64(hostKey));
+        REQUIRE(r.call("deskSign", key).failed());       // not before the person said yes
+        REQUIRE(!r.call("deskAnswer", Json().set("allow", true)).failed());
+        const auto signedReply = r.call("deskSign", key);
+        REQUIRE_MESSAGE(!signedReply.failed(), signedReply.error);
+        REQUIRE(r.call("deskSign", key).failed());       // once
+        const std::string transcript = fleet::MachineKey::transcript(std::string(32, '1'), std::string(32, 'v'), hostKey, std::string(64, 'a'));
+        REQUIRE(base::Crypto::verify(transcript, *base::Crypto::fromBase64(signedReply.result["signature"].asString(), 64),
+                                     *base::Crypto::fromBase64(signedReply.result["machine_key"].asString(), 32)));
+        UPDRAFT_COMPARE(signedReply.result["ticket"].asString(), fleet::RelayTicket::agent("report-token", std::string(32, '1')));
+        REQUIRE(signedReply.result.dump().find("report-token") == std::string::npos);   // the fleet's token stays with the agent
+
+        REQUIRE(!r.call("deskStarted", Json::Object()).failed());
+        REQUIRE(!r.call("deskEnded", Json().set("reason", "ended-here").set("seconds", 61).set("characters", 12).set("keys", 1)).failed());
+        UPDRAFT_COMPARE(r.results["cmd-1"].first, std::string("applied"));
+        UPDRAFT_COMPARE(r.results["cmd-1"].second, std::string("ended-here"));
+        REQUIRE_MESSAGE(r.all().find("someone at this machine ended it, 61 seconds, typed 12 characters, 1 key press") != std::string::npos, r.all());
+        REQUIRE(!r.broker->active());
+    }
+
+    void noAnswerRefusalAndExpiry()
+    {
+        {
+            Rig r;
+            r.hello();
+            r.broker->start(r.session());
+            REQUIRE(!r.call("deskAnswer", Json().set("allow", false)).failed());
+            UPDRAFT_COMPARE(r.results["cmd-1"].second, std::string("denied"));
+        }
+        {
+            Rig r;
+            r.hello();
+            r.broker->start(r.session());
+            r.clock += std::chrono::seconds(10);
+            r.hello();
+            r.clock += std::chrono::seconds(10);
+            r.hello();
+            r.clock += std::chrono::seconds(10);
+            r.hello();
+            r.clock += std::chrono::seconds(6);
+            r.hello();
+            UPDRAFT_TRY(r.results.contains("cmd-1"), 5000);
+            UPDRAFT_COMPARE(r.results["cmd-1"].second, std::string("no-answer"));
+        }
+        {
+            Rig r;
+            r.hello();
+            r.broker->start(r.session());
+            r.now += std::chrono::minutes(11);
+            REQUIRE(r.call("deskAnswer", Json().set("allow", true)).failed());
+            UPDRAFT_COMPARE(r.results["cmd-1"].second, std::string("expired"));
+        }
+        {
+            Rig r;
+            r.hello();
+            r.broker->start(r.session());
+            r.clock += std::chrono::seconds(20);
+            UPDRAFT_TRY(r.results.contains("cmd-1"), 5000);
+            UPDRAFT_COMPARE(r.results["cmd-1"].second, std::string("tray-gone"));
+        }
+    }
+
+    void macroHistoryNeverHoldsItsText()
+    {
+        Rig r;
+        r.hello();
+        UPDRAFT_COMPARE(r.broker->start(r.macro()), std::string());
+        r.call("deskAnswer", Json().set("allow", true));
+        REQUIRE(r.call("deskSign", Json().set("key", base::Crypto::toBase64(std::string(32, 'h')))).failed());
+        r.call("deskStarted", Json::Object());
+        r.call("deskEnded", Json().set("reason", "done").set("steps", 1).set("of", 1).set("characters", 12));
+        UPDRAFT_COMPARE(r.results["cmd-1"].first, std::string("applied"));
+        REQUIRE_MESSAGE(r.all().find("1 of 1 step, typed 12 characters") != std::string::npos, r.all());
+        REQUIRE(r.all().find("secret") == std::string::npos);
+    }
+
+    void onlyTheUserAtTheScreen()
+    {
+        ipc::Peer peer;
+        const auto yes = [](const ipc::Peer &) { return true; };
+        const auto no = [](const ipc::Peer &) { return false; };
+        REQUIRE(!DeskEndpoint::authorize(Scope::System, peer, yes).empty());   // unidentified
+        peer.known = true;
+        REQUIRE(DeskEndpoint::authorize(Scope::System, peer, yes).empty());
+        REQUIRE(!DeskEndpoint::authorize(Scope::System, peer, no).empty());
+        REQUIRE(!DeskEndpoint::authorize(Scope::User, peer, yes).empty());
+        peer.sameUser = true;
+        REQUIRE(DeskEndpoint::authorize(Scope::User, peer, no).empty());
+    }
+
+    void configAndExecutor()
+    {
+        const auto parse = [](const std::string &desktop, std::string *err) {
+            return AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"K","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i")" + desktop + "}", err);
+        };
+        std::string err;
+        const auto off = parse("", &err);
+        REQUIRE_MESSAGE(off, err);
+        REQUIRE((!off->desktop.enabled && !off->desktop.control && !off->desktop.macros && off->desktop.ask));
+        const auto on = parse(R"(,"desktop":{"enabled":true,"control":true,"ask":false,"max_minutes":15,"max_fps":30})", &err);
+        REQUIRE_MESSAGE(on, err);
+        REQUIRE((on->desktop.enabled && on->desktop.control && !on->desktop.macros && !on->desktop.ask));
+        UPDRAFT_COMPARE(on->desktop.maxMinutes, 15);
+        REQUIRE(parse(R"(,"desktop":{"enabled":true,"ask":"no"})", &err)->desktop.ask);   // anything but false asks
+        REQUIRE(!parse(R"(,"desktop":{"max_fps":61})", &err));
+        REQUIRE(!parse(R"(,"desktop":{"max_minutes":0})", &err));
+
+        struct Plain : CommandTarget {
+            void checkNow() override {}
+            void setPaused(bool) override {}
+            std::string deferralReason() const override { return {}; }
+            std::vector<std::string> productNames() const override { return {}; }
+            void acceptLicense(const std::string &, const std::string &) override {}
+            bool install(const std::string &, const std::string &) override { return false; }
+            bool rollback(const std::string &, const std::string &) override { return false; }
+        } plain;
+        Rig r;
+        const auto refused = CommandExecutor(plain).run(r.session());
+        UPDRAFT_COMPARE(refused.outcome + "/" + refused.code, std::string("refused/desktop-off"));
+    }
+};
+
+UPDRAFT_CASE(TstDeskBroker, ownersSettingsDecide)
+UPDRAFT_CASE(TstDeskBroker, trayAppMustBeThereAndAble)
+UPDRAFT_CASE(TstDeskBroker, aSessionFromOfferToEnd)
+UPDRAFT_CASE(TstDeskBroker, noAnswerRefusalAndExpiry)
+UPDRAFT_CASE(TstDeskBroker, macroHistoryNeverHoldsItsText)
+UPDRAFT_CASE(TstDeskBroker, onlyTheUserAtTheScreen)
+UPDRAFT_CASE(TstDeskBroker, configAndExecutor)

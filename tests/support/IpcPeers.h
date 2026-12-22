@@ -91,7 +91,7 @@ private:
 #ifdef _WIN32
 inline bool LocalSocket::connectTo(const std::string &name)
 {
-    m_h = CreateFileA(("\\\\.\\pipe\\" + name).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    m_h = CreateFileA(("\\\\.\\pipe\\" + name).c_str(), ipc::Client::kPipeAccess, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
     if (m_h != INVALID_HANDLE_VALUE) SetNamedPipeHandleState(m_h, &mode, nullptr, nullptr);
     return m_h != INVALID_HANDLE_VALUE;

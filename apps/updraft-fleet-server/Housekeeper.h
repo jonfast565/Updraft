@@ -4,6 +4,7 @@
 #include "Retention.h"
 
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 
@@ -16,8 +17,8 @@ public:
     static constexpr std::chrono::milliseconds kBetweenBatches{20};
     static constexpr std::chrono::seconds kTick{60};
 
-    Housekeeper(std::mutex &database, Retention &retention, AuditLog &audit, AuditExport *exporter)
-        : m_database(database), m_retention(retention), m_audit(audit), m_export(exporter) {}
+    Housekeeper(std::mutex &database, Retention &retention, AuditLog &audit, AuditExport *exporter, std::function<void()> everyTick = {})
+        : m_database(database), m_retention(retention), m_audit(audit), m_export(exporter), m_everyTick(std::move(everyTick)) {}
     ~Housekeeper();
     Housekeeper(const Housekeeper &) = delete;
     Housekeeper &operator=(const Housekeeper &) = delete;
@@ -36,6 +37,7 @@ private:
     Retention &m_retention;
     AuditLog &m_audit;
     AuditExport *m_export;   // null = nothing is exported
+    std::function<void()> m_everyTick;   // once a minute, under the database lock
     std::int64_t m_overCap = 0;
     std::mutex m_lock;
     std::condition_variable m_wake;

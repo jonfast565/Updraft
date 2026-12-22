@@ -17,4 +17,7 @@ updraft_add_library(base STATIC_TWIN
           src/Process.cpp include/updraft/base/Process.h
           src/OsVersion.cpp include/updraft/base/OsVersion.h src/SystemStats.cpp include/updraft/base/SystemStats.h
           src/ServiceHost.cpp include/updraft/base/ServiceHost.h
+          src/TextCodec.cpp include/updraft/base/TextCodec.h src/Secret.cpp include/updraft/base/Secret.h
+          src/Totp.cpp include/updraft/base/Totp.h src/SecretPrompt.cpp include/updraft/base/SecretPrompt.h
+          src/Origin.cpp include/updraft/base/Origin.h
   PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 Updraft::idn2 $<$<PLATFORM_ID:Windows>:advapi32> $<$<PLATFORM_ID:Windows>:shell32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")

@@ -3,6 +3,13 @@
 // servers' HTTP request parser.
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
+#include "../accounts/FakeProvider.h"
+#include "updraft/accounts/AccountAdmin.h"
+#include "updraft/accounts/IdToken.h"
+#include "updraft/accounts/OidcProvider.h"
+#include "updraft/accounts/SsoConfig.h"
+#include "updraft/base/Secret.h"
+#include "updraft/base/TextCodec.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
@@ -52,6 +59,82 @@ using updraft::test::writeFile;
 
 class TstFuzz {
 public:
+    // Any change to a signed ID token, and any other key set, must be refused; nothing may crash.
+    void idTokensAreRefusedOnceChanged()
+    {
+        ::updraft::test::Random rng(2101);
+        for (const auto kind : {test::SigningKey::Kind::Rsa, test::SigningKey::Kind::Ec}) {
+            const test::SigningKey key(kind, "k1");
+            base::Json list = base::Json::Array{};
+            list.push(key.jwk());
+            std::string why;
+            const auto set = accounts::KeySet::parse(base::Json().set("keys", list).dump(), &why);
+            REQUIRE(set);
+            const auto claims = *base::Json::parse(R"({"iss":"https://idp.example","aud":"updraft","sub":"s","nonce":"n","iat":1000,"exp":2000,"groups":["it"]})");
+            const std::string token = test::FakeProvider::token(claims, key, base::Json().set("alg", key.algorithm()).set("kid", "k1"));
+            const accounts::IdToken::Expect expect{"https://idp.example", "updraft", "n", 1500};
+            REQUIRE(accounts::IdToken::verify(token, *set, expect).claims);
+            for (int i = 0; i < kTextIters; ++i) {
+                const std::string bent = mutate(rng, token);
+                const auto r = accounts::IdToken::verify(bent, *set, expect);
+                REQUIRE((bent == token || !r.claims));
+                REQUIRE((r.claims || !r.why.empty()));
+            }
+            // valid signatures over claims that are not what they should be
+            for (int i = 0; i < kBinaryIters; ++i) {
+                const std::string body = mutate(rng, claims.dump());
+                const std::string head = base::Base64Url::encode(base::Json().set("alg", key.algorithm()).set("kid", "k1").dump()) + "." + base::Base64Url::encode(body);
+                const auto r = accounts::IdToken::verify(head + "." + base::Base64Url::encode(key.sign(head)), *set, expect);
+                if (!r.claims) continue;
+                UPDRAFT_COMPARE((*r.claims)["iss"].asString(), std::string("https://idp.example"));
+                REQUIRE(!(*r.claims)["sub"].asString().empty());
+            }
+        }
+    }
+
+    void keySetsAndDiscoveryParseOrRefuse()
+    {
+        ::updraft::test::Random rng(2102);
+        const test::SigningKey rsa(test::SigningKey::Kind::Rsa, "r"), ec(test::SigningKey::Kind::Ec, "e");
+        base::Json list = base::Json::Array{};
+        list.push(rsa.jwk()).push(ec.jwk());
+        const std::string keys = base::Json().set("keys", list).dump();
+        const std::string discovery = R"({"issuer":"https://idp.example","authorization_endpoint":"https://idp.example/a","token_endpoint":"https://idp.example/t","jwks_uri":"https://idp.example/k",
+            "end_session_endpoint":"https://idp.example/o","response_types_supported":["code"],"code_challenge_methods_supported":["S256"],"scopes_supported":["openid","offline_access"]})";
+        std::string why;
+        REQUIRE(accounts::OidcDiscovery::parse(discovery, "https://idp.example", false, &why));
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto s = accounts::KeySet::parse(mutate(rng, keys), &why)) REQUIRE((s->size() >= 1 && s->size() <= 2));
+            const auto d = accounts::OidcDiscovery::parse(mutate(rng, discovery), "https://idp.example", false, &why);
+            if (!d) continue;
+            for (const std::string &u : {d->authorize, d->token, d->keys}) UPDRAFT_COMPARE(base::Url::parse(u)->scheme(), std::string("https"));   // "Https" is the same
+            REQUIRE((d->endSession.empty() || base::Url::parse(d->endSession)->scheme() == "https"));
+        }
+    }
+
+    void ssoSettingsAndSecretTextParseOrRefuse()
+    {
+        ::updraft::test::Random rng(2103);
+        const std::string settings = R"({"name":"X","public_url":"https://fleet.example","issuer":"https://idp.example","client_id":"u","client_secret":"made-up","group_roles":{"it":"admin"},"email_domains":["example.com"],
+            "default_role":"viewer","redirect_ports":[8765],"scopes":["openid"],"session_minutes":15,"second_factor_values":["mfa"]})";
+        const std::string code = "abcd-efgh-ijkl-mnop", key = base::Secret::deriveKey("k", "p"), sealed = base::Secret::seal("refresh", key, "c");
+        for (int i = 0; i < kTextIters; ++i) {
+            accounts::SsoConfig c;
+            std::string why;
+            const auto j = base::Json::parse(mutate(rng, settings));
+            if (j && accounts::SsoConfig::parse(*j, &c, &why)) {
+                REQUIRE((base::Url::parse(c.issuer)->scheme() == "https" && !c.allowLoopbackHttp && c.defaultRole != accounts::Role::Admin));
+                c.decide(*j);
+            }
+            const std::string plain = accounts::AccountAdmin::plainRecoveryCode(mutate(rng, code));
+            REQUIRE((plain.empty() || plain.size() == 16));
+            const std::string bent = mutate(rng, sealed);
+            REQUIRE((bent == sealed || !base::Secret::open(bent, key, "c")));
+            const std::string text = mutate(rng, base::Base64Url::encode(sealed));
+            if (const auto raw = base::Base64Url::decode(text, 4096)) UPDRAFT_COMPARE(base::Base64Url::encode(*raw), text);   // one spelling per value
+        }
+    }
+
     // Garbage and mutated TLS records never crash a server session and never come out as plaintext.
     void tlsSessionRefusesGarbage()
     {
@@ -748,6 +831,9 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstFuzz, idTokensAreRefusedOnceChanged)
+UPDRAFT_CASE(TstFuzz, keySetsAndDiscoveryParseOrRefuse)
+UPDRAFT_CASE(TstFuzz, ssoSettingsAndSecretTextParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, tlsSessionRefusesGarbage)
 UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)

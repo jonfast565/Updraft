@@ -72,7 +72,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -237,6 +237,21 @@ private:
             v.templates[name] = t.asString();
         }
         return vmNetworks(o["networks"]) && vmLimits(o);
+    }
+
+    bool desktop()
+    {
+        const Json &o = m_o["desktop"];
+        AgentConfig::Desktop &d = m_c.desktop;
+        d.enabled = Value::flag(o["enabled"], false);
+        d.control = Value::flag(o["control"], false);
+        d.macros = Value::flag(o["macros"], false);
+        d.ask = Value::flag(o["ask"], true);
+        d.maxMinutes = Value::whole(o["max_minutes"], d.maxMinutes);
+        d.maxFps = Value::whole(o["max_fps"], d.maxFps);
+        if (d.maxMinutes < 1 || d.maxMinutes > fleet::DesktopGrant::kMaxMinutes) return fail("desktop.max_minutes must be 1 to 480");
+        if (d.maxFps < 1 || d.maxFps > 60) return fail("desktop.max_fps must be 1 to 60");
+        return true;
     }
 
     bool vmNetworks(const Json &o)

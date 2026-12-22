@@ -1,0 +1,90 @@
+#include "updraft/accounts/EndpointTable.h"
+
+#include <algorithm>
+
+namespace updraft::accounts {
+
+const std::vector<Endpoint> &EndpointTable::all()
+{
+    static const std::vector<Endpoint> table = {
+        // signing in, and one's own session and account
+        {"GET", "/admin/sign-in", Access::Open},
+        {"POST", "/admin/session", Access::Open},
+        {"POST", "/admin/session/code", Access::Open},
+        {"POST", "/admin/session/sso/start", Access::Open},
+        {"POST", "/admin/session/sso/finish", Access::Open},
+        {"POST", "/admin/session/renew", Access::Renewal},
+        {"DELETE", "/admin/session", Access::Renewal},
+        {"GET", "/admin/session", Access::SignedIn},
+        {"POST", "/admin/session/password", Access::OwnAccount},
+        {"POST", "/admin/session/two-factor", Access::OwnAccount},
+        {"POST", "/admin/session/two-factor/confirm", Access::OwnAccount},
+        {"POST", "/admin/session/two-factor/remove", Access::OwnAccountFull},
+        {"POST", "/admin/session/two-factor/recovery-codes", Access::OwnAccountFull},
+        {"PUT", "/admin/session/operator-key", Access::OwnAccountFull},
+        {"GET", "/admin/session/all", Access::OwnAccountFull},
+        {"DELETE", "/admin/session/all/*", Access::OwnAccountFull},
+        // the fleet, read: nothing here holds a script's text or output
+        {"GET", "/admin/fleet", Access::Viewer},
+        {"GET", "/admin/machines", Access::Viewer},
+        {"GET", "/admin/machines/*", Access::Viewer},
+        {"GET", "/admin/machines/*/installs", Access::Viewer},
+        {"GET", "/admin/compliance", Access::Viewer},
+        {"GET", "/admin/rules", Access::Viewer},
+        {"GET", "/admin/commands", Access::Viewer},
+        {"GET", "/admin/commands/*/machines", Access::Viewer},
+        {"GET", "/admin/jobs", Access::Viewer},
+        // script text and output, install logs, and changes
+        {"GET", "/admin/commands/*/script", Access::Operator},
+        {"GET", "/admin/commands/*/output", Access::Operator},
+        {"GET", "/admin/machines/*/installs/*/output", Access::Operator},
+        {"POST", "/admin/commands", Access::Operator},
+        {"PUT", "/admin/rules", Access::Operator},
+        {"GET", "/admin/rollout", Access::Viewer},
+        // the server's record, commands waiting for a second signature, and screen sharing
+        {"GET", "/admin/audit", Access::Operator},
+        {"GET", "/admin/pending", Access::Operator},
+        {"POST", "/admin/pending", Access::Operator},
+        {"POST", "/admin/pending/*/cosign", Access::Operator},
+        {"POST", "/admin/pending/*/decline", Access::Operator},
+        {"GET", "/admin/desk", Access::Operator},
+        {"POST", "/admin/desk/ticket", Access::Operator},
+        // accounts and the server
+        {"GET", "/admin/accounts", Access::Admin},
+        {"POST", "/admin/accounts", Access::Admin},
+        {"PUT", "/admin/accounts/*", Access::Admin},
+        {"POST", "/admin/accounts/*/password", Access::Admin},
+        {"POST", "/admin/accounts/*/reset-two-factor", Access::Admin},
+        {"POST", "/admin/accounts/*/link", Access::Admin},
+        {"GET", "/admin/accounts/*/sessions", Access::Admin},
+        {"DELETE", "/admin/accounts/*/sessions/*", Access::Admin},
+        {"GET", "/admin/settings", Access::Admin},
+        {"PUT", "/admin/settings", Access::Admin},
+    };
+    return table;
+}
+
+bool EndpointTable::matches(std::string_view pattern, std::string_view path)
+{
+    while (!pattern.empty() && !path.empty()) {
+        const std::size_t p = std::min(pattern.find('/', 1), pattern.size()), q = std::min(path.find('/', 1), path.size());
+        const std::string_view want = pattern.substr(0, p), got = path.substr(0, q);
+        if (want == "/*" ? got.size() < 2 : want != got) return false;
+        pattern.remove_prefix(p);
+        path.remove_prefix(q);
+    }
+    return pattern.empty() && path.empty();
+}
+
+EndpointTable::Match EndpointTable::find(std::string_view method, std::string_view path)
+{
+    Match m;
+    for (const Endpoint &e : all()) {
+        if (!matches(e.pattern, path)) continue;
+        m.pathKnown = true;
+        if (e.method == method) m.endpoint = &e;
+    }
+    return m;
+}
+
+} // namespace updraft::accounts

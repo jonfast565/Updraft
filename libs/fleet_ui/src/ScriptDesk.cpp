@@ -1,0 +1,164 @@
+#include "updraft/fleet_ui/ScriptDesk.h"
+#include "updraft/base/Time.h"
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/fleet_ui/MachinesModel.h"
+
+namespace updraft::fleet_ui {
+
+using Answer = ScriptDesk::Confirmation::Answer;
+using ui_style::Tone;
+
+ScriptDesk::ScriptDesk(QtFleetClient *client, Console console, const QString &draftsDir, QObject *parent)
+    : QObject(parent), m_client(client), m_console(std::move(console)), m_draftsDir(draftsDir)
+{
+    m_confirm = [this](const ScriptRunRequest &r, const ScriptReach &reach, const std::vector<fleet::ScriptWarning> &warnings) {
+        ScriptRunDialog dlg(r, reach, warnings, m_console.lastKeyFile(), bool(m_console.stage), m_window);
+        const int code = dlg.exec();
+        return Confirmation{code == QDialog::Accepted ? Answer::Run : code == ScriptRunDialog::kStage ? Answer::Stage : Answer::Cancel, dlg.keyFile()};
+    };
+    connect(m_client, &QtFleetClient::machinesChanged, this, &ScriptDesk::refreshMachines);
+}
+
+ScriptDesk::~ScriptDesk() { delete m_window; }
+
+ScriptEditorWindow *ScriptDesk::window()
+{
+    if (m_window) return m_window;
+    m_window = new ScriptEditorWindow(m_draftsDir);
+    m_window->setCanStage(bool(m_console.stage));
+    m_live = new ScriptOutputWatcher(m_client, m_window->live(), this);
+    m_results = new ResultsWatcher(m_client, m_window->results(), this);
+    using W = ScriptEditorWindow;
+    connect(m_window, &W::runRequested, this, [this] { run(false); });
+    connect(m_window, &W::runAgainRequested, this, [this] { run(true); });
+    connect(m_window, &W::stageRequested, this, [this] {
+        QString why;
+        const auto r = m_window->request(&why);
+        if (r) stage(*r);
+        else m_window->say(why);
+    });
+    connect(m_window, &W::stopRequested, this, &ScriptDesk::stop);
+    connect(m_window->live(), &ScriptOutputView::resultsChanged, this, [this] { m_runs.results(m_command, m_window->live()->machines()); });
+    connect(m_window->results(), &ResultsView::saved, this, [this](bool ok, const QString &text) { m_console.notice(text, ok ? Tone::Success : Tone::Danger); });
+    refreshMachines();
+    return m_window;
+}
+
+void ScriptDesk::refreshMachines()
+{
+    if (!m_window) return;
+    const QJsonArray machines = m_client->machines();
+    QHash<QString, QString> names;
+    for (const QJsonValue &v : machines) names.insert(v.toObject().value(u"id").toString(), MachinesModel::displayName(v.toObject()));
+    m_window->live()->setMachineNames(names);
+    m_window->targets()->setMachines(machines);
+    m_window->targets()->setConsoleSelection(m_console.selectedMachines());
+}
+
+void ScriptDesk::open(const QStringList &machines)
+{
+    ScriptEditorWindow *w = window();
+    refreshMachines();
+    if (!machines.isEmpty()) w->targets()->choose(machines);
+    w->show();
+    w->raise();
+    w->activateWindow();
+    w->edit()->setFocus();
+}
+
+void ScriptDesk::openFromHistory(const JobsView *view)
+{
+    const QByteArray body = view->shownBody();
+    if (body.isEmpty() || !window()->mayReplace()) return;
+    QString origin = QStringLiteral("From Script history (%1). %2").arg(view->selectedCommand(), JobsView::sourceText(view->source()));
+    if (view->source() == JobsView::Source::Server) origin += QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.");
+    if (const QString why = m_window->openText(view->shownInterpreter(), body, origin); !why.isEmpty()) { m_console.notice(why, Tone::Danger); return; }
+    m_window->targets()->setLimits(view->shownScript());
+    open();
+}
+
+qint64 ScriptDesk::nextFloor() const { return qMax(m_serial, m_console.lastSerial ? m_console.lastSerial() : PushPlanner::highestSerial(m_client->commands())); }
+
+// The request is a copy taken now: what is confirmed is what is signed, whatever is typed meanwhile.
+void ScriptDesk::run(bool again)
+{
+    if (m_sending || (again && !m_lastTarget)) return;
+    QString why;
+    auto r = m_window->request(&why);
+    if (!r) { m_console.notice(why, Tone::Danger); m_window->say(why); return; }
+    if (again) r->target = *m_lastTarget;
+    const auto trial = PushPlanner::buildScript(r->script, r->target, QDateTime::currentDateTimeUtc(), nextFloor(), r->validMinutes);
+    if (!trial.command) { why = QString::fromStdString(trial.error); m_console.notice(why, Tone::Danger); m_window->say(why); return; }
+    if (again && m_runs.mayRunAgain(*r) && !m_console.lastKeyFile().isEmpty()) { send(*r, m_console.lastKeyFile()); return; }
+    std::vector<std::string> platforms;
+    for (const QString &p : ScriptReach::platforms(m_client->machines(), r->target)) platforms.push_back(p.toStdString());
+    const Confirmation c = m_confirm(*r, ScriptReach::of(m_client->machines(), r->target, QString::fromStdString(r->script.interpreter)),
+                                     fleet::ScriptLint::check(r->script.interpreter, r->script.body, platforms));
+    if (c.answer == Answer::Stage) { stage(*r); return; }
+    if (c.answer != Answer::Run || c.keyFile.isEmpty()) return;
+    m_console.rememberKeyFile(c.keyFile);
+    send(*r, c.keyFile);
+}
+
+void ScriptDesk::send(const ScriptRunRequest &r, const QString &keyFile)
+{
+    const auto built = PushPlanner::buildScript(r.script, r.target, QDateTime::currentDateTimeUtc(), nextFloor(), r.validMinutes);
+    if (!built.command) { m_console.notice(QString::fromStdString(built.error), Tone::Danger); return; }
+    m_sending = true;
+    m_serial = built.command->serial;
+    const QString id = QString::fromStdString(built.command->id);
+    m_console.send(*built.command, keyFile, [self = QPointer<ScriptDesk>(this), r, id](bool ok, const QString &message) {
+        if (!self) return;
+        self->m_sending = false;
+        if (ok) self->sent(r, id);
+        else if (self->m_window) self->m_window->say(message);
+    });
+}
+
+void ScriptDesk::sent(const ScriptRunRequest &r, const QString &command)
+{
+    m_command = command;
+    m_runs.sent(command, r);
+    m_lastTarget = r.target;
+    const ScriptReach reach = ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter));
+    if (!m_window) return;
+    const QString where = reach.machines() == 1 ? (reach.run + reach.offline + reach.cannot).first() : QStringLiteral("%1 machines").arg(reach.machines());
+    m_window->setRunAgain(where);
+    m_window->showSent(QStringLiteral("Sent to %1. Machines pick it up at their next report.").arg(where));
+    m_live->watch(command);
+    m_results->watch({command});
+}
+
+void ScriptDesk::stage(const ScriptRunRequest &r)
+{
+    if (!m_console.stage) return;
+    rollout::Plan p;
+    p.id = rollout::Plan::newId();
+    p.created = base::Time::now();
+    p.server = rollout::Plan::canonicalServer(m_client->server().toString().toStdString());
+    for (const char *ring : {"5%", "25%", "everyone"}) p.rings.push_back(*rollout::PlanCodec::ringFromText(ring));
+    rollout::CommandChange c;
+    c.command.action = fleet::CommandAction::RunScript;
+    c.command.script = r.script;
+    c.validForMinutes = r.validMinutes;
+    p.command = std::move(c);
+    p.name = r.name.isEmpty() ? p.change() : r.name.left(100).toStdString();
+    if (m_console.stage(p) && m_window) m_window->say(QStringLiteral("Saved as a staged rollout. Sign its first ring on the Rollouts page."));
+}
+
+void ScriptDesk::stop(bool everywhere)
+{
+    if (m_command.isEmpty() || !m_window) return;
+    fleet::CommandTarget t;
+    const QString machine = m_window->live()->selectedMachine();
+    if (everywhere && m_lastTarget) t = *m_lastTarget;
+    else if (!machine.isEmpty()) t.machines = {machine.toStdString()};
+    const auto built = fleet::CommandBuilder::buildJob({fleet::JobControl::Op::Stop, m_command.toStdString()}, t, base::Time::now(), nextFloor(), 60);
+    if (built.command) m_serial = built.command->serial;
+    QString name = machine.left(12);
+    for (const QJsonValue &v : m_client->machines()) if (v.toObject().value(u"id").toString() == machine) name = MachinesModel::displayName(v.toObject());
+    m_console.control(built, everywhere ? QStringLiteral("Stop the script (%1) on every machine it was sent to.").arg(m_command) : QStringLiteral("Stop the script (%1) on %2.").arg(m_command, name));
+}
+
+} // namespace updraft::fleet_ui

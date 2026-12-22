@@ -1,5 +1,7 @@
 #include "updraft/agent/AgentService.h"
 
+#include "updraft/ipc/ServerCheck.h"
+
 #include <algorithm>
 #include <set>
 
@@ -21,10 +23,13 @@ int limit(const Json &p, int def) { return int(std::clamp<std::int64_t>(p["limit
 } // namespace
 
 AgentService::AgentService(AgentConfig config, ServiceIo io)
-    : m_engine(std::move(config), AgentIo{io.http, io.reactor, std::move(io.metered)}),
+    : m_reactor(io.reactor), m_deskRetry(io.reactor), m_engine(std::move(config), AgentIo{io.http, io.reactor, std::move(io.metered)}),
       m_server(io.reactor, [this](const std::string &m, const Json &p) { return handle(m, p); })
 {
-    m_engine.addEventListener([this](const std::string &name, const Json &params) { m_server.broadcast(name, params); });
+    m_engine.addEventListener([this](const std::string &name, const Json &params) {
+        if (name != "deskChanged") return m_server.broadcast(name, params);
+        if (m_desk) m_desk->announce();
+    });
     m_server.setAuthorizer(&AgentService::authorize);
 }
 
@@ -47,10 +52,31 @@ std::string AgentService::authorize(const std::string &method, const ipc::Peer &
 
 bool AgentService::start(std::string *err)
 {
+    if (const std::string why = ipc::ServerCheck::nameProblem(m_engine.config().ipcName); !why.empty()) {
+        if (err) *err = why;
+        return false;
+    }
     if (!m_engine.start(err)) return false;
     // System daemons: the socket is group-accessible, for the daemon's own primary group (root's: no "updraft" group is
     // created). User daemons: owner only. Either way, changes need a privileged peer (authorize()).
-    return m_server.listen(m_engine.config().ipcName, m_engine.config().scope == Scope::System, err);
+    if (!m_server.listen(m_engine.config().ipcName, m_engine.config().scope == Scope::System, err)) return false;
+    if (m_engine.deskBroker()) openDesk();
+    return true;
+}
+
+// Screen sharing is not worth an agent that does not start: without its socket the rest goes on, and it is tried again.
+void AgentService::openDesk()
+{
+    auto desk = std::make_unique<DeskEndpoint>(m_reactor, *m_engine.deskBroker(), m_engine.config().scope);
+    std::string why;
+    if (desk->listen(m_engine.config().ipcName, &why)) {
+        m_desk = std::move(desk);
+        return;
+    }
+    if (why != m_deskProblem) m_engine.note("error", "screen sharing is off for now: " + why);
+    m_deskProblem = why;
+    m_deskRetry.setCallback([this] { openDesk(); });
+    m_deskRetry.start(m_deskEvery);
 }
 
 Reply AgentService::handle(const std::string &method, const Json &params)

@@ -34,6 +34,16 @@ public:
 
     // `allowGroup`: the socket is also open to the process's primary group (system daemons); otherwise owner-only.
     bool listen(const std::string &name, bool allowGroup, std::string *err);
+    // Before listen(): on a machine-wide socket, let every local user connect. What each may do is the authorizer's.
+    void setOpenToUsers(bool open) { m_openToUsers = open; }
+    // Who may be connected at all ("" = may), and how many: a peer over a limit, or refused, is hung up on at once.
+    using Admission = std::function<std::string(const Peer &peer)>;
+    void setAdmission(Admission a, std::size_t perUser, std::size_t total)
+    {
+        m_admit = std::move(a);
+        m_perUser = perUser;
+        m_total = total;
+    }
     void setAuthorizer(Authorizer a) { m_authorize = std::move(a); }
     void setPeerLookup(PeerLookup f) { m_peerOf = std::move(f); }   // tests
     void broadcast(const std::string &event, const base::Json &params);
@@ -60,6 +70,8 @@ private:
     void drop(ConnId id);
 
     void adopt(std::intptr_t handle);
+    bool admits(const Peer &peer) const;
+    static void hangUp(std::intptr_t handle);
     void onInput(ConnId id, const std::string &bytes);
     void dispatch(ConnId id, const std::string &line);
     void send(ConnId id, const std::string &bytes);
@@ -69,10 +81,13 @@ private:
     Handler m_handler;
     Authorizer m_authorize;
     PeerLookup m_peerOf = &Peer::of;
+    Admission m_admit;
+    std::size_t m_perUser = 0, m_total = 0;   // 0 = no limit
     std::intptr_t m_listener = -1;
     io::Reactor::Id m_listenWatch = 0;
     std::uint64_t m_socketInode = 0;   // POSIX: the socket file this server made, removed again on close
     bool m_allowGroup = false;
+    bool m_openToUsers = false;
     std::string m_path;
     ConnId m_nextId = 1;
     std::map<ConnId, std::unique_ptr<Conn>> m_conns;

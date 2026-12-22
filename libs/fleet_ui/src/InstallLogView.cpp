@@ -147,7 +147,7 @@ void InstallLogWatcher::poll()
 void InstallLogWatcher::fetchInstalls()
 {
     const int gen = m_generation;
-    m_client->request("GET", QStringLiteral("/admin/machines/%1/installs").arg(m_machine), {}, [this, gen](int status, const QJsonObject &body) {
+    m_client->poll(QStringLiteral("/admin/machines/%1/installs").arg(m_machine), [this, gen](int status, const QJsonObject &body) {
         if (gen != m_generation || status != 200) return;
         const QJsonArray installs = body.value(u"installs").toArray();
         m_view->setInstalls(installs);
@@ -161,9 +161,10 @@ void InstallLogWatcher::fetchLog()
     const int gen = m_generation;
     m_inFlight = true;
     const QString path = QStringLiteral("/admin/machines/%1/installs/%2/output?after=%3").arg(m_machine, m_log).arg(m_after);
-    m_client->request("GET", path, {}, [this, gen](int status, const QJsonObject &body) {
+    m_client->poll(path, [this, gen](int status, const QJsonObject &body) {
         if (gen != m_generation) return;
         m_inFlight = false;
+        if (status == 403) { m_final = true; m_view->note()->setText(body.value(u"message").toString()); }   // the role may not read this
         if (status != 200) return;
         m_view->appendChunks(body.value(u"chunks").toArray());
         m_after = body.value(u"next").toInteger(m_after);

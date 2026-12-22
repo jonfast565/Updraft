@@ -27,6 +27,7 @@ public:
     static constexpr auto kCompliance = "compliance";
     static constexpr auto kRollouts = "rollouts";
     static constexpr auto kConnection = "connection";
+    static constexpr auto kResults = "results";   // raised by ResultsDesk
 
     static FleetSnapshot snapshot(const QJsonArray &machines, const QJsonObject &compliance, const QJsonArray &commands);
     static QList<notify::Notification> diff(const FleetSnapshot &before, const FleetSnapshot &after);

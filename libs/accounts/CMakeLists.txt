@@ -1,0 +1,14 @@
+# Who may use the fleet server's admin API: accounts, sessions, the role table, and sign-in by password or through a
+# company's OpenID Connect provider. Standard C++20 only. It decides nothing about machines: agents trust signed commands.
+updraft_add_library(accounts
+  SOURCES include/updraft/accounts/Role.h src/Role.cpp include/updraft/accounts/EndpointTable.h src/EndpointTable.cpp
+          include/updraft/accounts/AccountRules.h src/AccountRules.cpp include/updraft/accounts/RateLimiter.h src/RateLimiter.cpp
+          include/updraft/accounts/SignInGuard.h src/SignInGuard.cpp include/updraft/accounts/WorkQueue.h src/WorkQueue.cpp
+          include/updraft/accounts/AccountEvent.h include/updraft/accounts/AccountStore.h src/AccountStore.cpp
+          include/updraft/accounts/AccountAdmin.h src/AccountAdmin.cpp
+          include/updraft/accounts/SignInMethod.h include/updraft/accounts/PasswordSignIn.h src/PasswordSignIn.cpp
+          include/updraft/accounts/SsoConfig.h src/SsoConfig.cpp include/updraft/accounts/IdToken.h src/IdToken.cpp
+          include/updraft/accounts/BoundedFetch.h src/BoundedFetch.cpp
+          include/updraft/accounts/OidcProvider.h src/OidcProvider.cpp include/updraft/accounts/SsoSignIn.h src/SsoSignIn.cpp
+  PUBLIC_LIBS Updraft::base Updraft::db Updraft::io Updraft::tls_openssl
+  PRIVATE_LIBS Updraft::io_curl)

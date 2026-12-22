@@ -983,8 +983,8 @@ public:
         UPDRAFT_COMPARE(kinds("cmd", ":done").at(0), (QPair<QString, ScriptToken>{":done", T::Name}));
         UPDRAFT_COMPARE(kinds("python3", "def f(x): return 42  # n").at(0), (QPair<QString, ScriptToken>{"def", T::Keyword}));
         UPDRAFT_COMPARE(ScriptHighlighter::classify("unknown-shell", "echo hi").at(0).size(), 0);   // no rules, no colour
-        REQUIRE(ScriptLanguage::forInterpreter("sh") == ScriptLanguage::forInterpreter("zsh"));
-        REQUIRE(ScriptLanguage::forInterpreter("powershell") != ScriptLanguage::forInterpreter("cmd"));
+        REQUIRE(fleet::ScriptLexer::forInterpreter("sh") == fleet::ScriptLexer::forInterpreter("zsh"));
+        REQUIRE(fleet::ScriptLexer::forInterpreter("powershell") != fleet::ScriptLexer::forInterpreter("cmd"));
 
         // PowerShell's <# #> block carries over lines
         const auto lines = ScriptHighlighter::classify("powershell", "<# one\nstill a comment #> Write-Host 'x'");
@@ -1003,7 +1003,8 @@ public:
         h.setInterpreter("nothing");
         REQUIRE(doc.firstBlock().layout()->formats().isEmpty());
         QPalette dark = darkPalette();
-        REQUIRE(ScriptHighlighter::formatFor(T::Keyword, dark).foreground().color() != ScriptHighlighter::formatFor(T::Keyword, QPalette()).foreground().color());
+        const QPalette light(QColor(0xef, 0xef, 0xef), Qt::white);   // not the default one: that is dark when the computer is
+        REQUIRE(ScriptHighlighter::formatFor(T::Keyword, dark).foreground().color() != ScriptHighlighter::formatFor(T::Keyword, light).foreground().color());
     }
 
     // Sparklines and the pie draw with the theme and say their values in words for assistive tools.
@@ -1360,7 +1361,7 @@ public:
         REQUIRE(record->sourceLabel()->isVisible());
         const auto cell = [&](int row, int col) { return record->table()->item(row, col)->text(); };
         UPDRAFT_COMPARE(cell(0, 1), QString("Script text read"));   // newest first
-        UPDRAFT_COMPARE(cell(1, 3), QString("added disk-space; 1 rule now"));
+        UPDRAFT_COMPARE(cell(1, 3), QString("added disk-space; 1 rule now, by shared admin token"));
         UPDRAFT_COMPARE(cell(2, 2), QString("Refused"));            // in words, not by colour alone
         REQUIRE(cell(3, 3).contains("signing key not known to the server"));
         REQUIRE(cell(4, 3).contains("install acme 1.2.3 to 1 machine, serial 1, key " + QString::fromStdString(base::Crypto::sha256Hex(known.publicKey).substr(0, 16))));
@@ -1987,7 +1988,7 @@ public:
         ui::TrayController tray(&agent, &settings);
         QStringList ids;
         for (const auto &c : tray.notifier()->categories()) ids << c.id;
-        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent"}));
+        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop"}));
         ui_style::NotificationPrefs prefs(tray.notifier());
         REQUIRE(prefs.categoryBox("problems")->isChecked());
         prefs.categoryBox("problems")->setChecked(false);

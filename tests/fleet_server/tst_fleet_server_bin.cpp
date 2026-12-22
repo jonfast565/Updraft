@@ -79,10 +79,35 @@ public:
         REQUIRE(!::updraft::base::Text::contains(text, "TOKEN-IN-PATH"));
     }
 
+    void desktopRelayIsOptIn()
+    {
+        const auto portOf = [](const std::string &line) {
+            return std::uint16_t(::updraft::test::TextOps::toUInt(::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
+        };
+        ::updraft::test::Process p;
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token", "ADMIN", "--report-token", "AGENTS", "--desk-port", "0"});
+        REQUIRE(p.waitForStarted());
+        UPDRAFT_TRY(p.canReadLine(), 10000);
+        const std::uint16_t port = portOf(::updraft::base::Text::trimmed(p.readLine()));
+        UPDRAFT_TRY(p.canReadLine(), 10000);
+        const std::string relay = ::updraft::base::Text::trimmed(p.readLine());
+        REQUIRE_MESSAGE(relay.starts_with("desktop relay on ws://127.0.0.1:"), relay);
+        REQUIRE(get(port, "/admin/desk").starts_with("HTTP/1.1 401"));
+        REQUIRE(get(port, "/admin/desk", "ADMIN").find("\"port\":" + std::to_string(portOf(relay))) != std::string::npos);
+        REQUIRE(get(portOf(relay), "/v1/desk/x").starts_with("HTTP/1.1 400"));
+        p.kill();
+        REQUIRE(p.waitForFinished(10000));
+
+        ::updraft::test::Process noTokens;   // the relay's tickets are made from the tokens
+        noTokens.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--desk-port", "0"});
+        REQUIRE(noTokens.waitForFinished(10000));
+        UPDRAFT_COMPARE(noTokens.exitCode(), 1);
+    }
+
     void refusesBadCommandLines()
     {
         const std::vector<std::vector<std::string>> bad = {{"--port", "70000"}, {"--port", "x"}, {"--nope"}, {"--port"}, {"stray"},
-                                        {"--port", "1", "--port", "2"}, {"--tls", "c.pem"},
+                                        {"--port", "1", "--port", "2"}, {"--desk-port", "x"}, {"--desk-url", "wss://x"}, {"--tls", "c.pem"},
                                         {"--keep-output-days", "x"}, {"--keep-audit-days", "-1"}, {"--keep-reports-days", "29"}, {"--keep-commands-days", "7"}, {"--max-output-mib", "1.5"}, {"--publisher-key", "x"},
                                         {"--webhook-secret-file", "/nowhere/secret"}, {"--webhook-secret", "on-the-command-line"}};
         for (const std::vector<std::string> &args : bad) {
@@ -104,3 +129,4 @@ UPDRAFT_CASE(TstFleetServerBin, servesAndStopsOnSigterm)
 UPDRAFT_CASE(TstFleetServerBin, namesWhatItKeepsForever)
 UPDRAFT_CASE(TstFleetServerBin, aWebhookWithoutASecretDoesNotStart)
 UPDRAFT_CASE(TstFleetServerBin, refusesBadCommandLines)
+UPDRAFT_CASE(TstFleetServerBin, desktopRelayIsOptIn)

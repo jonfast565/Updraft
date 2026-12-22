@@ -1,6 +1,7 @@
 #include "updraft/ipc/AsyncClient.h"
 #include "updraft/ipc/Client.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/ipc/ServerCheck.h"
 
 #include <algorithm>
 #include <chrono>
@@ -30,6 +31,7 @@ public:
     void start(io::Reactor &reactor, Ready ready);
     void want(bool write);
     void stop();
+    std::intptr_t handle() const;
     Io read(std::string *out);
     long write(std::string_view data);   // bytes taken; -1: the connection is gone
 
@@ -52,9 +54,10 @@ private:
 std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::string &name, std::string *err)
 {
     const std::string path = "\\\\.\\pipe\\" + name;
-    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    HANDLE h = CreateFileA(path.c_str(), Client::kPipeAccess, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
-        if (err) *err = "cannot open " + path;
+        const bool denied = GetLastError() == ERROR_ACCESS_DENIED;
+        if (err) *err = denied ? "access to " + path + " was refused: update the agent and this program to the same version" : "cannot open " + path;
         return nullptr;
     }
     DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;   // reads and writes return at once
@@ -63,6 +66,7 @@ std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::stri
     ch->m_h = h;
     return ch;
 }
+std::intptr_t AsyncClient::Channel::handle() const { return reinterpret_cast<std::intptr_t>(m_h); }
 void AsyncClient::Channel::start(io::Reactor &reactor, Ready ready)
 {
     m_reactor = &reactor;
@@ -137,6 +141,7 @@ std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::stri
     ::fcntl(ch->m_fd, F_SETFL, ::fcntl(ch->m_fd, F_GETFL) | O_NONBLOCK);
     return ch;
 }
+std::intptr_t AsyncClient::Channel::handle() const { return m_fd; }
 void AsyncClient::Channel::start(io::Reactor &reactor, Ready ready)
 {
     m_reactor = &reactor;
@@ -190,6 +195,12 @@ bool AsyncClient::connect(const std::string &name, std::string *err)
     close();
     m_channel = Channel::open(name, err);
     if (!m_channel) return false;
+    m_server = m_serverOf(m_channel->handle());
+    if (const std::string why = ServerCheck::refusal(name, m_server); !why.empty()) {
+        m_channel.reset();
+        if (err) *err = why;
+        return false;
+    }
     m_lines = {};
     m_channel->start(m_reactor, [this](int ready) {
         const std::weak_ptr<bool> alive = m_alive;

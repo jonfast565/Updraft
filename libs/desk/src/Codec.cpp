@@ -1,0 +1,53 @@
+#include "updraft/desk/Codec.h"
+
+#include "updraft/desk/Tiles.h"
+
+namespace updraft::desk {
+
+#if !defined(__APPLE__) && !defined(_WIN32)
+std::unique_ptr<Encoder> Codecs::platformEncoder() { return nullptr; }   // Linux: tiles only in this version
+std::unique_ptr<Decoder> Codecs::platformDecoder() { return nullptr; }
+#endif
+
+std::unique_ptr<Encoder> Codecs::encoder(Codec c)
+{
+    if (c == Codec::Tiles) return std::make_unique<TilesEncoder>();
+    return platformEncoder();
+}
+
+std::unique_ptr<Decoder> Codecs::decoder(Codec c)
+{
+    if (c == Codec::Tiles) return std::make_unique<TilesDecoder>();
+    return platformDecoder();
+}
+
+std::vector<Codec> Codecs::encoders()
+{
+    if (platformEncoder()) return {Codec::H264, Codec::Tiles};
+    return {Codec::Tiles};
+}
+
+std::vector<Codec> Codecs::decoders()
+{
+    if (platformDecoder()) return {Codec::H264, Codec::Tiles};
+    return {Codec::Tiles};
+}
+
+std::vector<std::string_view> AnnexB::units(std::string_view s)
+{
+    std::vector<std::string_view> out;
+    static constexpr std::string_view kStart("\0\0\1", 3);
+    std::size_t at = s.find(kStart);
+    while (at != std::string_view::npos) {
+        const std::size_t from = at + 3;
+        at = s.find(kStart, from);
+        std::string_view unit = s.substr(from, at == std::string_view::npos ? std::string_view::npos : at - from);
+        while (!unit.empty() && unit.back() == '\0') unit.remove_suffix(1);   // a four-byte start code, or padding
+        if (!unit.empty()) out.push_back(unit);
+    }
+    return out;
+}
+
+void AnnexB::append(std::string *stream, std::string_view unit) { stream->append("\0\0\0\1", 4).append(unit); }
+
+} // namespace updraft::desk

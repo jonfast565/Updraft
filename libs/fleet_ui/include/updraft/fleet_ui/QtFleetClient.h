@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_client/FleetClient.h"
+#include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/io/QtNetwork.h"
 
@@ -24,13 +25,21 @@ public:
 
     // https, or http to localhost (tests, local servers). Returns an empty string when accepted, else why not.
     QString setServer(const QUrl &base, const QByteArray &adminToken);
+    QString setSession(const QUrl &base, const fleet_client::Session &session);   // the same, signed in
+    const std::string &token() const { return m_client.token(); }
+    std::unique_ptr<fleet_client::SignIn> newSignIn();          // on this client's network; must not outlive it
+    static fleet_client::Session sessionOf(const QJsonObject &answer);
     bool configured() const { return m_client.configured(); }
     QUrl server() const { return QUrl(QString::fromStdString(m_client.server())); }
 
     void startPolling(int intervalMs = 15000) { m_client.startPolling(std::chrono::milliseconds(intervalMs)); }
     void stopPolling() { m_client.stopPolling(); }
     void refresh() { m_client.refresh(); }
+    // GET, with the answer as the std libraries take it (results::Collector).
+    void get(const std::string &path, fleet_client::FleetClient::Callback done) { m_client.request("GET", path, {}, std::move(done)); }
     void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
+    void poll(const QString &path, Callback done);   // a GET made by a timer: it does not keep the session alive
+    void noteActivity() { m_client.noteActivity(); }  // someone is using the console
 
     QJsonArray machines() const;      // GET /admin/machines
     QJsonObject compliance() const;   // GET /admin/compliance
@@ -47,6 +56,7 @@ signals:
     void fleetChanged();
     void commandsChanged();
     void connectionChanged(bool connected, const QString &problem);
+    void sessionEnded(const QString &why);   // someone has to sign in again; polling has stopped
 
 private:
     fleet_client::FleetClient::Listener listener();

@@ -2,6 +2,7 @@
 #include "updraft/ipc/Export.h"
 
 #include <cstdint>
+#include <string>
 
 namespace updraft::ipc {
 
@@ -11,9 +12,14 @@ struct UPDRAFT_IPC_EXPORT Peer {
     std::int64_t uid = -1;   // POSIX
     bool sameUser = false;   // the peer runs as the same user as this process
     bool admin = false;      // root, or (Windows, untested) SYSTEM / an enabled Administrators membership
+    std::int64_t session = -1;   // Windows: the logon session the peer runs in
+    std::string user;            // who it is, for counting: the uid, or (Windows) the SID
 
     // `handle`: a connected Unix socket's descriptor, or (Windows) the server end of a named pipe.
     static Peer of(std::intptr_t handle);
+    // The other way round: who serves the connection `handle` was opened to. Windows takes the owner of the pipe itself,
+    // since an ordinary user may not look into the system's processes.
+    static Peer server(std::intptr_t handle);
 };
 
 } // namespace updraft::ipc

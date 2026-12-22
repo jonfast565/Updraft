@@ -41,6 +41,7 @@ public:
     QPushButton *deleteButton() const { return m_delete; }
     QPushButton *recallButton() const { return m_recall; }
     QPushButton *rollbackButton() const { return m_rollback; }
+    QPushButton *resultsButton() const { return m_results; }
 
 signals:
     void createRequested();
@@ -50,6 +51,7 @@ signals:
     void recallRequested(const QString &id);
     void rollbackRequested(const QString &product);
     void selectionChanged(const QString &id);
+    void resultsRequested(const QString &id);   // the whole rollout, ring by ring
 
 protected:
     void changeEvent(QEvent *e) override;
@@ -67,7 +69,7 @@ private:
     QTableWidget *m_rings;
     QLabel *m_change, *m_status, *m_note, *m_refused;
     QFrame *m_callout;
-    QPushButton *m_action, *m_create, *m_edit, *m_delete, *m_recall, *m_rollback;
+    QPushButton *m_action, *m_create, *m_edit, *m_delete, *m_recall, *m_rollback, *m_results;
 };
 
 } // namespace updraft::fleet_ui

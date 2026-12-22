@@ -3,17 +3,22 @@
 //   updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 //                        [--keep-output-days 30 ... --webhook URL --webhook-secret-file FILE] (HousekeepingOptions.h)
 //   updraft-fleet-server --config server.json [--service]
+//   updraft-fleet-server user add|list|enable|disable|reset-password|reset-2fa ...   (accounts, see UserCommand.h)
 //
 // --config reads the settings from a file (made, with fresh tokens, when there is none); options given on the command
 // line win. --service runs under the Windows Service Control Manager, as the installers register it.
 //
 // The first line on stdout is "listening on <scheme>://<address>:<port>" (tests start it with --port 0 and read it).
 // SIGINT or SIGTERM stops it cleanly: open requests end, the database is closed.
+#include "EventLog.h"
 #include "FleetServer.h"
 #include "HousekeepingOptions.h"
 #include "ServerConfig.h"
+#include "UserCommand.h"
 #include "updraft/base/ServiceHost.h"
 #include "updraft/base/CommandLine.h"
+#include "updraft/base/Process.h"
+#include "updraft/base/TrustedPath.h"
 #include "updraft/io/Termination.h"
 
 #ifdef UPDRAFT_HAVE_POSTGRES
@@ -30,14 +35,16 @@ public:
     static CommandLine commandLine()
     {
         CommandLine c("updraft-fleet-server", "Fleet report server for Updraft agents");
-        c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, report_token, admin_token, tls, tls_key); made with fresh tokens when missing.", ""})
+        c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, report_token, admin_token, tls, tls_key, sso); made with fresh tokens when missing.", ""})
             .add({"service", "", "Run under the Windows Service Control Manager."})
             .add({"db-url", "url", "Database url: sqlite:///path/file.db or postgres://user:pw@host/db (overrides --data).", ""})
             .add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
             .add({"port", "port", "Port (0 = any free port).", "8444"})
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
             .add({"report-token", "token", "Agents must send this bearer token (agent config report.token).", ""})
-            .add({"admin-token", "token", "Enables /admin/fleet for requests with this bearer token.", ""})
+            .add({"admin-token", "token", "The shared admin token (accounts are better: updraft-fleet-server user add).", ""})
+            .add({"desk-port", "port", "Also relay screen-sharing sessions on this port (off by default; 0 = any free port).", ""})
+            .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
         HousekeepingOptions::add(c);
@@ -58,6 +65,9 @@ public:
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }
+        if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }
+        if (c.isSet("desk-url")) o->desk.url = c.value("desk-url");
+        if (!o->desk.url.empty() && o->desk.port < 0) { *err = "--desk-url needs --desk-port"; return false; }
         return HousekeepingOptions::read(c, o, err);
     }
 
@@ -66,6 +76,21 @@ public:
         port(c.value("port"), o, nullptr);
         o->http.bindAddress = c.value("bind");
         o->http.maxRequest = 4 * 1024 * 1024;   // a report batch may carry 20 chunks of script output
+    }
+
+    static void notes(const FleetServer::Options &o, FleetServer &server)
+    {
+        if (o.reportToken.empty()) std::cerr << "note: anyone who can reach this server may send reports (--report-token)\n";
+        bool admins = false, shared = false;
+        server.exclusively([&] {
+            for (const auto &a : server.accounts().store().all()) admins = admins || a.localAdmin();
+            shared = !o.adminToken.empty() && server.accounts().store().isOn("shared_token", true, false);
+        });
+        if (!admins && !shared) std::cerr << "note: nobody can use the admin API yet; add an admin: updraft-fleet-server user add NAME --role admin\n";
+        if (shared) std::cerr << "note: the shared admin token is on, so nobody can tell who did what; give each person an account (updraft-fleet-server user add), then turn it off (user shared-token off)\n";
+        if (o.accounts.sso) std::cerr << "note: company sign-in works at " << o.accounts.sso->publicUrl << "; register this redirect address with the provider: http://127.0.0.1" << o.accounts.sso->redirectPath() << "\n";
+        const std::string file = FleetServer::sqliteFile(o);
+        if (!file.empty() && !updraft::base::TrustedPath::isPrivate(file)) std::cerr << "note: other users of this machine can read " << file << ", which holds password hashes\n";
     }
 
     static bool port(const std::string &port, FleetServer::Options *o, std::string *err)
@@ -79,6 +104,16 @@ public:
         o->http.port = std::uint16_t(n);
         return true;
     }
+
+private:
+    static bool readPort(const std::string &text, int *port)
+    {
+        char *end = nullptr;
+        const unsigned long n = std::strtoul(text.c_str(), &end, 10);
+        if (text.empty() || *end != '\0' || n > 65535) return false;
+        *port = int(n);
+        return true;
+    }
 };
 
 int main(int argc, char **argv)
@@ -87,6 +122,8 @@ int main(int argc, char **argv)
 #ifdef UPDRAFT_HAVE_POSTGRES
     updraft::db::PostgresDriver::install();
 #endif
+    const auto args = updraft::base::Process::arguments(argc, argv);
+    if (!args.empty() && args[0] == "user") return UserCommand::run({args.begin() + 1, args.end()});
     CommandLine c = FleetServerMain::commandLine();
     FleetServer::Options o;
     std::string why;
@@ -98,11 +135,12 @@ int main(int argc, char **argv)
         std::cout << c.helpText();
         return 0;
     }
+    o.accounts.events = EventLog::write;
     FleetServer server(o);
     if (!server.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cout << "listening on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << std::endl;
-    if (o.reportToken.empty()) std::cerr << "note: anyone who can reach this server may send reports (--report-token)\n";
-    if (o.adminToken.empty()) std::cerr << "note: /admin/fleet is off (--admin-token)\n";
+    if (server.desk().on()) std::cout << "desktop relay on " << server.desk().scheme() << "://" << o.http.bindAddress << ':' << server.desk().port() << std::endl;
+    FleetServerMain::notes(o, server);
     std::cerr << HousekeepingOptions::note(o.retention);
     if (!c.isSet("service")) {
         updraft::io::Termination::wait();

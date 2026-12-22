@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/accounts/AccountEvent.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
@@ -14,7 +15,7 @@
 
 // The server's own record of what admins asked it and what it did: commands and rules taken or refused, script texts and
 // output read, requests turned away, sweeps. It only ever adds entries; the sweep removes old ones (--keep-audit-days).
-// No tokens, script text or output go in, and no addresses: with one admin token the server cannot say who acted.
+// Who acted is a user name, or "shared admin token". No tokens, script text or output go in, and no addresses.
 //
 //   GET /admin/audit?after=N&limit=M   -> {"entries":[{id, ts, event, outcome, subject, detail}], "next", "first", "more",
 //                                          "source":"server", "verified":false, "kept_days"?}   (AuditQuery, AuditPage)
@@ -25,7 +26,7 @@ public:
     using Sink = std::function<void(const updraft::fleet::AuditEntry &)>;
     // What a refusal is about. Each group has its own limit, so strangers and misconfigured agents cannot crowd out what
     // happens to a real admin.
-    enum class Refusal { ReportToken, AdminToken, Admin };
+    enum class Refusal { ReportToken, AdminToken, Admin, SignIn };
     static constexpr int kRefusalsPerWindow = 10;                          // listed one by one, per group; the rest are counted
     static constexpr std::chrono::seconds kRefusalWindow{60};
     static constexpr std::chrono::minutes kReadWindow{10};                 // the console polls output: one entry per window
@@ -38,6 +39,8 @@ public:
     bool createTables(std::string *err) const;
     void setSink(Sink sink) { m_sink = std::move(sink); }   // called with every entry but export failures
 
+    void setActor(std::string who) { m_actor = std::move(who); }   // whose request is being handled; "" = nobody's
+    void account(const updraft::accounts::AccountEvent &e);        // sign-ins, their failures, and changes to accounts
     void commandPushed(std::string_view envelope, TimePoint now) { command("command-pushed", envelope, {}, now); }
     // command-waiting, command-cosigned or command-declined; `secondKey` is the fingerprint the envelope does not hold yet.
     void command(const std::string &event, std::string_view envelope, const std::string &secondKey, TimePoint now);
@@ -62,12 +65,14 @@ private:
     void refused(Refusal group, const std::string &event, Json detail, TimePoint now);
     void close(Refusal group, TimePoint now);
     std::string fingerprint(const std::string &payload, const std::string &signatureBase64) const;
+    Json byWhom(Json detail) const;
     static Json reasonOf(const std::string &reason);
     static Json shortList(const std::vector<std::string> &names);
 
     updraft::db::Database &m_db;
     std::vector<std::string> m_keys;
     Sink m_sink;
+    std::string m_actor;
     std::map<std::string, TimePoint> m_reads;   // what was read -> when its entry was written
     std::map<Refusal, Window> m_windows;
 };

@@ -15,6 +15,7 @@
 #include <QEvent>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QMenu>
 #include <QMessageBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -26,9 +27,9 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
-                                    QStringLiteral("Enter the server address and admin token to see your machines."), QStringLiteral("Open settings"))),
+                                    QStringLiteral("Enter the server address and sign in to see your machines."), QStringLiteral("Open settings"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
 {
     setWindowTitle(QStringLiteral("Updraft Fleet"));
@@ -60,6 +61,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     auto *pillLayout = new QHBoxLayout(m_pillFrame);
     pillLayout->setContentsMargins(10, 2, 10, 2);
     pillLayout->addWidget(m_pill);
+    head->addWidget(m_session->button());
     head->addWidget(m_pillFrame);
     head->addWidget(m_refresh);
     root->addLayout(head);
@@ -68,7 +70,9 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     auto *bannerLayout = new QHBoxLayout(m_bannerFrame);
     bannerLayout->setContentsMargins(12, 8, 12, 8);
     m_banner->setWordWrap(true);
-    bannerLayout->addWidget(m_banner);
+    bannerLayout->addWidget(m_banner, 1);
+    bannerLayout->addWidget(m_signInAgain);
+    m_signInAgain->hide();
     m_bannerFrame->hide();
     root->addWidget(m_bannerFrame);
 
@@ -83,6 +87,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     m_pages->addWidget(m_compliance);
     m_pages->addWidget(m_activity);
     m_pages->addWidget(m_settings);
+    m_pages->addWidget(m_accounts);
     auto *body = new QHBoxLayout;
     body->setSpacing(14);
     body->addWidget(m_sidebar);
@@ -90,7 +95,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     root->addLayout(body, 1);
     setCentralWidget(central);
 
-    // Keyboard: ⌘1…⌘8 jump to a section, ⌘R refreshes, ⌘F searches machines.
+    // Keyboard: ⌘1…⌘9 jump to a section, ⌘R refreshes, ⌘F searches machines.
     for (int i = 0; i < PageCount; ++i) {
         auto *a = new QAction(m_sidebar->item(i)->text(), this);
         a->setShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(i + 1)));
@@ -107,6 +112,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     addAction(find);
     applyStyle();
     connectClient();
+    connectSession();
     onConnection(false, {});
     m_overviewHost->setCurrentWidget(m_notConnected);
     showPage(m_client->configured() ? OverviewIdx : SettingsIdx);
@@ -121,7 +127,7 @@ void ConsoleWindow::buildSidebar()
 {
     struct Item { const char *name; Glyph glyph; };
     static const Item items[] = {{"Overview", Glyph::Overview}, {"Machines", Glyph::Computer}, {"Software", Glyph::Package}, {"Rollouts", Glyph::Rollout}, {"Scripts", Glyph::Details},
-                                 {"Compliance", Glyph::Shield}, {"Activity", Glyph::Activity}, {"Settings", Glyph::Settings}};
+                                 {"Compliance", Glyph::Shield}, {"Activity", Glyph::Activity}, {"Settings", Glyph::Settings}, {"Accounts", Glyph::Details}};
     for (const Item &i : items) m_sidebar->addItem(new QListWidgetItem(ui_style::icon(i.glyph), QString::fromLatin1(i.name)));
     m_sidebar->setFixedWidth(150);
     m_sidebar->setFrameShape(QFrame::NoFrame);
@@ -154,6 +160,7 @@ void ConsoleWindow::connectClient()
     auto *recordWatcher = new ServerRecordWatcher(m_client, m_activity->record(), this);
     connect(m_activity, &ActivityPage::recordShown, recordWatcher, &ServerRecordWatcher::setActive);
     connect(m_machines, &MachinesPage::scriptsRequested, this, [this](const QString &id) { showPage(ScriptsIdx); m_scripts->showMachine(id); });
+    connect(m_machines, &MachinesPage::desktopRequested, this, &ConsoleWindow::openDesktop);
     connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
@@ -185,6 +192,7 @@ void ConsoleWindow::connectClient()
     m_installWatcher = new InstallLogWatcher(m_client, m_machines->installLogs(), this);
     connect(m_machines, &MachinesPage::detailRequested, m_installWatcher, &InstallLogWatcher::watch);
     connect(m_machines, &MachinesPage::selectionChanged, this, [this](const QStringList &ids) { if (ids.size() != 1) m_installWatcher->watch({}); });
+    connectDesks();
     connect(m_overview, &OverviewPage::machineRequested, this, [this](const QString &id) { showPage(MachinesIdx); m_machines->selectMachine(id); });
 }
 
@@ -208,6 +216,76 @@ qint64 ConsoleWindow::lastSerial() const
     return std::max(PushPlanner::highestSerial(m_client->commands(), ceiling), m_pendingWatcher->highestSerial());
 }
 
+// Who is signed in: the controls a role can't use, the Accounts page for admins, and signing in again when it ends.
+void ConsoleWindow::connectSession()
+{
+    using S = SessionController;
+    RoleGate *gate = m_session->gate();
+    gate->cover(m_software, "operator");
+    gate->cover(m_rollouts, "operator");
+    gate->cover(m_compliance, "operator", {m_compliance->copyButton()});
+    const auto refresh = [this] {
+        const bool admin = m_session->session() && !m_session->session()->shared && m_session->session()->may("admin");
+        m_sidebar->item(AccountsIdx)->setHidden(!admin);
+        if (!admin && currentPage() == AccountsIdx) showPage(OverviewIdx);
+        m_signInAgain->setVisible(m_session->ended());
+    };
+    connect(m_session, &S::changed, this, refresh);
+    connect(m_session, &S::serverChosen, this, [this](const QUrl &url) { m_settings->setServer(url, {}); emit serverChosen(url); });
+    connect(m_session, &S::connected, this, [this](const QUrl &url) { m_pendingConnect = true; m_server->setText(url.host()); m_client->startPolling(); });
+    connect(m_signInAgain, &QPushButton::clicked, this, [this] { m_session->askToSignIn(); });
+    connect(m_settings, &SettingsPage::signInRequested, this, [this](const QUrl &url) { m_session->askToSignIn(url); });
+    connect(m_pages, &QStackedWidget::currentChanged, this, [this](int i) { m_accounts->setActive(i == AccountsIdx && !m_sidebar->item(AccountsIdx)->isHidden()); });
+    refresh();
+}
+
+// The script editor and the results views, and every place that opens one.
+void ConsoleWindow::connectDesks()
+{
+    ScriptDesk::Console c;
+    c.send = [this](const fleet::Command &command, const QString &keyFile, PushController::Done done) {
+        const bool cosign = m_keysFile->keys().needsCosign(command.action);
+        const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned({command, {}}) : BuiltCommand{command, {}};
+        if (!ready.command) return done(false, QString::fromStdString(ready.error));
+        sendCommand(*ready.command, keyFile, std::move(done));
+    };
+    c.lastSerial = [this] { return lastSerial(); };
+    c.control = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary); };
+    c.lastKeyFile = [this] { return m_lastKeyFile; };
+    c.rememberKeyFile = [this](const QString &keyFile) { m_lastKeyFile = keyFile; };
+    c.stage = [this](const rollout::Plan &plan) { return m_plans ? m_plans->askCreateFrom(plan) : false; };
+    c.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
+    c.selectedMachines = [this] { return m_machines->selectedIds(); };
+    m_desk = new ScriptDesk(m_client, std::move(c), {}, this);
+    m_resultsDesk = new ResultsDesk(m_client, this, this);
+    m_resultsDesk->setPlans([this](const QString &id) -> std::optional<rollout::Plan> {
+        const RolloutView *v = m_plans ? m_plans->view(id) : nullptr;
+        return v ? std::optional(v->plan) : std::nullopt;
+    });
+    const auto results = [this](const QString &command) { m_resultsDesk->open({command}); };
+    connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleWindow::raise);
+    connect(m_rollouts, &RolloutsPage::resultsRequested, this, results);
+    connect(m_scripts->view(), &JobsView::resultsRequested, this, results);
+    // writing and running scripts, and reading what they printed, is an operator's work
+    const auto edit = [this](const std::function<void()> &open) {
+        if (m_session->gate()->may("operator")) open();
+        else showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    };
+    connect(m_scripts->view(), &JobsView::editRequested, this, [this, edit] { edit([this] { m_desk->openFromHistory(m_scripts->view()); }); });
+    connect(m_scripts, &ScriptsPage::editorRequested, this, [this, edit] { edit([this] { m_desk->open(); }); });
+    connect(m_machines, &MachinesPage::runScriptRequested, this, [this, edit](const QStringList &ids) { edit([&] { m_desk->open(ids); }); });
+    connect(m_machines, &MachinesPage::resultsRequested, this, &ConsoleWindow::chooseSharedResults);
+}
+
+void ConsoleWindow::chooseSharedResults(const QStringList &machines)
+{
+    const auto shared = ResultsDesk::shared(m_client->commands(), m_client->machines(), machines);
+    if (shared.isEmpty()) { showNotice(QStringLiteral("No push the server still lists was for all of these machines."), Tone::Neutral); return; }
+    QMenu menu(this);
+    for (const auto &s : shared) menu.addAction(s.title)->setData(s.command);
+    if (const QAction *a = menu.exec(m_machines->resultsButton()->mapToGlobal(QPoint(0, m_machines->resultsButton()->height())))) m_resultsDesk->open({a->data().toString()}, machines);
+}
+
 int ConsoleWindow::needsAttention() const
 {
     return int(OverviewPage::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
@@ -228,9 +306,10 @@ void ConsoleWindow::checkEvents()
 
 void ConsoleWindow::handleAction(const QString &action)
 {
+    if (action.startsWith(u"results:")) { m_resultsDesk->open({action.mid(8)}); return; }
     static const QHash<QString, Page> pages{{"page:overview", OverviewIdx}, {"page:machines", MachinesIdx}, {"page:software", SoftwareIdx},
                                            {"page:rollouts", RolloutsIdx}, {"page:scripts", ScriptsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},
-                                           {"page:settings", SettingsIdx}};
+                                           {"page:settings", SettingsIdx}, {"page:accounts", AccountsIdx}};
     const auto it = pages.constFind(action);
     if (it == pages.constEnd()) return;
     show();
@@ -249,6 +328,7 @@ void ConsoleWindow::setRolloutPlans(const QString &dir)
     m_plans = new RolloutPlans(m_client, dir, this);
     m_plans->setKeys(m_keysFile->keys());
     static_cast<QVBoxLayout *>(m_rollouts->layout())->insertWidget(0, m_plans->panel());
+    connect(m_plans->panel(), &RolloutPlansPanel::resultsRequested, this, [this](const QString &id) { m_resultsDesk->openRollout(id); });
     connect(m_plans, &RolloutPlans::notice, this, &ConsoleWindow::showNotice);
     connect(m_plans, &RolloutPlans::notificationRaised, this, &ConsoleWindow::raise);
     connect(m_plans, &RolloutPlans::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
@@ -257,6 +337,7 @@ void ConsoleWindow::setRolloutPlans(const QString &dir)
 void ConsoleWindow::refreshOverview()
 {
     m_software->setMachines(m_client->machines());
+    m_session->gate()->cover(m_software, "operator");   // its buttons are new each time
     m_rollouts->setCommands(m_client->commands());
     m_rollouts->setKept(RemovedText::kept(m_client->commandsAnswer(), QStringLiteral("Finished commands")));
     m_overview->setData(m_client->machines(), m_client->fleet(), m_client->commands());
@@ -265,14 +346,15 @@ void ConsoleWindow::refreshOverview()
 
 void ConsoleWindow::loadRules()
 {
-    m_client->request("GET", QStringLiteral("/admin/rules"), {}, [this](int status, const QJsonObject &body) {
+    m_client->poll(QStringLiteral("/admin/rules"), [this](int status, const QJsonObject &body) {
         if (status == 200) m_rules = body.value(u"rules").toArray();
     });
 }
 
 void ConsoleWindow::saveRules(const QJsonArray &rules)
 {
-    m_client->request("PUT", QStringLiteral("/admin/rules"), QJsonDocument(QJsonObject{{"rules", rules}}).toJson(QJsonDocument::Compact), [this](int status, const QJsonObject &body) {
+    m_client->request("PUT", QStringLiteral("/admin/rules"), QJsonDocument(QJsonObject{{"rules", rules}}).toJson(QJsonDocument::Compact), [this, rules](int status, const QJsonObject &body) {
+        if (status == 401 && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your change to the rules"), [this, rules] { saveRules(rules); });
         if (status == 200) { m_rules = body.value(u"rules").toArray(); m_client->refresh(); showNotice(QStringLiteral("Rules saved."), Tone::Success); return; }
         const QString why = body.value(u"message").toString();
         showNotice(status == 0 ? QStringLiteral("Can't reach the fleet server.") : QStringLiteral("The server refused the rules: %1").arg(why), Tone::Danger);
@@ -297,11 +379,12 @@ void ConsoleWindow::editRule(const QString &id)
 
 void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines)
 {
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     PushDialog dlg(m_client->machines(), lastSerial(), this);
     dlg.setKeys(m_keysFile->keys());
     dlg.preset(action, product);
     if (!machines.isEmpty()) dlg.presetMachines(machines);
-    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile());
+    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); });
 }
 
 BuiltCommand ConsoleWindow::jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial)
@@ -343,6 +426,7 @@ QJsonObject ConsoleWindow::machineById(const QString &id) const
 
 void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning)
 {
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
     const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
     QString text = cosign ? summary + QStringLiteral(" This needs two signatures: it waits for a second person after you sign it.") : summary;
@@ -357,13 +441,29 @@ void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &sum
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
-void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile)
+DesktopWindow *ConsoleWindow::openDesktop(const QString &machine, const QString &name)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral), nullptr;
+    QPointer<DesktopWindow> &w = m_desktops[machine];
+    if (!w) {
+        w = new DesktopWindow(m_client, machine, name, nullptr, this);
+        w->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    w->setKeys(m_keysFile->keys());
+    w->show();
+    w->raise();
+    w->activateWindow();
+    return w;
+}
+
+void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done)
 {
     const bool script = command.action == fleet::CommandAction::RunScript;
-    const QString id = QString::fromStdString(command.id), interpreter = QString::fromStdString(command.script.interpreter), body = QString::fromStdString(command.script.body);
-    PushController::send(m_client, command, keyFile, [this, script, id, interpreter, body](bool ok, const QString &message) {
-        if (ok && script) m_signedScripts.remember(id, interpreter, body);
+    PushController::send(m_client, command, keyFile, [this, script, id = QString::fromStdString(command.id), text = command.script, command, keyFile, done = std::move(done)](bool ok, const QString &message) {
+        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your push"), [this, command, keyFile, done] { sendCommand(command, keyFile, done); });
+        if (ok && script) m_signedScripts.remember(id, text);
         showNotice(message, ok ? Tone::Success : Tone::Danger);
+        if (done) done(ok, message);
     });
 }
 
@@ -379,11 +479,11 @@ void ConsoleWindow::showNotice(const QString &text, Tone tone)
 
 void ConsoleWindow::showDetail(const QString &id)
 {
-    m_client->request("GET", QStringLiteral("/admin/machines/%1").arg(id), {}, [this](int status, const QJsonObject &body) {
+    m_client->poll(QStringLiteral("/admin/machines/%1").arg(id), [this](int status, const QJsonObject &body) {
         if (status == 200) m_machines->showDetail(body);
     });
     for (const QString &metric : TelemetryPanel::historyMetrics())
-        m_client->request("GET", QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), {}, [this, id, metric](int status, const QJsonObject &body) {
+        m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), [this, id, metric](int status, const QJsonObject &body) {
             if (status == 200) m_machines->showHistory(id, metric, body.value(u"points").toArray());
         });
 }
@@ -394,7 +494,7 @@ void ConsoleWindow::onConnect(const QUrl &url, const QByteArray &token)
     if (!why.isEmpty()) { m_settings->showResult(why); return; }
     m_pendingConnect = true;
     m_server->setText(url.host());
-    emit serverChosen(url, QString::fromUtf8(token));
+    m_session->useSharedToken(url, token);
     m_client->startPolling();
 }
 
@@ -429,6 +529,7 @@ void ConsoleWindow::changeEvent(QEvent *e)
     QMainWindow::changeEvent(e);
     if (e->type() == QEvent::PaletteChange || e->type() == QEvent::ApplicationPaletteChange) {
         applyStyle();
+        m_bannerFrame->setStyleSheet(ui_style::calloutStyle(m_bannerTone, palette()));
         onConnection(m_client->connected(), m_client->problem());
     }
 }

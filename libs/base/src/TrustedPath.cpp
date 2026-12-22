@@ -139,6 +139,36 @@ bool TrustedPath::isTrusted(const std::string &path, std::string *why)
     return true;
 }
 
+namespace {
+bool systemSid(PSID sid)
+{
+    if (wellKnown(sid, WinLocalSystemSid) || wellKnown(sid, WinBuiltinAdministratorsSid)) return true;
+    LocalFreer installer;   // NT SERVICE\\TrustedInstaller owns the drive and the Windows folders
+    return ConvertStringSidToSidW(L"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", reinterpret_cast<PSID *>(&installer.p)) &&
+           EqualSid(sid, installer.p);
+}
+
+// Whether anyone but the system holds one of `rights` on `p`, or owns it.
+bool othersMay(const std::wstring &p, DWORD rights)
+{
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    LocalFreer sd;
+    if (GetNamedSecurityInfoW(p.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr, &dacl, nullptr,
+                              reinterpret_cast<PSECURITY_DESCRIPTOR *>(&sd.p)) != ERROR_SUCCESS || !dacl || !systemSid(owner))
+        return true;
+    for (DWORD i = 0; i < dacl->AceCount; ++i) {
+        ACE_HEADER *h = nullptr;
+        if (!GetAce(dacl, i, reinterpret_cast<void **>(&h))) return true;
+        if (h->AceType == ACCESS_DENIED_ACE_TYPE || (h->AceFlags & INHERIT_ONLY_ACE)) continue;
+        if (h->AceType != ACCESS_ALLOWED_ACE_TYPE) return true;   // a conditional or object entry: not judged, so not trusted
+        auto *ace = reinterpret_cast<ACCESS_ALLOWED_ACE *>(h);
+        if ((ace->Mask & rights) && !systemSid(reinterpret_cast<PSID>(&ace->SidStart))) return true;
+    }
+    return false;
+}
+} // namespace
+
 bool TrustedPath::isOwnedByUs(const std::string &path)
 {
     const std::wstring p = wide(path);

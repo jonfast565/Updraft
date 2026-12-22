@@ -2,6 +2,8 @@
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
 
+#include <QSysInfo>
+
 namespace updraft::fleet_ui {
 
 QtFleetClient::QtFleetClient(QObject *parent) : QObject(parent), m_client(m_net.scheduler(), m_net.http())
@@ -19,6 +21,7 @@ fleet_client::FleetClient::Listener QtFleetClient::listener()
     l.fleetChanged = [this] { emit fleetChanged(); };
     l.commandsChanged = [this] { emit commandsChanged(); };
     l.connectionChanged = [this](bool on, const std::string &problem) { emit connectionChanged(on, QString::fromStdString(problem)); };
+    l.sessionEnded = [this](const std::string &why) { emit sessionEnded(QString::fromStdString(why)); };
     return l;
 }
 
@@ -28,11 +31,29 @@ QString QtFleetClient::setServer(const QUrl &base, const QByteArray &adminToken)
     return QString::fromStdString(m_client.setServer(base.toEncoded().toStdString(), adminToken.toStdString()));
 }
 
+QString QtFleetClient::setSession(const QUrl &base, const fleet_client::Session &session)
+{
+    if (!base.isValid() || base.isRelative()) return QStringLiteral("The server address must be an https URL.");
+    return QString::fromStdString(m_client.setSession(base.toEncoded().toStdString(), session));
+}
+
+std::unique_ptr<fleet_client::SignIn> QtFleetClient::newSignIn()
+{
+    return std::make_unique<fleet_client::SignIn>(m_net.scheduler(), m_net.http(), "Updraft Fleet on " + QSysInfo::prettyProductName().toStdString());
+}
+
+fleet_client::Session QtFleetClient::sessionOf(const QJsonObject &answer) { return fleet_client::Session::read(QtJson::fromQt(answer)); }
+
 void QtFleetClient::request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done)
 {
     m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), [done = std::move(done)](int status, const base::Json &b) {
         if (done) done(status, QtJson::toQt(b).toObject());
     });
+}
+
+void QtFleetClient::poll(const QString &path, Callback done)
+{
+    m_client.poll(path.toStdString(), [done = std::move(done)](int status, const base::Json &b) { if (done) done(status, QtJson::toQt(b).toObject()); });
 }
 
 QJsonArray QtFleetClient::machines() const { return QtJson::toQt(m_client.machines()).toArray(); }

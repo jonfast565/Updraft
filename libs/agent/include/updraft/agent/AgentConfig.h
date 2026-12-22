@@ -136,6 +136,16 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
     } vms;
+    // Screen sharing, mouse and keyboard control, and macros, from signed desktop and macro commands. All off until the
+    // owner turns them on, and nothing in a command can change these.
+    struct Desktop {
+        bool enabled = false;    // seeing the screen
+        bool control = false;    // also moving the mouse and typing
+        bool macros = false;     // playing macros
+        bool ask = true;         // the person at the machine must allow each session and macro
+        int maxMinutes = 60;     // the longest one session may last
+        int maxFps = 60;
+    } desktop;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was
@@ -160,6 +170,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     std::vector<std::string> selfRestartCommand;
     std::vector<std::string> selfStopCommand;
     std::int64_t selfAgentPid = 0;                            // tests: the pid the helper waits for (0 = this process, -1 = none)
+
+    std::string file;                                   // where it was read from, set by the host; "" = not from a file
 
     static std::optional<AgentConfig> fromJson(std::string_view json, std::string *error = nullptr);
 };

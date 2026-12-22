@@ -1,6 +1,7 @@
 #include "Socket.h"
 
 #include <cstring>
+#include <system_error>
 
 #ifdef _WIN32
 #pragma comment(lib, "ws2_32")
@@ -19,6 +20,8 @@ void Socket::prepare(int fd)
 #ifdef _WIN32
     u_long nb = 1;
     ioctlsocket(SOCKET(fd), FIONBIO, &nb);
+    // a program started from here would otherwise get the socket too, and keep the port busy after this one stops
+    SetHandleInformation(HANDLE(SOCKET(fd)), HANDLE_FLAG_INHERIT, 0);
 #else
     ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -38,6 +41,31 @@ bool Socket::wouldBlock()
 #endif
 }
 
+std::string Socket::lastError()
+{
+#ifdef _WIN32
+    return std::system_category().message(WSAGetLastError());
+#else
+    return std::strerror(errno);
+#endif
+}
+
+// Windows refuses an exclusive port while a connection of the program that had it before is still closing, as after a
+// restart of the server; that is over in seconds.
+bool Socket::bindTo(int fd, const addrinfo &where)
+{
+#ifdef _WIN32
+    for (int tries = 0; tries < 20; ++tries) {
+        if (::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0) return true;
+        if (WSAGetLastError() != WSAEADDRINUSE) return false;
+        Sleep(250);
+    }
+    return false;
+#else
+    return ::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0;
+#endif
+}
+
 int Socket::listenOn(const std::string &address, std::uint16_t port, std::string *err)
 {
     addrinfo hints{};
@@ -51,14 +79,21 @@ int Socket::listenOn(const std::string &address, std::uint16_t port, std::string
     }
     const int fd = int(::socket(found->ai_family, found->ai_socktype, found->ai_protocol));
     const int one = 1;
-    if (fd >= 0) ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&one), sizeof one);
-    const bool ok = fd >= 0 && ::bind(fd, found->ai_addr, socklen_t(found->ai_addrlen)) == 0 && ::listen(fd, 128) == 0;
+#ifdef _WIN32
+    // There SO_REUSEADDR lets another program bind the very same port and take its connections.
+    constexpr int option = SO_EXCLUSIVEADDRUSE;
+#else
+    constexpr int option = SO_REUSEADDR;   // only skips the wait after a restart
+#endif
+    if (fd >= 0) ::setsockopt(fd, SOL_SOCKET, option, reinterpret_cast<const char *>(&one), sizeof one);
+    const bool ok = fd >= 0 && bindTo(fd, *found) && ::listen(fd, 128) == 0;
+    const std::string why = ok ? std::string() : lastError();   // before anything else sets another
     ::freeaddrinfo(found);
     if (ok) {
         prepare(fd);
         return fd;
     }
-    *err = "cannot listen on " + address + ':' + std::to_string(port) + ": " + std::strerror(errno);
+    *err = "cannot listen on " + address + ':' + std::to_string(port) + ": " + why;
     if (fd >= 0) close(fd);
     return -1;
 }
@@ -73,15 +108,30 @@ std::uint16_t Socket::localPort(int fd)
     return 0;
 }
 
-int Socket::accept(int listener)
+Peer Socket::peerOf(const sockaddr_storage &a)
 {
-    const auto s = ::accept(listener, nullptr, nullptr);
+    unsigned char four[4], sixteen[16];
+    if (a.ss_family == AF_INET) {
+        std::memcpy(four, &reinterpret_cast<const sockaddr_in *>(&a)->sin_addr, sizeof four);
+        return Peer::v4(four);
+    }
+    if (a.ss_family != AF_INET6) return {};
+    std::memcpy(sixteen, &reinterpret_cast<const sockaddr_in6 *>(&a)->sin6_addr, sizeof sixteen);
+    return Peer::v6(sixteen);
+}
+
+int Socket::accept(int listener, Peer *peer)
+{
+    sockaddr_storage from{};
+    socklen_t size = sizeof from;
+    const auto s = ::accept(listener, reinterpret_cast<sockaddr *>(&from), &size);
 #ifdef _WIN32
     if (s == INVALID_SOCKET) return -1;
 #else
     if (s < 0) return -1;
 #endif
     prepare(int(s));
+    if (peer) *peer = peerOf(from);
     return int(s);
 }
 

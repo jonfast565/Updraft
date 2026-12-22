@@ -45,10 +45,16 @@ public:
     SecurityPanel *security() const { return m_security; }
     QPushButton *scriptsButton() const { return m_scripts; }
     VmPanel *vms() const { return m_vms; }
+    QPushButton *desktopButton() const { return m_desktop; }
+    QPushButton *runScriptButton() const { return m_runScript; }
+    QPushButton *resultsButton() const { return m_results; }
 
 signals:
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
+    void desktopRequested(const QString &id, const QString &name);
+    void runScriptRequested(const QStringList &ids);   // the selected machines, into the script editor
+    void resultsRequested(const QStringList &ids);     // of a push the selected machines share
     void scriptsRequested(const QString &id);   // the "Script history" button: that machine's jobs
     void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot);
 
@@ -68,7 +74,8 @@ private:
     InstallLogView *m_installLogs;
     TelemetryPanel *m_telemetry;
     SecurityPanel *m_security = new SecurityPanel;
-    QPushButton *m_scripts;
+    QPushButton *m_scripts, *m_desktop;
+    QPushButton *m_runScript = new QPushButton(QStringLiteral("Run a script…")), *m_results = new QPushButton(QStringLiteral("Results…"));
     VmPanel *m_vms;
     QString m_current;
 };

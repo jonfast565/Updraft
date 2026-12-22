@@ -16,3 +16,10 @@ UPDRAFT_CASE(TstIpcServer, asyncClientCallsAndHearsEvents)
 UPDRAFT_CASE(TstIpcServer, asyncClientSeesTheServerGoAndReconnects)
 UPDRAFT_CASE(TstIpcServer, asyncClientDropsAnOverlongLine)
 UPDRAFT_CASE(TstIpcServer, asyncClientMayBeDestroyedFromItsCallbacks)
+UPDRAFT_CASE(TstIpcServer, clientsCheckWhoServes)
+UPDRAFT_CASE(TstIpcServer, strangersAndCrowdsAreHungUpOn)
+UPDRAFT_CASE(TstIpcServer, bareNamesInSharedFoldersAreRefused)
+#ifdef _WIN32
+UPDRAFT_CASE(TstIpcServer, windowsPipeRights)
+UPDRAFT_CASE(TstIpcServer, windowsPipeOfTheWrongAccountIsRefused)
+#endif
