@@ -238,6 +238,15 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Totals only.** Rule ids, product names and versions are label values and are escaped; nothing names a machine. With one machine on a version, a total of 1 still says that it exists.
 - **Load.** An answer is given again for 15 seconds, so scraping cannot hold the server's lock.
 
+## Tags, exceptions and forgetting a machine (design review, not an audit of the code)
+- **All of it is the server's word.** A server, or whoever controls it, can invent a tag, an exception or a machine, or hide one. So no signed command
+  targets a tag or a condition: the console and `updraftctl` turn them into named machines, show those, and sign the names. Compliance was the server's word before too.
+- **A machine can't tag itself.** A `tag.` fact in a report is dropped.
+- **An exception can't become permanent or a pass.** It needs a reason and an end within a year, changes only a failure, is counted apart, and ends when the rule's test changes.
+- **Forgetting deletes for good**, so it needs a person's admin account, never the shared token, and is in the server's record with that person's name.
+  It does not lock a machine out: whoever has the report token can report under any machine id, as before.
+- **Notes and reasons** are free text that viewers can read. The record says that they changed, not what they say. CSV files are readable only by their owner.
+
 ## Wake-on-LAN (design review, not an audit of the code)
 - **New data, opt-in.** `report.wake` sends the hardware addresses of a machine's own network cards and a network name its owner chose. No IP address. They
   are kept apart from the facts: no rule, export, server record or command list repeats them, and only operators can ask for them.
