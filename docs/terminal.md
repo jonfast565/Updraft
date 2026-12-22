@@ -23,7 +23,9 @@ it on, and it is not limited by `os_packages`, `downloads` or any other allowanc
 | `max_minutes` | `60` | The longest one may last (1 to 480), whatever the operator asked for |
 | `shell` | `""` | The program to start, as an absolute path. Empty: the account's login shell, and on Windows PowerShell |
 
-**On the fleet server**, the relay that screen sharing uses too: `--desk-port` (see [desktop.md](desktop.md#turning-it-on)).
+**On the fleet server**, the relay that screen sharing uses too: `--desk` (see [desktop.md](desktop.md#turning-it-on)).
+It works over a WebSocket, server-sent events or long polling, whichever the machine and its network allow ([live.md](live.md)).
+With `report.live` on in the agent's config it opens at once and not at the next report.
 
 With the owner's list of operators' keys (`command_keys`, [operator-keys.md](operator-keys.md)) a key needs the action `terminal`.
 `desktop` or `run-script` does not include it. If `require_cosign` names any action, the machine opens **no** terminal: one

@@ -59,7 +59,7 @@ TerminalWindow::TerminalWindow(QtFleetClient *client, const QString &machine, co
     setWindowTitle(tr("%1 — Terminal").arg(m_name));
     const Words words{tr("Open a terminal on %1").arg(m_name),
                       tr("This is a shell with all the rights of the agent there. On most machines that is the administrator: root, or SYSTEM on Windows. "
-                         "The machine's owner must have turned it on. The machine gets a signed request at its next report, and its history says who opened a "
+                         "The machine's owner must have turned it on. The machine gets a signed request, and its history says who opened a "
                          "terminal and for how long, not what was typed."),
                       tr("Open the terminal"), tr("Written into the machine's history"), tr("Give your name: it goes into the machine's history.")};
     addPages(startPage(words), sessionPage());

@@ -66,7 +66,7 @@ configured public key, then expiry, a strictly increasing serial and the target,
 health checks, automatic rollback and the recall list still apply. A fast push does not outlive the signed policy: the next
 check returns a machine to the policy's target, so make a change durable with `updraftctl policy promote/rollout`.
 
-Delivery takes up to one `check_interval_minutes`. Machines that are offline get the command only if they are back before
+Delivery is immediate to machines with `report.live` on and takes up to one `check_interval_minutes` to the others. Machines that are offline get the command only if they are back before
 it expires (1 hour, 24 hours or 7 days, your choice).
 
 **Guard rail.** The Rollouts page flags a command when failures reach 20% of the machines that answered (at least three
@@ -543,7 +543,7 @@ machine has the request and the person there allowed it, and says why when eithe
 
 ![First connection](screenshots/fleet-23-desktop-first-light.png) ![A changed key](screenshots/fleet-22-desktop-changed-key-light.png)
 
-The server needs `--desk-port` and the machine's owner must allow it: see [desktop.md](desktop.md).
+The server needs `--desk` and the machine's owner must allow it: see [desktop.md](desktop.md).
 
 ## Terminal
 
@@ -552,7 +552,7 @@ compare the machine's key; a machine compared for its screen is already known.
 
 ![A terminal](screenshots/fleet-51-terminal-live-light.png) ![After it ended](screenshots/fleet-52-terminal-ended-light.png)
 
-The server needs `--desk-port` and the machine's owner must allow it: see [terminal.md](terminal.md).
+The server needs `--desk` and the machine's owner must allow it: see [terminal.md](terminal.md).
 
 ## Load charts
 

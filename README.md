@@ -64,12 +64,14 @@ still untested (see "Not verified" below).
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
 | `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / Widgets main window, tray controller and `QtAgentClient`, the client's signals and QJson for them |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
-| `libs/httpserver` | small HTTP/1.1 server in std C++ on `io::EventLoop` (size limits, requests parsed by Boost.Beast with stricter rules on top, constant-time bearer check) shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
+| `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
-| `libs/tls`, `libs/tls_openssl` | the TLS seam (server context, memory-buffer sessions) and its OpenSSL 3 adapter; besides it only the desktop relay and its client use OpenSSL, through asio |
+| `libs/tls_openssl` | the server's TLS context on OpenSSL 3 (certificate and key files, their checks) |
+| `libs/live`, `libs/live_server` | the [live channel](docs/live.md): the client's line to the server and the server's hub, over a WebSocket, server-sent events or long polling. The agent and the console use the same one |
+| `libs/ws_client` | a WebSocket client on Boost.Beast (TLS against the system's trusted certificates), used by `libs/live` and `libs/desk_net` |
 | `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
 | `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
-| `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / the WebSocket client / the fleet server's relay (both on Boost.Beast with asio's OpenSSL streams) |
+| `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
@@ -201,7 +203,7 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `install_logs`),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`; see
@@ -521,6 +523,14 @@ rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `
 Nobody at the machine is asked; the Updraft app there says when one is opened. It is encrypted between the machine and the
 console, over the same relay as screen sharing. **What leaves the machine:** what the shell shows, to the operator who asked, and to
 the fleet server only how it went (duration, bytes typed and shown, never what). See [docs/terminal.md](docs/terminal.md).
+
+**Commands at once (the live channel).** `"report": {"commands": true, "live": true}` keeps a line to the fleet server open, on which it says
+"there is something for you". The agent then makes its ordinary report and gets the signed command with the reply, so a push, a
+script or a terminal starts within a second and not at the next check. The line carries no command and no data. It uses a WebSocket, else
+server-sent events, else long polling; `"live": ["sse", "poll"]` names the ones to use, for terminals too. Off by
+default, because an open line shows the server when this machine is switched on. The console shows how each machine is connected.
+Without it nothing is missing, only slower. On the server, `"live": ["poll"]` in its config offers fewer ways, and `[]` turns the channel off;
+it keeps at most 5000 lines, and at most half of what `ulimit -n` allows. See [docs/live.md](docs/live.md).
 
 **Install logs.** `"report": {"install_logs": true}` (off by default: logs can name paths) streams every install, update and
 rollback's log to the server as it is written: the installer's own output (package installers and vendor installers) and the

@@ -308,9 +308,9 @@ public:
         REQUIRE(group.listen(m_name + "-group", true, nullptr));
         UPDRAFT_COMPARE(::lstat(group.path().c_str(), &st), 0);
         UPDRAFT_COMPARE(int(st.st_mode & 0777), 0770);
-        // nothing of the private directory it was bound in is left behind
+        // nothing of the private directory it was bound in is left behind (another suite's may be there for a moment)
         const ::updraft::test::Dir dir(::updraft::test::TextOps::section(m_server->path(), '/', 0, -2));
-        REQUIRE(dir.entryList({".updraft-*"}, ::updraft::test::Dir::AllEntries | ::updraft::test::Dir::Hidden).empty());
+        REQUIRE(::updraft::test::Wait::until([&] { return dir.entryList({".updraft-*"}, ::updraft::test::Dir::AllEntries | ::updraft::test::Dir::Hidden).empty(); }));
     }
 
     void staleSocketsAreReplacedOtherFilesAreNot()

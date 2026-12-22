@@ -1,0 +1,50 @@
+# Connections: how agents and consoles hear of changes
+
+Everything Updraft does over the network works on every kind of connection. What a client or a network can't do costs speed and
+nothing else, so an agent for an old system needs no more than HTTP requests and JSON.
+
+| | WebSocket | Server-sent events | Long polling | Ordinary requests only |
+|---|---|---|---|---|
+| Reports, results, script output, install logs | yes | yes | yes | yes |
+| Signed commands (install, roll back, scripts, stop, pause) | at once | at once | at once | at the next report |
+| Console lists, output and logs | at once | at once | at once | every 3 to 15 seconds |
+| Terminals and screen sharing | yes | yes | yes | needs one of the three |
+
+Clients try them from left to right. The two ends don't have to match: a machine on long polling works with a console on a WebSocket.
+
+## The live channel
+One line per agent (`POST` or upgrade of `/v1/live`, with the report token) and one per console (`/admin/live`, with its sign-in).
+It carries **hints and no data**: names of topics with a version each. Whoever hears one asks the ordinary
+endpoints, whose answers are checked as always. Signed commands travel only in the reply to a report.
+
+- Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds its machine id and the serials it has seen.
+- Server: `{"topics": {"commands": "<version now>"}, "offers": ["websocket", "sse", "poll"], "after_ms": 40}`, with what differs from what the client named.
+
+Nothing has to be kept or repeated for a client that was away. A lost hint costs time: consoles also ask once a minute, agents report as scheduled.
+
+| Way | How to ask | Answer |
+|---|---|---|
+| WebSocket | upgrade; the client's object is the first message | one message per hint |
+| Events | `POST` with `Accept: text/event-stream` | `data: {...}` per hint; a comment line every 25 s |
+| Long polling | `POST` with `Accept: application/json` | one object, after at most 50 s; then ask again |
+
+An open console keeps nobody signed in, and its line ends with the sign-in.
+
+## Terminals and screen sharing
+The relay (`--desk`, see [desktop.md](desktop.md)) passes sealed messages between the two sides at `/v1/desk/<session>/agent` and `/viewer`.
+A WebSocket carries them as they are. Otherwise a side sends requests with `X-Updraft-Link: <32 hex digits it chose for this session>`
+and a parcel: `{"from": 7, "m": ["<base64>", ...], "ack": 3}`.
+
+- **With `m`** it hands messages in. The answer `{"ack": n}` says how many have been taken in all; the rest is sent again.
+- **Without `m`** it asks for messages. It gets a stream of parcels or, by long polling, one parcel after at most 20 s.
+- `from` is the number of the first message, `ack` how many arrived from the other direction. So a lost request or answer is repeated, and each message is taken once and in order.
+- `over` ends the session. A side that makes no request for 40 s is gone.
+
+What does not get as far as the server's first word within 10 seconds is given up for the next way. What worked for a relay is
+tried first there for 30 minutes.
+
+## Limits
+- Without a WebSocket every message to the server is a request with a connection of its own. Typing is slower the farther the server
+  is, and screen sharing shows fewer pictures.
+- A WebSocket goes to the server directly. Where only a proxy leads out, the other two are used; they take the agent's configured proxy or the system's.
+- A line shows the server when a machine is on, so `report.live` is off until the machine's owner turns it on.

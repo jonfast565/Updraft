@@ -1,6 +1,10 @@
 # Plan: a live, easier Updraft
 
-A proposal for review. No item in it is implemented. Sizes are S, M and L.
+A proposal for review. Sizes are S, M and L.
+
+**Built since:** P2, P2b and P3, as one [live channel](live.md) for agents and consoles. It differs from P2b below in one point: on every
+transport it carries hints only, never commands or reports. So all three mean the same, an agent that has only long polling lacks nothing,
+and commands keep their one checked way in. The price is one more request per change.
 
 ## Where it stands
 

@@ -70,7 +70,7 @@ DesktopWindow::DesktopWindow(QtFleetClient *client, const QString &machine, cons
     m_scope->addItems({tr("See the screen"), tr("See and control it")});
     m_scope->setAccessibleName(tr("What to ask for"));
     const Words words{tr("Connect to %1").arg(m_name),
-                      tr("The machine gets a signed request at its next report. Its owner must have turned screen sharing on, and the person there "
+                      tr("The machine gets a signed request. Its owner must have turned screen sharing on, and the person there "
                          "is asked unless the owner said otherwise. They see a banner the whole time, and can end it."),
                       tr("Ask to connect"), tr("Shown to the person at the machine"), tr("Give your name: the person at the machine sees who is asking.")};
     addPages(startPage(words, m_scope), sessionPage());

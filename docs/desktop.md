@@ -44,13 +44,14 @@ Updraft. It cannot do so silently: it can only bring up the question, which name
 press Allow without having Accessibility itself. A program that loads its own code into Updraft's process is stopped only by
 a signed app with the hardened runtime.
 
-**On the fleet server**, the relay, on a port of its own:
+**On the fleet server**, the relay, on the server's own port:
 
 ```
-updraft-fleet-server --port 8444 --report-token AGENTS --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk-port 8445
+updraft-fleet-server --port 8444 --report-token AGENTS --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk
 ```
 
-The same relay carries [terminals](terminal.md).
+The same relay carries [terminals](terminal.md). `--desk-port 8445` gives it a port of its own, as well or instead (`"desk": true` in the server's config is `--desk`).
+Where no WebSocket gets through it works over server-sent events or long polling, with fewer pictures: see [live.md](live.md).
 
 It uses the main server's address and certificate and needs a report token. The console's side joins with a pass that the server
 gives only to whoever asked for the session; it ends with their sign-in, account or role. Without TLS it only listens on the machine itself.
@@ -157,7 +158,7 @@ The text of a macro travels signed but not encrypted, through the fleet server, 
 ## How it works
 
 - `libs/desk` has the one `Desktop` interface with its backends, the codecs, the sealed session, pacing and the macro
-  player. `libs/desk_net` is the WebSocket client, `libs/desk_relay` the relay. `agent::DeskBroker` checks commands against
+  player. `libs/desk_net` is both ends' connection to the relay, `libs/desk_relay` the relay. `agent::DeskBroker` checks commands against
   the owner's settings and signs the handshake; `ui::DeskController` is the tray app's side.
 - Pictures are H.264 from the system (VideoToolbox on macOS, Media Foundation on Windows), or **tiles**: the 64x64 blocks
   that changed, compressed with zstd, without loss. Linux machines send tiles, and the console on Linux shows only tiles,

@@ -477,8 +477,20 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **A flood** is held up at its source: each side sends at most 256 KiB the other has not dealt with.
 - **Open points.** A second person cannot watch. The operator's name is only a claim unless the owner lists the operators' keys. A
   message to a machine that cannot answer (an older agent) just runs out. The terminal emulation is a C library that parses untrusted input inside the console's own process.
-  Tried for real: the agent as root on Linux over TLS, in a container, and shells as SYSTEM on Windows in the tests. Not tried: the installed
-  Windows service, a root agent on macOS, and the console's window with an agent on another computer.
+  Tried for real: the agent as root on Linux over TLS, in a container, and as SYSTEM on Windows with the console on another computer
+  (PowerShell and cmd). Not tried: the installed Windows service, a root agent on macOS, and the shells of WSL.
+
+## The live channel (design review, not an audit of the code)
+- **Hints only.** `/v1/live` and `/admin/live` say which topics changed and carry no command or data, so a hostile server gains one thing: it can
+  make an agent report sooner. The agent limits how often a hint may do that and waits longer after hints that led to nothing.
+- **What the server learns.** An open line shows when a machine is on. `report.live` is off by default and needs `report.commands`.
+- **Who may listen.** An agent needs the report token, a console a sign-in; tokens go in headers. The console's topics tell a viewer that something
+  changed, not what. The line ends with the sign-in or the account, and does not count as use of it.
+- **Any holder of the report token can listen for any machine id,** as it can ask for that machine's commands today. It then sees that something is waiting.
+- **Limits.** 5000 lines at most, and at most half of the process's file descriptors; one unread message per line; 32 KiB per message from a client.
+- **The relay without a WebSocket.** The same tickets on every request, one client per side (another gets 409), 1 MiB per request, 4 MiB waiting per
+  side. The link id only tells one client's attempts apart and is no secret: without the ticket it is worth nothing. Messages stay sealed end to end, and the ends notice one that is
+  missing, repeated or out of order.
 
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
