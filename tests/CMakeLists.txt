@@ -170,6 +170,15 @@ updraft_add_test(tst_terminal SOURCES terminal/tst_terminal.cpp LIBS Updraft::te
 if(TARGET updraft_terminal_screen)   # with the console, which needs libvterm
   updraft_add_test(tst_terminal_screen SOURCES terminal/tst_terminal_screen.cpp LIBS Updraft::terminal_screen updraft_testsupport)
 endif()
+updraft_add_test(tst_relay_link SOURCES desk/tst_relay_link.cpp LIBS Updraft::desk_net Updraft::desk_relay Updraft::ws_client Updraft::fleet updraft_testsupport)
+# The same sessions where a side has no WebSocket: "<machine>,<console>" (support/RelayVia.h).
+foreach(via "sse,sse" "poll,poll" "poll,websocket" "websocket,sse")
+  string(REPLACE "," "_" via_name ${via})
+  foreach(suite tst_desk_session tst_terminal)
+    add_test(NAME ${suite}_${via_name} COMMAND ${suite})
+    set_tests_properties(${suite}_${via_name} PROPERTIES ENVIRONMENT "UPDRAFT_TEST_RELAY=${via}")
+  endforeach()
+endforeach()
 updraft_add_test(tst_terminal_broker SOURCES terminal/tst_terminal_broker.cpp LIBS Updraft::terminal Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_desk_broker SOURCES agent/tst_desk_broker.cpp LIBS Updraft::agent updraft_testsupport)
 # The Linux backends' parts that need no Linux desktop are compiled in, and run on every system; the portal

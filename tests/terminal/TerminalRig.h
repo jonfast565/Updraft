@@ -4,6 +4,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
+#include "../support/RelayVia.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/DesktopGrant.h"
@@ -71,6 +72,7 @@ public:
     fleet::MachineKey::Use signedFor = fleet::MachineKey::Use::Terminal;
     std::unique_ptr<HostSession> h;
     std::unique_ptr<ViewerSession> v;
+    std::vector<live::Transport> hostVia = test::RelayVia::of(true), viewerVia = test::RelayVia::of(false);   // empty: all
     bool consume = true;          // false: the console falls behind
 
     std::mutex lock;              // what both sides said, under one lock
@@ -105,6 +107,7 @@ public:
         RelayLink::Options o;
         o.url = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
         o.session = session;
+        o.transports = agent ? hostVia : viewerVia;
         o.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
         o.ticket = agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("viewer", session);
         return std::make_unique<RelayLink>(o);

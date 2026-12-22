@@ -46,7 +46,7 @@ private:
     static int command(const base::CommandLine &c, const std::string &name);
     static int prepareState(const base::CommandLine &c);
     static int deskFingerprint(const std::string &configPath);
-    static std::unique_ptr<updraft::sealed::Link> joinRelay(const std::string &relay, const std::string &session, const std::string &ticket);
+    static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig &c);
     static int runService(const std::string &configPath, bool underScm);
     static int runLoop(io::EventLoop &loop, const int &code, bool underScm);
     static int installService(const std::string &configPath, Scope scope, bool remove);
@@ -152,7 +152,7 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     io::CurlHttpClient http(loop);
     if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
     else http.setProxyResolver(&io::SystemProxy::forUrl);
-    AgentService svc(*cfg, {loop, http, &io::Metered::now, &Daemon::joinRelay});
+    AgentService svc(*cfg, {loop, http, &io::Metered::now, Daemon::relayFor(*cfg)});
     if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cerr << "updraftd: listening on " << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
 
@@ -165,10 +165,13 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     return runLoop(loop, code, underScm);
 }
 
-std::unique_ptr<updraft::sealed::Link> Daemon::joinRelay(const std::string &relay, const std::string &session, const std::string &ticket)
+// Terminals take the ways to the server that the owner's config names for the live channel, and its proxy.
+updraft::agent::RelayConnector Daemon::relayFor(const AgentConfig &c)
 {
     using updraft::desk_net::RelayLink;
-    return std::make_unique<RelayLink>(RelayLink::Options{relay, session, RelayLink::Role::Agent, ticket, {}});
+    return [transports = c.report.liveTransports, proxy = AgentService::proxyFor(c)](const std::string &relay, const std::string &session, const std::string &ticket) {
+        return std::make_unique<RelayLink>(RelayLink::Options{relay, session, RelayLink::Role::Agent, ticket, {}, transports, proxy});
+    };
 }
 
 int Daemon::runLoop(io::EventLoop &loop, const int &code, bool underScm)

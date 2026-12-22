@@ -5,6 +5,7 @@
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/live/Line.h"
+#include "updraft/live/Parcel.h"
 #include "updraft/live_server/Hub.h"
 
 #include <atomic>
@@ -405,11 +406,18 @@ public:
         test::Random rng(0x11FE);
         const std::string news = R"({"after_ms":40,"offers":["websocket","sse"],"over":"replaced","topics":{"commands":"r1.7","machine:ab":""}})";
         const std::string hello = R"({"after":3,"machine":"aaaa","topics":{"commands":"r1.7"},"transports":["poll"]})";
+        const std::string parcel = R"({"ack":2,"from":7,"m":["aGVsbG8=","AAEC"],"over":"peer-gone"})";
+        UPDRAFT_COMPARE(Parcel::parse(parcel)->dump(), parcel);
+        for (const char *bad : {"{}", "[]", R"({"from":-1})", R"({"from":0.5})", R"({"from":1e17})", R"({"ack":0,"m":"aGk="})", R"({"ack":0,"m":[""]})", R"({"ack":0,"m":["*"]})", R"({"ack":0,"over":"A"})"})
+            REQUIRE_MESSAGE(!Parcel::parse(bad), bad);
         for (int i = 0; i < 20000; ++i) {
             std::string m = i % 2 ? news : hello;
             for (std::uint32_t k = 0; k <= rng.bounded(3u); ++k) m[rng.bounded(std::uint32_t(m.size()))] = char(rng.bounded(256u));
             if (const auto n = News::parse(m)) UPDRAFT_COMPARE(News::parse(n->dump())->dump(), n->dump());
             if (const auto h = Hello::parse(m)) UPDRAFT_COMPARE(Hello::parse(h->dump())->dump(), h->dump());
+            std::string p = parcel;
+            for (std::uint32_t k = 0; k <= rng.bounded(3u); ++k) p[rng.bounded(std::uint32_t(p.size()))] = char(rng.bounded(256u));
+            if (const auto one = Parcel::parse(p)) UPDRAFT_COMPARE(Parcel::parse(one->dump())->dump(), one->dump());
             EventReader r;
             std::vector<std::string> events;
             r.feed("data: " + m + "\n\n", &events);

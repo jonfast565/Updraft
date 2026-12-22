@@ -14,6 +14,7 @@ bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options
     if (!Relay::mayListen(http, err)) return false;
     RelayServer::Options r;
     r.reportToken = reportToken;
+    r.offers = o.offers;
     m_viewerKey = r.viewerKey = updraft::base::Crypto::randomBytes(32);
     m_relay = std::make_unique<Relay>(r);
     m_shared = o.on;

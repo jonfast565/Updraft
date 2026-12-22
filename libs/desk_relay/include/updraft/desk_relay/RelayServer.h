@@ -2,6 +2,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/desk_relay/Export.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/live/Messages.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace updraft::desk_relay {
 
@@ -21,8 +23,8 @@ struct UPDRAFT_DESK_RELAY_EXPORT RelayPath {
 
 // Joins the two sides of a screen-sharing or terminal session and passes whole messages between them, for requests that
 // any HttpServer hands to serve(). The messages are sealed end to end, so it can delay or drop them and nothing more. It
-// knows a session only once the fleet server queued its signed command (allow()), takes one WebSocket for each side, each
-// with its own ticket (fleet::RelayTicket), and closes both at the end of the grant or as soon as either leaves.
+// knows a session only once the fleet server queued its signed command (allow()), takes one client for each side, each
+// with its own ticket (fleet::RelayTicket), over a WebSocket, server-sent events or long polling (live::Parcel), and closes both at the end of the grant or as soon as either leaves.
 // Every function may be called from any thread.
 class UPDRAFT_DESK_RELAY_EXPORT Relay {
 public:
@@ -31,6 +33,8 @@ public:
         std::size_t maxSessions = 32;
         std::size_t maxMessage = 512 * 1024;
         std::size_t maxQueued = 4 * 1024 * 1024;   // waiting for one side; past it the other is not read
+        std::vector<live::Transport> offers{};     // empty: all
+        std::chrono::seconds silence{40};          // a side without a WebSocket is gone after this long without a request
     };
     explicit Relay(Options o);
     ~Relay();

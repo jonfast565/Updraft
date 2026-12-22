@@ -201,6 +201,8 @@ public:
         if (m_gone) return over();
         m_ws.emplace(std::move(m_stream));
         m_ws->set_option(websocket::stream_base::timeout{10s, o.idle, true});
+        if (!o.headers.empty())
+            m_ws->set_option(websocket::stream_base::decorator([more = o.headers](websocket::response_type &a) { for (const auto &[k, v] : more) a.set(k, v); }));
         m_ws->read_message_max(o.maxMessage);
         m_ws->write_buffer_bytes(64 * 1024);
         m_ws->binary(o.binary);

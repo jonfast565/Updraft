@@ -50,7 +50,8 @@ bool OpenSsl::writeSelfSigned(const std::string &certFile, const std::string &ke
     X509V3_set_ctx_nodb(&v3);
     X509V3_set_ctx(&v3, x.get(), x.get(), nullptr, nullptr, 0);
     Handles::Ext san(X509V3_EXT_conf_nid(nullptr, &v3, NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1"));
-    if (!san || !X509_add_ext(x.get(), san.get(), -1) || !X509_sign(x.get(), key.get(), EVP_sha256())) {
+    Handles::Ext use(X509V3_EXT_conf_nid(nullptr, &v3, NID_ext_key_usage, "serverAuth"));   // macOS trusts no server certificate without it
+    if (!san || !use || !X509_add_ext(x.get(), san.get(), -1) || !X509_add_ext(x.get(), use.get(), -1) || !X509_sign(x.get(), key.get(), EVP_sha256())) {
         *err = Handles::lastError("cannot sign the certificate");
         return false;
     }

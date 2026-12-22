@@ -29,6 +29,8 @@ public:
     // io::SystemProxy::forUrl. Direct overrides the environment variables as well.
     using ProxyResolver = std::function<ProxyChoice(const std::string &url)>;
     void setProxyResolver(ProxyResolver resolver);
+    // Tests: trust the certificates in this PEM file instead of the system's.
+    void setCaFile(const std::string &file);
     // The TLS library curl uses, as curl names it (e.g. "SecureTransport"). On macOS it is the system one when the
     // linked libcurl has it, so certificates are checked against the system trust store (keychain and MDM roots),
     // as the Qt backend did, rather than a CA bundle file.

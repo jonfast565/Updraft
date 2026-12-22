@@ -19,6 +19,7 @@
 #include <QProgressBar>
 #include <QSignalSpy>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include "Test.h"
 #include <QTest>
 

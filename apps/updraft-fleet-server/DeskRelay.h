@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 // The relay for desktops and terminals: off unless --desk (on this server's own port) or --desk-port is given. It admits the session of each signed desktop or terminal
 // command the server queues, and tells the console where the relay is (GET /admin/desk).
@@ -16,6 +17,7 @@ public:
     struct Options {
         bool on = false;     // on this server's own port
         int port = -1;       // also, or only, on a port of its own; -1 = none, 0 = any free port
+        std::vector<updraft::live::Transport> offers{};   // the ways to join; empty: all
         std::string url;     // what consoles and agents connect to, when that is not this server's own address and port
     };
     // Who asked for a session: an account and its sign-in; both "" = the shared admin token.

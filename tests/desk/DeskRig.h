@@ -4,6 +4,7 @@
 #include "updraft/desk/HostSession.h"
 #include "updraft/desk/TestDesktop.h"
 #include "updraft/desk/ViewerSession.h"
+#include "../support/RelayVia.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/DesktopGrant.h"
@@ -23,6 +24,7 @@ public:
     std::string machineId = std::string(64, 'a'), session = fleet::DesktopGrant::newSession();
     base::Crypto::KeyPair machine = base::Crypto::generateKeyPair();
     TestDesktop desktop;
+    std::vector<live::Transport> hostVia = test::RelayVia::of(true), viewerVia = test::RelayVia::of(false);   // empty: all
     std::unique_ptr<RelayServer> relay;
     HostSession::Options host;
     ViewerSession::Options viewer;
@@ -66,6 +68,7 @@ public:
         RelayLink::Options o;
         o.url = url();
         o.session = session;
+        o.transports = agent ? hostVia : viewerVia;
         o.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
         o.ticket = agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("admin", session);
         return o;

@@ -36,6 +36,7 @@ public:
     Reactor &loop;
     std::optional<Proxy> proxy;
     CurlHttpClient::ProxyResolver resolver;
+    std::string caFile;
 
 private:
     static int onSocket(CURL *, curl_socket_t s, int what, void *self, void *);
@@ -78,6 +79,7 @@ public:
     std::size_t available() const override { return m_buf.size(); }
     std::string read(std::size_t maxBytes) override;
     bool timedOut() const override { return m_timedOut; }
+    bool insecure() const override { return m_insecure; }
 
 private:
     static size_t onHeader(char *data, size_t size, size_t n, void *self);
@@ -96,7 +98,7 @@ private:
     char m_error[CURL_ERROR_SIZE] = {};
     HttpResponse m_head;
     std::string m_buf;
-    bool m_headSent = false, m_done = false, m_cancelled = false, m_timedOut = false, m_paused = false;
+    bool m_headSent = false, m_done = false, m_cancelled = false, m_timedOut = false, m_insecure = false, m_paused = false;
     Clock::time_point m_lastActivity = Clock::now();
     Reactor::Id m_idle = 0;
 };
@@ -148,6 +150,10 @@ bool CurlCall::configure()
     curl_easy_setopt(e, CURLOPT_HTTP_VERSION, long(m_req.allowHttp2 ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1));
     if (m_req.header("Accept-Encoding").empty()) curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "");   // what curl can decode
     if (m_req.timeoutMs > 0) curl_easy_setopt(e, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
+    if (!m_engine->caFile.empty()) {
+        curl_easy_setopt(e, CURLOPT_SSL_OPTIONS, 0L);   // not the system's as well
+        curl_easy_setopt(e, CURLOPT_CAINFO, m_engine->caFile.c_str());
+    }
     if (const auto &px = m_engine->proxy) setProxy(e, *px);
     else if (m_engine->resolver) choose(e, m_engine->resolver(m_req.url));
     curl_slist *list = curl_slist_append(nullptr, "Expect:");   // no 100-continue round trip
@@ -285,6 +291,7 @@ void CurlCall::finish(CURLcode code)
         return m_h.onDone(&e);
     }
     if (code == CURLE_OK) return m_h.onDone(nullptr);
+    m_insecure = code == CURLE_SSL_CONNECT_ERROR || code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT_BADFILE;
     const std::string text = m_timedOut ? "timed out" : (m_error[0] ? m_error : curl_easy_strerror(code));
     const base::Error e(base::Error::Kind::Network, text, m_head.status);
     m_h.onDone(&e);
@@ -445,6 +452,8 @@ std::shared_ptr<HttpCall> CurlHttpClient::send(HttpRequest request, Handlers han
 }
 
 void CurlHttpClient::setProxyResolver(ProxyResolver resolver) { m_engine->resolver = std::move(resolver); }
+
+void CurlHttpClient::setCaFile(const std::string &file) { m_engine->caFile = file; }
 
 void CurlHttpClient::setProxy(const Proxy &proxy)
 {

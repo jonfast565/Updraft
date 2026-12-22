@@ -128,7 +128,7 @@ bool EventReader::feed(std::string_view bytes, std::vector<std::string> *events)
     while (!bytes.empty()) {
         const std::size_t end = bytes.find('\n');
         m_line.append(bytes.substr(0, end));
-        if (m_line.size() + m_data.size() > 2 * News::kMaxBytes) return false;
+        if (m_line.size() + m_data.size() > m_most) return false;
         if (end == std::string_view::npos) return true;
         bytes.remove_prefix(end + 1);
         if (m_line.ends_with('\r')) m_line.pop_back();

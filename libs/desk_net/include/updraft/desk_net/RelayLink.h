@@ -1,16 +1,20 @@
 #pragma once
-#include "updraft/sealed/Link.h"
 #include "updraft/desk_net/Export.h"
+#include "updraft/io/Http.h"
+#include "updraft/live/Messages.h"
+#include "updraft/sealed/Link.h"
 
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
-
-namespace updraft::ws { class Client; }
+#include <vector>
 
 namespace updraft::desk_net {
 
-// One side of a session on the relay (desk_relay::RelayServer), on a thread of its own. It connects directly: an HTTP
-// proxy is not used.
+// One side of a session on the relay (desk_relay::Relay), on a thread of its own. It tries a WebSocket, then server-sent
+// events, then long polling, until one of them carries something both ways; what worked for a relay is tried first there for
+// a while. A WebSocket goes to the relay directly; the other two are ordinary requests and use the proxy.
 class UPDRAFT_DESK_NET_EXPORT RelayLink final : public sealed::Link {
 public:
     enum class Role { Agent, Viewer };
@@ -20,6 +24,9 @@ public:
         Role role = Role::Viewer;
         std::string ticket;    // fleet::RelayTicket for this side; a secret, never logged
         std::string caFile;    // tests: trust this certificate instead of the system's
+        std::vector<live::Transport> transports = {};   // which to try, best first; empty: all
+        std::optional<io::Proxy> proxy = {};            // none: the system's
+        std::chrono::milliseconds greeting{10000};      // how long one may take until the relay's first word
     };
     explicit RelayLink(Options o);
     ~RelayLink() override;
@@ -27,11 +34,14 @@ public:
     // closed() says: unreachable, tls, refused (the relay turned it down), taken (someone else has this side) or disconnected.
     void open(Events events) override;
     void send(std::string message) override;
-    std::size_t queued() const override;
+    std::size_t queued() const override;                // without a WebSocket: until the relay has confirmed them
     void close() override;
+    std::optional<live::Transport> transport() const;   // the one that worked
+
+    class Impl;
 
 private:
-    std::unique_ptr<ws::Client> m_client;
+    std::unique_ptr<Impl> d;
 };
 
 } // namespace updraft::desk_net

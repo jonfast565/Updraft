@@ -53,6 +53,7 @@ struct UPDRAFT_LIVE_EXPORT News {
 // Server-sent events from the bytes of a stream: the data of each event. Comments and other fields are skipped.
 class UPDRAFT_LIVE_EXPORT EventReader {
 public:
+    explicit EventReader(std::size_t most = 2 * News::kMaxBytes) : m_most(most) {}   // the longest event
     static std::string event(std::string_view data) { return "data: " + std::string(data) + "\n\n"; }   // data: one line
     static std::string beat() { return ":\n\n"; }
     // False when a line or an event is too long; nothing can be read after that.
@@ -60,6 +61,7 @@ public:
 
 private:
     void line(std::string_view l, std::vector<std::string> *events);
+    std::size_t m_most;
     std::string m_line, m_data;
     bool m_any = false;
 };

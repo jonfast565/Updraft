@@ -76,6 +76,7 @@ public:
     }
     std::size_t queued() const { return m_queued; }
     int status() const { return m_status; }
+    virtual std::string answered(const std::string &) const { return {}; }
 
     void drop()
     {
@@ -157,6 +158,8 @@ template <class Stream> class Socket final : public Client::Impl {
 public:
     template <class... A> Socket(Client::Options o, Target t, std::unique_ptr<asio::ssl::context> tls, A &&...a)
         : m_opt(std::move(o)), m_target(std::move(t)), m_tls(std::move(tls)), m_resolver(m_io), m_ws(m_io, std::forward<A>(a)...) {}
+
+    std::string answered(const std::string &header) const override { const auto v = m_answer[header]; return {v.data(), v.size()}; }
 
 private:
     static constexpr bool kTls = !std::is_same_v<Stream, beast::tcp_stream>;
@@ -274,5 +277,6 @@ std::size_t Client::queued() const { return d->queued(); }
 void Client::close() { d->close(); }
 void Client::drop() { d->drop(); }
 int Client::status() const { return d->status(); }
+std::string Client::answered(const std::string &header) const { return d->answered(header); }
 
 } // namespace updraft::ws

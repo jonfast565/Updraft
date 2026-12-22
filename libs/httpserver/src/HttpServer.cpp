@@ -306,6 +306,7 @@ std::string HttpServer::reasonPhrase(int status)
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
     case 409: return "Conflict";
+    case 406: return "Not Acceptable";
     case 426: return "Upgrade Required";
     case 413: return "Payload Too Large";
     case 429: return "Too Many Requests";

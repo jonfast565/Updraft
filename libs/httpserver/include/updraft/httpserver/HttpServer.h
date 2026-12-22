@@ -88,6 +88,7 @@ public:
         std::size_t maxMessage = 64 * 1024;
         std::chrono::seconds idle{100};          // without a word for this long it is over; it is pinged halfway
         bool binary = false;
+        Headers headers{};                       // more for the answer that accepts it
     };
     struct Events {
         std::function<void()> opened;

@@ -45,6 +45,7 @@ public:
     void close();
     void drop();                      // the same at once, without a goodbye
     int status() const;               // the HTTP status that answered, 0 = none
+    std::string answered(const std::string &header) const;   // a header of that answer; from opened() on
 
     class Impl;
 
