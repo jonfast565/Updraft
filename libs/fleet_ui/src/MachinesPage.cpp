@@ -77,6 +77,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_push->setAccessibleName(QStringLiteral("Push a command to the selected machines"));
     m_wake->setAccessibleName(QStringLiteral("Wake the selected machines"));
     m_tagsButton->setAccessibleName(QStringLiteral("Tags and notes of the selected machines"));
+    m_forget->setAccessibleName(QStringLiteral("Forget the selected machines"));
+    m_forget->hide();
+    actions->addWidget(m_forget);
+    connect(m_forget, &QPushButton::clicked, this, [this] { emit forgetRequested(selectedIds()); });
     for (QPushButton *b : {m_tagsButton, m_wake, m_results, m_runScript, m_push}) { b->setEnabled(false); actions->addWidget(b); }
     connect(m_runScript, &QPushButton::clicked, this, [this] { emit runScriptRequested(selectedIds()); });
     connect(m_tagsButton, &QPushButton::clicked, this, [this] { emit aboutRequested(selectedIds()); });
@@ -231,6 +235,29 @@ void MachinesPage::setMachines(const QJsonArray &machines)
     rebuildFilters();
     showEmptyOrTable();
     for (const QString &id : keep) selectMachine(id);
+    if (!m_current.isEmpty() && m_model->rowOfId(m_current) < 0) clearInspector();
+    showSelection();
+}
+
+void MachinesPage::clearInspector()
+{
+    m_current.clear();
+    m_title->setText(QStringLiteral("Select a machine"));
+    m_meta->clear();
+    m_about->hide();
+    m_telemetry->clear();
+    m_security->clear();
+    m_vms->setFacts({});
+    m_findings->setRowCount(0);
+    m_installLogs->setInstalls({});
+    m_installLogs->clearLog();
+    for (QPushButton *b : {m_scripts, m_desktop, m_terminal}) b->setEnabled(false);
+}
+
+bool MachinesPage::allOffline() const
+{
+    const QStringList ids = selectedIds();
+    return !ids.isEmpty() && std::all_of(ids.begin(), ids.end(), [this](const QString &id) { return m_model->machineAt(m_model->rowOfId(id)).value(u"presence").toString() == u"Offline"; });
 }
 
 void MachinesPage::showEmptyOrTable()
@@ -280,6 +307,7 @@ void MachinesPage::showSelection()
     const qsizetype n = selectedIds().size();
     for (QPushButton *b : {m_runScript, m_results, m_push, m_tagsButton}) b->setEnabled(n > 0);
     m_wake->setEnabled(!asleep().isEmpty());
+    m_forget->setVisible(allOffline());
     m_selection->setText(n > 1 ? QStringLiteral("%1 machines selected").arg(n) : QString());
 }
 

@@ -1,6 +1,7 @@
 #include "FleetCare.h"
 #include "ComplianceHistory.h"
 #include "FleetFields.h"
+#include "ForgottenMachines.h"
 #include "MachineAbout.h"
 #include "WakeStore.h"
 
@@ -18,6 +19,7 @@ bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::strin
     struct Route { const char *method, *pattern; Handler handler; };
     static const Route routes[] = {
         {"PUT", "/admin/machines/*/about", &FleetCare::about},
+        {"DELETE", "/admin/machines/*", &FleetCare::forget},
         {"POST", "/admin/tags", &FleetCare::tags},
         {"GET", "/admin/wake", &FleetCare::wake},
         {"GET", "/admin/compliance/history", &FleetCare::history},
@@ -63,6 +65,24 @@ void FleetCare::tags(const ResponderPtr &s, const Request &r, const std::string 
     for (const Json &m : (*body)["machines"].array()) machines.push_back(m.asString());
     if (machines.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "at most 1000 machines at once");
     changeAbout(s, r, machines, *body, who);
+}
+
+// Only one that is offline: any other would be back within minutes, without its tags and exceptions.
+void FleetCare::forget(const ResponderPtr &s, const Request &r, const std::string &) const
+{
+    const std::string id = machineIn(r.path);
+    const auto now = Time::now();
+    const Json m = m_machines.machine(id, now);
+    if (m.isNull()) return refuse(s, r, 404, "unknown machine");
+    const std::string &presence = m["presence"].asString();
+    if (presence == "Online" || presence == "Stale") return refuse(s, r, 409, "only a machine that is offline can be forgotten");
+    const auto exceptions = ExceptionStore(m_db).all();
+    if (!ForgottenMachines(m_db).forget(id, now)) return refuse(s, r, 500, "the server could not remove it");
+    for (const auto &[key, e] : exceptions)
+        if (e.machine == id) ended(e, "the machine was forgotten", now);
+    m_audit.changed("machine-forgotten", id, Json(Json::Object{}), now);
+    m_changed({"machines", "compliance", "fleet"});
+    answer(s);
 }
 
 void FleetCare::wake(const ResponderPtr &s, const Request &r, const std::string &) const

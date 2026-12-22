@@ -15,7 +15,7 @@ enum class Access {
     OwnAccountFull, // an account that owes nothing
     Viewer,
     Operator,
-    Admin,          // of accounts and the server: a person's admin account, never the shared token
+    Admin,          // of accounts and the server, and what can't be undone: a person's admin account, never the shared token
 };
 
 struct Endpoint {

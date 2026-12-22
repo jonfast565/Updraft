@@ -17,11 +17,12 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 const char *const kText =
     "usage: updraftctl fleet tag --server URL --token T (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note --server URL --token T --machine ID --text TEXT   (\"\" removes it)\n"
-    "       updraftctl fleet except --server URL --token T [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n";
+    "       updraftctl fleet except --server URL --token T [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n"
+    "       updraftctl fleet forget ID ... --server URL [--token T]   (machines that are gone for good; needs an admin's sign-in)\n";
 
 CommandLine options()
 {
-    CommandLine p("updraftctl fleet", "Tags, notes and exceptions from rules, on the fleet server");
+    CommandLine p("updraftctl fleet", "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"machine", "id", "The machine (tag, except: repeatable)", "", {}, true})
@@ -34,14 +35,14 @@ CommandLine options()
         .add({"until", "day", "except: the last day the machine may fail it, at most a year ahead", ""})
         .add({"reason", "text", "except: why, at most 300 characters", ""})
         .add({"end", "", "except: end the exception now", ""})
-        .positionals(1, 1, "tag|note|except");
+        .positionals(1, 101, "tag|note|except|forget [ID...]");
     return p;
 }
 
 Json listOf(const std::vector<std::string> &v) { return Json(Json::Array(v.begin(), v.end())); }
 } // namespace
 
-bool CareCommand::owns(const std::string &verb) { return verb == "tag" || verb == "note" || verb == "except"; }
+bool CareCommand::owns(const std::string &verb) { return verb == "tag" || verb == "note" || verb == "except" || verb == "forget"; }
 
 int CareCommand::bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
 int CareCommand::fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
@@ -54,7 +55,8 @@ int CareCommand::run(const std::vector<std::string> &args)
     if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
     if (!p.isSet("server")) return bad("--server is needed");
     using Handler = int (CareCommand::*)() const;
-    static const std::map<std::string, Handler> kVerbs{{"tag", &CareCommand::tag}, {"note", &CareCommand::note}, {"except", &CareCommand::except}};
+    static const std::map<std::string, Handler> kVerbs{{"tag", &CareCommand::tag}, {"note", &CareCommand::note}, {"except", &CareCommand::except}, {"forget", &CareCommand::forget}};
+    if (p.positional().size() > 1 && p.positional()[0] != "forget") return bad("unexpected " + p.positional()[1]);
     const CareCommand c(p);
     return (c.*kVerbs.at(p.positional()[0]))();
 }
@@ -130,6 +132,18 @@ int CareCommand::except() const
         const std::string path = "/admin/exceptions/" + updraft::base::Url::percentEncode(m_p.value("rule")) + "/" + updraft::base::Url::percentEncode(id);
         if (!call(end ? "DELETE" : "PUT", path, body, &why)) return fail(id + ": " + why);
         std::cout << id << (end ? ": exception ended\n" : ": excepted until " + m_p.value("until") + "\n");
+    }
+    return kOk;
+}
+
+int CareCommand::forget() const
+{
+    const std::vector<std::string> ids(m_p.positional().begin() + 1, m_p.positional().end());
+    if (ids.empty()) return bad("forget needs a machine's ID");
+    std::string why;
+    for (const std::string &id : ids) {
+        if (!call("DELETE", "/admin/machines/" + updraft::base::Url::percentEncode(id), {}, &why)) return fail(id + ": " + why);
+        std::cout << id << ": forgotten\n";
     }
     return kOk;
 }

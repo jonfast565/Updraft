@@ -123,6 +123,7 @@ private:
     void loadHistory(const QString &rule);   // "" = all rules together, for the overview
     void except(const QString &rule, const QStringList &machines);
     void endException(const QString &rule, const QStringList &machines);
+    void forget(const QStringList &machines);
     void askHowToWake(const QStringList &ids);
     void wake(const fleet::WakePlan &plan);
     void send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done);   // then refreshes, or says why not

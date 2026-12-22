@@ -297,13 +297,13 @@ std::int64_t Retention::installs()
 // ---- reports, the record, markers -----------------------------------------------------------------------------------
 
 // Oldest first, up to the first one young enough. A machine without a snapshot is shown by its reports, so its newest one
-// and its newest success stay, per product.
+// and its newest success stay, per product; not those of a machine that was forgotten.
 std::int64_t Retention::reports()
 {
     if (!RetentionPolicy::limited(m_policy.reportsDays)) return 0;
     const std::string before = cutoff(*m_policy.reportsDays);
     const auto rows = m_db.query(
-        "SELECT r.id, r.received, CASE WHEN EXISTS (SELECT 1 FROM reports n WHERE n.machine = r.machine AND n.product = r.product AND n.id > r.id) "
+        "SELECT r.id, r.received, CASE WHEN r.machine IN (SELECT machine FROM forgotten_machines) OR EXISTS (SELECT 1 FROM reports n WHERE n.machine = r.machine AND n.product = r.product AND n.id > r.id) "
         "AND (r.outcome <> 'succeeded' OR EXISTS (SELECT 1 FROM reports n WHERE n.machine = r.machine AND n.product = r.product AND n.id > r.id AND n.outcome = 'succeeded')) "
         "THEN 1 ELSE 0 END FROM reports r WHERE r.id > ? ORDER BY r.id LIMIT ?", {m_reportId, kRows});
     if (!rows) return fail();

@@ -1,4 +1,5 @@
 #include "ReportStore.h"
+#include "ForgottenMachines.h"
 #include "WakeStore.h"
 
 #include "FleetFields.h"
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 
 using updraft::base::Json;
 using updraft::base::Text;
@@ -60,7 +62,8 @@ bool ReportStore::createTables(std::string *err) const
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_state (
             machine TEXT NOT NULL, product TEXT NOT NULL, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT,
             installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
-            PRIMARY KEY (machine, product)))");
+            PRIMARY KEY (machine, product)))") &&
+        ForgottenMachines(m_db).createTables();
     if (!ok) {
         if (err) *err = m_db.lastError();
         return false;
@@ -74,10 +77,14 @@ int ReportStore::store(const Json &reports, updraft::base::TimePoint now) const
     updraft::db::Transaction tx(m_db);
     const std::string stamp = Time::toIso(now);
     int accepted = 0;
+    std::set<std::string> heard;
     for (const Json &entry : reports.array()) {
         updraft::db::Savepoint sp(m_db);
-        if (storeOne(entry, stamp) && sp.release()) ++accepted;
+        if (!storeOne(entry, stamp) || !sp.release()) continue;
+        ++accepted;
+        heard.insert(entry["machine"].asString());
     }
+    ForgottenMachines(m_db).seen(heard);
     tx.commit();
     return accepted;
 }

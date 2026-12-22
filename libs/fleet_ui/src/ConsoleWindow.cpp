@@ -189,6 +189,7 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_machines, &MachinesPage::conditionChanged, this, &ConsoleWindow::findMachines);
+    connect(m_machines, &MachinesPage::forgetRequested, this, &ConsoleWindow::forget);
     connect(m_machines, &MachinesPage::wakeRequested, this, &ConsoleWindow::askHowToWake);
     connect(m_machines, &MachinesPage::aboutRequested, this, &ConsoleWindow::editAbout);
     connect(m_machines, &MachinesPage::pushRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
@@ -614,6 +615,25 @@ void ConsoleWindow::endException(const QString &rule, const QStringList &machine
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     for (const QString &id : machines) send("DELETE", QStringLiteral("/admin/exceptions/%1/%2").arg(rule, id), {}, QStringLiteral("Exception ended."));
+}
+
+// Like accounts, for a person who is an admin: the server refuses the shared token.
+void ConsoleWindow::forget(const QStringList &machines)
+{
+    const auto &who = m_session->session();
+    if (!who || who->shared || !who->may("admin")) return showNotice(QStringLiteral("Sign in as an admin for that. The shared token can't."), Tone::Neutral);
+    QStringList names;
+    for (const QString &id : machines) names << MachinesModel::displayName(machineById(id));
+    const QString what = names.size() == 1 ? names.first() : QStringLiteral("%1 machines").arg(names.size());
+    QMessageBox box(QMessageBox::Warning, QStringLiteral("Forget %1").arg(what),
+                    QStringLiteral("Forget %1? Everything reported, tags, notes and exceptions are deleted for good. Install reports stay.\n\nA machine comes back if its agent reports again.").arg(what), QMessageBox::Cancel, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setDetailedText(names.size() > 1 ? names.join(u'\n') : QString());
+    const auto *yes = box.addButton(QStringLiteral("Forget"), QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != yes) return;
+    for (const QString &id : machines) send("DELETE", QStringLiteral("/admin/machines/") + id, {}, QStringLiteral("Forgot %1.").arg(what));
 }
 
 void ConsoleWindow::askHowToWake(const QStringList &ids)

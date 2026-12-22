@@ -45,6 +45,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"PUT", "/admin/rules", Access::Operator},
         {"PUT", "/admin/machines/*/about", Access::Operator},
         {"POST", "/admin/tags", Access::Operator},
+        {"DELETE", "/admin/machines/*", Access::Admin},
         {"GET", "/admin/exceptions", Access::Viewer},
         {"PUT", "/admin/exceptions/*/*", Access::Operator},
         {"DELETE", "/admin/exceptions/*/*", Access::Operator},

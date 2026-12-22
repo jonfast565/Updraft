@@ -430,6 +430,15 @@ A rule keeps its line when its test changes; a deleted rule's no longer counts. 
 **Wake…** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
 awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).
 
+### Forgetting a machine
+**Forget…** appears when the selected machines are Offline. It deletes what the server keeps about them: facts and their history, what is installed, public
+keys, wake addresses, tags, note and exceptions. It can't be undone, so it needs a person's admin account; the shared token is refused. Install reports,
+command results and the server's record stay, because staged rollouts are judged from them; the machine no longer counts in the version summary, and its
+reports go when `--keep-reports-days` is over.
+
+Nothing is sent to the machine. If its agent reports again it is back, without its tags, note and exceptions, and with everything else within a day. To keep one away,
+stop its agent. From the command line, signed in as an admin: `updraftctl fleet forget ID`.
+
 ## Compliance
 
 A rule is `<fact> <operator> <value>`, optionally for one host group. Agents report facts, never verdicts; a fact a machine

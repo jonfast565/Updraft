@@ -1,5 +1,6 @@
 // Looking after a fleet in the console (offscreen), against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
+#include "../../accounts/AccountsServer.h"
 #include "../support/Snap.h"
 #include "../support/FleetServerTest.h"
 #include "FleetServer.h"
@@ -11,9 +12,12 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/ExceptionDialog.h"
 #include "updraft/fleet_ui/MachineAboutDialog.h"
+#include "updraft/fleet_ui/SignInDialog.h"
 
 #include <QApplication>
+#include <QAbstractButton>
 #include <QCompleter>
+#include <QMessageBox>
 #include <QTemporaryDir>
 #include <QTimer>
 #include "Test.h"
@@ -244,6 +248,70 @@ public:
         snapBoth(world.w.get(), "history-2-rule");
     }
 
+    // The box that asks whether to forget: looked at, then answered.
+    static void answerForget(const QString &button, bool snap)
+    {
+        QTimer::singleShot(0, [=] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            REQUIRE(box != nullptr);
+            REQUIRE_MESSAGE(box->text().contains("Build Mac"), qPrintable(box->text()));
+            if (snap) snapBoth(box, "forget-2-question");
+            for (QAbstractButton *b : box->buttons()) if (b->text().remove(u'&') == button) return b->click();
+            REQUIRE_MESSAGE(false, qPrintable(button));
+        });
+    }
+
+    void aMachineThatIsGoneIsForgotten()
+    {
+        World world;   // the shared token: refused before anything is asked
+        world.lastSeenDaysAgo(kLow, 60);
+        world.client.refresh();
+        MachinesPage *page = world.w->machines();
+        UPDRAFT_TRY_COMPARE(page->model()->machineAt(page->model()->rowOfId(kLow)).value(u"presence").toString(), QString("Offline"), 10000);
+        page->selectMachine(kRoomy);
+        REQUIRE(!page->forgetButton()->isVisible());   // it is online
+        page->table()->clearSelection();
+        page->selectMachine(kLow);
+        REQUIRE(page->forgetButton()->isVisible());
+        page->forgetButton()->click();
+        REQUIRE_MESSAGE(world.w->banner()->text().contains("Sign in as an admin"), qPrintable(world.w->banner()->text()));
+
+        test::AccountsServer s(world.dir.filePath("accounts.sqlite").toStdString());
+        s.start();
+        s.add("alice", accounts::Role::Admin);
+        for (const QString &id : {kLow, kRoomy})
+            UPDRAFT_COMPARE(s.call("POST", "/v1/report", "", *Json::parse(R"({"reports":[{"type":"telemetry","machine":")" + id.toStdString() + R"(","label":")" + (id == kLow ? "Build Mac" : "Front desk") + R"(","facts":{"disk.free_gb":4}}]})")).status, 200);
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + world.dir.filePath("accounts.sqlite").toStdString(), &err);
+        REQUIRE_MESSAGE(db, err);
+        REQUIRE(db->execute("UPDATE machine_telemetry SET received = ? WHERE machine = ?", {base::Time::toIso(base::Time::now() - std::chrono::days(60)), kLow.toStdString()}));
+        QtFleetClient client;
+        secret_store::MemoryStore store;
+        ConsoleWindow w(&client);
+        w.session()->setStore(&store);
+        w.show();
+        w.session()->askToSignIn(QUrl(QString::fromStdString(s.base())));
+        w.session()->dialog()->userEdit()->setText("alice");
+        w.session()->dialog()->passwordEdit()->setText(test::AccountsServer::kPassword);
+        w.session()->dialog()->signInButton()->click();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 2, 10000);
+        UPDRAFT_TRY(!w.session()->dialog(), 5000);
+        w.showPage(ConsoleWindow::MachinesIdx);
+        w.machines()->selectMachine(kLow);
+        UPDRAFT_TRY(w.machines()->findings()->isVisible() && w.machines()->forgetButton()->isVisible(), 5000);
+        snapBoth(&w, "forget-1-page");
+        answerForget("Cancel", true);
+        w.machines()->forgetButton()->click();
+        QTest::qWait(200);
+        UPDRAFT_COMPARE(w.machines()->model()->rowCount(), 2);
+        answerForget("Forget", false);
+        w.machines()->forgetButton()->click();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 1, 10000);
+        UPDRAFT_COMPARE(w.machines()->currentId(), QString());
+        UPDRAFT_COMPARE(w.machines()->inspectorTitle()->text(), QString("Select a machine"));
+        REQUIRE(!w.machines()->forgetButton()->isVisible());
+    }
+
     void aSleepingMachineIsWokenThroughAnother()
     {
         World world;
@@ -304,6 +372,7 @@ public:
 UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
 UPDRAFT_CASE(TstFleetCareUi, aFailingMachineIsExceptedForAWhile)
 UPDRAFT_CASE(TstFleetCareUi, complianceIsDrawnByDay)
+UPDRAFT_CASE(TstFleetCareUi, aMachineThatIsGoneIsForgotten)
 UPDRAFT_CASE(TstFleetCareUi, aSleepingMachineIsWokenThroughAnother)
 UPDRAFT_CASE(TstFleetCareUi, severalMachinesGetTagsAddedAndRemoved)
 UPDRAFT_CASE(TstFleetCareUi, aConditionNarrowsTheMachines)

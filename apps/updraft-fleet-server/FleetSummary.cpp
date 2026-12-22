@@ -30,8 +30,8 @@ void FleetSummary::addReports(Products &products, const Filter &f) const
 {
     const updraft::db::Params filter = f.product.empty() ? updraft::db::Params{} : updraft::db::Params{f.product};
     const auto rows = m_db.query(f.product.empty()
-                  ? "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports ORDER BY id"
-                  : "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports WHERE product = ? ORDER BY id", filter);
+                  ? "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports WHERE machine NOT IN (SELECT machine FROM forgotten_machines) ORDER BY id"
+                  : "SELECT product, machine, version, from_version, channel, outcome, error_code, rollback, kind, received FROM reports WHERE product = ? AND machine NOT IN (SELECT machine FROM forgotten_machines) ORDER BY id", filter);
     for (const updraft::db::Row &q : rows.value_or(updraft::db::Rows{})) addReport(products[q.text(0)], q);
 }
 

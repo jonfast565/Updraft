@@ -11,6 +11,7 @@
 // The part of the console API that looks after machines, as opposed to what they report:
 //   PUT  /admin/machines/<id>/about   {"tags"?:[...], "note"?:"..."}: replaces what is given
 //   POST /admin/tags                  {"machines":[...], "add"?:[...], "remove"?:[...]}: all of them or none
+//   DELETE /admin/machines/<id>: forgets a machine that is offline (ForgottenMachines)
 //   GET  /admin/wake?machines=<id>,<id>: how to wake them, and who can (WakeStore::plan)
 //   GET  /admin/compliance/history?rule=<id>: counts by day, without a rule for all of them together
 //   GET  /admin/exceptions; PUT and DELETE /admin/exceptions/<rule>/<machine>  {"reason", "until"}: fleet::RuleException
@@ -34,6 +35,7 @@ public:
 private:
     void about(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void tags(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void forget(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void wake(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void history(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void exceptions(const ResponderPtr &s, const Request &r, const std::string &who) const;

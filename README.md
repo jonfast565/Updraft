@@ -575,6 +575,7 @@ your key file). A [script editor](docs/fleet-console.md#script-editor) writes, s
 updraftctl fleet machines   --server URL --token ADMIN [--json]
 updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
 updraftctl fleet except --server URL --token ADMIN --rule ID --machine ID --until 2027-03-01 --reason "New disk ordered"   # may fail it until then
+updraftctl fleet forget ID --server URL                                      # a machine that is gone for good; needs an admin's sign-in
 updraftctl fleet wake ID --server URL --token ADMIN --key FILE               # through a machine that is awake there (docs/wake.md)
 updraftctl fleet tag --server URL --token ADMIN --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]   # exit 1 for CI

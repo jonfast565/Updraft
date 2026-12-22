@@ -160,6 +160,7 @@ constexpr EventText kEvents[] = {
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
     {"tags-changed", "Tags or note changed", tagged},
+    {"machine-forgotten", "Machine forgotten", reason},
     {"exception-made", "Exception from a rule made", excepted}, {"exception-ended", "Exception from a rule ended", excepted},
 };
 

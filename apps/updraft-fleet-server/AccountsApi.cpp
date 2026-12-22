@@ -203,7 +203,7 @@ bool AccountsApi::allowed(const ResponderPtr &s, const Request &r, const Endpoin
     if (!c.owes.empty())
         return refuse(s, 403, c.owes == "password" ? "Choose a new password first." : "Set up a second factor first.", Json().set("owes", c.owes)), false;
     if (e.access == Access::OwnAccountFull) return true;
-    if (e.access == Access::Admin && !person) return refuse(s, 403, "Accounts and settings need a person's admin account, not the shared admin token."), false;
+    if (e.access == Access::Admin && !person) return refuse(s, 403, "This needs a person's admin account, not the shared admin token."), false;
     const Role needs = e.access == Access::Viewer ? Role::Viewer : e.access == Access::Operator ? Role::Operator : Role::Admin;
     if (Roles::covers(c.role(), needs)) return true;
     if (m_opt.refused) m_opt.refused(r, true, std::string("needs the ") + Roles::name(needs) + " role");

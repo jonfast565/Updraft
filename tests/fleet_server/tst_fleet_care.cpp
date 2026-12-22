@@ -1,10 +1,13 @@
 // Looking after a fleet: finding machines by a condition, on SQLite and (UPDRAFT_TEST_PG_URL) PostgreSQL, through the
 // admin API and with updraftctl.
 #include "StoreFixture.h"
+#include "../accounts/AccountsServer.h"
 #include "FleetServer.h"
 #include "ComplianceHistory.h"
 #include "FleetCare.h"
 #include "FleetMetrics.h"
+#include "FleetSummary.h"
+#include "ForgottenMachines.h"
 #include "HousekeepingOptions.h"
 #include "WakeStore.h"
 
@@ -449,6 +452,80 @@ public:
         UPDRAFT_COMPARE(api.ctl({"compliance", "--fail-on-noncompliant"}).code, 1);
     }
 
+    // ---- forgetting a machine -------------------------------------------------------------------------------------
+
+    void aForgottenMachineLeavesNothingButItsReports()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            const auto install = [&](const std::string &m) { return Json().set("machine", m).set("product", "acme").set("version", "1.2.3").set("outcome", "succeeded"); };
+            const auto state = [&](const std::string &m) { return Json().set("type", "state").set("machine", m).set("products", Json::Array{Json().set("product", "acme").set("installed", "1.2.3")}); };
+            for (const std::string &m : {Store::kMachine, Store::kOther}) {
+                s.report(telemetry(m, "Gone", Json().set("disk.free_gb", 4)), 0);
+                s.report(install(m), 0);
+                s.report(state(m), 0);
+                s.report(wakeReport(m, "office", {"a4:83:e7:01:02:03"}, false), 0);
+                std::string why;
+                REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
+                REQUIRE(s.db->execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?)", {m, "2026-12-21T12:00:00Z", "{}"}));
+                REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
+            }
+            const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
+            UPDRAFT_COMPARE(counted(), std::int64_t(2));
+            const ForgottenMachines forgotten(*s.db);
+            REQUIRE(forgotten.forget(Store::kMachine, s.now));
+            REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_wake", "machine_about", "rule_exceptions"}) {
+                const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
+                REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
+                REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);
+            }
+            UPDRAFT_COMPARE(s.count("SELECT COUNT(*) FROM reports WHERE machine = ?", {Store::kMachine}), std::int64_t(1));   // a staged rollout still counts it
+            UPDRAFT_COMPARE(counted(), std::int64_t(1));
+            REQUIRE(!s.machines->known().contains(Store::kMachine));
+
+            s.report(telemetry(Store::kMachine, "Back", Json().set("disk.free_gb", 4)), 0);
+            UPDRAFT_COMPARE(counted(), std::int64_t(2));
+            UPDRAFT_COMPARE(s.machines->machine(Store::kMachine, s.now)["tags"].size(), std::size_t(0));
+        }
+    }
+
+    void onlyAnAdminForgetsAndOnlyWhatIsOffline()
+    {
+        test::TempDir dir;
+        test::AccountsServer s(dir.filePath("fleet.sqlite"));
+        s.start();
+        s.add("alice", accounts::Role::Admin);
+        s.add("oscar", accounts::Role::Operator);
+        const std::string alice = s.token("alice"), path = "/admin/machines/" + Store::kMachine;
+        UPDRAFT_COMPARE(s.call("POST", "/v1/report", "", Json().set("reports", Json::Array{telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4))})).status, 200);
+        UPDRAFT_COMPARE(s.call("DELETE", path, alice).status, 409);
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + dir.filePath("fleet.sqlite"), &err);
+        REQUIRE_MESSAGE(db, err.c_str());
+        REQUIRE(db->execute("UPDATE machine_telemetry SET received = ?", {base::Time::toIso(base::Time::now() - std::chrono::days(30))}));
+        UPDRAFT_COMPARE(s.call("DELETE", path, s.token("oscar")).status, 403);
+        const auto shared = s.call("DELETE", path, "shared");
+        REQUIRE_MESSAGE((shared.status == 403 && Text::contains(shared.text, "person's admin account")), shared.text.c_str());
+        UPDRAFT_COMPARE(s.call("DELETE", "/admin/machines/" + Store::kOther, alice).status, 404);
+
+        const auto ctl = [&](const std::vector<std::string> &ids) {
+            std::vector<std::string> args{"fleet", "forget"};
+            args.insert(args.end(), ids.begin(), ids.end());
+            args.insert(args.end(), {"--server", s.base(), "--token", alice});
+            test::Process p;
+            p.start(UPDRAFTCTL_EXE, args);
+            REQUIRE(p.waitForFinished(60000));
+            return p.exitCode();
+        };
+        UPDRAFT_COMPARE(ctl({}), 2);
+        UPDRAFT_COMPARE(ctl({Store::kMachine}), 0);
+        UPDRAFT_COMPARE(ctl({Store::kMachine}), 1);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/machines", alice).body["machines"].size(), std::size_t(0));
+        const std::string audit = s.call("GET", "/admin/audit?after=0&limit=500", alice).text;
+        REQUIRE_MESSAGE((Text::contains(audit, "machine-forgotten") && Text::contains(audit, "alice")), audit.c_str());
+    }
+
     // ---- metrics --------------------------------------------------------------------------------------------------
 
     void metricsHoldTotalsAndNothingAboutAMachine()
@@ -551,6 +628,8 @@ UPDRAFT_CASE(TstFleetCare, exceptionsAreMadeAndEndedThroughTheApi)
 UPDRAFT_CASE(TstFleetCare, updraftctlExceptsAMachine)
 UPDRAFT_CASE(TstFleetCare, complianceIsCountedByDay)
 UPDRAFT_CASE(TstFleetCare, theServerCountsByItself)
+UPDRAFT_CASE(TstFleetCare, aForgottenMachineLeavesNothingButItsReports)
+UPDRAFT_CASE(TstFleetCare, onlyAnAdminForgetsAndOnlyWhatIsOffline)
 UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
 UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
 UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)
