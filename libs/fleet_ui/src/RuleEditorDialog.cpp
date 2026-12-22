@@ -2,6 +2,8 @@
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDialogButtonBox>
@@ -33,7 +35,8 @@ bool takesValue(const QString &op) { return op != opName(RuleOp::Present) && op 
 
 RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *parent)
     : QDialog(parent), m_id(new QLineEdit), m_title(new QLineEdit), m_fact(new QLineEdit), m_value(new QLineEdit), m_op(new QComboBox),
-      m_group(new QComboBox), m_problem(new QLabel), m_valueLabel(new QLabel(QStringLiteral("Value"))), m_tabs(new QTabWidget), m_text(new RuleTextEdit), m_textStatus(new QLabel)
+      m_group(new QComboBox), m_problem(new QLabel), m_valueLabel(new QLabel(QStringLiteral("Value"))), m_tabs(new QTabWidget), m_text(new RuleTextEdit), m_textStatus(new QLabel),
+      m_fix(new ScriptEdit), m_fixLanguage(new QComboBox), m_fixProblem(new QLabel)
 {
     setWindowTitle(QStringLiteral("Compliance rule"));
     setModal(true);
@@ -79,6 +82,7 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
     tl->addWidget(hint);
     m_tabs->addTab(formPage, QStringLiteral("Form"));
     m_tabs->addTab(textPage, QStringLiteral("Text"));
+    m_tabs->addTab(buildFix(), QStringLiteral("Fix"));
     m_tabs->setAccessibleName(QStringLiteral("Rule editor mode"));
     auto *l = new QVBoxLayout(this);
     l->addWidget(m_tabs);
@@ -88,6 +92,54 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
     connect(m_text, &QPlainTextEdit::textChanged, this, &RuleEditorDialog::updateTextStatus);
     connect(m_op, &QComboBox::currentIndexChanged, this, &RuleEditorDialog::refresh);
     refresh();
+}
+
+QWidget *RuleEditorDialog::buildFix()
+{
+    for (const auto &d : fleet::ScriptLanguages::all()) m_fixLanguage->addItem(QString::fromStdString(d.name), QString::fromStdString(d.id));
+    m_fixLanguage->setAccessibleName(QStringLiteral("Language of the fix"));
+    m_fix->setAccessibleName(QStringLiteral("Fix script"));
+    m_fix->setPlaceholderText(QStringLiteral("Optional script"));
+    m_fixProblem->setWordWrap(true);
+    m_fixProblem->setAccessibleName(QStringLiteral("Fix problems"));
+    connect(m_fixLanguage, &QComboBox::currentIndexChanged, this, [this] { m_fix->setInterpreter(m_fixLanguage->currentData().toString()); });
+    m_fix->setInterpreter(m_fixLanguage->currentData().toString());
+    auto *page = new QWidget;
+    auto *l = new QVBoxLayout(page);
+    auto *top = new QHBoxLayout;
+    top->addWidget(m_fixLanguage);
+    top->addWidget(new ui_style::InfoBubble(QStringLiteral("the fix"), QStringLiteral("Run fix… on the Compliance page opens this script for the machines that fail the rule. "
+        "It never runs by itself: you read it and sign it each time. The server stores it as plain text, so keep passwords out of it.")));
+    top->addStretch(1);
+    l->addLayout(top);
+    l->addWidget(m_fix, 1);
+    l->addWidget(m_fixProblem);
+    return page;
+}
+
+void RuleEditorDialog::setFix(const QJsonObject &fix)
+{
+    const auto loaded = ScriptText::load(fix.value(u"script").toString().toUtf8(), ScriptText::Eol::Lf);
+    m_fixLanguage->setCurrentIndex(qMax(0, m_fixLanguage->findData(fix.value(u"interpreter").toString())));
+    m_fixEol = loaded.eol;
+    m_fix->setPlainText(loaded.text);
+    if (loaded.error.isEmpty() && fix.value(u"script").isString()) return;
+    m_keptFix = fix;
+    m_fix->setReadOnly(true);
+    m_fixLanguage->setEnabled(false);
+    m_fixProblem->setText(QStringLiteral("This fix can't be edited here. %1").arg(loaded.error).trimmed());
+}
+
+bool RuleEditorDialog::addFix(QJsonObject *rule, QString *why) const
+{
+    if (!m_keptFix.isEmpty()) {
+        rule->insert(u"fix", m_keptFix);
+        return parseRule(*rule, why).has_value();
+    }
+    const QByteArray script = ScriptText::bytes(*m_fix->document(), m_fixEol);
+    if (script.trimmed().isEmpty()) return true;
+    rule->insert(u"fix", QJsonObject{{"interpreter", m_fixLanguage->currentData().toString()}, {"script", QString::fromUtf8(script)}});
+    return parseRule(*rule, why).has_value();
 }
 
 void RuleEditorDialog::refresh()
@@ -137,6 +189,7 @@ void RuleEditorDialog::setRule(const QJsonObject &r)
 {
     m_lockedId = r.value(u"id").toString();
     fillForm(r);
+    if (r.contains(u"fix")) setFix(r.value(u"fix").toObject());
     m_id->setReadOnly(true);   // the id names the rule everywhere else; renaming is delete + add
     if (r.contains(u"expr")) {  // several conditions: only the text can show it
         const auto parsed = parseRule(r);
@@ -169,7 +222,9 @@ std::optional<QJsonObject> RuleEditorDialog::textRule(QString *why) const
 
 void RuleEditorDialog::tabChanged(int index)
 {
+    if (index == FixTab) return;
     const int from = m_lastTab;
+    if (index == from) return;
     m_lastTab = index;
     if (index == 1 && from == 0) {              // form -> text
         QString why;
@@ -205,14 +260,15 @@ void RuleEditorDialog::done(int r)
     if (r == QDialog::Accepted) {
         QJsonObject o;
         QString why;
-        if (m_tabs->currentIndex() == 1) {
+        if (m_lastTab == TextTab) {
             const auto t = textRule(&why);
-            if (!t) { updateTextStatus(); m_textStatus->setText(why); return; }
+            if (!t) { m_tabs->setCurrentIndex(TextTab); updateTextStatus(); m_textStatus->setText(why); return; }
             o = *t;
         } else {
             o = formRule();
-            if (!parseRule(o, &why)) { m_problem->setText(why.isEmpty() ? QStringLiteral("That rule isn't valid.") : why); return; }
+            if (!parseRule(o, &why)) { m_tabs->setCurrentIndex(FormTab); m_problem->setText(why.isEmpty() ? QStringLiteral("That rule isn't valid.") : why); return; }
         }
+        if (!addFix(&o, &why)) { m_tabs->setCurrentIndex(FixTab); m_fixProblem->setText(why); return; }
         m_rule = o;
     }
     QDialog::done(r);

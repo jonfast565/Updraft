@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/ScriptEditorWindow.h"
@@ -40,6 +41,8 @@ public:
     ScriptEditorWindow *window();                  // made when first needed
     void open(const QStringList &machines = {});   // the editor, with these machines chosen
     void openFromHistory(const JobsView *view);    // the shown script, with whether its text is verified
+    // A rule's fix, as the server keeps it, for these machines.
+    void openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines);
     QString lastCommand() const { return m_command; }
 
 private:

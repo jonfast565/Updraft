@@ -23,7 +23,7 @@ Keychain). They are named as dependencies, not proposed again.
 | 5 | Staged rings with automatic halt in the console | M | High |
 | 6 | End-to-end encrypted script bodies and output | M | Medium |
 | 7 | Server-side audit log and event export (webhooks, syslog) | S-M | Medium |
-| 8 | Compliance remediation: "fix the failing machines" | M | Medium |
+| 8 | Compliance remediation: "fix the failing machines" (scripts done, see [fleet-console.md](fleet-console.md#compliance)) | M | Medium |
 | 9 | Collect a diagnostic bundle (signed, owner-listed paths) | M | Medium |
 | 10 | OS updates and reboots with deferral | M-L | Medium |
 | 11 | Known-vulnerable versions as a compliance rule | M | Lower |

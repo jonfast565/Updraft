@@ -78,6 +78,18 @@ void ScriptDesk::openFromHistory(const JobsView *view)
     open();
 }
 
+void ScriptDesk::openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines)
+{
+    if (!window()->mayReplace()) return;
+    const QString origin = QStringLiteral("Fix for “%1”, the server's copy. Read it before you run it.").arg(rule);
+    if (const QString why = m_window->openText(QString::fromStdString(fix.interpreter), QByteArray::fromStdString(fix.script), origin); !why.isEmpty()) {
+        m_console.notice(why, Tone::Danger);
+        return;
+    }
+    m_window->targets()->setLimits({});   // not the arguments and checks of the script before
+    open(machines);
+}
+
 qint64 ScriptDesk::nextFloor() const { return qMax(m_serial, m_console.lastSerial ? m_console.lastSerial() : PushPlanner::highestSerial(m_client->commands())); }
 
 // The request is a copy taken now: what is confirmed is what is signed, whatever is typed meanwhile.

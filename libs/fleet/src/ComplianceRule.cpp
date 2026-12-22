@@ -1,5 +1,6 @@
 #include "updraft/fleet/ComplianceRule.h"
 
+#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
 
@@ -121,6 +122,10 @@ std::optional<ComplianceRule> RuleParser::fromJson(const Json &o, std::string *w
     if (!Field::name(r.id, 40, true)) { fail(why, "rule id must be 1-40 of a-z 0-9 . _ -"); return std::nullopt; }
     if (titleLength == 0 || titleLength > 120) { fail(why, "rule title must be 1-120 characters"); return std::nullopt; }
     if (!r.hostGroup.empty() && !Field::name(r.hostGroup, 40, false)) { fail(why, "invalid host group"); return std::nullopt; }
+    if (o.contains("fix")) {
+        r.fix = fixFromJson(o["fix"], why);
+        if (!r.fix) return std::nullopt;
+    }
     if (o.contains("expr")) {
         int leaves = 0;
         if (!o["expr"].isObject() || !validExpr(o["expr"], 1, &leaves, why)) return std::nullopt;
@@ -140,7 +145,28 @@ Json RuleParser::toJson(const ComplianceRule &r)
     else o = conditionToJson(r);
     o.set("id", r.id).set("title", r.title);
     if (!r.hostGroup.empty()) o.set("host_group", r.hostGroup);
+    if (r.fix) o.set("fix", Json().set("interpreter", r.fix->interpreter).set("script", r.fix->script));
     return o;
+}
+
+std::optional<RuleFix> RuleParser::fixFromJson(const Json &o, std::string *why)
+{
+    if (!o.isObject() || !o["interpreter"].isString() || !o["script"].isString()) { fail(why, "a fix needs an interpreter and a script"); return std::nullopt; }
+    RuleFix f{o["interpreter"].asString(), o["script"].asString()};
+    if (!ScriptLanguages::find(f.interpreter)) { fail(why, "unknown script language in the fix"); return std::nullopt; }
+    if (f.script.empty() || f.script.size() > RuleFix::kMaxBody) { fail(why, "a fix script must be 1 byte to 16 KiB"); return std::nullopt; }
+    if (f.script.find('\0') != std::string::npos) { fail(why, "a fix script must be text"); return std::nullopt; }
+    return f;
+}
+
+Json RuleParser::withoutScripts(const Json &rules)
+{
+    Json list{Json::Array{}};
+    for (Json r : rules["rules"].array()) {
+        if (r.contains("fix")) r.set("fix", Json().set("interpreter", r["fix"]["interpreter"].asString()));
+        list.push(std::move(r));
+    }
+    return Json().set("rules", std::move(list));
 }
 
 } // namespace updraft::fleet

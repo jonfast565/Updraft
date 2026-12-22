@@ -14,7 +14,8 @@ namespace { enum { RuleCol, PassCol, FailCol, UnknownCol, RateCol, RuleCols }; }
 CompliancePage::CompliancePage(QWidget *parent)
     : QWidget(parent), m_stack(new QStackedLayout), m_rules(new QTableWidget(0, RuleCols)), m_failing(new QTableWidget(0, 2)),
       m_add(new QPushButton(QStringLiteral("Add rule…"))), m_edit(new QPushButton(QStringLiteral("Edit…"))), m_delete(new QPushButton(QStringLiteral("Delete"))),
-      m_copy(new QPushButton(QStringLiteral("Copy as JSON"))), m_fix(new QPushButton(QStringLiteral("Push to these machines…"))), m_heading(new QLabel)
+      m_copy(new QPushButton(QStringLiteral("Copy as JSON"))), m_fix(new QPushButton(QStringLiteral("Push to these machines…"))),
+      m_runFix(new QPushButton(QStringLiteral("Run fix…"))), m_heading(new QLabel)
 {
     m_add->setProperty("primary", true);
     for (auto *t : {m_rules, m_failing}) {
@@ -38,6 +39,8 @@ CompliancePage::CompliancePage(QWidget *parent)
     m_heading->setText(QStringLiteral("Select a rule"));
     m_heading->setProperty("muted", true);
     m_fix->setEnabled(false);
+    m_runFix->setVisible(false);
+    m_runFix->setAccessibleName(QStringLiteral("Run this rule's fix on the failing machines"));
     m_edit->setEnabled(false);
     m_delete->setEnabled(false);
 
@@ -57,6 +60,7 @@ CompliancePage::CompliancePage(QWidget *parent)
     rl->setContentsMargins(0, 0, 0, 0);
     auto *rh = new QHBoxLayout;
     rh->addWidget(m_heading, 1);
+    rh->addWidget(m_runFix);
     rh->addWidget(m_fix);
     rl->addLayout(rh);
     rl->addWidget(m_failing, 1);
@@ -78,12 +82,23 @@ CompliancePage::CompliancePage(QWidget *parent)
     connect(m_edit, &QPushButton::clicked, this, [this] { emit editRequested(selectedId()); });
     connect(m_delete, &QPushButton::clicked, this, [this] { emit deleteRequested(selectedId()); });
     connect(m_copy, &QPushButton::clicked, this, &CompliancePage::copyRequested);
-    connect(m_fix, &QPushButton::clicked, this, [this] {
-        QStringList ids;
-        for (const QJsonValue &r : m_data) if (r.toObject().value(u"id").toString() == selectedId())
-            for (const QJsonValue &f : r.toObject().value(u"failing").toArray()) ids << f.toObject().value(u"machine").toString();
-        emit fixRequested(ids);
-    });
+    connect(m_fix, &QPushButton::clicked, this, [this] { emit fixRequested(failingIds()); });
+    connect(m_runFix, &QPushButton::clicked, this, [this] { emit runFixRequested(selectedId(), failingIds()); });
+}
+
+QStringList CompliancePage::failingIds() const
+{
+    QStringList ids;
+    for (const QJsonValue &r : m_data) if (r.toObject().value(u"id").toString() == selectedId())
+        for (const QJsonValue &f : r.toObject().value(u"failing").toArray()) ids << f.toObject().value(u"machine").toString();
+    return ids;
+}
+
+void CompliancePage::setRules(const QJsonArray &rules)
+{
+    m_fixable.clear();
+    for (const QJsonValue &r : rules) if (r.toObject().contains(u"fix")) m_fixable << r.toObject().value(u"id").toString();
+    m_runFix->setVisible(m_fixable.contains(selectedId()));
 }
 
 double CompliancePage::passRate(const QJsonObject &r)
@@ -153,6 +168,7 @@ void CompliancePage::showSelected()
     m_edit->setEnabled(!id.isEmpty());
     m_delete->setEnabled(!id.isEmpty());
     m_failing->setRowCount(0);
+    m_runFix->setVisible(m_fixable.contains(id));
     if (id.isEmpty()) { m_heading->setText(QStringLiteral("Select a rule")); m_fix->setEnabled(false); return; }
     for (const QJsonValue &v : m_data) {
         const QJsonObject r = v.toObject();
@@ -169,6 +185,7 @@ void CompliancePage::showSelected()
             m_failing->setItem(row, 1, new QTableWidgetItem(o.value(u"evidence").toString()));
         }
         m_fix->setEnabled(!failing.isEmpty());
+        m_runFix->setEnabled(!failing.isEmpty());
     }
 }
 

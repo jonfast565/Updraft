@@ -100,6 +100,7 @@ QPalette darkPalette()
     p.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
     p.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
     p.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
+    p.setColor(QPalette::AlternateBase, QColor(0x22, 0x22, 0x22));
     p.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
     p.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
     p.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
@@ -930,6 +931,32 @@ public:
         REQUIRE(w.compliance()->failingTable()->item(0, 1)->text().contains("disk.free_gb = 3"));
         REQUIRE(w.compliance()->fixButton()->isEnabled());
         updraft::test::snap(&w, "fleet-8-compliance");
+
+        // a rule with a fix: one click opens it, for the failing machine only
+        REQUIRE(!w.compliance()->runFixButton()->isVisible());
+        QJsonObject fixed = RuleEditorDialog::compose("disk", "At least 10 GB free", "disk.free_gb", "ge", "10", "");
+        fixed["fix"] = QJsonObject{{"interpreter", "sh"}, {"script", "rm -rf /tmp/old-builds\n"}};
+        w.saveRules(QJsonArray{fixed});
+        UPDRAFT_TRY(w.compliance()->runFixButton()->isVisible() && w.compliance()->runFixButton()->isEnabled(), 10000);
+        updraft::test::snap(&w, "fleet-8-compliance-fix");
+        {
+            const QPalette light = qApp->palette();
+            qApp->setPalette(darkPalette());
+            updraft::test::snap(&w, "fleet-8-compliance-fix-dark");
+            qApp->setPalette(light);
+        }
+        w.compliance()->runFixButton()->click();
+        ScriptEditorWindow *editor = w.scriptDesk()->window();
+        REQUIRE(editor->isVisible());
+        UPDRAFT_COMPARE(editor->body(), QByteArray("rm -rf /tmp/old-builds\n"));
+        UPDRAFT_COMPARE(editor->interpreter(), QString("sh"));
+        REQUIRE(editor->origin()->text().contains("the server's copy"));
+        QString why;
+        const auto request = editor->request(&why);
+        REQUIRE_MESSAGE(request, why.toStdString());
+        REQUIRE(!request->target.all);
+        UPDRAFT_COMPARE(request->target.machines, std::vector<std::string>{"fedcba9876543210"});
+        editor->hide();
 
         // a rule the server refuses is reported, and the list is unchanged
         w.saveRules(QJsonArray{QJsonObject{{"id", "BAD ID"}}});
@@ -2097,6 +2124,51 @@ public:
         UPDRAFT_COMPARE(dlg.rule().value("id").toString(), QString("r"));
     }
 
+    void ruleEditorKeepsTheFix()
+    {
+        const QJsonObject fix{{"interpreter", "python3"}, {"script", "print(1)\r\n"}};
+        const QJsonObject rule{{"id", "keep"}, {"title", "T"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}, {"fix", fix}};
+        for (const int tab : {0, 1, 2}) {                      // saved from any tab, with its line ends
+            RuleEditorDialog dlg({});
+            dlg.setRule(rule);
+            dlg.tabs()->setCurrentIndex(tab);
+            dlg.accept();
+            UPDRAFT_COMPARE(dlg.rule().value("fix").toObject(), fix);
+        }
+        RuleEditorDialog dlg({});                              // the text is what counts after a look at the fix
+        dlg.setRule(rule);
+        dlg.tabs()->setCurrentIndex(1);
+        dlg.textEdit()->setPlainText("rule keep \"T\": disk.free >= 7 GB");
+        dlg.tabs()->setCurrentIndex(2);
+        dlg.show();
+        updraft::test::snap(&dlg, "fleet-rule-fix");
+        {
+            const QPalette light = qApp->palette();
+            qApp->setPalette(darkPalette());
+            updraft::test::snap(&dlg, "fleet-rule-fix-dark");
+            qApp->setPalette(light);
+        }
+        dlg.tabs()->setCurrentIndex(0);
+        UPDRAFT_COMPARE(dlg.valueEdit()->text(), QString("7"));
+        dlg.tabs()->setCurrentIndex(2);
+        dlg.fixEdit()->setPlainText(QString(20000, u'x'));     // too long: said on its tab, not saved
+        dlg.accept();
+        REQUIRE(dlg.rule().isEmpty());
+        UPDRAFT_COMPARE(dlg.tabs()->currentIndex(), 2);
+        REQUIRE(dlg.fixProblem()->text().contains("16 KiB"));
+        dlg.fixEdit()->clear();                                // empty = no fix
+        dlg.accept();
+        REQUIRE(!dlg.rule().contains("fix"));
+        UPDRAFT_COMPARE(dlg.rule().value("value").toInt(), 7);
+
+        RuleEditorDialog stripped({});                         // a fix without its text is never saved as "no fix"
+        QJsonObject r = rule;
+        r["fix"] = QJsonObject{{"interpreter", "sh"}};
+        stripped.setRule(r);
+        stripped.accept();
+        REQUIRE(stripped.rule().isEmpty());
+    }
+
     void ruleEditorRefusesBadTextAndRenamingAnExistingRule()
     {
         RuleEditorDialog dlg({});
@@ -2164,6 +2236,7 @@ UPDRAFT_CASE(TstFleetUi, theWindowAnnouncesOnlyWhatChangesAfterTheBaseline)
 UPDRAFT_CASE(TstFleetUi, agentTrayHasItsOwnCategoriesAndPreferencesThatStick)
 UPDRAFT_CASE(TstFleetUi, ruleTextIsHighlightedFromTheSchemaAndErrorsAreMarked)
 UPDRAFT_CASE(TstFleetUi, ruleEditorKeepsFormAndTextInStep)
+UPDRAFT_CASE(TstFleetUi, ruleEditorKeepsTheFix)
 UPDRAFT_CASE(TstFleetUi, ruleEditorRefusesBadTextAndRenamingAnExistingRule)
 UPDRAFT_CASE(TstFleetUi, scriptsAreColouredForTheirInterpreter)
 UPDRAFT_CASE(TstFleetUi, chartsDrawWithTheThemeAndSayTheirValues)

@@ -136,6 +136,8 @@ private:
     JobsWatcher *m_jobsWatcher = nullptr;
     ScriptOutputWatcher *m_scriptWatcher = nullptr;
     InstallLogWatcher *m_installWatcher = nullptr;
+    void setRules(const QJsonArray &rules);
+    void runFix(const QString &rule, const QStringList &machines);
     ScriptDesk *m_desk = nullptr;
     ResultsDesk *m_resultsDesk = nullptr;
     CompliancePage *m_compliance;

@@ -314,7 +314,7 @@ public:
         const auto verify = [&](const std::string &env) { return fleet::CommandVerifier::verify(std::string_view(env), std::string_view(pub), ctx); };
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(verify(envelope).command);   // the seed is valid
-        const std::string rule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab"})";
+        const std::string rule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab","fix":{"interpreter":"sh","script":"echo hi"}})";
         int accepted = 0;
         for (int i = 0; i < kTextIters; ++i) {
             // A mutated envelope may still verify (JSON whitespace, a non-canonical base64 tail), but only when the signed

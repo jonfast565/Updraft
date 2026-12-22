@@ -544,6 +544,29 @@ public:
         REQUIRE(!stored.empty());
     }
 
+    void onlyOperatorsReadAFixScript()
+    {
+        AccountsServer s;
+        s.start();
+        s.add("olga", Role::Operator);
+        s.add("vic", Role::Viewer);
+        const std::string olga = s.token("olga"), vic = s.token("vic");
+        const Json rules = *Json::parse(R"({"rules":[{"id":"r","title":"T","fact":"disk.free_gb","op":"present","fix":{"interpreter":"sh","script":"echo sesame"}}]})");
+        UPDRAFT_COMPARE(s.call("PUT", "/admin/rules", olga, rules).status, 200);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/rules", olga).body["rules"][0]["fix"]["script"].asString(), std::string("echo sesame"));
+        for (const char *p : {"/admin/rules", "/admin/compliance", "/admin/machines"}) {
+            const auto r = s.call("GET", p, vic);
+            UPDRAFT_COMPARE(r.status, 200);
+            REQUIRE_MESSAGE(r.text.find("sesame") == std::string::npos, p);
+        }
+        const Json seen = s.call("GET", "/admin/rules", vic).body;
+        UPDRAFT_COMPARE(seen["rules"][0]["fix"]["interpreter"].asString(), std::string("sh"));
+        UPDRAFT_COMPARE(s.call("PUT", "/admin/rules", vic, rules).status, 403);
+        // a copy without the script is refused, so it can't wipe the script
+        UPDRAFT_COMPARE(s.call("PUT", "/admin/rules", olga, Json().set("rules", seen["rules"])).status, 400);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/rules", olga).body["rules"][0]["fix"]["script"].asString(), std::string("echo sesame"));
+    }
+
     void adminsManageAccounts()
     {
         AccountsServer s;
@@ -667,6 +690,7 @@ UPDRAFT_CASE(TstAccountsApi, signInsDoNotHoldUpOthers)
 UPDRAFT_CASE(TstAccountsApi, plainHttpIsForThisMachineOnly)
 UPDRAFT_CASE(TstAccountsApi, anExistingDatabaseIsUpgradedInPlace)
 UPDRAFT_CASE(TstAccountsApi, nothingSecretIsStoredLoggedOrAnswered)
+UPDRAFT_CASE(TstAccountsApi, onlyOperatorsReadAFixScript)
 UPDRAFT_CASE(TstAccountsApi, adminsManageAccounts)
 UPDRAFT_CASE(TstAccountsApi, anOldHashIsReplacedAtTheNextSignIn)
 UPDRAFT_CASE(TstAccountsApi, theLocalCommand)

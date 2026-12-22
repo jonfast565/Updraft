@@ -175,6 +175,7 @@ void ConsoleWindow::connectClient()
         showNotice(QStringLiteral("Copied the rules as JSON."), Tone::Success);
     });
     connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
+    connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_scripts->view(), &JobsView::controlRequested, this, [this](fleet::JobControl::Op op, const QString &command, const QString &machine) {
         const QString what = JobsView::describe(m_scripts->view()->selectedJob());
@@ -349,15 +350,35 @@ void ConsoleWindow::refreshOverview()
 void ConsoleWindow::loadRules()
 {
     m_client->poll(QStringLiteral("/admin/rules"), [this](int status, const QJsonObject &body) {
-        if (status == 200) m_rules = body.value(u"rules").toArray();
+        if (status == 200) setRules(body.value(u"rules").toArray());
     });
+}
+
+void ConsoleWindow::setRules(const QJsonArray &rules)
+{
+    m_rules = rules;
+    m_compliance->setRules(rules);
+}
+
+void ConsoleWindow::runFix(const QString &rule, const QStringList &machines)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    for (const QJsonValue &v : m_rules) {
+        const QJsonObject r = v.toObject();
+        if (r.value(u"id").toString() != rule) continue;
+        std::string why;
+        const auto fix = fleet::RuleParser::fixFromJson(QtJson::fromQt(r.value(u"fix")), &why);
+        if (!fix) return showNotice(QStringLiteral("That fix can't be used: %1.").arg(QString::fromStdString(why)), Tone::Danger);
+        return m_desk->openFix(r.value(u"title").toString(), *fix, machines);
+    }
+    showNotice(QStringLiteral("That rule no longer exists."), Tone::Danger);
 }
 
 void ConsoleWindow::saveRules(const QJsonArray &rules)
 {
     m_client->request("PUT", QStringLiteral("/admin/rules"), QJsonDocument(QJsonObject{{"rules", rules}}).toJson(QJsonDocument::Compact), [this, rules](int status, const QJsonObject &body) {
         if (status == 401 && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your change to the rules"), [this, rules] { saveRules(rules); });
-        if (status == 200) { m_rules = body.value(u"rules").toArray(); m_client->refresh(); showNotice(QStringLiteral("Rules saved."), Tone::Success); return; }
+        if (status == 200) { setRules(body.value(u"rules").toArray()); m_client->refresh(); showNotice(QStringLiteral("Rules saved."), Tone::Success); return; }
         const QString why = body.value(u"message").toString();
         showNotice(status == 0 ? QStringLiteral("Can't reach the fleet server.") : QStringLiteral("The server refused the rules: %1").arg(why), Tone::Danger);
     });

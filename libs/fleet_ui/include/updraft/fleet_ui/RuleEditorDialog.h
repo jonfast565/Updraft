@@ -1,6 +1,8 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
+#include "updraft/fleet_ui/ScriptEdit.h"
+#include "updraft/fleet_ui/ScriptText.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -12,7 +14,8 @@
 namespace updraft::fleet_ui {
 
 // A compliance rule as a form, or as text in the rule language (second tab; see docs/rule-language.md). The two stay in
-// step: switching tabs rewrites one from the other, and Save checks the active one. As a form: "<fact> <operator> <value>", optionally for one host group. The same validation the
+// step: switching tabs rewrites one from the other, and Save checks the one written last. The third tab holds an optional
+// script that fixes the machines failing the rule. As a form: "<fact> <operator> <value>", optionally for one host group. The same validation the
 // server applies (RuleParser) runs before the dialog accepts, so a rule that closes the dialog is a rule that saves.
 class UPDRAFT_FLEET_UI_EXPORT RuleEditorDialog : public QDialog {
     Q_OBJECT
@@ -32,12 +35,19 @@ public:
     QTabWidget *tabs() const { return m_tabs; }
     RuleTextEdit *textEdit() const { return m_text; }
     QLabel *textStatus() const { return m_textStatus; }
+    ScriptEdit *fixEdit() const { return m_fix; }
+    QComboBox *fixLanguage() const { return m_fixLanguage; }
+    QLabel *fixProblem() const { return m_fixProblem; }
 
 protected:
     void done(int r) override;
 
 private:
+    enum Tab { FormTab, TextTab, FixTab };
     void refresh();
+    QWidget *buildFix();
+    void setFix(const QJsonObject &fix);
+    bool addFix(QJsonObject *rule, QString *why) const;   // the script, when there is one
     void tabChanged(int index);
     void updateTextStatus();
     void fillForm(const QJsonObject &rule);
@@ -51,7 +61,12 @@ private:
     RuleTextEdit *m_text;
     QLabel *m_textStatus;
     QString m_lockedId;
-    int m_lastTab = 0;
+    int m_lastTab = FormTab;       // where the rule is written now: the form or the text
+    ScriptEdit *m_fix;
+    QComboBox *m_fixLanguage;
+    QLabel *m_fixProblem;
+    QJsonObject m_keptFix;         // one that can't be edited here: saved as it came
+    ScriptText::Eol m_fixEol = ScriptText::Eol::Lf;
 };
 
 } // namespace updraft::fleet_ui

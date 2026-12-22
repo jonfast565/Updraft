@@ -71,6 +71,32 @@ static Command install(std::int64_t serial = 5)
 
 class TstFleetLib {
 public:
+    void aRuleCarriesAFix()
+    {
+        const auto with = [](const base::Json &fix) {
+            return base::Json().set("id", "r").set("title", "T").set("fact", "disk.free_gb").set("op", "ge").set("value", 1).set("fix", fix);
+        };
+        const base::Json good = base::Json().set("interpreter", "sh").set("script", "echo a\r\necho \xC3\xA9\n");
+        const auto r = fromQ(with(good));
+        REQUIRE(r);
+        REQUIRE(r->fix);
+        UPDRAFT_COMPARE(r->fix->script, std::string("echo a\r\necho \xC3\xA9\n"));   // byte for byte
+        UPDRAFT_COMPARE(toQ(*fromQ(toQ(*r))).dump(), toQ(*r).dump());
+        REQUIRE(!fromQ(base::Json(with(good)).set("fix", base::Json(good).set("script", std::string(RuleFix::kMaxBody + 1, 'x')))));
+        REQUIRE(fromQ(with(base::Json(good).set("script", std::string(RuleFix::kMaxBody, 'x')))));
+        for (const base::Json &bad : {base::Json(), base::Json("rm"), base::Json(good).set("interpreter", "nope"), base::Json(good).set("script", ""),
+                                      base::Json(good).set("script", 5), base::Json(good).set("script", std::string("a\0b", 3)), base::Json().set("interpreter", "sh")}) {
+            std::string why;
+            REQUIRE_MESSAGE(!fromQ(with(bad), &why), bad.dump());
+            REQUIRE(!why.empty());
+        }
+        // what a viewer gets says there is a fix, holds none of its text, and can't be saved over the real one
+        const base::Json seen = RuleParser::withoutScripts(base::Json().set("rules", base::Json(base::Json::Array{with(good)})));
+        REQUIRE(seen.dump().find("echo") == std::string::npos);
+        UPDRAFT_COMPARE(seen["rules"][0]["fix"]["interpreter"].asString(), std::string("sh"));
+        REQUIRE(!fromQ(seen["rules"][0]));
+    }
+
     void presenceUsesIntervalMultiples()
     {
         using P = Presence;
@@ -853,6 +879,7 @@ public:
 UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
 UPDRAFT_CASE(TstFleetLib, ruleParserRejectsBadRules)
 UPDRAFT_CASE(TstFleetLib, ruleRoundTripsThroughJson)
+UPDRAFT_CASE(TstFleetLib, aRuleCarriesAFix)
 UPDRAFT_CASE(TstFleetLib, versionRuleComparesSemver)
 UPDRAFT_CASE(TstFleetLib, missingFactIsUnknownNotPass)
 UPDRAFT_CASE(TstFleetLib, numericAndBoolComparisons)
