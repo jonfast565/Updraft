@@ -11,6 +11,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ExceptionDialog.h"
 #include "updraft/fleet_ui/MachineAboutDialog.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
 
@@ -182,6 +183,8 @@ void ConsoleWindow::connectClient()
         showNotice(QStringLiteral("Copied the rules as JSON."), Tone::Success);
     });
     connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
+    connect(m_compliance, &CompliancePage::exceptRequested, this, &ConsoleWindow::except);
+    connect(m_compliance, &CompliancePage::endExceptionRequested, this, &ConsoleWindow::endException);
     connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_machines, &MachinesPage::conditionChanged, this, &ConsoleWindow::findMachines);
@@ -583,6 +586,22 @@ void ConsoleWindow::editAbout(const QStringList &ids)
     for (const QString &id : ids) machines << machineById(id);
     MachineAboutDialog dlg(machines, MachineAboutDialog::tagsOf(m_client->machines()), this);
     if (dlg.exec() == QDialog::Accepted) send(dlg.method(), dlg.path(), dlg.body(), QStringLiteral("Saved."));
+}
+
+void ConsoleWindow::except(const QString &rule, const QStringList &machines)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    QStringList names;
+    for (const QString &id : machines) names << MachinesModel::displayName(machineById(id));
+    ExceptionDialog dlg(rule, names, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    for (const QString &id : machines) send("PUT", QStringLiteral("/admin/exceptions/%1/%2").arg(rule, id), dlg.body(), QStringLiteral("Excepted until %1.").arg(dlg.until()->text()));
+}
+
+void ConsoleWindow::endException(const QString &rule, const QStringList &machines)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    for (const QString &id : machines) send("DELETE", QStringLiteral("/admin/exceptions/%1/%2").arg(rule, id), {}, QStringLiteral("Exception ended."));
 }
 
 void ConsoleWindow::askHowToWake(const QStringList &ids)

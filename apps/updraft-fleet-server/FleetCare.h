@@ -12,6 +12,7 @@
 //   PUT  /admin/machines/<id>/about   {"tags"?:[...], "note"?:"..."}: replaces what is given
 //   POST /admin/tags                  {"machines":[...], "add"?:[...], "remove"?:[...]}: all of them or none
 //   GET  /admin/wake?machines=<id>,<id>: how to wake them, and who can (WakeStore::plan)
+//   GET  /admin/exceptions; PUT and DELETE /admin/exceptions/<rule>/<machine>  {"reason", "until"}: fleet::RuleException
 // Who may ask is in accounts::EndpointTable. Called with the server's lock held.
 class FleetCare {
 public:
@@ -25,11 +26,18 @@ public:
 
     // False for a path it does not own.
     bool handle(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void tick(updraft::base::TimePoint now) const;   // once a minute: exceptions whose time is up
+    // Writes down which of `before` a change of the rules ended.
+    void noteEnded(const ExceptionStore::Map &before, updraft::base::TimePoint now) const;
 
 private:
     void about(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void tags(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void wake(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void exceptions(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void except(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void endException(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void ended(const updraft::fleet::RuleException &e, const std::string &why, updraft::base::TimePoint now) const;
     void changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const;
     static std::string machineIn(const std::string &path);   // the <id> of /admin/machines/<id>...
     void refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const;

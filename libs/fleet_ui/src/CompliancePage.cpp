@@ -4,12 +4,15 @@
 
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace updraft::fleet_ui {
 
-namespace { enum { RuleCol, PassCol, FailCol, UnknownCol, RateCol, RuleCols }; }
+namespace { enum { RuleCol, PassCol, FailCol, UnknownCol, ExceptedCol, RateCol, RuleCols }; }
 
 CompliancePage::CompliancePage(QWidget *parent)
     : QWidget(parent), m_stack(new QStackedLayout), m_rules(new QTableWidget(0, RuleCols)), m_failing(new QTableWidget(0, 2)),
@@ -18,7 +21,7 @@ CompliancePage::CompliancePage(QWidget *parent)
       m_runFix(new QPushButton(QStringLiteral("Run fix…"))), m_heading(new QLabel)
 {
     m_add->setProperty("primary", true);
-    for (auto *t : {m_rules, m_failing}) {
+    for (auto *t : {m_rules, m_failing, m_excepted}) {
         t->setSelectionBehavior(QAbstractItemView::SelectRows);
         t->setEditTriggers(QAbstractItemView::NoEditTriggers);
         t->verticalHeader()->hide();
@@ -26,7 +29,7 @@ CompliancePage::CompliancePage(QWidget *parent)
         t->setAlternatingRowColors(true);
         t->verticalHeader()->setDefaultSectionSize(32);
     }
-    m_rules->setHorizontalHeaderLabels({"Rule", "Pass", "Fail", "Can't tell", "Compliant"});
+    m_rules->setHorizontalHeaderLabels({"Rule", "Pass", "Fail", "Can't tell", "Excepted", "Compliant"});
     m_rules->setSelectionMode(QAbstractItemView::SingleSelection);
     m_rules->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_rules->horizontalHeader()->setSectionResizeMode(RuleCol, QHeaderView::Stretch);
@@ -34,7 +37,7 @@ CompliancePage::CompliancePage(QWidget *parent)
     m_failing->setHorizontalHeaderLabels({"Machine", "Evidence"});
     m_failing->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_failing->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    m_failing->setSelectionMode(QAbstractItemView::NoSelection);
+    m_failing->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_failing->setAccessibleName(QStringLiteral("Machines failing the selected rule"));
     m_heading->setText(QStringLiteral("Select a rule"));
     m_heading->setProperty("muted", true);
@@ -60,10 +63,12 @@ CompliancePage::CompliancePage(QWidget *parent)
     rl->setContentsMargins(0, 0, 0, 0);
     auto *rh = new QHBoxLayout;
     rh->addWidget(m_heading, 1);
+    rh->addWidget(m_except);
     rh->addWidget(m_runFix);
     rh->addWidget(m_fix);
     rl->addLayout(rh);
-    rl->addWidget(m_failing, 1);
+    rl->addWidget(m_failing, 2);
+    buildExceptions(rl);
     auto *split = new QSplitter;
     split->addWidget(m_rules);
     split->addWidget(right);
@@ -83,7 +88,77 @@ CompliancePage::CompliancePage(QWidget *parent)
     connect(m_delete, &QPushButton::clicked, this, [this] { emit deleteRequested(selectedId()); });
     connect(m_copy, &QPushButton::clicked, this, &CompliancePage::copyRequested);
     connect(m_fix, &QPushButton::clicked, this, [this] { emit fixRequested(failingIds()); });
+    connect(m_except, &QPushButton::clicked, this, [this] { emit exceptRequested(selectedId(), chosenIn(m_failing)); });
+    connect(m_end, &QPushButton::clicked, this, [this] { emit endExceptionRequested(selectedId(), chosenIn(m_excepted)); });
+    connect(m_failing, &QTableWidget::itemSelectionChanged, this, &CompliancePage::enableActions);
+    connect(m_excepted, &QTableWidget::itemSelectionChanged, this, &CompliancePage::enableActions);
     connect(m_runFix, &QPushButton::clicked, this, [this] { emit runFixRequested(selectedId(), failingIds()); });
+}
+
+void CompliancePage::buildExceptions(QVBoxLayout *into)
+{
+    m_excepted->setHorizontalHeaderLabels({"Machine", "Until", "Reason"});
+    m_excepted->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_excepted->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    m_excepted->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_excepted->setAccessibleName(QStringLiteral("Machines excepted from the selected rule"));
+    m_except->setAccessibleName(QStringLiteral("Allow the selected machines to fail this rule for a while"));
+    m_end->setAccessibleName(QStringLiteral("End the exception of the selected machines"));
+    auto *l = new QVBoxLayout(m_exceptions);
+    l->setContentsMargins(0, 0, 0, 0);
+    auto *head = new QHBoxLayout;
+    head->addWidget(new QLabel(QStringLiteral("Excepted")), 1);
+    head->addWidget(m_end);
+    l->addLayout(head);
+    l->addWidget(m_excepted, 1);
+    into->addWidget(m_exceptions, 1);
+    m_exceptions->hide();
+}
+
+void CompliancePage::addRow(QTableWidget *t, const QJsonObject &o, const QStringList &texts)
+{
+    const int row = t->rowCount();
+    t->insertRow(row);
+    const QString id = o.value(u"machine").toString(), label = o.value(u"label").toString();
+    auto *name = new QTableWidgetItem(label.isEmpty() ? QStringLiteral("Machine %1").arg(id.left(8)) : label);
+    name->setData(Qt::UserRole, id);
+    t->setItem(row, 0, name);
+    for (int i = 0; i < texts.size(); ++i) {
+        auto *it = new QTableWidgetItem(texts[i]);
+        it->setToolTip(texts[i].toHtmlEscaped());
+        t->setItem(row, i + 1, it);
+    }
+}
+
+QStringList CompliancePage::chosenIn(const QTableWidget *t)
+{
+    QStringList ids;
+    for (const QModelIndex &i : t->selectionModel()->selectedRows()) ids << t->item(i.row(), 0)->data(Qt::UserRole).toString();
+    return ids;
+}
+
+void CompliancePage::choose(QTableWidget *t, const QStringList &ids)
+{
+    for (int row = 0; row < t->rowCount(); ++row)
+        if (ids.contains(t->item(row, 0)->data(Qt::UserRole).toString()))
+            t->selectionModel()->select(t->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+}
+
+void CompliancePage::enableActions()
+{
+    m_except->setEnabled(!chosenIn(m_failing).isEmpty());
+    m_end->setEnabled(!chosenIn(m_excepted).isEmpty());
+}
+
+void CompliancePage::showExcepted(const QJsonArray &machines)
+{
+    m_excepted->setRowCount(0);
+    m_exceptions->setVisible(!machines.isEmpty());
+    for (const QJsonValue &v : machines) {
+        const QJsonObject o = v.toObject();
+        addRow(m_excepted, o, {o.value(u"until").toString(), o.value(u"reason").toString()});
+        m_excepted->item(m_excepted->rowCount() - 1, 2)->setToolTip(QStringLiteral("%1\n%2\nAllowed by %3").arg(o.value(u"reason").toString(), o.value(u"evidence").toString(), o.value(u"by").toString()).toHtmlEscaped());
+    }
 }
 
 QStringList CompliancePage::failingIds() const
@@ -103,7 +178,7 @@ void CompliancePage::setRules(const QJsonArray &rules)
 
 double CompliancePage::passRate(const QJsonObject &r)
 {
-    const int pass = r.value(u"pass").toInt(), total = pass + r.value(u"fail").toInt() + r.value(u"unknown").toInt();
+    const int pass = r.value(u"pass").toInt(), total = pass + r.value(u"fail").toInt() + r.value(u"unknown").toInt() + r.value(u"excepted").toInt();
     return total == 0 ? -1.0 : double(pass) / total;
 }
 
@@ -143,8 +218,10 @@ QString CompliancePage::selectedId() const
 void CompliancePage::setData(const QJsonObject &c)
 {
     const QString keep = selectedId();
+    const QSignalBlocker quiet(m_rules);   // refilled in between: showSelected() below is for the result
     m_data = c.value(u"rules").toArray();
     m_stack->setCurrentIndex(m_data.isEmpty() ? 0 : 1);
+    m_rules->setColumnHidden(ExceptedCol, std::none_of(m_data.begin(), m_data.end(), [](const QJsonValue &r) { return r.toObject().value(u"excepted").toInt() > 0; }));
     m_rules->setRowCount(0);
     for (const QJsonValue &v : m_data) {
         const QJsonObject r = v.toObject();
@@ -156,6 +233,7 @@ void CompliancePage::setData(const QJsonObject &c)
         auto *fail = set(FailCol, QString::number(r.value(u"fail").toInt()));
         if (r.value(u"fail").toInt() > 0) fail->setForeground(ui_style::toneColor(ui_style::Tone::Danger, palette()));
         set(UnknownCol, QString::number(r.value(u"unknown").toInt()));
+        set(ExceptedCol, QString::number(r.value(u"excepted").toInt()));
         set(RateCol, rateText(r));
         if (r.value(u"id").toString() == keep) m_rules->selectRow(row);
     }
@@ -167,7 +245,11 @@ void CompliancePage::showSelected()
     const QString id = selectedId();
     m_edit->setEnabled(!id.isEmpty());
     m_delete->setEnabled(!id.isEmpty());
+    const bool same = std::exchange(m_shown, id) == id;   // a refresh keeps what is selected
+    const QStringList failed = same ? chosenIn(m_failing) : QStringList(), allowed = same ? chosenIn(m_excepted) : QStringList();
     m_failing->setRowCount(0);
+    showExcepted({});
+    enableActions();
     m_runFix->setVisible(m_fixable.contains(id));
     if (id.isEmpty()) { m_heading->setText(QStringLiteral("Select a rule")); m_fix->setEnabled(false); return; }
     for (const QJsonValue &v : m_data) {
@@ -178,12 +260,11 @@ void CompliancePage::showSelected()
                                              : QStringLiteral("%1 machine(s) failing “%2”").arg(failing.size()).arg(r.value(u"title").toString()));
         for (const QJsonValue &f : failing) {
             const QJsonObject o = f.toObject();
-            const int row = m_failing->rowCount();
-            m_failing->insertRow(row);
-            const QString label = o.value(u"label").toString();
-            m_failing->setItem(row, 0, new QTableWidgetItem(label.isEmpty() ? QStringLiteral("Machine %1").arg(o.value(u"machine").toString().left(8)) : label));
-            m_failing->setItem(row, 1, new QTableWidgetItem(o.value(u"evidence").toString()));
+            addRow(m_failing, o, {o.value(u"evidence").toString()});
         }
+        showExcepted(r.value(u"excepted_machines").toArray());
+        choose(m_failing, failed);
+        choose(m_excepted, allowed);
         m_fix->setEnabled(!failing.isEmpty());
         m_runFix->setEnabled(!failing.isEmpty());
     }

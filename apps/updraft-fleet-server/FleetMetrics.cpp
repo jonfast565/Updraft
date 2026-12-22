@@ -89,9 +89,9 @@ void FleetMetrics::machines(MetricsText *out) const
 void FleetMetrics::rules(MetricsText *out) const
 {
     out->gauge("updraft_rule_machines", "Machines each compliance rule applies to, by verdict.");
-    const Json compliance = m_machines.compliance();
+    const Json compliance = m_machines.compliance(updraft::base::Time::now());
     for (const Json &rule : compliance["rules"].array())
-        for (const char *verdict : {"pass", "fail", "unknown"}) out->sample({{"rule", rule["id"].asString()}, {"verdict", verdict}}, rule[verdict].asNumber());
+        for (const char *verdict : {"pass", "fail", "unknown", "excepted"}) out->sample({{"rule", rule["id"].asString()}, {"verdict", verdict}}, rule[verdict].asNumber());
 }
 
 void FleetMetrics::versions(MetricsText *out) const

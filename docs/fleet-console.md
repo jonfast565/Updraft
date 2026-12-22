@@ -412,6 +412,15 @@ Tags are the server's word, so **a signed command never targets a tag**. `updraf
 now and signs their names. From the command line: `updraftctl fleet tag --add lab --machine ID` (or `--where`, `--tag`), `updraftctl fleet note`.
 The server's record says which tags changed and that a note changed, not what the note says.
 
+### Exceptions from a rule
+A machine that may fail a rule for a while: on Compliance, select it under the rule, **Except…**, a last day (a year ahead at most) and a reason. It is then
+listed under **Excepted**, with who allowed it, and counts neither as failing nor as compliant. **Run fix…** and `--fail-on-noncompliant` leave it out.
+What cannot be judged stays "Can't tell".
+
+An exception ends on its last day (UTC), with **End exception**, or when the rule is deleted or its test or group changes; a new title keeps it. After that
+the machine fails again and you are told as usual. The server's record says who made one, for which machine and until when, not the reason; viewers can read the reason on the page.
+From the command line: `updraftctl fleet except --rule ID --machine ID --until 2027-03-01 --reason "…"`, `--end`, or without `--rule` the list.
+
 ### Waking a machine
 **Wake…** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
 awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).

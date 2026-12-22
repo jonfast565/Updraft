@@ -26,6 +26,7 @@
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/WakePlan.h"
 #include "updraft/fleet/RuleEngine.h"
+#include "updraft/fleet/RuleException.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/osv/VulnRule.h"
 #include "updraft/package/Tar.h"
@@ -502,6 +503,20 @@ public:
             std::string why;
             if (!j || j->isNull() || !fleet::MachineTags::read(*j, &tags, &why)) continue;
             for (const std::string &t : tags) REQUIRE_MESSAGE(fleet::RuleLanguage::parseCondition(fleet::MachineTags::condition({t})).ok(), t.c_str());
+        }
+    }
+
+    void exceptionsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xE8C);
+        const auto now = *base::Time::parseIso("2026-12-22T12:00:00Z");
+        const std::string seed = R"({"reason":"Waits for a new disk","until":"2027-03-01"})";
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            fleet::RuleException e;
+            std::string why;
+            if (!j || !fleet::RuleException::read(*j, now, &e, &why)) continue;
+            REQUIRE((e.inForce(now) && !e.reason.empty() && fleet::RuleException::dayStart(e.until)));
         }
     }
 
@@ -996,6 +1011,7 @@ UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, tagListsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, exceptionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)

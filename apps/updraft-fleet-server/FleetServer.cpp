@@ -85,7 +85,11 @@ bool FleetServer::start(std::string *err)
     if (!m_opt.metricsToken.empty()) m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, [this] { return m_live->agents(); });
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     if (!m_http->start(err)) return false;
-    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] { recheckDesktops(); });
+    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] {
+        if (m_stopping) return;   // what follows may be gone already
+        recheckDesktops();
+        m_care->tick(Time::now());
+    });
     m_housekeeper->start();
     return true;
 }
@@ -296,6 +300,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
         const auto o = HttpServer::parseObject(r.body);
         std::string why;
         const Json before = m_machines->rules();
+        const auto exceptions = ExceptionStore(*m_db).all();
         if (!o || !(*o)["rules"].isArray() || !m_machines->setRules((*o)["rules"], &why)) {
             const std::string reason = why.empty() ? "expected {\"rules\":[...]}" : why;
             m_audit->rulesRefused(reason, Time::now());
@@ -303,6 +308,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
             return true;
         }
         m_audit->rulesChanged(before, m_machines->rules(), Time::now());
+        m_care->noteEnded(exceptions, Time::now());
         m_live->changed({"rules", "compliance", "machines"});
     }
     if (r.path == "/admin/machines" && r.query.has("where")) return handleSearch(s, r);
@@ -339,7 +345,7 @@ Json FleetServer::adminView(const Request &r, bool *found) const
 {
     const auto now = Time::now();
     if (r.path == "/admin/machines") return withLines(m_machines->machines(now));
-    if (r.path == "/admin/compliance") return m_machines->compliance();
+    if (r.path == "/admin/compliance") return m_machines->compliance(now);
     if (r.path == "/admin/rules") {   // a fix is script text, which is not for viewers
         const bool scripts = updraft::accounts::Roles::covers(m_accounts->whoIs(r).role(), updraft::accounts::Role::Operator);
         return scripts ? m_machines->rules() : updraft::fleet::RuleParser::withoutScripts(m_machines->rules());

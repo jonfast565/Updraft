@@ -1,4 +1,5 @@
 #pragma once
+#include "ExceptionStore.h"
 #include "MachineAbout.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -46,7 +47,9 @@ public:
 
     Json rules() const;                                                             // {"rules":[...]}
     bool setRules(const Json &rules, std::string *why) const;                      // replaces all, or changes nothing
-    Json compliance() const;   // {"rules":[{id,title,pass,fail,unknown,failing:[...]}], "machines":N}
+    // {"rules":[{id,title,pass,fail,unknown,excepted,failing:[{machine,label,evidence}],excepted_machines:[{..., reason, until, by}]}], "machines":N}
+    Json compliance(updraft::base::TimePoint now) const;
+    bool hasRule(const std::string &id) const;
 
     static bool validFacts(const Json &facts, Facts *clean);
     static bool validGroups(const Json &groups, std::vector<std::string> *out);
@@ -68,8 +71,9 @@ private:
     void addSnapshots(std::map<std::string, Row> &rows) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;
     static Json objectOf(const Facts &facts);
-    static Json toJson(const Row &r, updraft::base::TimePoint now, const std::vector<updraft::fleet::ComplianceRule> &rules, bool detail);
-    static Json findingsJson(const std::vector<updraft::fleet::Finding> &findings, Json *counts);
+    static Json toJson(const Row &r, updraft::base::TimePoint now, const std::vector<updraft::fleet::ComplianceRule> &rules, const ExceptionStore::Map &exceptions, bool detail);
+    // Applies the machine's exceptions to `findings` first.
+    static Json findingsJson(const std::string &machine, std::vector<updraft::fleet::Finding> findings, const ExceptionStore::Map &exceptions, Json *counts);
     void storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const;
 
     updraft::db::Database &m_db;

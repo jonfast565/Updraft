@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet tag|note: looking after machines on the fleet server. Nothing here is signed or reaches a machine.
+// updraftctl fleet tag|note|except: looking after machines on the fleet server. Nothing here is signed or reaches a machine.
 class CareCommand {
 public:
     static bool owns(const std::string &verb);
@@ -16,6 +16,8 @@ private:
     explicit CareCommand(const updraft::base::CommandLine &p) : m_p(p) {}
     int tag() const;
     int note() const;
+    int except() const;
+    int listExceptions() const;
 
     std::optional<updraft::base::Json> call(const std::string &method, const std::string &path, const updraft::base::Json &body, std::string *why) const;
     // The machines named with --machine, --where or --tag; empty after saying what is wrong.

@@ -55,6 +55,7 @@ QString MachinesModel::complianceText(const QJsonObject &m)
     const double rate = c.value(u"rate").toDouble(-1);
     if (rate < 0) return QStringLiteral("No rules");
     if (c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() > 0) return QStringLiteral("Unknown");
+    if (c.value(u"fail").toInt() == 0 && c.value(u"excepted").toInt() > 0) return QStringLiteral("Excepted");
     return QStringLiteral("%1%").arg(qRound(rate * 100));
 }
 
@@ -71,7 +72,8 @@ Tone MachinesModel::complianceTone(const QJsonObject &m)
     const QJsonObject c = m.value(u"compliance").toObject();
     if (c.value(u"rate").toDouble(-1) < 0) return Tone::None;
     if (c.value(u"fail").toInt() > 0) return Tone::Danger;
-    return c.value(u"unknown").toInt() > 0 ? Tone::Warning : Tone::Success;
+    if (c.value(u"unknown").toInt() > 0) return Tone::Warning;
+    return c.value(u"excepted").toInt() > 0 ? Tone::Neutral : Tone::Success;   // allowed is not compliant
 }
 
 QVariant MachinesModel::display(const QJsonObject &m, int column) const

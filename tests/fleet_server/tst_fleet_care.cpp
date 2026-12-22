@@ -311,6 +311,93 @@ public:
         UPDRAFT_COMPARE(w.api.call("GET", "/admin/wake").status, 400);
     }
 
+    // ---- exceptions -----------------------------------------------------------------------------------------------
+
+    static constexpr const char *kDiskRule = R"({"rules":[{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10}]})";
+
+    void anExceptionCountsAsNeitherFailingNorCompliant()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
+            s.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)), 0);
+            s.report(telemetry(kThird, "Silent", Json().set("cpu.percent", 1)), 0);
+            std::string why;
+            const auto rules = [&](const std::string &json) { const Json j = *Json::parse(json); REQUIRE_MESSAGE(s.machines->setRules(j["rules"], &why), why); };
+            rules(kDiskRule);
+            const ExceptionStore store(*s.db);
+            for (const std::string &m : {Store::kMachine, Store::kOther, kThird}) REQUIRE(store.save({"disk", m, "New disk ordered", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
+            const auto rule = [&](base::TimePoint now) { return s.machines->compliance(now)["rules"][0]; };
+            const Json r = rule(s.now);
+            UPDRAFT_COMPARE(r["fail"].asInt(), std::int64_t(0));
+            UPDRAFT_COMPARE(r["pass"].asInt(), std::int64_t(1));
+            UPDRAFT_COMPARE(r["unknown"].asInt(), std::int64_t(1));    // an exception does not hide what nobody knows
+            UPDRAFT_COMPARE(r["excepted"].asInt(), std::int64_t(1));
+            UPDRAFT_COMPARE(r["failing"].size(), std::size_t(0));
+            UPDRAFT_COMPARE(r["excepted_machines"][0]["reason"].asString(), std::string("New disk ordered"));
+            const Json m = s.machines->machine(Store::kMachine, s.now);
+            UPDRAFT_COMPARE(m["compliance"]["excepted"].asInt(), std::int64_t(1));
+            UPDRAFT_COMPARE(m["compliance"]["rate"].asNumber(), 0.0);
+            UPDRAFT_COMPARE(m["findings"][0]["verdict"].asString(), std::string("Excepted"));
+            UPDRAFT_COMPARE(m["findings"][0]["until"].asString(), std::string("2026-12-24"));
+
+            // its time is up, also before anything tidied it away
+            const auto later = s.now + std::chrono::hours(24 * 4);
+            UPDRAFT_COMPARE(rule(later)["fail"].asInt(), std::int64_t(1));
+            UPDRAFT_COMPARE(store.takeEnded(s.now).size(), std::size_t(0));
+            UPDRAFT_COMPARE(store.takeEnded(later).size(), std::size_t(3));
+            REQUIRE(store.all().empty());
+
+            // a new title keeps it; another test does not
+            REQUIRE(store.save({"disk", Store::kMachine, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
+            rules(R"({"rules":[{"id":"disk","title":"Free space","fact":"disk.free_gb","op":"ge","value":10}]})");
+            UPDRAFT_COMPARE(store.all().size(), std::size_t(1));
+            rules(R"({"rules":[{"id":"disk","title":"Free space","fact":"disk.free_gb","op":"ge","value":20}]})");
+            REQUIRE(store.all().empty());
+        }
+    }
+
+    void exceptionsAreMadeAndEndedThroughTheApi()
+    {
+        const Api api;
+        api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
+        REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
+        const std::string path = "/admin/exceptions/disk/" + Store::kMachine, until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
+        const std::string body = Json().set("reason", "SECRET-REASON").set("until", until).dump();
+        UPDRAFT_COMPARE(api.call("PUT", path, body).status, 200);
+        UPDRAFT_COMPARE(api.get("/admin/exceptions")["exceptions"][0]["until"].asString(), until);
+        UPDRAFT_COMPARE(api.get("/admin/compliance")["rules"][0]["excepted"].asInt(), std::int64_t(1));
+        UPDRAFT_COMPARE(api.call("PUT", "/admin/exceptions/nope/" + Store::kMachine, body).status, 404);
+        UPDRAFT_COMPARE(api.call("PUT", "/admin/exceptions/disk/aaaaaaaaaaaaaaaa", body).status, 404);
+        UPDRAFT_COMPARE(api.call("PUT", path, R"({"reason":"x","until":"2001-01-01"})").status, 400);
+        UPDRAFT_COMPARE(api.call("PUT", path, "[]").status, 400);
+        UPDRAFT_COMPARE(api.call("DELETE", path).status, 200);
+        UPDRAFT_COMPARE(api.call("DELETE", path).status, 404);
+        UPDRAFT_COMPARE(api.call("PUT", path, body).status, 200);
+        REQUIRE(api.call("PUT", "/admin/rules", R"({"rules":[]})").status == 200);   // the rule goes, and says what went with it
+        UPDRAFT_COMPARE(api.get("/admin/exceptions")["exceptions"].size(), std::size_t(0));
+        const std::string audit = api.call("GET", "/admin/audit?after=0&limit=500").body;
+        for (const char *said : {"exception-made", "ended by hand", "the rule changed"}) REQUIRE_MESSAGE(Text::contains(audit, said), said);
+        REQUIRE(!Text::contains(audit, "SECRET-REASON"));
+    }
+
+    void updraftctlExceptsAMachine()
+    {
+        const Api api;
+        api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
+        REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
+        UPDRAFT_COMPARE(api.ctl({"compliance", "--fail-on-noncompliant"}).code, 1);
+        UPDRAFT_COMPARE(api.ctl({"except", "--rule", "disk", "--machine", Store::kMachine}).code, 2);
+        const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
+        const auto made = api.ctl({"except", "--rule", "disk", "--machine", Store::kMachine, "--until", until, "--reason", "New disk ordered"});
+        REQUIRE_MESSAGE(made.code == 0, made.err);
+        const auto now = api.ctl({"compliance", "--fail-on-noncompliant"});
+        REQUIRE_MESSAGE((now.code == 0 && Text::contains(now.out, "excepted 1") && Text::contains(now.out, "New disk ordered")), now.out);
+        REQUIRE(Text::contains(api.ctl({"except"}).out, "disk  " + Store::kMachine.substr(0, 12) + "  until " + until));
+        UPDRAFT_COMPARE(api.ctl({"except", "--rule", "disk", "--machine", Store::kMachine, "--end"}).code, 0);
+        UPDRAFT_COMPARE(api.ctl({"compliance", "--fail-on-noncompliant"}).code, 1);
+    }
+
     // ---- metrics --------------------------------------------------------------------------------------------------
 
     void metricsHoldTotalsAndNothingAboutAMachine()
@@ -408,6 +495,9 @@ public:
 UPDRAFT_CASE(TstFleetCare, tagsAreTheServersWordAndAnswerConditions)
 UPDRAFT_CASE(TstFleetCare, theApiChangesTagsAndNotesAndRecordsIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlTagsAndPushesToATag)
+UPDRAFT_CASE(TstFleetCare, anExceptionCountsAsNeitherFailingNorCompliant)
+UPDRAFT_CASE(TstFleetCare, exceptionsAreMadeAndEndedThroughTheApi)
+UPDRAFT_CASE(TstFleetCare, updraftctlExceptsAMachine)
 UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
 UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
 UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)

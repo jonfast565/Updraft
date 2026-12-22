@@ -1,6 +1,7 @@
 #include "CareCommand.h"
 #include "Fleet.h"
 
+#include "updraft/base/Url.h"
 #include "updraft/fleet/MachineTags.h"
 
 #include <iostream>
@@ -15,27 +16,32 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 
 const char *const kText =
     "usage: updraftctl fleet tag --server URL --token T (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
-    "       updraftctl fleet note --server URL --token T --machine ID --text TEXT   (\"\" removes it)\n";
+    "       updraftctl fleet note --server URL --token T --machine ID --text TEXT   (\"\" removes it)\n"
+    "       updraftctl fleet except --server URL --token T [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n";
 
 CommandLine options()
 {
-    CommandLine p("updraftctl fleet", "Tags and notes on the fleet server");
+    CommandLine p("updraftctl fleet", "Tags, notes and exceptions from rules, on the fleet server");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"machine", "id", "The machine (tag: repeatable)", "", {}, true})
+        .add({"machine", "id", "The machine (tag, except: repeatable)", "", {}, true})
         .add({"where", "condition", "tag: the machines this condition holds for", ""})
         .add({"tag", "tag", "tag: the machines that have this tag (repeatable)", "", {}, true})
         .add({"add", "tag", "tag: give them this tag (repeatable)", "", {}, true})
         .add({"remove", "tag", "tag: take this tag from them (repeatable)", "", {}, true})
         .add({"text", "text", "note: the note, at most 500 characters", ""})
-        .positionals(1, 1, "tag|note");
+        .add({"rule", "id", "except: the compliance rule", ""})
+        .add({"until", "day", "except: the last day the machine may fail it, at most a year ahead", ""})
+        .add({"reason", "text", "except: why, at most 300 characters", ""})
+        .add({"end", "", "except: end the exception now", ""})
+        .positionals(1, 1, "tag|note|except");
     return p;
 }
 
 Json listOf(const std::vector<std::string> &v) { return Json(Json::Array(v.begin(), v.end())); }
 } // namespace
 
-bool CareCommand::owns(const std::string &verb) { return verb == "tag" || verb == "note"; }
+bool CareCommand::owns(const std::string &verb) { return verb == "tag" || verb == "note" || verb == "except"; }
 
 int CareCommand::bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
 int CareCommand::fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
@@ -48,7 +54,7 @@ int CareCommand::run(const std::vector<std::string> &args)
     if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
     if (!p.isSet("server")) return bad("--server is needed");
     using Handler = int (CareCommand::*)() const;
-    static const std::map<std::string, Handler> kVerbs{{"tag", &CareCommand::tag}, {"note", &CareCommand::note}};
+    static const std::map<std::string, Handler> kVerbs{{"tag", &CareCommand::tag}, {"note", &CareCommand::note}, {"except", &CareCommand::except}};
     const CareCommand c(p);
     return (c.*kVerbs.at(p.positional()[0]))();
 }
@@ -97,5 +103,33 @@ int CareCommand::note() const
     std::string why;
     if (!call("PUT", "/admin/machines/" + machines[0] + "/about", Json().set("note", m_p.value("text")), &why)) return fail(why);
     std::cout << (m_p.value("text").empty() ? "removed the note\n" : "saved the note\n");
+    return kOk;
+}
+
+int CareCommand::listExceptions() const
+{
+    std::string why;
+    const auto r = call("GET", "/admin/exceptions", {}, &why);
+    if (!r) return fail(why);
+    if ((*r)["exceptions"].size() == 0) std::cout << "no exceptions\n";
+    for (const Json &e : (*r)["exceptions"].array())
+        std::cout << e["rule"].asString() << "  " << e["machine"].asString().substr(0, 12) << "  until " << e["until"].asString() << "  " << e["reason"].asString() << "  (" << e["by"].asString() << ")\n";
+    return kOk;
+}
+
+int CareCommand::except() const
+{
+    if (!m_p.isSet("rule") && !m_p.isSet("machine")) return listExceptions();
+    const auto machines = m_p.values("machine");
+    const bool end = m_p.isSet("end");
+    if (!m_p.isSet("rule") || machines.empty()) return bad("except needs --rule ID and --machine ID");
+    if (end == (m_p.isSet("until") && m_p.isSet("reason"))) return bad("except needs --until YYYY-MM-DD and --reason TEXT, or --end");
+    const Json body = end ? Json() : Json().set("reason", m_p.value("reason")).set("until", m_p.value("until"));
+    std::string why;
+    for (const std::string &id : machines) {
+        const std::string path = "/admin/exceptions/" + updraft::base::Url::percentEncode(m_p.value("rule")) + "/" + updraft::base::Url::percentEncode(id);
+        if (!call(end ? "DELETE" : "PUT", path, body, &why)) return fail(id + ": " + why);
+        std::cout << id << (end ? ": exception ended\n" : ": excepted until " + m_p.value("until") + "\n");
+    }
     return kOk;
 }

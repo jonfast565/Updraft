@@ -137,6 +137,12 @@ std::string tagged(const AuditEntry &e)
     return Text::join(parts, ", ");
 }
 
+std::string excepted(const AuditEntry &e)
+{
+    const std::string &until = e.detail["until"].asString();
+    return "machine " + e.detail["machine"].asString().substr(0, 12) + (until.empty() ? "" : ", until " + until) + (reason(e).empty() ? "" : ": " + reason(e));
+}
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -154,6 +160,7 @@ constexpr EventText kEvents[] = {
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
     {"tags-changed", "Tags or note changed", tagged},
+    {"exception-made", "Exception from a rule made", excepted}, {"exception-ended", "Exception from a rule ended", excepted},
 };
 
 const EventText *known(const std::string &event)

@@ -205,11 +205,14 @@ public:
         bool anyFail = false;
         for (const Json &o : rules) {
             std::cout << o["id"].asString() << ": pass " << num(o["pass"]) << ", fail " << num(o["fail"]) << ", unknown " << num(o["unknown"])
+                      << (o["excepted"].asInt() ? ", excepted " + num(o["excepted"]) : std::string())
                       << "   " << o["title"].asString() << "\n";
             for (const Json &f : o["failing"].array()) {
                 std::cout << "    " << left(f["machine"].asString(), 12) << "  " << f["evidence"].asString() << "\n";
                 anyFail = true;
             }
+            for (const Json &f : o["excepted_machines"].array())
+                std::cout << "    " << left(f["machine"].asString(), 12) << "  excepted until " << f["until"].asString() << ": " << f["reason"].asString() << "\n";
         }
         return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;   // for scripts and CI
     }

@@ -251,6 +251,7 @@ std::string RuleEngine::verdictLabel(Verdict v)
     case Verdict::Fail: return "Non-compliant";
     case Verdict::Unknown: return "Unknown";
     case Verdict::NotApplicable: return "Not applicable";
+    case Verdict::Excepted: return "Excepted";
     }
     return {};
 }

@@ -58,7 +58,7 @@ int OverviewPage::compliantMachines(const QJsonArray &machines)
     int n = 0;
     for (const QJsonValue &v : machines) {
         const QJsonObject c = v.toObject().value(u"compliance").toObject();
-        if (c.value(u"rate").toDouble(-1) >= 0 && c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() == 0) ++n;
+        if (c.value(u"rate").toDouble(-1) >= 0 && c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() == 0 && c.value(u"excepted").toInt() == 0) ++n;
     }
     return n;
 }

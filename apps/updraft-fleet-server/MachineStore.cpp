@@ -58,7 +58,7 @@ bool MachineStore::createTables(std::string *err) const
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
-        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables();
+        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && ExceptionStore(m_db).createTables();
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -194,28 +194,32 @@ std::vector<ComplianceRule> MachineStore::loadRules() const
     return out;
 }
 
-Json MachineStore::findingsJson(const std::vector<Finding> &findings, Json *counts)
+Json MachineStore::findingsJson(const std::string &machine, std::vector<Finding> findings, const ExceptionStore::Map &exceptions, Json *counts)
 {
-    int pass = 0, fail = 0, unknown = 0;
+    int pass = 0, fail = 0, unknown = 0, excepted = 0;
     Json fa{Json::Array{}};
-    for (const Finding &f : findings) {
+    for (Finding &f : findings) {
+        const auto e = exceptions.find({f.ruleId, machine});
+        if (e != exceptions.end()) e->second.apply(&f);
         pass += f.verdict == Verdict::Pass;
         fail += f.verdict == Verdict::Fail;
         unknown += f.verdict == Verdict::Unknown;
+        excepted += f.verdict == Verdict::Excepted;
         if (f.verdict == Verdict::NotApplicable) continue;
         Json o;
+        if (f.verdict == Verdict::Excepted) o.set("reason", e->second.reason).set("until", e->second.until);
         o.set("evidence", f.evidence).set("rule", f.ruleId).set("verdict", RuleEngine::verdictLabel(f.verdict));
         fa.push(std::move(o));
     }
-    counts->set("fail", fail).set("pass", pass).set("rate", RuleEngine::passRate(findings)).set("unknown", unknown);
+    counts->set("excepted", excepted).set("fail", fail).set("pass", pass).set("rate", RuleEngine::passRate(findings)).set("unknown", unknown);
     return fa;
 }
 
-Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<ComplianceRule> &rules, bool detail)
+Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<ComplianceRule> &rules, const ExceptionStore::Map &exceptions, bool detail)
 {
     const Presence presence = PresenceClassifier::classify(Time::parseIso(r.lastSeen), now, r.intervalMinutes);
     Json counts;
-    const Json findings = findingsJson(RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), &counts);
+    const Json findings = findingsJson(r.id, RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), exceptions, &counts);
     Json o;
     o.set("agent", r.agent).set("compliance", counts);
     if (detail) o.set("facts", objectOf(r.facts)).set("findings", findings);
@@ -232,8 +236,9 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
 Json MachineStore::machines(TimePoint now) const
 {
     const auto rules = loadRules();
+    const auto exceptions = ExceptionStore(m_db).inForce(now);
     Json out{Json::Array{}};
-    for (const Row &r : loadRows()) out.push(toJson(r, now, rules, false));
+    for (const Row &r : loadRows()) out.push(toJson(r, now, rules, exceptions, false));
     Json result;
     result.set("machines", std::move(out));
     return result;
@@ -242,12 +247,13 @@ Json MachineStore::machines(TimePoint now) const
 Json MachineStore::matching(const Json &expr, TimePoint now) const
 {
     const auto rules = loadRules();
+    const auto exceptions = ExceptionStore(m_db).inForce(now);
     Json out{Json::Array{}};
     std::int64_t undetermined = 0;
     for (const Row &r : loadRows()) {
         const Finding f = RuleEngine::evaluateExpr(expr, objectOf(r.facts));
         undetermined += f.verdict == Verdict::Unknown;
-        if (f.verdict == Verdict::Pass) out.push(toJson(r, now, rules, false).set("evidence", f.evidence));
+        if (f.verdict == Verdict::Pass) out.push(toJson(r, now, rules, exceptions, false).set("evidence", f.evidence));
     }
     return Json().set("machines", std::move(out)).set("undetermined", undetermined);
 }
@@ -256,7 +262,7 @@ Json MachineStore::machine(const std::string &id, TimePoint now) const
 {
     const auto rules = loadRules();
     for (const Row &r : loadRows())
-        if (r.id == id) return toJson(r, now, rules, true);
+        if (r.id == id) return toJson(r, now, rules, ExceptionStore(m_db).inForce(now), true);
     return {};
 }
 
@@ -294,33 +300,43 @@ bool MachineStore::setRules(const Json &rules, std::string *why) const
         seen.insert(r->id);
         parsed.push_back(*r);
     }
+    const auto before = loadRules();
     updraft::db::Transaction tx(m_db);
-    if (!tx.started() || !m_db.execute("DELETE FROM rules")) return false;
+    if (!tx.started() || !ExceptionStore(m_db).dropChanged(before, parsed) || !m_db.execute("DELETE FROM rules")) return false;
     std::int64_t pos = 0;
     for (const ComplianceRule &r : parsed)
         if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)", {r.id, pos++, RuleParser::toJson(r).dump()})) return false;
     return tx.commit();
 }
 
-Json MachineStore::compliance() const
+bool MachineStore::hasRule(const std::string &id) const
 {
+    const auto rows = m_db.query("SELECT 1 FROM rules WHERE id = ?", {id});
+    return rows && !rows->empty();
+}
+
+Json MachineStore::compliance(TimePoint now) const
+{
+    const auto exceptions = ExceptionStore(m_db).inForce(now);
     const auto rules = loadRules();
     const auto rows = loadRows();
     Json out{Json::Array{}};
     for (const ComplianceRule &rule : rules) {
         int pass = 0, fail = 0, unknown = 0;
-        Json failing{Json::Array{}};
+        Json failing{Json::Array{}}, allowed{Json::Array{}};
         for (const Row &r : rows) {
             const Finding f = RuleEngine::evaluate(rule, objectOf(r.facts), r.groups);
             pass += f.verdict == Verdict::Pass;
             unknown += f.verdict == Verdict::Unknown;
             if (f.verdict != Verdict::Fail) continue;
-            ++fail;
-            Json m;
-            failing.push(std::move(m.set("evidence", f.evidence).set("label", r.label).set("machine", r.id)));
+            Json m = Json().set("evidence", f.evidence).set("label", r.label).set("machine", r.id);
+            const auto e = exceptions.find({rule.id, r.id});
+            fail += e == exceptions.end();
+            if (e == exceptions.end()) failing.push(std::move(m));
+            else allowed.push(std::move(m.set("by", e->second.by).set("reason", e->second.reason).set("until", e->second.until)));
         }
         Json o;
-        o.set("fail", fail).set("failing", std::move(failing)).set("id", rule.id).set("pass", pass).set("title", rule.title).set("unknown", unknown);
+        o.set("excepted", std::int64_t(allowed.size())).set("excepted_machines", std::move(allowed)).set("fail", fail).set("failing", std::move(failing)).set("id", rule.id).set("pass", pass).set("title", rule.title).set("unknown", unknown);
         out.push(std::move(o));
     }
     Json result;

@@ -3,6 +3,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/fleet/RuleEngine.h"
+#include "updraft/fleet/RuleException.h"
 
 #include "Files.h"
 #include "Test.h"
@@ -792,6 +793,40 @@ public:
     }
 
     // stop, pause and resume name the earlier command whose work they control, and nothing else
+    void exceptionsHaveAReasonAndAnEnd()
+    {
+        const auto now = *::updraft::base::Time::parseIso("2026-12-22T23:30:00Z");
+        const auto read = [&](const std::string &reason, const std::string &until, std::string *why) {
+            RuleException e;
+            return RuleException::read(::updraft::base::Json().set("reason", reason).set("until", until), now, &e, why) ? std::optional(e) : std::nullopt;
+        };
+        std::string why;
+        const auto e = read("  Waits for a new disk ", "2027-03-01", &why);
+        REQUIRE_MESSAGE(e, why);
+        UPDRAFT_COMPARE(e->reason, std::string("Waits for a new disk"));
+        REQUIRE(e->inForce(*::updraft::base::Time::parseIso("2027-03-01T23:59:59Z")));   // its last day counts whole
+        REQUIRE(!e->inForce(*::updraft::base::Time::parseIso("2027-03-02T00:00:00Z")));
+        REQUIRE(read("x", "2026-12-22", &why));
+        for (const auto &[reason, until] : std::vector<std::pair<std::string, std::string>>{{"", "2027-03-01"}, {"  ", "2027-03-01"}, {std::string(301, 'x'), "2027-03-01"}, {"a\nb", "2027-03-01"},
+                 {"x", "2026-12-21"}, {"x", "2028-01-01"}, {"x", "2027-02-30"}, {"x", "2027-3-1"}, {"x", "never"}, {"x", "2027-03-01T00:00:00Z"}, {"x", ""}})
+            REQUIRE_MESSAGE(!read(reason, until, &why), reason << "|" << until);
+        RuleException out;
+        REQUIRE(!RuleException::read(::updraft::test::JsonOps::parse(R"({"reason":"x","until":"2027-03-01","verdict":"pass"})"), now, &out, &why));
+
+        // only a failure can be excepted, and it is not a pass
+        for (const auto &[was, is] : std::vector<std::pair<Verdict, Verdict>>{{Verdict::Fail, Verdict::Excepted}, {Verdict::Pass, Verdict::Pass}, {Verdict::Unknown, Verdict::Unknown}, {Verdict::NotApplicable, Verdict::NotApplicable}}) {
+            Finding f{"r", was, "evidence"};
+            e->apply(&f);
+            REQUIRE(f.verdict == is);
+        }
+        UPDRAFT_COMPARE(RuleEngine::passRate({{"a", Verdict::Pass, {}}, {"b", Verdict::Excepted, {}}}), 0.5);
+        const auto rule = [](const std::string &json) { return *RuleParser::fromJson(::updraft::test::JsonOps::parse(json)); };
+        const auto r = rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10})");
+        REQUIRE(RuleException::sameTest(r, rule(R"({"id":"disk","title":"Free space","fact":"disk.free_gb","op":"ge","value":10})")));
+        REQUIRE(!RuleException::sameTest(r, rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":20})")));
+        REQUIRE(!RuleException::sameTest(r, rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10,"host_group":"lab"})")));
+    }
+
     void wakeCommandsAreChecked()
     {
         CommandTarget one;
@@ -972,5 +1007,6 @@ UPDRAFT_CASE(TstFleetLib, packagesCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)
 UPDRAFT_CASE(TstFleetLib, profilesFilesReadAnswerFilesNextToThem)
 UPDRAFT_CASE(TstFleetLib, windowsProfilesBootWinPe)
+UPDRAFT_CASE(TstFleetLib, exceptionsHaveAReasonAndAnEnd)
 UPDRAFT_CASE(TstFleetLib, wakeCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, jobCommandsAreChecked)

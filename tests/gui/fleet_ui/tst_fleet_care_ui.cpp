@@ -9,6 +9,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/ExceptionDialog.h"
 #include "updraft/fleet_ui/MachineAboutDialog.h"
 
 #include <QApplication>
@@ -174,6 +175,45 @@ public:
         UPDRAFT_TRY_COMPARE(page->aboutLabel()->text(), QString("#office\nSecond floor"), 10000);
     }
 
+    void aFailingMachineIsExceptedForAWhile()
+    {
+        World world;
+        REQUIRE(world.call("PUT", "/admin/rules", R"({"rules":[{"id":"disk","title":"Enough disk","fact":"disk.free_gb","op":"ge","value":10}]})").status == 200);
+        world.client.refresh();
+        CompliancePage *page = world.w->compliance();
+        UPDRAFT_TRY_COMPARE(page->rulesTable()->rowCount(), 1, 10000);
+        world.w->showPage(ConsoleWindow::ComplianceIdx);
+        page->rulesTable()->selectRow(0);
+        UPDRAFT_COMPARE(page->failingTable()->rowCount(), 1);
+        REQUIRE(!page->exceptedTable()->isVisible());
+        REQUIRE(!page->exceptButton()->isEnabled());
+        page->failingTable()->selectRow(0);
+        QTimer::singleShot(0, [&] {
+            auto *dlg = qobject_cast<ExceptionDialog *>(QApplication::activeModalWidget());
+            REQUIRE(dlg != nullptr);
+            dlg->accept();
+            UPDRAFT_COMPARE(dlg->problem()->text(), QString("Say why."));   // and it stays open
+            snapBoth(dlg, "except-1-dialog-problem");
+            dlg->reason()->setText("New disk ordered, ticket 4711");
+            dlg->accept();
+        });
+        page->exceptButton()->click();
+        UPDRAFT_TRY_COMPARE(page->exceptedTable()->rowCount(), 1, 10000);
+        REQUIRE(page->exceptedTable()->isVisible());
+        UPDRAFT_COMPARE(page->failingTable()->rowCount(), 0);
+        REQUIRE(!page->fixButton()->isEnabled());
+        UPDRAFT_COMPARE(page->rulesTable()->item(0, 5)->text(), QString("33%"));   // one of three passes, one cannot tell
+        snapBoth(world.w.get(), "except-2-page");
+        UPDRAFT_TRY_COMPARE(MachinesModel::complianceText(world.w->machines()->model()->machineAt(world.w->machines()->model()->rowOfId(kLow))), QString("Excepted"), 10000);
+
+        page->exceptedTable()->selectRow(0);
+        world.client.refresh();   // what is selected stays selected
+        QTest::qWait(300);
+        REQUIRE(page->endExceptionButton()->isEnabled());
+        page->endExceptionButton()->click();
+        UPDRAFT_TRY_COMPARE(page->failingTable()->rowCount(), 1, 10000);
+    }
+
     void aSleepingMachineIsWokenThroughAnother()
     {
         World world;
@@ -232,6 +272,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
+UPDRAFT_CASE(TstFleetCareUi, aFailingMachineIsExceptedForAWhile)
 UPDRAFT_CASE(TstFleetCareUi, aSleepingMachineIsWokenThroughAnother)
 UPDRAFT_CASE(TstFleetCareUi, severalMachinesGetTagsAddedAndRemoved)
 UPDRAFT_CASE(TstFleetCareUi, aConditionNarrowsTheMachines)

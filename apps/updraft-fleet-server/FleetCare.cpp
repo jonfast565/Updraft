@@ -5,6 +5,7 @@
 
 #include "updraft/accounts/EndpointTable.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/AuditRecord.h"
 
 using updraft::base::Text;
 using updraft::base::Time;
@@ -18,6 +19,9 @@ bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::strin
         {"PUT", "/admin/machines/*/about", &FleetCare::about},
         {"POST", "/admin/tags", &FleetCare::tags},
         {"GET", "/admin/wake", &FleetCare::wake},
+        {"GET", "/admin/exceptions", &FleetCare::exceptions},
+        {"PUT", "/admin/exceptions/*/*", &FleetCare::except},
+        {"DELETE", "/admin/exceptions/*/*", &FleetCare::endException},
     };
     for (const Route &route : routes) {
         if (r.method != route.method || !updraft::accounts::EndpointTable::matches(route.pattern, r.path)) continue;
@@ -64,6 +68,59 @@ void FleetCare::wake(const ResponderPtr &s, const Request &r, const std::string 
     const auto ids = Text::split(r.query.value("machines"), ',');
     if (ids.empty() || ids[0].empty() || ids.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "expected ?machines=<id>,<id>");
     answer(s, WakeStore(m_db).plan(ids, m_machines.machines(Time::now())["machines"]));
+}
+
+void FleetCare::exceptions(const ResponderPtr &s, const Request &, const std::string &) const
+{
+    Json list = Json::Array{};
+    for (const auto &[key, e] : ExceptionStore(m_db).inForce(Time::now()))
+        list.push(Json().set("rule", e.rule).set("machine", e.machine).set("reason", e.reason).set("until", e.until).set("by", e.by).set("at", e.at));
+    answer(s, Json().set("exceptions", std::move(list)));
+}
+
+void FleetCare::except(const ResponderPtr &s, const Request &r, const std::string &who) const
+{
+    const auto parts = Text::split(r.path, '/');   // "", admin, exceptions, <rule>, <machine>
+    const auto body = HttpServer::parseObject(r.body);
+    std::string why;
+    updraft::fleet::RuleException e;
+    if (!updraft::fleet::RuleException::read(body ? *body : Json(), Time::now(), &e, &why)) return refuse(s, r, 400, why);
+    e.rule = parts[3];
+    e.machine = parts[4];
+    if (!m_machines.hasRule(e.rule)) return refuse(s, r, 404, "unknown rule");
+    if (!m_machines.known().contains(e.machine)) return refuse(s, r, 404, "unknown machine");
+    e.by = updraft::fleet::AuditEntry::clean(who, 64);
+    e.at = Time::toIso(Time::now());
+    if (!ExceptionStore(m_db).save(e, &why)) return refuse(s, r, 400, why);
+    m_audit.changed("exception-made", e.rule, Json().set("machine", e.machine).set("until", e.until), Time::now());
+    m_changed({"compliance", "machines"});
+    answer(s);
+}
+
+void FleetCare::endException(const ResponderPtr &s, const Request &r, const std::string &) const
+{
+    const auto parts = Text::split(r.path, '/');
+    if (!ExceptionStore(m_db).remove(parts[3], parts[4])) return refuse(s, r, 404, "no such exception");
+    ended({parts[3], parts[4], {}, {}, {}, {}}, "ended by hand", Time::now());
+    answer(s);
+}
+
+void FleetCare::ended(const updraft::fleet::RuleException &e, const std::string &why, updraft::base::TimePoint now) const
+{
+    m_audit.changed("exception-ended", e.rule, Json().set("machine", e.machine).set("reason", why), now);
+    m_changed({"compliance", "machines"});
+}
+
+void FleetCare::noteEnded(const ExceptionStore::Map &before, updraft::base::TimePoint now) const
+{
+    const auto left = ExceptionStore(m_db).all();
+    for (const auto &[key, e] : before)
+        if (!left.contains(key)) ended(e, "the rule changed", now);
+}
+
+void FleetCare::tick(updraft::base::TimePoint now) const
+{
+    for (const auto &e : ExceptionStore(m_db).takeEnded(now)) ended(e, "its time is up", now);
 }
 
 void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const

@@ -120,6 +120,8 @@ private:
     void showDetail(const QString &id);
     void findMachines(const QString &where);
     void editAbout(const QStringList &ids);
+    void except(const QString &rule, const QStringList &machines);
+    void endException(const QString &rule, const QStringList &machines);
     void askHowToWake(const QStringList &ids);
     void wake(const fleet::WakePlan &plan);
     void send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done);   // then refreshes, or says why not
