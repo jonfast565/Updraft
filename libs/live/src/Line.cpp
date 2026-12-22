@@ -198,7 +198,10 @@ void Line::ended(int status)
     }
     // a server from before there was this answers "no such thing" to all of them
     const bool old = m_unknown >= int(m_opt.transports.size());
-    if (!m_greeted) m_step = 0;
+    if (!m_greeted) {
+        m_step = 0;
+        m_offers.clear();   // the server may have been set up anew: the next round tries them all
+    }
     m_unknown = 0;
     openIn(old ? milliseconds(std::chrono::hours(1)) : m_replaced ? std::max<Ms>(backoff(), 30 * m_opt.retry) : backoff());
     if (refused && m_hooks.refused) m_hooks.refused(status);

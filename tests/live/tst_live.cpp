@@ -51,6 +51,7 @@ public:
         { const std::lock_guard l(m_lock); m_versions[topic] = version; }
         if (hub) hub->changed("test", [&](const Hello &h) { return h.topics.contains(topic); });
     }
+    void offer(std::vector<Transport> t) { m_options.offers = std::move(t); }   // from the next start on
     void allow(bool on)
     {
         { const std::lock_guard l(m_lock); m_allowed = on; }
@@ -305,6 +306,27 @@ public:
         REQUIRE(c.line->transport() == Transport::Poll);
     }
 
+    // A server that is set up anew may offer another transport than the one the client knew it by.
+    void aServerMayComeBackWithAnother()
+    {
+        Hub::Options o;
+        o.offers = {Transport::Events};
+        Server s(o);
+        s.set("a", "1");
+        Client c(s.url());
+        c.start();
+        REQUIRE(c.until([&] { return c.heard == 1; }));
+        REQUIRE(c.line->transport() == Transport::Events);
+        const auto port = s.port();
+        s.stop();
+        c.run(100ms);
+        s.offer({Transport::Poll});
+        s.set("a", "2");
+        s.start(port);
+        REQUIRE(c.until([&] { return c.got["a"] == "2"; }));
+        REQUIRE(c.line->transport() == Transport::Poll);
+    }
+
     void holdsAPollAndKeepsAStreamAlive()
     {
         Hub::Options o;
@@ -434,6 +456,7 @@ UPDRAFT_DATA_CASE(TstLive, stopsWithLinesOpen)
 UPDRAFT_DATA_CASE(TstLive, manyChangesAreOneMessage)
 UPDRAFT_CASE(TstLive, fallsBackAndComesBack)
 UPDRAFT_CASE(TstLive, aServerMayOfferFewer)
+UPDRAFT_CASE(TstLive, aServerMayComeBackWithAnother)
 UPDRAFT_CASE(TstLive, holdsAPollAndKeepsAStreamAlive)
 UPDRAFT_CASE(TstLive, aFailingServerIsAskedLessAndLess)
 UPDRAFT_CASE(TstLive, onlySoManyLines)
