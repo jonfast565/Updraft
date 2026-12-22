@@ -23,6 +23,7 @@
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/PackageVersion.h"
+#include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/osv/VulnRule.h"
 #include "updraft/package/Tar.h"
@@ -471,6 +472,21 @@ public:
                 UPDRAFT_COMPARE(ab.has_value(), ba.has_value());
                 if (ab) UPDRAFT_COMPARE(*ab, -*ba);
             }
+        }
+    }
+
+    // A search condition is either refused with a place, or one the engine can judge.
+    void searchConditionsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xF1D);
+        const std::string seed = R"((disk.free < 10 GB or not agent.version >= 1.2.0) and os.reboot_pending == "yes" and package.openssl.state exists)";
+        REQUIRE(fleet::RuleLanguage::parseCondition(seed).ok());
+        const base::Json facts = *base::Json::parse(R"({"disk.free_gb":4.5,"agent.version":"1.1.0","os.reboot_pending":"yes"})");
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto c = fleet::RuleLanguage::parseCondition(mutate(rng, seed));
+            UPDRAFT_COMPARE(c.ok(), !c.expr.isNull());
+            UPDRAFT_COMPARE(c.ok(), c.problem().empty());
+            if (c.ok()) REQUIRE(fleet::RuleEngine::evaluateExpr(c.expr, facts).verdict != fleet::Verdict::NotApplicable);
         }
     }
 
@@ -939,6 +955,7 @@ UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)

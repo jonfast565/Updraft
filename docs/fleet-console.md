@@ -388,6 +388,18 @@ updraftctl fleet push ... --machine ID --action vm --op revert --vm lab01 --snap
 
 See the README's table of what each kind of work supports on each platform.
 
+## Looking after machines
+
+### Finding machines by a condition
+The field under the search on **Machines** takes one condition in the [rule language](rule-language.md):
+`disk.free < 10 GB and os.reboot_pending == "yes"`. Completion and error marks work as in the rule editor. The server judges it and the
+page lists the machines it holds for: *7 match, 3 can't tell*. A machine that has not reported what the condition asks about is counted as
+"can't tell" and is not listed, not even for the opposite condition. **Push…** starts a push to the selected machines.
+
+`updraftctl fleet machines --where CONDITION` lists the same. `updraftctl fleet push --where CONDITION` prints the machines, then signs a
+command that **names** them: a machine that starts to match later doesn't get it. A command holds about 220 names (more for a script);
+beyond that the push is refused.
+
 ## Compliance
 
 A rule is `<fact> <operator> <value>`, optionally for one host group. Agents report facts, never verdicts; a fact a machine

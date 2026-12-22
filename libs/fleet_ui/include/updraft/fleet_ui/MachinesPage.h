@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/MachineFilterModel.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/fleet_ui/SecurityPanel.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/fleet_ui/WorkControls.h"
@@ -14,7 +15,10 @@
 #include <QStackedLayout>
 #include <QTableView>
 #include <QTableWidget>
+#include <QTimer>
 #include <QWidget>
+
+class QVBoxLayout;
 
 namespace updraft::fleet_ui {
 
@@ -29,6 +33,11 @@ public:
     void showDetail(const QJsonObject &detail);
     // The answer of GET /admin/machines/<id>?history=<metric> for the selected machine (the sparklines).
     void showHistory(const QString &id, const QString &metric, const QJsonArray &points);
+    // The condition being searched for, "" when there is none or it does not parse. The server judges it: until it has
+    // answered, nothing is listed, so nothing can be selected that the condition does not hold for.
+    QString condition() const { return m_where; }
+    void setMatches(const QStringList &ids, int undetermined);
+    void setSearchProblem(const QString &why);
     QStringList selectedIds() const;
     QString currentId() const { return m_current; }
 
@@ -49,8 +58,13 @@ public:
     QPushButton *terminalButton() const { return m_terminal; }
     QPushButton *runScriptButton() const { return m_runScript; }
     QPushButton *resultsButton() const { return m_results; }
+    QPushButton *pushButton() const { return m_push; }
+    RuleTextEdit *conditionEdit() const { return m_condition; }
+    QLabel *matchesLabel() const { return m_matches; }
 
 signals:
+    void conditionChanged(const QString &where);       // ask the server; not sent for ""
+    void pushRequested(const QStringList &ids);
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
     void desktopRequested(const QString &id, const QString &name);
@@ -62,8 +76,11 @@ signals:
     void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot);
 
 private:
+    void buildCondition(QVBoxLayout *into);
+    void applyCondition();
     void rebuildGroups();
     void onSelection();
+    void showSelection();
     void showEmptyOrTable();
     QLineEdit *m_search;
     QComboBox *m_status, *m_group;
@@ -79,8 +96,12 @@ private:
     SecurityPanel *m_security = new SecurityPanel;
     QPushButton *m_scripts, *m_desktop, *m_terminal;
     QPushButton *m_runScript = new QPushButton(QStringLiteral("Run a script…")), *m_results = new QPushButton(QStringLiteral("Results…"));
+    QPushButton *m_push = new QPushButton(QStringLiteral("Push…"));
     VmPanel *m_vms;
-    QString m_current;
+    RuleTextEdit *m_condition = new RuleTextEdit;
+    QLabel *m_matches = new QLabel;
+    QTimer m_typing;
+    QString m_current, m_where, m_applied;   // m_applied: the text last looked at, whether or not it parsed
 };
 
 } // namespace updraft::fleet_ui

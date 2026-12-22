@@ -147,7 +147,7 @@ void ConsoleWindow::connectClient()
     using C = QtFleetClient;
     m_private = new PrivateScripts(m_client, this);
     connect(m_client, &C::keyWanted, this, &ConsoleWindow::askForKey);
-    connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); m_scripts->setMachines(m_client->machines()); refreshOverview(); checkEvents(); });
+    connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); m_scripts->setMachines(m_client->machines()); refreshOverview(); checkEvents(); findMachines(m_machines->condition()); });
     connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
     connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; refreshOverview(); checkEvents(); });
     connect(m_client, &C::connectionChanged, this, &ConsoleWindow::onConnection);
@@ -182,6 +182,8 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::fixRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
+    connect(m_machines, &MachinesPage::conditionChanged, this, &ConsoleWindow::findMachines);
+    connect(m_machines, &MachinesPage::pushRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_scripts->view(), &JobsView::controlRequested, this, [this](fleet::JobControl::Op op, const QString &command, const QString &machine) {
         const QString what = JobsView::describe(m_scripts->view()->selectedJob());
         requestControl(jobCommand(op, command, machine, lastSerial()),
@@ -554,6 +556,20 @@ void ConsoleWindow::showNotice(const QString &text, Tone tone)
     ui_style::Callout::apply(m_bannerFrame, tone);
     m_bannerFrame->setVisible(!text.isEmpty());
     if (!text.isEmpty()) m_activity->add(text, tone);
+}
+
+// An older server ignores the condition and answers with every machine: an answer that does not repeat it is not used.
+void ConsoleWindow::findMachines(const QString &where)
+{
+    if (where.isEmpty()) return;
+    m_client->poll(QStringLiteral("/admin/machines?where=") + QString::fromLatin1(QUrl::toPercentEncoding(where)), [this, where](int status, const QJsonObject &body) {
+        if (m_machines->condition() != where) return;   // another one was typed meanwhile
+        if (status != 200) return m_machines->setSearchProblem(status == 0 ? QStringLiteral("Can't reach the fleet server.") : body.value(u"message").toString());
+        if (body.value(u"where").toString() != where) return m_machines->setSearchProblem(QStringLiteral("This server is too old to search by a condition."));
+        QStringList ids;
+        for (const QJsonValue &m : body.value(u"machines").toArray()) ids << m.toObject().value(u"id").toString();
+        m_machines->setMatches(ids, body.value(u"undetermined").toInt());
+    });
 }
 
 void ConsoleWindow::showDetail(const QString &id)

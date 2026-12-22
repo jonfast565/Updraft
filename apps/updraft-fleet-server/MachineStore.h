@@ -35,6 +35,9 @@ public:
     bool storeKey(const Json &entry, const std::string &now) const;
 
     Json machines(updraft::base::TimePoint now) const;                            // {"machines":[...]}
+    // The machines a condition (RuleLanguage::Search::expr) holds for, each with its "evidence", and in "undetermined" how
+    // many it cannot be judged for: those are never listed.
+    Json matching(const Json &expr, updraft::base::TimePoint now) const;
     Json machine(const std::string &id, updraft::base::TimePoint now) const;      // null when unknown
     Json history(const std::string &id, const std::string &metric) const;         // {"metric", "points":[{ts,value}]}
 

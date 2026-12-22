@@ -464,6 +464,28 @@ public:
         UPDRAFT_COMPARE(Lang::complete("rule r: di").prefixLength, 2);
     }
 
+    // A search condition: one expression to the end, the same tree a rule would get, and nothing else.
+    void oneConditionParsesOnItsOwn()
+    {
+        const auto r = updraft::fleet::RuleLanguage::parse("rule r: disk.free < 10 GB and os.reboot_pending == \"yes\"");
+        REQUIRE(r.errors.empty());
+        const auto c = updraft::fleet::RuleLanguage::parseCondition("  disk.free < 10 GB and os.reboot_pending == \"yes\"  ");
+        REQUIRE_MESSAGE(c.ok(), c.problem().c_str());
+        UPDRAFT_COMPARE(c.expr.dump(), r.rules.at(0).expr.dump());
+        REQUIRE(updraft::fleet::RuleLanguage::parseCondition("disk.free < 10 GB").expr.isObject());   // a single leaf
+        for (const char *bad : {"", "   ", "disk.free", "disk.free < 10", "disk.fre < 10 GB", "disk.free < 10 GB disk.used > 1 GB", "rule r: disk.free < 10 GB",
+                                "(disk.free < 10 GB", "disk.free < 10 GB)", "disk.free < 10 GB and"}) {
+            const auto b = updraft::fleet::RuleLanguage::parseCondition(bad);
+            REQUIRE_MESSAGE((!b.ok() && b.expr.isNull()), bad);
+            REQUIRE_MESSAGE(b.problem().starts_with("column "), b.problem().c_str());
+        }
+        REQUIRE(!updraft::fleet::RuleLanguage::parseCondition(std::string(3000, ' ')).ok());
+        const auto at = [](const std::string &text) { return updraft::fleet::RuleCompletion::inCondition(text).items; };
+        UPDRAFT_COMPARE(at("di"), std::vector<std::string>{"disk."});
+        UPDRAFT_COMPARE(at("disk.free < 10 "), (std::vector<std::string>{"B", "KB", "MB", "GB", "TB"}));
+        UPDRAFT_COMPARE(at("disk.free < 10 GB "), (std::vector<std::string>{"and", "or"}));   // no second rule here
+    }
+
     void referenceDocIsGeneratedFromTheSchema()
     {
         ::updraft::test::File f(std::string(RULE_DOC_PATH));
@@ -489,4 +511,5 @@ UPDRAFT_CASE(TstRuleLang, jsonFormValidatesTrees)
 UPDRAFT_CASE(TstRuleLang, positionsSurviveNonAsciiText)
 UPDRAFT_CASE(TstRuleLang, nonAsciiDigitsAndEmojiAreSingleErrors)
 UPDRAFT_CASE(TstRuleLang, completionFollowsTheGrammarAndTheFieldType)
+UPDRAFT_CASE(TstRuleLang, oneConditionParsesOnItsOwn)
 UPDRAFT_CASE(TstRuleLang, referenceDocIsGeneratedFromTheSchema)

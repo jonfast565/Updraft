@@ -3,6 +3,8 @@
 #include <QSet>
 #include <QSortFilterProxyModel>
 
+#include <optional>
+
 namespace updraft::fleet_ui {
 
 // Search text plus removable filters (presence, host group). Sorts on MachinesModel::SortRole.
@@ -13,6 +15,7 @@ public:
     void setText(const QString &text);
     void setPresence(const QString &presence);   // "" = any
     void setGroup(const QString &group);         // "" = any
+    void setMatches(std::optional<QSet<QString>> ids);   // only these machines; nullopt = any
     QStringList activeFilters() const;           // "Status: Stale", "Group: lab": what the page shows as chips
 
 protected:
@@ -20,6 +23,7 @@ protected:
 
 private:
     QString m_text, m_presence, m_group;
+    std::optional<QSet<QString>> m_matches;
 };
 
 } // namespace updraft::fleet_ui

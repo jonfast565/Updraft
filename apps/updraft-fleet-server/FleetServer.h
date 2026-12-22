@@ -106,6 +106,7 @@ private:
     void recheckDesktops();
     bool openStores(std::string *err);
     Json withLines(const Json &machines) const;
+    bool handleSearch(const ResponderPtr &s, const Request &r) const;
     Json adminView(const Request &r, bool *found) const;
     static int staleDays(const std::string &text);
 

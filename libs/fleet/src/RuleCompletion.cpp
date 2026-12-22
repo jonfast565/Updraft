@@ -38,6 +38,15 @@ public:
         return s;
     }
 
+    // The same for one condition on its own.
+    static State inCondition(const std::vector<Token> &tokens)
+    {
+        State s;
+        s.expect = Expect::Operand;
+        for (const Token &t : tokens) step(s, t);
+        return s;
+    }
+
 private:
     // rule [id] [title] [for group [name]]: an id, title or group name is free text.
     static State header(const std::vector<Token> &tokens, size_t start)
@@ -128,7 +137,10 @@ std::vector<std::string> candidates(const State &s, const std::string &prefix)
 
 } // namespace
 
-Completion RuleCompletion::at(std::string_view before)
+Completion RuleCompletion::at(std::string_view before) { return complete(before, false); }
+Completion RuleCompletion::inCondition(std::string_view before) { return complete(before, true); }
+
+Completion RuleCompletion::complete(std::string_view before, bool conditionOnly)
 {
     Completion c;
     const std::u16string text = Text::toUtf16(before);
@@ -138,10 +150,11 @@ Completion RuleCompletion::at(std::string_view before)
     if (std::count(text.begin(), text.end(), u'"') % 2 == 1) return c;   // inside a string
     std::vector<Token> tokens = RuleLanguage::tokenize(Text::fromUtf16(std::u16string_view(text).substr(0, i)));
     tokens.erase(std::remove_if(tokens.begin(), tokens.end(), [](const Token &t) { return t.kind == Token::Comment; }), tokens.end());
-    const State s = Walker::stateAfter(tokens);
+    const State s = conditionOnly ? Walker::inCondition(tokens) : Walker::stateAfter(tokens);
     // Operators are symbols: they are only offered at the start of one, not while typing a word.
     for (const std::string &item : candidates(s, prefix))
         if (startsWithIgnoringCase(item, prefix) && item != prefix) c.items.push_back(item);
+    if (conditionOnly) std::erase(c.items, "rule");
     c.prefixLength = int(text.size() - i);
     return c;
 }

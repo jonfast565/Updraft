@@ -215,6 +215,19 @@ Json MachineStore::machines(TimePoint now) const
     return result;
 }
 
+Json MachineStore::matching(const Json &expr, TimePoint now) const
+{
+    const auto rules = loadRules();
+    Json out{Json::Array{}};
+    std::int64_t undetermined = 0;
+    for (const Row &r : loadRows()) {
+        const Finding f = RuleEngine::evaluateExpr(expr, objectOf(r.facts));
+        undetermined += f.verdict == Verdict::Unknown;
+        if (f.verdict == Verdict::Pass) out.push(toJson(r, now, rules, false).set("evidence", f.evidence));
+    }
+    return Json().set("machines", std::move(out)).set("undetermined", undetermined);
+}
+
 Json MachineStore::machine(const std::string &id, TimePoint now) const
 {
     const auto rules = loadRules();

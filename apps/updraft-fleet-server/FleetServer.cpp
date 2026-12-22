@@ -4,6 +4,7 @@
 #include "RolloutResults.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/fleet/RuleLanguage.h"
 
 #include <cstdlib>
 
@@ -291,10 +292,22 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
         m_audit->rulesChanged(before, m_machines->rules(), Time::now());
         m_live->changed({"rules", "compliance", "machines"});
     }
+    if (r.path == "/admin/machines" && r.query.has("where")) return handleSearch(s, r);
     bool found = true;
     Json out = adminView(r, &found);
     if (!found) { s->sendJson(404, message(false, "unknown machine")); return true; }
     s->sendJson(200, out.set("ok", true));
+    return true;
+}
+
+// /admin/machines?where=: the condition comes back as "where", so a caller can tell this server understood it.
+bool FleetServer::handleSearch(const ResponderPtr &s, const Request &r) const
+{
+    const std::string where = r.query.value("where");
+    const auto search = updraft::fleet::RuleLanguage::parseCondition(where);
+    if (!search.ok()) { s->sendJson(400, message(false, search.problem())); return true; }
+    const Json found = m_machines->matching(search.expr, Time::now());
+    s->sendJson(200, withLines(found).set("undetermined", found["undetermined"]).set("where", where).set("ok", true));
     return true;
 }
 

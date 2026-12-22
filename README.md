@@ -568,6 +568,7 @@ your key file). A [script editor](docs/fleet-console.md#script-editor) writes, s
 
 ```
 updraftctl fleet machines   --server URL --token ADMIN [--json]
+updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]   # exit 1 for CI
 updraftctl fleet rollout create --server URL --token ADMIN --product P --version V --policy-file channels.json \
                                 --ring group:canary,soak=1h --ring 25%,soak=4h,max-failures=10%,min-results=5 --ring everyone

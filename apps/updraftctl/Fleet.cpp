@@ -170,11 +170,13 @@ public:
     int machines() const
     {
         std::string why;
-        const auto r = m_admin.call("GET", "/admin/machines", {}, &why);
+        const bool search = m_p.isSet("where");
+        const auto r = search ? found(m_p.value("where"), &why) : m_admin.call("GET", "/admin/machines", {}, &why);
         if (!r) return fail(why);
         if (m_p.isSet("json")) { printJson(*r); return kOk; }
         const auto &ms = (*r)["machines"].array();
-        if (ms.empty()) { std::cout << "no machines yet\n"; return kOk; }
+        if (search) std::cerr << summary(*r) << "\n";
+        else if (ms.empty()) std::cout << "no machines yet\n";
         for (const Json &m : ms) {
             const Json &c = m["compliance"];
             std::vector<std::string> products;
@@ -229,13 +231,7 @@ public:
         Macro macro;
         if (*action == CommandAction::Macro && !readMacro(m_p.value("macro"), &macro)) return kUsage;
         CommandTarget target;
-        target.all = m_p.isSet("all");
-        target.groups = m_p.values("group");
-        target.machines = m_p.values("machine");
-        if (int(target.all) + int(!target.groups.empty()) + int(!target.machines.empty()) != 1) {
-            std::cerr << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable)\n";
-            return kUsage;
-        }
+        if (const int rc = readTarget(&target); rc != kOk) return rc;
         const bool guarded = SnapshotFirst::wanted(m_p);
         const auto first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
         if ((guarded && !first) || !Confirmation::given(vms, m_p.values("confirm"))) return kUsage;
@@ -304,6 +300,45 @@ public:
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
         return kOk;
+    }
+
+    // Who the push is for. A condition is judged now and becomes the machines it holds for: only names are signed.
+    int readTarget(updraft::fleet::CommandTarget *target) const
+    {
+        target->all = m_p.isSet("all");
+        target->groups = m_p.values("group");
+        target->machines = m_p.values("machine");
+        const bool search = m_p.isSet("where");
+        if (int(target->all) + int(!target->groups.empty()) + int(!target->machines.empty()) + int(search) != 1) {
+            std::cerr << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable), --where CONDITION\n";
+            return kUsage;
+        }
+        if (!search) return kOk;
+        std::string why;
+        const auto r = found(m_p.value("where"), &why);
+        if (!r) return fail(why);
+        for (const Json &m : (*r)["machines"].array()) {
+            target->machines.push_back(m["id"].asString());
+            std::cerr << "  " << m["id"].asString() << "  " << (m["label"].asString().empty() ? "-" : m["label"].asString()) << "  " << m["evidence"].asString() << "\n";
+        }
+        std::cerr << summary(*r) << "\n";
+        return target->machines.empty() ? fail("no machine matches: nothing was signed or sent") : kOk;
+    }
+
+    // The machines a condition holds for. An older server ignores the condition and answers with every machine, so an
+    // answer that does not repeat it is refused.
+    std::optional<Json> found(const std::string &where, std::string *why) const
+    {
+        auto r = m_admin.call("GET", "/admin/machines", {}, why, {{"where", where}});
+        if (!r || (*r)["where"].asString() == ServerText::clean(Json(where)).asString()) return r;
+        *why = "this fleet server is too old for --where";
+        return std::nullopt;
+    }
+    static std::string summary(const Json &r)
+    {
+        const auto n = r["machines"].size();
+        const std::string unknown = r["undetermined"].asInt() > 0 ? ", " + num(r["undetermined"]) + " can't be judged" : std::string();
+        return std::to_string(n) + (n == 1 ? " machine matches" : " machines match") + unknown;
     }
 
     // fleet output: the script's output so far (stdout here, stderr on stderr), then its result. --follow waits for the end.
@@ -825,9 +860,10 @@ const char *const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
     "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
+    "       updraftctl fleet machines ... --where CONDITION                  (those it holds for, e.g. 'disk.free < 10 GB')\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
-    "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
+    "                             (--all | --group G ... | --machine ID ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "       updraftctl fleet push ... --action run-script ... --encrypt      (only the machines can read it, and only your key its output)\n"
     "       updraftctl fleet machine-keys [--forget ID]                     (the machines' keys this computer knows)\n"
@@ -878,6 +914,7 @@ CommandLine options()
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
+        .add({"where", "condition", "machines, push: the machines this condition holds for, in the rule language: disk.free < 10 GB", ""})
         .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY); output: the key that signed an encrypted script", ""})
         .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
         .add({"override-window", "", "push install: ignore the maintenance window", ""})

@@ -114,6 +114,10 @@ Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
 An unknown object or field, an operator the type does not allow, a value of the wrong type and a missing unit are all errors
 that say what was expected, with the nearest valid name when it looks like a typo.
 
+## One condition as a search
+A condition on its own, without `rule` and `:`, finds machines: the field on the console's Machines page, `updraftctl fleet machines --where`
+and `fleet push --where` ([fleet-console.md](fleet-console.md#finding-machines-by-a-condition)). It may have 2000 characters.
+
 ## Editing in the console
 
 The rule editor's **Text** tab colours keywords, objects, fields, operators, values and units, underlines the part the parser

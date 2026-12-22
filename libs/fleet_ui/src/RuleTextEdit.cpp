@@ -10,6 +10,7 @@
 #include <QFontDatabase>
 #include <QHelpEvent>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QScrollBar>
 #include <QStringListModel>
 #include <QToolTip>
@@ -116,7 +117,14 @@ void RuleHighlighter::analyze()
     m_stale = false;
     const QString text = document()->toPlainText();
     m_spans = classify(text);
-    m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
+    if (!m_conditionOnly) m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
+    else m_errors = text.trimmed().isEmpty() ? std::vector<fleet::Diagnostic>() : fleet::RuleLanguage::parseCondition(text.toStdString()).errors;
+}
+
+void RuleHighlighter::setConditionOnly()
+{
+    m_conditionOnly = true;
+    m_stale = true;
 }
 
 const std::vector<fleet::Diagnostic> &RuleHighlighter::diagnostics()
@@ -170,18 +178,34 @@ RuleTextEdit::RuleTextEdit(QWidget *parent)
     connect(m_completer, qOverload<const QString &>(&QCompleter::activated), this, &RuleTextEdit::insertCompletion);
 }
 
+void RuleTextEdit::setConditionOnly()
+{
+    m_conditionOnly = true;
+    m_highlighter->setConditionOnly();
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setFixedHeight(QFontMetrics(font()).lineSpacing() + 2 * int(document()->documentMargin()) + 2 * frameWidth() + 2);
+}
+
+void RuleTextEdit::insertFromMimeData(const QMimeData *source)
+{
+    if (!m_conditionOnly) return QPlainTextEdit::insertFromMimeData(source);
+    if (source->hasText()) insertPlainText(source->text().simplified());
+}
+
 QString RuleTextEdit::problemSummary() const
 {
     const auto &errs = m_highlighter->diagnostics();
     if (errs.empty()) return {};
     const fleet::Diagnostic &d = errs.front();
+    if (m_conditionOnly) return QStringLiteral("Column %1: %2").arg(d.column).arg(QString::fromStdString(d.message));
     return QStringLiteral("Line %1, column %2: %3").arg(d.line).arg(d.column).arg(QString::fromStdString(d.message)) + (errs.size() > 1 ? QStringLiteral(" (and %1 more)").arg(errs.size() - 1) : QString());
 }
 
 void RuleTextEdit::showCompletions(bool force)
 {
     const QString before = toPlainText().left(textCursor().position());
-    const fleet::Completion c = fleet::RuleCompletion::at(before.toStdString());
+    const fleet::Completion c = m_conditionOnly ? fleet::RuleCompletion::inCondition(before.toStdString()) : fleet::RuleCompletion::at(before.toStdString());
     if (c.items.empty() || (!force && c.prefixLength == 0)) { m_completer->popup()->hide(); return; }
     m_prefixLength = c.prefixLength;
     static_cast<QStringListModel *>(m_completer->model())->setStringList(QtText::fromStd(c.items));
@@ -210,6 +234,7 @@ void RuleTextEdit::keyPressEvent(QKeyEvent *e)
     }
     const bool ctrlSpace = e->key() == Qt::Key_Space && (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier));
     if (ctrlSpace) { showCompletions(true); return; }
+    if (m_conditionOnly && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) { emit submitted(); return; }
     QPlainTextEdit::keyPressEvent(e);
     if (!e->text().isEmpty() && (e->text().at(0).isLetterOrNumber() || e->text().at(0) == u'.')) showCompletions(false);
     else if (m_completer->popup()->isVisible()) m_completer->popup()->hide();

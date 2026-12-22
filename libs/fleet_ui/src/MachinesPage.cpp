@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachinesPage.h"
+#include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDateTime>
@@ -56,6 +57,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     auto *ll = new QVBoxLayout(left);
     ll->setContentsMargins(0, 0, 0, 0);
     ll->addLayout(filters);
+    buildCondition(ll);
     auto *tableHost = new QWidget;
     tableHost->setLayout(m_stack);
     m_stack->addWidget(m_table);
@@ -66,8 +68,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     actions->addWidget(m_selection, 1);
     m_runScript->setAccessibleName(QStringLiteral("Run a script on the selected machines"));
     m_results->setAccessibleName(QStringLiteral("Results of a push the selected machines share"));
-    for (QPushButton *b : {m_results, m_runScript}) { b->setEnabled(false); actions->addWidget(b); }
+    m_push->setAccessibleName(QStringLiteral("Push a command to the selected machines"));
+    for (QPushButton *b : {m_results, m_runScript, m_push}) { b->setEnabled(false); actions->addWidget(b); }
     connect(m_runScript, &QPushButton::clicked, this, [this] { emit runScriptRequested(selectedIds()); });
+    connect(m_push, &QPushButton::clicked, this, [this] { emit pushRequested(selectedIds()); });
     connect(m_results, &QPushButton::clicked, this, [this] { emit resultsRequested(selectedIds()); });
     ll->addLayout(actions);
 
@@ -146,6 +150,55 @@ MachinesPage::MachinesPage(QWidget *parent)
     connect(m_terminal, &QPushButton::clicked, this, [this] { emit terminalRequested(m_current, m_title->text()); });
     connect(m_desktop, &QPushButton::clicked, this, [this] { emit desktopRequested(m_current, m_title->text()); });
     connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { onSelection(); });
+    connect(m_proxy, &QAbstractItemModel::layoutChanged, this, &MachinesPage::showSelection);   // a filter drops selected rows without a word
+}
+
+void MachinesPage::buildCondition(QVBoxLayout *into)
+{
+    m_condition->setConditionOnly();
+    m_condition->setAccessibleName(QStringLiteral("Find machines by a condition"));
+    m_condition->setPlaceholderText(QStringLiteral("disk.free < 10 GB and os.reboot_pending == \"yes\""));
+    into->addLayout(ui_style::InfoBubble::beside(m_condition, QStringLiteral("finding by a condition"),
+        QStringLiteral("Lists the machines this condition holds for, in the words the compliance rules use. Ctrl+Space shows what can come next.\n\n"
+                       "A machine that has not reported what the condition asks about can't be judged. It is counted, not listed."), true));
+    m_matches->setProperty("muted", true);
+    m_matches->setWordWrap(true);
+    m_matches->setAccessibleName(QStringLiteral("What the condition found"));
+    m_matches->hide();
+    into->addWidget(m_matches);
+    m_typing.setSingleShot(true);
+    m_typing.setInterval(400);
+    connect(&m_typing, &QTimer::timeout, this, &MachinesPage::applyCondition);
+    connect(m_condition, &QPlainTextEdit::textChanged, this, [this] { if (m_condition->toPlainText().trimmed() != m_applied) m_typing.start(); });
+    connect(m_condition, &RuleTextEdit::submitted, this, &MachinesPage::applyCondition);
+}
+
+void MachinesPage::applyCondition()
+{
+    m_typing.stop();
+    const QString text = m_condition->toPlainText().trimmed(), problem = m_condition->problemSummary();
+    m_applied = text;
+    m_where = problem.isEmpty() ? text : QString();
+    if (!problem.isEmpty()) return setSearchProblem(problem);
+    m_matches->setVisible(!text.isEmpty());
+    m_matches->setText(QStringLiteral("Searching…"));
+    m_proxy->setMatches(text.isEmpty() ? std::nullopt : std::optional(QSet<QString>()));
+    if (!text.isEmpty()) emit conditionChanged(text);
+}
+
+void MachinesPage::setMatches(const QStringList &ids, int undetermined)
+{
+    m_proxy->setMatches(QSet<QString>(ids.begin(), ids.end()));
+    m_matches->setText((ids.size() == 1 ? QStringLiteral("1 matches") : QStringLiteral("%1 match").arg(ids.size()))
+                       + (undetermined > 0 ? QStringLiteral(", %1 can't tell").arg(undetermined) : QString()));
+    m_matches->show();
+}
+
+void MachinesPage::setSearchProblem(const QString &why)
+{
+    m_proxy->setMatches(QSet<QString>());
+    m_matches->setText(why);
+    m_matches->show();
 }
 
 QStringList MachinesPage::selectedIds() const
@@ -196,11 +249,17 @@ void MachinesPage::selectMachine(const QString &id)
     m_table->scrollTo(idx);
 }
 
+void MachinesPage::showSelection()
+{
+    const qsizetype n = selectedIds().size();
+    for (QPushButton *b : {m_runScript, m_results, m_push}) b->setEnabled(n > 0);
+    m_selection->setText(n > 1 ? QStringLiteral("%1 machines selected").arg(n) : QString());
+}
+
 void MachinesPage::onSelection()
 {
     const QStringList ids = selectedIds();
-    for (QPushButton *b : {m_runScript, m_results}) b->setEnabled(!ids.isEmpty());
-    m_selection->setText(ids.size() > 1 ? QStringLiteral("%1 machines selected").arg(ids.size()) : QString());
+    showSelection();
     emit selectionChanged(ids);
     if (ids.size() != 1) return;
     if (ids.first() != m_current) m_vms->setFacts({});   // a refresh of the same machine keeps the chosen VM and snapshot

@@ -18,6 +18,10 @@ struct UPDRAFT_FLEET_EXPORT Completion {
 class UPDRAFT_FLEET_EXPORT RuleCompletion {
 public:
     static Completion at(std::string_view textBeforeCursor);   // UTF-8
+    static Completion inCondition(std::string_view textBeforeCursor);   // the same in one condition on its own (RuleLanguage::parseCondition)
+
+private:
+    static Completion complete(std::string_view before, bool conditionOnly);
 };
 
 } // namespace updraft::fleet

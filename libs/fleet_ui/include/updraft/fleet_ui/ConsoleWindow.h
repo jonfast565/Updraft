@@ -117,6 +117,7 @@ private:
     void checkEvents();
     void raise(const notify::Notification &n);
     void showDetail(const QString &id);
+    void findMachines(const QString &where);
     QJsonObject machineById(const QString &id) const;
     void loadRules();
     void connectKeys();

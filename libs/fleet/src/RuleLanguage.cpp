@@ -201,9 +201,21 @@ public:
         return rules;
     }
 
-private:
     using Node = std::optional<Json>;
 
+    Node search()
+    {
+        const Token first = peek();
+        auto node = orExpr(0);
+        if (!node) return std::nullopt;
+        if (!atEnd()) { report(peek(), "expected 'and', 'or' or the end, found " + describe(peek())); return std::nullopt; }
+        std::string why;
+        int leaves = 0;
+        if (!RuleParser::validExpr(*node, 1, &leaves, &why)) { report(first, why); return std::nullopt; }
+        return node;
+    }
+
+private:
     bool atEnd() const { return m_pos >= int(m_t.size()) - 1; }
     const Token &peek() const { return m_t[std::min<size_t>(m_pos, m_t.size() - 1)]; }
     static bool isWord(const Token &t, const char *w) { return t.kind == Token::Word && t.text == w; }
@@ -514,6 +526,27 @@ RuleLanguage::Result RuleLanguage::parse(std::string_view text)
     std::vector<ComplianceRule> rules = parser.file();
     std::stable_sort(res.errors.begin(), res.errors.end(), [](const Diagnostic &a, const Diagnostic &b) { return a.offset < b.offset; });
     if (res.errors.empty()) res.rules = std::move(rules);
+    return res;
+}
+
+std::string RuleLanguage::Search::problem() const
+{
+    if (errors.empty()) return {};
+    return "column " + std::to_string(errors.front().column) + ": " + errors.front().message;
+}
+
+RuleLanguage::Search RuleLanguage::parseCondition(std::string_view text)
+{
+    Search res;
+    const std::u16string u = Text::toUtf16(text);
+    if (u.size() > std::size_t(kMaxConditionChars)) {
+        res.errors.push_back(diagnosticAt(u, kMaxConditionChars, 1, "a condition is limited to " + std::to_string(kMaxConditionChars) + " characters"));
+        return res;
+    }
+    const std::vector<Token> tokens = Lexer(u, &res.errors).run();
+    auto node = Parser(u, tokens, &res.errors).search();
+    std::stable_sort(res.errors.begin(), res.errors.end(), [](const Diagnostic &a, const Diagnostic &b) { return a.offset < b.offset; });
+    if (res.errors.empty() && node) res.expr = std::move(*node);
     return res;
 }
 

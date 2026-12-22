@@ -53,6 +53,16 @@ public:
     };
 
     static Result parse(std::string_view text);
+
+    // One condition on its own, as somebody searches with it: exactly one `expr`, up to the end of the text.
+    static constexpr int kMaxConditionChars = 2000;
+    struct Search {
+        base::Json expr;                       // as ComplianceRule::expr, a single leaf included; null unless there are no errors
+        std::vector<Diagnostic> errors;
+        bool ok() const { return errors.empty(); }
+        std::string problem() const;           // the first error with its place, "" when ok
+    };
+    static Search parseCondition(std::string_view text);
     // Tokens in text order, comments included; lexical problems are appended to `errors` when given.
     static std::vector<Token> tokenize(std::string_view text, std::vector<Diagnostic> *errors = nullptr);
     // Rules back as text. A rule that reads facts outside the schema cannot be written; `unwritable` names those.
