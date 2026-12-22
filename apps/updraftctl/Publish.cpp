@@ -15,6 +15,7 @@
 #include "updraft/model/Policy.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
+#include "updraft/publish/AutoDelta.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ManifestBuilder.h"
@@ -239,10 +240,40 @@ CommandLine releaseOptions()
         .add({"version", "x.y.z", "Version (same)", ""})
         .add({"external", "file", "SPEC.json from `updraftctl external add`: publish a vendor installer (repeatable)", "", {}, true})
         .add({"delta", "spec", "FROMVERSION=FILE.udelta: upgrade shortcut from an older version (repeatable)", "", {}, true})
+        .add({"delta-from", "file", "OLD.upkg: build the upgrade shortcut from this older package and attach it (repeatable)", "", {}, true})
+        .add({"delta-last", "n", "The same for the last N releases in the --to folder", ""})
         .add({"out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", ""})
         .add({"to", "target", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket)", ""})
         .positionals(1, 64, "create PKG...");
     return p;
+}
+
+// The deltas --delta-from and --delta-last ask for: built into `dir`, added to `in`, and what they save printed. An exit code.
+int buildDeltas(const CommandLine &p, const std::string &dir, publish::ManifestInput *in)
+{
+    std::vector<std::string> older = p.values("delta-from");
+    std::string why;
+    if (p.isSet("delta-last")) {
+        std::int64_t count = 0;
+        if (!base::Text::toInt64(p.value("delta-last"), &count) || count < 1 || count > 20) return usage("--delta-last takes a number from 1 to 20");
+        const std::string to = p.value("to");
+        if (to.rfind("dir:", 0) != 0) return usage("--delta-last needs --to dir:PATH; elsewhere name the old packages with --delta-from");
+        const auto last = publish::AutoDelta::lastReleases(to.substr(4), in->packages, int(count), &why);
+        if (!why.empty()) return fail(why);
+        if (last.empty()) std::cout << "no earlier release in " << to.substr(4) << ": no deltas\n";
+        older.insert(older.end(), last.begin(), last.end());
+    }
+    if (older.empty()) return kOk;
+    if (dir.empty()) return fail("cannot make a temporary folder");
+    std::cout << "building deltas…\n" << std::flush;
+    const auto out = publish::AutoDelta::make(older, in->packages, dir);
+    if (!out.error.empty()) return fail(out.error);
+    for (const auto &m : out.made) {
+        in->deltas.push_back({m.from, m.path});
+        std::cout << "  from " << m.from << " for " << m.platform << ": " << base::Text::bytesIec(double(m.size)) << " instead of " << base::Text::bytesIec(double(m.fullSize)) << "\n";
+    }
+    for (const std::string &line : out.skipped) std::cout << "  no delta from " << line << "\n";
+    return kOk;
 }
 
 // ------------------------------------------------------------------------------------------------ policy
@@ -520,6 +551,10 @@ int PublishCommands::release(const std::vector<std::string> &args)
         if (eq == 0 || eq == std::string::npos) return usage("--delta expects FROMVERSION=FILE.udelta");
         in.deltas.push_back({spec.substr(0, eq), spec.substr(eq + 1)});
     }
+    if (p.isSet("out-dir") && (p.isSet("delta-from") || p.isSet("delta-last")))
+        return usage("--out-dir writes only the manifest: make the deltas with `updraftctl delta` and attach them with --delta");
+    const base::ScratchDir scratch;   // holds built deltas until they are uploaded
+    if (const int bad = buildDeltas(p, scratch.path(), &in); bad != kOk) return bad;
     auto built = publish::ManifestBuilder::build(in, *key);
     if (!built) return fail(built.error().message);
     std::vector<std::string> files = pos;   // what travels with the release besides the manifest

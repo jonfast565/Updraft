@@ -515,7 +515,68 @@ public:
         for (const auto &v : e.history(50)) usedDelta |= ::updraft::base::Text::contains(v["message"].asString(), "rebuilt from a delta");
         REQUIRE(usedDelta);
     }
+    // `--delta-last`: the publisher names no file, and the agent still downloads only the difference.
+    void deltasAreBuiltFromTheLastReleases()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        ::updraft::test::Random rng(11);
+        const auto noise = [&] { std::string s(200'000, '\0'); for (char &c : s) c = char(rng.bounded(256u)); return s; };
+        const std::string big = noise();
+        const auto v0 = f.makePackage("0.9.0", {{"app.txt", "zero"}, {"big.bin", noise()}}, &why);   // shares nothing with 2.0.0
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}, {"big.bin", big}}, &why);
+        const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", big}}, &why);
+        REQUIRE_MESSAGE((!v0.pkg.empty() && !v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
+        const ::updraft::base::Environment env = ::updraft::base::Environment::system();
+        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
+        const std::string www = f.root + "/www";
+        const auto release = [&](std::vector<std::string> more) {
+            std::vector<std::string> args{"release", "create", "--key", f.root + "/pub.key"};
+            args.insert(args.end(), more.begin(), more.end());
+            return runCtl(args, env);
+        };
+        const auto first = release({"--to", "dir:" + www, "--delta-last", "2", v0.path});
+        REQUIRE_MESSAGE((first.code == 0 && ::updraft::base::Text::contains(first.out, "no deltas")), (first.out + first.err).c_str());
+        REQUIRE(release({"--to", "dir:" + www, v1.path}).code == 0);
+        const auto promote = [&](const std::string &v) { return runCtl({"policy", "promote", "acme-app", v, "--file", www + "/channels.json", "--key", f.root + "/pub.key"}, env).code; };
+        REQUIRE(promote("1.0.0") == 0);
+        AgentConfig cfg = f.config();
+        cfg.source.kind = "https";
+        cfg.source.url = ::updraft::test::Url::fromLocalFile(www).toString();
+        cfg.policyRepo = {};
+        cfg.products[0].repo = {};
+        TestEngine e(cfg);
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+
+        // what cannot work is refused before anything is written
+        UPDRAFT_COMPARE(release({"--to", "dir:" + www, "--delta-from", v2.path, v1.path}).code, 1);                  // newer than the release
+        UPDRAFT_COMPARE(release({"--to", "dir:" + www, "--delta-from", v2.path, v2.path}).code, 1);                  // the same version
+        UPDRAFT_COMPARE(release({"--to", "dir:" + www, "--delta-last", "0", v2.path}).code, 2);
+        UPDRAFT_COMPARE(release({"--repo", "acme/app", "--delta-last", "1", v2.path}).code, 2);
+        UPDRAFT_COMPARE(release({"--out-dir", f.root + "/o", "--delta-from", v1.path, v2.path}).code, 2);
+        REQUIRE(!::updraft::test::FileInfo::exists(www + "/releases/acme-app/v2.0.0"));
+
+        const auto r = release({"--to", "dir:" + www, "--delta-last", "5", "--delta-from", v1.path, v2.path});   // 1.0.0 named twice: made once
+        REQUIRE_MESSAGE(r.code == 0, r.err.c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.out, "from 1.0.0 for") && ::updraft::base::Text::contains(r.out, "instead of")), r.out.c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.out, "no delta from 0.9.0"), r.out.c_str());
+        const auto manifest = ::updraft::base::Json::parse(readAll(www + "/releases/acme-app/v2.0.0/manifest.json")).value_or(::updraft::base::Json());
+        UPDRAFT_COMPARE(manifest["artifacts"].array().at(0)["delta_from"].size(), std::size_t(1));
+        REQUIRE(promote("2.0.0") == 0);
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
+        bool usedDelta = false;
+        for (const auto &v : e.history(50)) usedDelta |= ::updraft::base::Text::contains(v["message"].asString(), "rebuilt from a delta");
+        REQUIRE(usedDelta);
+    }
 };
+
+UPDRAFT_CASE(TstPublish, deltasAreBuiltFromTheLastReleases)
 
 UPDRAFT_CASE(TstPublish, vendorInstallersAreDescribedHashedAndSigned)
 UPDRAFT_CASE(TstPublish, httpSyncFollowsRedirectsSafely)

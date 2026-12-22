@@ -617,6 +617,10 @@ helper survives the agent's exit. `self_max_boots` is gone (the helper owns roll
 
 **Delta updates.** `updraftctl delta OLD.upkg NEW.upkg -o X.udelta` makes a zstd patch (the old package is the reference
 prefix, long-distance matching). `updraftctl release create --delta 1.0.0=X.udelta NEW.upkg` uploads it and adds a signed `delta_from` entry.
+`release create --delta-from OLD.upkg` (repeatable) builds and attaches it in one step; with `--to dir:PATH`, `--delta-last 3` does so for
+the last three releases in that folder. It prints what each upgrade will download, and leaves out a delta that saves less than 20%.
+An agent uses only a delta from the version it has. The first update after a setup-program install is a full download, because setup
+does not fill the agent's package cache.
 The agent uses a delta only when the installed version's package is still cached and the delta is smaller; it rebuilds the package,
 checks the full package's sha256/size from the manifest, and falls back to the full download on any mismatch. Packages over 1 GiB get no delta.
 
