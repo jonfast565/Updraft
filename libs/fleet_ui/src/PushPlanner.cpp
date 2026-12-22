@@ -98,4 +98,21 @@ QString PushPlanner::summary(const PushPlan &p)
     return parts.join(QStringLiteral(" · "));
 }
 
+QString PushPlanner::packageNames(const fleet::Packages &p)
+{
+    QStringList names;
+    for (const auto &r : p.packages) names << QString::fromStdString(r.version.empty() ? r.name : r.name + "=" + r.version);
+    return names.join(QLatin1Char(' '));
+}
+
+std::vector<fleet::PackageRef> PushPlanner::packageRefs(const QString &text)
+{
+    std::vector<fleet::PackageRef> out;
+    for (const QString &word : text.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        const qsizetype eq = word.indexOf(QLatin1Char('='));
+        out.push_back({word.left(eq < 0 ? word.size() : eq).toStdString(), eq < 0 ? std::string() : word.mid(eq + 1).toStdString()});
+    }
+    return out;
+}
+
 } // namespace updraft::fleet_ui

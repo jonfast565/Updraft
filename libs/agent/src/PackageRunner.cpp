@@ -35,8 +35,18 @@ bool PackageRunner::isRoot()
 #endif
 }
 
+// The system's own updates have an owner's yes of their own: os_packages says nothing about them.
+std::string PackageRunner::systemUpdateRefusal() const
+{
+    if (!m_opt.updates.enabled) return "os-updates-off";
+    if (m_opt.os == OsUpdates::Os::Linux && (!m_kind || !PackageManager::needsRoot(*m_kind))) return "no-manager";
+    if (!m_opt.root) return "needs-system";
+    return m_waiting.size() >= kMaxWaiting ? "busy" : "";
+}
+
 std::string PackageRunner::refusal(const fleet::Packages &p) const
 {
+    if (p.op == fleet::Packages::Op::SystemUpdate) return systemUpdateRefusal();
     const AgentConfig::OsPackages &c = m_opt.config;
     if (!c.enabled) return "packages-off";
     if (!m_kind) return "no-manager";
@@ -47,9 +57,9 @@ std::string PackageRunner::refusal(const fleet::Packages &p) const
         if (!r.version.empty() && !PackageManager::takesVersions(*m_kind)) return "version";
     }
     if (p.op == fleet::Packages::Op::Remove && !c.remove) return "remove-off";
-    if (p.op == fleet::Packages::Op::Upgrade && !c.upgrade) return "upgrade-off";
-    if (p.op == fleet::Packages::Op::Upgrade && PackageManager::upgrade(*m_kind).empty()) return "unsupported";
-    if (*m_kind == Kind::Winget && p.packages.size() > 1) return "one-at-a-time";
+    const bool upgrade = p.op == fleet::Packages::Op::Upgrade;
+    if (upgrade && p.packages.empty() && !c.upgrade) return "upgrade-off";   // named ones are on the owner's list already
+    if (*m_kind == Kind::Winget && !upgrade && p.packages.size() > 1) return "one-at-a-time";
     return m_waiting.size() >= kMaxWaiting ? "busy" : "";
 }
 
@@ -116,9 +126,11 @@ void PackageRunner::runNext()
     m_waiting.erase(next);
     save();
     PackageJob::Options o;
-    o.kind = *m_kind;
+    const bool system = m_running->packages.op == fleet::Packages::Op::SystemUpdate;
+    o.kind = m_kind.value_or(Kind::Apt);   // macOS' and Windows' own updates need none
+    o.os = m_opt.os;
     o.dirs = m_opt.dirs;
-    o.timeoutMs = m_opt.config.timeoutMinutes * 60 * 1000;
+    o.timeoutMs = (system ? m_opt.updates.timeoutMinutes : m_opt.config.timeoutMinutes) * 60 * 1000;
     o.cancel = &m_cancel;
     o.refreshFirst = m_running->extras.refreshFirst;
     o.downgrade = m_running->extras.downgrade;
@@ -132,7 +144,7 @@ void PackageRunner::runNext()
     o.output.onChunk = [this, alive, id, own](ScriptChunk c) {
         if (!own) m_scheduler.post([this, alive, id, c] { if (*alive && m_host.chunk) m_host.chunk(id, c); });
     };
-    if (m_host.log) m_host.log("info", "command " + id + ": " + fleet::Packages::opName(m_running->packages.op) + " with " + PackageManager::name(*m_kind));
+    if (m_host.log) m_host.log("info", "command " + id + ": " + fleet::Packages::describe(m_running->packages) + (m_kind && !(system && o.os != OsUpdates::Os::Linux) ? " with " + PackageManager::name(*m_kind) : ""));
     m_worker = std::thread([this, alive, id, packages = m_running->packages, o] {
         const PackageJob::Result r = PackageJob::run(packages, o);
         m_scheduler.post([this, alive, id, r] { if (*alive) onDone(id, r); });

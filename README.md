@@ -206,7 +206,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
-`os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
+`os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
@@ -323,7 +323,7 @@ intervals without a report) or Offline (10).
 **Security posture.** `"report": {"posture": true}` (off by default, and not switched on by `telemetry`: these facts show an
 attacker where to aim) adds the machine's protection settings to the same entry, or sends them alone when `telemetry` is off.
 The agent reads them when it starts and then at most every 6 hours, on a worker thread, with read-only calls: tools run by
-absolute path with fixed arguments, a 20 s limit and an output limit; it never elevates, asks for a password or changes a setting.
+absolute path with fixed arguments, a 20 s limit (60 s for Windows Update) and an output limit; it never elevates, asks for a password or changes a setting.
 
 | Fact | Values | macOS | Linux | Windows (written, not verified) |
 |---|---|---|---|---|
@@ -332,12 +332,12 @@ absolute path with fixed arguments, a 20 s limit and an output limit; it never e
 | `security.secure_boot` | on, off, unknown | unknown | the `SecureBoot` EFI variable | `UEFISecureBootEnabled` in the registry |
 | `security.sip`, `security.gatekeeper` | on, off, unknown | `csrutil status`, `spctl --status` | not sent | not sent |
 | `os.reboot_pending` | yes, no, unknown | unknown | `reboot-required`, or `needs-restarting -r` | the servicing, Windows Update and file-rename marks in the registry |
-| `os.updates_pending` | a count, or unknown | unknown | `apt-get -s dist-upgrade` or `dnf -C check-update`, on package lists less than 7 days old | unknown |
+| `os.updates_pending` | a count, or unknown | what macOS found at its last check, if that is less than 7 days old | `apt-get -s dist-upgrade` or `dnf -C check-update`, on package lists less than 7 days old | what Windows Update found at its last check (7 days), without going online |
 | `os.last_boot` | seconds before the report, or unknown | `kern.boottime` | `btime` in `/proc/stat` | the system's tick count |
 
 *On* means fully on: a disk still being encrypted is `off`. What the agent cannot tell is `unknown`, with `<fact>.reason` saying why:
 `permission`, `timeout`, `no-tool`, `failed`, `output` (an answer it does not know), `unsupported`, `in-progress`, `custom` (SIP),
-`rules` (firewall rules it does not judge), `stale` (old package lists) or `stopped`. No rule passes on an unknown fact.
+`rules` (firewall rules it does not judge), `stale` (old package lists, or an old check for updates) or `stopped`. No rule passes on an unknown fact.
 Ready-made rules are in [examples/rules/security.rules](examples/rules/security.rules).
 
 **What the fleet server keeps.** Everything, until its owner sets a limit; without one it prints a note at start naming the
@@ -461,12 +461,14 @@ share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm
 `share_port`, `share_user`, `share_password`). A profile it cannot serve is refused with `windows-source`. See
 [docs/windows.md](docs/windows.md).
 
-**OS packages (`packages`).** A signed `packages` command installs, removes or refreshes OS packages through the machine's
+**OS packages (`packages`).** A signed `packages` command installs, updates or removes OS packages through the machine's
 package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
 The owner allows it with `"os_packages": {"enabled": true, "allow": ["htop", "open-vm-tools"]}` (or `"*"`; removing needs
-`"remove": true`, and `{"op": "upgrade"}`, every waiting update, needs `"upgrade": true`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
-are `packages-off`, `not-allowed`, `remove-off`, `upgrade-off`, `unsupported` (winget has no upgrade of everything), `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
-`needs-user` (brew never runs as root); failures are `locked`, `exit`, `timeout`, `missing` and `health`. Commands run one at
+`"remove": true`, and `{"op": "upgrade"}`, every waiting update, needs `"upgrade": true`; with names it updates those where they are installed).
+`{"op": "system-update"}` installs the operating system's own updates (Windows Update, macOS' `softwareupdate`, or the Linux package manager) and needs
+`"os_updates": {"enabled": true}`; it never restarts the machine. The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
+are `packages-off`, `not-allowed`, `remove-off`, `upgrade-off`, `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
+`needs-user` (brew never runs as root); failures are `locked`, `exit`, `timeout`, `missing`, `health`, `output` and `restart-needed`. Commands run one at
 a time (`queued` while one runs). A package product follows the signed policy's `"packages"` section (one version string or
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check
 fails (`rollback-unavailable` when the repositories no longer have it). See [docs/packages.md](docs/packages.md).
@@ -787,8 +789,8 @@ Two flags, both off by default:
   `dotnet --list-runtimes`, free disk space through `QStorageInfo`, `/detect` commands) ran only on this Mac where they
   apply (disk space, commands); the Windows registry path and a real bundled runtime installer have never run.
 - **Change/Repair** were tested in the sandbox and the wizard on this Mac. Add/Remove Programs' `ModifyPath` and
-  `NoModify` are written by Windows code that has never been compiled. The tray app has no Change/Repair menu yet (only
-  `updraft-setup --modify/--repair` and the Add/Remove entry).
+  `NoModify` are written by Windows code that has never been compiled. The tray app's **Change or repair** menu repairs
+  through the agent, and opens `updraft-setup --modify` for a product whose setup offers Change.
 - **deb and rpm** were run through real tools in Docker on this Mac's arm64 architecture (Debian stable-slim with dpkg, Fedora
   with rpm 6.1): `dpkg -i`, `dpkg -V`, `dpkg -r`, and `rpm -i`, `rpm -V`, `rpm -U --force`, `rpm -e` all succeed, and
   `rpmkeys -Kv` reports the header and payload SHA-256 digests OK. That check found three rpm bugs, now fixed: no payload digest

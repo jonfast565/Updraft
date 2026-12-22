@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet/Packages.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/fleet_ui/ScriptEdit.h"
 #include "updraft/fleet_ui/ScriptText.h"
@@ -15,7 +16,7 @@ namespace updraft::fleet_ui {
 
 // A compliance rule as a form, or as text in the rule language (second tab; see docs/rule-language.md). The two stay in
 // step: switching tabs rewrites one from the other, and Save checks the one written last. The third tab holds an optional
-// script that fixes the machines failing the rule. As a form: "<fact> <operator> <value>", optionally for one host group. The same validation the
+// script, or operation on packages, that fixes the machines failing the rule. As a form: "<fact> <operator> <value>", optionally for one host group. The same validation the
 // server applies (RuleParser) runs before the dialog accepts, so a rule that closes the dialog is a rule that saves.
 class UPDRAFT_FLEET_UI_EXPORT RuleEditorDialog : public QDialog {
     Q_OBJECT
@@ -37,6 +38,7 @@ public:
     QLabel *textStatus() const { return m_textStatus; }
     ScriptEdit *fixEdit() const { return m_fix; }
     QComboBox *fixLanguage() const { return m_fixLanguage; }
+    QLineEdit *fixPackages() const { return m_fixPackages; }
     QLabel *fixProblem() const { return m_fixProblem; }
 
 protected:
@@ -47,7 +49,10 @@ private:
     void refresh();
     QWidget *buildFix();
     void setFix(const QJsonObject &fix);
-    bool addFix(QJsonObject *rule, QString *why) const;   // the script, when there is one
+    bool setPackagesFix(const QJsonObject &fix);
+    void fixKindChanged();
+    std::optional<fleet::Packages::Op> fixOp() const;     // nullopt: a script
+    bool addFix(QJsonObject *rule, QString *why) const;   // the script or operation, when there is one
     void tabChanged(int index);
     void updateTextStatus();
     void fillForm(const QJsonObject &rule);
@@ -65,6 +70,7 @@ private:
     ScriptEdit *m_fix;
     QComboBox *m_fixLanguage;
     QLabel *m_fixProblem;
+    QLineEdit *m_fixPackages;
     QJsonObject m_keptFix;         // one that can't be edited here: saved as it came
     ScriptText::Eol m_fixEol = ScriptText::Eol::Lf;
 };

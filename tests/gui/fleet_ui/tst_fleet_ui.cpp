@@ -851,13 +851,28 @@ public:
         REQUIRE(dlg.packagesEdit()->isVisible());
         REQUIRE(!dlg.profilesFileEdit()->isVisible());
         REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
-        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Install all updates"));   // takes no names
+        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Update the operating system"));   // takes no names
         REQUIRE(!dlg.packagesEdit()->isEnabled());
         REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
         dlg.next();
         dlg.next();
-        REQUIRE(dlg.review()->text().contains("Install every waiting update"));
+        REQUIRE(dlg.review()->text().contains("Install the operating system's updates"));
         updraft::test::snap(&dlg, "fleet-12-push-upgrade");
+        dlg.back();
+        dlg.back();
+        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Update software"));   // all, or the named ones
+        REQUIRE((dlg.packagesEdit()->isEnabled() && dlg.button(QWizard::NextButton)->isEnabled()));
+        UPDRAFT_COMPARE(dlg.packagesEdit()->placeholderText(), QString("All of them"));
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Install every waiting software update"));
+        dlg.back();
+        dlg.back();
+        dlg.presetPackages({fleet::Packages::Op::Upgrade, {{"openssl", ""}, {"curl", ""}}});
+        UPDRAFT_COMPARE(dlg.packagesEdit()->text(), QString("openssl curl"));
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Update openssl, curl"));
         dlg.back();
         dlg.back();
         dlg.packagesOpBox()->setCurrentIndex(0);
@@ -1046,6 +1061,23 @@ public:
         REQUIRE(!request->target.all);
         UPDRAFT_COMPARE(request->target.machines, std::vector<std::string>{"fedcba9876543210"});
         editor->hide();
+
+        // a fix that is an operation on packages opens the push for the same machine, filled in
+        fixed["fix"] = QJsonObject{{"packages", QJsonObject{{"op", "upgrade"}, {"packages", QJsonArray{QJsonObject{{"name", "openssl"}}}}}}};
+        w.saveRules(QJsonArray{fixed});
+        UPDRAFT_TRY(w.rules().at(0).toObject().value("fix").toObject().contains("packages") && w.compliance()->runFixButton()->isEnabled(), 10000);
+        QString names;
+        int chosen = 0;
+        QTimer::singleShot(0, &w, [&] {
+            auto *push = qobject_cast<PushDialog *>(QApplication::activeModalWidget());
+            if (!push) return;
+            names = push->packagesOpBox()->currentText() + ": " + push->packagesEdit()->text();
+            for (auto *list : push->findChildren<QListWidget *>()) for (int i = 0; i < list->count(); ++i) chosen += list->item(i)->checkState() == Qt::Checked;
+            push->reject();
+        });
+        w.compliance()->runFixButton()->click();
+        UPDRAFT_COMPARE(names, QString("Update software: openssl"));
+        UPDRAFT_COMPARE(chosen, 1);
 
         // a rule the server refuses is reported, and the list is unchanged
         w.saveRules(QJsonArray{QJsonObject{{"id", "BAD ID"}}});
@@ -2258,6 +2290,47 @@ public:
         REQUIRE(stripped.rule().isEmpty());
     }
 
+    void ruleEditorEditsAPackagesFix()
+    {
+        const QJsonObject fix{{"packages", QJsonObject{{"op", "upgrade"}, {"packages", QJsonArray{QJsonObject{{"name", "openssl"}}}}}}};
+        const QJsonObject rule{{"id", "keep"}, {"title", "T"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 1}, {"fix", fix}};
+        RuleEditorDialog dlg({});
+        dlg.setRule(rule);
+        dlg.tabs()->setCurrentIndex(2);
+        dlg.show();
+        UPDRAFT_COMPARE(dlg.fixLanguage()->currentText(), QString("Update software"));
+        UPDRAFT_COMPARE(dlg.fixPackages()->text(), QString("openssl"));
+        REQUIRE((dlg.fixPackages()->isVisible() && !dlg.fixEdit()->isVisible()));
+        updraft::test::snap(&dlg, "fleet-rule-fix-packages");
+        {
+            const QPalette light = qApp->palette();
+            qApp->setPalette(darkPalette());
+            updraft::test::snap(&dlg, "fleet-rule-fix-packages-dark");
+            qApp->setPalette(light);
+        }
+        dlg.fixPackages()->setText("-rf");                     // said on its tab, not saved
+        dlg.accept();
+        REQUIRE(dlg.rule().isEmpty());
+        REQUIRE(dlg.fixProblem()->text().contains("a package name"));
+        dlg.fixPackages()->setText("openssl");
+        dlg.accept();
+        UPDRAFT_COMPARE(dlg.rule().value("fix").toObject(), fix);
+
+        RuleEditorDialog script({});                           // back to a script: the operation is gone
+        script.setRule(rule);
+        script.fixLanguage()->setCurrentIndex(script.fixLanguage()->findData("sh"));
+        script.fixEdit()->setPlainText("echo hi\n");
+        script.accept();
+        UPDRAFT_COMPARE(script.rule().value("fix").toObject(), (QJsonObject{{"interpreter", "sh"}, {"script", "echo hi\n"}}));
+
+        RuleEditorDialog stripped({});                         // a viewer's copy has no names: never saved as something else
+        QJsonObject r = rule;
+        r["fix"] = QJsonObject{{"packages", QJsonObject{{"op", "install"}}}};
+        stripped.setRule(r);
+        stripped.accept();
+        REQUIRE(stripped.rule().isEmpty());
+    }
+
     void ruleEditorRefusesBadTextAndRenamingAnExistingRule()
     {
         RuleEditorDialog dlg({});
@@ -2328,6 +2401,7 @@ UPDRAFT_CASE(TstFleetUi, agentTrayHasItsOwnCategoriesAndPreferencesThatStick)
 UPDRAFT_CASE(TstFleetUi, ruleTextIsHighlightedFromTheSchemaAndErrorsAreMarked)
 UPDRAFT_CASE(TstFleetUi, ruleEditorKeepsFormAndTextInStep)
 UPDRAFT_CASE(TstFleetUi, ruleEditorKeepsTheFix)
+UPDRAFT_CASE(TstFleetUi, ruleEditorEditsAPackagesFix)
 UPDRAFT_CASE(TstFleetUi, ruleEditorRefusesBadTextAndRenamingAnExistingRule)
 UPDRAFT_CASE(TstFleetUi, scriptsAreColouredForTheirInterpreter)
 UPDRAFT_CASE(TstFleetUi, chartsDrawWithTheThemeAndSayTheirValues)

@@ -120,6 +120,12 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int timeoutMinutes = 30;
         bool allows(const std::string &name) const;
     } osPackages;
+    // The operating system's own updates (macOS' softwareupdate, Windows Update, a Linux package manager's upgrade), when a
+    // signed command asks for them. It never restarts the machine; that is `restart`.
+    struct OsUpdates {
+        bool enabled = false;
+        int timeoutMinutes = 120;
+    } osUpdates;
     // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them through
     // os_packages (which must allow them).
     struct GuestTools {

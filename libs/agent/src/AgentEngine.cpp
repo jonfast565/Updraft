@@ -1203,7 +1203,10 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     host.onDetail = [this, id = w.id](const std::string &l) {
         postToJob(id, [this, l](Job &j) { jobLine(j, l); });
     };
-    return session.install(&host);
+    r = session.install(&host);
+    // for good only once the job says so: the result comes after this
+    if (r.ok) postToJob(w.id, [dir = session.installDir()](Job &j) { j.installedIn = dir; });
+    return r;
 }
 
 // What was installed by a vendor installer, kept so a rollback knows how to remove it.
@@ -1335,6 +1338,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
     m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
     m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
+    m_db.setSetting("dir." + j.spec.product, j.installedIn);
     m_db.setSetting("external." + j.spec.product, j.artifact.external() ? vendorRecordFor(j).dump() : std::string());
     for (const std::string &w : r.warnings) log("warn", j.spec.product, w);
     phaseHealthCheck(j);
@@ -1708,7 +1712,7 @@ void AgentEngine::reportFetch(const std::string &commandId, const FileFetcher::R
 
 std::string AgentEngine::packagesRefusal(const fleet::Packages &packages) const
 {
-    if (!m_config.osPackages.enabled) return "packages-off";
+    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled) return packages.op == fleet::Packages::Op::SystemUpdate ? "os-updates-off" : "packages-off";
     return m_packages ? m_packages->refusal(packages) : "start";
 }
 
@@ -1720,13 +1724,14 @@ bool AgentEngine::startPackages(const fleet::Command &command)
 void AgentEngine::startPackageRunner()
 {
     const std::string saved = m_db.setting("packages.queue");
-    if (!m_config.osPackages.enabled) {   // turned off since: what was waiting ends here
+    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled) {   // turned off since: what was waiting ends here
         if (!saved.empty()) PackageRunner::abandon(saved, [this](const std::string &id) { reportPackages(id, {"refused", "packages-off", "", {}, 0}); });
         m_db.setSetting("packages.queue", {});
         return;
     }
     PackageRunner::Options o;
     o.config = m_config.osPackages;
+    o.updates = m_config.osUpdates;
     o.root = PackageRunner::isRoot();
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     PackageRunner::Host host;
@@ -2356,6 +2361,20 @@ base::Json AgentEngine::products() const
     return a;
 }
 
+// Its setup keeps a package only when its script offers Change. One of another version would put that version back.
+std::string AgentEngine::changeableDir(const ProductConfig &pc) const
+{
+    const auto product = m_db.product(pc.name);
+    std::string dir = m_db.setting("dir." + pc.name);
+    if (dir.empty()) dir = pc.installDir;
+    if (!product || product->installedVersion.empty() || pc.self || dir.empty()) return {};
+    const std::string record = dir + "/.updraft";
+    if (std::error_code ec; !std::filesystem::is_regular_file(base::Fs::path(record + "/setup.upkg"), ec)) return {};
+    const auto text = base::Fs::readFile(record + "/state.json", 1 << 20);
+    const auto state = text ? base::Json::parse(*text) : std::nullopt;
+    return state && (*state)["version"].asString() == product->installedVersion ? dir : std::string();
+}
+
 base::Json AgentEngine::productJson(const ProductConfig &pc) const
 {
     const auto rec = m_db.product(pc.name);
@@ -2380,6 +2399,8 @@ base::Json AgentEngine::productJson(const ProductConfig &pc) const
         o.set("reason", r.reason);
     }
     o.set("installMode", installModeFor(pc.name));
+    o.set("repairable", rec && !rec->installedVersion.empty() && !pc.self);
+    if (const std::string dir = changeableDir(pc); !dir.empty()) o.set("changeDir", dir);
     if (const PendingRelease p = pending(pc.name); !p.empty()) o.set("pending", p.json());
     if (const std::string s = m_db.setting("skip." + pc.name); !s.empty()) o.set("skipped", s);
     return o;

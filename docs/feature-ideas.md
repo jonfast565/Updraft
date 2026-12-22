@@ -25,9 +25,9 @@ Keychain). They are named as dependencies, not proposed again.
 | 7 | Server-side audit log and event export (done: [fleet-console.md](fleet-console.md#server-record)) | S-M | Medium |
 | 8 | Compliance remediation: "fix the failing machines" (scripts done, see [fleet-console.md](fleet-console.md#compliance)) | M | Medium |
 | 9 | Collect a diagnostic bundle (signed, owner-listed paths) (done: [collect.md](collect.md)) | M | Medium |
-| 10 | OS updates and reboots with deferral (done for Linux packages and restarts: [packages.md](packages.md), [restarts.md](restarts.md)) | M-L | Medium |
+| 10 | OS updates and reboots with deferral (done: [packages.md](packages.md), [restarts.md](restarts.md)) | M-L | Medium |
 | 11 | Known-vulnerable versions as a compliance rule (done: [vulnerabilities.md](vulnerabilities.md)) | M | Lower |
-| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V (written, not yet tried on a real one: [vms.md](vms.md)) | M each | Lower |
+| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V (done; libvirt tried for real, Hyper-V not yet: [vms.md](vms.md)) | M each | Lower |
 
 ---
 
@@ -294,8 +294,9 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 ### Smaller gaps noticed (not ranked)
 - **Policy expiry (O7):** done (`updraftctl policy expire`, `min_policy_serial`).
 - **Authenticode for vendor installers on Windows:** done ([external-installers.md](external-installers.md)).
-- **Tray Change/Repair menu:** README says the tray app has none. Still open.
-- **OS updates on macOS and Windows** (rest of 10): only Linux packages can be upgraded. Still open.
+- **Tray Change/Repair menu:** done.
+- **OS updates on macOS and Windows** (rest of 10): done ([packages.md](packages.md)), except macOS versions, which need somebody at the Mac.
+- **Compliance fixes that are an operation on packages:** done ([fleet-console.md](fleet-console.md)).
 
 ---
 

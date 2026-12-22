@@ -1,6 +1,7 @@
 // OS packages: the exact argument list each backend gets, the owner's gate, and a job that judges by what is installed
 // afterwards. A fake apt-get, dpkg-query and dpkg in a temporary folder record their arguments and keep a fake state.
 #include "updraft/agent/CommandExecutor.h"
+#include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
@@ -40,6 +41,7 @@ public:
                         "[ \"$mode\" = lock ] && { echo 'E: Could not get lock /var/lib/dpkg/lock-frontend' >&2; exit 100; }\n"
                         "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
                         "[ \"$mode\" = sleep ] && sleep 5\n"
+                        "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n"   // as the real one
                         "op=; for a; do\n"
                         "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " + d + "/waiting 2>/dev/null || echo 0)\n"
                         "    echo \"0 upgraded, 0 newly installed, 0 to remove and $n not upgraded.\"; exit 0;; esac\n"
@@ -168,7 +170,22 @@ public:
                            "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade"}));
         UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Dnf), (V{"dnf", "-y", "upgrade"}));
         UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Zypper), (V{"zypper", "-n", "update"}));
-        REQUIRE(PackageManager::upgrade(Kind::Winget).empty());
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Winget),
+                        (V{"winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements", "--accept-source-agreements", "--scope",
+                           "machine", "--source", "winget", "--all"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Winget, {{"Git.Git", ""}}),
+                        (V{"winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements", "--accept-source-agreements", "--scope",
+                           "machine", "--source", "winget", "--exact", "--id", "Git.Git"}));
+        const std::vector<PackageRef> named = {{"htop", ""}, {"tmux", ""}};
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Apt, named),
+                        (V{"apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
+                           "Dpkg::Options::=--force-confold", "--only-upgrade", "install", "htop", "tmux"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Dnf, named), (V{"dnf", "-y", "upgrade", "htop", "tmux"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Zypper, named), (V{"zypper", "-n", "update", "htop", "tmux"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Brew, named), (V{"brew", "upgrade", "--formula", "htop", "tmux"}));
+        REQUIRE(PackageManager::wingetSays(-1978335212) == PackageManager::WingetSays::NotInstalled);
+        REQUIRE(PackageManager::wingetSays(-1978335189) == PackageManager::WingetSays::Newest);
+        REQUIRE(PackageManager::wingetSays(1) == PackageManager::WingetSays::Other);
         REQUIRE(PackageManager::succeeded(Kind::Zypper, 102));   // done, and the machine should restart
         REQUIRE(!PackageManager::succeeded(Kind::Zypper, 104));
         REQUIRE(!PackageManager::succeeded(Kind::Apt, 102));
@@ -292,6 +309,196 @@ public:
         r = runJob(apt, all);
         UPDRAFT_COMPARE(r.result.outcome, std::string("failed"));
         UPDRAFT_COMPARE(r.result.code, std::string("locked"));
+    }
+
+    // Named updates touch only what is installed; the others are never put there.
+    void aNamedUpdateInstallsNothingNew()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+        FakeApt apt;
+        apt.set("state.htop", "3.0-1\n");
+        auto r = runJob(apt, {Packages::Op::Upgrade, {{"htop", ""}, {"curl", ""}}});
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.result.versions["htop"], std::string("9.9-1"));
+        UPDRAFT_COMPARE(r.result.versions["curl"], std::string());
+        REQUIRE(base::Text::contains(r.out, "curl: not installed, so there is nothing to update\n"));
+        REQUIRE(base::Text::contains(apt.log(), "--only-upgrade install htop\n"));
+        REQUIRE(!base::Text::contains(apt.log(), "curl"));
+        const std::string log = apt.log();
+        r = runJob(apt, {Packages::Op::Upgrade, {{"curl", ""}}});   // nothing of it is here: no tool runs
+        UPDRAFT_COMPARE(r.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(apt.log(), log);
+    }
+
+    // winget updates one name at a time; "not installed" and "already the newest" are not failures.
+    void wingetUpdatesOneByOne()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+        FakeApt apt;
+        apt.tool("winget", "echo \"$@\" >> " + apt.path("log") + "\ncase \"$*\" in *Bad.One*) exit 5;; esac\n");
+        PackageJob::Options o;
+        o.kind = Kind::Winget;
+        o.dirs = apt.dirs();
+        o.timeoutMs = 20000;
+        UPDRAFT_COMPARE(PackageJob::run({Packages::Op::Upgrade, {{"Git.Git", ""}, {"Python.Launcher", ""}}}, o).outcome, std::string("applied"));
+        REQUIRE(base::Text::contains(apt.log(), "--exact --id Git.Git\n"));
+        REQUIRE(base::Text::contains(apt.log(), "--exact --id Python.Launcher\n"));
+        const auto r = PackageJob::run({Packages::Op::Upgrade, {{"Bad.One", ""}, {"Never.Reached", ""}}}, o);
+        UPDRAFT_COMPARE(r.code, std::string("exit"));
+        REQUIRE(!base::Text::contains(apt.log(), "Never.Reached"));
+        REQUIRE(PackageJob::run({Packages::Op::Upgrade, {}}, o).outcome == "applied");
+        REQUIRE(base::Text::contains(apt.log(), "--source winget --all\n"));
+    }
+
+    void whatSoftwareupdateSays()
+    {
+        const std::string two = "Software Update Tool\n\nFinding available software\nSoftware Update found the following new or updated software:\n"
+                                "* Label: Command Line Tools for Xcode-27.3\n\tTitle: Command Line Tools for Xcode, Version: 27.3, Size: 886083KiB, Recommended: YES, \n"
+                                "* Label: macOS Golden Gate 27.3.1-26D55\n\tTitle: macOS Golden Gate 27.3.1, Version: 27.3.1, Size: 3211908KiB, Recommended: YES, Action: restart, \n";
+        const auto items = OsUpdates::macList(two);
+        REQUIRE(items);
+        REQUIRE(items->size() == 2);
+        UPDRAFT_COMPARE((*items)[0].label, std::string("Command Line Tools for Xcode-27.3"));
+        REQUIRE(!(*items)[0].restart);
+        UPDRAFT_COMPARE((*items)[1].title, std::string("macOS Golden Gate 27.3.1"));
+        REQUIRE((*items)[1].restart);
+        REQUIRE(OsUpdates::macList("Finding available software\nNo new software available.\n")->empty());
+        for (const char *odd : {"", "Finding available software\n", "* Label: A\n* Label: B\n\tTitle: B, Version: 1\n", "* Label: A\n", "* Label: --all\n\tTitle: A, Version: 1\n",
+                                "\tTitle: A, Version: 1\n", "No new software available.\n* Label: A\n\tTitle: A, Version: 1\n"})
+            REQUIRE_MESSAGE(!OsUpdates::macList(odd), odd);
+    }
+
+    // What needs no restart is installed; macOS itself is left, and said to be left.
+    void aMacInstallsWhatNeedsNoRestart()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+        FakeApt mac;
+        const std::string safari = "* Label: Safari27.3-27.3\n\tTitle: Safari, Version: 27.3, Size: 1KiB, Recommended: YES, \n";
+        const std::string system = "* Label: macOS 27.3.1-26D55\n\tTitle: macOS 27.3.1, Version: 27.3.1, Size: 1KiB, Recommended: YES, Action: restart, \n";
+        mac.tool("softwareupdate", "echo \"$@\" >> " + mac.path("log") + "\n[ \"$1\" = --list ] && { cat " + mac.path("list") + "; exit 0; }\n"
+                                   "[ -f " + mac.path("after") + " ] && cp " + mac.path("after") + " " + mac.path("list") + "\nexit 0\n");
+        PackageJob::Options o;
+        o.os = OsUpdates::Os::Mac;
+        o.dirs = mac.dirs();
+        o.timeoutMs = 20000;
+        const auto run = [&](const std::string &list, const std::string &after) {
+            mac.set("list", list);
+            mac.set("after", after);
+            return PackageJob::run({Packages::Op::SystemUpdate, {}}, o);
+        };
+        const std::string none = "No new software available.\n";
+        auto r = run(safari, none);
+        UPDRAFT_COMPARE(r.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.detail, std::string("installed 1 update(s)"));
+        REQUIRE(base::Text::contains(mac.log(), "--install Safari27.3-27.3\n"));
+        r = run(safari + system, system);
+        UPDRAFT_COMPARE(r.code, std::string("restart-needed"));
+        REQUIRE(base::Text::contains(r.detail, "installed 1 update(s); somebody at this Mac has to install: macOS 27.3.1"));
+        REQUIRE(!base::Text::contains(mac.log(), "26D55"));
+        r = run(safari, safari);   // it said it was fine, and it is still waiting
+        UPDRAFT_COMPARE(r.code, std::string("missing"));
+        UPDRAFT_COMPARE(run(none, none).outcome, std::string("applied"));
+        UPDRAFT_COMPARE(run("something new\n", none).code, std::string("output"));
+        for (const char *never : {"--restart", "--agree-to-license", "--all"}) REQUIRE_MESSAGE(!base::Text::contains(mac.log(), never), never);
+    }
+
+    void whatWindowsUpdateSays()
+    {
+        const auto w = OsUpdates::windowsResult("downloading: KB1\r\ninstalled: KB1\r\nupdraft-updates installed=1 failed=0 left=2 restart=1\r\n");
+        REQUIRE(w);
+        REQUIRE((w->installed == 1 && w->failed == 0 && w->left == 2 && w->restart));
+        for (const char *odd : {"", "updraft-updates", "updraft-updates installed=x failed=0 left=0 restart=0", "updraft-updates installed=1 failed=0 left=0 restart=2",
+                                "updraft-updates installed=-1 failed=0 left=0 restart=0", "updraft-updates installed=1 failed=0 left=0 restart=0\nmore"})
+            REQUIRE_MESSAGE(!OsUpdates::windowsResult(odd), odd);
+        UPDRAFT_COMPARE(OsUpdates::windowsWaiting(0, "updraft-waiting 4\r\n").value.asNumber(), 4.0);
+        UPDRAFT_COMPARE(OsUpdates::windowsWaiting(0, "updraft-stale\r\n").reason, std::string("stale"));
+        UPDRAFT_COMPARE(OsUpdates::windowsWaiting(0, "").reason, std::string("output"));
+        UPDRAFT_COMPARE(OsUpdates::windowsWaiting(1, "updraft-waiting 0").reason, std::string("failed"));
+        for (const char *script : {OsUpdates::kWindowsInstall, OsUpdates::kWindowsWaiting}) REQUIRE(std::string(script).find('"') == std::string::npos);   // one argument, whole
+    }
+
+    void aWindowsUpdateIsJudgedByItsLastLine()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+        FakeApt win;
+        PackageJob::Options o;
+        o.os = OsUpdates::Os::Windows;
+        o.dirs = win.dirs();
+        o.timeoutMs = 20000;
+        const auto run = [&](const std::string &said, int code = 0) {
+            win.tool("powershell", "echo '" + said + "'\nexit " + std::to_string(code) + "\n");
+            return PackageJob::run({Packages::Op::SystemUpdate, {}}, o);
+        };
+        auto r = run("updraft-updates installed=2 failed=0 left=1 restart=1");
+        UPDRAFT_COMPARE(r.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(r.detail, std::string("installed 2, failed 0, left 1; Windows finishes at its next restart"));
+        UPDRAFT_COMPARE(run("updraft-updates installed=1 failed=1 left=0 restart=0").code, std::string("exit"));
+        UPDRAFT_COMPARE(run("updraft-busy").code, std::string("locked"));
+        UPDRAFT_COMPARE(run("updraft-restart-first").code, std::string("restart-needed"));
+        UPDRAFT_COMPARE(run("hello").code, std::string("output"));
+        UPDRAFT_COMPARE(run("updraft-updates installed=0 failed=0 left=0 restart=0", 1).code, std::string("exit"));
+    }
+
+#ifdef _WIN32
+    // PowerShell itself reads both scripts; nothing runs.
+    void powerShellAcceptsTheScripts()
+    {
+        for (const char *script : {OsUpdates::kWindowsInstall, OsUpdates::kWindowsWaiting}) {
+            base::Process::Options p;
+            base::Environment env = base::Environment::system();
+            env.insert("UPDRAFT_TEST_SCRIPT", script);
+            p.environment = env;
+            const auto x = base::Process::run(HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(
+                "$e = $null; [void][System.Management.Automation.PSParser]::Tokenize($env:UPDRAFT_TEST_SCRIPT, [ref]$e); if ($e.Count) { $e[0].Message; exit 1 }"), p);
+            REQUIRE_MESSAGE(x.ok(), x.output);
+        }
+    }
+
+    // Read only: what Windows found at its last check, without going online.
+    void theRealWaitingCountIsUnderstood()
+    {
+        base::Process::Options p;
+        p.timeoutMs = 60000;
+        const auto x = base::Process::run(HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), p);
+        const PostureFact f = OsUpdates::windowsWaiting(x.exitCode, x.output);
+        REQUIRE_MESSAGE((f.known() || f.reason == "stale"), x.output);
+    }
+#endif
+
+    // The system's own updates have their own yes: os_packages says nothing about them.
+    void systemUpdatesHaveTheirOwnGate()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+        FakeApt apt;
+        const Packages all{Packages::Op::SystemUpdate, {}};
+        const auto refusal = [&](OsUpdates::Os os, bool on, bool root) {
+            PackageRunner::Options o;
+            o.config = gate({"*"});
+            o.config.upgrade = true;
+            o.updates.enabled = on;
+            o.os = os;
+            o.root = root;
+            o.dirs = apt.dirs();
+            return PackageRunner(test::TestLoop::loop(), o, {}).refusal(all);
+        };
+        for (const auto os : {OsUpdates::Os::Linux, OsUpdates::Os::Mac, OsUpdates::Os::Windows}) {
+            UPDRAFT_COMPARE(refusal(os, false, true), std::string("os-updates-off"));
+            UPDRAFT_COMPARE(refusal(os, true, false), std::string("needs-system"));
+            UPDRAFT_COMPARE(refusal(os, true, true), std::string());
+        }
+        AgentConfig::OsPackages named = gate({"htop"});   // a name on the owner's list needs no yes to updating everything
+        UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"htop", ""}}}), std::string());
+        UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"curl", ""}}}), std::string("not-allowed"));
     }
 
     // Upgrades this very system: only for a container that is thrown away afterwards.
@@ -543,6 +750,17 @@ UPDRAFT_CASE(TstOsPackages, systemToolsComeOnlyFromSystemFolders)
 UPDRAFT_CASE(TstOsPackages, detectsTheManager)
 UPDRAFT_CASE(TstOsPackages, aJobJudgesByWhatIsInstalled)
 UPDRAFT_CASE(TstOsPackages, anUpgradeSaysWhatIsLeft)
+UPDRAFT_CASE(TstOsPackages, aNamedUpdateInstallsNothingNew)
+UPDRAFT_CASE(TstOsPackages, wingetUpdatesOneByOne)
+UPDRAFT_CASE(TstOsPackages, whatSoftwareupdateSays)
+UPDRAFT_CASE(TstOsPackages, aMacInstallsWhatNeedsNoRestart)
+UPDRAFT_CASE(TstOsPackages, whatWindowsUpdateSays)
+UPDRAFT_CASE(TstOsPackages, aWindowsUpdateIsJudgedByItsLastLine)
+UPDRAFT_CASE(TstOsPackages, systemUpdatesHaveTheirOwnGate)
+#ifdef _WIN32
+UPDRAFT_CASE(TstOsPackages, powerShellAcceptsTheScripts)
+UPDRAFT_CASE(TstOsPackages, theRealWaitingCountIsUnderstood)
+#endif
 UPDRAFT_CASE(TstOsPackages, aRealUpgrade)
 UPDRAFT_CASE(TstOsPackages, aJobNamesTheToolsFailure)
 UPDRAFT_CASE(TstOsPackages, theOwnersGate)

@@ -97,6 +97,29 @@ public:
         REQUIRE(!fromQ(seen["rules"][0]));
     }
 
+    // Or an operation on packages, instead of a script and never beside one.
+    void aFixCanBeAPackagesOperation()
+    {
+        const auto rule = [](const std::string &fix) {
+            return *base::Json::parse(R"({"id":"r","title":"T","fact":"disk.free_gb","op":"ge","value":1,"fix":)" + fix + "}");
+        };
+        const std::string op = R"({"op":"upgrade","packages":[{"name":"openssl"}]})";
+        const auto r = fromQ(rule(R"({"packages":)" + op + "}"));
+        REQUIRE(r);
+        REQUIRE((r->fix && r->fix->packages && r->fix->script.empty()));
+        UPDRAFT_COMPARE(r->fix->packages->packages[0].name, std::string("openssl"));
+        UPDRAFT_COMPARE(toQ(*fromQ(toQ(*r))).dump(), toQ(*r).dump());
+        for (const std::string &bad : {R"({"packages":)" + op + R"(,"interpreter":"sh","script":"echo"})", std::string(R"({"packages":{"op":"purge"}})"),
+                                       std::string(R"({"packages":{"op":"install","packages":[]}})"), std::string(R"({"packages":null})")}) {
+            std::string why;
+            REQUIRE_MESSAGE(!fromQ(rule(bad), &why), bad);
+            REQUIRE(!why.empty());
+        }
+        const base::Json seen = RuleParser::withoutScripts(base::Json().set("rules", base::Json(base::Json::Array{rule(R"({"packages":)" + op + "}")})));
+        REQUIRE(seen.dump().find("openssl") == std::string::npos);
+        UPDRAFT_COMPARE(seen["rules"][0]["fix"]["packages"]["op"].asString(), std::string("upgrade"));
+    }
+
     void presenceUsesIntervalMultiples()
     {
         using P = Presence;
@@ -531,11 +554,17 @@ public:
         refused(R"({"op":"purge","packages":[{"name":"htop"}]})", "packages.op");
         refused(R"({"op":"install","packages":[]})", "name the packages to install");
         refused(R"({"op":"refresh","packages":[{"name":"htop"}]})", "refresh takes no packages");
-        refused(R"({"op":"upgrade","packages":[{"name":"htop"}]})", "upgrade takes no packages");
+        refused(R"({"op":"system-update","packages":[{"name":"htop"}]})", "system-update takes no packages");
+        refused(R"({"op":"upgrade","packages":[{"name":"htop","version":"1"}]})", "upgrade takes no version");
         Command all = c;
         all.packages = {fleet::Packages::Op::Upgrade, {}};
         REQUIRE(dec(enc(all)));
         REQUIRE(dec(enc(all))->packages.op == fleet::Packages::Op::Upgrade);
+        all.packages.packages = {{"htop", ""}};
+        REQUIRE(dec(enc(all)));
+        UPDRAFT_COMPARE(fleet::Packages::describe(dec(enc(all))->packages), std::string("Update htop"));
+        all.packages = {fleet::Packages::Op::SystemUpdate, {}};
+        REQUIRE(dec(enc(all))->packages.op == fleet::Packages::Op::SystemUpdate);
         refused(R"({"op":"install","packages":[{"name":"-y"}]})", "a package name");
         refused(R"({"op":"install","packages":[{"name":"a b"}]})", "a package name");
         refused(R"({"op":"install","packages":[{"name":"openssh-server-"}]})", "a package name");   // apt: remove it
@@ -885,6 +914,7 @@ UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
 UPDRAFT_CASE(TstFleetLib, ruleParserRejectsBadRules)
 UPDRAFT_CASE(TstFleetLib, ruleRoundTripsThroughJson)
 UPDRAFT_CASE(TstFleetLib, aRuleCarriesAFix)
+UPDRAFT_CASE(TstFleetLib, aFixCanBeAPackagesOperation)
 UPDRAFT_CASE(TstFleetLib, versionRuleComparesSemver)
 UPDRAFT_CASE(TstFleetLib, missingFactIsUnknownNotPass)
 UPDRAFT_CASE(TstFleetLib, numericAndBoolComparisons)

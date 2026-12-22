@@ -239,19 +239,33 @@ public:
     // The Mac's four tools by absolute path and nothing else; how a tool ended decides the reason.
     void macCollector()
     {
+        const std::string kPlist = " raw -o - /Library/Preferences/com.apple.SoftwareUpdate.plist";
+        const std::string kCount = "/usr/bin/plutil -extract RecommendedUpdates" + kPlist, kChecked = "/usr/bin/plutil -extract LastSuccessfulDate" + kPlist;
+        const auto now = *base::Time::parseIso("2026-12-22T10:00:00Z");
         std::map<std::string, Outcome> answers = {{"/usr/bin/fdesetup status", printed(kFileVaultOn)},
                                                   {"/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate", printed(kFirewallOn)},
                                                   {"/usr/bin/csrutil status", printed(kSipOn)},
-                                                  {"/usr/sbin/spctl --status", printed("assessments disabled\n", 1)}};
+                                                  {"/usr/sbin/spctl --status", printed("assessments disabled\n", 1)},
+                                                  {kCount, printed("2\n")}, {kChecked, printed("2026-12-20T10:00:00Z\n")}};
         std::vector<std::string> ran;
         const auto exec = [&](const std::string &program, const std::vector<std::string> &args) { ran.push_back(program + " " + base::Text::join(args, " ")); return answers.at(ran.back()); };
-        Posture p = PostureCollector::mac(exec, std::nullopt);
-        UPDRAFT_COMPARE(ran.size(), 4);
+        Posture p = PostureCollector::mac(exec, std::nullopt, now);
+        UPDRAFT_COMPARE(ran.size(), 6);
         UPDRAFT_COMPARE(said(p.facts["security.disk_encryption"]), std::string("on"));
         UPDRAFT_COMPARE(said(p.facts["security.firewall"]), std::string("on"));
         UPDRAFT_COMPARE(said(p.facts["security.sip"]), std::string("on"));
         UPDRAFT_COMPARE(said(p.facts["security.gatekeeper"]), std::string("off"));
-        for (const char *f : {"security.secure_boot", "os.reboot_pending", "os.updates_pending"}) UPDRAFT_COMPARE(said(p.facts[f]), std::string("?unsupported"));
+        for (const char *f : {"security.secure_boot", "os.reboot_pending"}) UPDRAFT_COMPARE(said(p.facts[f]), std::string("?unsupported"));
+        const auto updates = [&](const Outcome &count, const std::string &checked) {
+            answers[kCount] = count;
+            answers[kChecked] = printed(checked);
+            return PostureCollector::mac(exec, std::nullopt, now).facts["os.updates_pending"];
+        };
+        UPDRAFT_COMPARE(p.facts["os.updates_pending"].value.asNumber(), 2.0);
+        UPDRAFT_COMPARE(updates(printed("0\n"), "2026-12-20T10:00:00Z\n").value.asNumber(), 0.0);
+        UPDRAFT_COMPARE(updates(printed("0\n"), "2026-12-01T10:00:00Z\n").reason, std::string("stale"));
+        UPDRAFT_COMPARE(updates(printed("no value\n", 1), "2026-12-20T10:00:00Z\n").reason, std::string("output"));   // never 0
+        UPDRAFT_COMPARE(updates(printed("0\n"), "yesterday\n").reason, std::string("output"));
 
         const auto ending = [&](const std::function<void(Outcome &)> &change) {
             Outcome o = printed(kFileVaultOn);   // text that would read as "on"

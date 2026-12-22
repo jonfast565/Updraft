@@ -324,12 +324,17 @@ public:
         REQUIRE(!c->osPackages.remove);
         REQUIRE(!c->osPackages.upgrade);   // "*" is not a yes to upgrading everything
         REQUIRE(read(R"(,"os_packages":{"enabled":true,"upgrade":true})", &err)->osPackages.upgrade);
+        REQUIRE(!c->osUpdates.enabled);     // package updates are no yes to the system's own
+        const auto up = read(R"(,"os_updates":{"enabled":true,"timeout_minutes":30})", &err);
+        REQUIRE_MESSAGE(up, err);
+        REQUIRE((up->osUpdates.enabled && up->osUpdates.timeoutMinutes == 30 && !up->osPackages.enabled));
         UPDRAFT_COMPARE(c->osPackages.manager, std::string("auto"));
         UPDRAFT_COMPARE(c->osPackages.timeoutMinutes, 5);
         REQUIRE(c->guestTools.autoInstall);
         c = read(R"(,"os_packages":{"enabled":true,"allow":["*"]})", &err);
         REQUIRE(c->osPackages.allows("anything"));
         const std::vector<std::pair<std::string, std::string>> bad = {
+            {R"(,"os_updates":{"timeout_minutes":0})", "os_updates.timeout_minutes must be"},
             {R"(,"os_packages":{"manager":"pacman"})", "os_packages.manager must be"},
             {R"(,"os_packages":{"allow":["-o"]})", "os_packages.allow must list package names"},
             {R"(,"os_packages":{"allow":["a b"]})", "os_packages.allow must list package names"},

@@ -20,6 +20,7 @@ struct AgentEngine::Job {
     Release release;
     Manifest manifest;
     Artifact artifact;
+    std::string installedIn;   // where its setup put it; "" for a vendor installer
     std::string pkgPath;
     int downloadId = 0;
     std::string deltaPath;        // set while a delta (not the full package) is being downloaded

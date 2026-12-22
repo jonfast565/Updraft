@@ -190,20 +190,34 @@ Argv PackageManager::refresh(Kind k)
     return {};
 }
 
-Argv PackageManager::upgrade(Kind k)
+PackageManager::WingetSays PackageManager::wingetSays(int exitCode)
+{
+    if (exitCode == int(0x8A150014)) return WingetSays::NotInstalled;   // no installed package matches
+    return exitCode == int(0x8A15002B) ? WingetSays::Newest : WingetSays::Other;   // no applicable update
+}
+
+Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef> &refs)
 {
     switch (k) {
     case Kind::Apt: {
         Argv a = {"apt-get", "-y", "-q"};
         a.insert(a.end(), kAptLock.begin(), kAptLock.end());
         // nobody is there to answer: the owner's edited configuration files stay
-        a.insert(a.end(), {"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade"});
+        a.insert(a.end(), {"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"});
+        const Argv what = refs.empty() ? Argv{"--with-new-pkgs", "upgrade"} : Argv{"--only-upgrade", "install"};
+        a.insert(a.end(), what.begin(), what.end());
+        return withRefs(a, k, refs);
+    }
+    case Kind::Dnf: case Kind::Yum: return withRefs({backend(k).tool, "-y", "upgrade"}, k, refs);
+    case Kind::Zypper: return withRefs({"zypper", "-n", "update"}, k, refs);
+    case Kind::Brew: return withRefs({"brew", "upgrade", "--formula"}, k, refs);
+    case Kind::Winget: {   // machine-wide and from the community source, as install does; never --allow-reboot
+        Argv a = {"winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements", "--accept-source-agreements",
+                  "--scope", "machine", "--source", "winget"};
+        const Argv what = refs.empty() ? Argv{"--all"} : Argv{"--exact", "--id", refs[0].name};
+        a.insert(a.end(), what.begin(), what.end());
         return a;
     }
-    case Kind::Dnf: case Kind::Yum: return {backend(k).tool, "-y", "upgrade"};
-    case Kind::Zypper: return {"zypper", "-n", "update"};
-    case Kind::Brew: return {"brew", "upgrade", "--formula"};
-    case Kind::Winget: return {};
     }
     return {};
 }

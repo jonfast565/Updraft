@@ -315,6 +315,15 @@ person is two steps: the account ends at once, the key when it is gone from the 
   uptime that began again: a changed clock is not proof.
 
 ## OS packages (design review, not an audit of the code)
+- **The system's own updates.** `os_updates` is off by default and separate from `os_packages`. The command carries no names, sources or
+  options: Apple's and Microsoft's tools decide what is offered, from the servers the machine is already set to use. The Windows script
+  is fixed text without values. Licences are never accepted, a password is never asked for, and nothing restarts the machine.
+  `softwareupdate`'s labels are passed on as separate arguments, and one starting with `-` refuses the whole list.
+- **Named updates never install.** A package that is not on the machine stays off it, so `allow` still says what may appear there.
+- **A fix is a suggestion.** A fleet server can change a rule's fix, packages included, but it only fills in the push dialog. A person
+  reads and signs it, and the owner's lists apply as to any push.
+- **Change from the tray** opens the setup beside the app, on the folder and package the agent recorded, as the person at the screen; it asks for
+  administrator rights itself.
 - **What a key can do.** A leaked publisher key can install, upgrade or downgrade, as root, only the packages the owner's
   `os_packages.allow` names. With `"*"` that is anything in the machine's repositories. Removing needs the owner's
   `remove: true`, and upgrading everything `upgrade: true`; that takes only what the machine's own repositories offer. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
@@ -325,7 +334,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
   runs as root.
 - **Facts, not verdicts.** A result is what the package manager says is installed afterwards. A failed health check on a
   package product goes back, and a version gone from the repositories is reported as `rollback-unavailable`.
-- **Open points.** winget is written but not verified. `package.<name>.version` is collected on the engine's thread
+- **Open points.** `package.<name>.version` is collected on the engine's thread
   with one query per allowed package at each telemetry report.
 
 ## Security posture facts (design review, not an audit of the code)

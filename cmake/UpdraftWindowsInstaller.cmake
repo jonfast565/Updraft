@@ -114,7 +114,7 @@ endfunction()
 
 updraft_windows_installers(agent SCRIPT updraft.uds.in WXS updraft-agent.wxs COMPONENT agent SAMPLE QT_APP updraft.exe
   EXE_TARGET updraft_windows_installer MSI_TARGET updraft_agent_msi EXE_NAME UpdraftSetup MSI_NAME UpdraftAgent
-  DEPENDS updraftd updraftctl updraft updraft-swap)
+  DEPENDS updraftd updraftctl updraft updraft-swap updraft-setup)
 updraft_windows_installers(fleet SCRIPT updraft-fleet.uds.in WXS updraft-fleet.wxs COMPONENT console QT_APP updraft-fleet.exe
   EXE_TARGET updraft_fleet_installer MSI_TARGET updraft_fleet_msi EXE_NAME UpdraftFleetSetup MSI_NAME UpdraftFleet
   DEPENDS updraft-fleet updraftctl)

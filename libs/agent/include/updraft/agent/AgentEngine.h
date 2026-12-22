@@ -289,6 +289,7 @@ private:
     base::Json vendorRecord(const std::string &product) const;
     static base::Json vendorRecordFor(const Job &j);
     base::Json productJson(const ProductConfig &pc) const;
+    std::string changeableDir(const ProductConfig &pc) const;   // where its setup can change it; "" = it can't
     void emitEvent(const std::string &name, const base::Json &params);
     void notifyIdle();
     ProductRecord productRecord(const std::string &name) const;

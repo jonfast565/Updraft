@@ -66,7 +66,7 @@ public:
     void setScriptDrafts(const QString &dir) { m_desk->setDraftsDir(dir); }   // recent files and unsaved text are kept there
     void setMachineKeys(const QString &file) { m_private->setKnownFile(file); }   // shared with updraftctl
     PrivateScripts *privateScripts() const { return m_private; }
-    void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {});
+    void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr);
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial);
     static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot = {});

@@ -46,7 +46,7 @@ QString SignerText::refusal(const QString &code)
 QString SignerText::describe(const fleet::Command &c)
 {
     QStringList names;
-    if (c.action == CommandAction::Packages) for (const auto &p : c.packages.packages) names << QString::fromStdString(p.name);
+    if (c.action == CommandAction::Packages) names << QString::fromStdString(fleet::Packages::describe(c.packages));
     if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names << QString::fromStdString(fleet::Vms::opName(v.op) + " " + v.name);
     if (c.action == CommandAction::Collect) for (const auto &n : c.collect.names) names << QString::fromStdString(n);
     if (c.action == CommandAction::Macro) names << QString::fromStdString(c.macro.name);

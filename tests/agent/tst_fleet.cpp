@@ -1109,6 +1109,38 @@ public:
         REQUIRE(!e.status().contains("reportsQueued"));
     }
 
+    // updraftctl: each packages operation, from push and from a staged rollout, and only one at a time.
+    void packagesFromTheCommandLine()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
+        FleetServer s(serverOptions());
+        std::string err;
+        REQUIRE(FleetServerTest::start(s, &err));
+        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        const auto run = [&](std::vector<std::string> a, const std::vector<std::string> &more) { a.insert(a.end(), more.begin(), more.end()); return ctl(a); };
+        const std::vector<std::string> push{"fleet", "push", "--server", base, "--token", "admin", "--key", f.root + "/pub.key", "--all", "--action", "packages"};
+        const std::vector<std::string> create{"fleet", "rollout", "create", "--server", base, "--token", "admin", "--dir", f.root + "/plans"};
+        const std::vector<std::pair<std::vector<std::string>, std::string>> ways = {
+            {{"--install", "htop=3.3.0-4", "--install", "tmux"}, "install htop"}, {{"--remove", "htop"}, "remove htop"}, {{"--update", "openssl"}, "upgrade openssl"},
+            {{"--upgrade"}, "upgrade"}, {{"--system-update"}, "system-update"}, {{"--refresh"}, "refresh"}};
+        for (const auto &[options, subject] : ways) {
+            auto r = run(push, options);
+            REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+            const auto queued = request("GET", ::updraft::test::Url(base + "/admin/commands"), "admin").body["commands"];
+            bool found = false;
+            for (const auto &c : queued.array()) found |= c["subject"].asString().starts_with(subject);
+            REQUIRE_MESSAGE(found, subject);
+            r = run(create, options);
+            REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+        }
+        for (const auto &bad : std::vector<std::vector<std::string>>{{}, {"--upgrade", "--system-update"}, {"--install", "a", "--remove", "b"}, {"--update", "htop=1"}, {"--install", "-rf"}}) {
+            REQUIRE(run(push, bad).first == 2);
+            REQUIRE(run(create, bad).first != 0);
+        }
+    }
+
     // updraftctl: going back to a snapshot asks first, on every way in, and a snapshot before a push holds the push back
     // until it is taken.
     void snapshotsFromTheCommandLine()
@@ -1273,5 +1305,6 @@ UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)
 UPDRAFT_CASE(TstFleet, nothingIsQueuedWhenReportingIsOff)
+UPDRAFT_CASE(TstFleet, packagesFromTheCommandLine)
 UPDRAFT_CASE(TstFleet, snapshotsFromTheCommandLine)
 UPDRAFT_CASE(TstFleet, fleetStatusAndRolloutWarning)

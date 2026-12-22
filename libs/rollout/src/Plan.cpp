@@ -102,9 +102,7 @@ std::string Plan::change() const
     if (!command) return {};
     const fleet::Command &c = command->command;
     if (c.action == fleet::CommandAction::RunScript) return "Run a " + c.script.interpreter + " script";
-    std::vector<std::string> names;
-    for (const fleet::PackageRef &r : c.packages.packages) names.push_back(r.version.empty() ? r.name : r.name + "=" + r.version);
-    return Text::trimmed("OS packages: " + fleet::Packages::opName(c.packages.op) + " " + Text::join(names, ", "));
+    return fleet::Packages::describe(c.packages);
 }
 
 std::string Plan::ringName(int i) const

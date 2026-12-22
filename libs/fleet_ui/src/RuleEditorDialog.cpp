@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RuleEditorDialog.h"
+#include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleLanguage.h"
@@ -37,7 +38,7 @@ bool takesValue(const QString &op) { return op != opName(RuleOp::Present) && op 
 RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *parent)
     : QDialog(parent), m_id(new QLineEdit), m_title(new QLineEdit), m_fact(new QLineEdit), m_value(new QLineEdit), m_op(new QComboBox),
       m_group(new QComboBox), m_problem(new QLabel), m_valueLabel(new QLabel(QStringLiteral("Value"))), m_tabs(new QTabWidget), m_text(new RuleTextEdit), m_textStatus(new QLabel),
-      m_fix(new ScriptEdit), m_fixLanguage(new QComboBox), m_fixProblem(new QLabel)
+      m_fix(new ScriptEdit), m_fixLanguage(new QComboBox), m_fixProblem(new QLabel), m_fixPackages(new QLineEdit)
 {
     setWindowTitle(QStringLiteral("Compliance rule"));
     setModal(true);
@@ -98,28 +99,66 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
 QWidget *RuleEditorDialog::buildFix()
 {
     for (const auto &d : fleet::ScriptLanguages::all()) m_fixLanguage->addItem(QString::fromStdString(d.name), QString::fromStdString(d.id));
-    m_fixLanguage->setAccessibleName(QStringLiteral("Language of the fix"));
+    using Op = fleet::Packages::Op;
+    const std::pair<const char *, Op> packageFixes[] = {{"Install packages", Op::Install}, {"Update software", Op::Upgrade}, {"Remove packages", Op::Remove},
+                                                        {"Update the operating system", Op::SystemUpdate}};
+    m_fixLanguage->insertSeparator(m_fixLanguage->count());
+    for (const auto &[label, op] : packageFixes) m_fixLanguage->addItem(QString::fromUtf8(label), int(op));   // a number: not a language
+    m_fixLanguage->setAccessibleName(QStringLiteral("Kind of fix"));
+    m_fixPackages->setAccessibleName(QStringLiteral("Packages of the fix"));
     m_fix->setAccessibleName(QStringLiteral("Fix script"));
     m_fix->setPlaceholderText(QStringLiteral("Optional script"));
     m_fixProblem->setWordWrap(true);
     m_fixProblem->setAccessibleName(QStringLiteral("Fix problems"));
-    connect(m_fixLanguage, &QComboBox::currentIndexChanged, this, [this] { m_fix->setInterpreter(m_fixLanguage->currentData().toString()); });
-    m_fix->setInterpreter(m_fixLanguage->currentData().toString());
+    connect(m_fixLanguage, &QComboBox::currentIndexChanged, this, &RuleEditorDialog::fixKindChanged);
+    fixKindChanged();
     auto *page = new QWidget;
     auto *l = new QVBoxLayout(page);
     auto *top = new QHBoxLayout;
     top->addWidget(m_fixLanguage);
-    top->addWidget(new ui_style::InfoBubble(QStringLiteral("the fix"), QStringLiteral("Run fix… on the Compliance page opens this script for the machines that fail the rule. "
-        "It never runs by itself: you read it and sign it each time. The server stores it as plain text, so keep passwords out of it.")));
+    top->addWidget(new ui_style::InfoBubble(QStringLiteral("the fix"), QStringLiteral("Run fix… on the Compliance page opens this for the machines that fail the rule: a script, or an operation on their "
+        "packages, which each owner has to allow (os_packages, os_updates). It never runs by itself: you read it and sign it each time. The server stores it "
+        "as plain text, so keep passwords out of it.")));
     top->addStretch(1);
     l->addLayout(top);
+    l->addWidget(m_fixPackages);
     l->addWidget(m_fix, 1);
     l->addWidget(m_fixProblem);
+    l->addStretch(0);
     return page;
+}
+
+// A script's editor, or the names an operation on packages takes.
+void RuleEditorDialog::fixKindChanged()
+{
+    const auto op = fixOp();
+    m_fix->setVisible(!op);
+    m_fixPackages->setVisible(op && fleet::Packages::takesNames(*op));
+    m_fixPackages->setPlaceholderText(op == fleet::Packages::Op::Upgrade ? QStringLiteral("All of them") : QStringLiteral("open-vm-tools htop=3.3.0-4"));
+    if (!op) m_fix->setInterpreter(m_fixLanguage->currentData().toString());
+}
+
+std::optional<fleet::Packages::Op> RuleEditorDialog::fixOp() const
+{
+    const QVariant v = m_fixLanguage->currentData();
+    if (v.typeId() != QMetaType::Int) return std::nullopt;
+    return fleet::Packages::Op(v.toInt());
+}
+
+// False when this editor has no entry for it (a viewer's copy has no names, a newer console's operation is unknown).
+bool RuleEditorDialog::setPackagesFix(const QJsonObject &fix)
+{
+    const auto parsed = RuleParser::fixFromJson(QtJson::fromQt(fix), nullptr);
+    const int at = parsed && parsed->packages ? m_fixLanguage->findData(int(parsed->packages->op)) : -1;
+    if (at < 0) return false;
+    m_fixLanguage->setCurrentIndex(at);
+    m_fixPackages->setText(PushPlanner::packageNames(*parsed->packages));
+    return true;
 }
 
 void RuleEditorDialog::setFix(const QJsonObject &fix)
 {
+    if (setPackagesFix(fix)) return;
     const auto loaded = ScriptText::load(fix.value(u"script").toString().toUtf8(), ScriptText::Eol::Lf);
     m_fixLanguage->setCurrentIndex(qMax(0, m_fixLanguage->findData(fix.value(u"interpreter").toString())));
     m_fixEol = loaded.eol;
@@ -135,6 +174,12 @@ bool RuleEditorDialog::addFix(QJsonObject *rule, QString *why) const
 {
     if (!m_keptFix.isEmpty()) {
         rule->insert(u"fix", m_keptFix);
+        return parseRule(*rule, why).has_value();
+    }
+    if (const auto op = fixOp()) {
+        fleet::Packages p{*op, {}};
+        if (fleet::Packages::takesNames(*op)) p.packages = PushPlanner::packageRefs(m_fixPackages->text());
+        rule->insert(u"fix", QJsonObject{{"packages", QtJson::toQt(fleet::Packages::toJson(p))}});
         return parseRule(*rule, why).has_value();
     }
     const QByteArray script = ScriptText::bytes(*m_fix->document(), m_fixEol);

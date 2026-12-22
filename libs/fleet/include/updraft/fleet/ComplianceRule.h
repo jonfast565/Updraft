@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet/Export.h"
 #include "updraft/base/Json.h"
+#include "updraft/fleet/Packages.h"
 
 #include <optional>
 #include <string>
@@ -18,12 +19,13 @@ struct Condition {
     base::Json value;    // string, number or bool; null for Present/Absent
 };
 
-// A script somebody wrote to put right what a rule finds wrong. It is a suggestion: it runs only when a person signs it,
-// as any other script, and the server that keeps it can't.
+// What somebody wrote to put right what a rule finds wrong: a script, or an operation on packages. It is a suggestion: it
+// runs only when a person signs it, as any other command, and the server that keeps it can't.
 struct RuleFix {
     static constexpr std::size_t kMaxBody = 16 * 1024;
     std::string interpreter;   // one of ScriptLanguages
     std::string script;
+    std::optional<Packages> packages = std::nullopt;   // set: this instead of a script
 };
 
 // A condition (fact/op/value), or when `expr` is set a tree of them, optionally limited to machines in a host group
@@ -50,7 +52,7 @@ public:
     static std::optional<ComplianceRule> fromJson(const base::Json &o, std::string *why = nullptr);
     static base::Json toJson(const ComplianceRule &r);
     static std::optional<RuleFix> fixFromJson(const base::Json &o, std::string *why = nullptr);
-    // The rules ({"rules": [...]}) for somebody who may not read scripts: a fix keeps its language and loses its text. Such
+    // The rules ({"rules": [...]}) for somebody who may not read scripts: a fix keeps its language (or its operation) and loses its text (or the names). Such
     // a copy does not parse, so saving it back is refused instead of deleting the scripts.
     static base::Json withoutScripts(const base::Json &rules);
     static std::string opName(RuleOp op);

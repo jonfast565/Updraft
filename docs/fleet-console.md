@@ -200,11 +200,12 @@ See [netboot.md](netboot.md).
 
 ![Network boot](screenshots/fleet-11-push-netboot.png)
 
-**Install OS packages** takes an operation (install, remove, refresh the lists) and package names, with `name=version` to
-pin one. Only machines whose owner turned `os_packages` on and allows those names take it. The result says which version
+**Software updates and packages** takes an operation (install, remove, update software, update the operating system, refresh the lists) and
+package names, with `name=version` to pin one. **Update software** without names installs every waiting update. Only machines whose owner
+allows it take it (`os_packages`, or `os_updates` for the operating system). The result says which version
 each machine has afterwards. On the Rollouts page it reads "OS packages: install htop". See [packages.md](packages.md).
 
-![Install OS packages](screenshots/fleet-12-push-packages.png)
+![Software updates and packages](screenshots/fleet-12-push-packages.png)
 
 **Restart the machine** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
 the person there is warned and can put it off. It is applied once the machine has started again. See [restarts.md](restarts.md).
@@ -391,7 +392,8 @@ A rule is `<fact> <operator> <value>`, optionally for one host group. Agents rep
 did not report is **Unknown**, never a pass. The editor validates with the same parser the server uses. **Copy as JSON**
 exports the rules; `PUT /admin/rules` imports them.
 
-A rule can carry a **fix**: a script (at most 16 KiB) written on the editor's **Fix** tab. **Run fix…** opens it in the script
+A rule can carry a **fix**, chosen on the editor's **Fix** tab: a script (at most 16 KiB), or an operation on packages (install, update,
+remove, or update the operating system). For an operation, **Run fix…** opens the push dialog with it and the failing machines filled in; for a script: **Run fix…** opens it in the script
 editor with exactly the failing machines chosen; machines that are **Unknown** are left out. Nothing runs by itself. The text is
 the server's copy, and so is the list of failing machines, so read both before you sign. Agents treat it as any other script:
 the owner must allow scripts and the language. Viewers see that a rule has a fix, not its text. The server stores it unencrypted.

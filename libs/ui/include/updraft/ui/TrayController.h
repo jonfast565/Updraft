@@ -34,6 +34,8 @@ public:
     QMenu &menu() { return m_menu; }
     QAction *statusAction() const { return m_status; }
     QAction *timeAction() const { return m_time; }
+    QMenu *maintenanceMenu() const { return m_maintain; }   // Change… and Repair, for each installed product
+    void setSetupProgram(const QString &path) { m_setup = path; updateMaintenance(); }   // instead of the one beside this app
 
 signals:
     void openWindowRequested();
@@ -41,6 +43,9 @@ signals:
 
 private:
     void update();
+    void updateMaintenance();
+    void change(const QString &setup, const QString &dir, const QString &product);
+    static QString setupProgram();   // "" when it is not installed
     void connectNotifications();
     void announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev);
 
@@ -51,6 +56,8 @@ private:
     notify::Notifier m_notifier;
     QMenu m_menu;
     QAction *m_status, *m_time, *m_pause;
+    QMenu *m_maintain;
+    QString m_setup;
     int m_wasConnected = -1;   // -1 not yet known; connection events only on a change after the first answer
     QTimer m_tick;   // elapsed time / time left keep moving between progress events
     QTimer m_trayWait;

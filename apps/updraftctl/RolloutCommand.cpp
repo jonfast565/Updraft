@@ -1,6 +1,7 @@
 #include "RolloutCommand.h"
 #include "Cosign.h"
 #include "Fleet.h"
+#include "PackagesOption.h"
 #include "ScriptOption.h"
 
 #include "updraft/base/CommandLine.h"
@@ -137,14 +138,14 @@ public:
     }
 
 private:
-    bool changes() const { return m_p.isSet("product") || m_p.isSet("version") || m_p.isSet("channel") || m_p.isSet("policy-file") || m_p.isSet("script") || m_p.isSet("install") || m_p.isSet("remove") || m_p.isSet("refresh") || m_p.isSet("upgrade"); }
+    bool changes() const { return m_p.isSet("product") || m_p.isSet("version") || m_p.isSet("channel") || m_p.isSet("policy-file") || m_p.isSet("script") || PackagesOption::given(m_p); }
 
     bool change(Plan *p, std::string *why) const
     {
-        const bool script = m_p.isSet("script"), packages = m_p.isSet("install") || m_p.isSet("remove") || m_p.isSet("refresh") || m_p.isSet("upgrade");
+        const bool script = m_p.isSet("script"), packages = PackagesOption::given(m_p);
         const bool version = m_p.isSet("product") || m_p.isSet("version") || m_p.isSet("policy-file") || m_p.isSet("channel");
         if (int(script) + int(packages) + int(version) != 1) {
-            *why = "say what to roll out: --product P --version V --policy-file FILE, or --script FILE, or --install/--remove NAME, --refresh or --upgrade";
+            *why = "say what to roll out: --product P --version V --policy-file FILE, or --script FILE, or one of --install, --remove, --update, --upgrade, --system-update and --refresh";
             return false;
         }
         if (version) { versionChange(p); return true; }
@@ -173,16 +174,8 @@ private:
     }
     bool readPackages(fleet::Command *c, std::string *why) const
     {
-        const auto install = m_p.values("install"), remove = m_p.values("remove");
-        if (int(!install.empty()) + int(!remove.empty()) + int(m_p.isSet("refresh")) + int(m_p.isSet("upgrade")) != 1) { *why = "give one of --install, --remove, --refresh or --upgrade"; return false; }
         c->action = fleet::CommandAction::Packages;
-        c->packages.op = !install.empty() ? fleet::Packages::Op::Install : !remove.empty() ? fleet::Packages::Op::Remove
-                           : m_p.isSet("upgrade") ? fleet::Packages::Op::Upgrade : fleet::Packages::Op::Refresh;
-        for (const std::string &a : install.empty() ? remove : install) {
-            const std::size_t eq = a.find('=');
-            c->packages.packages.push_back({a.substr(0, eq), eq == std::string::npos ? std::string() : a.substr(eq + 1)});
-        }
-        return true;   // the plan's reader checks the names
+        return PackagesOption::read(m_p, &c->packages, why);
     }
     bool rings(Plan *p, std::string *why) const
     {
@@ -322,7 +315,8 @@ private:
 const char *const kUsageText =
     "usage: updraftctl fleet rollout create --server URL [--token T] --product P --version V --policy-file FILE [--channel C] [--name N] [--ring RING ...]\n"
     "       updraftctl fleet rollout create --server URL [--token T] --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
-    "       updraftctl fleet rollout create --server URL [--token T] (--install NAME[=VERSION] ... | --remove NAME ... | --refresh | --upgrade)\n"
+    "       updraftctl fleet rollout create --server URL [--token T] (--install NAME[=VERSION] ... | --remove NAME ... | --update NAME ...\n"
+    "                                 | --upgrade | --system-update | --refresh)\n"
     "       updraftctl fleet rollout edit ID ...             (the same options; only before the first ring is signed)\n"
     "       updraftctl fleet rollout list\n"
     "       updraftctl fleet rollout show ID --token T [--json]                  (exit 3 when halted)\n"
@@ -348,10 +342,6 @@ CommandLine options()
         .add({"arg", "value", "An argument for the script (repeatable)", "", {}, true})
         .add({"timeout-min", "minutes", "Stop the script after this long (default 30)", ""})
         .add({"check", "name:kind:value", "exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
-        .add({"install", "name[=version]", "OS package to install (repeatable)", "", {}, true})
-        .add({"remove", "name", "OS package to remove (repeatable)", "", {}, true})
-        .add({"refresh", "", "Refresh the package lists", ""})
-        .add({"upgrade", "", "Install every waiting update", ""})
         .add({"valid-for", "minutes", "How long each ring's command stays valid (default 1440)", ""})
         .add({"ring", "ring", "A ring, in order (repeatable; default 5%, 25%, everyone)", "", {}, true})
         .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
@@ -360,6 +350,7 @@ CommandLine options()
         .add({"dry-run", "", "advance: say what would be signed, and stop", ""})
         .add({"json", "", "show: print JSON", ""})
         .positionals(1, 2, "create|edit|list|show|advance|recall|delete [ID]");
+    PackagesOption::add(&p);
     return p;
 }
 

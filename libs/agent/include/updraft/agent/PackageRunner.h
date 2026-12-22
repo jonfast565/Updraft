@@ -29,6 +29,8 @@ public:
     };
     struct Options {
         AgentConfig::OsPackages config;
+        AgentConfig::OsUpdates updates;
+        OsUpdates::Os os = OsUpdates::here();
         bool root = false;                                   // the agent runs as root (or SYSTEM)
         std::vector<std::string> dirs;                       // "" = each backend's own folders; tests set it
         std::size_t maxOutput = 1024 * 1024;
@@ -39,7 +41,7 @@ public:
     PackageRunner &operator=(const PackageRunner &) = delete;
 
     // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, upgrade-off,
-    // unsupported, version, busy.
+    // os-updates-off, version, busy.
     std::string refusal(const fleet::Packages &packages) const;
     // Runs it now or after the ones before it; false when refused.
     bool start(const std::string &id, const fleet::Packages &packages);
@@ -76,6 +78,7 @@ private:
         Done done;   // set for the agent's own work
         bool held = false;   // paused by a signed command; not saved, so a restart lets it go
     };
+    std::string systemUpdateRefusal() const;
     void runNext();
     void onDone(const std::string &id, const PackageJob::Result &r);
     void save() const;

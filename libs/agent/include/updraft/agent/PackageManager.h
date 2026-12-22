@@ -37,9 +37,11 @@ public:
     static Argv install(Kind k, const std::vector<fleet::PackageRef> &refs, bool downgrade = false);
     static Argv remove(Kind k, const std::vector<fleet::PackageRef> &refs);
     static Argv refresh(Kind k);
-    // Everything with a newer version, removing nothing where the tool can be told so, and keeping changed configuration
-    // files; empty for winget, which is not where Windows' own updates come from.
-    static Argv upgrade(Kind k);
+    // Everything with a newer version, or only `refs` (packages that are installed: some tools would install the others).
+    // Nothing is removed where the tool can be told so, and changed configuration files stay. winget takes one name at a time.
+    static Argv upgrade(Kind k, const std::vector<fleet::PackageRef> &refs = {});
+    enum class WingetSays { Other, NotInstalled, Newest };
+    static WingetSays wingetSays(int exitCode);     // the two endings of an upgrade that are not failures
     // How to ask what an upgrade would still do; empty when the tool has no way that is read here.
     static Argv waiting(Kind k);
     static std::optional<int> waitingFrom(Kind k, const std::string &output, int exitCode);

@@ -224,7 +224,8 @@ The argument lists and AppleScripts are checked by the test suite against fake t
   (vmware, qemu) and `machine.guest_tools = running`;
 - `vm stop`, `vm start` and `vm delete` worked.
 
-libvirt and Hyper-V are checked against stand-ins for their tools only: **no VM was made with either yet**. On Windows the scripts are also
+libvirt (11.3, QEMU 10, user session, in a Debian container without KVM) made, started, suspended, resumed, stopped, cloned and deleted real VMs;
+no guest was installed in one. Hyper-V is checked against a stand-in only: **no VM was made with it yet**. On Windows its scripts are also
 read by PowerShell's own parser. `UPDRAFT_LIBVIRT_TESTS=1 tst_vm_hosts` makes, runs, suspends and deletes a real VM where libvirt's session works.
 
 Not verified: every snapshot operation on a real Fusion VM (the arguments, the list formats, the `.vmem` file names and the

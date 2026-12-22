@@ -254,6 +254,60 @@ public:
         REQUIRE(tray.statusAction()->text().contains("not running"));
     }
 
+    // Repair for what is installed; Change only when its setup kept a package of that very version.
+    void theTrayChangesAndRepairs()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        f.sectionExtra = "  AddUninstallEntry \"acme-app\" \"Acme\" \"1.0.0\" \"Acme\" \"$INSTDIR/uninstall\" /modify \"$INSTDIR/setup --modify $INSTDIR\"\n";
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
+        REQUIRE_MESSAGE(!v1.pkg.empty(), why.c_str());
+        f.publish("1.0.0", v1);
+        f.setPolicy(1, "1.0.0");
+        const AgentConfig cfg = f.config();
+        TestService service(cfg);
+        std::string err;
+        REQUIRE_MESSAGE(service.start(&err), err.c_str());
+        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
+        agent.setRetryMs(50);
+        ui::TrayController tray(&agent);
+        const QString asked = QString::fromStdString(f.root + "/asked"), setup = QString::fromStdString(f.root + "/fake-setup");
+        REQUIRE(writeFile(setup.toStdString(), "#!/bin/sh\necho \"$@\" > '" + asked.toStdString() + ".tmp' && mv '" + asked.toStdString() + ".tmp' '" + asked.toStdString() + "'\n"));
+        QFile::setPermissions(setup, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        tray.setSetupProgram(setup);
+        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
+        agent.start();
+        UPDRAFT_TRY(agent.connected() && !agent.products().isEmpty(), 5000);
+        REQUIRE(!tray.maintenanceMenu()->menuAction()->isVisible());   // nothing is installed
+        agent.checkNow();
+        UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
+        const auto product = [&] { return tray.maintenanceMenu()->actions().value(0) ? tray.maintenanceMenu()->actions().value(0)->menu() : nullptr; };
+        UPDRAFT_TRY(product() && product()->actions().size() == 2, 5000);
+        REQUIRE(tray.maintenanceMenu()->menuAction()->isVisible());
+        UPDRAFT_COMPARE(product()->title(), QStringLiteral("acme-app 1.0.0"));
+        updraft::test::snap(&tray.menu(), "tray-menu");
+        updraft::test::snap(product(), "tray-menu-product");
+
+        REQUIRE(writeFile(f.instDir() + "/bin/app.txt", "damaged"));
+        UPDRAFT_COMPARE(product()->actions().at(1)->text(), QStringLiteral("Repair"));
+        product()->actions().at(1)->trigger();
+        UPDRAFT_TRY_COMPARE(done.size(), 2, 30000);
+        REQUIRE(done.at(1).first().toJsonObject().value("ok").toBool());
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
+#ifndef Q_OS_WIN
+        UPDRAFT_TRY(product() && product()->actions().size() == 2, 5000);
+        product()->actions().at(0)->trigger();
+        UPDRAFT_TRY(QFile::exists(asked), 5000);
+        UPDRAFT_COMPARE(readAll(asked.toStdString()), "--modify " + f.instDir() + "\n");
+#endif
+        // a kept package of another version would put that one back: no Change
+        REQUIRE(writeFile(f.instDir() + "/.updraft/state.json", R"({"version":"0.9.0"})"));
+        agent.refresh();
+        UPDRAFT_TRY(product() && product()->actions().size() == 1, 5000);
+        UPDRAFT_COMPARE(product()->actions().at(0)->text(), QStringLiteral("Repair"));
+    }
+
     void ctlWaitFollowsTheJobAndListsJobs()
     {
         Fixture f;
@@ -499,6 +553,7 @@ UPDRAFT_CASE(TstUi, iconsAreDistinctPerState)
 UPDRAFT_CASE(TstUi, aSecondInstanceAsksTheFirstToShow)
 UPDRAFT_CASE(TstUi, trayIconShowsAProgressRing)
 UPDRAFT_CASE(TstUi, windowDrivesTheAgentEndToEnd)
+UPDRAFT_CASE(TstUi, theTrayChangesAndRepairs)
 UPDRAFT_CASE(TstUi, ctlWaitFollowsTheJobAndListsJobs)
 UPDRAFT_CASE(TstUi, whatsNewAsksBeforeInstalling)
 UPDRAFT_CASE(TstUi, windowStopsPausesAndResumesWorkUnderWay)

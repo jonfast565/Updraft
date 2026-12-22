@@ -83,7 +83,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Run a script"), int(CommandAction::RunScript));
     m_action->addItem(QStringLiteral("Download a file"), int(CommandAction::Fetch));
     m_action->addItem(QStringLiteral("Network boot (install machines over PXE)"), int(CommandAction::Netboot));
-    m_action->addItem(QStringLiteral("Install OS packages"), int(CommandAction::Packages));
+    m_action->addItem(QStringLiteral("Software updates and packages"), int(CommandAction::Packages));
     m_action->addItem(QStringLiteral("Create virtual machines"), int(CommandAction::Vm));
     m_action->addItem(QStringLiteral("Collect files"), int(CommandAction::Collect));
     m_action->addItem(QStringLiteral("Restart the machine"), int(CommandAction::Restart));
@@ -303,7 +303,8 @@ QWidget *PushDialog::packagesForm()
     m_packagesOp = new QComboBox;
     m_packagesOp->addItem(QStringLiteral("Install"), int(fleet::Packages::Op::Install));
     m_packagesOp->addItem(QStringLiteral("Remove"), int(fleet::Packages::Op::Remove));
-    m_packagesOp->addItem(QStringLiteral("Install all updates"), int(fleet::Packages::Op::Upgrade));
+    m_packagesOp->addItem(QStringLiteral("Update software"), int(fleet::Packages::Op::Upgrade));
+    m_packagesOp->addItem(QStringLiteral("Update the operating system"), int(fleet::Packages::Op::SystemUpdate));
     m_packagesOp->addItem(QStringLiteral("Refresh the package lists"), int(fleet::Packages::Op::Refresh));
     m_packagesOp->setAccessibleName(QStringLiteral("Package operation"));
     m_packageNames = new QLineEdit;
@@ -314,9 +315,15 @@ QWidget *PushDialog::packagesForm()
     f->addRow(QStringLiteral("Operation"), m_packagesOp);
     f->addRow(QStringLiteral("Packages"), ui_style::InfoBubble::beside(m_packageNames, QStringLiteral("OS packages"),
         QStringLiteral("Names separated by spaces; name=version pins one. Only machines whose owner turned os_packages on and allows these names "
-                       "take it, through apt, dnf, zypper, brew or winget. Install all updates needs its own yes from the owner (os_packages.upgrade), "
-                       "and does not cover Windows' or macOS' own updates."), true));
-    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] { m_packageNames->setEnabled(fleet::Packages::takesNames(fleet::Packages::Op(m_packagesOp->currentData().toInt()))); });
+                       "take it, through apt, dnf, zypper, brew or winget. Update software updates the named packages where they are installed; with no "
+                       "names it installs every waiting update, which needs its own yes from the owner (os_packages.upgrade). Update the operating "
+                       "system uses Windows Update, macOS' softwareupdate or the Linux package manager, needs os_updates on the machine, and never "
+                       "restarts it. Updates of macOS itself have to be installed by somebody at the Mac."), true));
+    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] {
+        const auto op = fleet::Packages::Op(m_packagesOp->currentData().toInt());
+        m_packageNames->setEnabled(fleet::Packages::takesNames(op));
+        m_packageNames->setPlaceholderText(op == fleet::Packages::Op::Upgrade ? QStringLiteral("All of them") : QStringLiteral("open-vm-tools htop=3.3.0-4"));
+    });
     return m_packagesBox;
 }
 
@@ -324,11 +331,7 @@ std::optional<fleet::Packages> PushDialog::packages(QString *why) const
 {
     fleet::Packages p;
     p.op = fleet::Packages::Op(m_packagesOp->currentData().toInt());
-    if (fleet::Packages::takesNames(p.op))
-        for (const QString &word : m_packageNames->text().split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
-            const qsizetype eq = word.indexOf(QLatin1Char('='));
-            p.packages.push_back({word.left(eq < 0 ? word.size() : eq).toStdString(), eq < 0 ? std::string() : word.mid(eq + 1).toStdString()});
-        }
+    if (fleet::Packages::takesNames(p.op)) p.packages = PushPlanner::packageRefs(m_packageNames->text());
     std::string err;
     if (fleet::Packages::read(fleet::Packages::toJson(p), &p, &err)) return p;
     if (why) *why = QString::fromStdString(err);
@@ -526,6 +529,12 @@ void PushDialog::preset(CommandAction a, const QString &product, const QString &
     m_version->setText(version);
 }
 
+void PushDialog::presetPackages(const fleet::Packages &p)
+{
+    m_packagesOp->setCurrentIndex(m_packagesOp->findData(int(p.op)));
+    m_packageNames->setText(PushPlanner::packageNames(p));
+}
+
 void PushDialog::presetMachines(const QStringList &ids)
 {
     for (int i = 0; i < m_machineList->count(); ++i) m_machineList->item(i)->setCheckState(ids.contains(m_machineList->item(i)->data(Qt::UserRole).toString()) ? Qt::Checked : Qt::Unchecked);
@@ -641,12 +650,9 @@ QString PushDialog::describeSpecial(CommandAction a)
     if (a == CommandAction::Packages) {
         const auto p = packages(&why);
         if (!p) return why;
-        if (p->op == fleet::Packages::Op::Refresh) return QStringLiteral("Refresh the package lists");
-        if (p->op == fleet::Packages::Op::Upgrade) return QStringLiteral("Install every waiting update of the machine's package manager. Services may restart.");
-        QStringList names;
-        for (const auto &r : p->packages) names << QString::fromStdString(r.version.empty() ? r.name : r.name + " " + r.version);
-        return QStringLiteral("%1 %2 with the machine's package manager")
-            .arg(p->op == fleet::Packages::Op::Install ? QStringLiteral("Install") : QStringLiteral("Remove"), names.join(QStringLiteral(", ")));
+        const QString what = QString::fromStdString(fleet::Packages::describe(*p));
+        const bool updates = p->op == fleet::Packages::Op::Upgrade || p->op == fleet::Packages::Op::SystemUpdate;
+        return updates ? what + QStringLiteral(". Services may restart.") : what;
     }
     const auto v = vms(&why);
     if (!v) return why;
@@ -664,7 +670,7 @@ QString PushDialog::takenBy(CommandAction a)
         {CommandAction::RunScript, QStringLiteral("Only machines whose owner turned scripts on run it. The output comes back here.")},
         {CommandAction::Fetch, QStringLiteral("Only machines whose owner turned downloads on and listed that host take it. The file is checked against its SHA-256; progress comes back here.")},
         {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
-        {CommandAction::Packages, QStringLiteral("Only machines whose owner turned os_packages on and allows this take it. The result says what is installed, or still waiting, afterwards.")},
+        {CommandAction::Packages, QStringLiteral("Only machines whose owner allows this take it (os_packages, or os_updates for the operating system). The result says what is installed, or still waiting, afterwards.")},
         {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
         {CommandAction::Collect, QStringLiteral("Only machines whose owner turned collect on and listed these names take it. The files are sealed to your signing key: the fleet "
                                                 "server cannot read them, and you need that key to save them.")},

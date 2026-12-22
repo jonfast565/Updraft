@@ -374,6 +374,7 @@ void ConsoleWindow::runFix(const QString &rule, const QStringList &machines)
         std::string why;
         const auto fix = fleet::RuleParser::fixFromJson(QtJson::fromQt(r.value(u"fix")), &why);
         if (!fix) return showNotice(QStringLiteral("That fix can't be used: %1.").arg(QString::fromStdString(why)), Tone::Danger);
+        if (fix->packages) return openPush(fleet::CommandAction::Packages, {}, machines, &*fix->packages);
         return m_desk->openFix(r.value(u"title").toString(), *fix, machines);
     }
     showNotice(QStringLiteral("That rule no longer exists."), Tone::Danger);
@@ -405,13 +406,14 @@ void ConsoleWindow::editRule(const QString &id)
     saveRules(next);
 }
 
-void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines)
+void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines, const fleet::Packages *packages)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     PushDialog dlg(m_client->machines(), lastSerial(), this);
     dlg.setKeys(m_keysFile->keys());
     dlg.setPrivate(m_private);
     dlg.preset(action, product);
+    if (packages) dlg.presetPackages(*packages);
     if (!machines.isEmpty()) dlg.presetMachines(machines);
     if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.encrypted());
 }

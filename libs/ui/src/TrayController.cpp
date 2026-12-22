@@ -7,6 +7,10 @@
 #include "updraft/ui_style/NotificationPrefs.h"
 
 #include <QAction>
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QProcess>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QVBoxLayout>
@@ -76,6 +80,8 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     using ui_style::Glyph;
     auto *open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft…"));
     auto *check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates now"));
+    m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
+    m_maintain->menuAction()->setVisible(false);
     m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
     m_pause->setCheckable(true);
     auto *prefs = m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Notifications…"));
@@ -94,10 +100,51 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     connect(m_agent, &QtAgentClient::connectionChanged, this, &TrayController::update);
     connect(m_agent, &QtAgentClient::statusChanged, this, &TrayController::update);
     connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateMaintenance);
     connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
     connectNotifications();
     connect(&m_notifier, &notify::Notifier::clicked, this, [this](const QString &) { emit openWindowRequested(); });
     update();
+}
+
+QString TrayController::setupProgram()
+{
+#ifdef Q_OS_WIN
+    const QString name = QStringLiteral("updraft-setup.exe");
+#else
+    const QString name = QStringLiteral("updraft-setup");
+#endif
+    QStringList places{QCoreApplication::applicationDirPath()};
+#ifdef Q_OS_MACOS
+    places << places.first() + QStringLiteral("/../../../bin");   // Updraft.app beside bin/, as it is installed
+#endif
+    for (const QString &dir : places)
+        if (const QFileInfo f(dir + u'/' + name); f.isFile() && f.isExecutable()) return f.canonicalFilePath();
+    return {};
+}
+
+// Repair installs the version that is there once more, through the agent. Change opens the product's own setup, which asks
+// for administrator rights itself when it needs them.
+void TrayController::updateMaintenance()
+{
+    const QString setup = m_setup.isEmpty() ? setupProgram() : m_setup;
+    m_maintain->clear();
+    for (const QJsonValue &v : m_agent->products()) {
+        const QJsonObject p = v.toObject();
+        const QString name = p.value("name").toString(), version = p.value("installed").toString(), dir = p.value("changeDir").toString();
+        if (!p.value("repairable").toBool()) continue;
+        QMenu *product = m_maintain->addMenu(QStringLiteral("%1 %2").arg(name, version).replace(u'&', QStringLiteral("&&")));
+        if (!setup.isEmpty() && !dir.isEmpty())
+            connect(product->addAction(tr("Change…")), &QAction::triggered, this, [this, setup, dir, name] { change(setup, dir, name); });
+        connect(product->addAction(tr("Repair")), &QAction::triggered, this, [this, name, version] { m_agent->install(name, version); });
+    }
+    m_maintain->menuAction()->setVisible(!m_maintain->isEmpty());
+}
+
+void TrayController::change(const QString &setup, const QString &dir, const QString &product)
+{
+    if (QProcess::startDetached(setup, {QStringLiteral("--modify"), dir})) return;
+    announce("problems", "change:" + product, tr("Could not open the setup"), tr("%1 was not changed.").arg(product), notify::Severity::Warning);
 }
 
 void TrayController::update()

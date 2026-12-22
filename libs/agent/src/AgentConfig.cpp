@@ -77,7 +77,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -265,6 +265,16 @@ private:
         const int minutes = Value::whole(o["timeout_minutes"], p.timeoutMinutes);
         if (minutes < 1 || minutes > 24 * 60) return fail("os_packages.timeout_minutes must be 1 to 1440");
         p.timeoutMinutes = minutes;
+        return true;
+    }
+
+    bool osUpdates()
+    {
+        const Json &o = m_o["os_updates"];
+        m_c.osUpdates.enabled = Value::flag(o["enabled"], false);
+        const int minutes = Value::whole(o["timeout_minutes"], m_c.osUpdates.timeoutMinutes);
+        if (minutes < 1 || minutes > 24 * 60) return fail("os_updates.timeout_minutes must be 1 to 1440");
+        m_c.osUpdates.timeoutMinutes = minutes;
         return true;
     }
 

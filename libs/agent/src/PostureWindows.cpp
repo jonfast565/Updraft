@@ -1,7 +1,8 @@
-// The Windows part of PostureCollector: native APIs and registry reads only, no tools. Written without a Windows
-// compiler at hand: not built or run yet.
+// The Windows part of PostureCollector: native APIs and registry reads, and PowerShell only for Windows Update.
 #ifdef _WIN32
 
+#include "updraft/agent/HyperVHost.h"
+#include "updraft/agent/OsUpdates.h"
 #include "updraft/agent/PostureCollector.h"
 
 #include <chrono>
@@ -174,14 +175,27 @@ PostureFact rebootPending()
 
 } // namespace
 
-Posture PostureCollector::windows()
+// From Windows Update's own last check. PowerShell asks, because its API cannot be given a time limit in this process.
+static PostureFact updatesPending(const PostureCollector::Cancelled &cancelled)
+{
+    base::Process::Options o;
+    o.timeoutMs = 60000;
+    o.maxOutput = 64 * 1024;
+    o.cancelled = cancelled;
+    o.discardStderr = true;
+    o.mergeStderr = false;
+    const PostureCollector::Exec exec = [&o](const std::string &program, const std::vector<std::string> &args) { return base::Process::run(program, args, o); };
+    return PostureCollector::run(exec, HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting),
+                                 [](const base::Process::Outcome &x) { return OsUpdates::windowsWaiting(x.exitCode, x.output); });
+}
+
+Posture PostureCollector::windows(const Cancelled &cancelled)
 {
     const ComApartment com;
     Posture p;
     p.facts = {{"security.disk_encryption", diskEncryption()}, {"security.firewall", firewall()}, {"security.secure_boot", secureBoot()},
                {"os.reboot_pending", rebootPending()},
-               // Windows Update's search has no time limit and may go online, so it is not asked
-               {"os.updates_pending", PostureFact::unknown("unsupported")}};
+               {"os.updates_pending", updatesPending(cancelled)}};
     p.bootedAt = base::Time::now() - std::chrono::milliseconds(GetTickCount64());
     return p;
 }

@@ -34,15 +34,16 @@ public:
     static Exec processExec(Cancelled cancelled);
 
     // One per OS; the first two take their tools and files from the caller, so they are tested everywhere.
-    static Posture mac(const Exec &exec, std::optional<base::TimePoint> bootedAt);
+    static Posture mac(const Exec &exec, std::optional<base::TimePoint> bootedAt, base::TimePoint now = base::Time::now());
     static Posture fromRoot(const std::string &root, const Exec &exec);   // Linux: "" or a fake tree
-    static Posture windows();
+    static Posture windows(const Cancelled &cancelled);
 
     // Runs one tool and reads what it printed; why it could not is the reason.
     using Parse = std::function<PostureFact(const base::Process::Outcome &)>;
     static PostureFact run(const Exec &exec, const std::string &program, const std::vector<std::string> &args, const Parse &parse);
 
 private:
+    static PostureFact macUpdates(const Exec &exec, base::TimePoint now);
     static std::optional<base::TimePoint> macBootTime();
 };
 

@@ -1,6 +1,9 @@
 #include "updraft/agent/PackageJob.h"
 
+#include "updraft/agent/HyperVHost.h"
 #include "updraft/base/Text.h"
+
+#include <algorithm>
 
 namespace updraft::agent {
 
@@ -22,14 +25,27 @@ base::Process::Options quiet()
     return q;
 }
 
+base::Environment macEnvironment()
+{
+    base::Environment env;   // plain English output, which is what is read
+    env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
+    env.insert("LC_ALL", "C");
+    return env;
+}
+
 } // namespace
 
 PackageJob::Step PackageJob::exec(const PackageManager::Argv &argv, const Options &o, OutputChunker *out)
 {
-    Step s;
     const std::string program = PackageManager::find(argv.at(0), PackageManager::toolDirs(o.kind, o.dirs));
-    if (program.empty()) { s.missingTool = true; return s; }
+    if (program.empty()) return {{}, true, {}, {}};
     out->add("out", shown(argv));
+    return execute(program, {argv.begin() + 1, argv.end()}, PackageManager::environment(o.kind), o, out);
+}
+
+PackageJob::Step PackageJob::execute(const std::string &program, const std::vector<std::string> &args, const base::Environment &env, const Options &o, OutputChunker *out)
+{
+    Step s;
     base::Process::Options p;
     p.timeoutMs = o.timeoutMs;
     p.mergeStderr = false;
@@ -37,15 +53,15 @@ PackageJob::Step PackageJob::exec(const PackageManager::Argv &argv, const Option
 #ifndef _WIN32
     p.workingDir = "/";   // dnf and zypper take a name ending .rpm as a file: never one in the agent's folder
 #endif
-    p.environment = PackageManager::environment(o.kind);
+    p.environment = env;
     p.cancelled = [&] { out->tick(); return o.cancel && o.cancel->load(); };
-    p.onOutput = [&](std::string_view d) { out->add("out", d); };
-    p.onErrorOutput = [&](std::string_view d) {
-        out->add("err", d);
-        s.errorTail.append(d);
-        if (s.errorTail.size() > 8192) s.errorTail.erase(0, s.errorTail.size() - 8192);
+    const auto keep = [](std::string *tail, std::string_view d, std::size_t most) {
+        tail->append(d);
+        if (tail->size() > most) tail->erase(0, tail->size() - most);
     };
-    s.outcome = base::Process::run(program, {argv.begin() + 1, argv.end()}, p);
+    p.onOutput = [&](std::string_view d) { out->add("out", d); keep(&s.outputTail, d, 256 * 1024); };
+    p.onErrorOutput = [&](std::string_view d) { out->add("err", d); keep(&s.errorTail, d, 8192); };
+    s.outcome = base::Process::run(program, args, p);
     return s;
 }
 
@@ -63,28 +79,118 @@ bool PackageJob::failed(const Step &s, PackageManager::Kind kind, Result *r)
     return true;
 }
 
-PackageJob::Result PackageJob::run(const fleet::Packages &packages, const Options &o)
+PackageJob::Result PackageJob::run(const fleet::Packages &asked, const Options &o)
 {
-    Result r;
+    Result r{"applied", "", "", {}, 0};
     OutputChunker out(o.output);
-    const auto finish = [&](Result res) { out.finish(); res.seq = out.seq(); return res; };
-    std::vector<PackageManager::Argv> steps;
+    const auto finish = [&] {
+        if (r.outcome != "applied") out.add("err", "-- " + r.code + (r.detail.empty() ? "" : ": " + r.detail) + "\n");
+        out.finish();
+        r.seq = out.seq();
+        return r;
+    };
     using Op = fleet::Packages::Op;
-    if (o.refreshFirst || packages.op == Op::Refresh || packages.op == Op::Upgrade) steps.push_back(PackageManager::refresh(o.kind));
-    if (packages.op == fleet::Packages::Op::Install) steps.push_back(PackageManager::install(o.kind, packages.packages, o.downgrade));
-    if (packages.op == fleet::Packages::Op::Remove) steps.push_back(PackageManager::remove(o.kind, packages.packages));
-    if (packages.op == Op::Upgrade) steps.push_back(PackageManager::upgrade(o.kind));
+    if (asked.op == Op::SystemUpdate && o.os != OsUpdates::Os::Linux) {
+        if (o.os == OsUpdates::Os::Mac) updateMac(o, &out, &r);
+        else updateWindows(o, &out, &r);
+        return finish();
+    }
+    const bool upgrade = asked.op == Op::Upgrade || asked.op == Op::SystemUpdate;
+    const fleet::Packages packages = upgrade ? onlyInstalled(asked, o, &out, &r) : asked;
+    if (upgrade && !asked.packages.empty() && packages.packages.empty()) return finish();   // none of them is here: nothing to update
+    std::vector<PackageManager::Argv> steps;
+    if (o.refreshFirst || asked.op == Op::Refresh || upgrade) steps.push_back(PackageManager::refresh(o.kind));
+    if (asked.op == Op::Install) steps.push_back(PackageManager::install(o.kind, packages.packages, o.downgrade));
+    if (asked.op == Op::Remove) steps.push_back(PackageManager::remove(o.kind, packages.packages));
+    const bool byName = upgrade && o.kind == PackageManager::Kind::Winget && !packages.packages.empty();
+    if (upgrade && !byName) steps.push_back(PackageManager::upgrade(o.kind, packages.packages));
     for (const auto &argv : steps)
-        if (failed(exec(argv, o, &out), o.kind, &r)) {
-            out.add("err", "-- " + r.code + (r.detail.empty() ? "" : ": " + r.detail) + "\n");
-            return finish(r);
-        }
-    r = {"applied", "", "", {}, 0};
+        if (failed(exec(argv, o, &out), o.kind, &r)) return finish();
+    if (byName) upgradeByWinget(packages, o, &out, &r);
+    if (r.outcome != "applied") return finish();
     verify(packages, o, &r);
     for (const auto &[name, v] : r.versions) out.add("out", name + ": " + (v.empty() ? "not installed" : v) + "\n");
-    if (packages.op == Op::Upgrade) countWaiting(o, &out, &r);
+    if (upgrade && asked.packages.empty()) countWaiting(o, &out, &r);
     if (r.outcome == "applied") healthCheck(o, &out, &r);
-    return finish(r);
+    return finish();
+}
+
+// An update goes only to what is already here. What the tool cannot tell (winget) stays, and its own answer decides.
+fleet::Packages PackageJob::onlyInstalled(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r)
+{
+    fleet::Packages here{p.op, {}};
+    for (const fleet::PackageRef &ref : p.packages) {
+        const auto v = installed(o.kind, ref.name, o.dirs);
+        if (!v || !v->empty()) { here.packages.push_back(ref); continue; }
+        r->versions[ref.name] = "";
+        out->add("out", ref.name + ": not installed, so there is nothing to update\n");
+    }
+    return here;
+}
+
+void PackageJob::upgradeByWinget(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r)
+{
+    for (const fleet::PackageRef &ref : p.packages) {
+        const Step s = exec(PackageManager::upgrade(o.kind, {ref}), o, out);
+        const auto says = s.outcome.started && !s.outcome.crashed ? PackageManager::wingetSays(s.outcome.exitCode) : PackageManager::WingetSays::Other;
+        if (says == PackageManager::WingetSays::Other && failed(s, o.kind, r)) return;
+    }
+}
+
+std::optional<std::vector<OsUpdates::MacItem>> PackageJob::macWaiting(const std::string &program, const Options &o, OutputChunker *out, Result *r)
+{
+    out->add("out", shown({"softwareupdate", "--list"}));
+    const Step s = execute(program, {"--list"}, macEnvironment(), o, out);
+    if (failed(s, o.kind, r)) return std::nullopt;
+    const auto items = OsUpdates::macList(s.outputTail + "\n" + s.errorTail);   // "No new software" goes to the error output
+    if (!items) *r = {"failed", "output", "softwareupdate's list was not understood", {}, 0};
+    return items;
+}
+
+// What needs no restart is installed. macOS itself is left: on Apple silicon it takes the password of somebody who owns the
+// Mac, and the agent has none and asks for none.
+void PackageJob::updateMac(const Options &o, OutputChunker *out, Result *r)
+{
+    const std::string program = PackageManager::find("softwareupdate", o.dirs.empty() ? std::vector<std::string>{"/usr/sbin"} : o.dirs);
+    if (program.empty()) { *r = {"failed", "start", "softwareupdate is not installed", {}, 0}; return; }
+    auto items = macWaiting(program, o, out, r);
+    if (!items) return;
+    std::vector<std::string> args = {"--install"};
+    for (const auto &i : *items) if (!i.restart) args.push_back(i.label);
+    const std::size_t asked = args.size() - 1;
+    if (asked > 0) {
+        out->add("out", "$ softwareupdate " + Text::join(args, " ") + "\n");
+        if (failed(execute(program, args, macEnvironment(), o, out), o.kind, r)) return;
+        items = macWaiting(program, o, out, r);   // what is still listed was not installed, whatever the tool said
+        if (!items) return;
+    }
+    std::vector<std::string> restart, missing;
+    for (const auto &i : *items) {
+        const bool wanted = std::find(args.begin() + 1, args.end(), i.label) != args.end();
+        if (i.restart) restart.push_back(i.title);
+        else if (wanted) missing.push_back(i.title);
+    }
+    r->detail = "installed " + std::to_string(asked - missing.size()) + " update(s)";
+    if (!missing.empty()) *r = {"failed", "missing", r->detail + "; still waiting: " + Text::join(missing, ", "), {}, 0};
+    else if (!restart.empty()) *r = {"failed", "restart-needed", r->detail + "; somebody at this Mac has to install: " + Text::join(restart, ", "), {}, 0};
+    else out->add("out", r->detail + "\n");
+}
+
+void PackageJob::updateWindows(const Options &o, OutputChunker *out, Result *r)
+{
+    const std::string program = o.dirs.empty() ? HyperVHost::defaultPowerShell() : PackageManager::find("powershell", o.dirs);
+    if (program.empty()) { *r = {"failed", "start", "PowerShell was not found", {}, 0}; return; }
+    out->add("out", "Windows Update: looking for updates\n");
+    const Step s = execute(program, OsUpdates::powerShellArgs(OsUpdates::kWindowsInstall), base::Environment::system(), o, out);
+    if (failed(s, o.kind, r)) return;
+    const std::string said = Text::trimmed(s.outputTail);
+    if (said.ends_with("updraft-busy")) { *r = {"failed", "locked", "Windows is installing something else", {}, 0}; return; }
+    if (said.ends_with("updraft-restart-first")) { *r = {"failed", "restart-needed", "Windows has to restart before it installs anything more", {}, 0}; return; }
+    const auto w = OsUpdates::windowsResult(said);
+    if (!w) { *r = {"failed", "output", "Windows Update's answer was not understood", {}, 0}; return; }
+    r->detail = "installed " + std::to_string(w->installed) + ", failed " + std::to_string(w->failed) + ", left " + std::to_string(w->left)
+              + (w->restart ? "; Windows finishes at its next restart" : "");
+    if (w->failed > 0) *r = {"failed", "exit", r->detail, {}, 0};
 }
 
 // Updates can stay behind for good reasons (held back, or handed out in stages), so they are counted, not judged.
@@ -126,6 +232,7 @@ void PackageJob::verify(const fleet::Packages &p, const Options &o, Result *r)
         const auto v = installed(o.kind, ref.name, o.dirs);
         r->versions[ref.name] = v.value_or("unknown");
         if (!v) continue;   // the tool cannot say (winget): its exit code stands
+        // an updated package is still here; whether it is the newest only its tool knows
         const bool ok = p.op == fleet::Packages::Op::Remove ? v->empty()
                                                             : !v->empty() && (ref.version.empty() || PackageManager::sameVersion(*v, ref.version));
         if (!ok && r->outcome == "applied") *r = {"failed", "missing", ref.name + (v->empty() ? " is not installed" : " is at " + *v), r->versions, r->seq};

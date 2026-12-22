@@ -6,6 +6,7 @@
 #include "RolloutCommand.h"
 #include "RulesCommand.h"
 #include "Login.h"
+#include "PackagesOption.h"
 #include "ScriptOption.h"
 #include "SealedCommand.h"
 #include "WindowsFiles.h"
@@ -541,23 +542,11 @@ private:
         return false;
     }
 
-    // --install NAME[=VERSION] ... | --remove NAME ... | --refresh | --upgrade
     bool readPackages(updraft::fleet::Packages *p) const
     {
-        using updraft::fleet::Packages;
-        const auto install = m_p.values("install"), remove = m_p.values("remove");
-        if (int(!install.empty()) + int(!remove.empty()) + int(m_p.isSet("refresh")) + int(m_p.isSet("upgrade")) != 1) {
-            std::cerr << "error: packages needs one of --install NAME[=VERSION] (repeatable), --remove NAME (repeatable), --refresh or --upgrade\n";
-            return false;
-        }
-        p->op = !install.empty() ? Packages::Op::Install : !remove.empty() ? Packages::Op::Remove : m_p.isSet("upgrade") ? Packages::Op::Upgrade : Packages::Op::Refresh;
-        for (const std::string &a : install.empty() ? remove : install) {
-            const std::size_t eq = a.find('=');
-            p->packages.push_back({a.substr(0, eq), eq == std::string::npos ? std::string() : a.substr(eq + 1)});
-        }
         std::string why;
-        if (Packages::read(Packages::toJson(*p), p, &why)) return true;
-        std::cerr << "error: " << why << "\n";
+        if (PackagesOption::read(m_p, p, &why)) return true;
+        std::cerr << "error: packages: " << why << "\n";
         return false;
     }
 
@@ -847,7 +836,8 @@ const char *const kUsageText =
     "       updraftctl fleet scripts languages                              (the script languages, how each is recognised and run)\n"
     "       updraftctl fleet push ... --action fetch --url URL [--name FILE] (--sha256 HEX --size BYTES | --from-file LOCAL_COPY)\n"
     "       updraftctl fleet push ... --action netboot --profiles FILE      (the boot server's profiles; {\"profiles\": []} clears them)\n"
-    "       updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --refresh | --upgrade)\n"
+    "       updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --update NAME ...\n"
+    "                                 | --upgrade | --system-update | --refresh)\n"
     "       updraftctl fleet push ... --action vm --vms FILE                 (create, start, stop, suspend, resume or delete VMs on a VM host)\n"
     "       updraftctl fleet push ... --action vm --op start|stop|suspend|resume|delete --vm NAME ...   (VMs the agent made)\n"
     "       updraftctl fleet push ... --action vm --op snapshot|revert|delete-snapshot --vm NAME ... --snapshot NAME [--confirm NAME]\n"
@@ -905,10 +895,6 @@ CommandLine options()
         .add({"size", "bytes", "push fetch: the file's size", ""})
         .add({"from-file", "path", "push fetch: a local copy of the file, for its SHA-256 and size", ""})
         .add({"profiles", "file", "push netboot: the boot profiles (JSON; \"config\": \"@file\" reads an answer file next to it)", ""})
-        .add({"install", "name[=version]", "push packages: install this OS package (repeatable)", "", {}, true})
-        .add({"remove", "name", "push packages: remove this OS package (repeatable; the owner must allow removal)", "", {}, true})
-        .add({"refresh", "", "push packages: refresh the package lists", ""})
-        .add({"upgrade", "", "push packages: install every waiting update (the owner must allow it)", ""})
         .add({"vms", "file", "push vm: the virtual machines (JSON, as fleet vm example writes)", ""})
         .add({"vm", "name", "push vm: a VM the agent made, for --op (repeatable)", "", {}, true})
         .add({"op", "name", "push job: stop, pause or resume; push vm: start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot", ""})
@@ -929,6 +915,7 @@ CommandLine options()
         .add({"keys", "file", "push, pending, cosign: the operators' public keys (command_keys and require_cosign, JSON; or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"yes", "", "cosign, decline: do not ask", ""})
         .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|installs|audit");
+    PackagesOption::add(&p, "push packages: ");
     ResultsCommand::addOptions(&p, "push: ");
     return p;
 }

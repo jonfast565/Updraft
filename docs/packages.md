@@ -1,11 +1,18 @@
-# OS packages
+# OS packages and software updates
 
-An agent can install, remove and refresh the machine's own OS packages, through its package manager, in two ways:
+An agent can install, update and remove the machine's own OS packages, through its package manager, in two ways:
 
 - a signed `packages` command, run once;
 - a **package product**, whose version the signed policy decides, like any other product.
 
-Both are off until the machine's owner turns `os_packages` on and lists the packages it may touch.
+Both are off until the machine's owner turns `os_packages` on and lists the packages it may touch. The operating system's own
+updates are a third thing, with a yes of their own (`os_updates`, [below](#the-operating-systems-own-updates)).
+
+| To push | Linux | macOS | Windows |
+|---|---|---|---|
+| `--update NAME`: named software | apt, dnf, yum, zypper | brew | winget |
+| `--upgrade`: all software | the same | brew | winget |
+| `--system-update`: the system itself | the same as `--upgrade` | `softwareupdate` | Windows Update |
 
 ## The owner's settings
 
@@ -18,13 +25,16 @@ Both are off until the machine's owner turns `os_packages` on and lists the pack
   "upgrade": false,
   "timeout_minutes": 30
 },
+"os_updates": {"enabled": false, "timeout_minutes": 120},
 "guest_tools": {"auto": true}
 ```
 
 - `manager`: `auto` (the first found of apt, dnf, zypper, yum, brew, winget) or one of them.
 - `allow`: package names, or `"*"` for any. A command never widens it.
 - `remove`: removing needs its own yes.
-- `upgrade`: so does installing every waiting update, which goes past `allow`: it touches whatever is installed.
+- `upgrade`: so does installing every waiting update, which goes past `allow`: it touches whatever is installed. Updating
+  named packages needs only their names on `allow`.
+- `os_updates.enabled`: the operating system's own updates. Nothing in `os_packages` turns it on.
 - `guest_tools.auto`: an agent in a VM whose guest tools are not running installs the ones for its hypervisor
   (`open-vm-tools`, or `qemu-guest-agent` and `spice-vdagent`) at start. They must be on `allow`; there is no bypass.
 
@@ -49,16 +59,22 @@ install as "remove"). Versions add `:` and `~`. Every name and version is a sepa
 updraftctl fleet push ... --action packages --install open-vm-tools --install htop=3.3.0-4
 updraftctl fleet push ... --action packages --remove htop
 updraftctl fleet push ... --action packages --refresh
+updraftctl fleet push ... --action packages --update openssl --update curl
 updraftctl fleet push ... --action packages --upgrade
+updraftctl fleet push ... --action packages --system-update
 ```
+
+**Named updates (`--update`).** The newest version of each package, only where it is installed: a machine without it is left
+without it, and says so. In the command this is `upgrade` with names. An agent from before this refuses the whole command
+(`upgrade takes no packages`), and does nothing.
 
 **Every waiting update (`--upgrade`).** Refreshes the lists, then runs the package manager's own upgrade: `apt-get
 --with-new-pkgs upgrade` (never removes a package, and keeps configuration files somebody changed), `dnf -y upgrade`, `zypper -n
-update` or `brew upgrade --formula`. Afterwards the agent asks apt or dnf what is still waiting and says so; with the others
+update`, `brew upgrade --formula` or `winget upgrade --all`. Afterwards the agent asks apt or dnf what is still waiting and says so; with the others
 that is "not known". Updates may stay behind for good reasons (held back, or handed out in stages), so a number above 0 is not a
 failure. An upgrade can restart services, and nothing restarts the machine (see [restarts.md](restarts.md)). Give it time: raise `timeout_minutes` where 30
-minutes may be too short, because a package manager stopped part-way leaves work half done. winget refuses it (`unsupported`):
-Windows' own updates do not come from there, nor macOS' from brew. To take a fleet along in steps, stage it:
+minutes may be too short, because a package manager stopped part-way leaves work half done. winget updates
+what is installed machine-wide and what its community source knows. To take a fleet along in steps, stage it:
 `updraftctl fleet rollout create ... --upgrade --ring 5% --ring everyone`.
 
 The command's output is the package manager's own, then one line per package with the version installed afterwards.
@@ -69,6 +85,27 @@ package database), `exit`, `timeout` and `start`. The result record carries `ver
 
 Commands run one at a time; one that arrives while another runs is `queued`, up to 16. The queue survives a restart. A
 command that was running when the agent stopped is reported as failed (`interrupted`): what it changed is not known.
+
+## The operating system's own updates
+
+`--system-update` needs `os_updates` on the machine and the system agent (`os-updates-off` and `needs-system` otherwise). It
+**never restarts** a machine: push a [restart](restarts.md) afterwards.
+
+- **Linux:** the system is packages, so this is `--upgrade`. The owner's `os_updates` is the yes for it.
+- **macOS:** `softwareupdate --list`, then `--install` with the labels that need no restart, then the list again: what is still
+  there was not installed, whatever the tool said. **macOS itself is left**, and the result is `failed`, `restart-needed`, with
+  its name: those updates restart the Mac, and on Apple silicon they want the password of somebody who owns it. The agent has
+  none and asks for none. It never accepts a licence.
+- **Windows:** Windows Update's own API, from a fixed PowerShell script. It takes what Windows Update offers, except new versions of
+  Windows, updates that ask questions and updates whose licence nobody accepted; those are listed as left. The result says how
+  many were installed, failed and left, and whether Windows finishes at its next restart. `locked` means another install is
+  running, `restart-needed` that Windows has to restart first. Where updates come from (Microsoft or a WSUS server) stays the
+  machine's own setting.
+
+`os.updates_pending` ([README](../README.md)) says how many are waiting, so a rule can find the machines and carry this as its fix.
+
+Not verified: no update was really installed with it on macOS or Windows. The Mac's list was read for real, and Windows' own
+count of waiting updates; installing is tested against stand-ins for the tools.
 
 ## Package products
 

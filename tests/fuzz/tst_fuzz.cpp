@@ -4,6 +4,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "../accounts/FakeProvider.h"
+#include "updraft/agent/OsUpdates.h"
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/IdToken.h"
 #include "updraft/accounts/OidcProvider.h"
@@ -321,6 +322,9 @@ public:
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(verify(envelope).command);   // the seed is valid
         const std::string rule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab","fix":{"interpreter":"sh","script":"echo hi"}})";
+        const std::string packagesRule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","fix":{"packages":{"op":"install","packages":[{"name":"htop","version":"1-2"}]}}})";
+        const std::string softwareupdate = "Finding available software\n* Label: Safari-27\n\tTitle: Safari, Version: 27, Size: 1KiB, Recommended: YES, Action: restart, \n";
+        const std::string windows = "installed: KB1\r\nupdraft-updates installed=1 failed=0 left=2 restart=1\r\n";
         int accepted = 0;
         for (int i = 0; i < kTextIters; ++i) {
             // A mutated envelope may still verify (JSON whitespace, a non-canonical base64 tail), but only when the signed
@@ -329,6 +333,12 @@ public:
             if (v.command) UPDRAFT_COMPARE(std::string(fleet::CommandCodec::encode(*v.command)), encoded);
             fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
             if (const auto j = base::Json::parse(std::string_view(mutate(rng, rule))); j && fleet::RuleParser::fromJson(*j)) ++accepted;
+            const auto j = base::Json::parse(std::string_view(mutate(rng, packagesRule)));
+            const auto r = j ? fleet::RuleParser::fromJson(*j) : std::nullopt;
+            if (r && r->fix && r->fix->packages) for (const auto &p : r->fix->packages->packages) REQUIRE(fleet::Packages::validName(p.name));
+            // what a tool printed: read whole or not at all, and a label never reads as an option
+            if (const auto items = agent::OsUpdates::macList(mutate(rng, softwareupdate))) for (const auto &it : *items) REQUIRE((!it.label.empty() && it.label[0] != '-'));
+            if (const auto w = agent::OsUpdates::windowsResult(mutate(rng, windows))) REQUIRE((w->installed >= 0 && w->failed >= 0 && w->left >= 0));
         }
         REQUIRE(accepted < kTextIters);
     }

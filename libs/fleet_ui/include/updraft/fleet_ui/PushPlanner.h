@@ -42,6 +42,9 @@ public:
     {
         return fleet::CommandBuilder::buildNetboot(n, t, QtTime::toStd(now), lastSerial, validForMinutes);
     }
+    // "open-vm-tools htop=3.3.0-4", as a person types packages, and back.
+    static QString packageNames(const fleet::Packages &p);
+    static std::vector<fleet::PackageRef> packageRefs(const QString &text);
     static BuiltCommand buildPackages(const fleet::Packages &p, const PushTarget &t, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60)
     {
         return fleet::CommandBuilder::buildPackages(p, t, QtTime::toStd(now), lastSerial, validForMinutes);

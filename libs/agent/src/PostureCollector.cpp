@@ -1,6 +1,7 @@
 #include "updraft/agent/PostureCollector.h"
 
 #include "updraft/agent/BlockDevices.h"
+#include "updraft/agent/OsUpdates.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
@@ -210,9 +211,23 @@ PostureFact PostureCollector::run(const Exec &exec, const std::string &program, 
     return !f.known() && o.exitCode != 0 && refused(o) ? PostureFact::unknown("permission") : f;
 }
 
-// macOS has no way to read Secure Boot, a pending restart or waiting updates with a plain read-only command, so they are
-// sent as unknown.
-Posture PostureCollector::mac(const Exec &exec, std::optional<TimePoint> bootedAt)
+// What macOS found at its own last check, from its settings file: nothing goes online.
+PostureFact PostureCollector::macUpdates(const Exec &exec, TimePoint now)
+{
+    std::string found;
+    const auto read = [&](const std::string &key, const Parse &parse) {
+        return run(exec, "/usr/bin/plutil", {"-extract", key, "raw", "-o", "-", "/Library/Preferences/com.apple.SoftwareUpdate.plist"}, parse);
+    };
+    const PostureFact count = read("RecommendedUpdates", [&](const Outcome &o) {
+        found = o.output;
+        return o.exitCode == 0 ? PostureFact::of(0) : PostureFact::unknown("output");
+    });
+    if (!count.known()) return count;
+    return read("LastSuccessfulDate", [&](const Outcome &o) { return o.exitCode == 0 ? OsUpdates::macWaiting(found, o.output, now) : PostureFact::unknown("output"); });
+}
+
+// macOS has no way to read Secure Boot or a pending restart with a plain read-only command, so they are sent as unknown.
+Posture PostureCollector::mac(const Exec &exec, std::optional<TimePoint> bootedAt, TimePoint now)
 {
     using Read = PostureFact (*)(std::string_view);
     struct Tool { const char *fact, *program, *arg; Read read; int otherExit; };
@@ -228,7 +243,8 @@ Posture PostureCollector::mac(const Exec &exec, std::optional<TimePoint> bootedA
         p.facts[t.fact] = run(exec, t.program, {t.arg}, [&t](const Outcome &o) {
             return o.exitCode == 0 || o.exitCode == t.otherExit ? t.read(o.output) : PostureFact::unknown("failed");
         });
-    for (const char *fact : {"security.secure_boot", "os.reboot_pending", "os.updates_pending"}) p.facts[fact] = PostureFact::unknown("unsupported");
+    p.facts["os.updates_pending"] = macUpdates(exec, now);
+    for (const char *fact : {"security.secure_boot", "os.reboot_pending"}) p.facts[fact] = PostureFact::unknown("unsupported");
     return p;
 }
 
@@ -259,8 +275,7 @@ Posture PostureCollector::collect(const Cancelled &cancelled)
 #elif defined(__linux__)
     return fromRoot("", processExec(cancelled));
 #elif defined(_WIN32)
-    (void)cancelled;
-    return windows();
+    return windows(cancelled);
 #else
     (void)cancelled;
     return {};
@@ -268,7 +283,7 @@ Posture PostureCollector::collect(const Cancelled &cancelled)
 }
 
 #ifndef _WIN32
-Posture PostureCollector::windows() { return {}; }   // PostureWindows.cpp has the real one
+Posture PostureCollector::windows(const Cancelled &) { return {}; }   // PostureWindows.cpp has the real one
 #endif
 
 } // namespace updraft::agent

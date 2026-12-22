@@ -152,12 +152,20 @@ Json RuleParser::toJson(const ComplianceRule &r)
     else o = conditionToJson(r);
     o.set("id", r.id).set("title", r.title);
     if (!r.hostGroup.empty()) o.set("host_group", r.hostGroup);
-    if (r.fix) o.set("fix", Json().set("interpreter", r.fix->interpreter).set("script", r.fix->script));
+    if (r.fix && r.fix->packages) o.set("fix", Json().set("packages", Packages::toJson(*r.fix->packages)));
+    else if (r.fix) o.set("fix", Json().set("interpreter", r.fix->interpreter).set("script", r.fix->script));
     return o;
 }
 
 std::optional<RuleFix> RuleParser::fixFromJson(const Json &o, std::string *why)
 {
+    if (o.isObject() && o.contains("packages")) {
+        RuleFix f;
+        if (o.size() != 1) { fail(why, "a fix is a script or a packages operation, not both"); return std::nullopt; }
+        std::string reason;
+        if (!Packages::read(o["packages"], &f.packages.emplace(), &reason)) { if (why) *why = "the fix: " + reason; return std::nullopt; }
+        return f;
+    }
     if (!o.isObject() || !o["interpreter"].isString() || !o["script"].isString()) { fail(why, "a fix needs an interpreter and a script"); return std::nullopt; }
     RuleFix f{o["interpreter"].asString(), o["script"].asString()};
     if (!ScriptLanguages::find(f.interpreter)) { fail(why, "unknown script language in the fix"); return std::nullopt; }
@@ -170,7 +178,8 @@ Json RuleParser::withoutScripts(const Json &rules)
 {
     Json list{Json::Array{}};
     for (Json r : rules["rules"].array()) {
-        if (r.contains("fix")) r.set("fix", Json().set("interpreter", r["fix"]["interpreter"].asString()));
+        if (r["fix"].contains("packages")) r.set("fix", Json().set("packages", Json().set("op", r["fix"]["packages"]["op"].asString())));
+        else if (r.contains("fix")) r.set("fix", Json().set("interpreter", r["fix"]["interpreter"].asString()));
         list.push(std::move(r));
     }
     return Json().set("rules", std::move(list));

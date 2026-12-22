@@ -28,6 +28,7 @@ public:
     ~PushDialog() override;
     void preset(fleet::CommandAction action, const QString &product, const QString &version = {});
 
+    void presetPackages(const fleet::Packages &p);
     void presetMachines(const QStringList &ids);   // chosen machines, ticked
     void setKeys(const fleet::CommandKeys &keys);   // the operators' keys file: which actions need two signatures
     void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }

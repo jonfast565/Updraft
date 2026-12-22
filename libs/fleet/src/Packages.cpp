@@ -11,7 +11,7 @@ namespace {
 
 struct OpName { Packages::Op op; const char *name; };
 const OpName kOps[] = {{Packages::Op::Install, "install"}, {Packages::Op::Remove, "remove"}, {Packages::Op::Refresh, "refresh"},
-                       {Packages::Op::Upgrade, "upgrade"}};
+                       {Packages::Op::Upgrade, "upgrade"}, {Packages::Op::SystemUpdate, "system-update"}};
 
 bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
@@ -43,6 +43,20 @@ std::optional<Packages::Op> Packages::opFromName(std::string_view name)
     return std::nullopt;
 }
 
+std::string Packages::describe(const Packages &p)
+{
+    std::string names;
+    for (const PackageRef &r : p.packages) names += (names.empty() ? "" : ", ") + r.name + (r.version.empty() ? "" : " " + r.version);
+    switch (p.op) {
+    case Op::Install: return "Install " + names;
+    case Op::Remove: return "Remove " + names;
+    case Op::Refresh: return "Refresh the package lists";
+    case Op::Upgrade: return p.packages.empty() ? "Install every waiting software update" : "Update " + names;
+    case Op::SystemUpdate: return "Install the operating system's updates";
+    }
+    return {};
+}
+
 Json Packages::toJson(const Packages &p)
 {
     Json list = Json::Array{};
@@ -60,10 +74,11 @@ bool Packages::read(const Json &o, Packages *out, std::string *why)
 {
     if (!o.isObject()) return reject(why, "packages must be an object");
     const auto op = opFromName(o["op"].asString());
-    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove, refresh or upgrade");
+    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove, refresh, upgrade or system-update");
     const Json &list = o["packages"];
     if (!list.isArray() || list.size() > kMaxPackages) return reject(why, "packages.packages must list at most 64 packages");
-    if (takesNames(*op) == list.array().empty()) return reject(why, takesNames(*op) ? "name the packages to " + opName(*op) : opName(*op) + " takes no packages");
+    if (needsNames(*op) && list.array().empty()) return reject(why, "name the packages to " + opName(*op));
+    if (!takesNames(*op) && !list.array().empty()) return reject(why, opName(*op) + " takes no packages");
     Packages p;
     p.op = *op;
     std::set<std::string> seen;
@@ -71,7 +86,7 @@ bool Packages::read(const Json &o, Packages *out, std::string *why)
         PackageRef r{e["name"].asString(), e["version"].asString()};
         if (!e.isObject() || !e["name"].isString() || !validName(r.name)) return reject(why, "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
         if (e.contains("version") && (!e["version"].isString() || !validVersion(r.version))) return reject(why, r.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
-        if (*op == Op::Remove && !r.version.empty()) return reject(why, r.name + ": remove takes no version");
+        if (*op != Op::Install && !r.version.empty()) return reject(why, r.name + ": " + opName(*op) + " takes no version");
         if (!seen.insert(r.name).second) return reject(why, "packages names " + r.name + " twice");
         p.packages.push_back(std::move(r));
     }
