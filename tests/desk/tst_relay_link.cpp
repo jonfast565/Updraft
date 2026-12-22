@@ -260,12 +260,14 @@ public:
         REQUIRE(test::Wait::until([&] { return lab.viewer.count() == 1; }));
         agent.close();
 
-        http::HttpServer before({}, [](const http::ResponderPtr &s, const http::Request &r) {   // a relay that knows nothing of it
+        std::mutex placing;                         // an event may come before upgrade() has returned: it waits for the socket
+        http::HttpServer before({}, [&placing](const http::ResponderPtr &s, const http::Request &r) {   // a relay that knows nothing of it
             if (!http::Responder::isUpgrade(r)) return s->sendJson(400, base::Json::Object());
             http::WebSocket::Options o;
             o.binary = true;
             auto socket = std::make_shared<std::shared_ptr<http::WebSocket>>();
-            *socket = s->upgrade(r, o, {{}, [socket](const http::WebSocket::Message &m) { (*socket)->send(m); return true; }, {}, {}});
+            const std::lock_guard l(placing);
+            *socket = s->upgrade(r, o, {{}, [socket, &placing](const http::WebSocket::Message &m) { const std::lock_guard g(placing); (*socket)->send(m); return true; }, {}, {}});
         });
         std::string why;
         REQUIRE_MESSAGE(before.start(&why), why);
