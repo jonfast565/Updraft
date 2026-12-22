@@ -4,7 +4,7 @@
 
 #include <string>
 
-// The options for ageing data out and for the server's record. Everything about them is here, so main() adds two calls,
+// The options for ageing data out, for the server's record and for its metrics. Everything about them is here, so main() adds two calls,
 // and a settings file can use set() with the same names.
 class HousekeepingOptions {
 public:
@@ -20,5 +20,5 @@ public:
     static std::string note(const RetentionPolicy &p);
 
 private:
-    static bool readSecret(const std::string &path, FleetServer::Options *o, std::string *err);
+    static bool readSecret(const std::string &option, const std::string &path, std::string *out, std::string *err);
 };

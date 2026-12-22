@@ -49,7 +49,8 @@ public:
         REQUIRE(o.auditExport.syslog);
         const std::pair<const char *, const char *> bad[] = {{R"({"keep_commands_days":7})", "staged rollout"}, {R"({"keep-output-days":7})", "unknown key"},
             {R"({"keep_output_days":1.5})", "'keep_output_days'"}, {R"({"syslog":"yes"})", "true or false"}, {R"({"publisher_key":["x"]})", "public key"},
-            {R"({"publisher_key":[["x"]]})", "'publisher_key'"}, {R"({"webhook_secret_file":"missing"})", "cannot read"}};
+            {R"({"publisher_key":[["x"]]})", "'publisher_key'"}, {R"({"webhook_secret_file":"missing"})", "cannot read"},
+            {R"({"metrics_token_file":"missing"})", "metrics-token-file"}};
         for (const auto &[text, reason] : bad) {
             FleetServer::Options fresh;
             why.clear();

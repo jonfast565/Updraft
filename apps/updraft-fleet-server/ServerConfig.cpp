@@ -52,7 +52,7 @@ bool housekeeping(const std::string &key, const Json &v, const std::string &dir,
     const double n = v.asNumber(-1);
     if (v.isNumber() && n >= 0 && n <= 1e9 && std::floor(n) == n) value = std::to_string(std::int64_t(n));
     else if (!v.isString()) { *why = "has the wrong type or value"; return false; }
-    else if (key == "webhook_secret_file") path(v, dir, &value);
+    else if (key == "webhook_secret_file" || key == "metrics_token_file") path(v, dir, &value);
     else value = v.asString();
     return HousekeepingOptions::set(updraft::base::Text::replaceAll(key, "_", "-"), value, o, why);
 }

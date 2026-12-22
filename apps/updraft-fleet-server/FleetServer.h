@@ -5,6 +5,7 @@
 #include "CommandQueue.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
+#include "FleetMetrics.h"
 #include "FleetSummary.h"
 #include "Housekeeper.h"
 #include "MachineStore.h"
@@ -58,6 +59,7 @@ public:
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string reportToken;   // "" = anyone who can reach the server may report
         std::string adminToken;    // "" = no admin API
+        std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;                // nothing set = everything is kept
         std::vector<std::string> publisherKeys;   // public keys, to name the signing key in the record
         AuditExport::Options auditExport;
@@ -126,6 +128,7 @@ private:
     std::unique_ptr<Retention> m_retention;
     std::unique_ptr<AuditLog> m_audit;
     std::unique_ptr<FleetCare> m_care;
+    std::unique_ptr<FleetMetrics> m_metrics;   // only with a metrics token
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
     DeskRelay m_desk;

@@ -1,0 +1,18 @@
+groups:
+  - name: updraft
+    rules:
+      - alert: UpdraftFleetServerDown
+        expr: up{job="updraft-fleet"} == 0
+        for: 5m
+        annotations:
+          summary: The fleet server does not answer.
+      - alert: UpdraftMachinesOffline
+        expr: sum(updraft_machines{presence="offline"}) / sum(updraft_machines) > 0.2
+        for: 1h
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the machines are offline."
+      - alert: UpdraftRuleFailing
+        expr: updraft_rule_machines{verdict="fail"} > 0
+        for: 1h
+        annotations:
+          summary: "{{ $value }} machines fail the rule {{ $labels.rule }}."

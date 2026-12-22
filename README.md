@@ -391,6 +391,11 @@ what each sweep removed. No tokens, script text, output or addresses go in. Each
 pauses (up to 5 minutes); redirects are not followed; other answers drop the entry. At most 1000 entries wait, in memory; a drop is noted
 in the record. Entries have consecutive numbers (`id`), so a receiver that sees a gap can fetch it with `after`. `--syslog` writes the same JSON
 to syslog (facility daemon, level notice; not on Windows).
+**Metrics for Prometheus.** Off by default. `--metrics-token-file FILE` (`metrics_token_file` in the settings file) answers `GET /metrics` to whoever sends the
+token in that file: machines by presence, verdicts per rule, machines per product version, command results by outcome, live lines, the
+database's size and the server's version. Totals only: no machine ids, names, groups, tags or notes; rule ids, product names and versions
+are in it. The token opens nothing else and no other token opens `/metrics`. An answer is kept for 15 seconds. A scrape config and three alerts are in
+[examples/prometheus](examples/prometheus).
 **Signed commands (fast push).** `"report": {"commands": true}` lets the fleet server's reply to each report carry commands
 (`check-now`, `pause`, `resume`, `install <product>@<version>`, `rollback`). The publisher signs them locally
 (`libs/fleet` `CommandSigner`; the server cannot forge one) and posts the envelope to `POST /admin/commands`; agents poll at each

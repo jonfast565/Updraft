@@ -2,6 +2,8 @@
 // admin API and with updraftctl.
 #include "StoreFixture.h"
 #include "FleetServer.h"
+#include "FleetMetrics.h"
+#include "HousekeepingOptions.h"
 #include "WakeStore.h"
 
 #include "Fetch.h"
@@ -309,6 +311,77 @@ public:
         UPDRAFT_COMPARE(w.api.call("GET", "/admin/wake").status, 400);
     }
 
+    // ---- metrics --------------------------------------------------------------------------------------------------
+
+    void metricsHoldTotalsAndNothingAboutAMachine()
+    {
+        const std::string token = "0123456789abcdef-metrics";
+        const Api api([&] { FleetServer::Options o; o.metricsToken = token; o.reportToken = "REPORT-TOKEN"; return o; }());
+        const auto report = [&](const Json &e) { REQUIRE(api.call("POST", "/v1/report", Json().set("reports", Json::Array{e}).dump(), "REPORT-TOKEN").status == 200); };
+        report(telemetry(Store::kMachine, "SECRET-NAME", Json().set("disk.free_gb", 4)).set("host_groups", Json::Array{"secret-group"}));
+        report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)));
+        report(Json().set("type", "state").set("machine", Store::kMachine).set("platform", "macos-arm64").set("agent", "1.2.0")
+                   .set("products", Json::Array{Json().set("product", "acme").set("installed", "1.4.2").set("channel", "stable").set("install_mode", "auto")}));
+        REQUIRE(api.call("PUT", "/admin/rules", R"({"rules":[{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10}]})").status == 200);
+        REQUIRE(api.call("PUT", "/admin/machines/" + Store::kMachine + "/about", R"({"tags":["secret-tag"],"note":"SECRET-NOTE"})").status == 200);
+
+        const auto a = api.call("GET", "/metrics", {}, token);
+        UPDRAFT_COMPARE(a.status, 200);
+        for (const char *line : {"updraft_machines{presence=\"online\"} 2\n", "updraft_machines{presence=\"offline\"} 0\n", "updraft_rule_machines{rule=\"disk\",verdict=\"fail\"} 1\n",
+                                 "updraft_rule_machines{rule=\"disk\",verdict=\"pass\"} 1\n", "updraft_product_machines{product=\"acme\",version=\"1.4.2\"} 1\n",
+                                 "updraft_command_results{outcome=\"applied\"} 0\n", "updraft_live_agents 0\n", "# TYPE updraft_database_bytes gauge\n"})
+            REQUIRE_MESSAGE(Text::contains(a.body, line), line << a.body);
+        REQUIRE(!Text::contains(a.body, "updraft_database_bytes 0\n"));
+        for (const std::string &secret : {std::string("SECRET"), std::string("secret-"), Store::kMachine, token}) REQUIRE_MESSAGE(!Text::contains(a.body, secret), secret);
+        if (const char *file = std::getenv("UPDRAFT_METRICS_OUT")) REQUIRE(base::Fs::writeFileAtomic(file, a.body));   // for promtool
+
+        // the same answer for a while, so that scraping costs nothing
+        report(telemetry(kThird, "Third", Json().set("disk.free_gb", 1)));
+        UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, token).body, a.body);
+
+        // one token for one thing
+        for (const std::string &other : {std::string(), std::string("ADMIN-TOKEN"), std::string("REPORT-TOKEN")}) UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, other).status, 401);
+        UPDRAFT_COMPARE(api.call("GET", "/admin/machines", {}, token).status, 401);
+        UPDRAFT_COMPARE(api.call("POST", "/v1/report", R"({"reports":[]})", token).status, 401);
+        UPDRAFT_COMPARE(api.call("POST", "/metrics", "{}", token).status, 405);
+        REQUIRE(Text::contains(api.call("GET", "/admin/audit?after=0&limit=500").body, "metrics token"));
+        UPDRAFT_COMPARE(Api().call("GET", "/metrics", {}, token).status, 404);   // off by default
+    }
+
+    void theMetricsTokenIsItsOwn()
+    {
+        for (const auto &[token, says] : std::vector<std::pair<std::string, std::string>>{{"short", "16"}, {"the-very-same-token-1", "differ"}}) {
+            FleetServer::Options o;
+            o.adminToken = "the-very-same-token-1";
+            o.metricsToken = token;
+            FleetServer s(o);
+            std::string err;
+            REQUIRE(!s.start(&err));
+            REQUIRE_MESSAGE(Text::contains(err, says), err);
+        }
+        test::TempDir dir;
+        FleetServer::Options o;
+        std::string err;
+        REQUIRE(base::Fs::writeFileAtomic(dir.filePath("empty"), "\n"));
+        REQUIRE(!HousekeepingOptions::set("metrics-token-file", dir.filePath("empty"), &o, &err));   // never silently off
+        REQUIRE(base::Fs::writeFileAtomic(dir.filePath("token"), "0123456789abcdef\n"));
+        REQUIRE(HousekeepingOptions::set("metrics-token-file", dir.filePath("token"), &o, &err));
+        UPDRAFT_COMPARE(o.metricsToken, std::string("0123456789abcdef"));
+        UPDRAFT_COMPARE(MetricsText::escaped("a\\b\"c\nd\x01"), std::string("a\\\\b\\\"c\\nd"));
+    }
+
+    void metricsCountOnEachDatabase()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            s.report(telemetry(Store::kMachine, "A", Json().set("cpu.percent", 1)), 0);
+            std::mutex lock;
+            FleetMetrics m("0123456789abcdef", lock, *s.db, *s.machines, [] { return std::size_t(3); });
+            const std::string text = m.count();
+            REQUIRE_MESSAGE((Text::contains(text, "updraft_live_agents 3\n") && !Text::contains(text, "updraft_database_bytes 0\n")), text);
+        }
+    }
+
     void updraftctlTagsAndPushesToATag()
     {
         const Api api;
@@ -335,6 +408,9 @@ public:
 UPDRAFT_CASE(TstFleetCare, tagsAreTheServersWordAndAnswerConditions)
 UPDRAFT_CASE(TstFleetCare, theApiChangesTagsAndNotesAndRecordsIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlTagsAndPushesToATag)
+UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
+UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
+UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)
 UPDRAFT_CASE(TstFleetCare, aSleepingMachineIsMatchedWithOneThatCanWakeIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlWakesThroughAnotherMachine)
 UPDRAFT_CASE(TstFleetCare, aConditionListsOnlyMachinesItHoldsFor)

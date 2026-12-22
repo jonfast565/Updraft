@@ -1,0 +1,13 @@
+# Scrapes an Updraft fleet server started with --metrics-token-file. The token file here holds the same token.
+scrape_configs:
+  - job_name: updraft-fleet
+    scheme: https
+    scrape_interval: 60s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/updraft-metrics.token
+    static_configs:
+      - targets: ["fleet.example.com:8444"]
+
+rule_files:
+  - updraft-alerts.yml

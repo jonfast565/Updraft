@@ -232,6 +232,12 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Nothing leaks to it.** No update-source credentials, no proxy, a fixed `User-Agent`. It learns which package this machine wants.
 - **Not covered:** eight slow clients can hold every place on the sharing machine; others then download as before.
 
+## Metrics (design review, not an audit of the code)
+- **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's
+  config, so it opens `/metrics` only. Without one the path does not exist. Wrong tokens go into the server's record like others.
+- **Totals only.** Rule ids, product names and versions are label values and are escaped; nothing names a machine. With one machine on a version, a total of 1 still says that it exists.
+- **Load.** An answer is given again for 15 seconds, so scraping cannot hold the server's lock.
+
 ## Wake-on-LAN (design review, not an audit of the code)
 - **New data, opt-in.** `report.wake` sends the hardware addresses of a machine's own network cards and a network name its owner chose. No IP address. They
   are kept apart from the facts: no rule, export, server record or command list repeats them, and only operators can ask for them.
