@@ -71,10 +71,10 @@ public:
     ~PosixPty() override
     {
         hangUp();
+        ::close(m_master);   // before waiting: macOS lets no program exit whose last output is still unread
         for (int i = 0; i < 100 && !reap(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
         kill(SIGKILL);
         while (!reap()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        ::close(m_master);
     }
 
     bool read(std::string *out, std::size_t max) override

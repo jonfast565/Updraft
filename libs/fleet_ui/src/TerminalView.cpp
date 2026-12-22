@@ -28,6 +28,7 @@ using terminal_screen::Screen;
 namespace {
 
 constexpr int kMargin = 6;
+constexpr qint64 kPictureMs = 16;   // at most one picture of new output in this time
 const QColor kBackground(0x17, 0x1a, 0x1f), kForeground(0xd6, 0xdc, 0xe3), kSelection(0x2f, 0x4f, 0x7a);
 
 QColor colour(const Colour &c, const QColor &otherwise) { return c.isDefault ? otherwise : QColor(c.red, c.green, c.blue); }
@@ -88,11 +89,8 @@ TerminalView::TerminalView(QWidget *parent) : QAbstractScrollArea(parent), m_scr
     viewport()->setMouseTracking(true);
     setMinimumSize(320, 160);
     m_repaint.setSingleShot(true);
-    m_repaint.setInterval(16);
-    connect(&m_repaint, &QTimer::timeout, this, [this] {
-        updateScroll();
-        viewport()->update();
-    });
+    m_repaint.setTimerType(Qt::PreciseTimer);
+    connect(&m_repaint, &QTimer::timeout, this, &TerminalView::showOutput);
 }
 
 #ifdef Q_OS_MACOS
@@ -139,15 +137,33 @@ void TerminalView::write(const std::string &output)
     const bool atEnd = verticalScrollBar()->value() == verticalScrollBar()->maximum();
     const std::int64_t top = m_screen->firstLine() + verticalScrollBar()->value();
     m_screen->write(output);
+    m_writing = true;
     if (atEnd) updateScroll();
     else {   // what is being read stays where it is
         updateScroll();
         verticalScrollBar()->setValue(int(std::max<std::int64_t>(0, top - m_screen->firstLine())));
     }
+    m_writing = false;
     if (m_from && std::min(*m_from, *m_to).line < m_screen->firstLine()) m_from.reset();
     if (const std::string replies = m_screen->takeReplies(); !replies.empty() && m_active) emit typed(QByteArray::fromStdString(replies));
     if (const QString t = QString::fromStdString(m_screen->title()); t != m_title) emit titleChanged(m_title = t);
-    if (!m_repaint.isActive()) m_repaint.start();
+    if (m_repaint.isActive()) return;
+    // The answer to a key is drawn at once; only output that keeps coming waits for the next picture.
+    const qint64 since = m_pictured.isValid() ? m_pictured.elapsed() : kPictureMs;
+    if (since >= kPictureMs) showOutput();
+    else m_repaint.start(int(kPictureMs - since));
+}
+
+// Lines that output pushes up are part of its next picture; someone scrolling sees it at once.
+void TerminalView::scrollContentsBy(int, int)
+{
+    if (!m_writing) viewport()->update();
+}
+
+void TerminalView::showOutput()
+{
+    m_pictured.start();
+    viewport()->update();
 }
 
 void TerminalView::updateScroll()
@@ -327,9 +343,9 @@ void TerminalView::key(const QKeyEvent &e)
 void TerminalView::send(const std::string &bytes)
 {
     if (!m_active || bytes.empty()) return;
+    if (m_from) viewport()->update();
     m_from.reset();
     verticalScrollBar()->setValue(verticalScrollBar()->maximum());
-    viewport()->update();
     emit typed(QByteArray::fromStdString(bytes));
 }
 

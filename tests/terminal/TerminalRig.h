@@ -50,7 +50,7 @@ public:
     // What an agent under test starts: the account's own profile and home folder are never read.
     static std::string forAgent(const std::string &home)
     {
-        if (kWindows) return plain(home).program;
+        if (kWindows) return base::Text::replaceAll(plain(home).program, "\\", "/");   // as an owner writes it in JSON
         const std::string file = home + "/shell";
         REQUIRE(base::Fs::writeFileAtomic(file, "#!/bin/sh\ncd '" + home + "'\nHOME='" + home + "' PS1='$ ' ENV= exec /bin/sh\n"));
         std::filesystem::permissions(base::Fs::path(file), std::filesystem::perms::owner_all);

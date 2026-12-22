@@ -239,6 +239,37 @@ public:
         REQUIRE(r.window->problem()->text().startsWith("Give your name"));
     }
 
+    // The first output after a pause is drawn at once; a stream of it, one picture at a time.
+    void outputIsDrawnAtOnceAndAStreamOfItInPictures()
+    {
+        struct Paints : QObject {
+            int n = 0;
+            bool eventFilter(QObject *, QEvent *e) override { n += e->type() == QEvent::Paint; return false; }
+        } paints;
+        TerminalView v;
+        v.resize(600, 300);
+        v.show();
+        test::Wait::wait(100);
+        v.viewport()->installEventFilter(&paints);
+        v.write("a");
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::processEvents();
+        UPDRAFT_COMPARE(paints.n, 1);                  // no timer had to end first
+        paints.n = 0;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 320) {
+            v.write("b");
+            QCoreApplication::processEvents();
+        }
+        REQUIRE_MESSAGE((paints.n >= 3 && paints.n <= int(t.elapsed() / 16) + 2), paints.n);
+        v.write("z");
+        test::Wait::wait(60);
+        paints.n = 0;
+        test::Wait::wait(60);
+        UPDRAFT_COMPARE(paints.n, 0);                  // nothing new, nothing drawn
+    }
+
     void keysReachTheMachineAndComeBack()
     {
         Rig r;
@@ -332,6 +363,7 @@ private:
 UPDRAFT_CASE(TstTerminalUi, fromAskingToTheShellsEnd)
 UPDRAFT_CASE(TstTerminalUi, aFirstConnectionIsComparedBeforeTheShellStarts)
 UPDRAFT_CASE(TstTerminalUi, theOwnersNoIsShown)
+UPDRAFT_CASE(TstTerminalUi, outputIsDrawnAtOnceAndAStreamOfItInPictures)
 UPDRAFT_CASE(TstTerminalUi, keysReachTheMachineAndComeBack)
 UPDRAFT_CASE(TstTerminalUi, copyAndPaste)
 UPDRAFT_CASE(TstTerminalUi, aFloodLeavesTheWindowUsable)

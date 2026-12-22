@@ -183,6 +183,8 @@ private:
     bool create(const Options &o, STARTUPINFOEXW *s, std::string *)
     {
         std::vector<std::string> argv{o.program};
+        // cmd.exe reads its own command line, where the "/Windows" of "C:/Windows/..." would be a switch
+        std::replace(argv[0].begin(), argv[0].end(), '/', '\\');
         argv.insert(argv.end(), o.args.begin(), o.args.end());
         std::wstring line = wide(base::Process::windowsCommandLine(argv)), env = block(o.environment), dir = wide(o.workingDir);
         std::replace(dir.begin(), dir.end(), L'/', L'\\');

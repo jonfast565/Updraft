@@ -36,15 +36,13 @@ void HostSession::start(Identity identity, std::unique_ptr<Link> link)
 
 void HostSession::end(const std::string &reason)
 {
-    std::shared_ptr<Pty> pty;
     {
         const std::lock_guard lock(m_lock);
         if (!m_reason.empty()) return;
         m_reason = reason;
-        pty = m_pty;
+        if (m_pty) m_pty->hangUp();   // under the lock: the shell is taken down in finish(), never on the caller's thread
     }
     m_wake.notify_all();
-    if (pty) pty->hangUp();
 }
 
 void HostSession::run()

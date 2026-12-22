@@ -2,6 +2,8 @@
 // end, after which nothing it ran in front is left.
 #include "Test.h"
 #include "TerminalRig.h"
+
+#include <future>
 #include "Test.h"
 
 using namespace termtest;
@@ -142,6 +144,27 @@ public:
         }
     }
 
+    // A shell whose last words nobody read must not keep the agent waiting (macOS holds its exit back until they are read).
+    void unreadOutputDoesNotHoldTheEndUp()
+    {
+        for (int i = 0; i < 8; ++i) {
+            test::TempDir home;
+            Pty::Options o;
+            o.program = Shells::plain(home.path()).program;
+            o.environment = Shells::clean(home.path());
+            o.workingDir = home.path();
+            std::string why;
+            auto done = std::make_shared<std::promise<void>>();
+            auto ended = done->get_future();
+            std::unique_ptr<Pty> pty = Pty::start(o, &why);
+            REQUIRE_MESSAGE(pty, why);
+            REQUIRE(pty->write(Shells::kWindows ? "dir C:\\Windows\\System32\r" : "yes | head -200\r"));
+            std::this_thread::sleep_for(std::chrono::milliseconds(40 * i));
+            std::thread([p = std::move(pty), done]() mutable { p.reset(); done->set_value(); }).detach();
+            REQUIRE(ended.wait_for(std::chrono::seconds(6)) == std::future_status::ready);
+        }
+    }
+
     void limitsEndIt()
     {
         Rig time;
@@ -207,5 +230,6 @@ UPDRAFT_CASE(TstTerminal, theShellKnowsItsSize)
 UPDRAFT_CASE(TstTerminal, aFloodWaitsAndStops)
 UPDRAFT_CASE(TstTerminal, aLargePasteArrivesWhole)
 UPDRAFT_CASE(TstTerminal, endingEndsWhatRuns)
+UPDRAFT_CASE(TstTerminal, unreadOutputDoesNotHoldTheEndUp)
 UPDRAFT_CASE(TstTerminal, limitsEndIt)
 UPDRAFT_CASE(TstTerminal, theAccountsOwnShellIsFound)

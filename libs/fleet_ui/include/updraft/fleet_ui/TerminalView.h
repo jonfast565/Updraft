@@ -3,6 +3,7 @@
 #include "updraft/terminal_screen/Screen.h"
 
 #include <QAbstractScrollArea>
+#include <QElapsedTimer>
 #include <QFont>
 #include <QTimer>
 
@@ -63,6 +64,8 @@ private:
     void doOurs(const QKeyEvent &e);
     void key(const QKeyEvent &e);
     void send(const std::string &bytes);
+    void showOutput();
+    void scrollContentsBy(int dx, int dy) override;
     void updateScroll();
     void drawLine(QPainter &p, std::int64_t line, qreal y) const;
     void drawCursor(QPainter &p) const;
@@ -80,7 +83,9 @@ private:
     std::optional<Place> m_from, m_to;               // the selection, both ends inside
     QPoint m_wheel;
     QString m_title;
-    QTimer m_repaint;                                // many pieces of output, one picture
+    QTimer m_repaint;                                // much output at once: one picture for all of it
+    bool m_writing = false;
+    QElapsedTimer m_pictured;                        // since output was last drawn
 };
 
 } // namespace updraft::fleet_ui
