@@ -286,6 +286,9 @@ target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJEC
 updraft_add_test(tst_collect SOURCES agent/tst_collect.cpp LIBS Updraft::io_curl Updraft::agent Updraft::bundle Updraft::sealed Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_collect PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_collect updraftctl)
+updraft_add_test(tst_sealed_script SOURCES sealed_script/tst_sealed_script.cpp LIBS Updraft::io_curl Updraft::agent Updraft::sealed_script Updraft::results Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+target_compile_definitions(tst_sealed_script PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+add_dependencies(tst_sealed_script updraftctl)
 updraft_add_test(tst_osv SOURCES fleet/tst_osv.cpp LIBS Updraft::io_curl Updraft::osv Updraft::fleet updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_osv PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_osv updraftctl)
@@ -316,6 +319,7 @@ updraft_add_test(tst_publish SOURCES publish/tst_publish.cpp ${CMAKE_SOURCE_DIR}
 target_include_directories(tst_publish PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraftctl)
 target_compile_definitions(tst_publish PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_publish updraftctl)
+updraft_add_test(tst_fuzz_sealed SOURCES fuzz/tst_fuzz_sealed.cpp LIBS Updraft::sealed_script Updraft::fleet)
 updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft::fleet Updraft::results)
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
           OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv)

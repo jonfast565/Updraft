@@ -25,7 +25,7 @@ public:
     void setResults(const QJsonArray &machines);      // GET /admin/commands/<id>/machines "machines"
     void clearOutput();
     void appendChunks(const QJsonArray &chunks);      // GET .../output "chunks", in order
-    void setState(bool running, bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
+    void setState(bool running, bool final, bool truncated, const QString &removed = {}, const QString &sealed = {});   // removed: RemovedText::note
     QString selectedMachine() const;
     void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // names for the signers a machine reports
     QJsonObject selectedResult() const;               // its row of the last setResults(); empty without one
@@ -41,17 +41,19 @@ public:
     QPushButton *saveFilesButton() const { return m_saveFiles; }   // shown once a collect command's files are all here
     const QByteArray &files() const { return m_files; }            // sealed, as base64
     QLabel *note() const { return m_note; }
+    QPushButton *openKeyButton() const { return m_openKey; }   // shown for encrypted output nothing here opens
 
 signals:
     void machineSelected(const QString &machine);
     void resultsChanged();
     void saveFilesRequested();
+    void keyRequested();
 
 private:
     QTableWidget *m_results;
     OutputPane *m_output;
     QLabel *m_note;
-    QPushButton *m_saveFiles;
+    QPushButton *m_saveFiles, *m_openKey;
     QByteArray m_files;
     fleet::CommandKeys m_keys;
     QJsonArray m_machines;
@@ -70,6 +72,7 @@ public:
 
 private:
     void poll();
+    void again();   // the chosen machine's output from its start
     void fetchResults();
     void fetchOutput();
     void chooseMachine(const QString &machine);

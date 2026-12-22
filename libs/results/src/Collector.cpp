@@ -13,6 +13,7 @@ struct Collector::Fetch {
     std::size_t row;
     std::string key, path;       // the path without its "after"
     std::int64_t after = 0;
+    std::string sealed;          // how opening it went, "" when it is not encrypted
     TextStore::Writer out, err;
     Fetch(std::size_t r, std::string k, std::string p, TextStore &s) : row(r), key(std::move(k)), path(std::move(p)), out(s), err(s) {}
 };
@@ -172,13 +173,29 @@ void Collector::page(const std::shared_ptr<Fetch> &f)
 {
     ask(f->path + std::to_string(f->after), [this, f](int status, const Json &b) {
         if (status != 200) { failed(status); finished(f, false, false, false); return; }
-        for (const Json &c : b["chunks"].array())
+        f->sealed = b["sealed"].asString();
+        for (const Json &c : b["chunks"].array()) {
+            if (c["stream"].asString() == "sealed") { f->sealed = "no-key"; continue; }   // nothing opened it on the way
             if (c["stream"].asString() != "file") (c["stream"].asString() == "err" ? f->err : f->out).add(c["data"].asString());   // collected files are not text
+        }
         const std::int64_t after = b["next"].asInt(f->after);
         if (b["more"].asBool(false) && after > f->after) { f->after = after; page(f); return; }
         const auto gone = [&b](const char *k) { return b[k].size() > 0 || b[k].asBool(false); };
         finished(f, true, b["truncated"].asBool(false), gone("removed") || gone("output_removed"));
     }, f->after > 0);   // go on with an open text before starting another: at most kParallel are open
+}
+
+Row::Text Collector::sealedText(const std::string &note, bool nothing, Row::Text otherwise)
+{
+    if (note == "opened") return nothing ? Row::Text::Empty : otherwise;
+    if (note == "unchecked") return Row::Text::Unchecked;
+    if (note == "missing") return Row::Text::Incomplete;
+    return note == "forged" ? Row::Text::Forged : Row::Text::Sealed;
+}
+
+void Collector::openAgain()
+{
+    std::erase_if(m_got, [](const auto &g) { return g.second.text == Row::Text::Sealed || g.second.text == Row::Text::Unchecked; });
 }
 
 void Collector::finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncated, bool removed)
@@ -189,6 +206,7 @@ void Collector::finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncate
     r.text = m_wanted[f->row];
     const bool nothing = r.out.empty() && r.err.empty();
     if (removed) r.text = nothing ? Row::Text::Removed : Row::Text::Incomplete;
+    else if (!f->sealed.empty()) r.text = sealedText(f->sealed, nothing, truncated ? Row::Text::Truncated : Row::Text::Complete);
     else if (nothing && r.stored > 0) r.text = Row::Text::Removed;   // it was there a moment ago
     else if (nothing && r.printed <= 0) r.text = Row::Text::Empty;
     else if (truncated) r.text = Row::Text::Truncated;

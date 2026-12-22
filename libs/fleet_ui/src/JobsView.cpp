@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/JobsView.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
@@ -88,6 +89,10 @@ JobsView::JobsView(QWidget *parent)
     m_meta->setAccessibleName(QStringLiteral("Script settings"));
     m_note->setProperty("muted", true);
     m_note->setAccessibleName(QStringLiteral("Job output status"));
+    m_openKey = new QPushButton(QStringLiteral("Open with key…"));
+    m_openKey->setAccessibleName(QStringLiteral("Open the encrypted output with a signing key"));
+    m_openKey->hide();
+    connect(m_openKey, &QPushButton::clicked, this, &JobsView::keyRequested);
     m_stop->setAccessibleName(QStringLiteral("Stop the selected job"));
     m_pause->setAccessibleName(QStringLiteral("Pause the selected job"));
     m_resume->setAccessibleName(QStringLiteral("Resume the selected job"));
@@ -123,7 +128,10 @@ JobsView::JobsView(QWidget *parent)
     dl->addLayout(controls);
     for (QWidget *w : {static_cast<QWidget *>(m_sourceLabel), static_cast<QWidget *>(m_meta)}) dl->addWidget(w);
     dl->addWidget(code, 1);
-    dl->addWidget(m_note);
+    auto *foot = new QHBoxLayout;
+    foot->addWidget(m_note, 1);
+    foot->addWidget(m_openKey);
+    dl->addLayout(foot);
     auto *split = new QSplitter(Qt::Vertical);
     split->addWidget(m_table);
     split->addWidget(detail);
@@ -142,6 +150,7 @@ QString JobsView::describe(const QJsonObject &job)
     const QString action = job.value(u"action").toString(), subject = job.value(u"subject").toString();
     if (action == u"run-script") {
         const QString interpreter = job.value(u"interpreter").toString();
+        if (job.value(u"sealed").toBool()) return QStringLiteral("Script (encrypted)");
         return interpreter.isEmpty() ? QStringLiteral("Script") : QStringLiteral("Script (%1)").arg(interpreter);
     }
     QJsonObject c = job;   // the rollouts list names the subject by action
@@ -291,6 +300,7 @@ void JobsView::clearDetail()
     m_output->reset();
     m_output->setPlaceholderText(QStringLiteral("What the job printed shows here."));
     m_note->clear();
+    PrivateScripts::show({}, m_note, m_openKey);
     m_edit->setEnabled(false);
     m_body.clear();
     m_shown = {};
@@ -316,9 +326,9 @@ void JobsView::showScript(const QJsonObject &answer, const std::optional<SignedS
     m_meta->setText(meta.join(u'\n'));
     m_meta->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     if (m_source == Source::None) {
-        const QString removed = RemovedText::note(answer, QStringLiteral("The command"));
+        const QString removed = RemovedText::note(answer, QStringLiteral("The command")), sealed = answer.contains(u"sealed") ? PrivateScripts::noteText(QStringLiteral("no-key")) : QString();
         m_script->clearScript();
-        m_script->setPlaceholderText(removed.isEmpty() ? QStringLiteral("This job has no script text: it is not a script.") : removed);
+        m_script->setPlaceholderText(!sealed.isEmpty() ? sealed : removed.isEmpty() ? QStringLiteral("This job has no script text: it is not a script.") : removed);
         return;
     }
     m_script->setScript(interpreter, body);
@@ -345,10 +355,12 @@ void JobsView::setKept(const QString &text)
     emit keptChanged();
 }
 
-void JobsView::setOutputState(bool final, bool truncated, const QString &removed)
+void JobsView::setOutputState(bool final, bool truncated, const QString &removed, const QString &sealed)
 {
     QStringList parts;
     if (!removed.isEmpty()) parts << removed;
+    if (const QString note = PrivateScripts::noteText(sealed); !note.isEmpty()) parts << note;
+    PrivateScripts::show(sealed, m_note, m_openKey);
     m_output->setPlaceholderText(removed.isEmpty() ? QStringLiteral("What the job printed shows here.") : removed);
     if (!final) parts << (JobControls::paused(selectedJob()) ? QStringLiteral("Paused: output goes on when the job is resumed.") : QStringLiteral("Running: new output appears every few seconds."));
     if (truncated) parts << QStringLiteral("Output was cut short at the agent's limit; the rest was not sent.");
@@ -364,6 +376,8 @@ JobsWatcher::JobsWatcher(QtFleetClient *client, JobsView *view, const SignedScri
     m_timer.setTopics({QStringLiteral("commands")});
     connect(&m_timer, &LiveTimer::timeout, this, [this] { fetchJobs(); if (!m_command.isEmpty() && !m_final && !m_inFlight) fetchOutput(); });
     connect(view, &JobsView::jobSelected, this, &JobsWatcher::choose);
+    connect(view, &JobsView::keyRequested, client, &QtFleetClient::keyWanted);
+    connect(client, &QtFleetClient::keysChanged, this, &JobsWatcher::again);
 }
 
 void JobsWatcher::setActive(bool active)
@@ -404,15 +418,20 @@ void JobsWatcher::fetchJobs()
 void JobsWatcher::choose(const QString &command, const QString &machine)
 {
     if (command == m_command && machine == m_jobMachine) return;
-    ++m_generation;
     m_command = command;
     m_jobMachine = machine;
+    m_timer.setTopics(command.isEmpty() ? QStringList{QStringLiteral("commands")} : QStringList{QStringLiteral("commands"), QStringLiteral("command:") + command});
+    again();
+}
+
+void JobsWatcher::again()
+{
+    ++m_generation;
     m_after = 0;
     m_final = false;
     m_inFlight = false;
     m_view->clearDetail();
-    m_timer.setTopics(command.isEmpty() ? QStringList{QStringLiteral("commands")} : QStringList{QStringLiteral("commands"), QStringLiteral("command:") + command});
-    if (command.isEmpty()) return;
+    if (m_command.isEmpty()) return;
     fetchScript();
     fetchOutput();
 }
@@ -441,7 +460,7 @@ void JobsWatcher::fetchOutput()
         m_after = body.value(u"next").toInteger(m_after);
         if (body.value(u"more").toBool()) { fetchOutput(); return; }
         m_final = body.value(u"final").toBool();
-        m_view->setOutputState(m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The output")));
+        m_view->setOutputState(m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The output")), body.value(u"sealed").toString());
     });
 }
 

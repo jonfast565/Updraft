@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
 #include <QCheckBox>
@@ -121,6 +122,8 @@ public:
     static constexpr int kStage = 2;   // the result when "Stage this instead" was pressed
     ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &reach, const std::vector<fleet::ScriptWarning> &warnings, const QString &keyFile,
                     bool canStage, QWidget *parent = nullptr);
+    void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }   // without it a script is only signed
+    EncryptChoice *encrypt() const { return m_encrypt; }
     QString keyFile() const { return m_key->text().trimmed(); }
 
     QLabel *summary() const { return m_summary; }
@@ -130,15 +133,18 @@ public:
     QLineEdit *numberEdit() const { return m_number; }
     QPushButton *runButton() const { return m_run; }
     QPushButton *stageButton() const { return m_stage; }
-    static QString describe(const ScriptRunRequest &r, const ScriptReach &reach);
+    static QString describe(const ScriptRunRequest &r, const ScriptReach &reach, bool encrypted = false);   // encrypted: only for the machines known now
 
 private:
     void update();
     bool m_counts;        // the number of machines has to be typed in
     int m_expected;
+    ScriptRunRequest m_request;
+    ScriptReach m_reach;
     QLabel *m_summary, *m_fingerprint, *m_warnings;
     QLineEdit *m_key, *m_number;
     QPushButton *m_run, *m_stage;
+    EncryptChoice *m_encrypt;
 };
 
 } // namespace updraft::fleet_ui

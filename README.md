@@ -423,6 +423,9 @@ environment and a private folder. **The whole output streams to the server** in 
 to `max_output_kib` (beyond that it is counted, not sent, and the result says `truncated`). The result is `applied` when the
 exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
 Output can contain anything the script prints, so only enable scripts on machines whose output you may collect.
+With `"scripts": {"encryption": "on"}` (default `"off"`; `"required"` refuses scripts in clear with `clear-text`) the machine
+also takes scripts only it and the signer can read, reports its public keys, and seals the output to the signer:
+`fleet push --encrypt`. Other refusals are `sealed-off` and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
 pages the output.
 

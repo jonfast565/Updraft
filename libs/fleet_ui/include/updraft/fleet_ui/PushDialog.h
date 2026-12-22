@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
 #include <QCheckBox>
@@ -29,6 +30,9 @@ public:
 
     void presetMachines(const QStringList &ids);   // chosen machines, ticked
     void setKeys(const fleet::CommandKeys &keys);   // the operators' keys file: which actions need two signatures
+    void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }
+    EncryptChoice *encrypt() const { return m_encrypt; }
+    bool encrypted() const { return action() == fleet::CommandAction::RunScript && m_encrypt->on(); }
     static QString profilesSummary(const fleet::Netboot &n);
 
     std::optional<fleet::Command> command() const { return m_command; }
@@ -107,6 +111,7 @@ private:
     QLabel *m_licenseLabel = nullptr;
     QCheckBox *m_cosign;
     QLabel *m_cosignNote;
+    EncryptChoice *m_encrypt = new EncryptChoice;
     fleet::CommandKeys m_keys;
     QWizardPage *m_whoPage = nullptr;
     QWidget *m_scriptBox = nullptr;

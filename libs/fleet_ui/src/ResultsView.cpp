@@ -191,7 +191,14 @@ ResultsView::ResultsView(QWidget *parent)
     l->setContentsMargins(0, 0, 0, 0);
     for (QWidget *w : {m_title, m_progress}) l->addWidget(w);
     l->addLayout(filters);
-    l->addWidget(m_note);
+    m_openKey = new QPushButton(QStringLiteral("Open with key…"));
+    m_openKey->setAccessibleName(QStringLiteral("Open the encrypted output with a signing key"));
+    m_openKey->hide();
+    connect(m_openKey, &QPushButton::clicked, this, &ResultsView::keyRequested);
+    auto *about = new QHBoxLayout;
+    about->addWidget(m_note, 1);
+    about->addWidget(m_openKey);
+    l->addLayout(about);
     l->addWidget(m_tabs, 1);
 
     m_soon.setSingleShot(true);
@@ -300,6 +307,9 @@ void ResultsView::render()
     if (const QString p = m_note->property("problem").toString(); !p.isEmpty()) notes << p;
     if (!m_report.rows.empty() && m_which.size() != m_report.rows.size()) notes << QStringLiteral("Showing %1 of %2 machines.").arg(m_which.size()).arg(m_report.rows.size());
     if (const std::string s = ignore().text(); !s.empty() && Groups::outputFirst(m_report)) notes << q(s);
+    const bool sealed = std::any_of(m_report.rows.begin(), m_report.rows.end(), [](const results::Row &r) { return r.text == results::Row::Text::Sealed; });
+    if (sealed) notes << QStringLiteral("Some output is encrypted.");
+    m_openKey->setVisible(sealed);
     m_note->setText(notes.join(u' '));
     m_note->setVisible(!notes.isEmpty());
     const bool byOutput = Groups::outputFirst(m_report);
@@ -505,6 +515,8 @@ ResultsWatcher::ResultsWatcher(QtFleetClient *client, ResultsView *view, QObject
     m_timer.setSingleShot(true);
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ResultsWatcher::round);
+    connect(view, &ResultsView::keyRequested, client, &QtFleetClient::keyWanted);
+    connect(client, &QtFleetClient::keysChanged, this, [this] { if (m_collector) { m_collector->openAgain(); round(); } });
 }
 
 void ResultsWatcher::watch(const QStringList &commands)

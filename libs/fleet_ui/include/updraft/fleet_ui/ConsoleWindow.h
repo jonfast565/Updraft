@@ -60,10 +60,12 @@ public:
 
     // Sign `command` with the key in `keyFile` and send it through the server; the result shows in the banner.
     // This is the one place the console signs from; `done` also hears how it went.
-    void sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done = {});
+    void sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done = {}, bool encrypt = false);   // encrypt: a script, for its machines only
     ScriptDesk *scriptDesk() const { return m_desk; }       // the script editor
     ResultsDesk *resultsDesk() const { return m_resultsDesk; }
     void setScriptDrafts(const QString &dir) { m_desk->setDraftsDir(dir); }   // recent files and unsaved text are kept there
+    void setMachineKeys(const QString &file) { m_private->setKnownFile(file); }   // shared with updraftctl
+    PrivateScripts *privateScripts() const { return m_private; }
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {});
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial);
@@ -138,6 +140,8 @@ private:
     InstallLogWatcher *m_installWatcher = nullptr;
     void setRules(const QJsonArray &rules);
     void runFix(const QString &rule, const QStringList &machines);
+    void askForKey();   // to open encrypted output
+    PrivateScripts *m_private = nullptr;
     ScriptDesk *m_desk = nullptr;
     ResultsDesk *m_resultsDesk = nullptr;
     CompliancePage *m_compliance;

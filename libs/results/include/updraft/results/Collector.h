@@ -11,7 +11,8 @@ namespace updraft::results {
 // Asks the fleet server for everything a Report needs, a few requests at a time, and keeps the machines' output in a
 // TextStore. One poll() is one round; the caller decides when to ask again. Output is fetched once, when a machine has
 // finished. A round that fails changes nothing: the last report stays and problem() says what went wrong, so a server
-// that restarts is simply asked again.
+// that restarts is simply asked again. Encrypted output is opened by the Get (sealed_script::PageReader), which says in
+// "sealed" how that went.
 class UPDRAFT_RESULTS_EXPORT Collector {
 public:
     using Reply = std::function<void(int status, const base::Json &body)>;           // status 0: no answer
@@ -28,6 +29,7 @@ public:
     Collector(const Collector &) = delete;
     Collector &operator=(const Collector &) = delete;
 
+    void openAgain();                                  // a key was added: ask once more for what could not be opened or checked
     void poll();                                       // nothing while a round is under way
     bool busy() const { return m_busy; }
     int rounds() const { return m_rounds; }            // finished ones
@@ -52,6 +54,7 @@ private:
     void findLog(std::size_t row);
     void page(const std::shared_ptr<Fetch> &f);
     void finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncated, bool removed);
+    static Row::Text sealedText(const std::string &note, bool nothing, Row::Text otherwise);
     void changed() { if (onChanged) onChanged(); }
 
     Get m_get;

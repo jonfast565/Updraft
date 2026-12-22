@@ -6,7 +6,7 @@ add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h MachineStor
           PendingCommands.cpp PendingCommands.h LiveChannel.cpp LiveChannel.h
   AccountsApi.cpp AccountsApi.h UserCommand.cpp UserCommand.h EventLog.h)
 target_include_directories(updraft_fleetserver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(updraft_fleetserver PUBLIC Updraft::base Updraft::httpserver Updraft::fleet Updraft::db Updraft::io Updraft::io_curl Updraft::desk_relay Updraft::live_server Updraft::accounts)
+target_link_libraries(updraft_fleetserver PUBLIC Updraft::base Updraft::httpserver Updraft::fleet Updraft::db Updraft::io Updraft::io_curl Updraft::desk_relay Updraft::live_server Updraft::accounts Updraft::sealed_script)
 add_executable(updraft-fleet-server main.cpp)
 target_link_libraries(updraft-fleet-server PRIVATE updraft_fleetserver Updraft::io)
 if(TARGET Updraft::db_postgres)

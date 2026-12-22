@@ -3,6 +3,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Presence.h"
+#include "updraft/sealed_script/MachineCard.h"
 
 #include <set>
 
@@ -49,6 +50,7 @@ bool MachineStore::createTables(std::string *err) const
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
             hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
+        m_db.execute("CREATE TABLE IF NOT EXISTS machine_keys (machine TEXT PRIMARY KEY, received TEXT NOT NULL, card TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
@@ -75,6 +77,21 @@ bool MachineStore::storeTelemetry(const Json &o, const std::string &now) const
         return false;
     storeHistory(machine, facts, now);
     return true;
+}
+
+bool MachineStore::storeKey(const Json &o, const std::string &now) const
+{
+    const std::string &machine = o["machine"].asString();
+    if (!FleetFields::machineId(machine) || !updraft::sealed_script::MachineCard::read(o["key"], machine)) return false;
+    return m_db.execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, card = excluded.card",
+                        {machine, now, updraft::sealed_script::MachineCard::read(o["key"], machine)->toJson().dump()});
+}
+
+void MachineStore::addKeys(std::map<std::string, Row> &rows) const
+{
+    const auto keys = m_db.query("SELECT machine, card FROM machine_keys");
+    for (const updraft::db::Row &q : keys ? *keys : updraft::db::Rows{})
+        if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.key = Json::parse(q.text(1)).value_or(Json());
 }
 
 void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
@@ -134,6 +151,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     std::map<std::string, Row> rows;
     addTelemetry(rows);
     addSnapshots(rows);
+    addKeys(rows);
     std::vector<Row> out;
     for (auto &[id, r] : rows) {
         if (!r.agent.empty()) r.facts["agent.version"] = r.agent;
@@ -181,6 +199,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
+    if (!r.key.isNull()) o.set("key", r.key);
     if (!r.label.empty()) o.set("label", r.label);
     o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);
     return o;

@@ -38,7 +38,8 @@ QString SignerText::refusal(const QString &code)
 {
     static const QHash<QString, QString> words{
         {"unknown-key", "signed by a key the machine does not list"}, {"bad-signature", "a signature is not genuine"},
-        {"key-not-allowed", "that key may not sign this action"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"}};
+        {"key-not-allowed", "that key may not sign this action"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
+        {"clear-text", "takes only encrypted scripts"}, {"sealed-off", "encrypted scripts are off there"}, {"sealed-key", "the machine can't open it"}};
     return words.value(code, code);
 }
 

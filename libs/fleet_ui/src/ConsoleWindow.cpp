@@ -10,6 +10,7 @@
 
 #include "updraft/fleet_ui/RuleEditorDialog.h"
 
+#include <QFileDialog>
 #include <QAction>
 #include <QClipboard>
 #include <QEvent>
@@ -142,6 +143,8 @@ void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
 void ConsoleWindow::connectClient()
 {
     using C = QtFleetClient;
+    m_private = new PrivateScripts(m_client, this);
+    connect(m_client, &C::keyWanted, this, &ConsoleWindow::askForKey);
     connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; m_machines->setMachines(m_client->machines()); m_scripts->setMachines(m_client->machines()); refreshOverview(); checkEvents(); });
     connect(m_client, &C::fleetChanged, this, [this] { refreshOverview(); });
     connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; refreshOverview(); checkEvents(); });
@@ -206,6 +209,7 @@ void ConsoleWindow::connectKeys()
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
     connect(m_keysFile, &KeysFileEdit::changed, this, [this](const QString &file) {
         m_pendingWatcher->setKeys(m_keysFile->keys());
+        m_private->setNeedsCosign(m_keysFile->keys().needsCosign(fleet::CommandAction::RunScript));
         m_scripts->view()->setKeys(m_keysFile->keys());
         m_rollouts->scriptView()->setKeys(m_keysFile->keys());
         if (m_plans) m_plans->setKeys(m_keysFile->keys());
@@ -246,12 +250,13 @@ void ConsoleWindow::connectSession()
 void ConsoleWindow::connectDesks()
 {
     ScriptDesk::Console c;
-    c.send = [this](const fleet::Command &command, const QString &keyFile, PushController::Done done) {
+    c.send = [this](const fleet::Command &command, const QString &keyFile, bool encrypt, PushController::Done done) {
         const bool cosign = m_keysFile->keys().needsCosign(command.action);
         const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned({command, {}}) : BuiltCommand{command, {}};
         if (!ready.command) return done(false, QString::fromStdString(ready.error));
-        sendCommand(*ready.command, keyFile, std::move(done));
+        sendCommand(*ready.command, keyFile, std::move(done), encrypt);
     };
+    c.privately = m_private;
     c.lastSerial = [this] { return lastSerial(); };
     c.control = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary); };
     c.lastKeyFile = [this] { return m_lastKeyFile; };
@@ -405,9 +410,10 @@ void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     PushDialog dlg(m_client->machines(), lastSerial(), this);
     dlg.setKeys(m_keysFile->keys());
+    dlg.setPrivate(m_private);
     dlg.preset(action, product);
     if (!machines.isEmpty()) dlg.presetMachines(machines);
-    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); });
+    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.encrypted());
 }
 
 BuiltCommand ConsoleWindow::jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial)
@@ -482,13 +488,28 @@ template <class W> W *ConsoleWindow::openSession(QHash<QString, QPointer<W>> &wi
 DesktopWindow *ConsoleWindow::openDesktop(const QString &machine, const QString &name) { return openSession(m_desktops, machine, name); }
 TerminalWindow *ConsoleWindow::openTerminal(const QString &machine, const QString &name) { return openSession(m_terminals, machine, name); }
 
-void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done)
+void ConsoleWindow::askForKey()
+{
+    const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("The key that signed the script"), m_lastKeyFile);
+    if (file.isEmpty()) return;
+    if (const QString why = m_private->openWith(file); !why.isEmpty()) showNotice(why, Tone::Danger);
+}
+
+void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done, bool encrypt)
 {
     const bool script = command.action == fleet::CommandAction::RunScript;
-    PushController::send(m_client, command, keyFile, [this, script, id = QString::fromStdString(command.id), text = command.script, command, keyFile, done = std::move(done)](bool ok, const QString &message) {
-        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your push"), [this, command, keyFile, done] { sendCommand(command, keyFile, done); });
-        if (ok && script) m_signedScripts.remember(id, text);
-        showNotice(message, ok ? Tone::Success : Tone::Danger);
+    const BuiltCommand out = encrypt ? m_private->seal(command, keyFile) : BuiltCommand{command, {}};
+    if (!out.command) {   // never in clear instead
+        const QString why = QStringLiteral("Not sent. %1").arg(QString::fromStdString(out.error));
+        showNotice(why, Tone::Danger);
+        if (done) done(false, why);
+        return;
+    }
+    PushController::send(m_client, *out.command, keyFile, [this, script, id = QString::fromStdString(command.id), command, keyFile, encrypt, done = std::move(done)](bool ok, const QString &message) {
+        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your push"), [this, command, keyFile, done, encrypt] { sendCommand(command, keyFile, done, encrypt); });
+        if (ok && script) m_signedScripts.remember(id, command.script);
+        const QString unsaved = ok && encrypt ? m_private->sent(id) : QString();
+        showNotice(unsaved.isEmpty() ? message : message + u' ' + unsaved, !ok ? Tone::Danger : unsaved.isEmpty() ? Tone::Success : Tone::Warning);
         if (done) done(ok, message);
     });
 }

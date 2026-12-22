@@ -34,6 +34,9 @@ const TextName kTexts[] = {
     {Row::Text::Pending, "pending", "Not finished: its output so far is not included."},
     {Row::Text::Fetching, "fetching", "Its output is still being fetched."},
     {Row::Text::NotFetched, "not-fetched", "Its output could not be fetched."},
+    {Row::Text::Sealed, "sealed", "Encrypted. Only the key that signed the script opens it."},
+    {Row::Text::Unchecked, "unchecked", "Encrypted; this computer can't tell yet whether the machine wrote it."},
+    {Row::Text::Forged, "forged", "Encrypted, but part of what the server says did not come from the machine. That part is not shown."},
 };
 
 // Retention says {"at", "reason", ...} about what it removed.
@@ -72,7 +75,7 @@ std::string Row::stateText() const
 
 std::string Row::textNote() const
 {
-    if (text == Text::Incomplete && printed >= 0) return "Not all of its output reached the server: " + std::to_string(stored) + " of " + plural(printed, "byte") + ".";
+    if (text == Text::Incomplete && printed > stored) return "Not all of its output reached the server: " + std::to_string(stored) + " of " + plural(printed, "byte") + ".";
     for (const TextName &x : kTexts) if (x.text == text) return x.note;
     return {};
 }

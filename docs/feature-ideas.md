@@ -21,7 +21,7 @@ Keychain). They are named as dependencies, not proposed again.
 | 3 | Security posture facts for compliance | M | High |
 | 4 | VM snapshots: take and revert around a risky push | S-M | High |
 | 5 | Staged rings with automatic halt in the console | M | High |
-| 6 | End-to-end encrypted script bodies and output | M | Medium |
+| 6 | End-to-end encrypted script bodies and output (done for scripts: [encrypted-scripts.md](encrypted-scripts.md)) | M | Medium |
 | 7 | Server-side audit log and event export (webhooks, syslog) | S-M | Medium |
 | 8 | Compliance remediation: "fix the failing machines" (scripts done, see [fleet-console.md](fleet-console.md#compliance)) | M | Medium |
 | 9 | Collect a diagnostic bundle (signed, owner-listed paths) (done: [collect.md](collect.md)) | M | Medium |

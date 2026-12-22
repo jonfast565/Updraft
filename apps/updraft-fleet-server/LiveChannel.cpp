@@ -36,6 +36,7 @@ const EntryTopics &topicsOf(const std::string &type)
         {"command_output", {}, true},
         {"install_log", {}, true, true},
         {"telemetry", {"machines", "compliance"}},
+        {"machine_key", {"machines"}},
     };
     for (const EntryTopics &t : table) if (type == t.type) return t;
     return products;

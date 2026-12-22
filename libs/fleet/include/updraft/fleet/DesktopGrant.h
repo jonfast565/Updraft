@@ -64,6 +64,7 @@ public:
     bool load(const std::string &file, std::string *err);
     const std::string &publicKey() const { return m_public; }   // 32 bytes
     std::string sign(std::string_view transcript) const;
+    const std::string &secretKey() const { return m_secret; }   // for the key pair made from it (sealed::SealedBox::keysFor); never leaves the machine
 
     // For people to compare: the console shows it, and `updraftd desk-fingerprint` prints it on the machine itself.
     static std::string fingerprint(std::string_view publicKey);

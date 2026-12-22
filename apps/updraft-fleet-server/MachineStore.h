@@ -31,6 +31,8 @@ public:
 
     bool createTables(std::string *err) const;
     bool storeTelemetry(const Json &entry, const std::string &now) const;
+    // {"type":"machine_key", machine, key:{identity, box, signature}}: public keys, passed on as they are (scripts.encryption).
+    bool storeKey(const Json &entry, const std::string &now) const;
 
     Json machines(updraft::base::TimePoint now) const;                            // {"machines":[...]}
     Json machine(const std::string &id, updraft::base::TimePoint now) const;      // null when unknown
@@ -48,11 +50,13 @@ private:
         std::string id, platform, agent, label, hostname, lastSeen;
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
+        Json key;                  // its public keys, null when it sent none
         Facts facts;               // reported facts plus the ones derived from the snapshot
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
     };
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
+    void addKeys(std::map<std::string, Row> &rows) const;
     void addSnapshots(std::map<std::string, Row> &rows) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;
     static Json objectOf(const Facts &facts);

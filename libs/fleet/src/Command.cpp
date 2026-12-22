@@ -80,6 +80,14 @@ bool readTimes(const Json &o, Command *c, std::string *why)
     return true;
 }
 
+// Only machines that are named have a key in it, and a second person could not read what they sign.
+bool readSealedTargets(const Command &c, std::string *why)
+{
+    if (c.cosign) return reject(why, "a sealed script cannot wait for a second signature");
+    if (c.allMachines || !c.hostGroups.empty()) return reject(why, "a sealed script must name its machines");
+    return c.machines.size() == c.sealedScript.keys.size() || reject(why, "a sealed script needs one key for each machine");
+}
+
 bool readTargets(const Json &o, Command *c, std::string *why)
 {
     c->allMachines = o["all"].asBool(false);
@@ -89,6 +97,7 @@ bool readTargets(const Json &o, Command *c, std::string *why)
     // a grant is for one viewer and one machine: anything wider could have several machines answer it
     if (c->sessionGrant() && (c->allMachines || !c->hostGroups.empty() || c->machines.size() != 1))
         return reject(why, CommandCodec::actionName(c->action) + " needs exactly one machine");
+    if (!c->sealedScript.empty() && !readSealedTargets(*c, why)) return false;
     return any || reject(why, "a command needs targets (all, machines or host_groups)");
 }
 
@@ -118,10 +127,12 @@ public:
         if (!o.contains("script")) return !run || reject(why, "run-script needs a script");
         if (!run) return reject(why, "script belongs to run-script");
         const Json &s = o["script"];
+        return s.contains("sealed") ? SealedScript::read(s, &c->sealedScript, why) : parts(s, &c->script, why);
+    }
+    static bool parts(const Json &s, Script *out, std::string *why)
+    {
         if (!s.isObject()) return reject(why, "script must be an object");
-        Script &out = c->script;
-        return interpreter(s, &out, why) && body(s, &out, why) && args(s["args"], &out.args, "script.args", why) && timeout(s, &out, why) &&
-               checks(s, &out, why);
+        return interpreter(s, out, why) && body(s, out, why) && args(s["args"], &out->args, "script.args", why) && timeout(s, out, why) && checks(s, out, why);
     }
     static bool absolutePath(std::string_view p)
     {
@@ -396,6 +407,16 @@ const std::vector<std::string> &Script::interpreters()
     return ScriptLanguages::ids();
 }
 
+bool Script::read(const Json &o, Script *out, std::string *why)
+{
+    Script s;
+    if (!ScriptReader::parts(o, &s, why)) return false;
+    *out = std::move(s);
+    return true;
+}
+
+Json Script::toJson(const Script &s) { return scriptJson(s); }
+
 std::string Script::kindName(ScriptCheck::Kind k)
 {
     for (const KindName &x : kKinds) if (x.k == k) return x.name;
@@ -431,7 +452,7 @@ std::string CommandCodec::encode(const Command &c)
     if (!c.version.empty()) o.set("version", c.version);
     if (c.overrideWindow) o.set("override_window", true);
     if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
-    if (c.action == CommandAction::RunScript) o.set("script", scriptJson(c.script));
+    if (c.action == CommandAction::RunScript) o.set("script", c.sealedScript.empty() ? scriptJson(c.script) : SealedScript::toJson(c.sealedScript));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
@@ -450,12 +471,12 @@ std::string CommandCodec::encode(const Command &c)
 
 std::optional<Command> CommandCodec::decode(std::string_view json, std::string *why)
 {
-    if (json.size() > kMaxPayloadBytes) { reject(why, "command too large"); return std::nullopt; }
+    if (json.size() > kMaxSealedBytes) { reject(why, "command too large"); return std::nullopt; }
     const auto o = Json::parse(json);
     if (!o || !o->isObject()) { reject(why, "command is not a JSON object"); return std::nullopt; }
     Command c;
     if (!readHeader(*o, &c, why) || !readTimes(*o, &c, why) || !readAction(*o, &c, why) || !readTargets(*o, &c, why)) return std::nullopt;
-    if (json.size() > limitFor(c.action)) { reject(why, "command too large"); return std::nullopt; }
+    if (json.size() > (c.sealedScript.empty() ? limitFor(c.action) : kMaxSealedBytes)) { reject(why, "command too large"); return std::nullopt; }
     return c;
 }
 

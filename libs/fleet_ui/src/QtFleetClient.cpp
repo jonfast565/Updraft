@@ -47,14 +47,19 @@ fleet_client::Session QtFleetClient::sessionOf(const QJsonObject &answer) { retu
 
 void QtFleetClient::request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done)
 {
-    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), [done = std::move(done)](int status, const base::Json &b) {
-        if (done) done(status, QtJson::toQt(b).toObject());
+    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), [this, path = path.toStdString(), done = std::move(done)](int status, const base::Json &b) {
+        if (done) done(status, QtJson::toQt(opened(path, status, b)).toObject());
     });
 }
 
 void QtFleetClient::poll(const QString &path, Callback done)
 {
-    m_client.poll(path.toStdString(), [done = std::move(done)](int status, const base::Json &b) { if (done) done(status, QtJson::toQt(b).toObject()); });
+    m_client.poll(path.toStdString(), [this, path = path.toStdString(), done = std::move(done)](int status, const base::Json &b) { if (done) done(status, QtJson::toQt(opened(path, status, b)).toObject()); });
+}
+
+void QtFleetClient::get(const std::string &path, fleet_client::FleetClient::Callback done)
+{
+    m_client.request("GET", path, {}, [this, path, done = std::move(done)](int status, const base::Json &b) { if (done) done(status, opened(path, status, b)); });
 }
 
 quint64 QtFleetClient::watch(const QStringList &topics, std::function<void()> changed)

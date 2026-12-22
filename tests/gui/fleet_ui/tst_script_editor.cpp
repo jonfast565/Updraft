@@ -631,7 +631,7 @@ public:
         REQUIRE(client.setServer(QUrl("http://127.0.0.1:1"), "admin").isEmpty());   // the plan names the server it is judged by
         std::optional<rollout::Plan> staged;
         ScriptDesk::Console c;
-        c.send = [](const fleet::Command &, const QString &, PushController::Done) { REQUIRE(false); };
+        c.send = [](const fleet::Command &, const QString &, bool, PushController::Done) { REQUIRE(false); };
         c.control = [](const fleet::BuiltCommand &, const QString &) {};
         c.lastKeyFile = [] { return QString(); };
         c.rememberKeyFile = [](const QString &) {};
@@ -639,7 +639,7 @@ public:
         c.notice = [](const QString &, ui_style::Tone) {};
         c.selectedMachines = [] { return QStringList(); };
         ScriptDesk desk(&client, c, {});
-        desk.setConfirm([](const ScriptRunRequest &, const ScriptReach &, const std::vector<fleet::ScriptWarning> &) { return ScriptDesk::Confirmation{Answer::Stage, {}}; });
+        desk.setConfirm([](const ScriptRunRequest &, const ScriptReach &, const std::vector<fleet::ScriptWarning> &) { return ScriptDesk::Confirmation{Answer::Stage, {}, false}; });
         ScriptEditorWindow *w = desk.window();
         w->openText("bash", "echo \xC2\xA0 1", {});
         w->targets()->argsEdit()->setText("a \"b c\"");

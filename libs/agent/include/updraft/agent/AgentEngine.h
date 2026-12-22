@@ -24,6 +24,7 @@
 #include "updraft/agent/PendingRelease.h"
 #include "updraft/agent/InstallGate.h"
 #include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/ScriptSecrecy.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/BootServer.h"
 #include "updraft/agent/CommandIntake.h"
@@ -327,6 +328,8 @@ private:
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
+    void startSecrecy();
+    void maybeQueueKey();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     std::string machineHash() const;
@@ -396,6 +399,7 @@ private:
     std::atomic<bool> m_scriptPause{false};  // while set, the script's process group is stopped
     bool m_scriptRunning = false;            // engine thread only
     std::string m_scriptId;                  // the command it runs for
+    std::unique_ptr<ScriptSecrecy> m_secrecy;   // scripts.encryption; made in start()
     std::string m_fetchId;                   // the command m_fetcher downloads for
     std::map<std::string, base::TimePoint> m_pauseUntil;   // leaseKey -> when that pause ends by itself
     io::Timer m_pauseTimer;

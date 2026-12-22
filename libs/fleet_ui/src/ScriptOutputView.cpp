@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/InstallLogView.h"
@@ -21,7 +22,8 @@ namespace updraft::fleet_ui {
 namespace { enum Col { Machine, Result, Exit, Checks, Output, SignedBy, ColCount }; }
 
 ScriptOutputView::ScriptOutputView(QWidget *parent)
-    : QWidget(parent), m_results(new QTableWidget(0, ColCount)), m_output(new OutputPane(QStringLiteral("Script output"))), m_note(new QLabel), m_saveFiles(new QPushButton(QStringLiteral("Save files…")))
+    : QWidget(parent), m_results(new QTableWidget(0, ColCount)), m_output(new OutputPane(QStringLiteral("Script output"))), m_note(new QLabel), m_saveFiles(new QPushButton(QStringLiteral("Save files…"))),
+      m_openKey(new QPushButton(QStringLiteral("Open with key…")))
 {
     m_results->setHorizontalHeaderLabels({"Machine", "Result", "Exit code", "Checks", "Output", "Signed by"});
     m_results->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -45,9 +47,13 @@ ScriptOutputView::ScriptOutputView(QWidget *parent)
     m_saveFiles->setAccessibleName(QStringLiteral("Save the files this machine sent"));
     m_saveFiles->hide();
     connect(m_saveFiles, &QPushButton::clicked, this, &ScriptOutputView::saveFilesRequested);
+    m_openKey->setAccessibleName(QStringLiteral("Open the encrypted output with a signing key"));
+    m_openKey->hide();
+    connect(m_openKey, &QPushButton::clicked, this, &ScriptOutputView::keyRequested);
     auto *foot = new QHBoxLayout;
     foot->addWidget(m_note, 1);
     foot->addWidget(m_saveFiles);
+    foot->addWidget(m_openKey);
     l->addLayout(foot);
     connect(m_results, &QTableWidget::itemSelectionChanged, this, [this] { emit machineSelected(selectedMachine()); });
 }
@@ -126,6 +132,7 @@ void ScriptOutputView::clearOutput()
     m_files.clear();
     m_saveFiles->hide();
     m_note->clear();
+    PrivateScripts::show({}, m_note, m_openKey);
 }
 
 void ScriptOutputView::appendChunks(const QJsonArray &chunks)
@@ -135,10 +142,12 @@ void ScriptOutputView::appendChunks(const QJsonArray &chunks)
     m_output->append(chunks);
 }
 
-void ScriptOutputView::setState(bool running, bool final, bool truncated, const QString &removed)
+void ScriptOutputView::setState(bool running, bool final, bool truncated, const QString &removed, const QString &sealed)
 {
     QStringList parts;
     if (!removed.isEmpty()) parts << removed;
+    if (const QString note = PrivateScripts::noteText(sealed); !note.isEmpty()) parts << note;
+    PrivateScripts::show(sealed, m_note, m_openKey);
     if (running && !final) parts << QStringLiteral("Running: new output appears every few seconds.");
     if (truncated) parts << QStringLiteral("Output was cut short at the agent's limit; the rest was not sent.");
     const auto sel = m_results->selectedItems();
@@ -159,6 +168,8 @@ ScriptOutputWatcher::ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ScriptOutputWatcher::poll);
     connect(view, &ScriptOutputView::machineSelected, this, &ScriptOutputWatcher::chooseMachine);
+    connect(view, &ScriptOutputView::keyRequested, client, &QtFleetClient::keyWanted);
+    connect(client, &QtFleetClient::keysChanged, this, &ScriptOutputWatcher::again);
     connect(view, &ScriptOutputView::saveFilesRequested, this, [this] { CollectedFilesDialog(m_command, m_machine, m_view->files(), nullptr, m_view->window()).exec(); });
 }
 
@@ -182,13 +193,18 @@ void ScriptOutputWatcher::watch(const QString &commandId)
 void ScriptOutputWatcher::chooseMachine(const QString &machine)
 {
     if (machine == m_machine) return;
-    ++m_generation;
     m_machine = machine;
+    again();
+}
+
+void ScriptOutputWatcher::again()
+{
+    ++m_generation;
     m_after = 0;
     m_final = false;
     m_inFlight = false;
     m_view->clearOutput();
-    if (!machine.isEmpty()) fetchOutput();
+    if (!m_machine.isEmpty()) fetchOutput();
 }
 
 void ScriptOutputWatcher::poll()
@@ -223,7 +239,7 @@ void ScriptOutputWatcher::fetchOutput()
         m_after = body.value(u"next").toInteger(m_after);
         if (body.value(u"more").toBool()) { fetchOutput(); return; }
         m_final = body.value(u"final").toBool();
-        m_view->setState(true, m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The output")));
+        m_view->setState(true, m_final, body.value(u"truncated").toBool(), RemovedText::note(body, QStringLiteral("The output")), body.value(u"sealed").toString());
     });
 }
 

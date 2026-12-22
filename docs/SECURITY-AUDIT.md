@@ -149,14 +149,19 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Execution.** No shell around the interpreter (`bash --noprofile --norc`, `zsh -f`, `python3 -I`, PowerShell `-NoProfile`), the
   interpreter is found on a fixed PATH, scrubbed environment, a private 0700 folder removed afterwards, a time limit, one script at a time.
 - **Data leaving the machine.** Script output and (with `report.install_logs`, off by default) install logs go to the server as plain
-  text and may contain paths, host names or anything a script prints. Both are capped (`scripts.max_output_kib`, default 1 MiB; the
+  text (scripts sent encrypted excepted) and may contain paths, host names or anything a script prints. Both are capped (`scripts.max_output_kib`, default 1 MiB; the
   server keeps 4 MiB per command and machine). The console shows output as plain text, never as markup.
 - **Ageing out.** The owner can limit how long output is stored and how much of it (`--keep-output-days`, `--max-output-mib`). Both are off until
   set, so an upgrade deletes nothing; the server names the options at start. Removed rows are overwritten in the SQLite file
   (`secure_delete`); its write-ahead log until the next checkpoint, backups and PostgreSQL's dead rows until autovacuum still hold them.
   The size limit removes the oldest finished output first, whoever sent it: anyone with the report token can push other machines' output out by
   sending a lot. Output of a job that never reported its end goes by age only, once its command has expired.
-- **Open points.** The server stores output unencrypted. A script runs as the agent's user (root for a
+- **Encrypted scripts** ([encrypted-scripts.md](encrypted-scripts.md)), for owners who set `scripts.encryption`. The server then holds only ciphertext of
+  script and output. The machine signs each piece for its place, so the server can hold pieces back (which is noticed) but not change, reorder or
+  invent them. The first key seen for a machine is taken on trust: whoever runs the server, or holds the report token, can offer a key
+  of their own for a machine nobody has met. Fingerprints can be compared, and a later change is refused. Outcomes, exit codes and check names stay visible.
+  There is no forward secrecy: a leaked signing or machine key opens what was sealed to it before.
+- **Open points.** Without that, the server stores scripts and output unencrypted. A script runs as the agent's user (root for a
   system agent): scripts that need fewer rights must drop them themselves.
 
 ## The server's record and its export (design review, not an audit of the code)

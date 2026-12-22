@@ -195,6 +195,10 @@ private:
         const int kib = Value::whole(so["max_output_kib"], sc.maxOutputKib);
         if (kib < 1 || kib > 4096) return fail("scripts.max_output_kib must be 1 to 4096");
         sc.maxOutputKib = kib;
+        using Encryption = AgentConfig::Scripts::Encryption;
+        const std::string sealed = so.contains("encryption") ? so["encryption"].asString() : "off";
+        if (sealed != "off" && sealed != "on" && sealed != "required") return fail("scripts.encryption must be \"off\", \"on\" or \"required\"");
+        sc.encryption = sealed == "off" ? Encryption::Off : sealed == "on" ? Encryption::On : Encryption::Required;
         return true;
     }
 

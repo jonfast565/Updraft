@@ -1,5 +1,5 @@
 updraft_add_library(fleet
-  SOURCES src/Presence.cpp src/ComplianceRule.cpp src/RuleEngine.cpp src/PackageVersion.cpp src/RuleSchema.cpp src/RuleLanguage.cpp src/RuleCompletion.cpp src/Command.cpp src/Collect.cpp include/updraft/fleet/Collect.h src/CommandSigner.cpp src/CommandBuilder.cpp src/Netboot.cpp src/Packages.cpp src/Vms.cpp src/Removed.cpp src/AuditRecord.cpp
+  SOURCES src/Presence.cpp src/ComplianceRule.cpp src/RuleEngine.cpp src/PackageVersion.cpp src/RuleSchema.cpp src/RuleLanguage.cpp src/RuleCompletion.cpp src/Command.cpp src/Collect.cpp src/SealedScript.cpp include/updraft/fleet/Collect.h src/CommandSigner.cpp src/CommandBuilder.cpp src/Netboot.cpp src/Packages.cpp src/Vms.cpp src/Removed.cpp src/AuditRecord.cpp
           src/CommandEnvelope.cpp src/CommandKeys.cpp src/CommandReview.cpp
           src/Keys.cpp src/Macro.cpp src/DesktopGrant.cpp
           src/ScriptLanguages.cpp src/ScriptLexer.cpp src/ScriptLint.cpp src/ScriptSyntax.cpp src/ScriptTemplates.cpp

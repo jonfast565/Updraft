@@ -286,7 +286,8 @@ editor** on a past script opens the editor: write or open a script, press **Runâ
 - **Files:** recent files and the draft of unsaved text are in `updraft-fleet/scripts` in the data folder, readable only by you. After a
   crash the editor opens with the draft. A draft goes away when the text is saved or discarded.
 
-**Scripts can hold secrets.** They are signed, not encrypted: the fleet server, its database and its backups keep the text.
+**Scripts can hold secrets.** Unless **Encrypt** is ticked in the confirmation, the fleet server, its database and its backups keep the text. See
+[encrypted-scripts.md](encrypted-scripts.md).
 
 ### Results
 

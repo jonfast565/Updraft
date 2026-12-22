@@ -35,8 +35,11 @@ public:
     void startPolling(int intervalMs = 15000) { m_client.startPolling(std::chrono::milliseconds(intervalMs)); }
     void stopPolling() { m_client.stopPolling(); }
     void refresh() { m_client.refresh(); }
+    // Every answer to a request, before anyone else sees it: opens what is encrypted (PrivateScripts).
+    using Reader = std::function<base::Json(const std::string &path, base::Json answer)>;
+    void setReader(Reader reader) { m_reader = std::move(reader); }
     // GET, with the answer as the std libraries take it (results::Collector).
-    void get(const std::string &path, fleet_client::FleetClient::Callback done) { m_client.request("GET", path, {}, std::move(done)); }
+    void get(const std::string &path, fleet_client::FleetClient::Callback done);
     void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
     void poll(const QString &path, Callback done);   // a GET made by a timer: it does not keep the session alive
     // A topic of the live channel changed (fleet_client::FleetClient::watch); LiveTimer is the way to use it from a view.
@@ -62,10 +65,14 @@ signals:
     void commandsChanged();
     void connectionChanged(bool connected, const QString &problem);
     void liveChanged(bool live);             // whether the server says by itself what changed
+    void keysChanged();                      // encrypted output that did not open before may open now
+    void keyWanted();                        // a view has output that needs the signing key
     void sessionEnded(const QString &why);   // someone has to sign in again; polling has stopped
 
 private:
     fleet_client::FleetClient::Listener listener();
+    base::Json opened(const std::string &path, int status, const base::Json &answer) const { return m_reader && status == 200 ? m_reader(path, answer) : answer; }
+    Reader m_reader;
 
     io::QtNetwork m_net;   // before the client, which sends on it
     fleet_client::FleetClient m_client;

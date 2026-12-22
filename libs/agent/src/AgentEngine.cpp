@@ -15,6 +15,7 @@
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/agent/StoredValues.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/sealed_script/SealedOutput.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -307,6 +308,7 @@ bool AgentEngine::start(std::string *err)
         m_db.upsertProduct(r);
     }
     recoverInterrupted();
+    startSecrecy();
     m_started = true;
     for (const ProductConfig &p : m_config.products) {
         const std::string bad = m_db.setting("self.bad." + p.name);
@@ -1467,8 +1469,31 @@ void AgentEngine::maybeQueueTelemetry()
     queueRecord(r);
 }
 
+void AgentEngine::startSecrecy()
+{
+    const bool on = m_config.scripts.enabled && m_config.report.commands;
+    m_secrecy = std::make_unique<ScriptSecrecy>(on ? m_config.scripts.encryption : ScriptSecrecy::Encryption::Off, machineHash());
+    std::string why;
+    if (!m_secrecy->load(m_config.stateDir + "/desk.key", &why)) log("error", {}, "encrypted scripts are refused: " + why);
+}
+
+// The machine's public keys, when they are new and once a day (scripts.encryption).
+void AgentEngine::maybeQueueKey()
+{
+    base::Json r = m_secrecy->record();
+    if (r.isNull() || m_config.report.url.empty() || !m_config.report.commands || !m_config.scripts.enabled) return;
+    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r["key"]["identity"].asString());
+    const base::TimePoint now = base::Time::now();
+    const auto last = StoredValues::time(m_db.setting("key.report.ts"));
+    if (sig == m_db.setting("key.report.sig") && last && now - *last < std::chrono::hours(24)) return;
+    m_db.setSetting("key.report.sig", sig);
+    m_db.setSetting("key.report.ts", StoredValues::timeText(now));
+    queueRecord(r);
+}
+
 void AgentEngine::maybeQueueState()
 {
+    maybeQueueKey();
     maybeQueueTelemetry();
     if (m_config.report.url.empty() || !m_config.report.state) return;
     base::Json products = base::Json::Array{};
@@ -1549,6 +1574,11 @@ bool AgentEngine::startScript(const fleet::Command &command)
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     o.cancel = &m_scriptCancel;
     o.pause = &m_scriptPause;
+    m_secrecy->begin(command);
+    if (m_secrecy->seals(command.id)) {   // the pieces grow when they are sealed, and must fit what the server takes
+        o.chunkBytes = sealed_script::SealedOutput::kChunkBytes;
+        o.maxOutput = std::min(o.maxOutput, std::size_t(sealed_script::SealedOutput::kMaxKib) * 1024);
+    }
     o.onPaused = [this, id = command.id](bool paused) { m_scheduler->post([this, id, paused] { onScriptPaused(id, paused); }); };
     o.onChunk = [this, id = command.id](ScriptChunk c) { m_scheduler->post([this, id, c = std::move(c)] { onScriptChunk(id, c); }); };
     if (m_config.downloads.enabled) o.extraEnv = {{"UPDRAFT_DOWNLOADS", m_config.downloads.dir}};   // where fetched files are
@@ -1977,6 +2007,11 @@ void AgentEngine::onScriptChunk(const std::string &commandId, const ScriptChunk 
     base::Json r;
     r.set("type", "command_output").set("machine", machineHash()).set("command", commandId).set("seq", chunk.seq)
         .set("stream", chunk.stream).set("data", chunk.data);
+    if (m_secrecy->seals(commandId)) {   // if it can't be sealed it is lost, never sent in clear
+        const std::string sealed = m_secrecy->seal(chunk.seq, chunk.stream, chunk.data);
+        if (sealed.empty()) return log("error", {}, "command " + commandId + ": a piece of its output could not be encrypted and was not sent");
+        r.set("stream", sealed_script::SealedOutput::kStream).set("data", sealed);
+    }
     queueRecord(r);
 }
 
@@ -1986,6 +2021,11 @@ void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult 
     m_scriptId.clear();
     m_scriptPause = false;
     m_pauseUntil.erase(commandId);
+    if (m_secrecy->seals(commandId)) {   // says that this is all of it, which the server could otherwise hide
+        const base::Json last = base::Json().set("outcome", result.outcome()).set("code", result.code()).set("exit_code", result.exitCode).set("bytes", result.bytes);
+        onScriptChunk(commandId, {m_secrecy->lastSeq() + 1, sealed_script::SealedOutput::kEnd, last.dump()});
+        m_secrecy->end();
+    }
     base::Json checks = base::Json::Array{};
     for (const ScriptResult::Check &c : result.checks) checks.push(base::Json().set("name", c.name).set("pass", c.pass));
     base::Json r;
@@ -2005,11 +2045,18 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
     }
     for (std::size_t i = 0; i < envelopes.size(); ++i) {
         const std::string bytes = envelopes[i].dump();
-        const auto v = m_intake->take(bytes, base::Time::now());
+        auto v = m_intake->take(bytes, base::Time::now());
         if (v.notForThisMachine) continue;
         if (!v.command) {
             log("warn", {}, "ignored a command: " + v.error);
             if (const auto r = m_intake->refusal(v, bytes, base::Time::now())) queueRecord(*r);
+            continue;
+        }
+        std::string why;
+        if (const std::string code = m_secrecy->open(&*v.command, &why); !code.empty()) {
+            log("warn", {}, "command " + v.command->id + " (run-script): refused (" + code + ")" + (why.empty() ? "" : ": " + why));
+            queueCommandResult(v.command->id, "refused", code, v.signedBy);
+            m_scheduler->post([this] { flushReports(); });
             continue;
         }
         EngineCommands target(*this, bytes);

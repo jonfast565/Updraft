@@ -5,6 +5,7 @@
 #include "updraft/fleet/Macro.h"
 #include "updraft/fleet/Netboot.h"
 #include "updraft/fleet/Packages.h"
+#include "updraft/fleet/SealedScript.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/base/Time.h"
 
@@ -43,6 +44,9 @@ struct UPDRAFT_FLEET_EXPORT Script {
     static const std::vector<std::string> &interpreters();   // the ids of ScriptLanguages
     static std::string kindName(ScriptCheck::Kind k);
     static std::optional<ScriptCheck::Kind> kindFromName(std::string_view name);
+    // The "script" object of a command, every part checked; false and *why for one bad part.
+    static bool read(const base::Json &o, Script *out, std::string *why);
+    static base::Json toJson(const Script &s);
 };
 
 // A file to download into the agent's downloads folder (an ISO, a disk image). The signed hash and size are the file's
@@ -83,6 +87,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     std::string acceptLicense;             // Install: the licence name the publisher accepts on these machines' behalf (vendor installers)
     bool overrideWindow = false;           // Install: ignore the maintenance window (never the health check)
     Script script;                         // RunScript
+    SealedScript sealedScript;             // RunScript: instead of `script` on the wire, when only the machines may read it
     Fetch fetch;                           // Fetch
     fleet::Netboot netboot;                // Netboot: the boot server's whole set of profiles
     fleet::Packages packages;              // Packages: OS packages to install, remove, or a refresh
@@ -108,6 +113,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
 class UPDRAFT_FLEET_EXPORT CommandCodec {
 public:
     static constexpr std::size_t kMaxPayloadBytes = 65536;   // a run-script, netboot or macro command, bodies included
+    static constexpr std::size_t kMaxSealedBytes = 192 * 1024;   // a run-script whose script is sealed: base64, and a key for each machine
     static constexpr std::size_t kMaxPlainBytes = 8192;      // every other command (and so its list of named machines)
     static std::size_t limitFor(CommandAction a)
     {

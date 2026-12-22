@@ -81,10 +81,12 @@ public:
     QTableWidget *valueTable() const { return m_valueTable; }
     QPushButton *copyButton() const { return m_copy; }
     QPushButton *saveButton() const { return m_save; }
+    QPushButton *openKeyButton() const { return m_openKey; }
     bool working() const { return m_working; }
 
 signals:
     void saved(bool ok, const QString &message);
+    void keyRequested();
 
 protected:
     void changeEvent(QEvent *e) override;
@@ -123,7 +125,7 @@ private:
     QCheckBox *m_blanks, *m_names, *m_difference;
     QPlainTextEdit *m_summary, *m_groupText, *m_machineText;
     QTableWidget *m_groupTable, *m_machineTable, *m_valueTable;
-    QPushButton *m_copy, *m_save;
+    QPushButton *m_copy, *m_save, *m_openKey;
 };
 
 // Asks the server for the results of one set of commands, or of a staged rollout, until every machine has finished, and

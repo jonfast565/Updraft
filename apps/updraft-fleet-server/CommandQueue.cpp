@@ -228,7 +228,7 @@ bool CommandQueue::storeOutput(const Json &o, const std::string &now) const
                       &data = o["data"].asString();
     const auto seq = o["seq"].integer();
     if (!validResult(machine, command, "applied", {}) || !seq || *seq < 1 || *seq > 10'000'000) return false;
-    if ((stream != "out" && stream != "err" && stream != "file") || !o["data"].isString() || data.size() > kMaxChunk) return false;
+    if ((stream != "out" && stream != "err" && stream != "file" && stream != "sealed") || !o["data"].isString() || data.size() > kMaxChunk) return false;
     const auto used = m_db.scalar("SELECT COALESCE(SUM(size), 0) FROM command_output WHERE command = ? AND machine = ?", {command, machine});
     const std::int64_t sum = used && std::holds_alternative<std::int64_t>(*used) ? std::get<std::int64_t>(*used) : 0;
     if (sum + std::int64_t(data.size()) > kMaxOutput) return true;   // taken, not kept: the console shows it as cut short
@@ -302,6 +302,7 @@ std::optional<Json> CommandQueue::output(const std::string &id, const std::strin
     const auto fin = m_db.queryRow("SELECT COALESCE(final, 0), truncated, outcome FROM command_results WHERE command = ? AND machine = ?", {id, machine});
     bool truncated = fin && fin->integer(1) != 0;
     const bool final = (fin && (fin->integer(0) != 0 || fin->text(2) != "applied")) || installEnded(machine, id, &truncated);
+    if (fin && final) out.set("outcome", fin->text(2));   // an encrypted script's own word for it is in its last chunk
     return out.set("final", final).set("truncated", truncated);
 }
 
@@ -371,7 +372,7 @@ Json CommandQueue::jobs(const std::string &machine) const
         o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1)).set("signers", signersJson(q.text(18)));
         std::string why;
         if (q.text(13) == "run-script")
-            if (const auto c = open(q.text(16), &why)) o.set("interpreter", c->script.interpreter);
+            if (const auto c = open(q.text(16), &why)) c->sealedScript.empty() ? o.set("interpreter", c->script.interpreter) : o.set("sealed", true);
         list.push(std::move(o));
     }
     Json out;
@@ -387,6 +388,10 @@ std::optional<Json> CommandQueue::script(const std::string &id) const
     std::string why;
     const auto c = row->text(0) == "run-script" ? open(row->text(2), &why) : std::nullopt;
     if (!c) return out;
+    if (!c->sealedScript.empty()) {   // only its signer can read it: without the machines' keys, which are of no use to them
+        Json sealed = updraft::fleet::SealedScript::toJson(c->sealedScript);
+        return out.set("sealed", std::move(sealed));
+    }
     Json args = Json::Array{}, checks = Json::Array{};
     for (const std::string &a : c->script.args) args.push(a);
     for (const updraft::fleet::ScriptCheck &k : c->script.checks) {

@@ -54,6 +54,7 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_fleet_ui SOURCES gui/fleet_ui/tst_fleet_ui.cpp LIBS Updraft::fleet_ui Updraft::ui updraft_fleetserver Qt6::Widgets)
   target_compile_definitions(tst_fleet_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_fleet_ui updraftctl)
+  updraft_add_qt_test(tst_private_scripts SOURCES gui/fleet_ui/tst_private_scripts.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_curl updraft_fleetserver updraft_testsupport)
   updraft_add_qt_test(tst_script_editor SOURCES gui/fleet_ui/tst_script_editor.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Widgets)
   updraft_add_qt_test(tst_results_view SOURCES gui/fleet_ui/tst_results_view.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver Qt6::Widgets)

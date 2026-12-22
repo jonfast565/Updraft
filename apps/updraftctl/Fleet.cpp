@@ -7,6 +7,7 @@
 #include "RulesCommand.h"
 #include "Login.h"
 #include "ScriptOption.h"
+#include "SealedCommand.h"
 #include "WindowsFiles.h"
 
 #include "updraft/base/CommandLine.h"
@@ -246,12 +247,19 @@ public:
         // the snapshot is waited for here, which a second person's review could make take hours
         if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --cosign: push the snapshot on its own, then this command";
         if (why.empty() && guarded) why = Cosign::pushProblem(keys, CommandAction::Vm, key.key, false);
+        const bool encrypt = m_p.isSet("encrypt");
+        if (why.empty() && encrypt && *action != CommandAction::RunScript) why = "--encrypt is for --action run-script";
+        if (why.empty() && encrypt && cosign) why = "--encrypt can't be used with --cosign: the second person could not read the script";
         const Collect collect = *action == CommandAction::Collect && why.empty() ? BundleCommand::wanted(m_p, key.key, &why) : Collect{};
         if (!why.empty()) { std::cerr << "error: " << why << "\n"; return kUsage; }
         const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
         if (!existing) return fail(why);
         const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : guarded || Confirmation::needed(vms) ? kGuardedMinutes : *action == CommandAction::Macro ? CommandBuilder::kMacroMinutes : 24 * 60;
-        const auto build = [&](std::int64_t last) {
+        const auto everyone = encrypt ? m_admin.call("GET", "/admin/machines", {}, &why) : std::nullopt;
+        if (encrypt && !everyone) return fail(why);
+        auto sealed = encrypt ? SealedCommand::prepare((*everyone)["machines"], target, key.key, &why) : std::nullopt;
+        if (encrypt && !sealed) return fail(why);
+        const auto buildClear = [&](std::int64_t last) {
             const auto now = updraft::base::Time::now();
             return *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
                 : *action == CommandAction::Fetch                  ? CommandBuilder::buildFetch(fetch, target, now, last, minutes)
@@ -264,6 +272,7 @@ public:
                 : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                         m_p.value("accept-license"));
         };
+        const auto build = [&](std::int64_t last) { return sealed ? sealed->seal(buildClear(last)) : buildClear(last); };
         const auto waiting = cosign ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken too
         std::int64_t last = std::max(highestSerial(*existing, keys), waiting ? Cosign::highestWaitingSerial(*waiting) : 0);
         auto built = build(last);
@@ -278,14 +287,21 @@ public:
         if (m_p.isSet("dry-run")) { std::cout << envelope << "\n"; return kOk; }
         const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
         if (!sent) return fail(why);
+        const auto reader = SealedCommand::reader(m_p, &why);
+        if (!reader) return fail(why + " (the command was sent)");
+        if (sealed) {
+            if (!sealed->remember(&why)) std::cerr << "warning: the machines' keys were not saved: " << why << "\n";
+            reader->expect((*sent)["id"].asString());
+        }
         std::ostream &say = m_p.isSet("wait") ? std::cerr : std::cout;   // with --wait, stdout is the results alone
         say << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
-        if (first) return afterPush(*first, (*sent)["id"].asString());
-        if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
+        if (sealed) say << sealed->next(m_p.value("server"), (*sent)["id"].asString()) << "\n";
+        else if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
         if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --command " << (*sent)["id"].asString() << " --machine ID --key FILE --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
-        if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString());
+        if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
         return kOk;
     }
 
@@ -316,30 +332,37 @@ public:
             std::cerr << "error: output needs --command ID or --log ID, and one --machine ID\n";
             return kUsage;
         }
-        const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0);
+        std::string why;
+        const auto reader = SealedCommand::reader(m_p, &why);
+        if (!reader) { std::cerr << "error: " << why << "\n"; return kUsage; }
+        const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0, reader.get());
         return rc == kPending ? kFail : rc;
     }
 
     // The output as it comes and then the result; kPending when it has not ended after `minutes` (0: no waiting).
-    int follow(const std::string &id, const std::string &log, const std::string &machine, int minutes) const
+    int follow(const std::string &id, const std::string &log, const std::string &machine, int minutes, updraft::sealed_script::PageReader *reader = nullptr) const
     {
         const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
         const std::string path = log.empty() ? "/admin/commands/" + id + "/output" : "/admin/machines/" + machine + "/installs/" + log + "/output";
         std::int64_t after = 0;
         for (;;) {
             std::string why;
-            const auto page = log.empty() ? m_admin.call("GET", path, {}, &why, {{"machine", machine}, {"after", std::to_string(after)}})
+            auto page = log.empty() ? m_admin.call("GET", path, {}, &why, {{"machine", machine}, {"after", std::to_string(after)}})
                                           : m_admin.call("GET", path, {}, &why, {{"after", std::to_string(after)}});
             if (!page && minutes == kGuardedMinutes && std::chrono::steady_clock::now() < until) {   // one lost answer does not end an hour's wait
                 std::this_thread::sleep_for(std::chrono::seconds(3));
                 continue;
             }
             if (!page) return notKnown(why);
+            if (reader && log.empty()) page = ServerText::clean(reader->read(path + "?machine=" + machine + "&after=" + std::to_string(after), std::move(*page)));
             const bool gone = after == 0 && saidRemoved(*page, "the output was ");
-            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
+            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
             if (gone && (*page)["final"].asBool() && (*page)["removed"]["unfinished"].asInt() > 0) return kFail;   // it never said how it ended
             after = (*page)["next"].asInt(after);
             if ((*page)["more"].asBool()) continue;
+            const std::string note = (*page)["sealed"].asString();
+            if ((*page)["final"].asBool() && !note.empty()) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";
+            if ((*page)["final"].asBool() && (note == "forged" || note == "missing")) return kFail;
             if ((*page)["final"].asBool()) return log.empty() ? result(id, machine, (*page)["truncated"].asBool()) : installResult(machine, log, gone);
             if (minutes == 0) { std::cerr << "(still running)\n"; return kOk; }
             if (std::chrono::steady_clock::now() >= until) return kPending;
@@ -428,11 +451,11 @@ private:
     }
 
     // Waits for the machines the push names, then says how to go back: as the next step when it failed.
-    int afterPush(const SnapshotFirst &s, const std::string &id) const
+    int afterPush(const SnapshotFirst &s, const std::string &id, updraft::sealed_script::PageReader &reader) const
     {
         bool failed = false, open = m_p.values("machine").empty();   // a push to groups or everyone is not waited for
         for (const std::string &machine : m_p.values("machine")) {
-            const int one = follow(id, {}, machine, kGuardedMinutes);
+            const int one = follow(id, {}, machine, kGuardedMinutes, &reader);
             if (one == kPending) std::cerr << "how it went on " << machine << " is not known: updraftctl fleet output --command " << id << " --machine " << machine << "\n";
             failed = failed || one == kFail;
             open = open || one == kPending;
@@ -799,6 +822,8 @@ const char *const kUsageText =
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
+    "       updraftctl fleet push ... --action run-script ... --encrypt      (only the machines can read it, and only your key its output)\n"
+    "       updraftctl fleet machine-keys [--forget ID]                     (the machines' keys this computer knows)\n"
     "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
     "       updraftctl fleet results --server URL --token T COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
     "       updraftctl fleet scripts languages                              (the script languages, how each is recognised and run)\n"
@@ -821,7 +846,7 @@ const char *const kUsageText =
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
     "       updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
-    "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow]\n"
+    "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
     "       updraftctl fleet installs --server URL --token T --machine ID [--json]\n"
@@ -843,7 +868,7 @@ CommandLine options()
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
-        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY); output: the key that signed an encrypted script", ""})
         .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
         .add({"override-window", "", "push install: ignore the maintenance window", ""})
         .add({"accept-license", "name", "push install: the licence of a vendor installer you accept for these machines", ""})
@@ -853,6 +878,7 @@ CommandLine options()
         .add({"arg", "value", "push run-script: an argument for the script (repeatable)", "", {}, true})
         .add({"timeout-min", "minutes", "push run-script: stop the script after this long (default 30, at most 240)", ""})
         .add({"check", "name:kind:value", "push run-script: exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
+        .add({"encrypt", "", "push run-script: only the machines can read the script, and only your key opens its output", ""})
         .add({"url", "url", "push fetch: where the file is (https, or http to the machine itself)", ""})
         .add({"entry", "name", "push collect: a name in the machine's collect.entries (repeatable)", "", {}, true})
         .add({"out", "file", "files: where to save the archive (.tar)", ""})
@@ -949,6 +975,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (!args.empty() && args[0] == "rollout") return RolloutCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "macro") return macro(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "results") return ResultsCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (!args.empty() && args[0] == "machine-keys") return SealedCommand::machineKeys(std::vector<std::string>(args.begin() + 1, args.end()));
     if (args == std::vector<std::string>{"scripts", "languages"}) return ScriptOption::languages();
     CommandLine p = options();
     std::string why;

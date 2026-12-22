@@ -168,6 +168,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_cosignNote->setProperty("muted", true);
     m_cosignNote->setTextFormat(Qt::PlainText);
     m_cosignNote->setAccessibleName(QStringLiteral("About the second signature"));
+    rl->addWidget(m_encrypt);
     rl->addWidget(m_cosign);
     rl->addWidget(m_cosignNote);
     m_showResults->setAccessibleName(QStringLiteral("Show the combined results after sending"));
@@ -585,6 +586,8 @@ void PushDialog::refresh()
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
     else if (a == CommandAction::Collect) what = QStringLiteral("Collect files: %1").arg(collectNames().join(QStringLiteral(", ")));
     else if (a == CommandAction::Restart) what = QStringLiteral("Restart the machine. Unsaved work there can be lost.");
+    m_encrypt->setVisible(a == CommandAction::RunScript);
+    m_encrypt->setTarget(target());
     m_reviewInfo->setExplanation(takenBy(a) + QStringLiteral("The command is signed here with your key. The server only relays it; machines verify the signature first."));
     m_review->setText(QStringLiteral("<b>%1</b><br>%2")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()) +
@@ -681,6 +684,7 @@ void PushDialog::setKeys(const fleet::CommandKeys &keys)
 
 void PushDialog::refreshCosign()
 {
+    m_encrypt->setCosigned(m_cosign->isChecked());
     const bool needed = m_keys.needsCosign(action());
     m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("This action needs two signatures: machines with your list of keys will refuse it.")
                           : needed ? QStringLiteral("This action needs two signatures. It waits until another person has signed it.")
@@ -709,6 +713,7 @@ bool PushDialog::finish()
         m_problem->setText(QStringLiteral("Tick the box to say you understand what is lost."));
         return false;
     }
+    if (encrypted() && m_encrypt->blocked()) { m_problem->setText(QStringLiteral("It can't be encrypted for these machines.")); return false; }
     const auto key = publish::SigningKey::load(keyFile().toStdString());
     if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
     QString why;

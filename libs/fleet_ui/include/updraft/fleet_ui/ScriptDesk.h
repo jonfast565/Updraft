@@ -18,18 +18,20 @@ public:
     // What the desk uses of the console. `send` signs and sends every command, so a rule about signatures added there
     // (a second person's, say) holds for scripts too.
     struct Console {
-        std::function<void(const fleet::Command &command, const QString &keyFile, PushController::Done done)> send;
+        std::function<void(const fleet::Command &command, const QString &keyFile, bool encrypt, PushController::Done done)> send;
         std::function<void(const fleet::BuiltCommand &built, const QString &summary)> control;   // stop: its own signature
         std::function<QString()> lastKeyFile;
         std::function<void(const QString &keyFile)> rememberKeyFile;
         std::function<bool(const rollout::Plan &plan)> stage;                                    // empty: staging is not available
         std::function<void(const QString &text, ui_style::Tone tone)> notice;
         std::function<QStringList()> selectedMachines;
+        PrivateScripts *privately = nullptr;                                                     // null: scripts are only signed
         std::function<qint64()> lastSerial;                                                      // empty: from the listed commands
     };
     struct Confirmation {
         enum class Answer { Cancel, Run, Stage } answer = Answer::Cancel;
         QString keyFile;
+        bool encrypt = false;
     };
     // Shows ScriptRunDialog; tests answer for the person.
     using Confirm = std::function<Confirmation(const ScriptRunRequest &r, const ScriptReach &reach, const std::vector<fleet::ScriptWarning> &warnings)>;
@@ -47,7 +49,7 @@ public:
 
 private:
     void run(bool again);
-    void send(const ScriptRunRequest &r, const QString &keyFile);
+    void send(const ScriptRunRequest &r, const QString &keyFile, bool encrypt);
     void sent(const ScriptRunRequest &r, const QString &command);
     void stage(const ScriptRunRequest &r);
     void stop(bool everywhere);
@@ -65,7 +67,7 @@ private:
     std::optional<PushTarget> m_lastTarget;
     QString m_command;       // the last one sent from here
     qint64 m_serial = 0;     // its serial: the next is above it even before the server's list says so
-    bool m_sending = false;
+    bool m_sending = false, m_encrypt = false;   // m_encrypt: as the last one was sent, for running it again
 };
 
 } // namespace updraft::fleet_ui

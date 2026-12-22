@@ -26,10 +26,10 @@ std::optional<CommandSignature> readEntry(const Json &e)
 
 std::optional<CommandEnvelope> CommandEnvelope::parse(std::string_view json)
 {
-    if (json.size() > CommandCodec::kMaxPayloadBytes * 2) return std::nullopt;
+    if (json.size() > CommandCodec::kMaxSealedBytes * 2) return std::nullopt;
     const auto doc = Json::parse(json);
     if (!doc || !doc->isObject()) return std::nullopt;
-    auto payload = Crypto::fromBase64Up((*doc)["payload"].asString(), CommandCodec::kMaxPayloadBytes);
+    auto payload = Crypto::fromBase64Up((*doc)["payload"].asString(), CommandCodec::kMaxSealedBytes);
     if (!payload) return std::nullopt;
     CommandEnvelope out;
     out.payload = std::move(*payload);

@@ -22,7 +22,7 @@ struct UPDRAFT_RESULTS_EXPORT Row {
         NoAnswer,
     };
     // What can be said about its output. Each is told apart from "it printed nothing".
-    enum class Text { None, Empty, Complete, Truncated, Incomplete, Removed, LogsOff, Pending, Fetching, NotFetched };
+    enum class Text { None, Empty, Complete, Truncated, Incomplete, Removed, LogsOff, Pending, Fetching, NotFetched, Sealed, Unchecked, Forged };
 
     std::string command, action, machine, name;   // name: what the console calls it
     int ring = -1;                                // of a staged rollout
@@ -43,7 +43,7 @@ struct UPDRAFT_RESULTS_EXPORT Row {
 
     bool answered() const { return state != State::NoAnswer; }
     bool ran() const { return state == State::Succeeded || state == State::Failed; }
-    bool hasText() const { return text == Text::Complete || text == Text::Truncated || text == Text::Incomplete; }
+    bool hasText() const { return text == Text::Complete || text == Text::Truncated || text == Text::Incomplete || text == Text::Unchecked || text == Text::Forged; }
     std::string stateText() const;                // "Succeeded", "Failed (exit code 3)", "No answer (offline)"
     std::string textNote() const;                 // why there is no output, or not all of it; "" when it is whole
     static std::string stateName(State s);        // "succeeded", "no-answer": the names in files

@@ -66,7 +66,7 @@ public:
     void showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere);
     void clearDetail();
     void appendOutput(const QJsonArray &chunks) { m_output->append(chunks); }
-    void setOutputState(bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
+    void setOutputState(bool final, bool truncated, const QString &removed = {}, const QString &sealed = {});   // removed: RemovedText::note
     void setKept(const QString &text);        // RemovedText::kept: how far back the list goes, "" = no limit
     QString kept() const { return m_kept; }
     QJsonObject selectedJob() const;
@@ -87,6 +87,7 @@ public:
     QLabel *signers() const { return m_signers; }
     QLabel *meta() const { return m_meta; }
     QLabel *note() const { return m_note; }
+    QPushButton *openKeyButton() const { return m_openKey; }
     QPushButton *stopButton() const { return m_stop; }
     QPushButton *pauseButton() const { return m_pause; }
     QPushButton *resumeButton() const { return m_resume; }
@@ -101,6 +102,7 @@ public:
 
 signals:
     void keptChanged();
+    void keyRequested();
     void jobSelected(const QString &command, const QString &machine);   // both empty when nothing is selected
     void editRequested();                           // "Open in editor": shownInterpreter() and shownBody()
     void resultsRequested(const QString &command);  // the selected job's command on every machine it was for
@@ -121,7 +123,7 @@ private:
     fleet::CommandKeys m_keys;
     QLabel *m_signers;
     QLabel *m_title, *m_sourceLabel, *m_meta, *m_note, *m_controlNote;
-    QPushButton *m_stop, *m_pause, *m_resume, *m_edit, *m_results;
+    QPushButton *m_stop, *m_pause, *m_resume, *m_edit, *m_results, *m_openKey;
     QHash<QString, QString> m_names;
     QJsonArray m_jobs;
     QString m_kept;
@@ -145,6 +147,7 @@ public:
 
 private:
     void fetchJobs();
+    void again();   // the chosen job from its start
     void fetchScript();
     void fetchOutput();
     void choose(const QString &command, const QString &machine);

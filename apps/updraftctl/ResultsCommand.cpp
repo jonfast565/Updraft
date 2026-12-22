@@ -1,5 +1,6 @@
 #include "ResultsCommand.h"
 #include "Fleet.h"
+#include "SealedCommand.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -75,7 +76,11 @@ private:
 // One run: rounds until everything is in (with --wait), then the report.
 class Runner {
 public:
-    Runner(const CommandLine &p, Collector::Request request, const char *groupOption) : m_p(p), m_groupOption(groupOption), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token"))), m_collector(m_admin.get(), std::move(request)) {}
+    Runner(const CommandLine &p, Collector::Request request, const char *groupOption, std::shared_ptr<sealed_script::PageReader> reader)
+        : m_p(p), m_groupOption(groupOption), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token"))),
+          m_collector([get = m_admin.get(), reader](const std::string &path, Collector::Reply done) {
+              get(path, [path, reader, done = std::move(done)](int status, const Json &body) { done(status, reader->read(path, body)); });
+          }, std::move(request)) {}
 
     int run(int ring)
     {
@@ -179,12 +184,16 @@ std::string ResultsCommand::badOptions(const CommandLine &p)
     return {};
 }
 
-int ResultsCommand::afterPush(const CommandLine &p, const std::string &command) { return Runner(p, {{command}, std::nullopt, true}, kGroupOutput).run(-1); }
+int ResultsCommand::afterPush(const CommandLine &p, const std::string &command, std::shared_ptr<sealed_script::PageReader> reader)
+{
+    return Runner(p, {{command}, std::nullopt, true}, kGroupOutput, std::move(reader)).run(-1);
+}
 
 int ResultsCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet results", "What a push came to on every machine");
     p.add({"server", "url", "Fleet server base URL (a rollout knows its own)", ""}).add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN)", ""})
+        .add({"key", "file", "the signing key that opens the output of an encrypted script (or UPDRAFT_SIGNING_KEY)", ""})
         .add({"rollout", "id", "a staged rollout as a whole", ""}).add({"ring", "n", "with --rollout: only this ring (from 1)", ""})
         .add({"dir", "folder", "with --rollout: where the plans are (default: the console's folder)", ""});
     addOptions(&p, "");
@@ -212,5 +221,7 @@ int ResultsCommand::run(const std::vector<std::string> &args)
     }
     const auto u = base::Url::parse(p.value("server"));
     if (!u || (u->scheme() != "https" && u->scheme() != "http")) return usage("--server must be an http(s) URL");
-    return Runner(p, std::move(request), "group").run(ring);
+    auto reader = SealedCommand::reader(p, &why);
+    if (!reader) return usage(why);
+    return Runner(p, std::move(request), "group", std::move(reader)).run(ring);
 }
