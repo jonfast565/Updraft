@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/OverviewPage.h"
+#include "updraft/fleet_ui/CompliancePage.h"
 #include "updraft/ui_style/Layouts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/ui_style/Theme.h"
@@ -48,6 +49,13 @@ OverviewPage::OverviewPage(QWidget *parent) : QWidget(parent)
     two->setSpacing(10);
     two->addWidget(card(QStringLiteral("Software versions"), &m_versions), 0, 0);
     two->addWidget(card(QStringLiteral("Needs attention"), &m_attention), 0, 1);
+    QVBoxLayout *over = nullptr;
+    m_historyCard = card(QStringLiteral("Checks passed, by day"), &over);
+    m_history = CompliancePage::historyLine(QStringLiteral("Checks passed, by day"));
+    over->addWidget(m_history);
+    m_historyCard->hide();
+    two->addWidget(m_historyCard, 1, 0, 1, 2);
+    two->setRowStretch(0, 1);
     two->setColumnStretch(0, 11);
     two->setColumnStretch(1, 10);
     root->addLayout(two, 1);
@@ -100,6 +108,12 @@ void OverviewPage::setData(const QJsonArray &machines, const QJsonObject &fleet,
     rebuildAttention(machines);
 }
 
+void OverviewPage::setHistory(const QJsonArray &days)
+{
+    m_history->setSamples(CompliancePage::historySamples(days));
+    m_historyCard->setVisible(m_history->samples().size() > 1);
+}
+
 void OverviewPage::rebuildVersions(const QJsonObject &fleet)
 {
     ui_style::Layouts::clear(m_versions);
@@ -141,7 +155,7 @@ void OverviewPage::rebuildAttention(const QJsonArray &machines)
         m_attention->addWidget(line);
     }
     if (rows.isEmpty()) {
-        auto *none = new QLabel(QStringLiteral("All machines are reporting and compliant."));
+        auto *none = new QLabel(QStringLiteral("Nothing needs attention."));
         none->setProperty("muted", true);
         m_attention->addWidget(none);
     }

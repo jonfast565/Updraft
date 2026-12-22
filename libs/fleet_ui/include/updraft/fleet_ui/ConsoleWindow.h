@@ -120,6 +120,7 @@ private:
     void showDetail(const QString &id);
     void findMachines(const QString &where);
     void editAbout(const QStringList &ids);
+    void loadHistory(const QString &rule);   // "" = all rules together, for the overview
     void except(const QString &rule, const QStringList &machines);
     void endException(const QString &rule, const QStringList &machines);
     void askHowToWake(const QStringList &ids);

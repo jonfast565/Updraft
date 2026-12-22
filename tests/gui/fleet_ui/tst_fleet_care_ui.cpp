@@ -214,6 +214,36 @@ public:
         UPDRAFT_TRY_COMPARE(page->failingTable()->rowCount(), 1, 10000);
     }
 
+    void complianceIsDrawnByDay()
+    {
+        World world;
+        REQUIRE(world.call("PUT", "/admin/rules", R"({"rules":[{"id":"disk","title":"Enough disk","fact":"disk.free_gb","op":"ge","value":10}]})").status == 200);
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + world.file(), &err);
+        REQUIRE_MESSAGE(db, err);
+        const QDate today = QDateTime::currentDateTimeUtc().date();
+        for (int ago = 40; ago > 0; --ago)
+            if (ago < 12 || ago > 18)   // a week the server was off
+                REQUIRE(db->execute("INSERT INTO compliance_days(rule, day, passed, failed, unknown, excepted) VALUES (?,?,?,?,?,?)",
+                                    {"disk", today.addDays(-ago).toString(Qt::ISODate).toStdString(), std::int64_t(100 - ago), std::int64_t(ago), std::int64_t(ago % 5), std::int64_t(0)}));
+        world.client.refresh();
+        Sparkline *all = world.w->overview()->history();
+        UPDRAFT_TRY_COMPARE(all->samples().size(), qsizetype(33), 10000);
+        world.w->showPage(ConsoleWindow::OverviewIdx);
+        REQUIRE(all->isVisible());
+        snapBoth(world.w.get(), "history-1-overview");
+        CompliancePage *page = world.w->compliance();
+        UPDRAFT_TRY_COMPARE(page->rulesTable()->rowCount(), 1, 10000);
+        world.w->showPage(ConsoleWindow::ComplianceIdx);
+        REQUIRE(!page->history()->isVisible());
+        page->rulesTable()->selectRow(0);
+        UPDRAFT_TRY(page->history()->isVisible(), 10000);
+        const Sparkline *line = page->history();
+        const double day = line->pointAt(1).x() - line->pointAt(0).x();   // 40 days ago, 39 days ago
+        REQUIRE(std::abs(line->pointAt(22).x() - line->pointAt(21).x() - 8 * day) < 0.5);   // 19 and 11 days ago: the gap keeps its width
+        snapBoth(world.w.get(), "history-2-rule");
+    }
+
     void aSleepingMachineIsWokenThroughAnother()
     {
         World world;
@@ -273,6 +303,7 @@ public:
 
 UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
 UPDRAFT_CASE(TstFleetCareUi, aFailingMachineIsExceptedForAWhile)
+UPDRAFT_CASE(TstFleetCareUi, complianceIsDrawnByDay)
 UPDRAFT_CASE(TstFleetCareUi, aSleepingMachineIsWokenThroughAnother)
 UPDRAFT_CASE(TstFleetCareUi, severalMachinesGetTagsAddedAndRemoved)
 UPDRAFT_CASE(TstFleetCareUi, aConditionNarrowsTheMachines)

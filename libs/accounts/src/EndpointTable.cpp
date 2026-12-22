@@ -30,6 +30,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/machines/*", Access::Viewer},
         {"GET", "/admin/machines/*/installs", Access::Viewer},
         {"GET", "/admin/compliance", Access::Viewer},
+        {"GET", "/admin/compliance/history", Access::Viewer},
         {"GET", "/admin/live", Access::Viewer},    // a WebSocket
         {"POST", "/admin/live", Access::Viewer},   // the same as a stream or a poll
         {"GET", "/admin/rules", Access::Viewer},

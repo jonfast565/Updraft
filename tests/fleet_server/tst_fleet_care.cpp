@@ -2,6 +2,8 @@
 // admin API and with updraftctl.
 #include "StoreFixture.h"
 #include "FleetServer.h"
+#include "ComplianceHistory.h"
+#include "FleetCare.h"
 #include "FleetMetrics.h"
 #include "HousekeepingOptions.h"
 #include "WakeStore.h"
@@ -381,6 +383,55 @@ public:
         REQUIRE(!Text::contains(audit, "SECRET-REASON"));
     }
 
+    void complianceIsCountedByDay()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
+            s.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)), 0);
+            std::string why;
+            const Json rules = *Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10},{"id":"cpu","title":"C","fact":"cpu.percent","op":"lt","value":90}])");
+            REQUIRE_MESSAGE(s.machines->setRules(rules, &why), why);
+            const ComplianceHistory h(*s.db);
+            const auto count = [&](int daysAgo) { REQUIRE(h.note(s.machines->compliance(s.now), s.daysAgo(daysAgo))); };
+            count(ComplianceHistory::kKeptDays + 2);   // too old once yesterday is counted
+            count(3);
+            count(1);   // the server did not run the day between: nothing is made up for it
+            s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 40)), 0);
+            count(1);   // the last count of a day stands
+            const Json now = s.machines->compliance(s.now), disk = h.read("disk", now), all = h.read("", now);
+            UPDRAFT_COMPARE(disk["days"].size(), std::size_t(2));
+            UPDRAFT_COMPARE(disk["days"][0]["day"].asString(), std::string("2026-12-18"));
+            UPDRAFT_COMPARE(disk["days"][0]["fail"].asInt(), std::int64_t(1));
+            UPDRAFT_COMPARE(disk["days"][1]["day"].asString(), std::string("2026-12-20"));
+            UPDRAFT_COMPARE(disk["days"][1]["pass"].asInt(), std::int64_t(2));
+            UPDRAFT_COMPARE(all["days"][1]["unknown"].asInt(), std::int64_t(2));
+            REQUIRE(s.machines->setRules(*Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10}])"), &why));
+            UPDRAFT_COMPARE(h.read("", s.machines->compliance(s.now))["days"][1]["unknown"].asInt(), std::int64_t(0));   // of the rules there are
+        }
+    }
+
+    void theServerCountsByItself()
+    {
+        const Store s("sqlite::memory:");
+        std::string why;
+        REQUIRE(s.machines->setRules(*Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10}])"), &why));
+        s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
+        REQUIRE(ExceptionStore(*s.db).save({"disk", Store::kMachine, "x", "2026-12-21", "alice", "2026-12-21T12:00:00Z"}, &why));
+        int told = 0;
+        FleetCare care(*s.db, *s.machines, *s.audit, [&](std::initializer_list<std::string>) { ++told; });
+        const auto day = [&](std::size_t i) { return ComplianceHistory(*s.db).read("disk", s.machines->compliance(s.now))["days"][i]; };
+        care.tick(s.now);
+        UPDRAFT_COMPARE(day(0)["excepted"].asInt(), std::int64_t(1));
+        UPDRAFT_COMPARE(told, 0);
+        care.tick(s.now + std::chrono::hours(12));   // midnight: the exception is over, and consoles hear of it
+        UPDRAFT_COMPARE(told, 1);
+        UPDRAFT_COMPARE(day(1)["fail"].asInt(), std::int64_t(1));
+        const Api api;
+        UPDRAFT_COMPARE(api.get("/admin/compliance/history")["days"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(api.call("GET", "/admin/compliance/history?rule=nope").status, 404);
+    }
+
     void updraftctlExceptsAMachine()
     {
         const Api api;
@@ -498,6 +549,8 @@ UPDRAFT_CASE(TstFleetCare, updraftctlTagsAndPushesToATag)
 UPDRAFT_CASE(TstFleetCare, anExceptionCountsAsNeitherFailingNorCompliant)
 UPDRAFT_CASE(TstFleetCare, exceptionsAreMadeAndEndedThroughTheApi)
 UPDRAFT_CASE(TstFleetCare, updraftctlExceptsAMachine)
+UPDRAFT_CASE(TstFleetCare, complianceIsCountedByDay)
+UPDRAFT_CASE(TstFleetCare, theServerCountsByItself)
 UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
 UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
 UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)

@@ -1,4 +1,5 @@
 #include "FleetCare.h"
+#include "ComplianceHistory.h"
 #include "FleetFields.h"
 #include "MachineAbout.h"
 #include "WakeStore.h"
@@ -19,6 +20,7 @@ bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::strin
         {"PUT", "/admin/machines/*/about", &FleetCare::about},
         {"POST", "/admin/tags", &FleetCare::tags},
         {"GET", "/admin/wake", &FleetCare::wake},
+        {"GET", "/admin/compliance/history", &FleetCare::history},
         {"GET", "/admin/exceptions", &FleetCare::exceptions},
         {"PUT", "/admin/exceptions/*/*", &FleetCare::except},
         {"DELETE", "/admin/exceptions/*/*", &FleetCare::endException},
@@ -118,9 +120,18 @@ void FleetCare::noteEnded(const ExceptionStore::Map &before, updraft::base::Time
         if (!left.contains(key)) ended(e, "the rule changed", now);
 }
 
-void FleetCare::tick(updraft::base::TimePoint now) const
+void FleetCare::tick(updraft::base::TimePoint now)
 {
     for (const auto &e : ExceptionStore(m_db).takeEnded(now)) ended(e, "its time is up", now);
+    if (now - m_counted < ComplianceHistory::kEvery) return;
+    if (ComplianceHistory(m_db).note(m_machines.compliance(now), now)) m_counted = now;
+}
+
+void FleetCare::history(const ResponderPtr &s, const Request &r, const std::string &) const
+{
+    const std::string rule = r.query.value("rule");
+    if (!rule.empty() && !m_machines.hasRule(rule)) return refuse(s, r, 404, "unknown rule");
+    answer(s, ComplianceHistory(m_db).read(rule, m_machines.compliance(Time::now())));
 }
 
 void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const

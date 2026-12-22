@@ -1,4 +1,5 @@
 #include "MachineStore.h"
+#include "ComplianceHistory.h"
 #include "WakeStore.h"
 #include "FleetFields.h"
 
@@ -58,7 +59,7 @@ bool MachineStore::createTables(std::string *err) const
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
-        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && ExceptionStore(m_db).createTables();
+        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }

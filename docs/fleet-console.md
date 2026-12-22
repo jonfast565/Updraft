@@ -421,6 +421,11 @@ An exception ends on its last day (UTC), with **End exception**, or when the rul
 the machine fails again and you are told as usual. The server's record says who made one, for which machine and until when, not the reason; viewers can read the reason on the page.
 From the command line: `updraftctl fleet except --rule ID --machine ID --until 2027-03-01 --reason "…"`, `--end`, or without `--rule` the list.
 
+### Compliance over time
+The server keeps, for each rule and UTC day, how many machines passed, failed, could not tell or were excepted. Compliance draws the selected rule's share that passes,
+Overview all rules together, once two days are known. Days the server did not run are gaps. Counts are kept for 400 days and say nothing about a machine.
+A rule keeps its line when its test changes; a deleted rule's no longer counts. `GET /admin/compliance/history?rule=ID` (viewer) has the numbers.
+
 ### Waking a machine
 **Wake…** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
 awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).

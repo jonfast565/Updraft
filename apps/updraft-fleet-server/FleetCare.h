@@ -12,6 +12,7 @@
 //   PUT  /admin/machines/<id>/about   {"tags"?:[...], "note"?:"..."}: replaces what is given
 //   POST /admin/tags                  {"machines":[...], "add"?:[...], "remove"?:[...]}: all of them or none
 //   GET  /admin/wake?machines=<id>,<id>: how to wake them, and who can (WakeStore::plan)
+//   GET  /admin/compliance/history?rule=<id>: counts by day, without a rule for all of them together
 //   GET  /admin/exceptions; PUT and DELETE /admin/exceptions/<rule>/<machine>  {"reason", "until"}: fleet::RuleException
 // Who may ask is in accounts::EndpointTable. Called with the server's lock held.
 class FleetCare {
@@ -26,7 +27,7 @@ public:
 
     // False for a path it does not own.
     bool handle(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void tick(updraft::base::TimePoint now) const;   // once a minute: exceptions whose time is up
+    void tick(updraft::base::TimePoint now);   // once a minute: exceptions whose time is up, and now and then the day's counts
     // Writes down which of `before` a change of the rules ended.
     void noteEnded(const ExceptionStore::Map &before, updraft::base::TimePoint now) const;
 
@@ -34,6 +35,7 @@ private:
     void about(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void tags(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void wake(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void history(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void exceptions(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void except(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void endException(const ResponderPtr &s, const Request &r, const std::string &who) const;
@@ -47,4 +49,5 @@ private:
     const MachineStore &m_machines;
     AuditLog &m_audit;
     Changed m_changed;
+    updraft::base::TimePoint m_counted{};   // when the day's counts were last kept
 };

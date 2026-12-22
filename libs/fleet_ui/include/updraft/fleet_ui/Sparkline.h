@@ -6,6 +6,8 @@
 #include <QVector>
 #include <QWidget>
 
+class QPainter;
+
 namespace updraft::fleet_ui {
 
 // A small line chart of one metric over time, drawn with the theme's accent. The accessible description states the
@@ -22,6 +24,8 @@ public:
     void setSamples(const QVector<Sample> &samples);
     void setSamplesFromJson(const QJsonArray &points);   // GET /admin/machines/<id>?history= "points": {ts, value}
     void setRange(double low, double high);              // a fixed scale (0..100); high <= low = fit the data
+    // Places samples by their time instead of evenly, and draws no line over a gap longer than this (days without a value).
+    void setLongestGap(qint64 seconds);
     const QVector<Sample> &samples() const { return m_samples; }
     QString summary() const;                              // "CPU history: now 34.5 %, lowest 3.1 %, highest 80 % over 24 samples"
     QString valueText(double v) const;
@@ -37,9 +41,12 @@ protected:
 
 private:
     QRectF plot() const;
+    double across(int index) const;   // 0 = left, 1 = right
+    void paintStretch(QPainter &p, int first, int last, const QColor &accent) const;
     QString m_name, m_unit;
     QVector<Sample> m_samples;
     double m_low = 0, m_high = 0;
+    qint64 m_gap = 0;   // 0 = evenly spaced
 };
 
 } // namespace updraft::fleet_ui

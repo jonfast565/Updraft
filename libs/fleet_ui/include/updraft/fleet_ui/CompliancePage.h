@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/Sparkline.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -24,6 +25,10 @@ public:
 
     static double passRate(const QJsonObject &rule);                 // pass / (pass + fail + unknown + excepted), -1 with nothing to judge
     static QString rateText(const QJsonObject &rule);                // "75%" or "No data"
+    // The "days" of GET /admin/compliance/history as shares that pass, in percent.
+    static QVector<Sparkline::Sample> historySamples(const QJsonArray &days);
+    static Sparkline *historyLine(const QString &name);              // 0 to 100 %, by day, broken where days are missing
+    void setHistory(const QString &rule, const QJsonArray &days);
     // Rule list edits (pure, so the window and the tests share them). `why` says what was wrong when the result is null.
     static QJsonArray withRule(const QJsonArray &rules, const QJsonObject &rule, bool replace, QString *why);
     static QJsonArray withoutRule(const QJsonArray &rules, const QString &id);
@@ -39,6 +44,7 @@ public:
     QTableWidget *exceptedTable() const { return m_excepted; }
     QPushButton *exceptButton() const { return m_except; }
     QPushButton *endExceptionButton() const { return m_end; }
+    Sparkline *history() const { return m_history; }
     QLabel *heading() const { return m_heading; }
     bool showingEmptyState() const { return m_stack->currentIndex() == 0; }
 
@@ -49,6 +55,7 @@ signals:
     void copyRequested();
     void fixRequested(const QStringList &machineIds);
     void runFixRequested(const QString &id, const QStringList &machineIds);
+    void historyRequested(const QString &id);
     void exceptRequested(const QString &id, const QStringList &machineIds);
     void endExceptionRequested(const QString &id, const QStringList &machineIds);
 
@@ -69,6 +76,7 @@ private:
     QWidget *m_exceptions = new QWidget;   // hidden when the rule has none
     QTableWidget *m_excepted = new QTableWidget(0, 3);
     QPushButton *m_except = new QPushButton(QStringLiteral("Except…")), *m_end = new QPushButton(QStringLiteral("End exception"));
+    Sparkline *m_history = historyLine(QStringLiteral("Compliance with this rule"));   // hidden until two days are known
     QJsonArray m_data;
     QStringList m_fixable;
     QString m_shown;   // the rule whose machines are listed

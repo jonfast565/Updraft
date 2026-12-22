@@ -171,7 +171,8 @@ void ConsoleWindow::connectClient()
     connect(m_machines, &MachinesPage::scriptsRequested, this, [this](const QString &id) { showPage(ScriptsIdx); m_scripts->showMachine(id); });
     connect(m_machines, &MachinesPage::desktopRequested, this, &ConsoleWindow::openDesktop);
     connect(m_machines, &MachinesPage::terminalRequested, this, &ConsoleWindow::openTerminal);
-    connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); checkEvents(); });
+    connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; m_compliance->setData(m_client->compliance()); loadRules(); loadHistory({}); checkEvents(); });
+    connect(m_compliance, &CompliancePage::historyRequested, this, &ConsoleWindow::loadHistory);
     connect(m_compliance, &CompliancePage::addRequested, this, [this] { editRule({}); });
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
     connect(m_compliance, &CompliancePage::deleteRequested, this, [this](const QString &id) {
@@ -586,6 +587,17 @@ void ConsoleWindow::editAbout(const QStringList &ids)
     for (const QString &id : ids) machines << machineById(id);
     MachineAboutDialog dlg(machines, MachineAboutDialog::tagsOf(m_client->machines()), this);
     if (dlg.exec() == QDialog::Accepted) send(dlg.method(), dlg.path(), dlg.body(), QStringLiteral("Saved."));
+}
+
+// An older server has no such address: then there is no line, and nothing to say about it.
+void ConsoleWindow::loadHistory(const QString &rule)
+{
+    m_client->poll(QStringLiteral("/admin/compliance/history") + (rule.isEmpty() ? QString() : QStringLiteral("?rule=") + rule), [this, rule](int status, const QJsonObject &body) {
+        if (status != 200) return;
+        const QJsonArray days = body.value(u"days").toArray();
+        if (rule.isEmpty()) m_overview->setHistory(days);
+        else m_compliance->setHistory(rule, days);
+    });
 }
 
 void ConsoleWindow::except(const QString &rule, const QStringList &machines)

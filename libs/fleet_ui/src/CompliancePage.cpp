@@ -5,9 +5,11 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QSignalBlocker>
+#include <QTimeZone>
 #include <QSplitter>
 #include <QVBoxLayout>
 
+#include <cmath>
 #include <utility>
 
 namespace updraft::fleet_ui {
@@ -67,6 +69,8 @@ CompliancePage::CompliancePage(QWidget *parent)
     rh->addWidget(m_runFix);
     rh->addWidget(m_fix);
     rl->addLayout(rh);
+    rl->addWidget(m_history);
+    m_history->hide();
     rl->addWidget(m_failing, 2);
     buildExceptions(rl);
     auto *split = new QSplitter;
@@ -161,6 +165,33 @@ void CompliancePage::showExcepted(const QJsonArray &machines)
     }
 }
 
+QVector<Sparkline::Sample> CompliancePage::historySamples(const QJsonArray &days)
+{
+    QVector<Sparkline::Sample> out;
+    for (const QJsonValue &v : days) {
+        const double rate = passRate(v.toObject());
+        const QDate day = QDate::fromString(v.toObject().value(u"day").toString(), Qt::ISODate);
+        if (rate >= 0 && day.isValid()) out.append({day.startOfDay(QTimeZone::UTC), std::round(rate * 1000) / 10});
+    }
+    return out;
+}
+
+Sparkline *CompliancePage::historyLine(const QString &name)
+{
+    auto *line = new Sparkline(name, QStringLiteral("%"));
+    line->setRange(0, 100);
+    line->setLongestGap(36 * 3600);
+    line->setFixedHeight(52);
+    return line;
+}
+
+void CompliancePage::setHistory(const QString &rule, const QJsonArray &days)
+{
+    if (rule != selectedId()) return;
+    m_history->setSamples(historySamples(days));
+    m_history->setVisible(m_history->samples().size() > 1);
+}
+
 QStringList CompliancePage::failingIds() const
 {
     QStringList ids;
@@ -247,6 +278,8 @@ void CompliancePage::showSelected()
     m_delete->setEnabled(!id.isEmpty());
     const bool same = std::exchange(m_shown, id) == id;   // a refresh keeps what is selected
     const QStringList failed = same ? chosenIn(m_failing) : QStringList(), allowed = same ? chosenIn(m_excepted) : QStringList();
+    if (!same) m_history->hide();
+    if (!id.isEmpty()) emit historyRequested(id);
     m_failing->setRowCount(0);
     showExcepted({});
     enableActions();
