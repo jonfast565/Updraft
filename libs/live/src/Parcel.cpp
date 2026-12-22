@@ -23,7 +23,7 @@ public:
     static bool messages(const Json &v, Parcel *p)
     {
         if (v.isNull()) return true;
-        if (!v.isArray() || v.size() > 5000) return false;
+        if (!v.isArray() || v.size() > Parcel::kMaxMessages) return false;
         p->carries = true;
         for (const Json &one : v.array()) {
             if (!one.isString()) return false;

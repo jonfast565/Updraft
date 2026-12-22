@@ -152,6 +152,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         // Snapshots of one VM: how many (0 = none may be taken, gone back to or deleted), and the space they may take. A
         // VM's whole folder, snapshots included, must also stay within maxDiskGib when one is taken.
         int maxSnapshots = 3, maxSnapshotGib = 32;
+        bool pictures = false;                          // signed collect commands may ask what a VM's screen shows
         std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
         std::string virsh = "/usr/bin/virsh", qemuImg = "/usr/bin/qemu-img";

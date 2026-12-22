@@ -71,6 +71,7 @@ public:
     PickList *packagesEdit() const { return m_packageNames; }
     QLineEdit *vmsFileEdit() const { return m_vmsFile; }
     PickList *collectEdit() const { return m_collectNames; }
+    PickList *collectVmsEdit() const { return m_collectVms; }
     QComboBox *validFor() const { return m_validFor; }
     QCheckBox *confirmBox() const { return m_confirm; }   // shown for a VM list that reverts or deletes a snapshot
     QLabel *problem() const { return m_problem; }
@@ -96,6 +97,8 @@ private:
     QWidget *collectForm();
     std::optional<fleet::Collect> collect(QString *why) const;    // the names typed in, sealed to the chosen key
     QStringList collectNames() const;
+    QStringList collectVms() const;
+    fleet::Collect collectChoice() const;   // without the key it is sealed to
     QWidget *vmsForm();
     std::optional<fleet::Vms> vms(QString *why) const;            // the chosen VM list, read and checked
     std::optional<BuiltCommand> buildSpecial() const;             // netboot, fetch, packages, vm: from their own fields; nullopt for the rest
@@ -137,7 +140,7 @@ private:
     QDateEdit *m_until = nullptr;
     QLabel *m_untilLabel = nullptr, *m_namesLabel = nullptr;
     QWidget *m_collectBox = nullptr;
-    PickList *m_collectNames = nullptr;
+    PickList *m_collectVms = nullptr, *m_collectNames = nullptr;
     QWidget *m_vmsBox = nullptr;
     QLineEdit *m_vmsFile = nullptr;
     QLabel *m_vmsNote = nullptr;

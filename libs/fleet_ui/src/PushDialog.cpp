@@ -106,7 +106,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
         if (a == CommandAction::Netboot) return profiles(nullptr).has_value();
         if (a == CommandAction::Packages) return packages(nullptr).has_value();
         if (a == CommandAction::Vm) return vms(nullptr).has_value();
-        if (a == CommandAction::Collect) return !collectNames().isEmpty();
+        if (a == CommandAction::Collect) return !collectNames().isEmpty() || !collectVms().isEmpty();
         return (!PushPlanner::needsProduct(a) || !m_product->currentText().isEmpty()) && (a != CommandAction::Install || QtVersion::parse(m_version->text().trimmed()).has_value());
     };
     addPage(what);
@@ -182,7 +182,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
     connect(m_profilesFile, &QLineEdit::textChanged, this, changed);
     connect(m_vmsFile, &QLineEdit::textChanged, this, changed);
-    for (PickList *l : {m_packageNames, m_collectNames}) connect(l, &PickList::changed, this, changed);
+    for (PickList *l : {m_packageNames, m_collectNames, m_collectVms}) connect(l, &PickList::changed, this, changed);
     connect(m_until, &QDateEdit::dateChanged, this, changed);
     connect(m_packagesOp, &QComboBox::currentIndexChanged, this, changed);
     for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
@@ -342,11 +342,16 @@ QWidget *PushDialog::collectForm()
     m_collectNames = new PickList(QStringLiteral("Names of the file lists"));
     m_collectNames->setHint(QStringLiteral("Another list"));
     m_collectNames->offer(PushPlanner::factWords(m_machines, QStringLiteral("collect.lists")));
+    m_collectVms = new PickList(QStringLiteral("VMs to picture"));
+    m_collectVms->setHint(QStringLiteral("Another VM"));
+    m_collectVms->offer(PushPlanner::factKeys(m_machines, QStringLiteral("vm."), {QString()}));
     auto *f = new QFormLayout(m_collectBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("File lists"), ui_style::InfoBubble::beside(m_collectNames, QStringLiteral("Collect files"),
         QStringLiteral("The lists owners named in collect.entries. An owner decides which files a list holds; the command cannot name a path. Long logs are cut to "
                        "their newest part."), true));
+    f->addRow(QStringLiteral("VM pictures"), ui_style::InfoBubble::beside(m_collectVms, QStringLiteral("VM pictures"),
+        QStringLiteral("What the screen of each VM shows now. Needs vms.pictures on the machine that runs them; VMware Fusion and libvirt only."), true));
     return m_collectBox;
 }
 
@@ -358,6 +363,21 @@ QStringList PushDialog::collectNames() const
     return fine ? names : QStringList();
 }
 
+QStringList PushDialog::collectVms() const
+{
+    const QStringList names = m_collectVms->chosen();
+    const bool fine = std::all_of(names.begin(), names.end(), [](const QString &n) { return fleet::Vms::validName(n.toStdString()); });
+    return fine && names.size() <= qsizetype(fleet::Collect::kMaxNames) ? names : QStringList();
+}
+
+fleet::Collect PushDialog::collectChoice() const
+{
+    fleet::Collect c;
+    for (const QString &n : collectNames()) c.names.push_back(n.toStdString());
+    for (const QString &n : collectVms()) c.vms.push_back(n.toStdString());
+    return c;
+}
+
 std::optional<fleet::Collect> PushDialog::collect(QString *why) const
 {
     const auto key = publish::SigningKey::load(keyFile().toStdString());
@@ -365,6 +385,7 @@ std::optional<fleet::Collect> PushDialog::collect(QString *why) const
     if (!sealTo) { *why = QString::fromStdString(key.error); return std::nullopt; }
     fleet::Collect c;
     for (const QString &n : collectNames()) c.names.push_back(n.toStdString());
+    for (const QString &n : collectVms()) c.vms.push_back(n.toStdString());
     c.sealTo = sealTo->publicKey;
     return c;
 }
@@ -582,7 +603,7 @@ void PushDialog::refresh()
         if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : profilesSummary(*n));
     }
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
-    else if (a == CommandAction::Collect) what = QStringLiteral("Collect files: %1").arg(collectNames().join(QStringLiteral(", ")));
+    else if (a == CommandAction::Collect) what = QStringLiteral("Collect: %1").arg(QString::fromStdString(collectChoice().describe()));
     else if (a == CommandAction::Restart) what = QStringLiteral("Restart the machine. Unsaved work there can be lost.");
     m_encrypt->setVisible(a == CommandAction::RunScript);
     m_encrypt->setTarget(target());

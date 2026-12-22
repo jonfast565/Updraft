@@ -225,7 +225,7 @@ public:
         if (*action == CommandAction::Vm && !readVms(&vms)) return kUsage;
         JobControl job;
         if (*action == CommandAction::Job && !readJob(&job)) return kUsage;
-        if (*action == CommandAction::Collect && m_p.values("entry").empty()) { std::cerr << "error: collect needs --entry NAME (repeatable): a name in the machine's collect.entries\n"; return kUsage; }
+        if (*action == CommandAction::Collect && m_p.values("entry").empty() && m_p.values("vm").empty()) { std::cerr << "error: collect needs --entry NAME (a name in the machine's collect.entries) or --vm NAME (a picture of its screen)\n"; return kUsage; }
         Macro macro;
         if (*action == CommandAction::Macro && !readMacro(m_p.value("macro"), &macro)) return kUsage;
         CommandTarget target;
@@ -857,6 +857,7 @@ const char *const kUsageText =
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
+    "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
     "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
     "       updraftctl fleet installs --server URL --token T --machine ID [--json]\n"
     "       updraftctl fleet audit --server URL --token T [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
@@ -897,7 +898,7 @@ CommandLine options()
         .add({"from-file", "path", "push fetch: a local copy of the file, for its SHA-256 and size", ""})
         .add({"profiles", "file", "push netboot: the boot profiles (JSON; \"config\": \"@file\" reads an answer file next to it)", ""})
         .add({"vms", "file", "push vm: the virtual machines (JSON, as fleet vm example writes)", ""})
-        .add({"vm", "name", "push vm: a VM the agent made, for --op (repeatable)", "", {}, true})
+        .add({"vm", "name", "push vm: a VM the agent made, for --op; push collect: the VM whose screen to picture (repeatable)", "", {}, true})
         .add({"op", "name", "push job: stop, pause or resume; push vm: start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot", ""})
         .add({"snapshot", "name", "push vm: the snapshot's exact name, for --op snapshot, revert or delete-snapshot", ""})
         .add({"confirm", "name", "push vm: yes to losing what a revert to, or deleting, this snapshot loses (repeatable)", "", {}, true})

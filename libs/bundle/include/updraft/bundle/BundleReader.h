@@ -21,6 +21,7 @@ public:
     };
     // `base64`: the command's "file" output, joined. `signingKey`: the publisher's secret key that signed the command.
     static Bundle open(std::string_view base64, std::string_view signingKey, std::string_view command, std::string_view machine);
+    static std::string content(const Bundle &b, const std::string &path);   // one of its files; "" when it is not there
     static Bundle read(std::string_view compressed, std::string_view command, std::string_view machine);
 
 private:

@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/sealed/SealedBox.h"
+#include "updraft/publish/SigningKey.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/fleet/CommandBuilder.h"
@@ -186,6 +188,7 @@ void ConsoleWindow::connectClient()
                        QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), what, command, MachinesModel::displayName(machineById(machine)),
                                                                  op == fleet::JobControl::Op::Pause ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.") : QString()));
     });
+    connect(m_machines, &MachinesPage::vmPictureRequested, this, &ConsoleWindow::requestPicture);
     connect(m_machines, &MachinesPage::vmOpRequested, this, [this](const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot) {
         fleet::VmEntry e;
         e.op = op;
@@ -456,18 +459,42 @@ QJsonObject ConsoleWindow::machineById(const QString &id) const
     return QJsonObject{{"id", id}};
 }
 
-void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning)
+QString ConsoleWindow::askForKeyFile(fleet::CommandAction action, const QString &summary, const QString &warning)
 {
-    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
-    if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
-    const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
-    QString text = cosign ? summary + QStringLiteral(" This needs two signatures: it waits for a second person after you sign it.") : summary;
+    const QString text = m_keysFile->keys().needsCosign(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
     const QString key = m_keyPrompt ? m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, m_lastKeyFile) : [&] {
         SignDialog dlg(text, m_lastKeyFile, this, warning);
         return dlg.exec() == QDialog::Accepted ? dlg.keyFile() : QString();
     }();
+    if (!key.isEmpty()) m_lastKeyFile = key;
+    return key;
+}
+
+// The picture is sealed to the key that signs, so that comes first.
+void ConsoleWindow::requestPicture(const QString &machine, const QString &vm)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    const QString file = askForKeyFile(fleet::CommandAction::Collect, QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
+    if (file.isEmpty()) return;
+    const auto key = publish::SigningKey::load(file.toStdString());
+    const auto sealTo = key.ok() ? sealed::SealedBox::keysFor(key.key) : std::nullopt;
+    if (!sealTo) return showNotice(QString::fromStdString(key.ok() ? "That key cannot be used to seal the picture." : key.error), Tone::Danger);
+    fleet::CommandTarget t;
+    t.machines = {machine.toStdString()};
+    const BuiltCommand built = fleet::CommandBuilder::buildCollect({{}, sealTo->publicKey, {vm.toStdString()}}, t, base::Time::now(), lastSerial(), 60);
+    const bool cosign = m_keysFile->keys().needsCosign(fleet::CommandAction::Collect);
+    const BuiltCommand ready = cosign && built.command ? fleet::CommandBuilder::cosigned(built) : built;
+    if (ready.command) sendCommand(*ready.command, file);
+    else showNotice(QString::fromStdString(ready.error), Tone::Danger);
+}
+
+void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
+    const QString key = askForKeyFile(built.command->action, summary, warning);
     if (key.isEmpty()) return;
-    m_lastKeyFile = key;
+    const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
     const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
     if (ready.command) sendCommand(*ready.command, key);
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);

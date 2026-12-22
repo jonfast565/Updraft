@@ -13,6 +13,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/bundle/BundleMaker.h"
+#include "updraft/sealed/SealedBox.h"
 #include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
@@ -33,6 +34,7 @@
 #include "updraft/base/Text.h"
 
 #include <QAbstractButton>
+#include <QBuffer>
 #include <QHeaderView>
 #include <cmath>
 #include <QApplication>
@@ -795,7 +797,7 @@ public:
         updraft::test::snap(&dlg, "fleet-15-push-collect");
         dlg.next();
         dlg.next();
-        REQUIRE(dlg.review()->text().contains("Collect files: app"));
+        REQUIRE(dlg.review()->text().contains("Collect: app"));
         dlg.keyEdit()->setText(keyFile);
         dlg.accept();
         REQUIRE_MESSAGE(dlg.command(), dlg.problem()->text().toStdString());
@@ -835,6 +837,51 @@ public:
         REQUIRE(QFileInfo::exists(target));
         view.clearOutput();
         REQUIRE(!view.saveFilesButton()->isVisible());
+    }
+
+    // The pictures of VMs in it are shown once the signing key is chosen; only what an image format allows.
+    void collectedPicturesAreShown()
+    {
+        QTemporaryDir dir;
+        const auto keys = ::updraft::test::QtKeys::generate();
+        const QString keyFile = dir.filePath("k.key");
+        REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), keys.secretKey.toBase64().toStdString()));
+        QImage screen(320, 200, QImage::Format_RGB32);
+        screen.fill(Qt::darkBlue);
+        QByteArray png;
+        QBuffer buffer(&png);
+        REQUIRE((buffer.open(QIODevice::WriteOnly) && screen.save(&buffer, "PNG")));
+        const std::string sealTo = sealed::SealedBox::keysFor(keys.secretKey.toStdString())->publicKey;
+        const auto sealed = [&](const std::string &data) {
+            bundle::BundleMaker::Options o;
+            o.command = "cmd-1";
+            o.machine = "0123456789abcdef";
+            o.maxSealed = 100000;
+            o.whole["vm-screens"]["lab01.png"] = data;
+            const auto made = bundle::BundleMaker::make({{"vm-screens"}, sealTo}, o);
+            REQUIRE_MESSAGE(made.ok(), made.code);
+            REQUIRE_MESSAGE(made.summary.starts_with("vm-screens:"), made.summary);
+            return QByteArray::fromStdString(base::Crypto::toBase64(made.sealed));
+        };
+        ScriptOutputView view;
+        view.appendChunks({QJsonObject{{"seq", 1}, {"stream", "out"}, {"data", "vm-screens: 1 file, 1 KiB\n"}}});
+        REQUIRE(view.hasPictures());
+        QSettings settings(dir.filePath("prefs.ini"), QSettings::IniFormat);
+        fleet_ui::CollectedFilesDialog d("cmd-1", "0123456789abcdef", sealed(png.toStdString()), &settings);
+        d.show();
+        REQUIRE(!d.showButton()->isVisible());
+        d.offerPictures();
+        d.keyEdit()->clear();
+        REQUIRE((d.showButton()->isVisible() && d.pictures().isEmpty()));
+        d.keyEdit()->setText(keyFile);
+        const auto pictures = d.pictures();
+        UPDRAFT_COMPARE(pictures.size(), qsizetype(1));
+        UPDRAFT_COMPARE(pictures[0].first, QString("lab01"));
+        UPDRAFT_COMPARE(pictures[0].second.size(), QSize(320, 200));
+        updraft::test::snap(&d, "fleet-16-pictures");
+        fleet_ui::CollectedFilesDialog bad("cmd-1", "0123456789abcdef", sealed("<svg/>"), &settings);
+        bad.keyEdit()->setText(keyFile);
+        REQUIRE((bad.pictures().isEmpty() && bad.problem()->text().contains("no picture")));
     }
 
     void wizardBuildsAPackagesCommand()
@@ -1667,14 +1714,14 @@ public:
         // a refusal carries only a code: the console says it in words
         const O unsupported{{"action", "vm"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}};
         UPDRAFT_COMPARE(ScriptOutputView::outcomeText(unsupported), QString("Refused (snapshots-unsupported)"));
-        REQUIRE(ScriptOutputView::reasonText(unsupported).startsWith("Snapshots work on VMware Fusion only"));
-        REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion only"));
+        REQUIRE(ScriptOutputView::reasonText(unsupported).startsWith("Snapshots work on VMware Fusion and libvirt only"));
+        REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion and libvirt only"));
         REQUIRE(ScriptOutputView::reasonText(O{{"outcome", "refused"}, {"code", "busy"}}).isEmpty());
         ScriptOutputView view;
         view.setResults(QJsonArray{O{{"machine", "0123456789abcdef"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}}});
         view.results()->selectRow(0);
         view.setState(false, true, false);
-        REQUIRE(view.note()->text().contains("work on VMware Fusion only"));
+        REQUIRE(view.note()->text().contains("work on VMware Fusion and libvirt only"));
         const auto vm = [](const VmPanel::Allowed &a) { return QString("%1%2%3%4").arg(a.start).arg(a.stop).arg(a.suspend).arg(a.resume); };
         UPDRAFT_COMPARE(vm(VmPanel::allowed("started")), QString("0110"));
         UPDRAFT_COMPARE(vm(VmPanel::allowed("stopped")), QString("1000"));
@@ -1706,7 +1753,7 @@ public:
         REQUIRE(VmPanel::snapshotsOf(facts, "").isEmpty());
         REQUIRE(VmPanel::snapshotNote("unknown", 0).contains("not known"));
         REQUIRE(VmPanel::snapshotNote("", 0).contains("not known"));
-        REQUIRE(VmPanel::snapshotNote("unsupported", 0).contains("VMware Fusion only"));
+        REQUIRE(VmPanel::snapshotNote("unsupported", 0).contains("VMware Fusion and libvirt only"));
         REQUIRE(VmPanel::snapshotNote("off", 0).contains("owner"));
         REQUIRE(VmPanel::snapshotNote("3", 2).contains("1 more are not listed"));
     }
@@ -1746,7 +1793,7 @@ public:
         UPDRAFT_TRY(vms->isVisibleTo(&w), 10000);
         REQUIRE(!vms->snapshotName()->isVisibleTo(vms));   // no VM chosen
         vms->table()->selectRow(1);
-        REQUIRE(vms->snapshotNoteLabel()->text().contains("VMware Fusion only"));
+        REQUIRE(vms->snapshotNoteLabel()->text().contains("VMware Fusion and libvirt only"));
         vms->snapshotName()->setText("x1");
         REQUIRE(!vms->snapshotButton()->isEnabled());
         vms->table()->selectRow(0);
@@ -1917,7 +1964,7 @@ public:
         UPDRAFT_COMPARE(vms->table()->item(0, 1)->text(), QString("Suspended"));
         REQUIRE(vms->resumeButton()->isEnabled());
         REQUIRE(!vms->suspendButton()->isEnabled());
-        for (const QPushButton *b : {vms->startButton(), vms->stopButton(), vms->suspendButton(), vms->resumeButton()})
+        for (const QPushButton *b : {vms->startButton(), vms->stopButton(), vms->suspendButton(), vms->resumeButton(), vms->pictureButton()})
             REQUIRE_MESSAGE(b->width() >= b->sizeHint().width(), b->text().toStdString().c_str());   // no label cut off
         updraft::test::snap(&w, "fleet-17-vm-controls-light");
         qApp->setPalette(darkPalette());
@@ -1934,6 +1981,11 @@ public:
         UPDRAFT_COMPARE(vms->selectedVm(), QString("lab02"));
         REQUIRE(vms->suspendButton()->isEnabled());
         REQUIRE(!vms->startButton()->isEnabled());
+        w.showNotice({}, ui_style::Tone::Neutral);
+        vms->pictureButton()->click();   // a collect command, sealed to the key that signs it
+        UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
+        REQUIRE(asked.last().startsWith("Picture the screen of the VM “lab02”"));
+        UPDRAFT_TRY_COMPARE(sentJobs("collect"), 1, 10000);
     }
 
     void keyboardJumpsBetweenSectionsAndTheActivityLogRecords()
@@ -2382,6 +2434,7 @@ UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAFetchCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsANetbootCommand)
+UPDRAFT_CASE(TstFleetUi, collectedPicturesAreShown)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAPackagesCommand)
 UPDRAFT_CASE(TstFleetUi, wizardAsksForARestart)
 UPDRAFT_CASE(TstFleetUi, collectedFilesAreAskedForAndSaved)

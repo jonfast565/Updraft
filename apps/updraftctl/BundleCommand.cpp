@@ -21,8 +21,9 @@ updraft::fleet::Collect BundleCommand::wanted(const updraft::base::CommandLine &
 {
     updraft::fleet::Collect c;
     c.names = p.values("entry");
+    c.vms = p.values("vm");
     const auto keys = updraft::sealed::SealedBox::keysFor(signingKey);
-    if (c.names.empty()) *why = "collect needs --entry NAME (repeatable): a name in the machine's collect.entries";
+    if (c.names.empty() && c.vms.empty()) *why = "collect needs --entry NAME (a name in the machine's collect.entries) or --vm NAME (a picture of its screen), both repeatable";
     else if (!keys) *why = "that key cannot be used to seal the files";
     else c.sealTo = keys->publicKey;
     return c;

@@ -146,6 +146,12 @@ VmSnapshot VmSnapshots::added(const std::string &name, const VmSpace &before, co
     s.name = name;
     if (power == VmPower::Stopped) s.memory = Memory::Without;
     if (!after) return s;
+    if (after->states) {   // it is inside the disks, which grew by it
+        const auto state = after->states->find(name);
+        if (state != after->states->end()) s.memory = state->second > 0 ? Memory::With : Memory::Without;
+        s.bytes = std::max<std::int64_t>(0, after->total() - before.total());
+        return s;
+    }
     s.bytes = 0;
     for (const auto &[file, bytes] : after->files) {
         if (before.files.contains(file)) continue;

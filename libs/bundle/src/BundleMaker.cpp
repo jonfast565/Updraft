@@ -34,8 +34,21 @@ BundleMaker::Result BundleMaker::make(const fleet::Collect &what, const Options 
     return r;
 }
 
+BundleMaker::Entry BundleMaker::made(const std::string &name, const std::map<std::string, std::string> &files, std::int64_t *room)
+{
+    Entry e{name, {}, 0};
+    for (const auto &[file, data] : files) {
+        const std::int64_t size = std::int64_t(data.size());
+        if (size > *room) { ++e.skipped; continue; }
+        *room -= size;
+        e.files.push_back({safeName(file), data, size});
+    }
+    return e;
+}
+
 BundleMaker::Entry BundleMaker::gather(const std::string &name, const Options &o, std::int64_t tail, std::int64_t *room)
 {
+    if (const auto it = o.whole.find(name); it != o.whole.end()) return made(name, it->second, room);
     Entry e{name, {}, 0};
     std::vector<std::string> paths, names;
     const auto patterns = o.entries.find(name);

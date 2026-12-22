@@ -75,6 +75,7 @@ private:
     Events m_events;
 
     std::mutex m_sendLock;
+    std::mutex m_ackLock;   // taken before the others
     std::optional<sealed::Handshake::Keys> m_secure;
 
     std::mutex m_pumpLock;                      // input goes out in order; taken before m_lock

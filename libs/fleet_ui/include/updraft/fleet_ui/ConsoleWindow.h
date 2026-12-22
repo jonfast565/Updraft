@@ -72,6 +72,8 @@ public:
     static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
     // The question before it is signed: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
     static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
+    void requestPicture(const QString &machine, const QString &vm);
+    QString askForKeyFile(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // "" = not signed
     void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {});
     // Asks for the key file (the SignDialog); "" = cancelled. Tests replace it; a warning the dialog
     // would ask to confirm is then the summary's second paragraph.

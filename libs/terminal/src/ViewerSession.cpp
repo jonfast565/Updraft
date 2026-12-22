@@ -117,6 +117,7 @@ void ViewerSession::resize(int cols, int rows)
 
 void ViewerSession::consumed(std::size_t bytes)
 {
+    const std::lock_guard inOrder(m_ackLock);   // a total that goes back ends the session at the other side
     M::Ack a;
     {
         const std::lock_guard lock(m_lock);

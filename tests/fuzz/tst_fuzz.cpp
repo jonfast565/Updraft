@@ -480,13 +480,14 @@ public:
         fleet::Command c;
         c.id = "c9"; c.serial = 5; c.action = fleet::CommandAction::Collect; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
-        c.collect = {{"web", "system-log"}, std::string(32, 'k')};
+        c.collect = {{"web", "system-log"}, std::string(32, 'k'), {"lab01", "lab02"}};
         const std::string encoded = fleet::CommandCodec::encode(c);
         REQUIRE(fleet::CommandCodec::decode(encoded));
         for (int i = 0; i < kTextIters; ++i) {
             const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
             if (!d || d->action != fleet::CommandAction::Collect) continue;
             for (const std::string &n : d->collect.names) REQUIRE(fleet::Collect::validName(n));
+            for (const std::string &n : d->collect.vms) REQUIRE(fleet::Vms::validName(n));
             UPDRAFT_COMPARE(d->collect.sealTo.size(), std::size_t(32));
         }
         std::string tar, why;

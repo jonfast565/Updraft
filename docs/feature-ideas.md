@@ -14,12 +14,12 @@ Keychain). They are named as dependencies, not proposed again.
 
 | # | Idea | Size | Priority |
 |---|---|---|---|
-| A | **Screen viewing, view-only** (done as screen sharing: [desktop.md](desktop.md); lab VM consoles are not) | M, then M-L | Done |
+| A | **Screen viewing, view-only** (done as screen sharing: [desktop.md](desktop.md); pictures of lab VM consoles: [collect.md](collect.md#pictures-of-vm-screens)) | M, then M-L | Done |
 | B | **Remote control** (mouse and keyboard) (done: [desktop.md](desktop.md)) | L+ | Done |
 | 1 | Retention and ageing on the fleet server (done) | S | High |
 | 2 | Two-person and per-operator signing for high-risk actions (done: [operator-keys.md](operator-keys.md)) | M | High |
 | 3 | Security posture facts for compliance (done) | M | High |
-| 4 | VM snapshots: take and revert around a risky push (done for Fusion: [vms.md](vms.md#snapshots)) | S-M | High |
+| 4 | VM snapshots: take and revert around a risky push (done for Fusion and libvirt: [vms.md](vms.md#snapshots)) | S-M | High |
 | 5 | Staged rings with automatic halt in the console (done: [fleet-console.md](fleet-console.md#staged-rollouts)) | M | High |
 | 6 | End-to-end encrypted script bodies and output (done for scripts: [encrypted-scripts.md](encrypted-scripts.md)) | M | Medium |
 | 7 | Server-side audit log and event export (done: [fleet-console.md](fleet-console.md#server-record)) | S-M | Medium |
@@ -93,7 +93,7 @@ needs to consent. Note:
   their screen. That is why `ask` defaults to on and the owner can't be bypassed by a command.
 
 ### Recommendation for screen viewing
-1. **Build the VM console snapshot first (M).** Add a `vm` op `screenshot` (`libs/fleet/src/Vms.cpp`, `VmRunner.cpp`)
+1. **Build the VM console snapshot first (M).** Done as a signed `collect`, without the burst; what follows was the plan. Add a `vm` op `screenshot` (`libs/fleet/src/Vms.cpp`, `VmRunner.cpp`)
    with a burst option. Show it in the Rollouts output pane beside the netboot lines, and on the Machines inspector for a VM
    host. It needs a binary upload, a cap and a short retention, and no end-user consent. It answers "why did the install
    hang" for labs, which is where the product is strongest.
@@ -292,6 +292,8 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
   (`qemu:///session`), as for Fusion.
 
 ### Smaller gaps noticed (not ranked)
+- **Windows updates held back, released and forced:** done ([packages.md](packages.md#holding-windows-updates-back-and-forcing-them)).
+- **Open:** snapshots on UTM and Hyper-V, pictures on UTM and Hyper-V, a burst of pictures.
 - **Policy expiry (O7):** done (`updraftctl policy expire`, `min_policy_serial`).
 - **Authenticode for vendor installers on Windows:** done ([external-installers.md](external-installers.md)).
 - **Tray Change/Repair menu:** done.

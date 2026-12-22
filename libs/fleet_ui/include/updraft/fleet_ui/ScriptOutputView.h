@@ -40,6 +40,7 @@ public:
     OutputPane *output() const { return m_output; }
     QPushButton *saveFilesButton() const { return m_saveFiles; }   // shown once a collect command's files are all here
     const QByteArray &files() const { return m_files; }            // sealed, as base64
+    bool hasPictures() const;                                      // the agent's summary says there are VM screens
     QLabel *note() const { return m_note; }
     QPushButton *openKeyButton() const { return m_openKey; }   // shown for encrypted output nothing here opens
 

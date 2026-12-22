@@ -200,8 +200,9 @@ See [netboot.md](netboot.md).
 
 ![Network boot](screenshots/fleet-11-push-netboot.png)
 
-**Software updates and packages** takes an operation (install, remove, update software, update the operating system, refresh the lists) and
-package names, with `name=version` to pin one. **Update software** without names installs every waiting update. Only machines whose owner
+**Software updates and packages** takes an operation (install, remove, update software, update the operating system, hold Windows
+updates back, let them go, install named ones now, refresh the lists) and package names, with `name=version` to pin one. Packages and updates the
+chosen machines reported are there to tick; a hold has a calendar for its last day. **Update software** without names installs every waiting update. Only machines whose owner
 allows it take it (`os_packages`, or `os_updates` for the operating system). The result says which version
 each machine has afterwards. On the Rollouts page it reads "OS packages: install htop". See [packages.md](packages.md).
 
@@ -210,11 +211,12 @@ each machine has afterwards. On the Rollouts page it reads "OS packages: install
 **Restart the machine** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
 the person there is warned and can put it off. It is applied once the machine has started again. See [restarts.md](restarts.md).
 
-**Collect files** brings back files such as logs, by the names the machine's owner gave them. Choose the command and a machine, then
-**Save files…**; it takes the key that signed the command. See [collect.md](collect.md).
+**Collect files** brings back files such as logs, by the names the machine's owner gave them; lists the machines reported are there to tick. Choose the command and a machine, then
+**Save files…**; it takes the key that signed the command. It can also picture the screens of VMs, as **Picture** does for one VM on the Machines page;
+**Show pictures** then opens them. See [collect.md](collect.md).
 
 **Create virtual machines** takes a VM list (start one with `updraftctl fleet vm example`) for a VM host, a Mac whose
-owner turned `vms` on with VMware Fusion or UTM. It reads "VMs: create lab01" on the Rollouts page, with one output line
+owner turned `vms` on. It reads "VMs: create lab01" on the Rollouts page, with one output line
 per VM. See [vms.md](vms.md).
 
 ![Create virtual machines](screenshots/fleet-13-push-vms.png)
@@ -466,6 +468,10 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
   window in both modes.
 * Keyboard: ⌘1…⌘9 sections, ⌘F search, ⌘R refresh. The sidebar is a normal list, so arrow keys work.
 * Screenshots: `UPDRAFT_SCREENSHOTS=dir ctest -R tst_fleet_ui` saves every view to `dir`.
+
+## Choosing instead of typing
+Where the choices are known the console offers them: versions, channels, groups, packages, facts and values the machines reported, servers used
+before. Files such as the signing key have **Choose…** and the last five used. Something that is not in a list can still be typed.
 
 ## Known limits
 

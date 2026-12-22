@@ -112,7 +112,7 @@ Parcel HttpSide::next()
     for (std::size_t size = 0; !allSent(); ++m_next) {
         const Message &m = m_out[std::size_t(m_next - m_first)];
         size += m->size();
-        if (!p.messages.empty() && size > Parcel::kBatch) break;
+        if ((!p.messages.empty() && size > Parcel::kBatch) || p.messages.size() >= Parcel::kMaxMessages) break;
         m_unconfirmed += m->size();
         p.messages.push_back(*m);
     }

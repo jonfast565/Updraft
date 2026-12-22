@@ -11,6 +11,7 @@
 #include "Test.h"
 #include "TestLoop.h"
 
+#include <thread>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
@@ -52,7 +53,8 @@ struct Libvirt {
     std::vector<std::string> calls;
     std::string defined, state = "shut off", saved = "no", failing, others = "other\n";
     std::map<std::string, std::string> templates;
-    bool kvm = true;
+    bool kvm = true, uefi = false, old = false;
+    std::string snapshots, info = R"({"actual-size":1000})", image = "\x89PNG\r\n\x1a\nrest";
     LibvirtHost host{"/usr/bin/virsh", "/usr/bin/qemu-img", [this](const std::string &program, const std::vector<std::string> &a) { return run(program, a); }};
 
     base::Process::Outcome run(const std::string &program, std::vector<std::string> a)
@@ -66,11 +68,19 @@ struct Libvirt {
         if (!failing.empty() && a[0] == failing) return answer({}, 1, "error: it broke\n");
         if (a[0] == "list") return answer(others);
         if (a[0] == "domcapabilities") return answer("<x/>", kvm ? 0 : 1);
-        if (a[0] == "define") defined = base::Fs::readFile(a[1], 1 << 20).value_or("");
+        if (a[0] == "define") {
+            defined = base::Fs::readFile(a[1], 1 << 20).value_or("");
+            // libvirt picks the firmware, and an old one drops a format it does not know
+            if (uefi && !Text::contains(defined, "<nvram")) defined = Text::replaceAll(defined, "</os>", "<nvram template=\"/fw/VARS.fd\" format=\"raw\">/vars/lab01.fd</nvram></os>");
+            if (uefi && old) defined = Text::replaceAll(defined, "format=\"qcow2\"", "format=\"raw\"");
+        }
         if (a[0] == "dumpxml") return answer(templates.contains(a.back()) ? templates[a.back()] : defined);
         if (a[0] == "domstate") return answer(state + "\n\n");
         if (a[0] == "dominfo") return answer("Id:             -\nState:          shut off\nManaged save:   " + saved + "\nSecurity DOI:   0\n");
-        if (!virsh) REQUIRE(base::Fs::writeFileAtomic(a[4], "disk"));
+        if (a[0] == "snapshot-list") return answer(snapshots);
+        if (a[0] == "info") return answer(info);
+        if (a[0] == "screenshot") REQUIRE(base::Fs::writeFileAtomic(a.back(), image));
+        if (!virsh) REQUIRE(base::Fs::writeFileAtomic(a[0] == "convert" ? a.back() : a[4], "disk"));
         return answer({});
     }
     bool called(const std::string &start) const
@@ -128,9 +138,9 @@ public:
         const std::string folder = VmFolder::path(dir.path(), "lab01");
         REQUIRE(v.called("qemu-img create -q -f qcow2 " + folder + "/disk.qcow2 20G"));
         for (const char *part : {"<domain type=\"kvm\">", "<name>lab01</name>", "<memory unit=\"MiB\">2048</memory>", "<vcpu>2</vcpu>", "<os firmware=\"efi\">",
-                                 "arch=\"aarch64\" machine=\"virt\"", "<source bridge=\"virbr0\" />", "enabled=\"no\" name=\"secure-boot\"", "/boot.img\" />", "org.qemu.guest_agent.0"})
+                                 "arch=\"aarch64\" machine=\"virt\"", "<source bridge=\"virbr0\" />", "enabled=\"no\" name=\"secure-boot\"", "/boot.qcow2\" />", "org.qemu.guest_agent.0"})
             REQUIRE_MESSAGE(Text::contains(v.defined, part), part);
-        REQUIRE(!Text::contains(v.defined, "vnc"));
+        REQUIRE((Text::contains(v.defined, "vnc") && Text::contains(v.defined, "<listen type=\"socket\" />")));   // for pictures; no port
         // a name in use, and a folder that is there, are left alone
         UPDRAFT_COMPARE(v.host.create(c).code, std::string("exists"));
         VmCreate taken = c;
@@ -193,7 +203,6 @@ public:
         v.calls.clear();
         REQUIRE((v.host.start("u").empty() && v.host.stop("u").empty() && v.host.suspend("u").empty() && v.host.resume("u").empty()));
         UPDRAFT_COMPARE(v.calls, (std::vector<std::string>{"start u", "destroy u", "managedsave u", "start u"}));
-        REQUIRE(!v.host.snapshotsUnsupported().empty());
         for (const char *good : {"user", "bridge:br0", "bridge:virbr0"}) REQUIRE_MESSAGE(LibvirtHost::validNetwork(good), good);
         for (const char *bad : {"", "bridge:", "bridge:a b", "bridge:-x", "bridge:abcdefghijklmnop", "network:default"}) REQUIRE_MESSAGE(!LibvirtHost::validNetwork(bad), bad);
         REQUIRE(LibvirtHost::newUuid() != LibvirtHost::newUuid());
@@ -351,8 +360,146 @@ public:
         fleet::VmEntry shot;
         shot.op = fleet::VmEntry::Op::Snapshot;
         shot.name = "lab09";
+        UPDRAFT_COMPARE(runner.refusal({{shot}}), std::string());
+        o.config.maxSnapshots = 0;
+        VmRunner none(test::TestLoop::loop(), o, {}, R"([{"name":"lab09","hypervisor":"libvirt","id":"u"},{"name":"lab08","hypervisor":"hyperv","id":"g"}])");
+        UPDRAFT_COMPARE(none.refusal({{shot}}), std::string("snapshots-off"));
+        shot.name = "lab08";
         shot.snapshot = "s";
         UPDRAFT_COMPARE(runner.refusal({{shot}}), std::string("snapshots-unsupported"));
+    }
+
+    void libvirtSnapshotsKeepTheBootVariables()
+    {
+        test::TempDir dir;
+        Libvirt v;
+        v.uefi = true;
+        const VmCreated made = v.host.create(request(dir.path(), "libvirt"));
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        const std::string vars = VmFolder::file(VmFolder::path(dir.path(), "lab01"), "nvram.qcow2");
+        REQUIRE(v.called("qemu-img convert -f raw -O qcow2 /fw/VARS.fd " + vars));
+        REQUIRE(Text::contains(v.defined, "format=\"qcow2\">" + vars + "</nvram>"));
+        UPDRAFT_COMPARE(v.host.snapshotsUnsupported(), std::string());
+        UPDRAFT_COMPARE(v.host.takeSnapshot(made.id, "before"), std::string());
+        REQUIRE(v.called("snapshot-create-as " + made.id + " --name before --atomic"));
+        v.snapshots = "before\nby hand\n\n";
+        const auto names = v.host.snapshots(made.id, nullptr);
+        REQUIRE(names);
+        UPDRAFT_COMPARE(*names, (std::vector<std::string>{"before", "by hand"}));
+        v.info = R"({"actual-size":5000,"snapshots":[{"name":"before","vm-state-size":700},{"name":"by hand","vm-state-size":0}]})";
+        const auto space = v.host.space(made.id);
+        REQUIRE((space && space->states && space->freeBytes > 0));
+        UPDRAFT_COMPARE(space->states->at("before"), std::int64_t(700));
+        UPDRAFT_COMPARE(space->memoryBytes, std::int64_t(2048) << 20);
+        UPDRAFT_COMPARE(space->total(), std::int64_t(10000));   // the disk and the variables
+        v.info = "not json";
+        REQUIRE(!v.host.space(made.id));
+
+        v.saved = "yes";   // suspended: its memory would be missing from a snapshot, and must not start on older disks
+        REQUIRE(Text::contains(v.host.takeSnapshot(made.id, "later"), "suspended"));
+        v.calls.clear();
+        UPDRAFT_COMPARE(v.host.revertTo(made.id, "before"), std::string());
+        REQUIRE(v.called("managedsave-remove " + made.id));
+        REQUIRE(v.called("snapshot-revert " + made.id + " before"));
+        v.failing = "managedsave-remove";
+        v.calls.clear();
+        REQUIRE(!v.host.revertTo(made.id, "before").empty());
+        REQUIRE(!v.called("snapshot-revert"));
+        v.failing = "snapshot-list";
+        std::string why;
+        REQUIRE((!v.host.snapshots(made.id, &why) && !why.empty()));
+    }
+
+    // One that cannot keep the variables in qcow2 still gets its VM, and says why it takes no snapshot.
+    void anOldLibvirtMakesVmsWithoutSnapshots()
+    {
+        test::TempDir dir;
+        Libvirt v;
+        v.uefi = v.old = true;
+        const VmCreated made = v.host.create(request(dir.path(), "libvirt"));
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        REQUIRE(Text::contains(v.defined, "/vars/lab01.fd</nvram>"));
+        REQUIRE(!base::Fs::existsAny(VmFolder::file(VmFolder::path(dir.path(), "lab01"), "nvram.qcow2")));
+        REQUIRE(Text::contains(v.host.takeSnapshot(made.id, "before"), "not qcow2"));
+        REQUIRE(!v.called("snapshot-create-as"));
+    }
+
+    void picturesAreForTheOwnersOwnVms()
+    {
+        Libvirt v;
+        v.state = "running";
+        VmRunner::Options o;
+        o.config.enabled = true;
+        o.config.hypervisors = {"libvirt"};
+        o.hosts["libvirt"] = std::shared_ptr<VmHost>(&v.host, [](VmHost *) {});
+        o.hosts["utm"] = std::make_shared<UtmHost>([](const std::string &, const std::vector<std::string> &) { return answer({}); });
+        const std::string registry = R"([{"name":"lab01","hypervisor":"libvirt","id":"u-1"},{"name":"mac01","hypervisor":"utm","id":"u-2"}])";
+        VmRunner::Picture job;
+        UPDRAFT_COMPARE(VmRunner(test::TestLoop::loop(), o, {}, registry).picture("lab01", &job), std::string("pictures-off"));
+        o.config.pictures = true;
+        VmRunner runner(test::TestLoop::loop(), o, {}, registry);
+        UPDRAFT_COMPARE(runner.picture("other", &job), std::string("not-ours"));
+        UPDRAFT_COMPARE(runner.picture("mac01", &job), std::string("hypervisor-off"));
+        UPDRAFT_COMPARE(runner.picture("lab01", &job), std::string());
+        std::string image;
+        UPDRAFT_COMPARE(job(&image), std::string());
+        UPDRAFT_COMPARE(image, v.image);
+        const std::string call = v.calls.back(), file = call.substr(call.find("--file ") + 7);
+        REQUIRE(!base::Fs::existsAny(base::Fs::utf8(base::Fs::path(file).parent_path())));   // nothing stays
+        v.image = "<html>";
+        REQUIRE(Text::contains(job(&image), "no picture"));
+        v.state = "shut off";
+        UPDRAFT_COMPARE(job(&image), std::string("it is not running"));
+        o.config.hypervisors.push_back("utm");
+        UPDRAFT_COMPARE(VmRunner(test::TestLoop::loop(), o, {}, registry).picture("mac01", &job), std::string("pictures-unsupported"));
+    }
+
+    // An empty VM of its own: it stops in the firmware, which is enough of a screen and of memory to save.
+    void aRealFusion()
+    {
+        const char *on = std::getenv("UPDRAFT_FUSION_TESTS");
+        if (!on || std::string(on) != "1") {
+            MESSAGE("skipped: set UPDRAFT_FUSION_TESTS=1 on a Mac with VMware Fusion");
+            return;
+        }
+        test::TempDir dir;
+        const std::string tools = "/Applications/VMware Fusion.app/Contents/Library/";
+        FusionHost host(tools + "vmcli", tools + "vmrun", VmHost::processExec(120000, {}, true));
+        VmCreate c = request(dir.path(), "fusion");
+        c.entry.name = "updraft-test-" + LibvirtHost::newUuid().substr(0, 8);
+        c.entry.mac = "00:50:56:00:12:34";
+        c.entry.spec->arch = VmRunner::nativeArch();
+        c.entry.spec->memoryMib = 512;
+        c.entry.spec->diskGib = 4;
+        c.network.fusion = "hostonly";
+        const VmCreated made = host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        struct Gone {
+            FusionHost &host;
+            std::string id;
+            ~Gone() { if (host.power(id) == VmPower::Running) (void)host.stop(id); (void)host.remove(id); }
+        } gone{host, made.id};
+        UPDRAFT_COMPARE(host.takeSnapshot(made.id, "off"), std::string());
+        UPDRAFT_COMPARE(host.start(made.id), std::string());
+        REQUIRE((host.power(made.id) == VmPower::Running));
+        std::this_thread::sleep_for(std::chrono::seconds(5));
+        const std::string picture = dir.path() + "/screen.png";
+        UPDRAFT_COMPARE(host.picture(made.id, picture), std::string());
+        UPDRAFT_COMPARE(VmRunner::pictureType(base::Fs::readFile(picture, VmRunner::kMaxPicture).value_or("")), std::string("png"));
+        const auto before = host.space(made.id);
+        UPDRAFT_COMPARE(host.takeSnapshot(made.id, "on"), std::string());
+        const auto after = host.space(made.id);
+        REQUIRE((before && after && after->total() > before->total()));
+        UPDRAFT_COMPARE(host.snapshots(made.id, nullptr).value_or(std::vector<std::string>{}), (std::vector<std::string>{"off", "on"}));
+        const std::string memory = c.entry.name + "-Snapshot2.vmem";
+        REQUIRE(std::any_of(after->files.begin(), after->files.end(), [&](const auto &f) { return base::Fs::utf8(base::Fs::path(f.first).filename()) == memory && f.second > 0; }));
+        UPDRAFT_COMPARE(host.stop(made.id), std::string());
+        UPDRAFT_COMPARE(host.revertTo(made.id, "on"), std::string());
+        REQUIRE((host.power(made.id) == VmPower::Suspended));   // with its memory
+        UPDRAFT_COMPARE(host.revertTo(made.id, "off"), std::string());
+        REQUIRE((host.power(made.id) == VmPower::Stopped));
+        UPDRAFT_COMPARE(host.deleteSnapshot(made.id, "on"), std::string());
+        UPDRAFT_COMPARE(host.snapshots(made.id, nullptr).value_or(std::vector<std::string>{}), std::vector<std::string>{"off"});
     }
 
     void aRealLibvirtSession()
@@ -376,8 +523,25 @@ public:
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, c.entry.mac);
         REQUIRE((host.power(made.id) == VmPower::Stopped));
+        UPDRAFT_COMPARE(host.takeSnapshot(made.id, "off"), std::string());
         UPDRAFT_COMPARE(host.start(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Running));
+        const auto before = host.space(made.id);
+        UPDRAFT_COMPARE(host.takeSnapshot(made.id, "on"), std::string());
+        const auto after = host.space(made.id);
+        REQUIRE((before && after && after->states));
+        REQUIRE((after->states->at("off") == 0 && after->states->at("on") > 0 && after->total() > before->total()));
+        UPDRAFT_COMPARE(host.revertTo(made.id, "on"), std::string());
+        REQUIRE((host.power(made.id) == VmPower::Running));
+        const std::string picture = dir.path() + "/screen";
+        UPDRAFT_COMPARE(host.picture(made.id, picture), std::string());
+        REQUIRE(!VmRunner::pictureType(base::Fs::readFile(picture, VmRunner::kMaxPicture).value_or("")).empty());
+        UPDRAFT_COMPARE(host.suspend(made.id), std::string());
+        UPDRAFT_COMPARE(host.revertTo(made.id, "off"), std::string());   // the saved memory goes with it
+        REQUIRE((host.power(made.id) == VmPower::Stopped));
+        UPDRAFT_COMPARE(host.deleteSnapshot(made.id, "off"), std::string());
+        UPDRAFT_COMPARE(host.snapshots(made.id, nullptr).value_or(std::vector<std::string>{}), std::vector<std::string>{"on"});
+        UPDRAFT_COMPARE(host.start(made.id), std::string());
         UPDRAFT_COMPARE(host.suspend(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Suspended));
         UPDRAFT_COMPARE(host.resume(made.id), std::string());
@@ -417,4 +581,8 @@ UPDRAFT_CASE(TstVmHosts, hyperVMakesAndDeletes)
 UPDRAFT_CASE(TstVmHosts, hyperVFailures)
 UPDRAFT_CASE(TstVmHosts, hyperVScriptsAreSound)
 UPDRAFT_CASE(TstVmHosts, theRunnerKnowsThem)
+UPDRAFT_CASE(TstVmHosts, libvirtSnapshotsKeepTheBootVariables)
+UPDRAFT_CASE(TstVmHosts, anOldLibvirtMakesVmsWithoutSnapshots)
+UPDRAFT_CASE(TstVmHosts, picturesAreForTheOwnersOwnVms)
+UPDRAFT_CASE(TstVmHosts, aRealFusion)
 UPDRAFT_CASE(TstVmHosts, aRealLibvirtSession)

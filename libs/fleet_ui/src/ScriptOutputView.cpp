@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ScriptOutputView.h"
+#include "updraft/fleet/Collect.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet/Vms.h"
@@ -156,6 +157,11 @@ void ScriptOutputView::setState(bool running, bool final, bool truncated, const 
     m_saveFiles->setVisible(final && !m_files.isEmpty());
 }
 
+bool ScriptOutputView::hasPictures() const
+{
+    return m_output->toPlainText().contains(QLatin1String(fleet::Collect::kPictures) + u':');
+}
+
 QString ScriptOutputView::selectedMachine() const
 {
     const auto sel = m_results->selectedItems();
@@ -170,7 +176,11 @@ ScriptOutputWatcher::ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView
     connect(view, &ScriptOutputView::machineSelected, this, &ScriptOutputWatcher::chooseMachine);
     connect(view, &ScriptOutputView::keyRequested, client, &QtFleetClient::keyWanted);
     connect(client, &QtFleetClient::keysChanged, this, &ScriptOutputWatcher::again);
-    connect(view, &ScriptOutputView::saveFilesRequested, this, [this] { CollectedFilesDialog(m_command, m_machine, m_view->files(), nullptr, m_view->window()).exec(); });
+    connect(view, &ScriptOutputView::saveFilesRequested, this, [this] {
+        CollectedFilesDialog d(m_command, m_machine, m_view->files(), nullptr, m_view->window());
+        if (m_view->hasPictures()) d.offerPictures();
+        d.exec();
+    });
 }
 
 void ScriptOutputWatcher::watch(const QString &commandId)

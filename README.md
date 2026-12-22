@@ -206,8 +206,8 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)),
-`os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
-`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`; see
+`os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
+`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
@@ -333,6 +333,9 @@ absolute path with fixed arguments, a 20 s limit (60 s for Windows Update) and a
 | `security.sip`, `security.gatekeeper` | on, off, unknown | `csrutil status`, `spctl --status` | not sent | not sent |
 | `os.reboot_pending` | yes, no, unknown | unknown | `reboot-required`, or `needs-restarting -r` | the servicing, Windows Update and file-rename marks in the registry |
 | `os.updates_pending` | a count, or unknown | what macOS found at its last check, if that is less than 7 days old | `apt-get -s dist-upgrade` or `dnf -C check-update`, on package lists less than 7 days old | what Windows Update found at its last check (7 days), without going online |
+| `os.updates_waiting` | up to 10 KB numbers, none, or unknown | not sent | not sent | the updates Windows Update last found, so a console can offer them |
+| `os.updates_held` | all, up to 10 KB numbers, or none | not sent | not sent | what this agent holds back |
+| `os.updates_on_hold` | yes, no, unknown | not sent | not sent | whether updates are paused, by anybody, or this agent holds any |
 | `os.last_boot` | seconds before the report, or unknown | `kern.boottime` | `btime` in `/proc/stat` | the system's tick count |
 
 *On* means fully on: a disk still being encrypted is `off`. What the agent cannot tell is `unknown`, with `<fact>.reason` saying why:
@@ -466,9 +469,10 @@ package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packa
 The owner allows it with `"os_packages": {"enabled": true, "allow": ["htop", "open-vm-tools"]}` (or `"*"`; removing needs
 `"remove": true`, and `{"op": "upgrade"}`, every waiting update, needs `"upgrade": true`; with names it updates those where they are installed).
 `{"op": "system-update"}` installs the operating system's own updates (Windows Update, macOS' `softwareupdate`, or the Linux package manager) and needs
-`"os_updates": {"enabled": true}`; it never restarts the machine. The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
+`"os_updates": {"enabled": true}`; it never restarts the machine. On Windows it can name KB numbers to install now, and `hold-updates` and
+`release-updates` hold updates back until a day and let them go (`"os_updates": {"hold": true}`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
 are `packages-off`, `not-allowed`, `remove-off`, `upgrade-off`, `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
-`needs-user` (brew never runs as root); failures are `locked`, `exit`, `timeout`, `missing`, `health`, `output` and `restart-needed`. Commands run one at
+`needs-user` (brew never runs as root), and on Windows `windows-only`, `hold-off`, `hold-ended`, `hold-too-long` and `updates-held`; failures are `locked`, `exit`, `timeout`, `missing`, `health`, `output`, `restart-needed`, `managed` and `not-offered`. Commands run one at
 a time (`queued` while one runs). A package product follows the signed policy's `"packages"` section (one version string or
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check
 fails (`rollback-unavailable` when the repositories no longer have it). See [docs/packages.md](docs/packages.md).
@@ -479,15 +483,17 @@ interrupts an install, and is `applied` only once the machine was seen to start 
 
 **Files (`collect`).** A signed `collect` command brings back files its owner listed: `"collect": {"enabled": true, "entries":
 {"nginx": ["/var/log/nginx/*.log"]}, "max_kib": 2048}`. The command names an entry, never a path. The files are sealed to the signing
-key, so the fleet server cannot read them; it sees the entry names, the number of files and their size. See [docs/collect.md](docs/collect.md).
+key, so the fleet server cannot read them; it sees the entry names, the number of files and their size. With `"telemetry"` the
+agent reports the names of the lists (`collect.lists`). It can also bring a picture of what a VM's screen shows, when the owner set
+`"vms": {"pictures": true}`. See [docs/collect.md](docs/collect.md).
 
 **Virtual machines (`vm`).** An agent on a Mac with VMware Fusion or UTM can create, start, stop, suspend, resume and delete VMs from a signed
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
 Everything it may use is the owner's, in `"vms"` (user scope only, off by default): the hypervisors, templates, networks and
 limits. It only ever starts, stops or deletes VMs it created. Refusals are `vms-off`, `needs-user`, `hypervisor-off`,
 `template`, `network`, `limit`, `exists`, `not-ours`, `boot` and `busy`; failures are `tool`, `automation` (macOS did not
-allow the agent to control UTM) and `mac` (the hypervisor gave the VM another MAC). On Fusion the same command takes a snapshot, goes back to one (**everything since is lost**; the
-console and CLI ask first) or deletes one, within the owner's `max_snapshots` and `max_snapshot_gib`; UTM has no safe way
+allow the agent to control UTM) and `mac` (the hypervisor gave the VM another MAC). On Fusion and libvirt the same command takes a snapshot, goes back to one (**everything since is lost**; the
+console and CLI ask first) or deletes one, within the owner's `max_snapshots` and `max_snapshot_gib`; UTM and Hyper-V do not
 (`snapshots-unsupported`). See [docs/vms.md](docs/vms.md#snapshots).
 
 **Stopping and pausing work (`job`).** A signed `job` command stops, pauses or resumes the work an earlier command started
@@ -750,9 +756,7 @@ Two flags, both off by default:
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the
   agent restarts, paused work is gone (a script) or starts again from its saved state (a queued download or install). A
   pause running out (the command's expiry, or 24 hours) is tested with the engine's clock moved on, not by waiting.
-- **VM snapshots** (`vmrun snapshot`, `listSnapshots`, `revertToSnapshot`, `deleteSnapshot`) are checked against fake tools only;
-  none has been run against a real VM. Whether Fusion saves a running guest's memory with `vmrun snapshot`, and whether a VM is
-  suspended, stopped or running after a revert, is read back and reported, not assumed.
+- **VM snapshots and pictures** were tried with empty VMs on Fusion and libvirt, off and running; not with an installed system in the guest.
 - **Fleet accounts**: company sign-in was tested only against a stand-in provider, never a real one. The real macOS Keychain was not
   exercised (the test is opt-in, `UPDRAFT_TEST_REAL_SECRET_STORE=1`), nor were the Windows Credential Manager, the Linux Secret Service, or
   the account tables on PostgreSQL (`UPDRAFT_TEST_PG_URL` runs that suite).

@@ -376,6 +376,7 @@ private:
         v.maxCpus = Value::whole(o["max_cpus"], v.maxCpus);
         if (v.maxVms < 1 || v.maxVms > 64 || v.maxMemoryMib < 512 || v.maxDiskGib < 4 || v.maxCpus < 1)
             return fail("vms limits: max_vms 1 to 64, max_memory_mib at least 512, max_disk_gib at least 4, max_cpus at least 1");
+        v.pictures = Value::flag(o["pictures"], v.pictures);
         v.maxSnapshots = Value::whole(o["max_snapshots"], v.maxSnapshots);
         v.maxSnapshotGib = Value::whole(o["max_snapshot_gib"], v.maxSnapshotGib);
         if (v.maxSnapshots < 0 || v.maxSnapshots > 16 || v.maxSnapshotGib < 1) return fail("vms limits: max_snapshots 0 to 16, max_snapshot_gib at least 1");

@@ -20,6 +20,7 @@ namespace updraft::live {
 struct UPDRAFT_LIVE_EXPORT Parcel {
     static constexpr std::size_t kMaxMessage = 512 * 1024;
     static constexpr std::size_t kBatch = 256 * 1024;        // no more is added to a parcel that has this much
+    static constexpr std::size_t kMaxMessages = 5000;        // a parcel with more is refused, however small they are
     static constexpr std::size_t kMaxText = 1024 * 1024;     // what common proxies let through
     std::uint64_t from = 0, ack = 0;
     std::vector<std::string> messages;

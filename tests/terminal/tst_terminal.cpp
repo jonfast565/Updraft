@@ -3,6 +3,7 @@
 #include "Test.h"
 #include "TerminalRig.h"
 
+#include <thread>
 #include <future>
 #include "Test.h"
 
@@ -101,6 +102,18 @@ public:
         test::Wait::wait(500);
         const std::lock_guard l(r.lock);
         UPDRAFT_COMPARE(r.shown, quiet);
+    }
+
+    // Whoever says that output was shown, and however many at once: the other side only ever hears a total that grows.
+    void severalThreadsMaySayWhatWasShown()
+    {
+        Rig r;
+        REQUIRE_MESSAGE(r.open(), r.said());
+        REQUIRE(r.v->input(Shells::kWindows ? "for /l %i in (1,1,400) do @echo yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\r" : "yes | head -n 200000\r"));
+        std::vector<std::thread> all;
+        for (int t = 0; t < 4; ++t) all.emplace_back([&r] { for (int i = 0; i < 100; ++i) r.v->consumed(1); });
+        for (std::thread &t : all) t.join();
+        REQUIRE_MESSAGE(r.answers("calm"), r.said().substr(0, 200));
     }
 
     void aLargePasteArrivesWhole()
@@ -228,6 +241,7 @@ UPDRAFT_CASE(TstTerminal, nothingRunsBeforeTheMachineIsRecognised)
 UPDRAFT_CASE(TstTerminal, anotherMachineIsNotTalkedTo)
 UPDRAFT_CASE(TstTerminal, theShellKnowsItsSize)
 UPDRAFT_CASE(TstTerminal, aFloodWaitsAndStops)
+UPDRAFT_CASE(TstTerminal, severalThreadsMaySayWhatWasShown)
 UPDRAFT_CASE(TstTerminal, aLargePasteArrivesWhole)
 UPDRAFT_CASE(TstTerminal, endingEndsWhatRuns)
 UPDRAFT_CASE(TstTerminal, unreadOutputDoesNotHoldTheEndUp)

@@ -25,7 +25,7 @@ disk. The installer then registers its own boot entry, which comes first from th
   "templates": {"debian-base": "/Users/me/Virtual Machines.localized/Debian.vmwarevm/Debian.vmx"},
   "networks": {"lab": {"fusion": "vmnet8", "utm": "shared"}},
   "max_vms": 8, "max_memory_mib": 8192, "max_disk_gib": 128, "max_cpus": 8,
-  "max_snapshots": 3, "max_snapshot_gib": 32
+  "max_snapshots": 3, "max_snapshot_gib": 32, "pictures": false
 },
 "netboot": {"enabled": true, "dhcp": "none", "interface": "bridge101", "address": "172.16.31.1", "http_port": 8069,
             "ipxe": {"arm64": {"name": "ipxe-arm64.efi", "sha256": "..."}}}
@@ -58,6 +58,7 @@ TTY it names.
   libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name.
   `virsh`, `qemu_img` and `powershell` give other paths to the tools.
 - `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
+- `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion and libvirt only.
 - `templates`: VMs to clone (a Fusion `.vmx` path, a UTM or libvirt VM name, a Hyper-V `.vhdx` path).
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
@@ -95,7 +96,7 @@ updraftctl fleet push ... --action vm --vms lab/vms.json --machine VM_HOST_ID
 
 ## Snapshots
 
-Take one before a risky push, and go back to it if the push goes wrong. **Fusion only**; a command that names another VM is
+Take one before a risky push, and go back to it if the push goes wrong. **Fusion and libvirt only**; a command that names another VM is
 refused with `snapshots-unsupported`.
 
 ```json
@@ -118,13 +119,15 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 - **A revert (or a deleted snapshot) is valid for an hour** unless `--valid-for` says otherwise, so a host that is away does not
   go back a day later and lose more than was agreed to.
 - **A running VM is powered off before a revert**, without shutting down, after every check has passed. It is not started
-  again. The result says what state it is in, as `vmrun list` and the `.vmx` tell it then.
+  again. The result says what state it is in, as the hypervisor tells it then. libvirt continues a guest
+  whose memory is in the snapshot.
 - **The guest's agent goes back in time too.** It forgets which commands it already ran, so the server gives it again any
   command newer than the snapshot that is still valid, *including the push that failed*. A push sent with
   `--snapshot-first` is therefore valid for an hour unless `--valid-for` says otherwise. Wait until it has expired before
   starting the VM again, or keep the VM off the network.
 - **Memory.** A VM that is off has none to save ("disk only"). For a running or suspended one the agent looks at what
   Fusion wrote: a new `...-SnapshotN.vmem` file means the memory is in it. Without that file it says "not known".
+  libvirt says it itself. A suspended libvirt VM is refused: its saved memory would not be in the snapshot. Going back discards that memory.
 - **Checks, before anything is changed** (for every snapshot entry before the first entry of the command runs): the list
   could be read whole, the name is there exactly once (or not at all, for a new one), the VM's state is known, the limits
   and the free space suffice. `delete-snapshot` is refused while the VM runs. Later snapshots are kept: `andDeleteChildren`
@@ -136,7 +139,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 - **Failures** (`tool`) say what the VM is doing now and whether the snapshot is listed. After a failed revert the disk may
   or may not have gone back: check it before use. The tool may take up to two hours before it is stopped.
 - **What the agent knows.** It keeps name, time, size when taken and memory of the snapshots it took, and how many the VM
-  has in all, as Fusion listed them after its own last snapshot work. With `report.telemetry` on, that goes into
+  has in all, as the hypervisor listed them after its own last snapshot work. With `report.telemetry` on, that goes into
   the `vmsnaps.<vm>` and `vmsnap.<vm>.<snapshot>` facts (the newest 12 per machine). Names of snapshots made by hand are never
   reported; a VM that has not had snapshot work since this version is "not known".
 - **`--snapshot-first`** signs the snapshot as its own command, waits up to an hour for it, and sends the push only once it
@@ -147,12 +150,16 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 
 | Code | Means |
 |---|---|
-| `snapshots-off`, `snapshots-unsupported` | the owner's `max_snapshots` is 0; the VM is not on Fusion (refused) |
+| `snapshots-off`, `snapshots-unsupported` | the owner's `max_snapshots` is 0; the VM is not on Fusion or libvirt (refused) |
 | `snapshot-exists`, `no-snapshot`, `snapshot-ambiguous` | the name is taken; missing; there twice |
 | `snapshot-limit`, `disk-space` | an owner's limit; too little free space |
 | `vm-running`, `vm-state` | stop or suspend it first; the VM's state or its list of snapshots could not be read |
 
-**Why not libvirt or Hyper-V.** Not built: whether a libvirt snapshot keeps a UEFI guest's boot variables depends on its version, and neither could be tried.
+**libvirt** keeps a snapshot inside the VM's own files, so all of them have to be qcow2: the disks, the iPXE boot disk and the UEFI boot variables.
+`vm create` makes them so. A VM made before this version, or on a libvirt that cannot keep boot variables in qcow2, says so when a snapshot is
+asked for; make it anew. Deleting a snapshot frees room inside the files, which do not get smaller.
+
+**Why not Hyper-V.** Its checkpoints could not be tried.
 
 **Why not UTM.** UTM 4.7.5's scripting dictionary and `utmctl --help` have no snapshot command (UTM saves and loads QEMU
 snapshots inside, for its own suspend, but offers none of it to scripts). Taking one with `qemu-img` in the VM's qcow2
@@ -191,7 +198,8 @@ program.
     another architecture, the VM is emulated, which is very slow.
   - Creating: `qemu-img create`, then a description written with an XML library and given to `virsh define`: UEFI without
     Secure Boot, virtio disks and network, a serial console (`virsh -c qemu:///session console lab01`) and the guest agent's channel.
-    Windows guests (amd64 only) get SATA, an e1000e network card and a VNC screen on a socket only the user can open.
+    Every VM has a VNC screen on a socket only the user can open, never a port. Windows guests (amd64 only) get SATA and an e1000e network card.
+  - Snapshots: `virsh snapshot-create-as --atomic`, `snapshot-list`, `snapshot-revert`, `snapshot-delete`; sizes from `qemu-img info`. Pictures: `virsh screenshot`.
   - Cloning a template: it must be shut off and have one hard disk, which is copied whole. The copy has its own id, MAC and
     UEFI variables, and starts from the disk's standard loader.
   - Then `virsh start`, `destroy` (power off), `managedsave` (suspend) and `undefine`.
@@ -224,9 +232,13 @@ The argument lists and AppleScripts are checked by the test suite against fake t
   (vmware, qemu) and `machine.guest_tools = running`;
 - `vm stop`, `vm start` and `vm delete` worked.
 
-libvirt (11.3, QEMU 10, user session, in a Debian container without KVM) made, started, suspended, resumed, stopped, cloned and deleted real VMs;
+libvirt (11.3, QEMU 10, user session, in a Debian container without KVM) made, started, suspended, resumed, stopped, cloned and deleted real VMs, took and
+deleted snapshots of them off and running, went back to both, and pictured their screens;
 no guest was installed in one. Hyper-V is checked against a stand-in only: **no VM was made with it yet**. On Windows its scripts are also
-read by PowerShell's own parser. `UPDRAFT_LIBVIRT_TESTS=1 tst_vm_hosts` makes, runs, suspends and deletes a real VM where libvirt's session works.
+read by PowerShell's own parser. `UPDRAFT_LIBVIRT_TESTS=1 tst_vm_hosts` does all that with a real VM where libvirt's session works.
 
-Not verified: every snapshot operation on a real Fusion VM (the arguments, the list formats, the `.vmem` file names and the
-state after a revert come from `vmrun`'s and `vmcli`'s help and are tested against fake tools only), Intel Macs, VMware Workstation and ESXi.
+Fusion (on Apple silicon) took snapshots of an empty VM off and running, went back to both, deleted one and pictured its screen:
+a running guest's memory is saved (`...-SnapshotN.vmem`), and going back to it leaves the VM suspended, so `resume` goes on from there.
+`UPDRAFT_FUSION_TESTS=1 tst_vm_hosts` does it again with a VM of its own.
+
+Not verified: snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.

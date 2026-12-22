@@ -44,6 +44,8 @@ struct UPDRAFT_AGENT_EXPORT VmSpace {
     std::int64_t largestDelta = 0;               // the biggest snapshot disk: merging one may need as much again
     std::int64_t memoryBytes = 0;                // the guest's memory, 0 = not known
     std::int64_t freeBytes = -1;                 // on the volume that holds them, -1 = not known
+    // For a host that keeps snapshots inside the disks: each one's saved memory, 0 = none was saved.
+    std::optional<std::map<std::string, std::int64_t>> states = std::nullopt;
     std::int64_t total() const;
 };
 
@@ -70,6 +72,9 @@ public:
     virtual std::string revertTo(const std::string &, const std::string &) { return snapshotsUnsupported(); }
     // That one snapshot: the ones taken after it stay.
     virtual std::string deleteSnapshot(const std::string &, const std::string &) { return snapshotsUnsupported(); }
+    // What the running VM's screen shows, written to `file` as PNG or PPM.
+    virtual std::string picturesUnsupported() const { return "this hypervisor gives no pictures here"; }
+    virtual std::string picture(const std::string &, const std::string &) { return picturesUnsupported(); }
     // `leave`: once true, a tool still running is left to finish by itself (the agent is quitting).
     // `plainWords`: the tool speaks English whatever the user's language (LC_ALL=C), for one whose words are read.
     static Exec processExec(int timeoutMs = 5 * 60 * 1000, std::function<bool()> leave = {}, bool plainWords = false);
@@ -96,6 +101,8 @@ public:
     std::string takeSnapshot(const std::string &vmx, const std::string &name) override;
     std::string revertTo(const std::string &vmx, const std::string &name) override;
     std::string deleteSnapshot(const std::string &vmx, const std::string &name) override;
+    std::string picturesUnsupported() const override { return {}; }
+    std::string picture(const std::string &vmx, const std::string &file) override;
 
     // "<header>: N" and then exactly N lines, as vmrun's list and listSnapshots print; nullopt for anything else (cut
     // off, a name with a line break in it, other text).

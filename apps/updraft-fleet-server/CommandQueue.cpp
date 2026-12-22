@@ -42,7 +42,10 @@ std::string CommandQueue::subject(const Command &c)
         names.push_back(Packages::opName(c.packages.op));
         for (const auto &p : c.packages.packages) names.push_back(p.version.empty() ? p.name : p.name + "=" + p.version);
     }
-    if (c.action == CommandAction::Collect) names = c.collect.names;
+    if (c.action == CommandAction::Collect) {
+        names = c.collect.names;
+        for (const std::string &vm : c.collect.vms) names.push_back("screen of " + vm);
+    }
     if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names.push_back(Vms::describe(v));
     if (c.action == CommandAction::Job) return updraft::fleet::JobControl::opName(c.job.op) + " " + c.job.command;
     if (names.empty()) return c.action == CommandAction::Netboot ? std::string() : c.product;

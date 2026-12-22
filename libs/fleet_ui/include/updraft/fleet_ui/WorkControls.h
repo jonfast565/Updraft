@@ -61,6 +61,7 @@ public:
     QPushButton *stopButton() const { return m_stop; }
     QPushButton *suspendButton() const { return m_suspend; }
     QPushButton *resumeButton() const { return m_resume; }
+    QPushButton *pictureButton() const { return m_picture; }
     QLabel *note() const { return m_note; }
     QString selectedSnapshot() const;
     QTableWidget *snapshotTable() const { return m_snapshots; }
@@ -71,6 +72,7 @@ public:
     QLabel *snapshotNoteLabel() const { return m_snapshotNote; }
 
 signals:
+    void pictureRequested(const QString &name);
     void opRequested(fleet::VmEntry::Op op, const QString &name, const QString &snapshot);   // snapshot: "" for the other ops
 
 private:
@@ -79,7 +81,7 @@ private:
     void showSnapshots();
     void updateButtons();
     QTableWidget *m_table;
-    QPushButton *m_start, *m_stop, *m_suspend, *m_resume;
+    QPushButton *m_start, *m_stop, *m_suspend, *m_resume, *m_picture;
     QLabel *m_note;
     QList<Vm> m_vms;
     QWidget *m_snapshotBox;

@@ -104,7 +104,7 @@ void TelemetryCollector::snapshotFacts(const AgentConfig &config, const Inputs &
     std::size_t listed = 0;
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i) {
         const OwnedVm &v = in.vms[i];
-        f->set("vmsnaps." + v.name, v.hypervisor != "fusion" ? "unsupported" : config.vms.maxSnapshots == 0 ? "off"
+        f->set("vmsnaps." + v.name, v.hypervisor != "fusion" && v.hypervisor != "libvirt" ? "unsupported" : config.vms.maxSnapshots == 0 ? "off"
                                     : v.snapshots ? std::to_string(v.snapshots->total) : std::string("unknown"));
     }
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts; ++i) {

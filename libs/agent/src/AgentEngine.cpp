@@ -1903,7 +1903,7 @@ std::string AgentEngine::startCollect(const fleet::Command &command)
 {
     if (!m_bundles) return "collect-off";
     const std::string why = m_bundles->start(command.id, command.collect);
-    if (why.empty()) log("info", {}, "command " + command.id + ": collecting " + base::Text::join(command.collect.names, ", ") + " for " + m_commandSignedBy.describe());
+    if (why.empty()) log("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandSignedBy.describe());
     return why;
 }
 
@@ -1914,13 +1914,14 @@ void AgentEngine::startBundleRunner()
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.running = [this](const std::string &id) { m_db.setSetting("collect.running", id); };
     host.room = [this] { return m_outbox->room(); };
+    host.picture = [this](const std::string &vm, VmRunner::Picture *job) { return m_vms ? m_vms->picture(vm, job) : std::string("vms-off"); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
         log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (collect): " + outcome + (code.empty() ? "" : " (" + code + ")"));
         reportSession(id, outcome, code);
     };
     m_bundles = std::make_unique<BundleRunner>(*m_scheduler, BundleRunner::Options{m_config.collect, machineHash(), m_config.stateDir}, std::move(host));
     if (!cutOff.empty()) m_bundles->interrupted(cutOff);
-    if (!m_config.collect.enabled) m_bundles.reset();
+    if (!m_config.collect.enabled && !(m_config.vms.enabled && m_config.vms.pictures)) m_bundles.reset();
 }
 
 void AgentEngine::startRestartKeeper()

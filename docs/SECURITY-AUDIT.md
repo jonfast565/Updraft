@@ -319,6 +319,10 @@ person is two steps: the account ends at once, the key when it is gone from the 
   options: Apple's and Microsoft's tools decide what is offered, from the servers the machine is already set to use. The Windows script
   is fixed text without values. Licences are never accepted, a password is never asked for, and nothing restarts the machine.
   `softwareupdate`'s labels are passed on as separate arguments, and one starting with `-` refuses the whole list.
+- **Holding updates back** (Windows) needs its own yes, `os_updates.hold`. A leaked key could use it to keep a machine without security fixes, so
+  every hold has a last day within `max_hold_days`, the agent lifts it by itself, and `os.updates_held` and `os.updates_on_hold` show it to compliance
+  rules. A key could hold again before the end: name `packages` in `command_keys` for few keys, or ask for two signatures. KB numbers and
+  dates are checked by the parser and reach the fixed script as environment variables. The agent undoes only values it wrote.
 - **Named updates never install.** A package that is not on the machine stays off it, so `allow` still says what may appear there.
 - **A fix is a suggestion.** A fleet server can change a rule's fix, packages included, but it only fills in the push dialog. A person
   reads and signs it, and the owner's lists apply as to any push.
@@ -373,9 +377,17 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Open points.** A clone of a VM that already ran the agent keeps its machine id; the docs say to install the agent on
   first boot instead.
 
+### Pictures of VM screens (design review, not an audit of the code)
+- **What a key can do.** See what is on the screen of VMs this agent made, on hosts whose owner set `vms.pictures`. It may show anything, such as
+  a password in clear, and nobody at the VM is asked. A picture of the host's own screen is not possible this way.
+- **Sealed like files.** The server sees the VM's name and the size, never the picture. The image waits in a folder only the agent's user can open, under the
+  system's temporary folder, and is deleted once read. Only PNG and PPM are taken.
+- **An image is input from outside.** The console decodes only those two formats, by name and not by guessing, and none wider or higher than 8192.
+- **The VNC screen** a libvirt VM now has listens on a socket of the user's session, never on a port. Whoever is that user could already open the VM.
+
 ### VM snapshots (design review, not an audit of the code)
 - **The same boundary.** `snapshot`, `revert` and `delete-snapshot` reach only VMs this agent created, by the recorded
-  `.vmx` path, while `vms` is on, Fusion is still listed and `max_snapshots` is not 0. They may name a snapshot someone made
+  `.vmx` path or libvirt id, while `vms` is on, the hypervisor is still listed and `max_snapshots` is not 0. They may name a snapshot someone made
   by hand on such a VM.
 - **What a leaked key gains.** It could already delete these VMs. New is a quieter harm: taking a VM back to a state
   before a security fix, or losing recent work, while it still looks healthy. The confirmation in the console and CLI

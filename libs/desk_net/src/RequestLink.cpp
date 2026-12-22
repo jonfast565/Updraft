@@ -167,7 +167,7 @@ Parcel RequestLink::load() const
     std::size_t size = 0;
     for (const std::string &m : m_out) {
         size += m.size();
-        if (!p.messages.empty() && size > Parcel::kBatch) break;
+        if ((!p.messages.empty() && size > Parcel::kBatch) || p.messages.size() >= Parcel::kMaxMessages) break;
         p.messages.push_back(m);
     }
     if (m_bye && p.messages.size() == m_out.size()) p.over = "bye";

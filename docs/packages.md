@@ -13,6 +13,8 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
 | `--update NAME`: named software | apt, dnf, yum, zypper | brew | winget |
 | `--upgrade`: all software | the same | brew | winget |
 | `--system-update`: the system itself | the same as `--upgrade` | `softwareupdate` | Windows Update |
+| `--force-update KB`: named updates, now | no | no | Windows Update |
+| `--hold-updates`, `--hold-update KB`: not before a day | no | no | Windows Update |
 
 ## The owner's settings
 
@@ -25,7 +27,7 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
   "upgrade": false,
   "timeout_minutes": 30
 },
-"os_updates": {"enabled": false, "timeout_minutes": 120},
+"os_updates": {"enabled": false, "timeout_minutes": 120, "hold": false, "max_hold_days": 35},
 "guest_tools": {"auto": true}
 ```
 
@@ -35,6 +37,7 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
 - `upgrade`: so does installing every waiting update, which goes past `allow`: it touches whatever is installed. Updating
   named packages needs only their names on `allow`.
 - `os_updates.enabled`: the operating system's own updates. Nothing in `os_packages` turns it on.
+- `os_updates.hold`: on Windows, a command may hold updates back, for at most `max_hold_days` (1 to 365). It does not need `enabled`.
 - `guest_tools.auto`: an agent in a VM whose guest tools are not running installs the ones for its hypervisor
   (`open-vm-tools`, or `qemu-guest-agent` and `spice-vdagent`) at start. They must be on `allow`; there is no bypass.
 
@@ -106,6 +109,46 @@ command that was running when the agent stopped is reported as failed (`interrup
 
 Not verified: no update was really installed with it on macOS or Windows. The Mac's list was read for real, and Windows' own
 count of waiting updates; installing is tested against stand-ins for the tools.
+
+### Holding Windows updates back, and forcing them
+
+```
+updraftctl fleet push ... --action packages --hold-update KB5127648 --until 2027-01-15   # one update
+updraftctl fleet push ... --action packages --hold-updates --until 2027-01-15             # every update
+updraftctl fleet push ... --action packages --release-update KB5127648
+updraftctl fleet push ... --action packages --release-updates
+updraftctl fleet push ... --action packages --force-update KB5127648                       # install it now
+```
+
+In the console these are operations of **Software updates and packages**, with a calendar for the day and a tick for each update a
+chosen machine reported.
+
+- **Every hold ends.** On its last day the agent lifts it, also when nobody is there to release it. It looks every 6 hours. When the owner
+  turns `hold` off, it lifts what is held.
+- **One update** is hidden from Windows Update, as a person can do with Microsoft's own tool. An update that Windows calls mandatory
+  cannot be hidden.
+- **Every update** uses Windows' own pause: the policy dates `PauseQualityUpdatesStartTime` and `PauseFeatureUpdatesStartTime` with their `Defer…` switches.
+  Windows allows 35 days at most. While it lasts, `--system-update` is refused (`updates-held`).
+- **Only its own settings are undone.** A pause that a group policy or a management product set stays, and the command says `managed`.
+- **Forcing** installs the named updates from what Windows Update offers this machine, held or not, and ends their hold. It needs
+  `os_updates.enabled`, and like every system update it never restarts the machine. An update that is not offered is `not-offered`.
+- Microsoft does not document what automatic updates do with a hidden update; the agent's own `--system-update` leaves it alone.
+- If a person hid an update themselves and a hold names it too, it is shown again when the hold ends. An agent that is removed while it
+  holds single updates leaves them hidden: release first. A pause ends by itself.
+
+| Code | Means |
+|---|---|
+| `windows-only` | the machine does not run Windows |
+| `hold-off` | the owner has not turned `os_updates.hold` on |
+| `hold-ended`, `hold-too-long` | the day is not after today; later than the owner (or Windows' 35 days) allows |
+| `updates-held` | everything is held back; release it, or force an update by number |
+| `managed` | somebody else's policy already decides |
+| `not-offered` | Windows Update does not offer it to this machine |
+
+`os.updates_waiting`, `os.updates_held` and `os.updates_on_hold` ([README](../README.md)) show it to rules and to the console.
+
+Not verified: nothing was really hidden, paused or force-installed on Windows. The scripts are read by PowerShell's own parser there, and the
+pause is written and removed in a test key of the registry.
 
 ## Package products
 

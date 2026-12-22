@@ -147,7 +147,7 @@ std::string Vms::warning(const VmEntry &e)
 std::string Vms::snapshotReason(std::string_view code)
 {
     static const std::map<std::string_view, const char *> reasons{
-        {"snapshots-unsupported", "snapshots work on VMware Fusion only"},
+        {"snapshots-unsupported", "snapshots work on VMware Fusion and libvirt only"},
         {"snapshots-off", "the machine's owner turned snapshots off (vms.max_snapshots is 0)"},
         {"snapshot-limit", "the owner's limit on snapshots, or on the space they and the VM may use, is reached; delete one first"},
         {"snapshot-exists", "the VM already has a snapshot of that name"},

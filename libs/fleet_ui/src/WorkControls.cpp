@@ -65,7 +65,7 @@ JobControls::Allowed JobControls::of(const QJsonObject &job)
 
 VmPanel::VmPanel(QWidget *parent)
     : QWidget(parent), m_table(new QTableWidget(0, 2)), m_start(new QPushButton(QStringLiteral("Start"))), m_stop(new QPushButton(QStringLiteral("Stop"))),
-      m_suspend(new QPushButton(QStringLiteral("Suspend"))), m_resume(new QPushButton(QStringLiteral("Resume"))), m_note(new QLabel), m_snapshotBox(new QWidget),
+      m_suspend(new QPushButton(QStringLiteral("Suspend"))), m_resume(new QPushButton(QStringLiteral("Resume"))), m_picture(new QPushButton(QStringLiteral("Picture"))), m_note(new QLabel), m_snapshotBox(new QWidget),
       m_snapshots(new QTableWidget(0, 1)), m_snapshotName(new QLineEdit), m_take(new QPushButton(QStringLiteral("Snapshot"))),
       m_revert(new QPushButton(QStringLiteral("Revert…"))), m_drop(new QPushButton(QStringLiteral("Delete snapshot…"))), m_snapshotNote(new QLabel)
 {
@@ -82,6 +82,9 @@ VmPanel::VmPanel(QWidget *parent)
     m_stop->setAccessibleName(QStringLiteral("Stop the selected VM"));
     m_suspend->setAccessibleName(QStringLiteral("Suspend the selected VM"));
     m_resume->setAccessibleName(QStringLiteral("Resume the selected VM"));
+    m_picture->setAccessibleName(QStringLiteral("Picture of the selected VM's screen"));
+    m_picture->setToolTip(QStringLiteral("What its screen shows now. Needs vms.pictures."));
+    connect(m_picture, &QPushButton::clicked, this, [this] { emit pictureRequested(selectedVm()); });
     m_note->setProperty("muted", true);
     m_note->setWordWrap(true);
     m_note->setAccessibleName(QStringLiteral("About the VM list"));
@@ -99,6 +102,7 @@ VmPanel::VmPanel(QWidget *parent)
         ++at;
         connect(button, &QPushButton::clicked, this, [this, op] { if (!selectedVm().isEmpty()) emit opRequested(op, selectedVm(), {}); });
     }
+    buttons->addWidget(m_picture, 2, 0);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 6, 0, 0);
     l->addWidget(title);
@@ -291,6 +295,7 @@ void VmPanel::updateButtons()
     m_stop->setEnabled(a.stop);
     m_suspend->setEnabled(a.suspend);
     m_resume->setEnabled(a.resume);
+    m_picture->setEnabled(a.stop);   // it may be running
     const QString state = m_facts.value(QStringLiteral("vmsnaps.") + name).toString(), fresh = m_snapshotName->text();
     const bool can = !name.isEmpty() && state != u"unsupported" && state != u"off";
     const bool taken = std::any_of(m_listed.begin(), m_listed.end(), [&](const Snapshot &s) { return s.name == fresh; });

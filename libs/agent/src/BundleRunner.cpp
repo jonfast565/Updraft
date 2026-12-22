@@ -18,6 +18,9 @@ BundleRunner::~BundleRunner()
 
 std::string BundleRunner::refusal(const fleet::Collect &c) const
 {
+    if (!c.names.empty() && !m_opt.config.enabled) return "collect-off";
+    for (const std::string &vm : c.vms)
+        if (const std::string why = m_host.picture ? m_host.picture(vm, nullptr) : "pictures-off"; !why.empty()) return why;
     for (const std::string &n : c.names) if (!m_opt.config.entries.count(n)) return "not-allowed";
     return idle() ? "" : "busy";
 }
@@ -37,11 +40,33 @@ std::string BundleRunner::start(const std::string &id, const fleet::Collect &c)
     o.never = m_opt.stateDir;
     o.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
     o.cancel = &m_cancel;
-    m_worker = std::thread([this, o = std::move(o), c, alive = m_alive] {
-        auto r = bundle::BundleMaker::make(c, o);
+    Pictures pictures;
+    for (const std::string &vm : c.vms) (void)m_host.picture(vm, &pictures[vm]);
+    m_worker = std::thread([this, o = std::move(o), pictures = std::move(pictures), wanted = fleet::Collect(c), alive = m_alive]() mutable {
+        std::string missed;
+        if (!pictures.empty()) {   // else the owner may have a file list of that name
+            missed = take(pictures, m_cancel, &o.whole[fleet::Collect::kPictures]);
+            wanted.names.push_back(fleet::Collect::kPictures);
+        }
+        auto r = bundle::BundleMaker::make(wanted, o);
+        r.summary = missed + r.summary;
         m_scheduler.post([this, alive, made = Made{r.code, std::move(r.sealed), std::move(r.summary)}] { if (*alive) done(made); });
     });
     return {};
+}
+
+// The pictures by file name, and a line for each VM that gave none.
+std::string BundleRunner::take(const Pictures &pictures, const std::atomic<bool> &cancel, std::map<std::string, std::string> *files)
+{
+    std::string missed;
+    for (const auto &[vm, picture] : pictures) {
+        if (cancel) return missed;
+        std::string image;
+        const std::string why = picture(&image);
+        if (why.empty()) (*files)[vm + "." + VmRunner::pictureType(image)] = std::move(image);
+        else missed += vm + ": no picture: " + why + "\n";
+    }
+    return missed;
 }
 
 void BundleRunner::done(const Made &made)

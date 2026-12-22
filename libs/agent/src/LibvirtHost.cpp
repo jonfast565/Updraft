@@ -89,16 +89,15 @@ std::string LibvirtXml::domain(const VmCreate &c, const Vm &vm)
     // Windows has no virtio driver of its own
     const char *bus = windows ? "sata" : "virtio";
     W::disk(devices, vm.disk, "qcow2", windows ? "sda" : "vda", bus, "1");
-    if (!vm.bootDisk.empty()) W::disk(devices, vm.bootDisk, "raw", windows ? "sdb" : "vdb", bus, "2");
+    if (!vm.bootDisk.empty()) W::disk(devices, vm.bootDisk, "qcow2", windows ? "sdb" : "vdb", bus, "2");
     W::network(devices, c, windows ? "e1000e" : "virtio");
     W::with(W::with(devices, "serial", {{"type", "pty"}}), "target", {{"port", "0"}});
     W::with(W::with(devices, "console", {{"type", "pty"}}), "target", {{"type", "serial"}, {"port", "0"}});
     W::with(W::with(devices, "channel", {{"type", "unix"}}), "target", {{"type", "virtio"}, {"name", "org.qemu.guest_agent.0"}});
     W::with(W::with(devices, "rng", {{"model", "virtio"}}), "backend", {{"model", "random"}}, "/dev/urandom");
-    if (!windows) return W::text(doc);
-    // Setup needs a screen. A socket only this user can open: a VNC port has no password.
+    // Setup and pictures need a screen. A socket only this user can open: a VNC port has no password.
     W::with(W::with(devices, "graphics", {{"type", "vnc"}}), "listen", {{"type", "socket"}});
-    W::with(W::with(devices, "video"), "model", {{"type", "vga"}});
+    W::with(W::with(devices, "video"), "model", {{"type", windows ? "vga" : "virtio"}});
     return W::text(doc);
 }
 
@@ -127,6 +126,18 @@ std::string LibvirtXml::disk(const std::string &xml, std::string *why)
     return {};
 }
 
+std::string LibvirtXml::withVariables(const std::string &xml, const std::string &file)
+{
+    pugi::xml_document doc;
+    if (!doc.load_buffer(xml.data(), xml.size())) return {};
+    pugi::xml_node vars = doc.child("domain").child("os").child("nvram");
+    if (!vars) return {};
+    if (!vars.attribute("format")) vars.append_attribute("format");
+    vars.attribute("format").set_value("qcow2");
+    vars.text().set(file.c_str());
+    return DomainWriter::text(doc);
+}
+
 std::string LibvirtXml::clone(const std::string &templateXml, const VmCreate &c, const Vm &vm, std::string *why)
 {
     using W = DomainWriter;
@@ -152,7 +163,7 @@ std::string LibvirtXml::clone(const std::string &templateXml, const VmCreate &c,
     // each device its own order: the older <os><boot/></os> cannot be mixed with that
     while (d.child("os").remove_child("boot")) {}
     W::disk(devices, vm.disk, "qcow2", target.c_str(), bus.c_str(), "1");
-    if (!vm.bootDisk.empty()) W::disk(devices, vm.bootDisk, "raw", (target.substr(0, 2) + "z").c_str(), bus.c_str(), "2");
+    if (!vm.bootDisk.empty()) W::disk(devices, vm.bootDisk, "qcow2", (target.substr(0, 2) + "z").c_str(), bus.c_str(), "2");
     W::network(devices, c, "virtio");
     return W::text(doc);
 }
@@ -205,10 +216,9 @@ std::string LibvirtHost::makeDisks(const VmCreate &c, const std::string &folder,
 {
     LibvirtXml::Vm vm{uuid, VmFolder::file(folder, "disk.qcow2"), {}, false};
     if (!c.bootDisk.empty()) {
-        vm.bootDisk = VmFolder::file(folder, "boot.img");
-        std::error_code ec;
-        std::filesystem::copy_file(Fs::path(c.bootDisk), Fs::path(vm.bootDisk), ec);
-        if (ec) return "cannot copy the boot disk into the VM's folder: " + ec.message();
+        vm.bootDisk = VmFolder::file(folder, "boot.qcow2");   // a raw disk could not be in a snapshot
+        const auto o = m_exec(m_qemuImg, {"convert", "-f", "raw", "-O", "qcow2", c.bootDisk, vm.bootDisk});
+        if (!o.ok()) return failure("qemu-img convert", o);
     }
     if (!c.entry.spec) {
         std::string original, why = cloneDisk(c, vm.disk, &original);
@@ -243,6 +253,7 @@ VmCreated LibvirtHost::create(const VmCreate &c)
         (void)VmFolder::remove(folder, uuid);
         return {{}, {}, "tool", why};
     }
+    snapshotVariables(uuid, folder);
     const auto made = virsh({"dumpxml", "--inactive", uuid});
     if (!made.ok()) return {uuid, {}, "tool", failure("virsh dumpxml", made)};
     return {uuid, LibvirtXml::mac(made.output), {}, {}};
@@ -291,8 +302,5 @@ VmPower LibvirtHost::power(const std::string &uuid)
     }
     return VmPower::Unknown;
 }
-
-// Saving a UEFI guest's boot variables with a snapshot depends on the libvirt and QEMU versions.
-std::string LibvirtHost::snapshotsUnsupported() const { return "snapshots of libvirt VMs are not supported"; }
 
 } // namespace updraft::agent

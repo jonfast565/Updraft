@@ -3,6 +3,7 @@
 #include "updraft/agent/BootDisk.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
@@ -23,7 +24,7 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     const AgentConfig::Vms &c = m_opt.config;
     m_opt.hosts["fusion"] = std::make_shared<FusionHost>(c.vmcli, c.vmrun, VmHost::processExec(), VmHost::processExec(VmHost::kSnapshotTimeoutMs, quitting));
     m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec());
-    m_opt.hosts["libvirt"] = std::make_shared<LibvirtHost>(c.virsh, c.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(30 * 60 * 1000));
+    m_opt.hosts["libvirt"] = std::make_shared<LibvirtHost>(c.virsh, c.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
     m_opt.hosts["hyperv"] = std::make_shared<HyperVHost>(HyperVHost::powerShell(c.powershell.empty() ? HyperVHost::defaultPowerShell() : c.powershell));
 }
 
@@ -115,6 +116,41 @@ std::string VmRunner::refusal(const fleet::Vms &vms) const
         if (!why.empty()) return why;
     }
     return m_running ? "busy" : "";
+}
+
+std::string VmRunner::picture(const std::string &name, Picture *out) const
+{
+    if (!m_opt.config.enabled) return "vms-off";
+    if (!m_opt.config.pictures) return "pictures-off";
+    const OwnedVm *vm = find(name);
+    if (!vm) return "not-ours";
+    const auto it = m_opt.hosts.find(vm->hypervisor);
+    const auto &on = m_opt.config.hypervisors;
+    if (it == m_opt.hosts.end() || std::find(on.begin(), on.end(), vm->hypervisor) == on.end()) return "hypervisor-off";
+    if (!it->second->picturesUnsupported().empty()) return "pictures-unsupported";
+    if (out) *out = [host = it->second, id = vm->id](std::string *image) { return pictureOf(*host, id, image); };
+    return {};
+}
+
+// The tool writes a file, in a folder of its own that only this account can open; it is read and gone again.
+std::string VmRunner::pictureOf(VmHost &host, const std::string &id, std::string *image)
+{
+    if (host.power(id) != VmPower::Running) return "it is not running";
+    std::error_code ec;
+    const auto folder = std::filesystem::temp_directory_path(ec) / ("updraft-picture-" + base::Crypto::toHex(base::Crypto::randomBytes(12)));
+    if (ec || !std::filesystem::create_directory(folder, ec)) return "no temporary folder";
+    std::filesystem::permissions(folder, std::filesystem::perms::owner_all, ec);
+    const std::string file = base::Fs::utf8(folder / "screen.png");
+    std::string why = ec ? "no temporary folder" : host.picture(id, file);
+    if (why.empty()) *image = base::Fs::readFile(file, kMaxPicture).value_or("");
+    std::filesystem::remove_all(folder, ec);
+    if (!why.empty()) return why;
+    return pictureType(*image).empty() ? "the hypervisor gave no picture" : "";
+}
+
+std::string VmRunner::pictureType(std::string_view image)
+{
+    return image.starts_with("\x89PNG\r\n\x1a\n") ? "png" : image.starts_with("P6\n") || image.starts_with("P6 ") ? "ppm" : "";
 }
 
 bool VmRunner::start(const std::string &id, const fleet::Vms &vms)

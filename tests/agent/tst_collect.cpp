@@ -196,6 +196,16 @@ public:
         REQUIRE(refused({"web", "web"}, key));
         REQUIRE(refused({"web"}, key.substr(1)));
         REQUIRE(refused(std::vector<std::string>(17, "a"), key));
+        // pictures of VMs, alone or with files
+        c.collect = {{}, key, {"lab01"}};
+        const auto pictures = fleet::CommandCodec::decode(fleet::CommandCodec::encode(c), &why);
+        REQUIRE_MESSAGE(pictures, why);
+        UPDRAFT_COMPARE(pictures->collect.vms, std::vector<std::string>{"lab01"});
+        UPDRAFT_COMPARE((fleet::Collect{{"web"}, key, {"lab01"}}).describe(), std::string("web, the screen of lab01"));
+        for (const fleet::Collect &bad : {fleet::Collect{{}, key, {"Lab 1"}}, {{}, key, {"a", "a"}}, {{"vm-screens"}, key, {"lab01"}}}) {
+            c.collect = bad;
+            REQUIRE(!fleet::CommandCodec::decode(fleet::CommandCodec::encode(c)));
+        }
         UPDRAFT_COMPARE(sealed::SealedBox::keysFor(f.key.secretKey)->publicKey, key);   // the same one every time
         REQUIRE(!sealed::SealedBox::keysFor("short"));
     }
@@ -240,6 +250,53 @@ public:
         REQUIRE(saved.back().empty());
         r.interrupted("cmd-0");
         UPDRAFT_COMPARE(results[3], std::string("cmd-0 failed/interrupted"));
+    }
+
+    // Pictures come back whole, next to the files; a VM that gives none is said, and does not stop the others.
+    void picturesOfVms()
+    {
+        Folder f;
+        f.file("a.log", "line\n");
+        const std::string png = "\x89PNG\r\n\x1a\n" + noise(200000);
+        std::vector<std::string> results;
+        std::string files, said;
+        agent::BundleRunner::Host h;
+        h.chunk = [&](const std::string &, const agent::ScriptChunk &c) { (c.stream == "file" ? files : said) += c.data; };
+        h.result = [&](const std::string &id, const std::string &o, const std::string &code) { results.push_back(id + " " + o + "/" + code); };
+        h.running = [](const std::string &) {};
+        h.room = [] { return 500; };
+        h.picture = [&](const std::string &vm, agent::VmRunner::Picture *job) -> std::string {
+            if (vm == "theirs") return "not-ours";
+            if (job) *job = [&png, vm](std::string *image) -> std::string { return vm == "off" ? "it is not running" : (*image = png, ""); };
+            return {};
+        };
+        const std::string key = sealed::SealedBox::keysFor(f.key.secretKey)->publicKey;
+        agent::BundleRunner r(test::TestLoop::loop(), {AgentConfig::Collect{true, {{"logs", {f.root + "/a.log"}}}, 2048}, "abcdef01", {}}, h);
+        UPDRAFT_COMPARE(r.start("cmd-1", {{}, key, {"theirs"}}), std::string("not-ours"));
+        UPDRAFT_COMPARE(r.start("cmd-1", {{"logs"}, key, {"lab01", "off"}}), std::string());
+        UPDRAFT_TRY(results.size() == 1, 10000);
+        UPDRAFT_COMPARE(results[0], std::string("cmd-1 applied/"));
+        REQUIRE(base::Text::contains(said, "off: no picture: it is not running"));
+        const auto b = BundleReader::open(files, f.key.secretKey, "cmd-1", "abcdef01");
+        REQUIRE_MESSAGE(b.ok(), b.problem);
+        UPDRAFT_COMPARE(b.files, (std::vector<std::string>{"logs/a.log", "vm-screens/lab01.png"}));
+        REQUIRE(BundleReader::content(b, "vm-screens/lab01.png") == png);
+        REQUIRE(BundleReader::content(b, "vm-screens/x.png").empty());
+        UPDRAFT_COMPARE(r.start("cmd-2", {{}, key, {"off"}}), std::string());
+        UPDRAFT_TRY(results.size() == 2, 10000);
+        UPDRAFT_COMPARE(results[1], std::string("cmd-2 failed/nothing"));
+        // an owner's own list may have the folder's name
+        files.clear();
+        agent::BundleRunner own(test::TestLoop::loop(), {AgentConfig::Collect{true, {{"vm-screens", {f.root + "/a.log"}}}, 2048}, "abcdef01", {}}, h);
+        UPDRAFT_COMPARE(own.start("cmd-3", {{"vm-screens"}, key}), std::string());
+        UPDRAFT_TRY(results.size() == 3, 10000);
+        UPDRAFT_COMPARE(BundleReader::open(files, f.key.secretKey, "cmd-3", "abcdef01").files, std::vector<std::string>{"vm-screens/a.log"});
+        // the owner turned pictures on, but not files
+        agent::BundleRunner only(test::TestLoop::loop(), {AgentConfig::Collect{}, "abcdef01", {}}, h);
+        UPDRAFT_COMPARE(only.refusal({{"logs"}, key}), std::string("collect-off"));
+        UPDRAFT_COMPARE(only.refusal({{}, key, {"lab01"}}), std::string());
+        h.picture = nullptr;
+        UPDRAFT_COMPARE(agent::BundleRunner(test::TestLoop::loop(), {AgentConfig::Collect{}, "abcdef01", {}}, h).refusal({{}, key, {"lab01"}}), std::string("pictures-off"));
     }
 
     void theOwnersSettings()
@@ -322,5 +379,6 @@ UPDRAFT_CASE(TstCollect, longLogsAreCutToTheirNewestPart)
 UPDRAFT_CASE(TstCollect, hostileArchives)
 UPDRAFT_CASE(TstCollect, theCommand)
 UPDRAFT_CASE(TstCollect, allOfItOrNothing)
+UPDRAFT_CASE(TstCollect, picturesOfVms)
 UPDRAFT_CASE(TstCollect, theOwnersSettings)
 UPDRAFT_CASE(TstCollect, fromTheMachineToTheOneWhoSigned)

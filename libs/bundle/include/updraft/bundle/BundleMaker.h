@@ -23,6 +23,7 @@ public:
         std::string never;                                              // a folder nothing is taken from (the agent's own state)
         std::size_t maxSealed = 0;
         const std::atomic<bool> *cancel = nullptr;
+        std::map<std::string, std::map<std::string, std::string>> whole = {};   // name -> file -> its bytes: made for this, never cut
     };
     struct UPDRAFT_BUNDLE_EXPORT Result {
         std::string code;                 // "" | nothing | too-large | cancelled | seal
@@ -36,6 +37,7 @@ public:
 private:
     struct File { std::string name, data; std::int64_t size = 0; };
     struct Entry { std::string name; std::vector<File> files; int skipped = 0; };
+    static Entry made(const std::string &name, const std::map<std::string, std::string> &files, std::int64_t *room);
     static Entry gather(const std::string &name, const Options &o, std::int64_t tail, std::int64_t *room);
     static std::string archive(const std::vector<Entry> &entries, const Options &o);
     static std::string list(const std::vector<Entry> &entries, const Options &o);

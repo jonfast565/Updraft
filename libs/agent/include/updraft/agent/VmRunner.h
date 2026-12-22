@@ -57,6 +57,12 @@ public:
     // snapshots-off, snapshots-unsupported.
     std::string refusal(const fleet::Vms &vms) const;
     bool start(const std::string &id, const fleet::Vms &vms);
+    // What a VM's screen shows: "" and a job to run on any thread ("" and the image, or why not), or a refusal: vms-off,
+    // pictures-off, not-ours, hypervisor-off, pictures-unsupported.
+    using Picture = std::function<std::string(std::string *image)>;
+    std::string picture(const std::string &name, Picture *out) const;
+    static std::string pictureType(std::string_view image);   // png, ppm; "" for anything else
+    static constexpr std::int64_t kMaxPicture = 32 * 1024 * 1024;
     bool runs(const std::string &id) const { return m_running && m_runningId == id; }
     // A command that was running when the agent stopped ends as failed (interrupted): the VMs it made are kept.
     void resume(const std::string &runningId);
@@ -70,6 +76,7 @@ private:
     struct Step {
         std::string outcome, code, detail;
     };
+    static std::string pictureOf(VmHost &host, const std::string &id, std::string *image);
     static std::string archOf(const fleet::VmEntry &e);
     std::string createRefusal(const fleet::VmEntry &e, int *creates) const;
     std::string ownedRefusal(const fleet::VmEntry &e) const;

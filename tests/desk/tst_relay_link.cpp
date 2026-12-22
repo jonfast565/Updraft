@@ -136,6 +136,22 @@ public:
         REQUIRE(test::Wait::until([&] { return lab.relay->sessions() == 0; }, 3000));
     }
 
+    // As a program that prints line by line makes them: far more messages than one request may carry, and few bytes.
+    void aFloodOfTinyMessages_data() { everyPairOfTransports_data(); }
+    void aFloodOfTinyMessages()
+    {
+        UPDRAFT_FETCH(int, machine);
+        UPDRAFT_FETCH(int, console);
+        Lab lab;
+        lab.start(lab.agent, {Transport(machine)});
+        lab.start(lab.viewer, {Transport(console)});
+        constexpr std::size_t count = 3 * live::Parcel::kMaxMessages;
+        for (std::size_t n = 0; n < count; ++n) lab.agent.link->send(std::to_string(n));
+        REQUIRE_MESSAGE(test::Wait::until([&] { return lab.viewer.count() >= count; }, 15000), lab.viewer.count(), " ", lab.viewer.word());
+        const std::lock_guard l(lab.viewer.lock);
+        for (std::size_t n = 0; n < count; ++n) REQUIRE(lab.viewer.got[n] == std::to_string(n));
+    }
+
     void stepsDownToWhatTheNetworkLetsThrough_data()
     {
         test::Rows::column("mode");
@@ -350,6 +366,7 @@ public:
 };
 
 UPDRAFT_DATA_CASE(TstRelayLink, everyPairOfTransports)
+UPDRAFT_DATA_CASE(TstRelayLink, aFloodOfTinyMessages)
 UPDRAFT_DATA_CASE(TstRelayLink, stepsDownToWhatTheNetworkLetsThrough)
 UPDRAFT_DATA_CASE(TstRelayLink, lostAnswersAreAskedForAgain)
 UPDRAFT_CASE(TstRelayLink, aServerMayOfferFewer)

@@ -50,7 +50,7 @@ QString SignerText::describe(const fleet::Command &c)
     QStringList names;
     if (c.action == CommandAction::Packages) names << QString::fromStdString(fleet::Packages::describe(c.packages));
     if (c.action == CommandAction::Vm) for (const auto &v : c.vms.vms) names << QString::fromStdString(fleet::Vms::opName(v.op) + " " + v.name);
-    if (c.action == CommandAction::Collect) for (const auto &n : c.collect.names) names << QString::fromStdString(n);
+    if (c.action == CommandAction::Collect) names << QString::fromStdString(c.collect.describe());
     if (c.action == CommandAction::Macro) names << QString::fromStdString(c.macro.name);
     if (c.action == CommandAction::Job) names << QString::fromStdString(fleet::JobControl::opName(c.job.op) + " " + c.job.command);
     QStringList hosts;

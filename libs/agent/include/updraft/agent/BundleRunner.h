@@ -2,6 +2,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/VmRunner.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/io/EventLoop.h"
 
@@ -27,6 +28,8 @@ public:
         std::function<void(const std::string &id, const ScriptChunk &)> chunk;
         std::function<void(const std::string &id, const std::string &outcome, const std::string &code)> result;
         std::function<void(const std::string &id)> running;   // saved: "" = none
+        // A picture of a VM's screen: "" and a job for the worker thread, or the refusal's code. Empty: none here.
+        std::function<std::string(const std::string &vm, VmRunner::Picture *job)> picture;
         std::function<int()> room;                            // how many more records the outbox holds
     };
     BundleRunner(io::Scheduler &scheduler, Options options, Host host);
@@ -34,7 +37,7 @@ public:
     BundleRunner(const BundleRunner &) = delete;
     BundleRunner &operator=(const BundleRunner &) = delete;
 
-    std::string refusal(const fleet::Collect &c) const;   // "" or not-allowed, busy
+    std::string refusal(const fleet::Collect &c) const;   // "" or collect-off, not-allowed, busy, or why there is no picture
     std::string start(const std::string &id, const fleet::Collect &c);
     bool runs(const std::string &id) const { return !m_id.empty() && m_id == id; }
     bool idle() const { return m_id.empty(); }
@@ -42,6 +45,8 @@ public:
     void interrupted(const std::string &id);              // the agent stopped in the middle of it
 
 private:
+    using Pictures = std::map<std::string, VmRunner::Picture>;   // by VM
+    static std::string take(const Pictures &pictures, const std::atomic<bool> &cancel, std::map<std::string, std::string> *files);
     struct Made { std::string code, sealed, summary; };
     void done(const Made &made);
     std::string send(const std::string &sealed);

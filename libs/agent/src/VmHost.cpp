@@ -301,6 +301,12 @@ std::string FusionHost::snapshotVerb(const std::string &verb, const std::string 
     return o.ok() ? std::string() : withoutPaths(failure("vmrun " + verb, o), vmx);
 }
 
+std::string FusionHost::picture(const std::string &vmx, const std::string &file)
+{
+    const auto o = m_exec(m_vmcli, {vmx, "MKS", "captureScreenshot", file});
+    return o.ok() ? std::string() : withoutPaths(failure("vmcli MKS captureScreenshot", o), vmx);
+}
+
 std::string FusionHost::takeSnapshot(const std::string &vmx, const std::string &name) { return snapshotVerb("snapshot", vmx, name); }
 std::string FusionHost::revertTo(const std::string &vmx, const std::string &name) { return snapshotVerb("revertToSnapshot", vmx, name); }
 // Never with andDeleteChildren: later snapshots become children of the one before this.

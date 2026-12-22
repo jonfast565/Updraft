@@ -54,6 +54,18 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
     return b;
 }
 
+std::string BundleReader::content(const Bundle &b, const std::string &path)
+{
+    std::string out;
+    bool wanted = false;
+    pkg::TarReader::Handler h;
+    h.onEntry = [&](const pkg::TarEntry &e) { wanted = e.path == path; return true; };
+    h.onData = [&](const char *d, std::int64_t n) { if (wanted) out.append(d, std::size_t(n)); return true; };
+    h.onEntryEnd = [] { return true; };
+    pkg::TarReader reader(std::move(h));
+    return reader.feed(b.tar.data(), std::int64_t(b.tar.size())) || reader.finish() ? std::string() : out;
+}
+
 std::string BundleReader::unpack(std::string_view compressed, std::string *tar)
 {
     pkg::ZstdDecompressor zstd;

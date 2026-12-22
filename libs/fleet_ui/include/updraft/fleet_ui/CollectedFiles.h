@@ -1,7 +1,11 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
+#include "updraft/bundle/BundleReader.h"
 #include <QDialog>
+#include <QImage>
+#include <QList>
+#include <optional>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -19,17 +23,23 @@ public:
     QLineEdit *keyEdit() const { return m_key; }
     QLineEdit *targetEdit() const { return m_target; }
     QPushButton *saveButton() const { return m_save; }
+    QPushButton *showButton() const { return m_show; }        // hidden until offerPictures()
+    void offerPictures() { m_show->show(); }
+    QList<std::pair<QString, QImage>> pictures();             // the VM screens in it, by VM; empty and the reason shown when there are none
     QLabel *problem() const { return m_problem; }
 
 private:
     void save();
-    QLayout *chooser(QLineEdit *field, const QString &name, bool saving);
+    QLayout *chooser(QLineEdit *field, const QString &name);
+    static constexpr int kMaxSide = 8192;
 
     QString m_command, m_machine;
     QByteArray m_sealed;
     QSettings *m_settings;
     QLineEdit *m_key, *m_target;
-    QPushButton *m_save;
+    std::optional<bundle::BundleReader::Bundle> opened();
+    void showPictures();
+    QPushButton *m_save, *m_show;
     QLabel *m_problem;
 };
 
