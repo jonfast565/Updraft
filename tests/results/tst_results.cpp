@@ -53,11 +53,11 @@ public:
     void fleetListsBecomeCsv()
     {
         const Json machines = *Json::parse(R"j([{"id":"aa","label":"=cmd()","presence":"Online","platform":"linux-x64","agent":"1.2.0","host_groups":["lab","qa"],"tags":["x"],"note":"say \"hi\"\u001b[31m",
-            "products":[{"product":"acme","installed":"1.2.3"},{"product":"tool","installed":"2.0.0"}],"compliance":{"pass":2,"fail":1,"unknown":0,"excepted":3}},{"id":"bb"}])j");
+            "products":[{"product":"acme","installed":"1.2.3"},{"product":"tool","installed":"2.0.0"}],"compliance":{"pass":2,"fail":1,"unknown":0,"excepted":3}},{"id":"bb","products":[{"product":"acme","installed":""}]}])j");
         UPDRAFT_COMPARE(FleetCsv::machines(machines),
             std::string("machine,label,hostname,presence,last_seen,platform,agent,host_groups,tags,note,software,pass,fail,unknown,excepted\r\n"
                         "\"aa\",\"'=cmd()\",\"\",\"Online\",\"\",\"linux-x64\",\"1.2.0\",\"lab, qa\",\"x\",\"say \"\"hi\"\"\",\"acme 1.2.3, tool 2.0.0\",\"2\",\"1\",\"0\",\"3\"\r\n"
-                        "\"bb\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"0\",\"0\",\"0\",\"0\"\r\n"));
+                        "\"bb\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"acme (not installed)\",\"0\",\"0\",\"0\",\"0\"\r\n"));
         const Json rules = *Json::parse(R"([{"id":"disk","title":"Disk","pass":1,"fail":1,"unknown":0,"excepted":1,"failing":[{"machine":"aa","label":"A","evidence":"disk.free_gb = 4"}],
             "excepted_machines":[{"machine":"bb","label":"B","evidence":"disk.free_gb = 3","until":"2027-03-01","reason":"+1 disk"}]},{"id":"cpu","title":"CPU","pass":2,"fail":0,"unknown":0,"excepted":0,"failing":[],"excepted_machines":[]}])");
         UPDRAFT_COMPARE(FleetCsv::compliance(rules),

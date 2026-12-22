@@ -26,7 +26,10 @@ std::string FleetCsv::machines(const Json &list)
     std::string out = "machine,label,hostname,presence,last_seen,platform,agent,host_groups,tags,note,software,pass,fail,unknown,excepted\r\n";
     for (const Json &m : list.array()) {
         std::string software;
-        for (const Json &p : m["products"].array()) software += (software.empty() ? "" : ", ") + p["product"].asString() + " " + p["installed"].asString();
+        for (const Json &p : m["products"].array()) {
+            const std::string &installed = p["installed"].asString();
+            software += (software.empty() ? "" : ", ") + p["product"].asString() + (installed.empty() ? " (not installed)" : " " + installed);
+        }
         const Json &c = m["compliance"];
         const auto count = [&c](const char *of) { return std::to_string(c[of].asInt()); };
         out += line({m["id"].asString(), m["label"].asString(), m["hostname"].asString(), m["presence"].asString(), m["last_seen"].asString(), m["platform"].asString(), m["agent"].asString(),
