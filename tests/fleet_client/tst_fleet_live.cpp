@@ -81,13 +81,13 @@ public:
         test::Wait::wait(400);
         hints = 0;
         UPDRAFT_COMPARE(s.call("POST", "/admin/commands", "shared", *Json::parse(command(5))).status, 200);
-        UPDRAFT_TRY_COMPARE(c.commands, 1, 2000);
+        UPDRAFT_TRY_COMPARE(c.commands, 1, 17000);   // a slow server is asked at most 15 s apart
         UPDRAFT_TRY(hints >= 1, 2000);
         test::Wait::wait(300);
         UPDRAFT_COMPARE(c.machines + c.compliance + c.fleet, 0);
         c.client.unwatch(watch);
         UPDRAFT_COMPARE(s.call("POST", "/v1/report", "", state()).status, 200);
-        UPDRAFT_TRY((c.machines >= 1 && c.compliance >= 1 && c.fleet >= 1), 3000);
+        UPDRAFT_TRY((c.machines >= 1 && c.compliance >= 1 && c.fleet >= 1), 17000);
         UPDRAFT_COMPARE(c.client.machines().size(), std::size_t(1));
     }
 
