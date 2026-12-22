@@ -30,7 +30,8 @@ using Topics = std::map<std::string, std::string>;  // topic -> version; "" = ne
 // Client to server: {"topics": {...}, "transports": [...], ...}. What else the server wants to know (an agent's machine and
 // the commands it has seen) stands beside them.
 struct UPDRAFT_LIVE_EXPORT Hello {
-    static constexpr std::size_t kMaxBytes = 32 * 1024, kMaxTopics = 64;
+    static constexpr std::size_t kMaxBytes = 32 * 1024;
+    static constexpr std::size_t kMaxTopics = 64;
     Topics topics;
     std::vector<Transport> transports;              // what the client can use
     base::Json fields;                              // the whole object

@@ -410,7 +410,8 @@ public:
         QTest::mouseClick(panel->stopButton(), Qt::LeftButton);
         UPDRAFT_TRY(win.banner()->text().startsWith("Stopping"), 5000);
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
-        UPDRAFT_COMPARE(done.first().first().toJsonObject().value("state").toString(), QStringLiteral("rolledback"));
+        const QJsonObject over = done.first().first().toJsonObject();
+        REQUIRE_MESSAGE(over.value("state").toString() == "rolledback", QJsonDocument(over).toJson().toStdString());
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
         UPDRAFT_TRY(!panel->isVisibleTo(&win), 5000);
         UPDRAFT_TRY(!win.banner()->isVisible(), 5000);   // nothing under way: the answer goes with it

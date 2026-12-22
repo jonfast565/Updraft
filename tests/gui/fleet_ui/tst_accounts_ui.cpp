@@ -55,7 +55,7 @@ class TstAccountsUi : public QObject {
     struct Company {
         AccountsServer s;
         FakeProvider idp{[this] { return s.clock.load(); }};
-        explicit Company(bool sso = true)
+        explicit Company(bool sso = true, bool live = true)
         {
             accounts::SsoConfig c;
             c.name = "Example Corp";
@@ -64,6 +64,7 @@ class TstAccountsUi : public QObject {
             c.allowLoopbackHttp = true;
             c.groupRoles = {{"staff", Role::Viewer}};
             if (sso) s.options().accounts.sso = c;
+            if (!live) s.options().live.offers.clear();
             s.start();
         }
         QUrl url() const { return QUrl(QString::fromStdString(s.base())); }
@@ -299,7 +300,7 @@ public:
     void anUnattendedConsoleSignsOut()
     {
         for (const auto page : {ConsoleWindow::OverviewIdx, ConsoleWindow::ScriptsIdx, ConsoleWindow::MachinesIdx, ConsoleWindow::RolloutsIdx}) {
-            Company c(false);
+            Company c(false, false);   // no live channel, so the timers do all the asking (tst_fleet_live has the other way)
             c.report(R"({"reports":[{"type":"install_log","machine":"0123456789abcdef","log":"log-1","product":"acme-app","version":"2.0.0","kind":"install","state":"running"},
                 {"type":"telemetry","machine":"0123456789abcdef","platform":"macos-arm64","agent":"1.2.0","facts":{"disk.free_gb":40}}]})");
             c.s.add("alice", Role::Operator);

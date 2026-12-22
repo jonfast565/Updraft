@@ -103,7 +103,7 @@ std::optional<News> News::parse(std::string_view text, std::string *err)
     if (!o) return std::nullopt;
     News n;
     if (!o->isObject()) return refuse(err, "expected an object");
-    if (!Fields::topics((*o)["topics"], &n.topics)) return refuse(err, "bad topics");
+    if (!(*o)["topics"].isObject() || !Fields::topics((*o)["topics"], &n.topics)) return refuse(err, "bad topics");   // always there: any other answer is not news
     if (!Fields::transports((*o)["offers"], &n.offers)) return refuse(err, "bad offers");
     const Json &after = (*o)["after_ms"], &over = (*o)["over"];
     if (!after.isNull() && (!after.integer() || *after.integer() < 0 || *after.integer() > 30000)) return refuse(err, "bad after_ms");

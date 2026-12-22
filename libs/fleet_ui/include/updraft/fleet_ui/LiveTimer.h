@@ -23,7 +23,9 @@ public:
     void stop();
     bool isActive() const { return m_on; }
 
-    static constexpr int kSafetyNetMs = 30000, kApartMs = 300, kSecondMs = 1000;
+    static constexpr int kSafetyNetMs = 30000;
+    static constexpr int kApartMs = 300;
+    static constexpr int kSecondMs = 1000;
 
 signals:
     void timeout();

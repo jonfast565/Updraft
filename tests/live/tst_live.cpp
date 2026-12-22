@@ -386,7 +386,7 @@ public:
         UPDRAFT_COMPARE(n->topics.at("machine:ab"), std::string("r.1"));
         UPDRAFT_COMPARE(n->offers.size(), std::size_t(1));
         UPDRAFT_COMPARE(News::parse(n->dump())->dump(), n->dump());
-        for (const char *bad : {"", "[]", R"({"topics":[]})", R"({"topics":{"a":1}})", R"({"topics":{"a b":"1"}})", R"({"after_ms":-1})", R"({"after_ms":1e9})", R"({"over":""})", R"({"offers":"sse"})"})
+        for (const char *bad : {"", "[]", "{}", R"({"saved":true})", R"({"topics":[]})", R"({"topics":{"a":1}})", R"({"topics":{"a b":"1"}})", R"({"topics":{},"after_ms":-1})", R"({"topics":{},"after_ms":1e9})", R"({"topics":{},"over":""})", R"({"topics":{},"offers":"sse"})"})
             REQUIRE_MESSAGE(!News::parse(bad), bad);
         for (const char *bad : {"1", R"({"topics":{"":"1"}})", R"({"transports":{}})", R"({"topics":{"a":"\n"}})"}) REQUIRE_MESSAGE(!Hello::parse(bad), bad);
 
