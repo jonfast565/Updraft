@@ -2,24 +2,38 @@
 
 #include "updraft/base/Crypto.h"
 
+using updraft::desk_relay::Relay;
 using updraft::desk_relay::RelayServer;
 using updraft::fleet::Command;
 
 bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options &http, const std::string &reportToken, std::string *err)
 {
-    if (o.port < 0) return true;
+    if (!o.on && o.port < 0) return true;
     if (!o.url.empty() && !updraft::fleet::DesktopGrant::validRelay(o.url)) { *err = "--desk-url must be a wss address"; return false; }
+    if (reportToken.empty()) { *err = "the desktop relay needs a report token"; return false; }
+    if (!Relay::mayListen(http, err)) return false;
     RelayServer::Options r;
+    r.reportToken = reportToken;
+    m_viewerKey = r.viewerKey = updraft::base::Crypto::randomBytes(32);
+    m_relay = std::make_unique<Relay>(r);
+    m_shared = o.on;
+    m_tls = !http.tlsCert.empty();
+    m_url = o.url;
+    if (o.port < 0) return true;
     r.bindAddress = http.bindAddress;
     r.port = std::uint16_t(o.port);
     r.tlsCert = http.tlsCert;
     r.tlsKey = http.tlsKey;
-    r.reportToken = reportToken;
-    m_viewerKey = r.viewerKey = updraft::base::Crypto::randomBytes(32);
-    auto relay = std::make_unique<RelayServer>(std::move(r));
-    if (!relay->start(err)) return false;
-    m_relay = std::move(relay);
-    m_url = o.url;
+    m_door = std::make_unique<RelayServer>(std::move(r), *m_relay);
+    if (m_door->start(err)) return true;
+    stop();
+    return false;
+}
+
+bool DeskRelay::serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r)
+{
+    if (!m_shared || !Relay::owns(r)) return false;
+    m_relay->serve(s, r);
     return true;
 }
 
@@ -27,7 +41,7 @@ std::string DeskRelay::refusal(const Command &c, updraft::base::TimePoint now) c
 {
     const auto *grant = c.sessionGrant();
     if (!grant) return {};
-    if (!m_relay) return "this server has no relay for desktops and terminals (--desk-port)";
+    if (!m_relay) return "this server has no relay for desktops and terminals (--desk)";
     if (c.expires > now + kLongestWait) return "a desktop or terminal command may wait for at most a day";
     return m_relay->hasRoomFor(grant->session) ? "" : "too many sessions are open or waiting, or this one was sent before";
 }
@@ -57,12 +71,12 @@ void DeskRelay::recheck(const std::function<bool(const Holder &)> &stillAllowed)
     });
 }
 
-updraft::base::Json DeskRelay::describe() const
+updraft::base::Json DeskRelay::describe(std::uint16_t serverPort) const
 {
     updraft::base::Json o;
     o.set("enabled", on());
     if (!on()) return o;
-    o.set("scheme", scheme()).set("port", int(port()));
+    o.set("scheme", scheme()).set("port", int(m_door ? ownPort() : serverPort));
     if (!m_url.empty()) o.set("url", m_url);
     return o;
 }

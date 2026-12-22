@@ -43,7 +43,8 @@ public:
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
             .add({"report-token", "token", "Agents must send this bearer token (agent config report.token).", ""})
             .add({"admin-token", "token", "The shared admin token (accounts are better: updraft-fleet-server user add).", ""})
-            .add({"desk-port", "port", "Also relay screen-sharing sessions and terminals on this port (off by default; 0 = any free port).", ""})
+            .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
+            .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
@@ -65,9 +66,10 @@ public:
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }
+        if (c.isSet("desk")) o->desk.on = true;
         if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }
         if (c.isSet("desk-url")) o->desk.url = c.value("desk-url");
-        if (!o->desk.url.empty() && o->desk.port < 0) { *err = "--desk-url needs --desk-port"; return false; }
+        if (!o->desk.url.empty() && !o->desk.on && o->desk.port < 0) { *err = "--desk-url needs --desk"; return false; }
         return HousekeepingOptions::read(c, o, err);
     }
 
@@ -139,7 +141,7 @@ int main(int argc, char **argv)
     FleetServer server(o);
     if (!server.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cout << "listening on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << std::endl;
-    if (server.desk().on()) std::cout << "desktop relay on " << server.desk().scheme() << "://" << o.http.bindAddress << ':' << server.desk().port() << std::endl;
+    if (server.desk().on()) std::cout << "desktop relay on " << server.desk().scheme() << "://" << o.http.bindAddress << ':' << (server.desk().ownPort() ? server.desk().ownPort() : server.port()) << std::endl;
     FleetServerMain::notes(o, server);
     std::cerr << HousekeepingOptions::note(o.retention);
     if (!c.isSet("service")) {

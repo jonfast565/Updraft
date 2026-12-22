@@ -75,6 +75,7 @@ const std::map<std::string, Setter> &setters()
              o->http.port = std::uint16_t(n);
              return true;
          }},
+        {"desk", [](const Json &v, const std::string &, FleetServer::Options *o) { o->desk.on = v.asBool(); return v.isBool(); }},
         {"desk_port", [](const Json &v, const std::string &, FleetServer::Options *o) {
              const double n = v.asNumber(-1);
              if (!v.isNumber() || n < 0 || n > 65535 || std::floor(n) != n) return false;

@@ -3,6 +3,7 @@
 #include "updraft/base/Json.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -68,6 +69,41 @@ struct UPDRAFT_HTTPSERVER_EXPORT ByteRange {
     static Kind parse(std::string_view header, std::uint64_t size, ByteRange *out);
 };
 
+// An answer without an end, sent piece by piece (server-sent events). Any thread; once the client has gone, sending does nothing.
+class UPDRAFT_HTTPSERVER_EXPORT Stream {
+public:
+    virtual ~Stream() = default;
+    virtual void send(std::string bytes) = 0;
+    virtual void close() = 0;                    // after what was sent
+    virtual bool open() const = 0;
+    virtual std::size_t queued() const = 0;      // bytes the client has not taken yet
+};
+
+// A request that became a WebSocket: whole messages both ways, sent in the order of the calls. Its functions are for any
+// thread; its events come on the server's connection thread and must not block.
+class UPDRAFT_HTTPSERVER_EXPORT WebSocket {
+public:
+    using Message = std::shared_ptr<const std::string>;
+    struct Options {
+        std::size_t maxMessage = 64 * 1024;
+        std::chrono::seconds idle{100};          // without a word for this long it is over; it is pinged halfway
+        bool binary = false;
+    };
+    struct Events {
+        std::function<void()> opened;
+        // False: not now. Nothing more is read, and the same message comes again after resume().
+        std::function<bool(const Message &)> message;
+        std::function<void(std::size_t queued)> sent;   // a message has gone out; this much is waiting
+        std::function<void()> closed;                   // once, however it ended, also when it never opened
+    };
+    virtual ~WebSocket() = default;
+    virtual void send(Message m) = 0;
+    virtual void resume() = 0;
+    virtual void close(const std::string &why) = 0;     // after what was sent
+    virtual bool open() const = 0;
+    virtual std::size_t queued() const = 0;
+};
+
 // The answer side of one request. A handler answers now or keeps the responder and answers later, from any thread;
 // once the client has gone, answering does nothing. Handlers never see the connection itself.
 class UPDRAFT_HTTPSERVER_EXPORT Responder {
@@ -86,6 +122,9 @@ public:
         virtual void writeStreamed(std::string head, Body body);
         virtual void abort() = 0;
         virtual bool open() const = 0;
+        // Null in a transport without them.
+        virtual std::shared_ptr<Stream> stream(std::string head) { (void)head; return nullptr; }
+        virtual std::shared_ptr<WebSocket> upgrade(const Request &r, WebSocket::Options o, WebSocket::Events e) { (void)r; (void)o; (void)e; return nullptr; }
     };
 
     explicit Responder(std::shared_ptr<Connection> c);
@@ -98,6 +137,11 @@ public:
     // A file from disk, streamed (never held in memory): 200, 206 for a single Range, 416 past its end, 404 if it is
     // not a regular file that can be read. HEAD gets the head only.
     void sendFile(const std::string &path, const Request &request, Headers headers = {});
+    // The head now, the rest through the stream. Null, and nothing sent, when the transport cannot or the client has gone.
+    std::shared_ptr<Stream> stream(int status, const Headers &headers);
+    // Accepts a request for a WebSocket (isUpgrade()). Null, and nothing sent, as above.
+    std::shared_ptr<WebSocket> upgrade(const Request &request, WebSocket::Options options, WebSocket::Events events);
+    static bool isUpgrade(const Request &request);
     void abort();                       // drop the connection without an answer
     bool connected() const;             // the client is still there and nothing was sent yet
 
@@ -112,9 +156,9 @@ class Transport;
 // One request per connection ("Connection: close"), which is all an installer, an agent or an admin tool needs.
 // Requests larger than maxRequest bytes are answered 413 and never reach the handler.
 //
-// By default it runs on std sockets on the server's own thread (an io::EventLoop), with HTTPS through the TLS adapter
-// (OpenSSL 3): handlers are called on that thread. Options::transport swaps the whole transport, for instance for
-// Qt's (libs/httpserver_qt), which calls handlers on the thread that called start().
+// By default it runs on Boost.Asio with two threads of its own: one for the connections, one for the handlers, which are
+// called one at a time. So a slow handler holds up other requests and no stream or WebSocket. Options::transport swaps the
+// whole transport, for instance for Qt's (libs/httpserver_qt), which calls handlers on the thread that called start().
 class UPDRAFT_HTTPSERVER_EXPORT HttpServer {
 public:
     struct Options {
@@ -123,7 +167,7 @@ public:
         std::string tlsCert, tlsKey;          // PEM files: serve HTTPS
         std::size_t maxRequest = 64 * 1024;
         std::function<std::unique_ptr<Transport>(const Options &, const std::function<void(const ResponderPtr &, const Request &)> &)>
-            transport;                        // empty = std sockets (+ OpenSSL)
+            transport;                        // empty = Asio (+ OpenSSL)
     };
     // The handler answers through the responder (now or later; it may also abort it).
     using Handler = std::function<void(const ResponderPtr &, const Request &)>;

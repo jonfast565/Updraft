@@ -3,7 +3,7 @@
 
 namespace updraft::http {
 
-class StdTransport {
+class AsioTransport {
 public:
     static std::unique_ptr<Transport> make(const HttpServer::Options &o, const HttpServer::Handler &h);
 };

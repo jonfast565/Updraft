@@ -778,7 +778,7 @@ public:
     void desktopCommandsHoldAPlaceOnlyOnceQueued()
     {
         FleetServer::Options o = serverOptions();
-        o.desk.port = 0;
+        o.desk.on = true;
         FleetServer s(o);
         std::string err;
         REQUIRE_MESSAGE(FleetServerTest::start(s, &err), err);

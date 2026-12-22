@@ -41,7 +41,7 @@
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
 //   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
-//   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk-port)
+//   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
 //   GET  /health
 //
 // Who may use /admin/: AccountsApi.h (accounts and sessions; the admin token is the old shared one).

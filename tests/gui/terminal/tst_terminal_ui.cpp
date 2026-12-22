@@ -50,7 +50,7 @@ public:
         FleetServer::Options o;
         o.reportToken = "report-token";
         o.adminToken = "admin-token";
-        o.desk.port = 0;
+        o.desk.on = true;
         server = std::make_unique<FleetServer>(o);
         std::string err;
         REQUIRE_MESSAGE(server->start(&err), err);

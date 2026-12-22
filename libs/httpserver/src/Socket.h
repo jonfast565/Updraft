@@ -20,6 +20,8 @@ class Socket {
 public:
     static int listenOn(const std::string &address, std::uint16_t port, std::string *err);   // -1 on failure
     static std::uint16_t localPort(int fd);
+    static bool isV6(int fd);
+    static Peer peerOf(int fd);
     static int accept(int listener, Peer *peer = nullptr);   // -1 when there is nothing to accept
     static long receive(int fd, char *buf, std::size_t size);   // >0 bytes, 0 end of stream, -1 would block, -2 error
     static long send(int fd, const char *data, std::size_t size);   // bytes sent, -1 would block, -2 error

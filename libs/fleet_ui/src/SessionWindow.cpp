@@ -245,7 +245,7 @@ void SessionWindow::begin()
     m_client->request("GET", QStringLiteral("/admin/desk"), {}, [this, turn = ++m_turn](int status, const QJsonObject &o) {
         if (turn != m_turn) return;
         if (status != 200 && status != 404) return fail(tr("The fleet server cannot be reached."));
-        if (!o.value(u"enabled").toBool()) return fail(tr("The fleet server does not relay sessions. Start it with --desk-port."));
+        if (!o.value(u"enabled").toBool()) return fail(tr("The fleet server does not relay sessions. Start it with --desk."));
         const QString url = o.value(u"url").toString();
         const QString own = QStringLiteral("%1://%2:%3").arg(o.value(u"scheme").toString(), m_client->server().host()).arg(o.value(u"port").toInt());
         askFor((url.isEmpty() ? own : url).toStdString());

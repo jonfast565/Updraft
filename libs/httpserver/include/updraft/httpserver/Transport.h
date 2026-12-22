@@ -5,8 +5,8 @@
 
 namespace updraft::http {
 
-// What accepts connections for an HttpServer and feeds their bytes to an Intake. The default is the std socket
-// transport (plain, or TLS through libs/tls); libs/httpserver_qt adapts Qt's QTcpServer / QSslServer.
+// What accepts connections for an HttpServer and feeds their bytes to an Intake. The default is the Asio
+// transport (plain, or TLS by OpenSSL); libs/httpserver_qt adapts Qt's QTcpServer / QSslServer.
 class UPDRAFT_HTTPSERVER_EXPORT Transport {
 public:
     virtual ~Transport() = default;

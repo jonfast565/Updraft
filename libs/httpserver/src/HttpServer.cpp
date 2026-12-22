@@ -1,7 +1,8 @@
 #include "updraft/httpserver/HttpServer.h"
 
-#include "StdTransport.h"
+#include "AsioTransport.h"
 #include "updraft/httpserver/Transport.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 
 #include <boost/beast/http/parser.hpp>
@@ -154,6 +155,29 @@ void Responder::sendJson(int status, const base::Json &body, Headers headers)
     send(status, body.dump(), headers);
 }
 
+std::shared_ptr<Stream> Responder::stream(int status, const Headers &headers)
+{
+    if (!m_c->open() || m_answered) return nullptr;
+    std::string head = "HTTP/1.1 " + std::to_string(status) + ' ' + HttpServer::reasonPhrase(status) + "\r\n";
+    for (const auto &[k, v] : headers) head += k + ": " + v + "\r\n";
+    auto s = m_c->stream(head + "Connection: close\r\n\r\n");   // it ends with the connection
+    if (s) m_answered = true;
+    return s;
+}
+
+std::shared_ptr<WebSocket> Responder::upgrade(const Request &request, WebSocket::Options options, WebSocket::Events events)
+{
+    if (!m_c->open() || m_answered || !isUpgrade(request)) return nullptr;
+    auto w = m_c->upgrade(request, options, std::move(events));
+    if (w) m_answered = true;
+    return w;
+}
+
+bool Responder::isUpgrade(const Request &r)
+{
+    return r.method == "GET" && base::Text::lower(r.header("upgrade")) == "websocket" && !r.header("sec-websocket-key").empty();
+}
+
 void Responder::abort()
 {
     m_answered = true;
@@ -264,7 +288,7 @@ std::uint16_t HttpServer::port() const { return m->transport ? m->transport->por
 
 bool HttpServer::start(std::string *err)
 {
-    m->transport = m_opt.transport ? m_opt.transport(m_opt, m_handler) : StdTransport::make(m_opt, m_handler);
+    m->transport = m_opt.transport ? m_opt.transport(m_opt, m_handler) : AsioTransport::make(m_opt, m_handler);
     if (m->transport->start(err)) return true;
     m->transport.reset();
     return false;
@@ -282,6 +306,7 @@ std::string HttpServer::reasonPhrase(int status)
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
     case 409: return "Conflict";
+    case 426: return "Upgrade Required";
     case 413: return "Payload Too Large";
     case 429: return "Too Many Requests";
     case 503: return "Service Unavailable";

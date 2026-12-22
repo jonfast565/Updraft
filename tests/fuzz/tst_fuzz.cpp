@@ -22,6 +22,11 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "Sockets.h"
+#include "TlsSockets.h"
+
+#include <atomic>
+#include <deque>
 #include "updraft/tls_openssl/OpenSsl.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
@@ -135,30 +140,41 @@ public:
         }
     }
 
-    // Garbage and mutated TLS records never crash a server session and never come out as plaintext.
-    void tlsSessionRefusesGarbage()
+    // Garbage and mutated TLS records never reach the handler as a request, and the server goes on serving.
+    void tlsServerRefusesGarbage()
     {
         ::updraft::test::TempDir dir;
-        const std::string cert = dir.filePath("c.pem"), key = dir.filePath("k.pem");
+        http::HttpServer::Options o;
+        o.tlsCert = dir.filePath("c.pem");
+        o.tlsKey = dir.filePath("k.pem");
         std::string err;
-        REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(cert, key, &err), err.c_str());
-        const auto ctx = tls::OpenSsl::server(cert, key, &err);
-        REQUIRE_MESSAGE(ctx, err.c_str());
+        REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(o.tlsCert, o.tlsKey, &err), err.c_str());
+        std::atomic<int> asked{0};
+        http::HttpServer server(o, [&](const http::ResponderPtr &r, const http::Request &) { ++asked; r->send(200, "ok"); });
+        REQUIRE_MESSAGE(server.start(&err), err.c_str());
         ::updraft::test::Random rng(0x7151);
         // the start of a TLS 1.2 ClientHello record: handshake (0x16), version 3.1, a length, ClientHello (0x01)
         const std::string seed = ::updraft::test::TextOps::fromHex("160301004a010000460303") + std::string(32, '\x11') + ::updraft::test::TextOps::fromHex("000004c02bc02f0100001900000014000f000000000a000400020017");
-        for (int i = 0; i < kTextIters; ++i) {
-            const auto s = ctx->accept();
-            std::string plain, why;
-            const std::string m = mutate(rng, seed);
-            for (int at = 0; at < std::ssize(m); at += 7) {   // in pieces, as a socket delivers it
-                if (!s->receive(std::string_view(m.c_str() + at, std::size_t(std::min<std::ptrdiff_t>(7, std::ssize(m) - at))), &plain, &why)) break;
-            }
-            s->takeOutgoing();
-            REQUIRE(plain.empty());
-            std::string again;
-            if (!why.empty()) REQUIRE(!s->receive("more", &again, &why));   // a failed session stays failed
+        std::deque<::updraft::test::TcpSocket> open;
+        for (int i = 0; i < 400; ++i) {
+            const std::string m = mutate(rng, i % 8 == 0 ? std::string("GET / HTTP/1.1\r\nHost: h\r\n\r\n") : seed);
+            auto &s = open.emplace_back();
+            s.connectToHost(std::string("127.0.0.1"), server.port());
+            REQUIRE(s.waitForConnected(5000));
+            s.write(m.substr(0, m.size() / 2));
+            s.write(m.substr(m.size() / 2));
+            if (open.size() > 16) open.pop_front();
         }
+        UPDRAFT_COMPARE(asked.load(), 0);
+        ::updraft::test::TlsSocket good;
+        good.setPeerVerifyMode(::updraft::test::TlsSocket::VerifyNone);
+        good.connectToHostEncrypted(std::string("127.0.0.1"), server.port());
+        ::updraft::test::ElapsedTimer t;
+        t.start();
+        while (!good.isEncrypted() && t.elapsed() < 5000) ::updraft::test::Wait::pump(std::chrono::milliseconds(10));
+        REQUIRE(good.isEncrypted());
+        good.write("GET / HTTP/1.1\r\nHost: h\r\n\r\n");
+        REQUIRE(::updraft::test::Wait::until([&] { return asked.load() == 1; }));
     }
 
     // A request is complete only with its whole declared body; bytes after it never change it; nothing else crashes.
@@ -834,7 +850,7 @@ public:
 UPDRAFT_CASE(TstFuzz, idTokensAreRefusedOnceChanged)
 UPDRAFT_CASE(TstFuzz, keySetsAndDiscoveryParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, ssoSettingsAndSecretTextParseOrRefuse)
-UPDRAFT_CASE(TstFuzz, tlsSessionRefusesGarbage)
+UPDRAFT_CASE(TstFuzz, tlsServerRefusesGarbage)
 UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)

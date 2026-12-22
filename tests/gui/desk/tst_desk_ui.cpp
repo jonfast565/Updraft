@@ -609,7 +609,7 @@ public:
     {
         Rig r(kAll, false);
         r.ask(false);
-        UPDRAFT_TRY(r.window->problem()->text().contains("--desk-port"), 10000);
+        UPDRAFT_TRY(r.window->problem()->text().contains("--desk"), 10000);
     }
 
     void keysAndTheWayBack()

@@ -121,6 +121,7 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
         s->sendJson(200, o.set("ok", true));
         return;
     }
+    if (m_desk.serve(s, r)) return;
     std::lock_guard lock(m_lock);
     if (r.path == "/v1/report") { noteReportRefusal(r); return handleReport(s, r); }
     if (r.path == "/v1/wait") { noteReportRefusal(r); return handleWait(s, r); }
@@ -306,7 +307,7 @@ Json FleetServer::adminView(const Request &r, bool *found) const
 bool FleetServer::handleDesk(const ResponderPtr &s, const Request &r)
 {
     if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
-    Json out = m_desk.describe();
+    Json out = m_desk.describe(port());
     s->sendJson(200, out.set("ok", true));
     return true;
 }

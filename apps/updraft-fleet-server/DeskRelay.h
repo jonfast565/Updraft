@@ -9,12 +9,13 @@
 #include <memory>
 #include <string>
 
-// The relay for desktops and terminals: off unless --desk-port is given. It admits the session of each signed desktop or terminal
+// The relay for desktops and terminals: off unless --desk (on this server's own port) or --desk-port is given. It admits the session of each signed desktop or terminal
 // command the server queues, and tells the console where the relay is (GET /admin/desk).
 class DeskRelay {
 public:
     struct Options {
-        int port = -1;       // -1 = no relay, 0 = any free port
+        bool on = false;     // on this server's own port
+        int port = -1;       // also, or only, on a port of its own; -1 = none, 0 = any free port
         std::string url;     // what consoles and agents connect to, when that is not this server's own address and port
     };
     // Who asked for a session: an account and its sign-in; both "" = the shared admin token.
@@ -24,11 +25,13 @@ public:
     };
     // `http`: the main server's address and TLS files, which the relay shares.
     bool start(const Options &o, const updraft::http::HttpServer::Options &http, const std::string &reportToken, std::string *err);
-    void stop() { m_relay.reset(); }
+    void stop() { m_door.reset(); m_relay.reset(); }
+    // A request to the server's own port that is for the relay; false when it is not, or the relay is not there.
+    bool serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
     bool on() const { return m_relay != nullptr; }
     std::size_t sessions() const { return m_relay ? m_relay->sessions() : 0; }   // open or waiting
-    std::uint16_t port() const { return m_relay ? m_relay->port() : 0; }
-    std::string scheme() const { return m_relay ? m_relay->scheme() : ""; }
+    std::uint16_t ownPort() const { return m_door ? m_door->port() : 0; }   // 0 = the server's
+    std::string scheme() const { return m_relay ? m_tls ? "wss" : "ws" : ""; }
     static constexpr auto kLongestWait = std::chrono::hours(24);   // how far ahead such a command may expire: it holds a place
     // "" when the command may be queued (any without a session always may), else why not. It changes nothing.
     std::string refusal(const updraft::fleet::Command &c, updraft::base::TimePoint now) const;
@@ -38,10 +41,12 @@ public:
     // server's run, never from the shared admin token or a sign-in.
     std::string ticket(const std::string &session, const Holder &who) const;
     void recheck(const std::function<bool(const Holder &)> &stillAllowed);   // ends the sessions of those who are not
-    updraft::base::Json describe() const;   // {"enabled", "scheme", "port", "url"?}
+    updraft::base::Json describe(std::uint16_t serverPort) const;   // {"enabled", "scheme", "port", "url"?}
 
 private:
     std::string m_url, m_viewerKey;
     std::map<std::string, Holder> m_holders;   // by session
-    std::unique_ptr<updraft::desk_relay::RelayServer> m_relay;
+    bool m_shared = false, m_tls = false;
+    std::unique_ptr<updraft::desk_relay::Relay> m_relay;
+    std::unique_ptr<updraft::desk_relay::RelayServer> m_door;   // the port of its own
 };

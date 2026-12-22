@@ -108,6 +108,20 @@ std::uint16_t Socket::localPort(int fd)
     return 0;
 }
 
+bool Socket::isV6(int fd)
+{
+    sockaddr_storage a{};
+    socklen_t len = sizeof a;
+    return ::getsockname(fd, reinterpret_cast<sockaddr *>(&a), &len) == 0 && a.ss_family == AF_INET6;
+}
+
+Peer Socket::peerOf(int fd)
+{
+    sockaddr_storage a{};
+    socklen_t len = sizeof a;
+    return ::getpeername(fd, reinterpret_cast<sockaddr *>(&a), &len) == 0 ? peerOf(a) : Peer{};
+}
+
 Peer Socket::peerOf(const sockaddr_storage &a)
 {
     unsigned char four[4], sixteen[16];
