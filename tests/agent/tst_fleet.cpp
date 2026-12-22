@@ -467,7 +467,7 @@ public:
             f.setPolicy(1, "1.0.0");
             REQUIRE(runUntilIdle(a));
             UPDRAFT_TRY_COMPARE(FleetServerTest::count(s), 1, 10000);
-            UPDRAFT_COMPARE(int(a.status()["reportsQueued"].asInt()), 0);
+            UPDRAFT_TRY_COMPARE(int(a.status()["reportsQueued"].asInt()), 0, 5000);   // once it has read the answer
         }
         cfg.products[0].healthCheck = {CMAKE_COMMAND_PATH, "-E", "false"};
         TestEngine b(cfg);
