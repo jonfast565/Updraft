@@ -11,8 +11,9 @@ namespace updraft::fleet {
 
 // The one definition of what a rule may talk about. The parser checks against it, the highlighter and completion read it,
 // and docs/rule-language.md is generated from it (a test fails when they differ), so they cannot drift apart.
+// Package is an OS package's version, written in quotes and ordered as the machine's package manager orders it.
 // Choice is text with a fixed set of answers (FieldDef::choices), so a misspelt one is an error, not a rule that never matches.
-enum class FieldType { Text, Number, Bool, Version, Size, Duration, Choice };
+enum class FieldType { Text, Number, Bool, Version, Size, Duration, Choice, Package };
 
 struct UPDRAFT_FLEET_EXPORT Unit {
     std::string name;       // "GB", "m"

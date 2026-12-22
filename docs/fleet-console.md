@@ -394,6 +394,8 @@ A rule can carry a **fix**: a script (at most 16 KiB) written on the editor's **
 editor with exactly the failing machines chosen; machines that are **Unknown** are left out. Nothing runs by itself. The text is
 the server's copy, and so is the list of failing machines, so read both before you sign. Agents treat it as any other script:
 the owner must allow scripts and the language. Viewers see that a rule has a fix, not its text. The server stores it unencrypted.
+Rules for versions with known vulnerabilities come from `updraftctl fleet rules from-osv` ([vulnerabilities.md](vulnerabilities.md)).
+
 The rule language has no words for fixes: rules made with `updraftctl fleet rules check --json` carry none, and importing them
 replaces the rules with their fixes.
 

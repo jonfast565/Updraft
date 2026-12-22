@@ -21,6 +21,9 @@
 #include "updraft/fleet/AuditRecord.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/PackageVersion.h"
+#include "updraft/fleet/RuleLanguage.h"
+#include "updraft/osv/VulnRule.h"
 #include "updraft/package/Tar.h"
 #include "updraft/package/Zstd.h"
 #include "updraft/fleet/ComplianceRule.h"
@@ -434,6 +437,30 @@ public:
             REQUIRE(fleet::Fetch::validName(d->fetch.name));   // whatever survives is still a bare name on an allowed address
             REQUIRE(fleet::Fetch::validUrl(d->fetch.url));
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+        }
+    }
+
+    // A rule made from any record parses, and never has a line of the record's own.
+    void vulnerabilityRecordsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x05F);
+        const std::string seed = R"({"id":"DSA-1","modified":"2026-12-01T00:00:00Z","affected":[{"package":{"ecosystem":"Debian:13","name":"openssl"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"3.5.1-1"},{"introduced":"3.6~rc1-1"},{"last_affected":"1:3.6-2"}]}],"versions":["3.5.0-1","4-1"]}]})";
+        const osv::VulnRule::Subject s{"Debian:13", "openssl", "libssl3t64"};
+        REQUIRE(osv::VulnRule::make(s, *osv::Record::parse(seed, nullptr)).ok());
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto r = osv::Record::parse(mutate(rng, seed), nullptr);
+            if (!r) continue;
+            const auto made = osv::VulnRule::make(s, *r);
+            if (made.ok() && !made.text.empty()) UPDRAFT_COMPARE(fleet::RuleLanguage::parse(made.text).rules.size(), std::size_t(1));
+        }
+        const std::string version = "1:1.0~rc1+git-1ubuntu0.1^2_3";
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string a = mutate(rng, version), b = mutate(rng, version);
+            for (const auto scheme : {fleet::PackageVersion::Scheme::Debian, fleet::PackageVersion::Scheme::Rpm}) {
+                const auto ab = fleet::PackageVersion::compare(scheme, a, b), ba = fleet::PackageVersion::compare(scheme, b, a);
+                UPDRAFT_COMPARE(ab.has_value(), ba.has_value());
+                if (ab) UPDRAFT_COMPARE(*ab, -*ba);
+            }
         }
     }
 
@@ -898,6 +925,7 @@ UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)

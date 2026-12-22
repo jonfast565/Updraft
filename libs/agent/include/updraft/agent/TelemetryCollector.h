@@ -26,6 +26,7 @@ public:
     static constexpr std::size_t kMaxVmFacts = 16;
     static constexpr std::size_t kMaxSnapshotFacts = 12;
     static constexpr std::size_t kServerMaxFacts = 60;   // the server refuses a report with more
+    static constexpr std::size_t kMaxKey = 80;
     static base::Json collect(const AgentConfig &config, const Inputs &in);
     static double freeGigabytes(const std::string &dir);   // one decimal; -1 when unknown
 

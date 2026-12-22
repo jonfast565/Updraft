@@ -133,7 +133,7 @@ public:
     void everyFieldAcceptsExactlyItsOperators()
     {
         const std::vector<std::string> all{"==", "!=", "<", "<=", ">", ">=", "contains", "startswith"};
-        const std::map<FieldType, std::string> sample{{FieldType::Text, "\"x\""}, {FieldType::Number, "1"}, {FieldType::Bool, "true"}, {FieldType::Version, "1.0.0"}, {FieldType::Size, "1 GB"}, {FieldType::Duration, "1 s"}};
+        const std::map<FieldType, std::string> sample{{FieldType::Text, "\"x\""}, {FieldType::Number, "1"}, {FieldType::Bool, "true"}, {FieldType::Version, "1.0.0"}, {FieldType::Size, "1 GB"}, {FieldType::Duration, "1 s"}, {FieldType::Package, "\"1.0-1\""}};
         int checked = 0;
         for (const ObjectDef &o : RuleSchema::objects())
             for (const FieldDef &f : o.fields) {

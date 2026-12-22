@@ -97,6 +97,6 @@ The signed policy versions it in its own section, because distro versions are no
 - A failed health check goes back to the version that was there before. That target is not tried again until the policy
   names another. When the repositories no longer have the old version, the agent logs `rollback-unavailable`; it never
   reports a pass.
-- The version shows as the `package.<name>.version` fact (Text: compare with `==` and `startswith`; it is missing when
-  the package is not installed, so `exists` means installed). Package products do
+- The version shows as the `package.<name>.version` fact, which rules compare as dpkg or rpm does. Without a version
+  `package.<name>.state` says why: `absent`, or `unknown` when the agent cannot tell. See [vulnerabilities.md](vulnerabilities.md). Package products do
   not appear in the release products' state reports, whose versions are semver.

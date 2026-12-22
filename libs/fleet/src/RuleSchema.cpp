@@ -8,7 +8,7 @@ namespace updraft::fleet {
 
 const std::vector<ObjectDef> &RuleSchema::objects()
 {
-    static const std::vector<std::string> kOnOff{"on", "off"}, kYesNo{"yes", "no"};
+    static const std::vector<std::string> kOnOff{"on", "off"}, kYesNo{"yes", "no"}, kInstalled{"installed", "absent"};
     static const std::vector<ObjectDef> defs = {
         {"agent", "The update agent on the machine", false,
          {{"version", FieldType::Version, "agent.version", {}, "Agent release"},
@@ -43,7 +43,8 @@ const std::vector<ObjectDef> &RuleSchema::objects()
         {"cpu", "Processor load", false,
          {{"percent", FieldType::Number, "cpu.percent", {}, "Busy share of the time since the agent's previous telemetry report, 0 to 100"}}},
         {"package", "An OS package the owner's os_packages allows by name, written package.<name>.<field>", true,
-         {{"version", FieldType::Text, "package.%1.version", {}, "Installed version as the package manager writes it; missing when not installed"}}},
+         {{"version", FieldType::Package, "package.%1.version", {}, "Installed version as the package manager writes it; missing when not installed"},
+          {"state", FieldType::Choice, "package.%1.state", {}, "Whether it is installed", true, kInstalled}}},
         {"product", "A product managed by the agent, written product.<name>.<field>", true,
          {{"installed", FieldType::Version, "product.%1.installed", {}, "Installed version"},
           {"channel", FieldType::Text, "product.%1.channel", {}, "Update channel"},
@@ -73,6 +74,8 @@ using base::Text;
 struct OpDef { const char *text; RuleOp op; };
 const OpDef kCompare[] = {{"==", RuleOp::Eq}, {"!=", RuleOp::Ne}, {"<", RuleOp::Lt}, {"<=", RuleOp::Le}, {">", RuleOp::Gt}, {">=", RuleOp::Ge}};
 const OpDef kVersion[] = {{"==", RuleOp::Eq}, {"!=", RuleOp::Ne}, {"<", RuleOp::VersionLt}, {"<=", RuleOp::VersionLe}, {">", RuleOp::VersionGt}, {">=", RuleOp::VersionGe}};
+const OpDef kPackage[] = {{"==", RuleOp::Eq}, {"!=", RuleOp::Ne}, {"<", RuleOp::PackageLt}, {"<=", RuleOp::PackageLe}, {">", RuleOp::PackageGt}, {">=", RuleOp::PackageGe},
+                          {"contains", RuleOp::Contains}, {"startswith", RuleOp::StartsWith}};
 const OpDef kText[] = {{"==", RuleOp::Eq}, {"!=", RuleOp::Ne}, {"contains", RuleOp::Contains}, {"startswith", RuleOp::StartsWith}};
 const OpDef kBool[] = {{"==", RuleOp::Eq}, {"!=", RuleOp::Ne}};
 
@@ -84,6 +87,7 @@ std::vector<OpDef> defsFor(FieldType t)
     case FieldType::Text: return list(kText);
     case FieldType::Bool: case FieldType::Choice: return list(kBool);
     case FieldType::Version: return list(kVersion);
+    case FieldType::Package: return list(kPackage);
     case FieldType::Number: case FieldType::Size: case FieldType::Duration: break;
     }
     return list(kCompare);
@@ -164,6 +168,7 @@ std::string RuleSchema::typeName(FieldType t)
     case FieldType::Size: return "size";
     case FieldType::Duration: return "duration";
     case FieldType::Choice: return "choice";
+    case FieldType::Package: return "package version";
     }
     return {};
 }
@@ -182,8 +187,8 @@ std::optional<ResolvedField> RuleSchema::resolve(std::string_view path, std::str
     size_t next = 1;
     if (obj->keyed) {
         if (parts.size() < 3 || parts[1].empty()) return fail("'" + obj->name + "' needs a name: " + obj->name + ".<name>.<field>");
-        r.objectKey = parts[1];
-        next = 2;
+        r.objectKey = Text::join(std::vector<std::string>(parts.begin() + 1, parts.end() - 1), ".");   // a name may have dots: python3.11
+        next = parts.size() - 1;
     }
     std::vector<std::string> fieldNames;
     for (const FieldDef &f : obj->fields) fieldNames.push_back(f.name);

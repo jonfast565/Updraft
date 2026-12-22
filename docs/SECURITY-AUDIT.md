@@ -282,6 +282,13 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Open points.** Windows 11 24H2 arm64 was installed end to end on UTM and Fusion. Physical machines, amd64, Secure
   Boot on and activation were not.
 
+## Rules from vulnerability records (design review, not an audit of the code)
+- **The records are untrusted input.** They are read whole or refused, ids are limited to plain characters, and a version is written into
+  a rule only when dpkg's or rpm's order (or semver's) accepts it. The finished text goes through the strict rule parser again.
+- **Not signed.** OSV exports carry no signature; whoever can change the files can hide a vulnerability. Download them over HTTPS.
+- **What a pass means.** Records without a fix, or with versions that cannot be compared, are not checked and are named each time. A
+  package the agent cannot see, or a version without an order, is Unknown.
+
 ## Collected files (design review, not an audit of the code)
 - **What a key can do.** Read the files the owner listed, and no others: the command carries names, not paths. This is the action
   that takes most out of a machine, so it is off by default and can be kept to few keys (`command_keys`) or to two signatures.

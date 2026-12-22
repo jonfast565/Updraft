@@ -8,6 +8,7 @@ Rules are checked as you type in the console (rule editor, **Text** tab) and fro
 updraftctl fleet rules check my.rules          # file:line:col errors, exit 1 if any
 updraftctl fleet rules check my.rules --json   # the JSON the server stores
 updraftctl fleet rules reference               # the table below
+updraftctl fleet rules put my.rules --server URL --token T   # adds them, or replaces those with the same id
 ```
 
 ## Example
@@ -27,6 +28,8 @@ rule disk-encrypted "Disk is encrypted": security.disk_encryption == "on"
 rule mac-sip "SIP is on": not machine.platform startswith "macos" or security.sip == "on"
 rule restarted-lately "Restarted in the last 30 days": os.last_boot <= 30 d
 ```
+
+Rules for versions with known vulnerabilities can be made from downloaded data: [vulnerabilities.md](vulnerabilities.md).
 
 ## Grammar
 
@@ -63,6 +66,8 @@ Every field has one type, and the type decides the operators and the form of the
 - `number`: digits, optionally with a decimal part
 - `bool`: `true` or `false`
 - `version`: `major.minor.patch`, with optional `-prerelease` and `+build` (no leading `v`)
+- `package version`: an OS package's version in quotes, as the package manager writes it: `package.openssl.version >= "3.0.15-1~deb12u1"`.
+  The machine's own package manager decides the order (dpkg or rpm); with any other the result is *Unknown*
 - `size`: a number and a unit, `10 GB` (the unit may touch the number: `10GB`)
 - `duration`: a number and a unit, `30 m`
 - `choice`: one of the field's answers, in quotes: `security.firewall == "on"`
@@ -95,7 +100,8 @@ Every field has one type, and the type decides the operators and the form of the
 | `memory.used` | Memory in use, not counting what the system can reclaim | size (reported in GB) | `memory.used_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `memory.total` | Installed memory | size (reported in GB) | `memory.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `cpu.percent` | Busy share of the time since the agent's previous telemetry report, 0 to 100 | number | `cpu.percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
-| `package.<name>.version` | Installed version as the package manager writes it; missing when not installed | text | `package.<name>.version` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `package.<name>.version` | Installed version as the package manager writes it; missing when not installed | package version | `package.<name>.version` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `startswith`, `exists`, `missing` |
+| `package.<name>.state` | Whether it is installed | choice (`"installed"`, `"absent"`) | `package.<name>.state` | `==`, `!=`, `exists`, `missing` |
 | `product.<name>.installed` | Installed version | version | `product.<name>.installed` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `product.<name>.channel` | Update channel | text | `product.<name>.channel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.ready` | Version downloaded and waiting to install | version | `product.<name>.ready` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |

@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/RuleSchema.h"
 
 #include <algorithm>
@@ -27,8 +28,7 @@ public:
     }
     static bool digit(char16_t c) { return c >= u'0' && c <= u'9'; }
     static bool letter(char16_t c) { return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z'); }
-    static bool word(char16_t c) { return letter(c) || digit(c) || c == u'.' || c == u'_' || c == u'-'; }
-    static bool run(char16_t c) { return word(c) || c == u'+'; }
+    static bool word(char16_t c) { return letter(c) || digit(c) || c == u'.' || c == u'_' || c == u'-' || c == u'+'; }
     static bool highSurrogate(char16_t c) { return c >= 0xD800 && c <= 0xDBFF; }
 };
 
@@ -120,7 +120,7 @@ private:
     void numberOrVersion()
     {
         const int start = m_pos;
-        while (m_pos < size() && Chars::run(m_text[m_pos])) ++m_pos;
+        while (m_pos < size() && Chars::word(m_text[m_pos])) ++m_pos;
         const std::string run = slice(start, m_pos);
         const int digits = leadingNumber(run);
         if (digits == int(run.size())) { push(Token::Number, start, m_pos, run); return; }
@@ -355,6 +355,11 @@ private:
             if (v.kind != Token::String) { report(v, "text is written in quotes, found " + describe(v)); return std::nullopt; }
             if ((op == "contains" || op == "startswith") && v.text.empty()) { report(v, "'" + op + "' needs some text to look for"); return std::nullopt; }
             return Json(v.text);
+        case FieldType::Package:
+            if (v.kind != Token::String) { report(v, "a package version is written in quotes, found " + describe(v)); return std::nullopt; }
+            if (op != "contains" && op != "startswith" && !PackageVersion::validAnywhere(v.text)) { report(v, "\"" + v.text + "\" is not a package version"); return std::nullopt; }
+            if (v.text.empty()) { report(v, "'" + op + "' needs some text to look for"); return std::nullopt; }
+            return Json(v.text);
         case FieldType::Choice:
             if (v.kind == Token::String && std::find(f.choices.begin(), f.choices.end(), v.text) != f.choices.end()) return Json(v.text);
             report(v, "expected \"" + Text::join(f.choices, "\" or \"") + "\", found " + describe(v));
@@ -436,7 +441,7 @@ public:
     static std::optional<std::string> value(FieldType t, const FieldDef &field, const Json &v)
     {
         switch (t) {
-        case FieldType::Text: if (!v.isString()) return std::nullopt; return quoted(v.asString());
+        case FieldType::Package: case FieldType::Text: if (!v.isString()) return std::nullopt; return quoted(v.asString());
         case FieldType::Choice:
             if (!v.isString() || std::find(field.choices.begin(), field.choices.end(), v.asString()) == field.choices.end()) return std::nullopt;
             return quoted(v.asString());

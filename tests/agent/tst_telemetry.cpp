@@ -176,6 +176,23 @@ public:
         REQUIRE(TelemetryCollector::collect(cfg, in)["facts"]["cpu.percent"].isNull());
     }
 
+    // No version is not the end of it: the agent says whether the package is absent or whether it cannot tell.
+    void packagesWithoutAVersionSayWhy()
+    {
+        const ::updraft::test::TempDir dir;
+        AgentConfig cfg;
+        cfg.stateDir = dir.path();
+        cfg.osPackages.enabled = true;
+        cfg.osPackages.allow = {"updraft-no-such-package", "*", std::string(90, 'x')};
+        const base::Json facts = TelemetryCollector::collect(cfg, {})["facts"];
+        REQUIRE(!facts.contains("package.updraft-no-such-package.version"));
+        REQUIRE(!facts.contains("package.*.state"));
+        for (const auto &[key, v] : facts.object()) REQUIRE_MESSAGE(key.size() <= TelemetryCollector::kMaxKey, key);
+        const std::string manager = facts["os.package_manager"].asString(), state = facts["package.updraft-no-such-package.state"].asString();
+        if (manager == "none") REQUIRE(state.empty());
+        else REQUIRE_MESSAGE((state == "absent" || (state == "unknown" && manager == "winget")), (manager + ": " + state));
+    }
+
     // The VMs signed commands made here, with what was last done to each, only while the owner's vms is on; at most
     // kMaxVmFacts of them, so the report stays within the server's limit on facts.
     void vmFactsNameWhatWasLastDone()
@@ -261,4 +278,5 @@ UPDRAFT_CASE(TstTelemetry, commandsUseTheTargetsOperations)
 UPDRAFT_CASE(TstTelemetry, loadFactsFromProcText)
 UPDRAFT_CASE(TstTelemetry, liveReadingsAreSane)
 UPDRAFT_CASE(TstTelemetry, telemetryCarriesLoadFacts)
+UPDRAFT_CASE(TstTelemetry, packagesWithoutAVersionSayWhy)
 UPDRAFT_CASE(TstTelemetry, vmFactsNameWhatWasLastDone)

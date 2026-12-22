@@ -1,5 +1,5 @@
 add_executable(updraftctl main.cpp Publish.cpp Publish.h External.cpp External.h Fleet.cpp Fleet.h RolloutCommand.cpp RolloutCommand.h HttpSync.cpp HttpSync.h NativePackaging.cpp NativePackaging.h PackageScript.cpp PackageScript.h AgentCommand.cpp AgentCommand.h SfxCommand.cpp SfxCommand.h WindowsFiles.cpp WindowsFiles.h
-          Cosign.cpp Cosign.h BundleCommand.cpp BundleCommand.h
+          Cosign.cpp Cosign.h BundleCommand.cpp BundleCommand.h RulesCommand.cpp RulesCommand.h
           Login.cpp Login.h
           ScriptOption.cpp ScriptOption.h ResultsCommand.cpp ResultsCommand.h)
 if(APPLE)
@@ -8,6 +8,6 @@ if(APPLE)
 endif()
 target_link_libraries(updraftctl PRIVATE Updraft::uds_lang Updraft::uds_runtime Updraft::package Updraft::ipc Updraft::publish Updraft::github Updraft::fleet Updraft::rollout Updraft::model Updraft::io_curl
           Updraft::fleet_client
-          Updraft::results Updraft::bundle Updraft::sealed)
+          Updraft::results Updraft::bundle Updraft::sealed Updraft::osv)
 install(TARGETS updraftctl RUNTIME DESTINATION bin COMPONENT agent)
 install(TARGETS updraftctl RUNTIME DESTINATION bin COMPONENT console)   # signing and pushing commands

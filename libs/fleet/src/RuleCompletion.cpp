@@ -83,7 +83,7 @@ std::vector<std::string> paths(const std::string &prefix)
         if (parts.size() == 1) { out.push_back(o.name + "."); continue; }
         if (o.name != parts[0]) continue;
         if (o.keyed && parts.size() == 2) continue;   // the name is free text
-        const std::string stem = o.keyed ? o.name + "." + parts[1] + "." : o.name + ".";
+        const std::string stem = o.keyed ? o.name + "." + Text::join(std::vector<std::string>(parts.begin() + 1, parts.end() - 1), ".") + "." : o.name + ".";
         for (const FieldDef &f : o.fields) out.push_back(stem + f.name);
     }
     return out;
@@ -93,7 +93,7 @@ std::vector<std::string> paths(const std::string &prefix)
 bool wordUnit(char16_t c)
 {
     if (c >= 0x80) return c != 0xA0 && c != 0x3000 && !(c >= 0x2000 && c <= 0x200A) && c != 0x2028 && c != 0x2029;
-    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'.' || c == u'_' || c == u'-';
+    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'.' || c == u'_' || c == u'-' || c == u'+';
 }
 
 bool startsWithIgnoringCase(std::string_view s, std::string_view prefix)

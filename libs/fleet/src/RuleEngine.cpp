@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/RuleSchema.h"
 
 #include <algorithm>
@@ -92,6 +93,7 @@ std::string wantText(const Condition &r)
     static const std::map<RuleOp, const char *> prefix = {
         {RuleOp::Eq, "= "}, {RuleOp::Ne, "not "}, {RuleOp::Lt, "< "}, {RuleOp::Le, "<= "}, {RuleOp::Gt, "> "}, {RuleOp::Ge, ">= "},
         {RuleOp::VersionGe, "version >= "}, {RuleOp::VersionLt, "version < "}, {RuleOp::VersionGt, "version > "}, {RuleOp::VersionLe, "version <= "},
+        {RuleOp::PackageGe, "version >= "}, {RuleOp::PackageLt, "version < "}, {RuleOp::PackageGt, "version > "}, {RuleOp::PackageLe, "version <= "},
         {RuleOp::Contains, "containing "}, {RuleOp::StartsWith, "starting with "},
     };
     if (r.op == RuleOp::Present) return "reported";
@@ -105,6 +107,43 @@ bool passes(const Condition &r, bool has, const Json &fact)
     if (r.op == RuleOp::Absent) return !has;
     return checks().at(r.op)(fact, r.value);
 }
+
+// What the agent said about an OS package. It sends the version of an installed one, and otherwise why there is none.
+class PackageFact {
+public:
+    static constexpr std::string_view kVersion = ".version", kState = ".state";
+
+    // The fact a rule reads. A package with a version is installed; the agent does not send that twice.
+    static std::optional<Json> read(const std::string &key, const Json &facts)
+    {
+        if (!facts.isObject()) return std::nullopt;
+        if (const Json *f = facts.object().find(key)) return *f;
+        if (is(key, kState) && facts.contains(other(key, kState, kVersion))) return Json("installed");
+        return std::nullopt;
+    }
+    // No version because the agent could not find out, which is not the same as "not installed".
+    static bool undetermined(const std::string &key, const Json &facts)
+    {
+        return is(key, kVersion) && !facts.contains(key) && facts[other(key, kVersion, kState)].asString() == "unknown";
+    }
+    // "1.10" and "1.1" are the same number and different versions.
+    static bool textual(const Condition &c) { return is(c.fact, kVersion) && (c.op == RuleOp::Eq || c.op == RuleOp::Ne); }
+    // nullopt when the two versions have no order there: another package manager, or not a version.
+    static std::optional<bool> passes(const Condition &c, const Json &fact, const Json &facts)
+    {
+        const auto scheme = PackageVersion::schemeFor(facts["os.package_manager"].asString());
+        const auto o = scheme && fact.isString() ? PackageVersion::compare(*scheme, fact.asString(), c.value.asString()) : std::nullopt;
+        if (!o) return std::nullopt;
+        if (c.op == RuleOp::PackageGe) return *o >= 0;
+        if (c.op == RuleOp::PackageGt) return *o > 0;
+        return c.op == RuleOp::PackageLt ? *o < 0 : *o <= 0;
+    }
+    static bool ordered(RuleOp op) { return op == RuleOp::PackageGe || op == RuleOp::PackageLt || op == RuleOp::PackageGt || op == RuleOp::PackageLe; }
+
+private:
+    static bool is(const std::string &key, std::string_view end) { return key.starts_with("package.") && key.ends_with(end); }
+    static std::string other(const std::string &key, std::string_view from, std::string_view to) { return key.substr(0, key.size() - from.size()) + std::string(to); }
+};
 
 // Three-valued logic: a Fail decides "and", a Pass decides "or"; otherwise any Unknown leaves the answer Unknown.
 // Evidence is the evidence of the parts that decided the answer.
@@ -137,12 +176,21 @@ static Finding undetermined(const std::string &key, const Json &facts)
 // One condition against the machine's facts: Unknown when the fact is not reported (except for exists/missing tests).
 Finding RuleEngine::evaluateCondition(const Condition &c, const Json &facts)
 {
-    const Json *fact = facts.isObject() ? facts.object().find(c.fact) : nullptr;
+    const std::optional<Json> fact = PackageFact::read(c.fact, facts);
+    if (facts.isObject() && PackageFact::undetermined(c.fact, facts)) return {{}, Verdict::Unknown, c.fact + " = unknown"};
     const bool absenceRule = c.op == RuleOp::Absent || c.op == RuleOp::Present;
     if (!fact && !absenceRule) return {{}, Verdict::Unknown, c.fact + " not reported"};
     if (fact && RuleSchema::saysUnknown(c.fact, *fact)) return undetermined(c.fact, facts);
     Finding f;
-    f.verdict = passes(c, fact != nullptr, fact ? *fact : Json()) ? Verdict::Pass : Verdict::Fail;
+    if (PackageFact::ordered(c.op)) {
+        const auto pass = PackageFact::passes(c, *fact, facts);
+        if (!pass) return {{}, Verdict::Unknown, c.fact + " = " + Value::text(*fact) + " cannot be compared with " + Value::text(c.value)};
+        f.verdict = *pass ? Verdict::Pass : Verdict::Fail;
+    } else if (fact && PackageFact::textual(c)) {
+        f.verdict = (Value::text(*fact) == Value::text(c.value)) == (c.op == RuleOp::Eq) ? Verdict::Pass : Verdict::Fail;
+    } else {
+        f.verdict = passes(c, fact.has_value(), fact ? *fact : Json()) ? Verdict::Pass : Verdict::Fail;
+    }
     f.evidence = fact ? c.fact + " = " + Value::text(*fact) + " (needs " + wantText(c) + ")" : c.fact + " not reported (needs " + wantText(c) + ")";
     return f;
 }

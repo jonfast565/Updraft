@@ -21,6 +21,7 @@ const struct { RuleOp op; const char *label; } kOps[] = {
     {RuleOp::Eq, "is equal to"}, {RuleOp::Ne, "is not equal to"}, {RuleOp::Ge, "is at least"}, {RuleOp::Gt, "is greater than"},
     {RuleOp::Le, "is at most"}, {RuleOp::Lt, "is less than"}, {RuleOp::VersionGe, "is version ≥"}, {RuleOp::VersionLt, "is version <"},
     {RuleOp::VersionGt, "is version >"}, {RuleOp::VersionLe, "is version ≤"}, {RuleOp::Contains, "contains"}, {RuleOp::StartsWith, "starts with"},
+    {RuleOp::PackageGe, "is package version ≥"}, {RuleOp::PackageLt, "is package version <"}, {RuleOp::PackageGt, "is package version >"}, {RuleOp::PackageLe, "is package version ≤"},
     {RuleOp::Present, "is reported"}, {RuleOp::Absent, "is not reported"}};
 QString opName(RuleOp op) { return QString::fromStdString(RuleParser::opName(op)); }
 std::optional<fleet::ComplianceRule> parseRule(const QJsonObject &o, QString *why = nullptr)
@@ -156,7 +157,7 @@ QJsonObject RuleEditorDialog::compose(const QString &id, const QString &title, c
         const QString t = value.trimmed();
         bool num = false;
         const double d = t.toDouble(&num);
-        const bool version = op == opName(RuleOp::VersionGe) || op == opName(RuleOp::VersionLt);
+        const bool version = op.startsWith(u"version_") || op.startsWith(u"package_");
         if (!version && (t == u"true" || t == u"false")) o["value"] = t == u"true";
         else if (!version && num) o["value"] = d;
         else o["value"] = t;

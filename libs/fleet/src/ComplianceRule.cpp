@@ -1,5 +1,6 @@
 #include "updraft/fleet/ComplianceRule.h"
 
+#include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
@@ -17,6 +18,7 @@ struct OpName { RuleOp op; const char *name; };
 const OpName kOps[] = {
     {RuleOp::Eq, "eq"}, {RuleOp::Ne, "ne"}, {RuleOp::Lt, "lt"}, {RuleOp::Le, "le"}, {RuleOp::Gt, "gt"}, {RuleOp::Ge, "ge"},
     {RuleOp::VersionGe, "version_ge"}, {RuleOp::VersionLt, "version_lt"}, {RuleOp::Present, "present"}, {RuleOp::Absent, "absent"},
+    {RuleOp::PackageGe, "package_ge"}, {RuleOp::PackageLt, "package_lt"}, {RuleOp::PackageGt, "package_gt"}, {RuleOp::PackageLe, "package_le"},
     {RuleOp::VersionGt, "version_gt"}, {RuleOp::VersionLe, "version_le"}, {RuleOp::Contains, "contains"}, {RuleOp::StartsWith, "startswith"},
 };
 
@@ -29,6 +31,8 @@ public:
     {
         return !s.empty() && s.size() <= max && std::all_of(s.begin(), s.end(), [&](char c) { return allowed(c, lowerOnly); });
     }
+    // A fact may hold a package's name, such as libstdc++6.
+    static bool fact(std::string_view s) { return !s.empty() && s.size() <= 80 && std::all_of(s.begin(), s.end(), [](char c) { return c == '+' || allowed(c, false); }); }
 
 private:
     static bool allowed(char c, bool lowerOnly)
@@ -45,6 +49,8 @@ bool validValue(const Json &v)
 }
 
 bool isVersionOp(RuleOp op) { return op == RuleOp::VersionGe || op == RuleOp::VersionLt || op == RuleOp::VersionGt || op == RuleOp::VersionLe; }
+
+bool isPackageOp(RuleOp op) { return op == RuleOp::PackageGe || op == RuleOp::PackageLt || op == RuleOp::PackageGt || op == RuleOp::PackageLe; }
 
 } // namespace
 
@@ -76,13 +82,14 @@ std::optional<Condition> RuleParser::conditionFromJson(const Json &o, std::strin
     Condition c;
     c.fact = o["fact"].asString();
     const auto op = opFromName(o["op"].asString());
-    if (!Field::name(c.fact, 80, false)) { fail(why, "invalid fact key"); return std::nullopt; }
+    if (!Field::fact(c.fact)) { fail(why, "invalid fact key"); return std::nullopt; }
     if (!op) { fail(why, "unknown operator"); return std::nullopt; }
     c.op = *op;
     if (c.op == RuleOp::Present || c.op == RuleOp::Absent) return c;
     if (!validValue(o["value"])) { fail(why, "rule needs a string, number or bool value"); return std::nullopt; }
     c.value = o["value"];
     if (isVersionOp(c.op) && !base::Version::parse(valueText(c.value))) { fail(why, "version operators need a semantic version value"); return std::nullopt; }
+    if (isPackageOp(c.op) && !(c.value.isString() && PackageVersion::validAnywhere(c.value.asString()))) { fail(why, "package operators need a package version in text"); return std::nullopt; }
     const bool textOp = c.op == RuleOp::Contains || c.op == RuleOp::StartsWith;
     if (textOp && (!c.value.isString() || c.value.asString().empty())) { fail(why, "text operators need a non-empty text value"); return std::nullopt; }
     return c;

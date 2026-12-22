@@ -286,6 +286,9 @@ target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJEC
 updraft_add_test(tst_collect SOURCES agent/tst_collect.cpp LIBS Updraft::io_curl Updraft::agent Updraft::bundle Updraft::sealed Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_collect PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_collect updraftctl)
+updraft_add_test(tst_osv SOURCES fleet/tst_osv.cpp LIBS Updraft::io_curl Updraft::osv Updraft::fleet updraft_fleetserver updraft_testsupport)
+target_compile_definitions(tst_osv PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+add_dependencies(tst_osv updraftctl)
 updraft_add_test(tst_restart SOURCES agent/tst_restart.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
@@ -315,7 +318,7 @@ target_compile_definitions(tst_publish PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:upd
 add_dependencies(tst_publish updraftctl)
 updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft::fleet Updraft::results)
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
-          OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle)
+          OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::agent Updraft::fleet)
 updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft::uds_lang Updraft::uds_runtime)

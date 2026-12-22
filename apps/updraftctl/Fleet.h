@@ -18,5 +18,8 @@ public:
     // One admin API call; nullopt (and *error) when it can't be made or the server says no. *refused: the server answered.
     static std::optional<updraft::base::Json> call(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
                                                    const std::string &body, std::string *error, bool *refused = nullptr);
+    // The same without cleaning the answer for a terminal: never print it.
+    static std::optional<updraft::base::Json> callRaw(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
+                                                      const std::string &body, std::string *error);
     static std::string tokenFor(const std::string &server, const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
 };

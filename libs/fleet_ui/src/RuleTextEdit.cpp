@@ -38,7 +38,7 @@ void pathSpans(const Token &t, QList<RuleSpan> *out)
     int at = t.offset;
     for (std::size_t i = 0; i < parts.size(); ++i) {
         const bool last = i == parts.size() - 1;
-        const RuleToken kind = i == 0 ? RuleToken::Object : (object->keyed && i == 1 && !last) ? RuleToken::Name : RuleToken::Field;
+        const RuleToken kind = i == 0 ? RuleToken::Object : (object->keyed && !last) ? RuleToken::Name : RuleToken::Field;
         if (!parts[i].empty()) out->append({at, int(parts[i].size()), kind});
         at += int(parts[i].size());
         if (!last) { out->append({at, 1, RuleToken::Punct}); ++at; }

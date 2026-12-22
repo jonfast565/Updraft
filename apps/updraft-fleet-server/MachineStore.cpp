@@ -18,7 +18,7 @@ bool MachineStore::validFacts(const Json &facts, Facts *clean)
     if (!facts.isObject()) return true;   // as the Qt server read it: anything else is no facts
     if (facts.size() > std::size_t(kMaxFacts)) return false;
     for (const auto &[key, v] : facts.object()) {
-        if (!FleetFields::name(key, 80)) return false;
+        if (!FleetFields::name(Text::replaceAll(key, "+", "_"), 80)) return false;   // a package's name may have a plus: libstdc++6
         if (!(v.isBool() || v.isNumber() || (v.isString() && FleetFields::plainText(v.asString(), 120)))) return false;
         (*clean)[key] = v;
     }

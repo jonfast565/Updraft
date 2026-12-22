@@ -4,6 +4,7 @@
 #include "HttpSync.h"
 #include "ResultsCommand.h"
 #include "RolloutCommand.h"
+#include "RulesCommand.h"
 #include "Login.h"
 #include "ScriptOption.h"
 #include "WindowsFiles.h"
@@ -18,8 +19,6 @@
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Removed.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleSchema.h"
 #include "updraft/fleet_client/ServerText.h"
 #include "updraft/publish/SigningKey.h"
 
@@ -45,10 +44,12 @@ class Admin {
 public:
     Admin(std::string server, std::string token) : m_server(std::move(server)), m_token(std::move(token)) {}
 
-    // One call; nullopt (and *error) when it can't be made or the server says no.
+    // One call; nullopt (and *error) when it can't be made or the server says no. `raw` leaves the text as the server sent
+    // it, for an answer that is not printed.
     std::optional<Json> call(const std::string &method, const std::string &path, const std::string &body, std::string *error,
-                             const std::map<std::string, std::string> &query = {}) const
+                             const std::map<std::string, std::string> &query = {}, bool raw = false) const
     {
+        const auto cleaned = [raw](const std::string &text) { Json j = Json::parse(text).value_or(Json()); return raw ? j : ServerText::clean(j); };   // it goes to a terminal
         const auto u = updraft::base::Url::parse(m_server);
         if (!u || (u->scheme() != "https" && u->scheme() != "http")) { *error = "--server must be an http(s) URL"; return std::nullopt; }
         std::string base = m_server.substr(0, m_server.find_first_of("?#"));
@@ -63,15 +64,15 @@ public:
         if (!body.empty()) req.setHeader("Content-Type", "application/json");
         req.timeoutMs = 30000;
         HttpSync::Reply r = HttpSync::run(req);
-        Json o = ServerText::clean(Json::parse(r.body).value_or(Json()));   // it goes to a terminal
+        Json o = cleaned(r.body);
         if (r.status == 401 && o["renew"].asBool() && renew(base)) {   // refused before anything was done, so asking again repeats nothing
             r = HttpSync::run(std::move(req));
-            o = ServerText::clean(Json::parse(r.body).value_or(Json()));
+            o = cleaned(r.body);
         }
         answered = r.status != 0 && r.error.empty();
         if (r.status == 401) { *error = "the fleet server refused the token (--token), or your sign-in has ended (updraftctl fleet login)"; return std::nullopt; }
         if (r.status != 200 || !r.error.empty()) {
-            *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + o["message"].asString()) : r.error;
+            *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + ServerText::line(o["message"].asString())) : r.error;
             return std::nullopt;
         }
         return o;
@@ -690,32 +691,6 @@ private:
     Admin m_admin;
 };
 
-// updraftctl fleet rules check FILE [--json]   |   updraftctl fleet rules reference
-int rules(const std::vector<std::string> &args)
-{
-    using namespace updraft::fleet;
-    CommandLine p("updraftctl fleet rules", "The compliance rule language");
-    p.add({"json", "", "check: print the compiled rules as the JSON the server stores", ""}).positionals(1, 2, "check FILE | reference");
-    std::string why;
-    const bool parsed = p.parse(args, &why) && !p.helpRequested();
-    const auto &a = p.positional();
-    if (parsed && a.size() == 1 && a[0] == "reference") { std::cout << RuleSchema::markdown(); return kOk; }
-    if (!parsed || a.size() != 2 || a[0] != "check") {
-        std::cerr << "usage: updraftctl fleet rules check FILE [--json]\n       updraftctl fleet rules reference\n";
-        return kUsage;
-    }
-    const auto text = updraft::base::Fs::readFile(a[1], 16 * 1024 * 1024, &why);
-    if (!text) return fail("cannot read " + a[1] + ": " + why);
-    const RuleLanguage::Result r = RuleLanguage::parse(*text);
-    for (const Diagnostic &d : r.errors) std::cerr << a[1] << ":" << d.line << ":" << d.column << ": error: " << d.message << "\n";
-    if (!r.ok()) { std::cerr << r.errors.size() << " error(s); nothing was accepted\n"; return kFail; }
-    if (!p.isSet("json")) { std::cout << r.rules.size() << " rule(s) OK\n"; return kOk; }
-    Json list = Json::Array();
-    for (const ComplianceRule &rule : r.rules) list.push(RuleParser::toJson(rule));
-    printJson(Json().set("rules", std::move(list)));
-    return kOk;
-}
-
 // updraftctl fleet macro check FILE: reads a macro as an agent would, without sending it anywhere.
 int macro(const std::vector<std::string> &args)
 {
@@ -820,7 +795,7 @@ const char *const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
     "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
-    "       updraftctl fleet rules check FILE [--json] | reference      (the rule language; no server needed)\n"
+    "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ...) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
@@ -947,6 +922,12 @@ std::optional<Json> FleetCommand::call(const std::string &server, const std::str
     return out;
 }
 
+std::optional<Json> FleetCommand::callRaw(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
+                                          const std::string &body, std::string *error)
+{
+    return Admin(server, token).call(method, path, body, error, {}, true);
+}
+
 std::string FleetCommand::newestVersionLine(const Json &product, double maxRate, bool *above)
 {
     const Json &n = product["newest"];
@@ -962,7 +943,7 @@ std::string FleetCommand::newestVersionLine(const Json &product, double maxRate,
 int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
-    if (!args.empty() && args[0] == "rules") return rules(std::vector<std::string>(args.begin() + 1, args.end()));
+    if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "vm") return vm(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "rollout") return RolloutCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));

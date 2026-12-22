@@ -301,7 +301,8 @@ memory (`memory.used_gb`, `memory.total_gb`) and the used and total space of the
 (`disk.used_gb`, `disk.total_gb`), the OS name and kernel version, the hypervisor the machine runs
 under (`machine.hypervisor`: vmware, qemu, apple, hyperv, none or unknown) and whether its guest tools run
 (`machine.guest_tools`: running, absent or unknown). With `os_packages` on it adds `os.package_manager` and
-`package.<name>.version` for each package the owner allows by name. With `vms` on it adds `vms.count` and, for up to 16
+`package.<name>.version` for each package the owner allows by name, or `package.<name>.state` (`absent` or `unknown`) when there is no
+version. Rules can check these against [known vulnerabilities](docs/vulnerabilities.md). With `vms` on it adds `vms.count` and, for up to 16
 VMs that signed commands made there, `vm.<name>`: what the agent last did to it (`created`, `started`, `stopped`,
 `suspended`, `resumed`, `reverted`, or `unknown`), never the hypervisor's id or the VM's path. For the same VMs `vmsnaps.<name>`
 is how many snapshots the VM had when the agent last did snapshot work (or `unknown`, `off`, `unsupported`), and

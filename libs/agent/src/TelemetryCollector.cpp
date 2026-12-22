@@ -52,7 +52,7 @@ void TelemetryCollector::loadFacts(const AgentConfig &config, const Inputs &in, 
 }
 
 // The package manager in use and the installed version of each package the owner allows by name (never all of them,
-// for "*"): "" = not installed. Only while os_packages is on.
+// for "*"), or why there is none. Only while os_packages is on.
 void TelemetryCollector::packageFacts(const AgentConfig &config, Json *f)
 {
     if (!config.osPackages.enabled) return;
@@ -61,8 +61,11 @@ void TelemetryCollector::packageFacts(const AgentConfig &config, Json *f)
     if (!kind) return;
     for (const std::string &name : config.osPackages.allow) {
         if (name == "*") continue;
-        // not installed and cannot tell both leave it out: "exists" means installed
-        if (const auto v = PackageJob::installed(*kind, name, {}); v && !v->empty()) f->set("package." + name + ".version", *v);
+        const std::string key = "package." + name;
+        if (f->size() >= kServerMaxFacts || key.size() + 8 > kMaxKey) continue;   // one fact too many and the server refuses them all
+        const auto v = PackageJob::installed(*kind, name, {});
+        if (v && !v->empty()) f->set(key + ".version", Text::leftUtf16(*v, 100));
+        else f->set(key + ".state", v ? "absent" : "unknown");
     }
 }
 

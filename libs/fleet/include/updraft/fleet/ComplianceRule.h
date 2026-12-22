@@ -8,7 +8,8 @@
 
 namespace updraft::fleet {
 
-enum class RuleOp { Eq, Ne, Lt, Le, Gt, Ge, VersionGe, VersionLt, Present, Absent, VersionGt, VersionLe, Contains, StartsWith };
+enum class RuleOp { Eq, Ne, Lt, Le, Gt, Ge, VersionGe, VersionLt, Present, Absent, VersionGt, VersionLe, Contains, StartsWith,
+                    PackageGe, PackageLt, PackageGt, PackageLe };   // as the machine's package manager orders versions
 
 // One test of one fact: "fact <op> value".
 struct Condition {
