@@ -23,6 +23,7 @@ struct AgentEngine::Job {
     std::string installedIn;   // where its setup put it; "" for a vendor installer
     std::string pkgPath;
     int downloadId = 0;
+    bool nearby = false;          // set while a machine nearby is asked for the package
     std::string deltaPath;        // set while a delta (not the full package) is being downloaded
     std::string phase = "resolve";
     // one clock per job: every client shows the same elapsed time and time left

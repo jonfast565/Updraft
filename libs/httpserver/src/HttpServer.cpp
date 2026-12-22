@@ -122,7 +122,7 @@ void Responder::Connection::writeStreamed(std::string head, Body body)
     write(std::move(all));
 }
 
-void Responder::sendFile(const std::string &path, const Request &request, Headers headers)
+void Responder::sendFile(const std::string &path, const Request &request, Headers headers, std::shared_ptr<void> held)
 {
     std::error_code ec;
     const bool regular = std::filesystem::is_regular_file(path, ec);
@@ -142,7 +142,7 @@ void Responder::sendFile(const std::string &path, const Request &request, Header
     head += "Content-Length: " + std::to_string(range.length) + "\r\nConnection: close\r\n\r\n";
     if (request.method == "HEAD") return m_c->write(std::move(head));
     file->seekg(std::streamoff(range.first));
-    const auto read = [file](char *buf, std::size_t n) -> long {
+    const auto read = [file, held = std::move(held)](char *buf, std::size_t n) -> long {
         file->read(buf, std::streamsize(n));
         return long(file->gcount());
     };

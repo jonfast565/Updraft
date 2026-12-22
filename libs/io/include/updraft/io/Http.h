@@ -22,6 +22,7 @@ struct UPDRAFT_IO_EXPORT HttpRequest {
     std::string body;
     int timeoutMs = 0;                     // inactivity timeout; 0 = the backend's default
     std::size_t readBufferBytes = 0;       // pull mode: how much the backend buffers before it stops reading; 0 = no cap
+    bool direct = false;                   // never through a proxy, whatever the client is set to (the curl backend)
     bool allowHttp2 = true;                // off for paced downloads (one connection, one stream)
 
     std::string header(std::string_view name) const;     // case-insensitive; "" if absent

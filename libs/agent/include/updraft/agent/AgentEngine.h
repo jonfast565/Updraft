@@ -27,6 +27,8 @@
 #include "updraft/agent/ScriptSecrecy.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/BootServer.h"
+#include "updraft/agent/NearbyFetch.h"
+#include "updraft/agent/NearbyServer.h"
 #include "updraft/agent/CommandIntake.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
@@ -96,6 +98,7 @@ public:
     // A signed netboot: netboot-off, the boot server's problem (needs-system, interface, dnsmasq...) or file.
     std::string netbootRefusal(const fleet::Netboot &netboot) const;
     bool startNetboot(const fleet::Command &command);
+    const NearbyServer *nearbyServer() const { return m_nearbyServer.get(); }
     const BootServer *bootServer() const { return m_bootServer.get(); }
     std::string packagesRefusal(const fleet::Packages &packages) const;
     bool startPackages(const fleet::Command &command);
@@ -263,6 +266,7 @@ private:
     void phaseResolve(Job &j);
     void phaseDownload(Job &j);
     void phasePreflight(Job &j);
+    void downloadFromSource(Job &j);
     void downloadFull(Job &j);
     void finishDelta(Job &j);
     void onRelease(Job &j, base::Result<Release> rel);
@@ -355,6 +359,8 @@ private:
     void startNextFetch();
     void saveFetchQueue();
     void startBootServer();
+    void startNearby();
+    void stopDownload(Job &j);
     void startPackageRunner();
     void startVmRunner();
     void startDeskBroker();
@@ -408,6 +414,8 @@ private:
     std::chrono::milliseconds m_pauseCheckEvery{30000};
     std::unique_ptr<FileFetcher> m_fetcher;  // the running fetch command; engine thread only
     FetchQueue m_fetchQueue;                 // fetches waiting behind it, saved in the setting fetch.queue
+    std::unique_ptr<NearbyFetch> m_nearby;          // while the owner names machines nearby
+    std::unique_ptr<NearbyServer> m_nearbyServer;   // while the owner shares the cache
     std::unique_ptr<BootServer> m_bootServer;  // the boot server role, while the owner has it on
     std::unique_ptr<PackageRunner> m_packages;  // OS packages, while the owner's os_packages is on
     std::unique_ptr<PackageProducts> m_packageProducts;   // after the runner it uses

@@ -22,6 +22,7 @@ struct UPDRAFT_TRANSFER_EXPORT DownloadRequest {
     std::int64_t expectedSize = -1;      // -1 = unknown
     std::string expectedSha256;          // hex (any case); empty = no check (not recommended)
     std::vector<std::string> allowedHosts;   // non-empty: every redirect hop must stay on one of these hosts
+    bool redirects = true;               // false: any redirect is a failure
 };
 
 struct UPDRAFT_TRANSFER_EXPORT DownloadProgress {

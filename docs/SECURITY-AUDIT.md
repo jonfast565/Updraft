@@ -222,6 +222,16 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Open points.** Downloaded files are not aged out; the owner manages the folder. A script that uses one should check it is the
   file it expects (the agent checked it when it arrived).
 
+## Packages from a machine nearby (design review, not an audit of the code)
+- **A new listening port, off by default.** Only `nearby.serve` opens it, on one address the owner names (`0.0.0.0` and `::` are refused). It answers
+  `GET /package/<sha256>` for packages this agent checked against a signed manifest, and 404 to everything else. No list, no upload, no other file.
+- **No sign-in, plain HTTP.** Knowing the hash is what lets somebody fetch a package, so one from a private source can leave to whoever learned its
+  hash and is on that network. Documented; not for secret packages.
+- **A peer is not trusted.** Size and SHA-256 come from the signed manifest. One attempt, five seconds of silence or a crawl ends it, redirects are
+  refused, and its bytes are never continued from the real source or the other way round. Then the normal download runs.
+- **Nothing leaks to it.** No update-source credentials, no proxy, a fixed `User-Agent`. It learns which package this machine wants.
+- **Not covered:** eight slow clients can hold every place on the sharing machine; others then download as before.
+
 ## Network boot (design review, not an audit of the code)
 - **A new boundary.** An agent with `netboot` on is the DHCP server of a network: a mistake there takes addresses from
   every machine on it. Everything about the network belongs to the owner's config: the interface, the address, the range,

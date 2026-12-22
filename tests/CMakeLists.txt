@@ -299,6 +299,7 @@ updraft_add_test(tst_restart SOURCES agent/tst_restart.cpp LIBS Updraft::io_curl
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
 add_dependencies(tst_agent updraft-swap)
+updraft_add_test(tst_nearby SOURCES agent/tst_nearby.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_source SOURCES agent/tst_source.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_source PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_source updraftctl)

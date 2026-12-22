@@ -17,6 +17,15 @@ std::string PackageCache::path(const std::string &product, const std::string &ve
     return m_dir + '/' + product + '-' + version + '-' + m_platform + ".upkg";
 }
 
+std::vector<std::string> PackageCache::files() const
+{
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (fs::directory_iterator it(base::Fs::path(m_dir), ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file(ec) && it->path().extension() == ".upkg") out.push_back(base::Fs::utf8(it->path()));
+    return out;
+}
+
 void PackageCache::prune(const std::string &product, const std::vector<std::string> &keep, int keepPackages) const
 {
     std::set<std::string> kept;

@@ -338,6 +338,7 @@ void DownloadManager::redirect(Task &t, const io::HttpRequest &req, int hopsLeft
 {
     t.call.reset();
     const int status = t.response.status;
+    if (!t.req.redirects) return fail(t, Error{Error::Kind::Http, "answered with a redirect", status});
     const auto d = base::Redirect::check(t.origin, t.response.url, t.response.header("Location"));
     if (d.allowed && !t.req.allowedHosts.empty()) {
         const auto u = base::Url::parse(d.target);

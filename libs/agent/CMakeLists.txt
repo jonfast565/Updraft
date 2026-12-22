@@ -6,6 +6,8 @@ updraft_add_library(agent
           src/Authenticode.h src/Authenticode.cpp src/OsUpdates.cpp src/UpdateHolds.cpp src/VmFolder.cpp include/updraft/agent/VmFolder.h src/LibvirtHost.cpp src/LibvirtSnapshots.cpp include/updraft/agent/LibvirtHost.h src/HyperVHost.cpp include/updraft/agent/HyperVHost.h
           src/BundleRunner.cpp include/updraft/agent/BundleRunner.h
           src/ScriptSecrecy.cpp include/updraft/agent/ScriptSecrecy.h
+          src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h
+          src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h

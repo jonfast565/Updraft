@@ -136,8 +136,9 @@ public:
     void send(int status, std::string_view body, const Headers &headers = {});   // then closes the connection
     void sendJson(int status, const base::Json &body, Headers headers = {});
     // A file from disk, streamed (never held in memory): 200, 206 for a single Range, 416 past its end, 404 if it is
-    // not a regular file that can be read. HEAD gets the head only.
-    void sendFile(const std::string &path, const Request &request, Headers headers = {});
+    // not a regular file that can be read. HEAD gets the head only. `held` is let go once the file has gone out or the
+    // client has left (to count what is being sent).
+    void sendFile(const std::string &path, const Request &request, Headers headers = {}, std::shared_ptr<void> held = {});
     // The head now, the rest through the stream. Null, and nothing sent, when the transport cannot or the client has gone.
     std::shared_ptr<Stream> stream(int status, const Headers &headers);
     // Accepts a request for a WebSocket (isUpgrade()). Null, and nothing sent, as above.

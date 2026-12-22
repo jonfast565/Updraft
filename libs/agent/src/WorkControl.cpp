@@ -222,7 +222,7 @@ AgentEngine::WorkAnswer AgentEngine::installStop(const WorkRef &)
     Job &j = *m_job;
     if (const std::string why = installSafety(j); !why.empty()) return {why};
     j.cancel = true;
-    if (j.phase == "download" && !j.downloadPaused) m_downloads.cancel(j.downloadId);   // keeps the .part file
+    if (j.phase == "download" && !j.downloadPaused) stopDownload(j);
     if (j.phase == "download" || j.phase == "resolve") {
         failJob(j.phase, "cancelled");
         return {};
@@ -236,7 +236,7 @@ AgentEngine::WorkAnswer AgentEngine::installPause(const WorkRef &)
     if (j.pause || j.downloadPaused) return {"already-paused"};
     if (j.phase == "download") {
         j.downloadPaused = true;
-        m_downloads.cancel(j.downloadId);   // keeps the .part file
+        stopDownload(j);
         jobLine(j, "Paused: the download stops; what it fetched is kept and checked again when it goes on");
         onInstallHolding(j, true);
         return {};
@@ -253,7 +253,8 @@ AgentEngine::WorkAnswer AgentEngine::installGo(const WorkRef &)
         j.downloadPaused = false;
         jobLine(j, "Resumed: the download goes on from where it stopped");
         onInstallHolding(j, false);
-        if (!m_downloads.resume(j.downloadId)) failJob("download", "the download could not resume");
+        if (j.nearby) phaseDownload(j);   // what a machine nearby sent was not kept
+        else if (!m_downloads.resume(j.downloadId)) failJob("download", "the download could not resume");
         return {};
     }
     if (!j.pause) return {"not-paused"};

@@ -77,7 +77,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -397,6 +397,12 @@ private:
         if (!m_o.contains("netboot")) return true;
         std::string why;
         return NetbootConfig::read(m_o["netboot"], m_c.stateDir, &m_c.netboot, &why) || fail(why);
+    }
+
+    bool nearby()
+    {
+        std::string why;
+        return !m_o.contains("nearby") || NearbyConfig::read(m_o["nearby"], &m_c.nearby, &why) || fail(why);
     }
 
     bool policy()

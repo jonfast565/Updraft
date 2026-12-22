@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/live/Messages.h"
+#include "updraft/agent/NearbyConfig.h"
 #include "updraft/agent/NetbootConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/Schedule.h"
@@ -109,6 +110,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int maxGib = 64;                         // a larger file is refused
     } downloads;
     NetbootConfig netboot;                              // the boot server role (NetbootConfig.h): off by default
+    NearbyConfig nearby;                                // packages from and for the machines nearby: off by default
     // OS packages (apt, dnf, zypper, brew, winget) that signed packages commands and package products may install, as
     // this agent's user (root for the system package managers). Off until the owner turns it on and lists the names.
     struct UPDRAFT_AGENT_EXPORT OsPackages {   // exported itself: MSVC does not export a nested type with its class

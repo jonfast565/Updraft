@@ -247,6 +247,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 
 AgentEngine::~AgentEngine()
 {
+    m_nearbyServer.reset();
     m_bootServer.reset();
     m_packageProducts.reset();
     m_packages.reset();
@@ -317,6 +318,7 @@ bool AgentEngine::start(std::string *err)
     m_selfUpdate->resume();
     resumeFetch();
     startBootServer();
+    startNearby();
     startPackageRunner();
     startVmRunner();
     startDeskBroker();
@@ -881,7 +883,7 @@ bool AgentEngine::cancel(int jobId)
     if (!m_job || m_job->id != jobId) return false;
     m_job->cancel = true;
     if (m_job->phase == "download") {
-        m_downloads.cancel(m_job->downloadId);
+        stopDownload(*m_job);
         failJob("download", "cancelled");
     }
     return true;
@@ -1044,6 +1046,15 @@ void AgentEngine::phaseDownload(Job &j)
         return;
     }
     base::Fs::remove(j.pkgPath);   // stale or corrupt cache entry
+    j.nearby = m_nearby && !j.artifact.external();
+    if (!j.nearby) return downloadFromSource(j);
+    progress(j, "download", 0, "Asking the machines nearby for " + j.artifact.asset);
+    m_nearby->start({j.artifact.sha256, j.artifact.size, j.pkgPath});
+}
+
+void AgentEngine::downloadFromSource(Job &j)
+{
+    j.nearby = false;
     // Delta shortcut: when the manifest lists a delta from the version that is installed, the package for that version
     // is still in the cache, and the delta is smaller than the full package, fetch only the difference.
     if (!j.from.empty() && j.spec.kind != "rollback") {
@@ -1103,8 +1114,42 @@ void AgentEngine::downloadFull(Job &j)
     j.downloadId = m_downloads.enqueue(dr);
 }
 
+// The .part file of a download from the source is kept, for a resume or the next try.
+void AgentEngine::stopDownload(Job &j)
+{
+    if (j.nearby) m_nearby->cancel();
+    else m_downloads.cancel(j.downloadId);
+}
+
+void AgentEngine::startNearby()
+{
+    if (!m_config.nearby.from.empty()) {
+        NearbyFetch::Events e;
+        e.progress = [this](const DownloadProgress &p) {
+            if (!m_job || !m_job->nearby) return;
+            progress(*m_job, "download", p.total > 0 ? double(p.received) / double(p.total) : 0, "Downloading " + m_job->artifact.asset + " from a machine nearby",
+                     base::Json().set("bytes", double(p.received)).set("total", double(p.total)).set("rate", p.bytesPerSec));
+        };
+        e.done = [this](const std::string &peer) {
+            if (!m_job || !m_job->nearby) return;
+            log("info", m_job->spec.product, "package downloaded from " + peer);
+            phasePreflight(*m_job);
+        };
+        e.gaveUp = [this](const std::string &why) {
+            if (!m_job || !m_job->nearby) return;
+            log("info", m_job->spec.product, "not from a machine nearby (" + why + ")");
+            downloadFromSource(*m_job);
+        };
+        m_nearby = std::make_unique<NearbyFetch>(*m_http, *m_scheduler, m_config.nearby.from, std::move(e));
+    }
+    if (!m_config.nearby.serve) return;
+    m_nearbyServer = std::make_unique<NearbyServer>(*m_scheduler, m_config.nearby, [this](const std::string &level, const std::string &line) { log(level, {}, line); });
+    m_nearbyServer->start(packageCache().files());
+}
+
 void AgentEngine::phasePreflight(Job &j)
 {
+    if (m_nearbyServer && !j.artifact.external()) m_nearbyServer->offer(j.artifact.sha256, j.pkgPath);
     j.phase = "preflight";
     progress(j, "preflight", 0, "Checking disk space");
     const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);

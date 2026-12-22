@@ -154,7 +154,8 @@ bool CurlCall::configure()
         curl_easy_setopt(e, CURLOPT_SSL_OPTIONS, 0L);   // not the system's as well
         curl_easy_setopt(e, CURLOPT_CAINFO, m_engine->caFile.c_str());
     }
-    if (const auto &px = m_engine->proxy) setProxy(e, *px);
+    if (m_req.direct) choose(e, ProxyChoice::direct());
+    else if (const auto &px = m_engine->proxy) setProxy(e, *px);
     else if (m_engine->resolver) choose(e, m_engine->resolver(m_req.url));
     curl_slist *list = curl_slist_append(nullptr, "Expect:");   // no 100-continue round trip
     for (const HttpHeader &h : m_req.headers)
