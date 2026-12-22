@@ -1,3 +1,4 @@
+#include "CareCommand.h"
 #include "Fleet.h"
 #include "BundleCommand.h"
 #include "Cosign.h"
@@ -17,6 +18,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Url.h"
+#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/AuditRecord.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -170,8 +172,10 @@ public:
     int machines() const
     {
         std::string why;
-        const bool search = m_p.isSet("where");
-        const auto r = search ? found(m_p.value("where"), &why) : m_admin.call("GET", "/admin/machines", {}, &why);
+        if (m_p.isSet("where") && m_p.isSet("tag")) { std::cerr << "error: give --where or --tag, not both\n"; return kUsage; }
+        const std::string where = condition();
+        const bool search = m_p.isSet("where") || !where.empty();
+        const auto r = search ? found(where, &why) : m_admin.call("GET", "/admin/machines", {}, &why);
         if (!r) return fail(why);
         if (m_p.isSet("json")) { printJson(*r); return kOk; }
         const auto &ms = (*r)["machines"].array();
@@ -184,7 +188,7 @@ public:
             const std::string &label = m["label"].asString();
             std::cout << left(m["id"].asString(), 12) << "  " << padded(m["presence"].asString(), 8) << "  " << (label.empty() ? "-" : label)
                       << "  [" << Text::join(products, ", ") << "]  pass " << num(c["pass"]) << " fail " << num(c["fail"]) << " unknown "
-                      << num(c["unknown"]) << "\n";
+                      << num(c["unknown"]) << tagsOf(m) << "\n";
         }
         return kOk;
     }
@@ -302,20 +306,20 @@ public:
         return kOk;
     }
 
-    // Who the push is for. A condition is judged now and becomes the machines it holds for: only names are signed.
+    // Who the push is for. A condition or a tag is judged now and becomes the machines it holds for: only names are signed.
     int readTarget(updraft::fleet::CommandTarget *target) const
     {
         target->all = m_p.isSet("all");
         target->groups = m_p.values("group");
         target->machines = m_p.values("machine");
-        const bool search = m_p.isSet("where");
-        if (int(target->all) + int(!target->groups.empty()) + int(!target->machines.empty()) + int(search) != 1) {
-            std::cerr << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable), --where CONDITION\n";
+        const bool search = m_p.isSet("where") || m_p.isSet("tag");
+        if (int(target->all) + int(!target->groups.empty()) + int(!target->machines.empty()) + int(m_p.isSet("where")) + int(m_p.isSet("tag")) != 1) {
+            std::cerr << "error: choose exactly one of --all, --group G (repeatable), --machine ID (repeatable), --tag T (repeatable), --where CONDITION\n";
             return kUsage;
         }
         if (!search) return kOk;
         std::string why;
-        const auto r = found(m_p.value("where"), &why);
+        const auto r = found(condition(), &why);
         if (!r) return fail(why);
         for (const Json &m : (*r)["machines"].array()) {
             target->machines.push_back(m["id"].asString());
@@ -325,14 +329,17 @@ public:
         return target->machines.empty() ? fail("no machine matches: nothing was signed or sent") : kOk;
     }
 
-    // The machines a condition holds for. An older server ignores the condition and answers with every machine, so an
-    // answer that does not repeat it is refused.
+    // --where, or --tag as a condition; "" for neither.
+    std::string condition() const { return m_p.isSet("where") ? m_p.value("where") : updraft::fleet::MachineTags::condition(m_p.values("tag")); }
     std::optional<Json> found(const std::string &where, std::string *why) const
     {
-        auto r = m_admin.call("GET", "/admin/machines", {}, why, {{"where", where}});
-        if (!r || (*r)["where"].asString() == ServerText::clean(Json(where)).asString()) return r;
-        *why = "this fleet server is too old for --where";
-        return std::nullopt;
+        return FleetCommand::find(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), where, why);
+    }
+    static std::string tagsOf(const Json &m)
+    {
+        std::string out;
+        for (const Json &t : m["tags"].array()) out += " #" + t.asString();
+        return out.empty() ? out : " " + out;
     }
     static std::string summary(const Json &r)
     {
@@ -860,10 +867,12 @@ const char *const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
     "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
-    "       updraftctl fleet machines ... --where CONDITION                  (those it holds for, e.g. 'disk.free < 10 GB')\n"
+    "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
+    "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
+    "       updraftctl fleet note ... --machine ID --text TEXT\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
-    "                             (--all | --group G ... | --machine ID ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
+    "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "       updraftctl fleet push ... --action run-script ... --encrypt      (only the machines can read it, and only your key its output)\n"
     "       updraftctl fleet machine-keys [--forget ID]                     (the machines' keys this computer knows)\n"
@@ -914,6 +923,7 @@ CommandLine options()
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
+        .add({"tag", "tag", "machines, push: the machines that have this tag now (repeatable: any of them)", "", {}, true})
         .add({"where", "condition", "machines, push: the machines this condition holds for, in the rule language: disk.free < 10 GB", ""})
         .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY); output: the key that signed an encrypted script", ""})
         .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
@@ -977,6 +987,15 @@ std::optional<Json> FleetCommand::summary(const std::string &server, const std::
     return Admin(server, token).call("GET", "/admin/fleet", {}, error, q);
 }
 
+// An older server ignores the condition and answers with every machine, so an answer that does not repeat it is refused.
+std::optional<Json> FleetCommand::find(const std::string &server, const std::string &token, const std::string &where, std::string *error)
+{
+    auto r = Admin(server, token).call("GET", "/admin/machines", {}, error, {{"where", where}});
+    if (!r || (*r)["where"].asString() == ServerText::clean(Json(where)).asString()) return r;
+    *error = "this fleet server is too old to find machines by a condition or a tag";
+    return std::nullopt;
+}
+
 std::optional<Json> FleetCommand::call(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
                                        const std::string &body, std::string *error, bool *refused)
 {
@@ -1013,6 +1032,7 @@ std::string FleetCommand::newestVersionLine(const Json &product, double maxRate,
 int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
+    if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
     if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "vm") return vm(std::vector<std::string>(args.begin() + 1, args.end()));

@@ -400,6 +400,18 @@ page lists the machines it holds for: *7 match, 3 can't tell*. A machine that ha
 command that **names** them: a machine that starts to match later doesn't get it. A command holds about 220 names (more for a script);
 beyond that the push is refused.
 
+### Tags and notes
+**Tags…** gives the selected machine tags and a note, or adds and removes tags for several at once. They are kept on the fleet server,
+with who changed them last; viewers can read them. The page filters by tag, and the search also looks through notes. A tag is up to 40
+lower-case letters, digits, `.`, `_` or `-`; a machine has up to 20, and a note has up to 500 characters.
+
+Rules and conditions can ask for a tag: `tag.lab.set == true`. A machine without it is a definite no, not "can't tell". Machines never
+learn their tags, and one that reports a `tag.` fact itself is ignored.
+
+Tags are the server's word, so **a signed command never targets a tag**. `updraftctl fleet push --tag lab` prints the machines that have it
+now and signs their names. From the command line: `updraftctl fleet tag --add lab --machine ID` (or `--where`, `--tag`), `updraftctl fleet note`.
+The server's record says which tags changed and that a note changed, not what the note says.
+
 ## Compliance
 
 A rule is `<fact> <operator> <value>`, optionally for one host group. Agents report facts, never verdicts; a fact a machine

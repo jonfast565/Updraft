@@ -21,5 +21,7 @@ public:
     // The same without cleaning the answer for a terminal: never print it.
     static std::optional<updraft::base::Json> callRaw(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
                                                       const std::string &body, std::string *error);
+    // The machines a condition holds for (GET /admin/machines?where=); refuses the answer of a server too old to judge one.
+    static std::optional<updraft::base::Json> find(const std::string &server, const std::string &token, const std::string &where, std::string *error);
     static std::string tokenFor(const std::string &server, const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
 };

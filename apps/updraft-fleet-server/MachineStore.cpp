@@ -2,6 +2,7 @@
 #include "FleetFields.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/sealed_script/MachineCard.h"
 
@@ -21,6 +22,7 @@ bool MachineStore::validFacts(const Json &facts, Facts *clean)
     for (const auto &[key, v] : facts.object()) {
         if (!FleetFields::name(Text::replaceAll(key, "+", "_"), 80)) return false;   // a package's name may have a plus: libstdc++6
         if (!(v.isBool() || v.isNumber() || (v.isString() && FleetFields::plainText(v.asString(), 120)))) return false;
+        if (MachineTags::isFact(key)) continue;   // tags are the operators' word: a machine cannot give itself one
         (*clean)[key] = v;
     }
     return true;
@@ -54,7 +56,8 @@ bool MachineStore::createTables(std::string *err) const
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)");
+        m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
+        MachineAbout(m_db).createTables();
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -92,6 +95,24 @@ void MachineStore::addKeys(std::map<std::string, Row> &rows) const
     const auto keys = m_db.query("SELECT machine, card FROM machine_keys");
     for (const updraft::db::Row &q : keys ? *keys : updraft::db::Rows{})
         if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.key = Json::parse(q.text(1)).value_or(Json());
+}
+
+// Tags become facts here, after everything a machine reported, so that conditions and rules can ask for them.
+void MachineStore::addAbout(std::map<std::string, Row> &rows) const
+{
+    for (auto &[id, about] : MachineAbout(m_db).all()) {
+        const auto row = rows.find(id);
+        if (row == rows.end()) continue;
+        for (const std::string &t : about.tags) row->second.facts[MachineTags::fact(t)] = true;
+        row->second.about = about;
+    }
+}
+
+std::set<std::string> MachineStore::known() const
+{
+    std::set<std::string> out;
+    for (const Row &r : loadRows()) out.insert(r.id);
+    return out;
 }
 
 void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
@@ -152,6 +173,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     addTelemetry(rows);
     addSnapshots(rows);
     addKeys(rows);
+    addAbout(rows);
     std::vector<Row> out;
     for (auto &[id, r] : rows) {
         if (!r.agent.empty()) r.facts["agent.version"] = r.agent;
@@ -202,6 +224,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     if (!r.key.isNull()) o.set("key", r.key);
     if (!r.label.empty()) o.set("label", r.label);
     o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);
+    if (!r.about.empty()) o.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end())).set("note", r.about.note).set("about_by", r.about.by).set("about_at", r.about.at);
     return o;
 }
 

@@ -1,6 +1,7 @@
 #include "updraft/fleet/RuleSchema.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/fleet/MachineTags.h"
 
 #include <algorithm>
 
@@ -52,6 +53,8 @@ const std::vector<ObjectDef> &RuleSchema::objects()
          {{"installed", FieldType::Version, "product.%1.installed", {}, "Installed version"},
           {"channel", FieldType::Text, "product.%1.channel", {}, "Update channel"},
           {"ready", FieldType::Version, "product.%1.ready", {}, "Version downloaded and waiting to install"}}},
+        {"tag", "A tag operators gave the machine, written tag.<name>.<field>", true,
+         {{"set", FieldType::Bool, "tag.%1.set", {}, "Whether the machine has the tag; a machine without it is a definite no"}}},
     };
     return defs;
 }
@@ -192,6 +195,7 @@ std::optional<ResolvedField> RuleSchema::resolve(std::string_view path, std::str
         if (parts.size() < 3 || parts[1].empty()) return fail("'" + obj->name + "' needs a name: " + obj->name + ".<name>.<field>");
         r.objectKey = Text::join(std::vector<std::string>(parts.begin() + 1, parts.end() - 1), ".");   // a name may have dots: python3.11
         next = parts.size() - 1;
+        if (obj->name == "tag" && !MachineTags::valid(r.objectKey)) return fail(MachineTags::kTagRule);
     }
     std::vector<std::string> fieldNames;
     for (const FieldDef &f : obj->fields) fieldNames.push_back(f.name);

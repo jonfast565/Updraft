@@ -118,6 +118,8 @@ private:
     void raise(const notify::Notification &n);
     void showDetail(const QString &id);
     void findMachines(const QString &where);
+    void editAbout(const QStringList &ids);
+    void send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done);   // then refreshes, or says why not
     QJsonObject machineById(const QString &id) const;
     void loadRules();
     void connectKeys();

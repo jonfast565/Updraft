@@ -4,6 +4,7 @@
 #include "AccountsApi.h"
 #include "CommandQueue.h"
 #include "DeskRelay.h"
+#include "FleetCare.h"
 #include "FleetSummary.h"
 #include "Housekeeper.h"
 #include "MachineStore.h"
@@ -35,6 +36,7 @@
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
 //   Console API (admin token): GET /admin/machines, GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
 //                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
+//   Tags, notes and the rest of looking after machines: FleetCare.h.
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
 //   GET  /admin/audit?after=N&limit=M                                  the server's own record (see AuditLog.h)
@@ -123,6 +125,7 @@ private:
     std::unique_ptr<RemovedData> m_removed;
     std::unique_ptr<Retention> m_retention;
     std::unique_ptr<AuditLog> m_audit;
+    std::unique_ptr<FleetCare> m_care;
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
     DeskRelay m_desk;

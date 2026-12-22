@@ -81,6 +81,7 @@ QVariant MachinesModel::display(const QJsonObject &m, int column) const
     case Status: return m.value(u"presence").toString();
     case Platform: return m.value(u"platform").toString();
     case Groups: { QStringList g; for (const QJsonValue &v : m.value(u"host_groups").toArray()) g << v.toString(); return g.join(QStringLiteral(", ")); }
+    case Tags: return m.value(u"tags").toVariant().toStringList().join(QStringLiteral(", "));
     case Software: return softwareText(m);
     case LastSeen: return relativeTime(QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate), QDateTime::currentDateTimeUtc());
     case Compliance: return complianceText(m);
@@ -97,10 +98,13 @@ QVariant MachinesModel::data(const QModelIndex &index, int role) const
     case Qt::ToolTipRole:
         if (index.column() == LastSeen) return m.value(u"last_seen").toString();
         if (index.column() == Name) return m.value(u"id").toString();
+        if (index.column() == Tags && !m.value(u"note").toString().isEmpty()) return m.value(u"note").toString().toHtmlEscaped();
         return {};
     case IdRole: return m.value(u"id").toString();
     case PresenceRole: return m.value(u"presence").toString();
     case GroupsRole: return m.value(u"host_groups").toVariant();
+    case TagsRole: return m.value(u"tags").toVariant();
+    case NoteRole: return m.value(u"note").toString();
     case SortRole:
         if (index.column() == LastSeen) return m.value(u"last_seen").toString();
         if (index.column() == Compliance) return m.value(u"compliance").toObject().value(u"rate").toDouble(-1);
@@ -115,7 +119,7 @@ QVariant MachinesModel::data(const QModelIndex &index, int role) const
 
 QVariant MachinesModel::headerData(int section, Qt::Orientation o, int role) const
 {
-    static const char *names[] = {"Name", "Status", "Platform", "Groups", "Software", "Last seen", "Compliance"};
+    static const char *names[] = {"Name", "Status", "Platform", "Groups", "Tags", "Software", "Last seen", "Compliance"};
     if (o != Qt::Horizontal || role != Qt::DisplayRole || section < 0 || section >= ColumnCount) return {};
     return QString::fromLatin1(names[section]);
 }

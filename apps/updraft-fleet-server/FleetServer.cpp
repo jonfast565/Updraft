@@ -99,6 +99,7 @@ bool FleetServer::openStores(std::string *err)
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_opt.publisherKeys);
+    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); });
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, m_opt.reportToken, err)) return false;
     const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err);
@@ -146,6 +147,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
+    if (m_care->handle(s, r, caller.label())) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));

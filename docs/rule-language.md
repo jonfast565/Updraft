@@ -108,6 +108,7 @@ Every field has one type, and the type decides the operators and the form of the
 | `product.<name>.installed` | Installed version | version | `product.<name>.installed` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `product.<name>.channel` | Update channel | text | `product.<name>.channel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.ready` | Version downloaded and waiting to install | version | `product.<name>.ready` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `tag.<name>.set` | Whether the machine has the tag; a machine without it is a definite no | bool | `tag.<name>.set` | `==`, `!=`, `exists`, `missing` |
 
 Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
 

@@ -3,6 +3,7 @@
 add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h MachineStore.cpp MachineStore.h CommandQueue.cpp CommandQueue.h ReportStore.cpp ReportStore.h FleetFields.cpp FleetFields.h FleetSummary.cpp FleetSummary.h ServerConfig.cpp ServerConfig.h DeskRelay.cpp DeskRelay.h RolloutResults.cpp RolloutResults.h
   RetentionPolicy.h Retention.cpp Retention.h RemovedData.cpp RemovedData.h AuditLog.cpp AuditLog.h AuditExport.cpp AuditExport.h
   Webhook.cpp Webhook.h SystemLog.cpp SystemLog.h Housekeeper.cpp Housekeeper.h HousekeepingOptions.cpp HousekeepingOptions.h
+  FleetCare.cpp FleetCare.h MachineAbout.cpp MachineAbout.h
           PendingCommands.cpp PendingCommands.h LiveChannel.cpp LiveChannel.h
   AccountsApi.cpp AccountsApi.h UserCommand.cpp UserCommand.h EventLog.h)
 target_include_directories(updraft_fleetserver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

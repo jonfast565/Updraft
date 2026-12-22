@@ -6,9 +6,11 @@
 #include "Fetch.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/MachineAboutDialog.h"
 
 #include <QApplication>
 #include <QCompleter>
+#include <QTimer>
 #include "Test.h"
 #include <QTest>
 #include "QtTestUtil.h"
@@ -121,7 +123,65 @@ public:
         page.setMatches({kRoomy}, 0);
         UPDRAFT_COMPARE(page.proxy()->rowCount(), 1);
     }
+
+    void tagsAndNotesAreShownFilteredAndEdited()
+    {
+        World world;
+        MachinesPage *page = world.w->machines();
+        REQUIRE(page->tagFilter()->isHidden());   // no machine has one: no column and no filter
+        REQUIRE(page->table()->isColumnHidden(MachinesModel::Tags));
+        UPDRAFT_COMPARE(world.call("PUT", "/admin/machines/" + kLow.toStdString() + "/about", R"({"tags":["lab","vip"],"note":"Under the front desk"})").status, 200);
+        world.client.refresh();
+        UPDRAFT_TRY(!page->tagFilter()->isHidden(), 10000);
+        REQUIRE(!page->table()->isColumnHidden(MachinesModel::Tags));
+        page->selectMachine(kLow);
+        UPDRAFT_TRY_COMPARE(page->aboutLabel()->text(), QString("#lab  #vip\nUnder the front desk"), 10000);
+        snapBoth(world.w.get(), "care-3-tags");
+        page->tagFilter()->setCurrentText("vip");
+        UPDRAFT_COMPARE(page->proxy()->rowCount(), 1);
+        page->tagFilter()->setCurrentIndex(0);
+        page->search()->setText("front desk");   // the note of one, the name of another
+        UPDRAFT_COMPARE(page->proxy()->rowCount(), 2);
+        page->search()->clear();
+
+        // the dialog opened by the button, saved to the server
+        page->table()->clearSelection();
+        page->selectMachine(kRoomy);
+        QTimer::singleShot(0, [&] {
+            auto *dlg = qobject_cast<MachineAboutDialog *>(QApplication::activeModalWidget());
+            REQUIRE(dlg != nullptr);
+            dlg->tags()->setText("Office");
+            dlg->note()->setPlainText("Second floor");
+            snapBoth(dlg, "care-4-tags-dialog");
+            dlg->accept();
+        });
+        page->tagsButton()->click();
+        UPDRAFT_TRY_COMPARE(page->aboutLabel()->text(), QString("#office\nSecond floor"), 10000);
+    }
+
+    void severalMachinesGetTagsAddedAndRemoved()
+    {
+        const QJsonArray two{QJsonObject{{"id", kLow}, {"tags", QJsonArray{"lab", "vip"}}}, QJsonObject{{"id", kRoomy}, {"tags", QJsonArray{"lab"}}}};
+        MachineAboutDialog dlg(two, {"lab", "vip", "zoo"});
+        dlg.accept();
+        REQUIRE(!dlg.problem()->text().isEmpty());   // nothing chosen
+        dlg.tags()->setText("Ümlaut");
+        dlg.accept();
+        UPDRAFT_COMPARE(dlg.result(), int(QDialog::Rejected));
+        dlg.tags()->setText("zoo");
+        dlg.removed()->setText("lab");
+        dlg.accept();
+        UPDRAFT_COMPARE(dlg.result(), int(QDialog::Accepted));
+        UPDRAFT_COMPARE(dlg.path(), QString("/admin/tags"));
+        const QJsonObject b = dlg.body();
+        UPDRAFT_COMPARE(b.value(u"machines").toArray().size(), qsizetype(2));
+        UPDRAFT_COMPARE(b.value(u"add").toArray(), (QJsonArray{"zoo"}));
+        UPDRAFT_COMPARE(b.value(u"remove").toArray(), (QJsonArray{"lab"}));
+        snapBoth(&dlg, "care-5-tags-several");
+    }
 };
 
+UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
+UPDRAFT_CASE(TstFleetCareUi, severalMachinesGetTagsAddedAndRemoved)
 UPDRAFT_CASE(TstFleetCareUi, aConditionNarrowsTheMachines)
 UPDRAFT_CASE(TstFleetCareUi, aServerThatIgnoresTheConditionIsNotBelieved)

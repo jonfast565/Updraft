@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/RuleSchema.h"
 
@@ -179,6 +180,7 @@ Finding RuleEngine::evaluateCondition(const Condition &c, const Json &facts)
     const std::optional<Json> fact = PackageFact::read(c.fact, facts);
     if (facts.isObject() && PackageFact::undetermined(c.fact, facts)) return {{}, Verdict::Unknown, c.fact + " = unknown"};
     const bool absenceRule = c.op == RuleOp::Absent || c.op == RuleOp::Present;
+    if (!fact && !absenceRule && MachineTags::isFact(c.fact)) return evaluateCondition(c, Json().set(c.fact, false));   // the server knows every tag
     if (!fact && !absenceRule) return {{}, Verdict::Unknown, c.fact + " not reported"};
     if (fact && RuleSchema::saysUnknown(c.fact, *fact)) return undetermined(c.fact, facts);
     Finding f;

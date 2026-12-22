@@ -33,8 +33,6 @@ public:
     };
     static const std::vector<Endpoint> &all();
     static Match find(std::string_view method, std::string_view path);
-
-private:
     static bool matches(std::string_view pattern, std::string_view path);
 };
 

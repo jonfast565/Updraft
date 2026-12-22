@@ -1,0 +1,72 @@
+#include "FleetCare.h"
+#include "FleetFields.h"
+#include "MachineAbout.h"
+
+#include "updraft/accounts/EndpointTable.h"
+#include "updraft/base/Text.h"
+
+using updraft::base::Text;
+using updraft::base::Time;
+using updraft::http::HttpServer;
+
+bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::string &who) const
+{
+    using Handler = void (FleetCare::*)(const ResponderPtr &, const Request &, const std::string &) const;
+    struct Route { const char *method, *pattern; Handler handler; };
+    static const Route routes[] = {
+        {"PUT", "/admin/machines/*/about", &FleetCare::about},
+        {"POST", "/admin/tags", &FleetCare::tags},
+    };
+    for (const Route &route : routes) {
+        if (r.method != route.method || !updraft::accounts::EndpointTable::matches(route.pattern, r.path)) continue;
+        (this->*route.handler)(s, r, who);
+        return true;
+    }
+    return false;
+}
+
+std::string FleetCare::machineIn(const std::string &path)
+{
+    const auto parts = Text::split(path, '/');   // "", admin, machines, <id>, ...
+    return parts.size() > 3 ? parts[3] : std::string();
+}
+
+void FleetCare::refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const
+{
+    m_audit.requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now());
+    s->sendJson(status, Json().set("message", why).set("ok", false));
+}
+
+void FleetCare::answer(const ResponderPtr &s, Json body) { s->sendJson(200, body.set("ok", true)); }
+
+void FleetCare::about(const ResponderPtr &s, const Request &r, const std::string &who) const
+{
+    const auto body = HttpServer::parseObject(r.body);
+    if (!body) return refuse(s, r, 400, "expected {\"tags\":[...], \"note\":\"...\"}");
+    changeAbout(s, r, {machineIn(r.path)}, *body, who);
+}
+
+void FleetCare::tags(const ResponderPtr &s, const Request &r, const std::string &who) const
+{
+    const auto body = HttpServer::parseObject(r.body);
+    if (!body || (*body)["machines"].size() == 0) return refuse(s, r, 400, "expected {\"machines\":[...], \"add\":[...], \"remove\":[...]}");
+    if (body->contains("tags") || body->contains("note")) return refuse(s, r, 400, "tags of several machines are added or removed, not replaced");
+    std::vector<std::string> machines;
+    for (const Json &m : (*body)["machines"].array()) machines.push_back(m.asString());
+    if (machines.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "at most 1000 machines at once");
+    changeAbout(s, r, machines, *body, who);
+}
+
+void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const
+{
+    std::string why;
+    const auto change = MachineAbout::Change::parse(body, &why);
+    if (!change) return refuse(s, r, 400, why);
+    const auto known = m_machines.known();
+    for (const std::string &id : machines)
+        if (!known.contains(id)) return refuse(s, r, 404, "unknown machine");
+    if (!MachineAbout(m_db).change(machines, *change, who, Time::now(), &why)) return refuse(s, r, 400, why);
+    m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(), change->summary().set("machines", std::int64_t(machines.size())), Time::now());
+    m_changed({"machines", "compliance"});
+    answer(s);
+}

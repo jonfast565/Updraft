@@ -1,0 +1,40 @@
+#pragma once
+#include "AuditLog.h"
+#include "MachineStore.h"
+
+#include "updraft/httpserver/HttpServer.h"
+
+#include <functional>
+#include <initializer_list>
+#include <string>
+
+// The part of the console API that looks after machines, as opposed to what they report:
+//   PUT  /admin/machines/<id>/about   {"tags"?:[...], "note"?:"..."}: replaces what is given
+//   POST /admin/tags                  {"machines":[...], "add"?:[...], "remove"?:[...]}: all of them or none
+// Who may ask is in accounts::EndpointTable. Called with the server's lock held.
+class FleetCare {
+public:
+    using Json = updraft::base::Json;
+    using ResponderPtr = updraft::http::ResponderPtr;
+    using Request = updraft::http::Request;
+    using Changed = std::function<void(std::initializer_list<std::string>)>;   // topics of the live channel
+
+    FleetCare(updraft::db::Database &db, const MachineStore &machines, AuditLog &audit, Changed changed)
+        : m_db(db), m_machines(machines), m_audit(audit), m_changed(std::move(changed)) {}
+
+    // False for a path it does not own.
+    bool handle(const ResponderPtr &s, const Request &r, const std::string &who) const;
+
+private:
+    void about(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void tags(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const;
+    static std::string machineIn(const std::string &path);   // the <id> of /admin/machines/<id>...
+    void refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const;
+    static void answer(const ResponderPtr &s, Json body = Json(Json::Object{}));
+
+    updraft::db::Database &m_db;
+    const MachineStore &m_machines;
+    AuditLog &m_audit;
+    Changed m_changed;
+};

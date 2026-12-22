@@ -1,4 +1,5 @@
 #pragma once
+#include "MachineAbout.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
@@ -6,6 +7,7 @@
 #include "updraft/fleet/RuleEngine.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -34,6 +36,7 @@ public:
     // {"type":"machine_key", machine, key:{identity, box, signature}}: public keys, passed on as they are (scripts.encryption).
     bool storeKey(const Json &entry, const std::string &now) const;
 
+    std::set<std::string> known() const;                                            // the ids of machines()
     Json machines(updraft::base::TimePoint now) const;                            // {"machines":[...]}
     // The machines a condition (RuleLanguage::Search::expr) holds for, each with its "evidence", and in "undetermined" how
     // many it cannot be judged for: those are never listed.
@@ -55,11 +58,13 @@ private:
         int intervalMinutes = kDefaultIntervalMinutes;
         Json key;                  // its public keys, null when it sent none
         Facts facts;               // reported facts plus the ones derived from the snapshot
+        MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
     };
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
     void addKeys(std::map<std::string, Row> &rows) const;
+    void addAbout(std::map<std::string, Row> &rows) const;
     void addSnapshots(std::map<std::string, Row> &rows) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;
     static Json objectOf(const Facts &facts);

@@ -126,6 +126,17 @@ std::string account(const AuditEntry &e)
     return who + (who.empty() || note.empty() ? "" : ": ") + note;
 }
 
+std::string tagged(const AuditEntry &e)
+{
+    const Json &d = e.detail;
+    std::vector<std::string> parts{count(d["machines"].asInt(), "machine")};
+    if (d.contains("tags")) parts.push_back(d["tags"].size() == 0 ? "no tags" : "tags now " + names(d["tags"]));
+    for (const char *k : {"added", "removed"})
+        if (d[k].size() > 0) parts.push_back(std::string(k) + " " + names(d[k]));
+    if (d["note_changed"].asBool()) parts.push_back("note changed");
+    return Text::join(parts, ", ");
+}
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -142,6 +153,7 @@ constexpr EventText kEvents[] = {
     {"sign-in-failed", "Sign-in failed", account},       {"sign-out", "Signed out", account},
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
+    {"tags-changed", "Tags or note changed", tagged},
 };
 
 const EventText *known(const std::string &event)

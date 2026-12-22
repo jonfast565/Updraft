@@ -10,6 +10,8 @@
 #include "updraft/ui_style/NotificationPrefs.h"
 #include "updraft/ui_style/Theme.h"
 
+#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/MachineAboutDialog.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
 
 #include <QFileDialog>
@@ -183,6 +185,7 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_machines, &MachinesPage::conditionChanged, this, &ConsoleWindow::findMachines);
+    connect(m_machines, &MachinesPage::aboutRequested, this, &ConsoleWindow::editAbout);
     connect(m_machines, &MachinesPage::pushRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_scripts->view(), &JobsView::controlRequested, this, [this](fleet::JobControl::Op op, const QString &command, const QString &machine) {
         const QString what = JobsView::describe(m_scripts->view()->selectedJob());
@@ -569,6 +572,28 @@ void ConsoleWindow::findMachines(const QString &where)
         QStringList ids;
         for (const QJsonValue &m : body.value(u"machines").toArray()) ids << m.toObject().value(u"id").toString();
         m_machines->setMatches(ids, body.value(u"undetermined").toInt());
+    });
+}
+
+void ConsoleWindow::editAbout(const QStringList &ids)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    QJsonArray machines;
+    for (const QString &id : ids) machines << machineById(id);
+    MachineAboutDialog dlg(machines, MachineAboutDialog::tagsOf(m_client->machines()), this);
+    if (dlg.exec() == QDialog::Accepted) send(dlg.method(), dlg.path(), dlg.body(), QStringLiteral("Saved."));
+}
+
+void ConsoleWindow::send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done)
+{
+    m_client->request(method, path, body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact), [this, done, id = m_machines->currentId()](int status, const QJsonObject &answer) {
+        const QString message = answer.value(u"message").toString();
+        // a server from before this console knows no such address
+        if ((status == 404 && message == u"not found") || status == 405) return showNotice(QStringLiteral("This server is too old for that."), Tone::Danger);
+        if (status != 200) return showNotice(DialogParts::reason(status, message), Tone::Danger);
+        showNotice(done, Tone::Success);
+        m_client->refresh();
+        if (!id.isEmpty()) showDetail(id);
     });
 }
 

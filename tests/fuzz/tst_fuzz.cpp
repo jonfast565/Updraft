@@ -23,6 +23,7 @@
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/PackageVersion.h"
+#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/osv/VulnRule.h"
@@ -487,6 +488,19 @@ public:
             UPDRAFT_COMPARE(c.ok(), !c.expr.isNull());
             UPDRAFT_COMPARE(c.ok(), c.problem().empty());
             if (c.ok()) REQUIRE(fleet::RuleEngine::evaluateExpr(c.expr, facts).verdict != fleet::Verdict::NotApplicable);
+        }
+    }
+
+    void tagListsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x7A65);
+        const std::string seed = R"(["lab","build-mac","floor.2","a_b"])";
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            std::vector<std::string> tags;
+            std::string why;
+            if (!j || j->isNull() || !fleet::MachineTags::read(*j, &tags, &why)) continue;
+            for (const std::string &t : tags) REQUIRE_MESSAGE(fleet::RuleLanguage::parseCondition(fleet::MachineTags::condition({t})).ok(), t.c_str());
         }
     }
 
@@ -956,6 +970,7 @@ UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, tagListsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)

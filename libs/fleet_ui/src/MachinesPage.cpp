@@ -6,6 +6,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -25,6 +26,9 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_group->setAccessibleName(QStringLiteral("Filter by host group"));
     m_status->addItems({QStringLiteral("All statuses"), QStringLiteral("Online"), QStringLiteral("Stale"), QStringLiteral("Offline")});
     m_group->addItem(QStringLiteral("All groups"));
+    m_tag->setAccessibleName(QStringLiteral("Filter by tag"));
+    m_tag->addItem(QStringLiteral("All tags"));
+    m_tag->hide();   // until a machine has one
     m_proxy->setSourceModel(m_model);
     m_table->setModel(m_proxy);
     m_table->setSortingEnabled(true);
@@ -41,6 +45,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     hh->setSectionResizeMode(MachinesModel::Software, QHeaderView::Stretch);
     hh->setMinimumSectionSize(70);
     m_table->setColumnHidden(MachinesModel::Platform, true);   // shown in the inspector; the table keeps room for names
+    m_table->setColumnHidden(MachinesModel::Tags, true);
     m_table->setWordWrap(false);
     m_table->setTextElideMode(Qt::ElideRight);
     m_table->verticalHeader()->setDefaultSectionSize(34);
@@ -53,6 +58,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     filters->addWidget(m_search, 1);
     filters->addWidget(m_status);
     filters->addWidget(m_group);
+    filters->addWidget(m_tag);
     auto *left = new QWidget;
     auto *ll = new QVBoxLayout(left);
     ll->setContentsMargins(0, 0, 0, 0);
@@ -69,8 +75,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_runScript->setAccessibleName(QStringLiteral("Run a script on the selected machines"));
     m_results->setAccessibleName(QStringLiteral("Results of a push the selected machines share"));
     m_push->setAccessibleName(QStringLiteral("Push a command to the selected machines"));
-    for (QPushButton *b : {m_results, m_runScript, m_push}) { b->setEnabled(false); actions->addWidget(b); }
+    m_tagsButton->setAccessibleName(QStringLiteral("Tags and notes of the selected machines"));
+    for (QPushButton *b : {m_tagsButton, m_results, m_runScript, m_push}) { b->setEnabled(false); actions->addWidget(b); }
     connect(m_runScript, &QPushButton::clicked, this, [this] { emit runScriptRequested(selectedIds()); });
+    connect(m_tagsButton, &QPushButton::clicked, this, [this] { emit aboutRequested(selectedIds()); });
     connect(m_push, &QPushButton::clicked, this, [this] { emit pushRequested(selectedIds()); });
     connect(m_results, &QPushButton::clicked, this, [this] { emit resultsRequested(selectedIds()); });
     ll->addLayout(actions);
@@ -107,6 +115,11 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_findings->setMinimumHeight(150);   // about two findings, however much the panels above it show
     il->addWidget(m_title);
     il->addWidget(m_meta);
+    m_about->setWordWrap(true);
+    m_about->setTextFormat(Qt::PlainText);
+    m_about->setAccessibleName(QStringLiteral("Tags and note"));
+    m_about->hide();
+    il->addWidget(m_about);
     il->addWidget(m_telemetry);
     il->addWidget(m_security);
     m_scripts->setAccessibleName(QStringLiteral("Show this machine's script history"));
@@ -146,6 +159,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     connect(m_search, &QLineEdit::textChanged, m_proxy, &MachineFilterModel::setText);
     connect(m_status, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setPresence(i <= 0 ? QString() : m_status->itemText(i)); });
     connect(m_group, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setGroup(i <= 0 ? QString() : m_group->itemText(i)); });
+    connect(m_tag, &QComboBox::currentIndexChanged, this, [this](int i) { m_proxy->setTag(i <= 0 ? QString() : m_tag->itemText(i)); });
     connect(m_scripts, &QPushButton::clicked, this, [this] { emit scriptsRequested(m_current); });
     connect(m_terminal, &QPushButton::clicked, this, [this] { emit terminalRequested(m_current, m_title->text()); });
     connect(m_desktop, &QPushButton::clicked, this, [this] { emit desktopRequested(m_current, m_title->text()); });
@@ -212,7 +226,7 @@ void MachinesPage::setMachines(const QJsonArray &machines)
 {
     const QStringList keep = selectedIds();
     m_model->setMachines(machines);
-    rebuildGroups();
+    rebuildFilters();
     showEmptyOrTable();
     for (const QString &id : keep) selectMachine(id);
 }
@@ -222,21 +236,31 @@ void MachinesPage::showEmptyOrTable()
     m_stack->setCurrentWidget(m_model->rowCount() == 0 ? static_cast<QWidget *>(m_empty) : m_table);
 }
 
-void MachinesPage::rebuildGroups()
+void MachinesPage::refill(QComboBox *box, const QString &all, QSet<QString> values)
 {
-    const QString current = m_group->currentIndex() > 0 ? m_group->currentText() : QString();
-    QSet<QString> groups;
-    for (int r = 0; r < m_model->rowCount(); ++r)
-        for (const QJsonValue &g : m_model->machineAt(r).value(u"host_groups").toArray()) groups.insert(g.toString());
-    QStringList sorted(groups.begin(), groups.end());
+    const QString current = box->currentIndex() > 0 ? box->currentText() : QString();
+    QStringList sorted(values.begin(), values.end());
     sorted.sort();
-    QSignalBlocker block(m_group);
-    m_group->clear();
-    m_group->addItem(QStringLiteral("All groups"));
-    m_group->addItems(sorted);
-    const int idx = m_group->findText(current);
-    m_group->setCurrentIndex(idx < 0 ? 0 : idx);
-    m_proxy->setGroup(idx < 0 ? QString() : current);
+    const QSignalBlocker block(box);
+    box->clear();
+    box->addItem(all);
+    box->addItems(sorted);
+    box->setCurrentIndex(std::max(0, box->findText(current)));
+}
+
+void MachinesPage::rebuildFilters()
+{
+    QSet<QString> groups, tags;
+    for (int r = 0; r < m_model->rowCount(); ++r) {
+        for (const QJsonValue &g : m_model->machineAt(r).value(u"host_groups").toArray()) groups.insert(g.toString());
+        for (const QJsonValue &t : m_model->machineAt(r).value(u"tags").toArray()) tags.insert(t.toString());
+    }
+    refill(m_group, QStringLiteral("All groups"), groups);
+    refill(m_tag, QStringLiteral("All tags"), tags);
+    m_proxy->setGroup(m_group->currentIndex() > 0 ? m_group->currentText() : QString());
+    m_proxy->setTag(m_tag->currentIndex() > 0 ? m_tag->currentText() : QString());
+    m_tag->setVisible(!tags.isEmpty());
+    m_table->setColumnHidden(MachinesModel::Tags, tags.isEmpty());
 }
 
 void MachinesPage::selectMachine(const QString &id)
@@ -252,7 +276,7 @@ void MachinesPage::selectMachine(const QString &id)
 void MachinesPage::showSelection()
 {
     const qsizetype n = selectedIds().size();
-    for (QPushButton *b : {m_runScript, m_results, m_push}) b->setEnabled(n > 0);
+    for (QPushButton *b : {m_runScript, m_results, m_push, m_tagsButton}) b->setEnabled(n > 0);
     m_selection->setText(n > 1 ? QStringLiteral("%1 machines selected").arg(n) : QString());
 }
 
@@ -271,6 +295,7 @@ void MachinesPage::onSelection()
     m_terminal->setEnabled(true);
     const int row = m_model->rowOfId(m_current);
     m_title->setText(MachinesModel::displayName(m_model->machineAt(row)));
+    showAbout(m_model->machineAt(row));
     emit detailRequested(m_current);
 }
 
@@ -279,10 +304,22 @@ void MachinesPage::showHistory(const QString &id, const QString &metric, const Q
     if (id == m_current) m_telemetry->setHistory(metric, points);
 }
 
+void MachinesPage::showAbout(const QJsonObject &m)
+{
+    const QStringList tags = m.value(u"tags").toVariant().toStringList();
+    QStringList lines;
+    if (!tags.isEmpty()) lines << QStringLiteral("#") + tags.join(QStringLiteral("  #"));
+    if (const QString note = m.value(u"note").toString(); !note.isEmpty()) lines << note;
+    m_about->setText(lines.join(u'\n'));
+    m_about->setToolTip(lines.isEmpty() ? QString() : QStringLiteral("Changed by %1, %2").arg(m.value(u"about_by").toString().toHtmlEscaped(), m.value(u"about_at").toString()));
+    m_about->setVisible(!lines.isEmpty());
+}
+
 void MachinesPage::showDetail(const QJsonObject &d)
 {
     if (d.value(u"id").toString() != m_current) return;
     m_title->setText(MachinesModel::displayName(d));
+    showAbout(d);
     m_telemetry->setFacts(d.value(u"facts").toObject());
     m_vms->setFacts(d.value(u"facts").toObject());
     m_security->setFacts(d.value(u"facts").toObject());

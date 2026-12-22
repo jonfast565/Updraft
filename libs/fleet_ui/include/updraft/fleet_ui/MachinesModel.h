@@ -12,8 +12,8 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT MachinesModel : public QAbstractTableModel {
     Q_OBJECT
 public:
-    enum Column { Name, Status, Platform, Groups, Software, LastSeen, Compliance, ColumnCount };
-    enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole };
+    enum Column { Name, Status, Platform, Groups, Tags, Software, LastSeen, Compliance, ColumnCount };
+    enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole, TagsRole, NoteRole };
 
     explicit MachinesModel(QObject *parent = nullptr) : QAbstractTableModel(parent) {}
     void setMachines(const QJsonArray &machines);

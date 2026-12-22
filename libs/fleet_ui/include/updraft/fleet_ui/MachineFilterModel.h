@@ -15,6 +15,7 @@ public:
     void setText(const QString &text);
     void setPresence(const QString &presence);   // "" = any
     void setGroup(const QString &group);         // "" = any
+    void setTag(const QString &tag);             // "" = any
     void setMatches(std::optional<QSet<QString>> ids);   // only these machines; nullopt = any
     QStringList activeFilters() const;           // "Status: Stale", "Group: lab": what the page shows as chips
 
@@ -22,7 +23,7 @@ protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 
 private:
-    QString m_text, m_presence, m_group;
+    QString m_text, m_presence, m_group, m_tag;
     std::optional<QSet<QString>> m_matches;
 };
 

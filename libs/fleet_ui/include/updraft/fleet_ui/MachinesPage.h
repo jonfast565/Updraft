@@ -59,12 +59,16 @@ public:
     QPushButton *runScriptButton() const { return m_runScript; }
     QPushButton *resultsButton() const { return m_results; }
     QPushButton *pushButton() const { return m_push; }
+    QPushButton *tagsButton() const { return m_tagsButton; }
+    QComboBox *tagFilter() const { return m_tag; }
+    QLabel *aboutLabel() const { return m_about; }
     RuleTextEdit *conditionEdit() const { return m_condition; }
     QLabel *matchesLabel() const { return m_matches; }
 
 signals:
     void conditionChanged(const QString &where);       // ask the server; not sent for ""
     void pushRequested(const QStringList &ids);
+    void aboutRequested(const QStringList &ids);       // tags, and for one machine its note
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
     void desktopRequested(const QString &id, const QString &name);
@@ -78,12 +82,14 @@ signals:
 private:
     void buildCondition(QVBoxLayout *into);
     void applyCondition();
-    void rebuildGroups();
+    void rebuildFilters();
+    static void refill(QComboBox *box, const QString &all, QSet<QString> values);   // keeps the choice while it is still there
+    void showAbout(const QJsonObject &machine);
     void onSelection();
     void showSelection();
     void showEmptyOrTable();
     QLineEdit *m_search;
-    QComboBox *m_status, *m_group;
+    QComboBox *m_status, *m_group, *m_tag = new QComboBox;
     QTableView *m_table;
     MachinesModel *m_model;
     MachineFilterModel *m_proxy;
@@ -96,7 +102,8 @@ private:
     SecurityPanel *m_security = new SecurityPanel;
     QPushButton *m_scripts, *m_desktop, *m_terminal;
     QPushButton *m_runScript = new QPushButton(QStringLiteral("Run a script…")), *m_results = new QPushButton(QStringLiteral("Results…"));
-    QPushButton *m_push = new QPushButton(QStringLiteral("Push…"));
+    QPushButton *m_push = new QPushButton(QStringLiteral("Push…")), *m_tagsButton = new QPushButton(QStringLiteral("Tags…"));
+    QLabel *m_about = new QLabel;
     VmPanel *m_vms;
     RuleTextEdit *m_condition = new RuleTextEdit;
     QLabel *m_matches = new QLabel;
