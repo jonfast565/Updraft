@@ -52,6 +52,7 @@ public:
     ActivityPage *activity() const { return m_activity; }
     AccountsPage *accounts() const { return m_accounts; }
     SessionController *session() const { return m_session; }   // who is signed in
+    void saveCsv(const QString &path, const std::string &csv);   // readable only by its owner
     QPushButton *bannerButton() const { return m_signInAgain; }
     QJsonArray rules() const { return m_rules; }
     QListWidget *sidebar() const { return m_sidebar; }
@@ -124,6 +125,7 @@ private:
     void except(const QString &rule, const QStringList &machines);
     void endException(const QString &rule, const QStringList &machines);
     void forget(const QStringList &machines);
+    void askExport(const QString &name, const std::string &csv);
     void askHowToWake(const QStringList &ids);
     void wake(const fleet::WakePlan &plan);
     void send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done);   // then refreshes, or says why not

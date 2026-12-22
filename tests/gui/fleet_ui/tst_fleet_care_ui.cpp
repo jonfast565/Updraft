@@ -17,6 +17,7 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QCompleter>
+#include <QFile>
 #include <QMessageBox>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -312,6 +313,25 @@ public:
         REQUIRE(!w.machines()->forgetButton()->isVisible());
     }
 
+    void theMachinesShownAreExported()
+    {
+        World world;
+        MachinesPage *page = world.w->machines();
+        REQUIRE((page->exportButton()->isEnabled() && world.w->compliance()->exportButton()->isEnabled()));
+        page->search()->setText("Front");
+        UPDRAFT_COMPARE(page->shown().size(), 1);
+        UPDRAFT_COMPARE(page->shown()[0].toObject().value(u"id").toString(), kRoomy);
+        page->search()->clear();
+        page->table()->sortByColumn(MachinesModel::Name, Qt::DescendingOrder);
+        UPDRAFT_COMPARE(page->shown()[0].toObject().value(u"label").toString(), QString("Lobby"));   // as the table has it
+        const QString path = world.dir.filePath("machines.csv");
+        world.w->saveCsv(path, "a,b\r\n");
+        REQUIRE(world.w->banner()->text().contains("readable only by you"));
+        UPDRAFT_COMPARE(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions());
+        world.w->saveCsv(world.dir.filePath("no/such/folder/x.csv"), "a");
+        REQUIRE(world.w->banner()->text().contains("Couldn't save it"));
+    }
+
     void aSleepingMachineIsWokenThroughAnother()
     {
         World world;
@@ -373,6 +393,7 @@ UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
 UPDRAFT_CASE(TstFleetCareUi, aFailingMachineIsExceptedForAWhile)
 UPDRAFT_CASE(TstFleetCareUi, complianceIsDrawnByDay)
 UPDRAFT_CASE(TstFleetCareUi, aMachineThatIsGoneIsForgotten)
+UPDRAFT_CASE(TstFleetCareUi, theMachinesShownAreExported)
 UPDRAFT_CASE(TstFleetCareUi, aSleepingMachineIsWokenThroughAnother)
 UPDRAFT_CASE(TstFleetCareUi, severalMachinesGetTagsAddedAndRemoved)
 UPDRAFT_CASE(TstFleetCareUi, aConditionNarrowsTheMachines)

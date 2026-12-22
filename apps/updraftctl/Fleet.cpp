@@ -13,6 +13,7 @@
 #include "WakeCommand.h"
 #include "WindowsFiles.h"
 
+#include "updraft/results/FleetCsv.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -181,6 +182,7 @@ public:
         if (m_p.isSet("json")) { printJson(*r); return kOk; }
         const auto &ms = (*r)["machines"].array();
         if (search) std::cerr << summary(*r) << "\n";
+        if (m_p.isSet("csv")) { std::cout << updraft::results::FleetCsv::machines((*r)["machines"]); return kOk; }
         else if (ms.empty()) std::cout << "no machines yet\n";
         for (const Json &m : ms) {
             const Json &c = m["compliance"];
@@ -201,6 +203,7 @@ public:
         if (!r) return fail(why);
         if (m_p.isSet("json")) { printJson(*r); return kOk; }
         const auto &rules = (*r)["rules"].array();
+        if (m_p.isSet("csv")) return complianceCsv((*r)["rules"]);
         if (rules.empty()) { std::cout << "no compliance rules (PUT /admin/rules, or add one in the console)\n"; return kOk; }
         bool anyFail = false;
         for (const Json &o : rules) {
@@ -215,6 +218,13 @@ public:
                 std::cout << "    " << left(f["machine"].asString(), 12) << "  excepted until " << f["until"].asString() << ": " << f["reason"].asString() << "\n";
         }
         return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;   // for scripts and CI
+    }
+
+    int complianceCsv(const Json &rules) const
+    {
+        std::cout << updraft::results::FleetCsv::compliance(rules);
+        const bool anyFail = std::any_of(rules.array().begin(), rules.array().end(), [](const Json &r) { return r["fail"].asInt() > 0; });
+        return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;
     }
 
     int push() const
@@ -873,7 +883,7 @@ int vm(const std::vector<std::string> &args)
 const char *const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
     "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
-    "       updraftctl fleet machines|compliance --server URL --token T [--json] [--fail-on-noncompliant]\n"
+    "       updraftctl fleet machines|compliance --server URL --token T [--json | --csv] [--fail-on-noncompliant]\n"
     "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
     "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note ... --machine ID --text TEXT\n"
@@ -924,6 +934,7 @@ CommandLine options()
         .add({"stale-days", "n", "List machines not seen for this many days (default 7)", ""})
         .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
         .add({"json", "", "Print the server's JSON", ""})
+        .add({"csv", "", "machines, compliance: print CSV", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
         .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})

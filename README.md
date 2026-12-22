@@ -572,13 +572,13 @@ your key file). A [script editor](docs/fleet-console.md#script-editor) writes, s
 [results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
 
 ```
-updraftctl fleet machines   --server URL --token ADMIN [--json]
+updraftctl fleet machines   --server URL --token ADMIN [--json | --csv]
 updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
 updraftctl fleet except --server URL --token ADMIN --rule ID --machine ID --until 2027-03-01 --reason "New disk ordered"   # may fail it until then
 updraftctl fleet forget ID --server URL                                      # a machine that is gone for good; needs an admin's sign-in
 updraftctl fleet wake ID --server URL --token ADMIN --key FILE               # through a machine that is awake there (docs/wake.md)
 updraftctl fleet tag --server URL --token ADMIN --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
-updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]   # exit 1 for CI
+updraftctl fleet compliance --server URL --token ADMIN [--json | --csv] [--fail-on-noncompliant]   # exit 1 for CI
 updraftctl fleet rollout create --server URL --token ADMIN --product P --version V --policy-file channels.json \
                                 --ring group:canary,soak=1h --ring 25%,soak=4h,max-failures=10%,min-results=5 --ring everyone
 updraftctl fleet rollout create ... --script fix.sh | --install NAME   # stage a script or an OS packages job instead

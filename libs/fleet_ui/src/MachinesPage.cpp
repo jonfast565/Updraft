@@ -59,6 +59,9 @@ MachinesPage::MachinesPage(QWidget *parent)
     filters->addWidget(m_status);
     filters->addWidget(m_group);
     filters->addWidget(m_tag);
+    m_export->setAccessibleName(QStringLiteral("Export the machines shown as CSV"));
+    connect(m_export, &QPushButton::clicked, this, &MachinesPage::exportRequested);
+    filters->addWidget(m_export);
     auto *left = new QWidget;
     auto *ll = new QVBoxLayout(left);
     ll->setContentsMargins(0, 0, 0, 0);
@@ -237,6 +240,13 @@ void MachinesPage::setMachines(const QJsonArray &machines)
     for (const QString &id : keep) selectMachine(id);
     if (!m_current.isEmpty() && m_model->rowOfId(m_current) < 0) clearInspector();
     showSelection();
+}
+
+QJsonArray MachinesPage::shown() const
+{
+    QJsonArray out;
+    for (int row = 0; row < m_proxy->rowCount(); ++row) out.append(m_model->machineAt(m_proxy->mapToSource(m_proxy->index(row, 0)).row()));
+    return out;
 }
 
 void MachinesPage::clearInspector()

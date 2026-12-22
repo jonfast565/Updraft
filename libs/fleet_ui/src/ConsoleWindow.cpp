@@ -1,3 +1,6 @@
+#include "updraft/qt_convert/QtJson.h"
+#include "updraft/base/Fs.h"
+#include "updraft/results/FleetCsv.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/sealed/SealedBox.h"
 #include "updraft/publish/SigningKey.h"
@@ -22,6 +25,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QMenu>
+#include <QFileDialog>
 #include <QMessageBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -189,6 +193,8 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_machines, &MachinesPage::conditionChanged, this, &ConsoleWindow::findMachines);
+    connect(m_machines, &MachinesPage::exportRequested, this, [this] { askExport(QStringLiteral("machines.csv"), results::FleetCsv::machines(QtJson::fromQt(m_machines->shown()))); });
+    connect(m_compliance, &CompliancePage::exportRequested, this, [this] { askExport(QStringLiteral("compliance.csv"), results::FleetCsv::compliance(QtJson::fromQt(m_client->compliance().value(u"rules")))); });
     connect(m_machines, &MachinesPage::forgetRequested, this, &ConsoleWindow::forget);
     connect(m_machines, &MachinesPage::wakeRequested, this, &ConsoleWindow::askHowToWake);
     connect(m_machines, &MachinesPage::aboutRequested, this, &ConsoleWindow::editAbout);
@@ -244,7 +250,7 @@ void ConsoleWindow::connectSession()
     RoleGate *gate = m_session->gate();
     gate->cover(m_software, "operator");
     gate->cover(m_rollouts, "operator");
-    gate->cover(m_compliance, "operator", {m_compliance->copyButton()});
+    gate->cover(m_compliance, "operator", {m_compliance->copyButton(), m_compliance->exportButton()});
     const auto refresh = [this] {
         const bool admin = m_session->session() && !m_session->session()->shared && m_session->session()->may("admin");
         m_sidebar->item(AccountsIdx)->setHidden(!admin);
@@ -615,6 +621,19 @@ void ConsoleWindow::endException(const QString &rule, const QStringList &machine
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     for (const QString &id : machines) send("DELETE", QStringLiteral("/admin/exceptions/%1/%2").arg(rule, id), {}, QStringLiteral("Exception ended."));
+}
+
+void ConsoleWindow::askExport(const QString &name, const std::string &csv)
+{
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export (readable only by you)"), name, QStringLiteral("CSV (*.csv)"));
+    if (!path.isEmpty()) saveCsv(path, csv);
+}
+
+void ConsoleWindow::saveCsv(const QString &path, const std::string &csv)
+{
+    std::string why;
+    const bool ok = base::Fs::writeFileAtomic(path.toStdString(), csv, base::Fs::Access::Private, &why);
+    showNotice(ok ? QStringLiteral("Saved to %1, readable only by you.").arg(path) : QStringLiteral("Couldn't save it: %1.").arg(QString::fromStdString(why)), ok ? Tone::Success : Tone::Danger);
 }
 
 // Like accounts, for a person who is an admin: the server refuses the shared token.

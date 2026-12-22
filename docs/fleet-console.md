@@ -430,6 +430,11 @@ A rule keeps its line when its test changes; a deleted rule's no longer counts. 
 **Wake…** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
 awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).
 
+### CSV
+**Export…** on Machines saves the machines shown, in the order shown; on Compliance every rule, with a line for each machine that fails it or is excepted.
+Machines that can't be judged are in the counts only. The file is readable only by you, and a field that a spreadsheet would run as a formula starts with `'`.
+From the command line: `updraftctl fleet machines --csv` (also with `--where` or `--tag`) and `updraftctl fleet compliance --csv`.
+
 ### Forgetting a machine
 **Forget…** appears when the selected machines are Offline. It deletes what the server keeps about them: facts and their history, what is installed, public
 keys, wake addresses, tags, note and exceptions. It can't be undone, so it needs a person's admin account; the shared token is refused. Install reports,
@@ -459,8 +464,8 @@ replaces the rules with their fixes.
 
 ```
 updraftctl fleet login --server URL --user NAME       # or --sso; without it, give --token to each command
-updraftctl fleet machines   --server URL --token ADMIN [--json]
-updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]
+updraftctl fleet machines   --server URL --token ADMIN [--json | --csv]
+updraftctl fleet compliance --server URL --token ADMIN [--json | --csv] [--fail-on-noncompliant]
 updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
 updraftctl fleet rollout create --server URL --token ADMIN --product P --version V --policy-file channels.json --ring 5% --ring 25%,soak=4h --ring everyone
 updraftctl fleet rollout show ID --token ADMIN          # exit 3 when halted

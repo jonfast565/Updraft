@@ -445,6 +445,9 @@ public:
         const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
         const auto made = api.ctl({"except", "--rule", "disk", "--machine", Store::kMachine, "--until", until, "--reason", "New disk ordered"});
         REQUIRE_MESSAGE(made.code == 0, made.err);
+        const auto csv = api.ctl({"compliance", "--csv"});
+        REQUIRE_MESSAGE(Text::contains(csv.out, "\"Excepted\",\"" + Store::kMachine + "\""), csv.out);
+        REQUIRE(api.ctl({"machines", "--csv"}).out.starts_with("machine,label,"));
         const auto now = api.ctl({"compliance", "--fail-on-noncompliant"});
         REQUIRE_MESSAGE((now.code == 0 && Text::contains(now.out, "excepted 1") && Text::contains(now.out, "New disk ordered")), now.out);
         REQUIRE(Text::contains(api.ctl({"except"}).out, "disk  " + Store::kMachine.substr(0, 12) + "  until " + until));

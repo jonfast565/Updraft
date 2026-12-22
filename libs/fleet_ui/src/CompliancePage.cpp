@@ -56,6 +56,9 @@ CompliancePage::CompliancePage(QWidget *parent)
     auto *content = new QWidget;
     auto *bar = new QHBoxLayout;
     bar->addWidget(m_copy);
+    m_export->setAccessibleName(QStringLiteral("Export compliance as CSV"));
+    connect(m_export, &QPushButton::clicked, this, &CompliancePage::exportRequested);
+    bar->addWidget(m_export);
     bar->addStretch(1);
     bar->addWidget(m_delete);
     bar->addWidget(m_edit);

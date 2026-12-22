@@ -61,6 +61,8 @@ public:
     QPushButton *pushButton() const { return m_push; }
     QPushButton *tagsButton() const { return m_tagsButton; }
     QPushButton *wakeButton() const { return m_wake; }   // for selected machines that are not online
+    QPushButton *exportButton() const { return m_export; }
+    QJsonArray shown() const;                             // the machines the table lists now, in its order
     QPushButton *forgetButton() const { return m_forget; }   // there only while every selected machine is offline
     QComboBox *tagFilter() const { return m_tag; }
     QLabel *aboutLabel() const { return m_about; }
@@ -72,6 +74,7 @@ signals:
     void pushRequested(const QStringList &ids);
     void aboutRequested(const QStringList &ids);       // tags, and for one machine its note
     void wakeRequested(const QStringList &ids);
+    void exportRequested();
     void forgetRequested(const QStringList &ids);
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
@@ -112,6 +115,7 @@ private:
     QPushButton *m_push = new QPushButton(QStringLiteral("Push…")), *m_tagsButton = new QPushButton(QStringLiteral("Tags…"));
     QPushButton *m_wake = new QPushButton(QStringLiteral("Wake…"));
     QPushButton *m_forget = new QPushButton(QStringLiteral("Forget…"));
+    QPushButton *m_export = new QPushButton(QStringLiteral("Export…"));
     QLabel *m_about = new QLabel;
     VmPanel *m_vms;
     RuleTextEdit *m_condition = new RuleTextEdit;

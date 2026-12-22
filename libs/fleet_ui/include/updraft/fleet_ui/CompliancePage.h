@@ -41,6 +41,7 @@ public:
     QPushButton *fixButton() const { return m_fix; }
     QPushButton *runFixButton() const { return m_runFix; }
     QPushButton *copyButton() const { return m_copy; }
+    QPushButton *exportButton() const { return m_export; }
     QTableWidget *exceptedTable() const { return m_excepted; }
     QPushButton *exceptButton() const { return m_except; }
     QPushButton *endExceptionButton() const { return m_end; }
@@ -53,6 +54,7 @@ signals:
     void editRequested(const QString &id);
     void deleteRequested(const QString &id);
     void copyRequested();
+    void exportRequested();
     void fixRequested(const QStringList &machineIds);
     void runFixRequested(const QString &id, const QStringList &machineIds);
     void historyRequested(const QString &id);
@@ -73,6 +75,7 @@ private:
     QTableWidget *m_rules, *m_failing;
     QPushButton *m_add, *m_edit, *m_delete, *m_copy, *m_fix, *m_runFix;
     QLabel *m_heading;
+    QPushButton *m_export = new QPushButton(QStringLiteral("Export…"));
     QWidget *m_exceptions = new QWidget;   // hidden when the rule has none
     QTableWidget *m_excepted = new QTableWidget(0, 3);
     QPushButton *m_except = new QPushButton(QStringLiteral("Except…")), *m_end = new QPushButton(QStringLiteral("End exception"));
