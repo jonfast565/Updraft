@@ -75,6 +75,16 @@ const std::map<std::string, Setter> &setters()
              o->http.port = std::uint16_t(n);
              return true;
          }},
+        {"live", [](const Json &v, const std::string &, FleetServer::Options *o) {
+             std::vector<updraft::live::Transport> offers;
+             for (const Json &n : v.array()) {
+                 const auto t = updraft::live::Transports::fromName(n.asString());
+                 if (!t) return false;
+                 offers.push_back(*t);
+             }
+             o->live.offers = std::move(offers);
+             return v.isArray();
+         }},
         {"desk", [](const Json &v, const std::string &, FleetServer::Options *o) { o->desk.on = v.asBool(); return v.isBool(); }},
         {"desk_port", [](const Json &v, const std::string &, FleetServer::Options *o) {
              const double n = v.asNumber(-1);

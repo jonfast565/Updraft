@@ -8,7 +8,7 @@ updraft_add_library(agent
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h
           src/TerminalBroker.cpp include/updraft/agent/TerminalBroker.h
   PUBLIC_LIBS Updraft::fleet Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
-              Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver Updraft::terminal)
+              Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver Updraft::live Updraft::terminal)
 if(WIN32)
   target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32)   # PostureWindows.cpp: COM, WMI, the registry
 endif()

@@ -5,7 +5,7 @@
 
 // The server's settings in a JSON file, for an installed service: its tokens stay out of the command line, where any
 // local user could read them (`sc qc`, `ps`). Keys mirror the options: bind, port, data, db_url, report_token,
-// admin_token, tls, tls_key, desk, desk_port, desk_url, sso (accounts::SsoConfig), and the housekeeping ones: keep_output_days, max_output_mib, keep_reports_days,
+// admin_token, tls, tls_key, live (the transports of the live channel, best first), desk, desk_port, desk_url, sso (accounts::SsoConfig), and the housekeeping ones: keep_output_days, max_output_mib, keep_reports_days,
 // keep_commands_days, keep_audit_days, publisher_key, webhook, webhook_secret_file, syslog. A relative path is beside the file.
 //
 //   {"bind": "127.0.0.1", "port": 8444, "data": "fleet.sqlite", "report_token": "...", "admin_token": "..."}

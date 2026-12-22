@@ -1977,7 +1977,7 @@ void AgentEngine::startWakeLine()
     hooks.allowed = [this] { return !(m_config.deferOnMetered && m_metered && m_metered()); };
     hooks.wake = [this] { m_outbox->flushFresh(); };
     m_wake = std::make_unique<WakeLine>(*m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
-                                        WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.report.token, m_config.github.userAgent}, std::move(hooks));
+                                        WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.report.token, m_config.github.userAgent, m_config.report.liveTransports}, std::move(hooks));
     m_wake->start();
 }
 

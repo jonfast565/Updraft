@@ -20,6 +20,7 @@ FleetServer::~FleetServer()
         const std::lock_guard lock(m_lock);
         m_stopping = true;   // workers and the housekeeper may still be at their last step
     }
+    m_live.reset();   // its thread asks the stores
     m_desk.stop();
     m_accounts.reset();   // its workers finish first; what they answer goes nowhere now
     m_housekeeper.reset();   // stops its thread, then writes what the record still owes
@@ -30,7 +31,6 @@ FleetServer::~FleetServer()
     m_reports.reset();
     m_machines.reset();
     m_pending.reset();
-    m_waiting.reset();
     m_commands.reset();   // the stores hold a reference to the database: they go first
     m_db.reset();
 }
@@ -73,6 +73,9 @@ bool FleetServer::start(std::string *err)
         m_audit->setSink([this](const updraft::fleet::AuditEntry &e) { m_export->offer(e); });
         m_export->start();
     }
+    m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
+        return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
+    }});
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     if (!m_http->start(err)) return false;
     m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] { recheckDesktops(); });
@@ -91,7 +94,6 @@ bool FleetServer::openStores(std::string *err)
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
     m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands);
-    m_waiting = std::make_unique<WaitingAgents>(*m_commands);
     m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
@@ -124,18 +126,22 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
     if (m_desk.serve(s, r)) return;
     std::lock_guard lock(m_lock);
     if (r.path == "/v1/report") { noteReportRefusal(r); return handleReport(s, r); }
-    if (r.path == "/v1/wait") { noteReportRefusal(r); return handleWait(s, r); }
+    if (r.path == "/v1/live") { noteReportRefusal(r); return handleLive(s, r); }
     if (r.path.rfind("/admin/", 0) != 0) return s->sendJson(404, message(false, "not found"));
     const Caller caller = m_accounts->whoIs(r);
     m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
     const bool goesOn = m_accounts->admit(s, r);   // nothing under /admin/ is reached another way
     if (goesOn) handleAdmitted(s, r, caller);
     m_audit->setActor({});
-    if (!goesOn && r.method != "GET") recheckDesktops();   // a session ended, or an account changed
+    if (r.method != "GET" && r.path != "/admin/live") m_live->changed({"record"});
+    if (goesOn || r.method == "GET") return;
+    recheckDesktops();   // a session ended, or an account changed
+    m_live->recheck();
 }
 
 void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller)
 {
+    if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
@@ -162,7 +168,7 @@ bool FleetServer::startAccounts(std::string *err)
         m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::AdminToken, r.path, why, Time::now());
     };
     m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), [this](const std::function<void()> &f) {
-        exclusively([this, &f] { f(); recheckDesktops(); });
+        exclusively([this, &f] { f(); recheckDesktops(); if (m_live && !m_stopping) m_live->recheck(); });
     });
     return m_accounts->start(err);
 }
@@ -170,7 +176,7 @@ bool FleetServer::startAccounts(std::string *err)
 // A screen-sharing session ends when whoever asked for it may no longer: signed out, disabled, demoted.
 void FleetServer::recheckDesktops()
 {
-    if (!m_stopping && m_accounts) m_desk.recheck([this](const DeskRelay::Holder &h) { return m_accounts->stillOperator(h.account, h.session); });
+    if (!m_stopping && m_accounts) m_desk.recheck([this](const DeskRelay::Holder &h) { return m_accounts->stillAllowed(updraft::accounts::Role::Operator, h.account, h.session); });
 }
 
 // POST /admin/desk/ticket {"session"} -> {"ticket"}: only to the one whose command asked for that session.
@@ -196,20 +202,17 @@ void FleetServer::handleAudit(const ResponderPtr &s, const Request &r)
     s->sendJson(200, out.set("ok", true));
 }
 
-void FleetServer::handleWait(const ResponderPtr &s, const Request &r)
+// Agents say so in their config (report.live). What a hello says is checked like the same fields of a report.
+void FleetServer::handleLive(const ResponderPtr &s, const Request &r)
 {
-    if (r.method != "POST") return s->sendJson(405, message(false, "use POST"));
     if (!m_opt.reportToken.empty() && !HttpServer::bearerMatches(r, m_opt.reportToken)) return s->sendJson(401, message(false, "report token required"));
-    const auto o = HttpServer::parseObject(r.body);
-    WaitingAgents::Agent a = o ? WaitingAgents::Agent::of(*o) : WaitingAgents::Agent();
-    if (a.machine.empty()) return s->sendJson(400, message(false, "expected {\"machine\":...}"));
-    m_waiting->add(std::move(a), s, Time::now());
+    m_live->serveAgent(s, r);
 }
 
-void FleetServer::wake(std::string_view envelope, updraft::base::TimePoint now)
+void FleetServer::wake(std::string_view envelope)
 {
     std::string why;
-    if (const auto c = CommandQueue::open(envelope, &why)) m_waiting->wake(*c, now);
+    if (const auto c = CommandQueue::open(envelope, &why)) m_live->queued(*c);
 }
 
 void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
@@ -235,6 +238,7 @@ void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
         answer.set("commands", m_commands->deliverable(machine, groups, CommandQueue::Seen::of(*o), Time::now()));
     }
     s->sendJson(200, answer.set("ok", true));
+    m_live->reported(*o);
 }
 
 // stale_days as QString::toInt read it (surrounding spaces allowed, a sign allowed); 7 when it is not a number.
@@ -284,6 +288,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
             return true;
         }
         m_audit->rulesChanged(before, m_machines->rules(), Time::now());
+        m_live->changed({"rules", "compliance", "machines"});
     }
     bool found = true;
     Json out = adminView(r, &found);
@@ -292,10 +297,21 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
     return true;
 }
 
+// Which machines can be reached at once, and how ("live": "websocket", "sse" or "poll").
+Json FleetServer::withLines(const Json &machines) const
+{
+    Json list = Json::Array{};
+    for (Json m : machines["machines"].array()) {
+        if (const std::string t = m_live->transportOf(m["id"].asString()); !t.empty()) m.set("live", t);
+        list.push(std::move(m));
+    }
+    return Json().set("machines", std::move(list));
+}
+
 Json FleetServer::adminView(const Request &r, bool *found) const
 {
     const auto now = Time::now();
-    if (r.path == "/admin/machines") return m_machines->machines(now);
+    if (r.path == "/admin/machines") return withLines(m_machines->machines(now));
     if (r.path == "/admin/compliance") return m_machines->compliance();
     if (r.path == "/admin/rules") return m_machines->rules();
     const std::string id = r.path.substr(std::string("/admin/machines/").size()), metric = r.query.value("history");
@@ -395,6 +411,7 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
         const std::string declined = m_pending->envelope(parts[1]);
         const bool gone = m_pending->decline(parts[1]);
         if (gone) m_audit->command("command-declined", declined, {}, now);
+        m_live->changed({"pending"});
         s->sendJson(gone ? 200 : 404, message(gone, gone ? "declined" : "no such command is waiting"));
         return true;
     }
@@ -405,7 +422,8 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
     if (!why.empty()) { m_audit->commandRefused(why, now); s->sendJson(400, message(false, why)); return true; }
     m_audit->command(one ? "command-cosigned" : "command-waiting", one ? waiting : m_pending->envelope(id), one ? (*body)["key"].asString() : std::string(), now);
     s->sendJson(200, Json().set("id", id).set("ok", true));
-    if (one) wake(waiting, now);
+    m_live->changed({"pending", "commands", "command:" + id});
+    if (one) wake(waiting);
     return true;
 }
 
@@ -433,6 +451,7 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
     m_audit->commandPushed(r.body, now);
     Json ok;
     s->sendJson(200, ok.set("id", id).set("ok", true));
-    m_waiting->wake(*c, now);
+    m_live->changed({"commands", "command:" + id});
+    m_live->queued(*c);
     return true;
 }

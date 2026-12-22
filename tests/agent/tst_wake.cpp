@@ -1,5 +1,5 @@
-// report.live: the request an agent keeps open so that it hears of a command at once. The agent's side against a scripted
-// server, the fleet server's side with plain requests, then both together.
+// report.live: the line an agent keeps open so that it hears of a command at once. What it does with a wake against a
+// scripted server, the fleet server's side with plain polls, then both together on each transport (tst_live has the line).
 #include "AgentFixture.h"
 #include "../support/Fetch.h"
 #include "../support/FleetServerTest.h"
@@ -44,27 +44,26 @@ public:
     }
 };
 
-struct Line {
+struct Agent {
     io::EventLoop loop;
     ScriptedHttp *http = new ScriptedHttp;
-    int serial = 0, wakes = 0;
-    bool allowed = true;
+    int serial = 0, wakes = 0, version = 0;
     std::unique_ptr<WakeLine> line;
 
-    explicit Line(milliseconds healthy = std::chrono::hours(1))
+    Agent()
     {
-        WakeLine::Settings s{"http://127.0.0.1/v1/wait", "tok", "test"};
+        WakeLine::Settings s{"http://127.0.0.1/v1/live", "tok", "test", {live::Transport::Poll}};
         s.retry = milliseconds(40);
         s.longestRetry = milliseconds(400);
-        s.healthy = healthy;
         line = std::make_unique<WakeLine>(loop, std::unique_ptr<io::HttpClient>(http), s, WakeLine::Hooks{
-            [this] { Json::Object o; o["after"] = std::int64_t(serial); return o; }, [this] { return allowed; }, [this] { ++wakes; }});
+            [this] { Json::Object o; o["after"] = std::int64_t(serial); return o; }, {}, [this] { ++wakes; }});
     }
     void run(int ms)
     {
         loop.after(milliseconds(ms), [this] { loop.stop(); });
         loop.run();
     }
+    void tell() { http->answer(200, R"({"topics":{"commands":")" + std::to_string(++version) + "\"}}"); }
     std::size_t asked() const { return http->asked.size(); }
 };
 
@@ -92,7 +91,7 @@ struct Server {
         auto f = std::async(std::launch::async, [this, text = body.dump(), ms] {
             io::HttpRequest r;
             r.method = "POST";
-            r.url = url() + "/v1/wait";
+            r.url = url() + "/v1/live";
             r.body = text;
             r.setHeader("Authorization", "Bearer agents");
             return test::Fetch::run(std::move(r), ms);
@@ -100,7 +99,7 @@ struct Server {
         f.wait_for(milliseconds(300));
         return f;
     }
-    static Json asks(const std::string &machine, std::int64_t after = 0) { return Json().set("machine", machine).set("after", after); }
+    static Json asks(const std::string &machine, std::int64_t after = 0) { return Json().set("machine", machine).set("after", after).set("topics", Json().set("commands", "")); }
     static fleet::Command command(std::int64_t serial, const std::string &machine)
     {
         fleet::Command c;
@@ -123,7 +122,7 @@ struct Server {
 };
 
 bool ready(std::future<test::Fetch::Answer> &f, int ms) { return f.wait_for(milliseconds(ms)) == std::future_status::ready; }
-bool saysWake(const test::Fetch::Answer &a) { return a.status == 200 && (*Json::parse(a.body))["wake"].asBool(false); }
+bool saysWake(const test::Fetch::Answer &a) { return a.status == 200 && !(*Json::parse(a.body))["topics"]["commands"].asString().empty(); }
 
 } // namespace
 
@@ -131,8 +130,8 @@ class TstWake {
 public:
     void theAddressComesFromTheReports()
     {
-        UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com:8444/v1/report"), std::string("https://f.example.com:8444/v1/wait"));
-        UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com/fleet/v1/report"), std::string("https://f.example.com/fleet/v1/wait"));
+        UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com:8444/v1/report"), std::string("https://f.example.com:8444/v1/live"));
+        UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com/fleet/v1/report"), std::string("https://f.example.com/fleet/v1/live"));
         UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com/r"), std::string());
         const auto config = [](const std::string &report) {
             std::string why;
@@ -145,64 +144,71 @@ public:
         REQUIRE(base::Text::contains(config(R"("url":"https://f.example.com/r","commands":true,"live":true)"), "/v1/report"));
     }
 
-    void aWakeMakesOneReportThenItAsksAgain()
+    void theOwnerSaysWhichTransports()
     {
-        Line l;
-        l.line->start();
-        UPDRAFT_COMPARE(l.asked(), std::size_t(1));
-        UPDRAFT_COMPARE(l.http->asked[0].header("Authorization"), std::string("Bearer tok"));
-        l.line->reported(true);                       // an ordinary report meanwhile changes nothing
-        UPDRAFT_COMPARE(l.asked(), std::size_t(1));
-        l.http->answer(200, R"({"ok":true,"wake":true})");
-        l.run(30);
-        UPDRAFT_COMPARE(l.wakes, 1);
-        UPDRAFT_COMPARE(l.asked(), std::size_t(1));   // not before the report is over
-        l.serial = 7;                                 // it brought a command
-        l.line->reported(true);
-        UPDRAFT_COMPARE(l.asked(), std::size_t(2));
-        UPDRAFT_COMPARE(l.http->asked[1].body, std::string(R"({"after":7})"));
+        const auto read = [](const std::string &live) {
+            std::string why;
+            const auto c = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","report":{"url":"https://f.example.com/v1/report","commands":true,"live":)" + live + "}}", &why);
+            return c ? std::to_string(c->report.live) + std::to_string(c->report.liveTransports.size()) : why;
+        };
+        UPDRAFT_COMPARE(read("true"), std::string("13"));
+        UPDRAFT_COMPARE(read(R"(["poll"])"), std::string("11"));
+        UPDRAFT_COMPARE(read("[]"), std::string("00"));
+        REQUIRE(base::Text::contains(read(R"(["pigeon"])"), "report.live"));
+        REQUIRE(base::Text::contains(read("1"), "report.live"));
     }
 
-    // A server that always says "wake" (or a command this agent cannot take) must not make it spin.
+    void aWakeMakesOneReport()
+    {
+        Agent a;
+        a.line->start();
+        UPDRAFT_COMPARE(a.asked(), std::size_t(1));
+        UPDRAFT_COMPARE(a.http->asked[0].header("Authorization"), std::string("Bearer tok"));
+        a.line->reported(true);                       // an ordinary report meanwhile changes nothing
+        a.tell();
+        a.run(30);
+        UPDRAFT_COMPARE(a.wakes, 1);
+        a.run(250);
+        a.tell();                                     // another command while that report is under way
+        a.run(250);
+        UPDRAFT_COMPARE(a.wakes, 1);
+        a.serial = 7;                                 // it brought a command
+        a.line->reported(true);
+        a.run(30);
+        UPDRAFT_COMPARE(a.wakes, 2);
+        a.serial = 8;
+        a.line->reported(true);
+        a.run(30);
+        UPDRAFT_COMPARE(a.wakes, 2);
+        REQUIRE(base::Text::contains(a.http->asked.back().body, R"("commands":"2")"));   // it says what it was told last
+    }
+
+    // A report that did not get through is made again: the server will not say it twice.
+    void aFailedReportIsRepeated()
+    {
+        Agent a;
+        a.line->start();
+        a.tell();
+        a.run(20);
+        a.line->reported(false);
+        a.run(90);
+        UPDRAFT_COMPARE(a.wakes, 2);
+    }
+
+    // A server that always has news (or a command this agent cannot take) must not make it spin.
     void aWakeWithNothingNewBacksOff()
     {
-        Line l;
-        l.line->start();
-        const auto until = std::chrono::steady_clock::now() + milliseconds(900);
-        while (std::chrono::steady_clock::now() < until) {
-            if (l.http->open.size() > std::size_t(l.wakes)) l.http->answer(200, R"({"wake":true})");
-            l.run(2);
-            if (std::size_t(l.wakes) == l.http->open.size()) l.line->reported(true);
-        }
-        REQUIRE_MESSAGE((l.wakes >= 2 && l.wakes <= 9), l.wakes);
-    }
-
-    void failuresBackOffAndACutLineDoesNot()
-    {
-        Line bad;
-        bad.line->start();
+        Agent a;
+        a.line->start();
+        const auto until = std::chrono::steady_clock::now() + milliseconds(1200);
         std::size_t answered = 0;
-        for (int i = 0; i < 90; ++i) {
-            bad.run(5);
-            if (bad.http->open.size() > answered) { ++answered; bad.http->answer(answered % 2 ? 503 : 0); }
+        int reported = 0;
+        while (std::chrono::steady_clock::now() < until) {
+            if (a.asked() > answered) { answered = a.asked(); a.tell(); }
+            a.run(2);
+            if (a.wakes > reported) { reported = a.wakes; a.line->reported(true); }
         }
-        REQUIRE_MESSAGE((bad.asked() >= 2 && bad.asked() <= 8), bad.asked());
-        Line old;
-        old.line->start();
-        old.http->answer(404);
-        old.run(600);
-        UPDRAFT_COMPARE(old.asked(), std::size_t(1));
-        Line cut(milliseconds(20));                   // the time it was open counts, not how it ended
-        cut.line->start();
-        cut.run(30);
-        cut.http->answer(0);
-        cut.run(1100);
-        UPDRAFT_COMPARE(cut.asked(), std::size_t(2));
-        Line metered;
-        metered.allowed = false;
-        metered.line->start();
-        metered.run(50);
-        UPDRAFT_COMPARE(metered.asked(), std::size_t(0));
+        REQUIRE_MESSAGE((a.wakes >= 2 && a.wakes <= 9), a.wakes);
     }
 
     void theServerHoldsUntilACommandIsForThatMachine()
@@ -241,12 +247,13 @@ public:
     void wrongRequestsAreRefused()
     {
         Server s;
-        const auto post = [&](const std::string &token, const std::string &body) { return test::Fetch::run("POST", s.url() + "/v1/wait", token, body).status; };
+        const auto post = [&](const std::string &token, const std::string &body) { return test::Fetch::run("POST", s.url() + "/v1/live", token, body).status; };
         UPDRAFT_COMPARE(post("nope", Server::asks(kMachine).dump()), 401);
         UPDRAFT_COMPARE(post("", Server::asks(kMachine).dump()), 401);
         UPDRAFT_COMPARE(post("agents", "junk"), 400);
-        UPDRAFT_COMPARE(post("agents", R"({"machine":"../etc"})"), 400);
-        UPDRAFT_COMPARE(test::Fetch::run("GET", s.url() + "/v1/wait", "agents").status, 405);
+        UPDRAFT_COMPARE(post("agents", R"({"topics":7})"), 400);
+        UPDRAFT_COMPARE(post("agents", R"({"machine":"../etc"})"), 200);   // told that its line is over
+        UPDRAFT_COMPARE(test::Fetch::run("GET", s.url() + "/v1/live", "agents").status, 426);
     }
 
     void oneMachineHasOnePlace()
@@ -272,8 +279,14 @@ public:
     }
 
     // The whole way: an agent whose next report is hours away takes each command at once.
+    void anAgentHearsOfCommandsAtOnce_data()
+    {
+        test::Rows::column("transport");
+        for (const auto t : live::Transports::all()) test::Rows::newRow(live::Transports::name(t)) << int(t);
+    }
     void anAgentHearsOfCommandsAtOnce()
     {
+        UPDRAFT_FETCH(int, transport);
         Server s;
         Fixture f;
         REQUIRE(f.init());
@@ -286,6 +299,7 @@ public:
         cfg.report.token = "agents";
         cfg.report.state = false;
         cfg.report.commands = cfg.report.live = true;
+        cfg.report.liveTransports = {live::Transport(transport)};
         const std::string me = base::Crypto::sha256Hex(cfg.publicKey + '|' + cfg.machineId).substr(0, 32);
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&why), why);
@@ -301,12 +315,13 @@ public:
 };
 
 UPDRAFT_CASE(TstWake, theAddressComesFromTheReports)
-UPDRAFT_CASE(TstWake, aWakeMakesOneReportThenItAsksAgain)
+UPDRAFT_CASE(TstWake, theOwnerSaysWhichTransports)
+UPDRAFT_CASE(TstWake, aWakeMakesOneReport)
+UPDRAFT_CASE(TstWake, aFailedReportIsRepeated)
 UPDRAFT_CASE(TstWake, aWakeWithNothingNewBacksOff)
-UPDRAFT_CASE(TstWake, failuresBackOffAndACutLineDoesNot)
 UPDRAFT_CASE(TstWake, theServerHoldsUntilACommandIsForThatMachine)
 UPDRAFT_CASE(TstWake, whatAReportWouldLeaveOutDoesNotWake)
 UPDRAFT_CASE(TstWake, wrongRequestsAreRefused)
 UPDRAFT_CASE(TstWake, oneMachineHasOnePlace)
 UPDRAFT_CASE(TstWake, theServerStopsWithAgentsWaiting)
-UPDRAFT_CASE(TstWake, anAgentHearsOfCommandsAtOnce)
+UPDRAFT_DATA_CASE(TstWake, anAgentHearsOfCommandsAtOnce)

@@ -148,11 +148,11 @@ Caller AccountsApi::whoIs(const Request &r) const
     return safeChannel(r) ? personFor(bearer(r)) : Caller{};
 }
 
-bool AccountsApi::stillOperator(const std::string &account, const std::string &session) const
+bool AccountsApi::stillAllowed(Role role, const std::string &account, const std::string &session) const
 {
     if (account.empty()) return m_admin.sharedTokenOn();
     const auto a = m_store.byId(account);
-    if (!a || !a->enabled || !Roles::covers(a->role, Role::Operator)) return false;
+    if (!a || !a->enabled || !Roles::covers(a->role, role)) return false;
     const std::int64_t now = m_opt.now();
     for (const Session &s : m_store.sessions(account)) {
         if (s.id != session) continue;

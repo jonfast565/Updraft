@@ -10,7 +10,7 @@
 #include "PendingCommands.h"
 #include "ReportStore.h"
 #include "Retention.h"
-#include "WaitingAgents.h"
+#include "LiveChannel.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include "updraft/db/Database.h"
@@ -28,8 +28,8 @@
 //                       A {"type":"state", machine, platform, agent, host_groups?, products:[{product, installed, channel,
 //                       install_mode, ready?, ready_reason?, install_at?}]} entry is a snapshot of one machine: it replaces
 //                       that machine's previous one (what is installed now, and what is downloaded and waiting for when).
-//   POST /v1/wait       {machine, host_groups, after, ...} as in a report, with the report token: kept open until a command
-//                       waits for that machine (WaitingAgents.h)
+//   GET|POST /v1/live   the live channel (libs/live), with the report token: a WebSocket, a stream of events or a held poll
+//                       on which an agent hears that a command waits for it (LiveChannel.h). /admin/live is the console's.
 //   GET  /admin/fleet?product=P&channel=C&stale_days=N                  (Authorization: Bearer <admin token>)
 //                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[], newest{},
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
@@ -59,6 +59,7 @@ public:
         RetentionPolicy retention;                // nothing set = everything is kept
         std::vector<std::string> publisherKeys;   // public keys, to name the signing key in the record
         AuditExport::Options auditExport;
+        updraft::live::Hub::Options live;   // the live channel of agents and consoles
         DeskRelay::Options desk;   // the relay for screen sharing; off by default
         AccountsApi::Options accounts;   // adminToken and https are filled in by start()
         bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
@@ -86,8 +87,8 @@ private:
     static Json message(bool ok, const std::string &text);
     void handle(const ResponderPtr &s, const Request &r);
     void handleReport(const ResponderPtr &s, const Request &r);
-    void handleWait(const ResponderPtr &s, const Request &r);
-    void wake(std::string_view envelope, updraft::base::TimePoint now);   // tells the agents a command was queued
+    void handleLive(const ResponderPtr &s, const Request &r);
+    void wake(std::string_view envelope);   // tells the agents a command was queued
     void handleFleet(const ResponderPtr &s, const Request &r);
     bool handleAdmin(const ResponderPtr &s, const Request &r);
     bool handleCommandDetail(const ResponderPtr &s, const Request &r);
@@ -104,6 +105,7 @@ private:
     bool startAccounts(std::string *err);
     void recheckDesktops();
     bool openStores(std::string *err);
+    Json withLines(const Json &machines) const;
     Json adminView(const Request &r, bool *found) const;
     static int staleDays(const std::string &text);
 
@@ -116,7 +118,6 @@ private:
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;
     std::unique_ptr<PendingCommands> m_pending;
-    std::unique_ptr<WaitingAgents> m_waiting;
     std::unique_ptr<ReportStore> m_reports;
     std::unique_ptr<RemovedData> m_removed;
     std::unique_ptr<Retention> m_retention;
@@ -125,5 +126,6 @@ private:
     std::unique_ptr<Housekeeper> m_housekeeper;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
+    std::unique_ptr<LiveChannel> m_live;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

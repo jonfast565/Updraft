@@ -5,6 +5,8 @@
 #include <memory>
 #include <string>
 
+namespace updraft::ws { class Client; }
+
 namespace updraft::desk_net {
 
 // One side of a session on the relay (desk_relay::RelayServer), on a thread of its own. It connects directly: an HTTP
@@ -28,10 +30,8 @@ public:
     std::size_t queued() const override;
     void close() override;
 
-    class Impl;
-
 private:
-    std::unique_ptr<Impl> d;
+    std::unique_ptr<ws::Client> m_client;
 };
 
 } // namespace updraft::desk_net

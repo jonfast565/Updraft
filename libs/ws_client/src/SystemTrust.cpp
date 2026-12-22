@@ -10,7 +10,7 @@
 
 #include <memory>
 
-namespace updraft::desk_net {
+namespace updraft::ws {
 
 #ifdef __APPLE__
 namespace {
@@ -86,4 +86,4 @@ bool SystemTrust::apply(boost::asio::ssl::context &ctx, const std::string &host)
 }
 #endif
 
-} // namespace updraft::desk_net
+} // namespace updraft::ws

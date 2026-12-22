@@ -114,6 +114,23 @@ private:
         return true;
     }
 
+    // true, false, or the transports the line may use: an older platform or a strict network may want fewer.
+    static bool readLive(const Json &v, AgentConfig::Report *r)
+    {
+        if (!v.isArray()) {
+            r->live = Value::flag(v, false);
+            return v.isNull() || v.isBool();
+        }
+        r->live = v.size() > 0;
+        r->liveTransports.clear();
+        for (const Json &n : v.array()) {
+            const auto t = live::Transports::fromName(n.asString());
+            if (!t) return false;
+            r->liveTransports.push_back(*t);
+        }
+        return true;
+    }
+
     bool report()
     {
         if (!m_o.contains("report")) return true;
@@ -128,7 +145,7 @@ private:
         r.posture = Value::flag(ro["posture"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.commands = Value::flag(ro["commands"], false);
-        r.live = Value::flag(ro["live"], false);
+        if (!readLive(ro["live"], &r)) return fail("report.live must be true, false or a list of \"websocket\", \"sse\" and \"poll\"");
         if (r.live && !r.commands) return fail("report.live needs report.commands");
         if (r.live && WakeLine::urlFor(r.url).empty()) return fail("report.live needs a report.url that ends in /v1/report");
         r.installLogs = Value::flag(ro["install_logs"], false);

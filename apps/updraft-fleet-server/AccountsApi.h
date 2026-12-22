@@ -70,8 +70,9 @@ public:
     bool admit(const ResponderPtr &s, const Request &r);
     // The one place that says who is making a request; for attribution and for anything derived from a session.
     Caller whoIs(const Request &r) const;
-    // Whether whoever made something earlier may still use it: an operator whose session goes on, or (both "") the shared token.
-    bool stillOperator(const std::string &account, const std::string &session) const;
+    // Whether whoever made something earlier may still use it: a session that goes on, of an account with that role or more,
+    // or (both "") the shared token.
+    bool stillAllowed(updraft::accounts::Role role, const std::string &account, const std::string &session) const;
     void record(const std::string &kind, const Request &r, const std::string &subject, const std::string &detail) const;
 
     updraft::accounts::AccountStore &store() { return m_store; }

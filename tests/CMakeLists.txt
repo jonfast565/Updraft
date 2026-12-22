@@ -161,6 +161,7 @@ updraft_add_test(tst_rollout_flow SOURCES rollout/tst_rollout_flow.cpp LIBS Updr
 target_compile_definitions(tst_rollout_flow PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_rollout_flow updraftctl)
 updraft_add_test(tst_macro SOURCES fleet/tst_macro.cpp LIBS Updraft::fleet updraft_testsupport)
+updraft_add_test(tst_live SOURCES live/tst_live.cpp LIBS Updraft::live Updraft::live_server Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_desk SOURCES desk/tst_desk.cpp LIBS Updraft::desk)
 updraft_add_test(tst_desk_session SOURCES desk/tst_desk_session.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
 updraft_add_test(tst_fuzz_desk SOURCES fuzz/tst_fuzz_desk.cpp LIBS Updraft::desk Updraft::desk_relay)

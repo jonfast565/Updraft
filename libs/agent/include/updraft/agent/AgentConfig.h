@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/live/Messages.h"
 #include "updraft/agent/NetbootConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/Schedule.h"
@@ -75,7 +76,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool posture = false;     // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where to aim
         bool identify = false;    // with telemetry or posture: add the label and the host name (otherwise the machine stays a hashed id)
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
-        bool live = false;        // with commands: keep a request open at the server, which answers it when a command waits (WakeLine)
+        bool live = false;        // with commands: keep a line open to the server, which says when a command waits (WakeLine)
+        std::vector<live::Transport> liveTransports = live::Transports::all();   // what the line may use, best first
         bool installLogs = false; // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
         std::string label;        // admin-chosen display name, sent only with identify
     } report;
