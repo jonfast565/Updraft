@@ -46,5 +46,7 @@ tried first there for 30 minutes.
 ## Limits
 - Without a WebSocket every message to the server is a request with a connection of its own. Typing is slower the farther the server
   is, and screen sharing shows fewer pictures.
+- Measured between a console on a Mac and `cmd` in a Windows 11 VM on it, from a key press to the changed screen (median): 4 ms with a
+  WebSocket, about 48 ms with events, 27 to 40 ms with long polling. A terminal opened in 0.1 to 0.3 seconds with each of them.
 - A WebSocket goes to the server directly. Where only a proxy leads out, the other two are used; they take the agent's configured proxy or the system's.
 - A line shows the server when a machine is on, so `report.live` is off until the machine's owner turns it on.
