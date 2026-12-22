@@ -402,7 +402,7 @@ public:
             count(1);   // the server did not run the day between: nothing is made up for it
             s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 40)), 0);
             count(1);   // the last count of a day stands
-            const Json now = s.machines->compliance(s.now), disk = h.read("disk", now), all = h.read("", now);
+            const Json now = s.machines->rules(), disk = h.read("disk", now), all = h.read("", now);
             UPDRAFT_COMPARE(disk["days"].size(), std::size_t(2));
             UPDRAFT_COMPARE(disk["days"][0]["day"].asString(), std::string("2026-12-18"));
             UPDRAFT_COMPARE(disk["days"][0]["fail"].asInt(), std::int64_t(1));
@@ -410,7 +410,7 @@ public:
             UPDRAFT_COMPARE(disk["days"][1]["pass"].asInt(), std::int64_t(2));
             UPDRAFT_COMPARE(all["days"][1]["unknown"].asInt(), std::int64_t(2));
             REQUIRE(s.machines->setRules(*Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10}])"), &why));
-            UPDRAFT_COMPARE(h.read("", s.machines->compliance(s.now))["days"][1]["unknown"].asInt(), std::int64_t(0));   // of the rules there are
+            UPDRAFT_COMPARE(h.read("", s.machines->rules())["days"][1]["unknown"].asInt(), std::int64_t(0));   // of the rules there are
         }
     }
 
@@ -423,7 +423,7 @@ public:
         REQUIRE(ExceptionStore(*s.db).save({"disk", Store::kMachine, "x", "2026-12-21", "alice", "2026-12-21T12:00:00Z"}, &why));
         int told = 0;
         FleetCare care(*s.db, *s.machines, *s.audit, [&](std::initializer_list<std::string>) { ++told; });
-        const auto day = [&](std::size_t i) { return ComplianceHistory(*s.db).read("disk", s.machines->compliance(s.now))["days"][i]; };
+        const auto day = [&](std::size_t i) { return ComplianceHistory(*s.db).read("disk", s.machines->rules())["days"][i]; };
         care.tick(s.now);
         UPDRAFT_COMPARE(day(0)["excepted"].asInt(), std::int64_t(1));
         UPDRAFT_COMPARE(told, 0);

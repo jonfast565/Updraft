@@ -13,11 +13,14 @@
 #include "updraft/fleet_ui/ExceptionDialog.h"
 #include "updraft/fleet_ui/MachineAboutDialog.h"
 #include "updraft/fleet_ui/SignInDialog.h"
+#include "updraft/qt_convert/QtJson.h"
+#include "updraft/results/FleetCsv.h"
 
 #include <QApplication>
 #include <QAbstractButton>
 #include <QCompleter>
 #include <QFile>
+#include <QJsonDocument>
 #include <QMessageBox>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -219,6 +222,20 @@ public:
         UPDRAFT_TRY_COMPARE(page->failingTable()->rowCount(), 1, 10000);
     }
 
+    void aPushGoesToTheChosenOrToAllThatFail()
+    {
+        CompliancePage page;
+        page.setData(QJsonDocument::fromJson(R"({"rules":[{"id":"disk","title":"Disk","pass":0,"fail":2,"unknown":0,"failing":[{"machine":"aa"},{"machine":"bb"}]}]})").object());
+        page.rulesTable()->selectRow(0);
+        QStringList pushed;
+        QObject::connect(&page, &CompliancePage::fixRequested, &page, [&](const QStringList &ids) { pushed = ids; });
+        page.fixButton()->click();
+        UPDRAFT_COMPARE(pushed, (QStringList{"aa", "bb"}));
+        page.failingTable()->selectRow(1);
+        page.fixButton()->click();
+        UPDRAFT_COMPARE(pushed, QStringList{"bb"});
+    }
+
     void complianceIsDrawnByDay()
     {
         World world;
@@ -311,6 +328,28 @@ public:
         UPDRAFT_COMPARE(w.machines()->currentId(), QString());
         UPDRAFT_COMPARE(w.machines()->inspectorTitle()->text(), QString("Select a machine"));
         REQUIRE(!w.machines()->forgetButton()->isVisible());
+
+        // two at once, and one came back meanwhile: the notice says what became of each
+        const auto report = [&](const QString &id, const char *label) {
+            UPDRAFT_COMPARE(s.call("POST", "/v1/report", "", *Json::parse(R"({"reports":[{"type":"telemetry","machine":")" + id.toStdString() + R"(","label":")" + label + R"(","facts":{"disk.free_gb":4}}]})")).status, 200);
+        };
+        report(kLow, "Build Mac");
+        const std::string old = base::Time::toIso(base::Time::now() - std::chrono::days(60));
+        REQUIRE(db->execute("UPDATE machine_telemetry SET received = ?", {old}));
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 2, 10000);
+        UPDRAFT_TRY(w.machines()->model()->machineAt(0).value(u"presence").toString() == u"Offline" && w.machines()->model()->machineAt(1).value(u"presence").toString() == u"Offline", 10000);
+        w.machines()->table()->selectAll();
+        QTimer::singleShot(0, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            REQUIRE(box != nullptr);
+            REQUIRE(box->text().contains("2 machines"));
+            report(kRoomy, "Front desk");
+            for (QAbstractButton *b : box->buttons()) if (b->text().remove(u'&') == "Forget") return b->click();
+        });
+        w.machines()->forgetButton()->click();
+        UPDRAFT_TRY(w.banner()->text().startsWith("Forgot 1 of 2. Front desk: Only a machine that is offline"), 10000);
+        UPDRAFT_TRY_COMPARE(w.machines()->model()->rowCount(), 1, 10000);
     }
 
     void theMachinesShownAreExported()
@@ -324,6 +363,11 @@ public:
         page->search()->clear();
         page->table()->sortByColumn(MachinesModel::Name, Qt::DescendingOrder);
         UPDRAFT_COMPARE(page->shown()[0].toObject().value(u"label").toString(), QString("Lobby"));   // as the table has it
+        REQUIRE(world.call("PUT", "/admin/rules", R"({"rules":[{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10}]})").status == 200);
+        world.client.refresh();
+        UPDRAFT_TRY(page->shown()[2].toObject().value(u"compliance").toObject().value(u"fail").toInt() == 1, 10000);
+        const std::string csv = results::FleetCsv::machines(QtJson::fromQt(page->shown()));   // numbers come through Qt's JSON
+        REQUIRE_MESSAGE((csv.find("\"Build Mac\"") != std::string::npos && csv.find("\"0\",\"1\",\"0\",\"0\"\r\n") != std::string::npos), csv);
         const QString path = world.dir.filePath("machines.csv");
         world.w->saveCsv(path, "a,b\r\n");
         REQUIRE(world.w->banner()->text().contains("readable only by you"));
@@ -391,6 +435,7 @@ public:
 
 UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
 UPDRAFT_CASE(TstFleetCareUi, aFailingMachineIsExceptedForAWhile)
+UPDRAFT_CASE(TstFleetCareUi, aPushGoesToTheChosenOrToAllThatFail)
 UPDRAFT_CASE(TstFleetCareUi, complianceIsDrawnByDay)
 UPDRAFT_CASE(TstFleetCareUi, aMachineThatIsGoneIsForgotten)
 UPDRAFT_CASE(TstFleetCareUi, theMachinesShownAreExported)

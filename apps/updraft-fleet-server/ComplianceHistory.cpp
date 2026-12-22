@@ -28,13 +28,13 @@ bool ComplianceHistory::note(const Json &compliance, TimePoint now) const
     return tx.commit();
 }
 
-ComplianceHistory::Json ComplianceHistory::read(const std::string &rule, const Json &compliance) const
+ComplianceHistory::Json ComplianceHistory::read(const std::string &rule, const Json &rules) const
 {
     std::set<std::string> wanted;
-    for (const Json &r : compliance["rules"].array())
-        if (rule.empty() || r["id"].asString() == rule) wanted.insert(r["id"].asString());
+    for (const Json &r : rules["rules"].array()) wanted.insert(r["id"].asString());
     std::map<std::string, std::array<std::int64_t, 4>> days;
-    const auto rows = m_db.query("SELECT rule, day, passed, failed, unknown, excepted FROM compliance_days");
+    const std::string all = "SELECT rule, day, SUM(passed), SUM(failed), SUM(unknown), SUM(excepted) FROM compliance_days";
+    const auto rows = rule.empty() ? m_db.query(all + " GROUP BY rule, day") : m_db.query(all + " WHERE rule = ? GROUP BY rule, day", {rule});
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         if (!wanted.contains(q.text(0))) continue;
         auto &sum = days[q.text(1)];

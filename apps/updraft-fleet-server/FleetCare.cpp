@@ -151,7 +151,7 @@ void FleetCare::history(const ResponderPtr &s, const Request &r, const std::stri
 {
     const std::string rule = r.query.value("rule");
     if (!rule.empty() && !m_machines.hasRule(rule)) return refuse(s, r, 404, "unknown rule");
-    answer(s, ComplianceHistory(m_db).read(rule, m_machines.compliance(Time::now())));
+    answer(s, ComplianceHistory(m_db).read(rule, m_machines.rules()));
 }
 
 void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const

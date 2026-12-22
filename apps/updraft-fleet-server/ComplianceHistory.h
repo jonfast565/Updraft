@@ -20,8 +20,9 @@ public:
     bool createTables() const;
     // `compliance`: MachineStore::compliance(). All rules or none, and what is too old goes.
     bool note(const Json &compliance, TimePoint now) const;
-    // {"days":[{day, pass, fail, unknown, excepted}]}, oldest first, for one rule or ("") all of today's rules together.
-    Json read(const std::string &rule, const Json &compliance) const;
+    // {"days":[{day, pass, fail, unknown, excepted}]}, oldest first, for one rule or ("") all of `rules` together
+    // (MachineStore::rules()): those that are gone don't count.
+    Json read(const std::string &rule, const Json &rules) const;
 
 private:
     updraft::db::Database &m_db;

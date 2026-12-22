@@ -6,7 +6,7 @@
 #include <string>
 
 // Machines an admin removed because they are gone for good. What the server kept about one is deleted; its install reports,
-// command results and the record stay, because staged rollouts are judged from them. Until it reports again its reports
+// command results with their output, and the record stay: staged rollouts are judged from them, and retention removes them. Until it reports again its reports
 // don't count in the fleet summary, which is what the list here is for.
 class ForgottenMachines {
 public:

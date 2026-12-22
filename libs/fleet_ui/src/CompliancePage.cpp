@@ -94,12 +94,12 @@ CompliancePage::CompliancePage(QWidget *parent)
     connect(m_edit, &QPushButton::clicked, this, [this] { emit editRequested(selectedId()); });
     connect(m_delete, &QPushButton::clicked, this, [this] { emit deleteRequested(selectedId()); });
     connect(m_copy, &QPushButton::clicked, this, &CompliancePage::copyRequested);
-    connect(m_fix, &QPushButton::clicked, this, [this] { emit fixRequested(failingIds()); });
+    connect(m_fix, &QPushButton::clicked, this, [this] { emit fixRequested(failingOrChosen()); });
     connect(m_except, &QPushButton::clicked, this, [this] { emit exceptRequested(selectedId(), chosenIn(m_failing)); });
     connect(m_end, &QPushButton::clicked, this, [this] { emit endExceptionRequested(selectedId(), chosenIn(m_excepted)); });
     connect(m_failing, &QTableWidget::itemSelectionChanged, this, &CompliancePage::enableActions);
     connect(m_excepted, &QTableWidget::itemSelectionChanged, this, &CompliancePage::enableActions);
-    connect(m_runFix, &QPushButton::clicked, this, [this] { emit runFixRequested(selectedId(), failingIds()); });
+    connect(m_runFix, &QPushButton::clicked, this, [this] { emit runFixRequested(selectedId(), failingOrChosen()); });
 }
 
 void CompliancePage::buildExceptions(QVBoxLayout *into)
@@ -193,6 +193,12 @@ void CompliancePage::setHistory(const QString &rule, const QJsonArray &days)
     if (rule != selectedId()) return;
     m_history->setSamples(historySamples(days));
     m_history->setVisible(m_history->samples().size() > 1);
+}
+
+QStringList CompliancePage::failingOrChosen() const
+{
+    const QStringList chosen = chosenIn(m_failing);
+    return chosen.isEmpty() ? failingIds() : chosen;
 }
 
 QStringList CompliancePage::failingIds() const

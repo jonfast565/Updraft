@@ -71,6 +71,7 @@ private:
     void enableActions();
     QString selectedId() const;
     QStringList failingIds() const;                  // of the selected rule; a machine that can't tell is not one
+    QStringList failingOrChosen() const;             // the selected ones, or all of them when none is
     QStackedLayout *m_stack;
     QTableWidget *m_rules, *m_failing;
     QPushButton *m_add, *m_edit, *m_delete, *m_copy, *m_fix, *m_runFix;

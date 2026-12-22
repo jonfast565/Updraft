@@ -614,13 +614,13 @@ void ConsoleWindow::except(const QString &rule, const QStringList &machines)
     for (const QString &id : machines) names << MachinesModel::displayName(machineById(id));
     ExceptionDialog dlg(rule, names, this);
     if (dlg.exec() != QDialog::Accepted) return;
-    for (const QString &id : machines) send("PUT", QStringLiteral("/admin/exceptions/%1/%2").arg(rule, id), dlg.body(), QStringLiteral("Excepted until %1.").arg(dlg.until()->text()));
+    sendEach("PUT", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, dlg.body(), QStringLiteral("Excepted"), QStringLiteral(" until ") + dlg.until()->text());
 }
 
 void ConsoleWindow::endException(const QString &rule, const QStringList &machines)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
-    for (const QString &id : machines) send("DELETE", QStringLiteral("/admin/exceptions/%1/%2").arg(rule, id), {}, QStringLiteral("Exception ended."));
+    sendEach("DELETE", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, {}, QStringLiteral("Ended the exception of"));
 }
 
 void ConsoleWindow::askExport(const QString &name, const std::string &csv)
@@ -645,14 +645,14 @@ void ConsoleWindow::forget(const QStringList &machines)
     for (const QString &id : machines) names << MachinesModel::displayName(machineById(id));
     const QString what = names.size() == 1 ? names.first() : QStringLiteral("%1 machines").arg(names.size());
     QMessageBox box(QMessageBox::Warning, QStringLiteral("Forget %1").arg(what),
-                    QStringLiteral("Forget %1? Everything reported, tags, notes and exceptions are deleted for good. Install reports stay.\n\nA machine comes back if its agent reports again.").arg(what), QMessageBox::Cancel, this);
+                    QStringLiteral("Forget %1? What it reported about itself, its tags, note and exceptions are deleted for good. Results, script output and install logs stay.\n\nA machine comes back if its agent reports again.").arg(what), QMessageBox::Cancel, this);
     box.setTextFormat(Qt::PlainText);
     box.setDetailedText(names.size() > 1 ? names.join(u'\n') : QString());
     const auto *yes = box.addButton(QStringLiteral("Forget"), QMessageBox::DestructiveRole);
     box.setDefaultButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() != yes) return;
-    for (const QString &id : machines) send("DELETE", QStringLiteral("/admin/machines/") + id, {}, QStringLiteral("Forgot %1.").arg(what));
+    sendEach("DELETE", QStringLiteral("/admin/machines/"), machines, {}, QStringLiteral("Forgot"));
 }
 
 void ConsoleWindow::askHowToWake(const QStringList &ids)
@@ -691,14 +691,42 @@ void ConsoleWindow::wake(const fleet::WakePlan &plan)
 void ConsoleWindow::send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done)
 {
     m_client->request(method, path, body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact), [this, done, id = m_machines->currentId()](int status, const QJsonObject &answer) {
-        const QString message = answer.value(u"message").toString();
-        // a server from before this console knows no such address
-        if ((status == 404 && message == u"not found") || status == 405) return showNotice(QStringLiteral("This server is too old for that."), Tone::Danger);
-        if (status != 200) return showNotice(DialogParts::reason(status, message), Tone::Danger);
+        if (status != 200) return showNotice(refusal(status, answer), Tone::Danger);
         showNotice(done, Tone::Success);
         m_client->refresh();
         if (!id.isEmpty()) showDetail(id);
     });
+}
+
+QString ConsoleWindow::refusal(int status, const QJsonObject &answer)
+{
+    const QString message = answer.value(u"message").toString();
+    // a server from before this console knows no such address
+    if ((status == 404 && message == u"not found") || status == 405) return QStringLiteral("This server is too old for that.");
+    return DialogParts::reason(status, message);
+}
+
+void ConsoleWindow::sendEach(const QByteArray &method, const QString &path, const QStringList &machines, const QJsonObject &body, const QString &verb, const QString &after)
+{
+    struct Tally { qsizetype waiting; QStringList done, refused; };
+    const auto tally = std::make_shared<Tally>(Tally{machines.size(), {}, {}});
+    const auto finish = [this, tally, all = machines.size(), verb, after] {
+        const qsizetype n = tally->done.size();
+        const QString what = all == 1 ? tally->done.value(0) : n == all ? QStringLiteral("%1 machines").arg(n) : QStringLiteral("%1 of %2").arg(n).arg(all);
+        QStringList text = n > 0 ? QStringList{verb + u' ' + what + after + u'.'} : QStringList();
+        text += tally->refused.mid(0, 3);
+        if (tally->refused.size() > 3) text << QStringLiteral("And %1 more.").arg(tally->refused.size() - 3);
+        showNotice(text.join(u' '), tally->refused.isEmpty() ? Tone::Success : Tone::Danger);
+        m_client->refresh();
+        if (const QString id = m_machines->currentId(); !id.isEmpty()) showDetail(id);
+    };
+    for (const QString &id : machines)
+        m_client->request(method, path + id, body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact),
+                          [tally, finish, name = MachinesModel::displayName(machineById(id))](int status, const QJsonObject &answer) {
+                              if (status == 200) tally->done << name;
+                              else tally->refused << name + QStringLiteral(": ") + refusal(status, answer);
+                              if (--tally->waiting == 0) finish();
+                          });
 }
 
 void ConsoleWindow::showDetail(const QString &id)

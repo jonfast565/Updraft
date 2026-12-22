@@ -262,6 +262,7 @@ void MachinesPage::clearInspector()
     m_installLogs->setInstalls({});
     m_installLogs->clearLog();
     for (QPushButton *b : {m_scripts, m_desktop, m_terminal}) b->setEnabled(false);
+    emit selectionChanged({});   // whoever follows the machine stops
 }
 
 bool MachinesPage::allOffline() const

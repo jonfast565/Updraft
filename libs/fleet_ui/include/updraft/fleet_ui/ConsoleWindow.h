@@ -125,6 +125,9 @@ private:
     void except(const QString &rule, const QStringList &machines);
     void endException(const QString &rule, const QStringList &machines);
     void forget(const QStringList &machines);
+    // The same request for several machines (path + id), and one notice when all have answered: "Forgot 2 of 3. Lobby: ...".
+    void sendEach(const QByteArray &method, const QString &path, const QStringList &machines, const QJsonObject &body, const QString &verb, const QString &after = {});
+    static QString refusal(int status, const QJsonObject &answer);
     void askExport(const QString &name, const std::string &csv);
     void askHowToWake(const QStringList &ids);
     void wake(const fleet::WakePlan &plan);
