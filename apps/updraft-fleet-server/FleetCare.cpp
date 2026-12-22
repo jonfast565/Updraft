@@ -1,6 +1,7 @@
 #include "FleetCare.h"
 #include "FleetFields.h"
 #include "MachineAbout.h"
+#include "WakeStore.h"
 
 #include "updraft/accounts/EndpointTable.h"
 #include "updraft/base/Text.h"
@@ -16,6 +17,7 @@ bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::strin
     static const Route routes[] = {
         {"PUT", "/admin/machines/*/about", &FleetCare::about},
         {"POST", "/admin/tags", &FleetCare::tags},
+        {"GET", "/admin/wake", &FleetCare::wake},
     };
     for (const Route &route : routes) {
         if (r.method != route.method || !updraft::accounts::EndpointTable::matches(route.pattern, r.path)) continue;
@@ -55,6 +57,13 @@ void FleetCare::tags(const ResponderPtr &s, const Request &r, const std::string 
     for (const Json &m : (*body)["machines"].array()) machines.push_back(m.asString());
     if (machines.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "at most 1000 machines at once");
     changeAbout(s, r, machines, *body, who);
+}
+
+void FleetCare::wake(const ResponderPtr &s, const Request &r, const std::string &) const
+{
+    const auto ids = Text::split(r.query.value("machines"), ',');
+    if (ids.empty() || ids[0].empty() || ids.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "expected ?machines=<id>,<id>");
+    answer(s, WakeStore(m_db).plan(ids, m_machines.machines(Time::now())["machines"]));
 }
 
 void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const

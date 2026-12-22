@@ -10,6 +10,7 @@
 #include "PackagesOption.h"
 #include "ScriptOption.h"
 #include "SealedCommand.h"
+#include "WakeCommand.h"
 #include "WindowsFiles.h"
 
 #include "updraft/base/CommandLine.h"
@@ -217,7 +218,7 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart or collect\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake\n"; return kUsage; }
         if (const std::string bad = ResultsCommand::badOptions(m_p); !bad.empty()) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
@@ -234,6 +235,8 @@ public:
         if (*action == CommandAction::Collect && m_p.values("entry").empty() && m_p.values("vm").empty()) { std::cerr << "error: collect needs --entry NAME (a name in the machine's collect.entries) or --vm NAME (a picture of its screen)\n"; return kUsage; }
         Macro macro;
         if (*action == CommandAction::Macro && !readMacro(m_p.value("macro"), &macro)) return kUsage;
+        Wake wake;
+        wake.macs = m_p.values("mac");
         CommandTarget target;
         if (const int rc = readTarget(&target); rc != kOk) return rc;
         const bool guarded = SnapshotFirst::wanted(m_p);
@@ -255,7 +258,7 @@ public:
         if (!why.empty()) { std::cerr << "error: " << why << "\n"; return kUsage; }
         const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
         if (!existing) return fail(why);
-        const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : guarded || Confirmation::needed(vms) ? kGuardedMinutes : *action == CommandAction::Macro ? CommandBuilder::kMacroMinutes : 24 * 60;
+        const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : guarded || Confirmation::needed(vms) ? kGuardedMinutes : *action == CommandAction::Macro ? CommandBuilder::kMacroMinutes : *action == CommandAction::Wake ? CommandBuilder::kWakeMinutes : 24 * 60;
         const auto everyone = encrypt ? m_admin.call("GET", "/admin/machines", {}, &why) : std::nullopt;
         if (encrypt && !everyone) return fail(why);
         auto sealed = encrypt ? SealedCommand::prepare((*everyone)["machines"], target, key.key, &why) : std::nullopt;
@@ -269,6 +272,7 @@ public:
                 : *action == CommandAction::Vm                     ? CommandBuilder::buildVms(vms, target, now, last, minutes)
                 : *action == CommandAction::Job                    ? CommandBuilder::buildJob(job, target, now, last, minutes)
                 : *action == CommandAction::Collect                ? CommandBuilder::buildCollect(collect, target, now, last, minutes)
+                : *action == CommandAction::Wake                   ? CommandBuilder::buildWake(wake, target, now, last, minutes)
                 : *action == CommandAction::Macro                  ? CommandBuilder::buildMacro(macro, m_p.value("operator"), target, now, last, minutes)
                 : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                         m_p.value("accept-license"));
@@ -299,7 +303,7 @@ public:
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
         if (sealed) say << sealed->next(m_p.value("server"), (*sent)["id"].asString()) << "\n";
-        else if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
+        else if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
         if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --command " << (*sent)["id"].asString() << " --machine ID --key FILE --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
@@ -918,7 +922,7 @@ CommandLine options()
         .add({"max-failure-rate", "rate", "Warn when the newest version fails more often than this (default 0.05)", ""})
         .add({"json", "", "Print the server's JSON", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart or collect", ""})
+        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
@@ -953,6 +957,7 @@ CommandLine options()
         .add({"snapshot-vm", "name", "push: the VM to snapshot first (repeatable)", "", {}, true})
         .add({"vm-host", "id", "push: the machine that runs the VM to snapshot first (default: the one --machine)", ""})
         .add({"job", "id", "push job: the id of the command whose work it stops, pauses or resumes", ""})
+        .add({"mac", "address", "push wake: a hardware address the machine sends wake packets to (repeatable); fleet wake finds it for you", "", {}, true})
         .add({"macro", "file", "push macro: the macro to play (JSON)", ""})
         .add({"operator", "name", "push macro: your name, shown to the person at the machine", ""})
         .add({"command", "id", "output: the command id push printed", ""})
@@ -1033,6 +1038,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
+    if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "vm") return vm(std::vector<std::string>(args.begin() + 1, args.end()));

@@ -16,6 +16,7 @@ const std::vector<PushKind> &PushKind::all()
         {"check-now", "check", Text::None, GroupBy::Outcome},
         {"pause", "pause", Text::None, GroupBy::Outcome},
         {"resume", "resume", Text::None, GroupBy::Outcome},
+        {"wake", "wake", Text::None, GroupBy::Outcome},
         {"job", "job control", Text::None, GroupBy::Outcome},
     };
     return table;

@@ -11,6 +11,7 @@
 // The part of the console API that looks after machines, as opposed to what they report:
 //   PUT  /admin/machines/<id>/about   {"tags"?:[...], "note"?:"..."}: replaces what is given
 //   POST /admin/tags                  {"machines":[...], "add"?:[...], "remove"?:[...]}: all of them or none
+//   GET  /admin/wake?machines=<id>,<id>: how to wake them, and who can (WakeStore::plan)
 // Who may ask is in accounts::EndpointTable. Called with the server's lock held.
 class FleetCare {
 public:
@@ -28,6 +29,7 @@ public:
 private:
     void about(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void tags(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void wake(const ResponderPtr &s, const Request &r, const std::string &who) const;
     void changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const;
     static std::string machineIn(const std::string &path);   // the <id> of /admin/machines/<id>...
     void refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const;

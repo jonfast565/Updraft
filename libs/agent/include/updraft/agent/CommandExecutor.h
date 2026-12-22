@@ -52,6 +52,8 @@ public:
     virtual std::string startRestart(const fleet::Command &) { return "restart-off"; }
     // collect: "" when it is under way, else the refusal code.
     virtual std::string startCollect(const fleet::Command &) { return "collect-off"; }
+    // wake: "" when the packets went out, else wake-off, busy, network or send.
+    virtual std::string sendWake(const fleet::Command &) { return "wake-off"; }
     virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
@@ -81,6 +83,7 @@ private:
     Result runTerminal(const fleet::Command &c);
     Result runRestart(const fleet::Command &c);
     Result runCollect(const fleet::Command &c);
+    Result runWake(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

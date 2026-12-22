@@ -5,6 +5,7 @@
 
 #include "updraft/bundle/OwnFile.h"
 #include "updraft/fleet/Collect.h"
+#include "updraft/fleet/Wake.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Idn.h"
 #include "updraft/base/Json.h"
@@ -77,7 +78,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::wake, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -153,6 +154,10 @@ private:
         if (r.live && !r.commands) return fail("report.live needs report.commands");
         if (r.live && WakeLine::urlFor(r.url).empty()) return fail("report.live needs a report.url that ends in /v1/report");
         r.installLogs = Value::flag(ro["install_logs"], false);
+        if (ro.contains("wake")) {
+            r.wakeNetwork = ro["wake"]["network"].asString();
+            if (!fleet::Wake::validNetwork(r.wakeNetwork)) return fail("report.wake.network must be a name of 1 to 40 letters, digits, . _ or -");
+        }
         r.label = Value::str(ro["label"]);
         if (Text::utf16Length(r.label) > 60 || r.label.find('\n') != std::string::npos) return fail("report.label must be one line of at most 60 characters");
         r.token = Value::str(ro["token"]);
@@ -222,6 +227,15 @@ private:
         const int gib = Value::whole(dl["max_gib"], d.maxGib);
         if (gib < 1 || gib > 64) return fail("downloads.max_gib must be 1 to 64");
         d.maxGib = gib;
+        return true;
+    }
+
+    bool wake()
+    {
+        if (!m_o.contains("wake")) return true;
+        if (!m_o["wake"]["send"].isBool()) return fail("wake.send must be true or false");
+        m_c.wakeSend = m_o["wake"]["send"].asBool();
+        if (m_c.wakeSend && (m_c.report.wakeNetwork.empty() || !m_c.report.commands)) return fail("wake.send needs report.commands and report.wake.network");
         return true;
     }
 

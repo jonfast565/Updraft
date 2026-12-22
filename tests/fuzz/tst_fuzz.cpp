@@ -24,6 +24,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/MachineTags.h"
+#include "updraft/fleet/WakePlan.h"
 #include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/osv/VulnRule.h"
@@ -504,6 +505,30 @@ public:
         }
     }
 
+    void wakeCommandsParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x3A4E);
+        fleet::Command c;
+        c.id = "w9"; c.serial = 5; c.action = fleet::CommandAction::Wake; c.machines = {"0123456789abcdef"};
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.wake.macs = {"a4:83:e7:01:02:03", "00:1b:63:aa:bb:cc"};
+        const std::string encoded = fleet::CommandCodec::encode(c);
+        REQUIRE(fleet::CommandCodec::decode(encoded));
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
+            if (!d || d->action != fleet::CommandAction::Wake) continue;
+            REQUIRE((!d->wake.macs.empty() && d->wake.macs.size() <= fleet::Wake::kMaxAddresses));
+            for (const std::string &m : d->wake.macs) REQUIRE(fleet::Wake::validMac(m));
+        }
+        const std::string answer = R"({"machines":[{"id":"ab","name":"A","presence":"Offline","network":"n","macs":["a4:83:e7:01:02:03"],"sender":{"id":"cd","name":"B"}}]})";
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, answer));
+            fleet::WakePlan plan;
+            if (!j || !fleet::WakePlan::read(*j, &plan)) continue;
+            for (const auto &s : plan.sends) for (const std::string &m : s.wake.macs) REQUIRE(fleet::Wake::validMac(m));
+        }
+    }
+
     void collectCommandsAndArchivesParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xC011);
@@ -971,6 +996,7 @@ UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, tagListsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)

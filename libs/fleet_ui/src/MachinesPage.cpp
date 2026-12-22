@@ -75,10 +75,12 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_runScript->setAccessibleName(QStringLiteral("Run a script on the selected machines"));
     m_results->setAccessibleName(QStringLiteral("Results of a push the selected machines share"));
     m_push->setAccessibleName(QStringLiteral("Push a command to the selected machines"));
+    m_wake->setAccessibleName(QStringLiteral("Wake the selected machines"));
     m_tagsButton->setAccessibleName(QStringLiteral("Tags and notes of the selected machines"));
-    for (QPushButton *b : {m_tagsButton, m_results, m_runScript, m_push}) { b->setEnabled(false); actions->addWidget(b); }
+    for (QPushButton *b : {m_tagsButton, m_wake, m_results, m_runScript, m_push}) { b->setEnabled(false); actions->addWidget(b); }
     connect(m_runScript, &QPushButton::clicked, this, [this] { emit runScriptRequested(selectedIds()); });
     connect(m_tagsButton, &QPushButton::clicked, this, [this] { emit aboutRequested(selectedIds()); });
+    connect(m_wake, &QPushButton::clicked, this, [this] { emit wakeRequested(asleep()); });
     connect(m_push, &QPushButton::clicked, this, [this] { emit pushRequested(selectedIds()); });
     connect(m_results, &QPushButton::clicked, this, [this] { emit resultsRequested(selectedIds()); });
     ll->addLayout(actions);
@@ -277,7 +279,16 @@ void MachinesPage::showSelection()
 {
     const qsizetype n = selectedIds().size();
     for (QPushButton *b : {m_runScript, m_results, m_push, m_tagsButton}) b->setEnabled(n > 0);
+    m_wake->setEnabled(!asleep().isEmpty());
     m_selection->setText(n > 1 ? QStringLiteral("%1 machines selected").arg(n) : QString());
+}
+
+QStringList MachinesPage::asleep() const
+{
+    QStringList out;
+    for (const QString &id : selectedIds())
+        if (m_model->machineAt(m_model->rowOfId(id)).value(u"presence").toString() != u"Online") out << id;
+    return out;
 }
 
 void MachinesPage::onSelection()

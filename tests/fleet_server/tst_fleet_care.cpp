@@ -2,6 +2,7 @@
 // admin API and with updraftctl.
 #include "StoreFixture.h"
 #include "FleetServer.h"
+#include "WakeStore.h"
 
 #include "Fetch.h"
 #include "ChildProcess.h"
@@ -11,6 +12,7 @@
 #include "updraft/base/Url.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/WakePlan.h"
 
 using namespace updraft;
 using base::Json;
@@ -60,6 +62,27 @@ struct Api {
 };
 
 const std::string kThird = "1234123412341234";
+
+Json wakeReport(const std::string &machine, const std::string &network, const std::vector<std::string> &macs, bool send)
+{
+    Json m = Json::Array{};
+    for (const std::string &mac : macs) m.push(mac);
+    return Json().set("type", "machine_wake").set("machine", machine).set("network", network).set("macs", m).set("send", send);
+}
+
+// A server whose data file a test can open too, to let a machine's last report grow old.
+struct AgeingApi {
+    test::TempDir dir;
+    Api api{[this] { FleetServer::Options o; o.dataFile = dir.filePath("fleet.sqlite"); return o; }()};
+    void lastSeenDaysAgo(const std::string &machine, int days) const
+    {
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + dir.filePath("fleet.sqlite"), &err);
+        REQUIRE_MESSAGE(db, err.c_str());
+        for (const char *table : {"machine_telemetry", "machine_state", "reports"})
+            REQUIRE(db->execute(std::string("UPDATE ") + table + " SET received = ? WHERE machine = ?", {base::Time::toIso(base::Time::now() - std::chrono::days(days)), machine}));
+    }
+};
 
 } // namespace
 
@@ -222,6 +245,70 @@ public:
         REQUIRE_MESSAGE(!Text::contains(audit, "SECRET-NAME"), audit.c_str());   // what a note says is not repeated in the record
     }
 
+    // ---- waking ---------------------------------------------------------------------------------------------------
+
+    void aSleepingMachineIsMatchedWithOneThatCanWakeIt()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            const auto wakeable = [&](const Json &r) { return s.reports->store(Json(Json::Array{r}), s.now); };
+            s.report(telemetry(Store::kMachine, "Lobby", Json().set("cpu.percent", 1)), 30);
+            s.report(telemetry(Store::kOther, "Always on", Json().set("cpu.percent", 1)), 0);
+            s.report(telemetry(kThird, "Elsewhere", Json().set("cpu.percent", 1)), 30);
+            const std::string mac = "a4:83:e7:01:02:03";
+            UPDRAFT_COMPARE(wakeable(wakeReport(Store::kMachine, "office", {mac}, false)), 1);
+            UPDRAFT_COMPARE(wakeable(wakeReport(Store::kOther, "office", {}, true)), 1);
+            UPDRAFT_COMPARE(wakeable(wakeReport(kThird, "attic", {"a4:83:e7:01:02:04"}, true)), 1);   // may send, but sleeps itself
+            for (const Json &bad : {wakeReport(Store::kMachine, "two words", {mac}, false), wakeReport(Store::kMachine, "office", {"nope"}, false), wakeReport("../x", "office", {mac}, false),
+                                    wakeReport(Store::kMachine, "office", {mac}, false).set("send", "yes"), wakeReport(Store::kMachine, "office", {mac}, false).set("network", 5)})
+                UPDRAFT_COMPARE(wakeable(bad), 0);
+            const auto plan = [&](const std::vector<std::string> &ids) {
+                fleet::WakePlan p;
+                REQUIRE(fleet::WakePlan::read(WakeStore(*s.db).plan(ids, s.machines->machines(s.now)["machines"]), &p));
+                return p;
+            };
+            const auto p = plan({Store::kMachine, Store::kOther, kThird, "aaaaaaaaaaaaaaaa"});
+            UPDRAFT_COMPARE(p.sends.size(), std::size_t(1));
+            UPDRAFT_COMPARE(p.sends[0].sender, Store::kOther);
+            UPDRAFT_COMPARE(p.sends[0].wake.macs, std::vector<std::string>{mac});
+            UPDRAFT_COMPARE(p.missing.size(), std::size_t(2));
+            UPDRAFT_COMPARE(p.missing[0].why, std::string("is online"));
+            REQUIRE(Text::contains(p.missing[1].why, "attic"));
+            // an address shows up nowhere else
+            REQUIRE(!Text::contains(s.machines->machine(Store::kMachine, s.now).dump() + s.machines->machines(s.now).dump(), mac));
+            // turned off by the owner
+            UPDRAFT_COMPARE(wakeable(wakeReport(Store::kMachine, "", {}, false)), 1);
+            REQUIRE(Text::contains(plan({Store::kMachine}).missing[0].why, "report.wake"));
+        }
+    }
+
+    void updraftctlWakesThroughAnotherMachine()
+    {
+        const AgeingApi w;
+        w.api.report(telemetry(Store::kMachine, "Lobby", Json().set("cpu.percent", 1)));
+        w.api.report(telemetry(Store::kOther, "Always on", Json().set("cpu.percent", 1)));
+        w.api.report(wakeReport(Store::kMachine, "office", {"a4:83:e7:01:02:03"}, false));
+        w.api.report(wakeReport(Store::kOther, "office", {}, true));
+        w.lastSeenDaysAgo(Store::kMachine, 30);
+        const std::string key = w.dir.filePath("key");
+        REQUIRE(base::Fs::writeFileAtomic(key, base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
+        const auto dry = w.api.ctl({"wake", Store::kMachine, "--key", key, "--dry-run"});
+        REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
+        const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
+        REQUIRE_MESSAGE((Text::contains(payload, Store::kOther) && Text::contains(payload, "a4:83:e7:01:02:03") && !Text::contains(payload, Store::kMachine)), payload.c_str());
+
+        const auto sent = w.api.ctl({"wake", Store::kMachine, "--key", key});
+        REQUIRE_MESSAGE(sent.code == 0, sent.err.c_str());
+        const std::string listed = w.api.call("GET", "/admin/commands").body, audit = w.api.call("GET", "/admin/audit?after=0&limit=500").body;
+        REQUIRE_MESSAGE(Text::contains(listed, "1 address"), listed.c_str());
+        REQUIRE((!Text::contains(listed, "a4:83:e7") && !Text::contains(audit, "a4:83:e7")));   // viewers read the first, the second is kept long
+
+        const auto awake = w.api.ctl({"wake", Store::kOther, "--key", key});
+        UPDRAFT_COMPARE(awake.code, 1);
+        REQUIRE_MESSAGE(Text::contains(awake.err, "Always on is online"), awake.err.c_str());
+        UPDRAFT_COMPARE(w.api.call("GET", "/admin/wake").status, 400);
+    }
+
     void updraftctlTagsAndPushesToATag()
     {
         const Api api;
@@ -248,6 +335,8 @@ public:
 UPDRAFT_CASE(TstFleetCare, tagsAreTheServersWordAndAnswerConditions)
 UPDRAFT_CASE(TstFleetCare, theApiChangesTagsAndNotesAndRecordsIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlTagsAndPushesToATag)
+UPDRAFT_CASE(TstFleetCare, aSleepingMachineIsMatchedWithOneThatCanWakeIt)
+UPDRAFT_CASE(TstFleetCare, updraftctlWakesThroughAnotherMachine)
 UPDRAFT_CASE(TstFleetCare, aConditionListsOnlyMachinesItHoldsFor)
 UPDRAFT_CASE(TstFleetCare, theApiRepeatsTheConditionAndNamesTheMistake)
 UPDRAFT_CASE(TstFleetCare, updraftctlFindsAndPushesToWhatItFound)

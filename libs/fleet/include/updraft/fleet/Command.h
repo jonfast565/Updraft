@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/Collect.h"
+#include "updraft/fleet/Wake.h"
 #include "updraft/fleet/DesktopGrant.h"
 #include "updraft/fleet/Export.h"
 #include "updraft/fleet/Macro.h"
@@ -17,7 +18,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart, Collect };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart, Collect, Wake };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -97,6 +98,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     fleet::Macro macro;                    // Macro: mouse and keyboard input to play
     TerminalGrant terminal;                // Terminal: a shell on one machine
     fleet::Collect collect;                // Collect: which of the owner's listed files to send back
+    fleet::Wake wake;                      // Wake: the hardware addresses to send Wake-on-LAN packets to
     std::string operatorName;              // Desktop, Macro, Terminal: who is asking, shown to the person at the machine
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...

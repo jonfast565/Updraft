@@ -309,6 +309,7 @@ updraft_add_test(tst_fleet SOURCES agent/tst_fleet.cpp LIBS Updraft::io_curl Upd
 target_compile_definitions(tst_fleet PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_fleet updraftctl)
 updraft_add_test(tst_wake SOURCES agent/tst_wake.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+updraft_add_test(tst_wake_lan SOURCES agent/tst_wake_lan.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_cosign SOURCES agent/tst_cosign.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_cosign PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_cosign updraftctl)

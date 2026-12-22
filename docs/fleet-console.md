@@ -412,6 +412,10 @@ Tags are the server's word, so **a signed command never targets a tag**. `updraf
 now and signs their names. From the command line: `updraftctl fleet tag --add lab --machine ID` (or `--where`, `--tag`), `updraftctl fleet note`.
 The server's record says which tags changed and that a note changed, not what the note says.
 
+### Waking a machine
+**Wake…** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
+awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).
+
 ## Compliance
 
 A rule is `<fact> <operator> <value>`, optionally for one host group. Agents report facts, never verdicts; a fact a machine

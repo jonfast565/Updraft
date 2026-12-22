@@ -60,6 +60,7 @@ public:
     QPushButton *resultsButton() const { return m_results; }
     QPushButton *pushButton() const { return m_push; }
     QPushButton *tagsButton() const { return m_tagsButton; }
+    QPushButton *wakeButton() const { return m_wake; }   // for selected machines that are not online
     QComboBox *tagFilter() const { return m_tag; }
     QLabel *aboutLabel() const { return m_about; }
     RuleTextEdit *conditionEdit() const { return m_condition; }
@@ -69,6 +70,7 @@ signals:
     void conditionChanged(const QString &where);       // ask the server; not sent for ""
     void pushRequested(const QStringList &ids);
     void aboutRequested(const QStringList &ids);       // tags, and for one machine its note
+    void wakeRequested(const QStringList &ids);
     void detailRequested(const QString &id);
     void selectionChanged(const QStringList &ids);
     void desktopRequested(const QString &id, const QString &name);
@@ -87,6 +89,7 @@ private:
     void showAbout(const QJsonObject &machine);
     void onSelection();
     void showSelection();
+    QStringList asleep() const;   // of the selected ones, those that are not online
     void showEmptyOrTable();
     QLineEdit *m_search;
     QComboBox *m_status, *m_group, *m_tag = new QComboBox;
@@ -103,6 +106,7 @@ private:
     QPushButton *m_scripts, *m_desktop, *m_terminal;
     QPushButton *m_runScript = new QPushButton(QStringLiteral("Run a script…")), *m_results = new QPushButton(QStringLiteral("Results…"));
     QPushButton *m_push = new QPushButton(QStringLiteral("Push…")), *m_tagsButton = new QPushButton(QStringLiteral("Tags…"));
+    QPushButton *m_wake = new QPushButton(QStringLiteral("Wake…"));
     QLabel *m_about = new QLabel;
     VmPanel *m_vms;
     RuleTextEdit *m_condition = new RuleTextEdit;

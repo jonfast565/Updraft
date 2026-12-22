@@ -38,6 +38,7 @@
 #include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/TerminalBroker.h"
 #include "updraft/agent/WakeLine.h"
+#include "updraft/agent/WakeSender.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include <thread>
@@ -112,6 +113,7 @@ public:
     std::string startTerminal(const fleet::Command &command);
     std::string startRestart(const fleet::Command &command);
     std::string startCollect(const fleet::Command &command);
+    std::string sendWake(const fleet::Command &command);
     RestartKeeper *restarts() { return m_restarts.get(); }   // null while the owner's restart setting is off
     base::TimePoint now() const { return m_now(); }
     // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts one.
@@ -157,6 +159,7 @@ public:
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
     void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
+    void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); }   // before start(); tests
     void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
     std::string deferralReason() const;
@@ -336,6 +339,7 @@ private:
     void maybeQueueState();
     void startSecrecy();
     void maybeQueueKey();
+    void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     std::string machineHash() const;
@@ -414,6 +418,8 @@ private:
     std::chrono::milliseconds m_pauseCheckEvery{30000};
     std::unique_ptr<FileFetcher> m_fetcher;  // the running fetch command; engine thread only
     FetchQueue m_fetchQueue;                 // fetches waiting behind it, saved in the setting fetch.queue
+    std::unique_ptr<WakeSender> m_wakeSender;       // while the owner's wake.send is on
+    WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
     std::unique_ptr<NearbyFetch> m_nearby;          // while the owner names machines nearby
     std::unique_ptr<NearbyServer> m_nearbyServer;   // while the owner shares the cache
     std::unique_ptr<BootServer> m_bootServer;  // the boot server role, while the owner has it on

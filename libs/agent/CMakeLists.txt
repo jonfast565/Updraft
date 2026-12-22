@@ -8,6 +8,7 @@ updraft_add_library(agent
           src/ScriptSecrecy.cpp include/updraft/agent/ScriptSecrecy.h
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h
           src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
+          src/WakeSender.cpp src/NetworkCards.cpp include/updraft/agent/WakeSender.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h
@@ -16,5 +17,7 @@ updraft_add_library(agent
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver Updraft::live Updraft::terminal
   PRIVATE_LIBS Updraft::pugixml Updraft::bundle Updraft::sealed_script)
 if(WIN32)
-  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
+  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
+elseif(APPLE)
+  target_link_libraries(updraft_agent PRIVATE "-framework IOKit" "-framework CoreFoundation")   # NetworkCards.cpp
 endif()

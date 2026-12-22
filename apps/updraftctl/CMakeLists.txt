@@ -1,6 +1,6 @@
 add_executable(updraftctl main.cpp Publish.cpp Publish.h External.cpp External.h Fleet.cpp Fleet.h RolloutCommand.cpp RolloutCommand.h HttpSync.cpp HttpSync.h NativePackaging.cpp NativePackaging.h PackageScript.cpp PackageScript.h AgentCommand.cpp AgentCommand.h SfxCommand.cpp SfxCommand.h WindowsFiles.cpp WindowsFiles.h
           Cosign.cpp Cosign.h BundleCommand.cpp BundleCommand.h RulesCommand.cpp RulesCommand.h
-          Login.cpp Login.h CareCommand.cpp CareCommand.h
+          Login.cpp Login.h CareCommand.cpp CareCommand.h WakeCommand.cpp WakeCommand.h
           PackagesOption.cpp PackagesOption.h ScriptOption.cpp ScriptOption.h SealedCommand.cpp SealedCommand.h ResultsCommand.cpp ResultsCommand.h)
 if(APPLE)
   target_sources(updraftctl PRIVATE MacPackaging.cpp MacPackaging.h)

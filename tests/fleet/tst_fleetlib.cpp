@@ -792,6 +792,28 @@ public:
     }
 
     // stop, pause and resume name the earlier command whose work they control, and nothing else
+    void wakeCommandsAreChecked()
+    {
+        CommandTarget one;
+        one.machines = {"0123456789abcdef"};
+        const auto built = CommandBuilder::buildWake({{"a4:83:e7:01:02:03"}}, one, at(kNow), 7);
+        REQUIRE_MESSAGE(built.command, built.error);
+        std::string why;
+        const auto back = dec(enc(*built.command), &why);
+        REQUIRE_MESSAGE(back, why);
+        UPDRAFT_COMPARE(back->wake.macs, std::vector<std::string>{"a4:83:e7:01:02:03"});
+        REQUIRE(!CommandBuilder::buildWake({}, one, at(kNow), 7).command);
+        REQUIRE(!CommandBuilder::buildWake({{"A4-83-E7-01-02-03"}}, one, at(kNow), 7).command);
+        const auto with = [&](const std::string &wake) { ::updraft::base::Json o = ::updraft::test::JsonOps::parse(enc(*built.command)); o.set("wake", ::updraft::test::JsonOps::parse(wake)); return o.dumpPretty(); };
+        // no address to send to, no second kind of address, no group or empty hardware address
+        for (const char *bad : {R"({"macs":[]})", R"({"macs":["a4:83:e7:01:02"]})", R"({"macs":["ff:ff:ff:ff:ff:ff"]})", R"({"macs":["00:00:00:00:00:00"]})", R"({"macs":["02:00:00:00:00:00"]})", R"({"macs":["01:00:5e:00:00:01"]})",
+                                R"({"macs":["a4:83:e7:01:02:03"],"to":"8.8.8.8"})", R"({"macs":"a4:83:e7:01:02:03"})", R"({"macs":[1]})"})
+            REQUIRE_MESSAGE(!dec(with(bad), &why), bad);
+        ::updraft::base::Json o = ::updraft::test::JsonOps::parse(enc(install()));
+        o.set("wake", ::updraft::test::JsonOps::parse(R"({"macs":["a4:83:e7:01:02:03"]})"));
+        REQUIRE(!dec(o.dumpPretty(), &why));
+    }
+
     void jobCommandsAreChecked()
     {
         for (const auto op : {JobControl::Op::Stop, JobControl::Op::Pause, JobControl::Op::Resume}) {
@@ -950,4 +972,5 @@ UPDRAFT_CASE(TstFleetLib, packagesCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)
 UPDRAFT_CASE(TstFleetLib, profilesFilesReadAnswerFilesNextToThem)
 UPDRAFT_CASE(TstFleetLib, windowsProfilesBootWinPe)
+UPDRAFT_CASE(TstFleetLib, wakeCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, jobCommandsAreChecked)

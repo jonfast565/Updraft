@@ -92,6 +92,7 @@ public:
     std::string startTerminal(const fleet::Command &c) override { return m_e.startTerminal(c); }
     std::string startRestart(const fleet::Command &c) override { return m_e.startRestart(c); }
     std::string startCollect(const fleet::Command &c) override { return m_e.startCollect(c); }
+    std::string sendWake(const fleet::Command &c) override { return m_e.sendWake(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -325,6 +326,7 @@ bool AgentEngine::start(std::string *err)
     startTerminalBroker();
     startRestartKeeper();
     startBundleRunner();
+    if (m_config.wakeSend) m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
     startWakeLine();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
@@ -1561,9 +1563,28 @@ void AgentEngine::maybeQueueKey()
     queueRecord(r);
 }
 
+// How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner turned it off.
+void AgentEngine::maybeQueueWake()
+{
+    const std::string &network = m_config.report.wakeNetwork;
+    const std::string before = m_db.setting("wake.report.sig");
+    if (m_config.report.url.empty() || (network.empty() && before.empty())) return;
+    base::Json macs = base::Json::Array{};
+    if (!network.empty()) for (const NetworkCard &c : NetworkCard::all()) macs.push(c.mac);
+    const base::Json r = base::Json().set("type", "machine_wake").set("machine", machineHash()).set("network", network).set("macs", std::move(macs)).set("send", m_config.wakeSend);
+    const std::string sig = network.empty() ? std::string() : base::Crypto::sha256Hex(m_config.report.url + r.dump());
+    const base::TimePoint now = base::Time::now();
+    const auto last = StoredValues::time(m_db.setting("wake.report.ts"));
+    if (sig == before && last && now - *last < std::chrono::hours(24)) return;
+    m_db.setSetting("wake.report.sig", sig);
+    m_db.setSetting("wake.report.ts", StoredValues::timeText(now));
+    queueRecord(r);
+}
+
 void AgentEngine::maybeQueueState()
 {
     maybeQueueKey();
+    maybeQueueWake();
     maybeQueueTelemetry();
     if (m_config.report.url.empty() || !m_config.report.state) return;
     base::Json products = base::Json::Array{};
@@ -1949,6 +1970,14 @@ std::string AgentEngine::startCollect(const fleet::Command &command)
     if (!m_bundles) return "collect-off";
     const std::string why = m_bundles->start(command.id, command.collect);
     if (why.empty()) log("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandSignedBy.describe());
+    return why;
+}
+
+std::string AgentEngine::sendWake(const fleet::Command &command)
+{
+    const std::string why = m_wakeSender ? m_wakeSender->send(command.wake) : "wake-off";
+    log(why.empty() ? "info" : "warn", {}, "command " + command.id + ": wake packets for " + std::to_string(command.wake.macs.size()) + " address(es) "
+        + (why.empty() ? "sent" : "not sent (" + why + ")") + ", asked by " + m_commandSignedBy.describe());
     return why;
 }
 

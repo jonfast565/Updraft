@@ -4,12 +4,16 @@
 #include "../support/FleetServerTest.h"
 #include "FleetServer.h"
 #include "Fetch.h"
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/db/Database.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/MachineAboutDialog.h"
 
 #include <QApplication>
 #include <QCompleter>
+#include <QTemporaryDir>
 #include <QTimer>
 #include "Test.h"
 #include <QTest>
@@ -45,6 +49,7 @@ const QString kLow = "0123456789abcdef", kRoomy = "fedcba9876543210", kSilent = 
 
 // A server with three machines and a console looking at it.
 struct World {
+    QTemporaryDir dir;
     std::unique_ptr<FleetServer> server;
     QtFleetClient client;
     std::unique_ptr<ConsoleWindow> w;
@@ -54,6 +59,7 @@ struct World {
         FleetServer::Options o;
         o.http.port = 0;
         o.adminToken = "admin";
+        o.dataFile = file();
         server = std::make_unique<FleetServer>(o);
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
@@ -66,6 +72,15 @@ struct World {
         client.refresh();
         UPDRAFT_TRY_COMPARE(w->machines()->model()->rowCount(), 3, 10000);
         w->showPage(ConsoleWindow::MachinesIdx);
+    }
+    std::string file() const { return dir.filePath("fleet.sqlite").toStdString(); }
+    // Lets a machine's last report grow old, behind the server's back.
+    void lastSeenDaysAgo(const QString &machine, int days) const
+    {
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + file(), &err);
+        REQUIRE_MESSAGE(db, err);
+        REQUIRE(db->execute("UPDATE machine_telemetry SET received = ? WHERE machine = ?", {base::Time::toIso(base::Time::now() - std::chrono::days(days)), machine.toStdString()}));
     }
     std::string base() const { return "http://127.0.0.1:" + std::to_string(server->port()); }
     test::Fetch::Answer call(const std::string &method, const std::string &path, const std::string &body = {}) const { return test::Fetch::run(method, base() + path, "admin", body); }
@@ -159,6 +174,41 @@ public:
         UPDRAFT_TRY_COMPARE(page->aboutLabel()->text(), QString("#office\nSecond floor"), 10000);
     }
 
+    void aSleepingMachineIsWokenThroughAnother()
+    {
+        World world;
+        MachinesPage *page = world.w->machines();
+        QTemporaryDir keys;
+        QFile key(keys.filePath("key"));
+        REQUIRE(key.open(QIODevice::WriteOnly));
+        key.write(QByteArray::fromStdString(base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
+        key.close();
+        QStringList asked;
+        world.w->setKeyPrompt([&](const QString &summary, const QString &) { asked << summary; return key.fileName(); });
+        page->selectMachine(kSilent);
+        REQUIRE(!page->wakeButton()->isEnabled());   // it is online
+        world.lastSeenDaysAgo(kSilent, 30);
+        world.client.refresh();
+        UPDRAFT_TRY(page->wakeButton()->isEnabled(), 10000);
+
+        page->wakeButton()->click();
+        UPDRAFT_TRY_COMPARE(world.w->banner()->text(), QString("Lobby has not reported how to wake it (report.wake)."), 10000);
+        REQUIRE(asked.isEmpty());
+        snapBoth(world.w.get(), "wake-1-missing");
+
+        const auto wakeable = [&](const QString &id, const char *macs, const char *send) {
+            UPDRAFT_COMPARE(world.call("POST", "/v1/report", R"({"reports":[{"type":"machine_wake","machine":")" + id.toStdString() + R"(","network":"office","macs":)" + macs + R"(,"send":)" + send + "}]}").status, 200);
+        };
+        wakeable(kSilent, R"(["a4:83:e7:01:02:03"])", "false");
+        wakeable(kLow, "[]", "true");
+        page->wakeButton()->click();
+        UPDRAFT_TRY(world.w->banner()->text().endsWith("Waiting for Lobby to report."), 10000);
+        UPDRAFT_COMPARE(asked, QStringList{"Wake Lobby through Build Mac."});
+        snapBoth(world.w.get(), "wake-2-sent");
+        const auto sent = world.call("GET", "/admin/commands").body;
+        REQUIRE_MESSAGE(sent.find("\"wake\"") != std::string::npos, sent);
+    }
+
     void severalMachinesGetTagsAddedAndRemoved()
     {
         const QJsonArray two{QJsonObject{{"id", kLow}, {"tags", QJsonArray{"lab", "vip"}}}, QJsonObject{{"id", kRoomy}, {"tags", QJsonArray{"lab"}}}};
@@ -182,6 +232,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetCareUi, tagsAndNotesAreShownFilteredAndEdited)
+UPDRAFT_CASE(TstFleetCareUi, aSleepingMachineIsWokenThroughAnother)
 UPDRAFT_CASE(TstFleetCareUi, severalMachinesGetTagsAddedAndRemoved)
 UPDRAFT_CASE(TstFleetCareUi, aConditionNarrowsTheMachines)
 UPDRAFT_CASE(TstFleetCareUi, aServerThatIgnoresTheConditionIsNotBelieved)

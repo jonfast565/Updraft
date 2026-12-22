@@ -43,6 +43,10 @@ public:
     // A collect command: names of the owners' lists, and the public key the files are sealed to (sealed::SealedBox::keysFor).
     static BuiltCommand buildCollect(const Collect &collect, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                      int validForMinutes = 24 * 60);
+    // A wake command, for a machine that is awake on the sleeping ones' network. One that comes hours late helps nobody.
+    static constexpr int kWakeMinutes = 120;
+    static BuiltCommand buildWake(const Wake &wake, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                  int validForMinutes = kWakeMinutes);
     // A job command: stop, pause or resume the work of the command `job.command` (one id, as push printed it).
     static BuiltCommand buildJob(const JobControl &job, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                  int validForMinutes = 24 * 60);

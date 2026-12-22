@@ -204,7 +204,7 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`; see
@@ -569,6 +569,7 @@ your key file). A [script editor](docs/fleet-console.md#script-editor) writes, s
 ```
 updraftctl fleet machines   --server URL --token ADMIN [--json]
 updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
+updraftctl fleet wake ID --server URL --token ADMIN --key FILE               # through a machine that is awake there (docs/wake.md)
 updraftctl fleet tag --server URL --token ADMIN --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
 updraftctl fleet compliance --server URL --token ADMIN [--json] [--fail-on-noncompliant]   # exit 1 for CI
 updraftctl fleet rollout create --server URL --token ADMIN --product P --version V --policy-file channels.json \
@@ -621,6 +622,9 @@ prefix, long-distance matching). `updraftctl release create --delta 1.0.0=X.udel
 the last three releases in that folder. It prints what each upgrade will download, and leaves out a delta that saves less than 20%.
 An agent uses only a delta from the version it has. The first update after a setup-program install is a full download, because setup
 does not fill the agent's package cache.
+
+**Waking machines.** With `report.wake` a machine reports its network cards' hardware addresses and the name you give its network; with `wake.send` one
+that stays on wakes the others there, for a signed `wake` command. Both off by default; see [docs/wake.md](docs/wake.md).
 
 **Packages from a machine nearby.** With `nearby`, one machine at a site shares its cached packages and the others take them from it before
 using the internet line. Off by default on both sides; see [docs/nearby.md](docs/nearby.md).

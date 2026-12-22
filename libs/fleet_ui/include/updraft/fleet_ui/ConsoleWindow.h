@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet/WakePlan.h"
 #include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/SessionController.h"
@@ -74,7 +75,7 @@ public:
     static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
     void requestPicture(const QString &machine, const QString &vm);
     QString askForKeyFile(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // "" = not signed
-    void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {});
+    void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {}, PushController::Done done = {});
     // Asks for the key file (the SignDialog); "" = cancelled. Tests replace it; a warning the dialog
     // would ask to confirm is then the summary's second paragraph.
     using KeyPrompt = std::function<QString(const QString &summary, const QString &lastKeyFile)>;
@@ -119,6 +120,8 @@ private:
     void showDetail(const QString &id);
     void findMachines(const QString &where);
     void editAbout(const QStringList &ids);
+    void askHowToWake(const QStringList &ids);
+    void wake(const fleet::WakePlan &plan);
     void send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done);   // then refreshes, or says why not
     QJsonObject machineById(const QString &id) const;
     void loadRules();

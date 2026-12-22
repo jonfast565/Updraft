@@ -81,6 +81,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool live = false;        // with commands: keep a line open to the server, which says when a command waits (WakeLine)
         std::vector<live::Transport> liveTransports = live::Transports::all();   // what the line may use, best first
         bool installLogs = false; // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
+        std::string wakeNetwork;  // report this machine's hardware addresses, and that it is on this network, so that it can be woken; "" = off
         std::string label;        // admin-chosen display name, sent only with identify
     } report;
     // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM, so they are
@@ -185,6 +186,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int warnMinutes = 10;          // how long the last warning stands
         MaintenanceWindow window;      // default: maintenance_window; without either, any time
     } restart;
+    // Sending Wake-on-LAN packets to others on report.wake.network for signed wake commands. Off until the owner turns it on.
+    bool wakeSend = false;
     // Files a signed collect command may ask for. It names an entry; which files that means is the owner's alone.
     struct Collect {
         static constexpr int kMostKib = 2900;                      // the server keeps 4 MiB of output per command, as base64

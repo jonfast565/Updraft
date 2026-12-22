@@ -37,6 +37,7 @@ std::string CommandQueue::subject(const Command &c)
     if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope) + " by " + c.operatorName;
     if (c.action == CommandAction::Terminal) return "by " + c.operatorName;
     if (c.action == CommandAction::Macro) return c.macro.name;
+    if (c.action == CommandAction::Wake) return std::to_string(c.wake.macs.size()) + (c.wake.macs.size() == 1 ? " address" : " addresses");   // not which: viewers read this
     if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);
     if (c.action == CommandAction::Packages) {
         names.push_back(Packages::opName(c.packages.op));
@@ -437,7 +438,7 @@ Json CommandQueue::list(TimePoint now) const
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
-        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
+        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" || q.text(4) == "wake") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
         out.push(std::move(o));
     }
     Json result;

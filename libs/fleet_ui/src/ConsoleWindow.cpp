@@ -185,6 +185,7 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::runFixRequested, this, &ConsoleWindow::runFix);
     connect(m_machines, &MachinesPage::detailRequested, this, &ConsoleWindow::showDetail);
     connect(m_machines, &MachinesPage::conditionChanged, this, &ConsoleWindow::findMachines);
+    connect(m_machines, &MachinesPage::wakeRequested, this, &ConsoleWindow::askHowToWake);
     connect(m_machines, &MachinesPage::aboutRequested, this, &ConsoleWindow::editAbout);
     connect(m_machines, &MachinesPage::pushRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
     connect(m_scripts->view(), &JobsView::controlRequested, this, [this](fleet::JobControl::Op op, const QString &command, const QString &machine) {
@@ -493,7 +494,7 @@ void ConsoleWindow::requestPicture(const QString &machine, const QString &vm)
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
-void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning)
+void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning, PushController::Done done)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
@@ -501,7 +502,7 @@ void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &sum
     if (key.isEmpty()) return;
     const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
     const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
-    if (ready.command) sendCommand(*ready.command, key);
+    if (ready.command) sendCommand(*ready.command, key, std::move(done));
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
@@ -582,6 +583,39 @@ void ConsoleWindow::editAbout(const QStringList &ids)
     for (const QString &id : ids) machines << machineById(id);
     MachineAboutDialog dlg(machines, MachineAboutDialog::tagsOf(m_client->machines()), this);
     if (dlg.exec() == QDialog::Accepted) send(dlg.method(), dlg.path(), dlg.body(), QStringLiteral("Saved."));
+}
+
+void ConsoleWindow::askHowToWake(const QStringList &ids)
+{
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    m_client->request("GET", QStringLiteral("/admin/wake?machines=") + ids.join(u','), {}, [this](int status, const QJsonObject &body) {
+        const QString message = body.value(u"message").toString();
+        if (status == 404 && message == u"not found") return showNotice(QStringLiteral("This server is too old for that."), Tone::Danger);
+        if (status != 200) return showNotice(DialogParts::reason(status, message), Tone::Danger);
+        fleet::WakePlan plan;
+        const auto answer = base::Json::parse(QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString());
+        if (!answer || !fleet::WakePlan::read(*answer, &plan)) return showNotice(QStringLiteral("The server's answer makes no sense."), Tone::Danger);
+        wake(plan);
+    });
+}
+
+// One signed command for each network. Nothing answers a wake packet, so what follows is waiting for the machine to report.
+void ConsoleWindow::wake(const fleet::WakePlan &plan)
+{
+    QStringList missing;
+    for (const auto &m : plan.missing) missing << QString::fromStdString(m.name + " " + m.why + ".");
+    if (plan.sends.empty()) return showNotice(missing.join(u' '), Tone::Warning);
+    qint64 last = lastSerial();
+    for (const auto &s : plan.sends) {
+        QStringList names;
+        for (const std::string &id : s.machines) names << MachinesModel::displayName(machineById(QString::fromStdString(id)));
+        fleet::CommandTarget t;
+        t.machines = {s.sender};
+        const BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, t, base::Time::now(), last);
+        if (built.command) last = built.command->serial;
+        requestControl(built, (QStringList{QStringLiteral("Wake %1 through %2.").arg(names.join(QStringLiteral(", ")), QString::fromStdString(s.senderName))} + missing).join(u' '), {},
+                       [this, names](bool ok, const QString &message) { if (ok) showNotice(QStringLiteral("%1 Waiting for %2 to report.").arg(message, names.join(QStringLiteral(", "))), Tone::Success); });
+    }
 }
 
 void ConsoleWindow::send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done)

@@ -41,6 +41,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::Terminal) return refuse("Open the machine's Terminal window to use a shell on it.");
     if (action == CommandAction::Macro) return refuse("Choose a macro to play.");
     if (action == CommandAction::Collect) return refuse("Name what to collect.");
+    if (action == CommandAction::Wake) return refuse("Choose the machines to wake.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -64,6 +65,15 @@ BuiltCommand CommandBuilder::buildCollect(const Collect &collect, const CommandT
     c.action = CommandAction::Collect;
     std::string why;
     if (!Collect::read(Collect::toJson(collect), &c.collect, &why)) return refuse(why);
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildWake(const Wake &wake, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Wake;
+    std::string why;
+    if (!Wake::read(Wake::toJson(wake), &c.wake, &why)) return refuse(why);
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 

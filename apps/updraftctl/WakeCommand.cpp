@@ -1,0 +1,68 @@
+#include "WakeCommand.h"
+#include "Fleet.h"
+
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+#include "updraft/fleet/WakePlan.h"
+
+#include <iostream>
+
+using updraft::base::CommandLine;
+using updraft::fleet::WakePlan;
+
+namespace {
+
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+
+int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
+
+CommandLine options()
+{
+    CommandLine p("updraftctl fleet wake", "Wake machines that are asleep, through one on the same network that is awake");
+    p.add({"server", "url", "Fleet server base URL", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"keys", "file", "The operators' public keys (or UPDRAFT_COMMAND_KEYS)", ""})
+        .add({"cosign", "", "Leave the command waiting until a second person has signed it", ""})
+        .add({"valid-for", "minutes", "Minutes the command stays valid (default 120)", ""})
+        .add({"dry-run", "", "Print the signed command instead of sending it", ""})
+        .positionals(1, 100, "ID...");
+    return p;
+}
+
+// The push of one Send, as the arguments of `fleet push`: signing, second signatures and sending are the same as for any other.
+std::vector<std::string> pushArgs(const CommandLine &p, const WakePlan::Send &s)
+{
+    std::vector<std::string> args{"push", "--action", "wake", "--machine", s.sender};
+    for (const std::string &mac : s.wake.macs) args.insert(args.end(), {"--mac", mac});
+    for (const char *name : {"server", "token", "key", "keys", "valid-for"})
+        if (p.isSet(name)) args.insert(args.end(), {"--" + std::string(name), p.value(name)});
+    for (const char *name : {"cosign", "dry-run"})
+        if (p.isSet(name)) args.push_back("--" + std::string(name));
+    return args;
+}
+
+} // namespace
+
+int WakeCommand::run(const std::vector<std::string> &args)
+{
+    CommandLine p = options();
+    std::string why;
+    if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << p.helpText(); return kUsage; }
+    if (p.helpRequested()) { std::cout << p.helpText(); return kOk; }
+    if (!p.isSet("server")) { std::cerr << "error: --server is needed\n"; return kUsage; }
+    const std::string server = p.value("server"), ids = updraft::base::Text::join(p.positional(), ",");
+    const auto answer = FleetCommand::call(server, FleetCommand::tokenFor(server, p.value("token")), "GET", "/admin/wake?machines=" + updraft::base::Url::percentEncode(ids), {}, &why);
+    if (!answer) return fail(why == "not found" ? "this server is too old to wake machines" : why);
+    WakePlan plan;
+    if (!WakePlan::read(*answer, &plan)) return fail("the server's answer makes no sense");
+    for (const auto &m : plan.missing) std::cerr << m.name << " " << m.why << "\n";
+    int worst = plan.missing.empty() ? kOk : kFail;
+    for (const auto &s : plan.sends) {
+        std::cerr << s.senderName << " wakes " << s.machines.size() << (s.machines.size() == 1 ? " machine" : " machines") << " on " << s.network << "\n";
+        worst = std::max(worst, FleetCommand::run(pushArgs(p, s)));
+    }
+    if (!plan.sends.empty() && !p.isSet("dry-run")) std::cerr << "nothing answers a wake packet: a machine that woke shows Online at its next report\n";
+    return worst;
+}

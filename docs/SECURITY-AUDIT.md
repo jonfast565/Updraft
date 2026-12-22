@@ -232,6 +232,14 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Nothing leaks to it.** No update-source credentials, no proxy, a fixed `User-Agent`. It learns which package this machine wants.
 - **Not covered:** eight slow clients can hold every place on the sharing machine; others then download as before.
 
+## Wake-on-LAN (design review, not an audit of the code)
+- **New data, opt-in.** `report.wake` sends the hardware addresses of a machine's own network cards and a network name its owner chose. No IP address. They
+  are kept apart from the facts: no rule, export, server record or command list repeats them, and only operators can ask for them.
+- **A new signed action.** `wake` carries 1 to 50 hardware addresses and nothing else. It cannot name a destination: the agent sends to the broadcast
+  addresses of its own network cards, UDP port 9, at most 100 addresses a minute, and only when its owner set `wake.send`.
+- **A lying server** can name wrong addresses or a wrong sender. The operator then signs a packet that wakes nobody, or another machine that allows being woken.
+- **Honest result.** The agent reports `sent`. Nothing confirms that a machine woke, except its own next report.
+
 ## Network boot (design review, not an audit of the code)
 - **A new boundary.** An agent with `netboot` on is the DHCP server of a network: a mistake there takes addresses from
   every machine on it. Everything about the network belongs to the owner's config: the interface, the address, the range,

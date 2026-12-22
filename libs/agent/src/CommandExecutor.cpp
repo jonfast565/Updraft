@@ -25,6 +25,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Terminal: return runTerminal(c);
     case CommandAction::Restart: return runRestart(c);
     case CommandAction::Collect: return runCollect(c);
+    case CommandAction::Wake: return runWake(c);
     }
     return {"refused", "unknown"};
 }
@@ -121,6 +122,14 @@ CommandExecutor::Result CommandExecutor::runCollect(const fleet::Command &c)
 {
     const std::string why = m_target.startCollect(c);
     return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
+}
+
+// "sent" is all there is to say: nothing answers a wake packet. The machine shows itself at its next report.
+CommandExecutor::Result CommandExecutor::runWake(const fleet::Command &c)
+{
+    const std::string why = m_target.sendWake(c);
+    if (why.empty()) return {"applied", "sent"};
+    return {why == "wake-off" || why == "busy" ? "refused" : "failed", why};
 }
 
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)
