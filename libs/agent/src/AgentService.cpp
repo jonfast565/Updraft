@@ -27,6 +27,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
       m_server(io.reactor, [this](const std::string &m, const Json &p) { return handle(m, p); })
 {
     m_engine.addEventListener([this](const std::string &name, const Json &params) {
+        if (name == "restartChanged" && m_restart) m_restart->announce();
         if (name != "deskChanged") return m_server.broadcast(name, params);
         if (m_desk) m_desk->announce();
     });
@@ -61,7 +62,17 @@ bool AgentService::start(std::string *err)
     // created). User daemons: owner only. Either way, changes need a privileged peer (authorize()).
     if (!m_server.listen(m_engine.config().ipcName, m_engine.config().scope == Scope::System, err)) return false;
     if (m_engine.deskBroker()) openDesk();
+    if (m_engine.restarts()) openRestart();
     return true;
+}
+
+// Without its socket nobody could put a restart off or see it coming: the history says so.
+void AgentService::openRestart()
+{
+    auto restart = std::make_unique<RestartEndpoint>(m_reactor, *m_engine.restarts(), [this] { return m_engine.now(); }, m_engine.config().scope);
+    std::string why;
+    if (restart->listen(m_engine.config().ipcName, &why)) m_restart = std::move(restart);
+    else m_engine.note("error", "the tray app cannot show or put off a restart: " + why);
 }
 
 // Screen sharing is not worth an agent that does not start: without its socket the rest goes on, and it is tried again.
@@ -126,6 +137,9 @@ const std::map<std::string, AgentService::Method> &AgentService::methods()
         {"resumeWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Resume); }},
         {"work", [](AgentService &s, const Json &) { return Reply::ok(single("work", s.m_engine.work())); }},
         {"setChannel", &AgentService::setChannel},
+        {"postponeRestart", [](AgentService &s, const Json &p) {
+            return s.m_engine.restarts() ? RestartEndpoint::handle(*s.m_engine.restarts(), s.m_engine.now(), "postponeRestart", p) : Reply::fail("restart-off");
+        }},
     };
     return table;
 }

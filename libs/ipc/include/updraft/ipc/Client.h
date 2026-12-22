@@ -37,6 +37,7 @@ public:
     static constexpr unsigned long kPipeAccess = 0x0012018B;   // FILE_GENERIC_READ, FILE_WRITE_DATA, FILE_WRITE_ATTRIBUTES
     // The socket of the agent's desktop sharing, beside its main one (`name` as given to connect()).
     static std::string deskName(const std::string &name) { return name + "-desk"; }
+    static std::string restartName(const std::string &name) { return name + "-restart"; }   // where a restart is put off
     static std::string socketPath(const std::string &name);   // POSIX: where `name` lives
 
     class Channel;   // the platform connection (src/Client.cpp)

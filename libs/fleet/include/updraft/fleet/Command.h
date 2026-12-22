@@ -15,7 +15,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {

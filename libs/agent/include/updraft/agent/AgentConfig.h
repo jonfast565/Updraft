@@ -156,6 +156,15 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int maxMinutes = 60;     // the longest one session may last
         std::string shell;       // absolute path; "" = the account's login shell (Windows: PowerShell)
     } terminal;
+    // Restarting this machine for a signed restart command (machine-wide agents only). When, and how long the person at it may
+    // put it off, is the owner's alone; the command carries neither.
+    struct Restart {
+        static constexpr int kMaxDeferHours = 7 * 24;
+        bool enabled = false;
+        int deferHours = 8;            // 0 = it cannot be put off
+        int warnMinutes = 10;          // how long the last warning stands
+        MaintenanceWindow window;      // default: maintenance_window; without either, any time
+    } restart;
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was

@@ -131,7 +131,8 @@ QList<notify::NotificationCategory> TrayController::notificationCategories()
     return {{"updates", tr("Updates"), tr("An update is ready, scheduled or installed."), true},
             {"problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true},
             {"agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true},
-            {"desktop", tr("Screen sharing and terminals"), tr("Someone asks to see or control this screen, or opens a terminal here; how it went."), true}};
+            {"desktop", tr("Screen sharing and terminals"), tr("Someone asks to see or control this screen, or opens a terminal here; how it went."), true},
+            {"restart", tr("Restarts"), tr("This computer is going to restart. The last warning always shows."), true}};
 }
 
 void TrayController::announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev)

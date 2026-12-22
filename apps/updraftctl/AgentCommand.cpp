@@ -23,7 +23,7 @@ namespace {
 
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr const char *kUsageText =
-    "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|work|stop|pause-work|resume-work JOB-OR-COMMAND-ID|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]\n";
+    "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|work|stop|pause-work|resume-work JOB-OR-COMMAND-ID|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]|postpone-restart MINUTES\n";
 
 // A whole decimal number, else 0 (as QString::toInt).
 int toInt(const std::string &s)
@@ -120,6 +120,12 @@ private:
              }},
             {"launch", product("launchInstaller")},
             {"skip", product("skip")},
+            {"postpone-restart", [](const std::vector<std::string> &pos, const auto &) -> std::optional<Request> {
+                 if (pos.size() != 2) return std::nullopt;
+                 Request r{"postponeRestart"};
+                 r.params.set("minutes", toInt(pos[1]));
+                 return r;
+             }},
         };
         return kTable;
     }

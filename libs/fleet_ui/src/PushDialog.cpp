@@ -83,6 +83,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Network boot (install machines over PXE)"), int(CommandAction::Netboot));
     m_action->addItem(QStringLiteral("Install OS packages"), int(CommandAction::Packages));
     m_action->addItem(QStringLiteral("Create virtual machines"), int(CommandAction::Vm));
+    m_action->addItem(QStringLiteral("Restart the machine"), int(CommandAction::Restart));
     m_product->addItems(PushPlanner::products(machines));
     m_version->setPlaceholderText(QStringLiteral("2.1.0"));
     auto *form = new QFormLayout(what);
@@ -542,6 +543,7 @@ void PushDialog::refresh()
         if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : profilesSummary(*n));
     }
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
+    else if (a == CommandAction::Restart) what = QStringLiteral("Restart the machine. Unsaved work there can be lost.");
     m_reviewInfo->setExplanation(takenBy(a) + QStringLiteral("The command is signed here with your key. The server only relays it; machines verify the signature first."));
     m_review->setText(QStringLiteral("<b>%1</b><br>%2")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()) +
@@ -616,6 +618,8 @@ QString PushDialog::takenBy(CommandAction a)
         {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
         {CommandAction::Packages, QStringLiteral("Only machines whose owner turned os_packages on and allows this take it. The result says what is installed, or still waiting, afterwards.")},
         {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
+        {CommandAction::Restart, QStringLiteral("Only machines whose owner turned restart on take it. The owner's settings say when it may happen and how long the person at the "
+                                                "machine can put it off; they are warned first. The command is applied once the machine has started again.")},
     };
     const QString w = words.value(a);
     return w.isEmpty() ? w : w + QStringLiteral("\n\n");

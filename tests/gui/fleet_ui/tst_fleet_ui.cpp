@@ -758,6 +758,22 @@ public:
     }
 
     // OS packages: the op and the names typed in, checked (no option-like names) before the command is signed.
+    void wizardAsksForARestart()
+    {
+        PushDialog dlg({machine("0123456789abcdef", "Lab VM", "Online", 1, 0, 0)}, 3);
+        dlg.preset(fleet::CommandAction::Restart, {});
+        dlg.show();
+        REQUIRE(!dlg.packagesEdit()->isVisible());
+        REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
+        dlg.next();
+        dlg.next();
+        REQUIRE(dlg.review()->text().contains("Unsaved work there can be lost"));
+        updraft::test::snap(&dlg, "fleet-14-push-restart");
+        UPDRAFT_COMPARE(fleet_ui::RolloutsPage::describe({{"action", "restart"}}), QStringLiteral("Restart the machine"));
+        const auto can = fleet_ui::JobControls::of({{"action", "restart"}, {"code", "queued"}, {"outcome", "applied"}});
+        REQUIRE((can.stop && !can.pause && !can.resume));
+    }
+
     void wizardBuildsAPackagesCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "Lab VM", "Online", 1, 0, 0)};
@@ -2056,7 +2072,7 @@ public:
         ui::TrayController tray(&agent, &settings);
         QStringList ids;
         for (const auto &c : tray.notifier()->categories()) ids << c.id;
-        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop"}));
+        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop", "restart"}));
         ui_style::NotificationPrefs prefs(tray.notifier());
         REQUIRE(prefs.categoryBox("problems")->isChecked());
         prefs.categoryBox("problems")->setChecked(false);
@@ -2230,6 +2246,7 @@ UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAFetchCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsANetbootCommand)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAPackagesCommand)
+UPDRAFT_CASE(TstFleetUi, wizardAsksForARestart)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsAVmCommand)
 UPDRAFT_CASE(TstFleetUi, installLogsStreamIntoTheMachineInspector)
 UPDRAFT_CASE(TstFleetUi, ruleEditorBuildsOnlyValidRules)

@@ -21,7 +21,7 @@ const ActionName kActions[] = {
     {CommandAction::Install, "install"}, {CommandAction::Rollback, "rollback"}, {CommandAction::RunScript, "run-script"},
     {CommandAction::Fetch, "fetch"}, {CommandAction::Netboot, "netboot"}, {CommandAction::Packages, "packages"},
     {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
-    {CommandAction::Terminal, "terminal"},
+    {CommandAction::Terminal, "terminal"}, {CommandAction::Restart, "restart"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -324,6 +324,8 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->overrideWindow = o["override_window"].asBool(false);
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
         !readJob(o, c, why) || !readDesktop(o, c, why)) return false;
+    // when a machine restarts is its owner's to say
+    if (*a == CommandAction::Restart && c->overrideWindow) return reject(why, "restart cannot override the window");
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback;
     if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install and rollback need a product");
     if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");

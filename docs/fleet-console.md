@@ -206,6 +206,9 @@ each machine has afterwards. On the Rollouts page it reads "OS packages: install
 
 ![Install OS packages](screenshots/fleet-12-push-packages.png)
 
+**Restart the machine** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
+the person there is warned and can put it off. It is applied once the machine has started again. See [restarts.md](restarts.md).
+
 **Create virtual machines** takes a VM list (start one with `updraftctl fleet vm example`) for a VM host, a Mac whose
 owner turned `vms` on with VMware Fusion or UTM. It reads "VMs: create lab01" on the Rollouts page, with one output line
 per VM. See [vms.md](vms.md).

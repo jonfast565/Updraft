@@ -23,6 +23,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Desktop:
     case CommandAction::Macro: return runDesk(c);
     case CommandAction::Terminal: return runTerminal(c);
+    case CommandAction::Restart: return runRestart(c);
     }
     return {"refused", "unknown"};
 }
@@ -106,6 +107,13 @@ CommandExecutor::Result CommandExecutor::runTerminal(const fleet::Command &c)
 {
     const std::string why = m_target.startTerminal(c);
     return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
+}
+
+// Planned, never at once: the person at the machine is warned first. The final result comes after the machine has started again.
+CommandExecutor::Result CommandExecutor::runRestart(const fleet::Command &c)
+{
+    const std::string why = m_target.startRestart(c);
+    return why.empty() ? Result{"applied", "queued"} : Result{"refused", why};
 }
 
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)

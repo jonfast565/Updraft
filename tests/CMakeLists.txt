@@ -283,6 +283,7 @@ updraft_add_test(tst_vms SOURCES agent/tst_vms.cpp LIBS Updraft::agent updraft_t
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+updraft_add_test(tst_restart SOURCES agent/tst_restart.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 target_compile_definitions(tst_agent PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}" UPDRAFT_SWAP_EXE="$<TARGET_FILE:updraft-swap>")
 add_dependencies(tst_agent updraft-swap)

@@ -282,6 +282,15 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Open points.** Windows 11 24H2 arm64 was installed end to end on UTM and Fusion. Physical machines, amd64, Secure
   Boot on and activation were not.
 
+## Restarts (design review, not an audit of the code)
+- **What a key can do.** Restart machines whose owner set `restart.enabled`, inside the owner's window, after the owner's warning
+  time. The command carries no time, and one that asks to override the window is refused when it is read. A leaked key can do it
+  again and again: name `restart` in `command_keys` for few keys, or ask for two signatures.
+- **Who may put it off.** The user at the screen, on a socket made for that and nothing else, as with screen sharing; never past
+  `defer_hours`, however often. On the main socket only an administrator can. Nobody can bring a restart forward there.
+- **What is claimed.** The plan is saved before the machine is told to restart. Success needs a different boot id, or on Windows an
+  uptime that began again: a changed clock is not proof.
+
 ## OS packages (design review, not an audit of the code)
 - **What a key can do.** A leaked publisher key can install, upgrade or downgrade, as root, only the packages the owner's
   `os_packages.allow` names. With `"*"` that is anything in the machine's repositories. Removing needs the owner's

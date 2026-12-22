@@ -89,6 +89,7 @@ public:
     }
     std::string startDesk(const fleet::Command &c) override { return m_e.startDesk(c, m_envelope); }
     std::string startTerminal(const fleet::Command &c) override { return m_e.startTerminal(c); }
+    std::string startRestart(const fleet::Command &c) override { return m_e.startRestart(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -316,6 +317,7 @@ bool AgentEngine::start(std::string *err)
     startVmRunner();
     startDeskBroker();
     startTerminalBroker();
+    startRestartKeeper();
     startWakeLine();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
@@ -1818,6 +1820,48 @@ void AgentEngine::startTerminalBroker()
     m_terminal = std::make_unique<TerminalBroker>(*m_scheduler, std::move(o), std::move(host));
 }
 
+std::string AgentEngine::startRestart(const fleet::Command &command)
+{
+    if (!m_restarts) return "restart-off";
+    if (const std::string why = m_restarts->refusal(); !why.empty()) return why;
+    return m_restarts->start(command.id, m_commandSignedBy.describe()) ? "" : "start";
+}
+
+// Work that a restart would leave half done. A download goes on by itself afterwards.
+std::string AgentEngine::workInTheWay() const
+{
+    if (m_job) return "an install";
+    if (m_packages && !m_packages->idle()) return "the package manager";
+    return m_scriptRunning ? "a script" : "";
+}
+
+void AgentEngine::startRestartKeeper()
+{
+    const std::string saved = m_db.setting("restart.plan");
+    if (!m_config.restart.enabled) {   // turned off since: what was planned ends here
+        if (!saved.empty()) RestartKeeper::abandon(saved, [this](const std::string &id) { reportSession(id, "refused", "restart-off"); });
+        m_db.setSetting("restart.plan", {});
+        return;
+    }
+    RestartKeeper::Host host;
+    host.now = [this] { return m_now(); };
+    host.boot = m_restarter.boot;
+    host.restart = m_restarter.restart;
+    host.busy = [this] { return workInTheWay(); };
+    host.line = [this](const std::string &id, std::int64_t seq, const std::string &text) {
+        log("info", {}, "command " + id + " (restart): " + base::Text::trimmed(text));
+        onScriptChunk(id, {seq, "out", text});
+    };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
+        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (restart): " + outcome + " (" + code + ")" + (detail.empty() ? "" : ": " + detail));
+        reportSession(id, outcome, code);
+    };
+    host.save = [this](const std::string &state) { m_db.setSetting("restart.plan", state); };
+    host.changed = [this] { emitEvent("restartChanged", base::Json().set("restart", m_restarts ? m_restarts->view() : base::Json())); };
+    m_restarts = std::make_unique<RestartKeeper>(*m_scheduler, m_config.restart, m_restarter.root, std::move(host));
+    if (!saved.empty()) m_restarts->resume(saved);
+}
+
 std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const
 {
     if (!m_config.netboot.enabled) return "netboot-off";
@@ -2259,6 +2303,7 @@ base::Json AgentEngine::status() const
     o.set("maintenanceWindow", m_config.maintenanceWindow.enabled);
     o.set("source", m_source->describe());   // never the credentials
     if (!m_config.report.url.empty()) o.set("reportsQueued", double(m_db.pendingReportCount()));
+    if (m_restarts && !m_restarts->view().isNull()) o.set("restart", m_restarts->view());
     if (m_job) {
         base::Json job;
         job.set("id", m_job->id).set("product", m_job->spec.product).set("kind", m_job->spec.kind)

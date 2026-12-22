@@ -48,6 +48,8 @@ public:
     // desktop and macro: "" when it was offered to the tray app, else the refusal code.
     virtual std::string startDesk(const fleet::Command &) { return "desktop-off"; }
     virtual std::string startTerminal(const fleet::Command &) { return "terminal-off"; }
+    // restart: "" when it is planned, else the refusal code.
+    virtual std::string startRestart(const fleet::Command &) { return "restart-off"; }
     virtual void beginCommand(const std::string &) {}   // the id of the command about to run (an install's log goes under it)
 };
 
@@ -75,6 +77,7 @@ private:
     Result runJob(const fleet::Command &c);
     Result runDesk(const fleet::Command &c);
     Result runTerminal(const fleet::Command &c);
+    Result runRestart(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

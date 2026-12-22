@@ -73,7 +73,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::osPackages, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -285,6 +285,26 @@ private:
         t.shell = Value::str(o["shell"], {});
         if (t.maxMinutes < 1 || t.maxMinutes > fleet::TerminalGrant::kMaxMinutes) return fail("terminal.max_minutes must be 1 to 480");
         return t.shell.empty() || base::Fs::isAbsolute(t.shell) || fail("terminal.shell must be an absolute path");
+    }
+
+    // After schedules(): without a window of its own it keeps to the maintenance window.
+    bool restart()
+    {
+        AgentConfig::Restart &r = m_c.restart;
+        r.window = m_c.maintenanceWindow;
+        if (!m_o.contains("restart")) return true;
+        const Json &o = m_o["restart"];
+        r.enabled = Value::flag(o["enabled"], false);
+        r.deferHours = Value::whole(o["defer_hours"], r.deferHours);
+        r.warnMinutes = Value::whole(o["warn_minutes"], r.warnMinutes);
+        if (r.deferHours < 0 || r.deferHours > AgentConfig::Restart::kMaxDeferHours) return fail("restart.defer_hours must be 0 to 168");
+        if (r.warnMinutes < 1 || r.warnMinutes > 120) return fail("restart.warn_minutes must be 1 to 120");
+        if (!o.contains("window")) return true;
+        std::string why;
+        const auto w = MaintenanceWindow::fromJson(o["window"], &why);
+        if (!w) return fail("restart.window: " + why);
+        r.window = *w;
+        return true;
     }
 
     bool vmNetworks(const Json &o)

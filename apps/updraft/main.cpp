@@ -9,6 +9,7 @@
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/SingleInstance.h"
+#include "updraft/ui/RestartController.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -68,6 +69,8 @@ int main(int argc, char **argv)
     ui::TrayController tray(&agentClient);
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on
+    ui::RestartController restarts(candidates, tray.notifier());
+    tray.menu().insertAction(tray.menu().actions().value(2), restarts.menuAction());   // under the status
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
     QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
@@ -75,6 +78,7 @@ int main(int argc, char **argv)
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();
     desk.start();
+    restarts.start();
     const bool inTray = tray.showWhenAvailable();
     if (!inTray || p.isSet("show")) window.show();   // no tray yet (logon) or at all (some Linux desktops): the window
     return app.exec();

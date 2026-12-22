@@ -56,7 +56,7 @@ updraftctl fleet push ... --action packages --upgrade
 --with-new-pkgs upgrade` (never removes a package, and keeps configuration files somebody changed), `dnf -y upgrade`, `zypper -n
 update` or `brew upgrade --formula`. Afterwards the agent asks apt or dnf what is still waiting and says so; with the others
 that is "not known". Updates may stay behind for good reasons (held back, or handed out in stages), so a number above 0 is not a
-failure. An upgrade can restart services, and nothing restarts the machine. Give it time: raise `timeout_minutes` where 30
+failure. An upgrade can restart services, and nothing restarts the machine (see [restarts.md](restarts.md)). Give it time: raise `timeout_minutes` where 30
 minutes may be too short, because a package manager stopped part-way leaves work half done. winget refuses it (`unsupported`):
 Windows' own updates do not come from there, nor macOS' from brew. To take a fleet along in steps, stage it:
 `updraftctl fleet rollout create ... --upgrade --ring 5% --ring everyone`.

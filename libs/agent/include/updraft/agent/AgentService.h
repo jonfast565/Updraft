@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/DeskEndpoint.h"
+#include "updraft/agent/RestartEndpoint.h"
 #include "updraft/io/Http.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/ipc/Server.h"
@@ -39,6 +40,7 @@ public:
     // The config's explicit proxy for the host's HTTP client, if it names one.
     static std::optional<io::Proxy> proxyFor(const AgentConfig &config);
     void setDeskRetry(std::chrono::milliseconds every) { m_deskEvery = every; }   // tests
+    RestartEndpoint *restartEndpoint() { return m_restart.get(); }
     bool sharesDesktop() const { return m_desk != nullptr; }
     void setPeerLookup(ipc::Server::PeerLookup f) { m_server.setPeerLookup(std::move(f)); }   // tests
 
@@ -52,6 +54,7 @@ private:
     static ipc::Reply controlWork(AgentService &self, const base::Json &p, fleet::JobControl::Op op);
 
     void openDesk();
+    void openRestart();
 
     io::Reactor &m_reactor;
     io::Timer m_deskRetry;                  // the desktop socket could not be opened
@@ -59,6 +62,7 @@ private:
     std::string m_deskProblem;
     AgentEngine m_engine;
     ipc::Server m_server;
+    std::unique_ptr<RestartEndpoint> m_restart;   // the person's side of a planned restart, while the owner has that on
     std::unique_ptr<DeskEndpoint> m_desk;   // the tray app's side of screen sharing, while the owner has it on
 };
 

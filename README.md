@@ -466,6 +466,10 @@ a time (`queued` while one runs). A package product follows the signed policy's 
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check
 fails (`rollback-unavailable` when the repositories no longer have it). See [docs/packages.md](docs/packages.md).
 
+**Restarts (`restart`).** A signed `restart` command restarts a machine whose owner turned it on with `"restart": {"enabled": true,
+"defer_hours": 8, "warn_minutes": 10, "window": {...}}`. The person at it is warned and can put it off within `defer_hours`; it never
+interrupts an install, and is `applied` only once the machine was seen to start again. See [docs/restarts.md](docs/restarts.md).
+
 **Virtual machines (`vm`).** An agent on a Mac with VMware Fusion or UTM can create, start, stop, suspend, resume and delete VMs from a signed
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
 Everything it may use is the owner's, in `"vms"` (user scope only, off by default): the hypervisors, templates, networks and
