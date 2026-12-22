@@ -9,6 +9,7 @@
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui/SingleInstance.h"
 
+#include <QLabel>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QProcess>
@@ -51,6 +52,43 @@ QPalette darkPalette()
 
 class TstUi : public QObject {
 public:
+    void theAgentTabSaysHowLongThePolicyIsValid()
+    {
+        Fixture f;
+        std::string why, err;
+        REQUIRE(f.init());
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.topExtra = "\"expires\":\"" + base::Time::toIso(base::Time::now() + std::chrono::hours(24 * 30)) + "\",";
+        f.setPolicy(7, "1.0.0");
+        const AgentConfig cfg = f.config();
+        agentclientTestService = std::make_unique<TestService>(cfg);
+        REQUIRE_MESSAGE(agentclientTestService->start(&err), err);
+        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
+        ui::MainWindow win(&agent);
+        win.resize(900, 640);
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(agent.connected(), 5000);
+        agent.checkNow();
+        const auto validity = [&win] {
+            for (QLabel *l : win.findChildren<QLabel *>()) if (l->text().startsWith("7, valid until ")) return l;
+            return static_cast<QLabel *>(nullptr);
+        };
+        UPDRAFT_TRY(validity() != nullptr, 20000);
+        QTabWidget *tabs = win.findChild<QTabWidget *>();
+        for (int i = 0; i < tabs->count(); ++i) if (tabs->widget(i)->isAncestorOf(validity())) tabs->setCurrentIndex(i);
+        REQUIRE(validity()->isVisible());
+        REQUIRE(validity()->width() >= validity()->sizeHint().width());   // no text cut off
+        updraft::test::snap(&win, "9-policy-validity");
+        const QPalette before = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::Wait::wait(60);
+        updraft::test::snap(&win, "9-policy-validity-dark");
+        qApp->setPalette(before);
+        UPDRAFT_TRY(!agentclientTestService->engine().busy(), 30000);
+        agentclientTestService.reset();
+    }
+
     void iconsAreDistinctPerState()
     {
         QSet<qint64> keys;
@@ -465,3 +503,4 @@ UPDRAFT_CASE(TstUi, ctlWaitFollowsTheJobAndListsJobs)
 UPDRAFT_CASE(TstUi, whatsNewAsksBeforeInstalling)
 UPDRAFT_CASE(TstUi, windowStopsPausesAndResumesWorkUnderWay)
 UPDRAFT_CASE(TstUi, workWordsFollowTheAgentsAnswer)
+UPDRAFT_CASE(TstUi, theAgentTabSaysHowLongThePolicyIsValid)
