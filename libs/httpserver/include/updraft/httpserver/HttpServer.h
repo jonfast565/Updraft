@@ -92,7 +92,7 @@ public:
     };
     struct Events {
         std::function<void()> opened;
-        // False: not now. Nothing more is read, and the same message comes again after resume().
+        // False: not now. The same message comes again, after resume() or with the next one; little more is read until then.
         std::function<bool(const Message &)> message;
         std::function<void(std::size_t queued)> sent;   // a message has gone out; this much is waiting
         std::function<void()> closed;                   // once, however it ended, also when it never opened

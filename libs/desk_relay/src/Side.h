@@ -28,6 +28,7 @@ public:
     virtual void close(const std::string &why) = 0;
     virtual void tick(Clock::time_point) {}
     virtual bool left(Clock::time_point) const { return false; }
+    virtual bool saidGoodbye() const { return false; }
     virtual bool delivered() const { return true; }   // after close(): nothing is left to hand over
     virtual std::deque<Message> unconfirmed() const { return {}; }   // for whoever takes its place
 };
@@ -66,6 +67,7 @@ public:
     void close(const std::string &why) override;
     void tick(Clock::time_point now) override;
     bool left(Clock::time_point now) const override { return (m_bye && !m_up) || now - m_seen > m_silence; }
+    bool saidGoodbye() const override { return m_bye; }
     bool delivered() const override { return false; }   // the answer that said so may still be lost
 
     static constexpr std::chrono::seconds kHold{20}, kBeat{8};

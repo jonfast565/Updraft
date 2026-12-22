@@ -9,7 +9,10 @@
 #include "updraft/live/Parcel.h"
 #include "updraft/ws_client/Client.h"
 
+#include "Sockets.h"
 #include "Test.h"
+
+#include <atomic>
 
 using namespace updraft;
 using namespace std::chrono_literals;
@@ -281,6 +284,54 @@ public:
         REQUIRE(e.link->transport() == Transport::WebSocket);
     }
 
+    // A client that spoke before the other side came, and went: the next one gets its place.
+    void aPlaceIsFreeWhenItsClientIsGone()
+    {
+        Lab lab;
+        ws::Client::Options o;
+        o.url = "ws://127.0.0.1:" + std::to_string(lab.relay->port()) + "/v1/desk/" + lab.session + "/viewer";
+        o.bearer = fleet::RelayTicket::viewer("viewer", lab.session);
+        o.binary = true;
+        std::atomic<bool> open{false};
+        ws::Client gone(o);
+        gone.open({[&] { open = true; }, {}, {}});
+        REQUIRE(test::Wait::until([&] { return open.load(); }));
+        for (int n = 0; n < 3; ++n) gone.send("anybody there?");
+        std::this_thread::sleep_for(200ms);
+        gone.close();
+        const auto joins = [&] {
+            End e;
+            e.link = std::make_unique<RelayLink>(lab.options(false, {}, false));
+            e.open();
+            REQUIRE(test::Wait::until([&] { return e.opens() || !e.word().empty(); }, 8000));
+            return e.opens() == 1;
+        };
+        REQUIRE(test::Wait::until(joins, 12000));
+    }
+
+    // A request that was on its way when its client said goodbye must not take the place again.
+    void aLateRequestDoesNotComeBackAfterTheGoodbye()
+    {
+        Lab lab;
+        const std::string link(32, 'a');
+        const auto post = [&](const char *body) {
+            test::TcpSocket s;
+            s.connectToHost(std::string("127.0.0.1"), lab.relay->port());
+            REQUIRE(s.waitForConnected());
+            s.write("POST /v1/desk/" + lab.session + "/viewer HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer " + fleet::RelayTicket::viewer("viewer", lab.session) +
+                    "\r\nX-Updraft-Link: " + link + "\r\nContent-Length: " + std::to_string(std::string(body).size()) + "\r\n\r\n" + body);
+            std::string got;
+            while (got.find("\r\n\r\n") == std::string::npos && s.waitForReadyRead(3000)) got += s.readAll();
+            return got.substr(0, 12);
+        };
+        UPDRAFT_COMPARE(post(R"({"from":0,"ack":0})"), std::string("HTTP/1.1 200"));
+        UPDRAFT_COMPARE(post(R"({"from":0,"ack":0,"m":[],"over":"bye"})"), std::string("HTTP/1.1 200"));
+        UPDRAFT_COMPARE(post(R"({"from":0,"ack":0})"), std::string("HTTP/1.1 404"));
+        lab.start(lab.viewer, {}, false);
+        REQUIRE(test::Wait::until([&] { return lab.viewer.opens() || !lab.viewer.word().empty(); }, 8000));
+        REQUIRE_MESSAGE(lab.viewer.opens() == 1, lab.viewer.word());
+    }
+
     void closingIsQuickAtAnyMoment()
     {
         for (const auto t : live::Transports::all())
@@ -305,4 +356,6 @@ UPDRAFT_CASE(TstRelayLink, aServerMayOfferFewer)
 UPDRAFT_CASE(TstRelayLink, aSideThatFallsSilentIsGone)
 UPDRAFT_CASE(TstRelayLink, refusalsAreFinalOnEveryTransport)
 UPDRAFT_CASE(TstRelayLink, oldAndNewUnderstandEachOther)
+UPDRAFT_CASE(TstRelayLink, aPlaceIsFreeWhenItsClientIsGone)
+UPDRAFT_CASE(TstRelayLink, aLateRequestDoesNotComeBackAfterTheGoodbye)
 UPDRAFT_CASE(TstRelayLink, closingIsQuickAtAnyMoment)

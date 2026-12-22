@@ -33,6 +33,7 @@ using SidePtr = std::shared_ptr<Side>;
 struct Session {
     base::TimePoint until{};
     SidePtr sides[2];           // viewer, agent
+    std::string goodbye[2];     // the client that left last: a request of it that comes late does not take the place again
     bool paired = false;
 };
 
@@ -153,6 +154,7 @@ void Relay::Impl::leave(const RelayPath &p, const Side *side)
     const auto it = sessions.find(p.session);
     if (it == sessions.end() || it->second.sides[p.agent].get() != side) return;
     const SidePtr gone = std::exchange(it->second.sides[p.agent], nullptr);
+    if (gone->saidGoodbye()) it->second.goodbye[p.agent] = gone->link;
     if (!it->second.paired) return;
     close(p.session, it->second, "peer-gone");
     sessions.erase(it);
@@ -285,6 +287,7 @@ std::shared_ptr<HttpSide> Relay::Impl::httpSide(const RelayPath &p, const std::s
     const SidePtr there = sessions[p.session].sides[p.agent];
     if (auto same = std::dynamic_pointer_cast<HttpSide>(there)) return same;
     *status = 404;
+    if (link == sessions[p.session].goodbye[p.agent]) return nullptr;
     if (first.from != 0 || first.ack != 0) return nullptr;   // it lost its place, and with it what was under way
     const auto self = weak_from_this();
     const auto me = std::make_shared<Side *>(nullptr);

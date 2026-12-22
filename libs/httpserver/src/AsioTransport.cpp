@@ -180,7 +180,7 @@ public:
         if (m_gone) return;
         m_answered = true;
         m_body = std::move(body);
-        m_left = m_body.length;
+        m_rest = m_body.length;
         m_piece = std::move(head);
         writePiece();
     }
@@ -234,8 +234,9 @@ public:
 
     void resume() override
     {
-        if (!m_held || m_gone) return;
-        if (!offer()) return;
+        if (m_held.empty() || m_gone) return;
+        offer();
+        if (m_left && m_held.empty()) return drop();
         receive();
     }
 
@@ -268,6 +269,7 @@ public:
 private:
     static constexpr bool kTls = !std::is_same_v<S, beast::tcp_stream>;
     static constexpr std::uint64_t kPiece = 256 * 1024;
+    static constexpr std::size_t kAhead = 256 * 1024, kPerMessage = 64;   // held back; an empty message costs something too
 
     // A completion handler that keeps this connection alive.
     template <class F> auto then(F f)
@@ -304,12 +306,12 @@ private:
     {
         asio::async_write(m_stream, asio::buffer(m_piece), then([this](error_code e, std::size_t) {
             if (e || m_gone) return drop();
-            if (m_left == 0) return goodEnd();
-            m_piece.resize(std::size_t(std::min(m_left, kPiece)));
+            if (m_rest == 0) return goodEnd();
+            m_piece.resize(std::size_t(std::min(m_rest, kPiece)));
             const long n = m_body.read(m_piece.data(), m_piece.size());
             if (n <= 0) return drop();
             m_piece.resize(std::size_t(n));
-            m_left -= std::uint64_t(n);
+            m_rest -= std::uint64_t(n);
             writePiece();
         }));
     }
@@ -360,23 +362,38 @@ private:
         if (m_ws) sayGoodbye();
         else goodEnd();
     }
+    // It reads a little ahead of what is wanted: only a read tells that the client is gone or answers pings.
     void receive()
     {
-        if (m_gone || m_finishing) return;
+        if (m_gone || m_finishing || m_left || m_receiving || m_heldBytes >= kAhead) return;
+        m_receiving = true;
         m_ws->async_read(m_buffer, then([this](error_code e, std::size_t) {
-            if (e || m_gone) return drop();
-            m_held = std::make_shared<const std::string>(beast::buffers_to_string(m_buffer.data()));
+            m_receiving = false;
+            if (m_gone) return;
+            if (e) return clientLeft();
+            m_held.push_back(std::make_shared<const std::string>(beast::buffers_to_string(m_buffer.data())));
+            m_heldBytes += m_held.back()->size() + kPerMessage;
             m_buffer.consume(m_buffer.size());
-            if (offer()) receive();
+            offer();
+            receive();
         }));
     }
-    // False while it is not wanted: resume() offers it again.
-    bool offer()
+    // In order, until one is not wanted: resume() offers it again.
+    void offer()
     {
-        const WebSocket::Message m = m_held;
-        if (m_events.message && !m_events.message(m)) return false;
-        m_held.reset();
-        return true;
+        while (!m_held.empty()) {
+            const WebSocket::Message m = m_held.front();
+            if (m_events.message && !m_events.message(m)) return;
+            m_heldBytes -= m->size() + kPerMessage;
+            m_held.pop_front();
+        }
+    }
+    // What it said last may still be wanted, but not for ever.
+    void clientLeft()
+    {
+        if (m_held.empty() || m_finishing) return drop();
+        m_left = true;
+        limit(5s);
     }
     void sayGoodbye()
     {
@@ -398,16 +415,17 @@ private:
     std::array<char, 16 * 1024> m_in;
     std::string m_piece;
     Body m_body;                       // a long answer's rest, read as the client takes it
-    std::uint64_t m_left = 0;
+    std::uint64_t m_rest = 0;
     std::optional<websocket::stream<S>> m_ws;
     websocket::request_type m_ask;
     WebSocket::Events m_events;
     beast::flat_buffer m_buffer;
-    WebSocket::Message m_held;
+    std::deque<WebSocket::Message> m_held;   // read, and not wanted yet
+    std::size_t m_heldBytes = 0;
     std::deque<WebSocket::Message> m_out;
     std::string m_why;
     bool m_reading = false, m_upgrade = false, m_answered = false, m_streaming = false, m_wsOpen = false;
-    bool m_writing = false, m_finishing = false, m_ending = false, m_hungUp = false, m_gone = false;
+    bool m_writing = false, m_receiving = false, m_left = false, m_finishing = false, m_ending = false, m_hungUp = false, m_gone = false;
 };
 
 class AsioServer final : public Transport {
