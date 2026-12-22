@@ -39,6 +39,7 @@ public:
 private:
     void build();
     QWidget *versionForm();
+    void offerFromPolicy(QComboBox *versions, QComboBox *channels);
     QWidget *scriptForm();
     void addRing(int row, const rollout::Ring &r);
     bool readChange(rollout::Plan *p, QString *why) const;

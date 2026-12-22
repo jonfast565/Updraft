@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/RolloutSignDialog.h"
+#include "updraft/ui_style/InfoBubble.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDialogButtonBox>
@@ -30,19 +32,9 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     bl->addWidget(warning);
     m_callout->setVisible(!text.warning.isEmpty());
 
-    m_key->setPlaceholderText(QStringLiteral("Signing key file (base64 Ed25519 secret key)"));
-    m_key->setAccessibleName(QStringLiteral("Signing key file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose signing key file"));
-    browse->setAutoDefault(false);
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key"));
-        if (!f.isEmpty()) m_key->setText(f);
-    });
-    auto *keyRow = new QHBoxLayout;
-    keyRow->addWidget(m_key, 1);
-    keyRow->addWidget(browse);
-    m_reason->setPlaceholderText(QStringLiteral("Why is it safe to go on? This is recorded in the plan."));
+    auto *keyRow = FileField::signingKey(m_key);
+    keyRow->addWidget(new ui_style::InfoBubble(QStringLiteral("the signing key"), QStringLiteral("Read now, used for this signature only, and not kept.")));
+    m_reason->setPlaceholderText(QStringLiteral("Why it is safe to go on (kept in the plan)"));
     m_reason->setAccessibleName(QStringLiteral("Reason for the override"));
     m_reason->setTabChangesFocus(true);
     m_reason->setMaximumHeight(80);
@@ -51,9 +43,6 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     else m_reason->setParent(this);
     m_reason->setVisible(m_needReason);
     form->addRow(QStringLiteral("Signing key"), keyRow);
-    auto *note = new QLabel(QStringLiteral("The key is read now, used for this signature only, and not kept."));
-    note->setProperty("muted", true);
-
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     m_sign->setObjectName(text.needReason ? QString() : QStringLiteral("primary"));
     m_sign->setDefault(true);
@@ -64,7 +53,6 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     l->addWidget(m_summary);
     l->addWidget(m_callout);
     l->addLayout(form);
-    l->addWidget(note);
     l->addWidget(buttons);
     connect(m_key, &QLineEdit::textChanged, this, &RolloutSignDialog::refresh);
     connect(m_reason, &QPlainTextEdit::textChanged, this, &RolloutSignDialog::refresh);

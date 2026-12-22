@@ -57,6 +57,15 @@ public:
         const LSTATUS r = RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr, &value, &size);
         return r == ERROR_SUCCESS ? std::optional<std::int64_t>(value) : std::nullopt;
     }
+    static std::string text(const wchar_t *key, const wchar_t *name)   // short plain text, "" for anything else
+    {
+        wchar_t value[64] = {};
+        DWORD size = sizeof value;
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, value, &size) != ERROR_SUCCESS) return {};
+        std::string out;
+        for (const wchar_t *c = value; *c; ++c) out += *c < 0x80 ? char(*c) : '?';
+        return out;
+    }
     static LSTATUS keyStatus(const wchar_t *key)
     {
         HKEY h = nullptr;
@@ -176,7 +185,7 @@ PostureFact rebootPending()
 } // namespace
 
 // From Windows Update's own last check. PowerShell asks, because its API cannot be given a time limit in this process.
-static PostureFact updatesPending(const PostureCollector::Cancelled &cancelled)
+static void addWaitingUpdates(std::map<std::string, PostureFact> *facts, const PostureCollector::Cancelled &cancelled)
 {
     base::Process::Options o;
     o.timeoutMs = 60000;
@@ -185,8 +194,20 @@ static PostureFact updatesPending(const PostureCollector::Cancelled &cancelled)
     o.discardStderr = true;
     o.mergeStderr = false;
     const PostureCollector::Exec exec = [&o](const std::string &program, const std::vector<std::string> &args) { return base::Process::run(program, args, o); };
-    return PostureCollector::run(exec, HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting),
-                                 [](const base::Process::Outcome &x) { return OsUpdates::windowsWaiting(x.exitCode, x.output); });
+    PostureFact kbs = PostureFact::unknown("failed");
+    (*facts)["os.updates_pending"] = PostureCollector::run(exec, HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting),
+        [&kbs](const base::Process::Outcome &x) {
+            kbs = OsUpdates::windowsWaitingKbs(x.exitCode, x.output);
+            return OsUpdates::windowsWaiting(x.exitCode, x.output);
+        });
+    (*facts)["os.updates_waiting"] = kbs;
+}
+
+static PostureFact updatesPaused()
+{
+    return OsUpdates::windowsPaused(Machine::number(L"SOFTWARE\\Microsoft\\WindowsUpdate\\UpdatePolicy\\Settings", L"PausedQualityStatus"),
+                                    Machine::text(L"SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", L"PauseQualityUpdatesStartTime"),
+                                    Machine::text(L"SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", L"PauseUpdatesExpiryTime"), base::Time::now());
 }
 
 Posture PostureCollector::windows(const Cancelled &cancelled)
@@ -195,7 +216,8 @@ Posture PostureCollector::windows(const Cancelled &cancelled)
     Posture p;
     p.facts = {{"security.disk_encryption", diskEncryption()}, {"security.firewall", firewall()}, {"security.secure_boot", secureBoot()},
                {"os.reboot_pending", rebootPending()},
-               {"os.updates_pending", updatesPending(cancelled)}};
+               {"os.updates_on_hold", updatesPaused()}};
+    addWaitingUpdates(&p.facts, cancelled);
     p.bootedAt = base::Time::now() - std::chrono::milliseconds(GetTickCount64());
     return p;
 }

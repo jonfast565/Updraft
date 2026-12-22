@@ -21,6 +21,7 @@ public:
         PackageManager::Kind kind = PackageManager::Kind::Apt;
         std::vector<std::string> dirs;     // "" = the backend's own folders (PackageManager::toolDirs); tests set it
         OsUpdates::Os os = OsUpdates::here();   // whose own updates system-update means
+        std::map<std::string, std::string> windows;   // UPDRAFT_WU_* values for the Windows Update scripts
         int timeoutMs = 30 * 60 * 1000;
         bool downgrade = false;            // a rollback: going back to an older version is allowed
         bool refreshFirst = false;         // "latest": the repositories' lists are refreshed first
@@ -31,7 +32,7 @@ public:
     };
     struct Result {
         std::string outcome;   // applied | failed
-        std::string code;      // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output
+        std::string code;      // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output | not-offered | managed
         std::string detail;
         std::map<std::string, std::string> versions;   // name -> version installed after ("" = not installed)
         std::int64_t seq = 0;                          // the last output number sent
@@ -55,7 +56,9 @@ private:
     static void upgradeByWinget(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
     static void updateMac(const Options &o, OutputChunker *out, Result *r);
     static std::optional<std::vector<OsUpdates::MacItem>> macWaiting(const std::string &program, const Options &o, OutputChunker *out, Result *r);
-    static void updateWindows(const Options &o, OutputChunker *out, Result *r);
+    static std::optional<std::string> windowsSays(const char *script, std::map<std::string, std::string> values, const Options &o, OutputChunker *out, Result *r);
+    static void updateWindows(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
+    static void holdOnWindows(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
     static bool failed(const Step &s, PackageManager::Kind kind, Result *r);
     static void countWaiting(const Options &o, OutputChunker *out, Result *r);
     static void verify(const fleet::Packages &p, const Options &o, Result *r);

@@ -90,9 +90,13 @@ PackageJob::Result PackageJob::run(const fleet::Packages &asked, const Options &
         return r;
     };
     using Op = fleet::Packages::Op;
+    if (asked.op == Op::HoldUpdates || asked.op == Op::ReleaseUpdates) {
+        holdOnWindows(asked, o, &out, &r);
+        return finish();
+    }
     if (asked.op == Op::SystemUpdate && o.os != OsUpdates::Os::Linux) {
         if (o.os == OsUpdates::Os::Mac) updateMac(o, &out, &r);
-        else updateWindows(o, &out, &r);
+        else updateWindows(asked, o, &out, &r);
         return finish();
     }
     const bool upgrade = asked.op == Op::Upgrade || asked.op == Op::SystemUpdate;
@@ -176,21 +180,48 @@ void PackageJob::updateMac(const Options &o, OutputChunker *out, Result *r)
     else out->add("out", r->detail + "\n");
 }
 
-void PackageJob::updateWindows(const Options &o, OutputChunker *out, Result *r)
+// What a fixed script printed; nullopt when it did not run to its end (*r says why).
+std::optional<std::string> PackageJob::windowsSays(const char *script, std::map<std::string, std::string> values, const Options &o, OutputChunker *out, Result *r)
 {
     const std::string program = o.dirs.empty() ? HyperVHost::defaultPowerShell() : PackageManager::find("powershell", o.dirs);
-    if (program.empty()) { *r = {"failed", "start", "PowerShell was not found", {}, 0}; return; }
+    if (program.empty()) { *r = {"failed", "start", "PowerShell was not found", {}, 0}; return std::nullopt; }
+    base::Environment env = base::Environment::system();
+    values.try_emplace("POLICY", OsUpdates::kWindowsPolicy);
+    for (const auto &[name, value] : values) env.insert("UPDRAFT_WU_" + name, value);
+    const Step s = execute(program, OsUpdates::powerShellArgs(script), env, o, out);
+    if (failed(s, o.kind, r)) return std::nullopt;
+    return Text::trimmed(s.outputTail);
+}
+
+void PackageJob::updateWindows(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r)
+{
+    std::vector<std::string> only;
+    for (const auto &ref : p.packages) only.push_back(ref.name);
+    auto values = o.windows;
+    values["ONLY"] = Text::join(only, ";");
     out->add("out", "Windows Update: looking for updates\n");
-    const Step s = execute(program, OsUpdates::powerShellArgs(OsUpdates::kWindowsInstall), base::Environment::system(), o, out);
-    if (failed(s, o.kind, r)) return;
-    const std::string said = Text::trimmed(s.outputTail);
-    if (said.ends_with("updraft-busy")) { *r = {"failed", "locked", "Windows is installing something else", {}, 0}; return; }
-    if (said.ends_with("updraft-restart-first")) { *r = {"failed", "restart-needed", "Windows has to restart before it installs anything more", {}, 0}; return; }
-    const auto w = OsUpdates::windowsResult(said);
+    const auto said = windowsSays(OsUpdates::kWindowsInstall, values, o, out, r);
+    if (!said) return;
+    if (said->ends_with("updraft-busy")) { *r = {"failed", "locked", "Windows is installing something else", {}, 0}; return; }
+    if (said->ends_with("updraft-restart-first")) { *r = {"failed", "restart-needed", "Windows has to restart before it installs anything more", {}, 0}; return; }
+    const auto w = OsUpdates::windowsResult(*said);
     if (!w) { *r = {"failed", "output", "Windows Update's answer was not understood", {}, 0}; return; }
     r->detail = "installed " + std::to_string(w->installed) + ", failed " + std::to_string(w->failed) + ", left " + std::to_string(w->left)
-              + (w->restart ? "; Windows finishes at its next restart" : "");
+              + (w->missing > 0 ? ", not offered " + std::to_string(w->missing) : "") + (w->restart ? "; Windows finishes at its next restart" : "");
     if (w->failed > 0) *r = {"failed", "exit", r->detail, {}, 0};
+    else if (!only.empty() && w->left + w->missing > 0) *r = {"failed", "not-offered", r->detail, {}, 0};   // asked for by number, and not here
+}
+
+void PackageJob::holdOnWindows(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r)
+{
+    const auto said = windowsSays(OsUpdates::kWindowsHolds, o.windows, o, out, r);
+    if (!said) return;
+    const auto h = OsUpdates::windowsHolds(*said);
+    if (!h) { *r = {"failed", "output", "the answer about held updates was not understood", {}, 0}; return; }
+    const bool all = p.op == fleet::Packages::Op::HoldUpdates && p.packages.empty();
+    r->detail = "held " + std::to_string(h->held) + ", not offered yet " + std::to_string(h->waiting) + ", pause: " + h->pause;
+    if (all && h->pause != "set") *r = {"failed", "managed", "somebody else's policy already says when this machine gets its updates", {}, 0};
+    else if (h->failed > 0) *r = {"failed", "exit", r->detail + "; Windows refused " + std::to_string(h->failed), {}, 0};
 }
 
 // Updates can stay behind for good reasons (held back, or handed out in stages), so they are counted, not judged.

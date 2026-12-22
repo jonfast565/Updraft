@@ -275,6 +275,9 @@ private:
         const int minutes = Value::whole(o["timeout_minutes"], m_c.osUpdates.timeoutMinutes);
         if (minutes < 1 || minutes > 24 * 60) return fail("os_updates.timeout_minutes must be 1 to 1440");
         m_c.osUpdates.timeoutMinutes = minutes;
+        m_c.osUpdates.hold = Value::flag(o["hold"], false);
+        m_c.osUpdates.maxHoldDays = Value::whole(o["max_hold_days"], m_c.osUpdates.maxHoldDays);
+        if (m_c.osUpdates.maxHoldDays < 1 || m_c.osUpdates.maxHoldDays > 365) return fail("os_updates.max_hold_days must be 1 to 365");
         return true;
     }
 

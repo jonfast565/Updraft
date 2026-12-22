@@ -25,7 +25,7 @@ InstallLogView::InstallLogView(QWidget *parent)
     m_installs->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_installs->horizontalHeader()->setStretchLastSection(true);
     m_installs->setAccessibleName(QStringLiteral("Recent installs"));
-    m_log->setPlaceholderText(QStringLiteral("Install logs show here for agents that send them (report.install_logs)."));
+    m_log->setPlaceholderText(QStringLiteral("No install logs. Needs report.install_logs."));
     m_note->setProperty("muted", true);
     m_note->setAccessibleName(QStringLiteral("Install log status"));
     auto *split = new QSplitter(Qt::Vertical);
@@ -83,7 +83,7 @@ void InstallLogView::appendChunks(const QJsonArray &chunks) { m_log->append(chun
 
 void InstallLogView::setKept(const QString &text)
 {
-    const QString hint = QStringLiteral("Install logs show here for agents that send them (report.install_logs).");
+    const QString hint = QStringLiteral("No install logs. Needs report.install_logs.");
     m_log->setPlaceholderText(text.isEmpty() ? hint : hint + QLatin1Char(' ') + text);
 }
 

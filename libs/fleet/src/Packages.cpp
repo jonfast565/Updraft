@@ -1,5 +1,7 @@
 #include "updraft/fleet/Packages.h"
 
+#include "updraft/base/Time.h"
+
 #include <algorithm>
 #include <set>
 
@@ -11,7 +13,8 @@ namespace {
 
 struct OpName { Packages::Op op; const char *name; };
 const OpName kOps[] = {{Packages::Op::Install, "install"}, {Packages::Op::Remove, "remove"}, {Packages::Op::Refresh, "refresh"},
-                       {Packages::Op::Upgrade, "upgrade"}, {Packages::Op::SystemUpdate, "system-update"}};
+                       {Packages::Op::Upgrade, "upgrade"}, {Packages::Op::SystemUpdate, "system-update"},
+                       {Packages::Op::HoldUpdates, "hold-updates"}, {Packages::Op::ReleaseUpdates, "release-updates"}};
 
 bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
@@ -28,6 +31,17 @@ bool wordOf(std::string_view s, std::size_t max, std::string_view extra)
 // apt reads a trailing - in an install as "remove this", past the owner's remove setting: no name ends in one.
 bool Packages::validName(std::string_view name) { return wordOf(name, kMaxName, "+._-") && name.back() != '-'; }
 bool Packages::validVersion(std::string_view version) { return wordOf(version, kMaxVersion, "+._-:~"); }
+
+bool Packages::validKb(std::string_view name)
+{
+    return name.size() >= 8 && name.size() <= 10 && name.starts_with("KB")
+        && std::all_of(name.begin() + 2, name.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+bool Packages::validDay(std::string_view day)
+{
+    return day.size() == 10 && base::Time::parseIso(std::string(day) + "T00:00:00Z").has_value();
+}
 
 std::string Packages::opName(Op op)
 {
@@ -52,7 +66,9 @@ std::string Packages::describe(const Packages &p)
     case Op::Remove: return "Remove " + names;
     case Op::Refresh: return "Refresh the package lists";
     case Op::Upgrade: return p.packages.empty() ? "Install every waiting software update" : "Update " + names;
-    case Op::SystemUpdate: return "Install the operating system's updates";
+    case Op::SystemUpdate: return names.empty() ? "Install the operating system's updates" : "Install now, held back or not: " + names;
+    case Op::HoldUpdates: return "Hold back " + (names.empty() ? "all Windows updates" : names) + " until " + p.until;
+    case Op::ReleaseUpdates: return "Release " + (names.empty() ? "every held Windows update" : names);
     }
     return {};
 }
@@ -67,24 +83,29 @@ Json Packages::toJson(const Packages &p)
         list.push(std::move(o));
     }
     Json o;
-    return o.set("op", opName(p.op)).set("packages", list);
+    o.set("op", opName(p.op)).set("packages", list);
+    return p.until.empty() ? o : o.set("until", p.until);
 }
 
 bool Packages::read(const Json &o, Packages *out, std::string *why)
 {
     if (!o.isObject()) return reject(why, "packages must be an object");
     const auto op = opFromName(o["op"].asString());
-    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove, refresh, upgrade or system-update");
+    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove, refresh, upgrade, system-update, hold-updates or release-updates");
     const Json &list = o["packages"];
     if (!list.isArray() || list.size() > kMaxPackages) return reject(why, "packages.packages must list at most 64 packages");
     if (needsNames(*op) && list.array().empty()) return reject(why, "name the packages to " + opName(*op));
     if (!takesNames(*op) && !list.array().empty()) return reject(why, opName(*op) + " takes no packages");
     Packages p;
     p.op = *op;
+    p.until = o["until"].asString();
+    if (*op != Op::HoldUpdates && o.contains("until")) return reject(why, opName(*op) + " takes no end date");
+    if (*op == Op::HoldUpdates && (!o["until"].isString() || !validDay(p.until))) return reject(why, "hold-updates needs the day it ends, YYYY-MM-DD");
     std::set<std::string> seen;
     for (const Json &e : list.array()) {
         PackageRef r{e["name"].asString(), e["version"].asString()};
         if (!e.isObject() || !e["name"].isString() || !validName(r.name)) return reject(why, "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
+        if (takesKbs(*op) && !validKb(r.name)) return reject(why, r.name + ": " + opName(*op) + " takes KB numbers such as KB5127648");
         if (e.contains("version") && (!e["version"].isString() || !validVersion(r.version))) return reject(why, r.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
         if (*op != Op::Install && !r.version.empty()) return reject(why, r.name + ": " + opName(*op) + " takes no version");
         if (!seen.insert(r.name).second) return reject(why, "packages names " + r.name + " twice");

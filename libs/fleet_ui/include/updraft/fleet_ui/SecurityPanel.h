@@ -22,6 +22,7 @@ public:
 
     // "On", "3 waiting", "Unknown (no permission)", "Not reported".
     static QString describe(const QString &fact, const QJsonObject &facts);
+    static QString namesText(const QString &names);
 
 private:
     struct Row {

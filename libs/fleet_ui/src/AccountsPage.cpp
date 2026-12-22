@@ -196,7 +196,7 @@ void AccountsPage::showSettings(const QJsonObject &s)
     m_settings.at(QStringLiteral("sso_only"))->setEnabled(company);
     m_settings.at(QStringLiteral("sso_only"))->setToolTip(company ? QString() : QStringLiteral("Company sign-in is set up in the server's config file."));
     const QJsonObject o = s.value(u"sso").toObject();
-    m_sso->setText(company ? QStringLiteral("Company sign-in: %1 (%2)\nSomeone disabled there loses access here within %3 minutes.\nAddress: %4\nRedirect address to register: %5")
+    m_sso->setText(company ? QStringLiteral("Company sign-in: %1 (%2)\nAccounts disabled there end here within %3 minutes.\nAddress: %4\nRedirect address: %5")
                                  .arg(o.value(u"name").toString(), o.value(u"issuer").toString()).arg(o.value(u"session_minutes").toInt()).arg(o.value(u"public_url").toString(), o.value(u"redirect_uri").toString())
                            : QStringLiteral("Company sign-in is not set up."));
 }
@@ -244,7 +244,7 @@ void AccountsPage::resetPassword()
     auto *d = new QInputDialog(this);
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setWindowTitle(QStringLiteral("Reset password"));
-    d->setLabelText(QStringLiteral("A new first password for %1 (at least 12 characters). They must change it when they sign in.").arg(a.value(u"user").toString()));
+    d->setLabelText(QStringLiteral("First password for %1 (at least 12 characters)").arg(a.value(u"user").toString()));
     connect(d, &QInputDialog::textValueSelected, this, [this, a](const QString &p) {
         change("POST", QStringLiteral("/admin/accounts/%1/password").arg(a.value(u"id").toString()), {{"password", p}}, QStringLiteral("Password reset. Their sessions have ended."));
     });

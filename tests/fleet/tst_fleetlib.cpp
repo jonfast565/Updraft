@@ -554,7 +554,7 @@ public:
         refused(R"({"op":"purge","packages":[{"name":"htop"}]})", "packages.op");
         refused(R"({"op":"install","packages":[]})", "name the packages to install");
         refused(R"({"op":"refresh","packages":[{"name":"htop"}]})", "refresh takes no packages");
-        refused(R"({"op":"system-update","packages":[{"name":"htop"}]})", "system-update takes no packages");
+        refused(R"({"op":"system-update","packages":[{"name":"htop"}]})", "takes KB numbers");
         refused(R"({"op":"upgrade","packages":[{"name":"htop","version":"1"}]})", "upgrade takes no version");
         Command all = c;
         all.packages = {fleet::Packages::Op::Upgrade, {}};
@@ -565,6 +565,15 @@ public:
         UPDRAFT_COMPARE(fleet::Packages::describe(dec(enc(all))->packages), std::string("Update htop"));
         all.packages = {fleet::Packages::Op::SystemUpdate, {}};
         REQUIRE(dec(enc(all))->packages.op == fleet::Packages::Op::SystemUpdate);
+        all.packages = {fleet::Packages::Op::HoldUpdates, {{"KB5127648", ""}}, "2027-01-31"};
+        UPDRAFT_COMPARE(dec(enc(all))->packages.until, std::string("2027-01-31"));
+        UPDRAFT_COMPARE(fleet::Packages::describe(all.packages), std::string("Hold back KB5127648 until 2027-01-31"));
+        refused(R"({"op":"hold-updates","packages":[]})", "needs the day it ends");
+        for (const char *day : {"2027-02-30", "2027-1-31", "soon", "2027-01-31T00:00:00Z"})
+            refused(R"({"op":"hold-updates","packages":[],"until":")" + std::string(day) + R"("})", "needs the day it ends");
+        refused(R"({"op":"release-updates","packages":[],"until":"2027-01-31"})", "takes no end date");
+        for (const char *kb : {"KB123", "kb5127648", "KB5127648x", "5127648"})
+            refused(R"({"op":"hold-updates","packages":[{"name":")" + std::string(kb) + R"("}],"until":"2027-01-31"})", "takes KB numbers");
         refused(R"({"op":"install","packages":[{"name":"-y"}]})", "a package name");
         refused(R"({"op":"install","packages":[{"name":"a b"}]})", "a package name");
         refused(R"({"op":"install","packages":[{"name":"openssh-server-"}]})", "a package name");   // apt: remove it

@@ -1,5 +1,6 @@
 // updraft-fleet: the fleet console. Talks to updraft-fleet-server's admin API.
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/secret_store/SecretStore.h"
@@ -27,6 +28,7 @@ int main(int argc, char **argv)
     p.process(app);
 
     QSettings settings;
+    fleet_ui::Recent::setSettings(&settings);
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
     fleet_ui::SessionController::moveOutOfSettings(settings, *store);

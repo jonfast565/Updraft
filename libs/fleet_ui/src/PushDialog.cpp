@@ -55,17 +55,15 @@ QStringList checked(const QListWidget *l)
 
 PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *parent)
     : QWizard(parent), m_machines(machines), m_lastSerial(lastSerial), m_action(new QComboBox), m_product(new QComboBox), m_validFor(new QComboBox),
-      m_version(new QLineEdit), m_key(new QLineEdit), m_everyone(new QRadioButton(QStringLiteral("Every machine"))),
+      m_versionBox(new QComboBox), m_licenseBox(new QComboBox), m_version(KnownValues::edit(m_versionBox, QStringLiteral("Version"), QStringLiteral("2.1.0"))), m_key(new QLineEdit), m_everyone(new QRadioButton(QStringLiteral("Every machine"))),
       m_groupsRadio(new QRadioButton(QStringLiteral("Host groups"))), m_pick(new QRadioButton(QStringLiteral("Chosen machines"))),
       m_groups(new QListWidget), m_machineList(new QListWidget), m_preview(new QLabel), m_review(new QLabel), m_problem(new QLabel),
-      m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window"))), m_license(new QLineEdit),
+      m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window"))), m_license(KnownValues::edit(m_licenseBox, QStringLiteral("Licence you accept for a vendor installer"), QStringLiteral("None"))),
       m_cosign(new QCheckBox(QStringLiteral("Leave it waiting for a second person's signature"))), m_cosignNote(new QLabel)
 {
     setWindowTitle(QStringLiteral("Push to machines"));
     m_action->setAccessibleName(QStringLiteral("Action"));
     m_product->setAccessibleName(QStringLiteral("Product"));
-    m_version->setAccessibleName(QStringLiteral("Version"));
-    m_key->setAccessibleName(QStringLiteral("Signing key file"));
     m_validFor->setAccessibleName(QStringLiteral("Valid for"));
     setWizardStyle(QWizard::ClassicStyle);
     setOption(QWizard::NoBackButtonOnStartPage);
@@ -88,11 +86,13 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_action->addItem(QStringLiteral("Collect files"), int(CommandAction::Collect));
     m_action->addItem(QStringLiteral("Restart the machine"), int(CommandAction::Restart));
     m_product->addItems(PushPlanner::products(machines));
-    m_version->setPlaceholderText(QStringLiteral("2.1.0"));
+    connect(m_product, &QComboBox::currentTextChanged, this, [this](const QString &p) { KnownValues::offer(m_versionBox, PushPlanner::versions(m_machines, p)); });
+    KnownValues::offer(m_versionBox, PushPlanner::versions(machines, m_product->currentText()));
+    KnownValues::offer(m_licenseBox, {"Apache-2.0", "BSD-3-Clause", "GPL-2.0-only", "GPL-3.0-only", "LGPL-3.0", "MIT", "MPL-2.0"});
     auto *form = new QFormLayout(what);
     form->addRow(QStringLiteral("Action"), m_action);
     form->addRow(m_productLabel, m_product);
-    form->addRow(m_versionLabel, m_version);
+    form->addRow(m_versionLabel, m_versionBox);
     form->addRow(scriptForm());
     form->addRow(fetchForm());
     form->addRow(netbootForm());
@@ -131,20 +131,11 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     auto *rev = new GatedPage;
     rev->setTitle(QStringLiteral("Review and sign"));
     m_review->setWordWrap(true);
-    m_key->setPlaceholderText(QStringLiteral("Signing key file (base64 Ed25519 secret key)"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key"));
-        if (!f.isEmpty()) m_key->setText(f);
-    });
     m_validFor->addItem(QStringLiteral("1 hour"), 60);
     m_validFor->addItem(QStringLiteral("24 hours"), 24 * 60);
     m_validFor->addItem(QStringLiteral("7 days"), 7 * 24 * 60);
     m_validFor->setCurrentIndex(1);
     m_problem->setWordWrap(true);
-    auto *keyRow = new QHBoxLayout;
-    keyRow->addWidget(m_key, 1);
-    keyRow->addWidget(browse);
     auto *rl = new QVBoxLayout(rev);
     m_reviewInfo = new ui_style::InfoBubble(QStringLiteral("this command"), {});
     rl->addLayout(ui_style::InfoBubble::beside(m_review, m_reviewInfo, true));
@@ -155,14 +146,16 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
         if (!warnings().isEmpty()) m_validFor->setCurrentIndex(0);   // an hour: later, more would be lost than was agreed to
     });
     rl->addWidget(m_override);
-    m_license->setPlaceholderText(QStringLiteral("Only if the release names one, e.g. LGPL-3.0"));
-    m_license->setAccessibleName(QStringLiteral("Licence you accept for a vendor installer"));
-    m_licenseLabel = new QLabel(QStringLiteral("Licence you accept on these machines' behalf (vendor installers)"));
-    rl->addWidget(m_licenseLabel);
-    rl->addWidget(m_license);
+    m_licenseLabel = new QLabel(QStringLiteral("Licence accepted"));
+    m_licenseInfo = new ui_style::InfoBubble(QStringLiteral("the licence"), QStringLiteral("Only for a vendor's own installer whose release names a licence: you accept it for these machines."));
+    auto *licenseRow = new QHBoxLayout;
+    licenseRow->addWidget(m_licenseLabel);
+    licenseRow->addWidget(m_licenseBox, 1);
+    licenseRow->addWidget(m_licenseInfo);
+    rl->addLayout(licenseRow);
     auto *rf = new QFormLayout;
     rf->addRow(QStringLiteral("Valid for"), m_validFor);
-    rf->addRow(QStringLiteral("Signing key"), keyRow);
+    rf->addRow(QStringLiteral("Signing key"), FileField::signingKey(m_key));
     rl->addLayout(rf);
     m_cosignNote->setWordWrap(true);
     m_cosignNote->setProperty("muted", true);
@@ -188,7 +181,9 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     connect(m_version, &QLineEdit::textChanged, this, changed);
     connect(m_scriptFile, &QLineEdit::textChanged, this, changed);
     connect(m_profilesFile, &QLineEdit::textChanged, this, changed);
-    for (QLineEdit *e : {m_packageNames, m_vmsFile, m_collectNames}) connect(e, &QLineEdit::textChanged, this, changed);
+    connect(m_vmsFile, &QLineEdit::textChanged, this, changed);
+    for (PickList *l : {m_packageNames, m_collectNames}) connect(l, &PickList::changed, this, changed);
+    connect(m_until, &QDateEdit::dateChanged, this, changed);
     connect(m_packagesOp, &QComboBox::currentIndexChanged, this, changed);
     for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
@@ -203,36 +198,22 @@ QWidget *PushDialog::scriptForm()
 {
     m_scriptBox = new QWidget;
     m_scriptFile = new QLineEdit;
-    m_scriptFile->setPlaceholderText(QStringLiteral("The script to run (at most 48 KiB)"));
-    m_scriptFile->setAccessibleName(QStringLiteral("Script file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose script file"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Script"));
-        if (!f.isEmpty()) m_scriptFile->setText(f);
-    });
     m_interpreter = new QComboBox;
     for (const std::string &i : fleet::Script::interpreters()) m_interpreter->addItem(QString::fromStdString(i));
     m_interpreter->setAccessibleName(QStringLiteral("Interpreter"));
     ScriptFileLanguage::follow(m_scriptFile, m_interpreter);
     m_scriptArgs = new QLineEdit;
-    m_scriptArgs->setPlaceholderText(QStringLiteral("Arguments, e.g. --role web \"two words\""));
+    m_scriptArgs->setPlaceholderText(QStringLiteral("--role web \"two words\""));
     m_scriptArgs->setAccessibleName(QStringLiteral("Script arguments"));
     m_timeout = new QSpinBox;
     m_timeout->setRange(1, fleet::Script::kMaxTimeoutSec / 60);
     m_timeout->setValue(fleet::Script::kDefaultTimeoutSec / 60);
     m_timeout->setSuffix(QStringLiteral(" min"));
     m_timeout->setAccessibleName(QStringLiteral("Time limit"));
-    m_checks = new QPlainTextEdit;
-    m_checks->setPlaceholderText(QStringLiteral("One check per line, for example:\nok exit-code 0\nnginx file-exists /usr/sbin/nginx\nup program /bin/systemctl is-active nginx"));
-    m_checks->setAccessibleName(QStringLiteral("Checks"));
-    m_checks->setMaximumHeight(90);
-    auto *fileRow = new QHBoxLayout;
-    fileRow->addWidget(m_scriptFile, 1);
-    fileRow->addWidget(browse);
+    m_checks = new ChecksEdit;
     auto *f = new QFormLayout(m_scriptBox);
     f->setContentsMargins(0, 0, 0, 0);
-    f->addRow(QStringLiteral("Script"), fileRow);
+    f->addRow(QStringLiteral("Script"), FileField::row(m_scriptFile, QStringLiteral("script"), QStringLiteral("Script file")));
     f->addRow(QStringLiteral("Interpreter"), m_interpreter);
     f->addRow(QStringLiteral("Arguments"), m_scriptArgs);
     f->addRow(QStringLiteral("Time limit"), m_timeout);
@@ -261,21 +242,11 @@ QWidget *PushDialog::netbootForm()
 {
     m_netbootBox = new QWidget;
     m_profilesFile = new QLineEdit;
-    m_profilesFile->setPlaceholderText(QStringLiteral("profiles.json"));
-    m_profilesFile->setAccessibleName(QStringLiteral("Boot profiles file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose a boot profiles file"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Boot profiles"), {}, QStringLiteral("Boot profiles (*.json)"));
-        if (!f.isEmpty()) m_profilesFile->setText(f);
-    });
     m_profilesNote = new QLabel;
     m_profilesNote->setProperty("muted", true);
     m_profilesNote->setWordWrap(true);
     m_profilesNote->setAccessibleName(QStringLiteral("Boot profiles note"));
-    auto *row = new QHBoxLayout;
-    row->addWidget(m_profilesFile, 1);
-    row->addWidget(browse);
+    auto *row = FileField::row(m_profilesFile, QStringLiteral("boot-profiles"), QStringLiteral("Boot profiles file"), QStringLiteral("Boot profiles (*.json)"));
     row->addWidget(new ui_style::InfoBubble(QStringLiteral("boot profiles"),
         QStringLiteral("Send it to the boot server: a machine whose owner turned netboot on. Each listed machine installs once; an empty list clears them.")));
     auto *f = new QFormLayout(m_netbootBox);
@@ -295,43 +266,69 @@ std::optional<fleet::Netboot> PushDialog::profiles(QString *why) const
     return std::nullopt;
 }
 
-// The OS packages fields: install, remove or refresh, and the names (name=version pins one). The machines' owners
-// decide which packages may be touched; the command never widens that.
+// The OS packages fields: what to do, the names machines report for it, and the day a hold ends. The machines' owners
+// decide what may be touched; the command never widens that.
 QWidget *PushDialog::packagesForm()
 {
+    using Op = fleet::Packages::Op;
     m_packagesBox = new QWidget;
     m_packagesOp = new QComboBox;
-    m_packagesOp->addItem(QStringLiteral("Install"), int(fleet::Packages::Op::Install));
-    m_packagesOp->addItem(QStringLiteral("Remove"), int(fleet::Packages::Op::Remove));
-    m_packagesOp->addItem(QStringLiteral("Update software"), int(fleet::Packages::Op::Upgrade));
-    m_packagesOp->addItem(QStringLiteral("Update the operating system"), int(fleet::Packages::Op::SystemUpdate));
-    m_packagesOp->addItem(QStringLiteral("Refresh the package lists"), int(fleet::Packages::Op::Refresh));
+    for (const auto &[label, op] : {std::pair{"Install software", Op::Install}, {"Remove software", Op::Remove}, {"Update software", Op::Upgrade},
+                                    {"Update the operating system", Op::SystemUpdate}, {"Hold back Windows updates", Op::HoldUpdates},
+                                    {"Release Windows updates", Op::ReleaseUpdates}, {"Refresh the package lists", Op::Refresh}})
+        m_packagesOp->addItem(QString::fromUtf8(label), int(op));
     m_packagesOp->setAccessibleName(QStringLiteral("Package operation"));
-    m_packageNames = new QLineEdit;
-    m_packageNames->setPlaceholderText(QStringLiteral("open-vm-tools htop=3.3.0-4"));
-    m_packageNames->setAccessibleName(QStringLiteral("Package names"));
+    m_packageNames = new PickList(QStringLiteral("Package names"));
+    m_until = new QDateEdit(QDate::currentDate().addDays(14));
+    m_until->setCalendarPopup(true);
+    m_until->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
+    m_until->setMinimumDate(QDate::currentDate().addDays(1));
+    m_until->setMaximumDate(QDate::currentDate().addDays(365));
+    m_until->setAccessibleName(QStringLiteral("Hold until"));
+    m_untilLabel = new QLabel(QStringLiteral("Until"));
+    m_namesLabel = new QLabel(QStringLiteral("Names"));
+    m_packagesInfo = new ui_style::InfoBubble(QStringLiteral("this operation"), {});
     auto *f = new QFormLayout(m_packagesBox);
     f->setContentsMargins(0, 0, 0, 0);
-    f->addRow(QStringLiteral("Operation"), m_packagesOp);
-    f->addRow(QStringLiteral("Packages"), ui_style::InfoBubble::beside(m_packageNames, QStringLiteral("OS packages"),
-        QStringLiteral("Names separated by spaces; name=version pins one. Only machines whose owner turned os_packages on and allows these names "
-                       "take it, through apt, dnf, zypper, brew or winget. Update software updates the named packages where they are installed; with no "
-                       "names it installs every waiting update, which needs its own yes from the owner (os_packages.upgrade). Update the operating "
-                       "system uses Windows Update, macOS' softwareupdate or the Linux package manager, needs os_updates on the machine, and never "
-                       "restarts it. Updates of macOS itself have to be installed by somebody at the Mac."), true));
-    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, [this] {
-        const auto op = fleet::Packages::Op(m_packagesOp->currentData().toInt());
-        m_packageNames->setEnabled(fleet::Packages::takesNames(op));
-        m_packageNames->setPlaceholderText(op == fleet::Packages::Op::Upgrade ? QStringLiteral("All of them") : QStringLiteral("open-vm-tools htop=3.3.0-4"));
-    });
+    f->addRow(QStringLiteral("Operation"), ui_style::InfoBubble::beside(m_packagesOp, m_packagesInfo, true));
+    f->addRow(m_namesLabel, m_packageNames);
+    f->addRow(m_untilLabel, m_until);
+    connect(m_packagesOp, &QComboBox::currentIndexChanged, this, &PushDialog::packagesOpChanged);
+    packagesOpChanged();
     return m_packagesBox;
+}
+
+void PushDialog::packagesOpChanged()
+{
+    using Op = fleet::Packages::Op;
+    static const QMap<Op, QString> about{
+        {Op::Install, QStringLiteral("Ticked names are ones machines report. Add any other, or name=version for one version. Needs os_packages on the machine, with these names allowed.")},
+        {Op::Remove, QStringLiteral("Needs os_packages on the machine, with these names and removing allowed.")},
+        {Op::Upgrade, QStringLiteral("Updates the chosen packages where they are installed. With none chosen, installs every waiting update, which needs os_packages.upgrade.")},
+        {Op::SystemUpdate, QStringLiteral("Uses Windows Update, macOS' softwareupdate or the Linux package manager. Needs os_updates on the machine, and never restarts it. "
+                                          "Updates of macOS itself need somebody at the Mac.\n\nChosen KB numbers are installed now even while they are held back (Windows only).")},
+        {Op::HoldUpdates, QStringLiteral("Windows only. With none chosen, everything is held for up to 35 days. Needs os_updates.hold on the machine.\n\nA hold ends by itself on its day.")},
+        {Op::ReleaseUpdates, QStringLiteral("Windows only. With none chosen, everything this agent holds back is released. A pause somebody else set stays.")},
+        {Op::Refresh, QStringLiteral("Fetches the package manager's lists again. Installs nothing.")},
+    };
+    const auto op = Op(m_packagesOp->currentData().toInt());
+    m_packagesInfo->setExplanation(about.value(op));
+    m_packageNames->setEnabled(fleet::Packages::takesNames(op));
+    m_packageNames->setVisible(fleet::Packages::takesNames(op));
+    m_namesLabel->setVisible(fleet::Packages::takesNames(op));
+    m_namesLabel->setText(fleet::Packages::takesKbs(op) ? QStringLiteral("Updates") : QStringLiteral("Names"));
+    m_packageNames->setHint(fleet::Packages::needsNames(op) ? QStringLiteral("Another name") : fleet::Packages::takesKbs(op) ? QStringLiteral("All, or a KB number") : QStringLiteral("All, or a name"));
+    m_packageNames->offer(PushPlanner::packageChoices(m_machines, op));
+    m_until->setVisible(op == Op::HoldUpdates);
+    m_untilLabel->setVisible(op == Op::HoldUpdates);
 }
 
 std::optional<fleet::Packages> PushDialog::packages(QString *why) const
 {
     fleet::Packages p;
     p.op = fleet::Packages::Op(m_packagesOp->currentData().toInt());
-    if (fleet::Packages::takesNames(p.op)) p.packages = PushPlanner::packageRefs(m_packageNames->text());
+    if (fleet::Packages::takesNames(p.op)) p.packages = PushPlanner::packageRefs(fleet::Packages::takesKbs(p.op) ? m_packageNames->text().toUpper() : m_packageNames->text());
+    if (p.op == fleet::Packages::Op::HoldUpdates) p.until = m_until->date().toString(Qt::ISODate).toStdString();
     std::string err;
     if (fleet::Packages::read(fleet::Packages::toJson(p), &p, &err)) return p;
     if (why) *why = QString::fromStdString(err);
@@ -342,14 +339,14 @@ std::optional<fleet::Packages> PushDialog::packages(QString *why) const
 QWidget *PushDialog::collectForm()
 {
     m_collectBox = new QWidget;
-    m_collectNames = new QLineEdit;
-    m_collectNames->setPlaceholderText(QStringLiteral("nginx system-log"));
-    m_collectNames->setAccessibleName(QStringLiteral("Names of the file lists"));
+    m_collectNames = new PickList(QStringLiteral("Names of the file lists"));
+    m_collectNames->setHint(QStringLiteral("Another list"));
+    m_collectNames->offer(PushPlanner::factWords(m_machines, QStringLiteral("collect.lists")));
     auto *f = new QFormLayout(m_collectBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("File lists"), ui_style::InfoBubble::beside(m_collectNames, QStringLiteral("Collect files"),
-        QStringLiteral("Names from the machine owner's collect.entries, separated by spaces. The owner decides which files each name stands for; the "
-                       "command cannot name a path. Long logs are cut to their newest part."), true));
+        QStringLiteral("The lists owners named in collect.entries. An owner decides which files a list holds; the command cannot name a path. Long logs are cut to "
+                       "their newest part."), true));
     return m_collectBox;
 }
 
@@ -377,21 +374,11 @@ QWidget *PushDialog::vmsForm()
 {
     m_vmsBox = new QWidget;
     m_vmsFile = new QLineEdit;
-    m_vmsFile->setPlaceholderText(QStringLiteral("vms.json"));
-    m_vmsFile->setAccessibleName(QStringLiteral("Virtual machines file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose a virtual machines file"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Virtual machines"), {}, QStringLiteral("Virtual machines (*.json)"));
-        if (!f.isEmpty()) m_vmsFile->setText(f);
-    });
     m_vmsNote = new QLabel;
     m_vmsNote->setProperty("muted", true);
     m_vmsNote->setWordWrap(true);
     m_vmsNote->setAccessibleName(QStringLiteral("Virtual machines note"));
-    auto *row = new QHBoxLayout;
-    row->addWidget(m_vmsFile, 1);
-    row->addWidget(browse);
+    auto *row = FileField::row(m_vmsFile, QStringLiteral("vms"), QStringLiteral("Virtual machines file"), QStringLiteral("Virtual machines (*.json)"));
     row->addWidget(new ui_style::InfoBubble(QStringLiteral("virtual machines"),
         QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion, UTM, libvirt or Hyper-V. It touches only the VMs it created itself.")));
     auto *f = new QFormLayout(m_vmsBox);
@@ -533,6 +520,7 @@ void PushDialog::presetPackages(const fleet::Packages &p)
 {
     m_packagesOp->setCurrentIndex(m_packagesOp->findData(int(p.op)));
     m_packageNames->setText(PushPlanner::packageNames(p));
+    if (!p.until.empty()) m_until->setDate(QDate::fromString(QString::fromStdString(p.until), Qt::ISODate));
 }
 
 void PushDialog::presetMachines(const QStringList &ids)
@@ -547,10 +535,11 @@ void PushDialog::refresh()
     const bool needs = PushPlanner::needsProduct(a);
     m_product->setVisible(needs);
     m_productLabel->setVisible(needs);
-    m_version->setVisible(a == CommandAction::Install);
+    m_versionBox->setVisible(a == CommandAction::Install);
     m_versionLabel->setVisible(a == CommandAction::Install);
     m_override->setVisible(a == CommandAction::Install);
-    m_license->setVisible(a == CommandAction::Install);
+    m_licenseBox->setVisible(a == CommandAction::Install);
+    m_licenseInfo->setVisible(a == CommandAction::Install);
     m_licenseLabel->setVisible(a == CommandAction::Install);
     m_scriptBox->setVisible(a == CommandAction::RunScript);
     m_fetchBox->setVisible(a == CommandAction::Fetch);
@@ -587,7 +576,7 @@ void PushDialog::refresh()
         QStringList hosts;
         for (const auto &p : n ? n->profiles : std::vector<fleet::BootProfile>{}) hosts << QString::fromStdString(p.hostname);
         what = !n ? why
-             : hosts.isEmpty() ? QStringLiteral("Clear the boot server's profiles: every machine on its network boots its local disk.")
+             : hosts.isEmpty() ? QStringLiteral("Clear the boot server's profiles: every machine boots its own disk.")
              : QStringLiteral("Network boot %1 machine(s): %2")
                    .arg(hosts.size()).arg(hosts.join(QStringLiteral(", ")));
         if (n) m_profilesNote->setText(hosts.isEmpty() ? QStringLiteral("No profiles: this clears them.") : profilesSummary(*n));
@@ -652,6 +641,7 @@ QString PushDialog::describeSpecial(CommandAction a)
         if (!p) return why;
         const QString what = QString::fromStdString(fleet::Packages::describe(*p));
         const bool updates = p->op == fleet::Packages::Op::Upgrade || p->op == fleet::Packages::Op::SystemUpdate;
+        if (p->op == fleet::Packages::Op::HoldUpdates) return what + QStringLiteral(". Security fixes wait too.");
         return updates ? what + QStringLiteral(". Services may restart.") : what;
     }
     const auto v = vms(&why);
@@ -692,9 +682,9 @@ void PushDialog::refreshCosign()
 {
     m_encrypt->setCosigned(m_cosign->isChecked());
     const bool needed = m_keys.needsCosign(action());
-    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("This action needs two signatures: machines with your list of keys will refuse it.")
-                          : needed ? QStringLiteral("This action needs two signatures. It waits until another person has signed it.")
-                          : m_cosign->isChecked() ? QStringLiteral("It waits until another person has signed it. Only machines with a list of operators' keys take it.")
+    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("Needs two signatures: machines with your list of keys will refuse it.")
+                          : needed ? QStringLiteral("Needs two signatures: it waits for another person.")
+                          : m_cosign->isChecked() ? QStringLiteral("Waits for another person. Only machines with a list of operators' keys take it.")
                                                   : QString());
     m_cosignNote->setVisible(!m_cosignNote->text().isEmpty());
     setButtonText(QWizard::FinishButton, m_cosign->isChecked() ? QStringLiteral("Sign first") : QStringLiteral("Sign and send"));

@@ -660,7 +660,7 @@ public:
         dlg.keyEdit()->setText(keyFile.fileName());
         dlg.checksEdit()->setPlainText("broken");
         dlg.button(QWizard::FinishButton)->click();
-        REQUIRE(dlg.problem()->text().contains("Check line 1"));
+        REQUIRE(dlg.problem()->text().contains("Check 1"));
         dlg.checksEdit()->setPlainText("ok exit-code 0\nsaid output-contains \"provisioned\"\nup program /bin/test -d /\n");
         dlg.button(QWizard::FinishButton)->click();
         REQUIRE_MESSAGE(dlg.command(), qPrintable(dlg.problem()->text()));
@@ -851,8 +851,9 @@ public:
         REQUIRE(dlg.packagesEdit()->isVisible());
         REQUIRE(!dlg.profilesFileEdit()->isVisible());
         REQUIRE(!dlg.button(QWizard::NextButton)->isEnabled());
-        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Update the operating system"));   // takes no names
+        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Refresh the package lists"));   // takes no names
         REQUIRE(!dlg.packagesEdit()->isEnabled());
+        dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Update the operating system"));
         REQUIRE(dlg.button(QWizard::NextButton)->isEnabled());
         dlg.next();
         dlg.next();
@@ -862,7 +863,7 @@ public:
         dlg.back();
         dlg.packagesOpBox()->setCurrentIndex(dlg.packagesOpBox()->findText("Update software"));   // all, or the named ones
         REQUIRE((dlg.packagesEdit()->isEnabled() && dlg.button(QWizard::NextButton)->isEnabled()));
-        UPDRAFT_COMPARE(dlg.packagesEdit()->placeholderText(), QString("All of them"));
+        UPDRAFT_COMPARE(dlg.packagesEdit()->hint(), QString("All, or a name"));
         dlg.next();
         dlg.next();
         REQUIRE(dlg.review()->text().contains("Install every waiting software update"));
@@ -1072,7 +1073,7 @@ public:
             auto *push = qobject_cast<PushDialog *>(QApplication::activeModalWidget());
             if (!push) return;
             names = push->packagesOpBox()->currentText() + ": " + push->packagesEdit()->text();
-            for (auto *list : push->findChildren<QListWidget *>()) for (int i = 0; i < list->count(); ++i) chosen += list->item(i)->checkState() == Qt::Checked;
+            for (auto *list : push->findChildren<QListWidget *>()) for (int i = list == push->packagesEdit()->list() ? list->count() : 0; i < list->count(); ++i) chosen += list->item(i)->checkState() == Qt::Checked;
             push->reject();
         });
         w.compliance()->runFixButton()->click();

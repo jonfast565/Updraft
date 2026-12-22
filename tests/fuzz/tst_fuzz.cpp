@@ -637,10 +637,12 @@ public:
         c.id = "c5"; c.serial = 7; c.action = fleet::CommandAction::Packages; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.packages = {fleet::Packages::Op::Install, {{"open-vm-tools", "2:12.5.0-1~deb13u1"}, {"htop", ""}, {"Git.Git", "2.47.0"}}};
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
-        REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
+        std::vector<std::string> seeds{std::string(fleet::CommandCodec::encode(c))};
+        c.packages = {fleet::Packages::Op::HoldUpdates, {{"KB5127648", ""}, {"KB5127690", ""}}, "2027-01-31"};
+        seeds.push_back(std::string(fleet::CommandCodec::encode(c)));
+        for (const std::string &seed : seeds) REQUIRE(fleet::CommandCodec::decode(std::string_view(seed)));
         for (int i = 0; i < kTextIters; ++i) {
-            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, seeds[i % seeds.size()])));
             if (!d || d->action != fleet::CommandAction::Packages) continue;
             REQUIRE(d->packages.packages.size() <= fleet::Packages::kMaxPackages);
             for (const fleet::PackageRef &r : d->packages.packages) {
@@ -648,7 +650,9 @@ public:
                 REQUIRE((r.version.empty() || fleet::Packages::validVersion(r.version)));
                 REQUIRE(r.name.front() != '-');
                 REQUIRE(r.name.back() != '-');
+                if (fleet::Packages::takesKbs(d->packages.op)) REQUIRE(fleet::Packages::validKb(r.name));
             }
+            REQUIRE((d->packages.op == fleet::Packages::Op::HoldUpdates) == !d->packages.until.empty());
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
         }
     }

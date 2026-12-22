@@ -66,7 +66,7 @@ void SoftwarePage::setMachines(const QJsonArray &machines)
     const auto products = summarize(machines);
     if (products.isEmpty()) {
         m_body->addWidget(new EmptyState(ui_style::Glyph::Package, QStringLiteral("No software reported yet"),
-                                         QStringLiteral("Products show up once agents report what they have installed.")));
+                                         QStringLiteral("Agents have not reported any products.")));
         return;
     }
     for (const Product &p : products) {

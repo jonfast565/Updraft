@@ -45,7 +45,7 @@ CompliancePage::CompliancePage(QWidget *parent)
     m_delete->setEnabled(false);
 
     auto *empty = new EmptyState(ui_style::Glyph::Shield, QStringLiteral("No compliance rules yet"),
-                                 QStringLiteral("A rule says what a healthy machine looks like, such as \"at least 10 GB free\"."), QStringLiteral("Add a rule…"));
+                                 QStringLiteral("Such as \"at least 10 GB free\"."), QStringLiteral("Add a rule…"));
     connect(empty->button(), &QPushButton::clicked, this, &CompliancePage::addRequested);
 
     auto *content = new QWidget;

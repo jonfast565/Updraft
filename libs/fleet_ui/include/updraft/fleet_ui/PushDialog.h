@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/ui_style/InfoBubble.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushPlanner.h"
@@ -10,7 +11,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QPlainTextEdit>
+#include <QDateEdit>
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QWizard>
@@ -56,7 +57,7 @@ public:
     QComboBox *interpreterBox() const { return m_interpreter; }
     QLineEdit *scriptArgsEdit() const { return m_scriptArgs; }
     QSpinBox *timeoutBox() const { return m_timeout; }
-    QPlainTextEdit *checksEdit() const { return m_checks; }
+    ChecksEdit *checksEdit() const { return m_checks; }
     QLineEdit *fetchUrlEdit() const { return m_fetchUrl; }
     QLineEdit *fetchNameEdit() const { return m_fetchName; }
     QLineEdit *fetchShaEdit() const { return m_fetchSha; }
@@ -65,9 +66,11 @@ public:
     QLineEdit *profilesFileEdit() const { return m_profilesFile; }
     QLabel *profilesNote() const { return m_profilesNote; }
     QComboBox *packagesOpBox() const { return m_packagesOp; }
-    QLineEdit *packagesEdit() const { return m_packageNames; }
+    std::optional<fleet::Packages> packages(QString *why) const;  // the op, names and day chosen, checked
+    QDateEdit *untilEdit() const { return m_until; }
+    PickList *packagesEdit() const { return m_packageNames; }
     QLineEdit *vmsFileEdit() const { return m_vmsFile; }
-    QLineEdit *collectEdit() const { return m_collectNames; }
+    PickList *collectEdit() const { return m_collectNames; }
     QComboBox *validFor() const { return m_validFor; }
     QCheckBox *confirmBox() const { return m_confirm; }   // shown for a VM list that reverts or deletes a snapshot
     QLabel *problem() const { return m_problem; }
@@ -89,7 +92,7 @@ private:
     QWidget *netbootForm();
     std::optional<fleet::Netboot> profiles(QString *why) const;   // the chosen profiles file, read and checked
     QWidget *packagesForm();
-    std::optional<fleet::Packages> packages(QString *why) const;  // the op and names typed in, checked
+    void packagesOpChanged();
     QWidget *collectForm();
     std::optional<fleet::Collect> collect(QString *why) const;    // the names typed in, sealed to the chosen key
     QStringList collectNames() const;
@@ -103,6 +106,7 @@ private:
     QJsonArray m_machines;
     qint64 m_lastSerial;
     QComboBox *m_action, *m_product, *m_validFor;
+    QComboBox *m_versionBox, *m_licenseBox;
     QLineEdit *m_version, *m_key;
     QRadioButton *m_everyone, *m_groupsRadio, *m_pick;
     QListWidget *m_groups, *m_machineList;
@@ -119,7 +123,7 @@ private:
     QLineEdit *m_scriptFile = nullptr, *m_scriptArgs = nullptr;
     QComboBox *m_interpreter = nullptr;
     QSpinBox *m_timeout = nullptr;
-    QPlainTextEdit *m_checks = nullptr;
+    ChecksEdit *m_checks = nullptr;
     QWidget *m_fetchBox = nullptr;
     QLineEdit *m_fetchUrl = nullptr, *m_fetchName = nullptr, *m_fetchSha = nullptr, *m_fetchSize = nullptr;
     QLabel *m_fetchNote = nullptr;
@@ -128,9 +132,12 @@ private:
     QLabel *m_profilesNote = nullptr;
     QWidget *m_packagesBox = nullptr;
     QComboBox *m_packagesOp = nullptr;
-    QLineEdit *m_packageNames = nullptr;
+    ui_style::InfoBubble *m_packagesInfo = nullptr, *m_licenseInfo = nullptr;
+    PickList *m_packageNames = nullptr;
+    QDateEdit *m_until = nullptr;
+    QLabel *m_untilLabel = nullptr, *m_namesLabel = nullptr;
     QWidget *m_collectBox = nullptr;
-    QLineEdit *m_collectNames = nullptr;
+    PickList *m_collectNames = nullptr;
     QWidget *m_vmsBox = nullptr;
     QLineEdit *m_vmsFile = nullptr;
     QLabel *m_vmsNote = nullptr;

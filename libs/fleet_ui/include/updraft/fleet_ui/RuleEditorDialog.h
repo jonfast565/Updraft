@@ -1,12 +1,14 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet/Packages.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/fleet_ui/ScriptEdit.h"
 #include "updraft/fleet_ui/ScriptText.h"
 
 #include <QComboBox>
 #include <QDialog>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
@@ -23,6 +25,7 @@ class UPDRAFT_FLEET_UI_EXPORT RuleEditorDialog : public QDialog {
 public:
     explicit RuleEditorDialog(const QStringList &hostGroups, QWidget *parent = nullptr);
     void setRule(const QJsonObject &rule);
+    void setMachines(const QJsonArray &machines);        // what they report is offered as facts, values and packages
     QJsonObject rule() const { return m_rule; }          // valid once accepted
     static QJsonObject compose(const QString &id, const QString &title, const QString &fact, const QString &op, const QString &value, const QString &group);
 
@@ -38,7 +41,7 @@ public:
     QLabel *textStatus() const { return m_textStatus; }
     ScriptEdit *fixEdit() const { return m_fix; }
     QComboBox *fixLanguage() const { return m_fixLanguage; }
-    QLineEdit *fixPackages() const { return m_fixPackages; }
+    PickList *fixPackages() const { return m_fixPackages; }
     QLabel *fixProblem() const { return m_fixProblem; }
 
 protected:
@@ -46,6 +49,9 @@ protected:
 
 private:
     enum Tab { FormTab, TextTab, FixTab };
+    static constexpr int kMaxSeen = 20;                   // values offered for a fact
+    static QString idFrom(const QString &title);
+    void factChanged();
     void refresh();
     QWidget *buildFix();
     void setFix(const QJsonObject &fix);
@@ -58,6 +64,9 @@ private:
     void fillForm(const QJsonObject &rule);
     QJsonObject formRule() const;
     std::optional<QJsonObject> textRule(QString *why) const;
+    QJsonArray m_machines;
+    bool m_ownId = false;          // typed by the person: no longer follows the title
+    QComboBox *m_factBox, *m_valueBox;
     QLineEdit *m_id, *m_title, *m_fact, *m_value;
     QComboBox *m_op, *m_group;
     QLabel *m_problem, *m_valueLabel;
@@ -70,7 +79,7 @@ private:
     ScriptEdit *m_fix;
     QComboBox *m_fixLanguage;
     QLabel *m_fixProblem;
-    QLineEdit *m_fixPackages;
+    PickList *m_fixPackages;
     QJsonObject m_keptFix;         // one that can't be edited here: saved as it came
     ScriptText::Eol m_fixEol = ScriptText::Eol::Lf;
 };

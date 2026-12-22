@@ -56,7 +56,7 @@ void TelemetryPanel::clear()
     m_memory->setSamples({});
     m_disk->clear();
     for (QLabel *t : {m_cpuText, m_memoryText, m_diskText}) t->clear();
-    m_note->setText(QStringLiteral("No load figures yet. An agent sends them when its report.telemetry setting is on."));
+    m_note->setText(QStringLiteral("No load figures. Needs report.telemetry."));
     showRows(false);
     setAccessibleDescription(m_note->text());
 }

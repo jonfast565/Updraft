@@ -14,6 +14,10 @@
 #include "TestLoop.h"
 #include "TestUtil.h"
 
+#ifdef _WIN32
+#include <process.h>
+#endif
+
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -410,17 +414,17 @@ public:
 
     void whatWindowsUpdateSays()
     {
-        const auto w = OsUpdates::windowsResult("downloading: KB1\r\ninstalled: KB1\r\nupdraft-updates installed=1 failed=0 left=2 restart=1\r\n");
+        const auto w = OsUpdates::windowsResult("downloading: KB1\r\ninstalled: KB1\r\nupdraft-updates installed=1 failed=0 left=2 missing=0 restart=1\r\n");
         REQUIRE(w);
         REQUIRE((w->installed == 1 && w->failed == 0 && w->left == 2 && w->restart));
-        for (const char *odd : {"", "updraft-updates", "updraft-updates installed=x failed=0 left=0 restart=0", "updraft-updates installed=1 failed=0 left=0 restart=2",
-                                "updraft-updates installed=-1 failed=0 left=0 restart=0", "updraft-updates installed=1 failed=0 left=0 restart=0\nmore"})
+        for (const char *odd : {"", "updraft-updates", "updraft-updates installed=x failed=0 left=0 missing=0 restart=0", "updraft-updates installed=1 failed=0 left=0 missing=0 restart=2",
+                                "updraft-updates installed=-1 failed=0 left=0 missing=0 restart=0", "updraft-updates installed=1 failed=0 left=0 missing=0 restart=0\nmore"})
             REQUIRE_MESSAGE(!OsUpdates::windowsResult(odd), odd);
         UPDRAFT_COMPARE(OsUpdates::windowsWaiting(0, "updraft-waiting 4\r\n").value.asNumber(), 4.0);
         UPDRAFT_COMPARE(OsUpdates::windowsWaiting(0, "updraft-stale\r\n").reason, std::string("stale"));
         UPDRAFT_COMPARE(OsUpdates::windowsWaiting(0, "").reason, std::string("output"));
         UPDRAFT_COMPARE(OsUpdates::windowsWaiting(1, "updraft-waiting 0").reason, std::string("failed"));
-        for (const char *script : {OsUpdates::kWindowsInstall, OsUpdates::kWindowsWaiting}) REQUIRE(std::string(script).find('"') == std::string::npos);   // one argument, whole
+        for (const char *script : {OsUpdates::kWindowsInstall, OsUpdates::kWindowsWaiting, OsUpdates::kWindowsHolds}) REQUIRE(std::string(script).find('"') == std::string::npos);   // one argument, whole
     }
 
     void aWindowsUpdateIsJudgedByItsLastLine()
@@ -437,21 +441,21 @@ public:
             win.tool("powershell", "echo '" + said + "'\nexit " + std::to_string(code) + "\n");
             return PackageJob::run({Packages::Op::SystemUpdate, {}}, o);
         };
-        auto r = run("updraft-updates installed=2 failed=0 left=1 restart=1");
+        auto r = run("updraft-updates installed=2 failed=0 left=1 missing=0 restart=1");
         UPDRAFT_COMPARE(r.outcome, std::string("applied"));
         UPDRAFT_COMPARE(r.detail, std::string("installed 2, failed 0, left 1; Windows finishes at its next restart"));
-        UPDRAFT_COMPARE(run("updraft-updates installed=1 failed=1 left=0 restart=0").code, std::string("exit"));
+        UPDRAFT_COMPARE(run("updraft-updates installed=1 failed=1 left=0 missing=0 restart=0").code, std::string("exit"));
         UPDRAFT_COMPARE(run("updraft-busy").code, std::string("locked"));
         UPDRAFT_COMPARE(run("updraft-restart-first").code, std::string("restart-needed"));
         UPDRAFT_COMPARE(run("hello").code, std::string("output"));
-        UPDRAFT_COMPARE(run("updraft-updates installed=0 failed=0 left=0 restart=0", 1).code, std::string("exit"));
+        UPDRAFT_COMPARE(run("updraft-updates installed=0 failed=0 left=0 missing=0 restart=0", 1).code, std::string("exit"));
     }
 
 #ifdef _WIN32
     // PowerShell itself reads both scripts; nothing runs.
     void powerShellAcceptsTheScripts()
     {
-        for (const char *script : {OsUpdates::kWindowsInstall, OsUpdates::kWindowsWaiting}) {
+        for (const char *script : {OsUpdates::kWindowsInstall, OsUpdates::kWindowsWaiting, OsUpdates::kWindowsHolds}) {
             base::Process::Options p;
             base::Environment env = base::Environment::system();
             env.insert("UPDRAFT_TEST_SCRIPT", script);
@@ -470,6 +474,186 @@ public:
         const auto x = base::Process::run(HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), p);
         const PostureFact f = OsUpdates::windowsWaiting(x.exitCode, x.output);
         REQUIRE_MESSAGE((f.known() || f.reason == "stale"), x.output);
+    }
+#endif
+
+    void whatHoldsSay()
+    {
+        const auto h = OsUpdates::windowsHolds("held back: X\r\nupdraft-holds held=1 waiting=2 failed=0 pause=set\r\n");
+        REQUIRE(h);
+        REQUIRE((h->held == 1 && h->waiting == 2 && h->failed == 0 && h->pause == "set"));
+        for (const char *odd : {"", "updraft-holds", "updraft-holds held=1 waiting=2 failed=0 pause=odd", "updraft-holds held=1 waiting=2 failed=0", "updraft-holds held=1 waiting=x failed=0 pause=set"})
+            REQUIRE_MESSAGE(!OsUpdates::windowsHolds(odd), odd);
+        UPDRAFT_COMPARE(OsUpdates::windowsWaitingKbs(0, "updraft-kb KB5127690\r\nupdraft-kb KB5127648\r\nupdraft-kb KBx\r\nupdraft-waiting 2\r\n").value.asString(), std::string("KB5127648, KB5127690"));
+        UPDRAFT_COMPARE(OsUpdates::windowsWaitingKbs(0, "updraft-waiting 0").value.asString(), std::string("none"));
+        UPDRAFT_COMPARE(OsUpdates::windowsWaitingKbs(0, "updraft-stale").reason, std::string("stale"));
+        const auto now = *base::Time::parseIso("2027-01-20T12:00:00Z");
+        const auto paused = [&](std::optional<std::int64_t> status, const char *start, const char *end) { return OsUpdates::windowsPaused(status, start, end, now).value.asString(); };
+        UPDRAFT_COMPARE(paused({}, "", ""), std::string("no"));
+        UPDRAFT_COMPARE(paused(1, "", ""), std::string("yes"));
+        UPDRAFT_COMPARE(paused(2, "2027-01-01", ""), std::string("yes"));
+        UPDRAFT_COMPARE(paused(0, "2026-12-01", ""), std::string("no"));   // more than 35 days ago
+        UPDRAFT_COMPARE(paused(0, "", "2027-01-21T00:00:00Z"), std::string("yes"));
+        UPDRAFT_COMPARE(paused(0, "", "2027-01-19T00:00:00Z"), std::string("no"));
+    }
+
+    // What is held, until when, and what is left to lift.
+    void holdsAreKeptAndEnd()
+    {
+        const auto now = *base::Time::parseIso("2027-01-20T12:00:00Z");
+        const auto holding = [](std::vector<fleet::PackageRef> kbs, const std::string &until) { return Packages{Packages::Op::HoldUpdates, std::move(kbs), until}; };
+        UPDRAFT_COMPARE(UpdateHolds::refusal(holding({}, "2027-01-20"), 35, now), std::string("hold-ended"));
+        UPDRAFT_COMPARE(UpdateHolds::refusal(holding({}, "2027-02-24"), 90, now), std::string());
+        UPDRAFT_COMPARE(UpdateHolds::refusal(holding({}, "2027-02-25"), 90, now), std::string("hold-too-long"));   // Windows pauses 35 days at most
+        UPDRAFT_COMPARE(UpdateHolds::refusal(holding({{"KB5127648", ""}}, "2027-02-25"), 90, now), std::string());
+        UPDRAFT_COMPARE(UpdateHolds::refusal(holding({{"KB5127648", ""}}, "2027-02-25"), 35, now), std::string("hold-too-long"));
+        UpdateHolds h;
+        REQUIRE(h.empty());
+        UPDRAFT_COMPARE(h.dump(), std::string());
+        h.hold(holding({{"KB5127648", ""}, {"KB5127690", ""}}, "2027-01-25"));
+        h.settled();
+        UPDRAFT_COMPARE(h.values().at("HIDE"), std::string("KB5127648;KB5127690"));
+        h.release({{"KB5127690", ""}, {"KB5999999", ""}});
+        UPDRAFT_COMPARE(h.values().at("SHOW"), std::string("KB5127690"));
+        h = UpdateHolds::read(h.dump());   // a restart in between
+        UPDRAFT_COMPARE(h.values().at("SHOW"), std::string("KB5127690"));
+        h.settled();
+        UPDRAFT_COMPARE(h.values().at("SHOW"), std::string());
+        const UpdateHolds before = h;
+        h.hold(holding({}, "2027-02-01"));
+        UPDRAFT_COMPARE(h.values().at("PAUSE"), std::string("2026-12-28"));   // 35 days before
+        UPDRAFT_COMPARE(h.values().at("OURS"), std::string("2026-12-28"));
+        UpdateHolds failed = h;
+        failed.undo(before);
+        UPDRAFT_COMPARE(failed.values().at("PAUSE"), std::string());
+        UPDRAFT_COMPARE(failed.values().at("OURS"), std::string("2026-12-28"));   // may have been written: to be taken away
+        UPDRAFT_COMPARE(failed.values().at("HIDE"), std::string("KB5127648"));
+        h.expire(*base::Time::parseIso("2027-01-25T00:00:01Z"));
+        UPDRAFT_COMPARE(h.values().at("SHOW"), std::string("KB5127648"));
+        REQUIRE(h.paused());
+        h.expire(*base::Time::parseIso("2027-02-01T00:00:01Z"));
+        REQUIRE(!h.paused());
+        h.settled();
+        REQUIRE(h.empty());
+        for (const char *odd : {"", "[]", R"({"kbs":{"x":""},"until":"","written":[]})", R"({"kbs":{},"until":"soon","written":[]})", R"({"kbs":{},"until":"","written":["x;y"]})"})
+            REQUIRE_MESSAGE(UpdateHolds::read(odd).empty(), odd);
+    }
+
+    // The gates, and a hold's way through the queue, against a stand-in that says what it was given.
+    void windowsUpdatesAreHeldAndLetGo()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+        FakeApt win;
+        const auto say = [&](const std::string &line) {
+            win.tool("powershell", "echo \"hide=$UPDRAFT_WU_HIDE show=$UPDRAFT_WU_SHOW pause=$UPDRAFT_WU_PAUSE ours=$UPDRAFT_WU_OURS only=$UPDRAFT_WU_ONLY skip=$UPDRAFT_WU_SKIP online=$UPDRAFT_WU_ONLINE key=$UPDRAFT_WU_POLICY\" >> "
+                                   + win.path("log") + "\necho '" + line + "'\n");
+        };
+        std::string saved;
+        std::map<std::string, PackageJob::Result> results;
+        PackageRunner::Host host;
+        host.saveHolds = [&](const std::string &s) { saved = s; };
+        host.result = [&](const std::string &id, const PackageJob::Result &r) { results[id] = r; };
+        PackageRunner::Options o;
+        o.updates.enabled = o.updates.hold = true;
+        o.os = OsUpdates::Os::Windows;
+        o.root = true;
+        o.dirs = win.dirs();
+        const std::string soon = UpdateHolds::plusDays(base::Time::toIso(base::Time::now()).substr(0, 10), 10), start = UpdateHolds::plusDays(soon, -35);
+        const Packages one{Packages::Op::HoldUpdates, {{"KB5127648", ""}}, soon}, all{Packages::Op::HoldUpdates, {}, soon}, letGo{Packages::Op::ReleaseUpdates, {}},
+            everything{Packages::Op::SystemUpdate, {}}, force{Packages::Op::SystemUpdate, {{"KB5127648", ""}}};
+        const auto refusal = [&](PackageRunner::Options with, const Packages &p) { return PackageRunner(test::TestLoop::loop(), with, {}).refusal(p); };
+        auto off = o;
+        off.updates.hold = false;
+        UPDRAFT_COMPARE(refusal(off, one), std::string("hold-off"));
+        UPDRAFT_COMPARE(refusal(off, letGo), std::string("hold-off"));
+        UPDRAFT_COMPARE(refusal(off, force), std::string());
+        auto mac = o;
+        mac.os = OsUpdates::Os::Mac;
+        for (const auto &p : {one, letGo, force}) UPDRAFT_COMPARE(refusal(mac, p), std::string("windows-only"));
+        UPDRAFT_COMPARE(refusal(o, {Packages::Op::HoldUpdates, {}, "2020-01-01"}), std::string("hold-ended"));
+
+        auto runner = std::make_unique<PackageRunner>(test::TestLoop::loop(), o, host);
+        const auto run = [&](const std::string &id, const Packages &p) {
+            REQUIRE(runner->start(id, p));
+            REQUIRE(test::Wait::waitFor([&] { return results.count(id) && runner->idle(); }));
+            const std::string log = win.log();
+            return log.substr(log.rfind("hide="));
+        };
+        say("updraft-holds held=0 waiting=1 failed=0 pause=none");
+        std::string given = run("c1", one);
+        UPDRAFT_COMPARE(results["c1"].outcome, std::string("applied"));
+        REQUIRE_MESSAGE(base::Text::contains(given, "hide=KB5127648 show= pause= ours= "), given);
+        REQUIRE_MESSAGE(base::Text::contains(given, "online=1 key=HKLM:"), given);
+        say("updraft-holds held=1 waiting=0 failed=0 pause=managed");
+        run("c2", all);
+        UPDRAFT_COMPARE(results["c2"].code, std::string("managed"));
+        REQUIRE(!runner->holds().paused());
+        say("updraft-holds held=1 waiting=0 failed=0 pause=set");
+        given = run("c3", all);
+        REQUIRE_MESSAGE(base::Text::contains(given, "pause=" + start + " ours=" + start), given);
+        UPDRAFT_COMPARE(runner->refusal(everything), std::string("updates-held"));
+        base::Json facts = base::Json::Object{};
+        facts.set("os.updates_on_hold", "unknown").set("os.updates_on_hold.reason", "x");
+        runner->holds().addFacts(&facts);
+        UPDRAFT_COMPARE(facts.dump(), std::string(R"({"os.updates_held":"all","os.updates_on_hold":"yes"})"));
+        // forced: named, so the hold does not count, and it is over once it is in
+        say("updraft-updates installed=1 failed=0 left=0 missing=0 restart=0");
+        given = run("c4", force);
+        REQUIRE_MESSAGE(base::Text::contains(given, "only=KB5127648 "), given);
+        REQUIRE(runner->holds().held().empty());
+        say("updraft-updates installed=0 failed=0 left=0 missing=1 restart=0");
+        run("c5", force);
+        UPDRAFT_COMPARE(results["c5"].code, std::string("not-offered"));
+
+        // the owner takes the yes back: the next start lifts what is left, by itself
+        runner.reset();
+        off.holds = saved;
+        runner = std::make_unique<PackageRunner>(test::TestLoop::loop(), off, host);
+        REQUIRE(runner->holds().paused());
+        say("updraft-holds held=0 waiting=0 failed=0 pause=cleared");
+        runner->upkeep(base::Time::now());
+        REQUIRE(test::Wait::waitFor([&] { return runner->idle(); }));
+        given = win.log();
+        given = given.substr(given.rfind("hide="));
+        REQUIRE_MESSAGE(base::Text::contains(given, "pause= ours=" + start), given);
+        REQUIRE(base::Text::contains(given, "online=0"));
+        UPDRAFT_COMPARE(saved, std::string());
+    }
+
+#ifdef _WIN32
+    // The pause for real, in a key of this test's own under the current user: Windows Update's own settings are not touched.
+    void thePauseLeavesOtherPeoplesSettingsAlone()
+    {
+        const std::string key = "HKCU:\\Software\\UpdraftTest" + std::to_string(_getpid());
+        const auto powerShell = [&](const std::string &script, const std::string &pause, const std::string &ours) {
+            base::Process::Options p;
+            p.timeoutMs = 60000;
+            base::Environment env = base::Environment::system();
+            for (const auto &[n, v] : std::map<std::string, std::string>{{"HIDE", ""}, {"SHOW", ""}, {"PAUSE", pause}, {"OURS", ours}, {"POLICY", key}}) env.insert("UPDRAFT_WU_" + n, v);
+            p.environment = env;
+            return base::Process::run(HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(script), p).output;
+        };
+        const auto pauseSays = [&](const std::string &pause, const std::string &ours) {
+            const std::string said = powerShell(OsUpdates::kWindowsHolds, pause, ours);
+            const auto h = OsUpdates::windowsHolds(said);
+            REQUIRE_MESSAGE(h, said);
+            return h->pause;
+        };
+        const std::string show = "$k = Get-Item -LiteralPath $env:UPDRAFT_WU_POLICY; foreach ($n in $k.GetValueNames() | Sort-Object) { $n + '=' + $k.GetValue($n) + ' ' + $k.GetValueKind($n) }";
+        UPDRAFT_COMPARE(pauseSays("", ""), std::string("none"));
+        UPDRAFT_COMPARE(pauseSays("2026-12-28", "2026-12-28"), std::string("set"));
+        UPDRAFT_COMPARE(base::Text::replaceAll(powerShell(show, "", ""), "\r", ""),
+                        std::string("DeferFeatureUpdates=1 DWord\nDeferQualityUpdates=1 DWord\nPauseFeatureUpdatesStartTime=2026-12-28 String\nPauseQualityUpdatesStartTime=2026-12-28 String\n"));
+        UPDRAFT_COMPARE(pauseSays("2027-01-02", "2026-12-28;2027-01-02"), std::string("set"));   // extended
+        UPDRAFT_COMPARE(pauseSays("2027-01-02", "2025-01-01"), std::string("managed"));           // not ours: left
+        UPDRAFT_COMPARE(pauseSays("", "2025-01-01"), std::string("managed"));
+        UPDRAFT_COMPARE(pauseSays("", "2027-01-02"), std::string("cleared"));
+        UPDRAFT_COMPARE(powerShell(show, "", ""), std::string());
+        powerShell("New-ItemProperty -LiteralPath $env:UPDRAFT_WU_POLICY -Name DeferQualityUpdates -Value 1 -PropertyType DWord", "", "");
+        UPDRAFT_COMPARE(pauseSays("2027-01-02", "2027-01-02"), std::string("managed"));           // somebody defers them already
+        powerShell("Remove-Item -LiteralPath $env:UPDRAFT_WU_POLICY", "", "");
     }
 #endif
 
@@ -756,10 +940,14 @@ UPDRAFT_CASE(TstOsPackages, whatSoftwareupdateSays)
 UPDRAFT_CASE(TstOsPackages, aMacInstallsWhatNeedsNoRestart)
 UPDRAFT_CASE(TstOsPackages, whatWindowsUpdateSays)
 UPDRAFT_CASE(TstOsPackages, aWindowsUpdateIsJudgedByItsLastLine)
+UPDRAFT_CASE(TstOsPackages, whatHoldsSay)
+UPDRAFT_CASE(TstOsPackages, holdsAreKeptAndEnd)
+UPDRAFT_CASE(TstOsPackages, windowsUpdatesAreHeldAndLetGo)
 UPDRAFT_CASE(TstOsPackages, systemUpdatesHaveTheirOwnGate)
 #ifdef _WIN32
 UPDRAFT_CASE(TstOsPackages, powerShellAcceptsTheScripts)
 UPDRAFT_CASE(TstOsPackages, theRealWaitingCountIsUnderstood)
+UPDRAFT_CASE(TstOsPackages, thePauseLeavesOtherPeoplesSettingsAlone)
 #endif
 UPDRAFT_CASE(TstOsPackages, aRealUpgrade)
 UPDRAFT_CASE(TstOsPackages, aJobNamesTheToolsFailure)

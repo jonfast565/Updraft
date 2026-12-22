@@ -1,17 +1,20 @@
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/ScriptRun.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Version.h"
+#include "updraft/model/Policy.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QPainter>
 #include <QSignalBlocker>
+#include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
 #include <set>
@@ -26,21 +29,38 @@ namespace {
 
 QString q(const std::string &s) { return QString::fromStdString(s); }
 
-QHBoxLayout *fileRow(QWidget *owner, QLineEdit *edit, const QString &title)
-{
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose %1").arg(title.toLower()));
-    browse->setAutoDefault(false);
-    QObject::connect(browse, &QPushButton::clicked, owner, [owner, edit, title] {
-        const QString f = QFileDialog::getOpenFileName(owner, title);
-        if (!f.isEmpty()) edit->setText(f);
-    });
-    edit->setAccessibleName(title);
-    auto *row = new QHBoxLayout;
-    row->addWidget(edit, 1);
-    row->addWidget(browse);
-    return row;
-}
+// A ring's cell is chosen from a list. "Who" also takes several groups at once, so that one may be typed too.
+class RingCell : public QStyledItemDelegate {
+public:
+    RingCell(QStringList choices, bool typed, QObject *parent) : QStyledItemDelegate(parent), m_choices(std::move(choices)), m_typed(typed) {}
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &index) const override
+    {
+        auto *box = new QComboBox(parent);
+        box->addItems(m_choices);
+        const QString now = index.data(Qt::EditRole).toString();
+        if (box->findText(now) < 0) box->insertItem(0, now);
+        box->setEditable(m_typed);
+        box->setAccessibleName(index.model()->headerData(index.column(), Qt::Horizontal).toString());
+        connect(box, &QComboBox::activated, this, [this, box] { auto *self = const_cast<RingCell *>(this); emit self->commitData(box); emit self->closeEditor(box); });
+        return box;
+    }
+    void setEditorData(QWidget *editor, const QModelIndex &index) const override { static_cast<QComboBox *>(editor)->setCurrentText(index.data(Qt::EditRole).toString()); }
+    void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override { model->setData(index, static_cast<QComboBox *>(editor)->currentText()); }
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override   // an arrow says there is a list
+    {
+        QStyleOptionViewItem text(option);
+        text.rect.setRight(option.rect.right() - 18);
+        QStyledItemDelegate::paint(p, text, index);
+        p->save();
+        p->setPen(option.palette.color(QPalette::PlaceholderText));
+        p->drawText(QRect(text.rect.right(), option.rect.top(), 18, option.rect.height()), Qt::AlignCenter, QStringLiteral("▾"));
+        p->restore();
+    }
+
+private:
+    QStringList m_choices;
+    bool m_typed;
+};
 
 } // namespace
 
@@ -67,7 +87,7 @@ void RolloutPlanDialog::build()
     resize(620, 560);
     m_name = new QLineEdit(q(m_plan.name));
     m_name->setAccessibleName(QStringLiteral("Rollout name"));
-    m_name->setPlaceholderText(QStringLiteral("Named after what it changes"));
+    m_name->setPlaceholderText(QStringLiteral("Automatic"));
     m_what = new QComboBox;
     m_what->setAccessibleName(QStringLiteral("What to roll out"));
     m_what->addItem(QStringLiteral("A product version (signed policy)"));
@@ -95,6 +115,13 @@ void RolloutPlanDialog::build()
     m_rings->setTabKeyNavigation(false);
     m_rings->setMinimumHeight(130);
     m_rings->verticalHeader()->hide();
+    QStringList who{"1%", "5%", "10%", "25%", "50%", "everyone"};
+    std::set<std::string> groups;
+    for (const auto &m : m_inventory.machines) groups.insert(m.groups.begin(), m.groups.end());
+    for (const std::string &g : groups) who << QStringLiteral("group:") + q(g);
+    const std::pair<int, QStringList> cells[] = {{Who, who}, {Soak, {"0m", "30m", "1h", "4h", "12h", "1d", "2d", "7d"}},
+                                                 {MaxFailures, {"0%", "1%", "2%", "5%", "10%", "20%"}}, {MinResults, {"1", "2", "3", "5", "10", "20", "50"}}};
+    for (const auto &[column, choices] : cells) m_rings->setItemDelegateForColumn(column, new RingCell(choices, column == Who, m_rings));
     for (int i = 0; i < int(m_plan.rings.size()); ++i) addRing(i, m_plan.rings[std::size_t(i)]);
     auto *hint = new QLabel(QStringLiteral("Later rings add to earlier ones."));
     hint->setWordWrap(true);
@@ -123,7 +150,7 @@ void RolloutPlanDialog::build()
     l->addWidget(m_rings, 1);
     l->addLayout(ringButtons);
     l->addLayout(ui_style::InfoBubble::beside(hint, QStringLiteral("rings"),
-                                             QStringLiteral("Who: 5%, everyone, or group:lab+qa.\nHealthy for: 30m, 4h or 2d, counted once there are enough results.")));
+                                             QStringLiteral("Who: a share of the machines, everyone, or a host group. For several groups, type group:lab+qa.\nHealthy for: counted once there are enough results.")));
     l->addWidget(m_preview);
     l->addWidget(buttons);
 
@@ -154,27 +181,48 @@ QWidget *RolloutPlanDialog::versionForm()
     for (const auto &m : m_inventory.machines) for (const auto &[name, p] : m.products) names.insert(name);
     for (const std::string &n : names) m_product->addItem(q(n));
     if (!v.product.empty()) m_product->setCurrentText(q(v.product));
-    m_version = new QLineEdit(q(v.version));
-    m_version->setAccessibleName(QStringLiteral("Version"));
-    m_version->setPlaceholderText(QStringLiteral("2.1.0"));
-    m_channel = new QLineEdit(q(v.channel));
-    m_channel->setAccessibleName(QStringLiteral("Channel"));
+    auto *versions = new QComboBox, *channels = new QComboBox;
+    m_version = KnownValues::edit(versions, QStringLiteral("Version"), QStringLiteral("2.1.0"));
+    m_channel = KnownValues::edit(channels, QStringLiteral("Channel"), QStringLiteral("Any"));
     m_policy = new QLineEdit(q(v.policyFile));
-    m_policy->setPlaceholderText(QStringLiteral("Your local channels.json, with its .sig next to it"));
+    connect(m_policy, &QLineEdit::textChanged, this, [this, versions, channels] { offerFromPolicy(versions, channels); });
+    connect(m_product, &QComboBox::currentTextChanged, this, [this, versions, channels] { offerFromPolicy(versions, channels); });
+    offerFromPolicy(versions, channels);
+    m_version->setText(q(v.version));
+    m_channel->setText(q(v.channel));
     auto *box = new QWidget;
     auto *f = new QFormLayout(box);
     f->setContentsMargins(0, 0, 0, 0);
+    auto *policy = FileField::row(m_policy, QStringLiteral("policy"), QStringLiteral("Policy file"), QStringLiteral("Policies (*.json)"));
+    policy->addWidget(new ui_style::InfoBubble(QStringLiteral("the policy file"), QStringLiteral("Your own channels.json, with its .sig next to it. Its versions and channels are offered below.")));
+    f->addRow(QStringLiteral("Policy file"), policy);
     f->addRow(QStringLiteral("Product"), m_product);
-    f->addRow(QStringLiteral("Version"), m_version);
-    f->addRow(QStringLiteral("Channel"), m_channel);
-    f->addRow(QStringLiteral("Policy file"), fileRow(this, m_policy, QStringLiteral("Policy file")));
+    f->addRow(QStringLiteral("Version"), versions);
+    f->addRow(QStringLiteral("Channel"), channels);
     return box;
+}
+
+// What the chosen policy file holds for the product; a file that cannot be read offers nothing here and is refused later.
+void RolloutPlanDialog::offerFromPolicy(QComboBox *versions, QComboBox *channels)
+{
+    QStringList known, names;
+    const auto text = m_policy->text().isEmpty() ? std::nullopt : base::Fs::readFile(m_policy->text().toStdString(), 4 << 20);
+    const auto policy = text ? Policy::fromJson(std::string_view(*text)) : std::nullopt;
+    const auto it = policy ? policy->products.find(m_product->currentText().toStdString()) : decltype(policy->products.end()){};
+    if (policy && it != policy->products.end())
+        for (const auto &[channel, target] : it->second.channels) {
+            names << q(channel);
+            known << q(target.version.toString());
+            if (target.next) known << q(target.next->toString());
+        }
+    known.removeDuplicates();
+    KnownValues::offer(versions, known);
+    KnownValues::offer(channels, names);
 }
 
 QWidget *RolloutPlanDialog::scriptForm()
 {
     m_script = new QLineEdit;
-    m_script->setPlaceholderText(QStringLiteral("The script to run (at most 48 KiB); the plan keeps a copy"));
     m_interpreter = new QComboBox;
     m_interpreter->setAccessibleName(QStringLiteral("Interpreter"));
     for (const std::string &i : fleet::Script::interpreters()) m_interpreter->addItem(q(i));
@@ -184,7 +232,7 @@ QWidget *RolloutPlanDialog::scriptForm()
     auto *box = new QWidget;
     auto *f = new QFormLayout(box);
     f->setContentsMargins(0, 0, 0, 0);
-    f->addRow(QStringLiteral("Script"), fileRow(this, m_script, QStringLiteral("Script file")));
+    f->addRow(QStringLiteral("Script"), FileField::row(m_script, QStringLiteral("script"), QStringLiteral("Script file")));
     f->addRow(QStringLiteral("Interpreter"), m_interpreter);
     f->addRow(QStringLiteral("Arguments"), m_args);
     return box;
@@ -229,7 +277,7 @@ bool RolloutPlanDialog::readRings(Plan *p, QString *why) const
     for (int row = 0; row < m_rings->rowCount(); ++row) {
         const auto cell = [&](int c) { return m_rings->item(row, c) ? m_rings->item(row, c)->text().simplified().remove(u' ').toStdString() : std::string(); };
         const auto r = PlanCodec::ringFromText(cell(Who) + ",soak=" + cell(Soak) + ",max-failures=" + cell(MaxFailures) + ",min-results=" + cell(MinResults));
-        if (!r) { *why = QStringLiteral("Ring %1: write who as 5%, everyone or group:lab+qa, the time as 4h, the rate as 10% and the results as 3.").arg(row + 1); return false; }
+        if (!r) { *why = QStringLiteral("Ring %1: choose who as 5%, everyone or group:lab+qa.").arg(row + 1); return false; }
         p->rings.push_back(*r);
     }
     return true;

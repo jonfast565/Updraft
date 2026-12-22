@@ -7,6 +7,10 @@
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
+#include "updraft/fleet/RuleSchema.h"
+#include "updraft/fleet_ui/PushPlanner.h"
+#include <QRegularExpression>
+#include <QStandardItemModel>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QPushButton>
@@ -36,31 +40,28 @@ bool takesValue(const QString &op) { return op != opName(RuleOp::Present) && op 
 }
 
 RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *parent)
-    : QDialog(parent), m_id(new QLineEdit), m_title(new QLineEdit), m_fact(new QLineEdit), m_value(new QLineEdit), m_op(new QComboBox),
+    : QDialog(parent), m_factBox(new QComboBox), m_valueBox(new QComboBox), m_id(new QLineEdit), m_title(new QLineEdit), m_fact(KnownValues::edit(m_factBox, QStringLiteral("Fact to check"), QStringLiteral("Choose a fact"))), m_value(KnownValues::edit(m_valueBox, QStringLiteral("Value"))), m_op(new QComboBox),
       m_group(new QComboBox), m_problem(new QLabel), m_valueLabel(new QLabel(QStringLiteral("Value"))), m_tabs(new QTabWidget), m_text(new RuleTextEdit), m_textStatus(new QLabel),
-      m_fix(new ScriptEdit), m_fixLanguage(new QComboBox), m_fixProblem(new QLabel), m_fixPackages(new QLineEdit)
+      m_fix(new ScriptEdit), m_fixLanguage(new QComboBox), m_fixProblem(new QLabel), m_fixPackages(new PickList(QStringLiteral("Packages of the fix")))
 {
     setWindowTitle(QStringLiteral("Compliance rule"));
     setModal(true);
     m_id->setPlaceholderText(QStringLiteral("disk-space"));
     m_title->setPlaceholderText(QStringLiteral("At least 10 GB free"));
-    m_fact->setPlaceholderText(QStringLiteral("disk.free_gb"));
     for (const auto &o : kOps) m_op->addItem(QString::fromUtf8(o.label), opName(o.op));
     m_group->addItem(QStringLiteral("Every machine"), QString());
     for (const QString &g : hostGroups) m_group->addItem(g, g);
     m_problem->setWordWrap(true);
     m_id->setAccessibleName(QStringLiteral("Rule id"));
     m_title->setAccessibleName(QStringLiteral("Rule name"));
-    m_fact->setAccessibleName(QStringLiteral("Fact to check"));
     m_op->setAccessibleName(QStringLiteral("Operator"));
-    m_value->setAccessibleName(QStringLiteral("Value"));
     m_group->setAccessibleName(QStringLiteral("Applies to"));
     auto *form = new QFormLayout;
     form->addRow(QStringLiteral("Name"), m_title);
     form->addRow(QStringLiteral("Id"), m_id);
-    form->addRow(QStringLiteral("A machine passes when"), m_fact);
+    form->addRow(QStringLiteral("A machine passes when"), m_factBox);
     form->addRow(QString(), m_op);
-    form->addRow(m_valueLabel, m_value);
+    form->addRow(m_valueLabel, m_valueBox);
     form->addRow(QStringLiteral("Applies to"), m_group);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -93,7 +94,62 @@ RuleEditorDialog::RuleEditorDialog(const QStringList &hostGroups, QWidget *paren
     connect(m_tabs, &QTabWidget::currentChanged, this, &RuleEditorDialog::tabChanged);
     connect(m_text, &QPlainTextEdit::textChanged, this, &RuleEditorDialog::updateTextStatus);
     connect(m_op, &QComboBox::currentIndexChanged, this, &RuleEditorDialog::refresh);
+    connect(m_factBox, &QComboBox::currentTextChanged, this, &RuleEditorDialog::factChanged);
+    connect(m_id, &QLineEdit::textEdited, this, [this] { m_ownId = true; });
+    connect(m_title, &QLineEdit::textEdited, this, [this](const QString &t) { if (!m_ownId && !m_id->isReadOnly()) m_id->setText(idFrom(t)); });
+    setMachines({});
     refresh();
+}
+
+// "At least 10 GB free" -> at-least-10-gb-free
+QString RuleEditorDialog::idFrom(const QString &title)
+{
+    static const QRegularExpression other(QStringLiteral("[^a-z0-9]+"));
+    return title.toLower().replace(other, QStringLiteral(" ")).trimmed().replace(u' ', u'-').left(40);
+}
+
+// What machines report joins the schema's own facts: products, packages, and the values seen.
+void RuleEditorDialog::setMachines(const QJsonArray &machines)
+{
+    m_machines = machines;
+    QStringList facts;
+    for (const auto &object : fleet::RuleSchema::objects())
+        for (const auto &field : object.fields)
+            if (!object.keyed) facts << QString::fromStdString(field.factKey);
+    for (const QString &p : PushPlanner::products(machines)) facts << QStringLiteral("product.%1.installed").arg(p);
+    for (const QString &p : PushPlanner::factKeys(machines, QStringLiteral("package."), {QStringLiteral(".version")})) facts << QStringLiteral("package.%1.version").arg(p);
+    facts.sort();
+    KnownValues::offer(m_factBox, facts);
+    factChanged();
+    fixKindChanged();
+}
+
+// Only the operators that fact takes, and its answers where they are known.
+void RuleEditorDialog::factChanged()
+{
+    const QString fact = m_fact->text().trimmed();
+    const auto field = fleet::RuleSchema::resolve(fleet::RuleSchema::pathFor(fact.toStdString()));
+    const auto takes = [&](RuleOp op) { return !field || !fleet::RuleSchema::opText(field->field->type, op).empty(); };
+    auto *ops = qobject_cast<QStandardItemModel *>(m_op->model());
+    int row = 0, first = -1;
+    for (const auto &o : kOps) {
+        ops->item(row)->setEnabled(takes(o.op));
+        if (first < 0 && takes(o.op)) first = row;
+        ++row;
+    }
+    if (first >= 0 && !ops->item(qMax(0, m_op->currentIndex()))->isEnabled()) m_op->setCurrentIndex(first);
+    const bool fixed = field && field->field->type == fleet::FieldType::Choice;
+    QStringList values;
+    for (const std::string &c : fixed ? field->field->choices : std::vector<std::string>{}) values << QString::fromStdString(c);
+    for (const QJsonValue &m : m_machines) {
+        const QJsonValue v = m[u"facts"][fact];
+        const QString text = v.isDouble() ? QString::number(v.toDouble(), 'g', 12) : v.toString();
+        if (!fixed && !text.isEmpty() && !values.contains(text) && values.size() < kMaxSeen) values << text;
+    }
+    KnownValues::offer(m_valueBox, values);
+    m_value->setReadOnly(fixed);   // one of the answers there are
+    if (fixed && !values.contains(m_value->text())) m_valueBox->setCurrentIndex(0);
+    m_factBox->setToolTip(field ? QString::fromStdString(field->field->description) : QString());
 }
 
 QWidget *RuleEditorDialog::buildFix()
@@ -105,7 +161,6 @@ QWidget *RuleEditorDialog::buildFix()
     m_fixLanguage->insertSeparator(m_fixLanguage->count());
     for (const auto &[label, op] : packageFixes) m_fixLanguage->addItem(QString::fromUtf8(label), int(op));   // a number: not a language
     m_fixLanguage->setAccessibleName(QStringLiteral("Kind of fix"));
-    m_fixPackages->setAccessibleName(QStringLiteral("Packages of the fix"));
     m_fix->setAccessibleName(QStringLiteral("Fix script"));
     m_fix->setPlaceholderText(QStringLiteral("Optional script"));
     m_fixProblem->setWordWrap(true);
@@ -134,7 +189,10 @@ void RuleEditorDialog::fixKindChanged()
     const auto op = fixOp();
     m_fix->setVisible(!op);
     m_fixPackages->setVisible(op && fleet::Packages::takesNames(*op));
-    m_fixPackages->setPlaceholderText(op == fleet::Packages::Op::Upgrade ? QStringLiteral("All of them") : QStringLiteral("open-vm-tools htop=3.3.0-4"));
+    if (op && fleet::Packages::takesNames(*op)) {
+        m_fixPackages->setHint(fleet::Packages::needsNames(*op) ? QStringLiteral("Another name") : QStringLiteral("All, or a name"));
+        m_fixPackages->offer(PushPlanner::packageChoices(m_machines, *op));
+    }
     if (!op) m_fix->setInterpreter(m_fixLanguage->currentData().toString());
 }
 

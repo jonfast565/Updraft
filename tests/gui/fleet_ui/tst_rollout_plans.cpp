@@ -332,7 +332,7 @@ public:
         UPDRAFT_COMPARE(c.panel().selected(), id);
         UPDRAFT_COMPARE(c.panel().plans()->currentText(), QString("Acme for all"));
         UPDRAFT_COMPARE(c.cell(0, 0), QString("Ring 1 (60%)"));
-        for (const auto &[text, why] : {std::pair{"60", "write who as"}, {"200%", "percentage"}, {"group:", "write who as"}}) {
+        for (const auto &[text, why] : {std::pair{"60", "choose who as"}, {"200%", "percentage"}, {"group:", "choose who as"}}) {
             e.ringTable()->item(0, 0)->setText(text);
             REQUIRE(!e.saveButton()->isEnabled());
             REQUIRE_MESSAGE(e.preview()->text().contains(why), qPrintable(e.preview()->text()));
@@ -367,7 +367,7 @@ public:
         requireNames(&d);
         const auto order = tabOrder(&d, d.nameEdit());
         for (QWidget *w : std::initializer_list<QWidget *>{d.whatBox(), d.versionEdit(), d.channelEdit(), d.policyEdit(), d.ringTable(), d.addRingButton(), d.saveButton()})
-            REQUIRE_MESSAGE(order.contains(w), qPrintable(w->accessibleName()));
+            REQUIRE_MESSAGE((order.contains(w) || order.contains(w->parentWidget())), qPrintable(w->accessibleName()));
         d.whatBox()->setCurrentIndex(1);
         requireNames(&d);
         d.hide();

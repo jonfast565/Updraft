@@ -74,6 +74,7 @@ signals:
     void opRequested(fleet::VmEntry::Op op, const QString &name, const QString &snapshot);   // snapshot: "" for the other ops
 
 private:
+    static QString suggestedSnapshot();
     QLayout *snapshotArea();
     void showSnapshots();
     void updateButtons();

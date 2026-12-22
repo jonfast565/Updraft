@@ -147,8 +147,7 @@ void RolloutPlansPanel::show(const RolloutView *v)
     for (QWidget *w : std::initializer_list<QWidget *>{m_change, m_callout, m_rings, m_action, m_edit, m_delete}) w->setVisible(v != nullptr);
     m_recall->setVisible(false);
     m_rollback->setVisible(false);
-    m_note->setText(v ? QStringLiteral("A ring advances only when someone signs it.")
-                      : QStringLiteral("Send to a few machines first, then to more. A ring advances only when someone signs it."));
+    m_note->setText(QStringLiteral("A ring advances only when someone signs it."));
     if (!v) return;
     const auto verdict = v->verdict();
     m_change->setText(q(v->plan.change()).toHtmlEscaped());

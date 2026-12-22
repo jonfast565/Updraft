@@ -15,6 +15,7 @@ const Shown kShown[] = {
     {"security.disk_encryption", "Disk encryption", false}, {"security.firewall", "Firewall", false},
     {"security.secure_boot", "Secure Boot", false},         {"security.sip", "System Integrity (SIP)", true},
     {"security.gatekeeper", "Gatekeeper", true},            {"os.updates_pending", "Updates", false},
+    {"os.updates_waiting", "Waiting", false},              {"os.updates_held", "Held back", false},
     {"os.reboot_pending", "Restart", false},                {"os.last_boot", "Last started", false},
 };
 } // namespace
@@ -43,7 +44,7 @@ SecurityPanel::SecurityPanel(QWidget *parent) : QFrame(parent), m_rows(new QWidg
     }
     m_note->setProperty("muted", true);
     m_note->setWordWrap(true);
-    m_note->setText(QStringLiteral("Not reported. An agent sends its security settings when report.posture is on."));
+    m_note->setText(QStringLiteral("Not reported. Needs report.posture."));
     m_note->setAccessibleName(QStringLiteral("Security: %1").arg(m_note->text()));
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
@@ -84,6 +85,13 @@ QString SecurityPanel::ageText(double seconds)
     return QStringLiteral("Just before report");
 }
 
+// "none", "all", "unknown" or KB numbers, as the agent words them.
+QString SecurityPanel::namesText(const QString &names)
+{
+    static const QMap<QString, QString> words = {{"none", "None"}, {"all", "All"}, {"unknown", "Unknown"}, {"", "Unknown"}};
+    return words.value(names, names);
+}
+
 QString SecurityPanel::describe(const QString &fact, const QJsonObject &facts)
 {
     static const QMap<QString, QString> words = {{"on", "On"}, {"off", "Off"}, {"yes", "Needed"}, {"no", "Not needed"}};
@@ -93,6 +101,7 @@ QString SecurityPanel::describe(const QString &fact, const QJsonObject &facts)
         if (fact == u"os.last_boot") return ageText(std::min(v.toDouble(), 1e12));
         if (fact == u"os.updates_pending") return v.toDouble() < 1 ? QStringLiteral("None waiting") : QStringLiteral("%1 waiting").arg(QLocale().toString(v.toDouble(), 'f', 0));
     }
+    if (fact == u"os.updates_waiting" || fact == u"os.updates_held") return namesText(v.toString());
     const auto it = words.constFind(v.toString());
     return it == words.constEnd() ? unknownText(facts.value(fact + QStringLiteral(".reason")).toString()) : *it;
 }
@@ -105,7 +114,8 @@ void SecurityPanel::setFacts(const QJsonObject &facts)
     const bool mac = platform.isEmpty() || platform.startsWith(u"macos");
     QStringList said;
     for (const Row &r : std::as_const(m_list)) {
-        const bool shown = !r.macOnly || mac || facts.contains(r.fact);
+        const bool named = r.fact == u"os.updates_waiting" || r.fact == u"os.updates_held";   // Windows only
+        const bool shown = named ? facts.contains(r.fact) : !r.macOnly || mac || facts.contains(r.fact);
         r.value->setText(describe(r.fact, facts));
         r.value->setAccessibleName(QStringLiteral("%1: %2").arg(r.name->text(), r.value->text()));   // it replaces the text for a screen reader
         r.name->setVisible(shown);

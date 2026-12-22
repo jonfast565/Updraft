@@ -27,6 +27,7 @@ public:
     static constexpr std::size_t kMaxSnapshotFacts = 12;
     static constexpr std::size_t kServerMaxFacts = 60;   // the server refuses a report with more
     static constexpr std::size_t kMaxKey = 80;
+    static constexpr std::size_t kMaxText = 120;         // or a longer text
     static base::Json collect(const AgentConfig &config, const Inputs &in);
     static double freeGigabytes(const std::string &dir);   // one decimal; -1 when unknown
 
@@ -36,6 +37,7 @@ private:
     static void packageFacts(const AgentConfig &config, base::Json *f);
     static void vmFacts(const Inputs &in, base::Json *f);
     static void snapshotFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
+    static std::string listNames(const AgentConfig &config);
     static std::string snapshotText(const VmSnapshot &s);
 };
 

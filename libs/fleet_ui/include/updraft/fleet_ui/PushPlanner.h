@@ -27,6 +27,10 @@ public:
     static PushPlan plan(const QJsonArray &machines, fleet::CommandAction action, const QString &product, const QString &version, const PushTarget &target);
     static QStringList groups(const QJsonArray &machines);       // every host group seen, sorted
     static QStringList products(const QJsonArray &machines);     // every product seen, sorted
+    static QStringList versions(const QJsonArray &machines, const QString &product);   // installed or waiting somewhere, newest first
+    static QStringList packageChoices(const QJsonArray &machines, fleet::Packages::Op op);   // names machines report for it
+    static QStringList factWords(const QJsonArray &machines, const QString &key);      // the words of a text fact, everywhere
+    static QStringList factKeys(const QJsonArray &machines, const QString &prefix, const QStringList &suffixes);   // what stands between them
 
     static BuiltCommand build(fleet::CommandAction a, const QString &product, const QString &version, const PushTarget &t, bool override, const QDateTime &now, qint64 lastSerial, int validForMinutes = 24 * 60, const QString &acceptLicense = {})
     {

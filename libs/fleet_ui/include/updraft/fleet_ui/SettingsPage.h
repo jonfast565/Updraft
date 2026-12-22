@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -26,6 +27,7 @@ signals:
     void signInRequested(const QUrl &url);
 
 private:
+    QComboBox *m_servers;     // the ones used before; its edit is m_url
     QLineEdit *m_url, *m_token;
     QPushButton *m_connect, *m_signIn;
     QLabel *m_result;

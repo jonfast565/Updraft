@@ -15,7 +15,7 @@ using Kind = PackageManager::Kind;
 
 PackageRunner::PackageRunner(io::Scheduler &scheduler, Options options, Host host)
     : m_scheduler(scheduler), m_opt(std::move(options)), m_host(std::move(host)),
-      m_kind(PackageManager::detect(m_opt.config.manager, m_opt.dirs))
+      m_kind(PackageManager::detect(m_opt.config.manager, m_opt.dirs)), m_holds(UpdateHolds::read(m_opt.holds))
 {
 }
 
@@ -36,9 +36,16 @@ bool PackageRunner::isRoot()
 }
 
 // The system's own updates have an owner's yes of their own: os_packages says nothing about them.
-std::string PackageRunner::systemUpdateRefusal() const
+std::string PackageRunner::systemUpdateRefusal(const fleet::Packages &p) const
 {
+    using Op = fleet::Packages::Op;
+    const bool windows = m_opt.os == OsUpdates::Os::Windows;
     if (!m_opt.updates.enabled) return "os-updates-off";
+    if (!windows && (p.op != Op::SystemUpdate || !p.packages.empty())) return "windows-only";
+    if (p.op != Op::SystemUpdate && !m_opt.updates.hold) return "hold-off";
+    if (p.op == Op::HoldUpdates)
+        if (const std::string why = UpdateHolds::refusal(p, m_opt.updates.maxHoldDays, base::Time::now()); !why.empty()) return why;
+    if (p.op == Op::SystemUpdate && p.packages.empty() && m_holds.paused()) return "updates-held";
     if (m_opt.os == OsUpdates::Os::Linux && (!m_kind || !PackageManager::needsRoot(*m_kind))) return "no-manager";
     if (!m_opt.root) return "needs-system";
     return m_waiting.size() >= kMaxWaiting ? "busy" : "";
@@ -46,7 +53,7 @@ std::string PackageRunner::systemUpdateRefusal() const
 
 std::string PackageRunner::refusal(const fleet::Packages &p) const
 {
-    if (p.op == fleet::Packages::Op::SystemUpdate) return systemUpdateRefusal();
+    if (fleet::Packages::takesKbs(p.op)) return systemUpdateRefusal(p);
     const AgentConfig::OsPackages &c = m_opt.config;
     if (!c.enabled) return "packages-off";
     if (!m_kind) return "no-manager";
@@ -126,7 +133,7 @@ void PackageRunner::runNext()
     m_waiting.erase(next);
     save();
     PackageJob::Options o;
-    const bool system = m_running->packages.op == fleet::Packages::Op::SystemUpdate;
+    const bool system = fleet::Packages::takesKbs(m_running->packages.op);
     o.kind = m_kind.value_or(Kind::Apt);   // macOS' and Windows' own updates need none
     o.os = m_opt.os;
     o.dirs = m_opt.dirs;
@@ -138,13 +145,14 @@ void PackageRunner::runNext()
     o.healthCheckTimeoutMs = m_running->extras.healthCheckTimeoutMs;
     o.output.maxOutput = m_opt.maxOutput;
     o.output.lastSeq = 1;   // after a possible "queued behind" line
+    beginHolds(*m_running, &o);
     const auto alive = m_alive;
     const std::string id = m_running->id;
     const bool own = bool(m_running->done);   // the agent's own work has no command to stream output to
     o.output.onChunk = [this, alive, id, own](ScriptChunk c) {
         if (!own) m_scheduler.post([this, alive, id, c] { if (*alive && m_host.chunk) m_host.chunk(id, c); });
     };
-    if (m_host.log) m_host.log("info", "command " + id + ": " + fleet::Packages::describe(m_running->packages) + (m_kind && !(system && o.os != OsUpdates::Os::Linux) ? " with " + PackageManager::name(*m_kind) : ""));
+    if (m_host.log && !m_running->upkeep) m_host.log("info", "command " + id + ": " + fleet::Packages::describe(m_running->packages) + (m_kind && !(system && o.os != OsUpdates::Os::Linux) ? " with " + PackageManager::name(*m_kind) : ""));
     m_worker = std::thread([this, alive, id, packages = m_running->packages, o] {
         const PackageJob::Result r = PackageJob::run(packages, o);
         m_scheduler.post([this, alive, id, r] { if (*alive) onDone(id, r); });
@@ -154,6 +162,7 @@ void PackageRunner::runNext()
 void PackageRunner::onDone(const std::string &id, const PackageJob::Result &r)
 {
     const Done done = m_running ? m_running->done : Done();
+    if (m_running) endHolds(*m_running, r.outcome == "applied");
     m_running.reset();
     save();
     if (done) done(r);
@@ -161,6 +170,49 @@ void PackageRunner::onDone(const std::string &id, const PackageJob::Result &r)
         if (m_host.log) m_host.log(r.outcome == "applied" ? "info" : "warn", "command " + id + " (packages): " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
         if (m_host.result) m_host.result(id, r);
     }
+    runNext();
+}
+
+// The holds are written down before Windows is touched: whatever happens next, the agent knows what to lift.
+void PackageRunner::beginHolds(const Entry &e, PackageJob::Options *o)
+{
+    if (m_opt.os != OsUpdates::Os::Windows || !fleet::Packages::takesKbs(e.packages.op)) return;
+    m_holdsBefore = m_holds;
+    m_holds.expire(base::Time::now());
+    if (!m_opt.updates.enabled || !m_opt.updates.hold) m_holds.release({});
+    if (e.packages.op == fleet::Packages::Op::HoldUpdates) m_holds.hold(e.packages);
+    if (e.packages.op == fleet::Packages::Op::ReleaseUpdates && !e.upkeep) m_holds.release(e.packages.packages);
+    if (m_host.saveHolds) m_host.saveHolds(m_holds.dump());
+    o->windows = m_holds.values();
+    o->windows["SKIP"] = o->windows["HIDE"];
+    o->windows["ONLINE"] = e.upkeep ? "0" : "1";   // upkeep goes by Windows' own last search
+}
+
+void PackageRunner::endHolds(const Entry &e, bool applied)
+{
+    if (m_opt.os != OsUpdates::Os::Windows || !fleet::Packages::takesKbs(e.packages.op)) return;
+    if (e.packages.op == fleet::Packages::Op::SystemUpdate) {
+        if (applied) m_holds.forget(e.packages.packages);
+    } else if (applied) {
+        m_holds.settled();
+    } else if (e.packages.op == fleet::Packages::Op::HoldUpdates) {
+        m_holds.undo(m_holdsBefore);
+        m_upkeptAt.reset();   // lifted soon
+    }
+    if (m_host.saveHolds) m_host.saveHolds(m_holds.dump());
+}
+
+void PackageRunner::upkeep(base::TimePoint now)
+{
+    static const std::string label = "windows-holds";
+    if (m_opt.os != OsUpdates::Os::Windows || !m_opt.root || m_holds.empty() || holdsLabel(label)) return;
+    if (m_upkeptAt && now >= *m_upkeptAt && now - *m_upkeptAt < kUpkeep) return;
+    m_upkeptAt = now;
+    Entry e{label, {fleet::Packages::Op::ReleaseUpdates, {}, {}}, {}, [this](const PackageJob::Result &r) {
+        if (m_host.log && r.outcome != "applied") m_host.log("warn", "held Windows updates: " + r.code + (r.detail.empty() ? "" : ": " + r.detail));
+    }};
+    e.upkeep = true;
+    m_waiting.push_back(std::move(e));
     runNext();
 }
 

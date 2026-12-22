@@ -1,8 +1,11 @@
 #include "updraft/agent/OsUpdates.h"
 
+#include "updraft/agent/UpdateHolds.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/Packages.h"
 
 #include <chrono>
+#include <set>
 
 namespace updraft::agent {
 
@@ -57,17 +60,31 @@ PostureFact OsUpdates::macWaiting(std::string_view count, std::string_view lastC
 
 // Left out on purpose: what asks questions, what has a licence nobody here accepted, and new versions of Windows (their category).
 const char *const OsUpdates::kWindowsInstall = R"PS($ErrorActionPreference = 'Stop'
+$only = @($env:UPDRAFT_WU_ONLY -split ';' | Where-Object { $_ })
+$skip = @($env:UPDRAFT_WU_SKIP -split ';' | Where-Object { $_ })
 $session = New-Object -ComObject Microsoft.Update.Session
 $session.ClientApplicationID = 'Updraft'
-$found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0 and BrowseOnly=0 and Type=''Software''').Updates
+$searcher = $session.CreateUpdateSearcher()
+$query = 'IsInstalled=0 and IsHidden=0 and BrowseOnly=0 and Type=''Software'''
+if ($only.Count -gt 0) { $query = 'IsInstalled=0 and Type=''Software''' }
+$found = $searcher.Search($query).Updates
+$seen = @()
 $todo = New-Object -ComObject Microsoft.Update.UpdateColl
-$installed = 0; $failed = 0; $left = 0; $restart = 0
+$installed = 0; $failed = 0; $left = 0; $missing = 0; $restart = 0
 foreach ($u in $found) {
+  $kbs = @($u.KBArticleIDs | ForEach-Object { 'KB' + $_ })
+  if ($only.Count -gt 0 -and @($kbs | Where-Object { $only -contains $_ }).Count -eq 0) { continue }
+  $seen += $kbs
   $why = ''
-  if (@($u.Categories | Where-Object { $_.CategoryID -eq '3689bdc8-b205-4af4-8d4a-a63924c5e9d5' }).Count -gt 0) { $why = 'a new version of Windows' }
+  if (@($kbs | Where-Object { $only -notcontains $_ -and $skip -contains $_ }).Count -gt 0) { $why = 'held back' }
+  elseif (@($u.Categories | Where-Object { $_.CategoryID -eq '3689bdc8-b205-4af4-8d4a-a63924c5e9d5' }).Count -gt 0) { $why = 'a new version of Windows' }
   elseif ($u.InstallationBehavior.CanRequestUserInput) { $why = 'it asks questions' }
   elseif (-not $u.EulaAccepted) { $why = 'its licence has to be accepted' }
-  if ($why) { 'left: ' + $u.Title + ' (' + $why + ')'; $left++ } else { [void]$todo.Add($u) }
+  if ($why) { 'left: ' + $u.Title + ' (' + $why + ')'; $left++ } else { if ($u.IsHidden) { $u.IsHidden = $false }; [void]$todo.Add($u) }
+}
+foreach ($kb in $only) {
+  if ($seen -contains $kb) { continue }
+  if (@(Get-HotFix | Where-Object { $_.HotFixID -eq $kb }).Count -gt 0) { 'installed already: ' + $kb } else { 'not offered to this machine: ' + $kb; $missing++ }
 }
 if ($todo.Count -gt 0) {
   $installer = $session.CreateUpdateInstaller()
@@ -90,7 +107,66 @@ if ($todo.Count -gt 0) {
     if ($r.RebootRequired) { $restart = 1 }
   }
 }
-'updraft-updates installed=' + $installed + ' failed=' + $failed + ' left=' + $left + ' restart=' + $restart
+'updraft-updates installed=' + $installed + ' failed=' + $failed + ' left=' + $left + ' missing=' + $missing + ' restart=' + $restart
+)PS";
+
+const char *const OsUpdates::kWindowsPolicy = "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate";
+
+// The pause is the one group policy sets, for monthly fixes (Quality) and new versions (Feature) alike. A setting that is
+// not one of OURS belongs to somebody else and stays as it is.
+const char *const OsUpdates::kWindowsHolds = R"PS($ErrorActionPreference = 'Stop'
+$hide = @($env:UPDRAFT_WU_HIDE -split ';' | Where-Object { $_ })
+$show = @($env:UPDRAFT_WU_SHOW -split ';' | Where-Object { $_ })
+$ours = @($env:UPDRAFT_WU_OURS -split ';' | Where-Object { $_ })
+$start = $env:UPDRAFT_WU_PAUSE
+$key = $env:UPDRAFT_WU_POLICY
+function Read-Policy($name) { if (Test-Path -LiteralPath $key) { (Get-Item -LiteralPath $key).GetValue($name) } }
+$foreign = $false
+foreach ($kind in 'Quality', 'Feature') {
+  $was = Read-Policy ('Pause' + $kind + 'UpdatesStartTime')
+  $switch = Read-Policy ('Defer' + $kind + 'Updates')
+  if (($was -or $null -ne $switch) -and $ours -notcontains $was) { $foreign = $true }
+}
+$pause = 'none'
+if ($foreign -and ($start -or $ours.Count -gt 0)) { $pause = 'managed' }
+elseif ($start) {
+  if (-not (Test-Path -LiteralPath $key)) { [void](New-Item -Path $key -Force) }
+  foreach ($kind in 'Quality', 'Feature') {
+    [void](New-ItemProperty -LiteralPath $key -Name ('Pause' + $kind + 'UpdatesStartTime') -Value $start -PropertyType String -Force)
+    [void](New-ItemProperty -LiteralPath $key -Name ('Defer' + $kind + 'Updates') -Value 1 -PropertyType DWord -Force)
+  }
+  $pause = 'set'
+}
+elseif ($ours.Count -gt 0) {
+  foreach ($kind in 'Quality', 'Feature') {
+    foreach ($name in ('Defer' + $kind + 'Updates'), ('Pause' + $kind + 'UpdatesStartTime')) {
+      if ($null -ne (Read-Policy $name)) { Remove-ItemProperty -LiteralPath $key -Name $name }
+    }
+  }
+  $pause = 'cleared'
+}
+$held = 0; $failed = 0; $seen = @()
+if ($hide.Count + $show.Count -gt 0) {
+  $session = New-Object -ComObject Microsoft.Update.Session
+  $session.ClientApplicationID = 'Updraft'
+  $searcher = $session.CreateUpdateSearcher()
+  $searcher.Online = ($env:UPDRAFT_WU_ONLINE -eq '1')
+  foreach ($u in $searcher.Search('IsInstalled=0 and Type=''Software''').Updates) {
+    $kbs = @($u.KBArticleIDs | ForEach-Object { 'KB' + $_ })
+    $want = $null
+    if (@($kbs | Where-Object { $hide -contains $_ }).Count -gt 0) { $want = $true }
+    elseif (@($kbs | Where-Object { $show -contains $_ }).Count -gt 0) { $want = $false }
+    if ($null -eq $want) { continue }
+    $seen += $kbs
+    try {
+      if ($u.IsHidden -ne $want) { $u.IsHidden = $want }
+      if ($want) { 'held back: ' + $u.Title; $held++ } else { 'released: ' + $u.Title }
+    } catch { 'not changed: ' + $u.Title + ' (' + $_.Exception.Message + ')'; $failed++ }
+  }
+}
+$waiting = 0
+foreach ($kb in $hide) { if ($seen -notcontains $kb) { 'not offered here now: ' + $kb; $waiting++ } }
+'updraft-holds held=' + $held + ' waiting=' + $waiting + ' failed=' + $failed + ' pause=' + $pause
 )PS";
 
 const char *const OsUpdates::kWindowsWaiting = R"PS($ErrorActionPreference = 'Stop'
@@ -98,7 +174,9 @@ $last = (New-Object -ComObject Microsoft.Update.AutoUpdate).Results.LastSearchSu
 if (-not $last -or ((Get-Date).ToUniversalTime() - $last).TotalDays -gt 7) { 'updraft-stale'; exit 0 }
 $searcher = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
 $searcher.Online = $false
-'updraft-waiting ' + $searcher.Search('IsInstalled=0 and IsHidden=0 and BrowseOnly=0 and Type=''Software''').Updates.Count
+$found = $searcher.Search('IsInstalled=0 and IsHidden=0 and BrowseOnly=0 and Type=''Software''').Updates
+foreach ($u in $found) { foreach ($kb in $u.KBArticleIDs) { 'updraft-kb KB' + $kb } }
+'updraft-waiting ' + $found.Count
 )PS";
 
 std::vector<std::string> OsUpdates::powerShellArgs(const std::string &script)
@@ -128,11 +206,40 @@ std::string lastLine(std::string_view output)
 std::optional<OsUpdates::WindowsResult> OsUpdates::windowsResult(std::string_view output)
 {
     const auto words = Text::split(lastLine(output), ' ');
-    if (words.size() != 5 || words[0] != "updraft-updates") return std::nullopt;
+    if (words.size() != 6 || words[0] != "updraft-updates") return std::nullopt;
     const auto installed = numbered(words[1], "installed"), failed = numbered(words[2], "failed"), left = numbered(words[3], "left"),
-               restart = numbered(words[4], "restart");
-    if (!installed || !failed || !left || !restart || *restart > 1) return std::nullopt;
-    return WindowsResult{*installed, *failed, *left, *restart == 1};
+               missing = numbered(words[4], "missing"), restart = numbered(words[5], "restart");
+    if (!installed || !failed || !left || !missing || !restart || *restart > 1) return std::nullopt;
+    return WindowsResult{*installed, *failed, *left, *missing, *restart == 1};
+}
+
+std::optional<OsUpdates::WindowsHolds> OsUpdates::windowsHolds(std::string_view output)
+{
+    const auto words = Text::split(lastLine(output), ' ');
+    if (words.size() != 5 || words[0] != "updraft-holds" || !words[4].starts_with("pause=")) return std::nullopt;
+    const auto held = numbered(words[1], "held"), waiting = numbered(words[2], "waiting"), failed = numbered(words[3], "failed");
+    const std::string pause = words[4].substr(6);
+    if (!held || !waiting || !failed || (pause != "none" && pause != "set" && pause != "cleared" && pause != "managed")) return std::nullopt;
+    return WindowsHolds{*held, *waiting, *failed, pause};
+}
+
+PostureFact OsUpdates::windowsPaused(std::optional<std::int64_t> status, std::string_view policyStart, std::string_view settingsEnd, base::TimePoint now)
+{
+    const auto start = base::Time::parseIso(std::string(policyStart) + "T00:00:00Z");
+    const auto end = base::Time::parseIso(settingsEnd);
+    return PostureFact::yesNo((status && *status == 1) || (start && now >= *start && now - *start < std::chrono::hours(24 * UpdateHolds::kPauseDays)) || (end && now < *end));
+}
+
+PostureFact OsUpdates::windowsWaitingKbs(int exitCode, std::string_view output)
+{
+    const PostureFact count = windowsWaiting(exitCode, output);
+    if (!count.known()) return count;
+    std::set<std::string> kbs;
+    for (const std::string &raw : Text::split(std::string(output), '\n')) {
+        const std::string line = Text::trimmed(raw), head = "updraft-kb ";
+        if (line.starts_with(head) && fleet::Packages::validKb(line.substr(head.size())) && kbs.size() < kMaxKbs) kbs.insert(line.substr(head.size()));
+    }
+    return PostureFact::of(kbs.empty() ? std::string("none") : Text::join({kbs.begin(), kbs.end()}, ", "));
 }
 
 PostureFact OsUpdates::windowsWaiting(int exitCode, std::string_view output)

@@ -14,7 +14,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     : QWidget(parent), m_search(new QLineEdit), m_status(new QComboBox), m_group(new QComboBox), m_table(new QTableView),
       m_model(new MachinesModel(this)), m_proxy(new MachineFilterModel(this)),
       m_empty(new EmptyState(ui_style::Glyph::Computer, QStringLiteral("No machines yet"),
-                             QStringLiteral("Machines show here once an agent with telemetry turned on reports to this server."))),
+                             QStringLiteral("Agents appear once report.telemetry is on."))),
       m_stack(new QStackedLayout), m_title(new QLabel), m_meta(new QLabel), m_selection(new QLabel), m_findings(new QTableWidget(0, 3)), m_installLogs(new InstallLogView), m_telemetry(new TelemetryPanel), m_scripts(new QPushButton(QStringLiteral("Script history"))), m_desktop(new QPushButton(QStringLiteral("Desktop…"))), m_terminal(new QPushButton(QStringLiteral("Terminal…"))), m_vms(new VmPanel)
 {
     m_search->setPlaceholderText(QStringLiteral("Search machines"));

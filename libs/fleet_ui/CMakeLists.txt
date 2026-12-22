@@ -1,7 +1,7 @@
 # The fleet console: models, pages and the main window. Widgets on top of the std FleetClient (QtFleetClient bridges
 # it to signals) and the shared look.
 updraft_add_library(fleet_ui
-  SOURCES include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h include/updraft/fleet_ui/EmptyState.h
+  SOURCES include/updraft/fleet_ui/Choices.h src/Choices.cpp include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h include/updraft/fleet_ui/EmptyState.h
           include/updraft/fleet_ui/StatTile.h include/updraft/fleet_ui/VersionBar.h include/updraft/fleet_ui/OverviewPage.h
           include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h
           include/updraft/fleet_ui/PushPlanner.h include/updraft/fleet_ui/PushController.h include/updraft/fleet_ui/PushDialog.h

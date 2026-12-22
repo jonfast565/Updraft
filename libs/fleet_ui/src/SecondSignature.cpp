@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/SecondSignature.h"
+#include "updraft/ui_style/InfoBubble.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/publish/SigningKey.h"
@@ -72,25 +74,16 @@ QString SignerText::note(const fleet::CommandKeys &keys)
 
 KeysFileEdit::KeysFileEdit(QWidget *parent) : QWidget(parent), m_file(new QLineEdit), m_status(new QLabel)
 {
-    m_file->setPlaceholderText(QStringLiteral("JSON file with command_keys and require_cosign, as in the agents' config"));
-    m_file->setAccessibleName(QStringLiteral("Operators' keys file"));
     m_status->setWordWrap(true);
     m_status->setTextFormat(Qt::PlainText);
     m_status->setAccessibleName(QStringLiteral("What the keys file holds"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose the operators' keys file"));
-    auto *row = new QHBoxLayout;
-    row->addWidget(m_file, 1);
-    row->addWidget(browse);
+    auto *row = FileField::row(m_file, QStringLiteral("operator-keys"), QStringLiteral("Operators' keys file"), QStringLiteral("Keys (*.json)"));
+    row->addWidget(new ui_style::InfoBubble(QStringLiteral("the operators' keys file"), QStringLiteral("A JSON file with command_keys and require_cosign, as in the agents' config.")));
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
     l->addLayout(row);
     l->addWidget(m_status);
     connect(m_file, &QLineEdit::editingFinished, this, &KeysFileEdit::load);
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Operators' keys"), {}, QStringLiteral("Keys (*.json)"));
-        if (!f.isEmpty()) setFile(f);
-    });
     m_status->setText(SignerText::note(m_keys));
 }
 
@@ -225,14 +218,6 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     ui_style::Callout::apply(m_firstFrame, problem.isEmpty() ? Tone::Success : Tone::Danger);
     fillFacts();
     fillTexts();
-    m_key->setPlaceholderText(QStringLiteral("Your signing key file (base64 Ed25519 secret key)"));
-    m_key->setAccessibleName(QStringLiteral("Your signing key file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose your signing key file"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key"));
-        if (!file.isEmpty()) m_key->setText(file);
-    });
     m_problem->setWordWrap(true);
     m_problem->setTextFormat(Qt::PlainText);
     m_problem->setAccessibleName(QStringLiteral("Why it was not signed"));
@@ -243,9 +228,7 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     note->setWordWrap(true);
     note->setProperty("muted", true);
     note->setAccessibleName(QStringLiteral("About this review"));
-    auto *keyRow = new QHBoxLayout;
-    keyRow->addWidget(m_key, 1);
-    keyRow->addWidget(browse);
+    auto *keyRow = FileField::signingKey(m_key, QStringLiteral("Your signing key file"));
     auto *cancel = new QPushButton(QStringLiteral("Not now"));
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_decline);
@@ -256,7 +239,6 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     cancel->setDefault(true);   // Return never signs by accident
     m_approve->setAutoDefault(false);
     m_decline->setAutoDefault(false);
-    browse->setAutoDefault(false);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_decline, &QPushButton::clicked, this, [this] { m_decision = Decision::Decline; accept(); });
     connect(m_approve, &QPushButton::clicked, this, &ReviewDialog::approve);

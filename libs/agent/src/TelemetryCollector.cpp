@@ -34,6 +34,7 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
     const GuestProbe::Facts guest = GuestProbe::probe();
     f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
     packageFacts(config, &f);
+    if (config.collect.enabled) f.set("collect.lists", listNames(config));
     if (config.vms.enabled) vmFacts(in, &f);
     if (config.vms.enabled) snapshotFacts(config, in, &f);
     return f;
@@ -67,6 +68,15 @@ void TelemetryCollector::packageFacts(const AgentConfig &config, Json *f)
         if (v && !v->empty()) f->set(key + ".version", Text::leftUtf16(*v, 100));
         else f->set(key + ".state", v ? "absent" : "unknown");
     }
+}
+
+// The names of the owner's lists of files, for the console to choose from: never which files they are. As many as fit.
+std::string TelemetryCollector::listNames(const AgentConfig &config)
+{
+    std::string out;
+    for (const auto &[name, paths] : config.collect.entries)
+        if (out.size() + name.size() + 1 <= kMaxText) out += (out.empty() ? "" : " ") + name;
+    return out;
 }
 
 // The VMs the publisher's own commands made, by the names those commands gave them: "vm.<name>" is what this agent last

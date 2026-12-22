@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/SettingsPage.h"
+#include "updraft/ui_style/InfoBubble.h"
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QFormLayout>
@@ -7,7 +9,7 @@
 namespace updraft::fleet_ui {
 
 SettingsPage::SettingsPage(QWidget *parent)
-    : QWidget(parent), m_url(new QLineEdit), m_token(new QLineEdit), m_connect(new QPushButton(QStringLiteral("Connect with the token"))), m_signIn(new QPushButton(QStringLiteral("Sign in…"))), m_result(new QLabel)
+    : QWidget(parent), m_servers(new QComboBox), m_url(KnownValues::edit(m_servers, QStringLiteral("Fleet server address"))), m_token(new QLineEdit), m_connect(new QPushButton(QStringLiteral("Connect with the token"))), m_signIn(new QPushButton(QStringLiteral("Sign in…"))), m_result(new QLabel)
 {
     m_url->setPlaceholderText(QStringLiteral("https://fleet.example.com"));
     m_token->setPlaceholderText(QStringLiteral("Admin token"));
@@ -20,12 +22,9 @@ SettingsPage::SettingsPage(QWidget *parent)
     card->setObjectName(QStringLiteral("card"));
     auto *form = new QFormLayout(card);
     form->setContentsMargins(16, 14, 16, 14);
-    form->addRow(QStringLiteral("Fleet server"), m_url);
+    form->addRow(QStringLiteral("Fleet server"), m_servers);
     form->addRow(QString(), m_signIn);
-    auto *older = new QLabel(QStringLiteral("Or with the shared admin token, on servers without accounts:"));
-    older->setProperty("muted", true);
-    form->addRow(QString(), older);
-    form->addRow(QStringLiteral("Admin token"), m_token);
+    form->addRow(QStringLiteral("Admin token"), ui_style::InfoBubble::beside(m_token, QStringLiteral("the admin token"), QStringLiteral("Only for servers without accounts."), true));
     form->addRow(QString(), m_connect);
     form->addRow(QString(), m_result);
     auto *root = new QVBoxLayout(this);
@@ -53,12 +52,14 @@ void SettingsPage::addSection(const QString &title, QWidget *content)
 
 void SettingsPage::setServer(const QUrl &url, const QString &token)
 {
+    KnownValues::offer(m_servers, Recent::list(QStringLiteral("servers")));
     m_url->setText(url.toString());
     m_token->setText(token);
 }
 
 void SettingsPage::showResult(const QString &error)
 {
+    if (error.isEmpty()) Recent::add(QStringLiteral("servers"), m_url->text().trimmed());
     ui_style::Callout::apply(m_result, error.isEmpty() ? ui_style::Tone::Success : ui_style::Tone::Danger);
     m_result->setText(error.isEmpty() ? QStringLiteral("Connected.") : error);
 }

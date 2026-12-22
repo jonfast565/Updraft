@@ -2,8 +2,10 @@
 #include "updraft/fleet_ui/MachinesModel.h"
 
 #include "updraft/base/Process.h"
+#include "updraft/base/Version.h"
 
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 #include "updraft/qt_convert/QtVersion.h"
@@ -71,6 +73,59 @@ QStringList PushPlanner::products(const QJsonArray &machines)
     return l;
 }
 
+QStringList PushPlanner::factWords(const QJsonArray &machines, const QString &key)
+{
+    static const QRegularExpression between(QStringLiteral("[, ]+"));
+    QSet<QString> s;
+    for (const QJsonValue &v : machines)
+        for (const QString &w : v[u"facts"][key].toString().split(between, Qt::SkipEmptyParts)) s.insert(w);
+    s.remove(QStringLiteral("none"));
+    s.remove(QStringLiteral("all"));
+    QStringList l(s.begin(), s.end());
+    l.sort();
+    return l;
+}
+
+QStringList PushPlanner::factKeys(const QJsonArray &machines, const QString &prefix, const QStringList &suffixes)
+{
+    QSet<QString> s;
+    for (const QJsonValue &v : machines) {
+        const QJsonObject facts = v[u"facts"].toObject();
+        for (auto it = facts.begin(); it != facts.end(); ++it)
+            for (const QString &suffix : suffixes)
+                if (it.key().startsWith(prefix) && it.key().endsWith(suffix)) s.insert(it.key().mid(prefix.size(), it.key().size() - prefix.size() - suffix.size()));
+    }
+    QStringList l(s.begin(), s.end());
+    l.sort();
+    return l;
+}
+
+QStringList PushPlanner::packageChoices(const QJsonArray &machines, fleet::Packages::Op op)
+{
+    using Op = fleet::Packages::Op;
+    if (!fleet::Packages::takesKbs(op)) return factKeys(machines, QStringLiteral("package."), {QStringLiteral(".version"), QStringLiteral(".state")});
+    QStringList kbs = factWords(machines, QStringLiteral("os.updates_held"));
+    if (op != Op::ReleaseUpdates) kbs += factWords(machines, QStringLiteral("os.updates_waiting"));
+    kbs.removeDuplicates();
+    return kbs;
+}
+
+QStringList PushPlanner::versions(const QJsonArray &machines, const QString &product)
+{
+    QSet<QString> s;
+    for (const QJsonValue &v : machines)
+        for (const QJsonValue &p : v[u"products"].toArray())
+            if (p[u"product"].toString() == product)
+                for (const char16_t *key : {u"installed", u"ready"}) s.insert(p[key].toString());
+    s.remove(QString());
+    QStringList l(s.begin(), s.end());
+    std::sort(l.begin(), l.end(), [](const QString &a, const QString &b) {   // newest first
+        const auto x = base::Version::parse(a.toStdString()), y = base::Version::parse(b.toStdString());
+        return x && y ? *y < *x : a > b;
+    });
+    return l;
+}
+
 std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QString &text, QString *why)
 {
     std::vector<fleet::ScriptCheck> out;
@@ -81,7 +136,7 @@ std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QS
         std::vector<std::string> w = base::Process::splitCommand(line.toStdString());
         const auto kind = w.size() >= 3 ? fleet::Script::kindFromName(w[1]) : std::nullopt;
         if (!kind) {
-            *why = QStringLiteral("Check line %1: write NAME KIND VALUE, where KIND is exit-code, output-contains, file-exists or program.").arg(n);
+            *why = QStringLiteral("Check %1 needs a name, a known kind and a value.").arg(n);
             return std::nullopt;
         }
         out.push_back({w[0], *kind, w[2], std::vector<std::string>(w.begin() + 3, w.end())});

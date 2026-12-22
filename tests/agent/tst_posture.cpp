@@ -480,7 +480,8 @@ public:
         const std::set<std::string> words = {"on", "off", "yes", "no", "unknown"};
         for (const auto &[key, v] : facts.object()) {
             const bool reason = key.ends_with(".reason");
-            const bool ok = reason ? v.isString() && !v.asString().empty() : v.isNumber() ? v.asNumber() >= 0 : words.contains(v.asString());
+            const bool ok = reason ? v.isString() && !v.asString().empty() : v.isNumber() ? v.asNumber() >= 0
+                          : words.contains(v.asString()) || (key == "os.updates_waiting" && (v.asString() == "none" || v.asString().starts_with("KB")));
             REQUIRE_MESSAGE(ok, key.c_str());
         }
         REQUIRE(facts.contains("os.last_boot"));

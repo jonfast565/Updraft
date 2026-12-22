@@ -5,9 +5,11 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PackageJob.h"
+#include "updraft/agent/UpdateHolds.h"
 #include "updraft/io/Scheduler.h"
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -25,6 +27,7 @@ public:
         std::function<void(const std::string &commandId, const ScriptChunk &)> chunk;
         std::function<void(const std::string &commandId, const PackageJob::Result &)> result;   // final
         std::function<void(const std::string &stateJson)> save;
+        std::function<void(const std::string &holdsJson)> saveHolds;
         std::function<void(const std::string &level, const std::string &message)> log;
     };
     struct Options {
@@ -34,6 +37,7 @@ public:
         bool root = false;                                   // the agent runs as root (or SYSTEM)
         std::vector<std::string> dirs;                       // "" = each backend's own folders; tests set it
         std::size_t maxOutput = 1024 * 1024;
+        std::string holds;                                   // what saveHolds was given last
     };
     PackageRunner(io::Scheduler &scheduler, Options options, Host host);
     ~PackageRunner();
@@ -41,7 +45,8 @@ public:
     PackageRunner &operator=(const PackageRunner &) = delete;
 
     // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, upgrade-off,
-    // os-updates-off, version, busy.
+    // os-updates-off, version, busy; for Windows' updates also windows-only, hold-off, hold-ended, hold-too-long,
+    // updates-held (all are held back: release them, or name the ones to install).
     std::string refusal(const fleet::Packages &packages) const;
     // Runs it now or after the ones before it; false when refused.
     bool start(const std::string &id, const fleet::Packages &packages);
@@ -61,6 +66,11 @@ public:
     bool remove(const std::string &id);
     bool hold(const std::string &id, bool held);
     bool held(const std::string &id) const;
+    // Lifts Windows holds that are over (or that the owner no longer allows) and renews the others, which Windows forgets
+    // when it gets a newer revision of an update. At most every kUpkeep.
+    void upkeep(base::TimePoint now);
+    static constexpr std::chrono::hours kUpkeep{6};
+    const UpdateHolds &holds() const { return m_holds; }
     bool idle() const { return !m_running && m_waiting.empty(); }
     // The saved state: waiting commands run again; one that was running when the agent stopped is reported as failed
     // (interrupted): what it did is not known.
@@ -77,8 +87,11 @@ private:
         Extras extras;
         Done done;   // set for the agent's own work
         bool held = false;   // paused by a signed command; not saved, so a restart lets it go
+        bool upkeep = false;
     };
-    std::string systemUpdateRefusal() const;
+    std::string systemUpdateRefusal(const fleet::Packages &p) const;
+    void beginHolds(const Entry &e, PackageJob::Options *o);
+    void endHolds(const Entry &e, bool applied);
     void runNext();
     void onDone(const std::string &id, const PackageJob::Result &r);
     void save() const;
@@ -89,6 +102,8 @@ private:
     std::optional<PackageManager::Kind> m_kind;
     std::deque<Entry> m_waiting;
     std::optional<Entry> m_running;
+    UpdateHolds m_holds, m_holdsBefore;
+    std::optional<base::TimePoint> m_upkeptAt;
     std::thread m_worker;
     std::atomic<bool> m_cancel{false};
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

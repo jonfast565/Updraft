@@ -1124,7 +1124,9 @@ public:
         const std::vector<std::string> create{"fleet", "rollout", "create", "--server", base, "--token", "admin", "--dir", f.root + "/plans"};
         const std::vector<std::pair<std::vector<std::string>, std::string>> ways = {
             {{"--install", "htop=3.3.0-4", "--install", "tmux"}, "install htop"}, {{"--remove", "htop"}, "remove htop"}, {{"--update", "openssl"}, "upgrade openssl"},
-            {{"--upgrade"}, "upgrade"}, {{"--system-update"}, "system-update"}, {{"--refresh"}, "refresh"}};
+            {{"--upgrade"}, "upgrade"}, {{"--system-update"}, "system-update"}, {{"--refresh"}, "refresh"},
+            {{"--force-update", "KB5127648"}, "system-update KB5127648"}, {{"--hold-update", "KB5127648", "--until", "2099-01-31"}, "hold-updates KB5127648"},
+            {{"--hold-updates", "--until", "2099-01-31"}, "hold-updates"}, {{"--release-update", "KB5127648"}, "release-updates KB5127648"}, {{"--release-updates"}, "release-updates"}};
         for (const auto &[options, subject] : ways) {
             auto r = run(push, options);
             REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
@@ -1135,7 +1137,8 @@ public:
             r = run(create, options);
             REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
         }
-        for (const auto &bad : std::vector<std::vector<std::string>>{{}, {"--upgrade", "--system-update"}, {"--install", "a", "--remove", "b"}, {"--update", "htop=1"}, {"--install", "-rf"}}) {
+        for (const auto &bad : std::vector<std::vector<std::string>>{{}, {"--upgrade", "--system-update"}, {"--install", "a", "--remove", "b"}, {"--update", "htop=1"}, {"--install", "-rf"},
+                 {"--hold-updates"}, {"--hold-update", "htop", "--until", "2099-01-31"}, {"--upgrade", "--until", "2099-01-31"}}) {
             REQUIRE(run(push, bad).first == 2);
             REQUIRE(run(create, bad).first != 0);
         }

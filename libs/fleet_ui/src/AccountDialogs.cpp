@@ -1,4 +1,8 @@
 #include "updraft/fleet_ui/AccountDialogs.h"
+#include <QFileDialog>
+#include "updraft/publish/SigningKey.h"
+#include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -101,7 +105,7 @@ SecondFactorDialog::SecondFactorDialog(QtFleetClient *client, bool required, QWi
     m_codes->setAccessibleName(QStringLiteral("Recovery codes"));
     m_codes->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     auto *copyCodes = P::button(QStringLiteral("Copy codes"));
-    c->addWidget(P::text(QStringLiteral("Recovery codes, for when you don't have the app. Each works once, and they are shown only now.")));
+    c->addWidget(P::text(QStringLiteral("Recovery codes: each works once. They are shown only now.")));
     c->addWidget(m_codes, 1);
     c->addLayout(P::right({copyCodes}));
     c->addWidget(m_saved);
@@ -274,6 +278,9 @@ AccountDialog::AccountDialog(QtFleetClient *client, const fleet_client::Session 
     auto *key = new QHBoxLayout;
     m_key->setPlaceholderText(QStringLiteral("64 hex digits, or empty"));
     key->addWidget(m_key, 1);
+    auto *fromFile = P::button(QStringLiteral("From key file…"));
+    connect(fromFile, &QPushButton::clicked, this, &AccountDialog::fingerprintFromFile);
+    key->addWidget(fromFile);
     key->addWidget(m_saveKey);
     l->addLayout(key);
     auto *close = P::button(QStringLiteral("Close"));
@@ -301,6 +308,16 @@ void AccountDialog::setSession(const fleet_client::Session &s)
         b->setToolTip(s.hasPassword ? QString() : QStringLiteral("Your company looks after your password and second factor."));
     }
     m_key->setText(QString::fromStdString(s.operatorKey));
+}
+
+// Works the fingerprint out from the signing key itself; the key is read here and goes nowhere.
+void AccountDialog::fingerprintFromFile()
+{
+    const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key file"));
+    if (f.isEmpty()) return;
+    const auto key = publish::SigningKey::load(f.toStdString());
+    if (!key.error.empty()) return say(QString::fromStdString(key.error), false);
+    m_key->setText(QString::fromStdString(fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key))));
 }
 
 void AccountDialog::say(const QString &text, bool good) { P::say(m_result, text, good ? Tone::Success : Tone::Danger); }

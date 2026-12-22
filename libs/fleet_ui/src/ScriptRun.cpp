@@ -127,7 +127,7 @@ bool ScriptRuns::mayRunAgain(const ScriptRunRequest &r) const
 ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
     : QWidget(parent), m_chosen(new QRadioButton(QStringLiteral("Chosen machines"))), m_byGroup(new QRadioButton(QStringLiteral("Host groups"))),
       m_everyone(new QRadioButton(QStringLiteral("Every machine"))), m_search(new QLineEdit), m_args(new QLineEdit), m_list(new QListWidget), m_groups(new QListWidget),
-      m_selection(new QPushButton), m_reach(new QLabel), m_checks(new QPlainTextEdit), m_timeout(new QSpinBox), m_valid(new QComboBox)
+      m_selection(new QPushButton), m_reach(new QLabel), m_checks(new ChecksEdit), m_timeout(new QSpinBox), m_valid(new QComboBox)
 {
     m_chosen->setChecked(true);
     m_search->setPlaceholderText(QStringLiteral("Search by name, group or platform"));
@@ -139,16 +139,12 @@ ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
     m_reach->setWordWrap(true);
     m_reach->setTextFormat(Qt::PlainText);
     m_reach->setAccessibleName(QStringLiteral("Who would run it"));
-    m_args->setPlaceholderText(QStringLiteral("Such as --role web \"two words\""));
+    m_args->setPlaceholderText(QStringLiteral("--role web \"two words\""));
     m_args->setAccessibleName(QStringLiteral("Script arguments"));
     m_timeout->setRange(1, fleet::Script::kMaxTimeoutSec / 60);
     m_timeout->setValue(fleet::Script::kDefaultTimeoutSec / 60);
     m_timeout->setSuffix(QStringLiteral(" min"));
     m_timeout->setAccessibleName(QStringLiteral("Time limit"));
-    m_checks->setPlaceholderText(QStringLiteral("One per line:\nok exit-code 0\nup program /bin/true"));
-    m_checks->setAccessibleName(QStringLiteral("Checks after the script"));
-    m_checks->setTabChangesFocus(true);
-    m_checks->setMaximumHeight(64);
     m_valid->setAccessibleName(QStringLiteral("How long machines may pick it up"));
     for (const auto &[text, minutes] : {std::pair{"15 minutes", 15}, {"1 hour", 60}, {"24 hours", 24 * 60}, {"7 days", 7 * 24 * 60}}) m_valid->addItem(QLatin1String(text), minutes);
     m_valid->setCurrentIndex(1);
@@ -179,7 +175,7 @@ ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
     for (QListWidget *w : {m_list, m_groups}) connect(w, &QListWidget::itemChanged, this, &ScriptTargetPanel::refresh);
     connect(m_selection, &QPushButton::clicked, this, [this] { choose(m_consoleSelection); });
     connect(m_args, &QLineEdit::textChanged, this, &ScriptTargetPanel::changed);
-    connect(m_checks, &QPlainTextEdit::textChanged, this, &ScriptTargetPanel::changed);
+    connect(m_checks, &ChecksEdit::changed, this, &ScriptTargetPanel::changed);
     connect(m_timeout, &QSpinBox::valueChanged, this, &ScriptTargetPanel::changed);
     setConsoleSelection({});
     refresh();
@@ -346,18 +342,7 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     m_warnings->setAccessibleName(QStringLiteral("Warnings"));
     m_warnings->setVisible(!notes.isEmpty());
     m_warnings->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(ui_style::Tone::Warning, palette()).name()));
-    m_key->setPlaceholderText(QStringLiteral("Signing key file (base64 Ed25519 secret key)"));
-    m_key->setAccessibleName(QStringLiteral("Signing key file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose the signing key file"));
-    browse->setAutoDefault(false);
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key"));
-        if (!f.isEmpty()) m_key->setText(f);
-    });
-    auto *keyRow = new QHBoxLayout;
-    keyRow->addWidget(m_key, 1);
-    keyRow->addWidget(browse);
+    auto *keyRow = FileField::signingKey(m_key);
     keyRow->addWidget(new ui_style::InfoBubble(QStringLiteral("signing"), QStringLiteral("The key is read only to sign, and to open the output when it is encrypted. It never leaves this computer.")));
     auto *number = new QLabel(QStringLiteral("This reaches %1. Type %2 to go on:").arg(machineCount(m_expected)).arg(m_expected));
     number->setWordWrap(true);

@@ -164,6 +164,8 @@ std::optional<RuleFix> RuleParser::fixFromJson(const Json &o, std::string *why)
         if (o.size() != 1) { fail(why, "a fix is a script or a packages operation, not both"); return std::nullopt; }
         std::string reason;
         if (!Packages::read(o["packages"], &f.packages.emplace(), &reason)) { if (why) *why = "the fix: " + reason; return std::nullopt; }
+        // its end date would pass while the rule stays
+        if (f.packages->op == Packages::Op::HoldUpdates) { fail(why, "holding updates back cannot be a fix"); return std::nullopt; }
         return f;
     }
     if (!o.isObject() || !o["interpreter"].isString() || !o["script"].isString()) { fail(why, "a fix needs an interpreter and a script"); return std::nullopt; }

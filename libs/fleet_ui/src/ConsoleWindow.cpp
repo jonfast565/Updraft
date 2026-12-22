@@ -394,6 +394,7 @@ void ConsoleWindow::editRule(const QString &id)
 {
     QStringList groups = PushPlanner::groups(m_client->machines());
     RuleEditorDialog dlg(groups, this);
+    dlg.setMachines(m_client->machines());
     if (!id.isEmpty()) {
         bool found = false;
         for (const QJsonValue &v : m_rules) if (v.toObject().value(u"id").toString() == id) { dlg.setRule(v.toObject()); found = true; }
@@ -479,6 +480,8 @@ template <class W> W *ConsoleWindow::openSession(QHash<QString, QPointer<W>> &wi
     if (!w) {
         w = new W(m_client, machine, name, nullptr, this);
         w->setAttribute(Qt::WA_DeleteOnClose);
+        const auto &who = m_session->session();
+        if (who && !who->shared) w->operatorEdit()->setText(QString::fromStdString(who->displayName.empty() ? who->user : who->displayName));
     }
     w->setKeys(m_keysFile->keys());
     w->show();

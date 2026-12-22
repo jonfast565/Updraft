@@ -207,7 +207,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
                                     m_config.github.userAgent)
         : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef);
     m_downloads.setRequestFactory([this](const std::string &u) { return m_source->downloadRequest(u); });
-    m_timer.setCallback([this] { if (!m_paused) checkNow(); scheduleNext(); });
+    m_timer.setCallback([this] { if (m_packages) m_packages->upkeep(base::Time::now()); if (!m_paused) checkNow(); scheduleNext(); });
     m_dueTimer.setCallback([this] { reevaluate(); armDueTimer(); });
     m_logTimer.setRepeating(true);
     m_logTimer.setCallback([this] { if (m_job && m_job->logStream) m_job->logStream->tick(); });
@@ -1479,6 +1479,7 @@ void AgentEngine::maybeQueueTelemetry()
     if (!postureReady(now)) return;   // it calls this again when it is done
     TelemetryCollector::Inputs in;
     if (m_posture) in.posture = m_posture->facts(now);
+    if (m_posture && OsUpdates::here() == OsUpdates::Os::Windows) (m_packages ? m_packages->holds() : UpdateHolds()).addFacts(&in.posture);
     in.uptimeSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - m_startedAt).count();
     in.queuedReports = m_db.pendingReportCount();
     const base::SystemStats::CpuTimes cpu = base::SystemStats::cpuTimes();
@@ -1712,7 +1713,7 @@ void AgentEngine::reportFetch(const std::string &commandId, const FileFetcher::R
 
 std::string AgentEngine::packagesRefusal(const fleet::Packages &packages) const
 {
-    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled) return packages.op == fleet::Packages::Op::SystemUpdate ? "os-updates-off" : "packages-off";
+    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled) return fleet::Packages::takesKbs(packages.op) ? "os-updates-off" : "packages-off";
     return m_packages ? m_packages->refusal(packages) : "start";
 }
 
@@ -1724,7 +1725,8 @@ bool AgentEngine::startPackages(const fleet::Command &command)
 void AgentEngine::startPackageRunner()
 {
     const std::string saved = m_db.setting("packages.queue");
-    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled) {   // turned off since: what was waiting ends here
+    const std::string holds = m_db.setting("updates.holds");   // these are lifted even when the owner has turned everything off
+    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled && holds.empty()) {   // turned off since: what was waiting ends here
         if (!saved.empty()) PackageRunner::abandon(saved, [this](const std::string &id) { reportPackages(id, {"refused", "packages-off", "", {}, 0}); });
         m_db.setSetting("packages.queue", {});
         return;
@@ -1732,15 +1734,18 @@ void AgentEngine::startPackageRunner()
     PackageRunner::Options o;
     o.config = m_config.osPackages;
     o.updates = m_config.osUpdates;
+    o.holds = holds;
     o.root = PackageRunner::isRoot();
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     PackageRunner::Host host;
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const PackageJob::Result &r) { reportPackages(id, r); };
     host.save = [this](const std::string &state) { m_db.setSetting("packages.queue", state); };
+    host.saveHolds = [this](const std::string &state) { m_db.setSetting("updates.holds", state); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
     m_packages = std::make_unique<PackageRunner>(*m_scheduler, std::move(o), std::move(host));
     if (!saved.empty()) m_packages->resume(saved);
+    m_packages->upkeep(base::Time::now());
     installGuestTools();
     if (m_config.packageProducts.empty()) return;
     PackageProducts::Host ph;

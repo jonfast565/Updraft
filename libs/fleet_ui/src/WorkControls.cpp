@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/Choices.h"
 
 #include "updraft/fleet_ui/ScriptOutputView.h"
 #include "updraft/ui_style/InfoBubble.h"
@@ -111,6 +112,9 @@ VmPanel::VmPanel(QWidget *parent)
     showSnapshots();
 }
 
+// A name nobody has to think of: snap-20270131-0930.
+QString VmPanel::suggestedSnapshot() { return QDateTime::currentDateTime().toString(QStringLiteral("'snap-'yyyyMMdd'-'HHmm")); }
+
 QLayout *VmPanel::snapshotArea()
 {
     m_snapshots->setHorizontalHeaderLabels({"Snapshots"});   // one column of two lines: the inspector is narrow
@@ -123,7 +127,8 @@ QLayout *VmPanel::snapshotArea()
     m_snapshots->setMinimumHeight(130);
     m_snapshots->setMaximumHeight(170);
     m_snapshots->setAccessibleName(QStringLiteral("Snapshots of the selected VM"));
-    m_snapshotName->setPlaceholderText(QStringLiteral("New snapshot, e.g. before-2-1-0"));
+    m_snapshotName->setPlaceholderText(QStringLiteral("Name"));
+    m_snapshotName->setText(suggestedSnapshot());
     m_snapshotName->setMaxLength(32);
     m_snapshotName->setAccessibleName(QStringLiteral("Name of the new snapshot"));
     m_snapshotName->setToolTip(QStringLiteral("Lower-case letters, digits and -, starting with a letter"));
@@ -303,14 +308,6 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     setWindowTitle(QStringLiteral("Sign and send"));
     m_summary->setWordWrap(true);
     m_summary->setAccessibleName(QStringLiteral("What the command does"));
-    m_key->setPlaceholderText(QStringLiteral("Signing key file (base64 Ed25519 secret key)"));
-    m_key->setAccessibleName(QStringLiteral("Signing key file"));
-    auto *browse = new QPushButton(QStringLiteral("Choose…"));
-    browse->setAccessibleName(QStringLiteral("Choose the signing key file"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key"));
-        if (!f.isEmpty()) m_key->setText(f);
-    });
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     buttons->addButton(m_sign, QDialogButtonBox::AcceptRole);
     m_sign->setAccessibleName(QStringLiteral("Sign and send the command"));
@@ -333,9 +330,7 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
         ui_style::Callout::apply(caution, ui_style::Tone::Danger);
     }
     update();
-    auto *keyRow = new QHBoxLayout;
-    keyRow->addWidget(m_key, 1);
-    keyRow->addWidget(browse);
+    auto *keyRow = FileField::signingKey(m_key);
     auto *note = new QLabel(QStringLiteral("The key never leaves this computer."));
     note->setWordWrap(true);
     note->setProperty("muted", true);

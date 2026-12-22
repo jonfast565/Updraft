@@ -129,6 +129,7 @@ private:
     void changeFactor();
     void newCodes();
     void saveKey();
+    void fingerprintFromFile();
     void say(const QString &text, bool good);
     QtFleetClient *m_client;
     fleet_client::Session m_session;

@@ -85,6 +85,9 @@ Every field has one type, and the type decides the operators and the form of the
 | `os.package_manager` | apt, dnf, yum, zypper, brew, winget or none (with os_packages on) | text | `os.package_manager` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `os.reboot_pending` | Whether the system waits for a restart to finish an update (with report.posture on) | choice (`"yes"`, `"no"`) | `os.reboot_pending` | `==`, `!=`, `exists`, `missing` |
 | `os.updates_pending` | Updates the OS already knows of and has not installed (with report.posture on) | number | `os.updates_pending` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `os.updates_waiting` | The KB numbers of those, or none (Windows, with report.posture on) | text | `os.updates_waiting` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `os.updates_on_hold` | Whether anybody holds Windows' updates back (Windows, with report.posture on) | choice (`"yes"`, `"no"`) | `os.updates_on_hold` | `==`, `!=`, `exists`, `missing` |
+| `os.updates_held` | The KB numbers this agent holds back, all, or none (Windows, with report.posture on) | text | `os.updates_held` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `os.last_boot` | How long ago the system started, as of the report (with report.posture on) | duration (reported in s) | `os.last_boot` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `security.disk_encryption` | The whole system volume is encrypted (FileVault, BitLocker, LUKS) | choice (`"on"`, `"off"`) | `security.disk_encryption` | `==`, `!=`, `exists`, `missing` |
 | `security.firewall` | The OS firewall filters incoming connections | choice (`"on"`, `"off"`) | `security.firewall` | `==`, `!=`, `exists`, `missing` |

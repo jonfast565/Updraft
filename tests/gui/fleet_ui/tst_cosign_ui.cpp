@@ -129,7 +129,7 @@ public:
         };
         auto dlg = dialog();
         REQUIRE(dlg->cosignBox()->isChecked());
-        REQUIRE(dlg->cosignNote()->text().contains("needs two signatures"));
+        REQUIRE(dlg->cosignNote()->text().contains("Needs two signatures"));
         UPDRAFT_COMPARE(dlg->buttonText(QWizard::FinishButton), QString("Sign first"));
         dlg->cosignBox()->setChecked(false);
         REQUIRE(dlg->cosignNote()->text().contains("will refuse it"));

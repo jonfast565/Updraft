@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/SessionWindow.h"
+#include "updraft/fleet_ui/Choices.h"
 
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/base/Crypto.h"
@@ -82,14 +83,6 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     m_operator->setMaxLength(80);
     m_operator->setAccessibleName(tr("Your name"));
     m_keyFile = new QLineEdit(m_settings->value("desk/keyfile").toString());
-    m_keyFile->setPlaceholderText(tr("The publisher's signing key"));
-    m_keyFile->setAccessibleName(tr("Signing key file"));
-    auto *browse = new QPushButton(tr("Browse…"));
-    browse->setAccessibleName(tr("Browse for the signing key"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, tr("Signing key"));
-        if (!f.isEmpty()) m_keyFile->setText(f);
-    });
     m_start = new QPushButton(words.start);
     m_start->setObjectName(QStringLiteral("primary"));
     m_start->setAccessibleName(words.start);
@@ -113,9 +106,7 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     auto *about = new QLabel(words.about);
     about->setWordWrap(true);
     about->setProperty("muted", true);
-    auto *key = new QHBoxLayout;
-    key->addWidget(m_keyFile, 1);
-    key->addWidget(browse);
+    auto *key = FileField::signingKey(m_keyFile);
     auto *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     if (what) form->addRow(tr("Ask to"), what);

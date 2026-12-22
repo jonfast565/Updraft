@@ -125,6 +125,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     struct OsUpdates {
         bool enabled = false;
         int timeoutMinutes = 120;
+        bool hold = false;       // commands may keep Windows updates away: its own yes, it leaves the machine without fixes
+        int maxHoldDays = 35;    // the longest one hold may last
     } osUpdates;
     // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them through
     // os_packages (which must allow them).

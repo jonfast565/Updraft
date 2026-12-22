@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
@@ -87,7 +88,7 @@ public:
     QPushButton *selectionButton() const { return m_selection; }
     QLabel *reachLabel() const { return m_reach; }
     QLineEdit *argsEdit() const { return m_args; }
-    QPlainTextEdit *checksEdit() const { return m_checks; }
+    ChecksEdit *checksEdit() const { return m_checks; }
     QSpinBox *timeoutBox() const { return m_timeout; }
 
 signals:
@@ -104,7 +105,7 @@ private:
     QListWidget *m_list, *m_groups;
     QPushButton *m_selection;
     QLabel *m_reach;
-    QPlainTextEdit *m_checks;
+    ChecksEdit *m_checks;
     QSpinBox *m_timeout;
     QComboBox *m_valid;
 };
