@@ -18,9 +18,10 @@ public:
     };
     static Facts probe();
 
-    // Linux, from a root folder (/ on the machine, a fake tree in tests): DMI, the CPU's hypervisor flag, /proc.
+    // Linux, from a root folder (/ on the machine, a fake tree in tests): DMI, PCI devices, the CPU's hypervisor flag, /proc.
     static Facts fromRoot(const std::string &root);
     static std::string fromDmi(std::string_view vendor, std::string_view product);   // "" when it does not say
+    static std::string fromPci(const std::string &root);   // "" when no device says it
     static std::string fromMacModel(bool vmmPresent, std::string_view model);
     // The guest tools' process for each hypervisor among the running processes' names.
     static std::string toolsFrom(const std::string &hypervisor, const std::vector<std::string> &processes, bool listed);

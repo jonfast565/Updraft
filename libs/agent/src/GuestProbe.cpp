@@ -31,6 +31,9 @@ const VendorRule kVendors[] = {
     {"", "VirtualBox", "virtualbox"},
 };
 
+struct PciRule { const char *vendor, *hypervisor; };   // makers of virtual devices only
+const PciRule kPci[] = {{"0x80ee", "virtualbox"}};
+
 struct ToolsRule { const char *hypervisor; std::vector<std::string> processes; const char *windowsService; };
 const ToolsRule kTools[] = {
     {"vmware", {"vmtoolsd"}, "VMTools"},
@@ -53,6 +56,19 @@ std::string GuestProbe::fromDmi(std::string_view vendor, std::string_view produc
         const bool v = !*r.vendor || vendor.find(r.vendor) != std::string_view::npos;
         const bool p = !*r.product || product.find(r.product) != std::string_view::npos;
         if (v && p) return r.hypervisor;
+    }
+    return {};
+}
+
+// VirtualBox on Arm gives Linux no DMI, but its devices still name their maker.
+std::string GuestProbe::fromPci(const std::string &root)
+{
+    std::error_code ec;
+    fs::directory_iterator it(base::Fs::path(root + "/sys/bus/pci/devices"), ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        const std::string vendor = firstLine(it->path().string() + "/vendor");
+        for (const PciRule &r : kPci)
+            if (vendor == r.vendor) return r.hypervisor;
     }
     return {};
 }
@@ -82,12 +98,13 @@ std::string GuestProbe::toolsFrom(const std::string &hypervisor, const std::vect
     return running ? "running" : "absent";
 }
 
-// A known DMI vendor names the hypervisor; otherwise only an x86 CPU without the hypervisor flag says "none".
+// A known DMI vendor or virtual PCI device names the hypervisor; otherwise only an x86 CPU without the hypervisor flag says "none".
 GuestProbe::Facts GuestProbe::fromRoot(const std::string &root)
 {
     Facts f;
     const std::string dmi = root + "/sys/class/dmi/id/";
     f.hypervisor = fromDmi(firstLine(dmi + "sys_vendor"), firstLine(dmi + "product_name"));
+    if (f.hypervisor.empty()) f.hypervisor = fromPci(root);
     if (f.hypervisor.empty()) {
         const auto cpu = base::Fs::readFile(root + "/proc/cpuinfo", 1 << 20);
         const bool x86 = cpu && cpu->find("\nflags") != std::string::npos;
