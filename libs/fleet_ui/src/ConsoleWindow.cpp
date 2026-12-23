@@ -96,7 +96,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     m_pages->addWidget(m_scripts);
     m_pages->addWidget(m_compliance);
     m_pages->addWidget(m_activity);
-    m_pages->addWidget(m_packager);
+    m_pages->addWidget(packagerPage());
     m_pages->addWidget(m_settings);
     m_pages->addWidget(m_accounts);
     auto *body = new QHBoxLayout;
@@ -333,8 +333,34 @@ void ConsoleWindow::checkEvents()
     m_haveBaseline = true;
 }
 
+QWidget *ConsoleWindow::packagerPage()
+{
+    m_ideButton = new QPushButton(QStringLiteral("Script IDE"));
+    m_ideButton->setToolTip(QStringLiteral("Write an installer and design its pages"));
+    connect(m_ideButton, &QPushButton::clicked, this, &ConsoleWindow::openIde);
+    auto *page = new QWidget;
+    auto *l = new QVBoxLayout(page);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->addWidget(m_ideButton, 0, Qt::AlignRight);
+    l->addWidget(m_packager, 1);
+    return page;
+}
+
+ide_ui::IdeWindow *ConsoleWindow::openIde()
+{
+    if (!m_ide) {
+        m_ide = std::make_unique<ide_ui::IdeWindow>(m_ideSettings);
+        m_ide->setWindowIcon(ui_style::ideIcon());
+    }
+    m_ide->show();
+    m_ide->raise();
+    m_ide->activateWindow();
+    return m_ide.get();
+}
+
 void ConsoleWindow::handleAction(const QString &action)
 {
+    if (action == u"open:ide") { openIde(); return; }
     if (action.startsWith(u"results:")) { m_resultsDesk->open({action.mid(8)}); return; }
     static const QHash<QString, Page> pages{{"page:overview", OverviewIdx}, {"page:machines", MachinesIdx}, {"page:software", SoftwareIdx},
                                            {"page:rollouts", RolloutsIdx}, {"page:scripts", ScriptsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},

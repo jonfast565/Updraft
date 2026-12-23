@@ -304,6 +304,26 @@ void paintPackagerGlyph(QPainter &p, qreal k, const QColor &ink)
     p.restore();
 }
 
+const QColor kIdeA(0xa8, 0x55, 0xf7);   // purple-500
+const QColor kIdeB(0x6d, 0x28, 0xd9);   // violet-700
+
+// The IDE's mark: the up arrow between angle brackets.
+void paintIdeGlyph(QPainter &p, qreal k, const QColor &ink)
+{
+    p.save();
+    p.scale(k, k);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(ink, 5.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawLine(QPointF(32, 46), QPointF(32, 20));
+    p.drawPolyline(QPolygonF{{25, 27}, {32, 20}, {39, 27}});
+    QColor soft = ink;
+    soft.setAlphaF(ink.alphaF() * 0.8);
+    p.setPen(QPen(soft, 4.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPolyline(QPolygonF{{19, 22}, {10, 33}, {19, 44}});
+    p.drawPolyline(QPolygonF{{45, 22}, {54, 33}, {45, 44}});
+    p.restore();
+}
+
 QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*glyph)(QPainter &, qreal, const QColor &))
 {
     QPixmap pm(QSize(px, px) * dpr);
@@ -333,6 +353,7 @@ QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*gl
 QPixmap brandMark(int px, qreal dpr) { return paintTile(px, dpr, kBrandA, kBrandB, paintMarkGlyph); }
 QPixmap fleetMark(int px, qreal dpr) { return paintTile(px, dpr, kFleetA, kFleetB, paintFleetGlyph); }
 QPixmap packagerMark(int px, qreal dpr) { return paintTile(px, dpr, kPackagerA, kPackagerB, paintPackagerGlyph); }
+QPixmap ideMark(int px, qreal dpr) { return paintTile(px, dpr, kIdeA, kIdeB, paintIdeGlyph); }
 
 QIcon brandIcon()
 {
@@ -352,6 +373,13 @@ QIcon packagerIcon()
 {
     QIcon i;
     for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(packagerMark(s));
+    return i;
+}
+
+QIcon ideIcon()
+{
+    QIcon i;
+    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(ideMark(s));
     return i;
 }
 

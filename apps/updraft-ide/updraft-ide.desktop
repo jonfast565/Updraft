@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Updraft IDE
+Comment=Write Updraft installers and design their pages
+Exec=updraft-ide %f
+Icon=updraftide
+Categories=Development;
+Terminal=false

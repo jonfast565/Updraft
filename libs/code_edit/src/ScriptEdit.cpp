@@ -1,5 +1,4 @@
-#include "updraft/fleet_ui/ScriptEdit.h"
-#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/code_edit/ScriptEdit.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QAbstractItemView>
@@ -7,13 +6,14 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScrollBar>
 #include <QStringListModel>
 #include <QTextBlock>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <QWheelEvent>
 
-namespace updraft::fleet_ui {
+namespace updraft::code_edit {
 
 class ScriptEdit::Gutter : public QWidget {
 public:
@@ -45,7 +45,7 @@ ScriptEdit::ScriptEdit(QWidget *parent)
     m_completer->popup()->setAccessibleName(QStringLiteral("Completions"));
     connect(m_completer, qOverload<const QString &>(&QCompleter::activated), this, [this](const QString &word) {
         QTextCursor c = textCursor();
-        c.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, int(wordBefore().size()));
+        c.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, m_replaces);
         c.insertText(word);
         setTextCursor(c);
     });
@@ -64,6 +64,12 @@ ScriptEdit::ScriptEdit(QWidget *parent)
 void ScriptEdit::setInterpreter(const QString &interpreter)
 {
     m_highlighter->setInterpreter(interpreter);
+    markLineAndBrackets();
+}
+
+void ScriptEdit::setLanguage(std::shared_ptr<const CodeLanguage> language)
+{
+    m_highlighter->setLanguage(std::move(language));
     markLineAndBrackets();
 }
 
@@ -98,7 +104,7 @@ void ScriptEdit::resizeEvent(QResizeEvent *e)
 void ScriptEdit::paintGutter(QPaintEvent *e)
 {
     QPainter p(m_gutter);
-    p.fillRect(e->rect(), palette().color(QPalette::AlternateBase));
+    p.fillRect(e->rect(), ui_style::mix(palette().color(QPalette::Base), palette().color(QPalette::Text), 0.05));   // AlternateBase is a light grey in dark mode on macOS
     p.setFont(font());
     QColor quiet = palette().color(QPalette::Text);
     const QColor strong = quiet;
@@ -177,8 +183,62 @@ void ScriptEdit::markLineAndBrackets()
         }
         break;
     }
+    for (const Underline &u : std::as_const(m_underlines)) {
+        QTextEdit::ExtraSelection s;
+        s.cursor = u.where;
+        s.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+        s.format.setUnderlineColor(ui_style::toneColor(u.error ? ui_style::Tone::Danger : ui_style::Tone::Warning, palette()));
+        marks << s;
+    }
     setExtraSelections(marks);
     m_gutter->update();
+}
+
+// ---- problems -------------------------------------------------------------------------------------------------------
+
+// From the column to the end of that word, quoted or not; without a column the line without its indent.
+void ScriptEdit::setProblems(const QList<Problem> &problems)
+{
+    m_underlines.clear();
+    for (const Problem &p : problems) {
+        const QTextBlock block = document()->findBlockByNumber(p.line - 1);
+        if (!block.isValid()) continue;
+        const QString text = block.text();
+        qsizetype from = 0, to = text.size();
+        while (from < to && text[from].isSpace()) ++from;
+        while (to > from && text[to - 1].isSpace()) --to;
+        if (p.column > 1 && p.column <= to && !text[p.column - 1].isSpace()) {
+            from = p.column - 1;
+            const QChar first = text[from];
+            const bool quoted = first == u'"' || first == u'\'' || first == u'`';
+            qsizetype end = from + 1;
+            while (end < to && (quoted ? text[end] != first : !text[end].isSpace())) ++end;
+            to = qMin(to, end + (quoted ? 1 : 0));
+        }
+        Underline u{QTextCursor(block), p.text, p.error};
+        u.where.setPosition(block.position() + int(from));
+        u.where.setPosition(block.position() + int(to), QTextCursor::KeepAnchor);
+        m_underlines << u;
+    }
+    markLineAndBrackets();
+}
+
+QString ScriptEdit::problemAt(int position) const
+{
+    QStringList said;
+    for (const Underline &u : m_underlines)
+        if (position >= u.where.selectionStart() && position <= u.where.selectionEnd() && !said.contains(u.text)) said << u.text;
+    return said.join(u'\n');
+}
+
+bool ScriptEdit::event(QEvent *e)
+{
+    if (e->type() != QEvent::ToolTip) return QPlainTextEdit::event(e);
+    auto *help = static_cast<QHelpEvent *>(e);
+    const QString text = problemAt(cursorForPosition(viewport()->mapFrom(this, help->pos())).position());
+    if (text.isEmpty()) QToolTip::hideText();
+    else QToolTip::showText(help->globalPos(), text.toHtmlEscaped().replace(u'\n', QLatin1String("<br>")), this);
+    return true;
 }
 
 void ScriptEdit::changeEvent(QEvent *e)
@@ -237,9 +297,8 @@ void ScriptEdit::unindentSelection()
 
 void ScriptEdit::toggleComment()
 {
-    const auto *language = fleet::ScriptLanguages::find(interpreter().toStdString());
-    if (!language) return;
-    const QString mark = QString::fromStdString(language->lineComment);
+    const QString mark = m_highlighter->language() ? m_highlighter->language()->lineComment() : QString();
+    if (mark.isEmpty()) return;
     bool all = true, any = false;
     const auto starts = [&mark](const QString &t) { return t.trimmed().startsWith(mark, Qt::CaseInsensitive); };
     forSelectedLines([&](QTextCursor &c) { const QString t = c.block().text(); if (!t.trimmed().isEmpty()) { any = true; all = all && starts(t); } });
@@ -272,17 +331,14 @@ void ScriptEdit::newLine()
 void ScriptEdit::goToLine(int line)
 {
     const QTextBlock b = document()->findBlockByNumber(qBound(1, line, blockCount()) - 1);
+    setFocus();   // first: whoever follows the cursor asks who moved it
     setTextCursor(QTextCursor(b));
     centerCursor();
-    setFocus();
 }
 
 void ScriptEdit::keyPressEvent(QKeyEvent *e)
 {
-    if (m_completer->popup()->isVisible()) {   // these belong to the list
-        const QList<int> keys{Qt::Key_Return, Qt::Key_Enter, Qt::Key_Tab, Qt::Key_Backtab, Qt::Key_Escape};
-        if (keys.contains(e->key())) { e->ignore(); return; }
-    }
+    if (m_completer->popup()->isVisible() && forCompletions(e)) return;
     if (e->key() == Qt::Key_F6) { QWidget::focusNextPrevChild(!(e->modifiers() & Qt::ShiftModifier)); return; }   // the text edit's own refuses while Tab types
     if (e->key() == Qt::Key_Space && (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier))) { complete(); return; }
     if (e->key() == Qt::Key_Backtab) { unindentSelection(); return; }
@@ -294,38 +350,56 @@ void ScriptEdit::keyPressEvent(QKeyEvent *e)
     // also with Shift, which would put in a line separator that no interpreter takes for a new line
     if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) { if (!(e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier))) { newLine(); return; } e->ignore(); return; }
     QPlainTextEdit::keyPressEvent(e);
-    if (m_completer->popup()->isVisible()) complete();
+    if (m_completer->popup()->isVisible()) offer(completions(), m_pickFirst);
+    else if (m_suggests) suggestAfter(*e);
+}
+
+bool ScriptEdit::forCompletions(QKeyEvent *e)
+{
+    const QList<int> keys{Qt::Key_Return, Qt::Key_Enter, Qt::Key_Tab, Qt::Key_Backtab, Qt::Key_Escape};
+    if (!keys.contains(e->key())) return false;
+    e->ignore();   // then the list takes it
+    if (m_completer->popup()->currentIndex().isValid() || e->key() == Qt::Key_Escape) return true;
+    const QString first = m_completer->currentCompletion();
+    m_completer->popup()->hide();
+    if (e->key() != Qt::Key_Tab) return false;
+    emit m_completer->activated(first);
+    e->accept();
+    return true;
 }
 
 // ---- completion -----------------------------------------------------------------------------------------------------
 
-QString ScriptEdit::wordBefore() const
+CodeLanguage::Completions ScriptEdit::completions() const
 {
-    const QString before = textCursor().block().text().left(textCursor().positionInBlock());
-    qsizetype at = before.size();
-    while (at > 0 && (before[at - 1].isLetterOrNumber() || before[at - 1] == u'_')) --at;
-    return before.mid(at);
+    const CodeLanguage *language = m_highlighter->language();
+    return language ? language->complete(toPlainText(), textCursor().position()) : CodeLanguage::Completions();
 }
 
-void ScriptEdit::complete()
+void ScriptEdit::complete() { offer(completions(), true); }
+
+// After the second letter of a word, or a sign that starts something.
+void ScriptEdit::suggestAfter(const QKeyEvent &e)
 {
-    const QString prefix = wordBefore();
-    const auto *lexer = fleet::ScriptLexer::forInterpreter(interpreter().toStdString());
-    QSet<QString> words;
-    if (lexer) for (const auto *list : {&lexer->keywords(), &lexer->builtins()}) for (const std::string &w : *list) words.insert(QString::fromStdString(w));
-    static const QRegularExpression name(QStringLiteral("[A-Za-z_][A-Za-z0-9_]{2,}"));
-    for (auto it = name.globalMatch(toPlainText()); it.hasNext();) words.insert(it.next().captured());
-    words.remove(prefix);
-    QStringList sorted;
-    for (const QString &w : words) if (w.startsWith(prefix, Qt::CaseInsensitive)) sorted << w;
-    sorted.sort(Qt::CaseInsensitive);
-    if (sorted.isEmpty()) { m_completer->popup()->hide(); return; }
-    static_cast<QStringListModel *>(m_completer->model())->setStringList(sorted);
-    m_completer->setCompletionPrefix(prefix);
+    const QString typed = e.text();
+    if (typed.size() != 1 || (e.modifiers() & (Qt::ControlModifier | Qt::MetaModifier))) return;
+    const bool starts = QStringLiteral("$/{!").contains(typed[0]);
+    if (!starts && !typed[0].isLetterOrNumber() && typed[0] != u'_') return;
+    if (const auto found = completions(); starts || found.length >= 2) offer(found, false);
+}
+
+void ScriptEdit::offer(const CodeLanguage::Completions &found, bool pickFirst)
+{
+    m_replaces = found.length;
+    m_pickFirst = pickFirst;
+    if (found.words.isEmpty()) { m_completer->popup()->hide(); return; }
+    static_cast<QStringListModel *>(m_completer->model())->setStringList(found.words);
+    const int position = textCursor().position();
+    m_completer->setCompletionPrefix(toPlainText().mid(position - found.length, found.length));
     QRect r = cursorRect().translated(gutterWidth(), 0);
     r.setWidth(m_completer->popup()->sizeHintForColumn(0) + m_completer->popup()->verticalScrollBar()->sizeHint().width() + 12);
     m_completer->complete(r);
-    m_completer->popup()->setCurrentIndex(m_completer->completionModel()->index(0, 0));
+    m_completer->popup()->setCurrentIndex(pickFirst ? m_completer->completionModel()->index(0, 0) : QModelIndex());
 }
 
 // ---- find and replace -----------------------------------------------------------------------------------------------
@@ -434,4 +508,4 @@ void ScriptFindBar::keyPressEvent(QKeyEvent *e)
     QFrame::keyPressEvent(e);
 }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit

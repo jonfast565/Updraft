@@ -20,7 +20,7 @@
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
-#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptHighlighter.h"
 #include "updraft/fleet_ui/SecurityPanel.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/ui/DockPolicy.h"
@@ -56,6 +56,8 @@
 #include "QtTestUtil.h"
 
 using namespace updraft;
+using updraft::code_edit::ScriptSpan;
+using updraft::code_edit::ScriptToken;
 using namespace updraft::fleet_ui;
 
 namespace {
@@ -2045,6 +2047,23 @@ public:
         REQUIRE(!QDir(dir.filePath("out")).entryList({"acme-tidy-1.2.0-*.upkg"}).isEmpty());
     }
 
+    // The IDE opens from the packager's page in a window of its own, one of them, and keeps its text while it is closed.
+    void theIdeOpensFromThePackagerPage()
+    {
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.show();
+        w.handleAction("page:packager");
+        REQUIRE(w.ideButton()->isVisible());
+        w.ideButton()->click();
+        ide_ui::IdeWindow *ide = w.openIde();
+        REQUIRE((ide->isVisible() && ide->isWindow()));
+        ide->hide();
+        w.handleAction("open:ide");
+        REQUIRE(ide->isVisible());
+        UPDRAFT_COMPARE(w.openIde(), ide);
+    }
+
     void everyControlHasAnAccessibleNameAndTonesHaveContrast()
     {
         fleet_ui::QtFleetClient client;
@@ -2475,6 +2494,7 @@ UPDRAFT_CASE(TstFleetUi, serverRecordShowsWhatTheServerSaysAdminsDid)
 UPDRAFT_CASE(TstFleetUi, removedDataReadsAsRemoved)
 UPDRAFT_CASE(TstFleetUi, keyboardJumpsBetweenSectionsAndTheActivityLogRecords)
 UPDRAFT_CASE(TstFleetUi, thePackagerIsASection)
+UPDRAFT_CASE(TstFleetUi, theIdeOpensFromThePackagerPage)
 UPDRAFT_CASE(TstFleetUi, everyControlHasAnAccessibleNameAndTonesHaveContrast)
 UPDRAFT_CASE(TstFleetUi, bannerTextStaysReadableInEveryToneAndAcrossThemeSwitches)
 UPDRAFT_CASE(TstFleetUi, fleetMarkIsDistinctFromTheAgentMarkAtEverySize)

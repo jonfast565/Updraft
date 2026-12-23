@@ -4,7 +4,7 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
-#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptHighlighter.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -18,6 +18,8 @@
 #include <optional>
 
 namespace updraft::fleet_ui {
+
+using code_edit::ScriptHighlighter;
 
 // The scripts this console signed and sent in this session, by command id: the one text the console can vouch for, because
 // it is the text it signed. Everything else it shows comes from the (untrusted) server.

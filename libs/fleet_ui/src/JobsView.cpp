@@ -5,7 +5,7 @@
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/ScriptOutputView.h"
 #include "updraft/fleet_ui/SecondSignature.h"
-#include "updraft/fleet_ui/ScriptText.h"
+#include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -19,6 +19,8 @@
 #include <QVBoxLayout>
 
 namespace updraft::fleet_ui {
+
+using code_edit::ScriptText;
 
 namespace { enum Col { When, Machine, Job, State, Exit, Checks, Output, ColCount }; }
 

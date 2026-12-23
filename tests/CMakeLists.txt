@@ -243,6 +243,10 @@ target_compile_definitions(tst_uds_corpus PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRE
 updraft_add_test(tst_uds_runtrace SOURCES uds/tst_uds_runtrace.cpp LIBS Updraft::uds_runtime Updraft::uds_lang Updraft::package)
 target_compile_definitions(tst_uds_runtrace PRIVATE UDS_CORPUS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/corpus.jsonl.zst"
                                                    UDS_RUNTRACE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/uds/runtrace.jsonl.zst")
+updraft_add_test(tst_uds_completion SOURCES uds/tst_uds_completion.cpp LIBS Updraft::uds_lang)
+updraft_add_test(tst_uds_form SOURCES uds/tst_uds_form.cpp LIBS Updraft::uds_lang)
+target_compile_definitions(tst_uds_form PRIVATE UPDRAFT_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
+updraft_add_test(tst_fuzz_uds_form SOURCES fuzz/tst_fuzz_uds_form.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_lexer SOURCES uds/tst_uds_lexer.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_run SOURCES uds/tst_uds_run.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)
 target_compile_definitions(tst_uds_run PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")

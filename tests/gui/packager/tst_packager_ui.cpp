@@ -21,7 +21,7 @@
 #include <QVBoxLayout>
 
 using namespace updraft;
-using packager_ui::BackgroundJob;
+using ui_style::BackgroundJob;
 using packager_ui::PackagerView;
 using test::readAll;
 using test::writeFile;

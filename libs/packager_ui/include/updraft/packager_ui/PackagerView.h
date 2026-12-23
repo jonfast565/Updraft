@@ -1,10 +1,10 @@
 #pragma once
-#include "updraft/packager_ui/BackgroundJob.h"
 #include "updraft/packager_ui/DropArea.h"
 #include "updraft/packager_ui/Export.h"
 #include "updraft/packager_ui/OutputForm.h"
 #include "updraft/packager_ui/RecipeForm.h"
 #include "updraft/packager/Packager.h"
+#include "updraft/ui_style/BackgroundJob.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QLabel>
@@ -17,6 +17,8 @@
 class QSettings;
 
 namespace updraft::packager_ui {
+
+using ui_style::BackgroundJob;
 
 // Turns a file of any kind into something agents install: drop it, look over what was filled in, make it.
 class UPDRAFT_PACKAGER_UI_EXPORT PackagerView : public QWidget {

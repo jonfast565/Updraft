@@ -121,17 +121,17 @@ public:
             return Interpreter::run(compile(script(reqs)), o);
         };
         // met: os, disk, runtime (registry-free names come from prereqs.json in a sandbox), command, check
-        RunResult r = run("met", ::updraft::base::Text::replaceAll(::updraft::base::Text::qtArg(std::string("Requires os \"%1>=10\" \"amiga\"\nRequires diskspace 1MB\nRequires runtime dotnet \"8.0\"\n"
+        RunResult r = run("met", ::updraft::base::Text::replaceAll(::updraft::base::Text::qtArg(std::string("Requires os \"%1>=10\" \"amiga\"\nRequires diskspace 1MB\nRequires memory 4GB\nRequires runtime dotnet \"8.0\"\n"
                                                 "Requires command \"python3>=3.10\"\nRequires check Ok"), os == "macos" ? "macos" : os), "\"amiga\"", "\"linux\""),
-                          R"({"os":{"version":"14.2"},"free_bytes":5000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 8.0.4 [/x]\nMicrosoft.NETCore.App 9.0.1 [/x]"}})");
+                          R"({"os":{"version":"14.2"},"free_bytes":5000000,"memory_bytes":4100000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 8.0.4 [/x]\nMicrosoft.NETCore.App 9.0.1 [/x]"}})");
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         REQUIRE(::updraft::test::FileInfo(root + "/req-met/app/d").isDir());
 
         // unmet: every message at once, and nothing ran
-        r = run("unmet", ::updraft::base::Text::qtArg(std::string("Requires os \"%1>=99\"\nRequires diskspace 10GB\nRequires runtime dotnet \"10.0\"\nRequires command \"python3>=3.12\"\nRequires check No"), os),
-                R"({"os":{"version":"14.2"},"free_bytes":5000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 9.0.1 [/x]"}})");
+        r = run("unmet", ::updraft::base::Text::qtArg(std::string("Requires os \"%1>=99\"\nRequires diskspace 10GB\nRequires memory 8GB\nRequires runtime dotnet \"10.0\"\nRequires command \"python3>=3.12\"\nRequires check No"), os),
+                R"({"os":{"version":"14.2"},"free_bytes":5000000,"memory_bytes":4100000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 9.0.1 [/x]"}})");
         REQUIRE(!r.ok);
-        for (const char *needle : {"99 or later", "Not enough disk space", "dotnet 10.0 is required but not installed", "python3 3.12 or later is required; 3.11.2 was found",
+        for (const char *needle : {"99 or later", "Not enough disk space", "needs 8.0 GB of memory; this computer has 4.1 GB", "dotnet 10.0 is required but not installed", "python3 3.12 or later is required; 3.11.2 was found",
                                    "Close the other app first."})
             REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, std::string_view(needle)), (r.error).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/req-unmet/app/d"));

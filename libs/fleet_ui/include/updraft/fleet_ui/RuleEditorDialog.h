@@ -3,8 +3,8 @@
 #include "updraft/fleet/Packages.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
-#include "updraft/fleet_ui/ScriptEdit.h"
-#include "updraft/fleet_ui/ScriptText.h"
+#include "updraft/code_edit/ScriptEdit.h"
+#include "updraft/code_edit/ScriptText.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -15,6 +15,9 @@
 #include <QTabWidget>
 
 namespace updraft::fleet_ui {
+
+using code_edit::ScriptEdit;
+using code_edit::ScriptText;
 
 // A compliance rule as a form, or as text in the rule language (second tab; see docs/rule-language.md). The two stay in
 // step: switching tabs rewrites one from the other, and Save checks the one written last. The third tab holds an optional

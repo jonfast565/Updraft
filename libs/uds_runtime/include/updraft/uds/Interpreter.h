@@ -125,7 +125,7 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT RunResult {
 
 // One `Requires` line as this machine meets it (Interpreter::checkRequirements).
 struct RequirementStatus {
-    std::string kind;        // os | diskspace | runtime | command | check
+    std::string kind;        // os | diskspace | memory | runtime | command | check
     std::string what;        // "Windows 10.0.19041 or later", "500 MB free on C:\\...", "vcredist-x64 14.38"
     bool met = false;
     bool willInstall = false;   // unmet, but the package carries an installer for it (run before the first op)
