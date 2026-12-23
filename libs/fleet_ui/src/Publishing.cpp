@@ -1,0 +1,189 @@
+#include "updraft/fleet_ui/Publishing.h"
+#include "updraft/base/AppPaths.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/ui_style/InfoBubble.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QFileInfo>
+#include <QPointer>
+
+namespace updraft::fleet_ui {
+
+using publish::Destination;
+using publish::PolicyFile;
+using publish::PolicyPublisher;
+using Kind = Destination::Kind;
+
+namespace { const QString kSetting = QStringLiteral("publish/policy"); }
+
+Publishing::Publishing(QObject *parent)
+    : QObject(parent), m_copies(QString::fromStdString(base::AppPaths::userDataHome()) + QStringLiteral("/updraft-fleet/policies")), m_job(new packager_ui::BackgroundJob(this))
+{
+    connect(m_job, &packager_ui::BackgroundJob::finished, this, &Publishing::next);
+}
+
+void Publishing::setSettings(QSettings *settings)
+{
+    m_settings = settings;
+    const auto o = base::Json::parse(settings->value(kSetting).toString().toStdString());
+    const auto d = o ? Destination::fromJson(*o) : std::nullopt;
+    m_to = d.value_or(Destination{});
+    emit changed();
+}
+
+void Publishing::setDestination(const Destination &to)
+{
+    m_to = to;
+    if (m_settings) m_settings->setValue(kSetting, QString::fromStdString(to.toJson().dump()));
+    emit changed();
+}
+
+QString Publishing::workingCopy() const
+{
+    if (!on()) return {};
+    if (m_to.kind == Kind::Folder) return QString::fromStdString(m_to.folder + "/" + m_to.path);
+    QString id = QString::fromStdString(m_to.repo + "@" + m_to.branch + "/" + m_to.path);
+    return m_copies + u'/' + id.replace(u'/', u'_');
+}
+
+// ---- the work ----------------------------------------------------------------------------------------------------------
+
+PolicyPublisher Publishing::publisher() const   // on the window's thread: the system may ask the person about the token
+{
+    return {m_to, m_to.kind == Kind::GitHub ? keys::KeyRing::shared().githubToken(m_to.api) : std::string()};
+}
+
+void Publishing::run(Work work, Then then)
+{
+    m_waiting.append({std::move(work), std::move(then)});
+    next();
+}
+
+void Publishing::next()
+{
+    if (m_waiting.isEmpty() || m_job->running()) return;
+    const Item item = m_waiting.takeFirst();
+    m_job->start([item, to = publisher()] {
+        const std::string why = item.work(to);
+        return std::function<void()>([then = item.then, why] { then(QString::fromStdString(why)); });
+    });
+}
+
+void Publishing::prepare(const QString &file, Then then)
+{
+    const bool copy = QFileInfo(file) == QFileInfo(workingCopy()) && m_to.kind == Kind::GitHub;
+    run([file = file.toStdString(), copy](const PolicyPublisher &p) -> std::string {
+        bool changed = false;
+        if (copy) if (const std::string why = p.bringUpToDate(file, &changed); !why.empty()) return why;
+        if (changed) return "Somebody else changed the policy. Your copy is up to date again: look at this once more.";
+        std::string why;
+        const auto local = PolicyFile::read(file, &why);
+        return local ? p.check(*local) : why;
+    }, std::move(then));
+}
+
+void Publishing::bringUpToDate(Then then)
+{
+    run([file = workingCopy().toStdString()](const PolicyPublisher &p) { bool changed = false; return p.bringUpToDate(file, &changed); }, std::move(then));
+}
+
+void Publishing::publish(const PolicyFile &policy, const std::string &publicKey, Then then)
+{
+    run([policy, publicKey](const PolicyPublisher &p) { return p.publish(policy, publicKey); }, std::move(then));
+}
+
+// ---- the form ----------------------------------------------------------------------------------------------------------
+
+PublishingPanel::PublishingPanel(Publishing *publishing, QWidget *parent)
+    : QWidget(parent), m_publishing(publishing), m_form(new QFormLayout(this)), m_kind(new QComboBox), m_folder(new packager_ui::PathEdit(packager_ui::PathEdit::For::Folder, QStringLiteral("Folder to publish to"))),
+      m_repo(new QLineEdit), m_branch(new QLineEdit), m_path(new QLineEdit), m_api(new QLineEdit), m_token(new QLineEdit), m_save(new QPushButton(QStringLiteral("Save and check"))), m_result(new QLabel)
+{
+    m_form->setContentsMargins(0, 0, 0, 0);
+    m_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    for (const auto &[kind, text] : {std::pair{Kind::None, "By hand"}, std::pair{Kind::Folder, "A folder"}, std::pair{Kind::GitHub, "GitHub"}}) m_kind->addItem(QString::fromLatin1(text), int(kind));
+    m_kind->setAccessibleName(QStringLiteral("Where signed policies are published"));
+    m_token->setEchoMode(QLineEdit::Password);
+    m_repo->setPlaceholderText(QStringLiteral("acme/policy"));
+    const std::pair<QLineEdit *, QString> names[] = {{m_repo, QStringLiteral("Repository")}, {m_branch, QStringLiteral("Branch")}, {m_path, QStringLiteral("Policy file")}, {m_api, QStringLiteral("GitHub address")}, {m_token, QStringLiteral("GitHub token")}};
+    for (const auto &[edit, name] : names) edit->setAccessibleName(name);
+    m_result->setWordWrap(true);
+    m_result->setTextFormat(Qt::PlainText);
+    m_result->setObjectName(QStringLiteral("callout"));
+    m_result->setMargin(8);
+    m_result->setAccessibleName(QStringLiteral("Whether publishing works"));
+    m_result->hide();
+    m_form->addRow(QStringLiteral("Signed policies"), ui_style::InfoBubble::beside(m_kind, QStringLiteral("publishing"), QStringLiteral("After a ring or a recall is signed, the console puts the policy here and checks that it arrived. "
+        "A folder is one your web server hands out. Your signing key is never sent."), false));
+    m_form->addRow(QStringLiteral("Folder"), m_folder);
+    for (const auto &[edit, name] : names) m_form->addRow(name, edit);
+    auto *line = new QHBoxLayout;
+    line->addWidget(m_save);
+    line->addStretch(1);
+    m_form->addRow(QString(), line);
+    m_form->addRow(m_result);
+    connect(m_kind, &QComboBox::currentIndexChanged, this, [this] { say({}, true); showWhatMatters(); });
+    connect(m_save, &QPushButton::clicked, this, &PublishingPanel::save);
+    connect(m_publishing, &Publishing::changed, this, &PublishingPanel::fill);
+    fill();
+}
+
+void PublishingPanel::fill()
+{
+    const Destination &d = m_publishing->destination();
+    m_kind->setCurrentIndex(m_kind->findData(int(d.kind)));
+    m_folder->setPath(QString::fromStdString(d.folder));
+    m_repo->setText(QString::fromStdString(d.repo));
+    m_branch->setText(QString::fromStdString(d.branch));
+    m_path->setText(QString::fromStdString(d.path));
+    m_api->setText(QString::fromStdString(d.api));
+    showWhatMatters();
+}
+
+void PublishingPanel::showWhatMatters()
+{
+    const Kind kind = entered().kind;
+    m_form->setRowVisible(m_folder, kind == Kind::Folder);
+    m_form->setRowVisible(m_path, kind != Kind::None);
+    for (QWidget *w : std::initializer_list<QWidget *>{m_repo, m_branch, m_api, m_token}) m_form->setRowVisible(w, kind == Kind::GitHub);
+    m_token->setPlaceholderText(keys::KeyRing::shared().hasGithubToken(entered().api) ? QStringLiteral("Saved on this computer") : QStringLiteral("Needs write access to the repository"));
+}
+
+Destination PublishingPanel::entered() const
+{
+    Destination d;
+    d.kind = Kind(m_kind->currentData().toInt());
+    d.folder = m_folder->path().toStdString();
+    d.repo = m_repo->text().trimmed().toStdString();
+    d.branch = m_branch->text().trimmed().toStdString();
+    d.path = m_path->text().trimmed().toStdString();
+    d.api = m_api->text().trimmed().toStdString();
+    while (d.api.ends_with('/')) d.api.pop_back();
+    return d;
+}
+
+void PublishingPanel::say(const QString &text, bool ok)
+{
+    ui_style::Callout::apply(m_result, ok ? ui_style::Tone::Success : ui_style::Tone::Danger);
+    m_result->setText(text);
+    m_result->setVisible(!text.isEmpty());
+}
+
+void PublishingPanel::save()
+{
+    const Destination d = entered();
+    if (d.kind == Kind::None) { m_publishing->setDestination(d); return say({}, true); }
+    if (!d.problem().empty()) return say(QString::fromStdString(d.problem()), false);
+    std::string why;
+    if (const std::string token = m_token->text().trimmed().toStdString(); d.kind == Kind::GitHub && !token.empty() && !keys::KeyRing::shared().saveGithubToken(d.api, token, &why)) return say(QString::fromStdString(why), false);
+    m_token->clear();
+    m_publishing->setDestination(d);
+    m_save->setEnabled(false);
+    m_publishing->bringUpToDate([this, self = QPointer(this)](const QString &problem) {
+        if (!self) return;
+        m_save->setEnabled(true);
+        const bool empty = problem.startsWith(QStringLiteral("Nothing is published"));
+        say(problem.isEmpty() ? QStringLiteral("Saved. The published policy was read.") : empty ? QStringLiteral("Saved. No policy is there yet.") : QStringLiteral("Saved, but it can't be read: %1").arg(problem), problem.isEmpty() || empty);
+    });
+}
+
+} // namespace updraft::fleet_ui

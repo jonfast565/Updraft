@@ -30,6 +30,7 @@ KeyRing::KeyRing(std::shared_ptr<secret_store::SecretStore> store, std::string f
 KeyRing::~KeyRing()
 {
     for (auto &[id, key] : m_loaded) base::Secret::wipe(key);
+    for (auto &[api, token] : m_tokens) base::Secret::wipe(token);
 }
 
 KeyRing &KeyRing::shared() { return *current(); }
@@ -56,37 +57,39 @@ std::string KeyRing::entry(const std::string &publicKey) { return "signing key "
 // ---- the index -------------------------------------------------------------------------------------------------------
 
 // No file is no keys. One that does not read whole is a problem, and is never written over.
-std::optional<std::vector<SavedKey>> KeyRing::readIndex(std::string *why) const
+std::optional<KeyRing::Index> KeyRing::readIndex(std::string *why) const
 {
     const auto bad = [&](const std::string &reason) { if (why) *why = "The list of saved keys can't be read (" + reason + "): " + m_file; return std::nullopt; };
     std::string text = m_text;
     if (!m_file.empty()) {
-        if (!Fs::existsAny(m_file)) return std::vector<SavedKey>();
+        if (!Fs::existsAny(m_file)) return Index();
         std::string reason;
         const auto bytes = Fs::readFile(m_file, kMaxIndex, &reason);
         if (!bytes) return bad(reason);
         text = *bytes;
     }
-    if (text.empty()) return m_file.empty() ? std::optional(std::vector<SavedKey>()) : bad("it is empty");
+    if (text.empty()) return m_file.empty() ? std::optional(Index()) : bad("it is empty");
     const auto o = Json::parse(text);
     if (!o || !(*o)["keys"].isArray()) return bad("not a list of keys");
-    std::vector<SavedKey> keys;
+    Index index;
     for (const Json &j : (*o)["keys"].array()) {
         const auto pub = Crypto::fromBase64(j["public_key"].asString(), Crypto::kPublicKeyBytes);
         const auto role = KeyRing::role(j["role"].asString());
         const std::string &state = j["state"].asString();
         if (!pub || !role || (state != "active" && state != "retired")) return bad("an entry is damaged");
-        keys.push_back({*pub, *role, state == "active" ? State::Active : State::Retired, j["added"].asString()});
+        index.keys.push_back({*pub, *role, state == "active" ? State::Active : State::Retired, j["added"].asString()});
     }
-    return keys;
+    for (const Json &api : (*o)["github"].array()) index.github.push_back(api.asString());
+    return index;
 }
 
-bool KeyRing::writeIndex(const std::vector<SavedKey> &keys, std::string *why)
+bool KeyRing::writeIndex(const Index &index, std::string *why)
 {
-    Json list = Json::Array{};
-    for (const SavedKey &k : keys)
+    Json list = Json::Array{}, github = Json::Array{};
+    for (const std::string &api : index.github) github.push(api);
+    for (const SavedKey &k : index.keys)
         list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("role", name(k.role)).set("state", k.state == State::Active ? "active" : "retired").set("added", k.added));
-    const std::string text = Json().set("keys", std::move(list)).dump(2) + "\n";
+    const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).dump(2) + "\n";
     if (m_file.empty()) { m_text = text; return true; }
     std::string reason;
     if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
@@ -97,7 +100,7 @@ bool KeyRing::writeIndex(const std::vector<SavedKey> &keys, std::string *why)
 std::vector<SavedKey> KeyRing::all(std::string *problem) const
 {
     const std::lock_guard lock(m_mutex);
-    return readIndex(problem).value_or(std::vector<SavedKey>());
+    return readIndex(problem).value_or(Index()).keys;
 }
 
 std::optional<SavedKey> KeyRing::signer(Role role) const
@@ -172,18 +175,19 @@ bool KeyRing::add(const std::string &key, Role role, std::string *why)
     const std::lock_guard lock(m_mutex);
     const std::string pub = SigningKey::publicKeyOf(key);
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
-    auto keys = readIndex(why);
-    if (!keys) return false;
+    auto index = readIndex(why);
+    if (!index) return false;
+    std::vector<SavedKey> &keys = index->keys;
     if (!m_store->keep(entry(pub), Crypto::toBase64(key), "Updraft signing key")) { *why = "The key could not be saved in " + m_store->describe() + "."; return false; }
     std::string added = base::Time::toIso(base::Time::now());
-    std::erase_if(*keys, [&](const SavedKey &k) {
+    std::erase_if(keys, [&](const SavedKey &k) {
         if (k.publicKey != pub || k.role != role) return false;
         added = k.added;   // saved again: as old as it was
         return true;
     });
-    for (SavedKey &k : *keys) if (k.role == role) k.state = State::Retired;
-    keys->push_back({pub, role, State::Active, added});
-    if (!writeIndex(*keys, why)) return false;
+    for (SavedKey &k : keys) if (k.role == role) k.state = State::Retired;
+    keys.push_back({pub, role, State::Active, added});
+    if (!writeIndex(*index, why)) return false;
     m_failed.erase(pub);
     m_loaded[pub] = key;
     return true;
@@ -192,14 +196,63 @@ bool KeyRing::add(const std::string &key, Role role, std::string *why)
 bool KeyRing::remove(const std::string &publicKey, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    auto keys = readIndex(why);
-    if (!keys) return false;
-    if (std::erase_if(*keys, [&](const SavedKey &k) { return k.publicKey == publicKey; }) == 0) { *why = "That key is not saved here."; return false; }
+    auto index = readIndex(why);
+    if (!index) return false;
+    std::vector<SavedKey> &keys = index->keys;
+    if (std::erase_if(keys, [&](const SavedKey &k) { return k.publicKey == publicKey; }) == 0) { *why = "That key is not saved here."; return false; }
     if (!m_store->remove(entry(publicKey))) { *why = "The key could not be removed from " + m_store->describe() + "."; return false; }   // still listed, so it can be tried again
-    if (!writeIndex(*keys, why)) return false;
+    if (!writeIndex(*index, why)) return false;
     if (const auto it = m_loaded.find(publicKey); it != m_loaded.end()) { base::Secret::wipe(it->second); m_loaded.erase(it); }
     m_failed.erase(publicKey);
     return true;
+}
+
+// ---- the GitHub token -------------------------------------------------------------------------------------------------
+
+std::vector<std::string> KeyRing::githubApis() const
+{
+    const std::lock_guard lock(m_mutex);
+    return readIndex(nullptr).value_or(Index()).github;
+}
+
+bool KeyRing::hasGithubToken(const std::string &api) const
+{
+    const auto apis = githubApis();
+    return std::find(apis.begin(), apis.end(), api) != apis.end();
+}
+
+std::string KeyRing::githubToken(const std::string &api)
+{
+    const std::lock_guard lock(m_mutex);
+    if (const auto it = m_tokens.find(api); it != m_tokens.end()) return it->second;
+    if (!hasGithubToken(api)) return {};
+    const auto answer = m_store->read(githubEntry(api));
+    return answer.secret ? m_tokens[api] = *answer.secret : std::string();
+}
+
+bool KeyRing::saveGithubToken(const std::string &api, const std::string &token, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const bool plain = !token.empty() && std::all_of(token.begin(), token.end(), [](unsigned char c) { return c > 0x20 && c < 0x7f; });
+    if (!plain) { *why = "That isn't a token."; return false; }   // it goes into a header line
+    auto index = readIndex(why);
+    if (!index) return false;
+    if (!m_store->keep(githubEntry(api), token, "Updraft GitHub token")) { *why = "The token could not be saved in " + m_store->describe() + "."; return false; }
+    if (std::find(index->github.begin(), index->github.end(), api) == index->github.end()) index->github.push_back(api);
+    if (!writeIndex(*index, why)) return false;
+    m_tokens[api] = token;
+    return true;
+}
+
+bool KeyRing::removeGithubToken(const std::string &api, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    auto index = readIndex(why);
+    if (!index) return false;
+    if (!m_store->remove(githubEntry(api))) { *why = "The token could not be removed from " + m_store->describe() + "."; return false; }
+    std::erase(index->github, api);
+    m_tokens.erase(api);
+    return writeIndex(*index, why);
 }
 
 } // namespace updraft::keys

@@ -1,7 +1,10 @@
 #include "updraft/packager_ui/PackagerView.h"
 
+#include "updraft/base/Fs.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/packager/Platforms.h"
 #include "updraft/packager/Recognizer.h"
+#include "updraft/publish/PolicyPublisher.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDesktopServices>
@@ -11,8 +14,11 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScrollArea>
+#include <QSettings>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <filesystem>
 
 namespace updraft::packager_ui {
 
@@ -25,6 +31,7 @@ using ui_style::Tone;
 namespace {
 
 QString qs(const std::string &s) { return QString::fromStdString(s); }
+QString repoSetting(const std::string &product) { return QStringLiteral("packager/repos/") + qs(product); }   // each product has its own
 
 QLabel *plainLabel(bool muted = false)   // some of it comes out of files
 {
@@ -65,7 +72,7 @@ PackagerView::PackagerView(QWidget *parent)
     : QWidget(parent), m_job(new BackgroundJob(this)), m_pages(new QStackedWidget), m_drop(new DropArea), m_form(new RecipeForm), m_output(new OutputForm),
       m_what(plainLabel()), m_about(plainLabel(true)), m_notes(plainLabel()), m_message(plainLabel()), m_hint(plainLabel(true)), m_messageFrame(new QFrame),
       m_make(new QPushButton(QStringLiteral("Make package"))), m_cancel(new QPushButton(QStringLiteral("Cancel"))), m_other(new QPushButton(QStringLiteral("Another file"))),
-      m_reveal(new QPushButton(QStringLiteral("Show")))
+      m_reveal(new QPushButton(QStringLiteral("Show"))), m_rollout(new QPushButton(QStringLiteral("Start rollout…"))), m_api(publish::Destination::kGitHubApi)
 {
     setAcceptDrops(true);
     m_make->setObjectName(QStringLiteral("primary"));
@@ -75,6 +82,7 @@ PackagerView::PackagerView(QWidget *parent)
     message->setContentsMargins(12, 8, 12, 8);
     message->addWidget(m_message, 1);
     message->addWidget(m_reveal);
+    message->addWidget(m_rollout);
     m_messageFrame->hide();
     alignLabels({m_form, m_output});
     m_pages->addWidget(m_drop);
@@ -94,7 +102,8 @@ PackagerView::PackagerView(QWidget *parent)
     connect(m_other, &QPushButton::clicked, this, &PackagerView::startOver);
     connect(m_make, &QPushButton::clicked, this, &PackagerView::make);
     connect(m_cancel, &QPushButton::clicked, this, [this] { m_job->cancel(); m_cancel->setEnabled(false); m_hint->setText(QStringLiteral("Stopping…")); });
-    connect(m_reveal, &QPushButton::clicked, this, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(m_madeIn)); });
+    connect(m_reveal, &QPushButton::clicked, this, [this] { QDesktopServices::openUrl(m_madeIn.startsWith(QStringLiteral("https://")) ? QUrl(m_madeIn) : QUrl::fromLocalFile(m_madeIn)); });
+    connect(m_rollout, &QPushButton::clicked, this, [this] { const Recipe r = m_form->recipe(); emit rolloutRequested(qs(r.product), qs(r.version)); });
     connect(m_form, &RecipeForm::changed, this, [this] { showNotes(); refresh(); });
     connect(m_output, &OutputForm::changed, this, &PackagerView::refresh);
     connect(m_job, &BackgroundJob::step, this, [this](const QString &s) { if (m_cancel->isEnabled()) m_hint->setText(s + u'…'); });
@@ -182,6 +191,7 @@ void PackagerView::show(const Finding &found)
     if (const QString s = signerLine(found); !s.isEmpty()) about << s;
     m_about->setText(about.join(QStringLiteral(" · ")));
     m_form->setFinding(found);
+    if (m_settings) m_output->suggestRepo(m_settings->value(repoSetting(m_form->recipe().product)).toString());
     showNotes();
     m_pages->setCurrentIndex(1);
     (m_form->version()->text().isEmpty() ? m_form->version() : m_form->name())->setFocus();
@@ -210,6 +220,7 @@ void PackagerView::make()
 {
     if (busy() || !m_make->isEnabled()) return;
     if (m_settings) m_output->remember(*m_settings);
+    if (m_settings && m_output->onGitHub()) m_settings->setValue(repoSetting(m_form->recipe().product), m_output->repo());
     start(false);
 }
 
@@ -223,13 +234,51 @@ void PackagerView::start(bool replace)
     const auto key = release ? keys::SigningKey::load(m_output->key()) : keys::SigningKey();   // here, where the system may ask the person
     if (release && !key.ok()) return say(qs(key.error), Tone::Danger);
     if (release) m_output->keyField()->remember();
-    m_job->start([this, found, recipe, release, folder, key, notes, replace] {
-        const Packager p({[this](const std::string &s) { m_job->say(qs(s)); }, [this] { return m_job->cancelled(); }});
-        const auto m = release ? p.release(found, recipe, folder, key.key, notes) : p.build(found, recipe, folder, replace);
+    const bool github = m_output->onGitHub();
+    if (github && !saveToken()) return;
+    publish::GitHubPublisher::Config to;
+    to.apiBase = m_api;
+    if (github) to.token = keys::KeyRing::shared().githubToken(m_api);
+    m_job->start([this, found, recipe, release, folder, key, notes, replace, github, to, repo = m_output->repo().toStdString()] {
+        const auto step = [this](const std::string &s) { m_job->say(qs(s)); };
+        const Packager p({step, [this] { return m_job->cancelled(); }});
+        const base::ScratchDir work;
+        auto m = release ? p.release(found, recipe, github ? work.path() : folder, key.key, notes) : p.build(found, recipe, folder, replace);
+        if (github && m.ok()) m.error = m_job->cancelled() ? "cancelled" : upload(m.folder, recipe, to, repo, notes, step);
+        if (github) m.folder = to.apiBase == publish::Destination::kGitHubApi ? "https://github.com/" + repo + "/releases/tag/v" + recipe.version : std::string();
         return std::function<void()>([this, m, release] { finish(m, release); });
     });
     refresh();
     m_hint->setText(QStringLiteral("Starting…"));
+}
+
+bool PackagerView::saveToken()
+{
+    std::string why;
+    if (m_output->token().isEmpty()) return true;
+    if (keys::KeyRing::shared().saveGithubToken(m_api, m_output->token().toStdString(), &why)) { m_output->tokenSaved(); return true; }
+    say(qs(why), Tone::Danger);
+    return false;
+}
+
+std::string PackagerView::upload(const std::string &folder, const Recipe &recipe, const publish::GitHubPublisher::Config &to, const std::string &repo, const std::string &notes, const std::function<void(const std::string &)> &step)
+{
+    publish::GitHubPublisher::Upload u;
+    u.tag = "v" + recipe.version;
+    u.title = recipe.name + " " + recipe.version;
+    u.notes = notes;
+    std::error_code ec;
+    for (const auto &e : std::filesystem::directory_iterator(base::Fs::path(folder), ec)) {
+        const std::string file = base::Fs::utf8(e.path()), name = base::Fs::utf8(e.path().filename());
+        if (name == "manifest.json") u.manifest = base::Fs::readFile(file, 16 * 1024 * 1024).value_or(std::string());
+        else if (name == "manifest.json.sig") u.signature = base::Fs::readFile(file, 4096).value_or(std::string());
+        else if (name != "index.json") u.files.push_back(file);   // that one is for folders
+    }
+    if (u.manifest.empty() || u.signature.empty() || u.files.empty()) return "The release could not be read back.";
+    const std::size_t slash = repo.find('/');
+    publish::GitHubPublisher gh(to);
+    const auto done = gh.publishRelease({repo.substr(0, slash), repo.substr(slash + 1)}, u, step);
+    return done ? std::string() : done.error().message;
 }
 
 void PackagerView::finish(const Packager::Made &m, bool release)
@@ -241,9 +290,10 @@ void PackagerView::finish(const Packager::Made &m, bool release)
     if (!m.ok()) { say(qs(m.error), Tone::Danger); return; }
     m_madeIn = qs(m.folder);
     const Recipe r = m_form->recipe();
-    say(release ? QStringLiteral("%1 %2 for %3 is signed and in the update folder.").arg(qs(r.name), qs(r.version), qs(Platforms::title(r.platform)))
+    say(release ? QStringLiteral("%1 %2 for %3 is signed and %4.").arg(qs(r.name), qs(r.version), qs(Platforms::title(r.platform)), m_output->onGitHub() ? QStringLiteral("on GitHub") : QStringLiteral("in the update folder"))
                 : QStringLiteral("%1 is ready.").arg(QFileInfo(qs(m.files.front())).fileName()), Tone::Success);
-    m_reveal->show();
+    m_reveal->setVisible(!m_madeIn.isEmpty());
+    m_rollout->setVisible(release && m_rollouts);
     emit made(m_madeIn, release);
 }
 
@@ -251,6 +301,7 @@ void PackagerView::say(const QString &text, Tone tone)
 {
     m_message->setText(text);
     m_reveal->hide();
+    m_rollout->hide();
     m_messageFrame->setVisible(!text.isEmpty());
     ui_style::Callout::apply(m_messageFrame, tone);
 }

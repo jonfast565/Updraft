@@ -11,6 +11,7 @@
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
 #include "updraft/fleet_ui/RolloutSignDialog.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/SignedDocument.h"
 #include "updraft/publish/PolicyEditor.h"
 
 #include <QJsonDocument>
@@ -19,7 +20,10 @@
 #include <QHeaderView>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QDir>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTimer>
 #include <QTemporaryDir>
 #include "Test.h"
 #include <QTest>
@@ -286,6 +290,122 @@ public:
         REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))->products.at("acme-app").recalled.count("2.1.0") == 1);
     }
 
+    // With a place set once, a ring and a recall end up where machines look, without a file copied by hand.
+    void aSignedRingIsPublished()
+    {
+        World world;
+        for (int i = 0; i < 20; ++i) world.state(i, "2.0.0");
+        QSettings settings(world.dir.filePath("s.ini"), QSettings::IniFormat);
+        const QString site = world.dir.filePath("site");
+        REQUIRE(QDir().mkpath(site));
+        const auto published = [&] { return publish::PolicyFile::read((site + "/channels.json").toStdString(), nullptr); };
+        const auto stable = [&] { return Policy::fromJson(published()->json)->products.at("acme-app").channels.at("stable"); };
+        Console c(world);
+        c.w.publishing()->setSettings(&settings);
+        PublishingPanel &form = *c.w.publishingPanel();
+        UPDRAFT_COMPARE(form.kindBox()->currentText(), QString("By hand"));
+        form.kindBox()->setCurrentIndex(1);
+        form.saveButton()->click();
+        REQUIRE_MESSAGE(form.result()->text().contains("Choose the folder"), qPrintable(form.result()->text()));
+        REQUIRE(!c.w.publishing()->on());
+        form.folderEdit()->setPath(site);
+        form.saveButton()->click();
+        UPDRAFT_TRY(form.result()->text().contains("No policy is there yet"), 10000);
+        {
+            Publishing later;
+            later.setSettings(&settings);
+            UPDRAFT_COMPARE(later.name(), site);
+        }
+
+        RolloutPlanDialog d(rollout::Inventory::fromJson(*Json::parse(QJsonDocument(c.client.machines()).toJson().toStdString())), world.url().toString(), &c.w);
+        fillVersion(d, world, {"group:canary 0m 20% 4", "everyone 0m 20% 3"});
+        REQUIRE(c.plans().save(*d.plan()));
+        UPDRAFT_TRY(c.panel().action()->isEnabled() && c.status().contains("Not started"), 10000);
+        REQUIRE(!c.panel().publishButton()->isVisible());
+        c.sign(world.keyFile());
+        UPDRAFT_TRY(c.w.banner()->text().contains("and published to"), 10000);
+        UPDRAFT_COMPARE(published()->json, *base::Fs::readFile(world.policyFile(), 1 << 20));
+        REQUIRE(SignedDocument::verify(published()->json, published()->signature, base::Crypto::toBase64(world.keys.publicKey)).empty());
+        UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
+        REQUIRE(!c.status().contains("publish the signed policy file"));
+        snapBoth(&c.w, "rollout-8-published");
+
+        // the folder goes away while a ring is ready: nothing is signed, and the plan stays where it was
+        for (int i = 0; i < 4; ++i) world.installed(i, "succeeded");
+        c.client.refresh();
+        UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
+        REQUIRE(QDir().rename(site, site + "-away"));
+        c.sign(world.keyFile());
+        UPDRAFT_TRY(c.w.banner()->text().contains("Nothing was signed. The folder is not there"), 10000);
+        UPDRAFT_COMPARE(c.plans().view(c.panel().selected())->plan.signedRings.size(), std::size_t(1));
+        REQUIRE(QDir().rename(site + "-away", site));
+
+        // somebody else published meanwhile: nothing is signed over it
+        const publish::PolicyFile mine = *published();
+        auto e = *publish::PolicyEditor::parse(mine.json);
+        REQUIRE(e.promote("other-app", "stable", "1.0.0").empty());
+        const auto theirs = e.finish(world.keys.secretKey, nullptr);
+        REQUIRE((publish::PolicyFile{theirs->json, theirs->signature}.write((site + "/channels.json").toStdString(), nullptr)));
+        UPDRAFT_TRY(c.panel().action()->isEnabled(), 10000);
+        c.sign(world.keyFile());
+        UPDRAFT_TRY(c.w.banner()->text().contains("Somebody else published serial"), 10000);
+        UPDRAFT_COMPARE(published()->json, theirs->json);
+        REQUIRE(mine.write((site + "/channels.json").toStdString(), nullptr));
+
+        // written but lost afterwards: once more, with the key that signed
+        REQUIRE(base::Fs::remove((site + "/channels.json.sig").toStdString()));
+        REQUIRE(base::Fs::remove((site + "/channels.json").toStdString()));
+        UPDRAFT_TRY(c.panel().publishButton()->isVisible(), 10000);
+        c.panel().publishButton()->click();
+        UPDRAFT_TRY(c.w.banner()->text().contains("The policy is published to"), 10000);
+        UPDRAFT_COMPARE(published()->signature, mine.signature);
+
+        c.sign(world.keyFile());
+        UPDRAFT_TRY(c.w.banner()->text().contains("Ring 2"), 10000);
+        UPDRAFT_COMPARE(stable().rolloutPct, 100);
+        UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
+        c.plans().recall(c.panel().selected(), keys::KeyRef::file(world.keyFile().toStdString()));
+        UPDRAFT_TRY(c.w.banner()->text().contains("The recall of acme-app 2.1.0 is signed and published"), 10000);
+        REQUIRE(Policy::fromJson(published()->json)->products.at("acme-app").recalled.count("2.1.0") == 1);
+        c.w.showPage(ConsoleWindow::SettingsIdx);
+        requireNames(&form);
+        form.kindBox()->setCurrentIndex(2);
+        REQUIRE(form.result()->isHidden());   // it was about the folder
+        snapBoth(&c.w, "settings-publishing");
+        snapBoth(form.parentWidget(), "settings-publishing-card");
+    }
+
+    void aReleaseLeadsToItsRollout()
+    {
+        World world;
+        world.state(0, "2.0.0");
+        QSettings settings(world.dir.filePath("s.ini"), QSettings::IniFormat);
+        Console c(world);
+        c.w.publishing()->setSettings(&settings);
+        publish::Destination to;
+        to.kind = publish::Destination::Kind::Folder;
+        to.folder = world.dir.path().toStdString();
+        c.w.publishing()->setDestination(to);
+        QString product, version, policy;
+        QTimer look;
+        QObject::connect(&look, &QTimer::timeout, &c.w, [&] {
+            auto *d = qobject_cast<RolloutPlanDialog *>(QApplication::activeModalWidget());
+            if (!d) return;
+            product = d->productBox()->currentText();
+            version = d->versionEdit()->text();
+            policy = d->policyEdit()->text();
+            REQUIRE_MESSAGE(d->saveButton()->isEnabled(), qPrintable(d->preview()->text()));
+            d->reject();
+        });
+        look.start(20);
+        c.w.showPage(ConsoleWindow::OverviewIdx);
+        emit c.w.packager()->rolloutRequested("acme-app", "2.1.0");
+        UPDRAFT_TRY(!version.isEmpty(), 10000);
+        UPDRAFT_COMPARE(product + '|' + version, QString("acme-app|2.1.0"));
+        UPDRAFT_COMPARE(policy.toStdString(), world.policyFile());   // the published one
+        REQUIRE(c.panel().rings()->isHidden());                      // cancelled: nothing was saved
+    }
+
     void aScriptIsSentToEachRingOnce()
     {
         World world;
@@ -438,6 +558,8 @@ public:
 };
 
 UPDRAFT_CASE(TstRolloutPlans, aVersionGoesFromPlanToHaltToOverride)
+UPDRAFT_CASE(TstRolloutPlans, aSignedRingIsPublished)
+UPDRAFT_CASE(TstRolloutPlans, aReleaseLeadsToItsRollout)
 UPDRAFT_CASE(TstRolloutPlans, aScriptIsSentToEachRingOnce)
 UPDRAFT_CASE(TstRolloutPlans, plansAreEditedBeforeTheyStartAndBadFilesAreShown)
 UPDRAFT_CASE(TstRolloutPlans, aNewPlanStartsLikeTheLastOne)

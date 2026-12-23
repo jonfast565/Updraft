@@ -3,6 +3,7 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/SecretPrompt.h"
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/keys/SigningKey.h"
 
@@ -24,15 +25,16 @@ constexpr std::size_t kShortestId = 8;
 const char *const kUsageText = "usage: updraftctl key import FILE [--for commands|releases]   save a signing key on this computer; the file stays as it is\n"
                                "       updraftctl key show [--json]                          which are saved (never the key itself)\n"
                                "       updraftctl key remove FINGERPRINT --yes               forget one\n"
+                               "       updraftctl key github [--api URL] [--forget]          save the GitHub token that publishing uses; it is asked for\n"
                                "A key saved for commands signs releases too, unless another is saved for those.\n";
 }
 
-int KeyCommand::run(const std::vector<std::string> &args) { return run(args, {KeyRing::shared(), std::cout, std::cerr}); }
+int KeyCommand::run(const std::vector<std::string> &args) { return run(args, {KeyRing::shared(), std::cout, std::cerr, updraft::base::SecretPrompt::read}); }
 
 int KeyCommand::run(const std::vector<std::string> &args, const World &w)
 {
     updraft::base::CommandLine p("updraftctl key", "The signing keys saved on this computer");
-    p.add({"for", "role", "import: commands or releases", "commands"}).add({"json", "", "show: machine-readable output", ""}).add({"yes", "", "remove: I have another copy, or do not need it", ""}).positionals(1, 2, "import|show|remove [FILE|FINGERPRINT]");
+    p.add({"for", "role", "import: commands or releases", "commands"}).add({"json", "", "show: machine-readable output", ""}).add({"yes", "", "remove: I have another copy, or do not need it", ""}).add({"api", "url", "github: GitHub Enterprise's API address", "https://api.github.com"}).add({"forget", "", "github: remove the saved token", ""}).positionals(1, 2, "import|show|remove|github [FILE|FINGERPRINT]");
     std::string why;
     if (!p.parse(args, &why)) { w.err << "error: " << why << "\n" << kUsageText; return kUsage; }
     if (p.helpRequested()) { w.out << kUsageText; return kOk; }
@@ -40,6 +42,7 @@ int KeyCommand::run(const std::vector<std::string> &args, const World &w)
     const auto role = KeyRing::role(p.value("for"));
     if (verb == "import" && !what.empty() && role) return import(what, *role, w);
     if (verb == "show" && what.empty()) return show(p.isSet("json"), w);
+    if (verb == "github" && what.empty()) return github(p.value("api"), p.isSet("forget"), w);
     if (verb == "remove" && !what.empty()) return remove(what, p.isSet("yes"), w);
     w.err << kUsageText;
     return kUsage;
@@ -57,6 +60,21 @@ int KeyCommand::import(const std::string &file, Role role, const World &w)
     return kOk;
 }
 
+int KeyCommand::github(const std::string &api, bool forget, const World &w)
+{
+    std::string why;
+    if (forget) {
+        if (!w.ring.removeGithubToken(api, &why)) { w.err << "error: " << why << "\n"; return kFail; }
+        w.out << "removed\n";
+        return kOk;
+    }
+    if (!w.ring.lasting()) { w.err << "error: this computer has no secret store; set GITHUB_TOKEN instead\n"; return kFail; }
+    const auto token = w.ask("GitHub token for " + api + ": ", &why);
+    if (!token || !w.ring.saveGithubToken(api, *token, &why)) { w.err << "error: " << why << "\n"; return kFail; }
+    w.out << "saved in " << w.ring.where() << " for " << api << "\n";
+    return kOk;
+}
+
 int KeyCommand::show(bool json, const World &w)
 {
     std::string problem;
@@ -68,7 +86,12 @@ int KeyCommand::show(bool json, const World &w)
         list.push(Json().set("fingerprint", fingerprint).set("role", KeyRing::name(k.role)).set("state", state).set("added", k.added).set("public_key", Crypto::toBase64(k.publicKey)));
         if (!json) w.out << fingerprint << "  " << KeyRing::name(k.role) << "  " << state << "  since " << k.added.substr(0, 10) << "\n";
     }
-    if (json) w.out << Json().set("keys", std::move(list)).dump(4) << "\n";
+    Json github = Json::Array{};
+    for (const std::string &api : w.ring.githubApis()) {
+        github.push(api);
+        if (!json) w.out << "GitHub token for " << api << "\n";
+    }
+    if (json) w.out << Json().set("keys", std::move(list)).set("github", std::move(github)).dump(4) << "\n";
     else if (keys.empty()) w.out << "no signing key is saved on this computer\n";
     return kOk;
 }

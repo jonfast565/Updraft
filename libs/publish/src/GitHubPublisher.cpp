@@ -1,6 +1,7 @@
 #include "updraft/publish/GitHubPublisher.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Url.h"
 #include "updraft/github/GitHubClient.h"
@@ -109,6 +110,38 @@ base::Result<std::string> GitHubPublisher::putFile(const Repo &repo, const std::
     if (r.status != 200 && r.status != 201) return httpError(r, "writing " + path);
     const auto o = Json::parse(r.body);
     return o ? (*o)["content"]["sha"].asString() : std::string();
+}
+
+base::Result<std::optional<std::string>> GitHubPublisher::readFile(const Repo &repo, const std::string &path, const std::string &branch) const
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    GitHubClient gh(apiConfig(), http);
+    std::optional<base::Result<FetchedFile>> res;
+    gh.fetchFile({repo.owner, repo.name}, path, branch, {}, [&](base::Result<FetchedFile> r) {
+        res.emplace(std::move(r));
+        loop.stop();
+    });
+    if (!res) loop.run();
+    if (*res) return std::optional((*res)->bytes);
+    return res->error().kind == Kind::NotFound ? base::Result<std::optional<std::string>>(std::nullopt) : base::Result<std::optional<std::string>>(res->error());
+}
+
+base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::publishRelease(const Repo &repo, const Upload &u, const std::function<void(const std::string &)> &step)
+{
+    const auto rel = createRelease(repo, u.tag, u.title, u.notes, u.prerelease);
+    if (!rel) return rel;
+    const auto incomplete = [&](const std::string &why) { return base::Error{Kind::Io, why + " The release " + u.tag + " is incomplete: delete it on GitHub and try again."}; };
+    for (const std::string &path : u.files) {
+        const auto data = base::Fs::readFile(path, std::size_t(8) << 30);
+        const std::string name = base::Fs::utf8(base::Fs::path(path).filename());
+        if (!data) return incomplete("Can't read " + path + ".");
+        if (step) step("Uploading " + name);
+        if (const auto up = uploadAsset(*rel, name, *data); !up) return incomplete(up.error().message + ".");
+    }
+    for (const auto &[name, bytes] : {std::pair{"manifest.json", &u.manifest}, std::pair{"manifest.json.sig", &u.signature}})
+        if (const auto up = uploadAsset(*rel, name, *bytes); !up) return incomplete(up.error().message + ".");
+    return rel;
 }
 
 } // namespace updraft::publish

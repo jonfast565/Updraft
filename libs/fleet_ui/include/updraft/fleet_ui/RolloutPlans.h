@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/keys/SigningKey.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
 #include "updraft/fleet/CommandKeys.h"
@@ -22,6 +23,8 @@ class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
 public:
     RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
     RolloutPlansPanel *panel() const { return m_panel; }   // the caller puts it into a page
+    void setPublishing(Publishing *publishing);   // signed policies go there; without one a person copies them
+    void askCreateFor(const QString &product, const QString &version);   // a new rollout of what was just released
     void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // the operators' keys file
     const publish::PlanStore &store() const { return m_store; }
     const RolloutView *view(const QString &id) const;
@@ -47,6 +50,13 @@ signals:
 private:
     using Seen = std::function<void(const rollout::Observation &o, const rollout::Inventory &inv)>;
     void askCreate();
+    void withCurrentPolicy(std::function<void()> then);    // the working copy brought up to date first
+    bool publishes(const rollout::Plan &p) const { return m_publishing && m_publishing->on() && p.version; }
+    void look(const rollout::Plan &plan, const Decision &d);
+    // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
+    void publish(const QString &id, const publish::PolicyFile &policy, const std::string &publicKey, const QString &signedText);
+    void publishAgain(const QString &id);
+    void recallNow(const QString &id, const keys::KeyRef &which);
     void askEdit(const QString &id);
     void askDelete(const QString &id);
     void askSign(const QString &id);
@@ -72,6 +82,8 @@ private:
     QHash<QString, Known> m_known;    // plans judged in this session, as they were then
     QSet<QString> m_signing;          // not polled while their commands are on the way
     fleet::CommandKeys m_keys;
+    Publishing *m_publishing = nullptr;
+    std::string m_publicKey;          // of the key that signed last: what is published is checked with it
 };
 
 } // namespace updraft::fleet_ui

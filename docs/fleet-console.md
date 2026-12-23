@@ -86,7 +86,7 @@ and go on in the other.
 ![A new rollout](screenshots/fleet-rings-new-dark.png) ![A halted rollout](screenshots/fleet-rings-halted-light.png)
 
 **A ring advances only when someone signs it.** The console says what may be signed next. It does not sign ahead for later
-rings, it does not keep the key, and the fleet server, which holds no key, never advances anything. If nobody signs, the
+rings, and the fleet server, which holds no key, never advances anything. If nobody signs, the
 rollout stays where it is.
 
 **Each ring has**
@@ -133,7 +133,8 @@ accepts the failures seen so far; one more failure in that ring, still over the 
 - **A product version** is rolled out in the signed policy (`channels.json`), because that is what agents hold themselves to at
   every check; an install command would be undone by the next one. A percentage sets the channel's `rollout_pct`, a host group
   gets a pin, and the last ring (always everyone) sets 100% and takes the pins out again. Each ring edits and signs your
-  **local** policy file; **you publish it** (commit and push the file and its `.sig`) before any machine sees the ring. The
+  **local** policy file, and the console [publishes it](#publishing). Without a place set there, or with `updraftctl fleet rollout
+  advance`, **you publish it** (commit and push the file and its `.sig`) before any machine sees the ring. The
   signature is refused when the file is not signed by the same key, when somebody changed the version or percentage since
   the last ring, when the version is recalled, when the channel already has a newer version, or when another version is still
   part-way through its own rollout (starting then would send that one to everybody). A host group is refused when some of its
@@ -145,6 +146,23 @@ accepts the failures seen so far; one more failure in that ring, still over the 
 Both use the agents' own rule for percentages (`Rollout::bucket`: a hash below the percentage), but not on the same input. Agents hash
 their raw machine id, which never leaves the machine, so for a **version** the console can say "about 40 machines" but not which.
 A script's machines are picked by the console from the hashed ids it knows. The same 5% is therefore a different 5% in the two.
+
+### Publishing
+
+**Settings, Publishing** says where signed policies go: **By hand** (the default), **A folder** your web server hands out, or
+**GitHub**. After a ring or a recall is signed, the console puts `channels.json` and its `.sig` there, reads them back and compares.
+
+- **Before signing** it looks at what is published. If that is not the policy you are about to edit, nothing is signed. Your
+  working copy of a policy on GitHub is brought up to date by itself; look at the rollout again, then sign.
+- **A newer policy is never replaced**, nor a different one with the same serial. Two people who publish in the very same second
+  are the exception: the later one wins.
+- **If publishing fails after signing**, the notice says so and the ring stays signed. **Publish again** puts the same files there;
+  nothing is signed twice.
+- A folder that is missing (a share that is not connected) is an error; it is not created.
+- The GitHub token needs write access to the contents of that repository only. It is kept in the system's secret store, not in the settings.
+  `updraftctl` uses the same one (`updraftctl key github`). Your signing key is never sent.
+
+After a signed release the Packager page offers **Start rollout…** with the product and version filled in.
 
 ### Plan files
 

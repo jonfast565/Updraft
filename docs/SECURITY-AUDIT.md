@@ -619,6 +619,9 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **HTTP and gopher.** These systems cannot do today's TLS, so what arrives is treated as if anyone had written it: nothing is parsed before its signature is right, nothing runs before size and SHA-256 are.
   An attacker on the way sees what is fetched and can hold updates back until the policy expires, or answer a **new** installation with an older policy that was once valid: set `min_policy_serial` there. The answer's
   head is limited to 16 KB, the documents and files as ever, and the time by an average speed (`tst_lite_network`, `tst_fuzz_lite`). The agent has no gopher and does not need it.
+- **Publishing from the console** (`publish::PolicyPublisher`): the policy is verified against the signer's public key before it is sent and read back afterwards. A published policy with
+  a higher serial, or another one with the same serial, is not replaced. The GitHub token is in the system's secret store, one per API address, and is sent only to https addresses (or this computer).
+  Not closed: two people who publish within the same second, because the check and the write are two requests.
 - **The fleet server's update folder** (`--updates`, off by default) is read without a token, as any mirror of it would be. `UpdateFolder::find` is the one door for all ports: allowed are policies and files of
   releases, by names without `..`, separators, colons or a leading dot, whose real path is inside the folder; never `.key` or `.pem` (`tst_update_folder`, with random requests). Each old-style port serves nothing else.
   Gopher connections are limited in number (128, 16 per address) and time.

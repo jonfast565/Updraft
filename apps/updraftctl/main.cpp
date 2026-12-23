@@ -50,7 +50,7 @@ void usage()
              "  lint      SCRIPT [-D NAME=VALUE]...                                            check for all three platforms\n"
              "  package   SCRIPT -o OUT.upkg --payload DIR [-p PLATFORM] [--uninstall SCRIPT] [-D ...] [--level N]\n"
              "  keygen    --out PREFIX                                                                   new Ed25519 signing keypair\n"
-             "  key       import FILE [--for commands|releases] | show | remove FINGERPRINT                 the signing keys saved on this computer; then no --key is needed\n"
+             "  key       import FILE [--for commands|releases] | show | remove FINGERPRINT | github       the signing keys saved on this computer; then no --key is needed\n"
              "  delta     OLD.upkg NEW.upkg -o X.udelta                                                  binary delta between two packages (attach with release --delta)\n"
              "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
              "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"

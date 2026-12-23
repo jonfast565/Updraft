@@ -59,20 +59,30 @@ public:
     bool add(const std::string &key, Role role, std::string *why);
     bool remove(const std::string &publicKey, std::string *why);   // for every role
 
+    // The GitHub token used to publish, one for each API address; "" when none is saved. It signs nothing.
+    bool hasGithubToken(const std::string &api) const;           // without asking the system for it
+    std::string githubToken(const std::string &api);
+    bool saveGithubToken(const std::string &api, const std::string &token, std::string *why);
+    bool removeGithubToken(const std::string &api, std::string *why);
+    std::vector<std::string> githubApis() const;
+
     static const char *name(Role role);
     static std::optional<Role> role(std::string_view name);
 
 private:
-    std::optional<std::vector<SavedKey>> readIndex(std::string *why) const;
-    bool writeIndex(const std::vector<SavedKey> &keys, std::string *why);
+    struct Index { std::vector<SavedKey> keys; std::vector<std::string> github; };
+    std::optional<Index> readIndex(std::string *why) const;
+    bool writeIndex(const Index &index, std::string *why);
     Loaded load(const SavedKey &k);
     static std::string entry(const std::string &publicKey);
+    static std::string githubEntry(const std::string &api) { return "github token " + api; }
 
     mutable std::recursive_mutex m_mutex;
     std::shared_ptr<secret_store::SecretStore> m_store;
     std::string m_file, m_text;   // m_text: the index when there is no file
     std::map<std::string, std::string> m_loaded;   // by public key
     std::map<std::string, Loaded> m_failed;
+    std::map<std::string, std::string> m_tokens;   // by API address
 };
 
 } // namespace updraft::keys

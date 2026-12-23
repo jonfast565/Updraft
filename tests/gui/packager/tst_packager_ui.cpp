@@ -1,12 +1,14 @@
 // The packager's screen: a file goes in, what matters for it is asked, and a package or a signed release comes out (offscreen).
 // UPDRAFT_SCREENSHOTS=<dir> also saves it in light and dark mode.
 #include "../support/Snap.h"
+#include "FakeGitHub.h"
 #include "ProgramSamples.h"
 #include "QtTestUtil.h"
 #include "Test.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Platform.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/packager_ui/PackagerView.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -198,6 +200,52 @@ public:
         REQUIRE((again.view->output()->release() && again.view->output()->key().path() == b.dir.filePath("release.key").toStdString()));
     }
 
+    // As a release on GitHub (a stand-in): the token is asked for once and kept in the secret store, never in the settings.
+    void aReleaseGoesToGitHub()
+    {
+        test::FakeGitHub gh;
+        REQUIRE(gh.start());
+        gh.requiredToken = "ghp_madeUp";
+        std::string api = gh.baseUrl().toString();
+        while (api.ends_with('/')) api.pop_back();
+        Bench b;
+        const QString ini = b.dir.filePath("s.ini");
+        QSettings settings(ini, QSettings::IniFormat);
+        b.view->setSettings(&settings);
+        b.view->setGitHub(api);
+        b.view->offerRollouts();
+        b.open(b.put("tidy 1.0.sh", kScript));
+        auto *o = b.view->output();
+        o->releaseBox()->setChecked(true);
+        o->whereBox()->setCurrentIndex(1);
+        REQUIRE((o->repoEdit()->isVisible() && o->tokenEdit()->isVisible() && !o->updatesEdit()->isVisible()));
+        o->keyEdit()->setPath(b.put("release.key", base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
+        o->repoEdit()->setText("acme");
+        REQUIRE(b.view->hint()->text().contains("owner/repo"));
+        o->repoEdit()->setText("acme/tidy");
+        REQUIRE(b.view->hint()->text().contains("token"));
+        o->tokenEdit()->setText("ghp_madeUp");
+        b.snap("packager-8-github");
+        b.make();
+        REQUIRE_MESSAGE(b.view->message()->text().endsWith("is signed and on GitHub."), qPrintable(b.view->message()->text()));
+        REQUIRE((o->token().isEmpty() && o->tokenEdit()->placeholderText() == "Saved on this computer"));
+        const auto names = gh.assetNames("acme", "tidy", "v1.0.0");
+        UPDRAFT_COMPARE(names.size(), std::size_t(3));
+        REQUIRE((names[0].starts_with("tidy-1.0.0-") && names[1] == "manifest.json" && names[2] == "manifest.json.sig"));   // the manifest after its files
+        settings.sync();
+        REQUIRE((readAll(ini).contains("acme/tidy") && !readAll(ini).contains("ghp_madeUp")));
+        UPDRAFT_COMPARE(keys::KeyRing::shared().githubToken(api), std::string("ghp_madeUp"));
+
+        QSignalSpy wanted(b.view, &PackagerView::rolloutRequested);
+        REQUIRE(b.view->rolloutButton()->isVisible());
+        b.snap("packager-9-on-github");
+        b.view->rolloutButton()->click();
+        UPDRAFT_COMPARE(wanted.size(), 1);
+        UPDRAFT_COMPARE(wanted[0][0].toString() + '|' + wanted[0][1].toString(), QString("tidy|1.0.0"));
+        b.make();   // that version is there already
+        REQUIRE((ui_style::Callout::toneOf(b.view->message()->parentWidget()) == ui_style::Tone::Danger && !b.view->rolloutButton()->isVisible()));
+    }
+
     void whatCannotBePackagedSaysWhy()
     {
         Bench b;
@@ -284,6 +332,7 @@ UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
 UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
 UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
 UPDRAFT_CASE(TstPackagerUi, aReleaseIsSignedWithAKeyThatIsNotKept)
+UPDRAFT_CASE(TstPackagerUi, aReleaseGoesToGitHub)
 UPDRAFT_CASE(TstPackagerUi, whatCannotBePackagedSaysWhy)
 UPDRAFT_CASE(TstPackagerUi, aFolderIsDropped)
 UPDRAFT_CASE(TstPackagerUi, workStopsWhenAsked)

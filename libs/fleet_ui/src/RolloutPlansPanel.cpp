@@ -48,7 +48,7 @@ RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
     : QFrame(parent), m_plans(new QComboBox), m_rings(new QTableWidget(0, ColCount)), m_change(new QLabel), m_status(new QLabel), m_note(new QLabel), m_refused(new QLabel),
       m_callout(new QFrame), m_action(new QPushButton), m_create(new QPushButton(QStringLiteral("New rollout…"))), m_edit(new QPushButton(QStringLiteral("Edit…"))),
       m_delete(new QPushButton(QStringLiteral("Delete…"))), m_recall(new QPushButton(QStringLiteral("Recall version…"))), m_rollback(new QPushButton(QStringLiteral("Roll back…"))),
-      m_results(new QPushButton(QStringLiteral("Results…")))
+      m_results(new QPushButton(QStringLiteral("Results…"))), m_publish(new QPushButton(QStringLiteral("Publish again")))
 {
     setObjectName(QStringLiteral("card"));
     m_plans->setAccessibleName(QStringLiteral("Staged rollout"));
@@ -93,7 +93,7 @@ RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
                                                                "Each ring advances only when someone signs it: the fleet server holds no key.")), 1);
     m_results->setAccessibleName(QStringLiteral("Results of this rollout on all its machines"));
     connect(m_results, &QPushButton::clicked, this, [this] { emit resultsRequested(selected()); });
-    for (QPushButton *b : {m_results, m_rollback, m_recall, m_action}) foot->addWidget(b);
+    for (QPushButton *b : {m_results, m_publish, m_rollback, m_recall, m_action}) foot->addWidget(b);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(14, 12, 14, 12);
     l->addLayout(head);
@@ -108,6 +108,8 @@ RolloutPlansPanel::RolloutPlansPanel(QWidget *parent)
     connect(m_edit, &QPushButton::clicked, this, [this] { emit editRequested(selected()); });
     connect(m_delete, &QPushButton::clicked, this, [this] { emit deleteRequested(selected()); });
     connect(m_action, &QPushButton::clicked, this, [this] { emit signRequested(selected()); });
+    m_publish->setToolTip(QStringLiteral("Puts the signed policy where machines look, and checks that it is there"));
+    connect(m_publish, &QPushButton::clicked, this, [this] { emit publishRequested(selected()); });
     connect(m_recall, &QPushButton::clicked, this, [this] { emit recallRequested(selected()); });
     connect(m_rollback, &QPushButton::clicked, this, [this] { if (const auto *v = current(); v && v->plan.version) emit rollbackRequested(q(v->plan.version->product)); });
     setPlans({}, {});
@@ -146,6 +148,7 @@ void RolloutPlansPanel::show(const RolloutView *v)
 {
     for (QWidget *w : std::initializer_list<QWidget *>{m_change, m_callout, m_rings, m_action, m_edit, m_delete}) w->setVisible(v != nullptr);
     m_recall->setVisible(false);
+    m_publish->setVisible(false);
     m_rollback->setVisible(false);
     m_note->setText(QStringLiteral("A ring advances only when someone signs it."));
     if (!v) return;
@@ -189,7 +192,7 @@ void RolloutPlansPanel::showStatus(const RolloutView &v, const std::optional<rol
     if (verdict && verdict->phase == Phase::Halted) text += QStringLiteral("<br>") + q(rollout::Judge::haltNote(v.plan)).toHtmlEscaped();
     if (verdict && v.seen->already > 0)
         text += QStringLiteral("<br>%1 machine(s) already had this version and are not counted.").arg(v.seen->already);
-    if (verdict && v.plan.version && verdict->phase == Phase::Waiting)
+    if (verdict && v.plan.version && verdict->phase == Phase::Waiting && !m_publishes)
         text += QStringLiteral("<br>Machines see a ring once you publish the signed policy file: %1").arg(q(v.plan.version->policyFile).toHtmlEscaped());
     m_status->setText(text);
     m_callout->setStyleSheet(ui_style::calloutStyle(toneOf(verdict), palette()));
@@ -200,6 +203,7 @@ void RolloutPlansPanel::showActions(const RolloutView &v, const std::optional<ro
     m_edit->setVisible(!v.plan.started());
     const bool halted = verdict && verdict->phase == Phase::Halted;
     m_recall->setVisible(halted && v.plan.version);
+    m_publish->setVisible(m_publishes && v.plan.version && v.plan.started());
     m_rollback->setVisible(halted && v.plan.version);
     if (v.plan.version) {
         m_recall->setText(QStringLiteral("Recall %1…").arg(q(v.plan.version->version)));

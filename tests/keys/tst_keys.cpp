@@ -184,7 +184,8 @@ public:
         Bench t;
         const auto ring = t.ring();
         std::ostringstream out, err;
-        const auto run = [&](const std::vector<std::string> &args) { out.str({}); err.str({}); return KeyCommand::run(args, {*ring, out, err}); };
+        std::string typed = "ghp_madeUp";
+        const auto run = [&](const std::vector<std::string> &args) { out.str({}); err.str({}); return KeyCommand::run(args, {*ring, out, err, [&](const std::string &, std::string *) { return std::optional<std::string>(typed); }}); };
         const std::string file = t.put("a.key", Crypto::toBase64(t.a)), print = fleet::KeyFingerprint::of(Bench::pub(t.a));
         UPDRAFT_COMPARE(run({"show"}), 0);
         REQUIRE(Text::contains(out.str(), "no signing key"));
@@ -204,6 +205,18 @@ public:
         REQUIRE(ring->signer(Role::Commands));
         UPDRAFT_COMPARE(run({"remove", print.substr(0, 12), "--yes"}), 0);
         REQUIRE(ring->all().empty());
+        UPDRAFT_COMPARE(run({"github"}), 0);
+        REQUIRE(!Text::contains(out.str(), typed));
+        UPDRAFT_COMPARE(t.ring()->githubToken("https://api.github.com"), typed);
+        UPDRAFT_COMPARE(t.ring()->githubToken("https://ghe.example/api/v3"), std::string());   // a token goes to one address only
+        UPDRAFT_COMPARE(run({"show"}), 0);
+        REQUIRE((Text::contains(out.str(), "GitHub token for https://api.github.com") && !Text::contains(out.str(), typed)));
+        UPDRAFT_COMPARE(run({"import", file}), 0);
+        REQUIRE(t.ring()->hasGithubToken("https://api.github.com"));   // saving a key keeps it
+        UPDRAFT_COMPARE(run({"github", "--forget"}), 0);
+        REQUIRE((!t.ring()->hasGithubToken("https://api.github.com") && !t.store->get("github token https://api.github.com") && t.ring()->all().size() == 1));
+        typed = "two\r\nlines";
+        UPDRAFT_COMPARE(run({"github"}), 1);
     }
 };
 

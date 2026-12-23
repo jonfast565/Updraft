@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/WakePlan.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/SavedKeysPanel.h"
 #include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -97,6 +98,8 @@ public:
     // The operators' keys file (Settings): puts names to signatures and knows which actions need two.
     void setKeysFile(const QString &file) { m_keysFile->setFile(file); }
     KeysFileEdit *keysFile() const { return m_keysFile; }
+    Publishing *publishing() const { return m_publishing; }
+    PublishingPanel *publishingPanel() const { return m_publishingPanel; }
     SavedKeysPanel *savedKeys() const { return m_savedKeys; }
     PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
     DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
@@ -166,6 +169,8 @@ private:
     SignedScripts m_signedScripts;   // the run-script texts this console signed (it can vouch for those)
     KeysFileEdit *m_keysFile;
     SavedKeysPanel *m_savedKeys = nullptr;
+    Publishing *m_publishing = nullptr;
+    PublishingPanel *m_publishingPanel = nullptr;
     PendingWatcher *m_pendingWatcher = nullptr;
     JobsWatcher *m_jobsWatcher = nullptr;
     ScriptOutputWatcher *m_scriptWatcher = nullptr;

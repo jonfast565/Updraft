@@ -167,7 +167,7 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 updraftctl keygen --out ~/.updraft/signing
 # optional: keep it in the Keychain, and leave out every --key below (docs/signing-keys.md)
 updraftctl key import ~/.updraft/signing.key
-# per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN)
+# per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)
 updraftctl release create --repo acme/app --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
 # control plane: staged rollout, then recall (edits channels.json, bumps the serial, signs, pushes)
 updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --key ~/.updraft/signing.key --push

@@ -44,6 +44,17 @@ updraftctl key remove FINGERPRINT --yes
 Saving another key for the same purpose retires the first: it signs nothing more, but still opens files and output that were
 encrypted for it. Machines must trust the new key before you do this.
 
+## The GitHub token
+
+Publishing to GitHub needs a token. It is saved beside the keys, one for each GitHub address, and signs nothing:
+
+```
+updraftctl key github [--api URL]         # asks for it, unseen
+updraftctl key github --forget
+```
+
+`--token` and `GITHUB_TOKEN` come first. Settings, Publishing and the packager save the same one.
+
 ## What you should know
 
 **Anything that runs in your account can sign for your fleet while you are logged in.** If that is too much, don't save the key, or

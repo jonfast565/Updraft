@@ -27,6 +27,7 @@ public:
     void setPlans(const QList<RolloutView> &plans, const QStringList &refused);   // refused: "file: reason"
     QString selected() const { return m_plans->currentData().toString(); }
     void select(const QString &id);
+    void setPublishes(bool on) { m_publishes = on; show(current()); }   // the console puts signed policies where machines look
 
     static QString guardText(const rollout::GuardRail &g);
 
@@ -39,6 +40,7 @@ public:
     QPushButton *createButton() const { return m_create; }
     QPushButton *editButton() const { return m_edit; }
     QPushButton *deleteButton() const { return m_delete; }
+    QPushButton *publishButton() const { return m_publish; }
     QPushButton *recallButton() const { return m_recall; }
     QPushButton *rollbackButton() const { return m_rollback; }
     QPushButton *resultsButton() const { return m_results; }
@@ -49,6 +51,7 @@ signals:
     void deleteRequested(const QString &id);
     void signRequested(const QString &id);
     void recallRequested(const QString &id);
+    void publishRequested(const QString &id);   // the signed policy, once more
     void rollbackRequested(const QString &product);
     void selectionChanged(const QString &id);
     void resultsRequested(const QString &id);   // the whole rollout, ring by ring
@@ -69,7 +72,8 @@ private:
     QTableWidget *m_rings;
     QLabel *m_change, *m_status, *m_note, *m_refused;
     QFrame *m_callout;
-    QPushButton *m_action, *m_create, *m_edit, *m_delete, *m_recall, *m_rollback, *m_results;
+    QPushButton *m_action, *m_create, *m_edit, *m_delete, *m_recall, *m_rollback, *m_results, *m_publish;
+    bool m_publishes = false;
 };
 
 } // namespace updraft::fleet_ui

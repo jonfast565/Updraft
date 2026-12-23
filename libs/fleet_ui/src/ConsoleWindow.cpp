@@ -248,6 +248,9 @@ void ConsoleWindow::connectKeys()
     m_savedKeys = new SavedKeysPanel;
     m_settings->addSection(QStringLiteral("Signing keys"), m_savedKeys);
     connect(m_savedKeys, &SavedKeysPanel::changed, this, [this] { m_private->savedKeysChanged(); });
+    m_publishing = new Publishing(this);
+    m_publishingPanel = new PublishingPanel(m_publishing);
+    m_settings->addSection(QStringLiteral("Publishing"), m_publishingPanel);
     m_settings->addSection(QStringLiteral("Operators' keys"), m_keysFile);
     m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
@@ -379,6 +382,12 @@ void ConsoleWindow::setRolloutPlans(const QString &dir)
 {
     m_plans = new RolloutPlans(m_client, dir, this);
     m_plans->setKeys(m_keysFile->keys());
+    m_plans->setPublishing(m_publishing);
+    m_packager->offerRollouts();
+    connect(m_packager, &packager_ui::PackagerView::rolloutRequested, this, [this](const QString &product, const QString &version) {
+        showPage(RolloutsIdx);
+        m_plans->askCreateFor(product, version);
+    });
     static_cast<QVBoxLayout *>(m_rollouts->layout())->insertWidget(0, m_plans->panel());
     connect(m_plans->panel(), &RolloutPlansPanel::resultsRequested, this, [this](const QString &id) { m_resultsDesk->openRollout(id); });
     connect(m_plans, &RolloutPlans::notice, this, &ConsoleWindow::showNotice);
