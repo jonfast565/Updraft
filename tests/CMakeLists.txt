@@ -148,6 +148,7 @@ updraft_add_test(tst_redirect SOURCES base/tst_redirect.cpp  LIBS)
 updraft_add_test(tst_progress SOURCES base/tst_progress.cpp LIBS)
 updraft_add_test(tst_crypto SOURCES base/tst_crypto.cpp   LIBS Updraft::model)
 updraft_add_test(tst_manifest SOURCES model/tst_manifest.cpp LIBS Updraft::model)
+updraft_add_test(tst_key_chain SOURCES model/tst_key_chain.cpp LIBS Updraft::model Updraft::publish updraft_testsupport)
 updraft_add_test(tst_policy SOURCES model/tst_policy.cpp  LIBS Updraft::model)
 updraft_add_test(tst_install_schedule_dst OWN_MAIN SOURCES model/tst_install_schedule_dst.cpp LIBS Updraft::model)
 updraft_add_test(tst_fleetlib SOURCES fleet/tst_fleetlib.cpp LIBS Updraft::fleet)
@@ -169,7 +170,7 @@ updraft_add_test(tst_macro SOURCES fleet/tst_macro.cpp LIBS Updraft::fleet updra
 updraft_add_test(tst_live SOURCES live/tst_live.cpp LIBS Updraft::live Updraft::live_server Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_desk SOURCES desk/tst_desk.cpp LIBS Updraft::desk)
 updraft_add_test(tst_desk_session SOURCES desk/tst_desk_session.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
-updraft_add_test(tst_lite SOURCES lite/tst_lite.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model)
+updraft_add_test(tst_lite SOURCES lite/tst_lite.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::publish updraft_testsupport)
 # part of the Windows 9x client that needs no Windows
 updraft_add_test(tst_lite_network SOURCES lite/tst_lite_network.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model)
 updraft_add_test(tst_batch_wrapper SOURCES lite/tst_batch_wrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::lite)
@@ -324,9 +325,10 @@ target_compile_definitions(tst_fleet PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updra
 add_dependencies(tst_fleet updraftctl)
 updraft_add_test(tst_wake SOURCES agent/tst_wake.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_wake_lan SOURCES agent/tst_wake_lan.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
-updraft_add_test(tst_cosign SOURCES agent/tst_cosign.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+updraft_add_test(tst_cosign SOURCES agent/tst_cosign.cpp LIBS Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_cosign PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_cosign updraftctl)
+updraft_add_test(tst_two_keys SOURCES agent/tst_two_keys.cpp LIBS Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_script_languages SOURCES agent/tst_script_languages.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
                  LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime)
@@ -349,6 +351,7 @@ updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
           OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
+updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::model Updraft::publish updraft_testsupport)
 updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::agent Updraft::fleet)
 updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft::uds_lang Updraft::uds_runtime)
 target_compile_definitions(tst_installer PRIVATE INSTALLER_TEMPLATE="${PROJECT_SOURCE_DIR}/installer/updraft.uds.in"

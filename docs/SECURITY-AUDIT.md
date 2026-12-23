@@ -203,6 +203,21 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **A releases key never signs commands.** The other way round it does, while only one is saved.
 - **In memory** a key stays until the program ends, and is overwritten then on a normal exit; copies made for one signature are not.
 
+## Keys that follow one another (design review, not an audit of the code)
+
+[The format](key-chain.md). `KeyChain` checks every step from the root on; `TrustedKeys` decides what a machine takes over.
+
+- **The carrier is not trusted.** The update source, the fleet server and anyone between can hold `keys.json` back or send an old one. They
+  cannot add a key, bring one back, or move a step to another place or chain: each names the root, its number and the hash before it.
+- **A new key has to sign its own step,** so nobody can claim a key they don't hold and so be followed by machines that trust it.
+- **Holding it back** keeps a machine on the old key. The server's `/admin/machines` shows which keys each machine trusts (`trust`); a retirement has to wait for that.
+- **Two valid keys that disagree** make two chains. Each machine stays with the one it saw first and reports `refused` about the other. The other chains in the file go on.
+- **Nothing falls back.** An unreadable or damaged record trusts no key, not even the configured one. A change that can't be saved is not used.
+- **Two keys of one person are one signature** for `require_cosign`, on the machine and in the list the tray app is given.
+- **The report** carries fingerprints of public keys. It shows the server which operators' keys a machine accepts, though no names. It goes with
+  `report.state`, which is on unless the owner turns it off.
+- **The fleet server believes what machines report,** and a false report could hurry the retirement of a key. It can't make a machine trust one.
+
 ## Script editor and results (design review, not an audit of the code)
 - **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. It names a key
   (the saved one, or a file) and never holds it; the key is read where it signs.

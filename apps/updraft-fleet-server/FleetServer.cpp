@@ -258,6 +258,8 @@ void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
         for (const Json &g : (*o)["host_groups"].array()) groups.push_back(g.asString());
         answer.set("commands", m_commands->deliverable(machine, groups, CommandQueue::Seen::of(*o), Time::now()));
     }
+    if ((*o)["keys_seen"].isString())   // an agent that knows them says which file it saw last
+        if (auto keys = m_updates.keysAfter((*o)["keys_seen"].asString())) answer.set("keys", std::move(*keys));
     s->sendJson(200, answer.set("ok", true));
     m_live->reported(*o);
 }

@@ -50,7 +50,7 @@ set(_core "")
 foreach(_f IN ITEMS Json Version Text Time LocalTime Url Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS InstallSchedule Manifest Policy Rollout SignedDocument)
+foreach(_f IN ITEMS InstallSchedule KeyChain Manifest Policy Rollout SignedDocument TrustedKeys)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS Paths Address Download Host Files Config State Release Engine Cli MacBinary Charset View Contents

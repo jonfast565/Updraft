@@ -145,6 +145,7 @@ CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for li
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
+- The key can be followed by another without touching the machines: [`keys.json`](docs/key-chain.md).
 - Policy `serial` is monotonic; the state DB refuses older serials and same-serial content changes.
 - Rollout bucket = first 4 bytes of SHA-256(`machine:product:version`) mod 100 — stable across runs and OSes.
 - Redirects are followed manually; the `Authorization` header never leaves the API origin (GitHub asset downloads redirect to object storage).
@@ -298,7 +299,7 @@ platform, agent version, product, from/to version, channel, kind, automatic or n
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
 IP addresses or error messages. Unless `"report": {"state": false}`, the agent also sends a **snapshot** of the machine
 when it changes (and at least daily): per product what is installed, what is downloaded and waiting (`ready`, `ready_reason`,
-`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. The server keeps the latest snapshot per machine and
+`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which signing keys the machine trusts (`trusted_keys`: fingerprints, the number of [key changes](docs/key-chain.md) it has followed, and `refused` or `damaged` when something was wrong with them), so that the publisher knows when an old key can go. The server keeps the latest snapshot per machine and
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in

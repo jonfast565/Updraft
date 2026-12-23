@@ -89,6 +89,7 @@ bool Engine::open(std::string *why)
     auto state = m_file.load(why);
     if (!state) return false;
     m_state = std::move(*state);
+    m_keys = TrustedKeys(m_config.publicKey, {}, m_state.keys);
     const base::TimePoint started = m_host.now() - std::chrono::seconds(m_host.uptimeSeconds());
     for (auto &[name, p] : m_state.products)
         if (p.restartAsked && started > *p.restartAsked) p.restartAsked.reset();
@@ -98,12 +99,36 @@ bool Engine::open(std::string *why)
 bool Engine::check(std::string *why)
 {
     m_offers.clear();
-    const auto found = Release::policy(m_host, m_config);
-    if (!found) { *why = found.error().message; return false; }
+    auto found = Release::policy(m_host, m_config, m_keys);
+    std::string keys;
+    if (found || found.error().kind != base::Error::Kind::Io) {   // a server that is not there is not asked twice
+        const std::int64_t before = m_keys.sequence();
+        keys = followKeys();
+        if (m_keys.sequence() != before) found = Release::policy(m_host, m_config, m_keys);   // it may be good now, or no longer
+    }
+    if (!found) { *why = found.error().message + (keys.empty() ? "" : " (" + keys + ")"); return false; }
     *why = acceptPolicy(found->policy, found->sha256);
     if (!why->empty()) return false;
     for (const Product &p : m_config.products) m_offers[p.name] = offerFor(found->policy, p);
     return true;
+}
+
+// "" or why the file was not used. Having none is not worth a word: most folders don't.
+std::string Engine::followKeys()
+{
+    std::string why;
+    const auto file = Release::keys(m_host, m_config, &why);
+    if (!file) return {};
+    TrustedKeys next = m_keys;
+    const auto result = next.adopt(*file, &why);
+    if (result == TrustedKeys::Adopted::Refused) return why;
+    if (result == TrustedKeys::Adopted::Same) return {};
+    State state = m_state;
+    state.keys = next.toJson();
+    if (!m_file.save(state, &why)) return why;   // not remembered, not used
+    m_state = std::move(state);
+    m_keys = std::move(next);
+    return {};
 }
 
 // Someone who can only put an old, still correctly signed policy in the folder gets no further than this.
@@ -133,7 +158,7 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
     if (r.action == Action::Blocked) return {Offer::Kind::Refused, r.target, r.reason, {}};
     if (r.action == Action::Downgrade) return {Offer::Kind::Refused, r.target, "The publisher wants " + r.target->toString() + ": going back is not supported here", {}};
     if (r.action == Action::None) return {Offer::Kind::Current, {}, ctx.installed ? std::string() : r.reason, {}};
-    const auto manifest = Release::manifest(m_host, m_config, product, *r.target);
+    const auto manifest = Release::manifest(m_host, m_config, m_keys, product, *r.target);
     if (!manifest) return {Offer::Kind::Refused, r.target, manifest.error().message, {}};
     bool settings = false;
     if (const std::string why = refusal(*manifest, product, &settings); !why.empty()) return {Offer::Kind::Refused, r.target, why, {}, {}, settings};

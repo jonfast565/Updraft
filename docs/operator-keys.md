@@ -135,6 +135,7 @@ On the server: `GET|POST /admin/pending`, `POST /admin/pending/<id>/cosign`, `PO
   Until then the thief can sign alone what that key may sign alone; for cosigned actions they can only ask, so tell the
   others to approve nothing from that key. Look through the results for that key's fingerprint.
   A command it already helped sign can run until it expires, unless the key is gone from the list.
-- **The publisher key stolen:** replace `public_key` everywhere and sign the policy and manifests with the new key. Second
+- **The publisher key stolen:** replace `public_key` everywhere, with a key that is **not** in `keys.json`: a machine goes on following
+  a [chain](key-chain.md) its key is in, and the thief can add to that one. Then sign the policy and manifests with the new key. Second
   signatures do not cover policies or manifests. Every machine's id in the console changes, because it is made with that key.
 - **Two operators' keys stolen:** the same as one stolen publisher key before. Remove both.

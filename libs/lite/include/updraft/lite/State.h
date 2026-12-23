@@ -35,12 +35,13 @@ struct UPDRAFT_LITE_EXPORT ProductState {
 
 // What must survive: which policy was accepted (an older one is never accepted again), and what was installed.
 struct UPDRAFT_LITE_EXPORT State {
-    static constexpr std::size_t kMaxBytes = 1024 * 1024;
+    static constexpr std::size_t kMaxBytes = 3 * 1024 * 1024;
 
     std::int64_t policySerial = -1;     // -1: none accepted yet
     std::string policySha256;           // of the accepted document: a serial never stands for two of them
     std::map<std::string, ProductState> products;
     std::string machine;                // an ID made here, for a computer without a name
+    std::string keys;                   // TrustedKeys::toJson(), "" while the configured key is all there is
     struct Past { std::string product; Attempt attempt; };
     static constexpr std::size_t kMaxHistory = 50;
     std::vector<Past> history;          // what ended, oldest first; the oldest go when there are more

@@ -19,6 +19,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef` or a role, never pass a path or keep a copy; tests get a ring in memory
   (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleWindow::harmless` only if it loses nothing.
+- `libs/model/TrustedKeys` (agent: `KeyKeeper`) says which signatures count on a machine: never compare with `config.publicKey` directly (`docs/key-chain.md`).
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.

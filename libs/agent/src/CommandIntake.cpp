@@ -16,15 +16,29 @@ std::optional<std::int64_t> CommandIntake::serial(const char *setting) const { r
 
 bool CommandIntake::readable() const { return serial(kSerial) && serial(kCosignedSerial); }
 
+// With a list, only the list counts, even when every key in it was retired. Without one, whichever valid key of the publisher signed.
+fleet::VerifiedCommand CommandIntake::verify(const std::string &envelope, const fleet::CommandContext &ctx) const
+{
+    if (!m_config.commandKeys.empty()) return fleet::CommandVerifier::verify(envelope, m_keys.commandKeys(), ctx);
+    const auto keys = m_keys.keys().publisher();
+    const auto env = fleet::CommandEnvelope::parse(envelope);
+    fleet::VerifiedCommand v;
+    v.error = m_keys.keys().problem();
+    if (keys.empty()) return v;
+    const auto signer = std::find_if(keys.begin(), keys.end(), [&](const std::string &k) {
+        return env && !env->signatures.empty() && base::Crypto::verify(env->payload, env->signatures.front().signature, k);
+    });
+    return fleet::CommandVerifier::verify(envelope, base::Crypto::toBase64(signer == keys.end() ? keys.front() : *signer), ctx);
+}
+
 fleet::VerifiedCommand CommandIntake::take(const std::string &envelope, base::TimePoint now)
 {
     const auto single = serial(kSerial), cosigned = serial(kCosignedSerial);
     fleet::VerifiedCommand v;
     v.error = "the last command serial in the state database is unreadable";
     if (!single || !cosigned) return v;
-    const fleet::CommandContext ctx{m_machine, m_config.hostGroups, now, *single, *cosigned};
-    v = m_config.commandKeys.empty() ? fleet::CommandVerifier::verify(envelope, m_config.publicKey, ctx)
-                                     : fleet::CommandVerifier::verify(envelope, m_config.commandKeys, ctx);
+    const fleet::CommandContext ctx{m_keys.machineHash(), m_config.hostGroups, now, *single, *cosigned};
+    v = verify(envelope, ctx);
     if (!v.command || m_db.setSetting(v.command->cosign ? kCosignedSerial : kSerial, std::to_string(v.command->serial))) return v;
     v = {};
     v.error = "its serial could not be recorded, so it could run twice";
@@ -48,7 +62,7 @@ std::optional<base::Json> CommandIntake::refusal(const fleet::VerifiedCommand &v
 {
     if (v.command || v.code.empty() || !remember(envelope, now)) return std::nullopt;
     base::Json r;
-    r.set("type", "command_result").set("machine", m_machine).set("outcome", "refused").set("code", v.code).set("final", true);
+    r.set("type", "command_result").set("machine", m_keys.machineHash()).set("outcome", "refused").set("code", v.code).set("final", true);
     // An id is believed only from a payload a listed key vouches for; otherwise the server can match the bytes itself.
     const auto env = fleet::CommandEnvelope::parse(envelope);
     if (!v.refusedId.empty()) r.set("command", v.refusedId);

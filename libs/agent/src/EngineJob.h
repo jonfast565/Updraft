@@ -24,6 +24,7 @@ struct AgentEngine::Job {
     std::string openApp;       // the application that has to be closed before this can be installed
     std::string pkgPath;
     int downloadId = 0;
+    bool keysAsked = false;       // its manifest's signature failed once, and newer keys were looked for
     bool nearby = false;          // set while a machine nearby is asked for the package
     std::string deltaPath;        // set while a delta (not the full package) is being downloaded
     std::string phase = "resolve";

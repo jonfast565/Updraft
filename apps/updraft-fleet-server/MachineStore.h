@@ -36,6 +36,8 @@ public:
     bool storeTelemetry(const Json &entry, const std::string &now) const;
     // {"type":"machine_key", machine, key:{identity, box, signature}}: public keys, passed on as they are (scripts.encryption).
     bool storeKey(const Json &entry, const std::string &now) const;
+    // {"type":"trusted_keys", machine, sequence, publisher, commands[, problem]}: fingerprints of the signing keys it trusts now.
+    bool storeTrust(const Json &entry, const std::string &now) const;
 
     std::set<std::string> known() const;                                            // the ids of machines()
     Json machines(updraft::base::TimePoint now) const;                            // {"machines":[...]}
@@ -60,6 +62,7 @@ private:
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
         Json key;                  // its public keys, null when it sent none
+        Json trust;                // the signing keys it trusts, null when it never said: unknown, not "none"
         Facts facts;               // reported facts plus the ones derived from the snapshot
         MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
@@ -67,6 +70,7 @@ private:
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
     void addKeys(std::map<std::string, Row> &rows) const;
+    void addTrust(std::map<std::string, Row> &rows) const;
     void addAbout(std::map<std::string, Row> &rows) const;
     void addSnapshots(std::map<std::string, Row> &rows) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;

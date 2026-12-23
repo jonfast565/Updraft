@@ -5,6 +5,7 @@
 #include "updraft/lite/State.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/TrustedKeys.h"
 
 #include <map>
 #include <optional>
@@ -63,6 +64,7 @@ private:
         bool settings = false;   // Refused by the machine's own settings
     };
 
+    std::string followKeys();                    // a newer keys.json, when there is one
     std::string acceptPolicy(const Policy &policy, const std::string &sha256);   // "" = accepted and remembered
     Offer offerFor(const Policy &policy, const Product &product) const;
     std::string refusal(const Manifest &manifest, const Product &product, bool *settings) const;
@@ -81,6 +83,7 @@ private:
     std::string m_folder;
     StateFile m_file;
     State m_state;
+    TrustedKeys m_keys;
     std::map<std::string, Offer> m_offers;
 };
 

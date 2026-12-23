@@ -3,6 +3,7 @@
 #include "WakeStore.h"
 #include "FleetFields.h"
 
+#include "updraft/fleet/CommandKeys.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
@@ -55,6 +56,7 @@ bool MachineStore::createTables(std::string *err) const
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
             hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS machine_keys (machine TEXT PRIMARY KEY, received TEXT NOT NULL, card TEXT NOT NULL)") &&
+        m_db.execute("CREATE TABLE IF NOT EXISTS machine_trust (machine TEXT PRIMARY KEY, received TEXT NOT NULL, keys TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
@@ -90,6 +92,27 @@ bool MachineStore::storeKey(const Json &o, const std::string &now) const
     if (!FleetFields::machineId(machine) || !updraft::sealed_script::MachineCard::read(o["key"], machine)) return false;
     return m_db.execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, card = excluded.card",
                         {machine, now, updraft::sealed_script::MachineCard::read(o["key"], machine)->toJson().dump()});
+}
+
+bool MachineStore::storeTrust(const Json &o, const std::string &now) const
+{
+    const std::string &machine = o["machine"].asString(), &problem = o["problem"].asString();
+    const auto sequence = o["sequence"].integer();
+    const auto fingerprints = [](const Json &list, std::size_t most) {
+        return list.isArray() && list.size() <= most && std::all_of(list.array().begin(), list.array().end(), [](const Json &f) { return updraft::fleet::KeyFingerprint::valid(f.asString()); });
+    };
+    if (!FleetFields::machineId(machine) || !sequence || *sequence < 0 || !fingerprints(o["publisher"], 2) || !fingerprints(o["commands"], 128)) return false;
+    if (!problem.empty() && problem != "refused" && problem != "damaged") return false;
+    Json t = Json().set("sequence", *sequence).set("publisher", o["publisher"]).set("commands", o["commands"]).set("received", now);
+    if (!problem.empty()) t.set("problem", problem);
+    return m_db.execute("INSERT INTO machine_trust(machine, received, keys) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, keys = excluded.keys", {machine, now, t.dump()});
+}
+
+void MachineStore::addTrust(std::map<std::string, Row> &rows) const
+{
+    const auto trust = m_db.query("SELECT machine, keys FROM machine_trust");
+    for (const updraft::db::Row &q : trust ? *trust : updraft::db::Rows{})
+        if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.trust = Json::parse(q.text(1)).value_or(Json());
 }
 
 void MachineStore::addKeys(std::map<std::string, Row> &rows) const
@@ -175,6 +198,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     addTelemetry(rows);
     addSnapshots(rows);
     addKeys(rows);
+    addTrust(rows);
     addAbout(rows);
     std::vector<Row> out;
     for (auto &[id, r] : rows) {
@@ -228,6 +252,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
     if (!r.key.isNull()) o.set("key", r.key);
+    if (!r.trust.isNull()) o.set("trust", r.trust);
     if (!r.label.empty()) o.set("label", r.label);
     o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);
     if (!r.about.empty()) o.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end())).set("note", r.about.note).set("about_by", r.about.by).set("about_at", r.about.at);

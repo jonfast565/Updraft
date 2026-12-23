@@ -11,7 +11,7 @@ updraft_add_library(agent
           src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
           src/WakeSender.cpp src/NetworkCards.cpp include/updraft/agent/WakeSender.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
-          src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
+          src/KeyKeeper.cpp include/updraft/agent/KeyKeeper.h src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h
           src/TerminalBroker.cpp include/updraft/agent/TerminalBroker.h
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime

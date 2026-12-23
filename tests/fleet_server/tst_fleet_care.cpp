@@ -489,6 +489,7 @@ public:
                 std::string why;
                 REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
                 REQUIRE(s.db->execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?)", {m, "2026-12-21T12:00:00Z", "{}"}));
+                s.report(Json().set("type", "trusted_keys").set("machine", m).set("sequence", 0).set("publisher", Json::Array{std::string(64, 'a')}).set("commands", Json::Array{}), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
             }
             const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
@@ -496,7 +497,7 @@ public:
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_wake", "machine_about", "rule_exceptions"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_trust", "machine_wake", "machine_about", "rule_exceptions"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);

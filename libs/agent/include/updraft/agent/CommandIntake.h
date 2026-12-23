@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/KeyKeeper.h"
 #include "updraft/agent/Export.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/state/StateDb.h"
@@ -18,7 +19,7 @@ class UPDRAFT_AGENT_EXPORT CommandIntake {
 public:
     static constexpr std::size_t kMaxRefusals = 32;
 
-    CommandIntake(StateDb &db, const AgentConfig &config, std::string machine) : m_db(db), m_config(config), m_machine(std::move(machine)) {}
+    CommandIntake(StateDb &db, const AgentConfig &config, const KeyKeeper &keys) : m_db(db), m_config(config), m_keys(keys) {}
 
     // False when a serial in the database cannot be read: nothing may come in, or an old command could run again.
     bool readable() const;
@@ -32,12 +33,13 @@ public:
     void describe(base::Json::Object &fields) const;
 
 private:
+    fleet::VerifiedCommand verify(const std::string &envelope, const fleet::CommandContext &ctx) const;
     bool remember(const std::string &envelope, base::TimePoint now);
     std::optional<std::int64_t> serial(const char *setting) const;
 
     StateDb &m_db;
     const AgentConfig &m_config;
-    std::string m_machine;
+    const KeyKeeper &m_keys;
     std::deque<std::pair<std::string, base::TimePoint>> m_refused;   // SHA-256 of the envelope, when
 };
 

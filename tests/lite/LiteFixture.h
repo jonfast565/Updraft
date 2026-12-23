@@ -72,7 +72,7 @@ public:
     void sign(const std::string &path, const std::string &bytes) const
     {
         put(path, bytes);
-        put(path + ".sig", SignedDocument::sign(bytes, m_keys.secretKey));
+        put(path + ".sig", SignedDocument::sign(bytes, m_secret.empty() ? m_keys.secretKey : m_secret));
     }
     // `product` is the policy's entry for "fix"; {"channels":{"stable":"1.0.0"}} when empty
     void policy(int serial, base::Json product = {}, base::Json extra = {}) const
@@ -106,6 +106,9 @@ public:
         c.set("products", base::Json(base::Json::Array{base::Json().set("name", "fix")}));
         return c;
     }
+    // What signs from now on; settings() goes on naming the first key.
+    void signWith(const std::string &secret) { m_secret = secret; }
+    const base::Crypto::KeyPair &keys() const { return m_keys; }
     lite::Config config(const base::Json &c) const
     {
         std::string why;
@@ -117,6 +120,7 @@ public:
 private:
     TempDir m_dir;
     base::Crypto::KeyPair m_keys;
+    std::string m_secret;
 };
 
 } // namespace updraft::test

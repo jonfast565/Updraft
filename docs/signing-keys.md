@@ -42,7 +42,7 @@ updraftctl key remove FINGERPRINT --yes
 ```
 
 Saving another key for the same purpose retires the first: it signs nothing more, but still opens files and output that were
-encrypted for it. Machines must trust the new key before you do this.
+encrypted for it. Machines must trust the new key before you do this: [how one key follows another](key-chain.md).
 
 ## The GitHub token
 
