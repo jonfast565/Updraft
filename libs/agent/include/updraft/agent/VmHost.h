@@ -1,6 +1,6 @@
 #pragma once
 // The hypervisors a vm command drives, behind one interface: VMware Fusion (vmcli and vmrun) and UTM (AppleScript run
-// by osascript; utmctl cannot set a MAC). Every value reaches them as a separate argument: never through a shell, and
+// by osascript; utmctl cannot set a MAC); the others have files of their own. Every value reaches them as a separate argument: never through a shell, and
 // for UTM never inside the script text (the scripts are fixed and read their values from `on run argv`).
 
 #include "updraft/agent/AgentConfig.h"
@@ -77,7 +77,12 @@ public:
     virtual std::string picture(const std::string &, const std::string &) { return picturesUnsupported(); }
     // `leave`: once true, a tool still running is left to finish by itself (the agent is quitting).
     // `plainWords`: the tool speaks English whatever the user's language (LC_ALL=C), for one whose words are read.
-    static Exec processExec(int timeoutMs = 5 * 60 * 1000, std::function<bool()> leave = {}, bool plainWords = false);
+    // `variables` are added to the agent's own environment for the tool.
+    using Variables = std::vector<std::pair<std::string, std::string>>;
+    static Exec processExec(int timeoutMs = 5 * 60 * 1000, std::function<bool()> leave = {}, bool plainWords = false, Variables variables = {});
+    // For a host that asks its tool again until something is so; tests put in one that does not wait.
+    using Pause = std::function<void(int milliseconds)>;
+    static void sleep(int milliseconds);
     // For snapshot work, which copies memory and merges disks: a tool cut off half way is what must not happen.
     static constexpr int kSnapshotTimeoutMs = 2 * 60 * 60 * 1000;
     static std::string failure(const std::string &what, const base::Process::Outcome &o);   // the tool's own words

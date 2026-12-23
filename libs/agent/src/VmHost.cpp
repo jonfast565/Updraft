@@ -4,8 +4,10 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <system_error>
+#include <thread>
 
 namespace updraft::agent {
 
@@ -43,15 +45,19 @@ std::int64_t VmSpace::total() const
     return sum;
 }
 
-VmHost::Exec VmHost::processExec(int timeoutMs, std::function<bool()> leave, bool plainWords)
+void VmHost::sleep(int milliseconds) { std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds)); }
+
+VmHost::Exec VmHost::processExec(int timeoutMs, std::function<bool()> leave, bool plainWords, Variables variables)
 {
-    return [timeoutMs, leave = std::move(leave), plainWords](const std::string &program, const std::vector<std::string> &args) {
+    if (plainWords) variables.push_back({"LC_ALL", "C"});
+    return [timeoutMs, leave = std::move(leave), variables = std::move(variables)](const std::string &program, const std::vector<std::string> &args) {
         base::Process::Options o;
         o.timeoutMs = timeoutMs;
         o.mergeStderr = false;
         o.captureStderr = true;
         o.leave = leave;
-        if (plainWords) (o.environment = base::Environment::system())->insert("LC_ALL", "C");
+        if (!variables.empty()) o.environment = base::Environment::system();
+        for (const auto &[name, value] : variables) o.environment->insert(name, value);
         o.stopAtExit = true;   // vmrun start leaves the VM's process holding its pipes
         return base::Process::run(program, args, o);
     };

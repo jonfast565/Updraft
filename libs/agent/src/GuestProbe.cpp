@@ -28,6 +28,7 @@ const VendorRule kVendors[] = {
     {"", "KVM", "qemu"},
     {"Apple Inc.", "Apple Virtualization", "apple"},
     {"Microsoft Corporation", "Virtual Machine", "hyperv"},
+    {"", "VirtualBox", "virtualbox"},
 };
 
 struct ToolsRule { const char *hypervisor; std::vector<std::string> processes; const char *windowsService; };
@@ -35,6 +36,7 @@ const ToolsRule kTools[] = {
     {"vmware", {"vmtoolsd"}, "VMTools"},
     {"qemu", {"qemu-ga", "qemu-guest-agen"}, "QEMU-GA"},   // comm is cut at 15 characters
     {"hyperv", {"hv_kvp_daemon", "hypervkvpd"}, "vmickvpexchange"},
+    {"virtualbox", {"VBoxService"}, "VBoxService"},
 };
 
 std::string firstLine(const std::string &path)

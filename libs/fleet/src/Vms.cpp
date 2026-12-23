@@ -73,7 +73,7 @@ private:
     bool create(VmEntry *out, std::string *why) const
     {
         out->hypervisor = m_e["hypervisor"].asString();
-        if (!Vms::knownHypervisor(out->hypervisor)) return reject(why, m_at + ".hypervisor must be fusion, utm, libvirt or hyperv");
+        if (!Vms::knownHypervisor(out->hypervisor)) return reject(why, m_at + ".hypervisor must be " + Vms::hypervisorList());
         out->templateName = m_e["template"].asString();
         if (m_e.contains("template") == m_e.contains("spec")) return reject(why, m_at + " needs either a template or a spec");
         if (m_e.contains("template") && !Vms::validName(out->templateName)) return reject(why, m_at + ".template must be a template name the owner listed");
@@ -81,6 +81,9 @@ private:
         if (out->hypervisor == "libvirt" && out->spec && out->spec->guest == "windows" && out->spec->arch != "amd64")   // QEMU's arm64 machine has no disk Windows can use by itself
             return reject(why, m_at + ".spec: windows on libvirt needs arch amd64");
         if (out->hypervisor == "hyperv" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on hyperv (it starts from the network by itself)");
+        if (out->hypervisor == "tart" && out->spec && out->spec->guest == "windows") return reject(why, m_at + ".spec: Tart runs Linux and macOS only, not windows");
+        if (out->hypervisor == "virtualbox" && !out->spec && m_e["boot"].asString() != "disk")   // where its disks are attached is the template's own
+            return reject(why, m_at + ".boot must be disk for a template on virtualbox");
         out->mac = m_e["mac"].asString();
         if (!Vms::validMac(out->hypervisor, out->mac))
             return reject(why, m_at + ".mac must be a lower-case unicast MAC" + std::string(out->hypervisor == "fusion" ? " from 00:50:56:00:00:00 to 00:50:56:3f:ff:ff" : ""));
@@ -117,11 +120,21 @@ private:
 
 const std::vector<std::string> &Vms::hypervisors()
 {
-    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv"};
+    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv", "tart", "virtualbox"};
     return all;
 }
 
 bool Vms::knownHypervisor(std::string_view name) { return oneOf(hypervisors(), std::string(name)); }
+
+std::string Vms::hypervisorList()
+{
+    const auto &all = hypervisors();
+    std::string out;
+    for (std::size_t i = 0; i < all.size(); ++i) out += (i == 0 ? "" : i + 1 == all.size() ? " or " : ", ") + all[i];
+    return out;
+}
+
+bool Vms::hostArchOnly(std::string_view hypervisor) { return hypervisor == "hyperv" || hypervisor == "tart" || hypervisor == "virtualbox"; }
 
 bool Vms::validName(std::string_view name)
 {

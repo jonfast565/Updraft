@@ -396,13 +396,15 @@ person is two steps: the account ends at once, the key when it is gone from the 
 ## Virtual machines (design review, not an audit of the code)
 - **A new boundary.** An agent with `vms` on drives hypervisors as its user: it can make VMs, which use CPU, memory and
   disk, and start network-booted installs. Everything it may use is the owner's: the hypervisors, templates, networks
-  (owner names mapped to Fusion and UTM networks) and limits (number of VMs, memory, disk, CPUs). The system agent refuses
+  (owner names mapped to each hypervisor's networks) and limits (number of VMs, memory, disk, CPUs). The system agent refuses
   (`needs-user`).
 - **What a key can do.** A leaked key can create VMs within those limits, on those networks, from those templates, and
-  start, stop or delete only VMs this agent created. They are recorded by `.vmx` path or UTM id, never matched by name
-  against VMs the owner made.
+  start, stop or delete only VMs this agent created. They are recorded by `.vmx` path or the hypervisor's id, never matched by name
+  against VMs the owner made. Tart has only names, so a random mark in the VM's folder is checked before anything is done to it.
 - **No injection.** Fusion's tools get every value as a separate argument. UTM's AppleScripts are fixed text, and every
   value reaches them through `on run argv`. Names, MACs and sizes are checked by the parser before any of it runs.
+- **Deleting on VirtualBox** also deletes the disks a VM uses, so one with a disk from outside its own folder is refused.
+- **Nothing is fetched for a template.** Tart would pull an unknown name from a registry; only a local VM is cloned.
 - **UTM's Automation permission** is the owner's to give, in macOS's own prompt. A refusal is reported as `automation`.
 - **In the clear on the lab network.** The agent config that netboot serves to a new machine (`agent.json`, with the
   report token) goes over plain HTTP like the answer files, under the profile's random token. Use a report token that

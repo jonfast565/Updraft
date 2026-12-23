@@ -182,6 +182,14 @@ public:
         const auto read = [&](const char *n) { ::updraft::test::File f(dir.filePath(n)); f.open(::updraft::test::File::ReadOnly); return ::updraft::test::TextOps::toInt(::updraft::base::Text::trimmed(f.readAll())); };
         UPDRAFT_COMPARE(read("group"), read("self"));   // a session leader leads its own group
         REQUIRE(read("group") != std::int64_t(::getpgrp()));
+        // ...and with a log of its own: both kinds of output, the variables it was given, a file only the owner reads
+        updraft::base::Environment env = updraft::base::Environment::system();
+        env.insert("UPDRAFT_TEST_WORD", "hello");
+        const std::string log = dir.filePath("log");
+        REQUIRE(Process::startDetached("/bin/sh", {"-c", "echo $UPDRAFT_TEST_WORD; echo oops >&2"}, d, env, log, &err));
+        UPDRAFT_TRY(updraft::base::Fs::readFile(log, 4096).value_or("") == "hello\noops\n", 5000);
+        REQUIRE(((std::filesystem::status(log).permissions() & (std::filesystem::perms::group_all | std::filesystem::perms::others_all)) == std::filesystem::perms::none));
+        REQUIRE(!Process::startDetached("/bin/sh", {"-c", "true"}, d, env, dir.filePath("no/such/log"), &err));
 #endif
     }
 

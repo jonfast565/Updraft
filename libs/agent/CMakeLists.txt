@@ -4,6 +4,7 @@ updraft_add_library(agent
           src/PostureParser.cpp include/updraft/agent/PostureParser.h src/BlockDevices.cpp include/updraft/agent/BlockDevices.h src/PostureCollector.cpp include/updraft/agent/PostureCollector.h src/PostureWindows.cpp src/PostureRunner.cpp include/updraft/agent/PostureRunner.h
           src/VmSnapshots.cpp include/updraft/agent/VmSnapshots.h
           src/Authenticode.h src/Authenticode.cpp src/AppImage.cpp include/updraft/agent/AppImage.h src/OpenPrograms.cpp include/updraft/agent/OpenPrograms.h src/OsUpdates.cpp src/UpdateHolds.cpp src/VmFolder.cpp include/updraft/agent/VmFolder.h src/LibvirtHost.cpp src/LibvirtSnapshots.cpp include/updraft/agent/LibvirtHost.h src/HyperVHost.cpp include/updraft/agent/HyperVHost.h
+          src/TartHost.cpp include/updraft/agent/TartHost.h src/VirtualBoxHost.cpp include/updraft/agent/VirtualBoxHost.h
           src/BundleRunner.cpp include/updraft/agent/BundleRunner.h
           src/ScriptSecrecy.cpp include/updraft/agent/ScriptSecrecy.h
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h

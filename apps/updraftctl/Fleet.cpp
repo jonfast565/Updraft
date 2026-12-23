@@ -834,6 +834,8 @@ const VmExample kVmExamples[] = {
     {"utm", "arm64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
     {"libvirt", "amd64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
     {"hyperv", "amd64", "00:15:5d:00:12:34", "none", "disk"},
+    {"tart", "arm64", "52:54:00:12:34:56", "none", "ipxe-disk"},
+    {"virtualbox", "amd64", "08:00:27:12:34:56", "none", "ipxe-disk"},
 };
 
 // updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian or
@@ -843,7 +845,7 @@ int vm(const std::vector<std::string> &args)
     using updraft::fleet::ProfilesFile;
     CommandLine p("updraftctl fleet vm", "Virtual machines for the VM host role");
     p.add({"dir", "folder", "where to write vms.json, profiles.json and the answer file", ""})
-        .add({"hypervisor", "name", "fusion, utm, libvirt or hyperv", ""}).add({"guest", "name", "debian (default) or windows", ""})
+        .add({"hypervisor", "name", updraft::fleet::Vms::hypervisorList(), ""}).add({"guest", "name", "debian (default) or windows", ""})
         .add({"arch", "name", "arm64 or amd64 (default: arm64 on a Mac's hypervisors, amd64 on the others)", ""}).positionals(1, 1, "example");
     std::string why;
     const std::string hv = p.parse(args, &why) && !p.helpRequested() ? p.value("hypervisor") : std::string();
@@ -852,7 +854,7 @@ int vm(const std::vector<std::string> &args)
     const std::string arch = p.isSet("arch") ? p.value("arch") : x == std::end(kVmExamples) ? "" : x->arch;
     if (x == std::end(kVmExamples) || (guest != "debian" && guest != "windows") || (arch != "arm64" && arch != "amd64") || p.positional().empty() ||
         p.positional()[0] != "example" || !p.isSet("dir")) {
-        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
+        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
         return kUsage;
     }
     const bool windows = guest == "windows";
@@ -915,7 +917,7 @@ const char *const kUsageText =
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
-    "       updraftctl fleet vm example --hypervisor fusion|utm --dir DIR [--guest debian|windows]\n"
+    "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"

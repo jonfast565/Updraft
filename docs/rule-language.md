@@ -95,7 +95,7 @@ Every field has one type, and the type decides the operators and the form of the
 | `security.sip` | System Integrity Protection (macOS only) | choice (`"on"`, `"off"`) | `security.sip` | `==`, `!=`, `exists`, `missing` |
 | `security.gatekeeper` | Gatekeeper's app assessments (macOS only) | choice (`"on"`, `"off"`) | `security.gatekeeper` | `==`, `!=`, `exists`, `missing` |
 | `machine.platform` | Platform id, e.g. macos-arm64 | text | `platform` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
-| `machine.hypervisor` | vmware, qemu, apple, hyperv, none or unknown | text | `machine.hypervisor` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `machine.hypervisor` | vmware, qemu, apple, hyperv, virtualbox, none or unknown | text | `machine.hypervisor` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `machine.guest_tools` | The hypervisor's guest tools: running, absent or unknown | text | `machine.guest_tools` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `disk.free` | Free space where the agent keeps its state | size (reported in GB) | `disk.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disk.used` | Used space of the volume that holds the agent's state | size (reported in GB) | `disk.used_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |

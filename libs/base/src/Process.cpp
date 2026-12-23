@@ -557,25 +557,32 @@ std::vector<std::filesystem::path> candidates(const std::filesystem::path &p)
 
 class Detached {
 public:
-    static bool start(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment *env, std::string *err);
+    static bool start(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment *env, const std::string &logFile, std::string *err);
 };
 
 } // namespace
 
 bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, std::string *err)
 {
-    return Detached::start(program, args, workingDir, nullptr, err);
+    return Detached::start(program, args, workingDir, nullptr, {}, err);
 }
 
 bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment &env, std::string *err)
 {
-    return Detached::start(program, args, workingDir, &env, err);
+    return Detached::start(program, args, workingDir, &env, {}, err);
 }
 
-bool Detached::start(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment *envVars, std::string *err)
+bool Process::startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment &env,
+                            const std::string &logFile, std::string *err)
+{
+    return Detached::start(program, args, workingDir, &env, logFile, err);
+}
+
+bool Detached::start(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment *envVars, const std::string &logFile, std::string *err)
 {
     EnvBlock env(envVars);
 #ifdef _WIN32
+    (void)logFile;
     std::vector<std::string> argv{WinProgram::native(program)};
     argv.insert(argv.end(), args.begin(), args.end());
     const std::string line = Process::windowsCommandLine(argv);
@@ -596,13 +603,21 @@ bool Detached::start(const std::string &program, const std::vector<std::string> 
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    if (!logFile.empty()) {
+        posix_spawn_file_actions_addopen(&fa, 1, logFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        posix_spawn_file_actions_adddup2(&fa, 1, 2);
+    }
     if (!workingDir.empty()) addChdir(&fa, workingDir);
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
+    short flags = POSIX_SPAWN_SETSID;
+#  ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+    if (!logFile.empty()) flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#  endif
 #  ifndef POSIX_SPAWN_SETSID
 #    error "a detached child must lead its own session (POSIX_SPAWN_SETSID: glibc 2.26, macOS 10.15)"
 #  endif
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    posix_spawnattr_setflags(&attr, flags);
     std::vector<char *> argv = PosixChild::argv(program, args);
     pid_t pid = -1;
     const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), env.posix());

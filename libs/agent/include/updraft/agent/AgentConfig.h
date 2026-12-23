@@ -137,17 +137,19 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool autoInstall = false;
     } guestTools;
     // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here (user scope
-    // only: Fusion, UTM and libvirt's session run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
+    // only: they run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
     struct Vms {
         bool enabled = false;
         std::vector<std::string> hypervisors;           // of fleet::Vms::hypervisors()
         std::string dir;                                // absolute; "" = <state_dir>/vms
-        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM or libvirt VM name, a Hyper-V .vhdx path
+        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path
         struct Network {
             std::string fusion;                         // nat | hostonly | bridged | vmnetN
             std::string utm;                            // shared | host | bridged:<interface>
             std::string libvirt;                        // user | bridge:<interface>
             std::string hyperv;                         // a virtual switch's name
+            std::string tart;                           // shared | host | bridged:<interface>
+            std::string virtualbox;                     // nat | natnetwork:<name> | hostonly:<adapter> | hostonlynet:<name> | bridged:<interface>
             const std::string &on(const std::string &hypervisor) const;   // "" = this network is not there
         };
         std::map<std::string, Network> networks;        // owner names
@@ -160,6 +162,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
         std::string virsh = "/usr/bin/virsh", qemuImg = "/usr/bin/qemu-img";
         std::string powershell;                         // "" = Windows' own
+        std::string tart = "/opt/homebrew/bin/tart";
+        std::string vboxmanage;                         // "" = where VirtualBox's installer puts it
     } vms;
     // Screen sharing, mouse and keyboard control, and macros, from signed desktop and macro commands. All off until the
     // owner turns them on, and nothing in a command can change these.

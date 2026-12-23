@@ -1,6 +1,6 @@
 #pragma once
 // Virtual machines a signed vm command creates, starts, stops, suspends, resumes, deletes, snapshots or takes back to a
-// snapshot on an agent that runs a hypervisor (VMware Fusion, UTM, libvirt, Hyper-V). Everything that reaches a hypervisor's command line is checked here: names, MACs, sizes, the network
+// snapshot on an agent that runs a hypervisor (VMware Fusion, UTM, Tart, libvirt, Hyper-V, VirtualBox). Everything that reaches a hypervisor's command line is checked here: names, MACs, sizes, the network
 // and template names the owner defined (the agent checks those exist).
 
 #include "updraft/fleet/Export.h"
@@ -41,8 +41,10 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     static constexpr std::size_t kMaxVms = 32;
     std::vector<VmEntry> vms;
 
-    static const std::vector<std::string> &hypervisors();   // fusion, utm, libvirt, hyperv
+    static const std::vector<std::string> &hypervisors();   // fusion, utm, libvirt, hyperv, tart, virtualbox
     static bool knownHypervisor(std::string_view name);
+    static std::string hypervisorList();                    // "fusion, utm, ... or virtualbox", for a message
+    static bool hostArchOnly(std::string_view hypervisor);  // runs VMs of its machine's own architecture only
     static bool validName(std::string_view name);
     // Lower-case letters, digits and -, 1 to 32, starting with a letter: never an option, a path or a second line to a tool.
     static bool validSnapshotName(std::string_view name);

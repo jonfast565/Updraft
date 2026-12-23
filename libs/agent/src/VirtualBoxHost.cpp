@@ -1,0 +1,280 @@
+#include "updraft/agent/VirtualBoxHost.h"
+
+#include "updraft/agent/LibvirtHost.h"
+#include "updraft/agent/VmFolder.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+
+#include <algorithm>
+
+namespace updraft::agent {
+
+using base::Fs;
+using base::Text;
+
+namespace {
+
+const char *const kController = "SATA";
+
+struct OsType { const char *guest, *arm64, *amd64; };   // VBoxManage list ostypes
+const OsType kOsTypes[] = {
+    {"debian", "Debian_arm64", "Debian_64"},
+    {"ubuntu", "Ubuntu_arm64", "Ubuntu_64"},
+    {"rhel", "RedHat9_arm64", "RedHat9_64"},
+    {"windows", "Windows11_arm64", "Windows11_64"},
+    {"other", "Linux_arm64", "Linux_64"},
+};
+
+// The networks that have a name: the owner's word, VirtualBox's, and the option that takes the name.
+struct NetworkKind { const char *word, *nic, *option; };
+const NetworkKind kNetworks[] = {
+    {"natnetwork", "natnetwork", "--nat-network1"},
+    {"hostonly", "hostonly", "--host-only-adapter1"},
+    {"hostonlynet", "hostonlynet", "--host-only-net1"},
+    {"bridged", "bridged", "--bridge-adapter1"},
+};
+
+const NetworkKind *kindOf(std::string_view network)
+{
+    const std::string_view word = network.substr(0, network.find(':'));
+    const auto it = std::find_if(std::begin(kNetworks), std::end(kNetworks), [&](const NetworkKind &k) { return word == k.word; });
+    return it == std::end(kNetworks) ? nullptr : &*it;
+}
+
+std::string value(const VirtualBoxHost::Info &info, const std::string &key)
+{
+    const auto it = info.find(key);
+    return it == info.end() ? std::string() : it->second;
+}
+
+// One name or value from `at` on, quoted or bare, up to `end`; `at` is left behind it.
+std::string token(const std::string &line, std::size_t *at, char end)
+{
+    std::string out;
+    const bool quoted = *at < line.size() && line[*at] == '"';
+    if (quoted) ++*at;
+    for (; *at < line.size(); ++*at) {
+        const char c = line[*at];
+        if (c == (quoted ? '"' : end)) break;
+        const bool escaped = quoted && c == '\\' && *at + 1 < line.size() && (line[*at + 1] == '"' || line[*at + 1] == '\\');
+        out += escaped ? line[++*at] : c;
+    }
+    if (quoted && *at < line.size()) ++*at;
+    return out;
+}
+
+} // namespace
+
+std::string VirtualBoxHost::defaultTool()
+{
+#if defined(_WIN32)
+    return "C:/Program Files/Oracle/VirtualBox/VBoxManage.exe";
+#elif defined(__APPLE__)
+    return "/usr/local/bin/VBoxManage";
+#else
+    return "/usr/bin/VBoxManage";
+#endif
+}
+
+VirtualBoxHost::Info VirtualBoxHost::infoFrom(const std::string &machineReadable)
+{
+    Info info;
+    for (const std::string &raw : Text::split(machineReadable, '\n')) {
+        const std::string line = Text::trimmed(raw);
+        std::size_t at = 0;
+        const std::string key = token(line, &at, '=');
+        if (key.empty() || at >= line.size() || line[at] != '=') continue;
+        info.emplace(key, token(line, &++at, '\0'));   // the first wins: later lines may hold text a guest or a person chose
+    }
+    return info;
+}
+
+VmPower VirtualBoxHost::powerFrom(const std::string &state)
+{
+    static const std::map<std::string, VmPower> known{
+        {"poweroff", VmPower::Stopped}, {"aborted", VmPower::Stopped}, {"saved", VmPower::Suspended}, {"aborted-saved", VmPower::Suspended},
+        {"running", VmPower::Running}, {"paused", VmPower::Running}, {"gurumeditation", VmPower::Running}};
+    const auto it = known.find(state);
+    return it == known.end() ? VmPower::Unknown : it->second;
+}
+
+std::string VirtualBoxHost::macFrom(const std::string &twelveDigits)
+{
+    if (twelveDigits.size() != 12) return {};
+    std::string mac;
+    for (std::size_t i = 0; i < 12; i += 2) mac += (i ? ":" : "") + Text::lower(twelveDigits.substr(i, 2));
+    return fleet::Vms::validMac("virtualbox", mac) ? mac : std::string();
+}
+
+bool VirtualBoxHost::validNetwork(std::string_view network)
+{
+    if (network == "nat") return true;
+    const std::size_t colon = network.find(':');
+    if (colon == std::string_view::npos || !kindOf(network)) return false;
+    const std::string_view name = network.substr(colon + 1);   // an interface may be called "en0: Wi-Fi"
+    return !name.empty() && name.size() <= 128 && std::none_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; });
+}
+
+std::vector<std::string> VirtualBoxHost::networkArgs(const std::string &network, const std::string &mac)
+{
+    const NetworkKind *kind = kindOf(network);
+    std::vector<std::string> a{"--nic1", kind ? kind->nic : "nat"};
+    if (kind) a.insert(a.end(), {kind->option, network.substr(network.find(':') + 1)});
+    a.insert(a.end(), {"--mac-address1", Text::replaceAll(mac, ":", "")});
+    return a;
+}
+
+std::string VirtualBoxHost::osType(const fleet::VmSpec &s)
+{
+    for (const OsType &t : kOsTypes)
+        if (s.guest == t.guest) return s.arch == "arm64" ? t.arm64 : t.amd64;
+    return s.arch == "arm64" ? "Linux_arm64" : "Linux_64";
+}
+
+// The tool's words go to the fleet server: without the VM's folder in them.
+std::string VirtualBoxHost::call(const Exec &exec, const std::vector<std::string> &args, const std::string &folder)
+{
+    const auto o = exec(m_tool, args);
+    if (o.ok()) return {};
+    const std::string said = failure("VBoxManage " + args[0], o);
+    return folder.empty() ? said : Text::replaceAll(said, folder, "the VM's folder");
+}
+
+std::optional<VirtualBoxHost::Info> VirtualBoxHost::info(const std::string &vm, std::string *why)
+{
+    const auto o = m_exec(m_tool, {"showvminfo", vm, "--machinereadable"});
+    if (o.ok()) return infoFrom(o.output);
+    if (why) *why = failure("VBoxManage showvminfo", o);
+    return std::nullopt;
+}
+
+VmCreated VirtualBoxHost::create(const VmCreate &c)
+{
+    const std::string folder = VmFolder::path(c.dir, c.entry.name);
+    if (Fs::existsAny(folder)) return {{}, {}, "exists", "the VM's folder is already there"};
+    if (info(c.entry.name)) return {{}, {}, "exists", "VirtualBox already has a VM called " + c.entry.name};
+    const std::string uuid = LibvirtHost::newUuid();
+    const std::string why = c.entry.spec ? fromSpec(c, uuid, folder) : fromTemplate(c, uuid, folder);
+    const auto made = info(uuid);
+    if (!made) {   // what is left in the folder is this VM's alone: it was not there before
+        if (Fs::existsAny(folder)) (void)Fs::removeTree(folder);
+        return {{}, {}, "tool", why.empty() ? "VBoxManage made no VM" : why};
+    }
+    if (!VmFolder::mark(folder, uuid)) return {uuid, {}, "tool", "cannot write into the VM's folder"};
+    if (!why.empty()) return {uuid, {}, "tool", why};
+    return {uuid, macFrom(value(*made, "macaddress1")), {}, {}};
+}
+
+// VirtualBox before 7.1 knows no --platform-architecture and runs amd64 only.
+std::string VirtualBoxHost::fromSpec(const VmCreate &c, const std::string &uuid, const std::string &folder)
+{
+    const fleet::VmSpec &s = *c.entry.spec;
+    const bool arm = s.arch == "arm64", windows = s.guest == "windows";
+    std::vector<std::string> make{"createvm", "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--ostype", osType(s), "--register"};
+    if (arm) make.insert(make.end(), {"--platform-architecture", "arm"});
+    if (const std::string why = call(m_exec, make, folder); !why.empty()) return why;
+
+    std::vector<std::string> set{"modifyvm", uuid, "--memory", std::to_string(s.memoryMib), "--cpus", std::to_string(s.cpus), "--firmware", "efi", "--vram", "128",
+                                 "--boot1", "disk", "--boot2", "none", "--boot3", "none", "--boot4", "none",
+                                 "--graphicscontroller", windows ? "vboxsvga" : arm ? "qemuramfb" : "vmsvga"};
+    // an Arm machine has no PS/2 ports, and Windows there has no driver for the usual network card
+    if (arm) set.insert(set.end(), {"--chipset", "armv8virtual", "--usb-xhci", "on", "--keyboard", "usb", "--mouse", "usbtablet"});
+    else set.insert(set.end(), {"--ioapic", "on"});   // for more than one CPU
+    if (arm || !windows) set.insert(set.end(), {"--rtc-use-utc", "on"});
+    const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
+    set.insert(set.end(), net.begin(), net.end());
+    set.insert(set.end(), {"--nic-type1", arm && windows ? "usbnet" : "82540EM"});
+    if (const std::string why = call(m_exec, set, folder); !why.empty()) return why;
+    return addDisks(c, uuid, folder);
+}
+
+std::string VirtualBoxHost::addDisks(const VmCreate &c, const std::string &uuid, const std::string &folder)
+{
+    const std::string disk = VmFolder::file(folder, "disk.vdi"), boot = VmFolder::file(folder, "boot.vdi");
+    const auto attach = [&](const char *port, const std::string &file) {
+        return std::vector<std::string>{"storageattach", uuid, "--storagectl", kController, "--port", port, "--device", "0", "--type", "hdd", "--medium", file};
+    };
+    std::vector<std::vector<std::string>> steps{
+        {"createmedium", "disk", "--filename", disk, "--size", std::to_string(c.entry.spec->diskGib * 1024), "--format", "VDI"},
+        {"storagectl", uuid, "--name", kController, "--add", "sata", "--controller", "IntelAhci", "--portcount", "2"},
+        attach("0", disk)};
+    if (!c.bootDisk.empty()) {
+        steps.push_back({"convertfromraw", c.bootDisk, boot, "--format", "VDI"});
+        steps.push_back(attach("1", boot));
+    }
+    for (const auto &step : steps)
+        if (const std::string why = call(m_exec, step, folder); !why.empty()) return why;
+    return {};
+}
+
+// A copy of its disks, with a hardware id of its own. Its other network cards are taken out: a command names one network.
+std::string VirtualBoxHost::fromTemplate(const VmCreate &c, const std::string &uuid, const std::string &folder)
+{
+    std::string why;
+    const auto source = info(c.templateRef, &why);
+    if (!source) return why;
+    if (powerFrom(value(*source, "VMState")) != VmPower::Stopped) return "the template must be off";
+    if (why = call(m_slow, {"clonevm", c.templateRef, "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--mode", "machine", "--register"}, folder); !why.empty())
+        return why;
+    std::vector<std::string> set{"modifyvm", uuid};
+    const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
+    set.insert(set.end(), net.begin(), net.end());
+    for (int nic = 2; nic <= 8; ++nic) set.insert(set.end(), {"--nic" + std::to_string(nic), "none"});
+    return call(m_exec, set, folder);
+}
+
+std::string VirtualBoxHost::start(const std::string &uuid) { return onceUnlocked({"startvm", uuid, "--type", "headless"}); }
+std::string VirtualBoxHost::stop(const std::string &uuid) { return call(m_exec, {"controlvm", uuid, "poweroff"}); }
+std::string VirtualBoxHost::suspend(const std::string &uuid) { return call(m_exec, {"controlvm", uuid, "savestate"}); }
+std::string VirtualBoxHost::picture(const std::string &uuid, const std::string &file) { return call(m_exec, {"controlvm", uuid, "screenshotpng", file}); }
+
+VmPower VirtualBoxHost::power(const std::string &uuid)
+{
+    const auto now = info(uuid);
+    return now ? powerFrom(value(*now, "VMState")) : VmPower::Unknown;
+}
+
+// Attached media are listed as "<controller>-<port>-<device>"="<file>".
+std::string VirtualBoxHost::foreignDisk(const Info &info, const std::string &folder)
+{
+    const auto number = [](const std::string &s) { return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; }); };
+    const std::string inside = Fs::cleanPath(folder) + "/";
+    for (const auto &[key, file] : info) {
+        const std::vector<std::string> parts = Text::split(key, '-');
+        if (parts.size() < 3 || !number(parts.back()) || !number(parts[parts.size() - 2]) || Text::contains(key, "ImageUUID") || !Fs::isAbsolute(file)) continue;
+        if (Text::lower(file).ends_with(".iso") || Fs::cleanPath(file).starts_with(inside)) continue;   // a CD's image is never deleted
+        return file;
+    }
+    return {};
+}
+
+std::string VirtualBoxHost::remove(const std::string &uuid)
+{
+    std::string why;
+    const auto now = info(uuid, &why);
+    if (!now) return why;
+    const std::string settings = Fs::cleanPath(value(*now, "CfgFile"));
+    const std::string folder = settings.substr(0, settings.find_last_of('/') == std::string::npos ? 0 : settings.find_last_of('/'));
+    if (!VmFolder::owns(folder, uuid)) return "not deleted: its folder is not marked as this VM's";
+    if (!foreignDisk(*now, folder).empty()) return "not deleted: it uses a disk outside its own folder, which would be deleted too; detach that first";
+    const VmPower power = powerFrom(value(*now, "VMState"));
+    if (power == VmPower::Unknown) return "VirtualBox did not say clearly what the VM is doing, so it was not deleted";
+    if (power == VmPower::Running)
+        if (why = stop(uuid); !why.empty()) return why;
+    if (why = onceUnlocked({"unregistervm", uuid, "--delete"}, folder); !why.empty()) return why;
+    return Fs::existsAny(folder) ? VmFolder::remove(folder, uuid) : std::string();
+}
+
+// A VM that was just powered off or suspended stays locked for a moment, until its process is gone.
+std::string VirtualBoxHost::onceUnlocked(const std::vector<std::string> &args, const std::string &folder)
+{
+    std::string why;
+    for (int i = 0; i < 20; ++i) {
+        why = call(m_exec, args, folder);
+        if (!Text::contains(why, "locked")) return why;
+        m_pause(500);
+    }
+    return why;
+}
+
+} // namespace updraft::agent

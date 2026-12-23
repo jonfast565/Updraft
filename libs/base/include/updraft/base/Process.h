@@ -83,6 +83,11 @@ public:
     // The same, with `env` as the program's whole environment.
     static bool startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment &env, std::string *err);
 
+    // The same for a program that runs for long: what it prints goes to `logFile` (made anew, for the owner only) and it
+    // gets none of this process's other open files (macOS), so it holds no port of ours. Windows: no log.
+    static bool startDetached(const std::string &program, const std::vector<std::string> &args, const std::string &workingDir, const Environment &env,
+                              const std::string &logFile, std::string *err);
+
     // A command line split into words the way Qt's splitCommand does it: any Unicode space separates, double quotes
     // group, three double quotes in a row are one literal quote. Single quotes are ordinary characters.
     static std::vector<std::string> splitCommand(std::string_view command);

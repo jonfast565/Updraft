@@ -13,7 +13,7 @@ namespace updraft::agent {
 class UPDRAFT_AGENT_EXPORT GuestProbe {
 public:
     struct Facts {
-        std::string hypervisor = "unknown";   // vmware | qemu | apple | hyperv | none | unknown
+        std::string hypervisor = "unknown";   // vmware | qemu | apple | hyperv | virtualbox | none | unknown
         std::string guestTools = "unknown";   // running | absent | unknown (absent with no hypervisor)
     };
     static Facts probe();

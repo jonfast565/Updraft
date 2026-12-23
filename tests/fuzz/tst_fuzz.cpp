@@ -12,6 +12,7 @@
 #include "updraft/base/Secret.h"
 #include "updraft/base/TextCodec.h"
 #include "updraft/agent/FetchQueue.h"
+#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/PostureParser.h"
@@ -658,7 +659,7 @@ public:
         for (int i = 0; i < kTextIters; ++i)
             for (const agent::OwnedVm &v : agent::VmRunner::registryFrom(mutate(rng, registry))) {
                 REQUIRE(fleet::Vms::validName(v.name));
-                REQUIRE((v.hypervisor == "fusion" || v.hypervisor == "utm"));
+                REQUIRE(fleet::Vms::knownHypervisor(v.hypervisor));
                 REQUIRE(!v.id.empty());
                 REQUIRE((v.lastOp.empty() || agent::VmRunner::knownLastOp(v.lastOp)));
                 for (const agent::VmSnapshot &k : v.snapshots ? v.snapshots->taken : std::vector<agent::VmSnapshot>{}) {
@@ -674,6 +675,16 @@ public:
             if (names) REQUIRE(names->size() <= std::size_t(std::count(text.begin(), text.end(), '\n')));
             (void)agent::FusionHost::isSnapshotFile("lab01", text);
             (void)agent::FusionHost::vmxValue(text, "memsize");
+        }
+        const std::string shown = "name=\"lab01\"\nCfgFile=\"C:\\\\VMs\\\\lab01\\\\lab01.vbox\"\nVMState=\"poweroff\"\nmacaddress1=\"080027123456\"\n\"SATA-0-0\"=\"/v/lab01/disk.vdi\"\n";
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto info = agent::VirtualBoxHost::infoFrom(mutate(rng, shown));
+            for (const auto &[key, value] : info) {
+                REQUIRE(!key.empty());
+                const std::string mac = agent::VirtualBoxHost::macFrom(value);
+                REQUIRE((mac.empty() || fleet::Vms::validMac("virtualbox", mac)));
+            }
+            (void)agent::VirtualBoxHost::foreignDisk(info, "/v/lab01");
         }
     }
 

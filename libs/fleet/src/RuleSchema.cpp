@@ -35,7 +35,7 @@ const std::vector<ObjectDef> &RuleSchema::objects()
           {"gatekeeper", FieldType::Choice, "security.gatekeeper", {}, "Gatekeeper's app assessments (macOS only)", true, kOnOff}}},
         {"machine", "The machine itself", false,
          {{"platform", FieldType::Text, "platform", {}, "Platform id, e.g. macos-arm64"},
-          {"hypervisor", FieldType::Text, "machine.hypervisor", {}, "vmware, qemu, apple, hyperv, none or unknown"},
+          {"hypervisor", FieldType::Text, "machine.hypervisor", {}, "vmware, qemu, apple, hyperv, virtualbox, none or unknown"},
           {"guest_tools", FieldType::Text, "machine.guest_tools", {}, "The hypervisor's guest tools: running, absent or unknown"}}},
         {"disk", "Storage the agent uses", false,
          {{"free", FieldType::Size, "disk.free_gb", "GB", "Free space where the agent keeps its state"},

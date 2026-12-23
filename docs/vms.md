@@ -1,6 +1,6 @@
 # Virtual machines
 
-An agent on a Mac with VMware Fusion or UTM, on Linux with libvirt (QEMU/KVM), or on Windows with Hyper-V can be a **VM host**: a signed `vm` command creates, starts, stops and deletes
+An agent on a Mac with VMware Fusion, UTM or Tart, on Linux with libvirt (QEMU/KVM), on Windows with Hyper-V, or on any of them with VirtualBox can be a **VM host**: a signed `vm` command creates, starts, stops and deletes
 virtual machines there. With the boot server role on the same agent (`netboot` with `"dhcp": "none"`), a new VM boots from
 a small iPXE disk, chains to the agent's `/boot.ipxe`, installs itself from its netboot profile, gets its hypervisor's guest
 tools and the Updraft agent, and enrols.
@@ -48,22 +48,26 @@ TTY it names.
 
 - `networks` maps an owner name to Fusion's `nat`, `hostonly`, `bridged` or `vmnetN`, and to UTM's `shared`, `host` or
   `bridged:<interface>`. A command names only the owner's name.
-- On Linux and Windows the network and the tools are named like this:
+- With the other hypervisors the network and the tools are named like this:
 
 ```json
 "vms": {"enabled": true, "hypervisors": ["libvirt"], "networks": {"lab": {"libvirt": "bridge:virbr0"}}}
 "vms": {"enabled": true, "hypervisors": ["hyperv"],  "networks": {"lab": {"hyperv": "Lab Switch"}}}
+"vms": {"enabled": true, "hypervisors": ["tart"],       "networks": {"lab": {"tart": "shared"}}}
+"vms": {"enabled": true, "hypervisors": ["virtualbox"], "networks": {"lab": {"virtualbox": "bridged:en0: Wi-Fi"}}}
 ```
 
+  Tart's are `shared`, `host` (macOS 26 or newer) or `bridged:<interface>`. VirtualBox's are `nat`, or one of `natnetwork:`, `hostonly:`,
+  `hostonlynet:` and `bridged:` followed by the name VirtualBox knows it by (`VBoxManage list bridgedifs`, `hostonlyifs`, `hostonlynets`, `natnets`).
   libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name.
-  `virsh`, `qemu_img` and `powershell` give other paths to the tools.
+  `virsh`, `qemu_img`, `powershell`, `tart` (`/opt/homebrew/bin/tart`) and `vboxmanage` give other paths to the tools.
 - `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
-- `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion and libvirt only.
-- `templates`: VMs to clone (a Fusion `.vmx` path, a UTM or libvirt VM name, a Hyper-V `.vhdx` path).
+- `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt and VirtualBox only.
+- `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path).
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
 
-The agent keeps a record of the VMs it created: the `.vmx` path for Fusion, the VM's id for the others. It starts, stops and deletes only
+The agent keeps a record of the VMs it created: the `.vmx` path for Fusion, the VM's name and a random mark in its folder for Tart, the VM's id for the others. It starts, stops and deletes only
 those (`not-ours` otherwise). Template VMs and anything else on the machine are never touched.
 
 ## The command
@@ -159,7 +163,9 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 `vm create` makes them so. A VM made before this version, or on a libvirt that cannot keep boot variables in qcow2, says so when a snapshot is
 asked for; make it anew. Deleting a snapshot frees room inside the files, which do not get smaller.
 
-**Why not Hyper-V.** Its checkpoints could not be tried.
+**Why not Hyper-V or VirtualBox.** Theirs could not be tried.
+
+**Why not Tart.** It has no snapshot command.
 
 **Why not UTM.** UTM 4.7.5's scripting dictionary and `utmctl --help` have no snapshot command (UTM saves and loads QEMU
 snapshots inside, for its own suspend, but offers none of it to scripts). Taking one with `qemu-img` in the VM's qcow2
@@ -212,7 +218,27 @@ program.
   - `"boot": "disk"` only. An empty disk makes the VM start from the network, so installing one needs a boot server that answers on
     its switch ([netboot.md](netboot.md)); there is no iPXE boot disk.
   - A template is a `.vhdx`, copied whole; the VM gets 2 CPUs and 2 GiB.
-- **libvirt's and Hyper-V's files** are in a folder per VM under `dir`, with a mark that names the VM. Deleting a VM removes that folder only
+- **Tart:**
+  - The host's own architecture only, Linux from a `spec` and Linux or macOS from a template. No Windows.
+  - Creating: `tart create NAME --linux --disk-size N`, then `tart set` for the MAC, CPUs and memory. Tart counts a disk in units of
+    1000³ bytes, so 20 GiB becomes 22. VMs live in Tart's folder (`~/.tart/vms`), not under `dir`.
+  - A template is a local Tart VM that is stopped (`tart clone`). A name Tart does not have is refused, since Tart would fetch it from a
+    registry: `tart clone` it by hand first. Tart is told not to clear the owner's cached images away to make room.
+  - A running VM is the `tart run` process. The agent starts it apart from itself, so the VM goes on when the agent stops. Tart keeps neither
+    the network nor the boot disk, so both are written beside the VM and given again at each start. Its output is `updraft-run.log` there.
+  - A start counts once the VM has stayed running for 3 seconds: Tart says "running" before the VM really starts, and macOS allows only two
+    macOS guests at a time.
+  - No sound and no shared clipboard; the boot disk is read-only.
+  - **`suspend` is refused.** Tart ends a VM that was not started for suspending, losing its work, and one that was has no source of random
+    numbers, which an installer wants.
+- **VirtualBox:**
+  - The host's own architecture only; Arm needs VirtualBox 7.1 or newer.
+  - Creating: `VBoxManage createvm` with a UUID the agent chose, `modifyvm` (UEFI, memory, CPUs, network, MAC), then a VDI disk and the boot
+    disk, converted from the raw image, on a SATA controller.
+  - A template must be off; `clonevm` copies its disks, and network cards after the first are taken out. It needs `"boot": "disk"`.
+  - Then `startvm --type headless`, `controlvm poweroff`, `savestate` (suspend) and `unregistervm --delete`. That last one deletes every disk the VM
+    uses, so a VM with a disk from outside its own folder is not deleted until somebody detaches it.
+- **libvirt's, Hyper-V's and VirtualBox's files** are in a folder per VM under `dir`, with a mark that names the VM. Deleting a VM removes that folder only
   while the mark is right.
 
 ## A clone is a new machine
@@ -240,5 +266,13 @@ read by PowerShell's own parser. `UPDRAFT_LIBVIRT_TESTS=1 tst_vm_hosts` does all
 Fusion (on Apple silicon) took snapshots of an empty VM off and running, went back to both, deleted one and pictured its screen:
 a running guest's memory is saved (`...-SnapshotN.vmem`), and going back to it leaves the VM suspended, so `resume` goes on from there.
 `UPDRAFT_FUSION_TESTS=1 tst_vm_hosts` does it again with a VM of its own.
+
+Tart (2.43, on Apple silicon, its `shared` network) made, started, stopped, copied and deleted real VMs, and Apple's firmware started a small test
+program from the boot disk the agent makes. iPXE itself was not tried there, no guest was installed, and `host` and `bridged:` networks were not used.
+`UPDRAFT_TART_TESTS=1 UPDRAFT_VM_LOADER=wait.efi tst_vm_hosts` does it again in a Tart folder of its own; `tests/agent/vm_wait_loader.c` says how to
+build `wait.efi`, which is needed because a VM with nothing to boot powers off at once.
+
+**VirtualBox is checked against a stand-in only: no VM was made with it yet**, and whether iPXE starts under its firmware is not known. Its arguments
+were read off its own source. `UPDRAFT_VIRTUALBOX_TESTS=1 tst_vm_hosts` makes, runs and deletes a real, empty VM.
 
 Not verified: snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.

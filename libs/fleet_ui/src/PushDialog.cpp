@@ -351,7 +351,7 @@ QWidget *PushDialog::collectForm()
         QStringLiteral("The lists owners named in collect.entries. An owner decides which files a list holds; the command cannot name a path. Long logs are cut to "
                        "their newest part."), true));
     f->addRow(QStringLiteral("VM pictures"), ui_style::InfoBubble::beside(m_collectVms, QStringLiteral("VM pictures"),
-        QStringLiteral("What the screen of each VM shows now. Needs vms.pictures on the machine that runs them; VMware Fusion and libvirt only."), true));
+        QStringLiteral("What the screen of each VM shows now. Needs vms.pictures on the machine that runs them; VMware Fusion, libvirt and VirtualBox only."), true));
     return m_collectBox;
 }
 
@@ -401,7 +401,7 @@ QWidget *PushDialog::vmsForm()
     m_vmsNote->setAccessibleName(QStringLiteral("Virtual machines note"));
     auto *row = FileField::row(m_vmsFile, QStringLiteral("vms"), QStringLiteral("Virtual machines file"), QStringLiteral("Virtual machines (*.json)"));
     row->addWidget(new ui_style::InfoBubble(QStringLiteral("virtual machines"),
-        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion, UTM, libvirt or Hyper-V. It touches only the VMs it created itself.")));
+        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion, UTM, Tart, libvirt, Hyper-V or VirtualBox. It touches only the VMs it created itself.")));
     auto *f = new QFormLayout(m_vmsBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("VMs"), row);

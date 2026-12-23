@@ -1,6 +1,8 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
+#include "updraft/agent/TartHost.h"
+#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/WakeLine.h"
 
 #include "updraft/bundle/OwnFile.h"
@@ -303,7 +305,7 @@ private:
         const Json &o = m_o["vms"];
         v.enabled = Value::flag(o["enabled"], false);
         for (const std::string &h : Value::strings(o["hypervisors"])) {
-            if (!fleet::Vms::knownHypervisor(h)) return fail("vms.hypervisors may list fusion, utm, libvirt and hyperv");
+            if (!fleet::Vms::knownHypervisor(h)) return fail("vms.hypervisors may list " + fleet::Vms::hypervisorList());
             v.hypervisors.push_back(h);
         }
         const std::string dir = Value::str(o["dir"], {});
@@ -365,7 +367,8 @@ private:
     bool vmNetworks(const Json &o)
     {
         for (const auto &[name, n] : o.object()) {
-            AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {}), Value::str(n["libvirt"], {}), Value::str(n["hyperv"], {})};
+            AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {}), Value::str(n["libvirt"], {}), Value::str(n["hyperv"], {}),
+                                          Value::str(n["tart"], {}), Value::str(n["virtualbox"], {})};
             const bool vmnet = net.fusion.starts_with("vmnet") && net.fusion.size() > 5 && net.fusion.size() < 9 &&
                                std::all_of(net.fusion.begin() + 5, net.fusion.end(), [](char c) { return c >= '0' && c <= '9'; });
             if (!fleet::Vms::validName(name)) return fail("vms.networks names must be lower-case words");
@@ -376,6 +379,9 @@ private:
                 return fail("vms.networks." + name + ".utm must be shared, host or bridged:<interface>");
             if (!net.libvirt.empty() && !LibvirtHost::validNetwork(net.libvirt)) return fail("vms.networks." + name + ".libvirt must be user or bridge:<interface>");
             if (!net.hyperv.empty() && !HyperVHost::validSwitch(net.hyperv)) return fail("vms.networks." + name + ".hyperv must be a virtual switch's name");
+            if (!net.tart.empty() && !TartHost::validNetwork(net.tart)) return fail("vms.networks." + name + ".tart must be shared, host or bridged:<interface>");
+            if (!net.virtualbox.empty() && !VirtualBoxHost::validNetwork(net.virtualbox))
+                return fail("vms.networks." + name + ".virtualbox must be nat, or natnetwork:, hostonly:, hostonlynet: or bridged: and a name");
             m_c.vms.networks[name] = net;
         }
         return true;
@@ -402,6 +408,9 @@ private:
         v.powershell = Value::str(o["powershell"], v.powershell);
         if (!base::Fs::isAbsolute(v.virsh) || !base::Fs::isAbsolute(v.qemuImg)) return fail("vms.virsh and vms.qemu_img must be absolute paths");
         if (!v.powershell.empty() && !base::Fs::isAbsolute(v.powershell)) return fail("vms.powershell must be an absolute path");
+        v.tart = Value::str(o["tart"], v.tart);
+        v.vboxmanage = Value::str(o["vboxmanage"], v.vboxmanage);
+        if (!base::Fs::isAbsolute(v.tart) || (!v.vboxmanage.empty() && !base::Fs::isAbsolute(v.vboxmanage))) return fail("vms.tart and vms.vboxmanage must be absolute paths");
         return true;
     }
 
@@ -596,7 +605,9 @@ const std::string &AgentConfig::Vms::Network::on(const std::string &hypervisor) 
     if (hypervisor == "fusion") return fusion;
     if (hypervisor == "utm") return utm;
     if (hypervisor == "libvirt") return libvirt;
-    return hypervisor == "hyperv" ? hyperv : none;
+    if (hypervisor == "hyperv") return hyperv;
+    if (hypervisor == "tart") return tart;
+    return hypervisor == "virtualbox" ? virtualbox : none;
 }
 
 } // namespace updraft::agent

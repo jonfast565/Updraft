@@ -3,6 +3,8 @@
 #include "updraft/agent/BootDisk.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
+#include "updraft/agent/TartHost.h"
+#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -26,6 +28,10 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec());
     m_opt.hosts["libvirt"] = std::make_shared<LibvirtHost>(c.virsh, c.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
     m_opt.hosts["hyperv"] = std::make_shared<HyperVHost>(HyperVHost::powerShell(c.powershell.empty() ? HyperVHost::defaultPowerShell() : c.powershell));
+    const std::string tartHome = TartHost::defaultHome();
+    m_opt.hosts["tart"] = std::make_shared<TartHost>(c.tart, tartHome, VmHost::processExec(5 * 60 * 1000, {}, false, TartHost::variables(tartHome)), TartHost::processLaunch(tartHome));
+    m_opt.hosts["virtualbox"] = std::make_shared<VirtualBoxHost>(c.vboxmanage.empty() ? VirtualBoxHost::defaultTool() : c.vboxmanage,
+                                                                 VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
 }
 
 VmRunner::~VmRunner()
@@ -89,7 +95,7 @@ std::string VmRunner::createRefusal(const fleet::VmEntry &e, int *creates) const
     if (e.spec && (e.spec->memoryMib > c.maxMemoryMib || e.spec->diskGib > c.maxDiskGib || e.spec->cpus > c.maxCpus)) return "limit";
     if (int(m_owned.size()) + ++*creates > c.maxVms) return "limit";
     const std::string arch = archOf(e);
-    if (e.hypervisor == "hyperv" && arch != nativeArch()) return "arch";   // Hyper-V runs the host's own architecture only
+    if (fleet::Vms::hostArchOnly(e.hypervisor) && arch != nativeArch()) return "arch";
     if (e.boot == "ipxe-disk" && (m_opt.bootUrl.empty() || !m_opt.ipxeFor.contains(arch))) return "boot";
     return {};
 }

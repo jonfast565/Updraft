@@ -215,7 +215,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
-`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`; see
+`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
@@ -308,7 +308,7 @@ once per check interval (and at most hourly), one `telemetry` entry of scalar fa
 queued reports, free disk space of the state directory (GB), processor load (`cpu.percent`: busy share since the previous report, 0 to 100),
 memory (`memory.used_gb`, `memory.total_gb`) and the used and total space of the volume that holds the state directory
 (`disk.used_gb`, `disk.total_gb`), the OS name and kernel version, the hypervisor the machine runs
-under (`machine.hypervisor`: vmware, qemu, apple, hyperv, none or unknown) and whether its guest tools run
+under (`machine.hypervisor`: vmware, qemu, apple, hyperv, virtualbox, none or unknown) and whether its guest tools run
 (`machine.guest_tools`: running, absent or unknown). With `os_packages` on it adds `os.package_manager` and
 `package.<name>.version` for each package the owner allows by name, or `package.<name>.state` (`absent` or `unknown`) when there is no
 version. Rules can check these against [known vulnerabilities](docs/vulnerabilities.md). With `vms` on it adds `vms.count` and, for up to 16
@@ -500,13 +500,13 @@ key, so the fleet server cannot read them; it sees the entry names, the number o
 agent reports the names of the lists (`collect.lists`). It can also bring a picture of what a VM's screen shows, when the owner set
 `"vms": {"pictures": true}`. See [docs/collect.md](docs/collect.md).
 
-**Virtual machines (`vm`).** An agent on a Mac with VMware Fusion or UTM can create, start, stop, suspend, resume and delete VMs from a signed
+**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V or VirtualBox can create, start, stop, suspend, resume and delete VMs from a signed
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
 Everything it may use is the owner's, in `"vms"` (user scope only, off by default): the hypervisors, templates, networks and
 limits. It only ever starts, stops or deletes VMs it created. Refusals are `vms-off`, `needs-user`, `hypervisor-off`,
 `template`, `network`, `limit`, `exists`, `not-ours`, `boot` and `busy`; failures are `tool`, `automation` (macOS did not
 allow the agent to control UTM) and `mac` (the hypervisor gave the VM another MAC). On Fusion and libvirt the same command takes a snapshot, goes back to one (**everything since is lost**; the
-console and CLI ask first) or deletes one, within the owner's `max_snapshots` and `max_snapshot_gib`; UTM and Hyper-V do not
+console and CLI ask first) or deletes one, within the owner's `max_snapshots` and `max_snapshot_gib`; the others do not
 (`snapshots-unsupported`). See [docs/vms.md](docs/vms.md#snapshots).
 
 **Stopping and pausing work (`job`).** A signed `job` command stops, pauses or resumes the work an earlier command started
@@ -608,7 +608,7 @@ updraftctl fleet push ... --snapshot-first S --snapshot-vm NAME [--vm-host ID]  
 updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   # the work an earlier command started
 updraftctl fleet push ... --action macro --macro macro.json --operator NAME   # play mouse and keyboard steps; the person there is asked
 updraftctl fleet macro check macro.json                                      # is this macro valid? nothing is sent
-updraftctl fleet vm example --hypervisor fusion|utm [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
+updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
 updraftctl fleet push ... --wait [--timeout 20m] [--group-output] [--format csv]   # any action, then the combined results of every machine
 updraftctl fleet results  --server URL --token ADMIN COMMAND... [--wait] [--group] [--format text|csv|json]   # the same for an earlier push
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
@@ -784,6 +784,7 @@ Two flags, both off by default:
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the
   agent restarts, paused work is gone (a script) or starts again from its saved state (a queued download or install). A
   pause running out (the command's expiry, or 24 hours) is tested with the engine's clock moved on, not by waiting.
+- **VMs on VirtualBox and Hyper-V** are checked against stand-ins only; none was made for real yet. Tart made and ran real VMs, but no guest was installed in one.
 - **VM snapshots and pictures** were tried with empty VMs on Fusion and libvirt, off and running; not with an installed system in the guest.
 - **Fleet accounts**: company sign-in was tested only against a stand-in provider, never a real one. The real macOS Keychain was not
   exercised (the test is opt-in, `UPDRAFT_TEST_REAL_SECRET_STORE=1`), nor were the Windows Credential Manager, the Linux Secret Service, or
