@@ -2,14 +2,16 @@
 
 #include "Authenticode.h"
 
+#include "updraft/agent/AppImage.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/mac_apps/CodeSign.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <regex>
 
 namespace updraft::agent {
 
@@ -110,14 +112,6 @@ void ExternalInstaller::makeExecutable(const std::string &file)
 }
 
 // pkgutil and codesign print the signer as "Developer ID ...: Name (TEAMID)" or "TeamIdentifier=TEAMID".
-std::string ExternalInstaller::teamIdFrom(const std::string &out)
-{
-    static const std::regex ident("TeamIdentifier=([A-Z0-9]{10})"), cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
-    for (const std::regex *re : {&ident, &cert})
-        if (std::smatch m; std::regex_search(out, m, *re)) return m[1].str();
-    return {};
-}
-
 bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const std::string &file, const std::string &os, std::string *why)
 {
     if (os == "windows") {
@@ -126,19 +120,18 @@ bool ExternalInstaller::verifySigner(const InstallerSpec::Signer &signer, const 
     }
     if (os != "macos") { *why = "the manifest names a vendor signer, which this agent can only check on macOS and Windows; refusing to run it unchecked"; return false; }
     if (signer.teamId.empty()) { *why = "only a Team ID can be checked on macOS; the manifest names just a subject"; return false; }
-    const bool pkg = file.size() >= 4 && Text::lower(file.substr(file.size() - 4)) == ".pkg";
-    base::Process::Options o;
-    o.timeoutMs = 60000;
-    const auto r = pkg ? base::Process::run("/usr/sbin/pkgutil", {"--check-signature", file}, o)
-                       : base::Process::run("/usr/bin/codesign", {"-dv", "--verbose=2", file}, o);
-    if (!r.started || r.timedOut) { *why = "the signature check did not finish"; return false; }
-    if (r.crashed || r.exitCode != 0) { *why = "the installer is not validly signed"; return false; }
-    const std::string team = teamIdFrom(r.output);
-    if (team != signer.teamId) {
-        *why = "the installer is signed by team " + (team.empty() ? std::string("(unknown)") : team) + ", not the " + signer.teamId + " the manifest names";
-        return false;
-    }
+    const std::string bad = mac_apps::CodeSign::byTeam(file, signer.teamId);
+    if (!bad.empty()) { *why = "the installer cannot be trusted: " + bad; return false; }
     return true;
+}
+
+std::string ExternalInstaller::named(const std::string &file, const std::string &folder, const InstallerSpec &spec)
+{
+    if (spec.type != InstallerSpec::Type::Pkg || folder.empty()) return file;
+    const std::string link = folder + "/installer.pkg";
+    std::error_code ec;
+    fs::create_symlink(Fs::path(Fs::absolutePath(file)), Fs::path(link), ec);
+    return ec ? file : link;
 }
 
 // {file} first, then {root} over the result.
@@ -161,30 +154,12 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
         for (const std::string &a : args) c.args.push_back(expand(a, file, spec.root));
         return c;
     }
-    *why = "unknown installer type";
+    *why = spec.type == InstallerSpec::Type::Dmg ? "dmg installers run on macos only" : "unknown installer type";
     return std::nullopt;
 }
 
 // Enough to run an installer, nothing that steers it: no inherited LD_PRELOAD, DYLD_*, PATH entries or proxy credentials.
-base::Environment ExternalInstaller::cleanEnvironment(const std::string &os)
-{
-    // Windows: the machine's own folders and facts. Known folders are stored as "%SystemDrive%\\...", so an installer
-    // without SystemDrive cannot find ProgramData.
-    static const std::vector<std::string> windowsKeep = {"SystemRoot", "windir", "SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC",
-        "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
-        "TEMP", "TMP", "ComSpec", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME",
-        "USERPROFILE", "APPDATA", "LOCALAPPDATA"};
-    static const std::vector<std::string> posixKeep = {"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
-    const base::Environment sys = base::Environment::system();
-    base::Environment env;
-    for (const std::string &k : os == "windows" ? windowsKeep : posixKeep) if (sys.contains(k)) env.insert(k, sys.value(k));
-    if (os == "windows") {
-        const std::string root = sys.value("SystemRoot");
-        env.insert("PATH", root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root + "\\System32\\WindowsPowerShell\\v1.0");
-    }
-    else env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
-    return env;
-}
+base::Environment ExternalInstaller::cleanEnvironment(const std::string &os) { return base::Environment::scrubbed(os); }
 
 ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const std::string &file, const std::string &sha256, std::int64_t size, const std::string &os)
 {
@@ -208,9 +183,11 @@ ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const std::stri
 {
     ExternalResult res;
     if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the signed manifest; not running it"; return res; }
+    if (spec.type == InstallerSpec::Type::Dmg && os == "macos") return AppImage(spec, file, host).install();
     std::string why;
     if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }
-    const auto cmd = command(spec, file, os, &why);
+    const base::ScratchDir names;
+    const auto cmd = command(spec, named(file, names.path(), spec), os, &why);
     if (!cmd) { res.error = why; return res; }
     makeExecutable(file);
     return execute(*cmd, spec, os, host);

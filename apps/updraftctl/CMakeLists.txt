@@ -7,7 +7,7 @@ if(APPLE)
   target_compile_definitions(updraftctl PRIVATE UPDRAFT_MAC_PACKAGING)
 endif()
 target_link_libraries(updraftctl PRIVATE Updraft::uds_lang Updraft::uds_runtime Updraft::package Updraft::ipc Updraft::publish Updraft::github Updraft::fleet Updraft::rollout Updraft::model Updraft::io_curl
-          Updraft::fleet_client
+          Updraft::fleet_client Updraft::packager
           Updraft::results Updraft::bundle Updraft::sealed Updraft::sealed_script Updraft::osv)
 install(TARGETS updraftctl RUNTIME DESTINATION bin COMPONENT agent)
 install(TARGETS updraftctl RUNTIME DESTINATION bin COMPONENT console)   # signing and pushing commands

@@ -36,7 +36,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 
 ![A viewer](screenshots/fleet-24-viewer-light.png) ![My account](screenshots/fleet-30-my-account-light.png)
 
-## Sections (⌘1 to ⌘9)
+## Sections (⌘1 to ⌘9, ⌘0)
 
 | Section | What it is for |
 |---|---|
@@ -47,6 +47,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
+| Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server |
 | Settings | Server address, signing in, the shared admin token, notifications; the operators' keys file |
 | Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
 

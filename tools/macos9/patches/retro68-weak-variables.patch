@@ -1,0 +1,16 @@
+--- a/binutils/bfd/xcofflink.c
++++ b/binutils/bfd/xcofflink.c
+@@ -1998,7 +1998,12 @@
+ 	      if (sym.n_sclass != C_AIX_WEAKEXT)
+ 	        csect->size = 0;
+ 	      section = csect;
+-	      value = aux.x_csect.x_scnlen.u64;
++	      /* A common symbol's value is its size.  A weak one becomes a
++		 definition instead, and its value is where it is in its
++		 csect: with the size there, it would be put behind its own
++		 space, on top of whatever comes next.  */
++	      value = (sym.n_sclass == C_AIX_WEAKEXT
++		       ? 0 : aux.x_csect.x_scnlen.u64);
+ 	    }
+ 
+ 	  break;

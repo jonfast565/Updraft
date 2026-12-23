@@ -1,0 +1,48 @@
+#pragma once
+#include "updraft/lite/Charset.h"
+#include "updraft/lite/Engine.h"
+#include "updraft/lite/Export.h"
+
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace updraft::lite {
+
+// What the small clients' windows show, worded like the Qt agent's (libs/ui/MainWindow): a status, and the tabs Software,
+// History and Agent. Made here once; Contents says what goes where.
+struct UPDRAFT_LITE_EXPORT View {
+    enum class Tone { Neutral, Accent, Success, Warning, Danger };   // as ui_style::Theme's
+    struct Badge { Tone tone = Tone::Neutral; std::string text; };
+    struct Software {
+        std::string name, installed, target, channel;
+        Badge state;
+        std::string title, text, notes;   // about it, when it is selected
+        bool canInstall = false;
+    };
+    struct Event { std::string when, product, version; Badge result; std::string note; };
+
+    std::string subtitle;     // "macos9-ppc, last checked 20:45"
+    Badge status;             // all products in a few words
+    std::string error;        // why nothing could be checked; "" = all is well
+    bool canUpdate = false;   // "Update now" has something to do
+    std::vector<Software> software;
+    std::vector<Event> history;                               // newest first
+    std::vector<std::pair<std::string, std::string>> facts;   // the Agent tab
+
+    // `engine` is null when the settings or the records could not be read.
+    static View of(const Engine *engine, const std::string &error, const std::string &checked, Charset::Name charset);
+    std::string ini() const;                                  // for a window in a program of its own...
+    static View fromIni(std::string_view text);               // ...which reads it back
+    static std::string plain(std::string_view markdown);      // release notes without the marks
+
+private:
+    static Software about(const ProductStatus &s);
+    static Event event(const State::Past &past);
+    static Tone toneOf(ProductStatus::Kind kind);
+    static std::string sentence(const std::string &s);   // with a full stop, unless it ends with one
+    static std::string oneLine(std::string_view s);
+};
+
+} // namespace updraft::lite

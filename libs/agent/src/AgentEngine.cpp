@@ -28,6 +28,7 @@
 #include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/OpenPrograms.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/StateJournalSink.h"
 
@@ -191,6 +192,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host &>(*this))),
       m_dueTimer(*m_scheduler),
+      m_openTimer(*m_scheduler),
       m_pauseTimer(*m_scheduler),
       m_logTimer(*m_scheduler),
       m_metered(std::move(io.metered)),
@@ -210,6 +212,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     m_downloads.setRequestFactory([this](const std::string &u) { return m_source->downloadRequest(u); });
     m_timer.setCallback([this] { if (m_packages) m_packages->upkeep(base::Time::now()); if (!m_paused) checkNow(); scheduleNext(); });
     m_dueTimer.setCallback([this] { reevaluate(); armDueTimer(); });
+    m_openTimer.setCallback([this] { watchOpenApps(); });
     m_logTimer.setRepeating(true);
     m_logTimer.setCallback([this] { if (m_job && m_job->logStream) m_job->logStream->tick(); });
     m_pauseTimer.setRepeating(true);
@@ -330,6 +333,7 @@ bool AgentEngine::start(std::string *err)
     startWakeLine();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
+    m_openTimer.start(m_openAppInterval);
     return true;
 }
 
@@ -664,6 +668,15 @@ void AgentEngine::armDueTimer()
     m_dueTimer.start(std::chrono::milliseconds(ms));
 }
 
+// Looks for an application that kept its update waiting and is closed now.
+void AgentEngine::watchOpenApps()
+{
+    const auto waiting = [this](const ProductConfig &pc) { return pending(pc.name).reason() == "in-use"; };
+    const auto closed = [&](const ProductConfig &pc) { return waiting(pc) && !OpenPrograms::under(pending(pc.name).text("app")); };
+    if (!busy() && !downloadsBlocked() && std::ranges::any_of(m_config.products, closed)) reevaluate();
+    if (std::ranges::any_of(m_config.products, waiting)) m_openTimer.start(m_openAppInterval);
+}
+
 void AgentEngine::reevaluate()
 {
     if (!m_started || m_checking || m_selfUpdate->holding()) return;
@@ -754,6 +767,10 @@ bool AgentEngine::releaseHeld(const std::string &product, const std::string &v, 
         p.set("reason", std::string());
     }
     if (p.reason() == "attended") return false;   // waits for the user; nothing to retry
+    if (p.reason() == "in-use") {
+        if (OpenPrograms::under(p.text("app"))) return false;
+        if (p.text("when") == "now") return spec.approved = true;   // somebody asked for it: no window to wait for
+    }
     const Gate g = installGate(product, p);
     if (!g.reason.empty()) { updatePendingGate(product, p, g); return false; }
     if (!p.flag("approved") && installModeFor(product) != "auto")
@@ -1155,7 +1172,9 @@ void AgentEngine::phasePreflight(Job &j)
     j.phase = "preflight";
     progress(j, "preflight", 0, "Checking disk space");
     const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);
-    const std::int64_t needed = j.artifact.size * (j.artifact.external() ? 2 : 3);   // a vendor installer is run in place, not unpacked
+    // a vendor installer is run in place, not unpacked; the application on a disk image is copied out of it, and takes more room there
+    const int copies = !j.artifact.external() ? 3 : j.artifact.installer->type == InstallerSpec::Type::Dmg ? 4 : 2;
+    const std::int64_t needed = j.artifact.size * copies;
     if (free >= 0 && free < needed) {
         failJob("preflight", "not enough disk space (" + std::to_string(free >> 20) + " MiB free, " + std::to_string(needed >> 20) + " MiB needed)");
         return;
@@ -1272,6 +1291,7 @@ std::string AgentEngine::vendorRollbackRefusal(const std::string &product) const
     const base::Json rec = vendorRecord(product);
     if (rec.size() == 0) return {};
     const auto spec = InstallerSpec::fromJson(rec["installer"]);
+    if (spec && spec->type == InstallerSpec::Type::Dmg) return {};   // the older image takes its place
     if (!spec || !spec->uninstall)
         return product + " " + rec["version"].asString() + " was installed by a vendor installer whose manifest gives no way to uninstall it, so "
                "Updraft cannot roll it back; remove it by hand and install the older version";
@@ -1310,10 +1330,15 @@ void AgentEngine::phaseExternal(Job &j)
     const std::string file = j.pkgPath, sha = j.artifact.sha256, os = m_config.platform.substr(0, m_config.platform.find('-'));
     const std::int64_t size = j.artifact.size;
     std::atomic<bool> *cancelFlag = &j.cancel;
-    const base::Json old = j.spec.kind == "rollback" ? vendorRecord(j.spec.product) : base::Json();   // what to remove before going back
-    j.thread = std::thread([this, id, spec, file, sha, size, os, cancelFlag, old] {
+    base::Json old = j.spec.kind == "rollback" ? vendorRecord(j.spec.product) : base::Json();   // what to remove before going back
+    if (old["installer"]["type"].asString() == "dmg") {
+        if (spec.type != InstallerSpec::Type::Dmg) { failJob("install", "remove the application by hand first: the older version does not come on a disk image"); return; }
+        old = {};   // it is replaced, not removed
+    }
+    j.thread = std::thread([this, id, spec, file, sha, size, os, cancelFlag, old, apps = applicationsFor(j.spec.product)] {
         ExternalInstaller::Host host;
         host.cancel = cancelFlag;
+        host.apps = apps;
         host.line = [this, id](const std::string &line) {
             m_scheduler->post([this, id, line] { if (m_job && m_job->id == id) jobLine(*m_job, line); });
         };
@@ -1326,13 +1351,45 @@ void AgentEngine::phaseExternal(Job &j)
         r.ok = er.ok;
         r.error = er.error;
         // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
-        if (er.ok && !ExternalInstaller::uninstallUsesFile(spec)) base::Fs::remove(file);
+        if (er.ok && !ExternalInstaller::staysCached(spec)) base::Fs::remove(file);
         m_scheduler->post([this, id, r, er] {
+            if (!er.inUse.empty()) { onApplicationOpen(id, er); return; }
             if (er.uninstalled) forgetVendorInstall(m_job ? m_job->spec.product : std::string());
             if (er.rebootRequired && m_job && m_job->id == id) log("warn", m_job->spec.product, "the installer asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
             onInstallDone(id, r);
         });
     });
+}
+
+// Where the application on a disk image goes: the product's install_dir, else the applications folder of the machine or, for
+// a per-user agent, of the user.
+ExternalInstaller::Applications AgentEngine::applicationsFor(const std::string &product) const
+{
+    ExternalInstaller::Applications a;
+    const ProductConfig *pc = productConfig(product);
+    a.folder = pc && !pc->installDir.empty() ? pc->installDir : m_config.scope == Scope::System ? std::string("/Applications") : m_config.system.home + "/Applications";
+    a.area = m_config.stateDir + "/applications/" + product;
+    a.keepReplaced = vendorRecord(product).size() == 0;   // what this agent installed can be installed again
+    return a;
+}
+
+// An application is never replaced while it is open. An update waits until it is closed; going back is asked for or urgent
+// and says so instead, and is tried again at the next check when the policy wants it.
+void AgentEngine::onApplicationOpen(int jobId, const ExternalResult &r)
+{
+    if (!m_job || m_job->id != jobId) return;
+    Job &j = *m_job;
+    j.joinWorker();
+    const auto target = m_lastResolution.find(j.spec.product);
+    const bool wanted = target != m_lastResolution.end() && target->second.target && target->second.target->toString() == j.spec.version;
+    if (j.spec.kind != "rollback" && wanted) {
+        j.openApp = r.inUse;
+        holdReady(j, "in-use", {});
+        return;
+    }
+    const std::string product = j.spec.product;
+    failJob("install", r.error + "; close it and try again");
+    m_failedTarget.erase(product);
 }
 
 // Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the parser).
@@ -1382,7 +1439,8 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     rec.state = "idle";
     m_db.upsertProduct(rec);
     // Whether this version may later be undone without consent comes from its own signed manifest; unknown = no.
-    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall);   // a vendor install can be undone only if its manifest says how to remove it
+    const bool undo = j.manifest.product == j.spec.product && j.manifest.version == j.target && j.manifest.undoAllowed && (!j.artifact.external() || j.artifact.installer->uninstall
+                      || j.artifact.installer->type == InstallerSpec::Type::Dmg);   // a vendor install can be undone only if its manifest says how to remove it, or it is one application
     m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
     m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
     m_db.setSetting("dir." + j.spec.product, j.installedIn);
@@ -2267,6 +2325,7 @@ void AgentEngine::holdReady(Job &j, const std::string &reason, const std::option
     endInstallLog(j, "held");   // downloaded and verified; installing it later is a job (and a log) of its own
     m_job.reset();
     armDueTimer();
+    if (reason == "in-use") m_openTimer.start(m_openAppInterval);
     maybeQueueState();
     emitEvent("stateChanged", status());
     pump();
@@ -2289,6 +2348,10 @@ PendingRelease AgentEngine::holdRecord(const Job &j, const std::string &reason, 
     if (merge.keepApproval)
         for (const char *k : {"approved", "when"})
             if (old.has(k)) p.set(k, old.member(k));
+    if (reason == "in-use") {
+        p.set("app", j.openApp);
+        if (!j.spec.automatic) p.set("approved", true).set("when", "now");
+    }
     if (j.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason)) {
         base::TimePoint base = p.time("since").value_or(m_now());
         if (const auto fl = Lookup::value(m_targetInfo, j.spec.product).floor; fl && *fl > base) base = *fl;
@@ -2301,6 +2364,7 @@ std::string AgentEngine::holdMessage(const std::string &version, const std::stri
 {
     if (reason == "attended") return version + " is downloaded and verified; its installer needs you: start it from the agent window";
     if (reason == "approval") return version + " is downloaded and verified; waiting for approval to install it";
+    if (reason == "in-use") return version + " is downloaded and verified; it installs once the application is closed";
     if (HoldRule::fetchedAhead(reason))
         return version + " is downloaded and verified ahead of time (" + (reason == "next" ? "announced" : "rollout not reached yet")
                + "); it installs when it becomes this machine's target";

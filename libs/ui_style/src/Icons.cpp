@@ -285,6 +285,25 @@ void paintFleetGlyph(QPainter &p, qreal k, const QColor &ink)
     p.restore();
 }
 
+const QColor kPackagerA(0xf5, 0x9e, 0x0b);   // amber-500
+const QColor kPackagerB(0xc2, 0x41, 0x0c);   // orange-700
+
+// The packager's mark: the up arrow leaving an open box.
+void paintPackagerGlyph(QPainter &p, qreal k, const QColor &ink)
+{
+    p.save();
+    p.scale(k, k);
+    p.setPen(QPen(ink, 5.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    p.drawLine(QPointF(32, 38), QPointF(32, 13));
+    p.drawPolyline(QPolygonF{{21, 24}, {32, 13}, {43, 24}});
+    QColor soft = ink;
+    soft.setAlphaF(ink.alphaF() * 0.8);
+    p.setPen(QPen(soft, 4.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPolyline(QPolygonF{{16, 36}, {16, 50}, {48, 50}, {48, 36}});
+    p.restore();
+}
+
 QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*glyph)(QPainter &, qreal, const QColor &))
 {
     QPixmap pm(QSize(px, px) * dpr);
@@ -313,6 +332,7 @@ QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*gl
 
 QPixmap brandMark(int px, qreal dpr) { return paintTile(px, dpr, kBrandA, kBrandB, paintMarkGlyph); }
 QPixmap fleetMark(int px, qreal dpr) { return paintTile(px, dpr, kFleetA, kFleetB, paintFleetGlyph); }
+QPixmap packagerMark(int px, qreal dpr) { return paintTile(px, dpr, kPackagerA, kPackagerB, paintPackagerGlyph); }
 
 QIcon brandIcon()
 {
@@ -325,6 +345,13 @@ QIcon fleetIcon()
 {
     QIcon i;
     for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(fleetMark(s));
+    return i;
+}
+
+QIcon packagerIcon()
+{
+    QIcon i;
+    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(packagerMark(s));
     return i;
 }
 

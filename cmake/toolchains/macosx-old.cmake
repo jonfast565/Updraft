@@ -1,0 +1,31 @@
+# Mac OS X 10.4 to 10.8 on PowerPC and 32-bit Intel. Not tried yet: it needs a GCC 13 or later for the target with Apple's old
+# assembler and linker (cctools), and Apple's SDK, which comes with Xcode 2.5 to 3.2 (docs/old-systems.md).
+#   MACOSX_OLD_TARGET  powerpc-apple-darwin8 (the default) or i686-apple-darwin8
+#   MACOSX_OLD_TOOLS   where bin/<target>-g++ is
+#   MACOSX_OLD_SDK     the folder MacOSX10.4u.sdk or MacOSX10.5.sdk
+if(NOT MACOSX_OLD_TARGET)
+  set(MACOSX_OLD_TARGET "$ENV{MACOSX_OLD_TARGET}")
+endif()
+if(NOT MACOSX_OLD_TARGET)
+  set(MACOSX_OLD_TARGET powerpc-apple-darwin8)
+endif()
+string(REGEX MATCH "^[^-]+" _cpu "${MACOSX_OLD_TARGET}")
+set(CMAKE_SYSTEM_NAME Darwin)
+set(CMAKE_SYSTEM_VERSION 8)
+set(CMAKE_SYSTEM_PROCESSOR ${_cpu})
+foreach(_v IN ITEMS MACOSX_OLD_TOOLS MACOSX_OLD_SDK)
+  if(NOT ${_v} AND DEFINED ENV{${_v}})
+    set(${_v} "$ENV{${_v}}")
+  endif()
+  if(NOT IS_DIRECTORY "${${_v}}")
+    message(FATAL_ERROR "Set ${_v}: see cmake/toolchains/macosx-old.cmake")
+  endif()
+endforeach()
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES MACOSX_OLD_TARGET MACOSX_OLD_TOOLS MACOSX_OLD_SDK)
+set(CMAKE_C_COMPILER "${MACOSX_OLD_TOOLS}/bin/${MACOSX_OLD_TARGET}-gcc")
+set(CMAKE_CXX_COMPILER "${MACOSX_OLD_TOOLS}/bin/${MACOSX_OLD_TARGET}-g++")
+set(CMAKE_OBJCXX_COMPILER "${CMAKE_CXX_COMPILER}")
+set(CMAKE_OSX_ARCHITECTURES "" CACHE STRING "" FORCE)
+set(CMAKE_OSX_SYSROOT "${MACOSX_OLD_SDK}" CACHE PATH "" FORCE)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.4" CACHE STRING "" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-static-libgcc -static-libstdc++")

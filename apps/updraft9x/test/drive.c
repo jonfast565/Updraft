@@ -1,0 +1,72 @@
+/* DRIVE.EXE step...: a person at Windows 95, for the tests of the window. ID is a control's number in window/resource.h.
+   wait:MS   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
+   screen)   close */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <windows.h>
+
+static HWND updraft(void)
+{
+    int i;
+    for (i = 0; i < 300; ++i) {
+        HWND w = FindWindowA("UpdraftWindow", NULL);
+        if (w) return w;
+        Sleep(100);
+    }
+    return NULL;
+}
+
+static int shot(const char *file)
+{
+    HDC screen = GetDC(NULL), dc = CreateCompatibleDC(screen);
+    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), stride = (w * 3 + 3) / 4 * 4;
+    HBITMAP picture = CreateCompatibleBitmap(screen, w, h);
+    HGDIOBJ old = SelectObject(dc, picture);
+    BITMAPINFOHEADER info;
+    BITMAPFILEHEADER head;
+    char *bytes = malloc(stride * h);
+    FILE *f = fopen(file, "wb");
+    if (!f || !bytes) return 1;
+    BitBlt(dc, 0, 0, w, h, screen, 0, 0, SRCCOPY);
+    SelectObject(dc, old);
+    memset(&info, 0, sizeof info);
+    info.biSize = sizeof info; info.biWidth = w; info.biHeight = h; info.biPlanes = 1; info.biBitCount = 24; info.biSizeImage = stride * h;
+    if (GetDeviceCaps(screen, RASTERCAPS) & RC_PALETTE) {   // with 256 colours, the numbers mean what the screen shows now
+        struct { WORD version, count; PALETTEENTRY entries[256]; } p = {0x300, 256, {{0, 0, 0, 0}}};
+        GetSystemPaletteEntries(screen, 0, 256, p.entries);
+        SelectPalette(dc, CreatePalette((LOGPALETTE *)&p), FALSE);
+        RealizePalette(dc);
+    }
+    GetDIBits(dc, picture, 0, h, bytes, (BITMAPINFO *)&info, DIB_RGB_COLORS);
+    memset(&head, 0, sizeof head);
+    head.bfType = 0x4d42; head.bfOffBits = sizeof head + sizeof info; head.bfSize = head.bfOffBits + info.biSizeImage;
+    fwrite(&head, sizeof head, 1, f); fwrite(&info, sizeof info, 1, f); fwrite(bytes, 1, stride * h, f);
+    return fclose(f);
+}
+
+int main(int argc, char **argv)
+{
+    HWND w = updraft();
+    int i, x, y;
+    if (!w) { puts("no window"); return 1; }
+    for (i = 1; i < argc; ++i) {
+        const char *a = argv[i], *v = strchr(a, ':') ? strchr(a, ':') + 1 : "";
+        if (!strncmp(a, "wait:", 5)) Sleep(atoi(v));
+        else if (!strncmp(a, "key:", 4) && sscanf(v, "%d,%d", &x, &y) == 2) {
+            HWND to = GetDlgItem(w, y);
+            PostMessageA(to, WM_KEYDOWN, x, 0); PostMessageA(to, WM_KEYUP, x, 0); Sleep(500);
+        }
+        else if (!strncmp(a, "press:", 6)) {
+            HWND to = GetDlgItem(w, atoi(v));
+            if (!IsWindowEnabled(to)) printf("%s rests\n", a);
+            PostMessageA(to, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(8, 8)); Sleep(200);
+            PostMessageA(to, WM_LBUTTONUP, 0, MAKELONG(8, 8)); Sleep(300);
+        }
+        else if (!strncmp(a, "shot:", 5)) { if (shot(v)) printf("no picture %s\n", v); }
+        else if (!strcmp(a, "close")) PostMessageA(w, WM_CLOSE, 0, 0);
+        else printf("what is %s?\n", a);
+    }
+    puts("driven");
+    return 0;
+}

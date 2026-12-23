@@ -11,6 +11,7 @@
 
 #include <QLabel>
 #include <QPushButton>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QProcess>
 #include <QDeadlineTimer>
@@ -76,6 +77,7 @@ public:
         };
         UPDRAFT_TRY(validity() != nullptr, 20000);
         QTabWidget *tabs = win.findChild<QTabWidget *>();
+        REQUIRE(!tabs->tabBar()->drawBase());   // a grey band in the macOS style, which offscreen pictures do not show
         for (int i = 0; i < tabs->count(); ++i) if (tabs->widget(i)->isAncestorOf(validity())) tabs->setCurrentIndex(i);
         REQUIRE(validity()->isVisible());
         REQUIRE(validity()->width() >= validity()->sizeHint().width());   // no text cut off
@@ -402,6 +404,19 @@ public:
         UPDRAFT_COMPARE(opened, QList<QUrl>{QUrl("https://example.com/changes")});
         UPDRAFT_COMPARE(f.gh.requestsMatching("pixel.png").size(), 0);
         updraft::test::snap(&win, "6-whats-new");
+
+        // an application that is open keeps its update waiting; the window names it
+        const PendingRelease asked = PendingRelease::load(agentclientTestService->engine().db(), "acme-app");
+        PendingRelease open = asked;
+        open.set("reason", "in-use").set("app", "/Applications/Acme Notes.app");
+        PendingRelease::save(agentclientTestService->engine().db(), "acme-app", open);
+        agentclientTestService->engine().setPaused(true);   // tells the window, and keeps the agent from looking for itself
+        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 6)->text(), QStringLiteral("Close Acme Notes"), 5000);
+        REQUIRE((win.installNowButton()->isEnabled() && !win.installAtButton()->isVisible() && !win.tonightButton()->isVisible()));
+        updraft::test::snap(&win, "6-close-to-install");
+        PendingRelease::save(agentclientTestService->engine().db(), "acme-app", asked);
+        agentclientTestService->engine().setPaused(false);
+        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 6)->text(), QStringLiteral("Ready to install"), 5000);
 
         // "Install at…": the user picks a time; the update waits for it and says so
         REQUIRE(win.installAtButton()->isEnabled());

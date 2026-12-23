@@ -5,6 +5,7 @@
 #include "../support/FakeGitHub.h"
 #include "HttpSync.h"
 
+#include <fstream>
 #include <atomic>
 #include <functional>
 #include <thread>
@@ -107,6 +108,29 @@ public:
         r = runCtl({"external", "add", "--url", "https://download.example.org/qt-online-installer.exe", "--platform", "windows-x64", "--type", "qtifw",
                     "--sha256", std::string(64, 'a'), "--size", "4096", "--license-name", "LGPL-3.0", "--license-url", "https://www.gnu.org/licenses/lgpl-3.0.txt", "-o", dir.filePath("b.json")}, env);
         REQUIRE_MESSAGE(r.code == 0, (r.err).c_str());
+        for (const auto &[file, text, known] : {std::tuple("fix.applescript", "tell application \"Finder\" to empty trash\n", true), std::tuple("fix.BAT", "@echo off\r\n", true),
+                                                std::tuple("compiled.applescript", "FasdUAS 1.101.10", false)}) {
+            std::ofstream(dir.filePath(file), std::ios::binary) << text << (known ? std::string() : std::string(4, '\0'));   // a compiled script is not text
+            r = runCtl({"external", "add", dir.filePath(file), "--platform", "macosx-ppc", "-o", dir.filePath("s.json")}, env);
+            UPDRAFT_COMPARE(r.code == 0, known);
+        }
+        // archives and disk images are for the old Macs, whose client copies the application out of them
+        for (const auto &[file, platform, known] : {std::tuple("app.sit", "macos9-ppc", true), std::tuple("app.sit", "macosx-x86", true), std::tuple("app.dmg", "macosx-ppc", true),
+                                                    std::tuple("app.dmg", "macos9-ppc", false), std::tuple("app.dmg", "windows-x64", false), std::tuple("app.sit", "macos-arm64", false), std::tuple("app.sit", "windows9x-x86", false)}) {
+            std::ofstream(dir.filePath(file), std::ios::binary) << "SIT!";
+            r = runCtl({"external", "add", dir.filePath(file), "--platform", platform, "-o", dir.filePath("s.json")}, env);
+            UPDRAFT_COMPARE(r.code == 0, known);
+            REQUIRE((known || r.err.find("can be published for") != std::string::npos));
+        }
+        // this agent installs from a disk image, once it is one
+        for (const auto &[bytes, known, said] : {std::tuple(std::string(600, 'x'), false, "does not look like a disk image"), std::tuple("encrcdsa" + std::string(600, 'x'), false, "encrypted"),
+                                                 std::tuple(std::string(600, 'x') + "koly" + std::string(508, '\0'), true, "")}) {
+            std::ofstream(dir.filePath("app.dmg"), std::ios::binary) << bytes;
+            r = runCtl({"external", "add", dir.filePath("app.dmg"), "--platform", "macos-arm64", "--signer-team", "ABCDE12345", "-o", dir.filePath("s.json")}, env);
+            UPDRAFT_COMPARE(r.code == 0, known);
+            REQUIRE_MESSAGE(r.err.find(said) != std::string::npos, r.err.c_str());
+        }
+        REQUIRE(::updraft::base::Fs::readFile(dir.filePath("s.json"), 4096).value_or("").find("\"dmg\"") != std::string::npos);
         REQUIRE(runCtl({"external", "add", dir.filePath("setup-linux.run"), "--platform", "linux-x64", "-o", dir.filePath("c.json")}, env).code != 0);   // cannot tell the type: asks for --type
         REQUIRE(runCtl({"external", "add", "--url", "http://plain.example/x.exe", "--platform", "windows-x64", "--type", "nsis", "--sha256", std::string(64, 'b'), "--size", "1", "-o", dir.filePath("d.json")}, env).code == 0);   // the spec itself is fine...
 

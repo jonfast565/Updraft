@@ -1,0 +1,59 @@
+# Packager
+
+Drop a file or folder; get something agents install. It is a page of the [fleet console](fleet-console.md) and an app of its own,
+`updraft-packager [FILE]`. Both show the same widget (`libs/packager_ui`) on the same code (`libs/packager`).
+
+![Packager](screenshots/packager-2-program-light.png)
+
+1. **Drop it** or choose it. The packager works out what it is and fills in name, ID, version, system and, on a Mac, who signed it. It reads the
+   file and never starts it.
+2. **Look it over.** What is missing or wrong is said beside the button.
+3. **Make package** saves a file in a folder. With **Signed release** it goes, signed, into an update folder instead.
+
+## What becomes of a file
+
+| File | Result |
+|---|---|
+| `.msi`, `.pkg`, setup programs by NSIS, Inno Setup or WiX | published as it is, installed without questions |
+| another setup program | published as it is, and **someone has to click through it** (`attended`), unless you know its silent arguments: give them and untick the box |
+| `.dmg` with one application | published as it is |
+| `.dmg` with a `.pkg` | the `.pkg` inside |
+| Mac application, also from an archive | a `.dmg` with the application on it (made on a Mac only) |
+| program (Windows, Linux, Mac) | an `.upkg` that copies it, and adds it to the Start menu, the applications menu or `PATH` |
+| script (`.sh`, `.command`, `.applescript`, `.bat`, `.cmd`, `.ps1`) | an `.upkg` that copies it and runs it once; if it fails, so does the package |
+| `.deb`, `.rpm` | an `.upkg` that hands it to the system's package manager |
+| `.zip`, `.tar.*`, `.7z` (7-Zip has to be installed) | what is inside: an installer or application on its own, otherwise like a folder |
+| folder | an `.upkg` that copies it; **Then run** starts one of its files afterwards |
+| any other file | an `.upkg` that copies it |
+| `.upkg` | itself; for signing a release |
+| `.sit` | published as it is, for the clients for [old Macs](old-systems.md) |
+
+Refused, with the reason: an empty file, an application whose signature is broken, an image with more than one application, an archive with
+links that lead out of it. An `.upkg` can't hold links, so a folder with links is refused too. `.DS_Store`, `__MACOSX` and the like are left out.
+
+- **Versions** have three numbers. Others are cut or filled up, and the packager says so. One it found only in the file's name is marked "From its name".
+- **An application nobody signed** is given a signature without a certificate, because Apple silicon starts nothing without one. The original stays as it is.
+- **Vendor installers and `.dmg` files** are installed only where the machine's owner allows the product in `external_installers`
+  ([external-installers.md](external-installers.md)); the page says so. An `.upkg` needs no such entry.
+- **On a Mac** the vendor's Team ID goes into the release, so agents check it too. On Windows and Linux the packager can't check a signature and names no signer.
+
+## Files
+
+- An `.upkg` is complete: `updraftctl run FILE.upkg --sandbox DIR` tries it without touching the system.
+- For a vendor's installer there is also a `.json`, for `updraftctl release create --external FILE.json`.
+
+## Signed release
+
+Choose the update folder and your signing key. The packager adds
+`releases/<ID>/v<version>` to the folder: the file, `manifest.json` and its signature. Then copy the folder to your server. Make the same version for another system and it joins the release, as long as the key is the same; a system that is
+there already is never replaced: give it a new version.
+
+**No machine installs it yet.** A signed policy has to name the version first: `updraftctl policy promote`
+or a staged rollout.
+
+The key is read when you click and not kept; the app remembers only where the file is.
+
+## Not verified
+Packages for Windows and Linux were made and looked into on a Mac, not installed there: the `.msi`, PowerShell, `.deb` and `.rpm` commands and the menu entries.
+The app itself has run on macOS only.
+The Windows installers of the console carry it as `bin\updraft-packager.exe`, without a Start menu entry; they have not been built since.

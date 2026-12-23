@@ -586,8 +586,28 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Execution.** Re-hash before launch, argv array without a shell, scrubbed environment, private working dir, timeout, 1 MiB output tail. A
   declared signer that cannot be verified (Linux) refuses the install. On Windows `WinVerifyTrust` checks the embedded signature and the whole chain's
   revocation, and the certificate's name must be exactly the manifest's; if revocation cannot be checked, it refuses. Pinned downloads never carry the update source's `Authorization`.
-- **Open points.** Rollback of a vendor install exists only if its manifest gives an uninstall command, which runs with the same gates as an install. A vendor installer is still the vendor's code: the hash proves it is
+- **Applications from a disk image.** The image is opened by the system's `hdiutil`, read-only and hidden, after size and hash were checked; so the system's file system code sees a file only the publisher could have named.
+  Nothing on it runs. The copy is what gets checked (`codesign --verify --strict`, with a Team ID also the team and Apple's notarization), not the image. It belongs to root when root
+  installs it, nobody else may write to it, and set-user-ID bits are taken off. Only an application with the same identifier is replaced, by swapping the two in one step. No licence is agreed to for anybody.
+- **Fixed on the way:** the signer check used to compare only the Team ID that `codesign -dv` prints, which it prints for a broken signature too. It now demands a valid signature by that team.
+- **The packager** (`libs/packager`) reads files that may be hostile, on the publisher's computer: program headers, version resources, installer descriptions and file names are parsed as
+  untrusted and fuzzed (`tst_fuzz_packager`). Archives are unpacked by the system's `tar` and `unzip` into a private folder; one with links that lead out of it is refused. It starts nothing it is given. The signing key
+  is read for one release and not stored. Names and paths go into the install script quoted, so a file name can't add a command.
+- **Open points.** Rollback of a vendor install exists only if its manifest gives an uninstall command (a `.dmg` needs none), which runs with the same gates as an install. A vendor installer is still the vendor's code: the hash proves it is
   the file the publisher meant, not that it is safe.
+
+## The clients for old systems (design review, not an audit of the code)
+- **Same rules, less protection.** Signatures over the raw bytes, a serial that never goes back, the `external_installers` gate and a second look at the
+  file's hash right before it runs are the agent's own code. The systems below are not supported by their makers: an attacker who is already on one needs no help from Updraft.
+- **Who may change the settings.** On Mac OS X root refuses to work unless only root can change the folder, the settings and the client. On Windows 2000 to 7 an administrator refuses
+  in the same way. Windows 95 to Me and Mac OS 9 have no permissions, and on Windows NT 4 nothing is checked: anyone at the computer decides what runs.
+- **The clock** decides whether a policy has expired. Whoever can set it back can keep an old policy alive, but not one with a lower serial.
+- **No keys.** These systems have no random source fit for keys, so the programs hold only public ones and the build fails if key-making code gets in.
+- **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/lite/src/stuffit`): it takes sizes, names and offsets as untrusted,
+  allows no path separators, `..` or links, writes only new files below one empty folder, stops at 20,000 entries or 2 GB, and is fuzzed (`tst_fuzz_lite`, also run with memory checks). A disk image is opened by the
+  system's `hdiutil`, read-only and hidden, and so by the system's own file system code. What is installed belongs to root, nobody else may write to it, and set-user-ID bits are taken off. Something else under
+  the same name is never replaced, and no licence is agreed to for anybody.
+- **Scripts as root.** The hourly job on Mac OS X runs published scripts as root, with a clean environment, in a session of their own.
 
 ## Fleet server accounts and sign-in (design review, not an audit of the code)
 

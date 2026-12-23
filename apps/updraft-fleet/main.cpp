@@ -40,6 +40,7 @@ int main(int argc, char **argv)
     QObject::connect(&window, &fleet_ui::ConsoleWindow::serverChosen, [&](const QUrl &u) { fleet_ui::SessionController::rememberServer(settings, u, client.token()); });
     QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
 
+    window.packager()->setSettings(&settings);
     window.setKeysFile(settings.value("command_keys_file").toString());
     QObject::connect(&window, &fleet_ui::ConsoleWindow::keysFileChosen, [&settings](const QString &file) { settings.setValue("command_keys_file", file); });
 

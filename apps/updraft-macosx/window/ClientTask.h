@@ -1,0 +1,32 @@
+#pragma once
+#include <string>
+#include <vector>
+
+#import <Cocoa/Cocoa.h>
+
+namespace updraft::macosx {
+
+// updraft-client, started for the window. Its folder belongs to root, so Mac OS X asks for an administrator's name and
+// password first, in its own dialog; this program never sees them.
+class ClientTask {
+public:
+    enum class End { Done, Busy, Cancelled, Failed };   // Done: it ran, and status.ini says what came of it
+
+    explicit ClientTask(std::string folder) : m_folder(std::move(folder)) {}
+    ~ClientTask() { [m_task release]; }
+    ClientTask(const ClientTask &) = delete;
+    ClientTask &operator=(const ClientTask &) = delete;
+
+    bool start(const std::vector<std::string> &arguments);
+    bool running() const { return m_task && [m_task isRunning]; }
+    End finish(std::string *error);         // after it stopped running
+    std::string status() const;             // status.ini; "" = nothing was checked yet
+
+private:
+    static std::string text(NSPipe *pipe);
+    std::string m_folder;
+    NSTask *m_task = nil;
+    bool m_asked = false;                   // through the password dialog
+};
+
+} // namespace updraft::macosx

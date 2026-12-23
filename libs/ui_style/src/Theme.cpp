@@ -104,8 +104,8 @@ QProgressBar#cellBar { min-height: 0; max-height: 200px; margin: 9px 8px; border
 QProgressBar#cellBar::chunk { border-radius: 9px; }
 
 QPlainTextEdit#log { background: %17; border: 1px solid %2; border-radius: 8px; padding: 4px; color: %3; }
-QLineEdit { background: %16; border: 1px solid %6; border-radius: 6px; padding: 5px 8px; selection-background-color: %10; }
-QLineEdit:focus { border: 1px solid %10; }
+QLineEdit, QPlainTextEdit#field { background: %16; border: 1px solid %6; border-radius: 6px; padding: 5px 8px; selection-background-color: %10; }
+QLineEdit:focus, QPlainTextEdit#field:focus { border: 1px solid %10; }
 QListWidget { background: %16; border: 1px solid %2; border-radius: 8px; padding: 4px; }
 QListWidget::item { padding: 5px 4px; }
 

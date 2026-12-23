@@ -1,0 +1,750 @@
+// The small client's rules, on a pretend old machine: what it accepts, runs, remembers and refuses.
+#include "updraft/lite/Cli.h"
+#include "updraft/lite/Contents.h"
+#include "updraft/lite/Files.h"
+#include "updraft/lite/MacBinary.h"
+
+#include "LiteFixture.h"
+
+using namespace updraft;
+using base::Json;
+using lite::Config;
+using lite::Paths;
+using test::FakeMachine;
+using test::UpdateFolder;
+using End = lite::RunResult::End;
+
+class TstLite {
+    // One start of the program: open, check and, when asked, install.
+    struct Session {
+        Session(FakeMachine &m, const UpdateFolder &u, const Json &settings) : engine(m, u.config(settings), u.state()) { REQUIRE_MESSAGE(engine.open(&why), why); }
+        Session(FakeMachine &m, const UpdateFolder &u) : Session(m, u, u.settings()) {}
+        bool check() { return engine.check(&why); }
+        bool install() { return engine.check(&why) && engine.install("fix", &why); }
+        lite::ProductStatus status() const { return engine.status().at(0); }
+        std::string why;
+        lite::Engine engine;
+    };
+    static bool contains(const std::string &s, std::string_view part) { return s.find(part) != std::string::npos; }
+    static std::string refusedAs(FakeMachine &m, const UpdateFolder &u, const Json &settings)
+    {
+        Session s(m, u, settings);
+        REQUIRE(s.check());
+        REQUIRE(!s.status().canInstall);
+        std::string why;
+        REQUIRE(!s.engine.install("fix", &why));
+        REQUIRE(m.runs.empty());
+        REQUIRE(s.status().installed.empty());
+        return why;
+    }
+    static std::string refusedAs(const UpdateFolder &u) { FakeMachine m; return refusedAs(m, u, u.settings()); }
+
+public:
+    void installsOnceAndRemembers()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        std::string seen;
+        m.onRun = [&](const lite::RunRequest &r) { std::string why; seen = *lite::Files::read(m, r.file, 1000, &why); };
+        Session s(m, u);
+        UPDRAFT_COMPARE(s.status().message, std::string("Not checked"));
+        REQUIRE(s.check());
+        UPDRAFT_COMPARE(s.status().available, std::string("1.0.0"));
+        REQUIRE(s.status().canInstall);
+        REQUIRE(m.runs.empty());   // a check runs nothing
+        std::string why;
+        REQUIRE_MESSAGE(s.engine.install("fix", &why), why);
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
+        UPDRAFT_COMPARE(m.runs[0].file, u.state() + "/work/package.bat");
+        UPDRAFT_COMPARE(seen, std::string("@echo off\r\nrem 1.0.0\r\n"));
+        REQUIRE(!lite::Files::exists(m, m.runs[0].file));   // the copy goes when it is done
+        UPDRAFT_COMPARE(s.status().message, std::string("Up to date"));
+
+        Session again(m, u);
+        UPDRAFT_COMPARE(again.status().installed, std::string("1.0.0"));
+        REQUIRE(!again.install());
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
+    }
+
+    void anyOtherExitCodeIsAFailure()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0", "SETUP.EXE", [](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("success_codes", Json(Json::Array{0, 5})).set("reboot_codes", Json(Json::Array{3010}))); });
+        for (const lite::RunResult &r : {lite::RunResult{End::Exited, 1, {}}, {End::NotStarted, 0, "no memory"}, {End::TimedOut, 0, {}}}) {
+            m.result = r;
+            Session s(m, u);
+            REQUIRE(!s.install());
+            REQUIRE(s.status().installed.empty());
+            REQUIRE(contains(s.status().message, "Failed: "));
+            REQUIRE(s.status().canInstall);   // a person may try again
+        }
+        m.result = {End::Exited, 5, {}};
+        Session s(m, u);
+        REQUIRE(s.install());
+        UPDRAFT_COMPARE(s.status().installed, std::string("1.0.0"));
+    }
+
+    void anUnknownEndIsNeverInstalled()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        m.result = {End::Unknown, 0, {}};
+        Session s(m, u);
+        REQUIRE(s.install());
+        REQUIRE(s.status().installed.empty());
+        REQUIRE(contains(s.status().message, "Opened"));
+
+        // an installer that asks questions counts the same, even when it ends well
+        u.policy(2, UpdateFolder::channel("1.1.0"));
+        u.release("1.1.0", "SETUP.EXE", [](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("attended", true)); });
+        m.result = {End::Exited, 0, {}};
+        Session t(m, u);
+        REQUIRE(t.install());
+        REQUIRE(m.runs.back().attended);
+        REQUIRE(t.status().installed.empty());
+    }
+
+    void asksForTheRestartUntilItHappened()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0", "SETUP.EXE", [](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("reboot_codes", Json(Json::Array{3010}))); });
+        m.result = {End::Exited, 3010, {}};
+        Session s(m, u);
+        REQUIRE(s.install());
+        REQUIRE(s.status().restart);
+        m.time += std::chrono::minutes(30);
+        m.uptime += 30 * 60;
+        REQUIRE(Session(m, u).status().restart);
+        m.uptime = 60;
+        REQUIRE(!Session(m, u).status().restart);
+        UPDRAFT_COMPARE(Session(m, u).status().installed, std::string("1.0.0"));
+    }
+
+    void anInterruptedInstallWaitsForAPerson()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        std::string halfway;
+        m.onRun = [&](const lite::RunRequest &) { std::string why; halfway = *lite::Files::read(m, u.state() + "/state.jsn", 100000, &why); };
+        REQUIRE(Session(m, u).install());
+        u.put(u.state() + "/state.jsn", halfway);   // the machine stopped while it ran
+        Json automatic = u.settings();
+        automatic.set("install_mode", "auto");
+        Session s(m, u, automatic);
+        REQUIRE(contains(s.status().message, "Interrupted: 1.0.0"));
+        REQUIRE(s.check());
+        s.engine.installAutomatic();
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
+        REQUIRE(contains(s.status().message, "Interrupted: 1.0.0"));
+        REQUIRE(s.install());
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(2));
+    }
+
+    void automaticTriesAVersionOnce()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        Json automatic = u.settings();
+        automatic.set("install_mode", "auto");
+        m.result = {End::Exited, 1, {}};
+        for (int i = 0; i < 3; ++i) {
+            Session s(m, u, automatic);
+            REQUIRE(s.check());
+            s.engine.installAutomatic();
+        }
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
+        u.policy(2, UpdateFolder::channel("1.0.1"));
+        u.release("1.0.1");
+        m.result = {End::Exited, 0, {}};
+        Session s(m, u, automatic);
+        REQUIRE(s.check());
+        s.engine.installAutomatic();
+        UPDRAFT_COMPARE(s.status().installed, std::string("1.0.1"));
+
+        Session asks(m, u);   // "ask" is the default: nothing starts by itself
+        u.policy(3, UpdateFolder::channel("1.0.2"));
+        u.release("1.0.2");
+        REQUIRE(asks.check());
+        asks.engine.installAutomatic();
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(2));
+    }
+
+    void whatWasTamperedWithNeverRuns()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        Session s(m, u);
+        REQUIRE(s.check());
+        u.put(u.releaseFolder("1.0.0") + "/FIX.BAT", "@echo off\r\nrem 6.6.6\r\n");   // same size, other content
+        REQUIRE(!s.engine.install("fix", &s.why));
+        REQUIRE(contains(s.why, "not the file the publisher signed"));
+        REQUIRE(!lite::Files::exists(m, u.state() + "/work/package.bat"));
+
+        u.release("1.0.0");
+        const std::string manifest = u.releaseFolder("1.0.0") + "/manifest.json";
+        std::string why;
+        std::string bytes = *lite::Files::read(m, manifest, 100000, &why);
+        u.put(manifest, bytes + " ");
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "signature verification failed"));
+        u.release("1.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("version", "0.9.0"); });   // signed, but for another version
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "describes fix 0.9.0"));
+
+        u.put(u.root() + "/channels.json", *lite::Files::read(m, u.root() + "/channels.json", 100000, &why) + " ");
+        Session t(m, u);
+        REQUIRE(!t.check());
+        REQUIRE(contains(t.why, "signature verification failed"));
+        REQUIRE(std::remove((u.root() + "/channels.json.sig").c_str()) == 0);
+        REQUIRE(!Session(m, u).check());
+        REQUIRE(m.runs.empty());
+    }
+
+    void anOlderPolicyNeverComesBack()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.release("1.0.0");
+        u.policy(5);
+        REQUIRE(Session(m, u).check());
+        u.policy(4);
+        Session older(m, u);
+        REQUIRE(!older.check());
+        REQUIRE(contains(older.why, "older than 5"));
+        u.policy(5, UpdateFolder::channel("2.0.0"));
+        Session changed(m, u);
+        REQUIRE(!changed.check());
+        REQUIRE(contains(changed.why, "changed without a new number"));
+        u.policy(5);
+        REQUIRE(Session(m, u).check());
+
+        Json settings = u.settings();
+        settings.set("min_policy_serial", 9);
+        Session least(m, u, settings);
+        REQUIRE(!least.check());
+        u.policy(6, {}, Json().set("format", 2).set("expires", "2026-12-22T11:00:00Z"));
+        Session expired(m, u);
+        REQUIRE(!expired.check());
+        REQUIRE(contains(expired.why, "expired"));
+        u.policy(6, {}, Json().set("format", 2).set("expires", "2026-12-22T13:00:00Z"));
+        REQUIRE(Session(m, u).check());
+    }
+
+    void damagedRecordsStopEverything()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(5);
+        u.release("1.0.0");
+        REQUIRE(Session(m, u).install());
+        const std::string current = u.state() + "/state.jsn", backup = u.state() + "/state.bak";
+        REQUIRE(lite::Files::exists(m, backup));
+        u.put(current, "{\"format\":1");
+        u.policy(4);
+        Session s(m, u);   // the backup still knows the policy
+        REQUIRE(!s.check());
+        u.put(current, "{\"format\":1");
+        u.put(backup, "");
+        lite::Engine e(m, u.config(u.settings()), u.state());
+        std::string why;
+        REQUIRE(!e.open(&why));
+        REQUIRE(contains(why, "damaged"));
+        // stopped between the two renames: only the new file and the backup are there
+        std::remove(current.c_str());
+        lite::State kept;
+        kept.policySerial = 7;
+        kept.policySha256 = std::string(64, 'a');
+        u.put(u.state() + "/state.new", kept.toJson());
+        const auto found = lite::StateFile(m, u.state()).load(&why);
+        REQUIRE(found);
+        UPDRAFT_COMPARE(found->policySerial, std::int64_t(7));
+    }
+
+    void nothingRunsWhenItCannotBeRecorded()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        Session s(m, u);
+        REQUIRE(s.check());
+        m.diskFull = true;
+        REQUIRE(!s.engine.install("fix", &s.why));
+        REQUIRE(m.runs.empty());
+        m.diskFull = false;
+        REQUIRE(s.install());   // nothing had run, so nothing was held against it
+    }
+
+    void theOwnerDecidesWhatMayRun()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        Json off = u.settings();
+        off.erase("external_installers");
+        REQUIRE(contains(refusedAs(m, u, off), "external_installers.enabled"));
+        Json other = u.settings();
+        other.set("external_installers", Json().set("enabled", true).set("products", Json(Json::Array{"other"})));
+        REQUIRE(contains(refusedAs(m, u, other), "external_installers.products"));
+
+        u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) {
+            a.set("installer", Json().set("type", "custom").set("license", Json().set("name", "ACME").set("text_url", "https://acme.example/l").set("sha256", std::string(64, 'a'))));
+        });
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "Licence not accepted in the settings: ACME"));
+        Json agreed = u.settings();
+        agreed.set("external_installers", Json().set("enabled", true).set("products", Json(Json::Array{"fix"})).set("licenses", Json(Json::Array{"ACME"})));
+        Session s(m, u, agreed);
+        REQUIRE_MESSAGE(s.install(), s.why);
+    }
+
+    void whatItCannotCheckOrRunIsRefused()
+    {
+        UpdateFolder u;
+        u.policy(1);
+        u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("signer", Json().set("subject", "ACME"))); });
+        REQUIRE(contains(refusedAs(u), "signature cannot be checked"));
+        u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.erase("asset"); a.set("url", "https://acme.example/fix.bat"); });
+        REQUIRE(contains(refusedAs(u), "web address"));
+        u.release("1.0.0", "FIX.MSI", [](Json &a, Json &) { a.set("installer", Json().set("type", "msi")); });
+        REQUIRE(contains(refusedAs(u), "No msi here"));
+        u.release("1.0.0", "FIX.COM", {});
+        REQUIRE(contains(refusedAs(u), "Cannot run .com"));
+        u.release("1.0.0", "CON.BAT", {});
+        REQUIRE(contains(refusedAs(u), "name cannot be used"));
+        u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.erase("installer"); });
+        REQUIRE(contains(refusedAs(u), "not Updraft packages"));
+        u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.set("platform", "windows-x64"); });
+        REQUIRE(contains(refusedAs(u), "Not made for this system"));
+        u.release("1.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("min_agent", "9.0.0"); });
+        REQUIRE(contains(refusedAs(u), "Needs Updraft 9.0.0"));
+        u.policy(2, UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{"1.0.0"})));
+        REQUIRE(contains(refusedAs(u), "recalled"));
+    }
+
+    void goingBackIsRefused()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1, UpdateFolder::channel("2.0.0"));
+        u.release("2.0.0");
+        u.release("1.0.0");
+        REQUIRE(Session(m, u).install());
+        u.policy(2);
+        Session s(m, u);
+        REQUIRE(!s.install());
+        REQUIRE(contains(s.why, "going back is not supported"));
+        u.policy(3, UpdateFolder::channel("3.0.0"));
+        u.release("3.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("upgrade_from", ">=2.5.0"); });
+        Session t(m, u);
+        REQUIRE(!t.install());
+        REQUIRE(contains(t.why, "Cannot be installed over 2.0.0"));
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
+    }
+
+    void waitsForThePublishersTime()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.release("1.0.0");
+        const Json later = Json().set("version", "1.0.0").set("install_at", "2026-12-22T15:00:00Z");
+        u.policy(1, Json().set("channels", Json().set("stable", later)), Json().set("format", 2));
+        Session s(m, u);
+        REQUIRE(!s.install());
+        REQUIRE(contains(s.why, "Not before 2026-12-22"));
+        m.time += std::chrono::hours(4);
+        REQUIRE(s.install());
+    }
+
+    void argumentsAreFilledIn()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0", "SETUP.EXE", [](Json &a, Json &) {
+            a.set("installer", Json().set("type", "custom").set("args", Json(Json::Array{"/log={file}.log", "/dir={root}"})).set("root", "C:\\ACME").set("timeout_min", 5));
+        });
+        REQUIRE(Session(m, u).install());
+        UPDRAFT_COMPARE(m.runs[0].args, (std::vector<std::string>{"/log=" + u.state() + "/work/package.exe.log", "/dir=C:\\ACME"}));
+        UPDRAFT_COMPARE(m.runs[0].timeoutSeconds, 300);
+        u.policy(2, UpdateFolder::channel("1.1.0"));
+        u.release("1.1.0", "SETUP.EXE", [](Json &a, Json &) { a.set("installer", Json().set("type", "nsis")); });
+        REQUIRE(Session(m, u).install());
+        UPDRAFT_COMPARE(m.runs[1].args, std::vector<std::string>{"/S"});
+    }
+
+    void settingsItCannotHonourAreErrors()
+    {
+        UpdateFolder u;
+        const auto refused = [&](const std::string &key, Json value) {
+            Json c = u.settings();
+            c.set(key, std::move(value));
+            std::string why;
+            REQUIRE(!Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why));
+            return why;
+        };
+        REQUIRE(contains(refused("report", Json::Object{}), "does not support \"report\""));
+        REQUIRE(contains(refused("maintenance_window", Json::Object{}), "does not support"));
+        REQUIRE(contains(refused("public_key", "AAAA"), "public_key"));
+        REQUIRE(contains(refused("install_mode", "download-only"), "install_mode"));
+        REQUIRE(contains(refused("applications", "Applications"), "full path"));
+        REQUIRE(contains(refused("applications", "/Applications/../etc"), "full path"));
+        REQUIRE(contains(refused("applications", 3), "applications"));
+        REQUIRE(contains(refused("source", Json().set("url", "https://acme.example/updates")), "file:"));
+        REQUIRE(contains(refused("source", Json().set("url", "file:///a/../b").set("authorization", "x")), "authorization"));
+        REQUIRE(contains(refused("policy_path", "../channels.json"), "policy_path"));
+        REQUIRE(contains(refused("min_policy_serial", "3"), "min_policy_serial"));
+        REQUIRE(contains(refused("external_installers", Json().set("enabled", "yes")), "true or false"));
+        REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a/b")})), "folder name"));
+        REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a"), Json().set("name", "a")})), "twice"));
+        REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a").set("health_check", Json::Array{})})), "health_check"));
+        REQUIRE(contains(refused("products", Json(Json::Array{})), "products"));
+
+        Json windows = u.settings();   // a setting for Macs only
+        windows.set("applications", "C:\\Programs").set("source", Json().set("url", "file:///D:/updates"));
+        std::string why;
+        REQUIRE(!Config::fromJson(windows.dump(), Paths(Paths::Style::Windows), &why));
+        REQUIRE(contains(why, "only the Mac clients"));
+    }
+
+    void whereApplicationsGo()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        Json c = u.settings();
+        REQUIRE(Session(m, u, c).install());
+        UPDRAFT_COMPARE(m.runs[0].applications, std::string());
+        c.set("applications", "/Volumes/Big/Applications");
+        u.policy(2, UpdateFolder::channel("1.1.0"));
+        u.release("1.1.0");
+        REQUIRE(Session(m, u, c).install());
+        UPDRAFT_COMPARE(m.runs[1].applications, std::string("/Volumes/Big/Applications"));
+    }
+
+    void pathsOfEachSystem()
+    {
+        std::string why;
+        const auto url = [&](Paths::Style s, const char *text) { return Paths(s).fromFileUrl(text, &why).value_or("refused"); };
+        UPDRAFT_COMPARE(url(Paths::Style::Windows, "file:///D:/updates"), std::string("D:\\updates"));
+        UPDRAFT_COMPARE(url(Paths::Style::Windows, "file:///D:/"), std::string("D:"));
+        UPDRAFT_COMPARE(url(Paths::Style::Windows, "file://server/share/my%20files"), std::string("\\\\server\\share\\my files"));
+        UPDRAFT_COMPARE(url(Paths::Style::Windows, "file:///updates"), std::string("refused"));
+        UPDRAFT_COMPARE(url(Paths::Style::Posix, "file:///Volumes/Updates/a"), std::string("/Volumes/Updates/a"));
+        UPDRAFT_COMPARE(url(Paths::Style::Classic, "file:///Macintosh%20HD/Updates"), std::string("Macintosh HD:Updates"));
+        UPDRAFT_COMPARE(url(Paths::Style::Classic, "file://server/a"), std::string("refused"));
+        UPDRAFT_COMPARE(url(Paths::Style::Posix, "file:///a/%2e%2e/b"), std::string("refused"));
+        UPDRAFT_COMPARE(url(Paths::Style::Posix, "https://a.example/b"), std::string("refused"));
+        UPDRAFT_COMPARE(Paths(Paths::Style::Windows).join("D:", "a"), std::string("D:\\a"));
+        const auto absolute = [](Paths::Style s, const char *path) { return Paths(s).absolute(path); };
+        REQUIRE((absolute(Paths::Style::Posix, "/Applications") && absolute(Paths::Style::Classic, "Disk:Applications (Mac OS 9)") && absolute(Paths::Style::Windows, "C:\\a")));
+        for (const char *bad : {"", "/", "a", "a/b", "/a/../b"}) REQUIRE_MESSAGE(!absolute(Paths::Style::Posix, bad), bad);
+        for (const char *bad : {"", "a", ":a", "Disk::a", "Disk:a::b"}) REQUIRE_MESSAGE(!absolute(Paths::Style::Classic, bad), bad);
+        for (const char *bad : {"", "a", "C:a", "\\a"}) REQUIRE_MESSAGE(!absolute(Paths::Style::Windows, bad), bad);
+        for (const char *bad : {"", ".", "..", "a/b", "a\\b", "a:b", "nul", "COM1.txt", "a.", "a ", "a?", "\x01"}) REQUIRE_MESSAGE(!Paths::validName(bad), bad);
+        for (const char *good : {"a", "v1.0.0", "Common.txt", "SETUP.EXE", "a b"}) REQUIRE_MESSAGE(Paths::validName(good), good);
+    }
+
+    void commandLine()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0", "FIX.BAT", [](Json &, Json &manifest) { manifest.set("notes_md", "First line\nsecond line"); });
+        u.put(u.state() + "/config.jsn", u.settings().dump());
+        const auto run = [&](std::vector<std::string> args) { lite::Cli c(m, u.state()); const int code = c.run(args); return std::pair(code, c.output() + c.view().ini()); };
+        UPDRAFT_COMPARE(run({}).first, int(lite::Cli::Usage));
+        UPDRAFT_COMPARE(run({"install"}).first, int(lite::Cli::Usage));
+        UPDRAFT_COMPARE(run({"check"}).first, int(lite::Cli::Ok));
+        REQUIRE(contains(run({"check"}).second, "fix  - -> 1.0.0  Ready to install\n"));
+        UPDRAFT_COMPARE(run({"install", "other"}).first, int(lite::Cli::Failed));
+        UPDRAFT_COMPARE(run({"install", "fix"}).first, int(lite::Cli::Ok));
+        REQUIRE(contains(run({"status"}).second, "Installed=1.0.0"));
+        u.put(u.state() + "/config.jsn", "{");
+        UPDRAFT_COMPARE(run({"status"}).first, int(lite::Cli::Failed));
+        REQUIRE(!contains(run({"status"}).second, "[Software1]"));
+        REQUIRE(contains(run({"check"}).second, "Status=4Check failed\r\n"));
+    }
+
+    // What a window shows: a word, an icon and advice for every state, and one sentence for all of them.
+    void saysWhatIsGoingOn()
+    {
+        using K = lite::ProductStatus::Kind;
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        Session s(m, u);
+        const auto shows = [&](K kind, const std::string &state, const std::string &headline, bool advice) {
+            UPDRAFT_COMPARE(int(s.status().kind), int(kind));
+            UPDRAFT_COMPARE(s.status().state, state);
+            UPDRAFT_COMPARE(lite::Engine::headline(s.engine.status()), headline);
+            UPDRAFT_COMPARE(!s.status().advice.empty(), advice);
+        };
+        shows(K::Unknown, "Not checked", "Not checked yet", false);
+        REQUIRE(s.check());
+        shows(K::Ready, "Ready", "1 update ready", false);
+        m.result = {End::Exited, 1, {}};
+        REQUIRE(!s.install());
+        shows(K::Failed, "Failed", "1 needs attention", true);
+        m.result = {End::Exited, 0, {}};
+        REQUIRE(s.install());
+        shows(K::Current, "Up to date", "Everything is up to date", false);
+
+        Json off = u.settings();
+        off.set("external_installers", Json().set("enabled", false).set("products", Json(Json::Array{})));
+        u.policy(2, UpdateFolder::channel("1.1.0"));
+        u.release("1.1.0");
+        Session blocked(m, u, off);
+        REQUIRE(blocked.check());
+        UPDRAFT_COMPARE(blocked.status().state, std::string("Blocked"));
+        REQUIRE(contains(blocked.status().advice, "config.jsn"));   // the owner's own choice, not the publisher's mistake
+        std::vector<lite::ProductStatus> two{blocked.status(), blocked.status()};
+        two[1].kind = K::Ready;
+        two[1].canInstall = true;
+        UPDRAFT_COMPARE(lite::Engine::headline(two), std::string("1 update ready, 1 needs attention"));
+    }
+
+    void installAllLeavesOutWhatAsksQuestions()
+    {
+        for (const bool attended : {false, true}) {
+            UpdateFolder u;
+            FakeMachine m;
+            u.policy(1);
+            u.release("1.0.0", "SETUP.EXE", [&](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("attended", attended)); });
+            u.put(u.state() + "/config.jsn", u.settings().dump());
+            lite::Cli c(m, u.state());
+            UPDRAFT_COMPARE(c.run({"install-all"}), int(lite::Cli::Ok));
+            UPDRAFT_COMPARE(m.runs.size(), std::size_t(attended ? 0 : 1));
+            const lite::View v = c.view();
+            UPDRAFT_COMPARE(v.status.text, std::string(attended ? "1 update ready" : "Everything is up to date"));
+            REQUIRE(!v.canUpdate);
+            UPDRAFT_COMPARE(v.software[0].canInstall, attended);
+        }
+    }
+
+    // The window is a program of its own on Windows 9x: what it reads back is what the engine said.
+    void theWindowReadsWhatWasWritten()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0", "FIX.BAT", [](Json &, Json &manifest) { manifest.set("notes_md", "# Fix 1.0\n\n- **Fast**, see [the site](https://a.example)\n- Caf\u00e9 \u2014 `x=1`"); });
+        u.put(u.state() + "/config.jsn", u.settings().dump());
+        lite::Cli c(m, u.state());
+        UPDRAFT_COMPARE(c.run({"check"}), int(lite::Cli::Ok));
+        const lite::View v = c.view(), back = lite::View::fromIni(v.ini());
+        UPDRAFT_COMPARE(back.ini(), v.ini());
+        UPDRAFT_COMPARE(back.software.size(), std::size_t(1));
+        UPDRAFT_COMPARE(back.software[0].title, std::string("fix 1.0.0 is ready to install"));
+        UPDRAFT_COMPARE(back.software[0].notes, std::string("Fix 1.0\n\n- Fast, see the site\n- Caf? - x=1"));   // plain ASCII on this machine
+        UPDRAFT_COMPARE(int(back.software[0].state.tone), int(lite::View::Tone::Accent));
+        REQUIRE(back.canUpdate);
+        REQUIRE(back.facts.size() >= 6);
+        REQUIRE(back.history.empty());
+        UPDRAFT_COMPARE(c.run({"install", "fix"}), int(lite::Cli::Ok));
+        UPDRAFT_COMPARE(c.view().history.size(), std::size_t(1));
+        UPDRAFT_COMPARE(c.view().history[0].result.text, std::string("Succeeded"));
+        for (int i = 0; i < 60; ++i) {   // the list stays short
+            m.time += std::chrono::hours(1);
+            u.policy(2 + i, UpdateFolder::channel("1.0." + std::to_string(i + 1)));
+            u.release("1.0." + std::to_string(i + 1));
+            REQUIRE(c.run({"install", "fix"}) == int(lite::Cli::Ok));
+        }
+        UPDRAFT_COMPARE(c.view().history.size(), lite::State::kMaxHistory);
+        UPDRAFT_COMPARE(c.view().history[0].version, std::string("1.0.60"));
+        lite::View::fromIni("[Software1]\nState=9x\n[Software1\n=\nName");   // nonsense is not a crash
+    }
+
+    // What the three windows put in their systems' own controls, and when their buttons rest.
+    void whatTheWindowsShow()
+    {
+        using lite::Contents;
+        using Action = Contents::Action;
+        using Tab = Contents::Tab;
+        Contents c;
+        c.read("");
+        UPDRAFT_COMPARE(c.status(), std::string("Not checked yet"));
+        UPDRAFT_COMPARE(c.detail().title, std::string("No managed software yet"));
+        REQUIRE(c.can(Action::Check));
+        REQUIRE(!c.can(Action::Install));
+        REQUIRE(c.selected().empty());
+
+        lite::View v;
+        v.status = {lite::View::Tone::Warning, "1 update ready, 1 needs attention"};
+        v.canUpdate = true;
+        v.software = {{"fonts", "", "1.2.0", "stable", {lite::View::Tone::Accent, "Ready"}, "fonts 1.2.0 is ready to install", "Not installed yet.", "New", true},
+                      {"office", "1.0", "", "beta", {lite::View::Tone::Warning, "Blocked"}, "office cannot be installed", "Not allowed.", "", false}};
+        v.history = {{"2026-12-22 20:44", "fonts", "1.1.0", {lite::View::Tone::Danger, "Failed"}, "Ended with code 5"}};
+        v.facts = {{"Updraft", "0.1.0"}};
+        c.show(v);
+        for (int i = 0; i < Contents::kTabs; ++i) {
+            const auto &columns = Contents::columns(Tab(i));
+            int all = 0;
+            for (const Contents::Column &column : columns) all += column.percent;
+            UPDRAFT_COMPARE(all, 100);
+            REQUIRE(!c.rows(Tab(i)).empty());
+            for (const Contents::Row &row : c.rows(Tab(i))) UPDRAFT_COMPARE(row.size(), columns.size());
+        }
+        REQUIRE((c.rows(Tab::Software)[0] == Contents::Row{"fonts", "-", "1.2.0", "stable", "Ready"}));
+        REQUIRE((c.task(Action::Install).arguments == std::vector<std::string>{"install", "fonts"}));
+        REQUIRE(c.can(Action::Install));
+        c.busy("Checking");
+        UPDRAFT_COMPARE(c.status(), std::string("Checking..."));
+        for (const Action a : {Action::Check, Action::UpdateAll, Action::Install}) REQUIRE(!c.can(a));
+        c.busy("");
+        c.select(99);
+        UPDRAFT_COMPARE(c.selected(), std::string("office"));
+        REQUIRE(!c.can(Action::Install));
+        REQUIRE(c.can(Action::UpdateAll));
+        v.software.erase(v.software.begin());
+        c.show(v);
+        UPDRAFT_COMPARE(c.selected(), std::string("office"));   // the same product, now in another row
+        c.select(-1);
+        UPDRAFT_COMPARE(c.row(), 0);
+        v.error = "cannot open channels.json";
+        c.show(v);
+        UPDRAFT_COMPARE(c.detail().text, v.error);
+    }
+
+    // Two computers nobody gave a name are still two.
+    void computersWithoutAName()
+    {
+        UpdateFolder u, other;
+        FakeMachine m;
+        m.name.clear();
+        u.policy(1);
+        u.release("1.0.0");
+        const auto id = [&m](UpdateFolder &at) {
+            at.put(at.state() + "/config.jsn", at.settings().dump());
+            lite::Cli c(m, at.state());
+            REQUIRE(c.run({"status"}) == int(lite::Cli::Ok));
+            for (const auto &[name, value] : c.view().facts)
+                if (name == "Machine") return value;
+            return std::string();
+        };
+        const std::string first = id(u);
+        UPDRAFT_COMPARE(first.size(), std::size_t(32));
+        m.time += std::chrono::hours(5);
+        UPDRAFT_COMPARE(id(u), first);   // it stays
+        REQUIRE(id(other) != first);
+        m.name = "Library Mac";
+        UPDRAFT_COMPARE(id(u), first);   // named later: still the same computer
+    }
+
+    // AppleScript's own words are in Mac Roman: they once made the records unreadable.
+    void aSystemsOwnWords()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        m.characters = lite::Charset::Name::MacRoman;
+        m.result = {End::NotStarted, -1, "Expected \xd2,\xd3 but found \xd2script\xd3."};
+        u.policy(1);
+        u.release("1.0.0");
+        u.put(u.state() + "/config.jsn", u.settings().dump());
+        lite::Cli c(m, u.state());
+        UPDRAFT_COMPARE(c.run({"install", "fix"}), int(lite::Cli::Failed));
+        UPDRAFT_COMPARE(c.run({"check"}), int(lite::Cli::Ok));   // the records can still be read
+        UPDRAFT_COMPARE(c.view().history[0].note, std::string("Expected \xd2,\xd3 but found \xd2script\xd3."));
+        UPDRAFT_COMPARE(c.view().software[0].text, std::string("Failed: Expected \xd2,\xd3 but found \xd2script\xd3. Try again, or tell whoever publishes it."));
+        lite::State bad;
+        bad.products["fix"].last = {lite::Attempt::Result::Failed, *base::Version::parse("1.0.0"), m.now(), "\xd2"};
+        std::string why;
+        REQUIRE(!lite::StateFile(m, u.state()).save(bad, &why));   // and nothing like it replaces them
+        UPDRAFT_COMPARE(c.run({"check"}), int(lite::Cli::Ok));
+    }
+
+    void charsets()
+    {
+        using C = lite::Charset;
+        const std::string text = "Caf\u00e9 \u2022 \u201cx\u201d \u2014 \u4e2d";
+        UPDRAFT_COMPARE(C::fromUtf8(text, C::Name::MacRoman), std::string("Caf\x8e \xa5 \xd2x\xd3 \xd1 ?"));
+        UPDRAFT_COMPARE(C::fromUtf8(text, C::Name::Windows1252), std::string("Caf\xe9 \x95 \x93x\x94 \x97 ?"));
+        UPDRAFT_COMPARE(C::display(text, C::Name::MacRoman), std::string("Caf\x8e \xa5 \xd2x\xd3 \xd1 ?"));
+        UPDRAFT_COMPARE(C::display(text, C::Name::Windows1252), std::string("Caf\xe9 - \"x\" - ?"));
+        UPDRAFT_COMPARE(C::toUtf8("Caf\x8e \xd2x\xd3", C::Name::MacRoman), std::string("Caf\u00e9 \u201cx\u201d"));
+        UPDRAFT_COMPARE(C::toUtf8("Caf\xe9 \x80\x81", C::Name::Windows1252), std::string("Caf\u00e9 \u20ac?"));
+        UPDRAFT_COMPARE(C::toUtf8("Caf\u00e9", C::Name::MacRoman), std::string("Caf\u00e9"));   // UTF-8 already
+        UPDRAFT_COMPARE(C::toUtf8("Caf\x8e", C::Name::Ascii), std::string("Caf?"));
+        UPDRAFT_COMPARE(C::fromUtf8("a\xc3", C::Name::MacRoman), std::string("a?"));
+        UPDRAFT_COMPARE(C::fromUtf8("\xff\xc0\x80z", C::Name::Ascii), std::string("???z"));
+    }
+
+    // A header as MacBinary II programs write it; the checksum of "123456789" is the CRC's published check value.
+    static std::string macBinary(std::size_t data, std::size_t resources)
+    {
+        std::string h(128, '\0');
+        const auto put = [&h](std::size_t at, std::size_t v, int bytes) { for (int i = bytes - 1; i >= 0; --i, v >>= 8) h[at + std::size_t(i)] = char(v & 0xff); };
+        h[1] = 5;
+        h.replace(2, 5, "Setup").replace(65, 8, "APPLUpTs");
+        h[73] = 0x20;
+        put(83, data, 4);
+        put(87, resources, 4);
+        h[122] = char(129); h[123] = char(129);
+        put(124, lite::MacBinary::crc(h.substr(0, 124)), 2);
+        return h;
+    }
+
+    void macBinaryFiles()
+    {
+        UPDRAFT_COMPARE(int(lite::MacBinary::crc("123456789")), 0x31c3);
+        std::string why;
+        const std::string good = macBinary(200, 10);
+        const auto m = lite::MacBinary::parse(good, 128 + 256 + 128, &why);
+        REQUIRE_MESSAGE(m, why);
+        UPDRAFT_COMPARE(m->type, std::uint32_t(0x4150504c));   // 'APPL'
+        REQUIRE(m->hasIcons);
+        UPDRAFT_COMPARE(m->dataAt, std::uint32_t(128));
+        UPDRAFT_COMPARE(m->resourceAt, std::uint32_t(384));
+        REQUIRE(lite::MacBinary::parse(good, 394, &why));      // without the last padding
+        REQUIRE(!lite::MacBinary::parse(good, 393, &why));
+        REQUIRE(!lite::MacBinary::parse(good.substr(0, 127), 512, &why));
+        REQUIRE(!lite::MacBinary::parse(macBinary(0xffffffff, 0xffffffff), 512, &why));
+        for (const std::size_t at : {0, 1, 65, 74, 82, 83, 90, 124}) {
+            std::string bad = good;
+            bad[at] = char(bad[at] ^ 0x40);
+            REQUIRE(!lite::MacBinary::parse(bad, 512, &why));
+        }
+    }
+};
+
+UPDRAFT_CASE(TstLite, installsOnceAndRemembers)
+UPDRAFT_CASE(TstLite, anyOtherExitCodeIsAFailure)
+UPDRAFT_CASE(TstLite, anUnknownEndIsNeverInstalled)
+UPDRAFT_CASE(TstLite, asksForTheRestartUntilItHappened)
+UPDRAFT_CASE(TstLite, anInterruptedInstallWaitsForAPerson)
+UPDRAFT_CASE(TstLite, automaticTriesAVersionOnce)
+UPDRAFT_CASE(TstLite, whatWasTamperedWithNeverRuns)
+UPDRAFT_CASE(TstLite, anOlderPolicyNeverComesBack)
+UPDRAFT_CASE(TstLite, damagedRecordsStopEverything)
+UPDRAFT_CASE(TstLite, nothingRunsWhenItCannotBeRecorded)
+UPDRAFT_CASE(TstLite, theOwnerDecidesWhatMayRun)
+UPDRAFT_CASE(TstLite, whatItCannotCheckOrRunIsRefused)
+UPDRAFT_CASE(TstLite, goingBackIsRefused)
+UPDRAFT_CASE(TstLite, waitsForThePublishersTime)
+UPDRAFT_CASE(TstLite, argumentsAreFilledIn)
+UPDRAFT_CASE(TstLite, settingsItCannotHonourAreErrors)
+UPDRAFT_CASE(TstLite, whereApplicationsGo)
+UPDRAFT_CASE(TstLite, pathsOfEachSystem)
+UPDRAFT_CASE(TstLite, commandLine)
+UPDRAFT_CASE(TstLite, saysWhatIsGoingOn)
+UPDRAFT_CASE(TstLite, installAllLeavesOutWhatAsksQuestions)
+UPDRAFT_CASE(TstLite, macBinaryFiles)
+UPDRAFT_CASE(TstLite, theWindowReadsWhatWasWritten)
+UPDRAFT_CASE(TstLite, whatTheWindowsShow)
+UPDRAFT_CASE(TstLite, charsets)
+UPDRAFT_CASE(TstLite, aSystemsOwnWords)
+UPDRAFT_CASE(TstLite, computersWithoutAName)

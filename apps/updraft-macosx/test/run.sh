@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Tests updraft-client with updates published by updraftctl: on this Mac with a native build, or with the Intel build under Rosetta.
+#
+#   apps/updraft-macosx/test/run.sh [CLIENT]        (default: build/macosx-native/updraft-client)
+#
+# Everything happens in build/macosx-test/PROCESSOR, so both can be tested at once, without administrator rights; what needs
+# them (installing a package, setup.sh) is not tested here. Three clients run side by side: one with scripts, one with
+# applications in archives and on disk images, and one for the script that never ends.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+CLIENT=${1:-$ROOT/build/macosx-native/updraft-client}
+CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
+OUT="$ROOT/build/macosx-test/$(lipo -archs "$CLIENT" | tr " " -)"
+rm -rf "$OUT"; mkdir -p "$OUT/files"
+"$CTL" keygen --out "$OUT/test" >/dev/null
+KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub | head -1)")
+
+publish() {   # client product file [external-add options]; scripts are recognised by their names
+  local to="$OUT/$1/updates" product=$2 file=$3; shift 3
+  "$CTL" external add "$file" --platform macosx-x86 "$@" -o "$OUT/files/$product.json" >/dev/null
+  "$CTL" release create --key "$KEY" --product "$product" --version "${VERSION:-1.0.0}" --external "$OUT/files/$product.json" --to "dir:$to" >/dev/null
+  "$CTL" policy promote "$product" "${VERSION:-1.0.0}" --file "$to/channels.json" --key "$KEY" >/dev/null
+}
+script() { cat > "$OUT/files/$1"; echo "$OUT/files/$1"; }
+settings() {   # client products...
+  local at="$OUT/$1/client" names; shift
+  mkdir -p "$at"; cp "$CLIENT" "$at/updraft-client"
+  names=$(printf '{"name":"%s"},' "$@")
+  printf '{"public_key":"%s","source":{"url":"file://%s"},"applications":"%s/Applications","external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$PUB" "$(dirname "$at" | sed 's/ /%20/g')/updates" "$OUT" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+}
+
+publish quick shell "$(script shell.sh <<S
+printf '%s|' "\$@" > "$OUT/shell.txt"; pwd >> "$OUT/shell.txt"; env | sort >> "$OUT/shell.txt"
+S
+)" --arg 'two words' --arg '$HOME'
+publish quick code3 "$(script code3.sh <<<'exit 3')" --success-code 3
+publish quick code5 "$(script code5.sh <<<'exit 5')"
+publish quick killed "$(script killed.sh <<<'kill -9 $$')"
+publish quick apple "$(script apple.applescript <<S
+on run argv
+	do shell script "echo " & quoted form of (item 1 of argv) & " > " & quoted form of "$OUT/apple.txt"
+end run
+S
+)" --arg "it's \"one\" argument"
+publish quick appleerror "$(script appleerror.applescript <<<'error "It went wrong" number 5')"
+publish quick nonsense "$(script nonsense.applescript <<<'this is not ( a script')"
+publish quick tampered "$(script tampered.sh <<<'exit 0')"
+publish quick program "$CLIENT" --type custom
+publish quick notallowed "$(script notallowed.sh <<<'exit 0')"
+printf 'X' | dd of="$OUT/quick/updates/releases/tampered/v1.0.0/tampered.sh" bs=1 seek=2 conv=notrunc 2>/dev/null
+settings quick shell code3 code5 killed apple appleerror nonsense tampered program
+# the time limit ends what the script started, too
+publish slow endless "$(script endless.sh <<S
+sleep 1000 & echo \$! > "$OUT/child.pid"
+trap '' TERM
+while :; do sleep 1; done
+S
+)" --timeout-min 1
+settings slow endless
+
+# applications: SAMPLES/NAME holds what goes into an archive or onto an image
+bundle() {   # folder/Name identifier version
+  mkdir -p "$1.app/Contents/MacOS"; printf '#!/bin/sh\necho %s\n' "$3" > "$1.app/Contents/MacOS/run"; chmod 755 "$1.app/Contents/MacOS/run"
+  printf '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleExecutable</key><string>run</string><key>CFBundleVersion</key><string>%s</string></dict></plist>\n' "$2" "$3" > "$1.app/Contents/Info.plist"
+}
+image() { hdiutil create -quiet -fs HFS+ -srcfolder "$SAMPLES/$1" -volname "$1" "$OUT/files/$1.dmg"; }
+SAMPLES="$OUT/samples"; mkdir -p "$SAMPLES" "$OUT/Applications"
+SIT="python3 $ROOT/tools/oldsystems/mksit.py"
+$SIT "$OUT/files/classic.sit" --demo
+bundle "$SAMPLES/bundle/Bundle" test.bundle 1 && $SIT "$OUT/files/bundle.sit" "$SAMPLES/bundle/Bundle.app"
+bundle "$SAMPLES/folder/Suite 2.0/Suite" test.suite 1 && echo read > "$SAMPLES/folder/Suite 2.0/Read Me" && $SIT "$OUT/files/folder.sit" "$SAMPLES/folder/Suite 2.0"
+bundle "$SAMPLES/two/A" test.a 1 && bundle "$SAMPLES/two/B" test.b 1 && $SIT "$OUT/files/two.sit" "$SAMPLES"/two/*.app
+bundle "$SAMPLES/image/Image" test.image 1 && ln -s /Applications "$SAMPLES/image/Applications" && echo read > "$SAMPLES/image/Read Me" && chmod -R g+w,u+s "$SAMPLES/image/Image.app/Contents/MacOS" && image image &
+bundle "$SAMPLES/other/Other" test.other 1 && image other &
+bundle "$OUT/Applications/Other" test.somebody.else 7    # the same name, not the same application
+mkdir "$SAMPLES/empty" && echo read > "$SAMPLES/empty/Read Me" && image empty &
+mkdir "$SAMPLES/package" && pkgbuild --quiet --root "$SAMPLES/folder" --identifier test.package --version 1 --install-location /tmp/updraft-test-package "$SAMPLES/package/P.pkg" >/dev/null && image package &
+wait
+head -c 100000 /dev/urandom > "$OUT/files/noimage.dmg"
+head -c 3000 "$OUT/files/classic.sit" > "$OUT/files/cutoff.sit"
+APPS="classic bundle folder two cutoff image other empty package noimage"
+for a in $APPS; do publish apps $a "$(ls "$OUT/files/$a".sit "$OUT/files/$a.dmg" 2>/dev/null)"; done
+settings apps $APPS
+
+(cd / && "$OUT/slow/client/updraft-client" install-all > "$OUT/slow.txt" 2>&1) & SLOW=$!
+for _ in $(seq 150); do [ -s "$OUT/child.pid" ] && break; sleep 0.2; done   # Rosetta takes its time with a new program
+"$OUT/slow/client/updraft-client" status > "$OUT/busy.txt" 2>&1 && echo 0 > "$OUT/busy.code" || echo $? > "$OUT/busy.code"
+"$OUT/quick/client/updraft-client" install-all > "$OUT/quick.txt" 2>&1 || true
+"$OUT/apps/client/updraft-client" install-all > "$OUT/apps.txt" 2>&1 || true
+# the next versions, over what somebody put into the first ones
+echo mine > "$OUT/Applications/Suite 2.0/My settings"
+rm -rf "$SAMPLES/image/Image.app"; bundle "$SAMPLES/image/Image" test.image 2; rm "$OUT/files/image.dmg"; image image
+bundle "$SAMPLES/folder/Suite 2.0/Suite" test.suite 2; $SIT "$OUT/files/folder.sit" "$SAMPLES/folder/Suite 2.0"
+for a in image.dmg folder.sit; do VERSION=2.0.0 publish apps ${a%.*} "$OUT/files/$a"; done
+"$OUT/apps/client/updraft-client" install-all > "$OUT/apps2.txt" 2>&1 || true
+wait $SLOW || true
+
+failed=0
+expect() { if grep -qF -- "$2" "$OUT/$1"; then echo "ok    $2"; else echo "FAIL  $1 has no: $2"; failed=1; fi; }
+expect shell.txt 'two words|$HOME|'
+expect shell.txt 'quick/client/work'
+expect shell.txt 'HOME=/var/root'
+expect apple.txt "it's \"one\" argument"
+for line in 'shell  1.0.0' 'code3  1.0.0' 'code5  - -> 1.0.0  Failed: Ended with code 5' 'killed  - -> 1.0.0  Failed: Stopped by signal 9' 'apple  1.0.0' \
+            'appleerror  - -> 1.0.0  Failed: Ended with code 1' 'nonsense  - -> 1.0.0  Failed: Ended with code 1' 'is not the file the publisher signed' \
+            'program  - -> 1.0.0  Only packages' 'notallowed  - -> 1.0.0  Not allowed in the settings'; do expect quick.txt "$line"; done
+expect slow.txt 'endless  - -> 1.0.0  Failed: Not finished after 1 min'
+expect busy.txt 'already running'
+expect busy.code 3
+if kill -0 "$(cat "$OUT/child.pid")" 2>/dev/null; then echo "FAIL  what the endless script started still runs"; failed=1; else echo "ok    nothing of the endless script is left"; fi
+if [ "$(wc -l < "$OUT/shell.txt")" -gt 8 ]; then echo "FAIL  the script saw more than its own environment"; cat "$OUT/shell.txt"; failed=1; else echo "ok    a clean environment"; fi
+AT="$OUT/Applications"; WORK="$OUT/apps/client/work"
+for line in 'classic  1.0.0' 'bundle  1.0.0' 'folder  1.0.0' 'two  - -> 1.0.0  Failed: It holds more than one application' 'cutoff  - -> 1.0.0  Failed: The archive is damaged' \
+            'image  1.0.0' 'other  - -> 1.0.0  Failed: Something else called Other.app is in' 'empty  - -> 1.0.0  Failed: It holds no application' \
+            'package  - -> 1.0.0  Failed: Ended with code 1' 'noimage  - -> 1.0.0  Failed: The disk image cannot be opened'; do expect apps.txt "$line"; done
+for line in 'image  2.0.0' 'folder  2.0.0'; do expect apps2.txt "$line"; done
+check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
+check 'the classic application has its type and both forks' '[ "$(xattr -px com.apple.FinderInfo "$AT/Demo" | tr -d " \n" | cut -c1-16)" = 4150504C55705473 ] && [ "$(stat -f %z "$AT/Demo")" = 14036 ] && [ "$(stat -f %z "$AT/Demo/..namedfork/rsrc")" = 428 ]'
+check 'programs from archives and images can start' '[ "$("$AT/Bundle.app/Contents/MacOS/run")" = 1 ] && [ "$("$AT/Suite 2.0/Suite.app/Contents/MacOS/run")" = 2 ] && [ "$("$AT/Image.app/Contents/MacOS/run")" = 2 ]'
+check 'nobody else may change them' '[ "$(stat -f %Lp "$AT/Image.app/Contents/MacOS/run")" = 755 ]'
+check 'the version before is kept, with what somebody put into it' '[ "$("$WORK/replaced/Image.app/Contents/MacOS/run")" = 1 ] && [ "$(cat "$WORK/replaced/Suite 2.0/My settings")" = mine ]'
+check 'the other application is untouched' '[ "$("$AT/Other.app/Contents/MacOS/run")" = 7 ]'
+check 'only applications were put there' '[ "$(ls "$AT" | tr "\n" ,)" = "Bundle.app,Demo,Image.app,Other.app,Suite 2.0," ]'
+check 'no disk image is left open and nothing unpacked' '! mount | grep -qF "$OUT" && [ ! -e "$WORK/image" ] && [ ! -e "$WORK/unpacked" ]'
+exit $failed

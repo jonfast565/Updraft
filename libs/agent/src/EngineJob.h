@@ -21,6 +21,7 @@ struct AgentEngine::Job {
     Manifest manifest;
     Artifact artifact;
     std::string installedIn;   // where its setup put it; "" for a vendor installer
+    std::string openApp;       // the application that has to be closed before this can be installed
     std::string pkgPath;
     int downloadId = 0;
     bool nearby = false;          // set while a machine nearby is asked for the package

@@ -1,0 +1,157 @@
+#include "updraft/packager/Packager.h"
+
+#include "InstallScript.h"
+#include "Payload.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/mac_apps/AppBundle.h"
+#include "updraft/mac_apps/DiskImage.h"
+#include "updraft/package/Package.h"
+#include "updraft/packager/Platforms.h"
+#include "updraft/publish/ReleaseFolder.h"
+#include "updraft/publish/SigningKey.h"
+#include "updraft/uds/Compiler.h"
+
+#include <filesystem>
+
+namespace updraft::packager {
+
+using base::Fs;
+using base::Json;
+using mac_apps::CodeSign;
+using Way = Recipe::Way;
+namespace fs = std::filesystem;
+
+Packager::Made Packager::failed(std::string why)
+{
+    Made m;
+    m.error = std::move(why);
+    return m;
+}
+
+std::string Packager::fileName(const Finding &found, const Recipe &recipe)
+{
+    const std::string ending = recipe.way == Way::Image ? ".dmg" : recipe.way == Way::Installer ? Fs::utf8(Fs::path(found.path).extension()) : ".upkg";
+    return recipe.product + "-" + recipe.version + "-" + recipe.platform + base::Text::lower(ending);
+}
+
+publish::ExternalInput Packager::described(const Finding &found, const Recipe &recipe, const std::string &file)
+{
+    publish::ExternalInput e;
+    e.platform = recipe.platform;
+    e.file = file;
+    e.installer = recipe.installer(found);
+    return e;
+}
+
+Packager::Made Packager::build(const Finding &found, const Recipe &recipe, const std::string &folder, bool replace) const
+{
+    if (const auto p = recipe.problem(found)) return failed(p->text);
+    const std::string file = folder + "/" + fileName(found, recipe), description = file + ".json";
+    const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
+    std::error_code ec;
+    if (fs::equivalent(Fs::path(file), Fs::path(found.path), ec)) return failed("That is the file itself. Choose another folder.");
+    if (!replace && (Fs::existsAny(file) || (vendor && Fs::existsAny(description)))) {
+        Made m = failed(fileName(found, recipe) + " is there already.");
+        m.there = true;
+        return m;
+    }
+    std::string why;
+    if (!Fs::makeDirs(folder, &why)) return failed("Can't write to that folder: " + why);
+    const std::string unfinished = file + ".part";
+    why = make(found, recipe, unfinished);
+    if (why.empty()) fs::rename(Fs::path(unfinished), Fs::path(file), ec);
+    if (why.empty() && ec) why = "cannot write " + file + ": " + ec.message();
+    fs::remove(Fs::path(unfinished), ec);
+    if (!why.empty()) return failed(why);
+    Made m;
+    m.folder = folder;
+    m.files = {file};
+    if (!vendor) return m;
+    // What "updraftctl release create --external" reads.
+    const Json spec = Json().set("platform", recipe.platform).set("installer", recipe.installer(found).toJson()).set("file", fileName(found, recipe));
+    if (!Fs::writeFileAtomic(description, spec.dump(4) + "\n", Fs::Access::KeepOrShared, &why)) return failed(why);
+    m.files.push_back(description);
+    return m;
+}
+
+Packager::Made Packager::release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &keyFile, const std::string &notes) const
+{
+    if (const auto p = recipe.problem(found)) return failed(p->text);
+    const publish::SigningKey key = publish::SigningKey::load(keyFile);
+    if (!key.ok()) return failed(key.error);
+    const base::ScratchDir work;
+    const std::string file = work.path() + "/" + fileName(found, recipe);
+    std::string why = make(found, recipe, file);
+    if (!why.empty()) return failed(why);
+    step("Signing");
+    publish::ManifestInput in;
+    in.product = recipe.product;
+    in.version = recipe.version;
+    in.notesMarkdown = notes;
+    if (recipe.way == Way::Installer || recipe.way == Way::Image) in.externals.push_back(described(found, recipe, file));
+    else in.packages.push_back(file);
+    const auto folder = publish::ReleaseFolder::add(updates, in, key.key);
+    if (!folder) return failed(folder.error().message);
+    Made m;
+    m.folder = *folder;
+    m.files = {*folder + "/" + fileName(found, recipe), *folder + "/manifest.json"};
+    return m;
+}
+
+std::string Packager::make(const Finding &found, const Recipe &recipe, const std::string &file) const
+{
+    if (m_host.cancelled && m_host.cancelled()) return "cancelled";
+    if (recipe.way == Way::Package) return makePackage(found, recipe, file);
+    if (recipe.way == Way::Image) return makeImage(found, recipe, file);
+    step("Copying");
+    std::error_code ec;
+    fs::copy_file(Fs::path(found.path), Fs::path(file), fs::copy_options::overwrite_existing, ec);
+    return ec ? "cannot copy it: " + ec.message() : std::string();
+}
+
+std::string Packager::makePackage(const Finding &found, const Recipe &recipe, const std::string &file) const
+{
+    const auto target = uds::Target::parse(recipe.platform);
+    if (!target) return "packages can't be made for " + recipe.platform;
+    const base::ScratchDir files;
+    std::string only, why;
+    step("Copying");
+    if (why = Payload::gather(found, files.path(), &only, m_host.cancelled); !why.empty()) return why;
+    uds::CompileOptions options;
+    options.target = *target;
+    options.payloadDir = files.path();
+    const auto script = uds::compileSource("install.uds", InstallScript::text(found, recipe, only), options);
+    if (!script.ok()) return "its install script is not right: " + (script.diagnostics.empty() ? std::string("unknown") : script.diagnostics.front().toString());
+    if (m_host.cancelled && m_host.cancelled()) return "cancelled";
+    step("Compressing");
+    const auto built = pkg::Package::build(file, {1, recipe.product, recipe.version, recipe.platform}, script.program->dump(), {}, files.path());
+    return built ? std::string() : built.error().message;
+}
+
+std::string Packager::makeImage(const Finding &found, const Recipe &recipe, const std::string &file) const
+{
+#ifndef __APPLE__
+    (void)found; (void)recipe; (void)file;
+    return "a disk image can only be made on a Mac";
+#else
+    if (!Platforms::old(recipe.platform) && CodeSign::unsealed(found.path)) {
+        step("Sealing");
+        if (const std::string why = CodeSign::seal(found.path); !why.empty()) return why;   // a copy, never the original
+    }
+    step("Making a disk image");
+    const base::ScratchDir work;
+    base::Process::Options o;
+    o.timeoutMs = 60 * 60 * 1000;
+    o.cancelled = m_host.cancelled;
+    const std::string made = work.path() + "/made.dmg";   // hdiutil insists on the ending
+    if (const std::string why = mac_apps::DiskImage::make(found.path, made, work.path(), o); !why.empty()) return why;
+    std::error_code ec;
+    fs::copy_file(Fs::path(made), Fs::path(file), fs::copy_options::overwrite_existing, ec);
+    return ec ? "cannot write the disk image: " + ec.message() : std::string();
+#endif
+}
+
+} // namespace updraft::packager

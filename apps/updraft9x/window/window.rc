@@ -1,0 +1,78 @@
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+IDI_UPDRAFT ICON "updraft.ico"
+
+// Vista and later ask for an administrator when the window opens; anyone else may look.
+1 24 "window.manifest"
+
+IDA_KEYS ACCELERATORS
+BEGIN
+    VK_F5, IDM_CHECK, VIRTKEY
+    "I", IDM_INSTALL, VIRTKEY, CONTROL
+    "U", IDM_UPDATE, VIRTKEY, CONTROL
+    VK_TAB, IDM_NEXT_TAB, VIRTKEY, CONTROL
+    VK_TAB, IDM_LAST_TAB, VIRTKEY, CONTROL, SHIFT
+    VK_F1, IDM_ABOUT, VIRTKEY
+END
+
+IDR_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Check Now\tF5", IDM_CHECK
+        MENUITEM "&Install Now\tCtrl+I", IDM_INSTALL
+        MENUITEM "&Update Now\tCtrl+U", IDM_UPDATE
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit", IDCANCEL
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About Updraft\tF1", IDM_ABOUT
+    END
+END
+
+// Fits 640 by 480 with a task bar. The tabs come last, so they lie below what is on them.
+IDD_MAIN DIALOGEX 0, 0, 392, 241
+STYLE DS_SETFONT | DS_CENTER | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Updraft"
+CLASS "UpdraftWindow"
+MENU IDR_MENU
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "", IDC_LIST, WC_LISTVIEW, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_TABSTOP, 12, 25, 368, 84, WS_EX_CLIENTEDGE
+    GROUPBOX "", IDC_DETAIL, 12, 113, 368, 83
+    ICON "", IDC_TONE, 20, 126, 21, 20
+    LTEXT "", IDC_TEXT, 48, 126, 262, 25, SS_NOPREFIX
+    PUSHBUTTON "&Install Now", IDM_INSTALL, 318, 125, 54, 14
+    EDITTEXT IDC_NOTES, 48, 153, 324, 37, ES_MULTILINE | ES_READONLY | WS_VSCROLL
+    CONTROL "", IDC_PROGRESS, PROGRESS_CLASS, NOT WS_VISIBLE, 6, 210, 150, 9
+    DEFPUSHBUTTON "&Update Now", IDM_UPDATE, 216, 207, 54, 14
+    PUSHBUTTON "&Check Now", IDM_CHECK, 274, 207, 54, 14
+    PUSHBUTTON "Close", IDCANCEL, 332, 207, 54, 14
+    CONTROL "", IDC_STATUS, STATUSCLASSNAME, 0, 0, 229, 392, 12
+    CONTROL "", IDC_TABS, WC_TABCONTROL, WS_TABSTOP | WS_CLIPSIBLINGS, 6, 6, 380, 196
+END
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS VOS__WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "FileDescription", "Updraft"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "ProductName", "Updraft"
+            VALUE "ProductVersion", "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

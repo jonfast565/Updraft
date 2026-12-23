@@ -1,0 +1,39 @@
+# Updraft for Mac OS X on PowerPC and Intel (docs/old-systems.md): updraft-client, which does the work, and Updraft.app, its
+# window. A project of its own, because most of it needs its own compiler and Apple's old SDK: build.sh builds what goes to an
+# old Mac. Built without options it is for this Mac, to test it here (test/run.sh); that is not a build to give to anyone.
+cmake_minimum_required(VERSION 3.24)
+project(UpdraftMacOSX VERSION 0.1.0 LANGUAGES C CXX OBJCXX)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE MinSizeRel)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+add_executable(updraft-client src/main.cpp src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/AppInstaller.cpp
+               src/AppInstaller.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h)
+target_link_libraries(updraft-client PRIVATE updraft_lite_core "-framework SystemConfiguration" "-framework CoreFoundation")
+target_compile_options(updraft-client PRIVATE -Wall -Wextra)
+add_custom_command(TARGET updraft-client POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:updraft-client>)
+
+set(_window window/main.mm window/Controller.mm window/Controller.h window/MainView.mm window/MainView.h
+            window/ClientTask.mm window/ClientTask.h src/OldLibrary.cpp)
+add_executable(Updraft MACOSX_BUNDLE ${_window} window/Updraft.icns)
+set_source_files_properties(window/Updraft.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+set_target_properties(Updraft PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/window/Info.plist.in")
+target_link_libraries(Updraft PRIVATE updraft_lite_core "-framework Cocoa")
+target_compile_options(Updraft PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
+
+if(NOT CMAKE_CROSSCOMPILING)
+  list(REMOVE_ITEM _window window/main.mm)
+  add_executable(snap MACOSX_BUNDLE test/snap.mm ${_window} window/Updraft.icns)   # draws the window into a picture
+  target_link_libraries(snap PRIVATE updraft_lite_core "-framework Cocoa")
+  target_compile_options(snap PRIVATE -Wno-deprecated-declarations)
+endif()
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" AND CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 10.13)
+  foreach(_t IN ITEMS updraft-client Updraft)
+    add_custom_command(TARGET ${_t} POST_BUILD VERBATIM
+      COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_mac_library.py" ${CMAKE_NM} $<TARGET_FILE:${_t}>)
+  endforeach()
+endif()

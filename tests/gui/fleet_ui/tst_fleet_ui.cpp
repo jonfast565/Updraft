@@ -2005,6 +2005,8 @@ public:
         REQUIRE(press("Ctrl+6"));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ComplianceIdx);
         REQUIRE(press("Ctrl+8"));
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::PackagerIdx);
+        REQUIRE(press("Ctrl+9"));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::SettingsIdx);
         REQUIRE(press(QKeySequence(QKeySequence::Find).toString()));
         UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::MachinesIdx);
@@ -2014,6 +2016,33 @@ public:
         UPDRAFT_COMPARE(w.activity()->count(), 2);
         REQUIRE(w.activity()->list()->item(0)->text().contains("Problem · The server refused it."));   // newest first; never colour alone
         REQUIRE(w.activity()->list()->item(1)->text().contains("Done · Rules saved."));
+    }
+
+    // The packager is a page like the others, and needs no server.
+    void thePackagerIsASection()
+    {
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.show();
+        w.handleAction("page:packager");
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::PackagerIdx);
+        UPDRAFT_COMPARE(w.sidebar()->currentItem()->text(), QString("Packager"));
+        REQUIRE(w.packager()->dropArea()->isVisible());
+        QTemporaryDir dir;
+        REQUIRE(updraft::test::writeFile(dir.filePath("Acme Tidy 1.2.sh"), "#!/bin/sh\nexit 0\n"));
+        QSignalSpy looked(w.packager(), &packager_ui::PackagerView::looked);
+        w.packager()->open(dir.filePath("Acme Tidy 1.2.sh"));
+        REQUIRE(looked.wait(20000));
+        w.packager()->output()->folderEdit()->setPath(dir.filePath("out"));
+        updraft::test::snap(&w, "fleet-60-packager");
+        const QPalette light = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&w, "fleet-60-packager-dark");
+        qApp->setPalette(light);
+        QSignalSpy made(w.packager(), &packager_ui::PackagerView::made);
+        w.packager()->makeButton()->click();
+        REQUIRE(made.wait(60000));
+        REQUIRE(!QDir(dir.filePath("out")).entryList({"acme-tidy-1.2.0-*.upkg"}).isEmpty());
     }
 
     void everyControlHasAnAccessibleNameAndTonesHaveContrast()
@@ -2445,6 +2474,7 @@ UPDRAFT_CASE(TstFleetUi, complianceRulesRoundTripThroughTheConsoleAndTheCli)
 UPDRAFT_CASE(TstFleetUi, serverRecordShowsWhatTheServerSaysAdminsDid)
 UPDRAFT_CASE(TstFleetUi, removedDataReadsAsRemoved)
 UPDRAFT_CASE(TstFleetUi, keyboardJumpsBetweenSectionsAndTheActivityLogRecords)
+UPDRAFT_CASE(TstFleetUi, thePackagerIsASection)
 UPDRAFT_CASE(TstFleetUi, everyControlHasAnAccessibleNameAndTonesHaveContrast)
 UPDRAFT_CASE(TstFleetUi, bannerTextStaysReadableInEveryToneAndAcrossThemeSwitches)
 UPDRAFT_CASE(TstFleetUi, fleetMarkIsDistinctFromTheAgentMarkAtEverySize)

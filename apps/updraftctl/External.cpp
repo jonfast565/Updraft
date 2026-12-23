@@ -6,6 +6,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/packager/InstallerSniffer.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -25,31 +26,6 @@ std::string absolute(const std::string &path)
     std::error_code ec;
     return base::Fs::utf8(std::filesystem::absolute(base::Fs::path(path), ec).lexically_normal());
 }
-
-// Works out what kind of installer a file is from its extension and a look inside; the publisher can always say --type.
-class InstallerSniffer {
-public:
-    static std::optional<InstallerSpec::Type> typeOf(const std::string &path, std::string *why)
-    {
-        const auto p = base::Fs::path(path);
-        const std::string ext = base::Text::lower(base::Fs::utf8(p.extension()));
-        std::ifstream f(p, std::ios::binary);
-        if (!f) { *why = "cannot read " + path; return std::nullopt; }
-        std::string head(8 << 20, '\0');
-        f.read(head.data(), std::streamsize(head.size()));
-        head.resize(std::size_t(f.gcount()));
-        const auto starts = [&](std::string_view s) { return head.compare(0, s.size(), s) == 0; };
-        if (ext == ".msi" && starts("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) return InstallerSpec::Type::Msi;
-        if (ext == ".pkg" && starts("xar!")) return InstallerSpec::Type::Pkg;
-        if (ext == ".dmg") { *why = "disk images are not supported yet; publish the .pkg inside it"; return std::nullopt; }
-        if (ext == ".exe") {
-            if (base::Text::contains(head, "Inno Setup Setup Data")) return InstallerSpec::Type::Inno;
-            if (base::Text::contains(head, "NullsoftInst")) return InstallerSpec::Type::Nsis;
-        }
-        *why = "cannot tell what kind of installer " + base::Fs::utf8(p.filename()) + " is; say --type (msi, nsis, inno, pkg, qtifw or custom)";
-        return std::nullopt;
-    }
-};
 
 struct Measured { std::string sha256; std::int64_t size = 0; };
 
@@ -108,7 +84,7 @@ base::CommandLine options()
         .add({"sha256", "hex", "With --url: the SHA-256 you already know (otherwise it is measured)", ""})
         .add({"size", "n", "With --url: the size in bytes", ""})
         .add({"platform", "id", "Platform id, e.g. windows-x64, macos-arm64 (required)", ""})
-        .add({"type", "type", "auto (default), msi, nsis, inno, pkg, qtifw or custom", ""})
+        .add({"type", "type", "auto (default), msi, nsis, inno, pkg, dmg, qtifw or custom", ""})
         .add({"arg", "arg", "Replace the type's default arguments; repeat for each ({file} and {root} are filled in)", "", {}, true})
         .add({"success-code", "n", "Exit code that means success (repeatable; default 0)", "", {}, true})
         .add({"reboot-code", "n", "Exit code that means restart needed (repeatable)", "", {}, true})
@@ -207,7 +183,7 @@ int ExternalCommand::run(const std::vector<std::string> &args)
     std::string typeName = p.value("type").empty() ? "auto" : p.value("type");
     if (typeName == "auto") {
         if (file.empty()) { std::cerr << "error: --type is needed with --url (nothing local to look at)\n"; return kUsage; }
-        const auto t = InstallerSniffer::typeOf(file, &why);
+        const auto t = packager::InstallerSniffer::typeOf(file, p.value("platform"), &why);
         if (!t) { std::cerr << "error: " << why << "\n"; return kFail; }
         typeName = InstallerSpec::typeName(*t);
     }

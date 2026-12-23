@@ -1,0 +1,42 @@
+#pragma once
+#include "updraft/lite/Export.h"
+#include "updraft/lite/Engine.h"
+#include "updraft/lite/Host.h"
+#include "updraft/lite/View.h"
+
+#include <string>
+#include <vector>
+
+namespace updraft::lite {
+
+// What a person can ask for: check, install PRODUCT, install-all, status. The Windows 9x and Mac OS X clients take them from
+// the command line, the Mac OS 9 client from its window. Every run reads the settings and the records again.
+class UPDRAFT_LITE_EXPORT Cli {
+public:
+    // Busy, NoAccess and Exposed come from the programs, before or after the engine: then the status file is an old one.
+    enum Exit { Ok = 0, Failed = 1, Usage = 2, Busy = 3, NoAccess = 4, Exposed = 5 };
+    static const char *explain(int code);   // one sentence for a window about those three, else ""
+
+    // `folder` holds config.jsn (the owner's settings) and the client's own files.
+    Cli(Host &host, std::string folder) : m_host(host), m_folder(std::move(folder)) {}
+    int run(const std::vector<std::string> &args);
+
+    std::vector<ProductStatus> products() const { return m_engine ? m_engine->status() : std::vector<ProductStatus>(); }
+    const std::string &error() const { return m_error; }
+    View view() const { return View::of(m_engine ? &*m_engine : nullptr, m_error, m_checked, m_host.charset()); }
+    std::string output() const;    // for a person
+
+private:
+    bool open();
+    bool check();
+    int fail(std::string why, int code = Failed) { m_error = std::move(why); return code; }
+    static std::string oneLine(const std::string &s);
+
+    Host &m_host;
+    std::string m_folder;
+    std::optional<Engine> m_engine;
+    std::string m_error;
+    std::string m_checked;         // when this run read the policy; "" = it did not
+};
+
+} // namespace updraft::lite

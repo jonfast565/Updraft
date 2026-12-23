@@ -1,0 +1,37 @@
+#pragma once
+#include "updraft/lite/Contents.h"
+
+#import <Cocoa/Cocoa.h>
+
+#ifndef NSINTEGER_DEFINED   // came with 10.5
+typedef int NSInteger;
+typedef unsigned int NSUInteger;
+#endif
+#ifndef CGFLOAT_DEFINED
+typedef float CGFloat;
+#endif
+
+@class Controller;
+
+// What is in the window: Mac OS X's own controls, filled from the controller's lite::Contents. On top the logo, the name and
+// when it last checked; then the tabs; at the bottom the status and the buttons.
+@interface MainView : NSView {
+    Controller *m_controller;   // owns this view, and does what the buttons ask
+    NSTabView *m_tabs;          // the rest belongs to the views it is in
+    NSTableView *m_tables[updraft::lite::Contents::kTabs];
+    NSBox *m_detail;
+    NSImageView *m_icon;
+    NSTextField *m_text, *m_status, *m_place;
+    NSTextView *m_notes;
+    NSProgressIndicator *m_progress;
+    NSButton *m_install, *m_check, *m_update;
+    std::vector<updraft::lite::Contents::Row> *m_rows;   // one list for each tab
+}
++ (NSString *)string:(const std::string &)text;   // MacRoman, as updraft-client writes it
+- (id)initWithController:(Controller *)controller;
+- (void)showAll;                // after the controller has read what the client found
+- (void)showState;              // the status, the progress bar and which buttons rest
+- (NSTabView *)tabs;
+- (NSView *)firstControl;       // the list has the keyboard first
+- (NSButton *)defaultButton;
+@end

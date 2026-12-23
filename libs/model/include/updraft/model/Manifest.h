@@ -24,7 +24,8 @@ struct UPDRAFT_MODEL_EXPORT DeltaRef {
 // binary...). It lives in the signed manifest, so the publisher decides the command line; the agent never builds one from
 // anything it downloads. `args` is an argv list, never a shell string.
 struct UPDRAFT_MODEL_EXPORT InstallerSpec {
-    enum class Type { Msi, Nsis, Inno, Pkg, Qtifw, Custom };
+    // Dmg: a disk image with one macOS application, which the agent copies itself; it takes no arguments and no exit codes.
+    enum class Type { Msi, Nsis, Inno, Pkg, Dmg, Qtifw, Custom };
     struct Signer { std::string subject; std::string teamId; };   // vendor identity the file must carry (either may be empty, not both)
     struct License { std::string name; std::string textUrl; std::string sha256; };
 

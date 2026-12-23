@@ -1,6 +1,6 @@
 # Lint: the backend libraries are standard C++20. Libraries in QT_FREE must not mention Qt at all; Qt lives only in the
-# GUI libraries (ui_style, ui, fleet_ui, setup_ui), the Qt adapters (io_qt, qt_convert) and the desktop apps.
-set(QT_FREE accounts agent base bundle client db db_postgres desk desk_net desk_relay fleet fleet_client github httpserver io io_curl ipc live live_server model notify osv package publish results rollout sealed secret_store setup state swap terminal terminal_screen tls_openssl transfer uds_lang uds_persist uds_runtime ws_client)
+# GUI libraries (ui_style, ui, fleet_ui, packager_ui, setup_ui), the Qt adapters (io_qt, qt_convert) and the desktop apps.
+set(QT_FREE accounts agent base bundle client db db_postgres desk desk_net desk_relay fleet fleet_client github httpserver io io_curl ipc lite live live_server mac_apps model notify osv package packager publish results rollout sealed secret_store setup state swap terminal terminal_screen tls_openssl transfer uds_lang uds_persist uds_runtime ws_client)
 
 set(pattern "#include <Q|Q_OBJECT|QString|Qt6::")
 set(failed FALSE)
@@ -40,7 +40,7 @@ endforeach()
 # A std suite (tests/CMakeLists.txt; the Qt ones are in tests/QtSuites.cmake) must not use QT or link Qt or a Qt adapter.
 file(STRINGS "${SRC}/tests/CMakeLists.txt" registrations REGEX "^[ ]*updraft_add_(qt_)?test\\(")
 foreach(line IN LISTS registrations)
-  if(line MATCHES " QT | QT_APP |updraft_add_qt_test" OR line MATCHES "Qt6::|Updraft::[a-z_]+_qt|Updraft::qt_convert|Updraft::ui|Updraft::fleet_ui|Updraft::setup_ui")
+  if(line MATCHES " QT | QT_APP |updraft_add_qt_test" OR line MATCHES "Qt6::|Updraft::[a-z_]+_qt|Updraft::qt_convert|Updraft::ui|Updraft::fleet_ui|Updraft::packager_ui|Updraft::setup_ui")
     message(SEND_ERROR "a std suite links Qt: ${line}")
     set(failed TRUE)
   endif()

@@ -1,0 +1,117 @@
+// Deterministic mutation fuzzing of what the small client reads: the owner's settings and its own record, which nobody
+// signed, and StuffIt archives. A damaged one is refused or read as a valid one; it never crashes and never comes back half read.
+#include "updraft/lite/Config.h"
+#include "updraft/lite/State.h"
+
+#include "SitBuilder.h"
+#include "SitSamples.h"
+#include "Test.h"
+
+using namespace updraft;
+
+#include "FuzzSupport.h"
+
+namespace {
+const std::string kSettings = R"({"public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","source":{"kind":"https","url":"file:///D:/updates"},"policy_path":"channels.json",
+ "min_policy_serial":3,"machine_id":"m1","host_groups":["lab"],"install_mode":"ask","external_installers":{"enabled":true,"products":["fix"],"licenses":["ACME"]},
+ "products":[{"name":"fix","channel":"beta","tag_prefix":"v","install_mode":"auto"}]})";
+const std::string kRecord = R"({"format":1,"policy":{"serial":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+ "products":{"fix":{"installed":"1.0.0","restart_asked":"2026-12-20T10:00:00Z","last":{"result":"failed","version":"1.1.0","at":"2026-12-21T10:00:00Z","message":"Ended with code 1"}}}})";
+}
+
+class TstFuzzLite {
+public:
+    void settings()
+    {
+        const lite::Paths paths(lite::Paths::Style::Windows);
+        std::string why;
+        REQUIRE_MESSAGE(lite::Config::fromJson(kSettings, paths, &why), why);
+        test::Random rng(0x95);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            why.clear();
+            const auto c = lite::Config::fromJson(mutate(rng, kSettings), paths, &why);
+            if (!c) { ++refused; REQUIRE(!why.empty()); continue; }
+            REQUIRE(!c->products.empty());
+            REQUIRE(c->updates.size() >= 2);
+            for (const lite::Product &p : c->products) REQUIRE(lite::Paths::validName(p.name));
+        }
+        REQUIRE(refused > kTextIters / 2);
+    }
+
+    void record()
+    {
+        std::string why;
+        const auto good = lite::State::fromJson(kRecord, &why);
+        REQUIRE_MESSAGE(good, why);
+        REQUIRE(lite::State::fromJson(good->toJson(), &why)->toJson() == good->toJson());
+        test::Random rng(0x98);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            why.clear();
+            const auto s = lite::State::fromJson(mutate(rng, kRecord), &why);
+            if (!s) { ++refused; REQUIRE(!why.empty()); continue; }
+            const auto again = lite::State::fromJson(s->toJson(), &why);   // what was accepted can be written and read again
+            REQUIRE_MESSAGE(again, why);
+            UPDRAFT_COMPARE(again->toJson(), s->toJson());
+        }
+        REQUIRE(refused > kTextIters / 4);
+    }
+
+    // The packed bytes on their own, with a checksum that fits what comes out or not: each method sees every kind of nonsense.
+    void packedBytes()
+    {
+        using test::SitBuilder, test::SitSamples;
+        const std::string plain = SitSamples::plain();
+        test::Random rng(0x0f);
+        int refused = 0, tried = 0;
+        for (const SitSamples::Packed &p : SitSamples::kPacked)
+            for (int i = 0; i < kBinaryIters; ++i, ++tried)
+                refused += attempt(SitBuilder().file("x", p.method, mutate(rng, SitSamples::bytes(p.base64)), plain).done(), &plain);
+        REQUIRE(refused > tried * 9 / 10);
+    }
+
+    void archives()
+    {
+        const std::string demo = test::SitSamples::bytes(test::SitSamples::kDemo);
+        const std::string old = test::SitBuilder().folder("f").file("a", 3, test::SitSamples::bytes(test::SitSamples::kPacked[2].base64), test::SitSamples::plain()).end().done();
+        test::Random rng(0x51);
+        int refused = 0;
+        for (int i = 0; i < kBinaryIters; ++i) refused += attempt(mutate(rng, i % 2 ? demo : old), nullptr);
+        REQUIRE(refused > kBinaryIters * 8 / 10);
+        for (int i = 0; i < kTextIters; ++i) attempt(headerChanged(rng, demo), nullptr);
+    }
+
+private:
+    // Some bytes of the archive's start and its only entry changed, and the entry's checksum put right again.
+    static std::string headerChanged(test::Random &rng, std::string s)
+    {
+        constexpr std::size_t kEntry = 114, kChecksum = kEntry + 32, kHeader = 52;
+        for (int n = 1 + int(rng.bounded(3u)); n > 0; --n) s[80 + rng.bounded(140u)] = char(rng.bounded(4u) ? rng.bounded(256u) : 255);
+        s[kChecksum] = s[kChecksum + 1] = 0;
+        const std::uint16_t crc = test::SitBuilder::crc(s.substr(kEntry, kHeader));
+        s[kChecksum] = char(crc >> 8);
+        s[kChecksum + 1] = char(crc & 255);
+        return s;
+    }
+    // 1 when it was refused. What was not refused is whole: every file as long as its header says, and `plain` when that is known.
+    static int attempt(const std::string &archive, const std::string *plain)
+    {
+        test::MemoryStream in(archive);
+        test::MemorySink sink;
+        lite::StuffIt::Limits limits;
+        limits.bytes = 4 << 20;
+        if (!lite::StuffIt::unpack(in, sink, limits).empty()) return 1;
+        for (const auto &[path, e] : sink.entries) {
+            REQUIRE(sink.forks[path].size() == e.dataSize);
+            REQUIRE(sink.forks[path + "/rsrc"].size() == e.resourceSize);
+            if (plain && !e.folder) REQUIRE(sink.forks[path] == *plain);
+        }
+        return 0;
+    }
+};
+
+UPDRAFT_CASE(TstFuzzLite, settings)
+UPDRAFT_CASE(TstFuzzLite, record)
+UPDRAFT_CASE(TstFuzzLite, packedBytes)
+UPDRAFT_CASE(TstFuzzLite, archives)

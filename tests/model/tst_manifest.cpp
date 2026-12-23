@@ -125,6 +125,26 @@ public:
         REQUIRE(!parseM(external(q("'asset':'a.exe','delta_from':[{'version':'1.0.0','asset':'d','size':1,'sha256':'") + std::string(kSha) + q("'}]"), q("{'type':'nsis'}"))));
     }
 
+    void aDiskImageNamesNoProgram()
+    {
+        const auto dmg = [](const std::string &platform, const std::string &installer) {
+            return manifestJson(q(("{'platform':'" + platform + "','asset':'a.dmg','size':1,'sha256':'" + kSha + "','installer':" + installer + "}").c_str()));
+        };
+        std::string err;
+        const auto m = parseM(dmg("macos-arm64", "{'type':'dmg','timeout_min':10,'signer':{'team_id':'ABCDE12345'},'license':{'name':'GPL-2.0'}}"), &err);
+        REQUIRE_MESSAGE(m, err.c_str());
+        const InstallerSpec &spec = *m->artifacts[0].installer;
+        UPDRAFT_COMPARE(spec.type, InstallerSpec::Type::Dmg);
+        const auto again = InstallerSpec::fromJson(spec.toJson(), &err);
+        REQUIRE_MESSAGE(again, err.c_str());
+        UPDRAFT_COMPARE(again->toJson(), spec.toJson());
+        for (const char *extra : {"'args':['{file}']", "'success_codes':[0]", "'reboot_codes':[1]", "'root':'/x'", "'uninstall':{'program':'/x'}", "'attended':true"}) {
+            REQUIRE_MESSAGE(!parseM(dmg("macos-arm64", std::string("{'type':'dmg',") + extra + "}"), &err), extra);
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(err, "a dmg takes no"), err.c_str());
+        }
+        for (const char *platform : {"windows-x64", "linux-x64", "macosx-ppc"}) REQUIRE_MESSAGE(!parseM(dmg(platform, "{'type':'dmg'}"), &err), platform);
+    }
+
     void installerSpecRoundTrips()
     {
         std::string err;
@@ -180,6 +200,7 @@ public:
 UPDRAFT_CASE(TstManifest, parsesValid)
 UPDRAFT_CASE(TstManifest, vendorInstallersAreHostedOrPinned)
 UPDRAFT_CASE(TstManifest, vendorInstallerDescriptionsAreStrict)
+UPDRAFT_CASE(TstManifest, aDiskImageNamesNoProgram)
 UPDRAFT_CASE(TstManifest, installerSpecRoundTrips)
 UPDRAFT_CASE(TstManifest, downgradesAreOptIn)
 UPDRAFT_DATA_CASE(TstManifest, rejects)

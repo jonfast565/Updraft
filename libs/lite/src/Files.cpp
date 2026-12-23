@@ -1,0 +1,93 @@
+#include "updraft/lite/Files.h"
+
+#include "updraft/base/Crypto.h"
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace updraft::lite {
+
+namespace {
+
+// Hands every block to `use` until the end, an error, or `use` has seen enough (false).
+class Blocks {
+public:
+    enum class End { All, Stopped, Error };
+    static End each(Stream &in, const std::function<bool(std::string_view)> &use)
+    {
+        std::vector<char> block(32 * 1024);
+        for (;;) {
+            const std::ptrdiff_t n = in.read(block.data(), block.size());
+            if (n < 0) return End::Error;
+            if (n == 0) return End::All;
+            if (!use(std::string_view(block.data(), std::size_t(n)))) return End::Stopped;
+        }
+    }
+};
+
+// Size and SHA-256 as the bytes go by.
+class Measure {
+public:
+    explicit Measure(std::int64_t expected) : m_expected(expected) {}
+    bool add(std::string_view bytes)   // false once there are too many
+    {
+        m_total += std::int64_t(bytes.size());
+        m_hash.add(bytes);
+        return m_total <= m_expected;
+    }
+    bool is(const std::string &sha256) { return m_total == m_expected && base::Crypto::toHex(m_hash.finish()) == sha256; }
+
+private:
+    std::int64_t m_expected, m_total = 0;
+    base::Sha256 m_hash;
+};
+
+} // namespace
+
+bool Files::exists(Host &host, const std::string &path) { return host.open(path, false) != nullptr; }
+
+std::optional<std::string> Files::read(Host &host, const std::string &path, std::size_t max, std::string *why)
+{
+    const auto in = host.open(path, false);
+    if (!in) { *why = "cannot open " + path; return std::nullopt; }
+    std::string out;
+    const auto end = Blocks::each(*in, [&](std::string_view b) { return out.size() + b.size() <= max && (out.append(b), true); });
+    if (end == Blocks::End::All) return out;
+    *why = end == Blocks::End::Error ? "cannot read " + path : path + " is too large";
+    return std::nullopt;
+}
+
+bool Files::write(Host &host, const std::string &path, std::string_view bytes, std::string *why)
+{
+    const auto out = host.open(path, true);
+    const bool wrote = out && out->write(bytes.data(), bytes.size());
+    if (out && out->finish() && wrote) return true;
+    *why = "cannot write " + path;
+    return false;
+}
+
+bool Files::copyChecked(Host &host, const std::string &from, const std::string &to, std::int64_t size, const std::string &sha256, std::string *why)
+{
+    const auto in = host.open(from, false);
+    if (!in) { *why = "cannot open " + from; return false; }
+    const auto out = host.open(to, true);
+    if (!out) { *why = "cannot write " + to; return false; }
+    Measure measure(size);
+    bool wrote = true;
+    const auto end = Blocks::each(*in, [&](std::string_view b) { return measure.add(b) && (wrote = out->write(b.data(), b.size())); });
+    wrote = out->finish() && wrote;
+    if (wrote && end == Blocks::End::All && measure.is(sha256)) return true;
+    host.remove(to);
+    *why = !wrote ? "cannot write " + to + " (is the disk full?)" : end == Blocks::End::Error ? "cannot read " + from : from + " is not the file the publisher signed";
+    return false;
+}
+
+bool Files::matches(Host &host, const std::string &path, std::int64_t size, const std::string &sha256)
+{
+    const auto in = host.open(path, false);
+    Measure measure(size);
+    return in && Blocks::each(*in, [&](std::string_view b) { return measure.add(b); }) == Blocks::End::All && measure.is(sha256);
+}
+
+} // namespace updraft::lite

@@ -7,6 +7,11 @@
 #include <ctime>
 #include <string>
 
+// UPDRAFT_WIN9X: Windows 95 and 98 (apps/updraft9x) have no zone database, so they stay with the C library alone.
+#if defined(_WIN32) && !defined(UPDRAFT_WIN9X)
+#define UPDRAFT_ZONE_DATABASE
+#endif
+
 namespace updraft::base {
 
 using namespace std::chrono;
@@ -32,7 +37,9 @@ public:
     static std::tm local(std::time_t t)
     {
         std::tm tm{};
-#ifdef _WIN32
+#if defined(UPDRAFT_WIN9X)
+        if (const std::tm *found = std::localtime(&t)) tm = *found;
+#elif defined(_WIN32)
         localtime_s(&tm, &t);
 #else
         localtime_r(&t, &tm);
@@ -49,7 +56,7 @@ public:
     }
 };
 
-#ifdef _WIN32
+#ifdef UPDRAFT_ZONE_DATABASE
 // The Windows C library reads TZ as US-style rules only ("CET-1CEST" gets America's change dates), so Windows uses the
 // C++ zone database: TZ when it names a zone ("Europe/Berlin"), else the zone Windows is set to. Null when the
 // database cannot be read; the C library is used then.
@@ -100,7 +107,7 @@ int LocalDateTime::weekday() const
 
 LocalDateTime LocalTime::fromUtc(TimePoint t)
 {
-#ifdef _WIN32
+#ifdef UPDRAFT_ZONE_DATABASE
     if (const time_zone *z = Zone::get()) return Zone::from(z->to_local(floor<seconds>(t)));
 #endif
     return CTime::fromTm(CTime::local(system_clock::to_time_t(t)));
@@ -108,7 +115,7 @@ LocalDateTime LocalTime::fromUtc(TimePoint t)
 
 bool LocalTime::exists(const LocalDateTime &l)
 {
-#ifdef _WIN32
+#ifdef UPDRAFT_ZONE_DATABASE
     if (const time_zone *z = Zone::get()) return z->get_info(Zone::of(l)).result != local_info::nonexistent;
 #endif
     return CTime::exact(l, 0) || CTime::exact(l, 1);
@@ -116,7 +123,7 @@ bool LocalTime::exists(const LocalDateTime &l)
 
 TimePoint LocalTime::toUtc(const LocalDateTime &l)
 {
-#ifdef _WIN32
+#ifdef UPDRAFT_ZONE_DATABASE
     // first: the only offset, the first occurrence's in a repeated hour, the one before a gap (moving the time forward)
     if (const time_zone *z = Zone::get()) return time_point_cast<milliseconds>(sys_seconds{(Zone::of(l) - z->get_info(Zone::of(l)).first.offset).time_since_epoch()});
 #endif

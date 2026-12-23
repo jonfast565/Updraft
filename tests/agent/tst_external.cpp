@@ -2,6 +2,7 @@
 // (off by default, product and host allow-lists, no credentials to the vendor, failure is reported as a failure).
 #include "AgentFixture.h"
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/mac_apps/CodeSign.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -158,6 +159,28 @@ public:
         REQUIRE_MESSAGE(Text::contains(r.error, "cancelled"), r.error.c_str());
     }
 
+    // The cache calls every file .upkg; Apple's installer only takes a package that is called one.
+    void aCachedPackageIsRunUnderItsOwnName()
+    {
+#ifndef __APPLE__
+        UPDRAFT_SKIP("macOS packages");
+#endif
+        ::updraft::test::TempDir d;
+        const std::string file = d.path() + "/vendor-1.0.0-macos-arm64.upkg", built = d.path() + "/built.pkg";
+        ::updraft::test::Dir().mkpath(d.path() + "/root");
+        REQUIRE(base::Process::run("/usr/bin/pkgbuild", {"--quiet", "--root", d.path() + "/root", "--identifier", "org.example.p", "--version", "1", built}).ok());
+        std::filesystem::rename(built, file);
+        const std::string bytes = updraft::test::readAll(file);
+        InstallerSpec spec;
+        spec.type = InstallerSpec::Type::Pkg;
+        spec.args = {"-pkginfo", "-pkg", "{file}"};   // only reads it: installing needs root
+        const auto r = ExternalInstaller::run(spec, file, ::updraft::base::Crypto::sha256Hex(bytes), std::ssize(bytes), "macos", {});
+        REQUIRE_MESSAGE(r.ok, r.error.c_str());
+        std::string why;
+        REQUIRE(!ExternalInstaller::verifySigner({{}, "ABCDE12345"}, file, "macos", &why));
+        REQUIRE_MESSAGE(Text::contains(why, "not validly signed"), why.c_str());
+    }
+
     void anUncheckableSignerIsARefusal()
     {
 #ifdef _WIN32
@@ -172,9 +195,9 @@ public:
             REQUIRE_MESSAGE(!r.ok, os);
         }
         REQUIRE(!::updraft::test::File::exists(d.path() + "/ran"));
-        UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
-        UPDRAFT_COMPARE(ExternalInstaller::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
-        REQUIRE(ExternalInstaller::teamIdFrom("nothing here").empty());
+        UPDRAFT_COMPARE(mac_apps::CodeSign::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
+        UPDRAFT_COMPARE(mac_apps::CodeSign::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
+        REQUIRE(mac_apps::CodeSign::teamIdFrom("nothing here").empty());
     }
 
     // Windows' own check, on a signed program that comes with Windows 11.
@@ -543,6 +566,7 @@ UPDRAFT_CASE(TstExternal, aChangedFileNeverRuns)
 UPDRAFT_CASE(TstExternal, argumentsAreNotParsedByAShell)
 UPDRAFT_CASE(TstExternal, fileAndRootPlaceholdersAreExpanded)
 UPDRAFT_CASE(TstExternal, aSlowInstallerIsStopped)
+UPDRAFT_CASE(TstExternal, aCachedPackageIsRunUnderItsOwnName)
 UPDRAFT_CASE(TstExternal, anUncheckableSignerIsARefusal)
 UPDRAFT_CASE(TstExternal, environmentIsScrubbed)
 UPDRAFT_CASE(TstExternal, theInstallerSeesOnlyTheCleanEnvironment)

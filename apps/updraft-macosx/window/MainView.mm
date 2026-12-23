@@ -1,0 +1,241 @@
+#include "MainView.h"
+
+#include "Controller.h"
+
+using updraft::lite::Contents;
+using updraft::lite::View;
+using Action = updraft::lite::Contents::Action;
+using Tab = updraft::lite::Contents::Tab;
+
+@implementation MainView
+
++ (NSString *)string:(const std::string &)text
+{
+    return [[[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSMacOSRomanStringEncoding] autorelease];
+}
+
+// MARK: making the controls
+
+- (NSImageView *)image:(NSRect)frame in:(NSView *)view
+{
+    NSImageView *image = [[[NSImageView alloc] initWithFrame:frame] autorelease];
+    [view addSubview:image];
+    return image;
+}
+
+- (NSTextField *)label:(NSRect)frame small:(BOOL)small in:(NSView *)view
+{
+    NSTextField *label = [[[NSTextField alloc] initWithFrame:frame] autorelease];
+    [label setEditable:NO];
+    [label setSelectable:NO];
+    [label setBordered:NO];
+    [label setDrawsBackground:NO];
+    [label setFont:[NSFont systemFontOfSize:small ? [NSFont smallSystemFontSize] : [NSFont systemFontSize]]];
+    [view addSubview:label];
+    return label;
+}
+
+- (NSButton *)button:(NSString *)title action:(SEL)action frame:(NSRect)frame in:(NSView *)view
+{
+    NSButton *button = [[[NSButton alloc] initWithFrame:frame] autorelease];
+    [button setButtonType:NSMomentaryPushInButton];
+    [button setBezelStyle:NSRoundedBezelStyle];
+    [button setTitle:title];
+    [button setTarget:m_controller];
+    [button setAction:action];
+    [view addSubview:button];
+    return button;
+}
+
+- (NSScrollView *)scroll:(NSView *)inside frame:(NSRect)frame in:(NSView *)view
+{
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:frame] autorelease];
+    [scroll setHasVerticalScroller:YES];
+    [scroll setBorderType:NSBezelBorder];
+    [scroll setDocumentView:inside];
+    [view addSubview:scroll];
+    return scroll;
+}
+
+- (void)addTable:(int)tab frame:(NSRect)frame in:(NSView *)view
+{
+    NSTableView *table = [[[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, frame.size.height)] autorelease];
+    const std::vector<Contents::Column> &columns = Contents::columns(Tab(tab));
+    const double width = frame.size.width - 20 - 3 * double(columns.size());   // beside the scroll bar
+    int n = 0;
+    for (const Contents::Column &c : columns) {
+        NSTableColumn *column = [[[NSTableColumn alloc] initWithIdentifier:[NSString stringWithFormat:@"%d", n++]] autorelease];
+        [[column headerCell] setStringValue:[MainView string:c.title]];
+        [[column dataCell] setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+        [[column dataCell] setLineBreakMode:NSLineBreakByTruncatingTail];
+        [column setWidth:CGFloat(width * c.percent / 100)];
+        [column setEditable:NO];
+        [table addTableColumn:column];
+    }
+    [table setRowHeight:16];
+    [table setIntercellSpacing:NSMakeSize(3, 2)];
+    [table setUsesAlternatingRowBackgroundColors:YES];
+    [table setAllowsColumnReordering:NO];
+    [table setAllowsEmptySelection:tab != int(Tab::Software)];
+    [table setDataSource:(id)self];
+    [table setDelegate:(id)self];
+    [table accessibilitySetOverrideValue:[MainView string:Contents::name(Tab(tab))] forAttribute:NSAccessibilityDescriptionAttribute];
+    [self scroll:table frame:frame in:view];
+    m_tables[tab] = table;
+}
+
+- (void)addDetail:(NSRect)frame in:(NSView *)view
+{
+    m_detail = [[[NSBox alloc] initWithFrame:frame] autorelease];
+    [view addSubview:m_detail];
+    NSView *inside = [m_detail contentView];
+    const NSSize size = [inside bounds].size;
+    m_icon = [self image:NSMakeRect(8, size.height - 40, 32, 32) in:inside];
+    m_text = [self label:NSMakeRect(50, size.height - 48, size.width - 180, 42) small:YES in:inside];
+    m_install = [self button:@"Install Now" action:@selector(install:) frame:NSMakeRect(size.width - 122, size.height - 38, 118, 32) in:inside];
+    const NSRect notes = NSMakeRect(50, 8, size.width - 62, size.height - 60);
+    m_notes = [[[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, notes.size.width - 18, notes.size.height)] autorelease];
+    [m_notes setEditable:NO];
+    [m_notes setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+    [m_notes accessibilitySetOverrideValue:@"Release notes" forAttribute:NSAccessibilityDescriptionAttribute];
+    [self scroll:m_notes frame:notes in:inside];
+}
+
+- (void)addTabs
+{
+    m_tabs = [[[NSTabView alloc] initWithFrame:NSMakeRect(13, 58, 574, 358)] autorelease];
+    [self addSubview:m_tabs];
+    const NSRect all = [m_tabs contentRect];
+    const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = 154;
+    for (int i = 0; i < Contents::kTabs; ++i) {
+        NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:nil] autorelease];
+        NSView *view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, all.size.width, all.size.height)] autorelease];
+        [item setLabel:[MainView string:Contents::name(Tab(i))]];
+        [item setView:view];
+        const CGFloat bottom = i == int(Tab::Software) ? detail + 2 * gap : gap;
+        [self addTable:i frame:NSMakeRect(gap, bottom, width, all.size.height - bottom - gap) in:view];
+        if (i == int(Tab::Software)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
+        [m_tabs addTabViewItem:item];
+    }
+}
+
+// The logo is read from its file: as the program's own icon, macOS 26 and later put it on a grey plate.
+- (void)addHeader
+{
+    NSImageView *logo = [self image:NSMakeRect(20, 424, 40, 40) in:self];
+    [logo setImage:[[[NSImage alloc] initWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"Updraft" ofType:@"icns"]] autorelease]];
+    [[logo cell] accessibilitySetOverrideValue:@"Logo" forAttribute:NSAccessibilityDescriptionAttribute];
+    NSTextField *name = [self label:NSMakeRect(67, 442, 510, 22) small:NO in:self];
+    [name setFont:[NSFont boldSystemFontOfSize:16]];
+    [name setStringValue:@"Updraft"];
+    m_place = [self label:NSMakeRect(67, 425, 510, 17) small:YES in:self];
+    [m_place setTextColor:[NSColor darkGrayColor]];
+}
+
+- (id)initWithController:(Controller *)controller
+{
+    self = [super initWithFrame:NSMakeRect(0, 0, 600, 476)];
+    m_controller = controller;
+    m_rows = new std::vector<Contents::Row>[Contents::kTabs];
+    [self addHeader];
+    [self addTabs];
+    m_status = [self label:NSMakeRect(17, 25, 315, 17) small:YES in:self];
+    m_progress = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(18, 9, 220, 14)] autorelease];
+    [m_progress setControlSize:NSSmallControlSize];
+    [m_progress setIndeterminate:YES];
+    [m_progress setDisplayedWhenStopped:NO];
+    [m_progress accessibilitySetOverrideValue:@"Working" forAttribute:NSAccessibilityDescriptionAttribute];
+    [self addSubview:m_progress];
+    m_check = [self button:@"Check Now" action:@selector(check:) frame:NSMakeRect(340, 16, 120, 32) in:self];
+    m_update = [self button:@"Update Now" action:@selector(updateAll:) frame:NSMakeRect(466, 16, 120, 32) in:self];
+    return self;
+}
+
+- (void)dealloc
+{
+    for (NSTableView *table : m_tables) {
+        [table setDataSource:nil];
+        [table setDelegate:nil];
+    }
+    delete[] m_rows;
+    [super dealloc];
+}
+
+- (NSTabView *)tabs { return m_tabs; }
+- (NSView *)firstControl { return m_tables[int(Tab::Software)]; }
+- (NSButton *)defaultButton { return m_update; }
+
+// MARK: filling them
+
+- (void)showDetail
+{
+    const Contents::Detail detail = [m_controller contents]->detail();
+    const bool stop = detail.tone == View::Tone::Danger, caution = detail.tone == View::Tone::Warning;
+    const OSType icon = stop ? kAlertStopIcon : caution ? kAlertCautionIcon : kAlertNoteIcon;
+    [m_detail setTitlePosition:NSNoTitle];   // off and on, or a later Mac OS X cuts the title to the width of the one before
+    [m_detail setTitle:[MainView string:detail.title]];
+    [m_detail setTitlePosition:NSAtTop];
+    [[m_icon cell] accessibilitySetOverrideValue:stop ? @"Problem" : caution ? @"Caution" : @"Note" forAttribute:NSAccessibilityDescriptionAttribute];
+    [m_icon setImage:[[NSWorkspace sharedWorkspace] iconForFileType:NSFileTypeForHFSTypeCode(icon)]];
+    [m_text setStringValue:[MainView string:detail.text]];
+    [m_notes setString:[MainView string:detail.notes]];
+    [m_notes scrollRangeToVisible:NSMakeRange(0, 0)];
+    [[m_notes enclosingScrollView] setHidden:detail.notes.empty()];
+}
+
+- (void)showState
+{
+    const Contents *contents = [m_controller contents];
+    [m_status setStringValue:[MainView string:contents->status()]];
+    [m_place setStringValue:[MainView string:contents->place()]];
+    [m_install setEnabled:contents->can(Action::Install)];
+    [m_check setEnabled:contents->can(Action::Check)];
+    [m_update setEnabled:contents->can(Action::UpdateAll)];
+    contents->isBusy() ? [m_progress startAnimation:nil] : [m_progress stopAnimation:nil];
+}
+
+- (void)showAll
+{
+    Contents *contents = [m_controller contents];
+    const int row = contents->row();
+    for (int i = 0; i < Contents::kTabs; ++i) {
+        m_rows[i] = contents->rows(Tab(i));
+        [m_tables[i] reloadData];
+    }
+    if (row < int(m_rows[0].size())) {
+        [m_tables[0] selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row)] byExtendingSelection:NO];
+        [m_tables[0] scrollRowToVisible:row];
+    }
+    contents->select(row);   // the table may have chosen another meanwhile
+    [self showDetail];
+    [self showState];
+}
+
+// MARK: what the tables ask and tell
+
+- (int)tabOf:(id)table
+{
+    for (int i = 0; i < Contents::kTabs; ++i)
+        if (m_tables[i] == table) return i;
+    return 0;
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table { return NSInteger(m_rows[[self tabOf:table]].size()); }
+
+- (id)tableView:(NSTableView *)table objectValueForTableColumn:(NSTableColumn *)column row:(NSInteger)row
+{
+    const std::vector<Contents::Row> &rows = m_rows[[self tabOf:table]];
+    const std::size_t at = std::size_t([[column identifier] intValue]);
+    return std::size_t(row) < rows.size() && at < rows[std::size_t(row)].size() ? [MainView string:rows[std::size_t(row)][at]] : @"";
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification *)note
+{
+    NSTableView *table = [note object];
+    if (table != m_tables[int(Tab::Software)] || [table selectedRow] < 0) return;
+    [m_controller contents]->select(int([table selectedRow]));
+    [self showDetail];
+    [self showState];
+}
+
+@end

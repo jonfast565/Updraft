@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Updraft Packager
+Comment=Make Updraft packages and signed releases from any file
+Exec=updraft-packager %f
+Icon=updraftpackager
+Categories=System;Utility;
+Terminal=false

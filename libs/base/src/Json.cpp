@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace updraft::base {
 
@@ -14,6 +15,36 @@ const Json kNull;
 const std::string kEmptyString;
 const Json::Array kEmptyArray;
 const Json::Object kEmptyObject;
+
+// Doubles as text. The C++ library of Mac OS X before 13.3 (writing) and 26 (reading) has no such functions: the client for
+// old Macs is built with UPDRAFT_OLD_CHARCONV and uses C's, in the "C" locale it never leaves.
+class Decimal {
+public:
+    static bool read(const char *from, const char *to, double *d)
+    {
+#ifdef UPDRAFT_OLD_CHARCONV
+        *d = std::strtod(std::string(from, to).c_str(), nullptr);   // the parser has checked the form
+        const bool zero = std::all_of(from, std::find_if(from, to, [](char c) { return c == 'e' || c == 'E'; }), [](char c) { return c < '1' || c > '9'; });
+        return std::isfinite(*d) && (*d != 0 || zero);
+#else
+        return std::from_chars(from, to, *d).ec == std::errc() && std::isfinite(*d);
+#endif
+    }
+    // The shortest text that reads back as the same double.
+    static char *write(double d, char *from, char *to)
+    {
+#ifdef UPDRAFT_OLD_CHARCONV
+        int n = 0;
+        for (int digits = 1; digits <= 17; ++digits) {
+            n = std::snprintf(from, std::size_t(to - from), "%.*g", digits, d);
+            if (std::strtod(from, nullptr) == d) break;
+        }
+        return from + n;
+#else
+        return std::to_chars(from, to, d).ptr;
+#endif
+    }
+};
 
 // Recursive-descent parser over a string_view; all state is the cursor and the nesting depth.
 class Parser {
@@ -92,8 +123,7 @@ private:
             if (!digits()) return fail("digits expected in exponent");
         }
         double d = 0;
-        const auto r = std::from_chars(m_s.data() + start, m_s.data() + m_i, d);
-        if (r.ec != std::errc() || !std::isfinite(d)) { m_i = start; return fail("number out of range"); }
+        if (!Decimal::read(m_s.data() + start, m_s.data() + m_i, &d)) { m_i = start; return fail("number out of range"); }
         return Json(d);
     }
 
@@ -285,10 +315,8 @@ private:
     {
         if (!std::isfinite(d)) { m_out += "null"; return; }
         char buf[40];
-        std::to_chars_result r;
-        if (d == std::floor(d) && std::fabs(d) < 1e15) r = std::to_chars(buf, buf + sizeof buf, static_cast<std::int64_t>(d));
-        else r = std::to_chars(buf, buf + sizeof buf, d);   // shortest text that reads back as the same double
-        m_out.append(buf, r.ptr);
+        const bool whole = d == std::floor(d) && std::fabs(d) < 1e15;
+        m_out.append(buf, whole ? std::to_chars(buf, buf + sizeof buf, static_cast<std::int64_t>(d)).ptr : Decimal::write(d, buf, buf + sizeof buf));
     }
 
     void string(const std::string &s)

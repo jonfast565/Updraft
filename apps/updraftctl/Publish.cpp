@@ -20,6 +20,7 @@
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/publish/ReleaseFolder.h"
 #include "updraft/publish/SigningKey.h"
 
 #include <cstdlib>
@@ -163,18 +164,8 @@ public:
         const std::string to = m_p.value("to");
         if (to.rfind("dir:", 0) != 0 || to.size() <= 4) return usage("--to expects dir:PATH");
         const std::string root = to.substr(4);
-        // Packages and deltas first, the manifest last: an agent never sees a release before its files are there.
-        std::map<std::string, std::string> files;
-        for (const std::string &path : m_files) files[fileName(path)] = path;
         std::string why;
-        if (!StaticLayout::writeRelease(root, m_built.product, m_tag, files, &why)) return fail(why);
-        const std::string tmp = root + "/.updraft-manifest-" + base::Crypto::toHex(base::Crypto::randomBytes(6));
-        const bool ok = Fs::makeDirs(tmp, &why) && write(tmp + "/manifest.json", m_built.json, &why) && write(tmp + "/manifest.json.sig", m_built.signature, &why)
-                     && StaticLayout::writeRelease(root, m_built.product, m_tag,
-                                                   {{"manifest.json", tmp + "/manifest.json"}, {"manifest.json.sig", tmp + "/manifest.json.sig"}}, &why);
-        std::error_code ec;
-        std::filesystem::remove_all(Fs::path(tmp), ec);
-        if (!ok) return fail(why);
+        if (!publish::ReleaseFolder::write(root, m_tag, m_built, m_files, &why)) return fail(why);
         std::cout << "released " << m_built.product << " " << m_built.version << " to " << absolute(root + "/" + StaticLayout::releaseDir(m_built.product, m_tag)) << "\n"
                   << "next: updraftctl policy promote " << m_built.product << " " << m_built.version << " --file " << absolute(root + "/channels.json")
                   << " --channel stable ...\n"

@@ -20,6 +20,7 @@
 #include "updraft/fleet_ui/ScriptsPage.h"
 #include "updraft/fleet_ui/SettingsPage.h"
 #include "updraft/fleet_ui/SoftwarePage.h"
+#include "updraft/packager_ui/PackagerView.h"
 
 #include <QListWidget>
 #include <QHash>
@@ -35,7 +36,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT ConsoleWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ScriptsIdx, ComplianceIdx, ActivityIdx, SettingsIdx, AccountsIdx, PageCount };
+    enum Page { OverviewIdx, MachinesIdx, SoftwareIdx, RolloutsIdx, ScriptsIdx, ComplianceIdx, ActivityIdx, PackagerIdx, SettingsIdx, AccountsIdx, PageCount };
 
     explicit ConsoleWindow(QtFleetClient *client, QWidget *parent = nullptr);
     void showPage(Page page);
@@ -51,6 +52,7 @@ public:
     const SignedScripts &signedScripts() const { return m_signedScripts; }
     ActivityPage *activity() const { return m_activity; }
     AccountsPage *accounts() const { return m_accounts; }
+    packager_ui::PackagerView *packager() const { return m_packager; }   // works on this computer, without a server
     SessionController *session() const { return m_session; }   // who is signed in
     void saveCsv(const QString &path, const std::string &csv);   // readable only by its owner
     QPushButton *bannerButton() const { return m_signInAgain; }
@@ -163,6 +165,7 @@ private:
     ResultsDesk *m_resultsDesk = nullptr;
     CompliancePage *m_compliance;
     ActivityPage *m_activity;
+    packager_ui::PackagerView *m_packager;
     SessionController *m_session;
     AccountsPage *m_accounts;
     QPushButton *m_signInAgain;

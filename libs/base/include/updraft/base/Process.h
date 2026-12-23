@@ -17,6 +17,8 @@ namespace updraft::base {
 class UPDRAFT_BASE_EXPORT Environment {
 public:
     static Environment system();   // this process's environment, as it is now
+    // Only the machine's own facts and a fixed PATH: nothing that could change what a tool or an installer does. `os` as in Platform::osName.
+    static Environment scrubbed(const std::string &os);
     bool contains(const std::string &name) const;
     std::string value(const std::string &name) const;   // "" when absent
     void insert(const std::string &name, const std::string &value);

@@ -153,6 +153,8 @@ public:
     bool paused() const { return m_paused; }
     // Injection points (tests; also lets a host feed in its own notion of "metered").
     void setClock(std::function<base::TimePoint()> now) { m_now = std::move(now); }
+    // How often to look whether an application that keeps its update waiting was closed.
+    void setOpenAppInterval(std::chrono::milliseconds ms) { m_openAppInterval = ms; }
     // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
     void setPauseCheckEvery(std::chrono::milliseconds every) { m_pauseCheckEvery = every; }
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
@@ -293,6 +295,8 @@ private:
     uds::RunResult runInstall(const InstallWork &w);
     void postToJob(int id, std::function<void(Job &)> f);
     void phaseExternal(Job &j);
+    ExternalInstaller::Applications applicationsFor(const std::string &product) const;
+    void onApplicationOpen(int jobId, const ExternalResult &r);
     base::Json vendorRecord(const std::string &product) const;
     static base::Json vendorRecordFor(const Job &j);
     base::Json productJson(const ProductConfig &pc) const;
@@ -331,6 +335,7 @@ private:
     bool downloadsBlocked() const;                  // paused, or on a metered connection
     void updatePendingGate(const std::string &product, PendingRelease p, const Gate &g);
     void armDueTimer();
+    void watchOpenApps();
     void queueReport(const Job &j, const std::string &outcome, const std::string &error);
     void flushReports();
     void queueRecord(const base::Json &r);   // into the outbox, then a flush on the next turn of the loop
@@ -400,6 +405,8 @@ private:
     io::Timer m_timer;
     std::unique_ptr<SelfUpdate> m_selfUpdate;   // after the db and scheduler it uses
     io::Timer m_dueTimer;                        // fires when a held release becomes installable (a schedule, a window)
+    io::Timer m_openTimer;                       // runs while an update waits for its application to be closed
+    std::chrono::milliseconds m_openAppInterval{60000};
     std::map<std::string, PolicyTarget> m_targetInfo;
     std::deque<Spec> m_queue;
     std::unique_ptr<Job> m_job;

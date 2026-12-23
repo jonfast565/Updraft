@@ -37,7 +37,7 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Enter the server address and sign in to see your machines."), QStringLiteral("Open settings"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
@@ -96,6 +96,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     m_pages->addWidget(m_scripts);
     m_pages->addWidget(m_compliance);
     m_pages->addWidget(m_activity);
+    m_pages->addWidget(m_packager);
     m_pages->addWidget(m_settings);
     m_pages->addWidget(m_accounts);
     auto *body = new QHBoxLayout;
@@ -105,10 +106,10 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     root->addLayout(body, 1);
     setCentralWidget(central);
 
-    // Keyboard: ⌘1…⌘9 jump to a section, ⌘R refreshes, ⌘F searches machines.
+    // Keyboard: ⌘1…⌘9 and ⌘0 jump to a section, ⌘R refreshes, ⌘F searches machines.
     for (int i = 0; i < PageCount; ++i) {
         auto *a = new QAction(m_sidebar->item(i)->text(), this);
-        a->setShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(i + 1)));
+        a->setShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg((i + 1) % 10)));
         connect(a, &QAction::triggered, this, [this, i] { showPage(Page(i)); });
         addAction(a);
     }
@@ -137,7 +138,7 @@ void ConsoleWindow::buildSidebar()
 {
     struct Item { const char *name; Glyph glyph; };
     static const Item items[] = {{"Overview", Glyph::Overview}, {"Machines", Glyph::Computer}, {"Software", Glyph::Package}, {"Rollouts", Glyph::Rollout}, {"Scripts", Glyph::Details},
-                                 {"Compliance", Glyph::Shield}, {"Activity", Glyph::Activity}, {"Settings", Glyph::Settings}, {"Accounts", Glyph::Details}};
+                                 {"Compliance", Glyph::Shield}, {"Activity", Glyph::Activity}, {"Packager", Glyph::Folder}, {"Settings", Glyph::Settings}, {"Accounts", Glyph::Details}};
     for (const Item &i : items) m_sidebar->addItem(new QListWidgetItem(ui_style::icon(i.glyph), QString::fromLatin1(i.name)));
     m_sidebar->setFixedWidth(150);
     m_sidebar->setFrameShape(QFrame::NoFrame);
@@ -337,7 +338,7 @@ void ConsoleWindow::handleAction(const QString &action)
     if (action.startsWith(u"results:")) { m_resultsDesk->open({action.mid(8)}); return; }
     static const QHash<QString, Page> pages{{"page:overview", OverviewIdx}, {"page:machines", MachinesIdx}, {"page:software", SoftwareIdx},
                                            {"page:rollouts", RolloutsIdx}, {"page:scripts", ScriptsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},
-                                           {"page:settings", SettingsIdx}, {"page:accounts", AccountsIdx}};
+                                           {"page:packager", PackagerIdx}, {"page:settings", SettingsIdx}, {"page:accounts", AccountsIdx}};
     const auto it = pages.constFind(action);
     if (it == pages.constEnd()) return;
     show();

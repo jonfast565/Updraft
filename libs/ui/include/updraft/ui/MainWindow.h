@@ -54,6 +54,7 @@ public:
     std::function<QDateTime(const QString &title, const QDateTime &suggested)> pickTime;
 
     static QString friendlyAt(const QDateTime &at);
+    static QString openApplication(const QJsonObject &pending);   // the name of the one an update waits for
 
 protected:
     void changeEvent(QEvent *e) override;

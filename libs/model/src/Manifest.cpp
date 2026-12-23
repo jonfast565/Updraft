@@ -84,7 +84,7 @@ public:
 
 struct TypeName { InstallerSpec::Type type; const char *name; };
 const TypeName kTypes[] = {{InstallerSpec::Type::Msi, "msi"}, {InstallerSpec::Type::Nsis, "nsis"}, {InstallerSpec::Type::Inno, "inno"},
-                           {InstallerSpec::Type::Pkg, "pkg"}, {InstallerSpec::Type::Qtifw, "qtifw"}, {InstallerSpec::Type::Custom, "custom"}};
+                           {InstallerSpec::Type::Pkg, "pkg"}, {InstallerSpec::Type::Dmg, "dmg"}, {InstallerSpec::Type::Qtifw, "qtifw"}, {InstallerSpec::Type::Custom, "custom"}};
 
 } // namespace
 
@@ -108,6 +108,9 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json &o, std::string 
     const auto type = typeFromName(o["type"].asString());
     if (!type) return bad("unknown type '" + o["type"].asString() + "'");
     s.type = *type;
+    if (s.type == Type::Dmg)   // no program runs
+        for (const char *key : {"args", "success_codes", "reboot_codes", "root", "uninstall", "attended"})
+            if (o.contains(key)) return bad("a dmg takes no " + std::string(key));
     if (o.contains("args")) {
         if (!o["args"].isArray() || o["args"].size() > size_t(kMaxArgs)) return bad("args must be a list of at most " + maxArgs + " strings");
         for (const Json &a : o["args"].array()) {
@@ -180,7 +183,7 @@ Json InstallerSpec::toJson() const
     o.set("type", typeName(type)).set("timeout_min", timeoutMinutes);
     if (!args.empty()) o.set("args", Check::strings(args));
     const auto codes = [](const std::vector<int> &l) { Json a = Json::Array{}; for (int c : l) a.push(c); return a; };
-    o.set("success_codes", codes(successCodes));
+    if (type != Type::Dmg) o.set("success_codes", codes(successCodes));
     if (!rebootCodes.empty() || type == Type::Msi) o.set("reboot_codes", codes(rebootCodes));
     if (!root.empty()) o.set("root", root);
     if (attended) o.set("attended", true);
@@ -218,6 +221,10 @@ std::optional<Artifact> parseArtifact(const Json &a, std::string *error)
         std::string why;
         art.installer = InstallerSpec::fromJson(a["installer"], &why);
         if (!art.installer) { Check::fail(error, "manifest: '" + art.platform + "': " + why); return std::nullopt; }
+        if (art.installer->type == InstallerSpec::Type::Dmg && !art.platform.starts_with("macos-")) {
+            Check::fail(error, "manifest: '" + art.platform + "': a dmg is for macos only");
+            return std::nullopt;
+        }
     }
     art.size = a["size"].integer().value_or(-1);
     art.sha256 = Text::lower(a["sha256"].asString());

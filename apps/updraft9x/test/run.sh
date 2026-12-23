@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Tests updraft9x.exe on copies of a real Windows 95 or 98 disk image, with updates published by updraftctl.
+#
+#   apps/updraft9x/test/run.sh IMAGE [VENDOR-INSTALLER.EXE [ARG]...]
+#
+# Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
+# for the window, which leaves pictures of itself in build/win95-test/run/window/result.
+# Needs build/win9x, build/mac-debug (or CTL=<updraftctl>), dosbox-x and mtools; CONF as in run-on-windows95.sh.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+IMAGE=${1:?which disk image?}; shift
+CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
+OUT="$ROOT/build/win95-test/run"
+rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/files"
+SETUP="$ROOT/build/win9x/testsetup.exe"
+"$CTL" keygen --out "$OUT/test" >/dev/null
+KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub | head -1)")
+
+printf '# Good 1.0\n\n- Works **without** a network\n- Starts twice as fast\n- No longer stops when a name has an accent: \xc3\xa9, \xc3\xbc\n- Smaller\n- More languages\n' > "$OUT/files/notes.md"
+
+publish() {   # machine product file [external-add options]
+  local to="$OUT/$1/UPDATES" product=$2 file=$3; shift 3
+  "$CTL" external add "$file" --platform windows9x-x86 --type custom "$@" -o "$OUT/files/$product.json" >/dev/null
+  "$CTL" release create --key "$KEY" --product "$product" --version 1.0.0 --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
+  "$CTL" policy promote "$product" 1.0.0 --file "$to/channels.json" --key "$KEY" >/dev/null
+}
+script() { printf '%b' "$2" > "$OUT/files/$1"; echo "$OUT/files/$1"; }
+settings() {   # machine products...
+  local machine=$1 names; shift
+  names=$(printf '{"name":"%s"},' "$@")
+  printf '{"public_key":"%s","source":{"url":"file:///C:/UPDRAFT/UPDATES"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$PUB" "$(printf '"%s",' "$@")" "$names" > "$OUT/$machine/APP/config.jsn"
+  cp "$ROOT/build/win9x/updraft9x.exe" "$OUT/$machine/APP/UPDRAFT9X.EXE"
+}
+
+publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
+cp "$OUT/quick/UPDATES/channels.json" "$OUT/files/older.json"; cp "$OUT/quick/UPDATES/channels.json.sig" "$OUT/files/older.json.sig"
+publish quick restart "$SETUP" --arg /CODE=3010 --reboot-code 3010
+publish quick bad "$SETUP" --arg /CODE=5
+cp "$SETUP" "$OUT/files/TESTSETUP.EXE"
+publish quick script "$(script SCRIPT.BAT '@echo off\r\necho %1 %2 > C:\\UPDRAFT\\SCRIPT.TXT\r\n')" --arg one --arg two
+publish quick code3 "$(script CODE3.BAT '@echo off\r\nC:\\UPDRAFT\\TESTEXE.EXE /CODE=3\r\n')" --success-code 3
+publish quick badscript "$(script BAD.BAT '@echo off\r\nC:\\UPDRAFT\\TESTEXE.EXE /CODE=199\r\n')"
+publish quick exits "$(script EXITS.BAT '@echo off\r\nexit\r\n')"
+publish quick halfway "$(script HALFWAY.BAT '@echo off\r\ncopy C:\\UPDRAFT\\APP\\state.jsn C:\\UPDRAFT\\HALF.JSN\r\nC:\\UPDRAFT\\APP\\UPDRAFT9X.EXE status > C:\\UPDRAFT\\BUSY.TXT\r\n')"
+publish quick tampered "$SETUP"
+publish quick notallowed "$SETUP"
+settings quick good restart bad script code3 badscript exits halfway tampered
+cp "$SETUP" "$OUT/quick/TESTEXE.EXE"
+printf 'X' | dd of="$OUT/quick/UPDATES/releases/tampered/v1.0.0/$(basename "$SETUP")" bs=1 seek=500 conv=notrunc 2>/dev/null
+mkdir "$OUT/quick/OLDER"; cp "$OUT/files/older.json" "$OUT/quick/OLDER/channels.json"; cp "$OUT/files/older.json.sig" "$OUT/quick/OLDER/channels.json.sig"
+{
+  printf 'cd APP\r\nUPDRAFT9X.EXE check > ..\\CHECK.TXT\r\n'
+  for p in good restart bad script code3 badscript exits halfway tampered notallowed; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$(echo "$p" | cut -c1-6)"; done
+  printf 'UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy status.ini ..\\STATUS.INI\r\ncopy state.jsn ..\\STATE.JSN\r\n'
+  printf 'copy ..\\OLDER\\*.* ..\\UPDATES\r\nUPDRAFT9X.EXE check > ..\\OLDER.TXT\r\n'
+  printf 'copy ..\\HALF.JSN state.jsn\r\nUPDRAFT9X.EXE status > ..\\HALF.TXT\r\n'
+} > "$OUT/quick/GO.BAT"
+
+publish slow endless "$SETUP" --arg /SLEEP=600 --timeout-min 1
+slow=(endless)
+if [ $# -gt 0 ]; then
+  file=$1; shift; args=(); for a in "$@"; do args+=(--arg "$a"); done
+  publish slow vendor "$file" "${args[@]}" --reboot-code 3010 --timeout-min 3
+  slow+=(vendor)
+fi
+settings slow "${slow[@]}"
+{ printf 'cd APP\r\n'; for p in "${slow[@]}"; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$p"; done; printf 'UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy state.jsn ..\\STATE.JSN\r\n'; } > "$OUT/slow/GO.BAT"
+
+publish window good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT'
+publish window bad "$SETUP" --arg /CODE=5
+publish window script "$OUT/files/SCRIPT.BAT" --arg one --arg two
+publish window long "$SETUP" --arg /SLEEP=4
+publish window notallowed "$SETUP"
+settings window good bad script long
+cp "$ROOT/build/win9x/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$ROOT/build/win9x/drive.exe" "$OUT/window/DRIVE.EXE"
+{
+  printf 'APP\\UPDRAFT.EXE\r\n'
+  # opens and checks; installs the first; installs the rest with "Update Now", Enter's button; looks at the failed one, History and Agent
+  printf 'DRIVE.EXE wait:9000 shot:1OPEN.BMP press:104 wait:9000 shot:2GOOD.BMP key:13,201 wait:1500 shot:3BUSY.BMP press:101 wait:20000 key:40,201 shot:4BAD.BMP > DRIVE1.TXT\r\n'
+  printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP close > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+} > "$OUT/window/GO.BAT"
+
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240 & C=$!
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1
+
+expect() {   # machine file text
+  if grep -qF -- "$3" "$OUT/$1/result/$2"* 2>/dev/null; then echo "ok    $3"; else echo "FAIL  $1/$2 has no: $3"; failed=1; fi
+}
+expect quick CHECK.TXT 'good  - -> 1.0.0  Ready to install'
+expect quick CHECK.TXT 'Not allowed in the settings'
+expect quick 'GOOD ONE.TXT' 'installed by testsetup, 2 arguments'
+expect quick SCRIPT.TXT 'one two'
+expect quick BUSY.TXT 'already running'
+expect quick OLDER.TXT 'which was already used here'
+expect quick HALF.TXT 'Interrupted: 1.0.0 may be half installed'
+for line in 'good  1.0.0' 'restart  1.0.0  Restart to finish' 'bad  -  Failed: Ended with code 5' 'script  1.0.0' 'code3  1.0.0' \
+            'badscript  -  Failed: Ended with code 199' 'exits  -  Failed: The script did not reach its end' 'halfway  -  Failed: Ended with code 3' 'tampered  -  Not checked'; do
+  expect quick STATUS.TXT "$line"
+done
+expect quick I_tamper.TXT 'is not the file the publisher signed'
+expect window 'GOOD ONE.TXT' 'installed by testsetup'
+expect window DRIVE2.TXT 'driven'
+expect window DRIVE1.TXT 'press:101 rests'   # while it works
+for line in 'Status=4' 'Title=good is up to date' 'Title=bad 1.0.0 failed' 'Title=script is up to date' 'Title=long is up to date' 'Title=notallowed 1.0.0 cannot be installed'; do
+  expect window STATUS.INI "$line"
+done
+expect slow STATUS.TXT 'endless  -  Failed: Not finished after 1 min'
+[ ${#slow[@]} -eq 1 ] || expect slow STATUS.TXT 'vendor  1.0.0'
+exit $failed

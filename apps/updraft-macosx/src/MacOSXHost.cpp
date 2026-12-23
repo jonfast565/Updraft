@@ -1,0 +1,162 @@
+#include "MacOSXHost.h"
+
+#include "AppInstaller.h"
+
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
+
+#include <SystemConfiguration/SystemConfiguration.h>
+#include <fcntl.h>
+#include <mach-o/dyld.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+namespace updraft::macosx {
+
+using lite::RunRequest;
+using lite::RunResult;
+
+namespace {
+constexpr int kCannotStart = 127;   // as a shell says it
+}
+
+std::string MacOSXHost::machineName() const   // as in the Sharing preferences; the network's name for it can change
+{
+    const CFStringRef name = SCDynamicStoreCopyComputerName(nullptr, nullptr);
+    if (!name) return {};
+    char text[512] = {};
+    const bool read = CFStringGetCString(name, text, sizeof text, kCFStringEncodingUTF8);
+    CFRelease(name);
+    return read ? std::string(text) : std::string();
+}
+
+std::int64_t MacOSXHost::uptimeSeconds() const
+{
+    timeval started = {};
+    std::size_t size = sizeof started;
+    int what[] = {CTL_KERN, KERN_BOOTTIME};
+    return sysctl(what, 2, &started, &size, nullptr, 0) == 0 ? std::int64_t(time(nullptr) - started.tv_sec) : 0;
+}
+
+bool MacOSXHost::commit(std::FILE *file) { return fcntl(fileno(file), F_FULLFSYNC) == 0 || fsync(fileno(file)) == 0; }
+
+// The new name is on the disk too when this returns.
+bool MacOSXHost::rename(const std::string &from, const std::string &to)
+{
+    if (::rename(from.c_str(), to.c_str()) != 0) return false;
+    const int folder = ::open(to.substr(0, to.rfind('/') + 1).c_str(), O_RDONLY);
+    if (folder < 0) return true;
+    fsync(folder);
+    close(folder);
+    return true;
+}
+
+bool MacOSXHost::makeFolder(const std::string &path)
+{
+    struct stat s;
+    if (stat(path.c_str(), &s) == 0) return S_ISDIR(s.st_mode);
+    const std::size_t cut = path.rfind('/');
+    if (cut != std::string::npos && cut > 0 && !makeFolder(path.substr(0, cut))) return false;
+    return mkdir(path.c_str(), 0755) == 0;
+}
+
+std::string MacOSXHost::programFolder()
+{
+    char path[PATH_MAX], real[PATH_MAX];
+    std::uint32_t size = sizeof path;
+    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, real)) return {};
+    const std::string s(real);
+    return s.substr(0, s.rfind('/'));
+}
+
+std::string MacOSXHost::distrust(const std::string &folder)
+{
+    if (geteuid() != 0) return {};
+    for (const std::string &path : {folder, folder + "/config.jsn", folder + "/updraft-client"}) {
+        struct stat s;
+        if (lstat(path.c_str(), &s) != 0) return "Cannot look at " + path;
+        const bool plain = S_ISDIR(s.st_mode) || S_ISREG(s.st_mode);
+        if (!plain || s.st_uid != 0 || (s.st_mode & (S_IWGRP | S_IWOTH))) return "Others can change " + path + ": it must belong to root";
+    }
+    return {};
+}
+
+std::string MacOSXHost::refusal(const InstallerSpec &spec, const std::string &extension) const
+{
+    using Type = InstallerSpec::Type;
+    const bool package = extension == ".pkg" && spec.type == Type::Pkg;
+    const bool script = (extension == ".sh" || extension == ".applescript") && spec.type == Type::Custom;
+    const bool holdsOne = AppInstaller::takes(extension) && spec.type == Type::Custom;
+    if (!package && !script && !holdsOne) return "Only packages (.pkg), applications (.dmg, .sit) and scripts (.sh, .applescript) can be installed here";
+    if (spec.attended) return "Installers that ask questions cannot run here";
+    return !script && !spec.args.empty() ? "Only scripts take arguments here" : std::string();
+}
+
+std::vector<std::string> MacOSXHost::commandLine(const RunRequest &request)
+{
+    const std::string extension = lite::Paths::extension(request.file);
+    if (extension == ".pkg") return packageLine(request.file);
+    std::vector<std::string> line{extension == ".sh" ? "/bin/sh" : "/usr/bin/osascript", request.file};
+    line.insert(line.end(), request.args.begin(), request.args.end());
+    return line;
+}
+
+// The child, after fork: nothing of ours stays open, and it leads a group of its own, so a time limit ends all of it.
+void MacOSXHost::become(char *const *argv, const char *folder)
+{
+    static char path[] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin", home[] = "HOME=/var/root", lang[] = "LANG=en_US.UTF-8";
+    static char *const environment[] = {path, home, lang, nullptr};
+    setsid();
+    const int nothing = ::open("/dev/null", O_RDWR);
+    for (int fd = 0; fd < 3; ++fd) dup2(nothing, fd);
+    for (int fd = getdtablesize() - 1; fd > 2; --fd) close(fd);
+    if (chdir(folder) == 0) execve(argv[0], argv, environment);
+    _exit(kCannotStart);
+}
+
+RunResult MacOSXHost::run(const RunRequest &request)
+{
+    if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(request).install();
+    return execute(commandLine(request), request.folder, request.timeoutSeconds);
+}
+
+RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds)
+{
+    if (access(line[0].c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, line[0] + " is not on this Mac"};
+    std::vector<char *> argv;
+    for (std::string &a : line) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    const pid_t child = fork();
+    if (child == 0) become(argv.data(), folder.c_str());
+    if (child < 0) return {RunResult::End::NotStarted, -1, std::string("Could not be started: ") + std::strerror(errno)};
+    return wait(child, timeoutSeconds);
+}
+
+RunResult MacOSXHost::wait(int child, int seconds)
+{
+    constexpr useconds_t kStep = 100 * 1000;
+    constexpr int kGrace = 50;   // steps between asking it to end and ending it
+    const std::int64_t steps = std::int64_t(seconds) * 1000000 / kStep;
+    int status = 0;
+    for (std::int64_t i = 0; i < steps + kGrace; ++i) {
+        const pid_t ended = waitpid(child, &status, WNOHANG);
+        if (ended == child && i > steps) break;
+        if (ended == child) {
+            if (WIFEXITED(status) && WEXITSTATUS(status) != kCannotStart) return {RunResult::End::Exited, WEXITSTATUS(status), {}};
+            return {RunResult::End::NotStarted, -1, WIFSIGNALED(status) ? "Stopped by signal " + std::to_string(WTERMSIG(status)) : "Could not be started"};
+        }
+        if (i == steps) kill(-child, SIGTERM);
+        usleep(kStep);
+    }
+    kill(-child, SIGKILL);   // whatever is left of its group
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    return {RunResult::End::TimedOut, -1, {}};
+}
+
+} // namespace updraft::macosx

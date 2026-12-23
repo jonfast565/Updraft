@@ -1,0 +1,11 @@
+add_executable(updraft-packager main.cpp PackagerWindow.h PackagerWindow.cpp)
+target_link_libraries(updraft-packager PRIVATE Updraft::packager_ui Updraft::ui_style Qt6::Widgets)
+updraft_app_icon(updraft-packager NAME UpdraftPackager PACKAGER DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-packager.desktop")
+if(APPLE)
+  set_target_properties(updraft-packager PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+                                                    MACOSX_BUNDLE_ICON_FILE UpdraftPackager.icns)
+endif()
+if(WIN32)
+  set_target_properties(updraft-packager PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+install(TARGETS updraft-packager RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT console)   # for whoever publishes, not for the machines

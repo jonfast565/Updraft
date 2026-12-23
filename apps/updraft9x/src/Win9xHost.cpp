@@ -1,0 +1,197 @@
+#include "Win9xHost.h"
+
+#include "BatchWrapper.h"
+#include "NtSystem.h"
+#include "updraft/lite/Files.h"
+
+#include <algorithm>
+#include <cstring>
+#include <io.h>
+#include <windows.h>
+
+namespace updraft::win9x {
+
+using lite::Files;
+using lite::RunRequest;
+using lite::RunResult;
+
+namespace {
+
+class Win {
+public:
+    static std::string error(const char *what) { return std::string(what) + " (Windows error " + std::to_string(GetLastError()) + ")"; }
+    // The 8.3 path of something that exists: COMMAND.COM cannot start a long one.
+    static std::string shortPath(const std::string &path)
+    {
+        char out[MAX_PATH];
+        const DWORD n = GetShortPathNameA(path.c_str(), out, sizeof out);
+        return n > 0 && n < sizeof out ? std::string(out, n) : std::string();
+    }
+    static bool ascii(const std::string &s) { return std::all_of(s.begin(), s.end(), [](char c) { return c >= 0x20 && c < 0x7f; }); }
+
+    // One argument as the C runtime of the started program splits it: backslashes only matter before a quote.
+    static std::string quoted(const std::string &a)
+    {
+        if (!a.empty() && a.find_first_of(" \t\"") == std::string::npos) return a;
+        std::string out = "\"";
+        std::size_t slashes = 0;
+        for (const char c : a) {
+            if (c == '"') out.append(slashes + 1, '\\');
+            slashes = c == '\\' ? slashes + 1 : 0;
+            out += c;
+        }
+        return out.append(slashes, '\\') + '"';
+    }
+    // A 32-bit program ends with a code that can be trusted; for a 16-bit or DOS one Windows makes one up.
+    static bool is32Bit(const std::string &file)
+    {
+        char head[64] = {}, mark[4] = {};
+        std::FILE *f = std::fopen(file.c_str(), "rb");
+        if (!f) return false;
+        long at = 0;
+        const bool read = std::fread(head, 1, sizeof head, f) == sizeof head && std::memcmp(head, "MZ", 2) == 0
+                          && (std::memcpy(&at, head + 60, 4), at > 0) && std::fseek(f, at, SEEK_SET) == 0 && std::fread(mark, 1, 4, f) == 4;
+        std::fclose(f);
+        return read && std::memcmp(mark, "PE\0\0", 4) == 0;
+    }
+};
+
+} // namespace
+
+std::string Win9xHost::machineName() const
+{
+    char name[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD n = sizeof name;
+    return GetComputerNameA(name, &n) ? std::string(name, n) : std::string();
+}
+
+std::string Win9xHost::programFolder()
+{
+    char path[MAX_PATH];
+    const DWORD n = GetModuleFileNameA(nullptr, path, sizeof path);
+    const std::string s(path, n);
+    return s.substr(0, s.rfind('\\'));
+}
+
+std::int64_t Win9xHost::uptimeSeconds() const { return GetTickCount() / 1000; }
+
+bool Win9xHost::commit(std::FILE *file) { return _commit(_fileno(file)) == 0; }
+
+bool Win9xHost::makeFolder(const std::string &path)
+{
+    const DWORD found = GetFileAttributesA(path.c_str());
+    if (found != INVALID_FILE_ATTRIBUTES) return found & FILE_ATTRIBUTE_DIRECTORY;
+    const std::size_t cut = path.rfind('\\');
+    if (cut != std::string::npos && cut > 2 && !makeFolder(path.substr(0, cut))) return false;
+    return CreateDirectoryA(path.c_str(), nullptr) != 0;
+}
+
+std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &extension) const
+{
+    using Type = InstallerSpec::Type;
+    const bool nt = NtSystem::version() > 0;
+    const bool script = spec.type == Type::Custom && (extension == ".bat" || (nt && extension == ".cmd"));
+    const bool program = extension == ".exe" && (spec.type == Type::Custom || spec.type == Type::Nsis || spec.type == Type::Inno);
+    const bool package = extension == ".msi" && spec.type == Type::Msi;
+    if (!script && !program && !package) return nt ? "Only .exe and .msi installers and .bat and .cmd scripts can run here" : "Only .exe and .msi installers and .bat scripts can run here";
+    if (package && NtSystem::systemFile("msiexec.exe").empty()) return "This computer has no Windows Installer";
+    if (package && !spec.args.empty()) return "A .msi takes no arguments here";
+    if (!Win::ascii(spec.root) || !std::all_of(spec.args.begin(), spec.args.end(), Win::ascii)) return "The arguments must be plain ASCII here";
+    return script ? BatchWrapper::refusal(spec.args) : std::string();
+}
+
+std::string Win9xHost::distrust(const std::string &folder)
+{
+    for (const char *file : {"", "\\config.jsn", "\\updraft9x.exe"})
+        if (const std::string why = NtSystem::distrust(folder + file); !why.empty()) return why;
+    return {};
+}
+
+Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest &request, bool minimized)
+{
+    Ended e;
+    STARTUPINFOA si = {};
+    PROCESS_INFORMATION pi = {};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = minimized ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL;
+    const NtJob job;
+    const UINT mode = SetErrorMode(0);   // a started program gets the usual error messages, not this one's silence
+    e.started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | (job ? CREATE_SUSPENDED : 0), nullptr, request.folder.c_str(), &si, &pi) != 0;
+    if (!e.started) e.error = GetLastError() == ERROR_ELEVATION_REQUIRED ? "It needs an administrator" : Win::error("Could not be started");
+    SetErrorMode(mode);
+    if (!e.started) return e;
+    const bool whole = job.add(pi.hProcess);
+    if (job) ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    if (!request.attended) {
+        e.inTime = WaitForSingleObject(pi.hProcess, DWORD(request.timeoutSeconds) * 1000) == WAIT_OBJECT_0;
+        // Windows 95 has no way to stop what the program itself started
+        if (!e.inTime && whole) job.end();
+        else if (!e.inTime) TerminateProcess(pi.hProcess, 1);
+        else if (!GetExitCodeProcess(pi.hProcess, &e.code)) e.code = DWORD(-1);
+    }
+    CloseHandle(pi.hProcess);
+    return e;
+}
+
+RunResult Win9xHost::run(const RunRequest &request)
+{
+    const std::string extension = lite::Paths::extension(request.file);
+    if (extension != ".bat" && extension != ".cmd") return runProgram(request);
+    return NtSystem::version() > 0 ? runCommandScript(request) : runScript(request);
+}
+
+RunResult Win9xHost::judge(const Ended &e, const RunRequest &request, bool trusted)
+{
+    if (!e.started) return {RunResult::End::NotStarted, -1, e.error};
+    if (request.attended) return {RunResult::End::Unknown, -1, {}};
+    if (!e.inTime) return {RunResult::End::TimedOut, -1, {}};
+    return {trusted ? RunResult::End::Exited : RunResult::End::Unknown, int(e.code), {}};
+}
+
+RunResult Win9xHost::runProgram(const RunRequest &request)
+{
+    if (request.type == InstallerSpec::Type::Msi)
+        return judge(start("\"" + NtSystem::systemFile("msiexec.exe") + "\" /i \"" + request.file + "\" /qn /norestart", request, false), request, true);
+    const bool trusted = Win::is32Bit(request.file);
+    std::string line = "\"" + request.file + "\"";
+    for (const std::string &a : request.args) line += " " + Win::quoted(a);
+    return judge(start(line, request, false), request, trusted);
+}
+
+// cmd.exe hands the script's exit code on. /s: only the outer quotes go. /d: nothing from the registry runs first.
+RunResult Win9xHost::runCommandScript(const RunRequest &request)
+{
+    std::string line = "\"" + NtSystem::systemFile("cmd.exe") + "\" /d /s /c \"\"" + request.file + "\"";
+    for (const std::string &a : request.args) line += " " + a;
+    return judge(start(line + "\"", request, !request.attended), request, true);
+}
+
+RunResult Win9xHost::runScript(const RunRequest &request)
+{
+    const auto failed = [](std::string why) { return RunResult{RunResult::End::NotStarted, -1, std::move(why)}; };
+    const std::string folder = Win::shortPath(request.folder), script = Win::shortPath(request.file);
+    if (folder.empty() || script.empty()) return failed(Win::error("The script has no short name"));
+    const std::string result = folder + "\\RESULT.TXT", wrapper = folder + "\\RUN.BAT";
+    const std::string text = BatchWrapper::text(script, request.args, result);
+    if (text.empty()) return failed("The script's arguments are too long for Windows 95");
+    std::string why;
+    Win9xHost host;
+    std::remove(result.c_str());
+    if (Files::exists(host, result) || !Files::write(host, wrapper, text, &why)) return failed(why.empty() ? "Cannot remove " + result : why);
+
+    char windows[MAX_PATH];
+    windows[GetWindowsDirectoryA(windows, sizeof windows)] = 0;
+    const Ended e = start(std::string(windows) + "\\COMMAND.COM /E:4096 /C " + wrapper, request, !request.attended);
+    if (!e.started) return failed(e.error);
+    if (request.attended) return {RunResult::End::Unknown, -1, {}};
+    if (!e.inTime) return {RunResult::End::TimedOut, -1, {}};
+    const auto bytes = Files::read(host, result, 64, &why);
+    const auto code = bytes ? BatchWrapper::exitCode(*bytes) : std::nullopt;
+    std::remove(result.c_str());
+    std::remove(wrapper.c_str());
+    return code ? RunResult{RunResult::End::Exited, *code, {}} : failed("The script did not reach its end");
+}
+
+} // namespace updraft::win9x

@@ -13,6 +13,10 @@ InfoBubble::InfoBubble(const QString &about, const QString &text, QWidget *paren
     setIcon(ui_style::icon(Glyph::Info));
     setIconSize(QSize(14, 14));
     setAutoRaise(true);
+    // macOS draws a box around every tool button; this one shows only its icon, and a ring for the keyboard
+    setStyleSheet(QStringLiteral("QToolButton { border: 1px solid transparent; border-radius: 5px; padding: 3px; background: transparent; }"
+                                 "QToolButton:hover { background: rgba(128, 128, 128, 0.22); }"
+                                 "QToolButton:focus { border-color: palette(highlight); }"));
     setFocusPolicy(Qt::TabFocus);
     setCursor(Qt::PointingHandCursor);
     setAccessibleName(tr("More about %1").arg(about));

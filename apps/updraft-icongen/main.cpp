@@ -1,4 +1,4 @@
-// updraft-icongen [--fleet] <dir.iconset>   write the app icon sizes iconutil expects (--png-dir / --ico: Linux and Windows sets)
+// updraft-icongen [--fleet|--packager] <dir.iconset>   write the app icon sizes iconutil expects (--png-dir / --ico: Linux and Windows sets)
 // updraft-icongen --preview <file.png>   a contact sheet of the glyphs, brand mark and wizard art (light and dark)
 #include "updraft/ui_style/Icons.h"
 
@@ -72,11 +72,12 @@ int main(int argc, char **argv)
         p.end();
         return sheet.save(args[1]) ? 0 : 1;
     }
-    // updraft-icongen [--fleet] <dir.iconset> | --png-dir <dir> | --ico <file.ico>
-    const bool fleet = args.contains(u"--fleet");
+    // updraft-icongen [--fleet|--packager] <dir.iconset> | --png-dir <dir> | --ico <file.ico>
+    const bool fleet = args.contains(u"--fleet"), packager = args.contains(u"--packager");
     QStringList rest = args;
     rest.removeAll(QStringLiteral("--fleet"));
-    const auto mark = [fleet](int px) { return fleet ? fleetMark(px) : brandMark(px); };
+    rest.removeAll(QStringLiteral("--packager"));
+    const auto mark = [fleet, packager](int px) { return packager ? packagerMark(px) : fleet ? fleetMark(px) : brandMark(px); };
     // macOS app icons keep a margin around the tile (824 of 1024 px); tiny sizes use the whole canvas to stay legible
     const auto render = [&](int s, qreal dpr, bool margin) {
         const int px = int(s * dpr);
@@ -94,7 +95,7 @@ int main(int argc, char **argv)
         return 0;
     }
     if (rest.size() == 2 && rest[0] == u"--ico") return IcoWriter::write(rest[1], [&](int s) { return render(s, 1.0, false); }) ? 0 : 1;
-    if (rest.size() != 1) { fprintf(stderr, "usage: updraft-icongen [--fleet] <dir.iconset> | --png-dir <dir> | --ico <file>\n       updraft-icongen --preview <file.png>\n"); return 2; }
+    if (rest.size() != 1) { fprintf(stderr, "usage: updraft-icongen [--fleet|--packager] <dir.iconset> | --png-dir <dir> | --ico <file>\n       updraft-icongen --preview <file.png>\n"); return 2; }
     QDir().mkpath(rest[0]);
     for (int s : {16, 32, 128, 256, 512}) {
         if (!render(s, 1.0, true).save(QStringLiteral("%1/icon_%2x%2.png").arg(rest[0]).arg(s))) return 1;

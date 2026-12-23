@@ -1,0 +1,116 @@
+#pragma once
+// A signed update folder and a machine that only pretends to run what it is given.
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/lite/Engine.h"
+#include "updraft/model/SignedDocument.h"
+
+#include "Files.h"
+#include "Test.h"
+
+#include <chrono>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace updraft::test {
+
+class FakeMachine : public lite::Host {
+public:
+    lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Posix); }
+    std::string platform() const override { return "windows9x-x86"; }
+    std::string machineName() const override { return name; }
+    std::string name = "OLDPC";
+    base::TimePoint now() const override { return time; }
+    std::int64_t uptimeSeconds() const override { return uptime; }
+    bool makeFolder(const std::string &path) override { return base::Fs::makeDirs(path); }
+    std::string refusal(const InstallerSpec &spec, const std::string &extension) const override
+    {
+        if (spec.type == InstallerSpec::Type::Msi) return "No msi here";
+        return extension == ".exe" || extension == ".bat" ? std::string() : "Cannot run " + extension;
+    }
+    lite::Charset::Name charset() const override { return characters; }
+    lite::Charset::Name characters = lite::Charset::Name::Ascii;
+    lite::RunResult run(const lite::RunRequest &request) override
+    {
+        runs.push_back(request);
+        if (onRun) onRun(request);
+        return result;
+    }
+
+    base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");
+    std::int64_t uptime = 3600;
+    bool diskFull = false;
+    lite::RunResult result{lite::RunResult::End::Exited, 0, {}};
+    std::function<void(const lite::RunRequest &)> onRun;
+    std::vector<lite::RunRequest> runs;
+
+protected:
+    bool commit(std::FILE *) override { return !diskFull; }
+};
+
+class UpdateFolder {
+public:
+    UpdateFolder() : m_keys(base::Crypto::generateKeyPair()) {}
+
+    std::string root() const { return m_dir.filePath("updates"); }
+    std::string state() const { return m_dir.filePath("state"); }
+    std::string releaseFolder(const std::string &version, const std::string &product = "fix") const { return root() + "/releases/" + product + "/v" + version; }
+
+    static void put(const std::string &path, const std::string &bytes)
+    {
+        base::Fs::makeDirs(path.substr(0, path.rfind('/')));
+        REQUIRE(base::Fs::writeFileAtomic(path, bytes));
+    }
+    void sign(const std::string &path, const std::string &bytes) const
+    {
+        put(path, bytes);
+        put(path + ".sig", SignedDocument::sign(bytes, m_keys.secretKey));
+    }
+    // `product` is the policy's entry for "fix"; {"channels":{"stable":"1.0.0"}} when empty
+    void policy(int serial, base::Json product = {}, base::Json extra = {}) const
+    {
+        if (product.isNull()) product = base::Json().set("channels", base::Json().set("stable", base::Json().set("version", "1.0.0")));
+        base::Json o = extra.isObject() ? extra : base::Json(base::Json::Object{});
+        o.set("serial", serial).set("products", base::Json().set("fix", std::move(product)));
+        sign(root() + "/channels.json", o.dump());
+    }
+    static base::Json channel(const std::string &version) { return base::Json().set("channels", base::Json().set("stable", base::Json().set("version", version))); }
+
+    // `change` edits the artifact entry before it is signed
+    void release(const std::string &version, const std::string &file = "FIX.BAT", const std::function<void(base::Json &, base::Json &)> &change = {}) const
+    {
+        const std::string bytes = "@echo off\r\nrem " + version + "\r\n";
+        base::Json artifact, manifest;
+        artifact.set("platform", "windows9x-x86").set("asset", file).set("size", std::int64_t(bytes.size())).set("sha256", base::Crypto::sha256Hex(bytes));
+        artifact.set("installer", base::Json().set("type", "custom"));
+        manifest.set("product", "fix").set("version", version);
+        if (change) change(artifact, manifest);
+        manifest.set("artifacts", base::Json(base::Json::Array{artifact}));
+        put(releaseFolder(version) + "/" + file, bytes);
+        sign(releaseFolder(version) + "/manifest.json", manifest.dump());
+    }
+
+    base::Json settings() const
+    {
+        base::Json c;
+        c.set("public_key", base::Crypto::toBase64(m_keys.publicKey)).set("source", base::Json().set("url", "file://" + root()));
+        c.set("external_installers", base::Json().set("enabled", true).set("products", base::Json(base::Json::Array{"fix"})));
+        c.set("products", base::Json(base::Json::Array{base::Json().set("name", "fix")}));
+        return c;
+    }
+    lite::Config config(const base::Json &c) const
+    {
+        std::string why;
+        const auto config = lite::Config::fromJson(c.dump(), lite::Paths(lite::Paths::Style::Posix), &why);
+        REQUIRE_MESSAGE(config, why);
+        return *config;
+    }
+
+private:
+    TempDir m_dir;
+    base::Crypto::KeyPair m_keys;
+};
+
+} // namespace updraft::test

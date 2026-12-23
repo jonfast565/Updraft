@@ -10,6 +10,7 @@ is the control plane for pushing, staging and recalling versions.
 |---|---|
 | `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
 | `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
+| `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a page of the fleet console |
 | `updraft-fleet-server` | collects agent reports and relays signed commands (an untrusted relay: it cannot forge a command) |
 | `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
 
@@ -73,12 +74,16 @@ still untested (see "Not verified" below).
 | `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
+| `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
+| `libs/packager_ui`, `apps/updraft-packager` | the packager's screen (one widget, also a page of the fleet console) and the app around it |
+| `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
 | `libs/notify` | desktop notifications decided in one place (`notify::Gate`, standard C++): categories, mute, de-duplication, a rate cap, grouping; the Qt `Notifier` (in `ui_style`) wraps it; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
+| `libs/lite`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx` | small clients for [old systems](docs/old-systems.md): Windows 95 to 7, Mac OS 9, Mac OS X on PowerPC and Intel. They read a signed update folder and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
@@ -705,7 +710,7 @@ has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-
 still show the version that was packaged.
 
 ## Vendor installers
-An artifact can be a vendor's MSI, setup `.exe`, `.pkg` or Qt Installer Framework installer, hosted with the release or pinned to the vendor's
+An artifact can be a vendor's MSI, setup `.exe`, `.pkg`, Qt Installer Framework installer or a `.dmg` with an application, hosted with the release or pinned to the vendor's
 https URL. Off by default; enable per machine with `external_installers: {enabled, products, hosts, licenses}`. See
 [docs/external-installers.md](docs/external-installers.md).
 

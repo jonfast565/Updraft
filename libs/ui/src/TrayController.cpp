@@ -200,6 +200,10 @@ void TrayController::connectNotifications()
         announce("updates", "ready:" + name(r), tr("Update ready"), tr("%1 is ready to install. Open Updraft to see what's new.").arg(name(r)), Severity::Info);
     });
     connect(m_agent, &QtAgentClient::updateReady, this, [this, name](const QJsonObject &r) {
+        if (r.value("reason").toString() == u"in-use") {
+            announce("updates", "open:" + name(r), tr("Update ready"), tr("Close %1 to install %2.").arg(MainWindow::openApplication(r), name(r)), Severity::Info);
+            return;
+        }
         const QDateTime at = QDateTime::fromString(r.value("installAt").toString(), Qt::ISODate);
         if (!at.isValid()) return;
         announce("updates", "scheduled:" + name(r), tr("Update scheduled"), tr("%1 is downloaded and installs %2.").arg(name(r), MainWindow::friendlyAt(at)), Severity::Info);

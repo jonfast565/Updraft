@@ -48,6 +48,10 @@ UPDRAFT_UI_STYLE_EXPORT QIcon brandIcon();
 UPDRAFT_UI_STYLE_EXPORT QPixmap fleetMark(int px, qreal dpr = 1.0);
 UPDRAFT_UI_STYLE_EXPORT QIcon fleetIcon();
 
+// The packager's mark: an amber tile, the arrow leaving an open box.
+UPDRAFT_UI_STYLE_EXPORT QPixmap packagerMark(int px, qreal dpr = 1.0);
+UPDRAFT_UI_STYLE_EXPORT QIcon packagerIcon();
+
 // Neutral, product-agnostic art for the setup wizard, which installs other publishers' software and so carries no
 // Updraft branding: a package on a slate tile, or on `base` when the publisher gave a colour.
 UPDRAFT_UI_STYLE_EXPORT QPixmap installerMark(int px, qreal dpr = 1.0, const QColor &base = QColor());

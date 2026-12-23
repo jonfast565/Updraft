@@ -17,9 +17,11 @@
 #include <QDateTimeEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QPainter>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -193,6 +195,7 @@ MainWindow::MainWindow(QtAgentClient *agent, QWidget *parent) : QMainWindow(pare
 
     m_tabs = new QTabWidget;
     m_tabs->setDocumentMode(true);
+    m_tabs->tabBar()->setDrawBase(false);   // the macOS style fills it with a fixed grey, a heavy band in light mode
     m_tabs->setIconSize(QSize(16, 16));
     lay->addWidget(m_tabs, 1);
 
@@ -598,6 +601,7 @@ void MainWindow::refreshProducts()
             const QString reason = p.value(u"reason").toString();
             const QDateTime at = QDateTime::fromString(p.value(u"installAt").toString(), Qt::ISODate);
             if (reason == u"rollout" || reason == u"next") note = tr("Downloaded ahead of time");
+            else if (reason == u"in-use") note = tr("Close %1").arg(openApplication(p));
             else if (at.isValid()) note = tr("Installs %1").arg(friendlyAt(at));
             else if (p.value(u"approved").toBool()) note = p.value(u"when").toString() == u"window" ? tr("Installs tonight") : tr("Installing");
             else note = tr("Ready to install");
@@ -804,14 +808,21 @@ void MainWindow::refreshWhatsNew()
         m_whatsNewInfo->setText(p.contains(u"launchedAt") ? tr("The installer was started. Updraft cannot see how it ends.")
                                                            : tr("Downloaded and verified. The vendor's installer runs only when you start it."));
     }
+    const bool inUse = p.value(u"reason").toString() == u"in-use";
+    if (inUse) {
+        m_whatsNewTitle->setText(tr("%1 %2 is ready to install").arg(product, version));
+        m_whatsNewInfo->setText(tr("Installs when %1 is closed.").arg(openApplication(p)));
+    }
     m_installNow->setText(attended ? tr("Run installer") : tr("Install now"));
-    m_installNow->setEnabled(attended || !approved || movable);
-    m_installAt->setVisible(!attended);
+    m_installNow->setEnabled(attended || inUse || !approved || movable);
+    m_installAt->setVisible(!attended && !inUse);
     m_tonight->setVisible(window && asks && !attended);
     m_tonight->setEnabled(!approved);
     m_installAt->setEnabled(!approved || movable);
-    m_skip->setEnabled(!approved || movable);
+    m_skip->setEnabled(inUse || !approved || movable);
 }
+
+QString MainWindow::openApplication(const QJsonObject &pending) { return QFileInfo(pending.value(u"app").toString()).completeBaseName(); }
 
 void MainWindow::onUpdate()
 {

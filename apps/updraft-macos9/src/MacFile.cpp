@@ -1,0 +1,130 @@
+#include "MacFile.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace updraft::macos9 {
+
+namespace {
+
+constexpr long kRootParent = 1;     // the parent of every volume's top folder
+constexpr long kRootFolder = 2;
+
+class OpenFork : public lite::Stream {
+public:
+    OpenFork(short ref, short volume, bool writing) : m_ref(ref), m_volume(volume), m_writing(writing) {}
+    ~OpenFork() override { if (m_ref) FSClose(m_ref); }
+    std::ptrdiff_t read(char *to, std::size_t max) override
+    {
+        long n = long(max);
+        const OSErr e = FSRead(m_ref, &n, to);
+        return e == noErr || e == eofErr ? n : -1;
+    }
+    bool write(const char *from, std::size_t count) override
+    {
+        long n = long(count);
+        return FSWrite(m_ref, &n, from) == noErr && n == long(count);
+    }
+    bool finish() override
+    {
+        const bool closed = FSClose(m_ref) == noErr;
+        m_ref = 0;
+        return closed && (!m_writing || FlushVol(nullptr, m_volume) == noErr);
+    }
+
+private:
+    short m_ref, m_volume;
+    bool m_writing;
+};
+
+} // namespace
+
+void MacFile::pstring(const std::string &s, Str255 out)
+{
+    out[0] = static_cast<unsigned char>(std::min<std::size_t>(s.size(), 255));
+    std::memcpy(out + 1, s.data(), out[0]);
+}
+
+OSErr MacFile::spec(const std::string &path, FSSpec *out)
+{
+    if (path.empty() || path.size() > 255) return bdNamErr;
+    Str255 name;
+    pstring(path, name);
+    return FSMakeFSSpec(0, 0, name, out);
+}
+
+std::unique_ptr<lite::Stream> MacFile::open(const FSSpec &where, Fork fork, bool write)
+{
+    FSSpec s = where;
+    const auto open = fork == Fork::Data ? FSpOpenDF : FSpOpenRF;
+    short ref = 0;
+    if (open(&s, write ? fsRdWrPerm : fsRdPerm, &ref) != noErr) return nullptr;
+    if (!write || SetEOF(ref, 0) == noErr) return std::make_unique<OpenFork>(ref, s.vRefNum, write);
+    FSClose(ref);
+    return nullptr;
+}
+
+bool MacFile::isFolder(const std::string &path)
+{
+    FSSpec s;
+    if (spec(path, &s) != noErr) return false;
+    CInfoPBRec pb = {};
+    pb.hFileInfo.ioNamePtr = s.name;
+    pb.hFileInfo.ioVRefNum = s.vRefNum;
+    pb.hFileInfo.ioDirID = s.parID;
+    return PBGetCatInfoSync(&pb) == noErr && (pb.hFileInfo.ioFlAttrib & 0x10);
+}
+
+std::int64_t MacFile::dataSize(const FSSpec &where)
+{
+    FSSpec s = where;
+    CInfoPBRec pb = {};
+    pb.hFileInfo.ioNamePtr = s.name;
+    pb.hFileInfo.ioVRefNum = s.vRefNum;
+    pb.hFileInfo.ioDirID = s.parID;
+    return PBGetCatInfoSync(&pb) == noErr && !(pb.hFileInfo.ioFlAttrib & 0x10) ? pb.hFileInfo.ioFlLgLen : -1;
+}
+
+bool MacFile::makeFolder(const std::string &path)
+{
+    if (path.find(':') == std::string::npos) return isFolder(path + ":");   // a disk
+    if (isFolder(path)) return true;
+    const std::size_t cut = path.rfind(':');
+    FSSpec s;
+    long made;
+    return makeFolder(path.substr(0, cut)) && spec(path, &s) == fnfErr && FSpDirCreate(&s, 0, &made) == noErr;
+}
+
+bool MacFile::remove(const std::string &path)
+{
+    FSSpec s;
+    return spec(path, &s) == noErr && FSpDelete(&s) == noErr;
+}
+
+bool MacFile::rename(const std::string &from, const std::string &to)   // within one folder
+{
+    FSSpec s;
+    Str255 name;
+    pstring(to.substr(to.rfind(':') + 1), name);
+    return spec(from, &s) == noErr && FSpRename(&s, name) == noErr && FlushVol(nullptr, s.vRefNum) == noErr;
+}
+
+std::string MacFile::pathOf(FSSpec s)
+{
+    std::string path = text(s.name);
+    for (long folder = s.parID; folder != kRootParent;) {
+        Str255 name = {};
+        CInfoPBRec pb = {};
+        pb.dirInfo.ioNamePtr = name;
+        pb.dirInfo.ioVRefNum = s.vRefNum;
+        pb.dirInfo.ioDrDirID = folder;
+        pb.dirInfo.ioFDirIndex = -1;   // the folder itself, by its number
+        if (PBGetCatInfoSync(&pb) != noErr) return {};
+        path = text(name) + ":" + path;
+        if (folder == kRootFolder) break;
+        folder = pb.dirInfo.ioDrParID;
+    }
+    return path;
+}
+
+} // namespace updraft::macos9

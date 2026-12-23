@@ -8,7 +8,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/*`: static/shared libraries made with `updraft_add_library()` (`cmake/UpdraftLibrary.cmake`; generates
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
   standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
-  icons, style sheet), `ui` (agent window + tray), `fleet_ui` (console pages) and `setup_ui`, in the Qt adapters (`io_qt`,
+  icons, style sheet), `ui` (agent window + tray), `fleet_ui` (console pages), `packager_ui` (the packager, an app and a console page) and `setup_ui`, in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and

@@ -791,6 +791,26 @@ bool Environment::Less::operator()(const std::string &a, const std::string &b) c
 #endif
 }
 
+Environment Environment::scrubbed(const std::string &os)
+{
+    // Windows: the machine's own folders and facts. Known folders are stored as "%SystemDrive%\\...", so an installer
+    // without SystemDrive cannot find ProgramData.
+    static const std::vector<std::string> windowsKeep = {"SystemRoot", "windir", "SystemDrive", "ProgramData", "ALLUSERSPROFILE", "PUBLIC",
+        "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
+        "TEMP", "TMP", "ComSpec", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME",
+        "USERPROFILE", "APPDATA", "LOCALAPPDATA"};
+    static const std::vector<std::string> posixKeep = {"HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME"};
+    const Environment sys = system();
+    Environment env;
+    for (const std::string &k : os == "windows" ? windowsKeep : posixKeep) if (sys.contains(k)) env.insert(k, sys.value(k));
+    if (os == "windows") {
+        const std::string root = sys.value("SystemRoot");
+        env.insert("PATH", root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root + "\\System32\\WindowsPowerShell\\v1.0");
+    }
+    else env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
+    return env;
+}
+
 Environment Environment::system()
 {
     Environment env;

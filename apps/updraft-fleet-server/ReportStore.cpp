@@ -24,7 +24,7 @@ bool oneOf(const std::string &s, const std::array<const char *, N> &set)
 }
 
 constexpr std::array<const char *, 4> kOutcomes = {"succeeded", "failed", "rolledback", "awaiting-approval"};
-constexpr std::array<const char *, 6> kReasons = {"approval", "window", "scheduled", "rollout", "next", "attended"};
+constexpr std::array<const char *, 7> kReasons = {"approval", "window", "scheduled", "rollout", "next", "attended", "in-use"};
 constexpr std::array<const char *, 3> kModes = {"auto", "ask", "download-only"};
 
 struct Product {
