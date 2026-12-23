@@ -27,7 +27,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Removed.h"
 #include "updraft/fleet_client/ServerText.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <algorithm>
 #include <chrono>
@@ -256,7 +256,7 @@ public:
         const bool guarded = SnapshotFirst::wanted(m_p);
         const auto first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
         if ((guarded && !first) || !Confirmation::given(vms, m_p.values("confirm"))) return kUsage;
-        const auto key = updraft::publish::SigningKey::load(m_p.value("key"));
+        const auto key = updraft::keys::SigningKey::find(m_p.value("key"), updraft::keys::Role::Commands);
         if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
         std::string why;
         const bool cosign = m_p.isSet("cosign");
@@ -318,7 +318,7 @@ public:
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
         if (sealed) say << sealed->next(m_p.value("server"), (*sent)["id"].asString()) << "\n";
         else if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
-        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --key FILE --out FILE.tar\n";
+        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::SigningKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
         return kOk;
@@ -961,7 +961,7 @@ CommandLine options()
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
         .add({"tag", "tag", "machines, push: the machines that have this tag now (repeatable: any of them)", "", {}, true})
         .add({"where", "condition", "machines, push: the machines this condition holds for, in the rule language: disk.free < 10 GB", ""})
-        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY); output: the key that signed an encrypted script", ""})
+        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key); output: the key that signed an encrypted script", ""})
         .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
         .add({"override-window", "", "push install: ignore the maintenance window", ""})
         .add({"accept-license", "name", "push install: the licence of a vendor installer you accept for these machines", ""})

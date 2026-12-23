@@ -39,7 +39,8 @@ public:
     static QString profilesSummary(const fleet::Netboot &n);
 
     std::optional<fleet::Command> command() const { return m_command; }
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
 
     QComboBox *actionBox() const { return m_action; }
     QComboBox *productBox() const { return m_product; }
@@ -112,6 +113,7 @@ private:
     QComboBox *m_action, *m_product, *m_validFor;
     QComboBox *m_versionBox, *m_licenseBox;
     QLineEdit *m_version, *m_key;
+    packager_ui::KeyField *m_keyField = nullptr;
     QRadioButton *m_everyone, *m_groupsRadio, *m_pick;
     QListWidget *m_groups, *m_machineList;
     QLabel *m_preview, *m_review, *m_problem, *m_productLabel, *m_versionLabel;

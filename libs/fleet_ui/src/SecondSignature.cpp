@@ -3,7 +3,7 @@
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/qt_convert/QtTime.h"
@@ -229,7 +229,7 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     note->setWordWrap(true);
     note->setProperty("muted", true);
     note->setAccessibleName(QStringLiteral("About this review"));
-    auto *keyRow = FileField::signingKey(m_key, QStringLiteral("Your signing key file"));
+    m_keyField = FileField::signingKey(m_key, QStringLiteral("Your signing key file"));
     auto *cancel = new QPushButton(QStringLiteral("Not now"));
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_decline);
@@ -243,8 +243,8 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_decline, &QPushButton::clicked, this, [this] { m_decision = Decision::Decline; accept(); });
     connect(m_approve, &QPushButton::clicked, this, &ReviewDialog::approve);
-    const auto update = [this, problem] { m_approve->setEnabled(problem.isEmpty() && !ReviewDialog::keyFile().isEmpty()); };
-    connect(m_key, &QLineEdit::textChanged, this, update);
+    const auto update = [this, problem] { m_approve->setEnabled(problem.isEmpty() && !key().none()); };
+    connect(m_keyField, &packager_ui::KeyField::changed, this, update);
     update();
     auto *l = new QVBoxLayout(this);
     l->addWidget(what);
@@ -252,7 +252,7 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     l->addWidget(m_facts, 2);
     l->addWidget(m_texts, 3);
     l->addWidget(note);
-    l->addLayout(keyRow);
+    l->addWidget(m_keyField);
     l->addWidget(m_problem);
     l->addLayout(buttons);
     setStyleSheet(ui_style::styleSheet(palette()));
@@ -295,7 +295,7 @@ void ReviewDialog::fillTexts()
 
 void ReviewDialog::approve()
 {
-    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    const auto key = keys::SigningKey::load(this->key());
     const CommandReview::Approval a = key.ok() ? m_review.approve(key.key, base::Time::now()) : CommandReview::Approval{{}, key.error};
     m_problem->setText(QString::fromStdString(a.error));
     m_problem->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(Tone::Danger, palette()).name()));
@@ -315,7 +315,7 @@ PendingWatcher::PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObje
     m_prompt = [this](const CommandReview &r, const std::vector<std::string> &older, const QString &keyFile) {
         ReviewDialog dlg(r, older, keyFile, m_panel->window());
         dlg.exec();
-        return Outcome{dlg.decision(), dlg.approval(), dlg.keyFile()};
+        return Outcome{dlg.decision(), dlg.approval(), QString::fromStdString(dlg.key().path())};
     };
 }
 

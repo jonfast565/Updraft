@@ -4,7 +4,7 @@
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ScriptRun.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/sealed/SealedBox.h"
 #include "updraft/base/Fs.h"
@@ -155,7 +155,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     rl->addLayout(licenseRow);
     auto *rf = new QFormLayout;
     rf->addRow(QStringLiteral("Valid for"), m_validFor);
-    rf->addRow(QStringLiteral("Signing key"), FileField::signingKey(m_key));
+    rf->addRow(QStringLiteral("Signing key"), m_keyField = FileField::signingKey(m_key));
     rl->addLayout(rf);
     m_cosignNote->setWordWrap(true);
     m_cosignNote->setProperty("muted", true);
@@ -380,7 +380,7 @@ fleet::Collect PushDialog::collectChoice() const
 
 std::optional<fleet::Collect> PushDialog::collect(QString *why) const
 {
-    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    const auto key = keys::SigningKey::load(this->key());
     const auto sealTo = sealed::SealedBox::keysFor(key.key);
     if (!sealTo) { *why = QString::fromStdString(key.error); return std::nullopt; }
     fleet::Collect c;
@@ -724,7 +724,7 @@ void PushDialog::refreshCosign()
 bool PushDialog::finishCosign()
 {
     if (!m_cosign->isChecked()) return true;
-    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    const auto key = keys::SigningKey::load(this->key());
     const std::string why = m_keys.empty() ? std::string()
                                            : m_keys.signingProblem(m_command->action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key)), true);
     const auto built = why.empty() ? fleet::CommandBuilder::cosigned({m_command, {}}) : BuiltCommand{std::nullopt, why};
@@ -741,7 +741,7 @@ bool PushDialog::finish()
         return false;
     }
     if (encrypted() && m_encrypt->blocked()) { m_problem->setText(QStringLiteral("It can't be encrypted for these machines.")); return false; }
-    const auto key = publish::SigningKey::load(keyFile().toStdString());
+    const auto key = keys::SigningKey::load(this->key());
     if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
     QString why;
     std::optional<fleet::Script> s;

@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -80,7 +81,8 @@ public:
     ReviewDialog(const fleet::CommandReview &review, const std::vector<std::string> &older, const QString &keyFile, QWidget *parent = nullptr);
     Decision decision() const { return m_decision; }
     QByteArray approval() const { return m_approval; }   // the signature over the bytes shown, for the server
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
 
     QLabel *first() const { return m_first; }
     QTableWidget *facts() const { return m_facts; }
@@ -101,6 +103,7 @@ private:
     QTableWidget *m_facts;
     QTabWidget *m_texts;
     QLineEdit *m_key;
+    packager_ui::KeyField *m_keyField;
     QPushButton *m_approve, *m_decline;
     Decision m_decision = Decision::None;
     QByteArray m_approval;

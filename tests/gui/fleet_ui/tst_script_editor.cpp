@@ -532,7 +532,7 @@ public:
             fingerprints << dlg.fingerprint()->text().remove('\n');
             desk->window()->edit()->insertPlainText("typed while asking");   // must not reach the machine
             desk->window()->edit()->undo();
-            return ScriptDesk::Confirmation{Answer::Run, keyFile.fileName()};
+            return ScriptDesk::Confirmation{Answer::Run, keys::KeyRef::file(keyFile.fileName().toStdString())};
         });
         desk->open({me});
         ScriptEditorWindow *w = desk->window();
@@ -631,10 +631,10 @@ public:
         REQUIRE(client.setServer(QUrl("http://127.0.0.1:1"), "admin").isEmpty());   // the plan names the server it is judged by
         std::optional<rollout::Plan> staged;
         ScriptDesk::Console c;
-        c.send = [](const fleet::Command &, const QString &, bool, PushController::Done) { REQUIRE(false); };
+        c.send = [](const fleet::Command &, const keys::KeyRef &, bool, PushController::Done) { REQUIRE(false); };
         c.control = [](const fleet::BuiltCommand &, const QString &) {};
-        c.lastKeyFile = [] { return QString(); };
-        c.rememberKeyFile = [](const QString &) {};
+        c.lastKey = [] { return keys::KeyRef(); };
+        c.rememberKey = [](const keys::KeyRef &) {};
         c.stage = [&](const rollout::Plan &p) { staged = p; return true; };
         c.notice = [](const QString &, ui_style::Tone) {};
         c.selectedMachines = [] { return QStringList(); };
@@ -685,7 +685,7 @@ public:
 
         QtFleetClient client;
         ScriptDesk::Console c;
-        c.lastKeyFile = [] { return QString(); };
+        c.lastKey = [] { return keys::KeyRef(); };
         c.notice = [](const QString &, ui_style::Tone) {};
         c.selectedMachines = [] { return QStringList(); };
         ScriptDesk desk(&client, c, {});

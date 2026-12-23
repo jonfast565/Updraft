@@ -32,6 +32,7 @@ public:
     const std::string &lastUser() const { return m_lastUser; }
     void setBrowser(std::function<bool(const QUrl &)> open) { m_browser = std::move(open); }   // the suites open none
 
+    QByteArray savedSharedToken(const QUrl &server) const;   // "" when none was used here
     bool resume(const QUrl &server);                  // with what was kept; false when there is nothing
     void useSharedToken(const QUrl &server, const QByteArray &token);   // connected with it under Settings
     void askToSignIn(const QUrl &server = {}, const QString &reason = {});

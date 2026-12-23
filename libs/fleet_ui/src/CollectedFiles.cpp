@@ -3,7 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet_ui/DialogParts.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/ui_style/InfoBubble.h"
 
 #include "updraft/fleet/Collect.h"
@@ -32,7 +32,7 @@ CollectedFilesDialog::CollectedFilesDialog(const QString &command, const QString
     m_target->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).filePath(QStringLiteral("files-%1-%2.tar").arg(machine.left(12), QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")))));
     auto *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    form->addRow(tr("Signing key"), FileField::signingKey(m_key));
+    form->addRow(tr("Signing key"), m_keyField = FileField::signingKey(m_key));
     form->addRow(tr("Save as"), chooser(m_target, tr("Choose where to save")));
     auto *cancel = DialogParts::button(tr("Cancel"));
     auto *l = new QVBoxLayout(this);
@@ -44,11 +44,11 @@ CollectedFilesDialog::CollectedFilesDialog(const QString &command, const QString
     l->addLayout(DialogParts::right({cancel, m_show, m_save}));
     const auto update = [this] {
         DialogParts::say(m_problem, {});   // about what was there before
-        m_save->setEnabled(!m_key->text().trimmed().isEmpty() && !m_target->text().trimmed().isEmpty());
+        m_save->setEnabled(!m_keyField->key().none() && !m_target->text().trimmed().isEmpty());
     };
     m_show->hide();
     connect(m_show, &QPushButton::clicked, this, &CollectedFilesDialog::showPictures);
-    connect(m_key, &QLineEdit::textChanged, this, update);
+    connect(m_keyField, &packager_ui::KeyField::changed, this, update);
     connect(m_target, &QLineEdit::textChanged, this, update);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_save, &QPushButton::clicked, this, &CollectedFilesDialog::save);
@@ -70,11 +70,22 @@ QLayout *CollectedFilesDialog::chooser(QLineEdit *field, const QString &name)
     return row;
 }
 
+namespace {
+std::vector<std::string> one(const keys::SigningKey &k, std::string *why)
+{
+    *why = k.error;
+    return k.ok() ? std::vector<std::string>{k.key} : std::vector<std::string>();
+}
+}
+
 std::optional<bundle::BundleReader::Bundle> CollectedFilesDialog::opened()
 {
-    const auto key = publish::SigningKey::load(m_key->text().trimmed().toStdString());
-    if (!key.ok()) return DialogParts::say(m_problem, QString::fromStdString(key.error)), std::nullopt;
-    auto b = bundle::BundleReader::open(m_sealed.toStdString(), key.key, m_command.toStdString(), m_machine.toStdString());
+    std::string why;
+    const auto keys = m_keyField->key().isSaved() ? keys::KeyRing::shared().openingKeys(&why) : one(keys::SigningKey::load(m_keyField->key()), &why);
+    if (keys.empty()) return DialogParts::say(m_problem, QString::fromStdString(why)), std::nullopt;
+    bundle::BundleReader::Bundle b;
+    for (const std::string &key : keys)
+        if (b = bundle::BundleReader::open(m_sealed.toStdString(), key, m_command.toStdString(), m_machine.toStdString()); b.ok()) break;
     if (!b.ok()) return DialogParts::say(m_problem, QString::fromStdString(b.problem)), std::nullopt;
     return b;
 }
@@ -104,7 +115,7 @@ void CollectedFilesDialog::showPictures()
 {
     const auto all = pictures();
     if (all.isEmpty()) return;
-    m_settings->setValue("desk/keyfile", m_key->text().trimmed());
+    m_settings->setValue("desk/keyfile", QString::fromStdString(m_keyField->key().path()));
     QDialog view(this);
     view.setWindowTitle(tr("VM pictures"));
     auto *tabs = new QTabWidget;
@@ -131,7 +142,7 @@ void CollectedFilesDialog::save()
     if (!b) return;
     std::string why;
     if (!base::Fs::writeFileAtomic(target, b->tar, base::Fs::Access::Private, &why)) return DialogParts::say(m_problem, QString::fromStdString(why));
-    m_settings->setValue("desk/keyfile", m_key->text().trimmed());
+    m_settings->setValue("desk/keyfile", QString::fromStdString(m_keyField->key().path()));
     accept();
 }
 

@@ -3,6 +3,7 @@
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/sealed/Channel.h"
 #include "updraft/sealed/Link.h"
@@ -48,6 +49,7 @@ public:
     QSpinBox *waitBox() const { return m_wait; }
     QLineEdit *operatorEdit() const { return m_operator; }
     QLineEdit *keyEdit() const { return m_keyFile; }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
     QPushButton *startButton() const { return m_start; }
     QPushButton *acceptKeyButton() const { return m_acceptKey; }      // connect to a changed key, to compare it
     QFrame *verifyBar() const { return m_verify; }                    // "not verified", until the operator compared
@@ -113,6 +115,7 @@ private:
     QStackedWidget *m_pages;
     QSpinBox *m_minutes = nullptr, *m_wait = nullptr;
     QLineEdit *m_operator = nullptr, *m_keyFile = nullptr;
+    packager_ui::KeyField *m_keyField = nullptr;
     QPushButton *m_start = nullptr, *m_acceptKey = nullptr;
     QLabel *m_problem = nullptr;
     QFrame *m_verify = nullptr;

@@ -94,7 +94,8 @@ still untested (see "Not verified" below).
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). It gives nobody power over a machine; see [docs/accounts.md](docs/accounts.md) |
-| `libs/secret_store` | keeps the console's and `updraftctl`'s session in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
+| `libs/keys` | the signing keys saved on a publisher's computer, by what they sign; the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or a saved one (std C++) |
+| `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
@@ -164,6 +165,8 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 ```bash
 # publisher (once): a signing key; the public half goes into every agent's config
 updraftctl keygen --out ~/.updraft/signing
+# optional: keep it in the Keychain, and leave out every --key below (docs/signing-keys.md)
+updraftctl key import ~/.updraft/signing.key
 # per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN)
 updraftctl release create --repo acme/app --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
 # control plane: staged rollout, then recall (edits channels.json, bumps the serial, signs, pushes)
@@ -575,8 +578,8 @@ id, so its log also shows under that command. `GET /admin/machines/<id>/installs
 `GET /admin/machines/<id>/installs/<log>/output?after=` pages one.
 
 **Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
-compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and sign with
-your key file). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
+compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and
+sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once. A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
 [results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
 
 ```
@@ -782,7 +785,7 @@ Two flags, both off by default:
 ## Not verified / not done (be skeptical of these)
 - **Second signatures** are tested end to end on macOS with throwaway keys (`tst_command_keys`, `tst_cosign`,
   `tst_fuzz_cosign`, `tst_cosign_ui`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
-  by hand. The suites also pass on Windows and Linux. Keys are files; there is no Keychain or hardware key support.
+  by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole
   process tree are covered by the suites on Windows 11 arm64. `vmrun suspend` and UTM's `suspend … with saving` are
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the

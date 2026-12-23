@@ -178,7 +178,8 @@ public:
         o->updatesEdit()->setPath(b.dir.filePath("updates"));
         o->keyEdit()->setPath(b.put("bad.key", "nonsense"));
         o->notesEdit()->setPlainText("Tidier.");
-        b.make();
+        b.view->makeButton()->click();   // the key is read first: nothing is started
+        REQUIRE(!b.view->busy());
         REQUIRE(!QFileInfo::exists(b.dir.filePath("updates/tidy")));
         const ui_style::Tone tone = ui_style::Callout::toneOf(b.view->message()->parentWidget());
         REQUIRE((tone == ui_style::Tone::Danger && !b.view->message()->text().isEmpty()));
@@ -194,7 +195,7 @@ public:
 
         Bench again;
         again.view->setSettings(&settings);
-        REQUIRE((again.view->output()->release() && again.view->output()->keyFile() == b.dir.filePath("release.key")));
+        REQUIRE((again.view->output()->release() && again.view->output()->key().path() == b.dir.filePath("release.key").toStdString()));
     }
 
     void whatCannotBePackagedSaysWhy()

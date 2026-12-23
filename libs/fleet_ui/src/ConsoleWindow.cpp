@@ -3,7 +3,7 @@
 #include "updraft/results/FleetCsv.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/sealed/SealedBox.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/fleet/CommandBuilder.h"
@@ -245,6 +245,9 @@ void ConsoleWindow::connectClient()
 
 void ConsoleWindow::connectKeys()
 {
+    m_savedKeys = new SavedKeysPanel;
+    m_settings->addSection(QStringLiteral("Signing keys"), m_savedKeys);
+    connect(m_savedKeys, &SavedKeysPanel::changed, this, [this] { m_private->savedKeysChanged(); });
     m_settings->addSection(QStringLiteral("Operators' keys"), m_keysFile);
     m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
@@ -261,7 +264,7 @@ void ConsoleWindow::connectKeys()
 qint64 ConsoleWindow::lastSerial() const
 {
     const std::int64_t ceiling = m_keysFile->keys().empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-    return std::max(PushPlanner::highestSerial(m_client->commands(), ceiling), m_pendingWatcher->highestSerial());
+    return std::max({PushPlanner::highestSerial(m_client->commands(), ceiling), m_pendingWatcher->highestSerial(), m_lastSent});
 }
 
 // Who is signed in: the controls a role can't use, the Accounts page for admins, and signing in again when it ends.
@@ -291,17 +294,17 @@ void ConsoleWindow::connectSession()
 void ConsoleWindow::connectDesks()
 {
     ScriptDesk::Console c;
-    c.send = [this](const fleet::Command &command, const QString &keyFile, bool encrypt, PushController::Done done) {
+    c.send = [this](const fleet::Command &command, const keys::KeyRef &key, bool encrypt, PushController::Done done) {
         const bool cosign = m_keysFile->keys().needsCosign(command.action);
         const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned({command, {}}) : BuiltCommand{command, {}};
         if (!ready.command) return done(false, QString::fromStdString(ready.error));
-        sendCommand(*ready.command, keyFile, std::move(done), encrypt);
+        sendCommand(*ready.command, key, std::move(done), encrypt);
     };
     c.privately = m_private;
     c.lastSerial = [this] { return lastSerial(); };
     c.control = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary); };
-    c.lastKeyFile = [this] { return m_lastKeyFile; };
-    c.rememberKeyFile = [this](const QString &keyFile) { m_lastKeyFile = keyFile; };
+    c.lastKey = [this] { return m_lastKey; };
+    c.rememberKey = [this](const keys::KeyRef &key) { m_lastKey = key; };
     c.stage = [this](const rollout::Plan &plan) { return m_plans ? m_plans->askCreateFrom(plan) : false; };
     c.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
     c.selectedMachines = [this] { return m_machines->selectedIds(); };
@@ -472,7 +475,7 @@ void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product
     if (packages) dlg.presetPackages(*packages);
     if (!machines.isEmpty()) dlg.presetMachines(machines);
     if (target) dlg.presetTarget(*target);
-    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.encrypted());
+    if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.key(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.encrypted());
 }
 
 BuiltCommand ConsoleWindow::jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial)
@@ -512,32 +515,59 @@ QJsonObject ConsoleWindow::machineById(const QString &id) const
     return QJsonObject{{"id", id}};
 }
 
-QString ConsoleWindow::askForKeyFile(fleet::CommandAction action, const QString &summary, const QString &warning)
+keys::KeyRef ConsoleWindow::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning)
 {
     const QString text = m_keysFile->keys().needsCosign(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
-    const QString key = m_keyPrompt ? m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, m_lastKeyFile) : [&] {
-        SignDialog dlg(text, m_lastKeyFile, this, warning);
-        return dlg.exec() == QDialog::Accepted ? dlg.keyFile() : QString();
+    const QString last = QString::fromStdString(m_lastKey.path());
+    const keys::KeyRef key = m_keyPrompt ? keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()) : [&] {
+        SignDialog dlg(text, last, this, warning);
+        return dlg.exec() == QDialog::Accepted ? dlg.key() : keys::KeyRef();
     }();
-    if (!key.isEmpty()) m_lastKeyFile = key;
+    if (!key.none()) m_lastKey = key;
     return key;
+}
+
+bool ConsoleWindow::harmless(const fleet::Command &c)
+{
+    using VmOp = fleet::VmEntry::Op;
+    if (c.allMachines || !c.hostGroups.empty() || c.machines.size() != 1) return false;
+    if (c.action == fleet::CommandAction::Wake) return true;
+    if (c.action == fleet::CommandAction::Job) return c.job.op == fleet::JobControl::Op::Pause || c.job.op == fleet::JobControl::Op::Resume;
+    if (c.action == fleet::CommandAction::Collect) return c.collect.names.empty() && c.collect.vms.size() == 1;
+    if (c.action != fleet::CommandAction::Vm || c.vms.vms.size() != 1) return false;
+    const VmOp op = c.vms.vms.front().op;
+    return op == VmOp::Start || op == VmOp::Resume || op == VmOp::Suspend || op == VmOp::Snapshot;
+}
+
+bool ConsoleWindow::sendsAtOnce(const fleet::Command &c)
+{
+    auto &ring = keys::KeyRing::shared();
+    return harmless(c) && !m_keysFile->keys().needsCosign(c.action) && ring.signer(keys::Role::Commands) && ring.signingKey(keys::Role::Commands).ok();
 }
 
 // The picture is sealed to the key that signs, so that comes first.
 void ConsoleWindow::requestPicture(const QString &machine, const QString &vm)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
-    const QString file = askForKeyFile(fleet::CommandAction::Collect, QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
-    if (file.isEmpty()) return;
-    const auto key = publish::SigningKey::load(file.toStdString());
+    const QString summary = QStringLiteral("Picture the screen of the VM “%1”.").arg(vm);
+    const auto build = [&](const std::string &sealTo) {
+        fleet::CommandTarget t;
+        t.machines = {machine.toStdString()};
+        return fleet::CommandBuilder::buildCollect({{}, sealTo, {vm.toStdString()}}, t, base::Time::now(), lastSerial(), 60);
+    };
+    const BuiltCommand trial = build(std::string(base::Crypto::kPublicKeyBytes, 'x'));
+    if (!trial.command) return showNotice(QString::fromStdString(trial.error), Tone::Danger);
+    const bool atOnce = sendsAtOnce(*trial.command);
+    const keys::KeyRef which = atOnce ? keys::KeyRef::saved(keys::Role::Commands) : askWhichKey(fleet::CommandAction::Collect, summary);
+    if (which.none()) return;
+    const auto key = keys::SigningKey::load(which);
     const auto sealTo = key.ok() ? sealed::SealedBox::keysFor(key.key) : std::nullopt;
     if (!sealTo) return showNotice(QString::fromStdString(key.ok() ? "That key cannot be used to seal the picture." : key.error), Tone::Danger);
-    fleet::CommandTarget t;
-    t.machines = {machine.toStdString()};
-    const BuiltCommand built = fleet::CommandBuilder::buildCollect({{}, sealTo->publicKey, {vm.toStdString()}}, t, base::Time::now(), lastSerial(), 60);
+    const BuiltCommand built = build(sealTo->publicKey);
+    if (atOnce && built.command) return sendAtOnce(*built.command, summary, {});
     const bool cosign = m_keysFile->keys().needsCosign(fleet::CommandAction::Collect);
     const BuiltCommand ready = cosign && built.command ? fleet::CommandBuilder::cosigned(built) : built;
-    if (ready.command) sendCommand(*ready.command, file);
+    if (ready.command) sendCommand(*ready.command, which);
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
@@ -545,12 +575,24 @@ void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &sum
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
-    const QString key = askForKeyFile(built.command->action, summary, warning);
-    if (key.isEmpty()) return;
+    if (warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
+    const keys::KeyRef key = askWhichKey(built.command->action, summary, warning);
+    if (key.none()) return;
     const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
     const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
     if (ready.command) sendCommand(*ready.command, key, std::move(done));
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
+}
+
+void ConsoleWindow::sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done)
+{
+    if (m_onTheWay.contains(summary)) return;
+    m_onTheWay.insert(summary);
+    sendCommand(command, keys::KeyRef::saved(keys::Role::Commands), [this, summary, done = std::move(done)](bool ok, const QString &message) {
+        m_onTheWay.remove(summary);
+        if (done) return done(ok, message);
+        if (ok) showNotice(summary + u' ' + message, Tone::Success);   // nothing was asked, so this says what was done
+    });
 }
 
 template <class W> W *ConsoleWindow::openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name)
@@ -575,23 +617,31 @@ TerminalWindow *ConsoleWindow::openTerminal(const QString &machine, const QStrin
 
 void ConsoleWindow::askForKey()
 {
-    const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("The key that signed the script"), m_lastKeyFile);
+    keys::KeyRing::shared().askAgain();
+    const std::size_t before = m_private->keys();
+    QString why;
+    if (!keys::KeyRing::shared().all().empty()) m_private->openWithSaved(&why);
+    if (m_private->keys() > before) return;
+    if (!why.isEmpty()) showNotice(why, Tone::Danger);
+    const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("The key that signed the script"), QString::fromStdString(m_lastKey.path()));
     if (file.isEmpty()) return;
-    if (const QString why = m_private->openWith(file); !why.isEmpty()) showNotice(why, Tone::Danger);
+    why = m_private->openWith(keys::KeyRef::file(file.toStdString()));
+    if (!why.isEmpty()) showNotice(why, Tone::Danger);
 }
 
-void ConsoleWindow::sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done, bool encrypt)
+void ConsoleWindow::sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done, bool encrypt)
 {
+    m_lastSent = std::max<qint64>(m_lastSent, command.serial);
     const bool script = command.action == fleet::CommandAction::RunScript;
-    const BuiltCommand out = encrypt ? m_private->seal(command, keyFile) : BuiltCommand{command, {}};
+    const BuiltCommand out = encrypt ? m_private->seal(command, key) : BuiltCommand{command, {}};
     if (!out.command) {   // never in clear instead
         const QString why = QStringLiteral("Not sent. %1").arg(QString::fromStdString(out.error));
         showNotice(why, Tone::Danger);
         if (done) done(false, why);
         return;
     }
-    PushController::send(m_client, *out.command, keyFile, [this, script, id = QString::fromStdString(command.id), command, keyFile, encrypt, done = std::move(done)](bool ok, const QString &message) {
-        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your push"), [this, command, keyFile, done, encrypt] { sendCommand(command, keyFile, done, encrypt); });
+    PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, encrypt, done = std::move(done)](bool ok, const QString &message) {
+        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your push"), [this, command, key, done, encrypt] { sendCommand(command, key, done, encrypt); });
         if (ok && script) m_signedScripts.remember(id, command.script);
         const QString unsaved = ok && encrypt ? m_private->sent(id) : QString();
         showNotice(unsaved.isEmpty() ? message : message + u' ' + unsaved, !ok ? Tone::Danger : unsaved.isEmpty() ? Tone::Success : Tone::Warning);
@@ -776,8 +826,9 @@ void ConsoleWindow::showDetail(const QString &id)
         });
 }
 
-void ConsoleWindow::onConnect(const QUrl &url, const QByteArray &token)
+void ConsoleWindow::onConnect(const QUrl &url, const QByteArray &given)
 {
+    const QByteArray token = given.isEmpty() ? m_session->savedSharedToken(url) : given;
     const QString why = m_client->setServer(url, token);
     if (!why.isEmpty()) { m_settings->showResult(why); return; }
     m_pendingConnect = true;

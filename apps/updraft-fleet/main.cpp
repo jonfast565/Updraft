@@ -28,6 +28,7 @@ int main(int argc, char **argv)
     p.process(app);
 
     QSettings settings;
+    keys::KeyRing::useSystem();
     fleet_ui::Recent::setSettings(&settings);
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();

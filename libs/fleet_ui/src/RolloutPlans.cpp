@@ -6,7 +6,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QMessageBox>
@@ -201,7 +201,7 @@ void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, 
         return finish(id, QStringLiteral("Nothing was signed: the rollout changed while you decided. %1").arg(q(now.reason)), Tone::Danger);
     std::optional<PolicyFile> policy;
     if (plan.version && !(policy = PolicyFile::read(plan.version->policyFile, &why))) return finish(id, QStringLiteral("Nothing was signed: %1.").arg(q(why)), Tone::Danger);
-    const auto key = publish::SigningKey::load(d.keyFile.toStdString());
+    const auto key = keys::SigningKey::load(d.key);
     if (!key.ok()) return finish(id, q(key.error), Tone::Danger);
     publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_keys});
     if (!r.ok()) return finish(id, QStringLiteral("Nothing was signed. %1").arg(q(r.error)), Tone::Danger);
@@ -246,7 +246,7 @@ void RolloutPlans::finish(const QString &id, const QString &text, Tone tone)
     m_client->refresh();   // the sent commands are in the page's other list too
 }
 
-void RolloutPlans::recall(const QString &id, const QString &keyFile)
+void RolloutPlans::recall(const QString &id, const keys::KeyRef &which)
 {
     const RolloutView *v = view(id);
     if (!v || !v->plan.version) return;
@@ -255,7 +255,7 @@ void RolloutPlans::recall(const QString &id, const QString &keyFile)
     const base::TimePoint now = v->seen ? v->seen->now : base::Time::now();
     std::string why;
     std::vector<std::string> warnings;
-    const auto key = publish::SigningKey::load(keyFile.toStdString());
+    const auto key = keys::SigningKey::load(which);
     if (!key.ok()) { emit notice(q(key.error), Tone::Danger); return; }
     const auto policy = PolicyFile::read(change.policyFile, &why);
     const auto recalled = policy ? RingSigner::recall(*policy, plan, key.key, &why, &warnings) : std::nullopt;
@@ -330,8 +330,8 @@ void RolloutPlans::askSign(const QString &id)
     QString warning;
     if (over) warning = QStringLiteral("%1 You are going on although this plan says not to. The failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
     for (const std::string &w : proposal.warnings) warning += (warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
-    RolloutSignDialog dlg({q(v->plan.ringName(verdict.next)), q(proposal.summary), warning, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), over}, window());
-    if (dlg.exec() == QDialog::Accepted) signRing(id, {dlg.keyFile(), dlg.reason(), verdict.phaseName(), verdict.failures()});
+    RolloutSignDialog dlg({q(v->plan.ringName(verdict.next)), q(proposal.summary), warning, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), over, v->plan.version ? keys::Role::Releases : keys::Role::Commands}, window());
+    if (dlg.exec() == QDialog::Accepted) signRing(id, {dlg.key(), dlg.reason(), verdict.phaseName(), verdict.failures()});
 }
 
 void RolloutPlans::askRecall(const QString &id)
@@ -341,8 +341,8 @@ void RolloutPlans::askRecall(const QString &id)
     const rollout::VersionChange c = *v->plan.version;
     RolloutSignDialog dlg({QStringLiteral("Recall version"),
                     QStringLiteral("Recalls %1 %2 in %3. Once you publish the file, machines on it go back to the version before, and this rollout can't go on.").arg(q(c.product), q(c.version), q(c.policyFile)),
-                    {}, QStringLiteral("Sign the recall"), false}, window());
-    if (dlg.exec() == QDialog::Accepted) recall(id, dlg.keyFile());
+                    {}, QStringLiteral("Sign the recall"), false, keys::Role::Releases}, window());
+    if (dlg.exec() == QDialog::Accepted) recall(id, dlg.key());
 }
 
 } // namespace updraft::fleet_ui

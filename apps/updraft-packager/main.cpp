@@ -19,6 +19,7 @@ int main(int argc, char **argv)
     p.addPositionalArgument("file", "File or folder to package", "[file]");
     p.process(app);
 
+    updraft::keys::KeyRing::useSystem();
     QSettings settings;
     PackagerWindow window(&settings);
     window.show();

@@ -357,6 +357,13 @@ public:
         SavedSession::forget(store, "https://fleet.example.com");
         REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));
         UPDRAFT_COMPARE(SavedSession::device(store, "https://fleet.example.com", "alice"), std::string("dev"));
+        REQUIRE(SavedSession::keepShared(store, "https://fleet.example.com", "admin"));   // apart from a person's session
+        REQUIRE(SavedSession::keep(store, "https://fleet.example.com", "person"));
+        SavedSession::forget(store, "https://fleet.example.com");
+        REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));   // signed out is signed out, not signed in as admin
+        REQUIRE(SavedSession::sharedToken(store, "https://Fleet.example.com:443") == std::string("admin"));
+        SavedSession::forgetShared(store, "https://fleet.example.com");
+        REQUIRE(!SavedSession::sharedToken(store, "https://fleet.example.com"));
         store.set("session https://fleet.example.com:443", "a\r\nX: y");
         REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));
     }

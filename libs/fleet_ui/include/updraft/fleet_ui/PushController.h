@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <functional>
 
@@ -12,7 +13,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT PushController {
 public:
     using Done = std::function<void(bool ok, const QString &message)>;
-    static void send(QtFleetClient *client, const fleet::Command &command, const QString &keyFile, Done done);
+    static void send(QtFleetClient *client, const fleet::Command &command, const keys::KeyRef &which, Done done);
 
 private:
     // command.cosign: the first signature, left on the server for the second person.

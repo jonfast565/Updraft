@@ -17,6 +17,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
+- `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef` or a role, never pass a path or keep a copy; tests get a ring in memory
+  (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleWindow::harmless` only if it loses nothing.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.

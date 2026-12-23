@@ -194,7 +194,7 @@ int ResultsCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet results", "What a push came to on every machine");
     p.add({"server", "url", "Fleet server base URL (a rollout knows its own)", ""}).add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN)", ""})
-        .add({"key", "file", "the signing key that opens the output of an encrypted script (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"key", "file", "the signing key that opens the output of an encrypted script (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"rollout", "id", "a staged rollout as a whole", ""}).add({"ring", "n", "with --rollout: only this ring (from 1)", ""})
         .add({"dir", "folder", "with --rollout: where the plans are (default: the console's folder)", ""});
     addOptions(&p, "");

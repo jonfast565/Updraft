@@ -515,6 +515,10 @@ public:
         QSettings kept(dir.filePath("console.ini"), QSettings::IniFormat);
         kept.setValue("window/page", int(ConsoleWindow::ComplianceIdx));
         kept.setValue("user", "alice");
+        kept.setValue("machines/condition", "disk.free < 10 GB");
+        QNetworkAccessManager nam;
+        for (const auto &[id, free] : {std::pair{"0123456789abcdef", 4}, std::pair{"fedcba9876543210", 400}})
+            REQUIRE(post(nam, QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(server.port())), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"%1","platform":"macos-arm64","facts":{"disk.free_gb":%2}}]})").arg(id).arg(free).toUtf8()));
         QtFleetClient client;
         ConsoleWindow w(&client);
         w.restoreView(kept);
@@ -529,6 +533,7 @@ public:
         };
         connect();
         UPDRAFT_TRY(client.connected() && w.currentPage() == ConsoleWindow::ComplianceIdx, 10000);
+        UPDRAFT_TRY(w.machines()->model()->rowCount() == 2 && w.machines()->table()->model()->rowCount() == 1, 10000);   // the condition was asked again
         w.showPage(ConsoleWindow::ActivityIdx);
         connect();
         UPDRAFT_TRY(client.connected(), 10000);
@@ -567,11 +572,11 @@ public:
         PushTarget lab; lab.groups = {"lab"};
         const auto built = PushPlanner::build(fleet::CommandAction::Install, "acme-app", "2.1.0", lab, false, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
-        w.sendCommand(*built.command, QStringLiteral("/nonexistent/key"));
+        w.sendCommand(*built.command, keys::KeyRef::file((QStringLiteral("/nonexistent/key")).toStdString()));
         UPDRAFT_TRY(w.bannerFrame()->isVisible() && w.banner()->text().contains("Can't read"), 5000);   // refused locally, nothing sent
         UPDRAFT_COMPARE(w.rollouts()->table()->rowCount(), 0);
 
-        w.sendCommand(*built.command, keyFile.fileName());
+        w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         UPDRAFT_TRY_COMPARE(w.rollouts()->table()->rowCount(), 1, 10000);
         REQUIRE(w.rollouts()->table()->item(0, 0)->text().size() > 0);
@@ -647,7 +652,7 @@ public:
         PushTarget vm; vm.groups = {"vm"};
         const auto built = PushPlanner::buildScript(script, vm, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
-        w.sendCommand(*built.command, keyFile.fileName());
+        w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         UPDRAFT_TRY_COMPARE(w.rollouts()->table()->rowCount(), 1, 10000);
         UPDRAFT_COMPARE(w.rollouts()->table()->item(0, 1)->text(), QString("Run a script"));
@@ -1559,14 +1564,14 @@ public:
         const QString cmd = "@echo off\nREM clear the temp folder\nif exist \"%TEMP%\\updraft\" rmdir /s /q \"%TEMP%\\updraft\"\necho done\n";
         const auto built1 = PushPlanner::buildScript(script("bash", bash), lab, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built1.command);
-        w.sendCommand(*built1.command, keyFile.fileName());   // signed by the console: it remembers the text
+        w.sendCommand(*built1.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));   // signed by the console: it remembers the text
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         QString sentOther;
         const auto sendQuietly = [&](const fleet::Script &s, qint64 serial) {
             const auto built = PushPlanner::buildScript(s, lab, QDateTime::currentDateTimeUtc(), serial);
             REQUIRE(built.command);
             bool done = false;
-            PushController::send(&client, *built.command, keyFile.fileName(), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
+            PushController::send(&client, *built.command, keys::KeyRef::file(keyFile.fileName().toStdString()), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
             UPDRAFT_TRY(done, 10000);
             return QString::fromStdString(built.command->id);
         };
@@ -2021,7 +2026,7 @@ public:
         one.machines = {machineId.toStdString()};
         const auto built = PushPlanner::buildScript(s, one, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
-        w.sendCommand(*built.command, keyFile.fileName());
+        w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         const QString id = QString::fromStdString(built.command->id);
         const QString head = QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id);

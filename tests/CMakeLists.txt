@@ -97,6 +97,8 @@ target_compile_definitions(tst_accounts_api PRIVATE FLEET_SERVER_BIN="$<TARGET_F
 add_dependencies(tst_accounts_api updraft-fleet-server)
 updraft_add_test(tst_accounts_joined SOURCES accounts/tst_accounts_joined.cpp LIBS updraft_fleetserver Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_sso SOURCES accounts/tst_sso.cpp LIBS updraft_fleetserver Updraft::io_curl OpenSSL::Crypto Updraft::sodium)
+updraft_add_test(tst_keys SOURCES keys/tst_keys.cpp ${PROJECT_SOURCE_DIR}/apps/updraftctl/KeyCommand.cpp LIBS Updraft::keys Updraft::fleet updraft_testsupport)
+target_include_directories(tst_keys PRIVATE ${PROJECT_SOURCE_DIR}/apps/updraftctl)
 updraft_add_test(tst_sign_in_client SOURCES accounts/tst_sign_in_client.cpp ${PROJECT_SOURCE_DIR}/apps/updraftctl/Login.cpp ${PROJECT_SOURCE_DIR}/apps/updraftctl/FleetProfile.cpp LIBS updraft_fleetserver Updraft::fleet_client Updraft::io_curl updraft_testsupport OpenSSL::Crypto)
 target_compile_definitions(tst_sign_in_client PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_sign_in_client updraftctl)

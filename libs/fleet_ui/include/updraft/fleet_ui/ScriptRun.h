@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
@@ -125,7 +126,8 @@ public:
                     bool canStage, QWidget *parent = nullptr);
     void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }   // without it a script is only signed
     EncryptChoice *encrypt() const { return m_encrypt; }
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
 
     QLabel *summary() const { return m_summary; }
     QLabel *fingerprint() const { return m_fingerprint; }
@@ -144,6 +146,7 @@ private:
     ScriptReach m_reach;
     QLabel *m_summary, *m_fingerprint, *m_warnings;
     QLineEdit *m_key, *m_number;
+    packager_ui::KeyField *m_keyField;
     QPushButton *m_run, *m_stage;
     EncryptChoice *m_encrypt;
 };

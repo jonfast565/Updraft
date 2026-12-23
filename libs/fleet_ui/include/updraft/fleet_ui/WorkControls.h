@@ -2,6 +2,7 @@
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 
 #include <QCheckBox>
 #include <QDialog>
@@ -99,7 +100,8 @@ class UPDRAFT_FLEET_UI_EXPORT SignDialog : public QDialog {
     Q_OBJECT
 public:
     SignDialog(const QString &summary, const QString &keyFile, QWidget *parent = nullptr, const QString &warning = {});
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
     QLineEdit *keyEdit() const { return m_key; }
     QLabel *summary() const { return m_summary; }
     QPushButton *signButton() const { return m_sign; }
@@ -108,6 +110,7 @@ public:
 private:
     QLabel *m_summary;
     QLineEdit *m_key;
+    packager_ui::KeyField *m_keyField;
     QPushButton *m_sign;
     QCheckBox *m_confirm = nullptr;
 };

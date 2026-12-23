@@ -128,27 +128,27 @@ public:
             s.body = "echo";
             return *PushPlanner::buildScript(s, a, QDateTime::currentDateTimeUtc(), 0).command;
         }();
-        REQUIRE(scripts.seal(command, keyFile).command);
+        REQUIRE(scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
         UPDRAFT_COMPARE(scripts.sent(QString::fromStdString(command.id)), QString());
         report(kA, &k.other);
         UPDRAFT_TRY((client.refresh(), QtJson::fromQt(client.machines()).array()[0]["key"] == MachineCard::of(k.other, kA).toJson() || QtJson::fromQt(client.machines()).array()[1]["key"] == MachineCard::of(k.other, kA).toJson()), 10000);
         c.setPrivate(&scripts);
         REQUIRE((c.on() && c.blocked()));
         REQUIRE_MESSAGE(c.note()->text().contains("The key has changed"), qPrintable(c.note()->text()));
-        REQUIRE(!scripts.seal(command, keyFile).command);
+        REQUIRE(!scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
         REQUIRE(!c.acceptButton()->isHidden());
         c.box()->click();
         REQUIRE(!c.blocked());
         c.box()->click();
         c.acceptButton()->click();
         REQUIRE((c.on() && !c.blocked()));
-        REQUIRE(scripts.seal(command, keyFile).command);
+        REQUIRE(scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
 
         // a list that can't be read is not an empty one
         REQUIRE(test::writeFile(known, "{"));
         c.setPrivate(&scripts);
         REQUIRE((c.blocked() && c.acceptButton()->isHidden()));
-        REQUIRE(!scripts.seal(command, keyFile).command);
+        REQUIRE(!scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
 
         // the push wizard asks the same way
         REQUIRE(test::writeFile(known, "{\"machines\":{}}"));
@@ -241,7 +241,7 @@ public:
             ScriptRunDialog dlg(r, reach, {}, keyFile, true);
             dlg.setPrivate(console.privateScripts());
             REQUIRE(dlg.runButton()->isEnabled());
-            return ScriptDesk::Confirmation{Answer::Run, keyFile, dlg.encrypt()->on()};
+            return ScriptDesk::Confirmation{Answer::Run, keys::KeyRef::file(keyFile.toStdString()), dlg.encrypt()->on()};
         });
         desk->open({me});
         ScriptEditorWindow *w = desk->window();
@@ -273,13 +273,30 @@ public:
         UPDRAFT_COMPARE(jobs->table()->item(0, 0) != nullptr, true);
         updraft::test::snap(&colleague, "fleet-62-encrypted-history-light");
         colleague.resultsDesk()->open({command});
-        UPDRAFT_COMPARE(colleague.privateScripts()->openWith(dir.filePath("nothing")).isEmpty(), false);
-        UPDRAFT_COMPARE(colleague.privateScripts()->openWith(keyFile), QString());
+        UPDRAFT_COMPARE(colleague.privateScripts()->openWith(keys::KeyRef::file(dir.filePath("nothing").toStdString())).isEmpty(), false);
+        UPDRAFT_COMPARE(colleague.privateScripts()->openWith(keys::KeyRef::file(keyFile.toStdString())), QString());
         UPDRAFT_TRY(jobs->output()->toPlainText().contains("the-secret-word"), 20000);
         UPDRAFT_TRY(QString::fromUtf8(jobs->shownBody()).contains("the-secret-word"), 20000);
         REQUIRE(jobs->openKeyButton()->isHidden());
         REQUIRE(jobs->note()->text().contains("can't tell yet whether the machine wrote it"));   // it has not met that machine
         UPDRAFT_COMPARE(jobs->source(), JobsView::Source::Server);
+
+        // a third one, with the key saved on its computer: it opens by itself, also once the key is retired
+        struct Lasting final : secret_store::MemoryStore { bool persistent() const override { return true; } };
+        keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<Lasting>(), std::string()));
+        for (const std::string &key : {f.keys.secretKey, base::Crypto::generateKeyPair().secretKey}) REQUIRE_MESSAGE(keys::KeyRing::shared().add(key, keys::Role::Commands, &why), why);
+        {
+            QtFleetClient client3;
+            ConsoleWindow third(&client3);
+            third.show();
+            REQUIRE(client3.setServer(QUrl(url), "admin").isEmpty());
+            client3.refresh();
+            third.showPage(ConsoleWindow::ScriptsIdx);
+            JobsView *view = third.findChild<JobsView *>();
+            UPDRAFT_TRY(view->output()->toPlainText().contains("the-secret-word"), 20000);
+            REQUIRE(view->openKeyButton()->isHidden());
+        }
+        keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
 };
 

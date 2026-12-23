@@ -32,8 +32,8 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     bl->addWidget(warning);
     m_callout->setVisible(!text.warning.isEmpty());
 
-    auto *keyRow = FileField::signingKey(m_key);
-    keyRow->addWidget(new ui_style::InfoBubble(QStringLiteral("the signing key"), QStringLiteral("Read now, used for this signature only, and not kept.")));
+    m_keyField = FileField::signingKey(m_key, QStringLiteral("Signing key file"), text.role);
+    m_keyField->addInfo(new ui_style::InfoBubble(QStringLiteral("the signing key"), QStringLiteral("It never leaves this computer. One signature covers one ring.")));
     m_reason->setPlaceholderText(QStringLiteral("Why it is safe to go on (kept in the plan)"));
     m_reason->setAccessibleName(QStringLiteral("Reason for the override"));
     m_reason->setTabChangesFocus(true);
@@ -42,7 +42,7 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     if (m_needReason) form->addRow(QStringLiteral("Reason"), m_reason);
     else m_reason->setParent(this);
     m_reason->setVisible(m_needReason);
-    form->addRow(QStringLiteral("Signing key"), keyRow);
+    form->addRow(QStringLiteral("Signing key"), m_keyField);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     m_sign->setObjectName(text.needReason ? QString() : QStringLiteral("primary"));
     m_sign->setDefault(true);
@@ -54,9 +54,10 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     l->addWidget(m_callout);
     l->addLayout(form);
     l->addWidget(buttons);
-    connect(m_key, &QLineEdit::textChanged, this, &RolloutSignDialog::refresh);
+    connect(m_keyField, &packager_ui::KeyField::changed, this, &RolloutSignDialog::refresh);
     connect(m_reason, &QPlainTextEdit::textChanged, this, &RolloutSignDialog::refresh);
-    (m_needReason ? static_cast<QWidget *>(m_reason) : m_key)->setFocus();
+    if (m_needReason) m_reason->setFocus();
+    else if (!key().isSaved()) m_keyField->takeFocus();   // with a saved key the button is the next step
     refresh();
 }
 
@@ -66,6 +67,6 @@ void RolloutSignDialog::changeEvent(QEvent *e)
     if (e->type() == QEvent::PaletteChange && m_callout) m_callout->setStyleSheet(ui_style::calloutStyle(ui_style::Tone::Warning, palette()));
 }
 
-void RolloutSignDialog::refresh() { m_sign->setEnabled(!keyFile().isEmpty() && (!m_needReason || !reason().isEmpty())); }
+void RolloutSignDialog::refresh() { m_sign->setEnabled(!key().none() && (!m_needReason || !reason().isEmpty())); }
 
 } // namespace updraft::fleet_ui

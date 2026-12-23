@@ -21,7 +21,7 @@
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/ReleaseFolder.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -78,7 +78,7 @@ std::string publicKey(const std::string &given)
     return given;
 }
 
-const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""};
+const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""};
 const Option kToken{"token", "token", "GitHub token (default: $GITHUB_TOKEN; prefer the environment variable)", ""};
 const Option kApi{"api", "url", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", ""};
 const Option kRepo{"repo", "owner/repo", "owner/repo", ""};
@@ -94,7 +94,7 @@ bool parse(CommandLine &p, const std::vector<std::string> &args, int *code)
 
 std::optional<std::string> secretKey(const CommandLine &p)
 {
-    const auto r = publish::SigningKey::load(p.value("key"));
+    const auto r = keys::SigningKey::find(p.value("key"), keys::Role::Releases);
     if (!r.ok()) { std::cerr << "error: " << r.error << "\n"; return std::nullopt; }
     return r.key;
 }

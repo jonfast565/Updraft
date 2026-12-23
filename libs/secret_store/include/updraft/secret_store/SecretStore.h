@@ -13,8 +13,12 @@ namespace updraft::secret_store {
 class UPDRAFT_SECRET_STORE_EXPORT SecretStore {
 public:
     virtual ~SecretStore() = default;
-    virtual std::optional<std::string> get(const std::string &name) = 0;
-    virtual bool set(const std::string &name, const std::string &secret) = 0;
+    // `refused`: there may be one, but the system or its owner would not hand it out (locked, "Deny", no screen to ask on).
+    struct Answer { std::optional<std::string> secret; bool refused = false; };
+    virtual Answer read(const std::string &name) = 0;
+    virtual bool keep(const std::string &name, const std::string &secret, const std::string &label) = 0;   // label: what the system's own window calls it
+    std::optional<std::string> get(const std::string &name) { return read(name).secret; }
+    bool set(const std::string &name, const std::string &secret) { return keep(name, secret, "Updraft Fleet session"); }
     virtual void remove(const std::string &name) = 0;
     virtual bool persistent() const = 0;        // false: gone when the program ends
     virtual std::string describe() const = 0;   // "the macOS Keychain"
@@ -30,8 +34,8 @@ private:
 class UPDRAFT_SECRET_STORE_EXPORT MemoryStore : public SecretStore {
 public:
     ~MemoryStore() override;
-    std::optional<std::string> get(const std::string &name) override;
-    bool set(const std::string &name, const std::string &secret) override;
+    Answer read(const std::string &name) override;
+    bool keep(const std::string &name, const std::string &secret, const std::string &label) override;
     void remove(const std::string &name) override;
     bool persistent() const override { return false; }
     std::string describe() const override { return "memory only (it is forgotten when the program ends)"; }

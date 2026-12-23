@@ -75,6 +75,11 @@ void SessionController::adopt(const QUrl &server, const Session &session)
     offerUnsent();
 }
 
+QByteArray SessionController::savedSharedToken(const QUrl &server) const
+{
+    return QByteArray::fromStdString(SavedSession::sharedToken(*m_store, server.toEncoded().toStdString()).value_or(std::string()));
+}
+
 bool SessionController::resume(const QUrl &server)
 {
     const auto token = SavedSession::token(*m_store, server.toEncoded().toStdString());
@@ -109,7 +114,10 @@ void SessionController::identify()
             s.shared = true;
             s.role = "admin";
         }
-        if (s.shared) m_client->setServer(m_client->server(), QByteArray::fromStdString(token));   // a refusal is about the token then, not a session
+        if (s.shared) {
+            m_client->setServer(m_client->server(), QByteArray::fromStdString(token));   // a refusal is about the token then, not a session
+            SavedSession::keepShared(*m_store, m_client->server().toEncoded().toStdString(), token);
+        }
         else if (s.renewIn) m_client->setSession(m_client->server(), s);
         setSession(s);
         settleWhatIsOwed();
@@ -132,8 +140,9 @@ void SessionController::signOut()
 {
     const QUrl server = m_client->server();
     const bool person = m_session && !m_session->shared;
-    const auto finish = [this, server](const QUrl &also) {
+    const auto finish = [this, server, person](const QUrl &also) {
         SavedSession::forget(*m_store, server.toEncoded().toStdString());
+        if (!person) SavedSession::forgetShared(*m_store, server.toEncoded().toStdString());   // "Forget the token"; a person signing out leaves it
         emit forgotten();
         m_client->stopPolling();
         m_client->setServer(server, {});

@@ -80,10 +80,10 @@ Behaviour changes that may affect existing setups:
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
 - **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
-- **Open points.** The signing key is a file today; a Keychain-backed key is planned. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and rotate by shipping a new `public_key`. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
+- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and rotate by shipping a new `public_key`. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
 
 ## Staged rollouts (design review, not an audit of the code)
-- **The trust model is unchanged.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, the key is read from its file for that signature and not kept by the console, and there is no unattended mode. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
+- **The trust model is unchanged.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: a saved key does not sign a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
 - **The gate is in the signer** (`publish::RingSigner`), not in a button: it asks the state machine again with results fetched for this signature, and refuses a halted, waiting or soaking plan unless a reason is given. The reason, what it overrode and the failures it accepted are recorded in the plan.
 - **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. It still cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen report token can do the same with made-up machines. Keep soak times long enough to notice by other means, and look at the canaries yourself.
 - **Editing the policy.** The policy file must verify with the signing key before it is edited, so a file somebody tampered with is never signed over. Edits that would move machines outside the ring at once (a lower version, or another version still part-way) are refused.
@@ -190,9 +190,22 @@ person is two steps: the account ends at once, the key when it is gone from the 
   interpreter is. Node.js looks for `node_modules` in every folder above the script; on a system whose temporary folder is shared, another
   user could supply a module that a script asks for and that is not installed. Scripts should `require` only built-in modules.
 
+## Saved signing keys (design review, not an audit of the code)
+- **What is given up.** A saved key works whenever the person is logged in, without a password. Anything that runs in their account can then sign for the
+  fleet: malware there needed to wait for a key file before, and now does not. The macOS Keychain asks before another program reads the entry; the Windows
+  Credential Manager and the Linux Secret Service do not. For whoever that is too much, `require_cosign` keeps one computer from being enough, and not saving
+  a key keeps the console as it was.
+- **What is asked about.** One click sends only work that loses nothing, on exactly one machine: start, resume, suspend or snapshot a VM, its picture,
+  pause or resume a job, wake a machine (`ConsoleWindow::harmless`). It is a list of what may, so a new action is asked about until someone adds it.
+  Anything with a warning, or that needs two signatures, is asked about too.
+- **What is written where.** Secrets go to the secret store only. A file beside it lists public keys, what they sign and since when. One that is damaged
+  is reported and never written over. Deleting the file loses no secret, but the keys have to be saved again.
+- **A releases key never signs commands.** The other way round it does, while only one is saved.
+- **In memory** a key stays until the program ends, and is overwritten then on a normal exit; copies made for one signature are not.
+
 ## Script editor and results (design review, not an audit of the code)
-- **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. The key file is remembered
-  by path for the session and read for each signature. The key is dropped after it, but its memory is not overwritten.
+- **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. It names a key
+  (the saved one, or a file) and never holds it; the key is read where it signs.
 - **What is confirmed is what is signed.** Pressing Run copies the text, targets and limits; the confirmation shows that copy with its SHA-256 and
   the signature covers it. Names in the dialog are shown as plain text. Invisible and direction-changing characters are pointed out.
 - **Asking less.** Only the same text, arguments, checks and limit on the same single machine, after the server said it ran there, is sent without a
@@ -594,7 +607,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **Fixed on the way:** the signer check used to compare only the Team ID that `codesign -dv` prints, which it prints for a broken signature too. It now demands a valid signature by that team.
 - **The packager** (`libs/packager`) reads files that may be hostile, on the publisher's computer: program headers, version resources, installer descriptions and file names are parsed as
   untrusted and fuzzed (`tst_fuzz_packager`). Archives are unpacked by the system's `tar` and `unzip` into a private folder; one with links that lead out of it is refused. It starts nothing it is given. The signing key
-  is read for one release and not stored. Names and paths go into the install script quoted, so a file name can't add a command.
+  is handed to the job that signs one release; none of it goes into settings, the release or a message. Names and paths go into the install script quoted, so a file name can't add a command.
 - **Open points.** Rollback of a vendor install exists only if its manifest gives an uninstall command (a `.dmg` needs none), which runs with the same gates as an install. A vendor installer is still the vendor's code: the hash proves it is
   the file the publisher meant, not that it is safe.
 

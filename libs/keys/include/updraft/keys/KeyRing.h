@@ -1,0 +1,78 @@
+#pragma once
+#include "updraft/keys/Export.h"
+#include "updraft/secret_store/SecretStore.h"
+
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft::keys {
+
+enum class Role { Commands, Releases };    // what a key signs: commands to machines; policies, manifests and packages
+enum class State { Active, Retired };      // a retired key signs nothing any more, but still opens what was sealed to it
+
+// What is known of a saved key without asking the system for its secret.
+struct UPDRAFT_KEYS_EXPORT SavedKey {
+    std::string publicKey;   // 32 raw bytes
+    Role role = Role::Commands;
+    State state = State::Active;
+    std::string added;       // RFC 3339, UTC
+};
+
+// The signing keys kept on this computer. The secrets are in the system's secret store; which there are, and what for, is
+// in a file, so asking "is one saved?" never brings up the system's own prompt. A secret is read when first needed and then
+// held in memory until the program ends. Safe to use from several threads, and from several programs one after the other.
+class UPDRAFT_KEYS_EXPORT KeyRing {
+public:
+    // `file` holds what is public; "" keeps that in memory too.
+    KeyRing(std::shared_ptr<secret_store::SecretStore> store, std::string file);
+    ~KeyRing();
+    KeyRing(const KeyRing &) = delete;
+    KeyRing &operator=(const KeyRing &) = delete;
+
+    static KeyRing &shared();         // in memory, until useSystem()
+    static void useSystem();          // once, in main(): the user's own keys
+    static void use(std::unique_ptr<KeyRing> ring);
+    static std::string systemFile();
+
+    bool lasting() const { return m_store->persistent(); }   // false: saving here would be for this run only
+    std::string where() const { return m_store->describe(); }
+
+    std::vector<SavedKey> all(std::string *problem = nullptr) const;   // problem: the file is damaged
+    std::optional<SavedKey> signer(Role role) const;   // the active one; for releases the commands key when there is no other
+
+    struct Loaded {
+        std::string key, error;   // 64 raw bytes, or why not in one sentence
+        bool refused = false;     // the store would not hand it out
+        bool ok() const { return !key.empty(); }
+    };
+    Loaded signingKey(Role role);   // one that could not be had is not asked for again before askAgain()
+    std::string problem(Role role) const;   // why the last signingKey() gave none; "" when it did, or was not asked
+    std::vector<std::string> openingKeys(std::string *problem = nullptr);   // every saved key, the retired ones too: for reading, never for signing
+    void askAgain();                                          // after a refusal, when the user tries once more
+
+    // Saves `key` for `role`. The one it takes the place of is retired.
+    bool add(const std::string &key, Role role, std::string *why);
+    bool remove(const std::string &publicKey, std::string *why);   // for every role
+
+    static const char *name(Role role);
+    static std::optional<Role> role(std::string_view name);
+
+private:
+    std::optional<std::vector<SavedKey>> readIndex(std::string *why) const;
+    bool writeIndex(const std::vector<SavedKey> &keys, std::string *why);
+    Loaded load(const SavedKey &k);
+    static std::string entry(const std::string &publicKey);
+
+    mutable std::recursive_mutex m_mutex;
+    std::shared_ptr<secret_store::SecretStore> m_store;
+    std::string m_file, m_text;   // m_text: the index when there is no file
+    std::map<std::string, std::string> m_loaded;   // by public key
+    std::map<std::string, Loaded> m_failed;
+};
+
+} // namespace updraft::keys

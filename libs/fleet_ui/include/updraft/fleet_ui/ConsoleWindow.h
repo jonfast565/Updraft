@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/WakePlan.h"
+#include "updraft/fleet_ui/SavedKeysPanel.h"
 #include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/SessionController.h"
@@ -24,6 +25,7 @@
 
 #include <QListWidget>
 #include <QHash>
+#include <QSet>
 #include <QMainWindow>
 #include <QSettings>
 #include <QPointer>
@@ -66,9 +68,9 @@ public:
     QFrame *bannerFrame() const { return m_bannerFrame; }
     QLabel *pill() const { return m_pill; }
 
-    // Sign `command` with the key in `keyFile` and send it through the server; the result shows in the banner.
+    // Sign `command` with `key` and send it through the server; the result shows in the banner.
     // This is the one place the console signs from; `done` also hears how it went.
-    void sendCommand(const fleet::Command &command, const QString &keyFile, PushController::Done done = {}, bool encrypt = false);   // encrypt: a script, for its machines only
+    void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, bool encrypt = false);   // encrypt: a script, for its machines only
     ScriptDesk *scriptDesk() const { return m_desk; }       // the script editor
     ResultsDesk *resultsDesk() const { return m_resultsDesk; }
     void setScriptDrafts(const QString &dir) { m_desk->setDraftsDir(dir); }   // recent files and unsaved text are kept there
@@ -83,7 +85,10 @@ public:
     // The question before it is signed: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
     static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
     void requestPicture(const QString &machine, const QString &vm);
-    QString askForKeyFile(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // "" = not signed
+    keys::KeyRef askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // none = not signed
+    // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
+    // picture) on one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
+    static bool harmless(const fleet::Command &c);
     void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {}, PushController::Done done = {});
     // Asks for the key file (the SignDialog); "" = cancelled. Tests replace it; a warning the dialog
     // would ask to confirm is then the summary's second paragraph.
@@ -92,6 +97,7 @@ public:
     // The operators' keys file (Settings): puts names to signatures and knows which actions need two.
     void setKeysFile(const QString &file) { m_keysFile->setFile(file); }
     KeysFileEdit *keysFile() const { return m_keysFile; }
+    SavedKeysPanel *savedKeys() const { return m_savedKeys; }
     PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
     DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
     TerminalWindow *openTerminal(const QString &machine, const QString &name);
@@ -159,6 +165,7 @@ private:
     RolloutPlans *m_plans = nullptr;
     SignedScripts m_signedScripts;   // the run-script texts this console signed (it can vouch for those)
     KeysFileEdit *m_keysFile;
+    SavedKeysPanel *m_savedKeys = nullptr;
     PendingWatcher *m_pendingWatcher = nullptr;
     JobsWatcher *m_jobsWatcher = nullptr;
     ScriptOutputWatcher *m_scriptWatcher = nullptr;
@@ -179,7 +186,11 @@ private:
     QJsonArray m_rules;
     KeyPrompt m_keyPrompt;
     Page m_startPage = OverviewIdx;   // shown at the first connection
-    QString m_lastKeyFile;   // the key file the last signed control used, offered again (only its path is kept)
+    keys::KeyRef m_lastKey;   // which key the last signed control used, offered again
+    QSet<QString> m_onTheWay;   // sent without a question and not answered yet: a second click is not a second command
+    qint64 m_lastSent = 0;      // serial of the last command sent, before the server lists it
+    void sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done);
+    bool sendsAtOnce(const fleet::Command &c);   // a saved key that can be had, and nothing to ask
     ui_style::Tone m_bannerTone = ui_style::Tone::Danger;
     bool m_bannerIsConnection = false;   // the banner shows a connection problem (it goes when the server answers)
     EmptyState *m_notConnected;

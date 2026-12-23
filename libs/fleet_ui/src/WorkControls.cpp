@@ -319,8 +319,9 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     buttons->button(QDialogButtonBox::Cancel)->setAccessibleName(QStringLiteral("Cancel"));
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    const auto update = [this] { m_sign->setEnabled(!SignDialog::keyFile().isEmpty() && (!m_confirm || m_confirm->isChecked())); };
-    connect(m_key, &QLineEdit::textChanged, this, update);
+    m_keyField = FileField::signingKey(m_key);
+    const auto update = [this] { m_sign->setEnabled(!key().none() && (!m_confirm || m_confirm->isChecked())); };
+    connect(m_keyField, &packager_ui::KeyField::changed, this, update);
     auto *caution = new QFrame;
     if (!warning.isEmpty()) {
         caution->setObjectName(QStringLiteral("callout"));
@@ -335,7 +336,6 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
         ui_style::Callout::apply(caution, ui_style::Tone::Danger);
     }
     update();
-    auto *keyRow = FileField::signingKey(m_key);
     auto *note = new QLabel(QStringLiteral("The key never leaves this computer."));
     note->setWordWrap(true);
     note->setProperty("muted", true);
@@ -344,7 +344,7 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     l->addWidget(m_summary);
     l->addWidget(caution);
     caution->setVisible(!warning.isEmpty());
-    l->addLayout(keyRow);
+    l->addWidget(m_keyField);
     l->addLayout(ui_style::InfoBubble::beside(note, QStringLiteral("signing"), QStringLiteral("The key is read only to sign. The agent checks the signature and may still refuse, with a reason.")));
     l->addWidget(buttons);
     resize(460, sizeHint().height());

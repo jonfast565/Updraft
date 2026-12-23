@@ -77,9 +77,13 @@ QHBoxLayout *FileField::row(QLineEdit *edit, const QString &kind, const QString 
     return l;
 }
 
-QHBoxLayout *FileField::signingKey(QLineEdit *edit, const QString &name)
+packager_ui::KeyField *FileField::signingKey(QLineEdit *edit, const QString &name, keys::Role role)
 {
-    return row(edit, QStringLiteral("signing-key"), name);
+    auto *chooser = new QWidget;
+    auto *l = row(edit, QStringLiteral("signing-key"), name);
+    l->setContentsMargins(0, 0, 0, 0);
+    chooser->setLayout(l);
+    return new packager_ui::KeyField(role, edit, chooser);
 }
 
 // ---- known values ---------------------------------------------------------------------------------------------------

@@ -219,10 +219,13 @@ void PackagerView::start(bool replace)
     const Finding found = m_form->finding();
     const Recipe recipe = m_form->recipe();
     const bool release = m_output->release();
-    const std::string folder = m_output->folder().toStdString(), key = m_output->keyFile().toStdString(), notes = m_output->notes().toStdString();
+    const std::string folder = m_output->folder().toStdString(), notes = m_output->notes().toStdString();
+    const auto key = release ? keys::SigningKey::load(m_output->key()) : keys::SigningKey();   // here, where the system may ask the person
+    if (release && !key.ok()) return say(qs(key.error), Tone::Danger);
+    if (release) m_output->keyField()->remember();
     m_job->start([this, found, recipe, release, folder, key, notes, replace] {
         const Packager p({[this](const std::string &s) { m_job->say(qs(s)); }, [this] { return m_job->cancelled(); }});
-        const auto m = release ? p.release(found, recipe, folder, key, notes) : p.build(found, recipe, folder, replace);
+        const auto m = release ? p.release(found, recipe, folder, key.key, notes) : p.build(found, recipe, folder, replace);
         return std::function<void()>([this, m, release] { finish(m, release); });
     });
     refresh();

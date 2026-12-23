@@ -3,7 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Url.h"
 #include "updraft/bundle/BundleReader.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/sealed/SealedBox.h"
 
 #include <iostream>
@@ -50,12 +50,14 @@ int BundleCommand::save(const updraft::base::CommandLine &p, const Call &call)
     const auto machines = p.values("machine");
     if (command.empty() || machines.size() != 1 || out.empty()) return fail("files needs --command ID, one --machine ID, --key FILE and --out FILE.tar", kUsage);
     if (Fs::existsAny(out)) return fail(out + " is already there", kUsage);
-    const auto key = updraft::publish::SigningKey::load(p.value("key"));
-    if (!key.ok()) return fail(key.error, kUsage);
     std::string why;
+    const auto keys = updraft::keys::SigningKey::opening(p.value("key"), &why);
+    if (keys.empty()) return fail(why, kUsage);
     const auto text = pieces(command, machines[0], call, &why);
     if (!text) return fail(why);
-    const auto b = updraft::bundle::BundleReader::open(*text, key.key, command, machines[0]);
+    updraft::bundle::BundleReader::Bundle b;
+    for (const std::string &key : keys)
+        if (b = updraft::bundle::BundleReader::open(*text, key, command, machines[0]); b.ok()) break;
     if (!b.ok()) return fail(b.problem);
     if (!Fs::writeFileAtomic(out, b.tar, Fs::Access::Private, &why)) return fail(why);
     for (const std::string &f : b.files) std::cout << f << "\n";

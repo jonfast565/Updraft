@@ -342,8 +342,8 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     m_warnings->setAccessibleName(QStringLiteral("Warnings"));
     m_warnings->setVisible(!notes.isEmpty());
     m_warnings->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(ui_style::Tone::Warning, palette()).name()));
-    auto *keyRow = FileField::signingKey(m_key);
-    keyRow->addWidget(new ui_style::InfoBubble(QStringLiteral("signing"), QStringLiteral("The key is read only to sign, and to open the output when it is encrypted. It never leaves this computer.")));
+    m_keyField = FileField::signingKey(m_key);
+    m_keyField->addInfo(new ui_style::InfoBubble(QStringLiteral("signing"), QStringLiteral("The key is read only to sign, and to open the output when it is encrypted. It never leaves this computer.")));
     auto *number = new QLabel(QStringLiteral("This reaches %1. Type %2 to go on:").arg(machineCount(m_expected)).arg(m_expected));
     number->setWordWrap(true);
     m_number->setAccessibleName(QStringLiteral("Number of machines, to confirm"));
@@ -362,14 +362,15 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_stage, &QPushButton::clicked, this, [this] { done(kStage); });
-    for (QLineEdit *e : {m_key, m_number}) connect(e, &QLineEdit::textChanged, this, &ScriptRunDialog::update);
+    connect(m_keyField, &packager_ui::KeyField::changed, this, &ScriptRunDialog::update);
+    connect(m_number, &QLineEdit::textChanged, this, &ScriptRunDialog::update);
 
     auto *l = new QVBoxLayout(this);
     l->addWidget(m_summary);
     l->addWidget(new QLabel(QStringLiteral("SHA-256 of the script text (Script history shows the same):")));
     for (QWidget *w : std::initializer_list<QWidget *>{m_fingerprint, m_warnings, number, m_number}) l->addWidget(w);
     l->addWidget(new QLabel(QStringLiteral("Signing key:")));
-    l->addLayout(keyRow);
+    l->addWidget(m_keyField);
     l->addWidget(m_encrypt);
     l->addWidget(buttons);
     setMinimumWidth(560);
@@ -380,7 +381,7 @@ void ScriptRunDialog::update()
 {
     m_summary->setText(describe(m_request, m_reach, m_encrypt->on()));
     const bool counted = !m_counts || m_number->text().trimmed() == QString::number(m_expected);
-    m_run->setEnabled(counted && !keyFile().isEmpty() && !m_encrypt->blocked());
+    m_run->setEnabled(counted && !key().none() && !m_encrypt->blocked());
 }
 
 } // namespace updraft::fleet_ui

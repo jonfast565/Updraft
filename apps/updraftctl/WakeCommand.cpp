@@ -23,7 +23,7 @@ CommandLine options()
     CommandLine p("updraftctl fleet wake", "Wake machines that are asleep, through one on the same network that is awake");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"keys", "file", "The operators' public keys (or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"cosign", "", "Leave the command waiting until a second person has signed it", ""})
         .add({"valid-for", "minutes", "Minutes the command stays valid (default 120)", ""})

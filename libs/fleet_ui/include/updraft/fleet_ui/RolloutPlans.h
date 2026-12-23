@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
 #include "updraft/fleet/CommandKeys.h"
@@ -31,9 +32,9 @@ public:
     bool askCreateFrom(const rollout::Plan &draft);            // the dialog, with this change filled in; true when saved
 
     // What the person was shown when they decided; signing is refused when it no longer holds.
-    struct Decision { QString keyFile, reason; std::string phase; std::vector<int> failures; };
+    struct Decision { keys::KeyRef key; QString reason; std::string phase; std::vector<int> failures; };
     void signRing(const QString &id, const Decision &d);
-    void recall(const QString &id, const QString &keyFile);
+    void recall(const QString &id, const keys::KeyRef &which);
     rollout::Plan fresh() const;   // a new plan with the policy file, channel and rings of this server's newest version rollout
     static notify::Notification haltNotice(const rollout::Plan &p, const rollout::Verdict &v);
     static notify::Notification readyNotice(const rollout::Plan &p, const rollout::Verdict &v);

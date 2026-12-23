@@ -7,7 +7,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushPlanner.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <QCloseEvent>
 #include <QFileDialog>
@@ -106,14 +106,14 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     auto *about = new QLabel(words.about);
     about->setWordWrap(true);
     about->setProperty("muted", true);
-    auto *key = FileField::signingKey(m_keyFile);
+    m_keyField = FileField::signingKey(m_keyFile);
     auto *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     if (what) form->addRow(tr("Ask to"), what);
     form->addRow(tr("For at most"), m_minutes);
     form->addRow(tr("Wait for the machine for"), m_wait);
     form->addRow(tr("Your name"), m_operator);
-    form->addRow(tr("Signing key"), key);
+    form->addRow(tr("Signing key"), m_keyField);
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_start);
     buttons->addWidget(m_acceptKey);
@@ -228,7 +228,7 @@ QString SessionWindow::keyProblem(fleet::CommandAction action) const
 {
     if (m_keys.empty()) return {};
     if (m_keys.needsCosign(action)) return tr("This needs two signatures. Push it with updraftctl fleet push --cosign, and let someone else approve it.");
-    const auto key = publish::SigningKey::load(m_keyFile->text().trimmed().toStdString());
+    const auto key = keys::SigningKey::load(m_keyField->key());
     if (!key.ok()) return QString::fromStdString(key.error);
     return QString::fromStdString(m_keys.signingProblem(action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key)), false));
 }
@@ -241,7 +241,8 @@ void SessionWindow::begin()
     m_settings->setValue("desk/operator", m_operator->text().trimmed());
     m_settings->setValue("desk/minutes", m_minutes->value());
     m_settings->setValue("desk/wait", m_wait->value());
-    m_settings->setValue("desk/keyfile", m_keyFile->text().trimmed());
+    m_settings->setValue("desk/keyfile", QString::fromStdString(m_keyField->key().path()));
+    m_keyField->remember();
     m_start->setEnabled(false);
     m_client->request("GET", QStringLiteral("/admin/desk"), {}, [this, turn = ++m_turn](int status, const QJsonObject &o) {
         if (turn != m_turn) return;
@@ -266,7 +267,7 @@ void SessionWindow::askFor(const std::string &relay)
     const auto built = command(g, lastSerial());
     if (!built.command) return fail(QString::fromStdString(built.error));
     m_command = QString::fromStdString(built.command->id);
-    PushController::send(m_client, *built.command, m_keyFile->text().trimmed(), [this, g, keys, turn = m_turn](bool ok, const QString &message) {
+    PushController::send(m_client, *built.command, m_keyField->key(), [this, g, keys, turn = m_turn](bool ok, const QString &message) {
         if (turn != m_turn) return;
         if (!ok) return fail(message);
         const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());

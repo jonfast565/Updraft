@@ -24,7 +24,7 @@ SettingsPage::SettingsPage(QWidget *parent)
     form->setContentsMargins(16, 14, 16, 14);
     form->addRow(QStringLiteral("Fleet server"), m_servers);
     form->addRow(QString(), m_signIn);
-    form->addRow(QStringLiteral("Admin token"), ui_style::InfoBubble::beside(m_token, QStringLiteral("the admin token"), QStringLiteral("Only for servers without accounts."), true));
+    form->addRow(QStringLiteral("Admin token"), ui_style::InfoBubble::beside(m_token, QStringLiteral("the admin token"), QStringLiteral("Only for servers without accounts. Left empty, the one last used with this server."), true));
     form->addRow(QString(), m_connect);
     form->addRow(QString(), m_result);
     auto *root = new QVBoxLayout(this);

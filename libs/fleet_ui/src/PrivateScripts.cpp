@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/PrivateScripts.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -18,7 +18,27 @@ PrivateScripts::PrivateScripts(QtFleetClient *client, QObject *parent)
       m_known({}, [this](const std::string &machine) { return m_pins.key(QString::fromStdString(machine)); }),
       m_reader([this](const std::string &machine) { return m_known.identity(machine); })
 {
-    m_client->setReader([this](const std::string &path, base::Json answer) { return m_reader.read(path, std::move(answer)); });
+    m_client->setReader([this](const std::string &path, base::Json answer) { return read(path, std::move(answer)); });
+}
+
+// The saved keys are asked for when something first needs them, once: this runs with every poll.
+base::Json PrivateScripts::read(const std::string &path, base::Json answer)
+{
+    if (m_triedSaved || keys::KeyRing::shared().all().empty()) return m_reader.read(path, std::move(answer));
+    base::Json out = m_reader.read(path, answer);
+    if (out["sealed"].asString() != "no-key") return out;
+    QString why;
+    return openWithSaved(&why) ? m_reader.read(path, std::move(answer)) : out;
+}
+
+bool PrivateScripts::openWithSaved(QString *why)
+{
+    m_triedSaved = true;
+    std::string problem;
+    const auto saved = keys::KeyRing::shared().openingKeys(&problem);
+    for (const std::string &key : saved) addKey(key);
+    *why = QString::fromStdString(problem);
+    return !saved.empty();
 }
 
 PrivateScripts::~PrivateScripts() { if (m_client) m_client->setReader({}); }
@@ -77,9 +97,9 @@ void PrivateScripts::addKey(const std::string &signingKey)
     if (m_reader.keys() != before) emit m_client->keysChanged();
 }
 
-BuiltCommand PrivateScripts::seal(const fleet::Command &command, const QString &keyFile)
+BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::KeyRef &which)
 {
-    const auto key = publish::SigningKey::load(keyFile.toStdString());
+    const auto key = keys::SigningKey::load(which);
     if (!key.ok()) return {std::nullopt, key.error};
     QString why;
     const Recipients to = recipients({command.allMachines, command.hostGroups, command.machines}, &why);
@@ -98,9 +118,9 @@ QString PrivateScripts::sent(const QString &command)
     return m_known.remember(m_sending.take(command), &why) ? QString() : QStringLiteral("The machines' keys were not saved: %1").arg(QString::fromStdString(why));
 }
 
-QString PrivateScripts::openWith(const QString &keyFile)
+QString PrivateScripts::openWith(const keys::KeyRef &which)
 {
-    const auto key = publish::SigningKey::load(keyFile.toStdString());
+    const auto key = keys::SigningKey::load(which);
     if (!key.ok()) return QString::fromStdString(key.error);
     addKey(key.key);
     return {};

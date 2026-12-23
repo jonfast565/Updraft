@@ -137,7 +137,7 @@ struct Console {
         const RolloutView *v = plans().view(panel().selected());
         REQUIRE((v && v->seen));
         const auto verdict = *v->verdict();
-        plans().signRing(panel().selected(), {key, reason, verdict.phaseName(), verdict.failures()});
+        plans().signRing(panel().selected(), {keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures()});
     }
 };
 
@@ -248,7 +248,7 @@ public:
         // Deciding on what the page shows while two machines fail: the signature is refused, the halt is found and announced.
         const auto shown = *c.plans().view(c.panel().selected())->verdict();
         for (int i = 9; i < 12; ++i) world.installed(i, "failed");
-        c.plans().signRing(c.panel().selected(), {world.keyFile(), "looks fine to me", shown.phaseName(), shown.failures()});
+        c.plans().signRing(c.panel().selected(), {keys::KeyRef::file(world.keyFile().toStdString()), "looks fine to me", shown.phaseName(), shown.failures()});
         UPDRAFT_TRY(c.w.banner()->text().contains("changed while you decided"), 10000);
         UPDRAFT_TRY(c.status().contains("Halted"), 10000);
         UPDRAFT_COMPARE(c.notices.size(), 1);
@@ -281,7 +281,7 @@ public:
         REQUIRE(policy->products.at("acme-app").pins.empty());
 
         // the separate way back
-        c.plans().recall(c.panel().selected(), world.keyFile());
+        c.plans().recall(c.panel().selected(), keys::KeyRef::file(world.keyFile().toStdString()));
         REQUIRE(c.w.banner()->text().contains("is recalled"));
         REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))->products.at("acme-app").recalled.count("2.1.0") == 1);
     }

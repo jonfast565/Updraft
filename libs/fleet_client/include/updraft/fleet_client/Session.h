@@ -34,6 +34,10 @@ public:
     static std::optional<std::string> token(secret_store::SecretStore &store, const std::string &server);
     static bool keep(secret_store::SecretStore &store, const std::string &server, const std::string &token);
     static void forget(secret_store::SecretStore &store, const std::string &server);
+    // The shared admin token: also kept apart, so that signing in as a person and out again does not lose it.
+    static std::optional<std::string> sharedToken(secret_store::SecretStore &store, const std::string &server);
+    static bool keepShared(secret_store::SecretStore &store, const std::string &server, const std::string &token);
+    static void forgetShared(secret_store::SecretStore &store, const std::string &server);
     // The device token the server gave this user here. It signs nobody in; it keeps guessers elsewhere from using up this
     // device's tries. It outlives a sign-out.
     static std::string device(secret_store::SecretStore &store, const std::string &server, const std::string &user);

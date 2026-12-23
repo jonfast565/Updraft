@@ -3,6 +3,7 @@
 // the checks after a script.
 
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -34,7 +35,7 @@ class UPDRAFT_FLEET_UI_EXPORT FileField {
 public:
     // `kind` keeps its own list of files ("signing-key"); `name` is what a screen reader says.
     static QHBoxLayout *row(QLineEdit *edit, const QString &kind, const QString &name, const QString &filter = {});
-    static QHBoxLayout *signingKey(QLineEdit *edit, const QString &name = QStringLiteral("Signing key file"));
+    static packager_ui::KeyField *signingKey(QLineEdit *edit, const QString &name = QStringLiteral("Signing key file"), keys::Role role = keys::Role::Commands);
     static QStringList recent(const QString &kind);   // the ones still there
 
 private:

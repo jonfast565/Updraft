@@ -44,14 +44,14 @@ links that lead out of it. An `.upkg` can't hold links, so a folder with links i
 
 ## Signed release
 
-Choose the update folder and your signing key. The packager adds
+Choose the update folder, and the first time your signing key ([kept on this computer](signing-keys.md) if you like). The packager adds
 `releases/<ID>/v<version>` to the folder: the file, `manifest.json` and its signature. Then copy the folder to your server. Make the same version for another system and it joins the release, as long as the key is the same; a system that is
 there already is never replaced: give it a new version.
 
 **No machine installs it yet.** A signed policy has to name the version first: `updraftctl policy promote`
 or a staged rollout.
 
-The key is read when you click and not kept; the app remembers only where the file is.
+The key never goes into the release or the app's settings.
 
 ## Not verified
 Packages for Windows and Linux were made and looked into on a Mac, not installed there: the `.msi`, PowerShell, `.deb` and `.rpm` commands and the menu entries.

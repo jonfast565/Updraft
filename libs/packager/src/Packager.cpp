@@ -11,7 +11,6 @@
 #include "updraft/package/Package.h"
 #include "updraft/packager/Platforms.h"
 #include "updraft/publish/ReleaseFolder.h"
-#include "updraft/publish/SigningKey.h"
 #include "updraft/uds/Compiler.h"
 
 #include <filesystem>
@@ -77,11 +76,9 @@ Packager::Made Packager::build(const Finding &found, const Recipe &recipe, const
     return m;
 }
 
-Packager::Made Packager::release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &keyFile, const std::string &notes) const
+Packager::Made Packager::release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes) const
 {
     if (const auto p = recipe.problem(found)) return failed(p->text);
-    const publish::SigningKey key = publish::SigningKey::load(keyFile);
-    if (!key.ok()) return failed(key.error);
     const base::ScratchDir work;
     const std::string file = work.path() + "/" + fileName(found, recipe);
     std::string why = make(found, recipe, file);
@@ -93,7 +90,7 @@ Packager::Made Packager::release(const Finding &found, const Recipe &recipe, con
     in.notesMarkdown = notes;
     if (recipe.way == Way::Installer || recipe.way == Way::Image) in.externals.push_back(described(found, recipe, file));
     else in.packages.push_back(file);
-    const auto folder = publish::ReleaseFolder::add(updates, in, key.key);
+    const auto folder = publish::ReleaseFolder::add(updates, in, key);
     if (!folder) return failed(folder.error().message);
     Made m;
     m.folder = *folder;

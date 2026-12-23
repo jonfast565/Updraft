@@ -51,7 +51,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server |
-| Settings | Server address, signing in, the shared admin token, notifications; the operators' keys file |
+| Settings | Server address, signing in, the shared admin token, notifications; [the saved signing keys](signing-keys.md); the operators' keys file |
 | Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
@@ -60,12 +60,12 @@ a rule change or a push was refused because of that, it asks whether to send it 
 ## Pushing software
 
 The **Push** wizard asks what (install a version, roll back, check now, pause, resume), who (everyone, host groups or
-chosen machines, with a live count of who would receive it and who is skipped and why), then asks for your signing key.
+chosen machines, with a live count of who would receive it and who is skipped and why), then shows what will be signed.
 
 ![Review and sign](screenshots/fleet-4-push-review.png)
 
-The command is **signed on your machine** with the publisher's Ed25519 key (a file with the base64 secret key, or
-`UPDRAFT_SIGNING_KEY` for the CLI). The server only relays it and cannot forge one; agents verify the signature with their
+The command is **signed on your machine** with the publisher's Ed25519 key: the first time
+you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature with their
 configured public key, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
 health checks, automatic rollback and the recall list still apply. A fast push does not outlive the signed policy: the next
 check returns a machine to the policy's target, so make a change durable with `updraftctl policy promote/rollout`.
@@ -286,7 +286,7 @@ editor** on a past script opens the editor: write or open a script, press **Run�
   every machine named takes room). The figure under the text is whichever is fuller.
 - **Who:** chosen machines (with search, or the Machines page's selection), host groups or everyone. The line below says how many
   will run it, are offline, or have a system that can't. Whether an owner allows a language only the agent knows.
-- **Confirmation:** size, language, targets, fingerprint, key file. Everyone, or more than 20 machines, needs the number typed in.
+- **Confirmation:** size, language, targets, fingerprint, and a key file when none is saved. Everyone, or more than 20 machines, needs the number typed in.
   **Run again** uses the same machines; it asks again unless it is the very same script (text, arguments, checks, limit) on one
   machine where it already ran in this session. **Stage this instead…** makes a [staged rollout](#staged-rollouts) of it.
 - **While it runs:** live output per machine, **Stop** and **Stop everywhere** (each its own signature), and the combined results.
@@ -352,7 +352,7 @@ shows at once and follows while it is running.
 ## Stopping, pausing and resuming work
 
 The **Scripts** page has **Stop**, **Pause** and **Resume** for the selected job. Each one signs a `job` command for that
-one machine with your key (the console asks for the key file, and remembers only its path) and sends it through the
+one machine with your key and sends it through the
 server, like the Push wizard. Only the buttons that can apply are enabled: nothing for a job that has ended; Resume, not
 Pause, for one the machine reports as paused; nothing for a running VM command or a package manager that is already
 running (they are never cut off part-way), with a line saying why. The agent has the last word: it refuses what it
@@ -550,7 +550,6 @@ before. Files such as the signing key have **Choose…** and the last five used.
   machine that moves to another channel during a rollout goes back to that channel's version at the last ring (you are warned).
 * The console's rollout dialog stages versions and scripts without checks; **Stage this instead…** in the script editor keeps a
   script's checks and arguments. Use `updraftctl fleet rollout create` for OS packages. Downloads, network boot and VMs can't be staged.
-* The signing key is read from a file each time.
 * There is no QR code for setting up an authenticator app: type the key or copy the link.
 * Charts are painted with Qt Widgets; no QML components are used.
 * Verified on macOS only; other platforms follow the repository's "not verified" convention.

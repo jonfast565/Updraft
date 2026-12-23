@@ -11,6 +11,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/io/Termination.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -62,10 +63,9 @@ public:
         o->tlsCert = c.value("tls");
         o->tlsKey = c.value("tls-key");
         if (!c.isSet("signing-key")) return true;
-        const auto text = Fs::readFile(c.value("signing-key"), 4096);
-        const auto key = text ? Crypto::fromBase64(*text, Crypto::kSecretKeyBytes) : std::nullopt;
-        if (!key) { *err = "--signing-key: not a base64 Ed25519 secret key (see --generate-key)"; return false; }
-        o->signingKey = *key;
+        const auto key = updraft::keys::SigningKey::load(updraft::keys::KeyRef::file(c.value("signing-key")));   // a server's own key: never one saved for a person
+        if (!key.ok()) { *err = "--signing-key: not a base64 Ed25519 secret key (see --generate-key)"; return false; }
+        o->signingKey = key.key;
         return true;
     }
 };

@@ -13,7 +13,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/RingSigner.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <iostream>
 #include <map>
@@ -117,7 +117,7 @@ public:
         auto p = plan(&why);
         if (!p) return fail(why);
         if (!p->version) return fail("a command can't be recalled");
-        const auto key = publish::SigningKey::load(m_p.value("key"));
+        const auto key = keys::SigningKey::find(m_p.value("key"), keys::Role::Releases);
         if (!key.ok()) return usage(key.error);
         const auto policy = publish::PolicyFile::read(p->version->policyFile, &why);
         std::vector<std::string> warnings;
@@ -228,7 +228,7 @@ private:
 
     int signRing(const Plan &p, const std::optional<publish::PolicyFile> &policy)
     {
-        const auto key = publish::SigningKey::load(m_p.value("key"));
+        const auto key = keys::SigningKey::find(m_p.value("key"), p.version ? keys::Role::Releases : keys::Role::Commands);
         if (!key.ok()) return usage(key.error);
         std::string why;
         const auto commands = p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", "/admin/commands", {}, &why) : std::optional<Json>(Json());
@@ -346,7 +346,7 @@ CommandLine options()
         .add({"check", "name:kind:value", "exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
         .add({"valid-for", "minutes", "How long each ring's command stays valid (default 1440)", ""})
         .add({"ring", "ring", "A ring, in order (repeatable; default 5%, 25%, everyone)", "", {}, true})
-        .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"keys", "file", "advance: the operators' public keys, so nothing is signed that machines would refuse (or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"override", "reason", "advance: go on although the plan says no; the reason is recorded", ""})
         .add({"dry-run", "", "advance: say what would be signed, and stop", ""})

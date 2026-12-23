@@ -158,7 +158,7 @@ public:
         REQUIRE(d.init());
         PendingPanel *panel = d.w->rollouts()->pending();
         REQUIRE(!panel->isVisibleTo(d.w.get()));
-        d.w->sendCommand([] { auto c = Desk::script(100); c.cosign = true; return c; }(), d.key(d.alex));
+        d.w->sendCommand([] { auto c = Desk::script(100); c.cosign = true; return c; }(), keys::KeyRef::file(d.key(d.alex).toStdString()));
         UPDRAFT_TRY(d.w->banner()->text().startsWith("Signed first"), 10000);
         UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 10000);
         REQUIRE(panel->isVisibleTo(d.w.get()));
@@ -190,7 +190,7 @@ public:
             dlg.show();
             REQUIRE(dlg.approveButton()->isEnabled());
             dlg.approveButton()->click();
-            return PendingWatcher::Outcome{dlg.decision(), dlg.approval(), dlg.keyFile()};
+            return PendingWatcher::Outcome{dlg.decision(), dlg.approval(), QString::fromStdString(dlg.key().path())};
         });
         panel->table()->selectRow(0);
         panel->reviewButton()->click();

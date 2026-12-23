@@ -29,9 +29,9 @@ get the script.
 ## Reading the output
 The key that signed the script opens its output.
 
-- **Console:** the console that sent it shows it at once. Another one offers **Open with key…**. Only the key pair that opens
-  output stays in memory, not the signing key.
-- **Command line:** `updraftctl fleet output ... --key FILE` and `updraftctl fleet results ... --key FILE`.
+- **Console:** the console that sent it shows it at once. Another one does too when the key is
+  [saved there](signing-keys.md), a retired one included, and otherwise offers **Open with key…**.
+- **Command line:** `updraftctl fleet output ... --key FILE` and `updraftctl fleet results ... --key FILE`; with a saved key, without `--key`.
 
 What it says about the output:
 
