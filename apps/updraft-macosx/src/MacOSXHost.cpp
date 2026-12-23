@@ -1,6 +1,7 @@
 #include "MacOSXHost.h"
 
 #include "AppInstaller.h"
+#include "Tcp.h"
 
 #include <cerrno>
 #include <climits>
@@ -65,6 +66,8 @@ bool MacOSXHost::makeFolder(const std::string &path)
     if (cut != std::string::npos && cut > 0 && !makeFolder(path.substr(0, cut))) return false;
     return mkdir(path.c_str(), 0755) == 0;
 }
+
+std::unique_ptr<lite::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
 
 std::string MacOSXHost::programFolder()
 {

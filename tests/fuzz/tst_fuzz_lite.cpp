@@ -1,6 +1,7 @@
 // Deterministic mutation fuzzing of what the small client reads: the owner's settings and its own record, which nobody
 // signed, and StuffIt archives. A damaged one is refused or read as a valid one; it never crashes and never comes back half read.
 #include "updraft/lite/Config.h"
+#include "updraft/lite/Download.h"
 #include "updraft/lite/State.h"
 
 #include "SitBuilder.h"
@@ -33,10 +34,32 @@ public:
             const auto c = lite::Config::fromJson(mutate(rng, kSettings), paths, &why);
             if (!c) { ++refused; REQUIRE(!why.empty()); continue; }
             REQUIRE(!c->products.empty());
-            REQUIRE(c->updates.size() >= 2);
+            REQUIRE(c->updates.text().size() >= 2);
             for (const lite::Product &p : c->products) REQUIRE(lite::Paths::validName(p.name));
         }
         REQUIRE(refused > kTextIters / 2);
+    }
+
+    // What a server says before a file, and the address the owner typed.
+    void answers()
+    {
+        const std::string head = "HTTP/1.1 200 OK\r\nServer: x\r\nContent-Type: application/octet-stream\r\nContent-Length: 1234";
+        const lite::Paths paths(lite::Paths::Style::Classic);
+        test::Random rng(0x70);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            std::string why;
+            const auto n = lite::Download::length(mutate(rng, head), &why);
+            if (n) REQUIRE(*n >= -1);
+            else { ++refused; REQUIRE(!why.empty()); }
+            lite::Download::gopherError(mutate(rng, std::string("3Not here\t\terror.host\t1\r\n.\r\n")));
+            why.clear();
+            const auto a = lite::Address::parse(mutate(rng, std::string(i % 2 ? "gopher://server:7070/1/my%20files" : "http://server:81/updates")), paths, &why);
+            if (!a) { REQUIRE(!why.empty()); continue; }
+            const std::string asked = a->under("a b").path();   // one line, whatever was typed
+            if (a->kind() != lite::Address::Kind::Folder) REQUIRE(asked.find_first_of("\r\n\t") == std::string::npos);
+        }
+        REQUIRE(refused > kTextIters / 10);
     }
 
     void record()
@@ -112,6 +135,7 @@ private:
 };
 
 UPDRAFT_CASE(TstFuzzLite, settings)
+UPDRAFT_CASE(TstFuzzLite, answers)
 UPDRAFT_CASE(TstFuzzLite, record)
 UPDRAFT_CASE(TstFuzzLite, packedBytes)
 UPDRAFT_CASE(TstFuzzLite, archives)

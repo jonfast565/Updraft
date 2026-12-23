@@ -1,7 +1,9 @@
 # The small client for old systems (Windows 95 to 7, Mac OS 9, Mac OS X on PowerPC and Intel): docs/old-systems.md. Standard C++20
-# without threads, std::filesystem or sockets, so the old systems' cross-compilers can build it. The systems' own parts are in apps/updraft9x, apps/updraft-macos9 and apps/updraft-macosx.
+# without threads, std::filesystem or sockets, so the old systems' cross-compilers can build it. It speaks HTTP and gopher over whatever connection a system's own part
+# makes (Host::connect). Those parts are in apps/updraft9x, apps/updraft-macos9 and apps/updraft-macosx.
 updraft_add_library(lite
-  SOURCES src/Paths.cpp include/updraft/lite/Paths.h src/Files.cpp include/updraft/lite/Files.h
+  SOURCES src/Paths.cpp include/updraft/lite/Paths.h src/Address.cpp include/updraft/lite/Address.h
+          src/Download.cpp include/updraft/lite/Download.h src/Files.cpp include/updraft/lite/Files.h
           src/Config.cpp include/updraft/lite/Config.h src/State.cpp include/updraft/lite/State.h
           src/Release.cpp include/updraft/lite/Release.h src/Engine.cpp include/updraft/lite/Engine.h
           src/Charset.cpp include/updraft/lite/Charset.h src/View.cpp include/updraft/lite/View.h

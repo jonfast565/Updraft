@@ -5,6 +5,7 @@
 #
 # DISK.img is a small disk that Mac OS 9's Drive Setup has initialised; everything on it is replaced. Needs build/macos9,
 # build/mac-debug (or CTL=<updraftctl>) and Retro68's hfsutils on the PATH. docs/old-systems.md says how to run the test.
+# URL=http://10.0.2.100/updates makes the client get them from a server: give updraft-fleet-server the folder build/macos9-test/files/Updates.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 DISK=${1:?which disk image?}
@@ -64,7 +65,7 @@ for a in "${archives[@]}"; do publish "$a" "$S/$a.sit"; done
 
 products=(installer unattended script finder error5 error3 nonsense endless tampered)
 {
-  printf '{"public_key":"%s","source":{"url":"file:///Updraft/Updates"},' "$PUB"
+  printf '{"public_key":"%s","source":{"url":"%s"},' "$PUB" "${URL:-file:///Updraft/Updates}"
   printf '"external_installers":{"enabled":true,"products":["automatic"'; printf ',"%s"' "${archives[@]}" "${products[@]}"; printf ']},"applications":"Updraft:Applications",\n"products":['
   printf '{"name":"%s","install_mode":"auto"},' "${archives[@]}"; printf '{"name":"%s"},' "${products[@]}"; printf '{"name":"automatic","install_mode":"auto"},{"name":"notallowed"}]}\n'
 } > "$OUT/config.jsn"

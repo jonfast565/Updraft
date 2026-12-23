@@ -5,7 +5,8 @@
 #
 # Everything happens in build/macosx-test/PROCESSOR, so both can be tested at once, without administrator rights; what needs
 # them (installing a package, setup.sh) is not tested here. Three clients run side by side: one with scripts, one with
-# applications in archives and on disk images, and one for the script that never ends.
+# applications in archives and on disk images, and one for the script that never ends. Then updraft-fleet-server hands the
+# first one's updates out over HTTP and gopher.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 CLIENT=${1:-$ROOT/build/macosx-native/updraft-client}
@@ -26,8 +27,8 @@ settings() {   # client products...
   local at="$OUT/$1/client" names; shift
   mkdir -p "$at"; cp "$CLIENT" "$at/updraft-client"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"public_key":"%s","source":{"url":"file://%s"},"applications":"%s/Applications","external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$PUB" "$(dirname "$at" | sed 's/ /%20/g')/updates" "$OUT" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  printf '{"public_key":"%s","source":{"url":"%s"},"applications":"%s/Applications","external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$PUB" "${URL:-file://$(dirname "$at" | sed 's/ /%20/g')/updates}" "$OUT" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
 }
 
 publish quick shell "$(script shell.sh <<S
@@ -96,6 +97,16 @@ for a in image.dmg folder.sit; do VERSION=2.0.0 publish apps ${a%.*} "$OUT/files
 "$OUT/apps/client/updraft-client" install-all > "$OUT/apps2.txt" 2>&1 || true
 wait $SLOW || true
 
+"${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/quick/updates" --updates-port 0 --gopher-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
+trap 'kill $SERVER 2>/dev/null || true' EXIT
+for _ in $(seq 50); do grep -qs gopher "$OUT/server.txt" && break; sleep 0.1; done
+for kind in http gopher; do
+  URL=$(sed -n "s|^updates on \\($kind://.*\\)|\\1|p" "$OUT/server.txt" | tail -1 | sed 's/127.0.0.1/localhost/') settings $kind code3 tampered
+  "$OUT/$kind/client/updraft-client" install-all > "$OUT/$kind.txt" 2>&1 || true
+done
+URL=http://127.0.0.1:1/updates settings nobody code3
+"$OUT/nobody/client/updraft-client" check > "$OUT/nobody.txt" 2>&1 || true
+
 failed=0
 expect() { if grep -qF -- "$2" "$OUT/$1"; then echo "ok    $2"; else echo "FAIL  $1 has no: $2"; failed=1; fi; }
 expect shell.txt 'two words|$HOME|'
@@ -108,6 +119,8 @@ for line in 'shell  1.0.0' 'code3  1.0.0' 'code5  - -> 1.0.0  Failed: Ended with
 expect slow.txt 'endless  - -> 1.0.0  Failed: Not finished after 1 min'
 expect busy.txt 'already running'
 expect busy.code 3
+for kind in http gopher; do expect $kind.txt 'code3  1.0.0'; expect $kind.txt 'is not the file the publisher signed'; done
+expect nobody.txt 'Cannot reach 127.0.0.1: nobody answers on port 1'
 if kill -0 "$(cat "$OUT/child.pid")" 2>/dev/null; then echo "FAIL  what the endless script started still runs"; failed=1; else echo "ok    nothing of the endless script is left"; fi
 if [ "$(wc -l < "$OUT/shell.txt")" -gt 8 ]; then echo "FAIL  the script saw more than its own environment"; cat "$OUT/shell.txt"; failed=1; else echo "ok    a clean environment"; fi
 AT="$OUT/Applications"; WORK="$OUT/apps/client/work"

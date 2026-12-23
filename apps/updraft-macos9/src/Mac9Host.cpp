@@ -4,6 +4,7 @@
 #include "MacArchive.h"
 #include "MacFile.h"
 #include "MacScript.h"
+#include "MacTcp.h"
 #include "updraft/lite/Files.h"
 
 #include <chrono>
@@ -60,6 +61,11 @@ std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write
     if (e == fnfErr && write && FSpCreate(&spec, MacFile::kCreator, 'TEXT', 0) != noErr) return nullptr;
     if (e != noErr && !(e == fnfErr && write)) return nullptr;
     return MacFile::open(spec, MacFile::Fork::Data, write);
+}
+
+std::unique_ptr<lite::Stream> Mac9Host::connect(const std::string &server, int port, std::string *why)
+{
+    return MacTcp::connect(server, port, kPatience, [this] { working({}); }, why);
 }
 
 std::string Mac9Host::programFolder()

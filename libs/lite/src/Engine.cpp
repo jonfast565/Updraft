@@ -76,7 +76,7 @@ std::string Engine::clock() const { return when(m_host.now()); }
 
 std::vector<std::pair<std::string, std::string>> Engine::facts() const
 {
-    std::vector<std::pair<std::string, std::string>> out{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates}};
+    std::vector<std::pair<std::string, std::string>> out{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates.text()}};
     out.push_back({"Policy serial", m_state.policySerial < 0 ? "none yet" : std::to_string(m_state.policySerial)});
     out.push_back({"Installers", m_config.external.enabled ? "allowed for " + std::to_string(m_config.external.products.size()) + " products" : "off"});
     if (!m_config.hostGroups.empty()) out.push_back({"Groups", Text::join(m_config.hostGroups, ", ")});
@@ -239,9 +239,9 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
     // a short name of our own: COMMAND.COM cannot start a long one
     *file = paths.join(work, "package" + Paths::extension(offer.artifact.asset));
     m_host.remove(*file);
-    m_host.working("Copying " + product.name + " " + offer.version->toString());
+    m_host.working((m_config.updates.kind() == Address::Kind::Folder ? "Copying " : "Downloading ") + product.name + " " + offer.version->toString());
     std::string why;
-    const std::string from = paths.join(Release::folder(paths, m_config, product, *offer.version), offer.artifact.asset);
+    const Address from = Release::folder(m_config, product, *offer.version).under(offer.artifact.asset);
     return Files::copyChecked(m_host, from, *file, offer.artifact.size, offer.artifact.sha256, &why) ? std::string() : why;
 }
 

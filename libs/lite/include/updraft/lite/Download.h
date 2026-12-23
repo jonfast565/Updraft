@@ -1,0 +1,49 @@
+#pragma once
+#include "updraft/lite/Address.h"
+#include "updraft/lite/Export.h"
+#include "updraft/lite/Host.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace updraft::lite {
+
+// One file from a server, as a stream to read. Everything a server says is untrusted: this only takes the bytes off the wire, and
+// whoever reads them checks the signature or the SHA-256.
+class UPDRAFT_LITE_EXPORT Download : public Stream {
+public:
+    static constexpr std::size_t kMaxHead = 16 * 1024;
+
+    // Asks for `file` (http: or gopher:). Null with *why when the server cannot be reached or does not have it.
+    static std::unique_ptr<Stream> open(Host &host, const Address &file, std::string *why);
+
+    // The answer's length from an HTTP head without its last empty line; -1 when the server did not say. nullopt with *why for
+    // anything but a plain 200.
+    static std::optional<std::int64_t> length(std::string_view head, std::string *why);
+    // A gopher server has no codes: it answers with a menu of one line that starts with a 3.
+    static bool gopherError(std::string_view answer);
+
+    std::ptrdiff_t read(char *to, std::size_t max) override;
+    bool write(const char *, std::size_t) override { return false; }
+    bool finish() override { return true; }
+
+private:
+    Download(Host &host, std::unique_ptr<Stream> server) : m_host(host), m_server(std::move(server)), m_started(host.uptimeSeconds()) {}
+    bool startHttp(const Address &file, std::string *why);
+    bool startGopher(const Address &file, std::string *why);
+    std::ptrdiff_t receive();                   // the next bytes into m_waiting; as Stream::read
+    bool tooSlow() const;
+
+    Host &m_host;
+    std::unique_ptr<Stream> m_server;
+    std::int64_t m_started;
+    std::int64_t m_received = 0;
+    std::int64_t m_left = -1;                   // of the body; -1: until the server closes
+    std::string m_waiting;                      // received, not read yet
+    bool m_ended = false;
+};
+
+} // namespace updraft::lite

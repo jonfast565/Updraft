@@ -6,9 +6,11 @@
 # FOLDER is copied to C:\UPDRAFT and must hold GO.BAT, which runs once Windows is up, before anyone logs on. When it ends, or
 # after SECONDS (300), C:\UPDRAFT is copied to FOLDER/result. IMAGE is only read. Needs dosbox-x and mtools.
 # QEMU=1 runs it in QEMU (qemu-system-i386) instead, with a picture of the screen in FOLDER/result/screen.png at the end.
+# SERVE="80:8445 70:7070", with QEMU=1: 10.0.2.100 answers there on port 80 with this Mac's port 8445, and so on. The machine
+# reaches nothing else.
 # CONF=<dosbox-x configuration> gives the copy the hardware that Windows was set up on; DISK2=<image> becomes drive D:.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,10p "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,12p "$0"; exit 2; }
 IMAGE=$1 FOLDER=$(cd "$2" && pwd) LIMIT=${3:-300}
 export MTOOLS_SKIP_CHECK=1
 [ -f "$FOLDER/GO.BAT" ] || { echo "error: $FOLDER has no GO.BAT" >&2; exit 2; }
@@ -33,8 +35,10 @@ mattrib -i "$C" -r -s -h ::/AUTOEXEC.BAT 2>/dev/null || true
 mcopy -o -i "$C" "$WORK/AUTOEXEC.BAT" ::/AUTOEXEC.BAT
 
 if [ -n "${QEMU:-}" ]; then
+  FORWARD=
+  for pair in ${SERVE:-}; do FORWARD+=",guestfwd=tcp:10.0.2.100:${pair%%:*}-cmd:nc 127.0.0.1 ${pair##*:}"; done
   # as UTM sets it up, with a network card that reaches nothing: Windows stops at a warning when the one it knows is gone
-  (cd "$WORK" && exec qemu-system-i386 -M pc,acpi=off -cpu pentium -m 64 -vga cirrus -rtc base=localtime -device ne2k_isa,netdev=n,iobase=0x300,irq=10 -netdev user,id=n,restrict=on -display none -monitor unix:mon,server,nowait \
+  (cd "$WORK" && exec qemu-system-i386 -M pc,acpi=off -cpu pentium -m 64 -vga cirrus -rtc base=localtime -device ne2k_isa,netdev=n,iobase=0x300,irq=10 -netdev "user,id=n,restrict=on$FORWARD" -display none -monitor unix:mon,server,nowait \
     -drive file=c.img,format=raw ${DISK2:+-drive file="$DISK2",format=raw} >"$WORK/dosbox.log" 2>&1) &
 else
   {

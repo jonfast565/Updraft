@@ -1,0 +1,79 @@
+#include "UpdateFolder.h"
+
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+
+#include <algorithm>
+#include <filesystem>
+
+using updraft::base::Fs;
+using updraft::base::Text;
+using updraft::gopher::GopherServer;
+using updraft::http::HttpServer;
+
+std::string UpdateFolder::Options::problem(const Options &o)
+{
+    if (o.folder.empty() && (o.httpPort >= 0 || o.gopherPort >= 0 || !o.bind.empty())) return "updates-port, gopher-port and updates-bind need updates, the folder to hand out";
+    if (!o.bind.empty() && o.httpPort < 0 && o.gopherPort < 0) return "updates-bind needs updates-port or gopher-port";
+    return {};
+}
+
+bool UpdateFolder::start(const Options &o, const HttpServer::Options &http, std::string *err)
+{
+    if (const std::string why = Options::problem(o); !why.empty()) { *err = why; return false; }
+    if (o.folder.empty()) return true;
+    std::error_code ec;
+    const auto root = std::filesystem::canonical(Fs::path(o.folder), ec);
+    if (ec || !std::filesystem::is_directory(root, ec)) { *err = "there is no update folder " + o.folder; return false; }
+    m_root = Fs::utf8(root);
+    m_bind = o.bind.empty() ? http.bindAddress : o.bind;
+    if (o.httpPort >= 0) {
+        HttpServer::Options plain;
+        plain.bindAddress = m_bind;
+        plain.port = std::uint16_t(o.httpPort);
+        plain.maxRequest = 16 * 1024;
+        m_http = std::make_unique<HttpServer>(plain, [this](const auto &s, const auto &r) { if (!serve(s, r)) s->send(404, "not found\n"); });
+        if (!m_http->start(err)) return false;
+    }
+    if (o.gopherPort < 0) return true;
+    GopherServer::Options g;
+    g.bindAddress = m_bind;
+    g.port = std::uint16_t(o.gopherPort);
+    m_gopher = std::make_unique<GopherServer>(g, [this](const std::string &selector) { return find(selector); });
+    return m_gopher->start(err);
+}
+
+bool UpdateFolder::serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r) const
+{
+    if (!on() || r.path.rfind(kPlace, 0) != 0) return false;
+    const bool read = r.method == "GET" || r.method == "HEAD";
+    const auto file = read ? find(r.path) : std::nullopt;
+    if (!read) s->send(405, "only GET\n", {{"Allow", "GET, HEAD"}});
+    else if (!file) s->send(404, "not found\n");
+    else s->sendFile(*file, r, {{"Content-Type", "application/octet-stream"}, {"X-Content-Type-Options", "nosniff"}, {"Cache-Control", "no-cache"}});
+    return true;
+}
+
+bool UpdateFolder::isUpdate(const std::vector<std::string> &parts)
+{
+    const auto ends = [&](std::string_view with) { return Text::lower(parts.back()).ends_with(with); };
+    if (ends(".key") || ends(".pem") || ends(".tmp")) return false;
+    if (parts[0] == "releases") return parts.size() == 4;
+    return ends(".json") || ends(".json.sig");
+}
+
+std::optional<std::string> UpdateFolder::find(std::string_view place) const
+{
+    if (!on() || place.substr(0, kPlace.size()) != kPlace || place.size() > 1024) return std::nullopt;
+    const std::vector<std::string> parts = Text::split(place.substr(kPlace.size()), '/');
+    const bool plain = std::all_of(parts.begin(), parts.end(), [](const std::string &p) {
+        const bool safe = std::none_of(p.begin(), p.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f || c == '\\' || c == ':'; });
+        return safe && !p.empty() && p.front() != '.' && p.back() != '.' && p.back() != ' ';   // Windows would leave out the last
+    });
+    if (!plain || !isUpdate(parts)) return std::nullopt;
+    std::error_code ec;
+    const auto root = Fs::path(m_root), file = std::filesystem::canonical(root / Fs::path(std::string(place.substr(kPlace.size()))), ec);
+    if (ec || !std::filesystem::is_regular_file(file, ec)) return std::nullopt;
+    if (std::mismatch(root.begin(), root.end(), file.begin(), file.end()).first != root.end()) return std::nullopt;   // a link that leads out of it
+    return Fs::utf8(file);
+}

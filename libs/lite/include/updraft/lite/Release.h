@@ -20,10 +20,10 @@ public:
     static base::Result<SignedPolicy> policy(Host &host, const Config &config);
     // The manifest, only when it is for this product and version: the folder's name proves nothing.
     static base::Result<Manifest> manifest(Host &host, const Config &config, const Product &product, const base::Version &version);
-    static std::string folder(const Paths &paths, const Config &config, const Product &product, const base::Version &version);
+    static Address folder(const Config &config, const Product &product, const base::Version &version);
 
 private:
-    static base::Result<std::string> verified(Host &host, const std::string &path, std::size_t max, const std::string &publicKey);
+    static base::Result<std::string> verified(Host &host, const Address &file, std::size_t max, const std::string &publicKey);
 };
 
 } // namespace updraft::lite

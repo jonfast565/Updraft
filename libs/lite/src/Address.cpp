@@ -1,0 +1,87 @@
+#include "updraft/lite/Address.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+
+#include <algorithm>
+
+namespace updraft::lite {
+
+using base::Url;
+
+// A name or an IPv4 address: what the old systems' networks can look up.
+bool Address::plainServer(std::string_view name)
+{
+    const auto plain = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.'; };
+    return !name.empty() && name.size() <= 253 && name.front() != '.' && name.front() != '-' && std::all_of(name.begin(), name.end(), plain);
+}
+
+std::optional<std::uint32_t> Address::ipv4(std::string_view server)
+{
+    std::uint32_t all = 0;
+    const auto parts = base::Text::split(server, '.');
+    if (parts.size() != 4) return std::nullopt;
+    for (const std::string &p : parts) {
+        if (p.empty() || p.size() > 3 || p.find_first_not_of("0123456789") != std::string::npos || std::stoi(p) > 255) return std::nullopt;
+        all = all << 8 | std::uint32_t(std::stoi(p));
+    }
+    return all;
+}
+
+std::optional<Address> Address::parse(std::string_view text, const Paths &paths, std::string *why)
+{
+    const auto fail = [why](const char *m) { *why = m; return std::nullopt; };
+    const auto url = Url::parse(text);
+    if (!url) return fail("source.url must be a file:, http: or gopher: address, such as file:///D:/updates");
+    Address a(paths);
+    if (url->scheme() == "https") return fail("source.url cannot be https: here. Use http: or gopher:, the signatures protect the updates");
+    if (url->scheme() != "http" && url->scheme() != "gopher") {
+        const auto folder = paths.fromFileUrl(text, why);
+        if (!folder) return std::nullopt;
+        a.m_path = *folder;
+        return a;
+    }
+    if (url->hasQuery() || url->hasFragment() || !url->userInfo().empty()) return fail("source.url may only have a server, a port and a folder");
+    if (!plainServer(url->host()) || url->port() == 0) return fail("source.url needs the server's name or IPv4 address");
+    a.m_server = url->host();
+    a.m_kind = url->scheme() == "http" ? Kind::Http : Kind::Gopher;
+    a.m_port = url->port() > 0 ? url->port() : a.m_kind == Kind::Http ? 80 : 70;
+
+    std::string path = url->path();
+    if (Url::removeDotSegments(path) != path) return fail("source.url must not have . or .. in it");
+    if (a.m_kind == Kind::Gopher && path.size() > 1) {   // gopher://server/1/updates: a letter for the kind of thing, then the selector
+        if (path.size() > 2 && path[2] != '/') return fail("source.url needs a 1 before a gopher folder: gopher://server/1/updates");
+        path.erase(0, 2);
+    }
+    while (!path.empty() && path.back() == '/') path.pop_back();
+    if (a.m_kind == Kind::Gopher) path = Url::percentDecode(path);
+    if (path.size() > 500 || std::any_of(path.begin(), path.end(), [](unsigned char c) { return c < 0x20 || c >= 0x7f; })) return fail("source.url has a folder this client cannot ask for");
+    a.m_path = path;
+    return a;
+}
+
+Address Address::under(std::string_view name) const
+{
+    Address a = *this;
+    a.m_file = true;
+    if (m_kind == Kind::Folder) a.m_path = m_paths.join(m_path, name);
+    else a.m_path += "/" + (m_kind == Kind::Http ? Url::percentEncode(name) : std::string(name));
+    return a;
+}
+
+Address Address::beside(std::string_view ending) const
+{
+    Address a = *this;
+    a.m_path += ending;
+    return a;
+}
+
+std::string Address::text() const
+{
+    if (m_kind == Kind::Folder) return m_path;
+    const bool http = m_kind == Kind::Http;
+    const std::string port = m_port == (http ? 80 : 70) ? std::string() : ":" + std::to_string(m_port);
+    return (http ? "http://" : "gopher://") + m_server + port + (http ? "" : m_file ? "/9" : "/1") + m_path;   // 9: a file, 1: a folder
+}
+
+} // namespace updraft::lite

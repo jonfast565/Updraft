@@ -32,11 +32,11 @@ struct UPDRAFT_LITE_EXPORT RunResult {
     std::string error;                 // why it did not start
 };
 
-// An open file.
+// An open file, or a connection to a server.
 class UPDRAFT_LITE_EXPORT Stream {
 public:
     virtual ~Stream() = default;
-    virtual std::ptrdiff_t read(char *to, std::size_t max) = 0;     // bytes read, 0 at the end, -1 on an error
+    virtual std::ptrdiff_t read(char *to, std::size_t max) = 0;     // bytes read, 0 at the end, -1 on an error or when nothing comes
     virtual bool write(const char *from, std::size_t count) = 0;    // all of it
     virtual bool finish() = 0;                                      // close; true when all that was written is on the disk
 };
@@ -55,6 +55,10 @@ public:
     virtual std::unique_ptr<Stream> open(const std::string &path, bool write);   // null when it cannot be opened; writing starts empty
     virtual bool remove(const std::string &path) { return std::remove(path.c_str()) == 0; }
     virtual bool rename(const std::string &from, const std::string &to) { return std::rename(from.c_str(), to.c_str()) == 0; }   // `to` does not exist
+    // A plain connection to a server, given by name or IPv4 address. Whoever waits for the other end waits at most kPatience
+    // seconds. Null with *why when there is none.
+    static constexpr int kPatience = 30;
+    virtual std::unique_ptr<Stream> connect(const std::string &server, int port, std::string *why);
     // "" when this system can run a file with this extension (".exe") as `spec` asks, else why not.
     virtual std::string refusal(const InstallerSpec &spec, const std::string &extension) const = 0;
     virtual RunResult run(const RunRequest &request) = 0;

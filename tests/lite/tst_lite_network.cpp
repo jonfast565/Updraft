@@ -1,0 +1,289 @@
+// Updates over HTTP and gopher: the same rules as for a folder, whatever the server says or leaves out.
+#include "updraft/lite/Download.h"
+#include "updraft/lite/Files.h"
+#include "updraft/lite/Release.h"
+#include "updraft/base/Url.h"
+
+#include "LiteFixture.h"
+
+#include <algorithm>
+#include <cstring>
+
+using namespace updraft;
+using base::Json;
+using lite::Address;
+using lite::Download;
+using lite::Paths;
+using test::FakeMachine;
+using test::UpdateFolder;
+
+// A server that hands out a folder and answers as it is told to.
+class FakeServer {
+public:
+    explicit FakeServer(std::string root) : m_root(std::move(root)) {}
+
+    void serve(FakeMachine &m)
+    {
+        m.onConnect = [this, &m](const std::string &server, int port, std::string *why) -> std::unique_ptr<lite::Stream> {
+            last = server + ":" + std::to_string(port);
+            if (unreachable) { *why = "nobody answers"; return nullptr; }
+            return std::make_unique<Connection>(*this, m);
+        };
+    }
+
+    std::string last;                    // who was asked
+    std::vector<std::string> asked;      // what for, as sent
+    bool unreachable = false;
+    std::size_t piece = 1000;            // bytes that arrive at once
+    int secondsPerPiece = 0;
+    std::size_t stopAfter = std::size_t(-1);                      // the connection breaks off after this many bytes
+    std::function<std::string(const std::string &)> change;       // the whole answer, on its way out
+
+private:
+    class Connection : public lite::Stream {
+    public:
+        Connection(FakeServer &s, FakeMachine &m) : m_s(s), m_m(m) {}
+        bool write(const char *from, std::size_t n) override
+        {
+            m_s.asked.emplace_back(from, n);
+            m_answer = m_s.answer(m_s.asked.back());
+            if (m_s.change) m_answer = m_s.change(m_answer);
+            return true;
+        }
+        std::ptrdiff_t read(char *to, std::size_t max) override
+        {
+            m_m.uptime += m_s.secondsPerPiece;
+            if (m_at >= m_s.stopAfter) return -1;
+            const std::size_t n = std::min({max, m_s.piece, m_answer.size() - m_at, m_s.stopAfter - m_at});
+            std::memcpy(to, m_answer.data() + m_at, n);
+            m_at += n;
+            return std::ptrdiff_t(n);
+        }
+        bool finish() override { return true; }
+
+    private:
+        FakeServer &m_s;
+        FakeMachine &m_m;
+        std::string m_answer;
+        std::size_t m_at = 0;
+    };
+
+    std::string answer(const std::string &request) const
+    {
+        const bool http = request.compare(0, 4, "GET ") == 0;
+        const std::string path = http ? request.substr(4, request.find(' ', 4) - 4) : request.substr(0, request.find('\r'));
+        const auto bytes = path.compare(0, 8, "/updates") == 0 ? base::Fs::readFile(m_root + base::Url::percentDecode(path.substr(8)), 1 << 24) : std::nullopt;
+        if (!http) return bytes ? *bytes : "3Not here\t\terror.host\t1\r\n.\r\n";
+        if (!bytes) return "HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ngone";
+        return "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " + std::to_string(bytes->size()) + "\r\n\r\n" + *bytes;
+    }
+
+    std::string m_root;
+};
+
+class TstLiteNetwork {
+    static bool contains(const std::string &s, std::string_view part) { return s.find(part) != std::string::npos; }
+    static constexpr const char *kBoth[] = {"http://server/updates", "gopher://server/1/updates"};
+
+    struct Setup {
+        explicit Setup(const std::string &url) : server(u.root())
+        {
+            u.policy(1);
+            u.release("1.0.0");
+            server.serve(m);
+            settings = u.settings();
+            settings.set("source", Json().set("url", url));
+        }
+        // "" when it was installed, else why not
+        std::string install()
+        {
+            lite::Engine e(m, u.config(settings), u.state());
+            std::string why;
+            REQUIRE_MESSAGE(e.open(&why), why);
+            if (!e.check(&why)) return why;
+            return e.install("fix", &why) ? std::string() : why;
+        }
+        UpdateFolder u;
+        FakeMachine m;
+        FakeServer server;
+        Json settings;
+    };
+
+    static std::string address(const char *url)
+    {
+        std::string why;
+        const auto a = Address::parse(url, Paths(Paths::Style::Windows), &why);
+        return a ? a->server() + "|" + std::to_string(a->port()) + "|" + a->path() : why;
+    }
+
+public:
+    void readsAddresses()
+    {
+        UPDRAFT_COMPARE(address("http://Server/updates/"), std::string("server|80|/updates"));
+        UPDRAFT_COMPARE(address("http://10.0.2.2:8445/a%20b"), std::string("10.0.2.2|8445|/a%20b"));
+        UPDRAFT_COMPARE(address("http://server"), std::string("server|80|"));
+        UPDRAFT_COMPARE(address("gopher://server/1/updates"), std::string("server|70|/updates"));
+        UPDRAFT_COMPARE(address("gopher://server:7070/1/my%20files/"), std::string("server|7070|/my files"));
+        for (const char *root : {"gopher://server", "gopher://server/", "gopher://server/1", "gopher://server/1/"}) UPDRAFT_COMPARE(address(root), std::string("server|70|"));
+        UPDRAFT_COMPARE(address("file:///D:/updates"), std::string("|0|D:\\updates"));
+        for (const char *bad : {"gopher://server/updates", "http://user:pw@server/updates", "http://server/updates?a=1", "http://server/updates#a", "http://[::1]/updates", "http://server:0/updates",
+                                "http:///updates", "http://server/a/../b", "https://server/updates", "ftp://server/updates", "server/updates", "", "gopher://server/1/a%0d%0ab", "http://-x/updates"})
+            REQUIRE_MESSAGE(contains(address(bad), "source.url"), bad);
+    }
+
+    void readsNumbers()
+    {
+        REQUIRE(Address::ipv4("10.0.2.2") == std::uint32_t(0x0a000202));
+        REQUIRE(Address::ipv4("255.255.255.255") == std::uint32_t(0xffffffff));
+        for (const char *name : {"server", "10.0.2", "10.0.2.2.", "10.0.2.256", "10.0..2", "10.0.2.0002", "1e1.0.0.1", "", "a.b.c.d"}) REQUIRE_MESSAGE(!Address::ipv4(name), name);
+    }
+
+    void namesFilesOnAServer()
+    {
+        std::string why;
+        const auto http = *Address::parse("http://server:81/updates", Paths(Paths::Style::Classic), &why);
+        const auto file = http.under("releases").under("my fix").under("SETUP 1.EXE");
+        UPDRAFT_COMPARE(file.path(), std::string("/updates/releases/my%20fix/SETUP%201.EXE"));
+        UPDRAFT_COMPARE(file.beside(".sig").text(), std::string("http://server:81/updates/releases/my%20fix/SETUP%201.EXE.sig"));
+        const auto gopher = *Address::parse("gopher://server/1/updates", Paths(Paths::Style::Classic), &why);
+        UPDRAFT_COMPARE(gopher.under("my fix").path(), std::string("/updates/my fix"));
+        UPDRAFT_COMPARE(gopher.text(), std::string("gopher://server/1/updates"));   // both are right in a browser
+        UPDRAFT_COMPARE(gopher.under("channels.json").text(), std::string("gopher://server/9/updates/channels.json"));
+    }
+
+    void installsFromBoth()
+    {
+        for (const char *url : kBoth) {
+            Setup s(url);
+            std::string seen;
+            s.m.onRun = [&](const lite::RunRequest &r) { std::string why; seen = *lite::Files::read(s.m, r.file, 1000, &why); };
+            UPDRAFT_COMPARE(s.install(), std::string());
+            UPDRAFT_COMPARE(seen, std::string("@echo off\r\nrem 1.0.0\r\n"));
+            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(5));   // two documents, their signatures, the file
+        }
+    }
+
+    // Nothing about the machine goes to the server.
+    void asksWithoutSayingWhoItIs()
+    {
+        Setup http(kBoth[0]), gopher(kBoth[1]);
+        http.install();
+        gopher.install();
+        UPDRAFT_COMPARE(http.server.last, std::string("server:80"));
+        UPDRAFT_COMPARE(http.server.asked[0], std::string("GET /updates/channels.json HTTP/1.0\r\nHost: server\r\nUser-Agent: Updraft\r\nConnection: close\r\n\r\n"));
+        UPDRAFT_COMPARE(gopher.server.last, std::string("server:70"));
+        UPDRAFT_COMPARE(gopher.server.asked[0], std::string("/updates/channels.json\r\n"));
+    }
+
+    void onePieceAtATime()
+    {
+        for (const char *url : kBoth) {
+            Setup s(url);
+            s.server.piece = 1;
+            UPDRAFT_COMPARE(s.install(), std::string());
+        }
+    }
+
+    void whatWasChangedOnTheWayIsRefused()
+    {
+        for (const char *url : kBoth) {
+            Setup s(url);
+            s.server.change = [](std::string a) { const auto at = a.find("rem 1.0.0"); if (at != std::string::npos) a[at] = 'R'; return a; };
+            REQUIRE(contains(s.install(), "is not the file the publisher signed"));
+            REQUIRE(s.m.runs.empty());
+            s.server.change = [](std::string a) { const auto at = a.find("\"serial\":1"); if (at != std::string::npos) a[at + 9] = '2'; return a; };
+            REQUIRE(!s.install().empty());
+            REQUIRE(s.m.runs.empty());
+        }
+    }
+
+    void aBrokenConnectionInstallsNothing()
+    {
+        for (const char *url : kBoth) {
+            Setup s(url);
+            for (const std::size_t after : {0, 1, 40, 150}) {
+                s.server.stopAfter = after;
+                REQUIRE(!s.install().empty());
+            }
+            REQUIRE(s.m.runs.empty());
+            s.server.stopAfter = std::size_t(-1);
+            UPDRAFT_COMPARE(s.install(), std::string());
+        }
+        Setup s(kBoth[0]);   // closed politely, but too early: the length says so
+        s.server.change = [](const std::string &a) { return a.substr(0, a.size() - 1); };
+        REQUIRE(contains(s.install(), "cannot read"));
+    }
+
+    void saysWhatWentWrong()
+    {
+        for (const char *url : kBoth) {
+            Setup s(url);
+            s.server.unreachable = true;
+            UPDRAFT_COMPARE(s.install(), std::string("Cannot reach server: nobody answers"));
+            s.server.unreachable = false;
+            base::Fs::removeTree(s.u.releaseFolder("1.0.0"));
+            const std::string why = s.install();
+            REQUIRE_MESSAGE(contains(why, "server: it does not have that file (/updates/releases/fix/v1.0.0/manifest.json)"), why);
+        }
+        UpdateFolder u;   // a system without a network
+        FakeMachine m;
+        std::string why;
+        REQUIRE(!lite::Files::read(m, *Address::parse(kBoth[0], Paths(Paths::Style::Posix), &why), 100, &why));
+        UPDRAFT_COMPARE(why, std::string("Cannot reach server: this client has no network"));
+    }
+
+    void onlyAPlainAnswerCounts()
+    {
+        const auto length = [](const char *head) { std::string why; const auto n = Download::length(head, &why); return n ? std::to_string(*n) : why; };
+        UPDRAFT_COMPARE(length("HTTP/1.0 200 OK\r\nContent-Length: 12"), std::string("12"));
+        UPDRAFT_COMPARE(length("HTTP/1.1 200\r\nContent-length:0"), std::string("0"));
+        UPDRAFT_COMPARE(length("HTTP/1.1 200 OK"), std::string("-1"));
+        UPDRAFT_COMPARE(length("HTTP/1.1 200 OK\r\nContent-Encoding: identity"), std::string("-1"));
+        REQUIRE(contains(length("HTTP/1.1 302 Found\r\nLocation: http://b/"), "source.url"));
+        REQUIRE(contains(length("HTTP/1.1 500 Oops"), "500"));
+        REQUIRE(contains(length("HTTP/1.1 206 Partial Content\r\nContent-Length: 2"), "206"));
+        REQUIRE(contains(length("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked"), "packs"));
+        REQUIRE(contains(length("HTTP/1.1 200 OK\r\nContent-Encoding: gzip"), "packs"));
+        for (const char *bad : {"", "hello", "HTTP/2 200", "HTTP/1.1 2000 OK", "HTTP/1.1 200 OK\r\nContent-Length: -1", "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2",
+                                "HTTP/1.1 200 OK\r\nContent-Length: 99999999999999999999", "HTTP/1.1 200 OK\r\nno colon", "HTTP/1.1 200 OK\r\nContent-Length:"})
+            REQUIRE_MESSAGE(length(bad).find_first_not_of("-0123456789") != std::string::npos, bad);
+    }
+
+    void anEndlessHeadOrFileStops()
+    {
+        Setup s(kBoth[0]);
+        s.server.change = [](const std::string &) { return "HTTP/1.1 200 OK\r\nX: " + std::string(1 << 20, 'x'); };
+        REQUIRE(contains(s.install(), "not an answer"));
+        s.server.change = [](const std::string &) { return "HTTP/1.1 200 OK\r\n\r\n" + std::string(8 << 20, 'x'); };
+        REQUIRE(contains(s.install(), "too large"));
+        s.server.change = {};
+        s.server.piece = 1;   // a byte every ten seconds
+        s.server.secondsPerPiece = 10;
+        REQUIRE(!s.install().empty());
+        REQUIRE(s.server.asked.size() < 5);
+        REQUIRE(s.m.uptime < 3600 + 600);
+    }
+
+    // A file may begin with a 3 and still be one.
+    void aGopherErrorIsNotAFile()
+    {
+        REQUIRE(Download::gopherError("3Not here\t\terror.host\t1\r\n.\r\n"));
+        REQUIRE(!Download::gopherError("3f7a\n"));
+        REQUIRE(!Download::gopherError("{\"serial\":3}"));
+        REQUIRE(!Download::gopherError("3 a\nb\tc\td\te"));
+        REQUIRE(!Download::gopherError(""));
+    }
+};
+
+UPDRAFT_CASE(TstLiteNetwork, readsAddresses)
+UPDRAFT_CASE(TstLiteNetwork, readsNumbers)
+UPDRAFT_CASE(TstLiteNetwork, namesFilesOnAServer)
+UPDRAFT_CASE(TstLiteNetwork, installsFromBoth)
+UPDRAFT_CASE(TstLiteNetwork, asksWithoutSayingWhoItIs)
+UPDRAFT_CASE(TstLiteNetwork, onePieceAtATime)
+UPDRAFT_CASE(TstLiteNetwork, whatWasChangedOnTheWayIsRefused)
+UPDRAFT_CASE(TstLiteNetwork, aBrokenConnectionInstallsNothing)
+UPDRAFT_CASE(TstLiteNetwork, saysWhatWentWrong)
+UPDRAFT_CASE(TstLiteNetwork, onlyAPlainAnswerCounts)
+UPDRAFT_CASE(TstLiteNetwork, anEndlessHeadOrFileStops)
+UPDRAFT_CASE(TstLiteNetwork, aGopherErrorIsNotAFile)

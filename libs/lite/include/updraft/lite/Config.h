@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/lite/Address.h"
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Paths.h"
 
@@ -23,7 +24,7 @@ struct UPDRAFT_LITE_EXPORT Config {
     static constexpr std::size_t kMaxBytes = 256 * 1024;
 
     std::string publicKey;             // base64 Ed25519
-    std::string updates;               // the folder source.url names
+    Address updates;                   // what source.url names
     std::string policyPath = "channels.json";
     std::int64_t minPolicySerial = 0;
     std::string machineId;             // "" = made from the computer's name

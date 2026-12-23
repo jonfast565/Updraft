@@ -1,6 +1,7 @@
 // The agent against a static host (an HTTPS folder or bucket) and a file: mirror instead of GitHub: the same signed
 // policy and manifests, the same verification, a different place for the bytes.
 #include "AgentFixture.h"
+#include "FleetServer.h"
 
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "../support/TestLoop.h"
@@ -166,6 +167,34 @@ public:
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
     }
 
+    // The fleet server hands out the same folder (--updates).
+    void agentUpdatesFromTheFleetServer()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        f.staticRoot = f.root + "/www";
+        std::string why;
+        const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why), v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
+        REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
+        f.publish("1.0.0", v1);
+        f.publish("2.0.0", v2);
+        f.setPolicy(1, "1.0.0");
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.updates.folder = f.staticRoot;
+        FleetServer server(o);
+        REQUIRE_MESSAGE(server.start(&why), why.c_str());
+
+        TestEngine e(staticConfig(f, ::updraft::test::Url("http://127.0.0.1:" + std::to_string(server.port()) + "/updates")));
+        REQUIRE_MESSAGE(e.start(&why), why.c_str());
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        f.setPolicy(2, "2.0.0");
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
+    }
+
     // The unsigned parts (index.json, the files themselves) can be tampered with: that only ever ends in a failed
     // verification, never in installing something else or fetching from elsewhere.
     void tamperedFilesOnTheHostAreRejected()
@@ -296,6 +325,7 @@ UPDRAFT_CASE(TstSource, layoutNamesAreChecked)
 UPDRAFT_CASE(TstSource, staticHostScopesCredentialsAndAssets)
 UPDRAFT_CASE(TstSource, configNeedsAnHttpsSource)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAStaticHost)
+UPDRAFT_CASE(TstSource, agentUpdatesFromTheFleetServer)
 UPDRAFT_CASE(TstSource, tamperedFilesOnTheHostAreRejected)
 UPDRAFT_CASE(TstSource, credentialsStayOnTheUpdateServer)
 UPDRAFT_CASE(TstSource, publisherAndAgentAgreeOnTheLayout)

@@ -402,7 +402,7 @@ public:
         REQUIRE(contains(refused("applications", "Applications"), "full path"));
         REQUIRE(contains(refused("applications", "/Applications/../etc"), "full path"));
         REQUIRE(contains(refused("applications", 3), "applications"));
-        REQUIRE(contains(refused("source", Json().set("url", "https://acme.example/updates")), "file:"));
+        REQUIRE(contains(refused("source", Json().set("url", "https://acme.example/updates")), "http: or gopher:"));
         REQUIRE(contains(refused("source", Json().set("url", "file:///a/../b").set("authorization", "x")), "authorization"));
         REQUIRE(contains(refused("policy_path", "../channels.json"), "policy_path"));
         REQUIRE(contains(refused("min_policy_serial", "3"), "min_policy_serial"));

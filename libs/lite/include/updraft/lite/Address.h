@@ -1,0 +1,44 @@
+#pragma once
+#include "updraft/lite/Export.h"
+#include "updraft/lite/Paths.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace updraft::lite {
+
+// A place updates come from, or one file there: a folder, or a server that hands the same folder out over HTTP or gopher.
+// Neither is encrypted. That is why nothing that arrives is believed before its signature and SHA-256 are checked.
+class UPDRAFT_LITE_EXPORT Address {
+public:
+    enum class Kind { Folder, Http, Gopher };
+    Address() : m_paths(Paths::Style::Posix) {}
+
+    // source.url: file:///D:/updates, http://server:8445/updates, gopher://server:7070/1/updates. nullopt with *why.
+    static std::optional<Address> parse(std::string_view url, const Paths &paths, std::string *why);
+
+    static std::optional<std::uint32_t> ipv4(std::string_view server);   // "10.0.2.2" -> 0x0a000202; nullopt for a name
+
+    Address under(std::string_view name) const;    // one name deeper; `name` is a Paths::validName
+    Address beside(std::string_view ending) const; // the same file with more at the end, such as ".sig"
+
+    Kind kind() const { return m_kind; }
+    const std::string &path() const { return m_path; }       // the folder's path here; http: still encoded; gopher: the selector
+    const std::string &server() const { return m_server; }   // "" for a folder
+    int port() const { return m_port; }
+    std::string text() const;                                // for a person to read
+
+private:
+    explicit Address(const Paths &paths) : m_paths(paths) {}
+    static bool plainServer(std::string_view name);
+
+    Paths m_paths;
+    Kind m_kind = Kind::Folder;
+    std::string m_path, m_server;
+    int m_port = 0;
+    bool m_file = false;   // or a folder on the way to one: not where the updates begin
+};
+
+} // namespace updraft::lite

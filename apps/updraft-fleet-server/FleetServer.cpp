@@ -17,6 +17,7 @@ FleetServer::FleetServer(Options o) : m_opt(std::move(o)) {}
 FleetServer::~FleetServer()
 {
     m_http.reset();
+    m_updates.stop();
     {
         const std::lock_guard lock(m_lock);
         m_stopping = true;   // workers and the housekeeper may still be at their last step
@@ -83,6 +84,7 @@ bool FleetServer::start(std::string *err)
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     }});
     if (!m_opt.metricsToken.empty()) m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, [this] { return m_live->agents(); });
+    if (!m_updates.start(m_opt.updates, m_opt.http, err)) return false;
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     if (!m_http->start(err)) return false;
     m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] {
@@ -136,7 +138,7 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
         s->sendJson(200, o.set("ok", true));
         return;
     }
-    if (m_desk.serve(s, r)) return;
+    if (m_desk.serve(s, r) || m_updates.serve(s, r)) return;
     if (r.path == "/metrics" && m_metrics && m_metrics->allowed(r)) return m_metrics->serve(s, r);   // takes the lock only to count
     std::lock_guard lock(m_lock);
     if (r.path == "/v1/report") { noteReportRefusal(r); return handleReport(s, r); }

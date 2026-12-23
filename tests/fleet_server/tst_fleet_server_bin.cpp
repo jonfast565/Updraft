@@ -3,8 +3,10 @@
 
 #include <csignal>
 #include "ChildProcess.h"
+#include "Files.h"
 #include "Sockets.h"
 #include "TextOps.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include <cstdint>
 #include <string>
@@ -104,10 +106,30 @@ public:
         UPDRAFT_COMPARE(noTokens.exitCode(), 1);
     }
 
+    void saysWhereUpdatesAre()
+    {
+        ::updraft::test::TempDir dir;
+        REQUIRE(::updraft::base::Fs::writeFileAtomic(dir.filePath("channels.json"), "{}"));
+        ::updraft::test::Process p;
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--updates", dir.path(), "--updates-port", "0", "--gopher-port", "0"});
+        const auto line = [&p] {
+            UPDRAFT_TRY(p.canReadLine(), 10000);
+            return ::updraft::base::Text::trimmed(p.readLine());
+        };
+        REQUIRE(line().starts_with("listening on "));
+        REQUIRE(line().starts_with("updates on http://127.0.0.1:"));
+        const std::string http = line(), gopher = line();
+        REQUIRE_MESSAGE((gopher.starts_with("updates on gopher://127.0.0.1:") && gopher.ends_with("/1/updates")), gopher);
+        const std::uint16_t port = std::uint16_t(std::stoi(http.substr(http.rfind(':') + 1)));
+        REQUIRE(get(port, "/updates/channels.json").ends_with("\r\n\r\n{}"));
+        p.kill();
+        REQUIRE(p.waitForFinished(10000));
+    }
+
     void refusesBadCommandLines()
     {
         const std::vector<std::vector<std::string>> bad = {{"--port", "70000"}, {"--port", "x"}, {"--nope"}, {"--port"}, {"stray"},
-                                        {"--port", "1", "--port", "2"}, {"--desk-port", "x"}, {"--desk-url", "wss://x"}, {"--tls", "c.pem"},
+                                        {"--port", "1", "--port", "2"}, {"--desk-port", "x"}, {"--gopher-port", "0"}, {"--updates", "/", "--updates-port", "x"}, {"--updates", "/", "--updates-bind", "::1"}, {"--desk-url", "wss://x"}, {"--tls", "c.pem"},
                                         {"--keep-output-days", "x"}, {"--keep-audit-days", "-1"}, {"--keep-reports-days", "29"}, {"--keep-commands-days", "7"}, {"--max-output-mib", "1.5"}, {"--publisher-key", "x"},
                                         {"--webhook-secret-file", "/nowhere/secret"}, {"--webhook-secret", "on-the-command-line"}};
         for (const std::vector<std::string> &args : bad) {
@@ -128,5 +150,6 @@ public:
 UPDRAFT_CASE(TstFleetServerBin, servesAndStopsOnSigterm)
 UPDRAFT_CASE(TstFleetServerBin, namesWhatItKeepsForever)
 UPDRAFT_CASE(TstFleetServerBin, aWebhookWithoutASecretDoesNotStart)
+UPDRAFT_CASE(TstFleetServerBin, saysWhereUpdatesAre)
 UPDRAFT_CASE(TstFleetServerBin, refusesBadCommandLines)
 UPDRAFT_CASE(TstFleetServerBin, desktopRelayIsOptIn)

@@ -94,11 +94,11 @@ private:
     {
         const Json &s = m_o["source"];
         if (!known(s, "source", {"kind", "url"})) return false;
-        if (s.contains("kind") && s["kind"].asString() != "https") return fail("source.kind must be \"https\", with a file: address in source.url");
+        if (s.contains("kind") && s["kind"].asString() != "https") return fail("source.kind must be \"https\"; the address itself is in source.url");
         std::string why;
-        const auto folder = m_paths.fromFileUrl(s["url"].asString(), &why);
-        if (!folder) return fail(why);
-        m_c.updates = *folder;
+        const auto address = Address::parse(s["url"].asString(), m_paths, &why);
+        if (!address) return fail(why);
+        m_c.updates = *address;
         return true;
     }
 
