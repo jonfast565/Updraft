@@ -6,6 +6,8 @@
 #include "Fetch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/db/Database.h"
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
@@ -59,6 +61,7 @@ struct Ring {
 const QString kId = "0123456789abcdef";
 
 struct World {
+    QTemporaryDir dir;
     std::unique_ptr<FleetServer> server;
     QtFleetClient client;
     std::unique_ptr<ConsoleWindow> w;
@@ -71,6 +74,7 @@ struct World {
         FleetServer::Options o;
         o.http.port = 0;
         o.adminToken = "admin";
+        o.dataFile = file();
         server = std::make_unique<FleetServer>(o);
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
@@ -83,6 +87,14 @@ struct World {
         REQUIRE(client.setServer(QUrl(QString::fromStdString(base())), "admin").isEmpty());
         client.refresh();
         UPDRAFT_TRY_COMPARE(w->machines()->model()->rowCount(), 1, 10000);
+    }
+    std::string file() const { return dir.filePath("fleet.sqlite").toStdString(); }
+    void lastSeenAMonthAgo(const std::string &machine) const   // behind the server's back
+    {
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + file(), &err);
+        REQUIRE_MESSAGE(db, err);
+        REQUIRE(db->execute("UPDATE machine_telemetry SET received = ? WHERE machine = ?", {base::Time::toIso(base::Time::now() - std::chrono::days(30)), machine}));
     }
     std::string base() const { return "http://127.0.0.1:" + std::to_string(server->port()); }
     test::Fetch::Answer call(const std::string &method, const std::string &path, const std::string &body = {}) const { return test::Fetch::run(method, base() + path, "admin", body); }
@@ -166,6 +178,32 @@ public:
         REQUIRE(d.asked.last().contains("two signatures"));
         test::Wait::wait(200);
         UPDRAFT_COMPARE(d.sent(), 0);
+    }
+
+    void oneMachineIsWokenAtOnceAndTwoAreAskedAbout()
+    {
+        Ring ring;
+        ring.save();
+        World d;
+        const std::string sleepers[] = {"fedcba9876543210", "1234123412341234"};
+        const auto wakeable = [&](const std::string &id, const char *mac, const char *send) {
+            const std::string macs = *mac ? "[\"" + std::string(mac) + "\"]" : "[]";
+            UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"telemetry","machine":")" + id + R"(","platform":"macos-arm64","agent":"1.2.0","facts":{"cpu.percent":3}}]})").status, 200);
+            UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"machine_wake","machine":")" + id + R"(","network":"office","macs":)" + macs + R"(,"send":)" + send + "}]}").status, 200);
+        };
+        wakeable(kId.toStdString(), "", "true");
+        wakeable(sleepers[0], "a4:83:e7:01:02:03", "false");
+        wakeable(sleepers[1], "a4:83:e7:01:02:04", "false");
+        for (const std::string &id : sleepers) d.lastSeenAMonthAgo(id);
+        emit d.w->machines()->wakeRequested({QString::fromStdString(sleepers[0]), QString::fromStdString(sleepers[1])});
+        test::Wait::waitFor([&] { return !d.asked.isEmpty() || !d.w->banner()->text().isEmpty(); }, 10000);
+        REQUIRE_MESSAGE(!d.asked.isEmpty(), qPrintable(d.w->banner()->text()));
+        test::Wait::wait(200);
+        UPDRAFT_COMPARE(d.sent(), 0);
+        d.asked.clear();
+        emit d.w->machines()->wakeRequested({QString::fromStdString(sleepers[0])});
+        UPDRAFT_TRY(d.sent() == 1, 10000);
+        REQUIRE(d.asked.isEmpty());
     }
 
     void aSecondClickIsNotASecondCommand()
@@ -311,6 +349,7 @@ private:
 
 UPDRAFT_CASE(TstSavedKeysUi, harmlessWorkGoesOnTheClick)
 UPDRAFT_CASE(TstSavedKeysUi, theRestIsStillAskedAbout)
+UPDRAFT_CASE(TstSavedKeysUi, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstSavedKeysUi, aSecondClickIsNotASecondCommand)
 UPDRAFT_CASE(TstSavedKeysUi, withoutAKeyOrWhenItIsRefusedThereIsADialog)
 UPDRAFT_CASE(TstSavedKeysUi, aPickedKeyIsRememberedOnlyWhenAccepted)

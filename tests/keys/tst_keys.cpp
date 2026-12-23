@@ -28,6 +28,8 @@ namespace {
 struct Store final : secret_store::MemoryStore {
     bool refuse = false, full = false, lasts = true;
     int reads = 0;
+    bool stuck = false;   // nothing can be removed
+    bool remove(const std::string &name) override { return !stuck && MemoryStore::remove(name); }
     Answer read(const std::string &name) override { ++reads; return refuse ? Answer{std::nullopt, true} : MemoryStore::read(name); }
     bool keep(const std::string &name, const std::string &secret, const std::string &label) override { return !full && MemoryStore::keep(name, secret, label); }
     bool persistent() const override { return lasts; }
@@ -97,6 +99,10 @@ public:
         REQUIRE(r->add(t.a, Role::Commands, &t.why));   // and may come back
         UPDRAFT_COMPARE(r->signingKey(Role::Commands).key, t.a);
         UPDRAFT_COMPARE(int(r->all().size()), 2);
+        t.store->stuck = true;
+        REQUIRE((!r->remove(Bench::pub(t.a), &t.why) && Text::contains(t.why, "could not be removed")));
+        UPDRAFT_COMPARE(int(r->all().size()), 2);   // not said to be gone, and can be tried again
+        t.store->stuck = false;
         REQUIRE(r->remove(Bench::pub(t.a), &t.why));
         REQUIRE((!r->signer(Role::Commands) && !t.store->get(Bench::entry(t.a))));   // a retired key does not step in
         REQUIRE(!r->remove(Bench::pub(t.a), &t.why));

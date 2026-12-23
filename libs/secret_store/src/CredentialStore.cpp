@@ -36,7 +36,7 @@ public:
         c.Persist = CRED_PERSIST_LOCAL_MACHINE;   // not roamed
         return CredWriteW(&c, 0) != 0;
     }
-    void remove(const std::string &name) override { CredDeleteW(target(name).c_str(), CRED_TYPE_GENERIC, 0); }
+    bool remove(const std::string &name) override { return CredDeleteW(target(name).c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND; }
     bool persistent() const override { return true; }
     std::string describe() const override { return "the Windows Credential Manager"; }
 

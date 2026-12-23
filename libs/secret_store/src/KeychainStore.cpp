@@ -44,7 +44,11 @@ public:
         return SecItemAdd(q.get(), nullptr) == errSecSuccess;
     }
 
-    void remove(const std::string &name) override { SecItemDelete(query(name).get()); }
+    bool remove(const std::string &name) override
+    {
+        const OSStatus status = SecItemDelete(query(name).get());
+        return status == errSecSuccess || status == errSecItemNotFound;
+    }
     bool persistent() const override { return true; }
     std::string describe() const override { return "the macOS Keychain"; }
 

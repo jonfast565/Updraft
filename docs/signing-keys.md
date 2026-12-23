@@ -19,7 +19,7 @@ A key saved for *commands* signs releases too, unless you save another for *rele
 
 | Sent on the click | Asked about first |
 |---|---|
-| start, resume, suspend a VM; take a snapshot or a picture of its screen; pause or resume a job; wake a machine | everything else: pushes, scripts, rollout rings and recalls, stopping, deleting, reverting, second signatures |
+| start, resume, suspend a VM; take a snapshot or a picture of its screen; pause or resume a job; wake one machine | everything else: pushes, scripts, rollout rings and recalls, stopping, deleting, reverting, second signatures |
 
 Even those on the left are asked about when they need two signatures or come with a warning.
 **Use another key…** in a dialog signs that one thing with a file.
@@ -49,7 +49,6 @@ encrypted for it. Machines must trust the new key before you do this.
 **Anything that runs in your account can sign for your fleet while you are logged in.** If that is too much, don't save the key, or
 make dangerous actions need [two people](operator-keys.md).
 
-On a Mac, a program you built yourself has a new signature after every build, so macOS may ask again whether it may read the
-key. Configure with `-DUPDRAFT_CODESIGN_IDENTITY="<your certificate>"` to sign each build with the same certificate.
+On a Mac, macOS may ask once for each program whether it may read the key another one saved. A program you built yourself has a new signature after every build, so it may ask again after each. Configure with `-DUPDRAFT_CODESIGN_IDENTITY="<your certificate>"` to sign each build with the same certificate.
 
 A computer without a secret store can't save a key; choose the file each time.

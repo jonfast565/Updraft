@@ -59,11 +59,12 @@ public:
         if (e) m_freeError(e);
         return ok != 0 && !e;
     }
-    void remove(const std::string &name) override
+    bool remove(const std::string &name) override
     {
         GErrorHead *e = nullptr;
-        m_clear(schema(), nullptr, &e, "server", name.c_str(), nullptr);
+        m_clear(schema(), nullptr, &e, "server", name.c_str(), nullptr);   // says nothing when there was none
         if (e) m_freeError(e);
+        return !e;
     }
     bool persistent() const override { return true; }
     std::string describe() const override { return "the desktop's keyring (Secret Service)"; }

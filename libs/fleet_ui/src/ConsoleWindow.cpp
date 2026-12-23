@@ -571,11 +571,11 @@ void ConsoleWindow::requestPicture(const QString &machine, const QString &vm)
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
-void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning, PushController::Done done)
+void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning, PushController::Done done, bool ask)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
-    if (warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
+    if (!ask && warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
     const keys::KeyRef key = askWhichKey(built.command->action, summary, warning);
     if (key.none()) return;
     const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
@@ -762,6 +762,8 @@ void ConsoleWindow::wake(const fleet::WakePlan &plan)
     for (const auto &m : plan.missing) missing << QString::fromStdString(m.name + " " + m.why + ".");
     if (plan.sends.empty()) return showNotice(missing.join(u' '), Tone::Warning);
     qint64 last = lastSerial();
+    std::size_t woken = 0;   // a wake command names the machine that sends, not those it wakes
+    for (const auto &s : plan.sends) woken += s.machines.size();
     for (const auto &s : plan.sends) {
         QStringList names;
         for (const std::string &id : s.machines) names << MachinesModel::displayName(machineById(QString::fromStdString(id)));
@@ -770,7 +772,7 @@ void ConsoleWindow::wake(const fleet::WakePlan &plan)
         const BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, t, base::Time::now(), last);
         if (built.command) last = built.command->serial;
         requestControl(built, (QStringList{QStringLiteral("Wake %1 through %2.").arg(names.join(QStringLiteral(", ")), QString::fromStdString(s.senderName))} + missing).join(u' '), {},
-                       [this, names](bool ok, const QString &message) { if (ok) showNotice(QStringLiteral("%1 Waiting for %2 to report.").arg(message, names.join(QStringLiteral(", "))), Tone::Success); });
+                       [this, names](bool ok, const QString &message) { if (ok) showNotice(QStringLiteral("%1 Waiting for %2 to report.").arg(message, names.join(QStringLiteral(", "))), Tone::Success); }, woken > 1);
     }
 }
 

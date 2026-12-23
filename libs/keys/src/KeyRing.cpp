@@ -165,8 +165,8 @@ void KeyRing::askAgain()
 
 // ---- saving and removing ---------------------------------------------------------------------------------------------
 
-// The secret goes in before the list names it, and out after the list has dropped it: a crash in between leaves at worst a
-// secret that nothing uses.
+// The secret goes in before the list names it, so a crash in between leaves at worst a secret that nothing uses. It goes out
+// before the list drops it: what is no longer listed is really gone.
 bool KeyRing::add(const std::string &key, Role role, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
@@ -195,8 +195,8 @@ bool KeyRing::remove(const std::string &publicKey, std::string *why)
     auto keys = readIndex(why);
     if (!keys) return false;
     if (std::erase_if(*keys, [&](const SavedKey &k) { return k.publicKey == publicKey; }) == 0) { *why = "That key is not saved here."; return false; }
+    if (!m_store->remove(entry(publicKey))) { *why = "The key could not be removed from " + m_store->describe() + "."; return false; }   // still listed, so it can be tried again
     if (!writeIndex(*keys, why)) return false;
-    m_store->remove(entry(publicKey));
     if (const auto it = m_loaded.find(publicKey); it != m_loaded.end()) { base::Secret::wipe(it->second); m_loaded.erase(it); }
     m_failed.erase(publicKey);
     return true;

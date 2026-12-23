@@ -87,9 +87,9 @@ public:
     void requestPicture(const QString &machine, const QString &vm);
     keys::KeyRef askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // none = not signed
     // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
-    // picture) on one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
+    // picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
     static bool harmless(const fleet::Command &c);
-    void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {}, PushController::Done done = {});
+    void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {}, PushController::Done done = {}, bool ask = false);   // ask: also about harmless work
     // Asks for the key file (the SignDialog); "" = cancelled. Tests replace it; a warning the dialog
     // would ask to confirm is then the summary's second paragraph.
     using KeyPrompt = std::function<QString(const QString &summary, const QString &lastKeyFile)>;

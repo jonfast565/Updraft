@@ -33,12 +33,13 @@ bool MemoryStore::keep(const std::string &name, const std::string &secret, const
     return true;
 }
 
-void MemoryStore::remove(const std::string &name)
+bool MemoryStore::remove(const std::string &name)
 {
     const auto it = m_secrets.find(name);
-    if (it == m_secrets.end()) return;
+    if (it == m_secrets.end()) return true;
     base::Secret::wipe(it->second);
     m_secrets.erase(it);
+    return true;
 }
 
 } // namespace updraft::secret_store
