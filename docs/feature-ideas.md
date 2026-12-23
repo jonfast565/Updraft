@@ -27,7 +27,7 @@ Keychain). They are named as dependencies, not proposed again.
 | 9 | Collect a diagnostic bundle (signed, owner-listed paths) (done: [collect.md](collect.md)) | M | Medium |
 | 10 | OS updates and reboots with deferral (done: [packages.md](packages.md), [restarts.md](restarts.md)) | M-L | Medium |
 | 11 | Known-vulnerable versions as a compliance rule (done: [vulnerabilities.md](vulnerabilities.md)) | M | Lower |
-| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V, Tart, VirtualBox (done; libvirt and Tart tried for real, the others not yet: [vms.md](vms.md)) | M each | Lower |
+| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V, Tart, VirtualBox (done; all but Hyper-V tried for real: [vms.md](vms.md)) | M each | Lower |
 
 Built on 2026-12-22, not from this list: finding machines by a condition, tags and notes, exceptions from rules, compliance over time, forgetting a machine,
 a notice when a ring can be signed and CSV export ([fleet-console.md](fleet-console.md)); deltas made by `release create`; packages from a machine

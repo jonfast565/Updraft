@@ -163,7 +163,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 `vm create` makes them so. A VM made before this version, or on a libvirt that cannot keep boot variables in qcow2, says so when a snapshot is
 asked for; make it anew. Deleting a snapshot frees room inside the files, which do not get smaller.
 
-**Why not Hyper-V or VirtualBox.** Theirs could not be tried.
+**Why not Hyper-V or VirtualBox.** Theirs have not been tried.
 
 **Why not Tart.** It has no snapshot command.
 
@@ -240,6 +240,12 @@ program.
   - A template must be off; `clonevm` copies its disks, and network cards after the first are taken out. It needs `"boot": "disk"`.
   - Then `startvm --type headless`, `controlvm poweroff`, `savestate` (suspend) and `unregistervm --delete`. That last one deletes every disk the VM
     uses, so a VM with a disk from outside its own folder is not deleted until somebody detaches it.
+  - On `nat` the guest reaches this host at 10.0.2.2. With `"interface": "lo0"`, `"address": "127.0.0.1"` and `"serve_as": "10.0.2.2"` the boot
+    server listens on this Mac only.
+  - **Slow lookups on `nat`:** when the host has IPv6 name servers, VirtualBox 7.2.24 gives the guest wrong IPv4 addresses for them, first in the
+    list. Every lookup then waits 8 seconds, and its first questions go to an address that is not one of yours. VirtualBox's DNS proxy and
+    host resolver settings do not change that. See the wrong addresses in the guest's `/etc/resolv.conf`, then take them out in the preseed:
+    `d-i preseed/early_command string sed -i '/WRONG.ADDRESS/d' /etc/resolv.conf`. The installed system gets them again from DHCP. Or use another network.
 - **libvirt's, Hyper-V's and VirtualBox's files** are in a folder per VM under `dir`, with a mark that names the VM. Deleting a VM removes that folder only
   while the mark is right.
 
@@ -276,7 +282,11 @@ traffic was not checked. macOS guests were not tried.
 `UPDRAFT_TART_TESTS=1 UPDRAFT_VM_LOADER=wait.efi tst_vm_hosts` does it again in a Tart folder of its own; `tests/agent/vm_wait_loader.c` says how to
 build `wait.efi`, which is needed because a VM with nothing to boot powers off at once.
 
-**VirtualBox is checked against a stand-in only: no VM was made with it yet**, and whether iPXE starts under its firmware is not known. Its arguments
-were read off its own source. `UPDRAFT_VIRTUALBOX_TESTS=1 tst_vm_hosts` makes, runs and deletes a real, empty VM.
+VirtualBox (7.2.24, on Apple silicon, its `nat` network): a signed `vm create` made a VM, iPXE started from its boot disk, and Debian 13 installed itself
+from the preseed in a little over three minutes, once the wrong name servers were taken out (see "Slow lookups" above). The guest came up with its MAC and answered over SSH.
+A copy of it as a template started with a MAC of its own, and `vm stop`, `vm start` and `vm delete` worked. The copy also has the template's port forwards.
+**An Arm guest does not know it is on VirtualBox:** the firmware gives Linux no DMI data there, which is what the agent reads for `machine.hypervisor`.
+Not tried on VirtualBox: amd64 hosts, Windows guests, the guest additions, the Updraft agent in a guest, and networks other than `nat`.
+`UPDRAFT_VIRTUALBOX_TESTS=1 tst_vm_hosts` makes, runs, suspends, resumes and deletes a real, empty VM.
 
 Not verified: snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.
