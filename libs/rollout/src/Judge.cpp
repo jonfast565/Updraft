@@ -221,6 +221,18 @@ void Judge::forgetSends(Plan *p, const std::vector<std::string> &commands, base:
     if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring signed over that halt did not reach the server."};
 }
 
+bool Judge::forgetRing(Plan *p, std::int64_t policySerial, base::TimePoint now)
+{
+    if (!p->version || !p->started() || p->signedRings.back().policySerial != policySerial) return false;
+    const int ring = int(p->signedRings.size()) - 1;
+    const bool overHalt = p->signedRings.back().override && p->signedRings.back().override->phase == "halted";
+    p->note(now, p->ringName(ring) + " was not published: somebody else changed the policy first.");
+    p->signedRings.pop_back();
+    p->finished.reset();
+    if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring signed over that halt was not published."};
+    return true;
+}
+
 bool Judge::record(Plan *p, const Observation &o)
 {
     bool changed = settleSends(p, o);

@@ -430,7 +430,7 @@ private:
         const GitHub gh(m_p);
         const std::string commit = m_p.isSet("message") ? m_p.value("message") : "policy: " + m_action + " (serial " + std::to_string(s->serial) + ")";
         const std::string pub = base::Crypto::toBase64(keys::SigningKey::publicKeyOf(*key));
-        if (const std::string bad = gh.policies(m_path, m_ref).publish({s->json, s->signature}, pub, commit); !bad.empty()) return fail(bad + "\nre-run to try again");
+        if (const std::string bad = gh.policies(m_path, m_ref).publish({s->json, s->signature}, pub, commit).why; !bad.empty()) return fail(bad + "\nre-run to try again");
         std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << until(*s) << "\n";
         return kOk;
     }

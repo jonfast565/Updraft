@@ -57,6 +57,8 @@ public:
     // Takes commands out of the newest ring that the server does not have, so their machines can be named again. A ring
     // left empty is unsigned again; if it had overridden a halt, the halt is back.
     static void forgetSends(Plan *p, const std::vector<std::string> &commands, base::TimePoint now);
+    // Takes the newest ring back when the policy with that serial, which carried it, can never be published.
+    static bool forgetRing(Plan *p, std::int64_t policySerial, base::TimePoint now);
     static std::string haltNote(const Plan &p);   // what a halt does, what it does not, and the ways back
     static std::string duration(std::chrono::seconds s);   // "3 h 20 min"
     // How long a command may stay unconfirmed before the server's not knowing it means it never arrived.

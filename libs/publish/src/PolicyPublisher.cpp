@@ -146,22 +146,22 @@ std::string PolicyPublisher::write(const PolicyFile &p, const std::string &messa
     return {};
 }
 
-std::string PolicyPublisher::publish(const PolicyFile &policy, const std::string &publicKey, const std::string &message) const
+PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, const std::string &publicKey, const std::string &message) const
 {
-    if (const std::string bad = SignedDocument::verify(policy.json, policy.signature, publicKey); !bad.empty()) return "The policy is not signed with your key: " + bad;
+    if (const std::string bad = SignedDocument::verify(policy.json, policy.signature, publicKey); !bad.empty()) return {"The policy is not signed with your key: " + bad};
     const auto there = current();
-    if (!there) return there.error().message;
-    if (const std::string why = compare(*there, policy); !why.empty()) return why;
+    if (!there) return {there.error().message};
+    if (const std::string why = compare(*there, policy); !why.empty()) return {why, true, *there};
     if (there->json != policy.json || there->signature != policy.signature)
-        if (const std::string why = write(policy, message); !why.empty()) return why;
+        if (const std::string why = write(policy, message); !why.empty()) return {why};
     auto after = current();
     // GitHub may hand out the old bytes for a moment after a write.
     for (int again = 0; again < kReadAgain && m_to.kind == Kind::GitHub && after && after->json + after->signature != policy.json + policy.signature; ++again) {
         std::this_thread::sleep_for(std::chrono::seconds(1));
         after = current();
     }
-    if (!after) return "It was written, but could not be read back: " + after.error().message;
-    return after->json == policy.json && after->signature == policy.signature ? std::string() : "What is there now is not what was written.";
+    if (!after) return {"It was written, but could not be read back: " + after.error().message};
+    return after->json == policy.json && after->signature == policy.signature ? Outcome{} : Outcome{"What is there now is not what was written."};
 }
 
 std::string PolicyPublisher::bringUpToDate(const std::string &file, bool *changed) const

@@ -249,6 +249,17 @@ RingResult RingSigner::sign(const Plan &p, const Observation &o, const Inventory
     return out;
 }
 
+bool RingSigner::carries(const PolicyFile &policy, const Plan &p)
+{
+    const auto now = p.version && p.started() ? Policy::fromJson(policy.json) : std::nullopt;
+    if (!now) return false;
+    const PolicyView view(*now, *p.version);
+    const int ring = int(p.signedRings.size()) - 1, percent = p.percentThrough(ring);
+    if (!view.targets() || view.channel()->rolloutPct < percent) return false;
+    const auto groups = p.groupsThrough(ring);
+    return percent == 100 || std::all_of(groups.begin(), groups.end(), [&](const std::string &g) { return view.pin(g) && !view.pinnedElsewhere(g); });
+}
+
 std::optional<PolicyFile> RingSigner::recall(const PolicyFile &current, const Plan &p, std::string_view secretKey, std::string *why,
                                              std::vector<std::string> *warnings)
 {

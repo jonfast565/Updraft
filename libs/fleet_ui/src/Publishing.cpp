@@ -53,20 +53,23 @@ PolicyPublisher Publishing::publisher() const   // on the window's thread: the s
     return {m_to, m_to.kind == Kind::GitHub ? keys::KeyRing::shared().githubToken(m_to.api) : std::string()};
 }
 
-void Publishing::run(Work work, Then then)
+void Publishing::run(Work work)
 {
-    m_waiting.append({std::move(work), std::move(then)});
+    m_waiting.append(std::move(work));
     next();
+}
+
+void Publishing::run(std::function<std::string(const PolicyPublisher &)> work, Then then)
+{
+    run([work = std::move(work), then = std::move(then)](const PolicyPublisher &p) {
+        return std::function<void()>([then, why = QString::fromStdString(work(p))] { then(why); });
+    });
 }
 
 void Publishing::next()
 {
     if (m_waiting.isEmpty() || m_job->running()) return;
-    const Item item = m_waiting.takeFirst();
-    m_job->start([item, to = publisher()] {
-        const std::string why = item.work(to);
-        return std::function<void()>([then = item.then, why] { then(QString::fromStdString(why)); });
-    });
+    m_job->start([work = m_waiting.takeFirst(), to = publisher()] { return work(to); });
 }
 
 void Publishing::prepare(const QString &file, Then then)
@@ -87,9 +90,11 @@ void Publishing::bringUpToDate(Then then)
     run([file = workingCopy().toStdString()](const PolicyPublisher &p) { bool changed = false; return p.bringUpToDate(file, &changed); }, std::move(then));
 }
 
-void Publishing::publish(const PolicyFile &policy, const std::string &publicKey, Then then)
+void Publishing::publish(const PolicyFile &policy, const std::string &publicKey, std::function<void(const Outcome &)> then)
 {
-    run([policy, publicKey](const PolicyPublisher &p) { return p.publish(policy, publicKey); }, std::move(then));
+    run([policy, publicKey, then = std::move(then)](const PolicyPublisher &p) {
+        return std::function<void()>([then, out = p.publish(policy, publicKey)] { then(out); });
+    });
 }
 
 // ---- the form ----------------------------------------------------------------------------------------------------------

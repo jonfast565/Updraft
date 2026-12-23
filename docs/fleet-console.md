@@ -157,7 +157,8 @@ A script's machines are picked by the console from the hashed ids it knows. The 
 - **A newer policy is never replaced**, nor a different one with the same serial. Two people who publish in the very same second
   are the exception: the later one wins.
 - **If publishing fails after signing**, the notice says so and the ring stays signed. **Publish again** puts the same files there;
-  nothing is signed twice.
+  nothing is signed twice. If somebody else published in between, the ring is taken back, your file becomes theirs,
+  and you sign the ring again.
 - A folder that is missing (a share that is not connected) is an error; it is not created.
 - The GitHub token needs write access to the contents of that repository only. It is kept in the system's secret store, not in the settings.
   `updraftctl` uses the same one (`updraftctl key github`). Your signing key is never sent.

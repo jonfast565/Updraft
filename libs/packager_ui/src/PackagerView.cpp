@@ -106,7 +106,8 @@ PackagerView::PackagerView(QWidget *parent)
     connect(m_rollout, &QPushButton::clicked, this, [this] { const Recipe r = m_form->recipe(); emit rolloutRequested(qs(r.product), qs(r.version)); });
     connect(m_form, &RecipeForm::changed, this, [this] { showNotes(); refresh(); });
     connect(m_output, &OutputForm::changed, this, &PackagerView::refresh);
-    connect(m_job, &BackgroundJob::step, this, [this](const QString &s) { if (m_cancel->isEnabled()) m_hint->setText(s + u'…'); });
+    connect(m_job, &BackgroundJob::step, this, [this](const QString &s) { if (!m_job->cancelled()) m_hint->setText(s + u'…'); });
+    connect(m_job, &BackgroundJob::committed, this, [this] { m_cancel->setEnabled(false); });   // half a release on GitHub helps nobody
     connect(m_job, &BackgroundJob::finished, this, &PackagerView::refresh);
     m_confirm = [this](const QString &file) {
         return QMessageBox::question(this, QStringLiteral("Replace the file?"), QStringLiteral("%1 is there already. Replace it?").arg(file)) == QMessageBox::Yes;
@@ -244,7 +245,7 @@ void PackagerView::start(bool replace)
         const Packager p({step, [this] { return m_job->cancelled(); }});
         const base::ScratchDir work;
         auto m = release ? p.release(found, recipe, github ? work.path() : folder, key.key, notes) : p.build(found, recipe, folder, replace);
-        if (github && m.ok()) m.error = m_job->cancelled() ? "cancelled" : upload(m.folder, recipe, to, repo, notes, step);
+        if (github && m.ok()) m.error = !m_job->commit() ? "cancelled" : upload(m.folder, recipe, to, repo, notes, step);
         if (github) m.folder = to.apiBase == publish::Destination::kGitHubApi ? "https://github.com/" + repo + "/releases/tag/v" + recipe.version : std::string();
         return std::function<void()>([this, m, release] { finish(m, release); });
     });

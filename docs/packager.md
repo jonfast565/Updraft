@@ -50,7 +50,7 @@ there already is never replaced: give it a new version.
 
 **Release to GitHub** makes a release `v<version>` in the repository you name, with the manifest last. It asks once for a token with write access and keeps it in
 the system's secret store. A version that is there already is refused, so one release on GitHub holds one system; use an update folder or `updraftctl release create`
-for several. If an upload stops half way, delete that release on GitHub and try again.
+for several. **Cancel** works until the upload starts. If an upload fails half way, delete that release on GitHub and try again.
 
 **No machine installs it yet.** A signed policy has to name the version first: `updraftctl policy promote`
 or a staged rollout. In the console, **Start rollout…** opens one with the product and version filled in.

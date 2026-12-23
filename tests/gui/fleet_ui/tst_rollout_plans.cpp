@@ -10,6 +10,7 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
 #include "updraft/fleet_ui/RolloutSignDialog.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/publish/PolicyEditor.h"
@@ -356,8 +357,12 @@ public:
         REQUIRE(base::Fs::remove((site + "/channels.json.sig").toStdString()));
         REQUIRE(base::Fs::remove((site + "/channels.json").toStdString()));
         UPDRAFT_TRY(c.panel().publishButton()->isVisible(), 10000);
+        keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+        std::string why;
+        REQUIRE(keys::KeyRing::shared().add(base::Crypto::generateKeyPair().secretKey, keys::Role::Releases, &why));   // another key is saved: the one that signed counts
         c.panel().publishButton()->click();
         UPDRAFT_TRY(c.w.banner()->text().contains("The policy is published to"), 10000);
+        keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         UPDRAFT_COMPARE(published()->signature, mine.signature);
 
         c.sign(world.keyFile());
@@ -373,6 +378,57 @@ public:
         REQUIRE(form.result()->isHidden());   // it was about the folder
         snapBoth(&c.w, "settings-publishing");
         snapBoth(form.parentWidget(), "settings-publishing-card");
+    }
+
+    // Signed here, but the place can't be reached, and meanwhile a colleague publishes: that ring is taken back and signed again.
+    void aRingSomebodyOvertookIsSignedAgain()
+    {
+        World world;
+        for (int i = 0; i < 20; ++i) world.state(i, "2.0.0");
+        const std::string site = world.dir.filePath("site").toStdString(), there = site + "/channels.json";
+        REQUIRE(QDir().mkpath(QString::fromStdString(site)));
+        REQUIRE(publish::PolicyFile::read(world.policyFile(), nullptr)->write(there, nullptr));
+        Console c(world);
+        publish::Destination to;
+        to.kind = publish::Destination::Kind::Folder;
+        to.folder = site;
+        c.w.publishing()->setDestination(to);
+        RolloutPlanDialog d(rollout::Inventory::fromJson(*Json::parse(QJsonDocument(c.client.machines()).toJson().toStdString())), world.url().toString(), &c.w);
+        fillVersion(d, world, {"group:canary 0m 20% 4", "everyone 0m 20% 3"});
+        REQUIRE(c.plans().save(*d.plan()));
+        UPDRAFT_TRY(c.panel().action()->isEnabled() && c.status().contains("Not started"), 10000);
+        // the console signs into the local file; before it publishes, theirs is there
+        const publish::PolicyFile base = *publish::PolicyFile::read(world.policyFile(), nullptr);
+        c.sign(world.keyFile());
+        UPDRAFT_TRY(c.w.banner()->text().contains("and published to"), 10000);
+        const publish::PolicyFile ours = *publish::PolicyFile::read(world.policyFile(), nullptr);
+        auto e = *publish::PolicyEditor::parse(base.json);
+        REQUIRE(e.promote("other-app", "stable", "1.0.0").empty());
+        const auto rival = e.finish(world.keys.secretKey, nullptr);
+        REQUIRE((publish::PolicyFile{rival->json, rival->signature}.write(there, nullptr)));
+        UPDRAFT_TRY(c.panel().publishButton()->isVisible(), 10000);
+        c.panel().publishButton()->click();
+        UPDRAFT_TRY(c.w.banner()->text().contains("This ring is open again"), 10000);
+        REQUIRE(!c.plans().view(c.panel().selected())->plan.started());
+        UPDRAFT_COMPARE(publish::PolicyFile::read(world.policyFile(), nullptr)->json, rival->json);
+        UPDRAFT_COMPARE(publish::PolicyFile::read(there, nullptr)->json, rival->json);
+        UPDRAFT_TRY(c.panel().action()->isEnabled() && c.status().contains("Not started"), 10000);
+        c.sign(world.keyFile());
+        UPDRAFT_TRY(c.w.banner()->text().contains("and published to"), 10000);
+        const auto policy = Policy::fromJson(publish::PolicyFile::read(there, nullptr)->json);
+        REQUIRE((policy->product("other-app") && policy->product("acme-app")->pins.count("host-group:canary") == 1));   // both changes
+
+        // a colleague who built on this ring does not undo it
+        const publish::PolicyFile mine = *publish::PolicyFile::read(there, nullptr);
+        auto more = *publish::PolicyEditor::parse(mine.json);
+        REQUIRE(more.promote("third-app", "stable", "1.0.0").empty());
+        const auto newer = more.finish(world.keys.secretKey, nullptr);
+        REQUIRE((publish::PolicyFile{newer->json, newer->signature}.write(there, nullptr)));
+        UPDRAFT_TRY(c.panel().publishButton()->isVisible(), 10000);
+        c.panel().publishButton()->click();
+        UPDRAFT_TRY(c.w.banner()->text().contains("this ring is in it"), 10000);
+        UPDRAFT_COMPARE(c.plans().view(c.panel().selected())->plan.signedRings.size(), std::size_t(1));
+        REQUIRE(ours.json != mine.json);
     }
 
     void aReleaseLeadsToItsRollout()
@@ -559,6 +615,7 @@ public:
 
 UPDRAFT_CASE(TstRolloutPlans, aVersionGoesFromPlanToHaltToOverride)
 UPDRAFT_CASE(TstRolloutPlans, aSignedRingIsPublished)
+UPDRAFT_CASE(TstRolloutPlans, aRingSomebodyOvertookIsSignedAgain)
 UPDRAFT_CASE(TstRolloutPlans, aReleaseLeadsToItsRollout)
 UPDRAFT_CASE(TstRolloutPlans, aScriptIsSentToEachRingOnce)
 UPDRAFT_CASE(TstRolloutPlans, plansAreEditedBeforeTheyStartAndBadFilesAreShown)

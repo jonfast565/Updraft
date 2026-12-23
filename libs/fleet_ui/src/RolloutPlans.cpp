@@ -4,6 +4,8 @@
 #include "updraft/fleet_ui/RolloutSignDialog.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/model/SignedDocument.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -264,12 +266,37 @@ void RolloutPlans::publish(const QString &id, const PolicyFile &policy, const st
 {
     m_publicKey = base::Crypto::toBase64(publicKey);
     m_signing.insert(id);
-    m_publishing->publish(policy, m_publicKey, [this, self = QPointer(this), id, signedText, to = m_publishing->name()](const QString &why) {
+    m_publishing->publish(policy, m_publicKey, [this, self = QPointer(this), id, policy, signedText, to = m_publishing->name()](const Publishing::Outcome &out) {
         if (!self) return;
         const QString done = signedText.isEmpty() ? QStringLiteral("The policy is published") : signedText + QStringLiteral(" and published");
-        if (why.isEmpty()) return finish(id, QStringLiteral("%1 to %2.").arg(done, to), Tone::Success);
-        finish(id, (signedText.isEmpty() ? QStringLiteral("Not published: %1") : signedText + QStringLiteral(", but not published: %1 Then use Publish again.")).arg(why), Tone::Danger);
+        if (out.why.empty()) return finish(id, QStringLiteral("%1 to %2.").arg(done, to), Tone::Success);
+        if (out.taken) return finish(id, overtaken(id, policy, out.there), Tone::Danger);
+        finish(id, (signedText.isEmpty() ? QStringLiteral("Not published: %1") : signedText + QStringLiteral(", but not published: %1 Then use Publish again.")).arg(q(out.why)), Tone::Danger);
     });
+}
+
+// Somebody else published first, so this policy never will be. The file becomes theirs, and a ring that no machine will see
+// is taken back, so that it can be signed again.
+QString RolloutPlans::overtaken(const QString &id, const PolicyFile &ours, const PolicyFile &theirs)
+{
+    if (!SignedDocument::verify(theirs.json, theirs.signature, m_publicKey).empty())
+        return QStringLiteral("Not published: another policy is there, and it is not signed with your key.");
+    std::string why;
+    auto plan = m_store.load(id.toStdString(), &why);
+    if (!plan || !plan->version || !theirs.write(plan->version->policyFile, &why)) return QStringLiteral("Not published: somebody else published first, and your copy could not be brought up to date: %1.").arg(q(why));
+    if (publish::RingSigner::carries(theirs, *plan)) return QStringLiteral("Somebody else published a newer policy, and this ring is in it.");
+    if (!rollout::Judge::forgetRing(&*plan, publish::PolicyPublisher::serial(ours), base::Time::now())) return QStringLiteral("Not published: somebody else changed the policy first. Your copy is up to date again: do this once more.");
+    if (!m_store.save(&*plan, &why)) return QStringLiteral("Not published, and the plan could not be saved: %1.").arg(q(why));
+    return QStringLiteral("Not published: somebody else changed the policy first. This ring is open again: look, then sign it once more.");
+}
+
+// The key that signed the file: the one used last, or one saved here. "" when it is neither.
+std::string RolloutPlans::signerOf(const PolicyFile &policy) const
+{
+    std::vector<std::string> known{m_publicKey};
+    for (const keys::SavedKey &k : keys::KeyRing::shared().all()) known.push_back(base::Crypto::toBase64(k.publicKey));
+    for (const std::string &k : known) if (!k.empty() && SignedDocument::verify(policy.json, policy.signature, k).empty()) return base::Crypto::fromBase64(k, base::Crypto::kPublicKeyBytes).value_or(std::string());
+    return {};
 }
 
 void RolloutPlans::publishAgain(const QString &id)
@@ -279,9 +306,8 @@ void RolloutPlans::publishAgain(const QString &id)
     std::string why;
     const auto policy = PolicyFile::read(v->plan.version->policyFile, &why);
     if (!policy) { emit notice(QStringLiteral("Not published: %1.").arg(q(why)), Tone::Danger); return; }
-    const auto saved = keys::KeyRing::shared().signer(keys::Role::Releases);
-    const std::string key = saved ? saved->publicKey : base::Crypto::fromBase64(m_publicKey, base::Crypto::kPublicKeyBytes).value_or(std::string());
-    if (key.empty()) { emit notice(QStringLiteral("Save your signing key in Settings first: the policy is checked against it."), Tone::Warning); return; }
+    const std::string key = signerOf(*policy);
+    if (key.empty()) { emit notice(QStringLiteral("Not published: the policy is signed with a key that isn't saved here. Save it in Settings first."), Tone::Warning); return; }
     publish(id, *policy, key, {});
 }
 

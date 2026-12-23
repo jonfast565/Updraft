@@ -312,6 +312,15 @@ public:
         REQUIRE(stopped);
         QCoreApplication::processEvents();
         UPDRAFT_COMPARE(done, 0);
+        BackgroundJob upload;   // past the point of no return: it is finished, and said
+        QSignalSpy committed(&upload, &BackgroundJob::committed), finished(&upload, &BackgroundJob::finished);
+        std::atomic<bool> go{false};
+        REQUIRE(upload.start([&] { REQUIRE(upload.commit()); while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(2)); return std::function<void()>([&] { ++done; }); }));
+        REQUIRE(committed.wait(20000));
+        upload.cancel();
+        go = true;
+        REQUIRE(finished.wait(20000));
+        UPDRAFT_COMPARE(done, 1);
     }
 
     void everyControlHasAName()

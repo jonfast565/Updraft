@@ -23,6 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT Publishing : public QObject {
     Q_OBJECT
 public:
     using Then = std::function<void(const QString &why)>;   // "" = it worked
+    using Outcome = publish::PolicyPublisher::Outcome;
 
     explicit Publishing(QObject *parent = nullptr);
     void setSettings(QSettings *settings);                  // has to outlive this
@@ -38,22 +39,22 @@ public:
     // that is a reason to look again.
     void prepare(const QString &file, Then then);
     void bringUpToDate(Then then);                          // the working copy
-    void publish(const publish::PolicyFile &policy, const std::string &publicKey, Then then);
+    void publish(const publish::PolicyFile &policy, const std::string &publicKey, std::function<void(const Outcome &)> then);
 
 signals:
     void changed();
 
 private:
-    using Work = std::function<std::string(const publish::PolicyPublisher &)>;
-    void run(Work work, Then then);
+    using Work = std::function<std::function<void()>(const publish::PolicyPublisher &)>;   // on the other thread; what it returns, here
+    void run(Work work);
+    void run(std::function<std::string(const publish::PolicyPublisher &)> work, Then then);
     void next();
     publish::PolicyPublisher publisher() const;
 
     publish::Destination m_to;
     QSettings *m_settings = nullptr;
     QString m_copies;
-    struct Item { Work work; Then then; };
-    QList<Item> m_waiting;
+    QList<Work> m_waiting;
     packager_ui::BackgroundJob *m_job;
 };
 

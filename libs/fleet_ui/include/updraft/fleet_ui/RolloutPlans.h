@@ -56,6 +56,8 @@ private:
     // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
     void publish(const QString &id, const publish::PolicyFile &policy, const std::string &publicKey, const QString &signedText);
     void publishAgain(const QString &id);
+    QString overtaken(const QString &id, const publish::PolicyFile &ours, const publish::PolicyFile &theirs);   // what to tell the person
+    std::string signerOf(const publish::PolicyFile &policy) const;
     void recallNow(const QString &id, const keys::KeyRef &which);
     void askEdit(const QString &id);
     void askDelete(const QString &id);

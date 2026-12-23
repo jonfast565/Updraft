@@ -59,20 +59,20 @@ public:
             const PolicyFile one = b.next({}, "1.0.0"), two = b.next(one, "2.0.0"), rival = b.next(one, "3.0.0"), three = b.next(two, "4.0.0");
             REQUIRE((p.current() && p.current()->json.empty()));
             UPDRAFT_COMPARE(p.check(one), std::string());
-            UPDRAFT_COMPARE(p.publish(one, b.pub), std::string());
+            UPDRAFT_COMPARE(p.publish(one, b.pub).why, std::string());
             UPDRAFT_COMPARE(p.current()->json, one.json);
             UPDRAFT_COMPARE(p.current()->signature, one.signature);
-            UPDRAFT_COMPARE(p.publish(one, b.pub), std::string());          // again is no harm
+            UPDRAFT_COMPARE(p.publish(one, b.pub).why, std::string());          // again is no harm
             UPDRAFT_COMPARE(p.check(one), std::string());
             REQUIRE(Text::contains(p.check(two), "is not the published one"));   // ahead, or another policy altogether
-            UPDRAFT_COMPARE(p.publish(rival, b.pub), std::string());        // a colleague was first
+            UPDRAFT_COMPARE(p.publish(rival, b.pub).why, std::string());        // a colleague was first
             REQUIRE(Text::contains(p.check(two), "another one than yours"));
-            REQUIRE(Text::contains(p.publish(two, b.pub), "another one than yours"));
-            REQUIRE(Text::contains(p.publish(one, b.pub), "newer than yours"));
+            REQUIRE(Text::contains(p.publish(two, b.pub).why, "another one than yours"));
+            REQUIRE(Text::contains(p.publish(one, b.pub).why, "newer than yours"));
             UPDRAFT_COMPARE(p.current()->json, rival.json);
             const auto stranger = Crypto::generateKeyPair();
-            REQUIRE(Text::contains(p.publish(three, Crypto::toBase64(stranger.publicKey)), "not signed with your key"));
-            REQUIRE(Text::contains(p.publish({three.json + " ", three.signature}, b.pub), "not signed with your key"));
+            REQUIRE(Text::contains(p.publish(three, Crypto::toBase64(stranger.publicKey)).why, "not signed with your key"));
+            REQUIRE(Text::contains(p.publish({three.json + " ", three.signature}, b.pub).why, "not signed with your key"));
         }
     }
 
@@ -84,7 +84,7 @@ public:
         bool changed = true;
         REQUIRE(Text::contains(p.bringUpToDate(copy, &changed), "Nothing is published"));
         const PolicyFile one = b.next({}, "1.0.0"), two = b.next(one, "2.0.0"), three = b.next(two, "3.0.0");
-        REQUIRE(p.publish(two, b.pub).empty());
+        REQUIRE(p.publish(two, b.pub).why.empty());
         REQUIRE((p.bringUpToDate(copy, &changed).empty() && changed));
         UPDRAFT_COMPARE(PolicyFile::read(copy, nullptr)->json, two.json);
         REQUIRE((p.bringUpToDate(copy, &changed).empty() && !changed));
@@ -98,18 +98,18 @@ public:
     {
         Bench b;
         const PolicyFile one = b.next({}, "1.0.0");
-        REQUIRE(Text::contains(PolicyPublisher(b.github, "wrong").publish(one, b.pub), "bad or missing token"));
+        REQUIRE(Text::contains(PolicyPublisher(b.github, "wrong").publish(one, b.pub).why, "bad or missing token"));
         for (const auto &r : b.gh.requests()) REQUIRE(!Text::contains(r.body, "t0ken"));
         Destination gone = b.folder;
         gone.folder = b.dir.filePath("not-mounted");
-        REQUIRE(Text::contains(PolicyPublisher(gone, {}).publish(one, b.pub), "The folder is not there"));   // an unplugged disk is not made up
+        REQUIRE(Text::contains(PolicyPublisher(gone, {}).publish(one, b.pub).why, "The folder is not there"));   // an unplugged disk is not made up
         REQUIRE(!Fs::existsAny(gone.folder));
         b.gh.failNext = 50;
-        REQUIRE(!PolicyPublisher(b.github, "t0ken").publish(one, b.pub).empty());
+        REQUIRE(!PolicyPublisher(b.github, "t0ken").publish(one, b.pub).why.empty());
         b.gh.failNext = 0;
         // half of it: the document without its signature. The next try completes it.
         b.gh.setFile("acme", "policy", "channels.json", one.json);
-        UPDRAFT_COMPARE(PolicyPublisher(b.github, "t0ken").publish(one, b.pub), std::string());
+        UPDRAFT_COMPARE(PolicyPublisher(b.github, "t0ken").publish(one, b.pub).why, std::string());
         UPDRAFT_COMPARE(b.gh.fileData("acme", "policy", "channels.json.sig"), one.signature);
     }
 

@@ -34,8 +34,12 @@ public:
     // Before an edit of `local`: "" when it is what is published (or nothing is yet), else why not. A policy signed over somebody else's
     // change would take that change back.
     std::string check(const PolicyFile &local) const;
-    // "" once it is there, read back byte for byte. What is there already stays; a newer or a rival one is not replaced.
-    std::string publish(const PolicyFile &policy, const std::string &publicKey, const std::string &message = {}) const;   // message: of the commit
+    struct Outcome {
+        std::string why;       // "" once it is there, read back byte for byte
+        bool taken = false;    // somebody else's newer or rival policy is there, and stays: this one can never be published
+        PolicyFile there;      // taken: theirs
+    };
+    Outcome publish(const PolicyFile &policy, const std::string &publicKey, const std::string &message = {}) const;   // message: of the commit
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 
