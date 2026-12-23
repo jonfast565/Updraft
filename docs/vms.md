@@ -219,16 +219,18 @@ program.
     its switch ([netboot.md](netboot.md)); there is no iPXE boot disk.
   - A template is a `.vhdx`, copied whole; the VM gets 2 CPUs and 2 GiB.
 - **Tart:**
-  - The host's own architecture only, Linux from a `spec` and Linux or macOS from a template. No Windows.
-  - Creating: `tart create NAME --linux --disk-size N`, then `tart set` for the MAC, CPUs and memory. Tart counts a disk in units of
-    1000³ bytes, so 20 GiB becomes 22. VMs live in Tart's folder (`~/.tart/vms`), not under `dir`.
+  - **From a template only, with `"boot": "disk"`.** iPXE crashes the VM as soon as it starts under Apple's firmware (`ipxe.efi` of December
+    2026: "Internal Virtualization error"), and that firmware has no network driver for `snponly.efi` to use. So an empty VM could not
+    install itself, and a `spec` is refused.
+  - The host's own architecture only: Linux or macOS, no Windows.
+  - Creating: `tart clone`, then `tart set` for the MAC. VMs live in Tart's folder (`~/.tart/vms`), not under `dir`.
   - A template is a local Tart VM that is stopped (`tart clone`). A name Tart does not have is refused, since Tart would fetch it from a
     registry: `tart clone` it by hand first. Tart is told not to clear the owner's cached images away to make room.
-  - A running VM is the `tart run` process. The agent starts it apart from itself, so the VM goes on when the agent stops. Tart keeps neither
-    the network nor the boot disk, so both are written beside the VM and given again at each start. Its output is `updraft-run.log` there.
+  - A running VM is the `tart run` process. The agent starts it apart from itself, so the VM goes on when the agent stops. Tart does not keep
+    the network, so it is written beside the VM and given again at each start. Its output is `updraft-run.log` there.
   - A start counts once the VM has stayed running for 3 seconds: Tart says "running" before the VM really starts, and macOS allows only two
     macOS guests at a time.
-  - No sound and no shared clipboard; the boot disk is read-only.
+  - No sound and no shared clipboard.
   - **`suspend` is refused.** Tart ends a VM that was not started for suspending, losing its work, and one that was has no source of random
     numbers, which an installer wants.
 - **VirtualBox:**
@@ -267,8 +269,10 @@ Fusion (on Apple silicon) took snapshots of an empty VM off and running, went ba
 a running guest's memory is saved (`...-SnapshotN.vmem`), and going back to it leaves the VM suspended, so `resume` goes on from there.
 `UPDRAFT_FUSION_TESTS=1 tst_vm_hosts` does it again with a VM of its own.
 
-Tart (2.43, on Apple silicon, its `shared` network) made, started, stopped, copied and deleted real VMs, and Apple's firmware started a small test
-program from the boot disk the agent makes. iPXE itself was not tried there, no guest was installed, and `host` and `bridged:` networks were not used.
+Tart (2.43, on Apple silicon): a signed `vm create` copied a template with Debian 13 on it, the copy came up on the `shared` network with its MAC and
+answered over SSH, went on running while the agent was stopped, and `vm stop`, `vm start` and `vm delete` worked. The template was installed by hand,
+from a boot disk with the Debian installer's own kernel, since iPXE crashes there. On `host` and `bridged:` a VM started, but without a system in it, so
+traffic was not checked. macOS guests were not tried.
 `UPDRAFT_TART_TESTS=1 UPDRAFT_VM_LOADER=wait.efi tst_vm_hosts` does it again in a Tart folder of its own; `tests/agent/vm_wait_loader.c` says how to
 build `wait.efi`, which is needed because a VM with nothing to boot powers off at once.
 

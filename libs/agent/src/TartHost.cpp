@@ -136,6 +136,7 @@ VmCreated TartHost::create(const VmCreate &c)
         return {{}, {}, "exists", "Tart already has a VM called " + name};
     if (why = sourceProblem(c, *all); !why.empty()) return {{}, {}, "tool", why};
 
+    // Commands name a template (fleet::Vms); an empty VM is for the test with a real Tart.
     // Tart makes a VM aside and moves it to its place, so one that failed leaves none.
     const auto o = c.entry.spec ? m_exec(m_tart, {"create", name, "--linux", "--disk-size", std::to_string(diskGb(c.entry.spec->diskGib))})
                                 : m_exec(m_tart, {"clone", c.templateRef, name});

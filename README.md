@@ -784,7 +784,7 @@ Two flags, both off by default:
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the
   agent restarts, paused work is gone (a script) or starts again from its saved state (a queued download or install). A
   pause running out (the command's expiry, or 24 hours) is tested with the engine's clock moved on, not by waiting.
-- **VMs on VirtualBox and Hyper-V** are checked against stand-ins only; none was made for real yet. Tart made and ran real VMs, but no guest was installed in one.
+- **VMs on VirtualBox and Hyper-V** are checked against stand-ins only; none was made for real yet. Tart takes VMs from a template only, since iPXE crashes under Apple's firmware.
 - **VM snapshots and pictures** were tried with empty VMs on Fusion and libvirt, off and running; not with an installed system in the guest.
 - **Fleet accounts**: company sign-in was tested only against a stand-in provider, never a real one. The real macOS Keychain was not
   exercised (the test is opt-in, `UPDRAFT_TEST_REAL_SECRET_STORE=1`), nor were the Windows Credential Manager, the Linux Secret Service, or

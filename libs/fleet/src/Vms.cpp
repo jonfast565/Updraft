@@ -81,7 +81,9 @@ private:
         if (out->hypervisor == "libvirt" && out->spec && out->spec->guest == "windows" && out->spec->arch != "amd64")   // QEMU's arm64 machine has no disk Windows can use by itself
             return reject(why, m_at + ".spec: windows on libvirt needs arch amd64");
         if (out->hypervisor == "hyperv" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on hyperv (it starts from the network by itself)");
-        if (out->hypervisor == "tart" && out->spec && out->spec->guest == "windows") return reject(why, m_at + ".spec: Tart runs Linux and macOS only, not windows");
+        // iPXE crashes a VM under Apple's firmware, which has no network boot of its own, so nothing could install an empty one
+        if (out->hypervisor == "tart" && out->spec) return reject(why, m_at + " needs a template on tart: an empty VM cannot install itself there");
+        if (out->hypervisor == "tart" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on tart (iPXE does not run there)");
         if (out->hypervisor == "virtualbox" && !out->spec && m_e["boot"].asString() != "disk")   // where its disks are attached is the template's own
             return reject(why, m_at + ".boot must be disk for a template on virtualbox");
         out->mac = m_e["mac"].asString();

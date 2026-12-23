@@ -834,9 +834,21 @@ const VmExample kVmExamples[] = {
     {"utm", "arm64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
     {"libvirt", "amd64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
     {"hyperv", "amd64", "00:15:5d:00:12:34", "none", "disk"},
-    {"tart", "arm64", "52:54:00:12:34:56", "none", "ipxe-disk"},
+    {"tart", "arm64", "52:54:00:12:34:56", "none", "disk"},
     {"virtualbox", "amd64", "08:00:27:12:34:56", "none", "ipxe-disk"},
 };
+
+// Tart VMs come from a template: there is nothing to install, so no netboot profiles.
+int tartExample(Json vm, const std::string &dir)
+{
+    vm.set("template", "debian-base");
+    Json list = Json::Array{};
+    list.push(std::move(vm));
+    if (const int rc = writeNew(dir, {{"vms.json", Json().set("vms", std::move(list)).dump(2) + "\n"}}); rc != kOk) return rc;
+    std::cout << "wrote " << dir << "/vms.json (lab01, a copy of the owner's template \"debian-base\", on the owner's network \"lab\")\n"
+              << "next: updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
+    return kOk;
+}
 
 // updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian or
 // Windows, the hypervisor's guest tools), with the same MAC in both.
@@ -860,9 +872,10 @@ int vm(const std::vector<std::string> &args)
     const bool windows = guest == "windows";
     const ProfilesFile::Example e = ProfilesFile::example(guest, arch, x->guestTools);
     Json vm;
-    vm.set("op", "create").set("name", "lab01").set("hypervisor", hv).set("mac", x->mac).set("network", "lab").set("boot", x->boot).set("start", true)
-        .set("spec", Json().set("arch", arch).set("cpus", windows ? 4 : 2).set("memory_mib", windows ? 4096 : 2048)
-                          .set("disk_gib", windows ? 64 : 20).set("guest", guest));
+    vm.set("op", "create").set("name", "lab01").set("hypervisor", hv).set("mac", x->mac).set("network", "lab").set("boot", x->boot).set("start", true);
+    if (hv == "tart") return tartExample(std::move(vm), p.value("dir"));
+    vm.set("spec", Json().set("arch", arch).set("cpus", windows ? 4 : 2).set("memory_mib", windows ? 4096 : 2048)
+                       .set("disk_gib", windows ? 64 : 20).set("guest", guest));
     Json list = Json::Array{};
     list.push(std::move(vm));
     updraft::fleet::Vms checked;
