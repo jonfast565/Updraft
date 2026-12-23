@@ -36,7 +36,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | `http_port` | `8069` | Boot files and configs are served on `address:http_port`. |
 | `serve_as` | the address | The address clients use to reach the server, when it differs (behind NAT). |
 | `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. |
-| `ipxe.bios`, `ipxe.efi` | | `undionly.kpxe` and `ipxe.efi`, pinned by SHA-256, from the downloads folder. dnsmasq needs at least one of them. |
+| `ipxe.bios`, `ipxe.efi`, `ipxe.arm64` | | `undionly.kpxe`, `ipxe.efi` and `ipxe-arm64.efi`, pinned by SHA-256, from the downloads folder. dnsmasq needs at least one of them. |
 | `report_clients` | `false` | Name MACs and addresses in the command's output. Without it the output names host names only. |
 | `work_dir` | `<state_dir>-netboot` | dnsmasq's config, hosts file, leases and TFTP files. These are world-readable, because dnsmasq reads them after it drops root, so they sit beside the private state folder rather than in it. |
 
@@ -46,7 +46,7 @@ starts it again, and gives up after five stops in five minutes. If the boot serv
 yet, the port is taken, dnsmasq or an iPXE file is missing), the agent tries again every minute. A plan it was serving
 before a restart waits for that; if the command expires first, it fails with the problem's code. Without the system
 agent (`needs-system`), a plan fails at once. Plain BIOS PXE clients get `undionly.kpxe` and
-UEFI x86-64 clients get `ipxe.efi` over TFTP. iPXE clients (user class `iPXE`) get `http://address:port/boot.ipxe`.
+UEFI x86-64 clients get `ipxe.efi`, UEFI arm64 clients `ipxe-arm64.efi`, over TFTP. iPXE clients (user class `iPXE`) get `http://address:port/boot.ipxe`.
 
 With `dhcp: none`, point the other DHCP server at `http://serve_as:http_port/boot.ipxe` **for iPXE clients only**
 (ISC dhcpd: `if exists user-class and option user-class = "iPXE"`). Otherwise send iPXE clients a file name served over

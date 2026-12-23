@@ -397,13 +397,20 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **A new boundary.** An agent with `vms` on drives hypervisors as its user: it can make VMs, which use CPU, memory and
   disk, and start network-booted installs. Everything it may use is the owner's: the hypervisors, templates, networks
   (owner names mapped to each hypervisor's networks) and limits (number of VMs, memory, disk, CPUs). The system agent refuses
-  (`needs-user`).
+  (`needs-user`), also for VMs its own record names, with one exception: a Proxmox VE server. The agent only sends it requests with a
+  token, and starts no hypervisor tool as root. What it may do there is the token's rights, so an owner who gives it a token of
+  `root@pam` gives a leaked signing key as much of that server as the limits above allow, and a leaked config all of it.
 - **What a key can do.** A leaked key can create VMs within those limits, on those networks, from those templates, and
   start, stop or delete only VMs this agent created. They are recorded by `.vmx` path or the hypervisor's id, never matched by name
   against VMs the owner made. Tart has only names, so a random mark in the VM's folder is checked before anything is done to it.
 - **No injection.** Fusion's tools get every value as a separate argument. UTM's AppleScripts are fixed text, and every
   value reaches them through `on run argv`. Names, MACs and sizes are checked by the parser before any of it runs.
 - **Deleting on VirtualBox** also deletes the disks a VM uses, so one with a disk from outside its own folder is refused.
+- **A Proxmox VE server is another machine.** The agent holds an API token for it, in its config like the report token; whoever reads that has the token's rights, so
+  the docs limit it to one pool, storage and bridge. It goes to the owner's address only, which is `https` or plain `http` on this machine's loopback: no redirect is followed, no proxy used, and an untrusted certificate is
+  refused. It is in no message or log, and the results sent to the fleet server name neither the server nor its nodes. What the server answers is untrusted: bounded in size, and names, numbers and states are checked before use.
+- **Numbers used again.** Proxmox gives a deleted VM's number to the next one, so the VM's hardware UUID is compared before anything is done to it. Between that look and the
+  step itself somebody could still swap the VM; the time is one request long.
 - **Nothing is fetched for a template.** Tart would pull an unknown name from a registry; only a local VM is cloned.
 - **UTM's Automation permission** is the owner's to give, in macOS's own prompt. A refusal is reported as `automation`.
 - **In the clear on the lab network.** The agent config that netboot serves to a new machine (`agent.json`, with the

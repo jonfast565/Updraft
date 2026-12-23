@@ -12,6 +12,7 @@
 #include "updraft/base/Secret.h"
 #include "updraft/base/TextCodec.h"
 #include "updraft/agent/FetchQueue.h"
+#include "updraft/agent/ProxmoxHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
@@ -685,6 +686,16 @@ public:
                 REQUIRE((mac.empty() || fleet::Vms::validMac("virtualbox", mac)));
             }
             (void)agent::VirtualBoxHost::foreignDisk(info, "/v/lab01");
+        }
+        const std::string answered = R"({"data":{"status":"stopped","lock":"suspended","smbios1":"uuid=0c0c0c0c-1111-2222-3333-444444444444","net0":"virtio=BC:24:11:00:00:01,bridge=vmbr0"},"message":"m","errors":{"a":"b"}})";
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto reply = agent::ProxmoxApi::read("x", {i % 2 ? 200 : 500, mutate(rng, answered), {}});
+            REQUIRE((i % 2 || !reply.ok()));
+            (void)agent::ProxmoxHost::powerFrom(reply.data);
+            const std::string uuid = agent::ProxmoxHost::uuidFrom(reply.data["smbios1"].asString()), mac = agent::ProxmoxHost::macFrom(reply.data["net0"].asString());
+            REQUIRE((uuid.empty() || agent::ProxmoxHost::idFrom(agent::ProxmoxHost::idText(105, uuid))));
+            REQUIRE((mac.empty() || fleet::Vms::validMac("proxmox", mac)));
+            (void)agent::ProxmoxHost::idFrom(mutate(rng, "105/0c0c0c0c-1111-2222-3333-444444444444"));
         }
     }
 

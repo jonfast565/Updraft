@@ -836,6 +836,7 @@ const VmExample kVmExamples[] = {
     {"hyperv", "amd64", "00:15:5d:00:12:34", "none", "disk"},
     {"tart", "arm64", "52:54:00:12:34:56", "none", "disk"},
     {"virtualbox", "amd64", "08:00:27:12:34:56", "none", "ipxe-disk"},
+    {"proxmox", "amd64", "bc:24:11:12:34:56", "qemu", "disk"},
 };
 
 // Tart VMs come from a template: there is nothing to install, so no netboot profiles.
@@ -848,6 +849,15 @@ int tartExample(Json vm, const std::string &dir)
     std::cout << "wrote " << dir << "/vms.json (lab01, a copy of the owner's template \"debian-base\", on the owner's network \"lab\")\n"
               << "next: updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
     return kOk;
+}
+
+// The example's profiles for the VM's own MAC, or the VM would find nothing to install.
+std::string profilesFor(const std::string &profiles, const std::string &mac)
+{
+    const auto doc = Json::parse(profiles);
+    Json profile = (*doc)["profiles"].array().front();
+    profile.set("mac", mac);
+    return Json().set("profiles", Json::Array{std::move(profile)}).dump(2) + "\n";
 }
 
 // updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian or
@@ -866,7 +876,7 @@ int vm(const std::vector<std::string> &args)
     const std::string arch = p.isSet("arch") ? p.value("arch") : x == std::end(kVmExamples) ? "" : x->arch;
     if (x == std::end(kVmExamples) || (guest != "debian" && guest != "windows") || (arch != "arm64" && arch != "amd64") || p.positional().empty() ||
         p.positional()[0] != "example" || !p.isSet("dir")) {
-        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
+        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
         return kUsage;
     }
     const bool windows = guest == "windows";
@@ -884,7 +894,7 @@ int vm(const std::vector<std::string> &args)
         return kUsage;
     }
     const std::string dir = p.value("dir");
-    if (const int rc = writeNew(dir, {{"vms.json", Json().set("vms", std::move(list)).dump(2) + "\n"}, {"profiles.json", e.profiles}, {e.configName, e.config}}); rc != kOk)
+    if (const int rc = writeNew(dir, {{"vms.json", Json().set("vms", std::move(list)).dump(2) + "\n"}, {"profiles.json", profilesFor(e.profiles, x->mac)}, {e.configName, e.config}}); rc != kOk)
         return rc;
     std::cout << "wrote " << dir << "/vms.json, profiles.json and " << e.configName << " (lab01, " << x->mac << ", on the owner's network \"lab\")\n"
               << (windows ? "next: copy WinPE's files out of the ISO (updraftctl fleet netboot windows-files), fetch them, the drivers, the\n"
@@ -930,7 +940,7 @@ const char *const kUsageText =
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
-    "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox --dir DIR [--guest debian|windows]\n"
+    "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"

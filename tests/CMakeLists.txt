@@ -295,6 +295,7 @@ updraft_add_test(tst_netboot SOURCES agent/tst_netboot.cpp LIBS Updraft::agent u
 updraft_add_test(tst_os_packages SOURCES agent/tst_os_packages.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_vms SOURCES agent/tst_vms.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_vm_hosts SOURCES agent/tst_vm_hosts.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_proxmox SOURCES agent/tst_proxmox.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

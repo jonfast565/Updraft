@@ -136,7 +136,7 @@ VmEntry shot(VmEntry::Op op, const std::string &name, const std::string &snapsho
 
 struct Rig {
     test::TempDir dir;
-    std::shared_ptr<FakeHost> fusion = std::make_shared<FakeHost>(), utm = std::make_shared<FakeHost>();
+    std::shared_ptr<FakeHost> fusion = std::make_shared<FakeHost>(), utm = std::make_shared<FakeHost>(), proxmox = std::make_shared<FakeHost>();
     std::map<std::string, std::vector<std::string>> results;
     std::map<std::string, std::string> output;
     std::string registry, running = "none yet";
@@ -148,7 +148,7 @@ struct Rig {
         o.config = std::move(config);
         o.config.dir = dir.path();
         o.userScope = user;
-        o.hosts = {{"fusion", fusion}, {"utm", utm}};
+        o.hosts = {{"fusion", fusion}, {"utm", utm}, {"proxmox", proxmox}};
         VmRunner::Host h;
         h.chunk = [this](const std::string &id, const ScriptChunk &c) { output[id] += c.data; };
         h.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
@@ -226,7 +226,7 @@ public:
             {R"([{"op":"create","name":"a","hypervisor":"tart","spec":{},"boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", "needs a template on tart"},
             {R"([{"op":"create","name":"a","hypervisor":"tart","template":"base","mac":"52:54:00:00:00:01","network":"lab"}])", ".boot must be disk on tart"},
             {R"([{"op":"create","name":"a","hypervisor":"virtualbox","template":"base","mac":"08:00:27:00:00:01","network":"lab"}])", "boot must be disk for a template"},
-            {R"([{"op":"create","name":"a","hypervisor":"xen","spec":{},"mac":"52:54:00:00:00:01","network":"lab"}])", "fusion, utm, libvirt, hyperv, tart or virtualbox"},
+            {R"([{"op":"create","name":"a","hypervisor":"xen","spec":{},"mac":"52:54:00:00:00:01","network":"lab"}])", "fusion, utm, libvirt, hyperv, tart, virtualbox or proxmox"},
             {R"([{"op":"create","name":"a","hypervisor":"utm","spec":{"guest":"windows","memory_mib":2048,"disk_gib":64},"mac":"52:54:00:00:00:01","network":"lab"}])",
              "windows needs"},
             {R"([{"op":"create","name":"a","hypervisor":"utm","spec":{"guest":"windows","memory_mib":4096,"disk_gib":32},"mac":"52:54:00:00:00:01","network":"lab"}])",
@@ -283,6 +283,35 @@ public:
         e.boot = "ipxe-disk";   // no boot server here
         UPDRAFT_COMPARE(rig.runner->refusal({{e}}), std::string("boot"));
         UPDRAFT_COMPARE(rig.runner->refusal({{named(VmEntry::Op::Delete, "someone-elses")}}), std::string("not-ours"));
+    }
+
+    // The system agent drives a Proxmox server, which it reaches with a token, and none of this machine's own hypervisors,
+    // not even for a VM its record says is its own. One entry it may not run refuses the whole command.
+    void theSystemAgentDrivesProxmoxOnly()
+    {
+        AgentConfig::Vms c = gate();
+        c.hypervisors = {"fusion", "utm", "proxmox"};
+        c.networks["lab"].proxmox = "vmbr1";
+        c.pictures = true;
+        Rig rig(c, false, R"([{"name":"old","hypervisor":"fusion","id":"id-old"}])");
+        const VmEntry good = createEntry("lab01", "proxmox", "bc:24:11:00:00:01");
+        UPDRAFT_COMPARE(rig.runner->refusal({{createEntry("a")}}), std::string("needs-user"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{good, createEntry("a", "utm", "52:54:00:00:00:01")}}), std::string("needs-user"));
+        for (const VmEntry &e : {named(VmEntry::Op::Start, "old"), named(VmEntry::Op::Delete, "old"), shot(VmEntry::Op::Revert, "old", "x")})
+            UPDRAFT_COMPARE(rig.runner->refusal({{good, e}}), std::string("needs-user"));
+        VmRunner::Picture job;
+        UPDRAFT_COMPARE(rig.runner->picture("old", &job), std::string("needs-user"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{named(VmEntry::Op::Delete, "someone-elses")}}), std::string("not-ours"));
+        REQUIRE(!rig.runner->start("c0", {{good, createEntry("a")}}));
+
+        UPDRAFT_COMPARE(rig.run("c1", {good})[0], std::string("applied"));
+        UPDRAFT_TRY(rig.runner->owned().size() == 2, 5000);
+        UPDRAFT_COMPARE(rig.run("c2", {named(VmEntry::Op::Delete, "lab01")})[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.proxmox->calls.front(), std::string("create lab01"));
+        REQUIRE((rig.fusion->calls.empty() && rig.utm->calls.empty()));
+
+        c.hypervisors = {"fusion"};   // the owner's list still decides
+        UPDRAFT_COMPARE(Rig(c, false).runner->refusal({{good}}), std::string("hypervisor-off"));
     }
 
     // Created, started, recorded (and saved at once); then stopped and deleted by the record's id, never by name.
@@ -784,6 +813,7 @@ public:
 
 UPDRAFT_CASE(TstVms, payloadsAreChecked)
 UPDRAFT_CASE(TstVms, theOwnersGate)
+UPDRAFT_CASE(TstVms, theSystemAgentDrivesProxmoxOnly)
 UPDRAFT_CASE(TstVms, createsStartsAndDeletesItsOwn)
 UPDRAFT_CASE(TstVms, suspendsAndResumesItsOwn)
 UPDRAFT_CASE(TstVms, failuresStopTheRest)

@@ -1,6 +1,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
+#include "updraft/agent/ProxmoxHost.h"
 #include "updraft/agent/TartHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/WakeLine.h"
@@ -312,10 +313,32 @@ private:
         if (!dir.empty() && !base::Fs::isAbsolute(dir)) return fail("vms.dir must be an absolute path");
         if (!dir.empty()) v.dir = dir;
         for (const auto &[name, t] : o["templates"].object()) {
-            if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx or .vhdx path or a VM's name");
+            if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx or .vhdx path, a VM's name or its Proxmox number");
             v.templates[name] = t.asString();
         }
-        return vmNetworks(o["networks"]) && vmLimits(o);
+        return vmNetworks(o["networks"]) && vmLimits(o) && proxmox(o["proxmox"]);
+    }
+
+    bool proxmox(const Json &o)
+    {
+        AgentConfig::Vms &v = m_c.vms;
+        const bool used = std::find(v.hypervisors.begin(), v.hypervisors.end(), "proxmox") != v.hypervisors.end();
+        if (!o.isObject()) return !used || fail("vms.proxmox must say which server to use");
+        AgentConfig::Vms::Proxmox &p = v.proxmox;
+        const auto u = base::Url::parse(Value::str(o["url"]));
+        const bool plain = u && u->userInfo().empty() && !u->hasQuery() && !u->hasFragment() && (u->path().empty() || u->path() == "/");
+        if (!plain || !(u->scheme() == "https" || Urls::loopbackHttp(*u))) return fail("vms.proxmox.url must be https://<host>:8006 and nothing more");
+        p.url = u->toString();
+        if (p.url.ends_with('/')) p.url.pop_back();
+        p.node = Value::str(o["node"]);
+        p.storage = Value::str(o["storage"]);
+        p.pool = Value::str(o["pool"]);
+        p.caFile = Value::str(o["ca_file"]);
+        p.token = Value::str(o["token"]);
+        if (!ProxmoxApi::validId(p.node) || !ProxmoxApi::validId(p.storage)) return fail("vms.proxmox needs the names of a node and a storage");
+        if (!p.pool.empty() && !ProxmoxApi::validId(p.pool)) return fail("vms.proxmox.pool must be a pool's name");
+        if (!p.caFile.empty() && !base::Fs::isAbsolute(p.caFile)) return fail("vms.proxmox.ca_file must be an absolute path");
+        return ProxmoxApi::validToken(p.token) || fail("vms.proxmox.token must be user@realm!name=secret");
     }
 
     bool desktop()
@@ -368,7 +391,7 @@ private:
     {
         for (const auto &[name, n] : o.object()) {
             AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {}), Value::str(n["libvirt"], {}), Value::str(n["hyperv"], {}),
-                                          Value::str(n["tart"], {}), Value::str(n["virtualbox"], {})};
+                                          Value::str(n["tart"], {}), Value::str(n["virtualbox"], {}), Value::str(n["proxmox"], {})};
             const bool vmnet = net.fusion.starts_with("vmnet") && net.fusion.size() > 5 && net.fusion.size() < 9 &&
                                std::all_of(net.fusion.begin() + 5, net.fusion.end(), [](char c) { return c >= '0' && c <= '9'; });
             if (!fleet::Vms::validName(name)) return fail("vms.networks names must be lower-case words");
@@ -382,6 +405,7 @@ private:
             if (!net.tart.empty() && !TartHost::validNetwork(net.tart)) return fail("vms.networks." + name + ".tart must be shared, host or bridged:<interface>");
             if (!net.virtualbox.empty() && !VirtualBoxHost::validNetwork(net.virtualbox))
                 return fail("vms.networks." + name + ".virtualbox must be nat, or natnetwork:, hostonly:, hostonlynet: or bridged: and a name");
+            if (!net.proxmox.empty() && !ProxmoxHost::validNetwork(net.proxmox)) return fail("vms.networks." + name + ".proxmox must be a bridge, or <bridge>:<vlan tag>");
             m_c.vms.networks[name] = net;
         }
         return true;
@@ -607,7 +631,8 @@ const std::string &AgentConfig::Vms::Network::on(const std::string &hypervisor) 
     if (hypervisor == "libvirt") return libvirt;
     if (hypervisor == "hyperv") return hyperv;
     if (hypervisor == "tart") return tart;
-    return hypervisor == "virtualbox" ? virtualbox : none;
+    if (hypervisor == "virtualbox") return virtualbox;
+    return hypervisor == "proxmox" ? proxmox : none;
 }
 
 } // namespace updraft::agent

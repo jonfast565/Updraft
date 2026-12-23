@@ -86,6 +86,9 @@ private:
         if (out->hypervisor == "tart" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on tart (iPXE does not run there)");
         if (out->hypervisor == "virtualbox" && !out->spec && m_e["boot"].asString() != "disk")   // where its disks are attached is the template's own
             return reject(why, m_at + ".boot must be disk for a template on virtualbox");
+        // the boot disk is made on the agent's machine, and Proxmox is another one
+        if (out->hypervisor == "proxmox" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on proxmox (an empty VM starts from the network by itself)");
+        if (out->hypervisor == "proxmox" && out->spec && out->spec->guest == "windows" && out->spec->arch != "amd64") return reject(why, m_at + ".spec: windows on proxmox needs arch amd64");
         out->mac = m_e["mac"].asString();
         if (!Vms::validMac(out->hypervisor, out->mac))
             return reject(why, m_at + ".mac must be a lower-case unicast MAC" + std::string(out->hypervisor == "fusion" ? " from 00:50:56:00:00:00 to 00:50:56:3f:ff:ff" : ""));
@@ -122,7 +125,7 @@ private:
 
 const std::vector<std::string> &Vms::hypervisors()
 {
-    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv", "tart", "virtualbox"};
+    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv", "tart", "virtualbox", "proxmox"};
     return all;
 }
 
@@ -137,6 +140,8 @@ std::string Vms::hypervisorList()
 }
 
 bool Vms::hostArchOnly(std::string_view hypervisor) { return hypervisor == "hyperv" || hypervisor == "tart" || hypervisor == "virtualbox"; }
+
+bool Vms::overNetwork(std::string_view hypervisor) { return hypervisor == "proxmox"; }
 
 bool Vms::validName(std::string_view name)
 {
