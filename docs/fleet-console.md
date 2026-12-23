@@ -18,6 +18,9 @@ secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linu
 The older way, one shared admin token, still works under Settings; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
 `report.commands`; all off by default), see the README's "Fleet reports".
 
+The window, the page, the filters, sorting and columns of Machines, and the name you signed in with are as you left them. While a filter
+hides machines, a button beside the filters says how many and clears it.
+
 ## Signing in
 
 ![Sign in](screenshots/fleet-22-sign-in-company-light.png)

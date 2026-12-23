@@ -41,7 +41,7 @@ public:
 
 signals:
     void pushRequested();
-    void rollbackRequested(const QString &product);
+    void rollbackRequested(const QString &product, const QString &commandId);   // of the push to undo
     void resultsRequested(const QString &commandId);   // the combined results of the selected command
     void scriptSelected(const QString &commandId);   // a run-script row was chosen ("" when the selection is something else)
 

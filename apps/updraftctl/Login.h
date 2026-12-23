@@ -19,6 +19,7 @@ public:
         std::function<std::optional<std::string>(const std::string &prompt, std::string *why)> newSecret;   // asked twice
         std::function<bool(const std::string &url)> openBrowser;
         std::ostream &out, &err;
+        std::string profile = {};   // where the server signed in to is remembered (FleetProfile); "" = nowhere
     };
     static bool owns(const std::string &verb) { return verb == "login" || verb == "logout" || verb == "whoami"; }
     static int run(const std::vector<std::string> &args);                       // the arguments after "fleet"

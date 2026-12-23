@@ -148,6 +148,23 @@ void ConsoleWindow::buildSidebar()
     connect(m_sidebar, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
 }
 
+void ConsoleWindow::restoreView(const QSettings &from)
+{
+    if (from.contains("window/geometry")) restoreGeometry(from.value("window/geometry").toByteArray());
+    const int page = from.value("window/page", int(OverviewIdx)).toInt();
+    m_startPage = page >= 0 && page < PageCount && page != AccountsIdx ? Page(page) : OverviewIdx;   // Accounts is there only for an admin who is signed in
+    m_session->setLastUser(from.value("user").toString().toStdString());
+    m_machines->restoreView(from);
+}
+
+void ConsoleWindow::saveView(QSettings &to) const
+{
+    to.setValue("window/geometry", saveGeometry());
+    to.setValue("window/page", int(m_client->connected() ? currentPage() : m_startPage));   // not the Settings page one is sent to for want of a server
+    to.setValue("user", QString::fromStdString(m_session->lastUser()));
+    m_machines->saveView(to);
+}
+
 void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
 
 void ConsoleWindow::connectClient()
@@ -163,9 +180,12 @@ void ConsoleWindow::connectClient()
     connect(m_refresh, &QToolButton::clicked, m_client, &C::refresh);
     connect(m_settings, &SettingsPage::connectRequested, this, &ConsoleWindow::onConnect);
     connect(m_notConnected->button(), &QPushButton::clicked, this, [this] { showPage(SettingsIdx); });
-    connect(m_software, &SoftwarePage::pushRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Install, p); });
+    connect(m_software, &SoftwarePage::pushRequested, this, [this](const QString &p, const QString &version) { openPush(fleet::CommandAction::Install, p, {}, nullptr, version); });
     connect(m_rollouts, &RolloutsPage::pushRequested, this, [this] { openPush(fleet::CommandAction::Install, {}); });
-    connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p) { openPush(fleet::CommandAction::Rollback, p); });
+    connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p, const QString &command) {
+        const PushTarget t = targetOf(command);
+        openPush(fleet::CommandAction::Rollback, p, {}, nullptr, {}, &t);
+    });
     m_scriptWatcher = new ScriptOutputWatcher(m_client, m_rollouts->scriptView(), this);
     connect(m_rollouts, &RolloutsPage::scriptSelected, m_scriptWatcher, &ScriptOutputWatcher::watch);
     m_jobsWatcher = new JobsWatcher(m_client, m_scripts->view(), &m_signedScripts, this);
@@ -428,15 +448,30 @@ void ConsoleWindow::editRule(const QString &id)
     saveRules(next);
 }
 
-void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines, const fleet::Packages *packages)
+// Who a sent command was for; nobody when it is not listed any more, so that a person has to choose.
+PushTarget ConsoleWindow::targetOf(const QString &command) const
+{
+    PushTarget t;
+    for (const QJsonValue &v : m_client->commands()) {
+        if (v[u"id"].toString() != command) continue;
+        const QJsonObject to = v[u"targets"].toObject();
+        t.all = to.value(u"all").toBool();
+        for (const QJsonValue &g : to.value(u"host_groups").toArray()) t.groups.push_back(g.toString().toStdString());
+        for (const QJsonValue &m : to.value(u"machines").toArray()) t.machines.push_back(m.toString().toStdString());
+    }
+    return t;
+}
+
+void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines, const fleet::Packages *packages, const QString &version, const PushTarget *target)
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     PushDialog dlg(m_client->machines(), lastSerial(), this);
     dlg.setKeys(m_keysFile->keys());
     dlg.setPrivate(m_private);
-    dlg.preset(action, product);
+    dlg.preset(action, product, version);
     if (packages) dlg.presetPackages(*packages);
     if (!machines.isEmpty()) dlg.presetMachines(machines);
+    if (target) dlg.presetTarget(*target);
     if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.keyFile(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.encrypted());
 }
 
@@ -773,7 +808,7 @@ void ConsoleWindow::onConnection(bool ok, const QString &problem)
     emit statusChanged(configured, ok, needsAttention());
     if (ok) { if (m_bannerIsConnection) { m_bannerIsConnection = false; m_bannerFrame->hide(); } }
     else { m_bannerTone = Tone::Danger; m_bannerIsConnection = true; m_banner->setText(configured ? problem : QString()); ui_style::Callout::apply(m_bannerFrame, Tone::Danger); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
-    if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok) showPage(OverviewIdx); }
+    if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok && currentPage() == SettingsIdx) showPage(std::exchange(m_startPage, OverviewIdx)); }
 }
 
 // How changes reach this window, on the connection's pill.

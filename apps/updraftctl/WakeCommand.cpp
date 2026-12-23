@@ -1,5 +1,6 @@
 #include "WakeCommand.h"
 #include "Fleet.h"
+#include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Text.h"
@@ -51,9 +52,13 @@ int WakeCommand::run(const std::vector<std::string> &args)
     std::string why;
     if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << p.helpText(); return kUsage; }
     if (p.helpRequested()) { std::cout << p.helpText(); return kOk; }
+    FleetProfile::fill(&p);
     if (!p.isSet("server")) { std::cerr << "error: --server is needed\n"; return kUsage; }
-    const std::string server = p.value("server"), ids = updraft::base::Text::join(p.positional(), ",");
-    const auto answer = FleetCommand::call(server, FleetCommand::tokenFor(server, p.value("token")), "GET", "/admin/wake?machines=" + updraft::base::Url::percentEncode(ids), {}, &why);
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    const auto machines = FleetCommand::machineIds(server, token, p.positional(), &why);
+    if (!machines) return fail(why);
+    const std::string ids = updraft::base::Text::join(*machines, ",");
+    const auto answer = FleetCommand::call(server, token, "GET", "/admin/wake?machines=" + updraft::base::Url::percentEncode(ids), {}, &why);
     if (!answer) return fail(why == "not found" ? "this server is too old to wake machines" : why);
     WakePlan plan;
     if (!WakePlan::read(*answer, &plan)) return fail("the server's answer makes no sense");

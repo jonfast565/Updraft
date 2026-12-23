@@ -70,12 +70,12 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     m_words = words;
     m_minutes = new QSpinBox;
     m_minutes->setRange(1, fleet::SessionGrant::kMaxMinutes);
-    m_minutes->setValue(30);
+    m_minutes->setValue(m_settings->value("desk/minutes", 30).toInt());
     m_minutes->setSuffix(tr(" minutes"));
     m_minutes->setAccessibleName(tr("Longest duration"));
     m_wait = new QSpinBox;
     m_wait->setRange(1, 24 * 60);
-    m_wait->setValue(15);
+    m_wait->setValue(m_settings->value("desk/wait", 15).toInt());
     m_wait->setSuffix(tr(" minutes"));
     m_wait->setAccessibleName(tr("How long to wait for the machine"));
     m_operator = new QLineEdit(m_settings->value("desk/operator").toString());
@@ -239,6 +239,8 @@ void SessionWindow::begin()
     m_acceptKey->hide();
     if (m_operator->text().trimmed().isEmpty()) return fail(m_words.needsName);
     m_settings->setValue("desk/operator", m_operator->text().trimmed());
+    m_settings->setValue("desk/minutes", m_minutes->value());
+    m_settings->setValue("desk/wait", m_wait->value());
     m_settings->setValue("desk/keyfile", m_keyFile->text().trimmed());
     m_start->setEnabled(false);
     m_client->request("GET", QStringLiteral("/admin/desk"), {}, [this, turn = ++m_turn](int status, const QJsonObject &o) {

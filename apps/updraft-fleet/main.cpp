@@ -41,6 +41,8 @@ int main(int argc, char **argv)
     QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
 
     window.packager()->setSettings(&settings);
+    window.restoreView(settings);
+    QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
     window.setKeysFile(settings.value("command_keys_file").toString());
     QObject::connect(&window, &fleet_ui::ConsoleWindow::keysFileChosen, [&settings](const QString &file) { settings.setValue("command_keys_file", file); });
 

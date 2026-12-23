@@ -550,6 +550,16 @@ void PushDialog::presetMachines(const QStringList &ids)
     m_pick->setChecked(true);
 }
 
+// A group or machine that is no longer known is left out: never does the choice become wider than it was.
+void PushDialog::presetTarget(const PushTarget &t)
+{
+    if (t.all) return m_everyone->setChecked(true);
+    if (t.groups.empty()) return presetMachines(QtText::fromStd(t.machines));
+    const QStringList groups = QtText::fromStd(t.groups);
+    for (int i = 0; i < m_groups->count(); ++i) m_groups->item(i)->setCheckState(groups.contains(m_groups->item(i)->data(Qt::UserRole).toString()) ? Qt::Checked : Qt::Unchecked);
+    m_groupsRadio->setChecked(true);
+}
+
 void PushDialog::refresh()
 {
     const CommandAction a = action();

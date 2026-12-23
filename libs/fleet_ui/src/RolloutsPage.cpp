@@ -60,7 +60,7 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &RolloutsPage::selectionChanged);
     connect(m_rollback, &QPushButton::clicked, this, [this] {
         const auto sel = m_table->selectedItems();
-        if (!sel.isEmpty()) emit rollbackRequested(m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString());
+        if (!sel.isEmpty()) emit rollbackRequested(m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString(), selectedCommand());
     });
 }
 

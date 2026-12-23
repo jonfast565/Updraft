@@ -34,6 +34,7 @@ public:
     struct Decision { QString keyFile, reason; std::string phase; std::vector<int> failures; };
     void signRing(const QString &id, const Decision &d);
     void recall(const QString &id, const QString &keyFile);
+    rollout::Plan fresh() const;   // a new plan with the policy file, channel and rings of this server's newest version rollout
     static notify::Notification haltNotice(const rollout::Plan &p, const rollout::Verdict &v);
     static notify::Notification readyNotice(const rollout::Plan &p, const rollout::Verdict &v);
 

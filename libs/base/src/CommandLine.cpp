@@ -54,6 +54,12 @@ std::vector<std::string> CommandLine::values(std::string_view name) const
     return out;
 }
 
+void CommandLine::set(const std::string &name, const std::vector<std::string> &values)
+{
+    std::erase_if(m_given, [&](const auto &g) { return g.first == name; });
+    for (const std::string &v : values) m_given.emplace_back(name, v);
+}
+
 bool CommandLine::give(const Option &o, const std::string &shown, std::string value, std::string *err)
 {
     if (isSet(o.name) && !o.repeatable) { *err = shown + " given twice"; return false; }

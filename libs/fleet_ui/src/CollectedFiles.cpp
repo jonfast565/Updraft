@@ -12,6 +12,7 @@
 #include <QBuffer>
 #include <QDir>
 #include <QFileDialog>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QImageReader>
@@ -28,7 +29,7 @@ CollectedFilesDialog::CollectedFilesDialog(const QString &command, const QString
 {
     setWindowTitle(tr("Save collected files"));
     m_key->setText(m_settings->value("desk/keyfile").toString());
-    m_target->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).filePath(QStringLiteral("files-%1.tar").arg(machine.left(12))));
+    m_target->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).filePath(QStringLiteral("files-%1-%2.tar").arg(machine.left(12), QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")))));
     auto *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     form->addRow(tr("Signing key"), FileField::signingKey(m_key));

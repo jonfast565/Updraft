@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
 #include "updraft/fleet_ui/RolloutSignDialog.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -10,6 +11,8 @@
 
 #include <QMessageBox>
 #include <QPointer>
+
+#include <filesystem>
 
 namespace updraft::fleet_ui {
 
@@ -265,10 +268,27 @@ void RolloutPlans::recall(const QString &id, const QString &keyFile)
 
 // ------------------------------------------------------------------------------------------------ dialogs
 
+Plan RolloutPlans::fresh() const
+{
+    Plan p;
+    p.id = Plan::newId();
+    p.created = base::Time::now();
+    p.server = Plan::canonicalServer(m_client->server().toString().toStdString());
+    for (const char *r : {"5%", "25%", "everyone"}) p.rings.push_back(*rollout::PlanCodec::ringFromText(r));
+    for (const auto &e : m_store.list()) {
+        if (!e.plan || !e.plan->version || e.plan->server != p.server) continue;
+        std::error_code gone;
+        p.rings = e.plan->rings;
+        p.version = rollout::VersionChange{{}, {}, e.plan->version->channel, std::filesystem::is_regular_file(base::Fs::path(e.plan->version->policyFile), gone) ? e.plan->version->policyFile : std::string()};
+        break;
+    }
+    return p;
+}
+
 void RolloutPlans::askCreate()
 {
     if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return; }
-    RolloutPlanDialog dlg(inventory(), m_client->server().toString(), window());
+    RolloutPlanDialog dlg(inventory(), fresh(), window());
     if (dlg.exec() == QDialog::Accepted) if (const auto p = dlg.plan()) save(*p);
 }
 

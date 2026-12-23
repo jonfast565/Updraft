@@ -31,6 +31,7 @@ public:
 
     void presetPackages(const fleet::Packages &p);
     void presetMachines(const QStringList &ids);   // chosen machines, ticked
+    void presetTarget(const PushTarget &t);        // whoever an earlier push was for
     void setKeys(const fleet::CommandKeys &keys);   // the operators' keys file: which actions need two signatures
     void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }
     EncryptChoice *encrypt() const { return m_encrypt; }

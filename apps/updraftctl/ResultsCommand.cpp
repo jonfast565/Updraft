@@ -1,4 +1,5 @@
 #include "ResultsCommand.h"
+#include "FleetProfile.h"
 #include "Fleet.h"
 #include "SealedCommand.h"
 
@@ -219,6 +220,7 @@ int ResultsCommand::run(const std::vector<std::string> &args)
             return run(with);
         }
     }
+    FleetProfile::fill(&p);
     const auto u = base::Url::parse(p.value("server"));
     if (!u || (u->scheme() != "https" && u->scheme() != "http")) return usage("--server must be an http(s) URL");
     auto reader = SealedCommand::reader(p, &why);

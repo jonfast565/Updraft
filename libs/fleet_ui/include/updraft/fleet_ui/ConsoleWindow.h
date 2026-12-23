@@ -25,6 +25,7 @@
 #include <QListWidget>
 #include <QHash>
 #include <QMainWindow>
+#include <QSettings>
 #include <QPointer>
 #include <QStackedWidget>
 #include <QToolButton>
@@ -40,6 +41,9 @@ public:
 
     explicit ConsoleWindow(QtFleetClient *client, QWidget *parent = nullptr);
     void showPage(Page page);
+    // The window's size, page and machines view, and who signed in last: as they were left, and kept again by saveView().
+    void restoreView(const QSettings &from);
+    void saveView(QSettings &to) const;
     Page currentPage() const { return Page(m_sidebar->currentRow()); }
 
     OverviewPage *overview() const { return m_overview; }
@@ -70,7 +74,9 @@ public:
     void setScriptDrafts(const QString &dir) { m_desk->setDraftsDir(dir); }   // recent files and unsaved text are kept there
     void setMachineKeys(const QString &file) { m_private->setKnownFile(file); }   // shared with updraftctl
     PrivateScripts *privateScripts() const { return m_private; }
-    void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr);
+    void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
+                  const QString &version = {}, const PushTarget *target = nullptr);
+    PushTarget targetOf(const QString &command) const;
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial);
     static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
@@ -172,6 +178,7 @@ private:
     int m_lastConnected = -1;   // -1 unknown, 0 down, 1 up: the activity log notes changes only
     QJsonArray m_rules;
     KeyPrompt m_keyPrompt;
+    Page m_startPage = OverviewIdx;   // shown at the first connection
     QString m_lastKeyFile;   // the key file the last signed control used, offered again (only its path is kept)
     ui_style::Tone m_bannerTone = ui_style::Tone::Danger;
     bool m_bannerIsConnection = false;   // the banner shows a connection problem (it goes when the server answers)

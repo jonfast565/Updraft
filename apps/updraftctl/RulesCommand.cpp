@@ -1,6 +1,7 @@
 #include "RulesCommand.h"
 
 #include "Fleet.h"
+#include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -99,7 +100,9 @@ int RulesCommand::put(const std::vector<std::string> &args)
     CommandLine p("updraftctl fleet rules put", "Sends rules to the fleet server");
     p.add({"server", "url", "Fleet server base URL", ""}).add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""}).positionals(1, 1, "FILE");
     std::string why;
-    if (!p.parse(args, &why) || p.helpRequested() || !p.isSet("server")) return usage(why);
+    if (!p.parse(args, &why) || p.helpRequested()) return usage(why);
+    FleetProfile::fill(&p);
+    if (!p.isSet("server")) return usage(why);
     const auto rules = compiled(p.positional()[0]);
     if (!rules) return kFail;
     const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));

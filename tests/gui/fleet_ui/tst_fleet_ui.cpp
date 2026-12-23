@@ -431,6 +431,113 @@ public:
         REQUIRE(dlg.command()->overrideWindow == dlg.overrideBox()->isChecked());
     }
 
+    void aPushForWhoeverHadTheLastOne()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0)};
+        const auto ticked = [](const PushDialog &d) {
+            int n = 0;
+            for (auto *l : d.findChildren<QListWidget *>()) for (int i = 0; i < l->count(); ++i) n += l->item(i)->checkState() == Qt::Checked;
+            return n;
+        };
+        const auto preset = [&](PushDialog &d, const PushTarget &t) {
+            d.preset(fleet::CommandAction::Rollback, "acme-app");
+            d.presetTarget(t);
+            d.show();
+            d.next();
+        };
+        PushTarget one, group, gone, all;
+        one.machines = {"fedcba9876543210"};
+        group.groups = {"lab"};
+        gone.machines = {"aaaaaaaaaaaaaaaa"};
+        all.all = true;
+        PushDialog a(ms, 3), b(ms, 3), c(ms, 3), d(ms, 3), e(ms, 3);
+        preset(a, one);
+        REQUIRE_MESSAGE(a.preview()->text().startsWith("1 machine will receive it"), qPrintable(a.preview()->text()));
+        preset(b, group);
+        REQUIRE((b.groupsRadio()->isChecked() && b.preview()->text().startsWith("2 machines")));
+        for (auto *x : {&c, &d}) {   // a machine that is gone, and a push that is not known: nobody, never everyone
+            preset(*x, x == &c ? gone : PushTarget{});
+            REQUIRE((!x->everyoneRadio()->isChecked() && ticked(*x) == 0 && !x->button(QWizard::NextButton)->isEnabled()));
+        }
+        preset(e, all);
+        REQUIRE(e.everyoneRadio()->isChecked());
+    }
+
+    void theMachinesViewIsKeptAndSaysWhatItHides()
+    {
+        QTemporaryDir dir;
+        QSettings kept(dir.filePath("console.ini"), QSettings::IniFormat);
+        QJsonObject other = machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0);
+        other["host_groups"] = QJsonArray{"office"};
+        const QJsonArray ms{machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other};
+        {
+            MachinesPage p;
+            p.setMachines(ms);
+            REQUIRE(!p.clearFiltersButton()->isVisibleTo(&p));
+            p.groupFilter()->setCurrentText("office");
+            p.table()->sortByColumn(MachinesModel::Status, Qt::DescendingOrder);
+            p.saveView(kept);
+        }
+        MachinesPage p;
+        p.restoreView(kept);
+        p.saveView(kept);   // closed before any machine arrived: still kept
+        p.setMachines(ms);
+        UPDRAFT_COMPARE(p.groupFilter()->currentText(), QString("office"));
+        UPDRAFT_COMPARE(p.table()->horizontalHeader()->sortIndicatorSection(), int(MachinesModel::Status));
+        UPDRAFT_COMPARE(kept.value("machines/group").toString(), QString("office"));
+        UPDRAFT_COMPARE(p.shown().size(), qsizetype(1));
+        REQUIRE(p.clearFiltersButton()->isVisibleTo(&p));
+        UPDRAFT_COMPARE(p.clearFiltersButton()->text(), QString("1 hidden · Clear"));
+        p.resize(1000, 600);
+        p.show();
+        updraft::test::snap(&p, "fleet-machines-filtered");
+        const QPalette light = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&p, "fleet-machines-filtered-dark");
+        qApp->setPalette(light);
+        p.clearFiltersButton()->click();
+        UPDRAFT_COMPARE(p.shown().size(), qsizetype(2));
+        REQUIRE(!p.clearFiltersButton()->isVisibleTo(&p));
+        p.search()->setText("nothing like it");
+        UPDRAFT_COMPARE(p.shown().size(), qsizetype(0));
+        UPDRAFT_COMPARE(p.clearFiltersButton()->text(), QString("2 hidden · Clear"));
+    }
+
+    void theWindowOpensWhereItWasLeft()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        QTemporaryDir dir;
+        QSettings kept(dir.filePath("console.ini"), QSettings::IniFormat);
+        kept.setValue("window/page", int(ConsoleWindow::ComplianceIdx));
+        kept.setValue("user", "alice");
+        QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.restoreView(kept);
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::SettingsIdx);   // no server yet
+        w.saveView(kept);
+        UPDRAFT_COMPARE(kept.value("window/page").toInt(), int(ConsoleWindow::ComplianceIdx));
+        UPDRAFT_COMPARE(w.session()->lastUser(), std::string("alice"));
+        w.show();
+        const auto connect = [&] {
+            w.settings()->setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin");
+            w.settings()->connectButton()->click();
+        };
+        connect();
+        UPDRAFT_TRY(client.connected() && w.currentPage() == ConsoleWindow::ComplianceIdx, 10000);
+        w.showPage(ConsoleWindow::ActivityIdx);
+        connect();
+        UPDRAFT_TRY(client.connected(), 10000);
+        QTest::qWait(200);
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ActivityIdx);   // connecting again does not move one away
+        w.saveView(kept);
+        UPDRAFT_COMPARE(kept.value("window/page").toInt(), int(ConsoleWindow::ActivityIdx));
+    }
+
     void aPushIsSignedRelayedAndShownAsARollout()
     {
         FleetServer::Options o;
@@ -490,6 +597,19 @@ public:
         updraft::test::snap(&w, "fleet-5-software");
         w.showPage(ConsoleWindow::RolloutsIdx);
         updraft::test::snap(&w, "fleet-6-rollouts");
+
+        // rolling it back is for the groups that got it, not for everyone
+        w.rollouts()->table()->selectRow(0);
+        bool groups = false, back = false;
+        QTimer::singleShot(0, &w, [&] {
+            auto *push = qobject_cast<PushDialog *>(QApplication::activeModalWidget());
+            if (!push) return;
+            groups = push->groupsRadio()->isChecked() && push->groupList()->item(0)->checkState() == Qt::Checked;
+            back = push->actionBox()->currentData().toInt() == int(fleet::CommandAction::Rollback);
+            push->reject();
+        });
+        w.rollouts()->rollbackButton()->click();
+        REQUIRE((groups && back));
     }
 
     // A run-script push: the agent's chunks show in the Rollouts page while it runs (stderr apart), then its result and checks.
@@ -2458,6 +2578,9 @@ UPDRAFT_CASE(TstFleetUi, plannerCountsWhoGetsWhat)
 UPDRAFT_CASE(TstFleetUi, builtCommandsAreSerialisedAndChecked)
 UPDRAFT_CASE(TstFleetUi, softwareAndRolloutHelpers)
 UPDRAFT_CASE(TstFleetUi, wizardGathersAChecksAndSigns)
+UPDRAFT_CASE(TstFleetUi, aPushForWhoeverHadTheLastOne)
+UPDRAFT_CASE(TstFleetUi, theMachinesViewIsKeptAndSaysWhatItHides)
+UPDRAFT_CASE(TstFleetUi, theWindowOpensWhereItWasLeft)
 UPDRAFT_CASE(TstFleetUi, aPushIsSignedRelayedAndShownAsARollout)
 UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)

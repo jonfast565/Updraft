@@ -28,6 +28,8 @@ public:
 
     // Where the token is kept; not owned. Until one is given it stays in memory.
     void setStore(secret_store::SecretStore *store);
+    void setLastUser(const std::string &user) { m_lastUser = user; }   // offered at the next sign-in; the name only
+    const std::string &lastUser() const { return m_lastUser; }
     void setBrowser(std::function<bool(const QUrl &)> open) { m_browser = std::move(open); }   // the suites open none
 
     bool resume(const QUrl &server);                  // with what was kept; false when there is nothing

@@ -1,5 +1,6 @@
 #include "CareCommand.h"
 #include "Fleet.h"
+#include "FleetProfile.h"
 
 #include "updraft/base/Url.h"
 #include "updraft/fleet/MachineTags.h"
@@ -53,10 +54,12 @@ int CareCommand::run(const std::vector<std::string> &args)
     std::string why;
     if (!p.parse(args, &why)) return bad(why);
     if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
+    FleetProfile::fill(&p);
     if (!p.isSet("server")) return bad("--server is needed");
     using Handler = int (CareCommand::*)() const;
     static const std::map<std::string, Handler> kVerbs{{"tag", &CareCommand::tag}, {"note", &CareCommand::note}, {"except", &CareCommand::except}, {"forget", &CareCommand::forget}};
     if (p.positional().size() > 1 && p.positional()[0] != "forget") return bad("unexpected " + p.positional()[1]);
+    if (!FleetCommand::completeIds(&p, {"machine"}, &why)) return fail(why);
     const CareCommand c(p);
     return (c.*kVerbs.at(p.positional()[0]))();
 }
@@ -115,7 +118,7 @@ int CareCommand::listExceptions() const
     if (!r) return fail(why);
     if ((*r)["exceptions"].size() == 0) std::cout << "no exceptions\n";
     for (const Json &e : (*r)["exceptions"].array())
-        std::cout << e["rule"].asString() << "  " << e["machine"].asString().substr(0, 12) << "  until " << e["until"].asString() << "  " << e["reason"].asString() << "  (" << e["by"].asString() << ")\n";
+        std::cout << e["rule"].asString() << "  " << e["machine"].asString() << "  until " << e["until"].asString() << "  " << e["reason"].asString() << "  (" << e["by"].asString() << ")\n";
     return kOk;
 }
 

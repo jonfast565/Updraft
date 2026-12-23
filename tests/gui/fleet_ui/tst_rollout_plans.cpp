@@ -366,6 +366,36 @@ public:
         REQUIRE(!c.panel().action()->isVisible());
     }
 
+    void aNewPlanStartsLikeTheLastOne()
+    {
+        World world;
+        world.state(0, "2.0.0");
+        Console c(world);
+        const rollout::Plan first = c.plans().fresh();
+        REQUIRE(!first.version);
+        UPDRAFT_COMPARE(int(first.rings.size()), 3);
+        const auto inv = rollout::Inventory::fromJson(*Json::parse(QJsonDocument(c.client.machines()).toJson().toStdString()));
+        RolloutPlanDialog d(inv, first, &c.w);
+        fillVersion(d, world, {"group:canary 2h 5% 1", "everyone 0m 5% 1"});
+        REQUIRE(c.plans().save(*d.plan()));
+        rollout::Plan elsewhere = *d.plan();   // newer, but of another fleet
+        elsewhere.id = rollout::Plan::newId();
+        elsewhere.server = "https://elsewhere.example.com";
+        elsewhere.created += std::chrono::hours(1);
+        elsewhere.rings.erase(elsewhere.rings.begin());
+        REQUIRE(c.plans().save(elsewhere));
+
+        const rollout::Plan next = c.plans().fresh();
+        REQUIRE((next.id != d.plan()->id && next.revision == 0 && !next.started()));
+        RolloutPlanDialog e(inv, next, &c.w);
+        UPDRAFT_COMPARE(e.policyEdit()->text().toStdString(), world.policyFile());
+        UPDRAFT_COMPARE(e.ringTable()->rowCount(), 2);
+        UPDRAFT_COMPARE(e.ringTable()->item(0, 0)->text(), QString("group:canary"));
+        REQUIRE((e.versionEdit()->text().isEmpty() && !e.saveButton()->isEnabled()));   // what goes out is still chosen
+        REQUIRE(base::Fs::remove(world.policyFile()));
+        REQUIRE(c.plans().fresh().version->policyFile.empty());
+    }
+
     void everythingHasANameAndAKey()
     {
         World world;
@@ -410,4 +440,5 @@ public:
 UPDRAFT_CASE(TstRolloutPlans, aVersionGoesFromPlanToHaltToOverride)
 UPDRAFT_CASE(TstRolloutPlans, aScriptIsSentToEachRingOnce)
 UPDRAFT_CASE(TstRolloutPlans, plansAreEditedBeforeTheyStartAndBadFilesAreShown)
+UPDRAFT_CASE(TstRolloutPlans, aNewPlanStartsLikeTheLastOne)
 UPDRAFT_CASE(TstRolloutPlans, everythingHasANameAndAKey)

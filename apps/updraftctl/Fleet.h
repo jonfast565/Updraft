@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
 
 #include <optional>
@@ -23,5 +24,9 @@ public:
                                                       const std::string &body, std::string *error);
     // The machines a condition holds for (GET /admin/machines?where=); refuses the answer of a server too old to judge one.
     static std::optional<updraft::base::Json> find(const std::string &server, const std::string &token, const std::string &where, std::string *error);
+    // Machine ids as people have them: a whole id, the start of one, or a machine's label, made whole. An unknown or
+    // ambiguous one is refused, because a command signed for it would reach nobody.
+    static std::optional<std::vector<std::string>> machineIds(const std::string &server, const std::string &token, const std::vector<std::string> &given, std::string *error);
+    static bool completeIds(updraft::base::CommandLine *p, const std::vector<std::string> &options, std::string *error);   // the same for these options
     static std::string tokenFor(const std::string &server, const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
 };

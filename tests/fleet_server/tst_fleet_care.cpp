@@ -450,9 +450,27 @@ public:
         REQUIRE(api.ctl({"machines", "--csv"}).out.starts_with("machine,label,"));
         const auto now = api.ctl({"compliance", "--fail-on-noncompliant"});
         REQUIRE_MESSAGE((now.code == 0 && Text::contains(now.out, "excepted 1") && Text::contains(now.out, "New disk ordered")), now.out);
-        REQUIRE(Text::contains(api.ctl({"except"}).out, "disk  " + Store::kMachine.substr(0, 12) + "  until " + until));
+        REQUIRE(Text::contains(api.ctl({"except"}).out, "disk  " + Store::kMachine + "  until " + until));
         UPDRAFT_COMPARE(api.ctl({"except", "--rule", "disk", "--machine", Store::kMachine, "--end"}).code, 0);
         UPDRAFT_COMPARE(api.ctl({"compliance", "--fail-on-noncompliant"}).code, 1);
+    }
+
+    void updraftctlTakesPartOfAnIdOrALabel()
+    {
+        const Api api;
+        const std::string near = Store::kMachine.substr(0, 8) + "99999999";
+        for (const auto &[id, label] : {std::pair{Store::kMachine, "Low"}, {near, "Twin"}, {Store::kOther, "Twin"}}) api.report(telemetry(id, label, Json().set("disk.free_gb", 4)));
+        REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
+        const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
+        const auto except = [&](const std::string &m) { return api.ctl({"except", "--rule", "disk", "--machine", m, "--until", until, "--reason", "r"}); };
+        for (const std::string &m : {Store::kOther.substr(0, 12), std::string("Low")}) REQUIRE_MESSAGE(except(m).code == 0, except(m).err);
+        const std::string kept = api.ctl({"except"}).out;
+        REQUIRE_MESSAGE((Text::contains(kept, Store::kOther) && Text::contains(kept, Store::kMachine) && !Text::contains(kept, near)), kept);
+        // two of them, none, and too short to mean one
+        for (const auto &[m, why] : {std::pair{Store::kMachine.substr(0, 8), "could be 2 machines"}, {std::string("Twin"), "could be 2 machines"}, {std::string("abcdef12"), "no machine is"}, {Store::kOther.substr(0, 5), "no machine is"}}) {
+            const auto r = except(m);
+            REQUIRE_MESSAGE((r.code == 1 && Text::contains(r.err, why)), r.err);
+        }
     }
 
     // ---- forgetting a machine -------------------------------------------------------------------------------------
@@ -640,4 +658,5 @@ UPDRAFT_CASE(TstFleetCare, aSleepingMachineIsMatchedWithOneThatCanWakeIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlWakesThroughAnotherMachine)
 UPDRAFT_CASE(TstFleetCare, aConditionListsOnlyMachinesItHoldsFor)
 UPDRAFT_CASE(TstFleetCare, theApiRepeatsTheConditionAndNamesTheMistake)
+UPDRAFT_CASE(TstFleetCare, updraftctlTakesPartOfAnIdOrALabel)
 UPDRAFT_CASE(TstFleetCare, updraftctlFindsAndPushesToWhatItFound)

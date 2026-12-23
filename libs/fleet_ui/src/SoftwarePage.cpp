@@ -84,7 +84,7 @@ void SoftwarePage::setMachines(const QJsonArray &machines)
         bar->setSegments(p.versions);
         auto *push = new QPushButton(QStringLiteral("Push update…"));
         push->setAccessibleName(QStringLiteral("Push update for %1").arg(p.name));
-        connect(push, &QPushButton::clicked, this, [this, n = p.name] { emit pushRequested(n); });
+        connect(push, &QPushButton::clicked, this, [this, n = p.name, v = p.behind > 0 ? p.newest : QString()] { emit pushRequested(n, v); });
         auto *head = new QHBoxLayout;
         auto *titles = new QVBoxLayout;
         titles->setSpacing(0);

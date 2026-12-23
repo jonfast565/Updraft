@@ -19,7 +19,7 @@ public:
     int cards() const { return m_cards; }
 
 signals:
-    void pushRequested(const QString &product);
+    void pushRequested(const QString &product, const QString &version);   // version: the newest reported, "" when none is behind
 
 private:
     QVBoxLayout *m_body;

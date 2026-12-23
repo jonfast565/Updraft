@@ -35,6 +35,7 @@ public:
     bool isSet(std::string_view name) const;
     std::string value(std::string_view name) const;   // the last given value, else the default
     std::vector<std::string> values(std::string_view name) const;   // every given value, in order
+    void set(const std::string &name, const std::vector<std::string> &values);   // after parse(): what the program worked out, in place of what was given
     const std::vector<std::string> &positional() const { return m_positional; }
 
 private:

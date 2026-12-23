@@ -615,6 +615,10 @@ updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) -
 updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```
 
+`--server` may be left out: `$UPDRAFT_FLEET_SERVER` is used, else the server `fleet login` last signed in to (its address only, in
+`updraft-fleet/profile.json` in your data folder; `$UPDRAFT_FLEET_PROFILE` names another file). Which one is said on stderr. `--machine`
+takes a whole id, at least its first 6 characters, or an exact label; one that could be several machines is refused.
+
 `push` picks a script's language from its first line or extension and says which. `push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
 A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
