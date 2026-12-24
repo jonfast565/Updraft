@@ -16,7 +16,7 @@ Item {
         id: flick
         anchors.fill: parent
         visible: view.history.chosen
-        contentHeight: column.height + 24
+        contentHeight: column.height + Theme.pad
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         T.ScrollBar.vertical: UScroll {}
@@ -25,14 +25,14 @@ Item {
             width: flick.width
             Rectangle {
                 width: parent.width
-                height: head.height + 48
+                height: head.height + 20
                 color: Theme.sky
                 Column {
                     id: head
-                    x: 28
-                    y: 24
-                    width: parent.width - 56
-                    spacing: 10
+                    x: Theme.pad
+                    y: 10
+                    width: parent.width - 2 * Theme.pad
+                    spacing: 4
                     UText { objectName: "entryTitle"; width: parent.width; text: view.history.title; font.pixelSize: Theme.title; font.weight: Font.Bold; maximumLineCount: 4; elide: Text.ElideRight; Accessible.role: Accessible.Heading; Accessible.name: text }
                     Row {
                         spacing: 10
@@ -42,10 +42,10 @@ Item {
                 }
             }
             Column {
-                x: 28
-                width: parent.width - 56
-                topPadding: 20
-                spacing: 16
+                x: Theme.pad
+                width: parent.width - 2 * Theme.pad
+                topPadding: 10
+                spacing: 10
                 USelectable { objectName: "entryText"; width: parent.width; visible: text !== ""; text: view.history.text }
                 UButton { objectName: "copyEntry"; text: qsTr("Copy"); glyph: UIcon.Copy; onClicked: view.history.copy() }
             }

@@ -6,8 +6,8 @@ Rectangle {
     property string name
     property int hue: 0
     property int glyph: UIcon.None     // instead of the letter
-    implicitWidth: 36
-    implicitHeight: 36
+    implicitWidth: 26
+    implicitHeight: 26
     radius: Math.round(width / 4)
     color: Theme.hues[hue]
     UText {

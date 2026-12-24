@@ -6,21 +6,21 @@ import Updraft.Style
 Flickable {
     id: view
     required property AgentDesk desk
-    contentHeight: column.height + 56
+    contentHeight: column.height + 2 * Theme.pad
     boundsBehavior: Flickable.StopAtBounds
     clip: true
     T.ScrollBar.vertical: UScroll {}
     Column {
         id: column
-        x: 32
-        y: 24
-        width: Math.min(560, view.width - 64)
-        spacing: 14
+        x: Theme.pad
+        y: 10
+        width: Math.min(560, view.width - 2 * Theme.pad)
+        spacing: 8
         UText { text: qsTr("This computer"); font.pixelSize: Theme.display; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
         UText { visible: facts.count === 0; text: qsTr("Unknown while the updater is not running."); color: Theme.muted }
         Column {
             width: parent.width
-            spacing: 10
+            spacing: 4
             Repeater {
                 id: facts
                 model: view.desk.facts
@@ -32,7 +32,7 @@ Flickable {
                 }
             }
         }
-        Item { width: 1; height: 8 }
+        Item { width: 1; height: 2 }
         UText { text: qsTr("Notifications"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
         USwitch { objectName: "mute"; width: parent.width; text: qsTr("Mute all"); checked: view.desk.muted; onToggled: view.desk.muted = checked }
         Repeater {

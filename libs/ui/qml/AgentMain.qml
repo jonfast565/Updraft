@@ -8,10 +8,10 @@ T.ApplicationWindow {
     required property AgentDesk desk
     signal quitAsked
     title: qsTr("Updraft")
-    width: 980
-    height: 640
-    minimumWidth: 760
-    minimumHeight: 480
+    width: 820
+    height: 520
+    minimumWidth: 640
+    minimumHeight: 380
     color: Theme.page
     font.pixelSize: Theme.body
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null

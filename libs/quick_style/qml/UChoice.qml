@@ -9,16 +9,16 @@ Rectangle {
     property int current: 0
     property string name
     signal picked(int index)
-    implicitWidth: row.implicitWidth + 6
-    implicitHeight: 30
-    radius: 9
+    implicitWidth: row.implicitWidth + 4
+    implicitHeight: Theme.control
+    radius: 7
     color: Theme.hover
     Accessible.role: Accessible.PageTabList
     Accessible.name: name
     Row {
         id: row
-        x: 3
-        y: 3
+        x: 2
+        y: 2
         Repeater {
             model: choice.options
             T.AbstractButton {
@@ -27,7 +27,7 @@ Rectangle {
                 required property string modelData
                 objectName: "choice" + index
                 text: modelData
-                implicitWidth: words.implicitWidth + 20
+                implicitWidth: words.implicitWidth + 16
                 implicitHeight: 24
                 focusPolicy: Qt.StrongFocus
                 checked: index === choice.current
@@ -44,7 +44,7 @@ Rectangle {
                     font.weight: option.checked ? Font.DemiBold : Font.Normal
                     color: option.checked ? Theme.ink : Theme.muted
                 }
-                background: Rectangle { radius: 7; color: option.checked ? Theme.page : "transparent"; UFocus { shown: option.visualFocus } }
+                background: Rectangle { radius: 5; color: option.checked ? Theme.page : "transparent"; UFocus { shown: option.visualFocus } }
             }
         }
     }

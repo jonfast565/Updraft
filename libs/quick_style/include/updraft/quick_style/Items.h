@@ -3,7 +3,6 @@
 #include "updraft/ui_style/Icons.h"
 
 #include <QColor>
-#include <QPainterPath>
 #include <QQuickPaintedItem>
 #include <QtQml/qqmlregistration.h>
 
@@ -67,35 +66,6 @@ signals:
     void changed();
 private:
     double m_value = 0;
-    QColor m_color, m_track;
-};
-
-// The way from the installed version to the next one, drawn as the air currents of the mark: it rises to a newer
-// version, sinks to an older one and is level when there is nowhere to go. It fills while the install runs.
-class UPDRAFT_QUICK_STYLE_EXPORT LiftItem : public QQuickPaintedItem {
-    Q_OBJECT
-    QML_NAMED_ELEMENT(ULift)
-    Q_PROPERTY(int rise READ rise WRITE setRise NOTIFY changed FINAL)            // 1 up, 0 level, -1 down
-    Q_PROPERTY(double value READ value WRITE setValue NOTIFY changed FINAL)      // 0..1 while it runs, below 0 when it does not
-    Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY changed FINAL)
-    Q_PROPERTY(QColor track READ track WRITE setTrack NOTIFY changed FINAL)
-public:
-    explicit LiftItem(QQuickItem *parent = nullptr);
-    int rise() const { return m_rise; }
-    void setRise(int r);
-    double value() const { return m_value; }
-    void setValue(double v);
-    QColor color() const { return m_color; }
-    void setColor(const QColor &c);
-    QColor track() const { return m_track; }
-    void setTrack(const QColor &c);
-    void paint(QPainter *p) override;
-signals:
-    void changed();
-private:
-    QPainterPath current(double shift) const;
-    int m_rise = 0;
-    double m_value = -1;
     QColor m_color, m_track;
 };
 

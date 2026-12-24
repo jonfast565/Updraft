@@ -12,8 +12,8 @@ T.Button {
     readonly property color letters: !enabled ? Theme.muted : kind === "main" ? Theme.onAccent : kind === "danger" ? Theme.page : kind === "quiet" ? Theme.accent : Theme.ink
 
     implicitWidth: Math.max(implicitHeight, row.implicitWidth + leftPadding + rightPadding)
-    implicitHeight: 32
-    leftPadding: kind === "quiet" ? 8 : 14
+    implicitHeight: Theme.control
+    leftPadding: kind === "quiet" ? 7 : 11
     rightPadding: leftPadding
     font.pixelSize: Theme.body
     font.weight: filled ? Font.DemiBold : Font.Medium
@@ -28,7 +28,7 @@ T.Button {
         Row {
             id: row
             anchors.centerIn: parent
-            spacing: 7
+            spacing: 6
             UIcon {
                 visible: control.glyph !== UIcon.None
                 name: control.glyph
@@ -54,7 +54,7 @@ T.Button {
         }
     }
     background: Rectangle {
-        radius: 8
+        radius: 7
         color: !control.enabled ? (control.kind === "quiet" ? "transparent" : Theme.tints[1])
              : control.kind === "main" ? Theme.accent : control.kind === "danger" ? Theme.tones[5]
              : control.down || control.hovered ? Theme.hover : "transparent"

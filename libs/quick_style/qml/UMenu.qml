@@ -3,9 +3,9 @@ import QtQuick.Templates as T
 
 T.Menu {
     id: menu
-    implicitWidth: Math.max(200, contentItem.implicitWidth + 12)
-    implicitHeight: contentItem.implicitHeight + 12
-    padding: 6
+    implicitWidth: Math.max(200, contentItem.implicitWidth + 8)
+    implicitHeight: contentItem.implicitHeight + 8
+    padding: 4
     margins: 8
     overlap: 1
     popupType: T.Popup.Item
@@ -21,5 +21,5 @@ T.Menu {
         interactive: false
         currentIndex: menu.currentIndex
     }
-    background: Rectangle { radius: 10; color: Theme.raised; border.width: 1; border.color: Theme.edge }
+    background: Rectangle { radius: 8; color: Theme.raised; border.width: 1; border.color: Theme.edge }
 }

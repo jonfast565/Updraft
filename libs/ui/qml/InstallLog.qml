@@ -8,7 +8,7 @@ Column {
     required property ProductPage page
     property bool open: false
     visible: page.product && page.log !== ""
-    spacing: 8
+    spacing: 4
     Row {
         x: -8
         UButton { objectName: "steps"; kind: "quiet"; glyph: UIcon.Details; text: box.open ? qsTr("Hide steps") : qsTr("Show steps"); onClicked: box.open = !box.open }
@@ -18,11 +18,11 @@ Column {
         visible: box.open
         width: parent.width
         height: 170
-        radius: 10
+        radius: 7
         color: Theme.panel
         Flickable {
             id: flick
-            anchors { fill: parent; margins: 10 }
+            anchors { fill: parent; margins: 8 }
             clip: true
             contentHeight: log.height
             contentY: Math.max(0, contentHeight - height)

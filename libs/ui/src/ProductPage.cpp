@@ -1,6 +1,5 @@
 #include "updraft/ui/ProductPage.h"
 
-#include "updraft/base/Version.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/Setup.h"
@@ -13,7 +12,6 @@
 
 namespace updraft::ui {
 
-using base::Version;
 using ui_style::Tone;
 
 ProductPage::ProductPage(QtAgentClient *agent, UpdatesModel *updates, QObject *parent) : QObject(parent), m_agent(agent), m_updates(updates)
@@ -82,13 +80,6 @@ QString ProductPage::to() const
 {
     const QString next = working() && isProduct() ? m_work.value(u"version").toString() : m_product.available();
     return next == m_product.installed() ? QString() : next;
-}
-
-int ProductPage::rise() const
-{
-    if (to().isEmpty()) return 0;
-    const auto now = Version::parse(m_product.installed().toStdString()), next = Version::parse(to().toStdString());
-    return now && next && *next < *now ? -1 : 1;
 }
 
 QString ProductPage::info() const

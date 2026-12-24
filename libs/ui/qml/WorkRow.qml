@@ -6,13 +6,13 @@ Column {
     id: row
     objectName: "work"
     required property ProductPage page
-    spacing: 14
+    spacing: 8
     // It appears where "Install now" was: the second half of a double click must not pause what the first one started.
     property double since: 0
     property int still: 500
     function settled(): bool { return Date.now() - since > still; }
     onVisibleChanged: if (visible) since = Date.now()
-    UText { objectName: "line"; width: parent.width; text: row.page.line; font.pixelSize: Theme.lead }
+    UText { objectName: "line"; width: parent.width; text: row.page.line; font.pixelSize: Theme.body }
     Row {
         spacing: 8
         UButton { objectName: "resume"; kind: "main"; visible: row.page.holding; text: qsTr("Resume"); glyph: UIcon.Play; enabled: row.page.canResume; why: qsTr("It is still coming to a halt."); onClicked: row.page.resume() }

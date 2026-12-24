@@ -24,7 +24,6 @@ class UPDRAFT_UI_EXPORT ProductPage : public QObject {
     Q_PROPERTY(int tone READ tone NOTIFY changed FINAL)
     Q_PROPERTY(QString from READ from NOTIFY changed FINAL)          // the way the versions go; `to` is "" when it goes nowhere
     Q_PROPERTY(QString to READ to NOTIFY changed FINAL)
-    Q_PROPERTY(int rise READ rise NOTIFY changed FINAL)
     Q_PROPERTY(QString info READ info NOTIFY changed FINAL)
     Q_PROPERTY(QString notes READ notes NOTIFY changed FINAL)
     Q_PROPERTY(bool hasNotes READ asks NOTIFY changed FINAL)
@@ -68,7 +67,6 @@ public:
     int tone() const;
     QString from() const;
     QString to() const;
-    int rise() const;
     QString info() const;
     QString notes() const { return m_product.pending().value(u"notes").toString(); }
     QString channel() const { return m_product.channel(); }

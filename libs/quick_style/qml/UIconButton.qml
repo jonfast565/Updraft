@@ -6,8 +6,8 @@ T.Button {
     id: control
     property int glyph: UIcon.None
     property string why
-    implicitWidth: 32
-    implicitHeight: 32
+    implicitWidth: Theme.control
+    implicitHeight: Theme.control
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }   // Qt Quick presses only on Space
@@ -18,7 +18,7 @@ T.Button {
         UIcon { anchors.centerIn: parent; name: control.glyph; color: control.enabled ? Theme.ink : Theme.muted }
     }
     background: Rectangle {
-        radius: 8
+        radius: 7
         color: control.enabled && (control.down || control.hovered) ? Theme.hover : "transparent"
         UFocus { shown: control.visualFocus }
     }

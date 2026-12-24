@@ -43,7 +43,7 @@ Flow {
         text: row.page.mainText === "" ? qsTr("Manage") : ""
         menu: row.page.mainText === ""
         glyph: row.page.mainText === "" ? UIcon.None : UIcon.More
-        leftPadding: row.page.mainText === "" ? 14 : 8
+        leftPadding: row.page.mainText === "" ? 11 : 6
         Accessible.name: qsTr("More for %1").arg(row.page.name)
         onClicked: rest.popup(more, 0, more.height + 4)
         UMenu {

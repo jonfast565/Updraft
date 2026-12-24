@@ -3,9 +3,9 @@ import QtQuick
 // The name of a group of rows.
 UText {
     width: ListView.view ? ListView.view.width : implicitWidth
-    leftPadding: 18
-    topPadding: 14
-    bottomPadding: 6
+    leftPadding: Theme.pad
+    topPadding: 8
+    bottomPadding: 3
     font.pixelSize: Theme.small
     font.weight: Font.DemiBold
     color: Theme.muted

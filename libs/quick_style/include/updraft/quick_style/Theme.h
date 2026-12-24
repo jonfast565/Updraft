@@ -42,6 +42,11 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject {
     Q_PROPERTY(int lead READ lead CONSTANT FINAL)
     Q_PROPERTY(int title READ title CONSTANT FINAL)
     Q_PROPERTY(int display READ display CONSTANT FINAL)
+    Q_PROPERTY(int control READ control CONSTANT FINAL)          // the height of a button or a field
+    Q_PROPERTY(int row READ row CONSTANT FINAL)                  // of a row with a second line
+    Q_PROPERTY(int slim READ slim CONSTANT FINAL)              // of a row with one
+    Q_PROPERTY(int header READ header CONSTANT FINAL)            // of the name over a list or a page
+    Q_PROPERTY(int pad READ pad CONSTANT FINAL)                  // from the edge of a pane to what is in it
     Q_PROPERTY(int quick READ quick NOTIFY changed FINAL)        // milliseconds; 0 when less movement is asked for
     Q_PROPERTY(int calm READ calm NOTIFY changed FINAL)
 public:
@@ -71,9 +76,14 @@ public:
     static QString mono();
     static int small() { return 12; }
     static int body() { return 13; }
-    static int lead() { return 15; }
-    static int title() { return 20; }
-    static int display() { return 28; }
+    static int lead() { return 14; }
+    static int title() { return 16; }
+    static int display() { return 20; }
+    static int control() { return 28; }
+    static int row() { return 40; }
+    static int slim() { return 28; }
+    static int header() { return 40; }
+    static int pad() { return 14; }
     int quick() const { return m_still ? 0 : 120; }
     int calm() const { return m_still ? 0 : 200; }
 

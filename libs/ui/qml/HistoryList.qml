@@ -9,7 +9,7 @@ Item {
     UChoice {
         id: filter
         objectName: "filter"
-        x: 14
+        x: 8
         anchors.top: header.bottom
         name: qsTr("Show")
         options: [qsTr("Installs"), qsTr("Problems"), qsTr("Everything")]
@@ -39,7 +39,7 @@ Item {
     Item {
         id: older
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: view.history.hasOlder ? 44 : 0
+        height: view.history.hasOlder ? 36 : 0
         visible: view.history.hasOlder
         UButton { objectName: "older"; anchors.centerIn: parent; kind: "quiet"; text: qsTr("Show older"); onClicked: view.history.loadOlder() }
     }
