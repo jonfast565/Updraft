@@ -68,6 +68,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
 - A fleet server may have a service account (`ServerSigner`): it signs `policy`, `settings` and `software` and nothing else, only what it made itself from requested changes, and only for an admin
   whose session had a second factor (`accounts::Access::Signing`), never for the shared token. A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
+- A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.
 - Software gets onto machines by a **grant** a person signed (`Catalog`, right `grant`), never by a service account: vendors' installers with their hosts and licences, and system packages. A machine's owner has the switches
   (`external_installers.enabled`, `os_packages.*`, `portal.enabled`) and can lock them. Never relax a gate because a manifest or the catalogue asks, and never install what nobody chose or signed (`docs/software-portal.md`).
   What a machine offers, and why not, is decided in `SoftwareOffer` (`libs/model`), for the agent and the old clients.

@@ -215,7 +215,7 @@ updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls 
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
 updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once
 updraftd enrol --config /etc/updraft/agent.json --code CODE [--server URL --root ROOT.pem]          # on the machine
-updraftctl fleet enrolled | vouch | shut-out ID | join-again ID --server https://fleet.example.com
+updraftctl fleet enrolled | vouch | vouch ID --name NAME | shut-out ID | join-again ID --server https://fleet.example.com
 updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode=auto --server https://fleet.example.com
 #   --old-clients-port 8081 on the server lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join too (docs/old-systems.md)
 updraftctl cert status --server https://fleet.example.com                                    # who may sign, until when, what waits

@@ -95,8 +95,10 @@ Every machine has a key of its own. It makes the key itself, keeps it in its sta
 
 - A code has two halves of 128 bits. The machine sends the first; the server knows only its hash. **The second never goes to the server.** The machine makes a check value with it over its new key, and only the person who made the code can
   verify that: the secret half is worked out from that person's own key, so nothing has to be kept.
-- So a console can tell whether the key the server shows is really the machine's. It then **vouches**: a statement *this key is that machine's*, signed with the person's key (right `enrol`), which every other console can check.
+- So a console can tell whether the key the server shows is really the machine's. It then **vouches**: a statement *this key is that machine's, and this is its name*, signed with the person's key (right `enrol`), which every other console can check.
   Without the code, compare the fingerprint that `updraftd fingerprint` shows on the machine.
+- **Another name** than the one vouched for, or a first one, is shown as a warning until somebody vouches for it: the name comes from the fleet server, which could swap two of them. Rename a machine, and it takes one click under **Machines, Joining** (`updraftctl fleet vouch ID --name NAME`).
+  Machines vouched for before 24 December 2026 have to be vouched for once more. A console that asks you to compare each of them right after that update is no attack.
 - A machine that nobody has vouched for works: it reports, and gets updates and settings. It is only not proven to be the one it says.
 - A known machine can't join a second time unless an admin allows it (**Let join again…**), so a code doesn't let anybody take a machine's place.
 

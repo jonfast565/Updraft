@@ -19,10 +19,11 @@ public:
     std::vector<std::string> open;       // names: nobody vouched for their key
     std::vector<std::string> out;        // not in the fleet, or shut out
     std::vector<std::string> broken;     // another key than the one vouched for
+    std::vector<std::string> renamed;    // chosen one by one, by a name nobody vouched for: the server could have swapped it with another's
 
     // `machines`: the "machines" of GET /admin/machines; `enrolled`: of GET /admin/enrolment, checked here (keys::MachineDesk).
     static Recipients of(const base::Json &machines, const fleet::CommandTarget &target, const std::vector<certs::EnrolledMachine> &enrolled);
-    int left() const { return int(open.size() + out.size() + broken.size()); }   // that can't be sent it
+    int left() const { return int(open.size() + out.size() + broken.size() + renamed.size()); }   // that can't be sent it
     // Why nothing is sent; "" = it may. `leaveOut`: the others get it without them.
     std::string problem(bool leaveOut = false) const;
     std::vector<ScriptSealer::Machine> keys() const;

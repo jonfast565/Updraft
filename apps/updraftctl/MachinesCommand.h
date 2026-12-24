@@ -3,6 +3,8 @@
 #include "updraft/base/Json.h"
 #include "updraft/keys/MachineDesk.h"
 
+#include <map>
+
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,6 +38,7 @@ private:
     int signSettings();
 
     std::optional<Json> call(const std::string &method, const std::string &path, const Json &body, std::string *why) const;
+    std::optional<std::map<std::string, std::string>> names(std::string *why) const;    // what the server says each machine is called
     static int bad(const std::string &why);
     static int fail(const std::string &why);
 

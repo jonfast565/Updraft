@@ -1520,7 +1520,7 @@ public:
         REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"windows-x64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":40}})").arg(otherId)));
 
         const ::updraft::test::Me keys;
-        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString());
+        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString(), "Build Mac");
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -2020,7 +2020,7 @@ public:
         REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Lab host","host_groups":["lab"],)"
                                       R"("facts":{"disk.free_gb":120,"vms.count":3,"vm.lab01":"suspended","vm.lab02":"started","vm.win11":"unknown"}})").arg(machineId)));
         const ::updraft::test::Me keys;
-        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString());
+        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString(), "Lab host");
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());

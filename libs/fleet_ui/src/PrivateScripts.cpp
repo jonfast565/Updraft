@@ -38,7 +38,7 @@ std::vector<std::string> PrivateScripts::keysOf(const std::string &machine) cons
 
 void PrivateScripts::setMachines(Machines machines)
 {
-    const auto same = [](const auto &a, const auto &b) { return a.machine == b.machine && a.key == b.key && a.access == b.access && a.standing == b.standing && a.keys == b.keys; };
+    const auto same = [](const auto &a, const auto &b) { return a.machine == b.machine && a.key == b.key && a.access == b.access && a.standing == b.standing && a.name == b.name && a.keys == b.keys; };
     if (std::equal(machines.begin(), machines.end(), m_machines.begin(), m_machines.end(), same)) return;
     m_machines = std::move(machines);
     m_reader.again();   // what could not be checked before may be now

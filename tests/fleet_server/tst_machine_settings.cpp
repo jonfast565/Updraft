@@ -355,6 +355,15 @@ public:
         test::Process agent;
         agent.start(UPDRAFTD_EXE, {"--config", config});
         REQUIRE(until([&] { return b.about(id)["seen"].isObject(); }));
+
+        // It gets a name, which is only the server's word until somebody vouches for it.
+        test::TestMachines::report(b.s->server(), id, Json().set("reports", Json(Json::Array{Json().set("type", "telemetry").set("machine", id).set("platform", "macos-arm64").set("agent", "1").set("label", "Lobby").set("facts", Json().set("os.name", "macOS"))})));
+        REQUIRE((fleet({"enrolled"}, "alex") == 0 && Text::contains(said, "its name \"Lobby\" is not vouched for")));
+        REQUIRE((fleet({"vouch"}) == 0 && Text::contains(said, "others are waiting")));
+        REQUIRE((fleet({"vouch", id}) == 1 && Text::contains(said, "--name \"Lobby\"")));
+        REQUIRE((fleet({"vouch", id, "--name", "Hall"}) == 1 && Text::contains(said, "is not called that")));
+        REQUIRE_MESSAGE(fleet({"vouch", id, "--name", "Lobby"}) == 0, said);
+        REQUIRE((fleet({"enrolled"}, "alex") == 0 && Text::contains(said, "vouched for by sam  Lobby")));
         REQUIRE_MESSAGE(fleet({"settings", "set", "--all", "keep_packages=6", "scripts.interpreters=sh,bash", "terminal.shell=/bin/sh"}) == 0, said);
         REQUIRE(Text::contains(said, "1 waiting"));
         UPDRAFT_COMPARE(fleet({"settings", "set", "--all", "keep_packages=many"}), 2);

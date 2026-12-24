@@ -184,7 +184,7 @@ void ConsoleWindow::connectJoining()
 {
     connect(m_joinDesk, &JoinDesk::changed, this, [this] {
         QHash<QString, QString> standings;
-        for (const auto &m : m_joinDesk->machines()) standings.insert(QString::fromStdString(m.machine), JoinDesk::standing(m));
+        for (const auto &m : m_joinDesk->machines()) standings.insert(QString::fromStdString(m.machine), m_joinDesk->standing(m));
         m_machines->setStandings(std::move(standings));
         offerSettingsPlaces();
     });

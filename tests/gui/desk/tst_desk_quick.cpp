@@ -128,10 +128,11 @@ public:
         QObject::connect(&poll, &QTimer::timeout, [this] { agent->engine().checkNow(); });
         poll.start(300);
         UPDRAFT_TRY(desktop.load() != nullptr, 5000);
-        if (vouched) test::Vouching::by(me.fleet, me.who, *server, agent->engine().machineId());
+        if (vouched) vouchAs("Studio Mac");
         else UPDRAFT_TRY(!key().empty(), 20000);
         test::Wait::wait(500);   // one hello with the desktop in it
     }
+    void vouchAs(const std::string &name) { test::Vouching::by(me.fleet, me.who, *server, agent->engine().machineId(), name); }
     ~Rig()
     {
         poll.stop();
@@ -392,20 +393,22 @@ public:
         REQUIRE((!r.desk()->recording() && form->steps()->count() == steps));
     }
 
-    // The server chooses the names it shows: the right key under another name is compared again.
+    // The server chooses the names it shows, so it could swap two of them: the right key under another name is compared, on a console's first session too.
     void aMachineUnderAnotherNameIsComparedAgain()
     {
         Rig r(kAll);
-        r.c->settings.setValue("desk/names/" + r.c->machine, QStringLiteral("Lobby screen"));
+        r.vouchAs("Lobby screen");
+        REQUIRE((r.c->vouched("Lobby screen") && !r.c->vouched("Studio Mac")));
         r.live(true);
         REQUIRE((r.c->shown("verify") && !r.desk()->verified()));
-        REQUIRE_MESSAGE(r.c->text("verifyText").startsWith("This machine was called “Lobby screen”"), qPrintable(r.c->text("verifyText")));
+        REQUIRE_MESSAGE(r.c->text("verifyText").startsWith("This machine was vouched for as “Lobby screen”"), qPrintable(r.c->text("verifyText")));
+        QuickLook::snapBoth(r.c->w(), "session-26-desktop-name");
         r.clickScreen();
         r.key(Qt::Key_A);
         test::Wait::wait(200);
         REQUIRE(r.screen.injected().empty());
         REQUIRE(r.c->click("match"));
-        UPDRAFT_COMPARE(r.c->calledBefore(), QString("Studio Mac"));
+        UPDRAFT_TRY(r.c->vouched("Studio Mac"), 5000);             // and nobody else has to compare it
     }
 
     // The first time, nobody has checked who answers: the picture may show, but nothing goes there and nothing is kept.
@@ -418,7 +421,7 @@ public:
         REQUIRE(r.c->click("differ"));
         UPDRAFT_COMPARE(r.c->problem(), DesktopWindow::reasonText("codes-differ"));
         UPDRAFT_TRY(r.tray->banner() == nullptr && !r.desk()->live(), 5000);
-        REQUIRE((!r.c->vouched() && r.c->calledBefore().isEmpty()));
+        REQUIRE(!r.c->vouched());
 
         r.live(true);
         REQUIRE((r.c->shown("verify") && !r.desk()->verified()));

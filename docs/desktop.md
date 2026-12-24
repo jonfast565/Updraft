@@ -78,7 +78,7 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
    the default. No answer in 30 seconds is Deny.
 3. A red banner on every screen says who sees or controls it, with **End**. The banner and the console show the same six
    digits.
-4. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key, or it joined with your own code, there is nothing to do. Otherwise the console says
+4. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
    *Nobody has vouched for this machine*, and sends nothing you type or click until you press **They match**. Ask the person at the machine to read you the code in the red banner. With nobody
    there, run this on the machine, as the agent's user, over a way in you already trust, and compare the fingerprint:
    `sudo updraftd fingerprint --config /etc/updraft/agent.json`. If they differ, press **They differ**: something
@@ -90,6 +90,7 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 ![Comparing](screenshots/fleet-23-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
 ![Banner](screenshots/desk-2-banner.png)
 
+A machine that goes by another name than the one vouched for is compared, too: names come from the fleet server, which could swap two of them.
 If your account may vouch for machines, **They match** also vouches for it, and nobody has to compare again. Otherwise you are asked again next time. A machine
 whose key does not follow from the one somebody vouched for is refused: it has to [join again](central-control.md#machines).
 
