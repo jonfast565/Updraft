@@ -82,7 +82,7 @@ T.ApplicationWindow {
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             }
             JoiningPane { anchors.fill: parent; visible: win.onJoining; desk: win.desk.joining }
-            SettingsPane { id: settings; anchors.fill: parent; visible: win.onSettings; desk: win.desk.machineSettings }
+            MachineSettingsPane { id: settings; anchors.fill: parent; visible: win.onSettings; desk: win.desk.machineSettings }
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
