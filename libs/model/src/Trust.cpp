@@ -1,0 +1,115 @@
+#include "updraft/model/Trust.h"
+
+#include "updraft/base/Crypto.h"
+
+#include <algorithm>
+
+namespace updraft {
+
+using base::Crypto;
+using base::Json;
+
+std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sigFile, std::string *why) const
+{
+    const auto fail = [why](std::string text) { *why = std::move(text); return std::nullopt; };
+    if (m_root.size() != Crypto::kPublicKeyBytes) return fail("this machine has no root certificate");
+    if (json.size() > TrustFile::kMaxBytes) return fail("trust.json is too big");
+    const auto signatures = Signatures::parse(sigFile, why);
+    if (!signatures) return std::nullopt;
+    const auto byRoot = [&](const Signature &s) { return s.verify(DocumentKind::Trust, json, m_root); };
+    if (std::none_of(signatures->list.begin(), signatures->list.end(), byRoot)) return fail("trust.json is not signed by this machine's root");
+    std::string bad;
+    auto f = TrustFile::parse(json, &bad);
+    if (!f) return fail("trust.json is not valid: " + bad);
+    if (f->holder(KeyFingerprint::of(m_root))) return fail("trust.json is not valid: the root can't be an account");
+    for (const Account &a : f->accounts)
+        for (const AccountCertificate &c : a.certificates)
+            if (m_check && !(bad = m_check(a, c)).empty()) return fail("trust.json is not valid: " + a.id + "'s certificate: " + bad);
+    return f;
+}
+
+void Trust::restore(std::string_view saved)
+{
+    m_file.reset();
+    m_json = m_sig = m_problem = {};
+    if (saved.empty()) return;
+    const auto o = Json::parse(saved);
+    if (o && (*o)["format"].integer() == 1 && KeyFingerprint::valid((*o)["root"].asString()) && (*o)["root"].asString() != KeyFingerprint::of(m_root)) return;
+    const auto json = o ? Crypto::fromBase64Up((*o)["trust"].asString(), TrustFile::kMaxBytes) : std::nullopt;
+    std::string why;
+    m_file = json ? read(*json, (*o)["signature"].asString(), &why) : std::nullopt;
+    if (!m_file) { m_problem = "the record of trusted accounts is damaged"; return; }
+    m_json = *json;
+    m_sig = (*o)["signature"].asString();
+}
+
+std::string Trust::toJson() const
+{
+    if (!m_file) return {};
+    return Json().set("format", 1).set("root", KeyFingerprint::of(m_root)).set("trust", Crypto::toBase64(m_json)).set("signature", m_sig).dump();
+}
+
+Trust::Taken Trust::take(std::string_view json, std::string_view sigFile, std::string *why)
+{
+    why->clear();
+    const auto refuse = [why](std::string text) { *why = std::move(text); return Taken::Refused; };
+    if (!m_problem.empty()) return refuse(m_problem);
+    if (m_file && json == m_json) return Taken::Same;
+    auto next = read(json, sigFile, why);
+    if (!next) return Taken::Refused;
+    if (m_file && next->serial < m_file->serial) return Taken::Same;   // an old one, still on some server: no reason to complain
+    if (m_file && next->serial == m_file->serial) return refuse("trust.json changed without a new serial");
+    m_file = std::move(next);
+    m_json = json;
+    m_sig = sigFile;
+    return Taken::Changed;
+}
+
+// Why no signature counts. A clock that is wrong is named as such: the certificates are then not to blame.
+Trust::Verdict Trust::nobody(const std::vector<Signature> &signatures, bool bad, base::TimePoint now) const
+{
+    if (bad) return {{}, "signature verification failed", "bad-signature"};
+    for (const Signature &s : signatures) {
+        const Account *a = m_file->holder(s.key);
+        if (!a) continue;
+        const auto c = std::find_if(a->certificates.begin(), a->certificates.end(), [&](const AccountCertificate &x) { return x.fingerprint() == s.key; });
+        if (now < m_file->issued || now < c->from) return {{}, "this computer's clock is wrong: it says " + base::Time::toIso(now), "clock-wrong"};
+        return {{}, a->name() + "'s certificate ended " + base::Time::toIso(c->until), "certificate-ended"};
+    }
+    return {{}, "signed by a key this machine does not trust", "unknown-key"};
+}
+
+Trust::Verdict Trust::signersOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const
+{
+    if (!m_problem.empty()) return {{}, m_problem, "no-trust-file"};
+    if (!m_file) return {{}, "no trust file yet", "no-trust-file"};
+    Verdict v;
+    bool bad = false;
+    for (const Account &a : m_file->accounts) {
+        bool mine = false;
+        for (const AccountCertificate &c : a.certificates)
+            for (const Signature &s : signatures) {
+                if (s.key != c.fingerprint() || !c.valid(now)) continue;
+                if (s.verify(kind, document, c.key)) mine = true;   // two certificates of one account are one signer
+                else bad = true;
+            }
+        if (mine) v.signers.push_back(&a);
+    }
+    return v.signers.empty() ? nobody(signatures, bad, now) : v;
+}
+
+std::string Trust::verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now) const
+{
+    if (kind == DocumentKind::Release && m_problem.empty() && m_file && m_file->keepsRelease(Crypto::sha256Hex(document))) return {};
+    std::string why;
+    const auto signatures = Signatures::parse(sigFile, &why);
+    if (!signatures) return why;
+    const Verdict v = signersOf(kind, document, signatures->list, now);
+    if (!v.ok()) return v.error;
+    for (const Account *a : v.signers)
+        if (a->allows(right) && a->covers(machineId)) return {};
+    const Account &a = *v.signers.front();
+    return a.name() + (a.allows(right) ? " may not sign for this machine" : " may not sign this: it needs the right '" + std::string(right) + "'");
+}
+
+} // namespace updraft

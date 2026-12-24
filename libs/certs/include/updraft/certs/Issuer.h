@@ -1,0 +1,26 @@
+#pragma once
+#include "updraft/certs/Certificate.h"
+#include "updraft/certs/Request.h"
+
+namespace updraft::certs {
+
+// Issues certificates with a root's private key (64 bytes, as everywhere in Updraft). It is held only as long as this object.
+class UPDRAFT_CERTS_EXPORT Issuer {
+public:
+    struct Validity { base::TimePoint from, until; };
+    // `server`: a service that may issue the certificates of machines, which is a fleet server.
+    struct Wanted { Certificate::Kind kind = Certificate::Kind::Person; Validity validity; bool server = false; };
+
+    static std::optional<Certificate> makeRoot(const std::string &fleetName, std::string_view secretKey, Validity v, std::string *why);
+    // nullopt (and *why) when the key is not that certificate's.
+    static std::optional<Issuer> with(Certificate certificate, std::string secretKey, std::string *why);
+    std::optional<Certificate> issue(const Request &request, const Wanted &wanted, std::string *why) const;
+    const Certificate &certificate() const { return m_certificate; }
+
+private:
+    Issuer(Certificate c, std::string secret) : m_certificate(std::move(c)), m_secret(std::move(secret)) {}
+    Certificate m_certificate;
+    std::string m_secret;
+};
+
+} // namespace updraft::certs

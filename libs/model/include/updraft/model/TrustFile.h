@@ -1,0 +1,81 @@
+#pragma once
+#include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/model/Export.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft {
+
+// What an account may be allowed to do, by name. The actions of commands are "command:<action>"; fleet::Rights has their table.
+class UPDRAFT_MODEL_EXPORT Right {
+public:
+    static constexpr const char *kPolicy = "policy", *kSoftware = "software", *kSettings = "settings", *kRelease = "release", *kGrant = "grant",
+                                *kEnrol = "enrol", *kProtectedSettings = "protected-settings", *kActivation = "activation";
+    static bool wellFormed(std::string_view right);   // one this version does not know may be too
+    static std::string forCommand(std::string_view action) { return "command:" + std::string(action); }
+    // Why an account of that kind can't hold these rights together; "" = it can. Rights unknown here are left alone: they grant nothing.
+    static std::string serviceProblem(const std::vector<std::string> &rights);
+    static std::string personProblem(const std::vector<std::string> &rights);
+};
+
+// One certificate of an account. `key`, `from` and `until` repeat what `x509` says, for clients that can't read it.
+struct UPDRAFT_MODEL_EXPORT AccountCertificate {
+    std::string key;                 // 32 raw bytes
+    base::TimePoint from{}, until{};
+    std::string x509;                // DER
+    std::string fingerprint() const;
+    bool valid(base::TimePoint now) const { return from <= now && now < until; }
+};
+
+// One signer of a fleet: a person, or a service such as a fleet server. Rights and scope belong to it, not to its certificates.
+struct UPDRAFT_MODEL_EXPORT Account {
+    enum class Kind { Service, Person };
+    static constexpr std::size_t kMaxCertificates = 2, kMaxRights = 64, kMaxMachines = 5000;
+
+    std::string id, label;
+    Kind kind = Kind::Person;
+    std::vector<AccountCertificate> certificates;   // the older first
+    std::vector<std::string> may;
+    bool allMachines = true;
+    std::vector<std::string> machines;              // when not all
+
+    bool allows(std::string_view right) const;
+    bool covers(std::string_view machineId) const;
+    std::string name() const { return label.empty() ? id : label; }
+    static bool validId(std::string_view id);
+    static std::string kindName(Kind k) { return k == Kind::Service ? "service" : "person"; }
+};
+
+// trust.json: who may tell the machines of a fleet what to do. Only the root signs it (docs/central-control.md). Parsing checks the
+// whole of it or refuses it; whether the certificates are what the file says is checked by libs/certs, where there is X.509.
+class UPDRAFT_MODEL_EXPORT TrustFile {
+public:
+    static constexpr const char *kName = "trust.json";
+    static constexpr std::size_t kMaxBytes = 2 * 1024 * 1024, kMaxAccounts = 256, kMaxRevoked = 5000, kMaxKept = 8000;
+
+    static std::optional<TrustFile> parse(std::string_view text, std::string *why);
+    std::string dump() const;
+    std::string problem() const;                                     // what parse() would say about it; for whoever makes one
+    // What does not stop a machine from taking the file, but that whoever signs it should know.
+    std::vector<std::string> warnings(base::TimePoint now) const;
+    static std::string beside(const std::string &policyPath);        // "a/channels.json" -> "a/trust.json"
+
+    const Account *find(std::string_view id) const;
+    const Account *holder(std::string_view fingerprint) const;       // the account with that key, whether or not it is still valid
+    bool needsTwo(std::string_view action) const;
+    bool keepsRelease(std::string_view sha256) const;
+
+    std::int64_t serial = 0;
+    base::TimePoint issued{};
+    std::vector<Account> accounts;
+    std::vector<std::string> cosign;                                 // actions of commands that need two people
+    std::vector<std::string> revoked;                                // ids that may not be used again
+    std::vector<std::string> keptReleases;                           // SHA-256 of manifests that outlive their signer's certificate
+};
+
+} // namespace updraft
