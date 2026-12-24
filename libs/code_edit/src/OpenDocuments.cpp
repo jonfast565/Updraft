@@ -88,7 +88,11 @@ void OpenDocuments::step(int by)
 void OpenDocuments::close(int i)
 {
     if (i < 0 || i >= m_desks.size()) return;
-    if (m_desks.size() == 1) { if (mayClose()) emit closeNow(); return; }
+    if (m_desks.size() == 1) {
+        m_last = true;
+        if (askAll()) closeWindow();
+        return;
+    }
     QObject *desk = m_desks[i];
     m_all = false;
     m_closing = nullptr;
@@ -97,8 +101,23 @@ void OpenDocuments::close(int i)
     m_closing = desk;
 }
 
-// One after the other. A tab with nothing in it is not kept for the next time.
 bool OpenDocuments::mayClose()
+{
+    m_last = false;
+    return askAll();
+}
+
+void OpenDocuments::closeWindow()
+{
+    if (QObject *old = m_front; m_last && !blank(old)) {
+        startNew();
+        drop(old);
+    }
+    emit closeNow();
+}
+
+// One after the other. A tab with nothing in it is not kept for the next time.
+bool OpenDocuments::askAll()
 {
     m_closing = nullptr;
     m_all = false;
@@ -117,7 +136,7 @@ bool OpenDocuments::mayClose()
 void OpenDocuments::free(QObject *desk)
 {
     if (std::exchange(m_closing, nullptr) == desk) return drop(desk);
-    if (m_all && mayClose()) emit closeNow();
+    if (m_all && askAll()) closeWindow();
 }
 
 bool OpenDocuments::isOpen(const QString &path, const QObject *but) const

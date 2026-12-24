@@ -574,9 +574,19 @@ public:
         one->answerUnsaved(IdeDesk::Discard);
         UPDRAFT_COMPARE(close.count(), 1);
         REQUIRE((t.rowCount() == 1 && title(0) == "form.uds"));  // the empty one is not kept
+        REQUIRE(writeFile(b.path(), "Product \"changed\"\n"));   // by another program
+        t.open(b.path());
+        REQUIRE((t.rowCount() == 1 && t.desk()->text()->text().contains("changed")));
+        edit(t.desk());
+        t.open(b.path());                                        // what was typed stays
+        REQUIRE(t.desk()->text()->text().contains("\"x\""));
         t.close(0);
-        UPDRAFT_COMPARE(close.count(), 2);                       // the last one takes the window with it
-        UPDRAFT_COMPARE(t.rowCount(), 1);
+        t.desk()->answerUnsaved(IdeDesk::Cancel);
+        REQUIRE((close.count() == 1 && title(0) == "form.uds"));
+        t.close(0);
+        t.desk()->answerUnsaved(IdeDesk::Discard);
+        UPDRAFT_COMPARE(close.count(), 2);                       // the last one takes the window with it, and is not there the next time
+        REQUIRE((t.rowCount() == 1 && title(0) == "Untitled"));
     }
 
     void lineEndingsStay()

@@ -114,8 +114,9 @@ void EditorTabs::open()
 // One that can't be opened leaves everything as it was.
 void EditorTabs::openFile(const QString &path)
 {
-    if (showOpen(path)) return;
-    ScriptEditorDesk *was = desk(), *d = room();
+    const bool here = showOpen(path);
+    if (here && !desk()->source()->outdated()) return;
+    ScriptEditorDesk *was = desk(), *d = here ? was : room();
     const QString why = d->source()->openFile(path, was->source()->interpreter());
     if (why.isEmpty()) return d->dismiss();
     if (d != was) { drop(d); choose(int(desks().indexOf(was))); }

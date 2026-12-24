@@ -340,7 +340,7 @@ editor** on a past script opens the editor: write or open a script, press **Run�
   for nobody until you choose. A square on the tab marks unsaved changes, which are asked about before the tab or the window closes.
 - **Editing:** line numbers, matching brackets, find and replace (⌘F, ⌥⌘F), go to line (⌘L), indent and unindent (Tab, ⇧Tab, ⌘] and
   ⌘[), comment out (⌘/), word completion (⌃Space), zoom (⌘+, ⌘−, ⌘0), tabs or spaces. F6 leaves the text for the next control.
-  **New from template** has a few short scripts per language.
+  **New from template** has a few short scripts per language. For Bash there is **Prepare a Linux desktop for remote control** ([desktop.md](desktop.md)).
 - **The exact text.** What is signed is the text on screen in UTF-8 with the line ends shown (LF or CRLF; new batch files get
   CRLF). Nothing is trimmed or added. The one exception is the UTF-8 byte order mark the agent writes before PowerShell
   scripts; the confirmation says so. A file with mixed line ends is changed to one kind and marked as edited; one the editor

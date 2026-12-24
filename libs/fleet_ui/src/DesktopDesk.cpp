@@ -309,6 +309,7 @@ void DesktopDesk::send()
 
 QString DesktopDesk::reasonText(const QString &code)
 {
+    static const QString prepare = tr("On Linux, run the script template “Prepare a Linux desktop for remote control” there.");
     static const QHash<QString, QString> words{
         {"desktop-off", tr("The machine's owner has not turned screen sharing on (desktop.enabled in its agent's settings).")},
         {"control-off", tr("The machine's owner allows seeing its screen, but not controlling it (desktop.control).")},
@@ -319,8 +320,8 @@ QString DesktopDesk::reasonText(const QString &code)
         {"no-user", tr("Nobody is logged in at the machine's screen.")},
         {"locked", tr("The machine's screen is locked.")},
         {"session-unknown", tr("The machine cannot tell whether its screen is locked, so it does not share it.")},
-        {"view-unsupported", tr("The machine's desktop does not support screen sharing.")},
-        {"control-unsupported", tr("The machine's desktop does not support being controlled. Try to only see its screen.")},
+        {"view-unsupported", tr("The machine's desktop does not support screen sharing. %1").arg(prepare)},
+        {"control-unsupported", tr("The machine's desktop does not support being controlled. Try to only see its screen. %1").arg(prepare)},
         {"denied", tr("The person at the machine said no.")},
         {"no-answer", tr("Nobody at the machine answered.")},
         {"tray-gone", tr("The Updraft app went away on the machine.")},
@@ -331,7 +332,7 @@ QString DesktopDesk::reasonText(const QString &code)
         {"declined", tr("The person said no when the machine's desktop asked.")},
         {"no-interaction", tr("The machine's desktop asks too, and control was not allowed there. On GNOME, “Allow Remote Interaction” must be on.")},
         {"portal-closed", tr("The machine's desktop ended the sharing.")},
-        {"capture", tr("The machine's screen could not be captured. On Linux, PipeWire must be running there.")},
+        {"capture", tr("The machine's screen could not be captured. %1").arg(prepare)},
         {"disconnected", tr("The connection was lost.")},
         {"timeout", tr("The machine stopped answering.")},
         {"unreachable", tr("The desktop relay cannot be reached.")},

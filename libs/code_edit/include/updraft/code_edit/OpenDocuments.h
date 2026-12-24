@@ -25,7 +25,7 @@ public:
 
     Q_INVOKABLE void choose(int i);
     Q_INVOKABLE void step(int by);                       // round and round
-    Q_INVOKABLE void close(int i);                       // asks about unsaved text there; the last one closes the window
+    Q_INVOKABLE void close(int i);                       // asks about unsaved text there; the last one closes the window and leaves an empty one
     Q_INVOKABLE bool mayClose();                         // the window: false when a script asks first, and closeNow() may follow
     Q_INVOKABLE virtual void startNew() = 0;
 
@@ -51,10 +51,13 @@ protected:
 
 private:
     void show(QObject *desk);
+    bool askAll();
+    void closeWindow();
     QString title(int row) const;
     QList<QObject *> m_desks;
     QObject *m_front = nullptr, *m_closing = nullptr;    // whose tab goes once it is free
     bool m_all = false;                                  // the window is closing: the next one that is unsaved asks
+    bool m_last = false;                                 // because its last tab was closed
 };
 
 } // namespace updraft::code_edit

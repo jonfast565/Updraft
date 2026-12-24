@@ -44,6 +44,7 @@ public:
 
     bool recover();                                                        // unsaved text of an editor that is gone; false: there is none
     void newScript(const QString &interpreter, const std::string &body = {});
+    bool outdated() const;                                                 // the file has changed, and nothing here would be lost by reading it again
     QString openFile(const QString &path, const QString &otherwise);       // `otherwise`: the language when the file doesn't tell; "" when opened, else why not
     QString openText(const QString &interpreter, const QByteArray &body, const QString &origin);
     bool saveTo(const QString &path);
@@ -98,6 +99,7 @@ private:
     QString m_interpreter = QStringLiteral("bash"), m_path, m_origin;
     Eol m_eol = Eol::Lf;
     int m_indent = 0;
+    QByteArray fileBytes() const { return (m_bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + body(); }
     bool m_bom = false, m_putting = false;
     AskPath m_askSave;
     std::function<bool(const QString &)> m_taken;

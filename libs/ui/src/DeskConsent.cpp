@@ -31,7 +31,7 @@ QString DeskConsent::detailText(const Ask &a)
         lines << tr("A banner stays on screen all the time. Press End in it to stop.");
     }
     if (a.desktopAsksToo) {
-        lines << (a.control || !a.macro.isEmpty() ? tr("Your desktop asks as well: choose the screen, and allow control there (on GNOME: “Allow Remote Interaction”).")
+        lines << (a.control || !a.macro.isEmpty() ? tr("Your desktop may ask as well: choose the screen, and allow control there (on GNOME: “Allow Remote Interaction”).")
                                                  : tr("Your desktop will ask as well, and lets you choose the screen."));
     }
     return lines.join(QLatin1Char('\n'));

@@ -35,6 +35,7 @@ public:
         std::function<bool(const std::string &, const ipc::Peer &)> systemCheck;   // tests
         int answerSeconds = 30;
         int helloMs = 4000;
+        int lookAgainMs = 15000;                                    // while this desktop cannot share its screen or be controlled
     };
     // `agents`: the agents' socket names, as QtAgentClient takes them.
     DeskController(const QStringList &agents, notify::Notifier *notifier, QObject *parent = nullptr);
@@ -51,6 +52,7 @@ private:
     void onOffer(client::DeskClient *from, const base::Json &offer);
     void onLost(client::DeskClient *from);
     base::Json status();
+    void lookAtDesktop();
     void begin(client::DeskClient *from, const base::Json &offer);
     void ask();
     void refuse(const std::string &why);
@@ -75,7 +77,8 @@ private:
     Options m_opt;
     std::vector<std::unique_ptr<client::DeskClient>> m_clients;
     std::future<std::unique_ptr<desk::Desktop>> m_making;
-    std::unique_ptr<desk::Desktop> m_desktop;
+    std::unique_ptr<desk::Desktop> m_desktop;   // stays the same while there is an offer
+    desk::Clock::time_point m_lookedAt{};
     client::DeskClient *m_from = nullptr;   // who offered m_offer
     std::optional<client::DeskOffer> m_offer;
     int m_turn = 0;                         // counts offers

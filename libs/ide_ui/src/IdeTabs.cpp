@@ -76,7 +76,10 @@ void IdeTabs::chooseFile()
 // One that can't be opened leaves everything as it was, and one that is gone is not offered again.
 void IdeTabs::open(const QString &path)
 {
-    if (showOpen(path)) return used(desk()->path());
+    if (showOpen(path)) {
+        if (desk()->outdated()) desk()->load(path);
+        return used(desk()->path());
+    }
     IdeDesk *was = desk(), *d = blank(was) ? was : make();
     const QString why = d->load(path);
     if (why.isEmpty()) return;

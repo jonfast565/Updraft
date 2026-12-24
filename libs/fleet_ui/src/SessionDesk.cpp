@@ -217,7 +217,7 @@ void SessionDesk::end() { if (connected()) hangUp(); }
 void SessionDesk::askToEnd(bool closing)
 {
     if (!live()) return end();
-    m_sure.ask({tr("End the session?"), m_words.lost, tr("End")}, [this, closing] {
+    m_asksEnd = m_sure.ask({tr("End the session?"), m_words.lost, tr("End")}, [this, closing] {
         if (!closing) return end();
         m_leaving = true;
         emit closeWanted();
@@ -240,6 +240,7 @@ void SessionDesk::onEnded(const QString &reason)
 {
     newTurn();
     m_poll.stop();
+    m_sure.takeBack(m_asksEnd);
     drop();
     m_verifying = false;
     fail(reason == u"key-changed" ? tr("Something else than %1 answered: it has another key than the machine you asked. Nothing was sent to it.").arg(m_name) : this->reason(reason));

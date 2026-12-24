@@ -79,12 +79,14 @@ public:
     std::unique_ptr<ui::DeskController> tray;
     std::unique_ptr<test::SessionConsole> c;
     TestDesktop screen{TestDesktop::Options{960, 540, 2, 60, true}};   // outlives the controller, to be looked at afterwards
+    std::atomic<bool> prepared{true};                                    // false: the desktop lacks what screen sharing needs
     std::atomic<TestDesktop *> desktop{nullptr};                         // set once the controller has it
     QTimer poll;
 
     // `system`: the tray app is told that the system serves the agent's socket, as it does a machine-wide agent's.
-    explicit Rig(const std::string &desktopSettings, bool relay = true, bool system = true, bool vouched = true)
+    explicit Rig(const std::string &desktopSettings, bool relay = true, bool system = true, bool vouched = true, bool ready = true)
     {
+        prepared = ready;
         for (const auto &category : ui::TrayController::notificationCategories()) notifier.addCategory(category);
         me.saveKey();
         FleetServer::Options o;
@@ -111,14 +113,16 @@ public:
 
         ui::DeskController::Options t;
         t.helloMs = 200;
+        t.lookAgainMs = 100;
         t.serverLookup = [system](std::intptr_t h) {
             ipc::Peer p = ipc::Peer::server(h);
             p.admin = system;
             return p;
         };
         if (system) t.systemCheck = [](const std::string &, const ipc::Peer &p) { return p.admin; };   // as if it had the machine-wide name
-        t.desktop = [this] {
+        t.desktop = [this]() -> std::unique_ptr<desk::Desktop> {
             desktop = &screen;
+            if (!prepared) return std::make_unique<desk::UnsupportedDesktop>("unsupported: no portal");
             return std::make_unique<Borrowed>(screen);
         };
         tray = std::make_unique<ui::DeskController>(QStringList{QString::fromStdString(dir.filePath("a"))}, &notifier, t);
@@ -193,6 +197,19 @@ class TstDeskQuick {
 public:
     void cleanup() { keys::KeyRing::use(nullptr); }
 
+    // What it lacks may be installed while the app runs, so the app looks again.
+    void aDesktopThatIsPreparedLater()
+    {
+        Rig r(kAll, true, true, true, false);
+        r.ask(true);
+        const QString why = DesktopDesk::reasonText("view-unsupported");
+        REQUIRE(why.contains("Prepare a Linux desktop for remote control"));
+        UPDRAFT_TRY(r.desk()->problem() == why, 10000);
+        REQUIRE(!r.tray->consent());
+        r.prepared = true;
+        test::Wait::wait(800);
+        r.live(true);
+    }
     void aControlSessionFromAskingToEnd()
     {
         Rig r(kAll);
@@ -514,6 +531,17 @@ public:
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
     }
 
+    void theQuestionGoesWithTheSession()
+    {
+        Rig r(kAll);
+        r.live(true);
+        REQUIRE(r.c->click("end"));
+        UPDRAFT_TRY(r.c->shown("yes"), 3000);
+        REQUIRE(QuickLook::click(r.tray->banner()->window(), "end"));   // the person there was faster
+        UPDRAFT_TRY(!r.desk()->live(), 5000);
+        UPDRAFT_TRY(!r.c->shown("yes"), 3000);
+    }
+
     void withoutARelayItSaysSo()
     {
         Rig r(kAll, false);
@@ -742,6 +770,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstDeskQuick, aDesktopThatIsPreparedLater)
 UPDRAFT_CASE(TstDeskQuick, aControlSessionFromAskingToEnd)
 UPDRAFT_CASE(TstDeskQuick, viewOnlyDeniedAndOwnersRefusal)
 UPDRAFT_CASE(TstDeskQuick, aMachineWithAnotherKeyIsNotAsked)
@@ -754,6 +783,7 @@ UPDRAFT_CASE(TstDeskQuick, aMachineVouchedForBeforeItHadANameIsComparedOnce)
 UPDRAFT_CASE(TstDeskQuick, aMachineNobodyVouchedForIsComparedBeforeAnythingIsSent)
 UPDRAFT_CASE(TstDeskQuick, aSignalLetsGo)
 UPDRAFT_CASE(TstDeskQuick, closingAsksAndLetsGo)
+UPDRAFT_CASE(TstDeskQuick, theQuestionGoesWithTheSession)
 UPDRAFT_CASE(TstDeskQuick, withoutARelayItSaysSo)
 UPDRAFT_CASE(TstDeskQuick, keysAndTheWayBack)
 UPDRAFT_CASE(TstDeskQuick, aCheckedNameIsShownAsOne)

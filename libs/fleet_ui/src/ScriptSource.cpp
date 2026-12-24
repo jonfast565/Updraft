@@ -91,6 +91,12 @@ QString ScriptSource::openFile(const QString &path, const QString &otherwise)
     return {};
 }
 
+bool ScriptSource::outdated() const
+{
+    QFile f(m_path);
+    return !modified() && f.open(QIODevice::ReadOnly) && f.read(ScriptText::kMaxOpen + 1) != fileBytes();
+}
+
 QString ScriptSource::openText(const QString &interpreter, const QByteArray &body, const QString &origin)
 {
     const auto loaded = ScriptText::load(body, Eol::Lf);
@@ -193,7 +199,7 @@ bool ScriptSource::saveTo(const QString &path)
 {
     if (m_taken && m_taken(path)) { tell(tr("%1 is open in another tab.").arg(QFileInfo(path).fileName())); return false; }
     QSaveFile f(path);
-    const QByteArray bytes = (m_bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + body();
+    const QByteArray bytes = fileBytes();
     if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
         tell(tr("Couldn't save %1: %2.").arg(path, f.errorString()));
         return false;

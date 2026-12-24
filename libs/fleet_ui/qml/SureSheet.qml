@@ -12,5 +12,9 @@ USheet {
     danger: true
     onAccepted: desk.yes()
     onRejected: desk.close()
-    Connections { target: sheet.desk; function onAsked(): void { if (sheet.here) sheet.open(); } }
+    Connections {
+        target: sheet.desk
+        function onAsked(): void { if (sheet.here) sheet.open(); }
+        function onTakenBack(): void { sheet.close(); }
+    }
 }

@@ -55,6 +55,7 @@ public:
 
     // ---- the file
     QString load(const QString &path);                   // in place of what is here; "" when opened, else why not
+    bool outdated() const;                               // the file has changed, and nothing here would be lost by reading it again
     void tell(const QString &problem) { say(problem, ui_style::Tone::Danger); }
     Q_INVOKABLE bool save();
     Q_INVOKABLE bool saveAs();
@@ -125,6 +126,7 @@ signals:
 private:
     struct Preview;
     bool saveTo(const QString &path);
+    QByteArray bytes() const;                            // of the file
     void start();                                        // from the template
     void setContent(const code_edit::ScriptText::Loaded &loaded, const QString &path);
     void commit();                                       // what is typed in a form and was not left yet

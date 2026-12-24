@@ -52,6 +52,76 @@ for name in "$@"; do
   fi
 done
 )~"),
+        make("bash", "Prepare a Linux desktop for remote control", R"~(
+#!/bin/bash
+# Installs and starts what Updraft needs to show and control a Linux desktop. Runs as root, and as often as you like.
+set -euo pipefail
+
+[ "$(uname -s)" = Linux ] || { echo "This is for Linux only." >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "This has to run as root." >&2; exit 1; }
+
+has() { command -v "$1" >/dev/null 2>&1; }
+gnome=no; kde=no
+if has gnome-shell; then gnome=yes; fi
+if has plasmashell; then kde=yes; fi
+
+# Wayland: PipeWire carries the picture, the portal asks the person, Xwayland keeps Updraft's banner in front. X11 needs none of it.
+need="pipewire wireplumber xdg-desktop-portal"
+if [ "$gnome" = yes ]; then need="$need xdg-desktop-portal-gnome"; fi
+if [ "$kde" = yes ]; then need="$need xdg-desktop-portal-kde"; fi
+
+if has apt-get; then
+  missing=""
+  for p in $need xwayland; do
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing="$missing $p"
+  done
+  if [ -n "$missing" ]; then
+    echo "Installing:$missing"
+    apt-get update -q
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $missing
+  fi
+elif has dnf; then
+  dnf install -y -q $need xorg-x11-server-Xwayland
+elif has zypper; then
+  zypper --non-interactive install --no-recommends $need xwayland
+elif has pacman; then
+  pacman -S --needed --noconfirm $need xorg-xwayland
+else
+  echo "No known package manager. Install these yourself: $need xwayland" >&2
+  exit 1
+fi
+
+units="pipewire.socket wireplumber.service"
+systemctl --global enable $units   # for everyone who signs in from now on
+
+bad=0
+for uid in $(loginctl list-users --no-legend | awk '{ print $1 }'); do
+  user=$(id -nu "$uid")
+  screen=$(loginctl show-user "$user" -p Display --value)
+  [ -n "$screen" ] || continue      # signed in, but not at a screen
+  as_user() { runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
+  as_user systemctl --user daemon-reload || true
+  as_user systemctl --user start $units || true
+  if [ -S "/run/user/$uid/pipewire-0" ]; then
+    echo "$user: PipeWire runs"
+  else
+    echo "$user: PipeWire does not run. See: journalctl --user -u pipewire" >&2
+    bad=1
+  fi
+  # Wayland only. A portal that started before its GNOME or KDE part was there does not find it by itself.
+  [ "$(loginctl show-session "$screen" -p Type --value)" = wayland ] || continue
+  offers() { as_user busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.RemoteDesktop version >/dev/null 2>&1; }
+  offers || as_user systemctl --user restart xdg-desktop-portal || true
+  if offers; then
+    echo "$user: the desktop offers remote control. It asks them once as well; on GNOME they also turn on Allow Remote Interaction."
+  else
+    echo "$user: this desktop offers no remote control" >&2
+    bad=1
+  fi
+done
+
+exit "$bad"
+)~"),
         make("zsh", "Empty, stops at errors", R"~(
 #!/bin/zsh
 setopt err_exit no_unset pipe_fail

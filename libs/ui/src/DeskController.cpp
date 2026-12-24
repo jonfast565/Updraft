@@ -45,11 +45,28 @@ void DeskController::start()
     for (const auto &c : m_clients) c->start();
 }
 
-// What this desktop can do now. The backend is made in the background, as a Wayland portal may take its time to answer.
+// The backend is made in the background, as a Wayland portal may take its time to answer. One that cannot do everything is
+// made again now and then: what was missing may have been installed or started since.
+void DeskController::lookAtDesktop()
+{
+    if (m_making.valid()) {
+        if (m_making.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        auto made = m_making.get();
+        if (!m_offer) m_desktop = std::move(made);
+        return;
+    }
+    const auto now = desk::Clock::now();
+    if (m_desktop && (m_offer || now < m_lookedAt + std::chrono::milliseconds(m_opt.lookAgainMs))) return;
+    const auto lacks = [](const std::string &why) { return why.starts_with("unsupported"); };
+    if (m_desktop) if (const desk::Permissions p = m_desktop->permissions(); !lacks(p.view) && !lacks(p.control)) return;
+    m_lookedAt = now;
+    m_making = std::async(std::launch::async, m_opt.desktop);
+}
+
+// What this desktop can do now.
 Json DeskController::status()
 {
-    if (!m_desktop && !m_making.valid()) m_making = std::async(std::launch::async, m_opt.desktop);
-    if (!m_desktop && m_making.wait_for(std::chrono::seconds(0)) == std::future_status::ready) m_desktop = m_making.get();
+    lookAtDesktop();
     Json s;
     if (!m_desktop) return s.set("state", "unknown");
     const desk::Permissions p = m_desktop->permissions();

@@ -114,6 +114,14 @@ QString IdeDesk::load(const QString &path)
     return {};
 }
 
+bool IdeDesk::outdated() const
+{
+    QFile f(m_path);
+    return !modified() && f.open(QIODevice::ReadOnly) && f.read(ScriptText::kMaxOpen + 1) != bytes();
+}
+
+QByteArray IdeDesk::bytes() const { return (m_bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + ScriptText::bytes(m_text.document(), m_eol); }
+
 bool IdeDesk::save()
 {
     commit();
@@ -131,7 +139,7 @@ bool IdeDesk::saveTo(const QString &path)
 {
     if (m_taken && m_taken(path)) { say(tr("%1 is open in another tab.").arg(QFileInfo(path).fileName()), Tone::Danger); return false; }
     QSaveFile f(path);
-    const QByteArray bytes = (m_bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + ScriptText::bytes(m_text.document(), m_eol);
+    const QByteArray bytes = this->bytes();
     if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
         say(tr("Couldn't save %1: %2.").arg(QFileInfo(path).fileName(), f.errorString()), Tone::Danger);
         return false;

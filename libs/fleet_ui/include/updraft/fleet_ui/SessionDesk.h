@@ -137,6 +137,7 @@ private:
     packager_ui::KeyModel m_key;
     SignDesk m_signing;
     SureDesk m_sure;
+    int m_asksEnd = 0;   // the number of the question whether to end it
     keys::KeyRef m_signer;                                  // of the session asked for
     QString m_minutes, m_wait, m_problem, m_verifyText, m_hint, m_command;
     bool m_asking = false, m_inSession = false, m_verifying = false, m_verified = false, m_capturing = false, m_leaving = false, m_signsHere = false;

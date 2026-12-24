@@ -70,19 +70,22 @@ class UPDRAFT_FLEET_UI_EXPORT SureDesk : public QObject {
     Q_PROPERTY(QString verb READ verb NOTIFY asked FINAL)
 public:
     using QObject::QObject;
-    void ask(const SureQuestion &question, std::function<void()> yes);
+    int ask(const SureQuestion &question, std::function<void()> yes);   // its number, for takeBack()
     QString title() const { return m_question.title; }
     QString words() const { return m_question.words; }
     QString verb() const { return m_question.verb; }
     Q_INVOKABLE void yes();
     Q_INVOKABLE void close() { m_yes = {}; }
+    void takeBack(int number);   // when there is nothing left to ask about; another question stays
 
 signals:
     void asked();
+    void takenBack();
 
 private:
     SureQuestion m_question;
     std::function<void()> m_yes;
+    int m_number = 0;
 };
 
 } // namespace updraft::fleet_ui

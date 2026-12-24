@@ -126,6 +126,7 @@ public:
         for (const fleet::ScriptTemplate &t : fleet::ScriptTemplate::all()) {
             if (ScriptLanguages::locate(t.interpreter, kOs).empty()) continue;
             if (t.name == "Service state") continue;   // asks for a service that need not be there
+            if (t.name == "Prepare a Linux desktop for remote control") continue;   // installs packages: never on the machine that tests
             Script s;
             s.interpreter = t.interpreter;
             s.body = t.body;
