@@ -1,0 +1,252 @@
+// Somebody has the fleet server: its key, its database, its folder and every answer it gives. What that is not enough for: reading
+// what people and machines tell each other, speaking for a machine, and giving orders that need a person.
+// (tst_server_signer has what it can't do to releases, the trust file and certificates.)
+#include "OldMembers.h"
+
+#include "updraft/bundle/BundleReader.h"
+#include "updraft/fleet/DesktopGrant.h"
+#include "updraft/keys/SigningKey.h"
+#include "updraft/secret_store/FileStore.h"
+
+#include <algorithm>
+#include <filesystem>
+
+using namespace updraft;
+using base::Crypto;
+using base::Fs;
+using base::Json;
+using base::Text;
+using base::Time;
+using bundle::BundleReader;
+using certs::EnrolledMachine;
+using fleet::Command;
+using fleet::CommandAction;
+using fleet::CommandVerifier;
+using fleet::Rights;
+using fleet::SessionProof;
+using lite::Cli;
+using test::OldPc;
+using test::SealedScripts;
+
+class TstStolenServer {
+    using Pages = sealed_script::PageReader;
+    static constexpr const char *kAsked = "echo the door code is 4711\n", *kSaid = "the vault is behind the piano\r\n", *kKept = "the spare key is under the mat\r\n";
+
+    // A fleet at work: Kim had a script run on an old computer and collected one of its files.
+    struct Bench : test::OrdersBench {
+        OldPc pc;
+        std::string scriptId, collectId, stolen;
+        Bench() : pc(*this, "OLDPC", code(), settings())
+        {
+            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+            machine = OldBench::machine().machine;
+            REQUIRE((Fs::makeDirs(dir.path() + "/logs") && Fs::writeFileAtomic(dir.path() + "/logs/note.log", kKept)));
+            pc.m.onRun = [](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, kSaid)); };
+            scriptId = send(script(kAsked));
+            Command c = command(CommandAction::Collect);
+            c.collect.names = {"logs"};
+            collectId = send(c);
+            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+            UPDRAFT_COMPARE(result(scriptId), std::string("applied"));
+            UPDRAFT_COMPARE(result(collectId), std::string("applied"));
+
+            std::string why;
+            keys::KeyRing ring(secret_store::FileStore::open(keys, &why), keys + "/keys.json");
+            stolen = ring.signingKey().key;
+            REQUIRE(!stolen.empty());
+            REQUIRE(now().signingProblem(Right::kSettings, thief(), Time::now()).empty());   // it is a key that counts
+        }
+        Json settings() const
+        {
+            return Json().set("scripts", Json().set("enabled", true).set("interpreters", Json(Json::Array{"cmd"})))
+                         .set("collect", Json().set("enabled", true).set("entries", Json().set("logs", Json(Json::Array{dir.path() + "/logs/*.log"}))));
+        }
+        std::string thief() const { return keys::SigningKey::publicKeyOf(stolen); }
+        std::string signs(DocumentKind kind, std::string_view text) const { return Signature::make(kind, text, stolen)->signature; }
+        // What Kim's console makes of the server's list of machines.
+        EnrolledMachine believed(const Json &entry) const
+        {
+            const auto m = EnrolledMachine::read(entry, now(), fleet.root, {sam});
+            REQUIRE(m);
+            return *m;
+        }
+        // How the output looks to Kim when the server answers with these pieces.
+        std::string read(const std::vector<std::string> &pieces, std::string *text = nullptr)
+        {
+            Pages reader([this](const std::string &) { return OldBench::machine().keys; });
+            reader.addKey(kim);
+            Json chunks = Json::Array{};
+            std::int64_t seq = 0;
+            for (const std::string &p : pieces) chunks.push(Json().set("seq", ++seq).set("stream", SealedOutput::kStream).set("data", p));
+            Json page = output(scriptId);
+            const Json shown = reader.read(outputOf(scriptId), page.set("chunks", std::move(chunks)).set("next", seq).set("more", false));
+            if (text) *text = OrdersBench::text(shown);
+            return shown["sealed"].asString();
+        }
+        std::vector<std::string> pieces(const std::string &id)
+        {
+            std::vector<std::string> out;
+            const Json page = output(id);
+            for (const Json &c : page["chunks"].array()) out.push_back(c["data"].asString());
+            return out;
+        }
+    };
+
+public:
+    void readsNothing()
+    {
+        Bench b;
+        // Kim can, so there is something to read.
+        std::string text;
+        UPDRAFT_COMPARE(b.read(b.pieces(b.scriptId), &text), std::string("opened"));
+        UPDRAFT_COMPARE(text, std::string(kSaid));
+        const auto files = BundleReader::open(b.files(b.collectId), b.kim, b.collectId, b.machine, b.OldBench::machine().keys);
+        REQUIRE_MESSAGE(files.ok(), files.problem);
+        UPDRAFT_COMPARE(BundleReader::content(files, "logs/note.log"), std::string(kKept));
+
+        const std::vector<std::string> secrets = {"4711", "piano", "under the mat", "note.log"};
+        int looked = 0;
+        for (const auto &e : std::filesystem::recursive_directory_iterator(b.dir.path())) {
+            const std::string name = std::filesystem::relative(e.path(), b.dir.path()).string();
+            if (!e.is_regular_file() || name.starts_with("OLDPC") || name.starts_with("logs")) continue;   // the machine's own
+            const std::string bytes = Fs::readFile(e.path().string(), 64 << 20).value_or("");
+            for (const std::string &s : secrets) CHECK_MESSAGE(!Text::contains(bytes, s), (name + ": " + s));
+            ++looked;
+        }
+        REQUIRE(looked >= 5);
+        for (const std::string &path : {"/admin/commands/" + b.scriptId + "/script", b.outputOf(b.scriptId), b.outputOf(b.collectId), std::string("/admin/commands"), std::string("/admin/audit?limit=200")})
+            for (const std::string &s : secrets) CHECK_MESSAGE(!Text::contains(b.s->call("GET", path, b.admin).text, s), (path + ": " + s));
+
+        UPDRAFT_COMPARE(b.OrdersBench::read(b.scriptId, b.stolen)["sealed"].asString(), std::string("no-key"));
+        REQUIRE(!BundleReader::open(b.files(b.collectId), b.stolen, b.collectId, b.machine, {}).ok());
+    }
+
+    // It gives its own key out as the machine's, or answers in the machine's place.
+    void standsInForNoMachine()
+    {
+        Bench b;
+        const std::string kimKey = keys::SigningKey::publicKeyOf(b.kim);
+        const auto forged = [&](std::int64_t seq, std::string_view stream, std::string_view text) {
+            return SealedOutput::seal({b.scriptId, b.machine, seq}, stream, text, {kimKey}, [&](std::string_view t) { return b.signs(DocumentKind::Output, t); }, SealedLetter::random());
+        };
+        std::string text;
+        UPDRAFT_COMPARE(b.read({forged(1, "out", "all is well"), forged(2, SealedOutput::kEnd, R"({"outcome":"applied"})")}, &text), std::string("forged"));
+        REQUIRE(!Text::contains(text, "all is well"));
+        // The machine's own pieces: held back, swapped, or those of another command
+        const auto own = b.pieces(b.scriptId);
+        REQUIRE(own.size() >= 2);
+        UPDRAFT_COMPARE(b.read({own.begin(), own.end() - 1}), std::string("missing"));
+        REQUIRE(b.read({own.rbegin(), own.rend()}) != "opened");
+        const std::string other = b.send(b.script("echo 2"));
+        b.pc.m.onRun = [](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, "another day")); };
+        REQUIRE(b.pc.run() == Cli::Ok);
+        const auto later = b.pieces(other);
+        REQUIRE(!later.empty());
+        REQUIRE(b.read(later, &text) != "opened");
+        REQUIRE(!Text::contains(text, "another day"));
+
+        // Files
+        const std::string archive = "whatever";
+        const std::string made = SealedFiles::seal(b.collectId, b.machine, archive, {kimKey}, [&](std::string_view t) { return b.signs(DocumentKind::Output, t); }, SealedLetter::random());
+        REQUIRE(!made.empty());
+        const auto opened = SealedFiles::open(b.collectId, b.machine, made, b.kim);
+        REQUIRE(opened);
+        REQUIRE(!opened->from(b.OldBench::machine().keys));
+
+        // Its list of machines: another key under the machine's name, with the check value of the real one, or with a vouch it signed itself
+        const Json entry = b.machines()[0];
+        REQUIRE(b.believed(entry).believed());
+        Json swapped = entry;
+        swapped.set("key", Crypto::toBase64(b.thief()));
+        CHECK(!b.believed(swapped).believed());
+        std::string why;
+        const auto mine = b.fleet.file.find("server-berlin");
+        REQUIRE((mine && !mine->certificates.empty()));
+        const auto certificate = certs::Certificate::parse(b.now().file()->find("server-berlin")->certificates.back().x509, &why);
+        REQUIRE_MESSAGE(certificate, why);
+        swapped.set("vouch", certs::MachineVouch::make(b.machine, b.thief(), *certificate, b.stolen, Time::now()));
+        REQUIRE(!swapped["vouch"].asString().empty());
+        CHECK(!b.believed(swapped).believed());
+    }
+
+    // Between a console and a machine that share a screen or a shell.
+    void sitsInNoSession()
+    {
+        Bench b;
+        const std::string viewer(32, 'v'), host(32, 'h'), session = fleet::SessionGrant::newSession(), key = b.OldBench::machine().key, machine = b.pc.state()["member"]["key"].asString();
+        const std::string secret = Crypto::fromBase64(machine, 64).value_or("");
+        for (const auto use : {SessionProof::Use::Desktop, SessionProof::Use::Terminal}) {
+            const std::string text = SessionProof::text(session, viewer, host, b.machine, use);
+            const std::string good = Signature::make(DocumentKind::Session, text, secret)->signature;
+            REQUIRE(SessionProof::signedBy(key, good, text));
+            CHECK(!SessionProof::signedBy(key, b.signs(DocumentKind::Session, text), text));                         // signs itself
+            // the machine's own word, passed on with a one-time key of the thief's at either end, or used again
+            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(session, viewer, std::string(32, 't'), b.machine, use)));
+            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(session, std::string(32, 't'), host, b.machine, use)));
+            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(fleet::SessionGrant::newSession(), viewer, host, b.machine, use)));
+            const auto another = use == SessionProof::Use::Desktop ? SessionProof::Use::Terminal : SessionProof::Use::Desktop;
+            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(session, viewer, host, b.machine, another)));
+        }
+    }
+
+    // CommandVerifier decides for the agent and for old clients alike.
+    void givesNoOrdersThatNeedAPerson()
+    {
+        Bench b;
+        const Trust trust = b.now();
+        const fleet::CommandContext at{b.machine, {}, Time::now(), {}, {}};
+        const auto verdict = [&](const std::string &envelope) { return CommandVerifier::verify(envelope, trust, at); };
+        int people = 0;
+        for (const Rights::Entry &e : Rights::table()) {
+            Command c = b.command(e.action);
+            c.account = "server-berlin";
+            if (e.service || e.action == CommandAction::RunScript) continue;   // a script has to be sealed to be signed: below
+            ++people;
+            const auto v = verdict(fleet::CommandSigner::sign(c, b.stolen));
+            CHECK_MESSAGE(!v.command, fleet::CommandCodec::actionName(e.action));
+        }
+        REQUIRE(people >= 7);
+        Command c = b.command(CommandAction::RunScript);
+        c.script.interpreter = "cmd";
+        c.script.body = "format c:";
+        const std::string machineKey = b.OldBench::machine().key;
+        for (const char *as : {"server-berlin", "kim"}) {
+            c.account = as;
+            const auto v = verdict(fleet::CommandSigner::sign(SealedScripts::of(c, {{b.machine, machineKey}}, b.stolen), b.stolen));
+            CHECK_MESSAGE((!v.command && !v.code.empty()), as);
+        }
+        // Kim's own script, for another machine, or with a word changed
+        const std::string good = fleet::CommandSigner::sign(b.script("echo 1"), b.kim);
+        REQUIRE_MESSAGE(verdict(good).command, verdict(good).error);
+        fleet::CommandContext elsewhere = at;
+        elsewhere.machineId = std::string(32, 'e');
+        REQUIRE(!CommandVerifier::verify(good, trust, elsewhere).command);
+        auto e = *fleet::CommandEnvelope::parse(good);
+        e.payload = Text::replaceAll(e.payload, b.machine, elsewhere.machineId);
+        REQUIRE(!CommandVerifier::verify(e.dump(), trust, elsewhere).command);
+        // and once more to the machine that has run it
+        elsewhere = at;
+        elsewhere.serials["kim"] = b.serial;
+        REQUIRE(!CommandVerifier::verify(good, trust, elsewhere).command);
+    }
+
+    // Even with a trust file that says more than it should, because somebody at the root was careless.
+    void aCarelessRootGivesItNoMore()
+    {
+        Bench b;
+        test::TestFleet wide = b.fleet;
+        wide.account("server-berlin").may = {"software", "policy", "settings", "command:run-script", "command:terminal", "command:desktop", "release", "enrol", "protected-settings"};
+        ++wide.file.serial;
+        std::string why;
+        Trust t = certs::Certificate::trustIn(b.fleet.root.front());
+        const auto taken = t.take(wide.json(), wide.sig(), &why);
+        for (const char *right : {"command:run-script", "command:terminal", "command:desktop", "release", "enrol", "protected-settings"})
+            CHECK_MESSAGE((taken == Trust::Taken::Refused || !t.signingProblem(right, b.thief(), Time::now()).empty()), right);
+    }
+};
+
+UPDRAFT_CASE(TstStolenServer, readsNothing)
+UPDRAFT_CASE(TstStolenServer, standsInForNoMachine)
+UPDRAFT_CASE(TstStolenServer, sitsInNoSession)
+UPDRAFT_CASE(TstStolenServer, givesNoOrdersThatNeedAPerson)
+UPDRAFT_CASE(TstStolenServer, aCarelessRootGivesItNoMore)
