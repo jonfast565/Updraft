@@ -11,6 +11,7 @@
 #include "Vouching.h"
 #include "updraft/base/Fs.h"
 #include "updraft/db/Database.h"
+#include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/Recent.h"
@@ -95,6 +96,7 @@ struct World {
         o.dataFile = file();
         o.rootFile = dir.filePath("root.pem").toStdString();   // asked to check nothing before a test gives it a trust file
         o.updates.folder = dir.filePath("updates").toStdString();
+        o.retention.auditDays = 365;
         QDir().mkpath(dir.filePath("updates"));
         const test::TestFleet own;
         REQUIRE(base::Fs::writeFileAtomic(o.rootFile, (fleet ? *fleet : own).root.front().pem()));
@@ -721,6 +723,31 @@ public:
         REQUIRE(ResultsDesk::looksComplete({{"applied", 0}, {"expired", true}}, 3));
     }
 
+    // What the server says admins did: its own word, newest first, in words and never markup.
+    void theServersRecordIsRead()
+    {
+        Ring ring;
+        World d(&ring.fleet);
+        const auto send = [&](const test::Operator &by) {
+            const auto built = PushPlanner::build(CommandAction::Install, "acme", "1.2.3", {false, {}, {kId.toStdString()}}, false, QDateTime::currentDateTimeUtc(), d.next());
+            return d.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status;
+        };
+        UPDRAFT_COMPARE(send(ring.alex), 200);
+        REQUIRE(send(test::Operator::everything("Somebody")) != 200);
+        UPDRAFT_COMPARE(d.call("PUT", "/admin/rules", R"({"rules":[{"id":"disk-space","title":"Free space","fact":"disk.free_gb","op":"gt","value":10}]})").status, 200);
+        ActivityDesk a(&d.core);
+        a.setView(ActivityDesk::Record);
+        a.setShown(true);
+        UPDRAFT_TRY(a.rows()->count() >= 3, 10000);
+        const auto cell = [&](int row, const char *what) { return a.rows()->rows()[row].value(what).toString(); };
+        UPDRAFT_COMPARE(cell(0, "details"), QString("added disk-space; 1 rule now, by shared admin token"));
+        UPDRAFT_COMPARE(cell(1, "result"), QString("Refused"));   // in words, not by colour alone
+        REQUIRE_MESSAGE(cell(1, "details").contains("does not trust"), qPrintable(cell(1, "details")));
+        REQUIRE_MESSAGE(cell(2, "details").startsWith("install acme 1.2.3 to 1 machine"), qPrintable(cell(2, "details")));
+        REQUIRE(cell(2, "details").contains(QString::fromStdString(ring.alex.id())));
+        REQUIRE_MESSAGE(a.note().contains("removed after"), qPrintable(a.note()));
+    }
+
     // ---- files, and machines that are gone ----
 
     void aTableIsSavedForItsOwnerOnly()
@@ -780,6 +807,7 @@ UPDRAFT_CASE(TstConsoleCore, whoARunReaches)
 UPDRAFT_CASE(TstConsoleCore, theSameAgainAsksOnlyOnce)
 UPDRAFT_CASE(TstConsoleCore, onlyWhatChangesAfterTheFirstLookIsNews)
 UPDRAFT_CASE(TstConsoleCore, aFinishedCommandIsAnnouncedOnce)
+UPDRAFT_CASE(TstConsoleCore, theServersRecordIsRead)
 UPDRAFT_CASE(TstConsoleCore, aTableIsSavedForItsOwnerOnly)
 UPDRAFT_CASE(TstConsoleCore, theSharedTokenForgetsNoMachine)
 UPDRAFT_CASE(TstConsoleCore, filesAreRememberedWhileTheyAreThere)

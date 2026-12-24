@@ -327,6 +327,10 @@ public:
         UPDRAFT_COMPARE(world.machines()->chosen(), 0);   // nothing was listed until the server had answered
         world.machines()->list()->choose(kLow);
         world.look("console-7-condition");
+        world.report(kSilent, "Lobby", R"({"disk.free_gb":2})");   // asked again when the machines change, without anybody typing
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(world.machines()->found(), QString("Holds for 2 machines"), 10000);
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 2);
         world.machines()->find("disk.free < 10", true);
         REQUIRE(world.machines()->wrong());
         UPDRAFT_COMPARE(world.machines()->chosen(), 0);
@@ -380,6 +384,12 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(world.machines()->detail()->tags(), QStringList{"vip"}, 10000);
         UPDRAFT_COMPARE(world.machines()->detail()->note(), QString("Under the stairs"));
+        world.machines()->setTag("vip");
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+        world.machines()->clearFilters();
+        world.machines()->setSearch("stairs");   // the note is searched too
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+        world.machines()->clearFilters();
 
         world.machines()->list()->chooseAll();
         world.machines()->editAbout();
@@ -415,6 +425,20 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(world.machines()->total(), 2, 10000);
         UPDRAFT_COMPARE(world.machines()->list()->rowOf(kLow), -1);
+
+        // two at once, and one came back meanwhile: the notice says what became of each
+        QStringList said;
+        QObject::connect(&world.core, &ConsoleCore::notice, &world.core, [&](const QString &text) { said << text; });
+        for (const QString &id : {kRoomy, kSilent}) world.lastSeenDaysAgo(id, 60);
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->online(), 0, 10000);
+        world.machines()->list()->chooseAll();
+        world.machines()->askToForget();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        world.report(kRoomy, "Front desk", R"({"disk.free_gb":400})");
+        REQUIRE(QuickLook::click(world.w(), "yes"));
+        UPDRAFT_TRY(!said.isEmpty() && said.last().startsWith("Forgot 1 of 2. Front desk: Only a machine that is offline"), 10000);
+        UPDRAFT_TRY_COMPARE(world.machines()->total(), 1, 10000);
     }
 
     void installsAndVirtualMachines()
