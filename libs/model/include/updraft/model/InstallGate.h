@@ -1,19 +1,19 @@
 #pragma once
-#include "updraft/agent/Export.h"
+#include "updraft/model/Export.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/InstallSchedule.h"
 
 #include <optional>
 #include <string>
 
-namespace updraft::agent {
+namespace updraft {
 
-// When a downloaded, verified release may install, in this order:
+// When a release may install by itself, for the agent and the clients for old systems. In this order:
 //   1. never before the publisher's date;
 //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
 //   3. a time the user chose;
 //   4. otherwise the admin's install schedule, else the maintenance window.
-class UPDRAFT_AGENT_EXPORT InstallGate {
+class UPDRAFT_MODEL_EXPORT InstallGate {
 public:
     struct Inputs {
         base::TimePoint now;
@@ -39,4 +39,4 @@ private:
     static Result slot(const Inputs &in);
 };
 
-} // namespace updraft::agent
+} // namespace updraft

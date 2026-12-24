@@ -1,6 +1,6 @@
 /* DRIVE.EXE step...: a person at Windows 95, for the tests of the window. ID is a control's number in window/resource.h.
    wait:MS   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
-   screen)   close */
+   screen)   close   menu:ID (a menu command)   ask:TEXT (into the open question)   no (cancels it)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,6 +64,10 @@ int main(int argc, char **argv)
             PostMessageA(to, WM_LBUTTONUP, 0, MAKELONG(8, 8)); Sleep(300);
         }
         else if (!strncmp(a, "shot:", 5)) { if (shot(v)) printf("no picture %s\n", v); }
+        else if (!strncmp(a, "menu:", 5)) PostMessageA(w, WM_COMMAND, atoi(v), 0);
+        else if (!strncmp(a, "ask:", 4)) { if (!SendMessageA(GetDlgItem(GetLastActivePopup(w), 210), WM_SETTEXT, 0, (LPARAM)v)) puts("no question"); Sleep(500); }
+        else if (!strncmp(a, "tray:", 5)) { PostMessageA(w, WM_APP + 1, 1, atoi(v)); Sleep(800); }
+        else if (!strcmp(a, "no")) { PostMessageA(GetLastActivePopup(w), WM_COMMAND, IDCANCEL, 0); Sleep(500); }
         else if (!strcmp(a, "close")) PostMessageA(w, WM_CLOSE, 0, 0);
         else printf("what is %s?\n", a);
     }

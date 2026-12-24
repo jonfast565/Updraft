@@ -151,7 +151,7 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
     if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
-    else http.setProxyResolver(&io::SystemProxy::forUrl);
+    else if (!cfg->noProxy) http.setProxyResolver(&io::SystemProxy::forUrl);
     AgentService svc(*cfg, {loop, http, &io::Metered::now, Daemon::relayFor(*cfg)});
     if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cerr << "updraftd: listening on " << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;

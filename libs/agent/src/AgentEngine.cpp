@@ -6,7 +6,7 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/HoldRule.h"
-#include "updraft/agent/InstallGate.h"
+#include "updraft/model/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Result.h"

@@ -95,6 +95,11 @@ rm -rf "$SAMPLES/image/Image.app"; bundle "$SAMPLES/image/Image" test.image 2; r
 bundle "$SAMPLES/folder/Suite 2.0/Suite" test.suite 2; $SIT "$OUT/files/folder.sit" "$SAMPLES/folder/Suite 2.0"
 for a in image.dmg folder.sit; do VERSION=2.0.0 publish apps ${a%.*} "$OUT/files/$a"; done
 "$OUT/apps/client/updraft-client" install-all > "$OUT/apps2.txt" 2>&1 || true
+"$OUT/apps/client/updraft-client" rollback image > "$OUT/back.txt" 2>&1 || true
+IMAGE=$("$OUT/Applications/Image.app/Contents/MacOS/run")
+"$OUT/apps/client/updraft-client" reinstall classic > "$OUT/again.txt" 2>&1 || true
+"$OUT/apps/client/updraft-client" pause > "$OUT/paused.txt" 2>&1 || true
+"$OUT/quick/client/updraft-client" skip code5 > "$OUT/skip.txt" 2>&1 || true
 wait $SLOW || true
 
 "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/quick/updates" --updates-port 0 --gopher-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
@@ -120,7 +125,7 @@ expect slow.txt 'endless  - -> 1.0.0  Failed: Not finished after 1 min'
 expect busy.txt 'already running'
 expect busy.code 3
 for kind in http gopher; do expect $kind.txt 'code3  1.0.0'; expect $kind.txt 'is not the file the publisher signed'; done
-expect nobody.txt 'Cannot reach 127.0.0.1: nobody answers on port 1'
+expect nobody.txt '127.0.0.1: no connection on port 1'
 if kill -0 "$(cat "$OUT/child.pid")" 2>/dev/null; then echo "FAIL  what the endless script started still runs"; failed=1; else echo "ok    nothing of the endless script is left"; fi
 if [ "$(wc -l < "$OUT/shell.txt")" -gt 8 ]; then echo "FAIL  the script saw more than its own environment"; cat "$OUT/shell.txt"; failed=1; else echo "ok    a clean environment"; fi
 AT="$OUT/Applications"; WORK="$OUT/apps/client/work"
@@ -128,11 +133,16 @@ for line in 'classic  1.0.0' 'bundle  1.0.0' 'folder  1.0.0' 'two  - -> 1.0.0  F
             'image  1.0.0' 'other  - -> 1.0.0  Failed: Something else called Other.app is in' 'empty  - -> 1.0.0  Failed: It holds no application' \
             'package  - -> 1.0.0  Failed: Ended with code 1' 'noimage  - -> 1.0.0  Failed: The disk image cannot be opened'; do expect apps.txt "$line"; done
 for line in 'image  2.0.0' 'folder  2.0.0'; do expect apps2.txt "$line"; done
+expect back.txt 'image  1.0.0'
+expect again.txt 'classic  1.0.0'
+expect skip.txt 'Skipped'
+grep -q '^Paused=1' "$OUT/apps/client/status.ini" && echo 'ok    paused' || { echo 'FAIL  not paused'; failed=1; }
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
 check 'the classic application has its type and both forks' '[ "$(xattr -px com.apple.FinderInfo "$AT/Demo" | tr -d " \n" | cut -c1-16)" = 4150504C55705473 ] && [ "$(stat -f %z "$AT/Demo")" = 14036 ] && [ "$(stat -f %z "$AT/Demo/..namedfork/rsrc")" = 428 ]'
-check 'programs from archives and images can start' '[ "$("$AT/Bundle.app/Contents/MacOS/run")" = 1 ] && [ "$("$AT/Suite 2.0/Suite.app/Contents/MacOS/run")" = 2 ] && [ "$("$AT/Image.app/Contents/MacOS/run")" = 2 ]'
+check 'programs from archives and images can start' '[ "$("$AT/Bundle.app/Contents/MacOS/run")" = 1 ] && [ "$("$AT/Suite 2.0/Suite.app/Contents/MacOS/run")" = 2 ]'
+check 'rolled back to the version before' '[ "$IMAGE" = 1 ]'
 check 'nobody else may change them' '[ "$(stat -f %Lp "$AT/Image.app/Contents/MacOS/run")" = 755 ]'
-check 'the version before is kept, with what somebody put into it' '[ "$("$WORK/replaced/Image.app/Contents/MacOS/run")" = 1 ] && [ "$(cat "$WORK/replaced/Suite 2.0/My settings")" = mine ]'
+check 'the version before is kept, with what somebody put into it' '[ "$("$WORK/replaced/Image.app/Contents/MacOS/run")" = 2 ] && [ "$(cat "$WORK/replaced/Suite 2.0/My settings")" = mine ]'
 check 'the other application is untouched' '[ "$("$AT/Other.app/Contents/MacOS/run")" = 7 ]'
 check 'only applications were put there' '[ "$(ls "$AT" | tr "\n" ,)" = "Bundle.app,Demo,Image.app,Other.app,Suite 2.0," ]'
 check 'no disk image is left open and nothing unpacked' '! mount | grep -qF "$OUT" && [ ! -e "$WORK/image" ] && [ ! -e "$WORK/unpacked" ]'

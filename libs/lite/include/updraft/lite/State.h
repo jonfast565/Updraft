@@ -27,8 +27,20 @@ struct UPDRAFT_LITE_EXPORT Attempt {
     static std::optional<Result> fromName(std::string_view name);
 };
 
+// A person's "install it later": at a time of their choice, or (none) when the settings' schedule next allows it.
+struct UPDRAFT_LITE_EXPORT Later {
+    base::Version version;
+    std::optional<base::TimePoint> at;
+};
+
 struct UPDRAFT_LITE_EXPORT ProductState {
     std::optional<base::Version> installed;
+    std::optional<base::Version> previous;         // what `installed` replaced
+    std::optional<base::Version> skipped;          // not offered; a newer one is
+    std::optional<Later> later;
+    std::optional<base::Version> offered;          // what is on offer...
+    std::optional<base::TimePoint> since;          // ...and since when: a publisher may force it after a while
+    std::string channel;                           // chosen here, "" = the settings'
     Attempt last;
     std::optional<base::TimePoint> restartAsked;   // a restart after this moment settles it
 };
@@ -40,6 +52,7 @@ struct UPDRAFT_LITE_EXPORT State {
     std::int64_t policySerial = -1;     // -1: none accepted yet
     std::string policySha256;           // of the accepted document: a serial never stands for two of them
     std::map<std::string, ProductState> products;
+    bool paused = false;                // nothing installs by itself
     std::string machine;                // an ID made here, for a computer without a name
     std::string keys;                   // TrustedKeys::toJson(), "" while the configured key is all there is
     struct Past { std::string product; Attempt attempt; };

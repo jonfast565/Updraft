@@ -1,4 +1,5 @@
 #pragma once
+#include "SystemWeb.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -24,6 +25,15 @@ public:
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
+    lite::RunResult runInstalled(const lite::RunRequest &request) override;
+    bool tellsHowItEnded() const override { return true; }
+    bool replaces(const std::string &extension) const override;
+    lite::ProxySettings proxies() const override;
+    bool secure() const override { return true; }
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, std::int64_t *length, std::string *why) override
+    {
+        return SystemWeb::fetch(file, own, kPatience, length, why);
+    }
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
 
     // Runs a program of this Mac to its end or to the time limit, in a clean environment and without input.

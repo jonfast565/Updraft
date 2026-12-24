@@ -22,7 +22,10 @@ enum : unsigned short { kBevelButton = 8 };
 enum : short { kDialogBackground = 1, kInactiveDialogBackground = 2 };
 enum : unsigned short { kSmallFont = 1, kViewsFont = 3 };
 enum : short { kSystemScript = -1 };
-enum : short { kStopAlert = 0, kNoteAlert = 1 };
+enum : short { kStopAlert = 0, kNoteAlert = 1, kCautionAlert = 2 };
+#pragma pack(push, 2)   // as 68K Macs lay it out
+struct AlertButtons { Boolean movable, help; UniversalProcPtr filter; const unsigned char *yes, *no, *other; short standard, cancel; unsigned short position; };
+#pragma pack(pop)
 
 extern "C" {
 pascal long RegisterAppearanceClient();

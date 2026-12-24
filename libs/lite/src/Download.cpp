@@ -12,19 +12,36 @@ using base::Text;
 std::unique_ptr<Stream> Download::open(Host &host, const Address &file, std::string *why)
 {
     std::string reason;
-    auto server = host.connect(file.server(), file.port(), &reason);
-    if (!server) { *why = "Cannot reach " + file.server() + (reason.empty() ? "" : ": " + reason); return nullptr; }
+    if (file.web() && host.secure()) return fetched(host, file, why);
+    const auto proxy = file.web() ? host.proxyFor(file.server()) : std::nullopt;
+    auto server = proxy ? host.connect(proxy->server, proxy->port, &reason) : host.connect(file.server(), file.port(), &reason);
+    if (!server) { *why = "Cannot reach " + (proxy ? "the proxy " + proxy->server : file.server()) + (reason.empty() ? "" : ": " + reason); return nullptr; }
     std::unique_ptr<Download> d(new Download(host, std::move(server)));
-    if (file.kind() == Address::Kind::Http ? d->startHttp(file, &reason) : d->startGopher(file, &reason)) return d;
+    if (file.web() ? d->startHttp(file, proxy, &reason) : d->startGopher(file, &reason)) return d;
     *why = file.server() + ": " + reason + " (" + file.path() + ")";
     return nullptr;
 }
 
+// By the system itself. How long it may take and how much must arrive is still checked here.
+std::unique_ptr<Stream> Download::fetched(Host &host, const Address &file, std::string *why)
+{
+    std::string reason;
+    std::int64_t length = -1;
+    host.working({});
+    auto answer = host.fetch(file, host.ownProxy(), &length, &reason);
+    if (!answer) { *why = file.server() + ": " + reason + " (" + file.path() + ")"; return nullptr; }
+    std::unique_ptr<Download> d(new Download(host, std::move(answer)));
+    d->m_left = length;
+    return d;
+}
+
 // HTTP/1.0: the answer comes in one piece, and the connection ends with it.
-bool Download::startHttp(const Address &file, std::string *why)
+bool Download::startHttp(const Address &file, const std::optional<Proxy> &proxy, std::string *why)
 {
     const std::string host = file.server() + (file.port() == 80 ? "" : ":" + std::to_string(file.port()));
-    const std::string ask = "GET " + (file.path().empty() ? "/" : file.path()) + " HTTP/1.0\r\nHost: " + host + "\r\nUser-Agent: Updraft\r\nConnection: close\r\n\r\n";
+    const std::string path = file.path().empty() ? "/" : file.path(), login = proxy ? proxy->authorization() : std::string();
+    const std::string ask = "GET " + (proxy ? "http://" + host : std::string()) + path + " HTTP/1.0\r\nHost: " + host + "\r\nUser-Agent: Updraft\r\n"
+                            + (login.empty() ? "" : "Proxy-Authorization: " + login + "\r\n") + "Connection: close\r\n\r\n";
     if (!m_server->write(ask.data(), ask.size())) { *why = "the connection broke off"; return false; }
     std::size_t end;
     while ((end = m_waiting.find("\r\n\r\n")) == std::string::npos) {
@@ -66,6 +83,7 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string 
     if (status.size() < 12 || status.compare(0, 7, "HTTP/1.") != 0 || status[8] != ' ') return fail("not an answer this client understands");
     const std::string code = status.substr(9, 3);
     if (code == "404") return fail("it does not have that file");
+    if (code == "407") return fail("the proxy asks for a name and password: set proxy to http://name:password@server:port in config.jsn");
     if (code[0] == '3') return fail("it sends the client elsewhere (" + code + "): put the final address in source.url");
     if (code != "200" || (status.size() > 12 && status[12] != ' ')) return fail("it answered " + code);
     std::int64_t length = -1;

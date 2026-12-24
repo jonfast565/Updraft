@@ -1,5 +1,7 @@
 #include "NtSystem.h"
 
+#include "SystemDll.h"
+
 #include <accctrl.h>
 #include <memory>
 
@@ -7,12 +9,7 @@ namespace updraft::win9x {
 
 namespace {
 
-// A function of a system DLL that is loaded already; null where Windows does not have it.
-template <typename F> F *find(const char *dll, const char *name)
-{
-    const HMODULE module = LoadLibraryA(dll);   // stays loaded
-    return module ? reinterpret_cast<F *>(reinterpret_cast<void *>(GetProcAddress(module, name))) : nullptr;
-}
+template <typename F> F *find(const char *dll, const char *name) { return SystemDll::find<F>(dll, name); }
 
 using CreateSid = BOOL WINAPI(PSID_IDENTIFIER_AUTHORITY, BYTE, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, PSID *);
 using IsMember = BOOL WINAPI(HANDLE, PSID, BOOL *);
@@ -57,12 +54,20 @@ std::string thisUser()
 
 int NtSystem::version()
 {
-#if UPDRAFT_NT_FEATURES
     const DWORD v = GetVersion();
     return v & 0x80000000 ? 0 : int(v & 0xff);
-#else
-    return 0;
-#endif
+}
+
+std::string NtSystem::wrongProgram()
+{
+    if ((version() > 0) == bool(UPDRAFT_NT)) return {};
+    return std::string("This is Updraft for " UPDRAFT_SYSTEMS ". This Windows needs ") + (UPDRAFT_NT ? "updraft9x.exe" : "updraftnt.exe");
+}
+
+HMODULE SystemDll::load(const char *dll)
+{
+    const std::string path = NtSystem::systemFile(dll);
+    return path.empty() ? nullptr : LoadLibraryA(path.c_str());
 }
 
 std::string NtSystem::systemFile(const char *name)
@@ -98,7 +103,7 @@ bool NtSystem::trusted(void *sid)
 
 std::string NtSystem::distrust(const std::string &path)
 {
-    if (version() < 5 || !administrator()) return {};
+    if (!UPDRAFT_NT_PERMISSIONS || version() < 5 || !administrator()) return {};
     DWORD disk = 0;
     if (GetVolumeInformationA(path.substr(0, 3).c_str(), nullptr, 0, nullptr, nullptr, &disk, nullptr, 0) && !(disk & FS_PERSISTENT_ACLS)) return {};
     const auto security = find<Security>(kAdvapi, "GetNamedSecurityInfoA");
@@ -127,7 +132,7 @@ std::string NtSystem::distrust(const std::string &path)
 
 NtJob::NtJob()
 {
-    const auto make = NtSystem::version() >= 5 ? find<MakeJob>(kKernel, "CreateJobObjectA") : nullptr;
+    const auto make = UPDRAFT_NT_JOBS && NtSystem::version() >= 5 ? find<MakeJob>(kKernel, "CreateJobObjectA") : nullptr;
     if (make) m_job = make(nullptr, nullptr);
 }
 

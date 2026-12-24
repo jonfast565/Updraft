@@ -1,0 +1,101 @@
+#include "Question.h"
+
+#include "MacFile.h"
+#include "Platinum.h"
+#include "updraft/base/Text.h"
+
+#include <Dialogs.h>
+
+namespace updraft::macos9 {
+
+namespace {
+
+// The dialog of 'DLOG' 129.
+class LineDialog {
+public:
+    enum : short { kYes = 1, kCancel = 2, kText = 3, kLine = 4, kProblem = 5 };
+    explicit LineDialog(const lite::Contents::Question &q) : m_dialog(GetNewDialog(129, nullptr, WindowPtr(-1)))
+    {
+        Str255 title;
+        MacFile::pstring(q.button, title);
+        SetControlTitle(ControlHandle(item(kYes)), title);
+        set(kText, q.text);
+        set(kLine, q.answer);
+        SelectDialogItemText(m_dialog, kLine, 0, 32767);
+        SetDialogDefaultItem(m_dialog, kYes);
+        SetDialogCancelItem(m_dialog, kCancel);
+        platinum::SetThemeWindowBackground(m_dialog, platinum::kDialogBackground, false);
+        ShowWindow(m_dialog);
+    }
+    ~LineDialog() { DisposeDialog(m_dialog); }
+    LineDialog(const LineDialog &) = delete;
+    LineDialog &operator=(const LineDialog &) = delete;
+
+    short next() const   // the item something was done with
+    {
+        short hit = 0;
+        ModalDialog(nullptr, &hit);
+        return hit;
+    }
+    std::string typed() const
+    {
+        Str255 text;
+        GetDialogItemText(item(kLine), text);
+        return base::Text::trimmed(MacFile::text(text));
+    }
+    void problem(const std::string &why)
+    {
+        if (why != m_said) set(kProblem, why);
+        m_said = why;
+        HiliteControl(ControlHandle(item(kYes)), why.empty() ? 0 : 255);
+    }
+
+private:
+    Handle item(short number) const
+    {
+        short kind = 0;
+        Handle h = nullptr;
+        Rect box;
+        GetDialogItem(m_dialog, number, &kind, &h, &box);
+        return h;
+    }
+    void set(short number, const std::string &s) const
+    {
+        Str255 text;
+        MacFile::pstring(s, text);
+        SetDialogItemText(item(number), text);
+    }
+    DialogPtr m_dialog;
+    std::string m_said;
+};
+
+} // namespace
+
+bool Question::confirm(const lite::Contents::Question &question)
+{
+    Str255 title, text, yes, no;
+    MacFile::pstring(question.title, title);
+    MacFile::pstring(question.text, text);
+    MacFile::pstring(question.button, yes);
+    MacFile::pstring("Cancel", no);
+    const platinum::AlertButtons buttons = {false, false, nullptr, yes, no, nullptr, 2, 2, 0};   // Return cancels
+    short hit = 0;
+    return platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr && hit == 1;
+}
+
+bool Question::ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer)
+{
+    if (!question.line) return confirm(question);
+    LineDialog dialog(question);
+    for (;;) {
+        *answer = dialog.typed();
+        const std::string why = lite::Contents::problem(action, *answer, now());
+        dialog.problem(why);
+        const short hit = dialog.next();
+        if (hit == LineDialog::kCancel) return false;
+        *answer = dialog.typed();   // once more: a time can pass meanwhile
+        if (hit == LineDialog::kYes && lite::Contents::problem(action, *answer, now()).empty()) return true;
+    }
+}
+
+} // namespace updraft::macos9

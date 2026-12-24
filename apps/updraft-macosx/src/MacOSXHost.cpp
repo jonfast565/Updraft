@@ -129,6 +129,40 @@ RunResult MacOSXHost::run(const RunRequest &request)
     return execute(commandLine(request), request.folder, request.timeoutSeconds);
 }
 
+RunResult MacOSXHost::runInstalled(const RunRequest &request)
+{
+    std::vector<std::string> line{request.file};
+    line.insert(line.end(), request.args.begin(), request.args.end());
+    return execute(line, request.folder, request.timeoutSeconds);
+}
+
+bool MacOSXHost::replaces(const std::string &extension) const { return AppInstaller::takes(extension); }
+
+// Only to say which one it is: SystemWeb hands the whole of these settings to the system.
+lite::ProxySettings MacOSXHost::proxies() const
+{
+    lite::ProxySettings found;
+    const CFDictionaryRef all = SCDynamicStoreCopyProxies(nullptr);
+    if (!all) return found;
+    const auto number = [all](CFStringRef key) {
+        int n = 0;
+        const void *v = CFDictionaryGetValue(all, key);
+        return v && CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberIntType, &n) ? n : 0;
+    };
+    const auto text = [](const void *v) {
+        char s[256] = {};
+        return v && CFGetTypeID(v) == CFStringGetTypeID() && CFStringGetCString(static_cast<CFStringRef>(v), s, sizeof s, kCFStringEncodingUTF8) ? std::string(s) : std::string();
+    };
+    const std::string server = text(CFDictionaryGetValue(all, kSCPropNetProxiesHTTPProxy));
+    if (number(kSCPropNetProxiesHTTPEnable) && !server.empty()) found = lite::ProxySettings::fromWindows(server + ":" + std::to_string(number(kSCPropNetProxiesHTTPPort)), "");
+    const void *list = CFDictionaryGetValue(all, kSCPropNetProxiesExceptionsList);
+    const CFArrayRef exceptions = list && CFGetTypeID(list) == CFArrayGetTypeID() ? static_cast<CFArrayRef>(list) : nullptr;
+    for (CFIndex i = 0; exceptions && i < CFArrayGetCount(exceptions); ++i) found.exceptions.push_back(text(CFArrayGetValueAtIndex(exceptions, i)));
+    found.simpleNames = number(kSCPropNetProxiesExcludeSimpleHostnames) != 0;
+    CFRelease(all);
+    return found;
+}
+
 RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds)
 {
     if (access(line[0].c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, line[0] + " is not on this Mac"};

@@ -76,7 +76,7 @@ using Tab = updraft::lite::Contents::Tab;
     [table setIntercellSpacing:NSMakeSize(3, 2)];
     [table setUsesAlternatingRowBackgroundColors:YES];
     [table setAllowsColumnReordering:NO];
-    [table setAllowsEmptySelection:tab != int(Tab::Software)];
+    [table setAllowsEmptySelection:tab != int(Tab::Updates)];
     [table setDataSource:(id)self];
     [table setDelegate:(id)self];
     [table accessibilitySetOverrideValue:[MainView string:Contents::name(Tab(tab))] forAttribute:NSAccessibilityDescriptionAttribute];
@@ -112,9 +112,9 @@ using Tab = updraft::lite::Contents::Tab;
         NSView *view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, all.size.width, all.size.height)] autorelease];
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
-        const CGFloat bottom = i == int(Tab::Software) ? detail + 2 * gap : gap;
+        const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : gap;
         [self addTable:i frame:NSMakeRect(gap, bottom, width, all.size.height - bottom - gap) in:view];
-        if (i == int(Tab::Software)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
+        if (i == int(Tab::Updates)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
         [m_tabs addTabViewItem:item];
     }
 }
@@ -162,7 +162,8 @@ using Tab = updraft::lite::Contents::Tab;
 }
 
 - (NSTabView *)tabs { return m_tabs; }
-- (NSView *)firstControl { return m_tables[int(Tab::Software)]; }
+- (int)historyRow { return [m_tabs indexOfTabViewItem:[m_tabs selectedTabViewItem]] == int(Tab::History) ? int([m_tables[int(Tab::History)] selectedRow]) : -1; }
+- (NSView *)firstControl { return m_tables[int(Tab::Updates)]; }
 - (NSButton *)defaultButton { return m_update; }
 
 // MARK: filling them
@@ -232,7 +233,7 @@ using Tab = updraft::lite::Contents::Tab;
 - (void)tableViewSelectionDidChange:(NSNotification *)note
 {
     NSTableView *table = [note object];
-    if (table != m_tables[int(Tab::Software)] || [table selectedRow] < 0) return;
+    if (table != m_tables[int(Tab::Updates)] || [table selectedRow] < 0) return;
     [m_controller contents]->select(int([table selectedRow]));
     [self showDetail];
     [self showState];

@@ -1,18 +1,15 @@
 #pragma once
+#include "NtFeatures.h"
+
 #include <string>
 #include <windows.h>
-
-// What Windows NT, 2000 and later have and 95 does not. One program runs on all of them, so none of this may be imported: it is
-// looked up while the program runs. Built with UPDRAFT_NT_FEATURES=0, the program does everywhere what it does on 95.
-#ifndef UPDRAFT_NT_FEATURES
-#define UPDRAFT_NT_FEATURES 1
-#endif
 
 namespace updraft::win9x {
 
 class NtSystem {
 public:
     static int version();                     // 0 = Windows 95 to Me, else 4 (NT), 5 (2000, XP), 6 (Vista, 7)
+    static std::string wrongProgram();        // "" = this is the client for this Windows, else which one is
     static std::string systemFile(const char *name);   // in the system folder; "" = not there
     static const char *lockName();            // one client at a time on the computer, not only in one person's session
     // Files have owners there, and an administrator runs what the settings say: "" when nobody else can change this file or

@@ -45,6 +45,31 @@ public:
         return result;
     }
 
+    // What a system may or may not have.
+    bool tellsEnds = true, replacesAll = false, https = false, signers = false;
+    std::string signer = "ACME";
+    lite::ProxySettings system;
+    lite::RunResult installedResult{lite::RunResult::End::Exited, 0, {}};
+    std::vector<lite::RunRequest> installedRuns;
+    std::vector<std::string> fetched;
+    std::function<std::unique_ptr<lite::Stream>(const lite::Address &)> onFetch;
+
+    bool tellsHowItEnded() const override { return tellsEnds; }
+    bool replaces(const std::string &) const override { return replacesAll; }
+    bool secure() const override { return https; }
+    bool checksSigners() const override { return signers; }
+    std::string signerProblem(const std::string &, const std::string &subject) const override { return subject == signer ? "" : "It is signed by " + signer; }
+    lite::ProxySettings proxies() const override { return system; }
+    lite::RunResult runInstalled(const lite::RunRequest &r) override { installedRuns.push_back(r); return installedResult; }
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, std::int64_t *length, std::string *why) override
+    {
+        fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
+        *length = -1;
+        auto s = onFetch ? onFetch(file) : nullptr;
+        if (!s) *why = "it does not have that file";
+        return s;
+    }
+
     base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");
     std::int64_t uptime = 3600;
     bool diskFull = false;

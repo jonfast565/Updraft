@@ -10,14 +10,16 @@
 namespace updraft::lite {
 
 // A place updates come from, or one file there: a folder, or a server that hands the same folder out over HTTP or gopher.
-// Neither is encrypted. That is why nothing that arrives is believed before its signature and SHA-256 are checked.
+// Neither is encrypted; https is, on systems that can do it. Nothing that arrives is believed before its signature and SHA-256
+// are checked.
 class UPDRAFT_LITE_EXPORT Address {
 public:
-    enum class Kind { Folder, Http, Gopher };
+    enum class Kind { Folder, Http, Https, Gopher };
     Address() : m_paths(Paths::Style::Posix) {}
 
     // source.url: file:///D:/updates, http://server:8445/updates, gopher://server:7070/1/updates. nullopt with *why.
-    static std::optional<Address> parse(std::string_view url, const Paths &paths, std::string *why);
+    // https: only where the system itself speaks it (`secure`, Host::secure).
+    static std::optional<Address> parse(std::string_view url, const Paths &paths, std::string *why, bool secure = false);
 
     static std::optional<std::uint32_t> ipv4(std::string_view server);   // "10.0.2.2" -> 0x0a000202; nullopt for a name
 
@@ -28,11 +30,13 @@ public:
     const std::string &path() const { return m_path; }       // the folder's path here; http: still encoded; gopher: the selector
     const std::string &server() const { return m_server; }   // "" for a folder
     int port() const { return m_port; }
+    bool web() const { return m_kind == Kind::Http || m_kind == Kind::Https; }
     std::string text() const;                                // for a person to read
 
 private:
     explicit Address(const Paths &paths) : m_paths(paths) {}
     static bool plainServer(std::string_view name);
+    int usualPort() const { return m_kind == Kind::Http ? 80 : m_kind == Kind::Https ? 443 : 70; }
 
     Paths m_paths;
     Kind m_kind = Kind::Folder;

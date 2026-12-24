@@ -20,7 +20,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
-#include "updraft/agent/InstallGate.h"
+#include "updraft/model/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
 
 #include <QCryptographicHash>

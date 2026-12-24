@@ -38,4 +38,17 @@ std::unique_ptr<Stream> Host::connect(const std::string &, int, std::string *why
     return nullptr;
 }
 
+std::unique_ptr<Stream> Host::fetch(const Address &, const std::optional<Proxy> &, std::int64_t *, std::string *why)
+{
+    *why = "this client cannot fetch that";
+    return nullptr;
+}
+
+std::optional<Proxy> Host::proxyFor(const std::string &server) const
+{
+    if (ProxySettings::loopback(server)) return std::nullopt;
+    if (m_proxy && m_proxy->none()) return std::nullopt;
+    return m_proxy ? m_proxy : proxies().forServer(server);
+}
+
 } // namespace updraft::lite

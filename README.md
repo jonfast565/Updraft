@@ -234,8 +234,8 @@ expensive (cellular, a phone's hotspot) or constrained (Low Data Mode); on Windo
 from the Network List Manager; on Linux (untested) NetworkManager's Metered property, read over D-Bus when the build
 found libsystemd. When the system cannot tell, the connection counts as not metered.
 
-**Proxy.** `proxy` (`http://[user:password@]host:port` or `socks5://…`) sends every request through that proxy. Without
-it the agent follows the operating system, asking for each request (`io::SystemProxy`): on macOS the network
+**Proxy.** `proxy` (`http://[user:password@]host:port` or `socks5://…`) sends every request through that proxy, and
+`none` sends them straight there. Without it the agent follows the operating system, asking for each request (`io::SystemProxy`): on macOS the network
 preferences (the exceptions list and "Exclude simple hostnames", a PAC script if one is set, else the HTTP / HTTPS /
 SOCKS proxies); on Windows (untested) the user's Internet settings, or for a service the machine's WinHTTP default, with
 WPAD and PAC; on Linux the `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` variables. localhost and loopback

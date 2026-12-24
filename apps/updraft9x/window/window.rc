@@ -12,6 +12,7 @@ BEGIN
     VK_F5, IDM_CHECK, VIRTKEY
     "I", IDM_INSTALL, VIRTKEY, CONTROL
     "U", IDM_UPDATE, VIRTKEY, CONTROL
+    "C", IDM_COPY, VIRTKEY, CONTROL
     VK_TAB, IDM_NEXT_TAB, VIRTKEY, CONTROL
     VK_TAB, IDM_LAST_TAB, VIRTKEY, CONTROL, SHIFT
     VK_F1, IDM_ABOUT, VIRTKEY
@@ -22,15 +23,60 @@ BEGIN
     POPUP "&File"
     BEGIN
         MENUITEM "&Check Now\tF5", IDM_CHECK
-        MENUITEM "&Install Now\tCtrl+I", IDM_INSTALL
         MENUITEM "&Update Now\tCtrl+U", IDM_UPDATE
+        MENUITEM "&Pause Updates", IDM_PAUSE
         MENUITEM SEPARATOR
-        MENUITEM "E&xit", IDCANCEL
+        MENUITEM "E&xit", IDM_EXIT
+    END
+    POPUP "&Product"
+    BEGIN
+        MENUITEM "&Install Now\tCtrl+I", IDM_INSTALL
+        MENUITEM "Install in the Next &Window", IDM_WINDOW
+        MENUITEM "Install &Later...", IDM_LATER
+        MENUITEM SEPARATOR
+        MENUITEM "&Skip This Version", IDM_SKIP
+        MENUITEM "&Offer It Again", IDM_UNSKIP
+        MENUITEM "&Channel...", IDM_CHANNEL
+        MENUITEM SEPARATOR
+        MENUITEM "Install &Again", IDM_AGAIN
+        MENUITEM "&Roll Back...", IDM_BACK
+    END
+    POPUP "Hi&story"
+    BEGIN
+        MENUITEM "&Everything", IDM_ALL
+        MENUITEM "&Installs", IDM_INSTALLS
+        MENUITEM "&Problems", IDM_PROBLEMS
+        MENUITEM SEPARATOR
+        MENUITEM "&Copy\tCtrl+C", IDM_COPY
     END
     POPUP "&Help"
     BEGIN
         MENUITEM "&About Updraft\tF1", IDM_ABOUT
     END
+END
+
+IDR_TRAY MENU
+BEGIN
+    POPUP ""
+    BEGIN
+        MENUITEM "&Open Updraft", IDM_OPEN
+        MENUITEM "&Check Now", IDM_CHECK
+        MENUITEM "&Update Now", IDM_UPDATE
+        MENUITEM "&Pause Updates", IDM_PAUSE
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit", IDM_EXIT
+    END
+END
+
+IDD_ASK DIALOGEX 0, 0, 226, 84
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", IDC_QUESTION, 8, 8, 210, 18, SS_NOPREFIX
+    EDITTEXT IDC_ANSWER, 8, 28, 210, 13, ES_AUTOHSCROLL
+    LTEXT "", IDC_PROBLEM, 8, 45, 210, 10, SS_NOPREFIX
+    DEFPUSHBUTTON "", IDOK, 110, 63, 52, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 166, 63, 52, 14
 END
 
 // Fits 640 by 480 with a task bar. The tabs come last, so they lie below what is on them.

@@ -1,4 +1,5 @@
 #pragma once
+#include "NtFeatures.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -7,11 +8,11 @@
 
 namespace updraft::win9x {
 
-// Windows 95 to 7: programs through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.
+// Windows 95 to Me (updraft9x.exe) and NT 4 to 7 (updraftnt.exe): programs through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.
 class Win9xHost : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Windows); }
-    std::string platform() const override { return "windows9x-x86"; }
+    std::string platform() const override { return UPDRAFT_PLATFORM; }
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
@@ -19,6 +20,13 @@ public:
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::Windows1252; }
     lite::RunResult run(const lite::RunRequest &request) override;
+    lite::RunResult runInstalled(const lite::RunRequest &request) override;
+    bool tellsHowItEnded() const override { return true; }
+    lite::ProxySettings proxies() const override;
+    bool secure() const override;
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, std::int64_t *length, std::string *why) override;
+    bool checksSigners() const override;
+    std::string signerProblem(const std::string &file, const std::string &subject) const override;
 
     static std::string programFolder();   // where updraft9x.exe is
     // An administrator runs what the settings say: "" when nobody else can change them, else why not.

@@ -16,11 +16,11 @@ namespace {
 // One section per method; each returns false with the reason in `m_error`.
 class Reader {
 public:
-    Reader(const Json &o, const Paths &paths) : m_o(o), m_paths(paths) {}
+    Reader(const Json &o, const Paths &paths, bool secure) : m_o(o), m_paths(paths), m_secure(secure) {}
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::times, &Reader::proxy, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -78,7 +78,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"public_key", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
-                                     "applications", "external_installers", "products"})
+                                     "applications", "external_installers", "products", "install_schedule", "maintenance_window", "proxy"})
                && applications();
     }
 
@@ -96,7 +96,7 @@ private:
         if (!known(s, "source", {"kind", "url"})) return false;
         if (s.contains("kind") && s["kind"].asString() != "https") return fail("source.kind must be \"https\"; the address itself is in source.url");
         std::string why;
-        const auto address = Address::parse(s["url"].asString(), m_paths, &why);
+        const auto address = Address::parse(s["url"].asString(), m_paths, &why, m_secure);
         if (!address) return fail(why);
         m_c.updates = *address;
         return true;
@@ -123,9 +123,53 @@ private:
     {
         if (!m_o.contains("external_installers")) return true;
         const Json &e = m_o["external_installers"];
-        return known(e, "external_installers", {"enabled", "products", "licenses"}) && flag(e["enabled"], "external_installers.enabled", &m_c.external.enabled)
+        return known(e, "external_installers", {"enabled", "products", "licenses", "hosts"}) && flag(e["enabled"], "external_installers.enabled", &m_c.external.enabled)
                && texts(e["products"], "external_installers.products", &m_c.external.products)
-               && texts(e["licenses"], "external_installers.licenses", &m_c.external.licenses);
+               && texts(e["licenses"], "external_installers.licenses", &m_c.external.licenses) && hosts(e["hosts"]);
+    }
+    bool hosts(const Json &v)
+    {
+        if (!v.isNull() && !m_secure) return fail("external_installers.hosts: vendors' servers need https, which this client cannot do");
+        return texts(v, "external_installers.hosts", &m_c.external.hosts);
+    }
+
+    bool times()
+    {
+        std::string why;
+        if (m_o.contains("maintenance_window")) {
+            const auto w = MaintenanceWindow::fromJson(m_o["maintenance_window"], &why);
+            if (!w) return fail("maintenance_window: " + why);
+            m_c.window = *w;
+        }
+        return schedule(m_o, "install_schedule", &m_c.schedule);
+    }
+    bool schedule(const Json &o, const std::string &what, InstallSchedule *out)
+    {
+        if (!o.contains("install_schedule")) return true;
+        std::string why;
+        const auto s = InstallSchedule::fromJson(o["install_schedule"], &why);
+        if (!s) return fail(what + ": " + why);
+        *out = *s;
+        return true;
+    }
+
+    bool proxy()
+    {
+        if (!m_o.contains("proxy")) return true;
+        std::string why;
+        m_c.proxy = Proxy::parse(m_o["proxy"].asString(), &why);
+        return m_c.proxy || fail(why);
+    }
+
+    bool health(const Json &o, Product *p)
+    {
+        if (!texts(o["health_check"], p->name + ": health_check", &p->healthCheck)) return false;
+        if (!p->healthCheck.empty() && !m_paths.absolute(p->healthCheck[0])) return fail(p->name + ": health_check must begin with a program's full path");
+        if (!o.contains("health_check_timeout_ms")) return true;
+        const auto ms = o["health_check_timeout_ms"].integer();
+        if (!ms || *ms < 1000 || *ms > 3600 * 1000) return fail(p->name + ": health_check_timeout_ms must be 1000 to 3600000");
+        p->healthCheckSeconds = int(*ms / 1000);
+        return true;
     }
 
     bool products()
@@ -137,13 +181,14 @@ private:
 
     bool product(const Json &o)
     {
-        if (!known(o, "products", {"name", "channel", "tag_prefix", "install_mode"})) return false;
+        if (!known(o, "products", {"name", "channel", "tag_prefix", "install_mode", "install_schedule", "health_check", "health_check_timeout_ms"})) return false;
         Product p;
         p.automatic = m_automatic;
         if (!text(o["name"], "a product's name", 80, &p.name)) return false;
         if (!Paths::validName(p.name)) return fail("every product needs a name that can be a folder name");
         if (m_c.product(p.name)) return fail(p.name + " is listed twice");
         if (!text(o["channel"], p.name + ": channel", 80, &p.channel) || !mode(o["install_mode"], p.name + ": install_mode", &p.automatic)) return false;
+        if (!schedule(o, p.name + ": install_schedule", &p.schedule) || !health(o, &p)) return false;
         const Json &prefix = o["tag_prefix"];
         if (!prefix.isNull() && !prefix.isString()) return fail(p.name + ": tag_prefix must be text");
         if (prefix.isString()) p.tagPrefix = prefix.asString();
@@ -155,7 +200,7 @@ private:
     const Json &m_o;
     const Paths &m_paths;
     Config m_c;
-    bool m_automatic = false;
+    bool m_secure, m_automatic = false;
     std::string m_error;
 };
 
@@ -167,7 +212,7 @@ const Product *Config::product(std::string_view name) const
     return it == products.end() ? nullptr : &*it;
 }
 
-std::optional<Config> Config::fromJson(std::string_view json, const Paths &paths, std::string *error)
+std::optional<Config> Config::fromJson(std::string_view json, const Paths &paths, std::string *error, bool secure)
 {
     std::string why;
     const auto doc = json.size() > kMaxBytes ? std::nullopt : Json::parse(json, &why);
@@ -175,7 +220,7 @@ std::optional<Config> Config::fromJson(std::string_view json, const Paths &paths
         *error = "config is not valid JSON: " + (why.empty() ? std::string("too large") : why);
         return std::nullopt;
     }
-    return Reader(*doc, paths).read(error);
+    return Reader(*doc, paths, secure).read(error);
 }
 
 } // namespace updraft::lite

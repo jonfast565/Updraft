@@ -5,7 +5,8 @@
 namespace updraft::lite {
 
 namespace {
-constexpr const char *kUsage = "Usage: check | install PRODUCT | install-all | status";
+constexpr const char *kUsage = "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
+                                 "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT";
 }
 
 const char *Cli::explain(int code)
@@ -18,24 +19,44 @@ const char *Cli::explain(int code)
     }
 }
 
+const Cli::Verb *Cli::find(const std::vector<std::string> &args)
+{
+    using Args = std::vector<std::string>;
+    static constexpr Verb kVerbs[] = {
+        {"check", 1, Order::After, [](Engine &e, const Args &, std::string *) { e.installAutomatic(); return true; }},
+        {"install", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.install(a[1], why); }},
+        {"install-all", 1, Order::After, [](Engine &e, const Args &, std::string *) { e.installAll(); return true; }},
+        {"pause", 1, Order::First, [](Engine &e, const Args &, std::string *why) { return e.pause(true, why); }},
+        {"resume", 1, Order::First, [](Engine &e, const Args &, std::string *why) { return e.pause(false, why); }},
+        {"skip", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.skip(a[1], why); }},
+        {"unskip", 2, Order::First, [](Engine &e, const Args &a, std::string *why) { return e.offerAgain(a[1], why); }},
+        {"later", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.later(a[1], a[2], why); }},
+        {"channel", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.setChannel(a[1], a[2], why); }},
+        {"rollback", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.rollBack(a[1], why); }},
+        {"reinstall", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.reinstall(a[1], why); }},
+    };
+    for (const Verb &v : kVerbs)
+        if (!args.empty() && args[0] == v.name) return args.size() == v.words ? &v : nullptr;
+    return nullptr;
+}
+
 int Cli::run(const std::vector<std::string> &args)
 {
     m_error.clear();
     m_checked.clear();
     m_engine.reset();
-    const std::string verb = args.empty() ? std::string() : args[0];
-    const bool named = verb == "install";
-    if ((verb != "check" && verb != "status" && verb != "install-all" && !named) || args.size() != (named ? 2u : 1u)) return fail(kUsage, Usage);
+    const bool status = args.size() == 1 && args[0] == "status";
+    const Verb *verb = find(args);
+    if (!verb && !status) return fail(kUsage, Usage);
     if (!open()) return Failed;
-    if (verb == "status") return Ok;
+    if (status) return Ok;
+    const std::string about = args.size() > 1 ? args[1] + ": " : std::string();
+    std::string why;
+    if (verb->order == Order::First && !verb->act(*m_engine, args, &why)) return fail(about + why);
     m_host.working("Checking");
     if (!check()) return Failed;
-    if (named) {
-        std::string why;
-        return m_engine->install(args[1], &why) ? int(Ok) : fail(args[1] + ": " + why);
-    }
-    if (verb == "install-all") m_engine->installAll();
-    else m_engine->installAutomatic();
+    if (verb->order == Order::After) return verb->act(*m_engine, args, &why) ? int(Ok) : fail(about + why);
+    m_engine->installAutomatic();   // nothing, while paused
     return Ok;
 }
 
@@ -44,7 +65,7 @@ bool Cli::open()
     std::string why;
     const Paths paths = m_host.paths();
     const auto bytes = Files::read(m_host, paths.join(m_folder, "config.jsn"), Config::kMaxBytes, &why);
-    auto config = bytes ? Config::fromJson(*bytes, paths, &why) : std::nullopt;
+    auto config = bytes ? Config::fromJson(*bytes, paths, &why, m_host.secure()) : std::nullopt;
     if (!config) { m_error = why; return false; }
     m_engine.emplace(m_host, std::move(*config), m_folder);
     if (m_engine->open(&m_error)) return true;

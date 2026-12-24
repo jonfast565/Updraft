@@ -21,8 +21,8 @@ printf '# Good 1.0\n\n- Works **without** a network\n- Starts twice as fast\n- N
 publish() {   # product file [external-add options]
   local product=$1 file=$2; shift 2
   "$CTL" external add "$file" --platform macos9-ppc --type custom "$@" -o "$OUT/spec/$product.json" >/dev/null
-  "$CTL" release create --key "$KEY" --product "$product" --version 1.0.0 --external "$OUT/spec/$product.json" --notes-file "$OUT/spec/notes.md" --to "dir:$OUT/Updates" >/dev/null
-  "$CTL" policy promote "$product" 1.0.0 --file "$OUT/Updates/channels.json" --key "$KEY" >/dev/null
+  "$CTL" release create --key "$KEY" --product "$product" --version "${VERSION:-1.0.0}" --external "$OUT/spec/$product.json" --notes-file "$OUT/spec/notes.md" --to "dir:$OUT/Updates" >/dev/null
+  "$CTL" policy promote "$product" "${VERSION:-1.0.0}" --file "$OUT/Updates/channels.json" --key "$KEY" >/dev/null
 }
 script() { cat > "$OUT/spec/$1.applescript"; echo "$OUT/spec/$1.applescript"; }
 
@@ -63,7 +63,11 @@ head -c 3000 "$S/classic.sit" > "$S/cutoff.sit"
 archives=(classic suite two other long cutoff)
 for a in "${archives[@]}"; do publish "$a" "$S/$a.sit"; done
 
-products=(installer unattended script finder error5 error3 nonsense endless tampered)
+# installed twice, so it can be rolled back
+publish back "$S/classic.sit"; VERSION=2.0.0 publish back "$S/classic.sit"
+printf '{"format":1,"products":{"back":{"installed":"2.0.0","previous":"1.0.0"}}}' > "$OUT/state.jsn"
+
+products=(back installer unattended script finder error5 error3 nonsense endless tampered)
 {
   printf '{"public_key":"%s","source":{"url":"%s"},' "$PUB" "${URL:-file:///Updraft/Updates}"
   printf '"external_installers":{"enabled":true,"products":["automatic"'; printf ',"%s"' "${archives[@]}" "${products[@]}"; printf ']},"applications":"Updraft:Applications",\n"products":['
@@ -77,6 +81,7 @@ old() { hcopy -r "$S/suite/Suite 2.0/Read Me" "$1"; hattrib -t APPL -c "$2" "$1"
 old ":Applications:Suite 2.0:Suite" SUIT; old ":Applications:Suite 2.0:My settings" MINE; hattrib -t TEXT ":Applications:Suite 2.0:My settings"; old :Applications:Other ELSE
 hcopy -m "$ROOT/build/macos9/Updraft.bin" :Client:
 hcopy -r "$OUT/config.jsn" :Client:config.jsn
+hcopy -r "$OUT/state.jsn" :Client:state.jsn
 (cd "$OUT/Updates" && find . -mindepth 1 -type d | sort | while read -r d; do hmkdir ":Updates$(echo "${d#.}" | tr / :)"; done
   find . -type f | while read -r f; do hcopy -r "$f" ":Updates$(echo "${f#.}" | tr / :)"; done)
 hls -l :Client

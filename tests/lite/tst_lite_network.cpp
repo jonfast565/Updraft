@@ -214,6 +214,105 @@ public:
         REQUIRE(contains(s.install(), "cannot read"));
     }
 
+    // Through a proxy the whole address is asked for; gopher and this computer itself never go through one.
+    void asksAProxy()
+    {
+        Setup x("http://server:81/updates");
+        x.m.system = lite::ProxySettings::fromWindows("ftp=other:21;http=proxy:3128", "*.local");
+        x.server.change = [](const std::string &) { return std::string("HTTP/1.0 407 Proxy Authentication Required\r\n\r\n"); };
+        REQUIRE(contains(x.install(), "http://name:password@server:port"));
+        UPDRAFT_COMPARE(x.server.last, std::string("proxy:3128"));
+        UPDRAFT_COMPARE(x.server.asked[0].substr(0, 65), std::string("GET http://server:81/updates/channels.json HTTP/1.0\r\nHost: server").substr(0, 65));
+        REQUIRE(!contains(x.server.asked[0], "Proxy-Authorization"));
+
+        x.settings.set("proxy", "http://vera:s%3Acret@gate:8080");   // the owner's goes before the system's
+        x.server.asked.clear();
+        x.server.unreachable = true;
+        REQUIRE(contains(x.install(), "Cannot reach the proxy gate: nobody answers"));
+        x.server.unreachable = false;
+        x.install();
+        REQUIRE(contains(x.server.asked[0], "\r\nProxy-Authorization: Basic " + base::Crypto::toBase64("vera:s:cret") + "\r\n"));
+
+        x.settings.set("proxy", "none");
+        x.install();
+        UPDRAFT_COMPARE(x.server.last, std::string("server:81"));
+
+        for (const char *direct : {"http://localhost:81/updates", "http://127.0.0.1/updates", "gopher://server/1/updates"}) {
+            Setup y(direct);
+            y.settings.set("proxy", "http://gate:8080");
+            y.install();
+            REQUIRE_MESSAGE(!contains(y.server.last, "gate"), direct);
+        }
+    }
+
+    void whoIsReachedWithoutAProxy()
+    {
+        using lite::ProxySettings;
+        const auto s = ProxySettings::fromWindows("http://Proxy.corp:80/", "10.*;*.lab.corp;<local>;169.254/16");
+        REQUIRE(s.http);
+        UPDRAFT_COMPARE(s.http->text(), std::string("proxy.corp:80"));
+        for (const char *direct : {"10.1.2.3", "a.lab.corp", "server", "localhost", "127.0.0.9", "169.254.7.7"}) REQUIRE_MESSAGE(!s.forServer(direct), direct);
+        for (const char *via : {"110.1.2.3", "lab.corp", "server.corp", "169.255.0.1"}) REQUIRE_MESSAGE(s.forServer(via), via);
+        for (const char *none : {"", "ftp=a:21", "http=a:99999", "http=a b", "https://a:1", "http=:80"}) {
+            const auto bad = ProxySettings::fromWindows(none, "");
+            REQUIRE_MESSAGE((!bad.http || std::string(none) == "http=a b"), none);
+        }
+    }
+
+    // A system that speaks https fetches for itself; everything that arrives is checked as always.
+    void letsTheSystemFetch()
+    {
+        class Text : public lite::Stream {
+        public:
+            explicit Text(std::string s) : m_s(std::move(s)) {}
+            std::ptrdiff_t read(char *to, std::size_t max) override
+            {
+                const std::size_t n = std::min(max, m_s.size());
+                std::memcpy(to, m_s.data(), n);
+                m_s.erase(0, n);
+                return std::ptrdiff_t(n);
+            }
+            bool write(const char *, std::size_t) override { return false; }
+            bool finish() override { return true; }
+        private:
+            std::string m_s;
+        };
+        UpdateFolder u;
+        FakeMachine m;
+        m.https = true;
+        m.onFetch = [&u](const Address &a) -> std::unique_ptr<lite::Stream> {
+            const bool vendor = a.server() == "acme.example";
+            const auto bytes = base::Fs::readFile(vendor ? u.releaseFolder("1.0.0") + "/FIX.BAT" : u.root() + a.path().substr(8), 1 << 24);
+            return bytes ? std::make_unique<Text>(*bytes) : nullptr;
+        };
+        u.policy(1);
+        u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.erase("asset"); a.set("url", "https://acme.example/dl/fix.bat"); });
+        Json c = u.settings();
+        c.set("source", Json().set("url", "https://server/updates"));
+        const auto install = [&]() -> std::string {
+            std::string why;
+            const auto config = lite::Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why, true);
+            REQUIRE_MESSAGE(config, why);
+            lite::Engine e(m, *config, u.state());
+            REQUIRE(e.open(&why));
+            if (!e.check(&why)) return why;
+            return e.install("fix", &why) ? std::string() : why;
+        };
+        REQUIRE(contains(install(), "external_installers.hosts"));   // the owner names a vendor's servers, too
+        c.set("external_installers", Json().set("enabled", true).set("products", Json(Json::Array{"fix"})).set("hosts", Json(Json::Array{"acme.example"})));
+        c.set("proxy", "http://gate:8080");
+        UPDRAFT_COMPARE(install(), std::string());
+        UPDRAFT_COMPARE(m.fetched.back(), std::string("gate:8080 https://acme.example/dl/fix.bat"));
+        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
+        u.put(u.releaseFolder("1.0.0") + "/FIX.BAT", "something else");
+        u.policy(2);
+        std::string why;
+        lite::Engine again(m, *lite::Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why, true), u.state());
+        REQUIRE((again.open(&why) && again.check(&why)));
+        REQUIRE(!again.reinstall("fix", &why));
+        REQUIRE(contains(why, "not the file the publisher signed"));
+    }
+
     void saysWhatWentWrong()
     {
         for (const char *url : kBoth) {
@@ -283,6 +382,9 @@ UPDRAFT_CASE(TstLiteNetwork, asksWithoutSayingWhoItIs)
 UPDRAFT_CASE(TstLiteNetwork, onePieceAtATime)
 UPDRAFT_CASE(TstLiteNetwork, whatWasChangedOnTheWayIsRefused)
 UPDRAFT_CASE(TstLiteNetwork, aBrokenConnectionInstallsNothing)
+UPDRAFT_CASE(TstLiteNetwork, asksAProxy)
+UPDRAFT_CASE(TstLiteNetwork, whoIsReachedWithoutAProxy)
+UPDRAFT_CASE(TstLiteNetwork, letsTheSystemFetch)
 UPDRAFT_CASE(TstLiteNetwork, saysWhatWentWrong)
 UPDRAFT_CASE(TstLiteNetwork, onlyAPlainAnswerCounts)
 UPDRAFT_CASE(TstLiteNetwork, anEndlessHeadOrFileStops)

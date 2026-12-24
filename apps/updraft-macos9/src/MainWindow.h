@@ -1,6 +1,7 @@
 #pragma once
 #include "ListPane.h"
 #include "NotesPane.h"
+#include "Question.h"
 #include "updraft/lite/Cli.h"
 #include "updraft/lite/Contents.h"
 
@@ -13,9 +14,13 @@ class MainWindow {
 public:
     using Action = lite::Contents::Action;
 
-    explicit MainWindow(lite::Cli &cli);
+    MainWindow(lite::Cli &cli, Question::Clock now);
 
-    void act(Action action);                        // and waits for it
+    void act(Action action);                        // asks first where it has to, and waits for its end
+    void filter(lite::Contents::Filter filter);     // the history
+    void copy() const;                              // the chosen entry of the history
+    bool canCopy() const { return !copied().empty(); }
+    const lite::Contents &contents() const { return m_contents; }
     bool can(Action action) const { return m_contents.can(action); }
     void working(const std::string &what);          // the engine says what it is doing
 
@@ -38,13 +43,15 @@ private:
     void showState();
     void redraw();
     void redraw(const Rect &part);
+    std::string copied() const { return m_tab == Tab::History ? m_contents.copied(m_list.chosen()) : std::string(); }
     void drawIcon() const;
     static void text(ControlHandle control, const std::string &s);
     static void enable(ControlHandle control, bool can) { can ? platinum::ActivateControl(control) : platinum::DeactivateControl(control); }
 
     lite::Cli &m_cli;
+    Question::Clock m_now;
     lite::Contents m_contents;
-    Tab m_tab = Tab::Software;
+    Tab m_tab = Tab::Updates;
     bool m_active = true;
     WindowPtr m_window;
     ControlHandle m_root = nullptr, m_tabs, m_group, m_text, m_status, m_place, m_progress;

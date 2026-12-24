@@ -36,8 +36,8 @@ WindowPtr newWindow(ControlHandle *root)
 
 } // namespace
 
-MainWindow::MainWindow(lite::Cli &cli)
-    : m_cli(cli), m_window(newWindow(&m_root)), m_tabs(add(kLargeTabs, kTabsAt, "", nullptr, false, 0, Contents::kTabs)),
+MainWindow::MainWindow(lite::Cli &cli, Question::Clock now)
+    : m_cli(cli), m_now(std::move(now)), m_window(newWindow(&m_root)), m_tabs(add(kLargeTabs, kTabsAt, "", nullptr, false, 0, Contents::kTabs)),
       m_group(add(kTitledGroupBox, kGroupAt, "", m_tabs)), m_text(add(kStaticText, kTextAt, "", m_group, true)),
       m_status(add(kStaticText, kStatusAt, "", nullptr, true)), m_place(add(kStaticText, kPlaceAt, "", nullptr, true)), m_progress(add(kProgressBar, kProgressAt, "", nullptr)),
       m_buttons{{Action::UpdateAll, add(kPushButton, kUpdateAt, "Update Now", nullptr)},
@@ -86,8 +86,8 @@ void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
     SetControlValue(m_tabs, short(tab + 1));
-    SetControlVisibility(m_group, m_tab == Tab::Software, false);
-    m_list.place(m_tab == Tab::Software ? kListAt : kLongListAt);
+    SetControlVisibility(m_group, m_tab == Tab::Updates, false);
+    m_list.place(m_tab == Tab::Updates ? kListAt : kLongListAt);
     showList();
     showDetail();
     redraw();
@@ -95,8 +95,9 @@ void MainWindow::openTab(int tab)
 
 void MainWindow::showList()
 {
-    const bool choose = m_tab == Tab::Software && !m_contents.selected().empty();
-    m_list.fill(Contents::columns(m_tab), m_contents.rows(m_tab), choose ? m_contents.row() : -1);
+    const auto rows = m_contents.rows(m_tab);
+    const bool choose = m_tab == Tab::Updates ? !m_contents.selected().empty() : m_tab == Tab::History && !rows.empty();
+    m_list.fill(Contents::columns(m_tab), rows, !choose ? -1 : m_tab == Tab::Updates ? m_contents.row() : 0);
 }
 
 void MainWindow::showDetail()
@@ -134,7 +135,7 @@ void MainWindow::update()
     EraseRect(&m_window->portRect);
     UpdateControls(m_window, m_window->visRgn);
     m_list.draw(m_active);
-    if (m_tab == Tab::Software) {
+    if (m_tab == Tab::Updates) {
         drawIcon();
         m_notes.draw(m_active);
     }
@@ -172,10 +173,27 @@ void MainWindow::working(const std::string &what)
     SetPort(before);
 }
 
+void MainWindow::filter(Contents::Filter filter)
+{
+    m_contents.filter(filter);
+    showList();
+    redraw();
+}
+
+void MainWindow::copy() const
+{
+    std::string text = copied();
+    if (text.empty()) return;
+    ZeroScrap();
+    PutScrap(long(text.size()), 'TEXT', text.data());
+}
+
 void MainWindow::act(Action action)
 {
     if (!m_contents.can(action)) return;
-    const Contents::Task task = m_contents.task(action);
+    std::string answer;
+    if (const auto question = m_contents.question(action, m_now()); question && !Question::ask(action, *question, m_now, &answer)) return redraw();
+    const Contents::Task task = m_contents.task(action, answer);
     m_contents.busy(task.saying);
     showState();
     redraw();
@@ -192,7 +210,7 @@ void MainWindow::act(Action action)
 
 void MainWindow::selected(int row)
 {
-    if (row < 0 || row == m_contents.row()) return;
+    if (m_tab != Tab::Updates || row < 0 || row == m_contents.row()) return;
     m_contents.select(row);
     showDetail();
     showState();

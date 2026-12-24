@@ -1,4 +1,5 @@
 #pragma once
+#include "InternetSettings.h"
 #include "updraft/lite/Host.h"
 
 #include <functional>
@@ -22,6 +23,10 @@ public:
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
+
+    lite::ProxySettings proxies() const override { return InternetSettings::proxies(); }
+    // An archive's application takes the place of the one before. MacBinary installers never say how they ended.
+    bool replaces(const std::string &extension) const override { return extension == ".sit"; }
 
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
     void working(const std::string &what) override { if (onWorking) onWorking(what); }

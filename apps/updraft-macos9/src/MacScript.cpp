@@ -1,6 +1,6 @@
 #include "MacScript.h"
 
-#include "MacFile.h"
+#include "SharedLibrary.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -27,12 +27,9 @@ class AppleScript {
 public:
     AppleScript()
     {
-        Str255 name, error;
-        Ptr entry;
-        MacFile::pstring("AppleScriptLib", name);
-        if (GetSharedLibrary(name, 'pwpc', kReferenceCFrag, &m_library, &entry, error) != noErr) return;
-        const bool found = find("OSACompile", compile) && find("OSAExecute", execute) && find("OSAScriptError", scriptError)
-            && find("OSASetActiveProc", setActive) && find("OSAGetActiveProc", getActive);
+        const SharedLibrary library("AppleScriptLib");
+        const bool found = library.find("OSACompile", compile) && library.find("OSAExecute", execute) && library.find("OSAScriptError", scriptError)
+            && library.find("OSASetActiveProc", setActive) && library.find("OSAGetActiveProc", getActive);
         if (found) m_instance = OpenDefaultComponent('osa ', 'ascr');
     }
     ~AppleScript() { if (m_instance) CloseComponent(m_instance); }   // takes its scripts with it
@@ -49,17 +46,6 @@ public:
     pascal long (*getActive)(ComponentInstance, UniversalProcPtr *active, long *refCon) = nullptr;
 
 private:
-    template <typename F> bool find(const char *symbol, F &function)
-    {
-        Str255 name;
-        Ptr address = nullptr;
-        SymClass kind;
-        MacFile::pstring(symbol, name);
-        if (FindSymbol(m_library, name, &address, &kind) != noErr) return false;
-        function = reinterpret_cast<F>(address);
-        return true;
-    }
-    ConnectionID m_library = nullptr;
     ComponentInstance m_instance = nullptr;
 };
 

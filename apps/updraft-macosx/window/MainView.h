@@ -32,6 +32,7 @@ typedef float CGFloat;
 - (void)showAll;                // after the controller has read what the client found
 - (void)showState;              // the status, the progress bar and which buttons rest
 - (NSTabView *)tabs;
+- (int)historyRow;              // the chosen entry of the open history, or -1
 - (NSView *)firstControl;       // the list has the keyboard first
 - (NSButton *)defaultButton;
 @end

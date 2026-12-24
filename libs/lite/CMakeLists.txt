@@ -3,7 +3,7 @@
 # makes (Host::connect). Those parts are in apps/updraft9x, apps/updraft-macos9 and apps/updraft-macosx.
 updraft_add_library(lite
   SOURCES src/Paths.cpp include/updraft/lite/Paths.h src/Address.cpp include/updraft/lite/Address.h
-          src/Download.cpp include/updraft/lite/Download.h src/Files.cpp include/updraft/lite/Files.h
+          src/Proxy.cpp include/updraft/lite/Proxy.h src/Download.cpp include/updraft/lite/Download.h src/Files.cpp include/updraft/lite/Files.h
           src/Config.cpp include/updraft/lite/Config.h src/State.cpp include/updraft/lite/State.h
           src/Release.cpp include/updraft/lite/Release.h src/Engine.cpp include/updraft/lite/Engine.h
           src/Charset.cpp include/updraft/lite/Charset.h src/View.cpp include/updraft/lite/View.h

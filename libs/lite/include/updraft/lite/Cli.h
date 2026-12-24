@@ -9,7 +9,7 @@
 
 namespace updraft::lite {
 
-// What a person can ask for: check, install PRODUCT, install-all, status. The Windows 9x and Mac OS X clients take them from
+// What a person can ask for (kUsage in Cli.cpp). The Windows and Mac OS X clients take them from
 // the command line, the Mac OS 9 client from its window. Every run reads the settings and the records again.
 class UPDRAFT_LITE_EXPORT Cli {
 public:
@@ -27,6 +27,10 @@ public:
     std::string output() const;    // for a person
 
 private:
+    // First: before the check, which shows what became of it. After: it needs to know what is on offer.
+    enum class Order { First, After };
+    struct Verb { const char *name; std::size_t words; Order order; bool (*act)(Engine &, const std::vector<std::string> &, std::string *); };
+    static const Verb *find(const std::vector<std::string> &args);
     bool open();
     bool check();
     int fail(std::string why, int code = Failed) { m_error = std::move(why); return code; }

@@ -1454,6 +1454,8 @@ public:
         UPDRAFT_COMPARE(cfg->maxBytesPerSec, std::int64_t(524288));
         REQUIRE((!cfg->deferOnMetered && cfg->proxy && cfg->maintenanceWindow.enabled));
         REQUIRE(!AgentConfig::fromJson(kRaw5(), &err));
+        const auto direct = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","proxy":"none"})", &err);
+        REQUIRE((direct && direct->noProxy && !direct->proxy && !cfg->noProxy));
     }
 
     // An expired policy starts nothing new, keeps what is installed and what was recalled, and a newer one takes over.

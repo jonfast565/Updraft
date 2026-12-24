@@ -10,19 +10,19 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 add_executable(updraft-client src/main.cpp src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
-               src/AppInstaller.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h)
-target_link_libraries(updraft-client PRIVATE updraft_lite_core "-framework SystemConfiguration" "-framework CoreFoundation")
-target_compile_options(updraft-client PRIVATE -Wall -Wextra)
+               src/AppInstaller.h src/SystemWeb.cpp src/SystemWeb.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h)
+target_link_libraries(updraft-client PRIVATE updraft_lite_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
+target_compile_options(updraft-client PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
 add_custom_command(TARGET updraft-client POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:updraft-client>)
 
 set(_window window/main.mm window/Controller.mm window/Controller.h window/MainView.mm window/MainView.h
-            window/ClientTask.mm window/ClientTask.h src/OldLibrary.cpp)
+            window/ClientTask.mm window/ClientTask.h window/Question.mm window/Question.h src/OldLibrary.cpp)
 add_executable(Updraft MACOSX_BUNDLE ${_window} window/Updraft.icns)
 set_source_files_properties(window/Updraft.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set_target_properties(Updraft PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/window/Info.plist.in")
 target_link_libraries(Updraft PRIVATE updraft_lite_core "-framework Cocoa")
-target_compile_options(Updraft PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
+target_compile_options(Updraft PRIVATE -Wall -Wextra -Wno-deprecated-declarations)
 
 if(NOT CMAKE_CROSSCOMPILING)
   list(REMOVE_ITEM _window window/main.mm)

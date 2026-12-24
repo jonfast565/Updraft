@@ -20,18 +20,19 @@ KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub 
 printf '# Good 1.0\n\n- Works **without** a network\n- Starts twice as fast\n- No longer stops when a name has an accent: \xc3\xa9, \xc3\xbc\n- Smaller\n- More languages\n' > "$OUT/files/notes.md"
 
 publish() {   # machine product file [external-add options]
-  local to="$OUT/$1/UPDATES" product=$2 file=$3; shift 3
+  local to="$OUT/$1/UPDATES" product=$2 file=$3 version=${VERSION:-1.0.0}; shift 3
   "$CTL" external add "$file" --platform windows9x-x86 --type custom "$@" -o "$OUT/files/$product.json" >/dev/null
-  "$CTL" release create --key "$KEY" --product "$product" --version 1.0.0 --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
-  "$CTL" policy promote "$product" 1.0.0 --file "$to/channels.json" --key "$KEY" >/dev/null
+  "$CTL" release create --key "$KEY" --product "$product" --version "$version" --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
+  "$CTL" policy promote "$product" "$version" --file "$to/channels.json" --key "$KEY" >/dev/null
 }
 script() { printf '%b' "$2" > "$OUT/files/$1"; echo "$OUT/files/$1"; }
+PROXY=   # of the network machine: whatever Windows has set there must not count
 settings() {   # machine products...; URL and APP for other than the folder on its disk
   local at="$OUT/$1/${APP:-APP}" names; shift
   mkdir -p "$at"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"public_key":"%s","source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$PUB" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  printf '{"public_key":"%s",%s"source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$PUB" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
   cp "$ROOT/build/win9x/updraft9x.exe" "$at/UPDRAFT9X.EXE"
 }
 
@@ -47,14 +48,22 @@ publish quick exits "$(script EXITS.BAT '@echo off\r\nexit\r\n')"
 publish quick halfway "$(script HALFWAY.BAT '@echo off\r\ncopy C:\\UPDRAFT\\APP\\state.jsn C:\\UPDRAFT\\HALF.JSN\r\nC:\\UPDRAFT\\APP\\UPDRAFT9X.EXE status > C:\\UPDRAFT\\BUSY.TXT\r\n')"
 publish quick tampered "$SETUP"
 publish quick notallowed "$SETUP"
-settings quick good restart bad script code3 badscript exits halfway tampered
+publish quick ill "$SETUP"
+publish quick back "$SETUP"
+mkdir "$OUT/quick/NOW" "$OUT/quick/NEWER"; cp "$OUT"/quick/UPDATES/channels.json* "$OUT/quick/NOW"
+VERSION=2.0.0 publish quick back "$SETUP" --uninstall-program 'C:\UPDRAFT\TESTEXE.EXE' --uninstall-arg '/FILE=C:\UPDRAFT\REMOVED.TXT'
+cp "$OUT"/quick/UPDATES/channels.json* "$OUT/quick/NEWER"; cp "$OUT"/quick/NOW/channels.json* "$OUT/quick/UPDATES"
+settings quick good restart bad script code3 badscript exits halfway tampered ill back
+sed -i '' 's|{"name":"ill"}|{"name":"ill","health_check":["C:\\\\UPDRAFT\\\\TESTEXE.EXE","/CODE=4"]}|' "$OUT/quick/APP/config.jsn"
 cp "$SETUP" "$OUT/quick/TESTEXE.EXE"
 printf 'X' | dd of="$OUT/quick/UPDATES/releases/tampered/v1.0.0/$(basename "$SETUP")" bs=1 seek=500 conv=notrunc 2>/dev/null
 mkdir "$OUT/quick/OLDER"; cp "$OUT/files/older.json" "$OUT/quick/OLDER/channels.json"; cp "$OUT/files/older.json.sig" "$OUT/quick/OLDER/channels.json.sig"
 {
   printf 'cd APP\r\nUPDRAFT9X.EXE check > ..\\CHECK.TXT\r\n'
-  for p in good restart bad script code3 badscript exits halfway tampered notallowed; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$(echo "$p" | cut -c1-6)"; done
+  for p in good restart bad script code3 badscript exits halfway tampered notallowed ill back; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$(echo "$p" | cut -c1-6)"; done
   printf 'UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy status.ini ..\\STATUS.INI\r\ncopy state.jsn ..\\STATE.JSN\r\n'
+  printf 'copy ..\\NEWER\\*.* ..\\UPDATES\r\nUPDRAFT9X.EXE install back > ..\\I_BACK2.TXT\r\nUPDRAFT9X.EXE rollback back > ..\\BACK.TXT\r\n'
+  printf 'UPDRAFT9X.EXE pause > ..\\PAUSE.TXT\r\nUPDRAFT9X.EXE skip bad > ..\\SKIP.TXT\r\nUPDRAFT9X.EXE later bad 2020-01-01T02:00 > ..\\LATER.TXT\r\ncopy status.ini ..\\PAUSED.INI\r\n'
   printf 'copy ..\\OLDER\\*.* ..\\UPDATES\r\nUPDRAFT9X.EXE check > ..\\OLDER.TXT\r\n'
   printf 'copy ..\\HALF.JSN state.jsn\r\nUPDRAFT9X.EXE status > ..\\HALF.TXT\r\n'
 } > "$OUT/quick/GO.BAT"
@@ -80,7 +89,9 @@ cp "$ROOT/build/win9x/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$ROOT/buil
   printf 'APP\\UPDRAFT.EXE\r\n'
   # opens and checks; installs the first; installs the rest with "Update Now", Enter's button; looks at the failed one, History and Agent
   printf 'DRIVE.EXE wait:9000 shot:1OPEN.BMP press:104 wait:9000 shot:2GOOD.BMP key:13,201 wait:1500 shot:3BUSY.BMP press:101 wait:20000 key:40,201 shot:4BAD.BMP > DRIVE1.TXT\r\n'
-  printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP close > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+  printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+  # pauses; asks when to install the failed one, and does not take "soon"; skips it; then ends
+  printf 'DRIVE.EXE menu:107 wait:6000 menu:109 wait:1000 ask:soon shot:8ASK.BMP no menu:110 wait:6000 shot:9SKIP.BMP menu:120 > DRIVE3.TXT\r\ncopy APP\\status.ini SKIPPED.INI\r\n'
 } > "$OUT/window/GO.BAT"
 
 SERVER=
@@ -94,6 +105,7 @@ if [ -n "${QEMU:-}" ]; then
   "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/server/UPDATES" --updates-port 0 --gopher-port 0 >"$OUT/server/log.txt" 2>&1 & SERVER=$!
   for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs gopher "$OUT/server/log.txt" && break; sleep 0.5; done
   port() { sed -n "s|^updates on $1://127.0.0.1:\\([0-9]*\\)/.*|\\1|p" "$OUT/server/log.txt" | tail -1; }
+  PROXY='"proxy":"none",'
   URL=http://10.0.2.100/updates APP=HTTP settings network good script tampered
   URL=gopher://updates.test/1/updates APP=GOPHER settings network good script tampered
   URL=http://10.0.2.100:81/updates APP=NOBODY settings network good
@@ -129,6 +141,13 @@ for line in 'good  1.0.0' 'restart  1.0.0  Restart to finish' 'bad  -  Failed: E
             'badscript  -  Failed: Ended with code 199' 'exits  -  Failed: The script did not reach its end' 'halfway  -  Failed: Ended with code 3' 'tampered  -  Not checked'; do
   expect quick STATUS.TXT "$line"
 done
+expect quick STATUS.TXT 'Health check failed (code 4)'
+expect quick STATUS.TXT 'back  1.0.0'
+expect quick BACK.TXT 'back  1.0.0'
+expect quick REMOVED.TXT 'installed by testsetup, 1 arguments'
+expect quick PAUSED.INI 'Paused=1'
+expect quick SKIP.TXT 'Skipped'
+expect quick LATER.TXT 'That time has passed'
 expect quick I_tamper.TXT 'is not the file the publisher signed'
 expect window 'GOOD ONE.TXT' 'installed by testsetup'
 expect window DRIVE2.TXT 'driven'
@@ -136,6 +155,9 @@ expect window DRIVE1.TXT 'press:101 rests'   # while it works
 for line in 'Status=4' 'Title=good is up to date' 'Title=bad 1.0.0 failed' 'Title=script is up to date' 'Title=long is up to date' 'Title=notallowed 1.0.0 cannot be installed'; do
   expect window STATUS.INI "$line"
 done
+expect window DRIVE3.TXT 'driven'
+expect window SKIPPED.INI 'Paused=1'
+expect window SKIPPED.INI 'Title=bad 1.0.0 is skipped'
 expect slow STATUS.TXT 'endless  -  Failed: Not finished after 1 min'
 if [ -n "$SERVER" ]; then
   for at in HTTP GOPHER; do

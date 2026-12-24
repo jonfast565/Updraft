@@ -18,6 +18,10 @@
 - (updraft::lite::Contents *)contents;
 - (void)about:(id)sender;
 - (void)check:(id)sender;
-- (void)install:(id)sender;     // the selected product
 - (void)updateAll:(id)sender;
+- (void)pause:(id)sender;       // or resumes
+- (void)perform:(id)sender;     // the action in the menu item's tag, about the selected product
+- (void)filter:(id)sender;      // the history, by the menu item's tag
+- (void)copy:(id)sender;        // the chosen entry of the history
+- (void)install:(id)sender;
 @end

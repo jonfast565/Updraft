@@ -1,7 +1,10 @@
 #include "Win9xHost.h"
 
 #include "BatchWrapper.h"
+#include "NtSigner.h"
 #include "NtSystem.h"
+#include "NtWeb.h"
+#include "SystemProxy.h"
 #include "Winsock.h"
 #include "updraft/lite/Files.h"
 
@@ -92,7 +95,7 @@ std::unique_ptr<lite::Stream> Win9xHost::connect(const std::string &server, int 
 std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &extension) const
 {
     using Type = InstallerSpec::Type;
-    const bool nt = NtSystem::version() > 0;
+    const bool nt = UPDRAFT_NT_SCRIPTS;
     const bool script = spec.type == Type::Custom && (extension == ".bat" || (nt && extension == ".cmd"));
     const bool program = extension == ".exe" && (spec.type == Type::Custom || spec.type == Type::Nsis || spec.type == Type::Inno);
     const bool package = extension == ".msi" && spec.type == Type::Msi;
@@ -105,7 +108,7 @@ std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &ext
 
 std::string Win9xHost::distrust(const std::string &folder)
 {
-    for (const char *file : {"", "\\config.jsn", "\\updraft9x.exe"})
+    for (const char *file : {"", "\\config.jsn", "\\" UPDRAFT_CLIENT})
         if (const std::string why = NtSystem::distrust(folder + file); !why.empty()) return why;
     return {};
 }
@@ -142,7 +145,24 @@ RunResult Win9xHost::run(const RunRequest &request)
 {
     const std::string extension = lite::Paths::extension(request.file);
     if (extension != ".bat" && extension != ".cmd") return runProgram(request);
-    return NtSystem::version() > 0 ? runCommandScript(request) : runScript(request);
+    return UPDRAFT_NT_SCRIPTS ? runCommandScript(request) : runScript(request);
+}
+
+RunResult Win9xHost::runInstalled(const RunRequest &request)
+{
+    if (GetFileAttributesA(request.file.c_str()) == INVALID_FILE_ATTRIBUTES) return {RunResult::End::NotStarted, -1, request.file + " is not on this computer"};
+    const RunResult r = run(request);
+    return r.end == RunResult::End::Unknown ? RunResult{r.end, -1, "Windows cannot tell how it ended"} : r;
+}
+
+lite::ProxySettings Win9xHost::proxies() const { return SystemProxy::read(); }
+bool Win9xHost::secure() const { return NtWeb::there(); }
+bool Win9xHost::checksSigners() const { return NtSigner::there(); }
+std::string Win9xHost::signerProblem(const std::string &file, const std::string &subject) const { return NtSigner::problem(file, subject); }
+
+std::unique_ptr<lite::Stream> Win9xHost::fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, std::int64_t *length, std::string *why)
+{
+    return NtWeb::fetch(file, proxy, kPatience, length, why);
 }
 
 RunResult Win9xHost::judge(const Ended &e, const RunRequest &request, bool trusted)

@@ -1,6 +1,8 @@
 #include "Controller.h"
 
 #include "MainView.h"
+#include "Question.h"
+#include "updraft/base/Time.h"
 
 using updraft::lite::Contents;
 using updraft::macosx::ClientTask;
@@ -72,7 +74,13 @@ using Action = updraft::lite::Contents::Action;
 - (void)start:(Action)action
 {
     if (!m_contents->can(action)) return;
-    const Contents::Task task = m_contents->task(action);
+    std::string answer;
+    if (const auto question = m_contents->question(action, updraft::base::Time::now())) {
+        NSString *said = [Question ask:*question about:action];
+        if (!said || !m_contents->can(action)) return;
+        answer = [said UTF8String];
+    }
+    const Contents::Task task = m_contents->task(action, answer);
     if (!m_client->start(task.arguments)) return [self say:@"Updraft's client is not installed on this Mac. Run setup.sh first."];
     m_contents->busy(task.saying);
     m_timer = [NSTimer scheduledTimerWithTimeInterval:0.15 target:self selector:@selector(watch:) userInfo:nil repeats:YES];
@@ -102,12 +110,34 @@ using Action = updraft::lite::Contents::Action;
 - (void)check:(id)sender { (void)sender; [self start:Action::Check]; }
 - (void)install:(id)sender { (void)sender; [self start:Action::Install]; }
 - (void)updateAll:(id)sender { (void)sender; [self start:Action::UpdateAll]; }
+- (void)pause:(id)sender { (void)sender; [self start:m_contents->isPaused() ? Action::Resume : Action::Pause]; }
+- (void)perform:(id)sender { [self start:Action([sender tag])]; }
+
+- (void)filter:(id)sender
+{
+    m_contents->filter(Contents::Filter([sender tag]));
+    [m_view showAll];
+}
+
+- (void)copy:(id)sender
+{
+    (void)sender;
+    const std::string text = m_contents->copied([m_view historyRow]);
+    if (text.empty()) return;
+    NSPasteboard *board = [NSPasteboard generalPasteboard];
+    [board declareTypes:[NSArray arrayWithObject:NSStringPboardType] owner:nil];
+    [board setString:[MainView string:text] forType:NSStringPboardType];
+}
 
 // The menu's commands rest with the buttons.
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
     if ([item action] == @selector(check:)) return m_contents->can(Action::Check);
-    if ([item action] == @selector(install:)) return m_contents->can(Action::Install);
+    if ([item action] == @selector(perform:)) return m_contents->can(Action([item tag]));
+    if ([item action] == @selector(copy:)) return !m_contents->copied([m_view historyRow]).empty();
+    if ([item action] == @selector(filter:)) [item setState:[item tag] == int(m_contents->filter()) ? NSOnState : NSOffState];
+    if ([item action] == @selector(pause:)) [item setState:m_contents->isPaused() ? NSOnState : NSOffState];
+    if ([item action] == @selector(pause:)) return !m_contents->isBusy();
     return [item action] != @selector(updateAll:) || m_contents->can(Action::UpdateAll);
 }
 

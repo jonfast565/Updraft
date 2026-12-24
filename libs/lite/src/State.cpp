@@ -25,7 +25,7 @@ public:
     static std::optional<ProductState> read(const Json &o)
     {
         ProductState p;
-        if (!o.isObject() || !version(o["installed"], &p.installed) || !time(o["restart_asked"], &p.restartAsked)) return std::nullopt;
+        if (!o.isObject() || !version(o["installed"], &p.installed) || !time(o["restart_asked"], &p.restartAsked) || !choices(o, &p)) return std::nullopt;
         if (!o.contains("last")) return p;
         const auto last = attempt(o["last"]);
         if (!last) return std::nullopt;
@@ -45,6 +45,7 @@ public:
         Json o = Json::Object{};
         if (p.installed) o.set("installed", p.installed->toString());
         if (p.restartAsked) o.set("restart_asked", base::Time::toIso(*p.restartAsked));
+        writeChoices(p, &o);
         if (p.last.result == Attempt::Result::None) return o;
         o.set("last", write(p.last));
         return o;
@@ -55,6 +56,31 @@ public:
     }
 
 private:
+    static bool choices(const Json &o, ProductState *p)
+    {
+        if (!version(o["previous"], &p->previous) || !version(o["skipped"], &p->skipped) || !version(o["offered"], &p->offered) || !time(o["since"], &p->since)) return false;
+        p->channel = o["channel"].asString();
+        if (p->channel.size() > 80 || (!o["channel"].isNull() && p->channel.empty())) return false;
+        if (!o.contains("later")) return true;
+        std::optional<Version> v;
+        Later later;
+        if (!version(o["later"]["version"], &v) || !v || !time(o["later"]["at"], &later.at)) return false;
+        later.version = *v;
+        p->later = later;
+        return true;
+    }
+    static void writeChoices(const ProductState &p, Json *o)
+    {
+        if (p.previous) o->set("previous", p.previous->toString());
+        if (p.skipped) o->set("skipped", p.skipped->toString());
+        if (p.offered) o->set("offered", p.offered->toString());
+        if (p.since) o->set("since", base::Time::toIso(*p.since));
+        if (!p.channel.empty()) o->set("channel", p.channel);
+        if (!p.later) return;
+        Json later = Json().set("version", p.later->version.toString());
+        if (p.later->at) later.set("at", base::Time::toIso(*p.later->at));
+        o->set("later", std::move(later));
+    }
     static bool version(const Json &v, std::optional<Version> *out)
     {
         if (v.isNull()) return true;
@@ -98,6 +124,7 @@ std::string State::toJson() const
     Json past = Json::Array{};
     for (const Past &h : history) past.push(ProductReader::write(h.attempt).set("product", h.product));
     if (!history.empty()) o.set("history", std::move(past));
+    if (paused) o.set("paused", true);
     if (!machine.empty()) o.set("machine", machine);
     if (!keys.empty()) o.set("keys", Json::parse(keys).value_or(Json()));
     if (policySerial >= 0) o.set("policy", Json().set("serial", policySerial).set("sha256", policySha256));
@@ -128,6 +155,8 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
         if (!KeyFile::parse((*doc)["keys"]["keys"].dump(), nullptr)) return fail("the record of trusted keys is damaged");
         s.keys = (*doc)["keys"].dump();
     }
+    if (!(*doc)["paused"].isNull() && !(*doc)["paused"].isBool()) return fail("the record of the pause is damaged");
+    s.paused = (*doc)["paused"].asBool(false);
     s.machine = (*doc)["machine"].asString();
     if (s.machine.size() > 64) return fail("the machine ID is too long");
     for (const Json &h : (*doc)["history"].array()) {   // only to look at: a damaged line is left out

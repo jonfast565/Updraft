@@ -1,12 +1,14 @@
 #include "ClientProcess.h"
 
+#include "NtFeatures.h"
+
 #include <cstdio>
 
 namespace updraft::win9x {
 
 bool ClientProcess::start(const std::string &arguments, std::string *error)
 {
-    const std::string program = m_folder + "\\updraft9x.exe";
+    const std::string program = m_folder + "\\" UPDRAFT_CLIENT;
     std::string line = "\"" + program + "\" " + arguments;
     STARTUPINFOA how = {};
     how.cb = sizeof how;
@@ -14,7 +16,7 @@ bool ClientProcess::start(const std::string &arguments, std::string *error)
     how.wShowWindow = SW_HIDE;
     PROCESS_INFORMATION made = {};
     if (!CreateProcessA(program.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, m_folder.c_str(), &how, &made)) {
-        *error = "Cannot start updraft9x.exe (error " + std::to_string(GetLastError()) + ")";
+        *error = "Cannot start " UPDRAFT_CLIENT " (error " + std::to_string(GetLastError()) + ")";
         return false;
     }
     CloseHandle(made.hThread);

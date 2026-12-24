@@ -22,7 +22,7 @@
 #include "updraft/io/Timer.h"
 #include "updraft/agent/SelfUpdate.h"
 #include "updraft/agent/PendingRelease.h"
-#include "updraft/agent/InstallGate.h"
+#include "updraft/model/InstallGate.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/ScriptSecrecy.h"
 #include "updraft/agent/InstallLogStream.h"

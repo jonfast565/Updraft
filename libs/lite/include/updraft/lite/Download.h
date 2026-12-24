@@ -32,7 +32,8 @@ public:
 
 private:
     Download(Host &host, std::unique_ptr<Stream> server) : m_host(host), m_server(std::move(server)), m_started(host.uptimeSeconds()) {}
-    bool startHttp(const Address &file, std::string *why);
+    static std::unique_ptr<Stream> fetched(Host &host, const Address &file, std::string *why);
+    bool startHttp(const Address &file, const std::optional<Proxy> &proxy, std::string *why);
     bool startGopher(const Address &file, std::string *why);
     std::ptrdiff_t receive();                   // the next bytes into m_waiting; as Stream::read
     bool tooSlow() const;

@@ -1,8 +1,8 @@
-#include "updraft/agent/InstallGate.h"
+#include "updraft/model/InstallGate.h"
 
 #include <chrono>
 
-namespace updraft::agent {
+namespace updraft {
 
 InstallGate::Result InstallGate::decide(const Inputs &in)
 {
@@ -33,4 +33,4 @@ InstallGate::Result InstallGate::slot(const Inputs &in)
     return {};
 }
 
-} // namespace updraft::agent
+} // namespace updraft

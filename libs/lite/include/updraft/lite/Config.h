@@ -2,6 +2,8 @@
 #include "updraft/lite/Address.h"
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Paths.h"
+#include "updraft/lite/Proxy.h"
+#include "updraft/model/InstallSchedule.h"
 
 #include <cstdint>
 #include <optional>
@@ -16,6 +18,9 @@ struct UPDRAFT_LITE_EXPORT Product {
     std::string channel = "stable";
     std::string tagPrefix = "v";       // release folder = tagPrefix + version
     bool automatic = false;            // install_mode "auto": installs without being asked
+    InstallSchedule schedule;          // its own instead of the settings'
+    std::vector<std::string> healthCheck;   // a program and its arguments, run after an install; it has to end with 0
+    int healthCheckSeconds = 60;
 };
 
 // The machine owner's settings: the agent's own key names (README), as many as this client can honour. Any other key is an
@@ -31,14 +36,17 @@ struct UPDRAFT_LITE_EXPORT Config {
     std::vector<std::string> hostGroups;
     std::string applications;          // Macs: where applications from archives go, "" = the system's own folder
     std::vector<Product> products;
+    InstallSchedule schedule;          // when what installs by itself may
+    MaintenanceWindow window;
+    std::optional<Proxy> proxy;        // instead of the system's
 
     struct ExternalInstallers {        // off until the owner names the products
         bool enabled = false;
-        std::vector<std::string> products, licenses;
+        std::vector<std::string> products, licenses, hosts;   // hosts: vendors' servers, https only
     } external;
 
     const Product *product(std::string_view name) const;
-    static std::optional<Config> fromJson(std::string_view json, const Paths &paths, std::string *error);
+    static std::optional<Config> fromJson(std::string_view json, const Paths &paths, std::string *error, bool secure = false);
 };
 
 } // namespace updraft::lite

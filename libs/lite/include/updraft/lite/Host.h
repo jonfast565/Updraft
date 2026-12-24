@@ -1,7 +1,9 @@
 #pragma once
 #include "updraft/lite/Charset.h"
 #include "updraft/lite/Export.h"
+#include "updraft/lite/Address.h"
 #include "updraft/lite/Paths.h"
+#include "updraft/lite/Proxy.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Manifest.h"
 
@@ -9,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,15 +62,36 @@ public:
     // seconds. Null with *why when there is none.
     static constexpr int kPatience = 30;
     virtual std::unique_ptr<Stream> connect(const std::string &server, int port, std::string *why);
+    // The proxy the system's own programs use.
+    virtual ProxySettings proxies() const { return {}; }
+    // A system that fetches web addresses itself, proxies and all, and speaks https; else lite::Download does, over connect().
+    virtual bool secure() const { return false; }
+    // What it answered with 200, and its length (-1: not said). `proxy`: the owner's own, else the system's.
+    virtual std::unique_ptr<Stream> fetch(const Address &file, const std::optional<Proxy> &proxy, std::int64_t *length, std::string *why);
     // "" when this system can run a file with this extension (".exe") as `spec` asks, else why not.
     virtual std::string refusal(const InstallerSpec &spec, const std::string &extension) const = 0;
     virtual RunResult run(const RunRequest &request) = 0;
+    // A program that is on this computer already: a health check, an uninstaller. `file` is its full path.
+    virtual RunResult runInstalled(const RunRequest &) { return {RunResult::End::NotStarted, -1, "This system cannot tell how a program ended"}; }
+    virtual bool tellsHowItEnded() const { return false; }    // runInstalled works here
+    // An application put in place of the one before: going back to an older one needs no uninstaller.
+    virtual bool replaces(const std::string &) const { return false; }   // by extension
+    // Who signed a file: "" = `subject` did, and the signature is good. Unknown is never good.
+    virtual bool checksSigners() const { return false; }
+    virtual std::string signerProblem(const std::string &, const std::string &) const { return "The vendor's signature cannot be checked here"; }
     virtual Charset::Name charset() const { return Charset::Name::Ascii; }   // of the text its window draws
     virtual void working(const std::string &) {}              // "Installing Fonts 2.0": for a window that can say so
+
+    void useProxy(std::optional<Proxy> proxy) { m_proxy = std::move(proxy); }   // the owner's own
+    const std::optional<Proxy> &ownProxy() const { return m_proxy; }
+    std::optional<Proxy> proxyFor(const std::string &server) const;             // nullopt = straight there
 
 protected:
     virtual bool commit(std::FILE *) { return true; }         // the C library's file reaches the disk itself, not only the system's cache
     class CStream;
+
+private:
+    std::optional<Proxy> m_proxy;
 };
 
 } // namespace updraft::lite
