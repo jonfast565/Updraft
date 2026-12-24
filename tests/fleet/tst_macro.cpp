@@ -9,6 +9,9 @@
 #include "Test.h"
 #include "TestUtil.h"
 
+#include <cmath>
+#include <cstdlib>
+
 using namespace updraft;
 using namespace updraft::fleet;
 
@@ -93,6 +96,46 @@ public:
         std::string many = "[";
         for (int i = 0; i < 2001; ++i) many += i ? R"(,{"wait":0})" : R"({"wait":0})";
         REQUIRE(refusal(many + "]").find("2000 steps") != std::string::npos);
+    }
+
+    // A form asks field by field and has to come to the same answer as reading the whole.
+    void eachFieldIsCheckedLikeTheWhole()
+    {
+        using N = Macro::Number;
+        const auto reads = [](const std::string &steps, const std::string &head = R"("name":"m",)") { return Macro::parse("{" + head + "\"steps\":" + steps + "}", nullptr).has_value(); };
+        const std::string wait = R"([{"wait":1}])";
+        for (const int v : {-1, 0, 15, 16}) UPDRAFT_COMPARE(Macro::range(N::Display).holds(v), reads(wait, R"("name":"m","display":)" + std::to_string(v) + ","));
+        for (const int v : {0, 1, 1000, 1001}) UPDRAFT_COMPARE(Macro::range(N::Repeat).holds(v), reads(wait, R"("name":"m","repeat":)" + std::to_string(v) + ","));
+        for (const int v : {-1, 0, 600000, 600001}) UPDRAFT_COMPARE(Macro::range(N::Wait).holds(v), reads(R"([{"wait":)" + std::to_string(v) + "}]"));
+        for (const int v : {-1, 0, 60000, 60001}) UPDRAFT_COMPARE(Macro::range(N::Duration).holds(v), reads(R"([{"move":[0,0],"ms":)" + std::to_string(v) + "}]"));
+        for (const int v : {0, 1, 3, 4}) UPDRAFT_COMPARE(Macro::range(N::Clicks).holds(v), reads(R"([{"click":"left","count":)" + std::to_string(v) + "}]"));
+        for (const char *v : {"-101", "-100", "100", "101", "0.5"}) UPDRAFT_COMPARE(Macro::range(N::Lines).holds(std::atof(v)), reads(std::string(R"([{"scroll":[0,)") + v + "]}]"));
+        for (const char *v : {"-0.1", "0", "0.25", "1", "1.1"}) UPDRAFT_COMPARE(Macro::range(N::Position).holds(std::atof(v)), reads(std::string(R"([{"move":[)") + v + ",0]}]"));
+        REQUIRE(!Macro::range(N::Position).holds(std::nan("")));
+        for (const std::string &name : {std::string(), std::string("a"), std::string("a\nb"), std::string(80, 'x'), std::string(81, 'x')})
+            UPDRAFT_COMPARE(Macro::goodName(name), reads(wait, "\"name\":" + base::Json(name).dump() + ","));
+        for (const std::string &text : {std::string(), std::string("a\n\tb"), std::string("a\x07"), std::string(2000, 'x'), std::string(2001, 'x')})
+            UPDRAFT_COMPARE(Macro::goodText(text), reads("[{\"text\":" + base::Json(text).dump() + "}]"));
+    }
+
+    void aStepAndTheKeysHeldAreCheckedAlone()
+    {
+        MacroStep key;
+        key.kind = MacroStep::Kind::Key;
+        REQUIRE(!Macro::stepProblem(key).empty());   // none chosen yet
+        key.keys = *KeyCombo::parse("ctrl+s");
+        UPDRAFT_COMPARE(Macro::stepProblem(key), std::string());
+        MacroStep press, release;
+        press.kind = MacroStep::Kind::Press;
+        release.kind = MacroStep::Kind::Release;
+        press.keys.key = release.keys.key = Keys::kShift;
+        REQUIRE(!Macro::heldWrongly({press, key, release}));
+        const auto open = Macro::heldWrongly({key, press, key});
+        REQUIRE(open);
+        UPDRAFT_COMPARE(open->step, std::size_t(1));
+        REQUIRE(open->why.find("never released") != std::string::npos);
+        UPDRAFT_COMPARE(Macro::heldWrongly({release})->step, std::size_t(0));
+        UPDRAFT_COMPARE(Macro::heldWrongly({press, press, release})->step, std::size_t(1));
     }
 
     void everyKeyNameReadsBack()
@@ -193,6 +236,8 @@ public:
 
 UPDRAFT_CASE(TstMacro, readsThePlansExample)
 UPDRAFT_CASE(TstMacro, refusesWithAReason)
+UPDRAFT_CASE(TstMacro, eachFieldIsCheckedLikeTheWhole)
+UPDRAFT_CASE(TstMacro, aStepAndTheKeysHeldAreCheckedAlone)
 UPDRAFT_CASE(TstMacro, everyKeyNameReadsBack)
 UPDRAFT_CASE(TstMacro, desktopCommandNamesOneMachine)
 UPDRAFT_CASE(TstMacro, grantFieldsAreChecked)
