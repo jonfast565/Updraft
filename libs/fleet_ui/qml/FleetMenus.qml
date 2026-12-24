@@ -27,6 +27,10 @@ T.MenuBar {
         T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
     }
     T.Menu {
+        title: qsTr("Fleet")
+        T.MenuItem { text: qsTr("Send…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: menus.desk.send() }
+    }
+    T.Menu {
         title: qsTr("Machines")
         T.MenuItem { text: qsTr("Send…"); enabled: menus.may; onTriggered: menus.machines.send() }
         T.MenuItem { text: qsTr("Run script…"); enabled: menus.may; onTriggered: menus.machines.runScript() }

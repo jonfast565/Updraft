@@ -168,7 +168,9 @@ void ScriptDesk::stage(const ScriptRunRequest &r)
     c.validForMinutes = r.validMinutes;
     p.command = std::move(c);
     p.name = r.name.isEmpty() ? p.change() : r.name.left(100).toStdString();
-    if (m_console.stage(p) && m_window) m_window->say(QStringLiteral("Saved as a staged rollout. Sign its first ring on the Rollouts page."));
+    m_console.stage(p, [this, self = QPointer(this)] {
+        if (self && m_window) m_window->say(QStringLiteral("Saved as a staged rollout. Sign its first ring on the Rollouts page."));
+    });
 }
 
 void ScriptDesk::stop(bool everywhere)

@@ -22,7 +22,7 @@ public:
         std::function<void(const fleet::BuiltCommand &built, const QString &summary)> control;   // stop: its own signature
         std::function<keys::KeyRef()> lastKey;
         std::function<void(const keys::KeyRef &key)> rememberKey;
-        std::function<bool(const rollout::Plan &plan)> stage;                                    // empty: staging is not available
+        std::function<void(const rollout::Plan &plan, std::function<void()> saved)> stage;                                    // empty: staging is not available
         std::function<void(const QString &text, ui_style::Tone tone)> notice;
         std::function<QStringList()> selectedMachines;
         PrivateScripts *privately = nullptr;                                                     // null: scripts can't be sent

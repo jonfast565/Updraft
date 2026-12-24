@@ -43,7 +43,7 @@ namespace updraft::test { class TestMachines; }
 //   GET  /admin/fleet?product=P&channel=C&stale_days=N                  (Authorization: Bearer <admin token>)
 //                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[], newest{},
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
-//   Console API (admin token): GET /admin/machines, GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
+//   Console API (admin token): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
 //                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
 //   Tags, notes and the rest of looking after machines: FleetCare.h.
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and

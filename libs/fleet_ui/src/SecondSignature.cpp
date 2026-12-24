@@ -342,7 +342,12 @@ void PendingWatcher::review(const QString &id)
     const auto it = std::find_if(m_waiting.begin(), m_waiting.end(), [&](const CommandReview &r) { return r.command().id == id.toStdString(); });
     if (it == m_waiting.end()) return;
     const CommandReview chosen = *it;   // a poll during the dialog replaces the list, not what is being signed
-    const Outcome o = m_prompt(chosen, chosen.overtakes(m_waiting), m_keyFile);
+    if (m_ask) return m_ask(chosen, chosen.overtakes(m_waiting));
+    decide(id, m_prompt(chosen, chosen.overtakes(m_waiting), m_keyFile));
+}
+
+void PendingWatcher::decide(const QString &id, const Outcome &o)
+{
     if (o.decision == ReviewDialog::Decision::None) return;
     if (!o.keyFile.isEmpty()) m_keyFile = o.keyFile;
     const bool approve = o.decision == ReviewDialog::Decision::Approve;

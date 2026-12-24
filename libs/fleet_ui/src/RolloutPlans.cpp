@@ -30,9 +30,18 @@ using ui_style::Tone;
 namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
 
 RolloutPlans::RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent)
-    : QObject(parent), m_client(client), m_store(dir.toStdString()), m_panel(new RolloutPlansPanel)
+    : QObject(parent), m_client(client), m_store(dir.toStdString()), m_ask(dialogs())
 {
+    connect(m_client, &QtFleetClient::machinesChanged, this, &RolloutPlans::refresh);
+    connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (!ok) refresh(); });
+    refresh();
+}
+
+RolloutPlansPanel *RolloutPlans::panel()
+{
+    if (m_panel) return m_panel;
     using P = RolloutPlansPanel;
+    m_panel = new P;
     connect(m_panel, &P::createRequested, this, &RolloutPlans::askCreate);
     connect(m_panel, &P::editRequested, this, &RolloutPlans::askEdit);
     connect(m_panel, &P::deleteRequested, this, &RolloutPlans::askDelete);
@@ -40,9 +49,11 @@ RolloutPlans::RolloutPlans(QtFleetClient *client, const QString &dir, QObject *p
     connect(m_panel, &P::recallRequested, this, &RolloutPlans::askRecall);
     connect(m_panel, &P::rollbackRequested, this, &RolloutPlans::rollbackRequested);
     connect(m_panel, &P::publishRequested, this, &RolloutPlans::publishAgain);
-    connect(m_client, &QtFleetClient::machinesChanged, this, &RolloutPlans::refresh);
-    connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (!ok) refresh(); });
-    refresh();
+    const auto show = [this] { m_panel->setPublishes(publishes(), byServer()); m_panel->setPlans(m_views, m_refused); };
+    connect(this, &RolloutPlans::changed, m_panel, show);
+    connect(this, &RolloutPlans::saved, m_panel, &P::select);
+    show();
+    return m_panel;
 }
 
 const RolloutView *RolloutPlans::view(const QString &id) const
@@ -73,12 +84,10 @@ void RolloutPlans::load()
     }
 }
 
-void RolloutPlans::show() { m_panel->setPlans(m_views, m_refused); }
-
 void RolloutPlans::refresh()
 {
     load();
-    show();
+    emit changed();
     if (!m_client->connected()) return;
     const std::string server = Plan::canonicalServer(m_client->server().toString().toStdString());
     const QList<RolloutView> views = m_views;
@@ -109,7 +118,7 @@ void RolloutPlans::judge(const QString &id, std::int64_t revision, int status, c
         announce(v.plan, verdict);
         break;
     }
-    show();
+    emit changed();
 }
 
 // Told once: when this console finds the halt itself, or sees a plan it knew as running halted by somebody else. A plan
@@ -146,7 +155,7 @@ bool RolloutPlans::save(Plan plan)
     const bool ok = !plan.started() && m_store.save(&plan, &why);
     if (!ok) emit notice(plan.started() ? QStringLiteral("A ring of this rollout is signed, so its plan can't be changed.") : QStringLiteral("Couldn't save the rollout: %1.").arg(q(why)), Tone::Danger);
     refresh();
-    if (ok) m_panel->select(id);
+    if (ok) emit saved(id);
     return ok;
 }
 
@@ -333,9 +342,8 @@ void RolloutPlans::publishAgain(const QString &id)
 void RolloutPlans::setPublishing(Publishing *publishing)
 {
     m_publishing = publishing;
-    const auto show = [this] { m_panel->setPublishes(m_publishing->on(), m_publishing->byServer()); };
-    connect(publishing, &Publishing::changed, this, show);
-    show();
+    connect(publishing, &Publishing::changed, this, &RolloutPlans::changed);
+    emit changed();
 }
 
 void RolloutPlans::recall(const QString &id, const keys::KeyRef &which)
@@ -439,29 +447,24 @@ void RolloutPlans::askCreate()
     withCurrentPolicy([this] { askCreateFrom(fresh()); });
 }
 
-bool RolloutPlans::askCreateFrom(const Plan &draft)
+void RolloutPlans::askCreateFrom(const Plan &draft, std::function<void()> saved)
 {
-    if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return false; }
-    RolloutPlanDialog dlg(inventory(), draft, window());
-    if (dlg.exec() != QDialog::Accepted) return false;
-    const auto p = dlg.plan();
-    return p && save(*p);
+    if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return; }
+    m_ask.plan(inventory(), draft, [this, self = QPointer(this), saved = std::move(saved)](const Plan &p) { if (self && save(p) && saved) saved(); });
 }
 
 void RolloutPlans::askEdit(const QString &id)
 {
     const RolloutView *v = view(id);
-    if (!v || v->plan.started()) return;
-    RolloutPlanDialog dlg(inventory(), v->plan, window());
-    if (dlg.exec() == QDialog::Accepted) if (const auto p = dlg.plan()) save(*p);
+    if (v && !v->plan.started()) m_ask.plan(inventory(), v->plan, [this, self = QPointer(this)](const Plan &p) { if (self) save(p); });
 }
 
 void RolloutPlans::askDelete(const QString &id)
 {
     const RolloutView *v = view(id);
     if (!v) return;
-    const QString text = QStringLiteral("Delete the rollout “%1” and its record? Rings that were signed stay signed; no machine changes.").arg(q(v->plan.name));
-    if (QMessageBox::question(window(), QStringLiteral("Delete rollout"), text) == QMessageBox::Yes) remove(id);
+    m_ask.sure({QStringLiteral("Delete rollout"), QStringLiteral("Delete the rollout “%1” and its record? Rings that were signed stay signed; no machine changes.").arg(q(v->plan.name)), QStringLiteral("Delete")},
+               [this, self = QPointer(this), id] { if (self) remove(id); });
 }
 
 void RolloutPlans::askSign(const QString &id)
@@ -474,11 +477,12 @@ void RolloutPlans::askSign(const QString &id)
     const publish::RingProposal proposal = RingSigner::propose(v->plan, *v->seen, inventory(), policy);
     if (!proposal.problem.empty()) { emit notice(q(why.empty() ? proposal.problem : why), Tone::Danger); return; }
     const bool over = !verdict.canSign();
-    QString warning;
-    if (over) warning = QStringLiteral("%1 You are going on although this plan says not to. The failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
-    for (const std::string &w : proposal.warnings) warning += (warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
-    RolloutSignDialog dlg({q(v->plan.ringName(verdict.next)), q(proposal.summary), warning, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), over, byServer(v->plan)}, window());
-    if (dlg.exec() == QDialog::Accepted) signRing(id, {dlg.key(), dlg.reason(), verdict.phaseName(), verdict.failures()});
+    SignQuestion ask{q(v->plan.ringName(verdict.next)), q(proposal.summary), {}, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), false, over, byServer(v->plan)};
+    if (over) ask.warning = QStringLiteral("%1 You are going on although this plan says not to. The failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
+    for (const std::string &w : proposal.warnings) ask.warning += (ask.warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
+    m_ask.sign(ask, [this, self = QPointer(this), id, phase = verdict.phaseName(), failures = verdict.failures()](const SignQuestion::Signed &s) {
+        if (self) signRing(id, {s.key, s.reason, phase, failures});
+    });
 }
 
 void RolloutPlans::askRecall(const QString &id)
@@ -486,10 +490,27 @@ void RolloutPlans::askRecall(const QString &id)
     const RolloutView *v = view(id);
     if (!v || !v->plan.version) return;
     const rollout::VersionChange c = *v->plan.version;
-    RolloutSignDialog dlg({QStringLiteral("Recall version"),
-                    QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to the version before, and this rollout can't go on.").arg(q(c.product), q(c.version), q(c.policyFile), publishes(v->plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,")),
-                    {}, QStringLiteral("Sign the recall"), false, byServer(v->plan)}, window());
-    if (dlg.exec() == QDialog::Accepted) recall(id, dlg.key());
+    const QString summary = QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to the version before, and this rollout can't go on.")
+                                .arg(q(c.product), q(c.version), q(c.policyFile), publishes(v->plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,"));
+    m_ask.sign({QStringLiteral("Recall version"), summary, {}, QStringLiteral("Sign the recall"), false, false, byServer(v->plan)},
+               [this, self = QPointer(this), id](const SignQuestion::Signed &s) { if (self) recall(id, s.key); });
+}
+
+RolloutPlans::Ask RolloutPlans::dialogs()
+{
+    const auto over = [this] { return m_panel ? m_panel->window() : nullptr; };
+    Ask a;
+    a.plan = [over](const rollout::Inventory &inv, const Plan &draft, std::function<void(const Plan &)> save) {
+        RolloutPlanDialog dlg(inv, draft, over());
+        if (dlg.exec() != QDialog::Accepted) return;
+        if (const auto p = dlg.plan()) save(*p);
+    };
+    a.sign = [over](const SignQuestion &s, const SignQuestion::Answer &answer) {
+        RolloutSignDialog dlg({s.title, s.summary, s.warning, s.verb, s.needReason, s.byServer}, over());
+        if (dlg.exec() == QDialog::Accepted) answer({dlg.key(), dlg.reason()});
+    };
+    a.sure = [over](const SureQuestion &s, const std::function<void()> &yes) { if (QMessageBox::question(over(), s.title, s.words) == QMessageBox::Yes) yes(); };
+    return a;
 }
 
 } // namespace updraft::fleet_ui

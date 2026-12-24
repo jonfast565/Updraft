@@ -11,6 +11,7 @@
 #include "updraft/fleet_ui/ScriptDesk.h"
 #include "updraft/fleet_ui/SecondSignature.h"
 #include "updraft/fleet_ui/SessionController.h"
+#include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 
 #include <QHash>
@@ -41,7 +42,8 @@ public:
     const SignedScripts &signedScripts() const { return m_signedScripts; }
     // What only a window knows: which machines are chosen in it, and its staged rollouts.
     void setSelectedMachines(std::function<QStringList()> selected) { m_selected = std::move(selected); }
-    void setStage(std::function<bool(const rollout::Plan &)> stage) { m_stage = std::move(stage); }
+    using Stage = std::function<void(const rollout::Plan &plan, std::function<void()> saved)>;
+    void setStage(Stage stage) { m_stage = std::move(stage); }
 
     bool operatorOrSay();                              // whether the role allows changes; if not, says why
     QString connectWithToken(const QUrl &url, const QByteArray &token);   // the shared admin token; why not, or ""
@@ -51,6 +53,9 @@ public:
     void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, bool leaveOut = false);
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
                   const QString &version = {}, const PushTarget *target = nullptr);
+    // A Qt Quick window asks in its own sheet instead of the dialog.
+    using Ask = std::function<void(fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target)>;
+    void setAskToSend(Ask ask) { m_askToSend = std::move(ask); }
     PushTarget targetOf(const QString &command) const;
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QStringList &machines, qint64 lastSerial);
@@ -61,7 +66,10 @@ public:
     // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of them.
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);
     void requestPicture(const QString &machine, const QString &vm);
-    keys::KeyRef askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // none = not signed
+    // `then` runs once there is a key, and not at all when nothing is to be signed.
+    void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then);
+    bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }   // two people sign this
+    void setAskToSign(SignQuestion::Ask ask) { m_askToSign = std::move(ask); }   // a window's own sheet, instead of the dialog
     // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
     // picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
     static bool harmless(const fleet::Command &c);
@@ -85,6 +93,7 @@ public:
     void findMachines(const QString &where, Found done);   // a condition in the rule language
     // What the server has on one machine: GET /admin/machines/<id>, then the history of each metric.
     void loadMachine(const QString &id, std::function<void(const QJsonObject &)> detail, std::function<void(const QString &metric, const QJsonArray &points)> history);
+    void loadFacts(std::function<void(const QJsonArray &machines)> done);   // every machine, with what it reported about itself
     void loadComplianceHistory(const QString &rule, std::function<void(const QJsonArray &days)> done);   // "" = all rules together
     void saveCsv(const QString &path, const std::string &csv);   // readable only by its owner
 
@@ -118,11 +127,11 @@ private:
     void loadRules();
     void setRules(const QJsonArray &rules);
     void trustChanged();
-    bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }
     std::string account() const;
     void askForKey();                                  // to open encrypted output
     void wake(const fleet::WakePlan &plan);
     void sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done);
+    void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
     void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key);   // each after the one before, so that serials arrive in order
     static QString refusal(int status, const QJsonObject &answer);
     template <class W> W *openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
@@ -139,9 +148,11 @@ private:
     ResultsDesk *m_resultsDesk = nullptr;
     PushAgain *m_pushAgain = nullptr;
     std::function<QStringList()> m_selected;
-    std::function<bool(const rollout::Plan &)> m_stage;
+    Stage m_stage;
     SignedScripts m_signedScripts;                     // the run-script texts this console signed (it can vouch for those)
     KeyPrompt m_keyPrompt;
+    Ask m_askToSend;
+    SignQuestion::Ask m_askToSign;
     keys::KeyRef m_lastKey;                            // which key the last signed control used, offered again
     QSet<QString> m_onTheWay;                          // sent without a question and not answered yet: a second click is not a second command
     qint64 m_lastSent = 0;                             // serial of the last command sent, before the server lists it

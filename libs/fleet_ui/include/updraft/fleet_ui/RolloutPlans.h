@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
+#include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/RingSigner.h"
@@ -24,7 +25,19 @@ class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
 public:
     RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
     void setPrivate(PrivateScripts *scripts) { m_private = scripts; }   // seals the scripts it sends
-    RolloutPlansPanel *panel() const { return m_panel; }   // the caller puts it into a page
+    RolloutPlansPanel *panel();                            // made when it is first asked for; the caller puts it into a page
+    // How a person is asked. Until a window sets its own sheets, these are dialogs over the panel.
+    struct Ask {
+        std::function<void(const rollout::Inventory &inv, const rollout::Plan &draft, std::function<void(const rollout::Plan &)> save)> plan;
+        SignQuestion::Ask sign;
+        SureQuestion::Ask sure;
+    };
+    void setAsk(Ask ask) { m_ask = std::move(ask); }
+    const QList<RolloutView> &views() const { return m_views; }
+    const QStringList &refused() const { return m_refused; }       // "file: reason"
+    bool publishes() const { return m_publishing && m_publishing->on(); }
+    bool byServer() const { return publishes() && m_publishing->byServer(); }   // the fleet server signs versions, nobody's key
+    rollout::Inventory inventory() const;
     void setPublishing(Publishing *publishing);   // signed policies go there; without one a person copies them
     void askCreateFor(const QString &product, const QString &version);   // a new rollout of what was just released
     void setTrust(const Trust &trust) { m_trust = trust; }   // who may sign what
@@ -34,7 +47,13 @@ public:
     void refresh();                                        // reads the plans again and asks the server about them
     bool save(rollout::Plan plan);                         // a new plan, or an edited one that has not started
     void remove(const QString &id);
-    bool askCreateFrom(const rollout::Plan &draft);            // the dialog, with this change filled in; true when saved
+    void askCreate();
+    void askCreateFrom(const rollout::Plan &draft, std::function<void()> saved = {});   // with this change filled in
+    void askEdit(const QString &id);
+    void askDelete(const QString &id);
+    void askSign(const QString &id);
+    void askRecall(const QString &id);
+    void publishAgain(const QString &id);
 
     // What the person was shown when they decided; signing is refused when it no longer holds.
     struct Decision { keys::KeyRef key; QString reason; std::string phase; std::vector<int> failures; };
@@ -45,13 +64,14 @@ public:
     static notify::Notification readyNotice(const rollout::Plan &p, const rollout::Verdict &v);
 
 signals:
+    void changed();                                        // the plans, or what is known about them
+    void saved(const QString &id);
     void notice(const QString &text, updraft::ui_style::Tone tone);
     void notificationRaised(const updraft::notify::Notification &n);
     void rollbackRequested(const QString &product);
 
 private:
     using Seen = std::function<void(const rollout::Observation &o, const rollout::Inventory &inv)>;
-    void askCreate();
     void withCurrentPolicy(std::function<void()> then);    // the working copy brought up to date first
     bool publishes(const rollout::Plan &p) const { return m_publishing && m_publishing->on() && p.version; }
     bool byServer(const rollout::Plan &p) const { return publishes(p) && m_publishing->byServer(); }   // no key here: the fleet server signs
@@ -62,15 +82,9 @@ private:
     void recallByServer(const QString &id);
     // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
     void publish(const QString &id, const publish::PolicyFile &policy, const QString &signedText);
-    void publishAgain(const QString &id);
     QString overtaken(const QString &id, const publish::PolicyFile &ours, const publish::PolicyFile &theirs);   // what to tell the person
     void recallNow(const QString &id, const keys::KeyRef &which);
-    void askEdit(const QString &id);
-    void askDelete(const QString &id);
-    void askSign(const QString &id);
-    void askRecall(const QString &id);
     void load();
-    void show();
     void observe(const RolloutView &v);
     void judge(const QString &id, std::int64_t revision, int status, const QJsonObject &body);
     void announce(const rollout::Plan &p, const rollout::Verdict &v);
@@ -78,13 +92,13 @@ private:
     void signSeen(rollout::Plan plan, const Decision &d, const rollout::Observation &o, const rollout::Inventory &inv, const base::Json &commands);
     void sendNext(rollout::Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost, QString problem);
     void finish(const QString &id, const QString &text, ui_style::Tone tone);
-    rollout::Inventory inventory() const;
-    QWidget *window() const { return m_panel->window(); }
+    Ask dialogs();
 
     QtFleetClient *m_client;
     QPointer<PrivateScripts> m_private;
     publish::PlanStore m_store;
-    RolloutPlansPanel *m_panel;
+    RolloutPlansPanel *m_panel = nullptr;
+    Ask m_ask;
     QList<RolloutView> m_views;
     QStringList m_refused;
     struct Known { rollout::Phase phase; std::size_t rings; };   // rings: how many were signed

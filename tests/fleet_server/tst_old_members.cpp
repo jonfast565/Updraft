@@ -47,7 +47,7 @@ class TstOldMembers {
             b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"external_installers.enabled":true,"external_installers.products":["app"],"scripts.enabled":true,"scripts.interpreters":["cmd","osascript"],"collect.enabled":true})"));
             b.set(Json().set("collect.entries", Json().set("logs", Json(Json::Array{log}))));
             config = Json().set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", server + "/updates"))
-                         .set("report", Json().set("url", server).set("telemetry", true).set("commands", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).dump();
+                         .set("report", Json().set("url", server).set("telemetry", true).set("commands", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).set("proxy", "none").dump();
         }
         void run(std::vector<std::string> command)
         {
@@ -63,7 +63,7 @@ class TstOldMembers {
             const bool joined = waits();
             if (joined) order();
             const auto r = vm.get();
-            REQUIRE_MESSAGE(joined, (r.output + r.errorOutput));
+            REQUIRE_MESSAGE(joined, (r.output + r.errorOutput + file(platform.starts_with("mac") ? "Log" : "CHECK.TXT")));
         }
         void order()
         {

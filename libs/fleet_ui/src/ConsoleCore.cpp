@@ -111,7 +111,7 @@ void ConsoleCore::connectDesks()
     c.control = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary); };
     c.lastKey = [this] { return m_lastKey; };
     c.rememberKey = [this](const keys::KeyRef &key) { m_lastKey = key; };
-    c.stage = [this](const rollout::Plan &plan) { return m_stage ? m_stage(plan) : false; };
+    c.stage = [this](const rollout::Plan &plan, std::function<void()> saved) { if (m_stage) m_stage(plan, std::move(saved)); };
     c.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
     c.selectedMachines = [this] { return m_selected ? m_selected() : QStringList(); };
     m_desk = new ScriptDesk(m_client, std::move(c), {}, this);
@@ -149,6 +149,13 @@ void ConsoleCore::loadMachine(const QString &id, std::function<void(const QJsonO
         m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), [history, metric](int status, const QJsonObject &body) {
             if (status == 200) history(metric, body.value(u"points").toArray());
         });
+}
+
+void ConsoleCore::loadFacts(std::function<void(const QJsonArray &)> done)
+{
+    m_client->poll(QStringLiteral("/admin/machines?facts=1"), [done = std::move(done)](int status, const QJsonObject &body) {
+        if (status == 200) done(body.value(u"machines").toArray());
+    });
 }
 
 // An older server has no such address: then there is no line, and nothing to say about it.
@@ -263,6 +270,7 @@ PushTarget ConsoleCore::targetOf(const QString &command) const
 void ConsoleCore::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines, const fleet::Packages *packages, const QString &version, const PushTarget *target)
 {
     if (!operatorOrSay()) return;
+    if (m_askToSend) return m_askToSend(action, product, version, packages, target ? *target : PushTarget{false, {}, QtText::toStd(machines)});
     PushDialog dlg(m_client->machines(), lastSerial(), m_host.parent());
     dlg.setTrust(m_trust->trust());
     dlg.setPrivate(m_private);
@@ -310,16 +318,19 @@ QJsonObject ConsoleCore::machineById(const QString &id) const
     return QJsonObject{{"id", id}};
 }
 
-keys::KeyRef ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning)
+void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)
 {
     const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
     const QString last = QString::fromStdString(m_lastKey.path());
-    const keys::KeyRef key = m_keyPrompt ? keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()) : [&] {
-        SignDialog dlg(text, last, m_host.parent(), warning);
-        return m_host.exec(dlg) == QDialog::Accepted ? dlg.key() : keys::KeyRef();
-    }();
-    if (!key.none()) m_lastKey = key;
-    return key;
+    const auto answer = [this, self = QPointer(this), then = std::move(then)](const SignQuestion::Signed &s) {
+        if (!self || s.key.none()) return;
+        m_lastKey = s.key;
+        then(s.key);
+    };
+    if (m_keyPrompt) return answer({keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()), {}});
+    if (m_askToSign) return m_askToSign({QStringLiteral("Sign and send"), text, warning, QStringLiteral("Sign and send"), !warning.isEmpty()}, answer);
+    SignDialog dlg(text, last, m_host.parent(), warning);
+    if (m_host.exec(dlg) == QDialog::Accepted) answer({dlg.key(), {}});
 }
 
 bool ConsoleCore::harmless(const fleet::Command &c)
@@ -347,17 +358,20 @@ void ConsoleCore::requestPicture(const QString &machine, const QString &vm)
     requestControl(fleet::CommandBuilder::buildCollect({{}, {vm.toStdString()}}, t, base::Time::now(), lastSerial(), 60), QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
 }
 
+// With the second signature its action needs, if it does.
+void ConsoleCore::sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done)
+{
+    const BuiltCommand ready = built.command && needsTwo(built.command->action) ? fleet::CommandBuilder::cosigned(built) : built;
+    if (ready.command) sendCommand(*ready.command, key, std::move(done));
+    else showNotice(QString::fromStdString(ready.error), Tone::Danger);
+}
+
 void ConsoleCore::requestControl(const BuiltCommand &built, const QString &summary, const QString &warning, PushController::Done done, bool ask)
 {
     if (!operatorOrSay()) return;
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
     if (!ask && warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
-    const keys::KeyRef key = askWhichKey(built.command->action, summary, warning);
-    if (key.none()) return;
-    const bool cosign = needsTwo(built.command->action);
-    const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
-    if (ready.command) sendCommand(*ready.command, key, std::move(done));
-    else showNotice(QString::fromStdString(ready.error), Tone::Danger);
+    askWhichKey(built.command->action, summary, warning, [this, built, done = std::move(done)](const keys::KeyRef &key) { sendSigned(built, key, done); });
 }
 
 void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs)
@@ -387,8 +401,8 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
         last = built.command->serial;
         commands.push_back(*built.command);
     }
-    const keys::KeyRef key = askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()));
-    if (!key.none()) sendInTurn(std::move(commands), key);
+    askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()), {},
+                [this, commands = std::move(commands)](const keys::KeyRef &key) { sendInTurn(commands, key); });
 }
 
 void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key)

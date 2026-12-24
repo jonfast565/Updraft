@@ -207,11 +207,11 @@ targets, who signed first and until when it is valid. No machine gets it yet.
 Another person selects it and presses **Review…**. The review shows every field and the full script, read from the bytes the
 first person signed, not from the server's description. **Approve and sign** signs those bytes with the reviewer's key and
 the command goes out; **Decline** takes it off the list; **Not now** leaves it. It can't be approved when the first
-signature is by an *unknown key* (one not in your keys file), is not genuine, or is your own, and Return never signs.
+signature is by an *unknown key* (one not in the fleet's trust file), is not genuine, or is your own, and Return never signs.
 
 ![Review before signing](screenshots/fleet-19-review-light.png)
 
-Results say who signed, by the names in your keys file or a short key fingerprint. Both the result and the list come
+Results say who signed, by their names in the trust file, or by a short key fingerprint. Both the result and the list come
 through the server, so treat them as a report; the check that counts is the one each machine made.
 
 ## Scripts, downloads and install logs

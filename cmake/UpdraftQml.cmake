@@ -1,8 +1,9 @@
-# updraft_add_qml(<name> URI <Updraft.Name> QML a.qml ... [NEEDS <name> ...])
+# updraft_add_qml(<name> URI <Updraft.Name> QML a.qml ... [NEEDS <name> ...] [USES <Updraft.Name> ...])
 # Gives the library updraft_<name> a QML module. The QML is compiled into the library, which registers its types itself:
-# there is no plugin to install beside it. NEEDS names the libraries whose modules it imports.
+# there is no plugin to install beside it. NEEDS names the libraries whose modules it imports, USES the modules whose types
+# its own C++ types have as properties.
 function(updraft_add_qml name)
-  cmake_parse_arguments(Q "" "URI" "QML;NEEDS" ${ARGN})
+  cmake_parse_arguments(Q "" "URI" "QML;NEEDS;USES" ${ARGN})
   set(target updraft_${name})
   string(REPLACE "." "/" path "${Q_URI}")
   set(root "${CMAKE_BINARY_DIR}/qml")
@@ -18,6 +19,7 @@ function(updraft_add_qml name)
     RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY "${root}/${path}"
     IMPORT_PATH "${root}"
+    DEPENDENCIES ${Q_USES}
     NO_PLUGIN)
   foreach(need IN LISTS Q_NEEDS)
     add_dependencies(${target} updraft_${need})

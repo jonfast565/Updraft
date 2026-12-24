@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
+#include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 
 namespace updraft::fleet_ui {
@@ -15,6 +16,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SignInModel *signIn READ signIn CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)               // a person who is one: Accounts is there
     Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL)     // it has a server and someone to ask as
@@ -37,6 +39,7 @@ public:
     SignInModel *signIn() { return &m_signIn; }
     OverviewModel *overview() { return &m_overview; }
     MachinesDesk *machines() { return &m_machines; }
+    SendDesk *sending() { return &m_sending; }
     int place() const { return m_place; }
     void setPlace(int place);
     bool admin() const;
@@ -56,6 +59,7 @@ public:
     Q_INVOKABLE void dismiss() { say({}); }
     Q_INVOKABLE void askToSignIn() { session()->askToSignIn(); }
     Q_INVOKABLE void signOut() { session()->signOut(); }
+    Q_INVOKABLE void send() { m_core->openPush(fleet::CommandAction::Install, {}); }   // for nobody yet
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
     Q_INVOKABLE void showMachines(const QString &status);                // "" = all
@@ -81,6 +85,7 @@ private:
     SignInModel m_signIn;
     OverviewModel m_overview;
     MachinesDesk m_machines;
+    SendDesk m_sending;
     QTimer m_clock;
     int m_place = Overview;
     Message m_message;

@@ -1,7 +1,6 @@
 #include "updraft/package/Tar.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstring>
 #include <limits>
 
@@ -14,13 +13,16 @@ using qint64 = std::int64_t;
 namespace {
 constexpr int kBlock = 512;
 
-void putOctal(char *dst, int width, quint64 v)
+// Digits by hand: the C libraries of old systems don't know %llo.
+void putDigits(char *to, int digits, quint64 v)
 {
-    // width includes the trailing NUL
-    char s[32];
-    std::snprintf(s, sizeof s, "%0*llo", width - 1, static_cast<unsigned long long>(v));
-    memcpy(dst, s, size_t(width - 1));
-    dst[width - 1] = '\0';
+    for (int i = digits - 1; i >= 0; --i, v >>= 3) to[i] = char('0' + (v & 7));
+}
+
+void putOctal(char *field, int width, quint64 v)
+{
+    putDigits(field, width - 1, v);
+    field[width - 1] = '\0';
 }
 
 quint64 sumHeader(const char *h)
@@ -96,9 +98,7 @@ bool TarWriter::addEntry(const TarEntry &e, std::string *err)
     h[262] = '\0';
     h[263] = '0'; h[264] = '0';
     memcpy(h + 345, prefix.data(), prefix.size());
-    char s[16];
-    std::snprintf(s, sizeof s, "%06llo", static_cast<unsigned long long>(sumHeader(h)));
-    memcpy(h + 148, s, 6);
+    putDigits(h + 148, 6, sumHeader(h));
     h[154] = '\0';
     h[155] = ' ';
     if (!put(h, kBlock)) { if (err) *err = "write failed"; return false; }

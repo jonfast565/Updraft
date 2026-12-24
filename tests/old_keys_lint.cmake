@@ -1,6 +1,6 @@
 # Lint: a machine trusts what its fleet's root certificate says (docs/central-control.md), and no other key setting comes back. Names of
 # the old ones are looked for in code, examples and docs.
-set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|TrustedKeys|KeyKeeper|KeyChain|SignedDocument(::|\\.)|CommandKeys|KeyRotation|keys::Role|UPDRAFT_COMMAND_KEYS|key-chain\\.md|operator-keys\\.md|key rotation|/pubkey|--public-key|SETUP_PUBLIC_KEY|builtInPublicKey|`keygen`|updraftctl keygen|desk\\.key|machine-keys\\.json|DeskIdentity|SealedScriptPolicy|`keys\\.json`")
+set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|TrustedKeys|KeyKeeper|KeyChain|SignedDocument(::|\\.)|CommandKeys|KeyRotation|keys::Role|UPDRAFT_COMMAND_KEYS|key-chain\\.md|operator-keys\\.md|key rotation|/pubkey|--public-key|SETUP_PUBLIC_KEY|builtInPublicKey|`keygen`|updraftctl keygen|desk\\.key([^(a-zA-Z]|$)|machine-keys\\.json|DeskIdentity|SealedScriptPolicy|`keys\\.json`")
 set(exempt
   "libs/keys/src/KeyRing.cpp"            # its own list of saved keys
   "apps/updraftctl/KeyCommand.cpp"       # key show --json
