@@ -66,8 +66,6 @@ private:
     void showNotes();
     void start(bool replace);
     bool saveToken();
-    // A release made in `folder` goes to GitHub; "" or why not.
-    static std::string upload(const std::string &folder, const packager::Recipe &recipe, const publish::GitHubPublisher::Config &to, const std::string &repo, const std::string &notes, const std::function<void(const std::string &)> &step);
     void finish(const packager::Packager::Made &m, bool release);
     void say(const QString &text, ui_style::Tone tone);
     void refresh();

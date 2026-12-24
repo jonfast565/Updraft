@@ -1,5 +1,5 @@
 // updraft-icongen [--fleet|--packager|--ide] <dir.iconset>   write the app icon sizes iconutil expects (--png-dir / --ico: Linux and Windows sets)
-// updraft-icongen --preview <file.png>   a contact sheet of the glyphs, brand mark and wizard art (light and dark)
+// updraft-icongen --preview <file.png>   a contact sheet of the glyphs, brand and installer marks (light and dark)
 #include "updraft/ui_style/Icons.h"
 
 #include <QBuffer>
@@ -66,9 +66,6 @@ int main(int argc, char **argv)
             p.drawPixmap(half * 550 + 160, 270, installerMark(32));
             p.drawPixmap(half * 550 + 200, 270, installerMark(16));
         }
-        p.drawPixmap(780, 200, wizardWatermark({100, 200}, 0));
-        p.drawPixmap(890, 200, wizardWatermark({100, 200}, 1));
-        p.drawPixmap(1000, 200, wizardWatermark({90, 200}, 2));
         p.end();
         return sheet.save(args[1]) ? 0 : 1;
     }

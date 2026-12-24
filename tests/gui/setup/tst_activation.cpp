@@ -1,7 +1,7 @@
 // License activation end to end: the real updraft-activation-server (started per test case, driven through its
 // admin API), the installer's client, silent installs, the updraft-setup executable and the wizard.
 #include "../support/QtCustomPageSupport.h"
-#include "../support/Snap.h"
+#include "../support/SetupLook.h"
 #include "../../support/TestUtil.h"
 #include "QtTestUtil.h"
 #include "TestFleet.h"
@@ -11,26 +11,22 @@
 #include "updraft/package/PackageSignature.h"
 #include "updraft/setup/ActivationClient.h"
 #include "updraft/setup/SetupSession.h"
-#include "updraft/setup_ui/SetupWizard.h"
 
 #include <QDirIterator>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
-#include <QLineEdit>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
-#include <QPushButton>
 #include <QTemporaryDir>
 #include "Test.h"
 #include <QTest>
-#include <QWizardPage>
 
 using namespace updraft;
 using namespace updraft::setup;
-using updraft::setup_ui::SetupWizard;
+using updraft::setup_ui::ScriptPage;
+using updraft::test::SetupLook;
 using updraft::base::Text;
 using updraft::test::q;
 
@@ -398,39 +394,39 @@ public:
         o.silent = true;   // message boxes would block
         SetupSession s(o);
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
+        SetupLook w(s);
         w.next();
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("License"), 5000);
-        QWizardPage *page = w.currentPage();
-        auto *key = page->findChild<QLineEdit *>("field:LICENSE_KEY");
-        auto *status = page->findChild<QLabel *>("activation:status");
-        auto *retry = page->findChild<QPushButton *>("activation:retry");
-        REQUIRE((key && status && retry));
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("License"));
+        auto *page = w->current<ScriptPage>();
+        REQUIRE(page);
 
         // a key the server refuses: the page stays, with the server's reason
-        key->setText("WRONG-0000-0000-0000");
+        w.type("field:LICENSE_KEY", "WRONG-0000-0000-0000");
         w.next();
-        auto shows = [page](const QString &text) {
-            const QList<QLabel *> labels = page->findChildren<QLabel *>();
-            return std::any_of(labels.cbegin(), labels.cend(), [&](QLabel *l) { return l->isVisible() && l->text().contains(text); });
-        };
-        UPDRAFT_TRY_MESSAGE(shows("not valid"), "the server's reason is shown", 5000);
-        UPDRAFT_COMPARE(w.currentPage(), page);
-        REQUIRE(!retry->isVisible());   // a different key is needed, not a retry
-        updraft::test::snap(&w, "17-wizard-activation-refused");
+        UPDRAFT_TRY_MESSAGE(w.text("pageProblem").contains("not valid"), "the server's reason is shown", 5000);
+        UPDRAFT_COMPARE(w->page(), page);
+        REQUIRE(!w.shows("activation:retry"));   // a different key is needed, not a retry
+        w.snap("16-key-refused");
 
         // the server is slow: a timeout, then Retry
-        key->setText(kGoodKey);
+        w.type("field:LICENSE_KEY", kGoodKey);
+        REQUIRE(!w.shows("pageProblem"));        // that was about the other key
         REQUIRE(srv.fault("delay", 4000, 1));
         w.next();
-        UPDRAFT_TRY(retry->isVisible(), 8000);
-        UPDRAFT_COMPARE(w.currentPage(), page);
-        retry->click();
-        UPDRAFT_TRY(w.finished(), 15000);   // approved: on through installing
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+        REQUIRE(page->busy());
+        REQUIRE((!w.enabled("next") && !w.enabled("back") && !w.enabled("field:LICENSE_KEY") && w.enabled("cancel")));
+        UPDRAFT_COMPARE(w.why(), QStringLiteral("Checking your license…"));
+        page->field("LICENSE_KEY")->setText("OTHER-0000-0000-0000");   // what is approved is the key that was sent
+        UPDRAFT_COMPARE(page->field("LICENSE_KEY")->text(), kGoodKey);
+        w.snap("17-key-checking");
+        UPDRAFT_TRY(w.shows("activation:retry"), 8000);
+        UPDRAFT_COMPARE(w->page(), page);
+        w.snap("18-key-unreachable");
+        REQUIRE(w.click("activation:retry"));
+        w.finish();                              // approved: on through installing
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(root + "/wiz/inst/edition.txt")), QStringLiteral("pro online"));
-        const QString log = w.logLines().join('\n');
+        const QString log = w->log()->lines().join('\n');
         REQUIRE_MESSAGE((log.contains("Activation: approved") && !log.contains(kGoodKey)), qPrintable(log));
     }
 };

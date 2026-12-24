@@ -61,11 +61,11 @@ still untested (see "Not verified" below).
 | `libs/uds_runtime` | UDS back-end: interpreter, journal + undo, op registry, env backends, `SystemContext` sandbox (no database dependency) |
 | `libs/uds_persist` | adapter that stores the journal in `StateDb` and recovers crashed jobs (`runtime` + `state`) |
 | `libs/package` | `.upkg` = zstd-compressed ustar; deterministic writer, hardened streaming reader |
-| `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
+| `libs/setup` / `libs/setup_ui` | install/uninstall session (std C++) / the setup wizard in Qt Quick (QML module `Updraft.Setup`, on the controls of `libs/quick_style`): its pages, checks and texts are C++ models |
 | `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) the blocking client `updraftctl agent` uses and `AsyncClient`, the non-blocking client the agent window uses (std C++) |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
 | `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / the Qt Quick window (QML module `Updraft.Agent`, on the controls of `libs/quick_style`), tray controller and `QtAgentClient`, the client's signals and QJson for them |
-| `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
+| `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), palette-aware style sheet, status-badge delegate |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraft-fleet-server` serves the update folder with it |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
@@ -77,7 +77,7 @@ still untested (see "Not verified" below).
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
-| `libs/packager_ui`, `apps/updraft-packager` | the packager's screen (one widget, also a page of the fleet console) and the app around it |
+| `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane for the fleet console, the widget page the console still shows, and the app around it |
 | `libs/ide_ui`, `apps/updraft-ide` | the script IDE (one window, also opened by the fleet console) and the app around it |
 | `libs/code_edit` | the text editor for scripts: highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
@@ -122,7 +122,7 @@ Public API is marked `UPDRAFT_<NAME>_EXPORT`; internal headers live in `src/`.
 core ← model, state, github, transfer, package, uds_lang
 uds_lang ← uds_runtime          (runtime never links state)
 uds_runtime + state ← uds_persist
-setup ← runtime/lang/package/core;  setup_ui ← setup + Widgets;  ipc ← Network
+setup ← runtime/lang/package/core;  setup_ui ← setup + quick_style;  ipc ← Network
 agent ← github, transfer, model, state, setup, uds_persist, ipc;  client ← ipc;  ui ← client + quick_style (Qt Quick) + Widgets (the tray)
 publish ← model, package, github
 ```
@@ -678,9 +678,9 @@ checks the full package's sha256/size from the manifest, and falls back to the f
 use one tracker (`updraft/base/Progress.h`), so they show the same numbers. It never goes backwards. It only estimates
 the time left once there is some progress and some time to go on, using the average rate over the whole run. Until then
 it uses the median of the product's last five successful jobs, and it drops that guess once a run is slower.
-- **Installer wizard:** an overall bar, a bar for the current step naming the file being copied, and the elapsed time
-  with the time left. A step that copies a whole folder (`File /r`, `CopyFiles /r`) reports bytes as it goes, so the bar
-  does not freeze on large files. A large package shows a "Preparing setup" dialog while it is copied, checked and
+- **Installer wizard:** an overall bar, the current step with the file being copied, and the elapsed time with the time
+  left. When bundled prerequisites are installed first, a second bar shows the package at hand. A step that copies a whole folder (`File /r`, `CopyFiles /r`) reports bytes as it goes, so the bar
+  does not freeze on large files. A large package shows a "Preparing setup" window while it is copied, checked and
   unpacked.
 - **Main window:**
   - an overall bar, a bar for the current phase (looking up, downloading, checking space, installing, health check),
@@ -909,12 +909,10 @@ Two flags, both off by default:
   `LSUIElement` behaviour and Linux StatusNotifier fallbacks need a manual pass.
 - The wizard's `de/fr/es` texts are machine-seeded and need a native-speaker review. Progress texts built outside the
   wizard ("elapsed", "left", phase names in the main window) show in English.
-- The GUI look (icons, badges, cards, wizard artwork) was checked in real macOS windows in dark mode and offscreen with a
+- The GUI look (icons, badges, cards) was checked in real macOS windows in dark mode and offscreen with a
   light palette. It has not been seen on Windows or Linux desktops, or in macOS light mode in a real window. Only macOS
   gets a bundle icon (`Updraft.icns`). On Windows, `updraft.exe` embeds `Updraft.ico`, rendered at build time by
   `updraft-icongen`, and it was seen in the taskbar of a Windows 11 VM.
-- Wizard pages defined by a script (`Page custom`) have no subtitle, so they show their title on the page itself rather
-  than in the header band that the built-in pages use.
 - The wizard tests run offscreen by default; `QT_QPA_PLATFORM=cocoa` with `UPDRAFT_SCREENSHOTS=<dir>` runs them in real
   windows and saves the screenshots (that is how `docs/screenshots` was made).
 - The terminal bar was watched in a real macOS terminal (a 480 MB silent install). It redraws with a carriage return and

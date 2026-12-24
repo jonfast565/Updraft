@@ -90,7 +90,7 @@ Result<std::vector<Item>> collectPayload(const std::string &payloadDir)
 class Builder {
 public:
     Builder(std::FILE *out, const BuildOptions &o)
-        : m_z(o.compressionLevel), m_gz(o.compressionLevel), m_gzip(o.compression == BuildOptions::Compression::Gzip), m_tar([this](const char *d, std::int64_t n) {
+        : m_progress(o.progress), m_z(o.compressionLevel), m_gz(o.compressionLevel), m_gzip(o.compression == BuildOptions::Compression::Gzip), m_tar([this](const char *d, std::int64_t n) {
               const std::string_view part(d, size_t(n));
               return m_gzip ? m_gz.write(part, m_sink) : m_z.write(part, m_sink);
           })
@@ -115,6 +115,7 @@ public:
         return add(d);
     }
     std::optional<Error> file(const std::string &name, const Item &it);
+    void expect(std::int64_t bytes) { m_total = bytes; }
     bool finish() { return m_tar.finish() && (m_gzip ? m_gz.finish(m_sink) : m_z.finish(m_sink)) && m_ok; }
 
 private:
@@ -125,6 +126,14 @@ private:
         return ioErr(err.empty() ? "cannot write package" : err);
     }
 
+    bool went(std::int64_t bytes)
+    {
+        m_done += bytes;
+        return !m_progress || m_progress(m_done, m_total);
+    }
+
+    std::function<bool(std::int64_t, std::int64_t)> m_progress;
+    std::int64_t m_done = 0, m_total = 0;
     ZstdCompressor m_z;
     GzipCompressor m_gz;
     bool m_gzip;
@@ -147,6 +156,7 @@ std::optional<Error> Builder::file(const std::string &name, const Item &it)
         if (n <= 0) return ioErr(changed);
         if (!m_tar.writeData(m_buf.data(), n)) return ioErr("write failed");
         left -= n;
+        if (!went(n)) return ioErr("cancelled");
     }
     if (f.peek() != std::char_traits<char>::eof()) return ioErr(changed);
     if (!m_tar.endFile()) return ioErr("internal error finishing " + name);
@@ -156,6 +166,9 @@ std::optional<Error> Builder::file(const std::string &name, const Item &it)
 std::optional<Error> writeArchive(Builder &b, const PackageInfo &info, std::string_view install, std::string_view uninstall,
                                   const std::vector<Item> &items)
 {
+    std::int64_t bytes = 0;
+    for (const Item &it : items) bytes += it.size;
+    b.expect(bytes);
     if (auto e = b.blob("package.json", packageJson(info))) return e;
     if (auto e = b.blob("install.udsc", install)) return e;
     if (!uninstall.empty())

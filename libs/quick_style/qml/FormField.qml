@@ -8,7 +8,7 @@ Column {
     property string hint
     default property alias field: slot.data
     spacing: 3
-    UText { text: form.label; font.weight: Font.Medium }
+    UText { visible: text !== ""; text: form.label; font.weight: Font.Medium }
     Item { id: slot; width: parent.width; height: childrenRect.height }
     UText {
         objectName: "problem"

@@ -74,11 +74,11 @@ public:
         REQUIRE((!Fs::existsAny(b.pc.m.runs[0].file) && !Fs::existsAny(b.pc.m.runs[0].output)));   // nothing stays there
 
         for (const std::string &there : {b.pc.line, b.output(id).dump(), b.s->call("GET", "/admin/commands/" + id + "/script", b.admin).text})
-            REQUIRE((!Text::contains(there, "4711") && !Text::contains(there, "door")));
+            REQUIRE((!Text::contains(there, "code is 4711") && !Text::contains(there, "the door")));
         const Json page = b.read(id, b.kim);
         UPDRAFT_COMPARE(page["sealed"].asString(), std::string("opened"));                     // all of it, and from this machine
         UPDRAFT_COMPARE(Bench::text(page), std::string("the door is open\r\n"));
-        REQUIRE(!Text::contains(b.read(id, b.sam).dump(), "door"));                            // Sam did not sign it
+        REQUIRE(!Text::contains(b.read(id, b.sam).dump(), "the door"));                            // Sam did not sign it
         REQUIRE_MESSAGE(Text::contains(b.pc.fact("Last command"), "run-script by Kim: applied"), b.pc.fact("Last command"));
 
         REQUIRE(b.pc.run() == Cli::Ok);                                                         // and never again

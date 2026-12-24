@@ -1,7 +1,16 @@
+# The setup windows in Qt Quick: the wizard for a SetupSession, "Preparing setup", and why setup can't start.
+set(_classes ActivityLog FolderCheck KeyCheck PictureItem RunProgress ScriptField ScriptPage SetupNotices SetupPages SetupQuestion SetupRun
+             SetupWindow SetupWizard SetupWords Translations)
+set(_sources include/updraft/setup_ui/SetupPage.h)
+foreach(class IN LISTS _classes)
+  list(APPEND _sources include/updraft/setup_ui/${class}.h src/${class}.cpp)
+endforeach()
 updraft_add_library(setup_ui
-  SOURCES include/updraft/setup_ui/SetupWizard.h src/SetupWizard.cpp
-  PUBLIC_LIBS Updraft::setup Updraft::ui_style Qt6::Widgets
-  PRIVATE_LIBS Updraft::io_qt Updraft::qt_convert Qt6::Network)
+  SOURCES ${_sources}
+  PUBLIC_LIBS Updraft::setup Updraft::ui_style Updraft::quick_style Updraft::io Qt6::Network Qt6::Quick
+  PRIVATE_LIBS Updraft::io_qt Updraft::qt_convert Qt6::Widgets)   # Widgets: the system's file dialogs
+file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
+updraft_add_qml(setup_ui URI Updraft.Setup QML ${_qml} NEEDS quick_style)
 
 # Wizard translations (de, fr, es: machine-seeded, flagged for review). Optional: without Qt's LinguistTools the
 # wizard simply stays English.

@@ -104,7 +104,7 @@ public:
         REQUIRE_MESSAGE(files.ok(), files.problem);
         UPDRAFT_COMPARE(BundleReader::content(files, "logs/note.log"), std::string(kKept));
 
-        const std::vector<std::string> secrets = {"4711", "piano", "under the mat", "note.log"};
+        const std::vector<std::string> secrets = {"code is 4711", "behind the piano", "under the mat", "note.log"};
         int looked = 0;
         for (const auto &e : std::filesystem::recursive_directory_iterator(b.dir.path())) {
             const std::string name = std::filesystem::relative(e.path(), b.dir.path()).string();

@@ -1,5 +1,5 @@
 # Shared look for the Updraft GUIs (main window, tray menu, setup wizard): vector line icons drawn with QPainter (no
-# Qt Svg dependency), the brand mark, wizard artwork, palette-aware semantic colours and status badges.
+# Qt Svg dependency), the brand mark, palette-aware semantic colours and status badges.
 updraft_add_library(ui_style
   SOURCES include/updraft/ui_style/Icons.h include/updraft/ui_style/Theme.h
           include/updraft/ui_style/TraySink.h include/updraft/ui_style/NotificationPrefs.h include/updraft/ui_style/Notifier.h

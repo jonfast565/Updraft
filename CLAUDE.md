@@ -9,7 +9,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
   standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
   icons, style sheet), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `fleet_ui` (console pages), `packager_ui` (the packager, an app and a console page),
-  `code_edit` (the script editor: a widget, and what editing means for the Quick one), `ide_ui` (the script IDE, an app and a console window) and `setup_ui`, in the Qt adapters (`io_qt`,
+  `code_edit` (the script editor: a widget, and what editing means for the Quick one), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
@@ -49,7 +49,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - **Nobody writes JSON or other structured text by hand.** Every structured input is a form with the right control per field; files are only
   imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
-- Windows are Qt Quick, on the controls of `libs/quick_style` (the console, packager and setup wizard are still widgets, and move one after the other).
+- Windows are Qt Quick, on the controls of `libs/quick_style` (the old console window and the script IDE are still widgets, until their Quick windows are complete).
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.
 - **Text from outside is never markup**: every text goes through `UText`, `USelectable` or `UNotes`. The QML engine (`quick_style::Engine`) loads only what is
   compiled in. `tests/qml_lint.cmake` checks both, and that `qmllint` has no warning. No `QtQuick.Controls`: installed apps carry no QML folders.

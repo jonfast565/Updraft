@@ -31,12 +31,18 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe {
 
     enum class Field { Product, Name, Version, Platform, Arguments, Folder, Start };
     struct Problem { Field field; std::string text; };
-    std::optional<Problem> problem(const Finding &found) const;   // the first thing that has to change
+    std::vector<Problem> problems(const Finding &found) const;    // everything that has to change, one for each field at most
+    std::optional<Problem> problem(const Finding &found) const;   // the first of them
+    // Arguments as they are typed: separated by spaces, with quotation marks around one that holds some. Nothing when one is left open.
+    static std::optional<std::vector<std::string>> readArguments(const std::string &typed);
 
     std::string usualFolder(const Finding &found) const;    // as the machine will name it: "/Applications/Acme Notes"
     InstallerSpec installer(const Finding &found) const;    // Installer and Image: what the signed manifest says
     // Whether `found` is a program people start, and where they will find it: "Start menu", "PATH" or "".
     static std::string offeredIn(const Finding &found, const std::string &platform);
+
+private:
+    std::string argumentsProblem(const Finding &found) const;
 };
 
 } // namespace updraft::packager

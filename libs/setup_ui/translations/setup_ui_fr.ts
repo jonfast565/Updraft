@@ -52,10 +52,6 @@
         <translation>J&apos;accepte les termes de la licence</translation>
     </message>
     <message>
-        <source>Browse...</source>
-        <translation>Parcourir...</translation>
-    </message>
-    <message>
         <source>Choose folder</source>
         <translation>Choisir un dossier</translation>
     </message>
@@ -126,10 +122,6 @@
     <message>
         <source>Step %1 of %2</source>
         <translation>Étape %1 sur %2</translation>
-    </message>
-    <message>
-        <source>Finished</source>
-        <translation>Terminé</translation>
     </message>
     <message>
         <source>The operation completed successfully.</source>
@@ -256,6 +248,170 @@
     <message>
         <source>To open its files with %1 by default, choose it in Settings.</source>
         <translation>Pour ouvrir ces fichiers avec %1 par défaut, choisissez-le dans les Paramètres.</translation>
+    </message>
+    <message>
+        <source>Accept the license to go on.</source>
+        <translation>Acceptez la licence pour continuer.</translation>
+    </message>
+    <message>
+        <source>What was done so far is undone.</source>
+        <translation>Ce qui a été fait jusqu’ici est annulé.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Parcourir…</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Dossier</translation>
+    </message>
+    <message>
+        <source>Activity log</source>
+        <translation>Journal d’activité</translation>
+    </message>
+    <message>
+        <source>Setup</source>
+        <translation>Installation</translation>
+    </message>
+    <message>
+        <source>Setup can't start</source>
+        <translation>L’installation ne peut pas démarrer</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Choose a folder.</source>
+        <translation>Choisissez un dossier.</translation>
+    </message>
+    <message>
+        <source>Enter the full path of the folder.</source>
+        <translation>Saisissez le chemin complet du dossier.</translation>
+    </message>
+    <message>
+        <source>%1 is a file, not a folder.</source>
+        <translation>%1 est un fichier, pas un dossier.</translation>
+    </message>
+    <message>
+        <source>You may not write in %1.</source>
+        <translation>Vous ne pouvez pas écrire dans %1.</translation>
+    </message>
+    <message>
+        <source>Not enough space: %1 needed, %2 free.</source>
+        <translation>Espace insuffisant : %1 requis, %2 libres.</translation>
+    </message>
+    <message>
+        <source>Package %1 of %2</source>
+        <translation>Paquet %1 sur %2</translation>
+    </message>
+    <message>
+        <source>Stopping and undoing the changes…</source>
+        <translation>Arrêt et annulation des modifications…</translation>
+    </message>
+    <message>
+        <source>is required</source>
+        <translation>est obligatoire</translation>
+    </message>
+    <message>
+        <source>must be ticked</source>
+        <translation>doit être coché</translation>
+    </message>
+    <message>
+        <source>contains a control character</source>
+        <translation>contient un caractère de contrôle</translation>
+    </message>
+    <message>
+        <source>Required</source>
+        <translation>Obligatoire</translation>
+    </message>
+    <message>
+        <source>Preparing setup: %1…</source>
+        <translation>Préparation de l’installation : %1…</translation>
+    </message>
+    <message>
+        <source>This computer does not meet the requirements.</source>
+        <translation>Cet ordinateur ne remplit pas les conditions requises.</translation>
+    </message>
+    <message>
+        <source>The operation was cancelled. Some changes may remain.</source>
+        <translation>L’opération a été annulée. Certaines modifications peuvent subsister.</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Oui</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Non</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Abandonner</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>inconnu</translation>
+    </message>
+    <message>
+        <source>Removed</source>
+        <translation>Supprimé</translation>
+    </message>
+    <message>
+        <source>Not removed</source>
+        <translation>Non supprimé</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Modifié</translation>
+    </message>
+    <message>
+        <source>Not changed</source>
+        <translation>Non modifié</translation>
+    </message>
+    <message>
+        <source>Repaired</source>
+        <translation>Réparé</translation>
+    </message>
+    <message>
+        <source>Not repaired</source>
+        <translation>Non réparé</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>Non installé</translation>
+    </message>
+    <message>
+        <source>Stop removing %1?</source>
+        <translation>Arrêter la suppression de %1 ?</translation>
+    </message>
+    <message>
+        <source>Stop changing %1?</source>
+        <translation>Arrêter la modification de %1 ?</translation>
+    </message>
+    <message>
+        <source>Stop repairing %1?</source>
+        <translation>Arrêter la réparation de %1 ?</translation>
+    </message>
+    <message>
+        <source>Stop installing %1?</source>
+        <translation>Arrêter l’installation de %1 ?</translation>
     </message>
 </context>
 </TS>

@@ -53,6 +53,8 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject {
 public:
     static Theme *instance();
     static Theme *create(QQmlEngine *, QJSEngine *);
+    // One engine's windows get a main colour of their own (a publisher's); light, dark and the gray stay the shared ones.
+    static void brand(QQmlEngine *engine, const QColor &main);
     static constexpr int kHues = 6;
     static int hueOf(const QString &name);         // the same tile colour for a name everywhere
     void force(std::optional<bool> dark);          // for pictures: not what the system says
@@ -100,6 +102,8 @@ signals:
 
 private:
     explicit Theme(QObject *parent = nullptr);
+    Theme(const Theme *shared, const QColor &main, QObject *parent);
+    void mirror(const Theme &shared, const QColor &main);
     ~Theme() override;
     void load();
     void use(const QList<QColor> &colours);
@@ -108,7 +112,7 @@ private:
     QColor pick(QRgb light, QRgb dark) const { return QColor(m_dark ? dark : light); }
     std::optional<bool> m_forced;
     std::unique_ptr<QSettings> m_settings;
-    QList<QColor> m_chosen{Slots, QColor()};
+    QList<QColor> m_chosen = QList<QColor>(Slots, QColor());   // not in braces: that is a list of two
     Palette m_day{false}, m_night{true};
     bool m_dark = false, m_still = false;
 };

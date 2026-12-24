@@ -31,6 +31,7 @@ public:
     keys::KeyRef key() const;                                            // none while there is no usable one
     void setPick(Pick pick) { m_pick = std::move(pick); }                // asks for a file; "" = cancelled
     void begin();                                                        // a new question: whatever is saved now, no file from before
+    void refresh() { look(); }                                           // one may have been saved or taken away elsewhere
     QString accepted();                                                  // saves the picked key if that is ticked; why not, or ""
 
     bool saved() const { return m_saved; }

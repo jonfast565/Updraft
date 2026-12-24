@@ -6,7 +6,7 @@
 #include "updraft/ide_ui/BuildDialog.h"
 #include "updraft/ide_ui/UdsLanguage.h"
 #include "updraft/setup/SetupSession.h"
-#include "updraft/setup_ui/SetupWizard.h"
+#include "updraft/setup_ui/SetupWindow.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QCloseEvent>
@@ -61,7 +61,7 @@ SectionEnd
 struct IdeWindow::Preview {
     base::ScratchDir folder;
     std::unique_ptr<setup::SetupSession> session;
-    std::unique_ptr<setup_ui::SetupWizard> wizard;
+    std::unique_ptr<setup_ui::SetupWindow> window;
 };
 
 IdeWindow::IdeWindow(QSettings *settings, QWidget *parent)
@@ -434,7 +434,7 @@ void IdeWindow::goToProblem(QListWidgetItem *item)
 
 // ---- preview and build ----------------------------------------------------------------------------------------------
 
-setup_ui::SetupWizard *IdeWindow::preview()
+setup_ui::SetupWindow *IdeWindow::preview()
 {
     commit();
     m_shown.reset();
@@ -456,12 +456,12 @@ setup_ui::SetupWizard *IdeWindow::preview()
     p->session = std::make_unique<setup::SetupSession>(o);
     std::string why;
     if (!p->session->load(&why)) { say(QStringLiteral("Can't preview: %1").arg(q(why)), Tone::Danger); return nullptr; }
-    p->wizard = std::make_unique<setup_ui::SetupWizard>(*p->session, setup_ui::SetupWizard::Install);
-    p->wizard->setWindowTitle(QStringLiteral("Preview: nothing is installed"));
-    p->wizard->show();
+    p->window = std::make_unique<setup_ui::SetupWindow>(*p->session, setup_ui::Mode::Install);
+    p->window->wizard()->setTitle(QStringLiteral("Preview: nothing is installed"));
+    p->window->show();
     say({}, Tone::None);
     m_shown = std::move(p);
-    return m_shown->wizard.get();
+    return m_shown->window.get();
 }
 
 QString IdeWindow::payload() const
