@@ -35,5 +35,5 @@ T.AbstractButton {
         color: item.checked ? Theme.selected : item.hovered ? Theme.hover : "transparent"
         UFocus { shown: item.visualFocus }
     }
-    UTip { shown: item.narrow && item.hovered; text: item.text }
+    UTip { aside: true; shown: item.narrow && item.hovered; text: item.text }
 }

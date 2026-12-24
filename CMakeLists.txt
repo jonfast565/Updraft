@@ -64,9 +64,9 @@ if(UPDRAFT_WINDOWS_INSTALLER)
 endif()
 
 # Qt is only for the desktop apps, their GUI libraries and the Qt adapters; the backend and its tests build without it.
-find_package(Qt6 6.5 QUIET COMPONENTS Core Network)
+find_package(Qt6 6.8 QUIET COMPONENTS Core Network)
 if(Qt6_FOUND)
-  find_package(Qt6 6.5 QUIET OPTIONAL_COMPONENTS Widgets LinguistTools Qml Quick QuickTemplates2)
+  find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS Widgets LinguistTools Qml Quick QuickTemplates2)
   qt_standard_project_setup(REQUIRES 6.5)
 else()
   message(STATUS "Qt 6 not found: building the backend only (no GUI, no Qt adapters, no Qt test suites)")

@@ -6,6 +6,7 @@
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui/WorkWords.h"
 
+#include <QDir>
 #include <QSettings>
 #include <QTemporaryDir>
 
@@ -63,8 +64,54 @@ public:
         QuickLook::snapBoth(win.window(), "3-up-to-date");
     }
 
+    // UPDRAFT_FRAMES=<dir>: an install from the click to its end, as numbered pictures at 20 a second (for a film).
+    void film()
+    {
+        const QString dir = qEnvironmentVariable("UPDRAFT_FRAMES");
+        if (dir.isEmpty()) return;
+        QDir().mkpath(dir);
+        Agent service;
+        std::string &status = service.answers["status"];
+        const auto become = [&status](const std::string &from, const std::string &to) { status.replace(status.find(from), from.size(), to); };
+        become("working", "idle");
+        service.answers["work"] = R"({"work":[]})";
+        QSettings settings(m_dir.filePath("f.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
+        quick_style::Theme::instance()->force(false);
+        int frame = 0;
+        const auto shoot = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                updraft::test::Wait::wait(50);
+                win.window()->grabWindow().save(dir + QStringLiteral("/%1.png").arg(frame++, 4, 10, QLatin1Char('0')));
+            }
+        };
+        const auto step = [&](double done, int op) {
+            base::Json p = *base::Json::parse(R"({"job":8,"product":"Acme App","kind":"update","version":"2.0.0","phase":"install","opCount":5,"elapsed":3})");
+            service.server().broadcast("jobProgress", p.set("progress", done).set("opIndex", op).set("remaining", 12.0 * (1 - done)).set("detail", "Step " + std::to_string(op + 1)));
+        };
+        shoot(24);
+        become("idle", "working");
+        service.answers["work"] = R"({"work":[{"job":8,"kind":"install","action":"update","product":"Acme App","version":"2.0.0","state":"running","phase":"install","can":["stop","pause"]}]})";
+        for (int i = 0; i <= 50; ++i) { step(i / 50.0, std::min(4, i / 10)); shoot(2); }
+        become("working", "idle");
+        std::string &products = service.answers["listProducts"];
+        products = R"({"products":[{"name":"Acme App","installed":"2.0.0","previous":"1.0.0","channel":"stable","action":"none","target":"2.0.0","repairable":true},
+            {"name":"Print Agent","installed":"3.4.1","channel":"stable","action":"none","target":"3.4.1"},{"name":"Field Notes","installed":"5.0.2","channel":"stable","action":"none","target":"5.0.2"}]})";
+        service.answers["work"] = R"({"work":[]})";
+        service.server().broadcast("jobFinished", *base::Json::parse(R"({"job":8,"product":"Acme App","version":"2.0.0","kind":"update","state":"succeeded","ok":true})"));
+        shoot(24);
+        quick_style::Theme::instance()->force(true);
+        shoot(24);
+    }
+
 private:
     QTemporaryDir m_dir;
 };
 
 UPDRAFT_CASE(TstAgentLooks, updates)
+UPDRAFT_CASE(TstAgentLooks, film)

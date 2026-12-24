@@ -75,7 +75,7 @@ if(TARGET Qt6::Widgets)
   if(NOT WIN32)   # Qt splits the platform's options at colons, so it cannot take a Windows path
   add_test(NAME tst_desk_ui_two_screens COMMAND tst_desk_ui --test-case=*aBannerOnEveryScreen*)
   set_tests_properties(tst_desk_ui_two_screens PROPERTIES ENVIRONMENT
-    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/gui/desk/two-screens.json;UPDRAFT_TEST_SCREENS=2")
+    "QT_QUICK_BACKEND=software;QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/gui/desk/two-screens.json;UPDRAFT_TEST_SCREENS=2")
   endif()
   updraft_add_qt_test(tst_accounts_ui SOURCES gui/fleet_ui/tst_accounts_ui.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver OpenSSL::Crypto Qt6::Widgets)
   updraft_add_qt_test(tst_setup_wizard SOURCES gui/setup/tst_setup_wizard.cpp LIBS Updraft::setup_ui Updraft::package Updraft::uds_lang Updraft::qt_convert Qt6::Widgets)

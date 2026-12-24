@@ -102,7 +102,7 @@ QVariantList AgentDesk::facts() const
     const QString number = s.contains(u"policySerial") ? QString::number(qint64(s.value(u"policySerial").toDouble())) : tr("None yet");
     const QDateTime until = Moments::parse(text(u"policyExpires"));
     const auto fact = [](const QString &label, const QString &value) { return QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("value"), value}}; };
-    return {fact(tr("Computer"), text(u"machineId")), fact(tr("System"), text(u"platform")),
+    return {fact(tr("Machine ID"), text(u"machineId")), fact(tr("System"), text(u"platform")),
             fact(tr("Update policy"), until.isValid() ? tr("%1, valid until %2").arg(number, QLocale().toString(until, QLocale::ShortFormat)) : number),
             fact(tr("Last check"), s.contains(u"lastCheck") ? Moments::past(Moments::parse(text(u"lastCheck"))) : tr("Never")),
             fact(tr("Updates"), paused() ? tr("Paused") : s.contains(u"deferred") ? tr("Put off: %1").arg(text(u"deferred")) : tr("On"))};

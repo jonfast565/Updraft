@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
@@ -42,6 +43,8 @@ Item {
             spacing: 8
             Accessible.role: Accessible.StaticText
             Accessible.name: side.desk.state
+            HoverHandler { id: over }
+            UTip { aside: true; shown: side.narrow && over.hovered; text: side.desk.state }
             Rectangle { id: dot; width: 8; height: 8; radius: 4; y: 5; color: Theme.tones[side.desk.tone] }
             Column {
                 visible: !side.narrow

@@ -16,7 +16,7 @@ is the control plane for pushing, staging and recalling versions.
 
 ## Build and test
 
-Qt 6.5+ and CMake with Ninja; presets live in `CMakePresets.json` (`mac-debug` expects Qt under `~/Qt/6.11.0/macos`).
+Qt 6.8+ and CMake with Ninja; presets live in `CMakePresets.json` (`mac-debug` expects Qt under `~/Qt/6.11.0/macos`).
 
 ```
 cmake --preset mac-debug
@@ -63,7 +63,7 @@ still untested (see "Not verified" below).
 | `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
 | `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) the blocking client `updraftctl agent` uses and `AsyncClient`, the non-blocking client the agent window uses (std C++) |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
-| `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / Widgets main window, tray controller and `QtAgentClient`, the client's signals and QJson for them |
+| `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / the Qt Quick window (QML module `Updraft.Agent`, on the controls of `libs/quick_style`), tray controller and `QtAgentClient`, the client's signals and QJson for them |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraft-fleet-server` serves the update folder with it |
@@ -120,7 +120,7 @@ core ← model, state, github, transfer, package, uds_lang
 uds_lang ← uds_runtime          (runtime never links state)
 uds_runtime + state ← uds_persist
 setup ← runtime/lang/package/core;  setup_ui ← setup + Widgets;  ipc ← Network
-agent ← github, transfer, model, state, setup, uds_persist, ipc;  client ← ipc;  ui ← client + Widgets
+agent ← github, transfer, model, state, setup, uds_persist, ipc;  client ← ipc;  ui ← client + quick_style (Qt Quick) + Widgets (the tray)
 publish ← model, package, github
 ```
 
@@ -135,7 +135,7 @@ publish ← model, package, github
 | DRY | one run skeleton for install/uninstall, shared record types (`uds/InstallLog.h`, `uds/Journal.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.5+ for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
+Requires Qt 6.8+ (with Qt Quick) for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```

@@ -28,6 +28,8 @@
 #include "Test.h"
 #include <QTest>
 
+#include <cmath>
+
 using namespace updraft;
 using updraft::test::QuickLook;
 
@@ -521,6 +523,12 @@ public:
         UPDRAFT_COMPARE(d.page->to(), QStringLiteral("2.0.0"));
         REQUIRE((d.enabled("stop") && !d.shown("resume")));
         UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QQuickItem *work = QuickLook::item(d.w, "work");
+        work->setProperty("still", 1e9);   // the second half of a double click on "Install now" does nothing
+        REQUIRE((d.click("hold") && d.click("stop")));
+        test::Wait::wait(300);
+        REQUIRE((d.enabled("hold") && !d.shown("resume") && !d.shown("yes")));
+        work->setProperty("still", 0);
         REQUIRE(d.click("hold"));
         UPDRAFT_TRY(d.enabled("resume"), 10000);
         REQUIRE((!d.shown("hold") && d.enabled("stop")));
@@ -643,8 +651,15 @@ public:
         test::Wait::wait(50);
         UPDRAFT_COMPARE(d.text("name"), QStringLiteral("beta"));   // it starts at the one that waits
         REQUIRE(d.shown("notes"));
+        // by keyboard alone: into the list with Tab, where it shows, and to the other row
+        QQuickItem *rows = QuickLook::item(d.w, "products");
+        REQUIRE((rows->hasActiveFocus() && !rows->property("keyed").toBool()));
         QTest::keyClick(d.w, Qt::Key_Tab);
-        QuickLook::item(d.w, "products")->forceActiveFocus();
+        test::Wait::wait(50);
+        REQUIRE(!rows->hasActiveFocus());
+        QTest::keyClick(d.w, Qt::Key_Tab, Qt::ShiftModifier);
+        test::Wait::wait(50);
+        REQUIRE((rows->hasActiveFocus() && rows->property("keyed").toBool()));
         QTest::keyClick(d.w, Qt::Key_Down);
         test::Wait::wait(50);
         UPDRAFT_COMPARE(d.text("name"), QStringLiteral("alpha"));
@@ -689,6 +704,34 @@ public:
         UPDRAFT_COMPARE(calls[1], std::string("skip beta 2.0.0"));
     }
 
+    // Every text can be read on what it stands on, in light and dark.
+    void coloursCanBeRead()
+    {
+        const auto light = [](const QColor &c) {
+            const auto part = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * part(c.redF()) + 0.7152 * part(c.greenF()) + 0.0722 * part(c.blueF());
+        };
+        const auto ratio = [&](const QColor &a, const QColor &b) {
+            const double x = light(a), y = light(b);
+            return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+        };
+        quick_style::Theme *t = quick_style::Theme::instance();
+        for (const bool dark : {true, false}) {
+            t->force(dark);
+            for (const QColor &under : {t->page(), t->panel(), t->ground(), t->sky(), t->raised(), t->selected()}) {
+                for (const QColor &c : {t->ink(), t->muted(), t->accent()}) REQUIRE_MESSAGE(ratio(c, under) >= 4.5, qPrintable(c.name() + " on " + under.name()));
+                for (int i = 1; i < t->tones().size(); ++i)
+                    if (under != t->ground()) REQUIRE_MESSAGE(ratio(t->tones()[i], under) >= 4.5, qPrintable(t->tones()[i].name() + " on " + under.name()));
+                if (under != t->selected()) REQUIRE_MESSAGE(ratio(t->edge(), under) >= 3, qPrintable("edge on " + under.name()));
+            }
+            for (int i = 1; i < t->tones().size(); ++i) REQUIRE_MESSAGE(ratio(t->tones()[i], t->tints()[i]) >= 4.5, qPrintable(t->tones()[i].name()));
+            for (const QColor &h : t->hues()) REQUIRE_MESSAGE(ratio(Qt::white, h) >= 4.5, qPrintable(h.name()));
+            REQUIRE((ratio(t->onAccent(), t->accent()) >= 4.5 && ratio(t->page(), t->tones()[5]) >= 4.5));
+        }
+        REQUIRE((ratio(Qt::white, QColor("#b42318")) >= 4.5 && ratio(QColor("#7a1a12"), Qt::white) >= 4.5));   // the sharing banner
+        t->force({});
+    }
+
     // Nothing is cut off or unreachable at the smallest size, where the sidebar shows only its icons.
     void theSmallestWindowHasEverything()
     {
@@ -716,6 +759,9 @@ public:
         UPDRAFT_COMPARE(all[0].title, QStringLiteral("Update acme 1.0.0 to 2.0.0"));
         REQUIRE((all[0].text.contains("health check failed") && all[0].took == "1:05"));
         UPDRAFT_COMPARE(HistoryModel::merged(jobs, events, {}, HistoryModel::Installs).size(), 3);
+        const QJsonArray waits{QJsonObject{{"job", 9}, {"product", "acme-app"}, {"version", "2.0.0"}, {"kind", "install"}, {"state", "awaiting-approval"}, {"started", "2026-12-20T10:00:00"}}};
+        REQUIRE(HistoryModel::merged(waits, {}, {}, HistoryModel::Installs).isEmpty());   // nothing was installed
+        UPDRAFT_COMPARE(HistoryModel::merged(waits, {}, {}, HistoryModel::All).value(0).result, QStringLiteral("Downloaded, waiting for approval"));
         UPDRAFT_COMPARE(HistoryModel::merged(jobs, events, {}, HistoryModel::Problems).size(), 2);   // stopped by somebody is none
         const QJsonArray held{QJsonObject{{"job", 1}, {"state", "paused"}}};
         UPDRAFT_COMPARE(HistoryModel::install(jobs[1].toObject(), held).result, QStringLiteral("Paused"));
@@ -786,6 +832,7 @@ UPDRAFT_CASE(TstUi, workWordsFollowTheAgentsAnswer)
 UPDRAFT_CASE(TstUi, aboutSaysHowLongThePolicyIsValid)
 UPDRAFT_CASE(TstUi, productWords)
 UPDRAFT_CASE(TstUi, thePageBelongsToTheSelectedProduct)
+UPDRAFT_CASE(TstUi, coloursCanBeRead)
 UPDRAFT_CASE(TstUi, theSmallestWindowHasEverything)
 UPDRAFT_CASE(TstUi, historyPutsInstallsAndNotesTogether)
 UPDRAFT_CASE(TstUi, timesAreChecked)

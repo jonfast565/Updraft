@@ -58,9 +58,9 @@ public:
     QColor sky() const { return pick(0xe9f1fd, 0x22314f); }
     QColor raised() const { return pick(0xffffff, 0x283654); }
     QColor line() const { return pick(0xd3ddea, 0x2e3c59); }
-    QColor edge() const { return pick(0x8794a8, 0x7384a3); }
+    QColor edge() const { return pick(0x76839a, 0x7384a3); }
     QColor hover() const;
-    QColor selected() const { return pick(0xcfe0fb, 0x2d4577); }
+    QColor selected() const { return pick(0xcfe0fb, 0x294070); }
     QColor ink() const { return pick(0x14233b, 0xe9effa); }
     QColor muted() const { return pick(0x4c5c74, 0xa3b2cb); }
     QColor accent() const { return pick(0x2356d8, 0x8db4ff); }

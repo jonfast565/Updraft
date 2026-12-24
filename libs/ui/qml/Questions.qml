@@ -63,12 +63,13 @@ Item {
             USelect { id: list; objectName: "channelList"; width: parent.width; Accessible.name: qsTr("Channel") }
         }
         FormField {
+            id: named
             width: parent.width
             visible: channel.typed
             label: qsTr("Name")
             problem: other.text === "" ? "" : channel.problem
             hint: qsTr("As the publisher named it")
-            UField { id: other; objectName: "channelName"; width: parent.width; maximumLength: 64; wrong: parent.parent.problem !== ""; Accessible.name: qsTr("Name of the channel"); onAccepted: if (channel.ready) channel.accept() }
+            UField { id: other; objectName: "channelName"; width: parent.width; maximumLength: 64; wrong: named.problem !== ""; Accessible.name: qsTr("Name of the channel"); onAccepted: if (channel.ready) channel.accept() }
         }
     }
 }

@@ -7,7 +7,8 @@ ListView {
     property string name
     property string chosen
     signal picked(string key)
-    property bool keyed: false   // the arrow keys were used last, so the row shows where they are
+    property bool keyed: false   // it is used by keyboard, so the row shows where that is
+    property bool away: false    // the keyboard went to something else in this window, not to another window
     clip: true
     focus: true
     activeFocusOnTab: true
@@ -17,7 +18,11 @@ ListView {
     Accessible.role: Accessible.List
     Accessible.name: name
     T.ScrollBar.vertical: UScroll {}
-    onActiveFocusChanged: if (!activeFocus) keyed = false
+    onActiveFocusChanged: {
+        keyed = activeFocus && away;
+        away = false;
+        if (!activeFocus) Qt.callLater(() => { list.away = !list.activeFocus && list.Window.active; });
+    }
     function step(by: int): void {
         keyed = true;
         for (let i = 0; i < count; ++i) {

@@ -13,6 +13,6 @@ UNotice {
     foot: notice.countdown
     onClosing: notice.deny()
     Shortcut { sequences: ["Escape", "Return", "Enter"]; onActivated: view.notice.deny() }
-    UButton { objectName: "deny"; text: qsTr("Deny"); focus: true; onClicked: view.notice.deny() }
+    UButton { objectName: "deny"; kind: "main"; text: qsTr("Deny"); focus: true; onClicked: view.notice.deny() }
     UButton { objectName: "allow"; text: qsTr("Allow"); onClicked: view.notice.allow() }
 }

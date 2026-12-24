@@ -35,6 +35,7 @@ public:
         QString result, title, took, text;
         ui_style::Tone tone = ui_style::Tone::Neutral;
         bool install = false, problem = false;
+        bool fetched = false;                        // only downloaded so far: not among the installs
         QString key;                                 // the same entry after a refresh
         bool operator==(const Entry &) const = default;
     };

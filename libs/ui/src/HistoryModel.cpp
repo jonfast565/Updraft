@@ -28,7 +28,8 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject &j, const QJsonArray
     static const std::map<QString, std::pair<const char *, Tone>> results{
         {QStringLiteral("succeeded"), {"Succeeded", Tone::Success}}, {QStringLiteral("failed"), {"Failed", Tone::Danger}},
         {QStringLiteral("rolledback"), {"Rolled back", Tone::Warning}}, {QStringLiteral("running"), {"Running", Tone::Accent}},
-        {QStringLiteral("paused"), {"Paused", Tone::Warning}}};
+        {QStringLiteral("paused"), {"Paused", Tone::Warning}},
+        {QStringLiteral("awaiting-approval"), {"Downloaded, waiting for approval", Tone::Neutral}}, {QStringLiteral("ready"), {"Downloaded, installs later", Tone::Neutral}}};
     Entry e;
     const QString state = j.value(u"state").toString(), from = j.value(u"from").toString(), product = j.value(u"product").toString();
     const QString kind = j.value(u"kind").toString(), version = j.value(u"version").toString();
@@ -42,6 +43,7 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject &j, const QJsonArray
     e.title = kind == u"update" ? tr("Update %1 %2").arg(product, way) : kind == u"rollback" ? tr("Roll back %1 %2").arg(product, way) : tr("Install %1 %2").arg(product, way);
     if (const double s = j.value(u"seconds").toDouble(-1); s >= 0) e.took = QString::fromStdString(base::ProgressText::duration(s));
     e.install = true;
+    e.fetched = state == u"awaiting-approval" || state == u"ready";
     e.problem = !WorkWords::stopped(j) && (state == u"failed" || state == u"rolledback");
     if (e.problem) e.text = j.value(u"error").toString();
     e.key = QStringLiteral("job:%1").arg(j.value(u"job").toInt());
@@ -57,7 +59,7 @@ HistoryModel::Entry HistoryModel::note(const QJsonObject &o)
     e.result = error ? tr("Error") : warning ? tr("Warning") : tr("Note");
     e.tone = error ? Tone::Danger : warning ? Tone::Warning : Tone::Neutral;
     e.title = product.isEmpty() ? message : tr("%1: %2").arg(product, message);
-    e.text = message;
+    if (message.contains(u'\n') || message.size() > 160) e.text = message;   // else the title has it all
     e.problem = error || warning;
     e.key = o.value(u"ts").toString() + message;
     return e;
@@ -68,6 +70,7 @@ QList<HistoryModel::Entry> HistoryModel::merged(const QJsonArray &jobs, const QJ
     QList<Entry> all;
     for (const QJsonValue &j : jobs) all << install(j.toObject(), work);
     if (show != Installs) for (const QJsonValue &e : events) all << note(e.toObject());
+    if (show == Installs) all.removeIf([](const Entry &e) { return e.fetched; });
     if (show == Problems) all.removeIf([](const Entry &e) { return !e.problem; });
     std::stable_sort(all.begin(), all.end(), [](const Entry &a, const Entry &b) { return a.at > b.at; });
     return all;
