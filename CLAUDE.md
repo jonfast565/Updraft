@@ -17,7 +17,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
-  A tray icon gets its menu through `ui_style::TrayMenu::attach`; its click never opens a window (on a Mac that closes the menu).
+  A tray icon gets its menu through `ui_style::TrayMenu::attach`; its click opens no window (only on Wayland it does).
 - `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef` or a role, never pass a path or keep a copy; tests get a ring in memory
   (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleCore::harmless` only if it loses nothing.
 - `libs/rotation` replaces the signing key. It works out where it stands from the saved keys and what is published; its record holds only what can't be seen there. Every step must survive being stopped (`tst_rotation::stoppedAnywhere`), and unknown is never "ready".

@@ -1,5 +1,6 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
+#include "updraft/quick_style/Theme.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/io/Metered.h"
@@ -67,6 +68,7 @@ int main(int argc, char **argv)
         candidates = {QString::fromStdString(cfg->ipcName)};
     }
 
+    quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     ui::QtAgentClient agentClient(candidates);
     ui::TrayController tray(&agentClient);
     ui::AgentWindow window(&agentClient, tray.notifier());

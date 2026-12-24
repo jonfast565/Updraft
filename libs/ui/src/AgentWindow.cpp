@@ -39,7 +39,7 @@ void AgentWindow::showPlace(int place)
 
 void AgentWindow::showProduct(const QString &name)
 {
-    m_desk.updates()->select(name);
+    m_desk.updates()->select(UpdatesModel::productKey(name));
     showPlace(AgentDesk::Updates);
 }
 

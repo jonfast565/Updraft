@@ -1,7 +1,9 @@
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/TrayMenu.h"
 
+#include <QApplication>
 #include <QPainter>
 #include <QPixmap>
 
@@ -82,6 +84,23 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
     QIcon icon(pm);
     icon.setIsMask(monochrome);
     return icon;
+}
+
+void FleetTray::serve(ConsoleCore *core, std::function<void(const QString &)> go)
+{
+    connect(core, &ConsoleCore::statusChanged, this, &FleetTray::setStatus);
+    connect(this, &FleetTray::openRequested, core, [go] { go(QStringLiteral("open")); });
+    connect(this, &FleetTray::attentionRequested, core, [go] { go(QStringLiteral("attention")); });
+    connect(this, &FleetTray::pageRequested, core, go);
+    connect(this, &FleetTray::refreshRequested, core->client(), &QtFleetClient::refresh);
+    connect(this, &FleetTray::signInRequested, core, [core, go] {
+        go(QStringLiteral("open"));
+        if (!QApplication::activeModalWidget()) core->session()->askToSignIn();   // the menu works while a dialog is open
+    });
+    connect(this, &FleetTray::sendRequested, core, [core, go] {
+        go(QStringLiteral("open"));
+        if (!QApplication::activeModalWidget()) core->openPush(fleet::CommandAction::Install, {});
+    });
 }
 
 void FleetTray::setStatus(bool configured, bool connected, int attention)

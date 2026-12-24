@@ -16,7 +16,7 @@ T.ApplicationWindow {
     font.pixelSize: Theme.body
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
 
-    Component { id: bar; AgentMenus { desk: win.desk; onQuitAsked: win.quitAsked() } }
+    Component { id: bar; AgentMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onColorsAsked: colors.open() } }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: win.desk.check() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
     Shortcut { sequences: [StandardKey.Quit]; enabled: Qt.platform.os !== "osx"; onActivated: win.quitAsked() }
@@ -46,9 +46,10 @@ T.ApplicationWindow {
                 anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
                 ProductDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk }
                 HistoryDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
-                ComputerPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Computer; desk: win.desk }
+                ComputerPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Computer; desk: win.desk; onColorsAsked: colors.open() }
             }
         ]
     }
+    UColors { id: colors }
     Questions { page: win.desk.page }
 }

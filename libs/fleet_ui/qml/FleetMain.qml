@@ -22,7 +22,7 @@ T.ApplicationWindow {
         table.find();
     }
 
-    Component { id: bar; FleetMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onFindAsked: win.find() } }
+    Component { id: bar; FleetMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onFindAsked: win.find(); onColorsAsked: colors.open() } }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: win.desk.refresh() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
@@ -60,6 +60,9 @@ T.ApplicationWindow {
                 anchors.fill: parent
                 visible: !win.ported
                 glyph: UIcon.Window
+                objectName: "elsewhere"
+                action: win.desk.place === ConsoleDesk.Settings ? qsTr("Colors…") : ""
+                onTriggered: colors.open()
                 title: qsTr("Still in the old window")
                 text: qsTr("Start the console without --quick for this page.")
             }
@@ -78,5 +81,6 @@ T.ApplicationWindow {
     }
     MachineActions { id: actions; desk: win.desk.machines }
     MachineSheets { desk: win.desk.machines }
+    UColors { id: colors }
     SignInSheet { model: win.desk.signIn }
 }

@@ -264,7 +264,8 @@ public:
         d.desk->setPlace(ui::AgentDesk::History);
         d.win.showProduct(asked.at(0).at(0).toString());
         UPDRAFT_COMPARE(d.desk->place(), int(ui::AgentDesk::Updates));
-        UPDRAFT_COMPARE(d.updates->current(), QStringLiteral("acme-app"));
+        UPDRAFT_COMPARE(d.updates->current(), ui::UpdatesModel::productKey("acme-app"));
+        UPDRAFT_COMPARE(d.page->name(), QStringLiteral("acme-app"));
 
         // 6. pause goes through to the agent; the tray's mark follows the setting, also while the last check failed
         REQUIRE(d.click("pause"));

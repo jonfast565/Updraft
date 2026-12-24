@@ -8,8 +8,8 @@
 
 namespace updraft::ui_style {
 
-// Any click on a tray icon opens its menu, on every system. A Mac opens it by itself, and says that it was clicked while
-// the menu is opening: a window brought up at that moment takes the focus and the menu is gone before it is seen.
+// Any click on a tray icon opens its menu. A Mac opens it by itself and reports a left click while it does; a window
+// brought up at that moment gets in the menu's way. Only on Wayland, where a menu can't be put there, a click opens the window.
 class UPDRAFT_UI_STYLE_EXPORT TrayMenu {
 public:
     enum class Answer { Nothing, Menu, Window };

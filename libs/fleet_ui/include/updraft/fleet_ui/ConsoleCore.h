@@ -123,6 +123,7 @@ private:
 
     QtFleetClient *m_client;
     DialogHost m_host;
+    void tellStatus();
     SessionController *m_session;
     KeysFile *m_keysFile;
     PendingWatcher *m_pending;

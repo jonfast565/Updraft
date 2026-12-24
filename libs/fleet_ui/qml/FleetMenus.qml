@@ -10,6 +10,7 @@ T.MenuBar {
     readonly property bool may: some && machines.whyNot === ""
     signal quitAsked
     signal findAsked
+    signal colorsAsked
     T.Menu {
         title: qsTr("File")
         T.MenuItem { text: qsTr("Sign in…"); onTriggered: menus.desk.askToSignIn() }
@@ -23,6 +24,7 @@ T.MenuBar {
         T.MenuItem { text: qsTr("Machines"); onTriggered: menus.desk.place = ConsoleDesk.Machines }
         T.MenuItem { text: qsTr("Find a machine"); onTriggered: menus.findAsked() }
         T.MenuItem { text: qsTr("Refresh"); enabled: menus.desk.configured; onTriggered: menus.desk.refresh() }
+        T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
     }
     T.Menu {
         title: qsTr("Machines")

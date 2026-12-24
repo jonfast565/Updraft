@@ -9,7 +9,7 @@ Column {
     readonly property MachineInstalls installs: one.installs
     GroupHeading { text: qsTr("Installed") }
     UText { visible: view.one.software.count === 0; x: Theme.pad; text: view.one.known ? qsTr("Nothing of ours.") : qsTr("Loading"); color: Theme.muted }
-    Repeater { model: view.one.software; Fact { required name; required property string version; required property string key; value: version; width: view.width } }
+    Repeater { model: view.one.software; UFact { required name; required property string version; required property string key; value: version; width: view.width } }
     GroupHeading { text: qsTr("Recent installs") }
     UText { visible: view.installs.rows.count === 0; x: Theme.pad; width: parent.width - 2 * x; text: view.installs.known ? qsTr("None reported.") : qsTr("Loading"); color: Theme.muted }
     Repeater {

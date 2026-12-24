@@ -8,7 +8,8 @@ else()
   set(_motion src/Motion.cpp)
 endif()
 updraft_add_library(quick_style
-  SOURCES include/updraft/quick_style/Theme.h src/Theme.cpp include/updraft/quick_style/Motion.h ${_motion}
+  SOURCES include/updraft/quick_style/Palette.h src/Palette.cpp include/updraft/quick_style/Look.h src/Look.cpp
+          include/updraft/quick_style/Theme.h src/Theme.cpp include/updraft/quick_style/Motion.h ${_motion}
           include/updraft/quick_style/Items.h src/Items.cpp include/updraft/quick_style/ReleaseNotes.h src/ReleaseNotes.cpp
           include/updraft/quick_style/Engine.h src/Engine.cpp include/updraft/quick_style/Graphics.h src/Graphics.cpp
   PUBLIC_LIBS Updraft::ui_style Qt6::Quick Qt6::QuickTemplates2

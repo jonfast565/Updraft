@@ -55,5 +55,5 @@ Column {
     }
     GroupHeading { visible: view.one.known; text: qsTr("Security") }
     UText { visible: view.one.known && !view.one.secured; x: Theme.pad; width: parent.width - 2 * x; text: qsTr("Not reported."); color: Theme.muted }
-    Repeater { model: view.one.security; Fact { required name; required value; required property string key; width: view.width } }
+    Repeater { model: view.one.security; UFact { required name; required value; required property string key; width: view.width } }
 }

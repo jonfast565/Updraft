@@ -6,6 +6,7 @@ T.MenuBar {
     id: menus
     required property AgentDesk desk
     signal quitAsked
+    signal colorsAsked
     T.Menu {
         title: qsTr("Updates")
         T.MenuItem { text: qsTr("Check for updates"); enabled: menus.desk.online && !menus.desk.checking; onTriggered: menus.desk.check() }
@@ -17,5 +18,6 @@ T.MenuBar {
         T.MenuItem { text: qsTr("Updates"); onTriggered: menus.desk.place = AgentDesk.Updates }
         T.MenuItem { text: qsTr("History"); onTriggered: menus.desk.place = AgentDesk.History }
         T.MenuItem { text: qsTr("This computer"); onTriggered: menus.desk.place = AgentDesk.Computer }
+        T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
     }
 }

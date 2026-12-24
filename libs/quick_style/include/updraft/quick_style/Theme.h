@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/quick_style/Export.h"
+#include "updraft/quick_style/Palette.h"
 
 #include <QColor>
 #include <QFont>
@@ -7,9 +7,11 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
+#include <memory>
 #include <optional>
 
 class QJSEngine;
+class QSettings;
 class QQmlEngine;
 
 namespace updraft::quick_style {
@@ -55,19 +57,27 @@ public:
     static int hueOf(const QString &name);         // the same tile colour for a name everywhere
     void force(std::optional<bool> dark);          // for pictures: not what the system says
 
+    // The main colour and the gray a person chose for each mode; an invalid one is the standard.
+    enum Slot { LightMain, LightGray, DarkMain, DarkGray, Slots };
+    Q_ENUM(Slot)
+    void keepIn(std::unique_ptr<QSettings> settings);   // the agent and the console share one, so they look alike
+    static std::unique_ptr<QSettings> sharedSettings();
+    void choose(const QList<QColor> &colours);           // by Slot
+    QColor chosen(int slot) const { return m_chosen.value(slot); }
+
     bool dark() const { return m_dark; }
-    QColor ground() const { return pick(0xf6f8fb, 0x111826); }
-    QColor panel() const { return pick(0xffffff, 0x151d2d); }
-    QColor page() const { return pick(0xffffff, 0x151d2d); }
-    QColor raised() const { return pick(0xffffff, 0x1c263a); }
-    QColor line() const { return pick(0xd5dce6, 0x2f3c55); }
-    QColor edge() const { return pick(0x76839a, 0x7384a3); }
+    QColor ground() const { return now().ground; }
+    QColor panel() const { return now().page; }
+    QColor page() const { return now().page; }
+    QColor raised() const { return now().raised; }
+    QColor line() const { return now().line; }
+    QColor edge() const { return now().edge; }
     QColor hover() const;
-    QColor selected() const { return pick(0xe8effc, 0x20304f); }
-    QColor ink() const { return pick(0x14233b, 0xe9effa); }
-    QColor muted() const { return pick(0x4c5c74, 0xa3b2cb); }
-    QColor accent() const { return pick(0x2356d8, 0x8db4ff); }
-    QColor onAccent() const { return pick(0xffffff, 0x0f1c36); }
+    QColor selected() const { return now().selected; }
+    QColor ink() const { return now().ink; }
+    QColor muted() const { return now().muted; }
+    QColor accent() const { return now().accent; }
+    QColor onAccent() const { return now().onAccent; }
     QList<QColor> tones() const;
     QList<QColor> tints() const;
     QList<QColor> hues() const;
@@ -90,9 +100,16 @@ signals:
 
 private:
     explicit Theme(QObject *parent = nullptr);
+    ~Theme() override;
+    void load();
+    void use(const QList<QColor> &colours);
+    const Palette &now() const { return m_dark ? m_night : m_day; }
     void follow();
     QColor pick(QRgb light, QRgb dark) const { return QColor(m_dark ? dark : light); }
     std::optional<bool> m_forced;
+    std::unique_ptr<QSettings> m_settings;
+    QList<QColor> m_chosen{Slots, QColor()};
+    Palette m_day{false}, m_night{true};
     bool m_dark = false, m_still = false;
 };
 

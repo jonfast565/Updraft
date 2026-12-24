@@ -7,6 +7,7 @@ T.AbstractButton {
     property int glyph: UIcon.None
     property int count: 0
     property bool narrow: false
+    property string why            // while it is off
     implicitHeight: Theme.control
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
@@ -15,6 +16,7 @@ T.AbstractButton {
     Accessible.role: Accessible.PageTab
     Accessible.name: count > 0 ? qsTr("%1, %2").arg(text).arg(count) : text
     Accessible.selected: checked
+    Accessible.description: enabled ? "" : why
     contentItem: Item {
         UIcon { x: item.narrow ? (parent.width - width) / 2 : 14; anchors.verticalCenter: parent.verticalCenter; name: item.glyph; color: item.checked ? Theme.accent : Theme.muted }
         UText {
@@ -22,6 +24,7 @@ T.AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             visible: !item.narrow
             text: item.text
+            color: item.enabled ? Theme.ink : Theme.muted
             font.weight: item.checked ? Font.DemiBold : Font.Medium
         }
         Rectangle {
@@ -38,5 +41,6 @@ T.AbstractButton {
         Rectangle { visible: item.checked; width: 2; height: parent.height; color: Theme.accent }
         UFocus { anchors.margins: 0; shown: item.visualFocus }
     }
-    UTip { aside: true; shown: item.narrow && item.hovered; text: item.text }
+    HoverHandler { id: over }
+    UTip { aside: true; shown: over.hovered && (item.narrow || (!item.enabled && item.why !== "")); text: item.enabled || item.why === "" ? item.text : item.why }
 }

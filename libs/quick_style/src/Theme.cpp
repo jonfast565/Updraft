@@ -1,10 +1,12 @@
 #include "updraft/quick_style/Theme.h"
 
+#include "updraft/quick_style/Look.h"
 #include "updraft/quick_style/Motion.h"
 
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlEngine>
+#include <QSettings>
 #include <QStyleHints>
 
 namespace updraft::quick_style {
@@ -13,7 +15,46 @@ Theme::Theme(QObject *parent) : QObject(parent)
 {
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &Theme::follow);
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &Theme::follow);   // less movement may have been asked for meanwhile
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &Theme::load);
     follow();
+}
+
+Theme::~Theme() = default;
+
+std::unique_ptr<QSettings> Theme::sharedSettings() { return std::make_unique<QSettings>(QStringLiteral("Updraft"), QStringLiteral("Look")); }
+
+void Theme::keepIn(std::unique_ptr<QSettings> settings)
+{
+    m_settings = std::move(settings);
+    load();
+}
+
+static constexpr const char *kKeys[] = {"light/main", "light/gray", "dark/main", "dark/gray"};   // by Slot
+
+void Theme::load()
+{
+    if (!m_settings) return;
+    m_settings->sync();   // the other app may have changed them
+    QList<QColor> out;
+    for (const char *key : kKeys) out << Look::read(m_settings->value(key).toString());
+    use(out);
+}
+
+void Theme::choose(const QList<QColor> &colours)
+{
+    use(colours);
+    if (!m_settings) return;
+    for (int i = 0; i < Slots; ++i) m_chosen[i].isValid() ? m_settings->setValue(kKeys[i], m_chosen[i].name()) : m_settings->remove(kKeys[i]);
+    m_settings->sync();
+}
+
+void Theme::use(const QList<QColor> &colours)
+{
+    if (colours.size() != Slots || colours == m_chosen) return;
+    m_chosen = colours;
+    m_day = Palette(false, colours[LightMain], colours[LightGray]);
+    m_night = Palette(true, colours[DarkMain], colours[DarkGray]);
+    emit changed();
 }
 
 Theme *Theme::instance()
@@ -58,7 +99,7 @@ QList<QColor> Theme::tones() const
 
 QList<QColor> Theme::tints() const
 {
-    return {page(), pick(0xe6ecf4, 0x2b3955), pick(0xdce8fd, 0x2a4070), pick(0xd8f2e6, 0x1d4540), pick(0xfdebd0, 0x4a3b2a), pick(0xfde0e3, 0x4f2c3d)};
+    return {page(), now().quiet, now().soft, pick(0xd8f2e6, 0x1d4540), pick(0xfdebd0, 0x4a3b2a), pick(0xfde0e3, 0x4f2c3d)};
 }
 
 // Of a tile: its frame and its letter, on a page.

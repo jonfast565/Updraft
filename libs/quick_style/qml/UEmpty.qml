@@ -17,6 +17,6 @@ Item {
         UIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 28; height: 28; name: empty.glyph; color: Theme.muted }
         UText { id: heading; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: Theme.lead; font.weight: Font.DemiBold }
         UText { id: words; width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Theme.muted }
-        UButton { visible: empty.action !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: empty.action; onClicked: empty.triggered() }
+        UButton { objectName: "emptyAction"; visible: empty.action !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: empty.action; onClicked: empty.triggered() }
     }
 }

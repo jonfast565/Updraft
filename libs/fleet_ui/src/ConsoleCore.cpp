@@ -28,6 +28,7 @@ ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
 {
     using C = QtFleetClient;
     using S = SessionController;
+    connect(m_session, &SessionController::changed, this, &ConsoleCore::tellStatus);   // ended, or signed in again
     connect(m_client, &C::keyWanted, this, &ConsoleCore::askForKey);
     connect(m_client, &C::connectionChanged, this, &ConsoleCore::onConnection);
     connect(m_client, &C::machinesChanged, this, [this] { m_gotMachines = true; checkEvents(); });
@@ -77,7 +78,7 @@ void ConsoleCore::onConnection(bool ok, const QString &problem)
         if (m_lastConnected == 0 && ok && m_haveBaseline) emit notificationRaised(FleetEvents::connectionRestored());
         m_lastConnected = now;
     }
-    emit statusChanged(configured, ok, needsAttention());
+    tellStatus();
     if (!std::exchange(m_opening, false)) return;
     if (ok) Recent::add(QStringLiteral("servers"), m_client->server().toString());
     emit opened(ok, problem);
@@ -188,6 +189,8 @@ qint64 ConsoleCore::lastSerial() const
     return std::max({PushPlanner::highestSerial(m_client->commands(), ceiling), m_pending->highestSerial(), m_lastSent});
 }
 
+void ConsoleCore::tellStatus() { emit statusChanged(m_client->configured() && !m_session->ended(), m_client->connected() && !m_session->ended(), needsAttention()); }
+
 int ConsoleCore::needsAttention() const
 {
     return int(OverviewPage::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
@@ -196,7 +199,7 @@ int ConsoleCore::needsAttention() const
 // The first complete poll is the baseline; every later poll is compared with the one before it.
 void ConsoleCore::checkEvents()
 {
-    emit statusChanged(m_client->configured(), m_client->connected(), needsAttention());
+    tellStatus();
     if (!m_gotMachines || !m_gotCompliance || !m_gotCommands) return;
     const FleetSnapshot now = FleetEvents::snapshot(m_client->machines(), m_client->compliance(), m_client->commands());
     if (m_haveBaseline) for (const notify::Notification &n : FleetEvents::diff(m_baseline, now)) emit notificationRaised(n);

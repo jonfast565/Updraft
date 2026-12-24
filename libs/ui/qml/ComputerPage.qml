@@ -6,46 +6,47 @@ import Updraft.Style
 Flickable {
     id: view
     required property AgentDesk desk
-    contentHeight: column.height + 2 * Theme.pad
+    signal colorsAsked
+    contentHeight: column.height + Theme.pad
     boundsBehavior: Flickable.StopAtBounds
     clip: true
     T.ScrollBar.vertical: UScroll {}
     Column {
         id: column
-        x: Theme.pad
-        y: 10
-        width: Math.min(560, view.width - 2 * Theme.pad)
-        spacing: 8
-        UText { text: qsTr("This computer"); font.pixelSize: Theme.display; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-        UText { visible: facts.count === 0; text: qsTr("Unknown while the updater is not running."); color: Theme.muted }
-        Column {
+        width: view.width
+        Item {
             width: parent.width
-            spacing: 4
-            Repeater {
-                id: facts
-                model: view.desk.facts
-                Row {
-                    required property var modelData
-                    width: column.width
-                    UText { width: 140; text: parent.modelData.label; color: Theme.muted }
-                    USelectable { objectName: "fact"; width: parent.width - 140; text: parent.modelData.value; Accessible.name: parent.modelData.label + ": " + text }
-                }
-            }
+            height: Theme.header
+            UText { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("This computer"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
+            UButton { objectName: "colorsOpen"; anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: qsTr("Colors…"); onClicked: view.colorsAsked() }
         }
-        Item { width: 1; height: 2 }
-        UText { text: qsTr("Notifications"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-        USwitch { objectName: "mute"; width: parent.width; text: qsTr("Mute all"); checked: view.desk.muted; onToggled: view.desk.muted = checked }
+        UText { x: Theme.pad; visible: facts.count === 0; text: qsTr("Unknown while the updater is not running."); color: Theme.muted }
+        Repeater {
+            id: facts
+            model: view.desk.facts
+            UFact { required property var modelData; width: column.width; name: modelData.label; value: modelData.value }
+        }
+        GroupHeading { text: qsTr("Notifications") }
+        USwitch { objectName: "mute"; x: Theme.pad; width: parent.width - 2 * Theme.pad; text: qsTr("Mute all"); checked: view.desk.muted; onToggled: view.desk.muted = checked }
         Repeater {
             model: view.desk.notifications
-            USwitch {
+            Column {
+                id: kind
                 required property var modelData
-                objectName: "notify:" + modelData.id
                 width: column.width
-                text: modelData.title
-                hint: modelData.hint
-                enabled: !view.desk.muted
-                checked: modelData.on
-                onToggled: view.desk.setNotification(modelData.id, checked)
+                topPadding: 4
+                spacing: 4
+                Rectangle { width: parent.width; height: 1; color: Theme.line }
+                USwitch {
+                    objectName: "notify:" + kind.modelData.id
+                    x: Theme.pad
+                    width: parent.width - 2 * Theme.pad
+                    text: kind.modelData.title
+                    hint: kind.modelData.hint
+                    enabled: !view.desk.muted
+                    checked: kind.modelData.on
+                    onToggled: view.desk.setNotification(kind.modelData.id, checked)
+                }
             }
         }
     }

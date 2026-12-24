@@ -674,7 +674,8 @@ it uses the median of the product's last five successful jobs, and it drops that
   - a progress bar in the product's row;
   - an **Activity** tab listing every install, update and rollback with its start time, result, duration and how far it
     got.
-- **Tray:** any click opens the menu, for the agent and the fleet console alike (`ui_style::TrayMenu`). The icon becomes a progress ring while a job runs. The tooltip and menu show the percentage and time left.
+- **Colors:** *View ▸ Colors…* sets the main color and the gray, for light and for dark mode; the agent and the fleet console share them. One that would be hard to read is made darker or lighter.
+- **Tray:** any click opens the menu, for the agent and the fleet console alike; on Wayland a left click opens the window (`ui_style::TrayMenu`). The icon becomes a progress ring while a job runs. The tooltip and menu show the percentage and time left.
 - **Command line:**
   - `updraft-setup /S`, `updraftctl run` and `updraftctl uninstall` draw a bar on stderr when it is a terminal.
   - `updraftctl agent install|rollback … --wait` follows the agent's job with a bar, prints how long it took, and exits 1

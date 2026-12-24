@@ -35,43 +35,35 @@ Item {
         }
     }
     Column {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6; bottomMargin: 8 }
-        spacing: 6
-        Row {
-            x: side.narrow ? (parent.width - width) / 2 : 8
-            width: side.narrow ? 10 : parent.width - 16
-            spacing: 8
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 }
+        spacing: 2
+        Item {
+            width: parent.width
+            height: Math.max(words.height, 28)
             Accessible.role: Accessible.StaticText
             Accessible.name: side.desk.state
             HoverHandler { id: over }
             UTip { aside: true; shown: side.narrow && over.hovered; text: side.desk.state }
-            Rectangle { id: dot; width: 8; height: 8; y: 5; color: Theme.tones[side.desk.tone] }
+            Rectangle { x: side.narrow ? 18 : 14; y: side.narrow ? 10 : 5; width: 8; height: 8; color: Theme.tones[side.desk.tone] }
             Column {
+                id: words
                 visible: !side.narrow
-                width: parent.width - 16
-                spacing: 0
+                x: 30
+                width: parent.width - x - 8
                 UText { objectName: "state"; width: parent.width; text: side.desk.state; font.weight: Font.DemiBold }
                 UText { width: parent.width; visible: text !== ""; text: side.desk.lastCheck; font.pixelSize: Theme.small; color: Theme.muted }
             }
         }
-        UButton {
-            objectName: "pause"
-            visible: !side.narrow
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
+        NavItem {
+            objectName: side.narrow ? "pauseIcon" : "pause"
             width: parent.width
+            narrow: side.narrow
             text: side.desk.paused ? qsTr("Resume updates") : qsTr("Pause updates")
             glyph: side.desk.paused ? UIcon.Play : UIcon.Pause
             enabled: side.desk.online
             why: qsTr("The updater is not running.")
-            onClicked: side.desk.togglePause()
-        }
-        UIconButton {
-            objectName: "pauseIcon"
-            visible: side.narrow
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: side.desk.paused ? qsTr("Resume updates") : qsTr("Pause updates")
-            glyph: side.desk.paused ? UIcon.Play : UIcon.Pause
-            enabled: side.desk.online
-            why: qsTr("The updater is not running.")
+            Accessible.role: Accessible.Button
             onClicked: side.desk.togglePause()
         }
     }

@@ -2319,7 +2319,7 @@ public:
         REQUIRE((!tray.sendAction()->isEnabled() && tray.signInAction()->isVisible() && !tray.attentionAction()->isVisible()));
     }
 
-    // A click opens the menu and never a window: on a Mac the window took the focus and closed the menu before it was seen.
+    // A click opens the menu, not the window as well: on a Mac that got in the way of the menu.
     void aClickOnTheTrayOpensItsMenu()
     {
         using ui_style::TrayMenu;

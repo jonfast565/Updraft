@@ -1,5 +1,4 @@
 import QtQuick
-import Updraft.Style
 
 // A name and what it is, in two columns with a line under them.
 Item {

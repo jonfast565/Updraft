@@ -2,6 +2,7 @@
 #include "../support/QuickLook.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/quick_style/Look.h"
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui/WorkWords.h"
@@ -63,6 +64,99 @@ public:
         QuickLook::snapBoth(win.window(), "2-installing");
         win.desk()->updates()->select(ui::UpdatesModel::productKey("Print Agent"));
         QuickLook::snapBoth(win.window(), "3-up-to-date");
+    }
+
+    // Whatever is chosen, every word stays readable on everything it stands on.
+    void anyColourCanBeRead()
+    {
+        using quick_style::Palette;
+        UPDRAFT_COMPARE(Palette(false).selected, QColor(0xe8effc));   // nothing chosen: as designed
+        UPDRAFT_COMPARE(Palette(true).ground, QColor(0x111826));
+        for (const bool dark : {false, true}) REQUIRE((Palette(dark).accent == Palette::standardMain(dark) && Palette(dark).muted == Palette::standardGray(dark)));
+        QList<QColor> all;
+        for (int h = 0; h < 360; h += 30) for (int s : {0, 90, 255}) for (int l : {0, 60, 128, 200, 255}) all << QColor::fromHsl(h, s, l);
+        double least = 21, edge = 21;
+        for (const bool dark : {false, true}) for (const QColor &main : all) for (const QColor &gray : {main, QColor(), QColor(0x5c5c5c)}) {
+            const Palette p(dark, main, gray);
+            for (const QColor &on : {p.page, p.ground, p.raised, p.selected, p.soft, p.quiet}) {
+                for (const QColor &word : {p.ink, p.muted, p.accent}) least = std::min(least, Palette::contrast(word, on));
+            }
+            edge = std::min({edge, Palette::contrast(p.edge, p.page), Palette::contrast(p.edge, p.ground)});
+            least = std::min(least, Palette::contrast(p.onAccent, p.accent));
+        }
+        REQUIRE_MESSAGE(least >= 4.5, least);
+        REQUIRE_MESSAGE(edge >= 3, edge);
+        UPDRAFT_COMPARE(Palette(false, QColor(0x7048c6)).accent, QColor(0x7048c6));   // one that can be read is used as it is
+        REQUIRE(Palette(false, QColor(Qt::yellow)).accent != QColor(Qt::yellow));
+    }
+
+    void coloursAreChosenAndKept()
+    {
+        using quick_style::Theme;
+        const QString file = m_dir.filePath("look.ini");
+        Theme *theme = Theme::instance();
+        theme->force(false);
+        theme->keepIn(std::make_unique<QSettings>(file, QSettings::IniFormat));
+        Agent service;
+        QSettings settings(m_dir.filePath("c.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
+        QQuickWindow *w = win.window();
+        win.showPlace(ui::AgentDesk::Computer);
+        QuickLook::settle();
+        const auto open = [&] { REQUIRE(QuickLook::click(w, "colorsOpen")); UPDRAFT_TRY(QuickLook::item(w, "hex0"), 5000); test::Wait::wait(200); };
+        const auto type = [&](const QString &field, const QString &text) {
+            REQUIRE(QuickLook::click(w, field));
+            QTest::keySequence(w, QKeySequence::SelectAll);
+            for (const QChar c : text) QTest::keyClick(w, c.toLatin1());
+            QuickLook::settle();
+        };
+        open();
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, "17-colors");
+        type("hex0", "#12");
+        REQUIRE(!QuickLook::enabled(w, "yes"));
+        UPDRAFT_COMPARE(theme->accent(), QColor(0x2356d8));   // nothing changes until it is saved
+        REQUIRE(QuickLook::click(w, "swatch03"));
+        UPDRAFT_COMPARE(QuickLook::text(w, "hex0"), QString("#7048c6"));
+        REQUIRE(QuickLook::click(w, "swatch12"));
+        REQUIRE(QuickLook::click(w, "swatch23"));
+        type("hex3", "b4b4b4");
+        QuickLook::snapBoth(w, "18-colors-other");
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY(!QuickLook::item(w, "hex0"), 5000);
+        UPDRAFT_COMPARE(theme->accent(), QColor(0x7048c6));
+        UPDRAFT_COMPARE(theme->muted(), QColor(0x6b5a4b));
+        QuickLook::snapBoth(w, "19-this-computer-violet");
+        theme->force(true);
+        UPDRAFT_COMPARE(theme->accent(), QColor(0xbda4ff));
+        UPDRAFT_COMPARE(theme->muted(), QColor(0xb4b4b4));
+        theme->force(false);
+        QSettings other(file, QSettings::IniFormat);   // as the console does
+        UPDRAFT_COMPARE(other.value("dark/gray").toString(), QString("#b4b4b4"));
+        other.setValue("light/main", "#0b7285");
+        other.setValue("light/gray", "red; not a color");
+        other.sync();
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        UPDRAFT_COMPARE(theme->accent(), QColor(0x0b7285));
+        UPDRAFT_COMPARE(theme->muted(), QColor(0x4c5c74));
+        open();
+        REQUIRE(QuickLook::click(w, "link"));
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_COMPARE(theme->accent(), QColor(0x2356d8));
+        UPDRAFT_TRY(QSettings(file, QSettings::IniFormat).allKeys().isEmpty(), 1000);
+        open();
+        type("hex0", "#ffff00");
+        REQUIRE(QuickLook::enabled(w, "yes"));
+        UPDRAFT_COMPARE(QuickLook::text(w, "hex0"), QString("#ffff00"));
+        QuickLook::snapBoth(w, "20-colors-unreadable");
+        REQUIRE(QuickLook::click(w, "no"));
+        UPDRAFT_COMPARE(theme->accent(), QColor(0x2356d8));
+        theme->keepIn(nullptr);
     }
 
     // The smallest window with much to show: every control is inside it, and a long name or error is not cut off without a way to read it.
@@ -168,4 +262,6 @@ private:
 
 UPDRAFT_CASE(TstAgentLooks, updates)
 UPDRAFT_CASE(TstAgentLooks, smallest)
+UPDRAFT_CASE(TstAgentLooks, anyColourCanBeRead)
+UPDRAFT_CASE(TstAgentLooks, coloursAreChosenAndKept)
 UPDRAFT_CASE(TstAgentLooks, film)

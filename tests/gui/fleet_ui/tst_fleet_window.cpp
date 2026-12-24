@@ -4,6 +4,7 @@
 #include "../support/QuickLook.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
+#include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/fleet_ui/PushDialog.h"
@@ -414,9 +415,25 @@ public:
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         world.machines()->list()->choose(kLow);
+        FleetTray tray;
+        QStringList went;
+        tray.serve(&world.core, [&](const QString &where) { went << where; });
+        world.client.refresh();
+        UPDRAFT_TRY(tray.sendAction()->isEnabled() && !tray.signInAction()->isVisible(), 10000);
+        int dialogs = 0;   // Send… opens one dialog, and no second while it is there
+        QTimer::singleShot(300, qApp, [&] {
+            dialogs = int(QApplication::activeModalWidget() != nullptr);
+            tray.sendAction()->trigger();
+            if (QWidget *w = QApplication::activeModalWidget()) w->close();
+            dialogs += int(QApplication::activeModalWidget() != nullptr);
+        });
+        tray.sendAction()->trigger();
+        UPDRAFT_COMPARE(dialogs, 1);
+        UPDRAFT_COMPARE(went, (QStringList{"open", "open"}));
         world.s.clock += 60 * 60 * 24 * 30;
         world.client.refresh();
         UPDRAFT_TRY(world.core.session()->ended(), 10000);
+        REQUIRE((tray.signInAction()->isVisible() && !tray.sendAction()->isEnabled()));
         UPDRAFT_COMPARE(world.machines()->total(), 3);   // what was there stays
         UPDRAFT_COMPARE(world.desk()->connection(), QString("Not connected"));
         UPDRAFT_COMPARE(world.desk()->messageAction(), QString("Sign in"));
@@ -437,6 +454,13 @@ public:
         world.w()->resize(world.w()->minimumSize());
         test::Wait::wait(100);
         world.look("console-16-smallest-overview");
+        world.desk()->setPlace(ConsoleDesk::Settings);
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(world.w(), "emptyAction"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "hex3"), 5000);
+        world.look("console-18-smallest-colors");
+        REQUIRE(QuickLook::click(world.w(), "no"));
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "hex3"), 5000);
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(kLow);

@@ -1,4 +1,5 @@
 // updraft-fleet: the fleet console. Talks to updraft-fleet-server's admin API.
+#include "updraft/quick_style/Theme.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
@@ -31,25 +32,12 @@ public:
         if (tray) m_tray.show();
     }
     notify::Notifier *notifier() { return &m_notifier; }
-    // `from` raises notifications and says how the fleet is; `window` is what a click opens.
+    // `from` raises notifications; `window` is what a click opens.
     template <class From, class Window> void serve(From *from, Window *window, fleet_ui::ConsoleCore *core)
     {
         QObject::connect(from, &From::notificationRaised, &m_notifier, [this](const notify::Notification &n) { m_notifier.notify(n); });
-        QObject::connect(from, &From::statusChanged, &m_tray, &fleet_ui::FleetTray::setStatus);
         QObject::connect(&m_notifier, &notify::Notifier::clicked, window, &Window::handleAction);
-        using Tray = fleet_ui::FleetTray;
-        QObject::connect(&m_tray, &Tray::openRequested, window, [window] { window->handleAction("open"); });
-        QObject::connect(&m_tray, &Tray::attentionRequested, window, [window] { window->handleAction("attention"); });
-        QObject::connect(&m_tray, &Tray::pageRequested, window, &Window::handleAction);
-        QObject::connect(&m_tray, &Tray::sendRequested, window, [window, core] {
-            window->handleAction("open");
-            if (core->operatorOrSay()) core->openPush(fleet::CommandAction::Install, {});
-        });
-        QObject::connect(&m_tray, &Tray::signInRequested, window, [window, core] {
-            window->handleAction("open");
-            core->session()->askToSignIn();
-        });
-        QObject::connect(&m_tray, &fleet_ui::FleetTray::refreshRequested, core->client(), &fleet_ui::QtFleetClient::refresh);
+        m_tray.serve(core, [window](const QString &action) { window->handleAction(action); });
     }
 
 private:
@@ -98,6 +86,7 @@ int main(int argc, char **argv)
     p.process(app);
 
     QSettings settings;
+    quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
     fleet_ui::Recent::setSettings(&settings);
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
