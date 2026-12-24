@@ -256,7 +256,6 @@ public:
         commands->showResults();
         UPDRAFT_COMPARE(opened()->title(), QString("OS packages: install htop"));
         UPDRAFT_TRY_COMPARE(open->board()->progress(), QString("All 2 finished: 1 succeeded, 1 failed"), 10000);
-        REQUIRE(!w.core.resultsDesk()->window());
         close();
 
         w.desk()->setPlace(ConsoleDesk::Scripts);

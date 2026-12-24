@@ -20,7 +20,6 @@ public:
     static QString namesText(const QString &names);
 
 private:
-    friend class SecurityPanel;
     static bool applies(const QString &fact, bool macOnly, const QJsonObject &facts);
     static QString unknownText(const QString &reason);
     static QString ageText(double seconds);

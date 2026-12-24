@@ -2,10 +2,7 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
-#include "updraft/ui_style/Theme.h"
 
-#include <QEvent>
-#include <QHBoxLayout>
 
 #include <algorithm>
 
@@ -14,7 +11,6 @@ namespace updraft::fleet_ui {
 using sealed_script::PageReader;
 using sealed_script::Recipients;
 using sealed_script::ScriptSealer;
-using ui_style::Tone;
 
 PrivateScripts::PrivateScripts(QtFleetClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_reader([this](const std::string &machine) { return keysOf(machine); })
@@ -117,70 +113,5 @@ QString PrivateScripts::aboutReaders()
 }
 
 QString PrivateScripts::noteText(const QString &sealed) { return QString::fromStdString(PageReader::text(sealed.toStdString())); }
-
-void PrivateScripts::show(const QString &sealed, QLabel *note, QPushButton *open)
-{
-    const bool bad = sealed == u"forged" || sealed == u"missing";
-    note->setStyleSheet(bad ? QStringLiteral("color: %1;").arg(ui_style::toneColor(Tone::Danger, note->palette()).name()) : QString());
-    open->setVisible(sealed == u"no-key");
-}
-
-// ---- who can read it -------------------------------------------------------------------------------------------------
-
-ScriptReaders::ScriptReaders(QWidget *parent)
-    : QWidget(parent), m_box(new QCheckBox), m_note(new QLabel),
-      m_info(new ui_style::InfoBubble(QStringLiteral("who can read a script"), PrivateScripts::aboutReaders()))
-{
-    m_box->setAccessibleName(QStringLiteral("Leave out the machines that can't be sent a script"));
-    m_note->setAccessibleName(QStringLiteral("Who can read the script"));
-    m_note->setTextFormat(Qt::PlainText);   // machine names
-    m_note->setWordWrap(true);
-    auto *row = new QHBoxLayout(this);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->addWidget(m_note, 1);
-    row->addWidget(m_box);
-    row->addWidget(m_info);
-    connect(m_box, &QCheckBox::toggled, this, &ScriptReaders::refresh);
-    refresh();
-}
-
-void ScriptReaders::setPrivate(PrivateScripts *scripts)
-{
-    m_scripts = scripts;
-    if (scripts) {
-        connect(scripts, &PrivateScripts::changed, this, &ScriptReaders::refresh, Qt::UniqueConnection);
-        scripts->refresh();
-    }
-    refresh();
-}
-
-void ScriptReaders::setTarget(const PushTarget &target)
-{
-    if (target.all == m_target.all && target.groups == m_target.groups && target.machines == m_target.machines) return;
-    m_target = target;
-    refresh();
-}
-
-void ScriptReaders::refresh()
-{
-    m_offer = m_scripts ? m_scripts->offer(m_target, m_box->isChecked()) : PrivateScripts::Offer();
-    describe();
-    emit changed();
-}
-
-void ScriptReaders::describe()
-{
-    m_box->setVisible(m_offer.left > 0 && m_offer.ready > 0);
-    m_box->setText(QStringLiteral("Leave out %1").arg(m_offer.left));
-    m_note->setText(blocked() ? m_offer.problem : m_offer.readers());
-    m_note->setProperty("muted", !blocked());
-    m_note->setStyleSheet(blocked() ? QStringLiteral("color: %1;").arg(ui_style::toneColor(Tone::Danger, palette()).name()) : QString());
-}
-
-void ScriptReaders::changeEvent(QEvent *e)
-{
-    QWidget::changeEvent(e);
-    if (e->type() == QEvent::PaletteChange) describe();
-}
 
 } // namespace updraft::fleet_ui

@@ -2,7 +2,7 @@
 // back, against a real in-process fleet server. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
 #include "ScriptWorld.h"
 #include "updraft/bundle/BundleMaker.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/SignedScripts.h"
 
 #include <QBuffer>

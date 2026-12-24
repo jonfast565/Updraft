@@ -11,7 +11,6 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/TerminalDesk.h"
 #include "updraft/fleet_ui/TerminalItem.h"
-#include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/ui/QtAgentClient.h"
 
 #include "Test.h"
@@ -24,7 +23,6 @@
 
 using namespace updraft;
 using fleet_ui::TerminalDesk;
-using fleet_ui::TerminalWindow;
 using termtest::Shells;
 using test::QuickLook;
 
@@ -262,6 +260,8 @@ public:
     {
         Rig r;
         r.start();
+        r.type(Shells::kWindows ? "echo rea^dy" : "echo rea''dy");
+        REQUIRE(r.shows("ready"));   // a shell that is still starting ends at Ctrl+C
         Typed typed(r);
         r.press(Qt::Key_Tab);
         r.press(Qt::Key_Escape);

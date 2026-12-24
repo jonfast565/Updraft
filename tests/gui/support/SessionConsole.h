@@ -7,7 +7,6 @@
 
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/MachineDesk.h"
-#include "updraft/fleet_ui/SessionWindow.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 
 #include <QSettings>

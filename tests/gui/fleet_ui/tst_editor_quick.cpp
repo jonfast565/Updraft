@@ -4,7 +4,6 @@
 #include "../support/GuiTestNetwork.h"
 #include "../../agent/AgentFixture.h"
 #include "ScriptWorld.h"
-#include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/quick_style/Engine.h"

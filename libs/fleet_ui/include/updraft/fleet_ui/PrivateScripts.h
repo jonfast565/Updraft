@@ -5,12 +5,8 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/sealed_script/PageReader.h"
 #include "updraft/sealed_script/Recipients.h"
-#include "updraft/ui_style/InfoBubble.h"
 
-#include <QCheckBox>
-#include <QLabel>
 #include <QPointer>
-#include <QPushButton>
 
 namespace updraft::fleet_ui {
 
@@ -45,7 +41,6 @@ public:
 
     static QString aboutReaders();                                              // the longer explanation
     static QString noteText(const QString &sealed);                              // of an answer's "sealed"; "" for none
-    static void show(const QString &sealed, QLabel *note, QPushButton *open);    // colours a warning, and offers the key
 
 signals:
     void changed();                               // other machines can be sent one
@@ -61,36 +56,6 @@ private:
     Trust m_trust;
     sealed_script::PageReader m_reader;
     bool m_triedSaved = false;
-};
-
-// Under a script that is about to be sent: who can read it, and whether the machines that can't be sent one are left out.
-class UPDRAFT_FLEET_UI_EXPORT ScriptReaders : public QWidget {
-    Q_OBJECT
-public:
-    explicit ScriptReaders(QWidget *parent = nullptr);
-    void setPrivate(PrivateScripts *scripts);
-    void setTarget(const PushTarget &target);
-    bool leaveOut() const { return m_box->isChecked(); }
-    bool blocked() const { return !m_offer.problem.isEmpty(); }
-
-    QCheckBox *box() const { return m_box; }
-    QLabel *note() const { return m_note; }
-
-signals:
-    void changed();
-
-protected:
-    void changeEvent(QEvent *e) override;
-
-private:
-    void refresh();
-    void describe();
-    QPointer<PrivateScripts> m_scripts;
-    PushTarget m_target;
-    PrivateScripts::Offer m_offer;
-    QCheckBox *m_box;
-    QLabel *m_note;
-    ui_style::InfoBubble *m_info;
 };
 
 } // namespace updraft::fleet_ui

@@ -1,19 +1,11 @@
 #pragma once
 #include "updraft/fleet/CommandReview.h"
-#include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/ui_style/Theme.h"
 
-#include <QDialog>
-#include <QFrame>
 #include <QJsonObject>
-#include <QLabel>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QTabWidget>
-#include <QTableWidget>
 #include <functional>
 #include <vector>
 
@@ -28,91 +20,25 @@ public:
     static QString describe(const fleet::Command &c);         // "Install acme-app 2.1.0", "Run a script"
 };
 
-// The commands waiting for a second person, each read from the bytes its first signer signed. Hidden while there are none.
-class UPDRAFT_FLEET_UI_EXPORT PendingPanel : public QFrame {
-    Q_OBJECT
-public:
-    explicit PendingPanel(QWidget *parent = nullptr);
-    void setWaiting(const std::vector<fleet::CommandReview> &waiting, int unreadable, bool haveKeys);
-    QString selected() const;   // the chosen command's id, "" when none
-    QTableWidget *table() const { return m_table; }
-    QPushButton *reviewButton() const { return m_review; }
-    QLabel *title() const { return m_title; }
-    QLabel *note() const { return m_note; }
-
-signals:
-    void reviewRequested(const QString &id);
-
-protected:
-    void changeEvent(QEvent *e) override;   // light <-> dark: tone colours are drawn again
-
-private:
-    void colourRows();
-    QLabel *m_title, *m_note;
-    QTableWidget *m_table;
-    QPushButton *m_review;
-};
-
 // The script of a waiting command is encrypted for whoever may sign it: it is read with that person's key, before they decide.
 class UPDRAFT_FLEET_UI_EXPORT ReviewKey {
 public:
     static QString read(fleet::CommandReview *review, const keys::KeyRef &key);   // why not, or ""; nothing to do when it was read or holds no script
 };
 
-// The second person's decision: all of the command, who signed it first, and Approve or Decline.
-class UPDRAFT_FLEET_UI_EXPORT ReviewDialog : public QDialog {
-    Q_OBJECT
-public:
-    enum class Decision { None, Approve, Decline };
-    ReviewDialog(const fleet::CommandReview &review, const std::vector<std::string> &older, const QString &keyFile, QWidget *parent = nullptr);
-    Decision decision() const { return m_decision; }
-    QByteArray approval() const { return m_approval; }   // the signature over the bytes shown, for the server
-    keys::KeyRef key() const { return m_keyField->key(); }
-    packager_ui::KeyField *keyField() const { return m_keyField; }
-
-    QLabel *first() const { return m_first; }
-    QTableWidget *facts() const { return m_facts; }
-    QTabWidget *texts() const { return m_texts; }
-    QLineEdit *keyEdit() const { return m_key; }
-    QLabel *problem() const { return m_problem; }
-    QPushButton *approveButton() const { return m_approve; }
-    QPushButton *declineButton() const { return m_decline; }
-
-private:
-    void approve();
-    void openScript();
-    void refuse(const QString &why);
-    void fillFacts();
-    void fillTexts();
-
-    fleet::CommandReview m_review;
-    QLabel *m_first, *m_problem;
-    QFrame *m_firstFrame;
-    QTableWidget *m_facts;
-    QTabWidget *m_texts;
-    QLineEdit *m_key;
-    packager_ui::KeyField *m_keyField;
-    QPushButton *m_approve, *m_decline;
-    Decision m_decision = Decision::None;
-    QByteArray m_approval;
-};
-
 // The commands that wait on the server for a second person, and the way a decision goes back to it.
 class UPDRAFT_FLEET_UI_EXPORT PendingWatcher : public QObject {
     Q_OBJECT
 public:
+    enum class Decision { None, Approve, Decline };
     struct Outcome {
-        ReviewDialog::Decision decision = ReviewDialog::Decision::None;
-        QByteArray approval;
-        QString keyFile;
+        Decision decision = Decision::None;
+        QByteArray approval;   // the signature over the bytes shown, for the server
     };
-    using Prompt = std::function<Outcome(const fleet::CommandReview &review, const std::vector<std::string> &older, const QString &keyFile)>;
-
-    PendingWatcher(QtFleetClient *client, const DialogHost *host, QObject *parent = nullptr);
+    explicit PendingWatcher(QtFleetClient *client, QObject *parent = nullptr);
     void setTrust(const Trust &trust);
     const Trust &trust() const { return m_trust; }
-    void setPrompt(Prompt prompt) { m_prompt = std::move(prompt); }   // tests answer in place of the dialog
-    // A window with a sheet of its own shows the command and calls decide() when the person has.
+    // The window shows all of the command and calls decide() when the person has. Without one nothing is decided.
     using Ask = std::function<void(const fleet::CommandReview &review, const std::vector<std::string> &older)>;
     void setAsk(Ask ask) { m_ask = std::move(ask); }
     void decide(const QString &id, const Outcome &o);
@@ -135,9 +61,7 @@ private:
     base::Json m_answer;   // the server's last answer, read again when the trust file changes
     std::vector<fleet::CommandReview> m_waiting;
     int m_unreadable = 0;
-    Prompt m_prompt;
     Ask m_ask;
-    QString m_keyFile;
 };
 
 } // namespace updraft::fleet_ui

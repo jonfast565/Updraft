@@ -40,6 +40,7 @@
 #include "QtTestUtil.h"
 
 using namespace updraft;
+using code_edit::ScriptHighlighter;
 using updraft::code_edit::ScriptSpan;
 using updraft::code_edit::ScriptToken;
 using namespace updraft::fleet_ui;

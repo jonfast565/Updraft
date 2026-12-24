@@ -1,7 +1,5 @@
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/FleetEvents.h"
-#include "updraft/fleet_ui/RolloutPlanDialog.h"
-#include "updraft/fleet_ui/RolloutSignDialog.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/keys/KeyRing.h"
@@ -12,7 +10,6 @@
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 
-#include <QMessageBox>
 #include <QPointer>
 
 #include <filesystem>
@@ -30,30 +27,11 @@ using ui_style::Tone;
 namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
 
 RolloutPlans::RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent)
-    : QObject(parent), m_client(client), m_store(dir.toStdString()), m_ask(dialogs())
+    : QObject(parent), m_client(client), m_store(dir.toStdString())
 {
     connect(m_client, &QtFleetClient::machinesChanged, this, &RolloutPlans::refresh);
     connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (!ok) refresh(); });
     refresh();
-}
-
-RolloutPlansPanel *RolloutPlans::panel()
-{
-    if (m_panel) return m_panel;
-    using P = RolloutPlansPanel;
-    m_panel = new P;
-    connect(m_panel, &P::createRequested, this, &RolloutPlans::askCreate);
-    connect(m_panel, &P::editRequested, this, &RolloutPlans::askEdit);
-    connect(m_panel, &P::deleteRequested, this, &RolloutPlans::askDelete);
-    connect(m_panel, &P::signRequested, this, &RolloutPlans::askSign);
-    connect(m_panel, &P::recallRequested, this, &RolloutPlans::askRecall);
-    connect(m_panel, &P::rollbackRequested, this, &RolloutPlans::rollbackRequested);
-    connect(m_panel, &P::publishRequested, this, &RolloutPlans::publishAgain);
-    const auto show = [this] { m_panel->setPublishes(publishes(), byServer()); m_panel->setPlans(m_views, m_refused); };
-    connect(this, &RolloutPlans::changed, m_panel, show);
-    connect(this, &RolloutPlans::saved, m_panel, &P::select);
-    show();
-    return m_panel;
 }
 
 const RolloutView *RolloutPlans::view(const QString &id) const
@@ -494,23 +472,6 @@ void RolloutPlans::askRecall(const QString &id)
                                 .arg(q(c.product), q(c.version), q(c.policyFile), publishes(v->plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,"));
     m_ask.sign({QStringLiteral("Recall version"), summary, {}, QStringLiteral("Sign the recall"), false, false, byServer(v->plan)},
                [this, self = QPointer(this), id](const SignQuestion::Signed &s) { if (self) recall(id, s.key); });
-}
-
-RolloutPlans::Ask RolloutPlans::dialogs()
-{
-    const auto over = [this] { return m_panel ? m_panel->window() : nullptr; };
-    Ask a;
-    a.plan = [over](const rollout::Inventory &inv, const Plan &draft, std::function<void(const Plan &)> save) {
-        RolloutPlanDialog dlg(inv, draft, over());
-        if (dlg.exec() != QDialog::Accepted) return;
-        if (const auto p = dlg.plan()) save(*p);
-    };
-    a.sign = [over](const SignQuestion &s, const SignQuestion::Answer &answer) {
-        RolloutSignDialog dlg({s.title, s.summary, s.warning, s.verb, s.needReason, s.byServer}, over());
-        if (dlg.exec() == QDialog::Accepted) answer({dlg.key(), dlg.reason()});
-    };
-    a.sure = [over](const SureQuestion &s, const std::function<void()> &yes) { if (QMessageBox::question(over(), s.title, s.words) == QMessageBox::Yes) yes(); };
-    return a;
 }
 
 } // namespace updraft::fleet_ui
